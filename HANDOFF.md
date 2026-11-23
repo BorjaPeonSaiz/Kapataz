@@ -4,15 +4,19 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-- **Bloques 0, 1 y 2:** cerrados. PR #3 integrado el 12/11/2026 (`12e5edb`), PR #4 el 17/11/2026 (`c4a95c0`) y PR #5 el 19/11/2026 (`7ce0758`). La prueba del Bloque 1 con un móvil real queda pendiente como excepción aprobada (ver «Pendiente»).
+- **Bloques 0 a 3:** cerrados. PR #3 integrado el 12/11/2026 (`12e5edb`), PR #4 el 17/11/2026 (`c4a95c0`), PR #5 el 19/11/2026 (`7ce0758`) y PR #7 el 21/11/2026 (`ace2caf`). La prueba del Bloque 1 con un móvil real queda pendiente como excepción aprobada (ver «Pendiente»).
+- **Trabajo en curso: Bloque 4, ingesta de documentos** (rama `bloque-04-ingesta`, desde el 23/11/2026). Decisiones de Borja del 23/11/2026:
+  - RF-IN-05 se amplía: además de lo que no cuadra, van a revisión con motivo legible las facturas sin NIF del cliente (`falta_nif_cliente`, RN-F-06) y los documentos con contenido sospechoso (`contenido_sospechoso`, S3-03). Cambiado en la especificación, el plan, `docs/04` y el README.
+  - F-03 (enumeración de cuentas en el registro) pasa al Bloque 10, con F-02, F-04 y F-07.
+- **Reparto del Bloque 4 por fases:** (1) `ingeniero-ia`: lectura de PDF (`PdfTextPort`, `OcrPort`) y seudonimización (`PseudonymizerPort`, `SanitizedPrompt`), sin llamar a Claude; (2) modelo de datos `documents` e histórico (ADR-017), `FileStoragePort`, deduplicación y cola (ADR-026); (3) clasificación, extracción y validación aritmética con `LlmPort` exigiendo `SanitizedPrompt`; (4) casos de uso, endpoints y SSE; (5) pantalla de revisión; (6) evaluación con Claude real (presupuesto a aprobar por Borja); (7) revisiones de cierre.
 - **Calidad de la mutación:** PR #6 integrado el 19/11/2026 (`60e4c6f`). `domain/billing` está al 90,76 % (2392 mutantes, 2171 muertos, 221 supervivientes) solo con pruebas. En `invoice`, `billing_record` y `numbering` las pruebas comprueban el principio del mensaje con `match=` anclado (decisión de Borja: solo en las reglas fiscales); en el resto de módulos, no.
-- **Trabajo en curso: Bloque 3, datos sintéticos** (rama `bloque-03-datos-sinteticos`, desde el 20/11/2026). Decisiones de Borja del 20/11/2026:
+- **Bloque 3, datos sintéticos (histórico; decisiones de Borja del 20/11/2026 que siguen vigentes):**
   - `seed_demo.py` crea el espacio demo (`tenants.kind = 'demo'` con `parent_tenant_id`) y carga el profesional, los clientes, el catálogo y los presupuestos con el dominio. No emite facturas: el histórico son documentos importados (RF-IN-09) y sus PDF se cargan como documentos aprobados en el Bloque 4.
   - Hueco 1 de `docs/04-evaluacion-ia.md`: el 15 % de los PDF son escaneados, y todos llevan su JSON esperado.
   - Un `README.md` en la raíz que documente los documentos sintéticos. El README de portafolio completo sigue en el Bloque 11.
   - Los PDF van solo en `samples/`; `evals/extraction/` guarda los JSON emparejados por nombre y `manifest.json`.
   - El `total` de la verdad de referencia es el total impreso (base + cuota − IRPF); el Bloque 4 lo traduce al `total_amount` del dominio.
-  - El NIF ausente sembrado tiene el motivo esperado `falta_nif_cliente` (apoyo en RN-F-06). El Bloque 4 lo confirma y, si hace falta, propone ampliar RF-IN-05.
+  - El NIF ausente sembrado tiene el motivo esperado `falta_nif_cliente` (RN-F-06; RF-IN-05 ampliado el 23/11/2026).
   - Los PDF del histórico no llevan marca visible de demostración; lo sintético consta en sus metadatos.
 - **Hecho en el Bloque 3:** generador (`backend/tools/gen_synthetic.py` y `backend/tools/synthetic/`) con 156 PDF (23 escaneados, 18 con error sembrado, 8 «otros» y 5 trampas) y sus JSON. `gen_synthetic.py --check` regenera y compara. Los PDF se comparan por `content_sha256` y no byte a byte, porque zlib y libjpeg cambian entre plataformas.
   - `seed_demo.py` (`--account <email> --trade electricista|albanil`) con el caso de uso `LoadDemoSpace`, el rol de la app y una sola transacción. El id del espacio demo se deriva con `uuid5` a partir del de la cuenta, porque RLS no deja ver la fila desde la cuenta padre; pendiente de validar en la revisión. 884 pruebas pasan con PostgreSQL.
@@ -86,20 +90,9 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. Bloque 3: las correcciones de código de las revisiones de cierre están hechas (21/11/2026): 933 pruebas con PostgreSQL, sin omitidas; `--check` con 0 diferencias en 156 documentos; README de la raíz al día. Queda la documentación de `arquitecto-python` (ADR-024, arquitectura, ADR-020, docs/03, docs/04 y plan maestro).
-2. Segunda pasada de `seguridad-ia` hecha (21/11/2026), sin bloqueantes. Los hallazgos nuevos esperan la decisión de Borja:
-   - S3-R-01 (importante): la huella corta el PDF en la última `xref` y no ve lo que se añade detrás; los escapes `#xx` esquivan la prueba de contenido activo.
-   - S3-R-02 (importante): los teléfonos 0XX caen en números cortos reales. El del electricista es `061…` (urgencias) en 77 JSON.
-   - S3-R-03: `LoadDemoSpace.execute` acepta cualquier `TenantId`.
-   - S3-R-04: la prueba de destinos de las trampas no mira URL ni teléfonos.
-   - S3-R-05: la 0004 no revisa las filas existentes.
-   La documentación de `arquitecto-python` está hecha. Borja aprobó el 21/11/2026 corregir los cinco en este PR y dejar como están los puntos de documentación (P-07 en el Bloque 12, `/Subject` de la trampa, `may_flag_for_review` solo en las trampas, convención `KZF`, R-16). El código de los cinco está corregido: teléfonos `46X`/`49X` del segmento 4 (RD 2296/2004), huella del PDF completo con estructura validada, `LoadDemoSpace` con `AuthenticatedUser` y comprobación previa en la 0004. 939 pruebas con PostgreSQL; `--check`, con 0 diferencias. La documentación está al día (ADR-020, ADR-024, ADR-001, arquitectura y R-16). La revisión rápida de `seguridad-ia` da R-01 a R-05 por cerrados y no tiene bloqueantes. Corregidos también en el PR:
-   - S3-R-06: validación estricta del JPEG; `samples/` no cambia.
-   - S3-R-08: el núcleo de la carga va con alias privado y `__all__`, y lo vigila la prueba AST `tests/security/test_api_aislamiento_estructural.py`.
-   - Bloqueo `ACCESS EXCLUSIVE` en la 0004.
-
-   S3-R-07 y S3-R-09 quedan en «Pendiente». Verificación final del 21/11/2026, con PostgreSQL: 993 pruebas pasan; ruff, mypy, lint-imports (6 contratos), trazabilidad, `uv lock --check` y `--check` (156 documentos, 0 diferencias) en verde. Commit `c7c37dd` y PR #7 abierto el 21/11/2026, con el CI en verde; falta que Borja lo integre. Borja aprobó ese día la revisión de seguridad por bloque con la fase 7 del plan de verificación (plan maestro §7, «Flujo de entrega y calidad por bloque»).
-3. Borja revisa e integra el PR #7 (CI en verde el 21/11/2026). Después, Bloque 4.
+1. Bloque 4, fase 1 hecha (23/11/2026, sin commit): lectura de PDF en proceso aislado, seudonimización en tres capas y `SanitizedPrompt`; Tesseract, Presidio y spaCy en la imagen (+209 MB comprimida) y en el CI. Sobre los 156 PDF: 23 al OCR, máximo 1,98 s por documento, 0 fugas y 100 % de nombres no registrados (optimista: reglas ajustadas sobre el mismo conjunto). Verificado en local: ruff, mypy, 9 contratos, trazabilidad, `uv lock --check` y 886 pruebas (las de PostgreSQL y Tesseract, en el CI). Propuestas que esperan a Borja al cerrar el bloque: límites de PDF en ADR-010 (20 MiB, 50 páginas, 512 MiB, 30/60 s), metodología de RNF-17 (identificadores deformados por el OCR, conjunto no usado para ajustar), custodia de la tabla de equivalencias (ADR-030), huella de los modelos locales (LLM03) y el texto invisible de los PDF para `seguridad-ia`.
+2. Dominio hecho (23/11/2026, `arquitecto-python`, ya en la rama): `domain/documents` con estados, motivos de revisión de RF-IN-05 ampliado, validación aritmética pura (coincide con los motivos esperados de los 148 documentos con extracción) e histórico. ADR-017 cerrado en diseño; Borja aprobó ese día las propuestas A (`historical_quotes`) y B (el histórico comparte `Money`, `Quantity` y `Percentage`, no `LineItem`). Con la fase 1, 1285 pruebas en local y todo en verde. Sin commit.
+3. Fase 2: `backend-fastapi` hace la migración 0005 según «Qué necesita la migración de la fase 2» de ADR-017, `FileStoragePort`, la deduplicación y la cola (ADR-026).
 
 ## Pendiente
 
@@ -167,7 +160,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - F-06: `vue/no-v-html` es error y el lint falla con avisos.
 
   Pendientes:
-  - **Bloque 4 o 10 (F-03):** el registro enumera cuentas por el tiempo de respuesta, porque el SMTP es síncrono y solo se envía si el email es nuevo; y con el registro cerrado, el 403 revela la lista de emails habilitados. O se aplica la solución, o Borja acepta el riesgo;
+  - **Bloque 10 (F-03; Borja, 23/11/2026):** el registro enumera cuentas por el tiempo de respuesta, porque el SMTP es síncrono y solo se envía si el email es nuevo; y con el registro cerrado, el 403 revela la lista de emails habilitados;
   - **Bloque 10, antes del Bloque 12:**
     - F-02: secuestro previo de cuenta; guardar el hash de la contraseña en `email_verifications` y aplicarlo al verificar;
     - F-04: Argon2 sin límite de concurrencia, que permite tumbar la api por memoria; añadir un semáforo y responder 429 o 503;
@@ -255,8 +248,7 @@ Corregidos en el PR: S2-01, S2-02, S2-04/I-02/I-01, M-10, M-12 (dentro de S2-02)
 ### Hallazgos de las revisiones de cierre del Bloque 3 que no entran en su PR (20/11/2026)
 
 - **Bloque 4 (ingesta):**
-  - Motivo de revisión `contenido_sospechoso` para los documentos con instrucciones inyectadas (S3-03). Toca RF-IN-05 y necesita aprobación.
-  - Confirmar `falta_nif_cliente` como motivo de revisión; RF-IN-05 solo es aritmético.
+  - Motivos de revisión `contenido_sospechoso` (S3-03) y `falta_nif_cliente`: aprobados en RF-IN-05 el 23/11/2026; falta implementarlos.
   - Traducir el `total` impreso al `total_amount` del dominio.
   - Marcar en la verdad de referencia si cada dato personal está en el diccionario de la cuenta (§4.2).
   - Numeración del histórico importado (`F-2025-…`) frente a la serie que emite la app en el mismo espacio de demostración (S3-12); las dudas, al asesor.

@@ -198,7 +198,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | RF-IN-02 | El sistema clasifica cada documento como factura emitida, presupuesto u otro, y descarta los que no lo son con un motivo visible. |
 | RF-IN-03 | El sistema extrae de cada documento: emisor, cliente (nombre, NIF, dirección), número, fecha, líneas (concepto, cantidad, unidad, precio unitario, descuento), base, tipo y cuota de IVA, retención si existe y total. |
 | RF-IN-04 | Cada campo extraído lleva un nivel de confianza; los de baja confianza se marcan para revisión. |
-| RF-IN-05 | El sistema valida la coherencia aritmética (suma de líneas, IVA, total) y marca para revisión todo documento que no cuadre. |
+| RF-IN-05 | El sistema valida la coherencia aritmética (suma de líneas, IVA, total) y marca para revisión, con un motivo legible, todo documento que no cuadre, toda factura sin el NIF del cliente (RN-F-06) y todo documento con contenido sospechoso (instrucciones dirigidas al sistema). |
 | RF-IN-06 | El usuario revisa y corrige la extracción en una pantalla con el PDF original al lado antes de que el documento cuente para consultas. |
 | RF-IN-07 | Un documento importado dos veces en la misma cuenta (mismo hash de contenido) se detecta y no se duplica. |
 | RF-IN-08 | Los clientes se deduplican por NIF y, si no hay NIF, se proponen fusiones por similitud de nombre que el usuario confirma. |
@@ -404,7 +404,14 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | Cobro | Pago recibido de una factura, con fecha y forma de pago | `Payment` |
 | Serie | Secuencia de numeración (`F`, `R`, `P`) | `Series` |
 | Documento fuente | PDF importado del histórico | `SourceDocument` |
-| Extracción | Resultado estructurado de leer un documento fuente | `Extraction` |
+| Extracción | Resultado estructurado de leer un documento fuente: lo impreso, campo a campo. Corregirla en la revisión crea otra | `Extraction` |
+| Confianza | Nivel de seguridad de un campo extraído: alta, media o baja. La baja manda el documento a revisión | `Confidence` |
+| Motivo de revisión | Razón legible por la que un documento queda en «requiere revisión»: cuenta que no cuadra, dato que falta, NIF del cliente ausente, confianza baja o contenido sospechoso | `ReviewReason` |
+| Contenido sospechoso | Texto de un documento con instrucciones dirigidas al sistema; se trata como dato | `SuspiciousContent` |
+| Factura histórica | Factura importada y aprobada; de solo lectura, sin serie ni registro de facturación | `HistoricalInvoice` |
+| Presupuesto histórico | Presupuesto importado y aprobado; de solo lectura, separado de los presupuestos que emite la app (ADR-017) | `HistoricalQuote` |
+| Línea histórica | Línea de una factura o un presupuesto históricos, con su importe impreso | `HistoricalLine` |
+| Total impreso | Total que figura en un documento importado: base + cuota − retención de IRPF | `printed_total` |
 | Borrador | Documento aún editable, sin número definitivo | estado `draft` |
 | Emisión | Paso de borrador a factura numerada e inmutable | `issue()` |
 | Registro de facturación | Registro encadenado de cada emisión, según Verifactu | `BillingRecord` |

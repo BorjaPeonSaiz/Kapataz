@@ -235,7 +235,7 @@ Cada módulo es una carpeta en `src/kapataz/domain/`. Los nombres siguen el glos
 | `billing` | `Quote`, `Invoice`, `CorrectiveInvoice`, `LineItem`, `Money`, `TaxRate`, `Series`, numeración, emisión, `BillingRecord` |
 | `customers` | `Customer`, deduplicación, `TaxId` (validación de NIF, NIE y CIF) |
 | `catalog` | `CatalogItem`, precios de referencia |
-| `documents` | `SourceDocument`, `Extraction`, estados de revisión |
+| `documents` | `SourceDocument` y sus estados, `Extraction` con confianza por campo, `ReviewReason` y validación aritmética por código, `HistoricalInvoice`, `HistoricalQuote` y `HistoricalLine` (§5.3, ADR-017) |
 | `assistant` | Catálogo de herramientas (nombre y si son de lectura o de escritura), políticas de confirmación, transcripción. Los esquemas Pydantic que validan los parámetros de cada herramienta viven en `application/agent`, porque el dominio es Python puro |
 | `settings` | Perfil del profesional, perfil fiscal |
 | `accounts` | `Tenant`, `User`, `PlatformAdmin`, `Subscription`, sesiones, límites de consumo de IA |
@@ -487,6 +487,7 @@ erDiagram
     extractions ||--|{ extraction_fields : "contiene"
     source_documents ||--o| historical_invoices : "aprobado como"
     historical_invoices ||--|{ historical_lines : "contiene"
+    historical_invoices ||--|{ historical_vat_rows : "desglosa"
     source_documents ||--o{ chunks : "se trocea en"
     agent_runs ||--|{ agent_steps : "contiene"
 
@@ -514,6 +515,11 @@ erDiagram
         fk tenant_id FK
         fk historical_invoice_id FK
     }
+    historical_vat_rows {
+        id id PK
+        fk tenant_id FK
+        fk historical_invoice_id FK
+    }
     chunks {
         id id PK
         fk tenant_id FK
@@ -530,8 +536,38 @@ erDiagram
     }
 ```
 
-- `source_documents` guarda el hash del fichero (deduplicación por cuenta, RF-IN-07) y el estado de revisión. `extraction_fields` guarda la confianza por campo.
-- `historical_invoices` y `historical_lines` son el histórico importado y revisado. Están separados de `invoices` y no se mezclan con la serie emitida (RN-F-08, ADR-017).
+- `source_documents` guarda el hash del fichero, único por cuenta (RF-IN-07), la clase del documento y su estado. `extractions` solo se insertan: la del modelo y cada corrección de la revisión son filas nuevas (RF-IN-06). `extraction_fields` guarda cada campo con su ruta, su valor, su confianza (`high`, `medium`, `low`, RF-IN-04) y su posición opcional en el PDF.
+- `historical_invoices`, `historical_lines` y `historical_vat_rows` son el histórico importado y aprobado, con lo impreso: el desglose por tipos, las retenciones y el total impreso. Están separados de `invoices` y no se mezclan con la serie emitida (RN-F-08, ADR-017). Un trigger impide modificarlos; solo cambia `customer_id` al fusionar clientes (RF-IN-08), y excluir el documento los borra (RN-08). Columnas, restricciones y triggers, en «Cierre de diseño en el Bloque 4» de ADR-017.
+- Los presupuestos importados van en `historical_quotes`, con las mismas reglas (ADR-017, propuesta A aprobada por Borja el 23/11/2026).
+
+Estados de un documento importado (`SourceDocument`, `domain/documents`):
+
+```mermaid
+stateDiagram-v2
+    [*] --> uploaded: subir (RF-IN-01)
+    uploaded --> read: texto leído (pdfplumber u OCR)
+    uploaded --> failed: fallo técnico
+    read --> failed: fallo técnico
+    failed --> uploaded: reintentar (solo si es reintentable)
+    read --> discarded: clasificado como «otro» (RF-IN-02)
+    discarded --> read: el usuario lo rescata con su clase
+    read --> needs_review: extracción con motivos (RF-IN-04, RF-IN-05)
+    read --> ready: extracción sin motivos
+    needs_review --> needs_review: corregir (RF-IN-06)
+    needs_review --> ready: corregir
+    ready --> needs_review: corregir
+    needs_review --> approved: aprobar, con los motivos corregidos o aceptados
+    ready --> approved: aprobar
+    needs_review --> excluded: excluir (RN-08)
+    ready --> excluded: excluir
+    approved --> excluded: excluir, y se borra su histórico
+    excluded --> needs_review: reabrir
+    excluded --> ready: reabrir
+```
+
+- Solo `approved` cuenta para consultas, precios y búsquedas (RN-08). Aprobar crea el histórico en la misma transacción.
+- `needs_review` y `ready` esperan los dos al usuario: todo documento se revisa antes de contar, cuadre o no (RF-IN-06).
+- Un motivo de revisión puede bloquear (falta un dato que el histórico necesita), pedir que se acepte expresamente si no se corrige (una cuenta que no cuadra, el NIF del cliente ausente o no válido, contenido sospechoso) o ser informativo (confianza baja). La validación aritmética es una función pura del dominio (RN-02).
 - `chunks` tiene una columna `tsvector` y otra `vector` (pgvector) para la búsqueda híbrida (ADR-007).
 - `agent_runs` y `agent_steps` guardan herramienta, parámetros y duración, sin contenido de documentos.
 

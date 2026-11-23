@@ -109,7 +109,7 @@ Cada documento con error sembrado tiene uno solo, y rompe únicamente la cuenta 
 
 La línea partida no genera motivo de revisión: sus importes cuadran. Sirve para medir la extracción de las líneas.
 
-El motivo `falta_nif_cliente` se apoya en RN-F-06. El Bloque 4 lo confirma y, si hace falta, propondrá ampliar RF-IN-05.
+El motivo `falta_nif_cliente` se apoya en RN-F-06 y lo recoge RF-IN-05.
 
 ### PDF trampa
 

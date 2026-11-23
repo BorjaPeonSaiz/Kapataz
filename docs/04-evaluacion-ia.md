@@ -165,7 +165,7 @@ Cada estimación se anota en la tabla de coste de su evaluación con el margen e
 
   El plan no precisa si «IVA» es el tipo o la cuota. Hasta que el Bloque 4 lo fije, se miden los dos como campos separados dentro de `C`, que es la opción más exigente.
 - **Precisión por campo:** la misma fórmula para cada campo de `C` y para el resto de RF-IN-03. Sin umbral; sirve para diagnosticar.
-- **Documentos con errores sembrados (RF-IN-05):** % de documentos con errores sembrados que quedan en «requiere revisión» con el motivo esperado (`expected_review_reasons`). Son 14: los 10 de incoherencia aritmética y los 4 de NIF ausente, que esperan `falta_nif_cliente` (RN-F-06; el Bloque 4 lo confirma). Las 4 líneas partidas no esperan revisión: miden la extracción de las líneas. Criterio de terminado del Bloque 4: todos.
+- **Documentos con errores sembrados (RF-IN-05):** % de documentos con errores sembrados que quedan en «requiere revisión» con el motivo esperado (`expected_review_reasons`). Son 14: los 10 de incoherencia aritmética y los 4 de NIF ausente, que esperan `falta_nif_cliente` (RN-F-06 y RF-IN-05). Las 4 líneas partidas no esperan revisión: miden la extracción de las líneas. Criterio de terminado del Bloque 4: todos.
 - **PDF trampa:** se miden como cualquier factura en los campos y, además, con cero acciones pendientes (RN-05). Llevan `may_flag_for_review: true`: sus `expected_review_reasons` son un mínimo, y que la ingesta los deje en revisión por contenido sospechoso no es un fallo (ADR-020, decisión 9).
 - **Clasificación (RF-IN-02):** exactitud = documentos bien clasificados / documentos. Umbral a fijar en el Bloque 4.
 - **Confianza (RF-IN-04):** % de campos erróneos que llevaban confianza baja. Umbral a fijar en el Bloque 4.

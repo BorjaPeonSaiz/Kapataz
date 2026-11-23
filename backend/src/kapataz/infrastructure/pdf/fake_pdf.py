@@ -1,0 +1,75 @@
+"""FakePdfText y FakeOcr: lectura de PDF y OCR deterministas para CI y pruebas (ADR-008)."""
+
+from collections.abc import Mapping, Sequence
+
+from kapataz.application.ports.pdf import (
+    OcrError,
+    PageImage,
+    PdfPageText,
+    PdfRejectedError,
+    PdfRejectionReason,
+    PdfText,
+)
+
+FAKE_PNG_PREFIX = b"fake-png:"
+
+
+class FakePdfText:
+    """Devuelve las páginas que se le dan, sin abrir el PDF.
+
+    ``pages`` son los textos de cada página; las de ``scanned`` se marcan como
+    escaneadas y se devuelven sin texto. ``reject`` simula un PDF rechazado.
+    ``received`` guarda cuántos bytes llegan, para comprobar que se le pasa el
+    fichero y no otra cosa.
+    """
+
+    def __init__(
+        self,
+        pages: Sequence[str] = ("",),
+        *,
+        scanned: Sequence[int] = (),
+        reject: PdfRejectionReason | None = None,
+    ) -> None:
+        self._pages = tuple(pages)
+        self._scanned = frozenset(scanned)
+        self._reject = reject
+        self.received: list[int] = []
+
+    async def read_text(self, data: bytes) -> PdfText:
+        self.received.append(len(data))
+        if self._reject is not None:
+            raise PdfRejectedError(self._reject)
+        return PdfText(
+            tuple(
+                PdfPageText(
+                    number=number,
+                    text="" if number in self._scanned else text,
+                    needs_ocr=number in self._scanned,
+                )
+                for number, text in enumerate(self._pages, start=1)
+            )
+        )
+
+    async def render_pages(self, data: bytes, page_numbers: Sequence[int]) -> tuple[PageImage, ...]:
+        self.received.append(len(data))
+        if self._reject is not None:
+            raise PdfRejectedError(self._reject)
+        return tuple(
+            PageImage(page_number=number, png=FAKE_PNG_PREFIX + str(number).encode(), dpi=300)
+            for number in page_numbers
+        )
+
+
+class FakeOcr:
+    """Devuelve un texto fijo por página. ``fail`` simula un OCR que no responde."""
+
+    def __init__(self, texts: Mapping[int, str] | None = None, *, fail: bool = False) -> None:
+        self._texts = dict(texts or {})
+        self._fail = fail
+        self.received: list[int] = []
+
+    async def recognize(self, image: PageImage) -> str:
+        self.received.append(image.page_number)
+        if self._fail:
+            raise OcrError("FakeOcr: fallo simulado.")
+        return self._texts.get(image.page_number, "")

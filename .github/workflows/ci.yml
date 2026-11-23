@@ -223,6 +223,9 @@ jobs:
       TEST_DATABASE_MIGRATION_URL: postgresql+asyncpg://kapataz_owner:owner-ci@localhost:5432/kapataz_test
       LLM_BACKEND: fake
       EMAIL_BACKEND: fake
+      # Las pruebas de OCR y de RNF-17 con escaneados corren siempre en CI: si
+      # falta Tesseract, fallan en vez de omitirse (ADR-010).
+      KAPATAZ_REQUIRE_TESSERACT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -233,6 +236,12 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
+      - name: Tesseract con español (OCR, ADR-010)
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends tesseract-ocr tesseract-ocr-spa
+          tesseract --version
+          tesseract --list-langs | grep -qx spa
       - name: Roles de PostgreSQL (kapataz_owner y kapataz_app)
         env:
           PGHOST: localhost

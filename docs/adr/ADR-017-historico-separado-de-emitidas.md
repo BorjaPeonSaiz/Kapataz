@@ -3,9 +3,10 @@
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-11-19. Borja aprueba que el cierre pase al Bloque 4, que es el que crea el histórico; el Bloque 2 verifica el lado de las facturas emitidas.
+- **Modificado:** 2026-11-23. Cierre de diseño en el Bloque 4 (arquitecto-python): modelo del dominio, traducción del total impreso y requisitos de la migración. Las propuestas A y B de «Cierre de diseño en el Bloque 4» esperan la aprobación de Borja.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-IN-06, RF-IN-08, RF-IN-09, RF-CO-02, RF-CO-03, RF-CO-04, RN-07, RN-08, RN-F-01, RN-F-02, RN-F-07, RN-F-08, RN-F-13
-- **Se cierra en:** Bloque 4
+- **Se cierra en:** Bloque 4. Diseño cerrado el 23/11/2026; falta la verificación de base de datos, que llega con la migración de la fase 2 del bloque.
 
 ## Contexto
 
@@ -34,11 +35,11 @@ Fuerzas:
 
 Opción 1.
 
-- Al aprobar una extracción (RF-IN-06), sus datos pasan a `historical_invoices` y `historical_lines`, enlazados con su `source_documents` para citarlos.
+- Al aprobar una extracción (RF-IN-06), sus datos pasan a `historical_invoices` (o `historical_quotes`, si es un presupuesto) y `historical_lines`, enlazados con su `source_documents` para citarlos.
 - El histórico no usa `series_counters`, no genera `billing_records` y no tiene los triggers de factura emitida. Solo se puede excluir o borrar, con recálculo en la misma transacción (RN-08).
 - Los clientes son comunes a ambos y se deduplican por NIF o por similitud confirmada (RF-IN-08).
 - Las consultas agregadas combinan las dos fuentes en un único módulo de persistencia. Cada resultado lleva su origen (emitida por la app o histórico) y el enlace a su documento.
-- Las dos fuentes comparten objetos de valor del dominio (`LineItem`, `Money`), no tablas.
+- Las dos fuentes comparten objetos de valor del dominio (`Money`, `Quantity`, `Percentage`), no tablas. El histórico tiene su propia línea (`HistoricalLine`).
 
 El Bloque 2 fija el lado de las facturas emitidas: la serie y la cadena no se enlazan con ninguna tabla ajena. El Bloque 4, que crea `historical_invoices` y `historical_lines` al aprobar extracciones, cierra este ADR con sus migraciones y sus pruebas.
 
@@ -68,3 +69,71 @@ El Bloque 2 fija el lado de las facturas emitidas: la serie y la cadena no se en
 - `tests/integration/documents/test_historico_solo_lectura.py`: no hay caso de uso ni endpoint que modifique una factura histórica aprobada; solo excluirla. `@pytest.mark.req("RF-IN-09")`.
 - `tests/integration/queries/test_total_facturado_dos_fuentes.py`: `total_facturado` suma emitidas e histórico, y cada fuente lleva su origen y su enlace. `@pytest.mark.req("RF-CO-03")`.
 - `tests/integration/queries/test_exclusion_recalcula.py`: excluir un documento lo retira de totales, precios y búsqueda en la misma transacción. `@pytest.mark.req("RN-08")`.
+
+## Cierre de diseño en el Bloque 4
+
+### Lo construido en el dominio
+
+- `backend/src/kapataz/domain/documents/historical.py`: `HistoricalInvoice`, `HistoricalQuote`, `HistoricalLine`, `HistoricalVatRow`, `HistoricalShare`, `HistoricalParty` y `historical_from`, que traduce una `Extraction` aprobada.
+- `SourceDocument.approve` (`source_document.py`) es el único camino que crea un histórico: recalcula los motivos de revisión, exige que no quede ninguno que bloquee ni ninguno sin aceptar y devuelve el documento aprobado junto con su histórico.
+- Solo lectura en el dominio: los tipos son `frozen`, no tienen ningún método público que devuelva otro histórico y no tienen serie, contador, estado fiscal, tipo de factura de la AEAT ni `BillingRecord`. El número es el texto impreso, no un `DocumentNumber`: «F-2025-0099» no es la serie F de la app.
+- Corregir un histórico aprobado es excluir el documento, reabrirlo, corregir la extracción y aprobarlo otra vez: se borra el histórico anterior y se crea otro. Ningún camino lo modifica (RF-IN-09).
+
+### Traducción del total impreso
+
+ADR-020 (decisión 4) dejó al Bloque 4 traducir el `total` impreso (base + cuota − retención de IRPF) a los importes del dominio. Decisión:
+
+- **Se guarda lo impreso, por filas:** cada fila del desglose de IVA (tipo, base y cuota), la retención de IRPF y la de garantía (importe y, si consta, tipo), el total impreso (`printed_total`) y el líquido impreso (`printed_amount_due`).
+- **Los importes del dominio se derivan, con los nombres de `InvoiceTotals`,** para que las consultas traten igual las dos fuentes:
+  - `base` y `tax`: suma de las filas;
+  - `total_amount` = base + cuota, el ImporteTotal de la AEAT;
+  - `collectible` = `total_amount` − IRPF, que equivale al total impreso;
+  - `amount_due` = `collectible` − garantía, que equivale al líquido impreso.
+- **Si el total impreso no cuadra** y el usuario lo aprobó manteniéndolo («Mantener el total tal como está»), `printed_total` ≠ `collectible` (`matches_printed_total` es falso). Las consultas usan los importes derivados, porque base y cuota son lo que se declaró y lo que respalda cada fila; la cita al documento enseña lo impreso.
+- No se reutiliza `InvoiceTotals`: su `TaxBreakdown` exige un `TaxRate`, la lista cerrada de lo que la app emite, y un 18 % de una factura de hace años no cabe. Por lo mismo, el tipo de IVA del histórico es un `Percentage`.
+
+### Decisiones del cierre, dentro de la decisión aceptada
+
+1. **Un histórico por documento:** `source_document_id` es único en el histórico. Un documento reabierto y aprobado otra vez crea un histórico nuevo después de borrar el anterior.
+2. **Enlace con el cliente:** `customer_id` se fija al aprobar (RF-IN-08: el cliente existente con ese NIF o uno nuevo). Una fusión de clientes confirmada después solo puede cambiar `customer_id`; nada más del histórico es modificable.
+3. **El NIF del papel es texto:** `HistoricalParty.tax_id` guarda lo impreso, válido o no; para enlazar se usa `valid_tax_id`. Así un NIF mal impreso y aceptado en la revisión no se pierde.
+4. **Lo que el histórico necesita para existir** (número, fecha, nombre del cliente, al menos una línea con concepto e importe, al menos una fila con base y cuota, total, e importe de toda retención con tipo) bloquea la aprobación con el motivo `falta_dato` mientras falte. El resto, como el NIF o el domicilio, puede faltar.
+
+### Propuestas aprobadas por Borja (23/11/2026)
+
+- **A. Presupuestos importados.** La ingesta importa facturas y presupuestos (§1.3, RF-IN-02, RF-IN-03), y RF-PR-02 usa los presupuestos parecidos del histórico. La decisión de este ADR solo nombra `historical_invoices`, y meter un presupuesto importado en `quotes` lo mezclaría con la serie P y con los presupuestos pendientes de respuesta (RF-CO-04). Propuesta: `HistoricalQuote` en el dominio (ya escrito, con los mismos importes que `HistoricalInvoice` y `valid_until` en lugar de `due_date`) y una tabla `historical_quotes` con las mismas reglas de solo lectura. Sus líneas y filas de IVA irían en `historical_lines` y `historical_vat_rows` con dos claves foráneas excluyentes (`CHECK (num_nonnulls(historical_invoice_id, historical_quote_id) = 1)`), para no duplicar las tablas de líneas.
+- **B. Objetos de valor compartidos.** Donde la decisión dice «Las dos fuentes comparten objetos de valor del dominio (`LineItem`, `Money`)», se propone «comparten `Money`, `Quantity` y `Percentage`». `LineItem` recalcula la base de la línea, que en el histórico es impresa y puede haberse aceptado sin cuadrar; exige precio y cantidad, que una partida alzada no trae, y lleva marcas de la emisión (material, fuera de obra, origen) que un documento ajeno no tiene. `HistoricalLine` es la línea del histórico.
+
+### Qué necesita la migración de la fase 2
+
+Importes en céntimos `INTEGER` y porcentajes en `numeric(5,2)` (ADR-009); `tenant_id` y política RLS en cada tabla (ADR-024), y claves foráneas compuestas con `tenant_id`, como en el núcleo fiscal.
+
+- **`source_documents`:** `filename`, `content_hash char(64)` con `UNIQUE (tenant_id, content_hash)` (RF-IN-07), `status`, `kind`, `text_source`, `discarded_as`, `failure`, `suspicious_content` (`jsonb`, lista de `{source, page}`), `uploaded_at`, `approved_at`, `current_extraction_id` y la clave del fichero en `FileStoragePort`. `CHECK` con los invariantes de `SourceDocument`: `status = 'discarded'` si y solo si hay `discarded_as` y `kind = 'otro'`; `status = 'failed'` si y solo si hay `failure`; `status = 'approved'` si y solo si hay `approved_at`; extracción vigente en `needs_review`, `ready`, `approved` y `excluded`, y en ningún otro estado.
+- **`extractions`:** `origin` (`model`, `review`), `kind` y `created_at`. Solo se insertan: la del modelo y cada corrección son filas nuevas (RF-IN-06), y la del modelo queda para medir RNF-06 y RF-IN-04.
+- **`extraction_fields`:** `path` (la ruta de `Extraction.fields`, única por extracción), `value` en texto canónico (importe con dos decimales y punto, fecha ISO, `true` o `false`), `confidence` (`high`, `medium`, `low`) y la posición opcional (`page`, `x0`, `top`, `x1`, `bottom`: todas o ninguna).
+- **`historical_invoices`** (y `historical_quotes`): `source_document_id` único, `customer_id`, `number`, `issue_date`, `due_date` (o `valid_until`), emisor y cliente impresos (nombre, NIF y domicilio), `reverse_charge`, retención de IRPF y de garantía (tipo e importe), `printed_total_cents`, `printed_amount_due_cents` y `approved_at`. Ninguna columna `series`, ningún contador y ningún enlace con `billing_records`.
+- **`historical_vat_rows`** (nueva): tipo (nulo con inversión del sujeto pasivo), base y cuota, únicas por documento y tipo. El histórico puede traer varios tipos en una factura (RN-F-13), y una columna por importe no basta.
+- **`historical_lines`:** posición, concepto, cantidad (`numeric(9,3)`), unidad, precio, descuento, importe y tipo de IVA; solo el concepto y el importe son obligatorios.
+- **Triggers** (código `KZF08`, por RN-F-08):
+  - un `UPDATE` de `historical_invoices` o `historical_quotes` falla salvo que solo cambie `customer_id`;
+  - un `UPDATE` de `historical_lines` o `historical_vat_rows` falla siempre;
+  - un `INSERT` en el histórico exige que su documento sea de la misma cuenta, esté `approved` y sea de la clase de la tabla (`factura` o `presupuesto`);
+  - un `UPDATE` de `extractions` o `extraction_fields` falla siempre;
+  - `TRUNCATE` falla con `KZF00`, como en el núcleo fiscal.
+
+  El `DELETE` del histórico queda permitido: es la exclusión de RN-08, en la misma transacción que el paso del documento a `excluded`.
+
+### Verificación del cierre
+
+En verde, en el dominio (`backend/tests/unit/domain/`):
+
+- `test_historical.py`: traducción del total, varios tipos e inversión por filas, líneas impresas y calculadas, solo lectura (inmutable, sin métodos públicos, sin serie, estado ni registro) y datos obligatorios. `req("RF-IN-09")`, `req("RN-F-08")`.
+- `test_source_document.py`: estados, matriz de transiciones, aprobación bloqueada o con motivos aceptados, exclusión y reapertura. `req("RF-IN-06")`, `req("RN-08")`.
+
+Pendientes, con la migración de la fase 2 (`backend/tests/integration/documents/`), además de las cinco pruebas del Bloque 4 de «Verificación»:
+
+- `test_historico_trigger_solo_lectura.py`: un `UPDATE` por SQL directo de cualquier columna del histórico salvo `customer_id`, o de una línea o una fila de IVA, falla con `KZF08`. `req("RF-IN-09")`, `req("RN-F-08")`.
+- `test_historico_alta_atada.py`: no se inserta un histórico de un documento sin aprobar, de otra cuenta o de otra clase. `req("RN-F-08")`.
+- `test_documento_duplicado_sql.py`: el mismo `content_hash` en la misma cuenta falla y en otra cuenta pasa. `req("RF-IN-07")`.
+- `test_extracciones_solo_insercion.py`: una extracción y sus campos no se modifican. `req("RF-IN-06")`.
+- La prueba de RLS de la arquitectura (§5.4) incluye las tablas nuevas, y `test_historico_separado.py` sigue en verde con ellas creadas.

@@ -1,0 +1,232 @@
+"""Proceso aislado que abre un PDF no confiable (T-42, LC-D).
+
+``PdfPlumberReader`` lo lanza con ``python -m kapataz.infrastructure.pdf.sandbox``
+para cada documento: el PDF entra por la entrada estándar y el resultado sale en
+JSON por la salida estándar. Así un PDF bomba o diseñado para agotar la CPU
+solo tumba este proceso, que el padre mata al agotar el tiempo, y nunca el
+worker ni los demás documentos de la cola.
+
+En Linux (producción y CI) el proceso fija antes de leer nada un límite de
+memoria virtual (``RLIMIT_AS``) y de tiempo de CPU (``RLIMIT_CPU``). En Windows
+no existen; queda el tiempo de reloj que aplica el padre.
+
+Nunca escribe en la salida nada del contenido salvo el texto extraído, y los
+errores solo llevan el motivo tipado y el nombre de la excepción.
+
+Criterio de página escaneada
+    Una página necesita OCR si su capa de texto tiene menos de
+    ``MIN_TEXT_CHARS`` caracteres alfanuméricos, o si las imágenes cubren al
+    menos ``SCANNED_IMAGE_COVERAGE`` de la página y el texto tiene menos de
+    ``MIN_TEXT_CHARS_OVER_IMAGE``. El segundo caso es el escaneado al que el
+    programa de escaneo le añade un encabezado o un pie de texto («Escaneado con
+    ...», «Página 1»). Un escaneado con capa de texto invisible (PDF «buscable»)
+    tiene texto suficiente y se lee sin OCR, como el resto.
+"""
+
+import base64
+import io
+import json
+import sys
+from collections.abc import Sequence
+from typing import Any
+
+MIN_TEXT_CHARS = 40
+MIN_TEXT_CHARS_OVER_IMAGE = 200
+SCANNED_IMAGE_COVERAGE = 0.5
+
+# Motivos que entiende el padre. Son los valores de PdfRejectionReason; no se
+# importa para que este proceso cargue lo mínimo antes de fijar los límites.
+_ENCRYPTED = "cifrado"
+_MALFORMED = "malformado"
+_NO_PAGES = "sin_paginas"
+_TOO_MANY_PAGES = "demasiadas_paginas"
+_PAGE_TOO_LARGE = "pagina_demasiado_grande"
+_TOO_MUCH_TEXT = "demasiado_texto"
+_TOO_COMPLEX = "demasiado_complejo"
+
+
+class _RejectedError(Exception):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _apply_resource_limits(max_memory_bytes: int, cpu_seconds: int) -> None:
+    if sys.platform != "win32":
+        import resource  # noqa: PLC0415 - solo existe en Unix
+
+        resource.setrlimit(resource.RLIMIT_AS, (max_memory_bytes, max_memory_bytes))
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
+
+
+def _meaningful_chars(text: str) -> int:
+    return sum(char.isalnum() for char in text)
+
+
+def _image_coverage(page: Any) -> float:  # noqa: ANN401 - pdfplumber no publica tipos
+    page_area = float(page.width) * float(page.height)
+    if page_area <= 0:
+        return 0.0
+    covered = 0.0
+    for image in page.images:
+        width = max(0.0, float(image["x1"]) - float(image["x0"]))
+        height = max(0.0, float(image["bottom"]) - float(image["top"]))
+        covered += width * height
+    return min(1.0, covered / page_area)
+
+
+def needs_ocr(text: str, image_coverage: float) -> bool:
+    """Criterio de página escaneada (ver el docstring del módulo)."""
+    chars = _meaningful_chars(text)
+    if chars < MIN_TEXT_CHARS:
+        return True
+    return image_coverage >= SCANNED_IMAGE_COVERAGE and chars < MIN_TEXT_CHARS_OVER_IMAGE
+
+
+def _check_page_size(width: float, height: float, max_side: float) -> None:
+    if width <= 0 or height <= 0:
+        raise _RejectedError(_MALFORMED)
+    if max(width, height) > max_side:
+        raise _RejectedError(_PAGE_TOO_LARGE)
+
+
+def _read_text(data: bytes, limits: dict[str, Any]) -> dict[str, Any]:
+    import pdfplumber  # noqa: PLC0415 - después de fijar los límites
+    from pdfminer.pdfdocument import PDFEncryptionError  # noqa: PLC0415
+    from pdfplumber.utils.exceptions import PdfminerException  # noqa: PLC0415
+
+    try:
+        pdf = pdfplumber.open(io.BytesIO(data))
+    except PdfminerException as error:
+        cause = error.args[0] if error.args else None
+        if isinstance(cause, PDFEncryptionError):
+            raise _RejectedError(_ENCRYPTED) from None
+        raise _RejectedError(_MALFORMED) from None
+    with pdf:
+        pages = pdf.pages
+        if not pages:
+            raise _RejectedError(_NO_PAGES)
+        if len(pages) > limits["max_pages"]:
+            raise _RejectedError(_TOO_MANY_PAGES)
+        result = []
+        for number, page in enumerate(pages, start=1):
+            _check_page_size(float(page.width), float(page.height), limits["max_page_side_points"])
+            text = page.extract_text() or ""
+            if len(text) > limits["max_chars_per_page"]:
+                raise _RejectedError(_TOO_MUCH_TEXT)
+            result.append(
+                {
+                    "number": number,
+                    "text": text,
+                    "needs_ocr": needs_ocr(text, _image_coverage(page)),
+                }
+            )
+            # Libera los objetos de la página: un documento de 50 páginas no
+            # tiene por qué tenerlas todas en memoria.
+            page.close()
+    return {"pages": result}
+
+
+def _render_scale(width: float, height: float, limits: dict[str, Any]) -> float:
+    """Escala de rasterización: ``ocr_dpi`` salvo que supere los píxeles permitidos."""
+    max_pixels = limits["ocr_max_pixels"]
+    for dpi in range(limits["ocr_dpi"], limits["ocr_min_dpi"] - 1, -25):
+        scale = dpi / 72
+        if width * scale * height * scale <= max_pixels:
+            return scale
+    raise _RejectedError(_PAGE_TOO_LARGE)
+
+
+def _render(data: bytes, page_numbers: Sequence[int], limits: dict[str, Any]) -> dict[str, Any]:
+    import pypdfium2  # noqa: PLC0415 - después de fijar los límites
+
+    try:
+        document = pypdfium2.PdfDocument(data)
+    except pypdfium2.PdfiumError as error:
+        if "password" in str(error).lower():
+            raise _RejectedError(_ENCRYPTED) from None
+        raise _RejectedError(_MALFORMED) from None
+    images = []
+    try:
+        if len(document) > limits["max_pages"]:
+            raise _RejectedError(_TOO_MANY_PAGES)
+        for number in page_numbers:
+            if not 1 <= number <= len(document):
+                raise _RejectedError(_MALFORMED)
+            page = document[number - 1]
+            try:
+                width, height = page.get_size()
+                _check_page_size(width, height, limits["max_page_side_points"])
+                scale = _render_scale(width, height, limits)
+                bitmap = page.render(scale=scale, grayscale=True)
+                image = bitmap.to_pil()
+                buffer = io.BytesIO()
+                image.save(buffer, format="PNG")
+            finally:
+                page.close()
+            images.append(
+                {
+                    "page_number": number,
+                    "dpi": round(scale * 72),
+                    "png": base64.b64encode(buffer.getvalue()).decode("ascii"),
+                }
+            )
+    finally:
+        document.close()
+    return {"images": images}
+
+
+def run(operation: str, data: bytes, limits: dict[str, Any], page_numbers: Sequence[int]) -> str:
+    """Ejecuta la operación y devuelve el JSON de respuesta. Nunca lanza."""
+    try:
+        if operation == "text":
+            result = _read_text(data, limits)
+        elif operation == "render":
+            result = _render(data, page_numbers, limits)
+        else:
+            return json.dumps({"rejected": _MALFORMED, "detail": "operacion"})
+    except _RejectedError as rejected:
+        return json.dumps({"rejected": rejected.reason})
+    except (MemoryError, RecursionError) as error:
+        return json.dumps({"rejected": _TOO_COMPLEX, "detail": type(error).__name__})
+    except Exception as error:  # noqa: BLE001 - cualquier fallo del lector es un PDF ilegible
+        exhausted = _resource_exhaustion(error)
+        if exhausted is not None:
+            return json.dumps({"rejected": _TOO_COMPLEX, "detail": exhausted})
+        return json.dumps({"rejected": _MALFORMED, "detail": type(error).__name__})
+    return json.dumps(result, ensure_ascii=False)
+
+
+def _resource_exhaustion(error: BaseException) -> str | None:
+    """Memoria o recursión agotadas dentro de otra excepción.
+
+    pdfplumber envuelve en ``PdfminerException`` cualquier error de pdfminer,
+    también el ``MemoryError`` de una bomba de descompresión.
+    """
+    seen: list[BaseException] = []
+    pending: list[BaseException] = [error]
+    while pending and len(seen) < 10:  # noqa: PLR2004 - cadena de excepciones acotada
+        current = pending.pop()
+        if any(current is item for item in seen):
+            continue
+        seen.append(current)
+        if isinstance(current, (MemoryError, RecursionError)):
+            return type(current).__name__
+        pending.extend(arg for arg in current.args if isinstance(arg, BaseException))
+        pending.extend(item for item in (current.__cause__, current.__context__) if item)
+    return None
+
+
+def main() -> None:
+    operation = sys.argv[1]
+    request = json.loads(sys.argv[2])
+    limits: dict[str, Any] = request["limits"]
+    _apply_resource_limits(limits["max_memory_bytes"], limits["cpu_seconds"])
+    data = sys.stdin.buffer.read()
+    output = run(operation, data, limits, request.get("pages", []))
+    sys.stdout.buffer.write(output.encode("utf-8"))
+    sys.stdout.buffer.flush()
+
+
+if __name__ == "__main__":
+    main()

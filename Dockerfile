@@ -51,8 +51,14 @@ ARG GIT_COMMIT=unknown
 # Parches de seguridad de Debian publicados después del digest fijado (Trivy
 # falla con CVE altos o críticos que ya tienen arreglo). pip sobra: la app
 # corre desde /app/.venv, instalado por uv.
+#
+# Tesseract y su modelo de español para el OCR de los PDF escaneados, en
+# nuestro servidor (ADR-010, RN-11). Los paquetes de Debian estable solo
+# cambian con parches de seguridad; la versión instalada la comprueban las
+# pruebas de OCR del CI.
 RUN apt-get update \
     && apt-get upgrade --yes --no-install-recommends \
+    && apt-get install --yes --no-install-recommends tesseract-ocr tesseract-ocr-spa \
     && rm -rf /var/lib/apt/lists/* \
     && python -m pip uninstall --yes --quiet pip
 
