@@ -26,6 +26,7 @@ from kapataz.domain.billing.payment import Payment, PaymentMethod
 from kapataz.domain.billing.quantity import Quantity
 from kapataz.domain.billing.quote import PriceSource, Quote, QuoteLine, QuoteStatus, QuoteVersion
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItemOrigin
+from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.infrastructure.persistence.tables import GLOBAL_TABLES_WITHOUT_RLS
 from tests.billing_support import (
     SEED_AT,
@@ -35,6 +36,7 @@ from tests.billing_support import (
     create_account,
     draft_invoice,
 )
+from tests.documents_support import add_approved
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import issue_new, issue_use_case, run_sql
 
@@ -73,6 +75,14 @@ KNOWN_BUSINESS_TABLES = frozenset(
         "billing_chain_heads",
         "billing_records",
         "payments",
+        # Ingesta e histórico (migración 0005).
+        "source_documents",
+        "extractions",
+        "extraction_fields",
+        "historical_invoices",
+        "historical_quotes",
+        "historical_vat_rows",
+        "historical_lines",
     }
 )
 
@@ -125,6 +135,11 @@ class SeededAccount:
     draft_invoice_id: UUID
     corrective_invoice_id: UUID
     payment_id: UUID
+    invoice_document_id: UUID
+    quote_document_id: UUID
+    extraction_id: UUID
+    historical_invoice_id: UUID
+    historical_quote_id: UUID
 
 
 def _seed_every_table(factory) -> SeededAccount:
@@ -189,6 +204,15 @@ def _seed_every_table(factory) -> SeededAccount:
             await uow.commit()
 
     asyncio.run(add_rest())
+    # source_documents, extractions, extraction_fields, los dos históricos, sus
+    # filas de IVA y sus líneas (las de factura y las de presupuesto).
+    invoice_document, historical_invoice = asyncio.run(
+        add_approved(factory, tenant_id, customer_id, DocumentKind.INVOICE)
+    )
+    quote_document, historical_quote = asyncio.run(
+        add_approved(factory, tenant_id, customer_id, DocumentKind.QUOTE)
+    )
+    assert invoice_document.extraction is not None
     return SeededAccount(
         tenant_id=tenant_id,
         customer_id=customer_id,
@@ -199,6 +223,11 @@ def _seed_every_table(factory) -> SeededAccount:
         draft_invoice_id=draft_id,
         corrective_invoice_id=corrective_id,
         payment_id=payment.id,
+        invoice_document_id=invoice_document.id,
+        quote_document_id=quote_document.id,
+        extraction_id=invoice_document.extraction.id,
+        historical_invoice_id=historical_invoice.id,
+        historical_quote_id=historical_quote.id,
     )
 
 
@@ -376,7 +405,8 @@ def test_toda_clave_foranea_entre_tablas_de_negocio_lleva_la_cuenta(database):
         ):
             problems.append((name, child, parent, child_first, parent_first, size))
     assert problems == []
-    assert composite >= 14  # Las catorce de la migración 0003.
+    # Las catorce de la migración 0003 y las once de la 0005.
+    assert composite >= 25
 
 
 # --------------------------------------------------------- sin cuenta fijada
@@ -565,6 +595,14 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
         "b_quote_line": b.quote_line_id,
         "b_issued": b.issued_invoice_id,
         "b_draft": b.draft_invoice_id,
+        "a_document": a.invoice_document_id,
+        "a_extraction": a.extraction_id,
+        "a_historical_invoice": a.historical_invoice_id,
+        "a_historical_quote": a.historical_quote_id,
+        "b_document": b.invoice_document_id,
+        "b_extraction": b.extraction_id,
+        "b_historical_invoice": b.historical_invoice_id,
+        "b_historical_quote": b.historical_quote_id,
     }
     first_line = "invoice_id = :a_draft AND position = 1"
     cases = {
@@ -601,6 +639,44 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
             "invoice_corrections",
             "corrective_invoice_id = :a_corrective",
             "'rectified_invoice_id', CAST(:b_issued AS uuid), 'position', 2",
+        ),
+        # Ingesta e histórico (0005). La fusión de clientes (RF-IN-08) solo
+        # puede reasignar el histórico a un cliente de la misma cuenta.
+        "fk_historical_invoices_customer": (
+            "UPDATE historical_invoices SET customer_id = :b_customer "
+            "WHERE id = :a_historical_invoice"
+        ),
+        "fk_historical_quotes_customer": (
+            "UPDATE historical_quotes SET customer_id = :b_customer WHERE id = :a_historical_quote"
+        ),
+        "fk_source_documents_current_extraction": (
+            "UPDATE source_documents SET current_extraction_id = :b_extraction "
+            "WHERE id = :a_document"
+        ),
+        "fk_extractions_source_document": _copy_row(
+            "extractions",
+            "id = :a_extraction",
+            "'id', gen_random_uuid(), 'source_document_id', CAST(:b_document AS uuid)",
+        ),
+        "fk_extraction_fields_extraction": _copy_row(
+            "extraction_fields",
+            "extraction_id = :a_extraction AND path = 'number'",
+            "'extraction_id', CAST(:b_extraction AS uuid)",
+        ),
+        "fk_historical_invoices_source_document": _copy_row(
+            "historical_invoices",
+            "id = :a_historical_invoice",
+            "'id', gen_random_uuid(), 'source_document_id', CAST(:b_document AS uuid)",
+        ),
+        "fk_historical_vat_rows_invoice": _copy_row(
+            "historical_vat_rows",
+            "historical_invoice_id = :a_historical_invoice",
+            "'id', gen_random_uuid(), 'historical_invoice_id', CAST(:b_historical_invoice AS uuid)",
+        ),
+        "fk_historical_lines_quote": _copy_row(
+            "historical_lines",
+            "historical_quote_id = :a_historical_quote AND position = 0",
+            "'id', gen_random_uuid(), 'historical_quote_id', CAST(:b_historical_quote AS uuid)",
         ),
     }
 

@@ -4,7 +4,7 @@ Todos filtran por la cuenta fijada (``TenantScope``); RLS vuelve a hacerlo en
 la base de datos (ADR-024).
 """
 
-from sqlalchemy import select
+from sqlalchemy import String, cast, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -98,16 +98,50 @@ class SqlCustomerRepository:
                 CustomerRow.tenant_id == self._scope.tenant_id, CustomerRow.id == customer_id
             )
         )
-        if row is None:
-            return None
-        return Customer(
-            id=CustomerId(row.id),
-            tenant_id=TenantId(row.tenant_id),
-            name=row.name,
-            tax_id=None if row.tax_id is None else TaxId(row.tax_id),
-            address=row.address,
-            created_at=row.created_at,
+        return None if row is None else _to_customer(row)
+
+    async def get_by_tax_id(self, tax_id: TaxId) -> Customer | None:
+        # uq_customers_tenant_id_tax_id hace de índice (RF-IN-08).
+        row = await self._session.scalar(
+            select(CustomerRow).where(
+                CustomerRow.tenant_id == self._scope.tenant_id, CustomerRow.tax_id == str(tax_id)
+            )
         )
+        return None if row is None else _to_customer(row)
+
+    async def find_similar_by_name(
+        self, name: str, *, min_similarity: float, limit: int
+    ) -> tuple[Customer, ...]:
+        if not 0 < min_similarity <= 1 or limit < 1:
+            msg = "La similitud mínima va de 0 a 1 y se pide al menos un candidato."
+            raise ValueError(msg)
+        # El operador % de pg_trgm usa el índice GIN ix_customers_name_trgm con
+        # el umbral de la transacción (SET LOCAL): la búsqueda no recorre la
+        # tabla entera. El orden, del más parecido al menos.
+        await self._session.execute(
+            text("SELECT set_config('pg_trgm.similarity_threshold', :threshold, true)"),
+            {"threshold": str(min_similarity)},
+        )
+        key = func.customer_name_key(CustomerRow.name)
+        wanted = func.customer_name_key(cast(name, String))
+        rows = await self._session.scalars(
+            select(CustomerRow)
+            .where(CustomerRow.tenant_id == self._scope.tenant_id, key.op("%")(wanted))
+            .order_by(func.similarity(key, wanted).desc(), CustomerRow.created_at, CustomerRow.id)
+            .limit(limit)
+        )
+        return tuple(_to_customer(row) for row in rows)
+
+
+def _to_customer(row: CustomerRow) -> Customer:
+    return Customer(
+        id=CustomerId(row.id),
+        tenant_id=TenantId(row.tenant_id),
+        name=row.name,
+        tax_id=None if row.tax_id is None else TaxId(row.tax_id),
+        address=row.address,
+        created_at=row.created_at,
+    )
 
 
 class SqlCatalogRepository:

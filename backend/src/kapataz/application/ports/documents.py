@@ -1,0 +1,114 @@
+"""Repositorios de la ingesta: documentos importados e histórico (RF-IN-01 a RF-IN-09, ADR-017).
+
+Como los de facturación (``repositories``), trabajan en la cuenta fijada en la
+unidad de trabajo y un id de otra cuenta se comporta como uno que no existe.
+"""
+
+from collections.abc import Collection
+from dataclasses import dataclass
+from typing import Protocol
+
+from kapataz.domain.customers.model import CustomerId
+from kapataz.domain.documents.content_hash import ContentHash
+from kapataz.domain.documents.extraction import DocumentKind, Extraction
+from kapataz.domain.documents.historical import HistoricalInvoice, HistoricalQuote
+from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.documents.source_document import (
+    DocumentStatus,
+    FailureReason,
+    OtherDocumentKind,
+    SourceDocument,
+)
+
+type Historical = HistoricalInvoice | HistoricalQuote
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentProgress:
+    """Lo que el SSE de la ingesta enseña de un documento (fase 4): estado y motivo.
+
+    Ni el nombre del fichero ni nada del contenido: solo lo que cambia mientras
+    la cola lo procesa.
+    """
+
+    id: SourceDocumentId
+    status: DocumentStatus
+    kind: DocumentKind | None
+    discarded_as: OtherDocumentKind | None
+    failure: FailureReason | None
+
+
+class SourceDocumentRepository(Protocol):
+    async def add(self, document: SourceDocument) -> None:
+        """Da de alta un documento recién subido.
+
+        Lanza ``DuplicateDocumentError`` con el documento que ya existe si la
+        cuenta tiene otro con el mismo hash de contenido (RF-IN-07), también si
+        los dos se suben a la vez: la base de datos solo deja uno.
+        """
+        ...
+
+    async def get(self, document_id: SourceDocumentId) -> SourceDocument | None:
+        """El documento con su extracción vigente."""
+        ...
+
+    async def get_for_update(self, document_id: SourceDocumentId) -> SourceDocument | None:
+        """Como ``get``, bloqueando la fila hasta el final de la transacción.
+
+        La cola y la revisión la usan para no pisarse al cambiar el estado.
+        """
+        ...
+
+    async def find_by_hash(self, content_hash: ContentHash) -> SourceDocument | None: ...
+
+    async def save(self, document: SourceDocument) -> None:
+        """Guarda el estado. Si la extracción vigente es nueva, la inserta con sus campos.
+
+        Las extracciones anteriores no cambian: la del modelo y cada corrección
+        son filas distintas (RF-IN-06).
+        """
+        ...
+
+    async def list_extractions(self, document_id: SourceDocumentId) -> tuple[Extraction, ...]:
+        """Todas las extracciones del documento, de la más antigua a la vigente.
+
+        La primera es la del modelo, que se conserva para medir RNF-06 y RF-IN-04.
+        """
+        ...
+
+    async def progress(
+        self, document_ids: Collection[SourceDocumentId]
+    ) -> tuple[DocumentProgress, ...]:
+        """Estado de los documentos pedidos que son de la cuenta; los demás no aparecen."""
+        ...
+
+
+class HistoricalRepository(Protocol):
+    """Histórico importado de solo lectura (RF-IN-09, ADR-017).
+
+    No hay método que lo modifique: corregirlo es excluir el documento y
+    aprobarlo otra vez, que crea otro. Solo cambia su cliente al confirmar una
+    fusión (RF-IN-08).
+    """
+
+    async def add(self, historical: Historical) -> None:
+        """Lo guarda con sus líneas y su desglose de IVA.
+
+        En la misma transacción que aprueba su documento: la base de datos
+        rechaza el histórico de un documento sin aprobar o de otra clase.
+        """
+        ...
+
+    async def get_for_document(self, document_id: SourceDocumentId) -> Historical | None: ...
+
+    async def delete_for_document(self, document_id: SourceDocumentId) -> None:
+        """Lo retira al excluir su documento (RN-08), en la misma transacción."""
+        ...
+
+    async def reassign_customer(self, from_customer: CustomerId, to_customer: CustomerId) -> int:
+        """Pasa al cliente ``to_customer`` todo el histórico de ``from_customer`` (RF-IN-08).
+
+        Es lo único que cambia de un histórico. Devuelve cuántos documentos
+        del histórico han cambiado de cliente.
+        """
+        ...

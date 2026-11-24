@@ -183,3 +183,45 @@ def test_la_0004_no_se_aplica_si_hay_filas_que_la_incumplen(
     # La base queda como la dejan las migraciones, con su clave foránea.
     asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "base")))
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+
+_DOCUMENTS_AND_QUEUE_STATE = """
+SELECT
+    (SELECT count(*) FROM pg_namespace WHERE nspname = 'procrastinate'),
+    (SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY(
+        ARRAY['source_documents', 'extractions', 'extraction_fields', 'historical_invoices',
+              'historical_quotes', 'historical_vat_rows', 'historical_lines'])),
+    (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = ANY(
+        ARRAY['historical_read_only', 'document_row_immutable',
+              'document_row_deleted_with_parent', 'document_rows_complete',
+              'document_header_complete', 'historical_insert_bound',
+              'source_document_historical_consistent', 'source_documents_notify_progress',
+              'customer_name_key'])),
+    (SELECT count(*) FROM pg_indexes WHERE indexname = 'ix_customers_name_trgm'),
+    (SELECT count(*) FROM pg_extension WHERE extname IN ('pg_trgm', 'unaccent'))
+"""
+
+
+async def _documents_and_queue_state(db) -> tuple[object, ...]:
+    engine = db.engine(OWNER_ROLE)
+    async with engine.connect() as conn:
+        row = (await conn.execute(text(_DOCUMENTS_AND_QUEUE_STATE))).one()
+    await engine.dispose()
+    return tuple(row)
+
+
+# Sin req: reversibilidad de las migraciones 0005 (ingesta) y 0006 (cola).
+def test_la_0006_y_la_0005_se_deshacen_y_se_rehacen(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    complete = (1, 7, 9, 1, 2)
+    assert asyncio.run(_documents_and_queue_state(db)) == complete
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0005_documentos")))
+    assert asyncio.run(_documents_and_queue_state(db)) == (0, 7, 9, 1, 2)
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0004_espacio_de_demostracion")))
+    assert asyncio.run(_documents_and_queue_state(db)) == (0, 0, 0, 0, 0)
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_documents_and_queue_state(db)) == complete

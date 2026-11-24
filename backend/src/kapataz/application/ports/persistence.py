@@ -5,6 +5,8 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
+from kapataz.application.ports.documents import HistoricalRepository, SourceDocumentRepository
+from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.repositories import (
     BillingChainRepository,
     CatalogRepository,
@@ -110,6 +112,17 @@ class UnitOfWork(Protocol):
 
     @property
     def billing_chain(self) -> BillingChainRepository: ...
+
+    @property
+    def documents(self) -> SourceDocumentRepository: ...
+
+    @property
+    def historical(self) -> HistoricalRepository: ...
+
+    @property
+    def ingestion_queue(self) -> IngestionQueue:
+        """Encola en esta transacción (ADR-026)."""
+        ...
 
     async def set_tenant(self, tenant_id: TenantId) -> None:
         """Fija la cuenta solo para esta transacción (``SET LOCAL``, ADR-024)."""

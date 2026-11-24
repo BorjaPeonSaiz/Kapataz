@@ -9,6 +9,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import (
+    CHAR,
     Boolean,
     CheckConstraint,
     Date,
@@ -23,8 +24,10 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from kapataz.domain.billing.money import Money
@@ -166,6 +169,17 @@ class CustomerRow(Base):
     tax_id_country: Mapped[str | None] = mapped_column(String(2))
     address: Mapped[str | None] = mapped_column(String(250))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+# RF-IN-08 (migración 0005): candidatos a fusión por similitud de nombre, con
+# trigramas (gin_trgm_ops) sobre el nombre sin acentos ni mayúsculas. La clase
+# de operadores la pone la migración: Alembic solo compara la expresión, y con
+# ella declarada aquí la compilaría con un alias que no casa con la reflejada.
+Index(
+    "ix_customers_name_trgm",
+    func.customer_name_key(CustomerRow.name),
+    postgresql_using="gin",
+)
 
 
 class CatalogItemRow(Base):
@@ -626,3 +640,266 @@ class PaymentRow(Base):
     paid_at: Mapped[date] = mapped_column(Date)
     method: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+# ------------------------------------------------------------ ingesta e histórico
+#
+# Migración 0005 (ADR-017). Las mismas reglas que en facturación: tenant_id con
+# RLS, claves foráneas compuestas y céntimos en INTEGER. Los CHECK con los
+# invariantes de SourceDocument y los triggers de solo lectura (KZF08) están en
+# la migración, que es la que los crea; aquí van las columnas, las claves y los
+# índices que compara test_migrations.py. Los textos impresos admiten
+# MAX_TEXT_LENGTH (1000) del dominio de documentos, y el NIF impreso, 20.
+
+_PRINTED_TEXT = String(1000)
+_PRINTED_TAX_ID = String(20)
+
+
+class SourceDocumentRow(Base):
+    """Documento importado (``SourceDocument``). El fichero lo guarda ``FileStoragePort``.
+
+    La clave del fichero no se guarda: se deriva de la cuenta y del id del
+    documento, así que ninguna fila puede apuntar al fichero de otra cuenta ni
+    a una ruta elegida por el usuario.
+    """
+
+    __tablename__ = "source_documents"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_source_documents_tenant_id_id"),
+        # RF-IN-07: un mismo PDF una sola vez por cuenta; en otra cuenta, sí.
+        UniqueConstraint(
+            "tenant_id", "content_hash", name="uq_source_documents_tenant_id_content_hash"
+        ),
+        # La extracción vigente es de este documento y de su clase. use_alter:
+        # extractions también apunta aquí, y la migración la añade después.
+        ForeignKeyConstraint(
+            ["tenant_id", "id", "current_extraction_id", "kind"],
+            [
+                "extractions.tenant_id",
+                "extractions.source_document_id",
+                "extractions.id",
+                "extractions.kind",
+            ],
+            name="fk_source_documents_current_extraction",
+            use_alter=True,
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    filename: Mapped[str] = mapped_column(String(255))
+    content_hash: Mapped[str] = mapped_column(CHAR(64))
+    status: Mapped[str] = mapped_column(String(16))
+    kind: Mapped[str | None] = mapped_column(String(16))
+    text_source: Mapped[str | None] = mapped_column(String(16))
+    discarded_as: Mapped[str | None] = mapped_column(String(32))
+    failure: Mapped[str | None] = mapped_column(String(32))
+    suspicious_content: Mapped[list[dict[str, object]]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb")
+    )
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    current_extraction_id: Mapped[UUID | None]
+
+
+class ExtractionRow(Base):
+    """Una extracción: la del modelo o una corrección. Solo se inserta (RF-IN-06)."""
+
+    __tablename__ = "extractions"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_extractions_tenant_id_id"),
+        UniqueConstraint(
+            "tenant_id", "source_document_id", "id", "kind", name="uq_extractions_document"
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "source_document_id"],
+            ["source_documents.tenant_id", "source_documents.id"],
+            name="fk_extractions_source_document",
+            ondelete="CASCADE",
+        ),
+        # La extracción del modelo es una por documento: la que mide RNF-06.
+        Index(
+            "uq_extractions_model",
+            "tenant_id",
+            "source_document_id",
+            unique=True,
+            postgresql_where=text("origin = 'model'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    source_document_id: Mapped[UUID]
+    origin: Mapped[str] = mapped_column(String(8))
+    kind: Mapped[str] = mapped_column(String(16))
+    # Cuántos campos tiene: el trigger comprueba al confirmar que no se añade
+    # ninguno más tarde.
+    field_count: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ExtractionFieldRow(Base):
+    """Un campo de una extracción, con la ruta de ``Extraction.fields``.
+
+    ``value`` es el texto canónico (importe con dos decimales y punto, fecha
+    ISO, ``true`` o ``false``), o None si el documento no lo trae.
+    """
+
+    __tablename__ = "extraction_fields"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "extraction_id"],
+            ["extractions.tenant_id", "extractions.id"],
+            name="fk_extraction_fields_extraction",
+            ondelete="CASCADE",
+        ),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    extraction_id: Mapped[UUID] = mapped_column(primary_key=True)
+    path: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str | None] = mapped_column(String(1000))
+    confidence: Mapped[str] = mapped_column(String(8))
+    page: Mapped[int | None] = mapped_column(Integer)
+    x0: Mapped[int | None] = mapped_column(Integer)
+    top: Mapped[int | None] = mapped_column(Integer)
+    x1: Mapped[int | None] = mapped_column(Integer)
+    bottom: Mapped[int | None] = mapped_column(Integer)
+
+
+def _historical_header_args(
+    table: str,
+) -> tuple[UniqueConstraint | ForeignKeyConstraint | Index, ...]:
+    return (
+        UniqueConstraint("tenant_id", "id", name=f"uq_{table}_tenant_id_id"),
+        # ADR-017: un histórico por documento.
+        UniqueConstraint("tenant_id", "source_document_id", name=f"uq_{table}_source_document"),
+        ForeignKeyConstraint(
+            ["tenant_id", "source_document_id"],
+            ["source_documents.tenant_id", "source_documents.id"],
+            name=f"fk_{table}_source_document",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "customer_id"],
+            ["customers.tenant_id", "customers.id"],
+            name=f"fk_{table}_customer",
+        ),
+        Index(f"ix_{table}_tenant_id_customer_id", "tenant_id", "customer_id"),
+    )
+
+
+class _HistoricalHeaderColumns:
+    """Columnas comunes de una factura y un presupuesto del histórico (RF-IN-09).
+
+    Ninguna serie, contador ni enlace con ``billing_records`` (RN-F-08). Base,
+    cuota y totales del dominio se derivan de ``historical_vat_rows``.
+    """
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    source_document_id: Mapped[UUID]
+    customer_id: Mapped[UUID]
+    number: Mapped[str] = mapped_column(_PRINTED_TEXT)
+    issue_date: Mapped[date] = mapped_column(Date)
+    issuer_name: Mapped[str | None] = mapped_column(_PRINTED_TEXT)
+    issuer_tax_id: Mapped[str | None] = mapped_column(_PRINTED_TAX_ID)
+    issuer_address: Mapped[str | None] = mapped_column(_PRINTED_TEXT)
+    customer_name: Mapped[str] = mapped_column(_PRINTED_TEXT)
+    customer_tax_id: Mapped[str | None] = mapped_column(_PRINTED_TAX_ID)
+    customer_address: Mapped[str | None] = mapped_column(_PRINTED_TEXT)
+    reverse_charge: Mapped[bool] = mapped_column(Boolean)
+    withholding_rate: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)
+    withholding_amount: Mapped[Money | None] = mapped_column(Cents())
+    guarantee_rate: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)
+    guarantee_amount: Mapped[Money | None] = mapped_column(Cents())
+    printed_total: Mapped[Money] = mapped_column(Cents())
+    printed_amount_due: Mapped[Money | None] = mapped_column(Cents())
+    # El trigger comprueba al confirmar que no hay ni más ni menos filas.
+    line_count: Mapped[int] = mapped_column(Integer)
+    vat_row_count: Mapped[int] = mapped_column(Integer)
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class HistoricalInvoiceRow(_HistoricalHeaderColumns, Base):
+    __tablename__ = "historical_invoices"
+    __table_args__ = _historical_header_args("historical_invoices")
+
+    due_date: Mapped[date | None] = mapped_column(Date)
+
+
+class HistoricalQuoteRow(_HistoricalHeaderColumns, Base):
+    __tablename__ = "historical_quotes"
+    __table_args__ = _historical_header_args("historical_quotes")
+
+    valid_until: Mapped[date | None] = mapped_column(Date)
+
+
+def _historical_child_args(
+    table: str, *unique: str
+) -> tuple[UniqueConstraint | ForeignKeyConstraint | Index, ...]:
+    parents = ("tenant_id", "historical_invoice_id", "historical_quote_id")
+    by_rate = (
+        (
+            UniqueConstraint(
+                *parents, *unique, name=f"uq_{table}_rate", postgresql_nulls_not_distinct=True
+            ),
+        )
+        if unique
+        else ()
+    )
+    return (
+        UniqueConstraint(
+            *parents, "position", name=f"uq_{table}_position", postgresql_nulls_not_distinct=True
+        ),
+        *by_rate,
+        ForeignKeyConstraint(
+            ["tenant_id", "historical_invoice_id"],
+            ["historical_invoices.tenant_id", "historical_invoices.id"],
+            name=f"fk_{table}_invoice",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "historical_quote_id"],
+            ["historical_quotes.tenant_id", "historical_quotes.id"],
+            name=f"fk_{table}_quote",
+            ondelete="CASCADE",
+        ),
+        # La restricción única empieza por la factura: el presupuesto necesita
+        # su índice para buscar y para borrar en cascada.
+        Index(f"ix_{table}_tenant_id_historical_quote_id", "tenant_id", "historical_quote_id"),
+    )
+
+
+class _HistoricalChildColumns:
+    """De una factura o de un presupuesto del histórico, nunca de los dos."""
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    historical_invoice_id: Mapped[UUID | None]
+    historical_quote_id: Mapped[UUID | None]
+    position: Mapped[int] = mapped_column(Integer)
+
+
+class HistoricalVatRowRow(_HistoricalChildColumns, Base):
+    """Fila del desglose de IVA impreso; ``rate`` None con inversión del sujeto pasivo."""
+
+    __tablename__ = "historical_vat_rows"
+    __table_args__ = _historical_child_args("historical_vat_rows", "rate")
+
+    rate: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)
+    base: Mapped[Money] = mapped_column(Cents())
+    tax: Mapped[Money] = mapped_column(Cents())
+
+
+class HistoricalLineRow(_HistoricalChildColumns, Base):
+    __tablename__ = "historical_lines"
+    __table_args__ = _historical_child_args("historical_lines")
+
+    description: Mapped[str] = mapped_column(_PRINTED_TEXT)
+    quantity: Mapped[Decimal | None] = mapped_column(_QUANTITY)
+    unit: Mapped[str | None] = mapped_column(_PRINTED_TEXT)
+    unit_price: Mapped[Money | None] = mapped_column(Cents())
+    discount: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)
+    amount: Mapped[Money] = mapped_column(Cents())
+    vat_rate: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)

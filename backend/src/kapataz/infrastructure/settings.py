@@ -5,6 +5,7 @@ docker-compose.yml y ``/opt/kapataz/.env``). No se añade ni se renombra ninguna
 sin acordarlo. Plantilla en ``backend/.env.example``.
 """
 
+from pathlib import Path
 from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 
@@ -48,6 +49,9 @@ class Settings(BaseSettings):
     smtp_from: str | None = None
     cookie_secure: bool = True
     git_commit: str = "dev"
+    # Ficheros subidos (FileStoragePort): el volumen kapataz-uploads se monta
+    # aquí en la api y en el worker (docker-compose.yml, ADR-014).
+    uploads_dir: Path = Path("/data/uploads")
 
     @field_validator("registration_allowlist", mode="before")
     @classmethod
@@ -72,6 +76,14 @@ class Settings(BaseSettings):
             msg = "PUBLIC_BASE_URL debe ser una URL http(s) absoluta."
             raise ValueError(msg)
         return value.rstrip("/")
+
+    @field_validator("uploads_dir")
+    @classmethod
+    def _uploads_dir_is_absolute(cls, value: Path) -> Path:
+        if not value.anchor:
+            msg = "UPLOADS_DIR debe ser una ruta absoluta."
+            raise ValueError(msg)
+        return value
 
     @model_validator(mode="after")
     def _coherent(self) -> Self:

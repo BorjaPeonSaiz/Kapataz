@@ -5,12 +5,14 @@ configuración, los adaptadores concretos y los casos de uso.
 """
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kapataz.api.app import create_app
 from kapataz.application.ports.email import EmailPort
+from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.llm import LlmPort
 from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
 from kapataz.application.ports.security import PasswordHasher
@@ -19,8 +21,10 @@ from kapataz.application.services import AppServices
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
 from kapataz.application.use_cases.check_health import CheckHealth
 from kapataz.application.use_cases.create_courtesy_account import CreateCourtesyAccount
+from kapataz.application.use_cases.ingest_document import IngestDocument
 from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
+from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.application.use_cases.register_account import RegisterAccount
 from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
 from kapataz.application.use_cases.verification_links import VerificationLinkBuilder
@@ -30,12 +34,22 @@ from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.email.smtp_email import SmtpEmail
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
+from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
 from kapataz.infrastructure.logging.setup import configure_logging
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
+from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader
+from kapataz.infrastructure.pdf.tesseract_ocr import TesseractOcr
 from kapataz.infrastructure.persistence.database import SqlDatabaseProbe, create_engine
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
+from kapataz.infrastructure.queue.worker_app import (
+    HEARTBEAT_FILE,
+    build_procrastinate_app,
+    procrastinate_conninfo,
+    run_worker,
+)
 from kapataz.infrastructure.security.argon2_hasher import Argon2PasswordHasher
 from kapataz.infrastructure.settings import Settings
+from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage
 
 # Pausa entre trozos del FakeLlm fuera de las pruebas, para que el streaming se vea.
 FAKE_LLM_CHUNK_DELAY_SECONDS = 0.04
@@ -128,3 +142,34 @@ def build_app(settings: Settings | None = None) -> FastAPI:
     resolved = settings if settings is not None else Settings()
     container = build_container(resolved)
     return create_app(resolved, container.services, on_shutdown=container.aclose)
+
+
+# ---------------------------------------------------------------- worker (ADR-026)
+
+
+def build_file_storage(settings: Settings) -> FileStoragePort:
+    return LocalFileStorage(settings.uploads_dir)
+
+
+def build_ingest_document(engine: AsyncEngine, storage: FileStoragePort) -> IngestDocument:
+    return IngestDocument(
+        SqlAlchemyUnitOfWorkFactory(engine),
+        storage,
+        ReadDocumentText(PdfPlumberReader(), TesseractOcr()),
+        # Fase 3 del Bloque 4: clasificación y extracción con Claude.
+        PendingInterpreter(),
+    )
+
+
+async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEARTBEAT_FILE) -> None:
+    """El proceso ``python -m kapataz.worker``: procesa la cola hasta SIGTERM."""
+    engine = create_engine(settings.database_url)
+    try:
+        await run_worker(
+            build_procrastinate_app(procrastinate_conninfo(settings.database_url)),
+            build_ingest_document(engine, build_file_storage(settings)),
+            SqlDatabaseProbe(engine),
+            heartbeat_path=heartbeat_path,
+        )
+    finally:
+        await engine.dispose()

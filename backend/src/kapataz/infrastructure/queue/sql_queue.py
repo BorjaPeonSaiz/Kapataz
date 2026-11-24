@@ -1,0 +1,87 @@
+"""Encolado transaccional de la ingesta: una tarea de procrastinate en la transacción de la app.
+
+La app habla con PostgreSQL con asyncpg (SQLAlchemy) y procrastinate con
+psycopg: el cliente de procrastinate no puede usar la conexión de la unidad
+de trabajo. Para encolar en la misma transacción que crea el documento
+(ADR-026) se llama directamente a la función de procrastinate que encola,
+``procrastinate_defer_jobs_v2``, por la conexión de la unidad de trabajo. Es
+la misma función que usa ``Task.defer`` (``procrastinate/sql/queries.sql``); si
+una versión nueva de procrastinate la cambia, la prueba de la cola con un
+worker real falla.
+
+Reparto justo entre cuentas (ADR-026). Dos piezas de procrastinate:
+
+- **Prioridad decreciente por cuenta:** cada tarea nueva toma como prioridad
+  menos el número de tareas que la cuenta ya tiene pendientes o en curso. La
+  primera de cada cuenta tiene prioridad 0, la segunda -1, y así. El worker
+  coge antes la de mayor prioridad, así que las cuentas se turnan: si una
+  cuenta encola cien PDF y otra uno, el de la otra pasa por delante de los
+  noventa y nueve restantes en cuanto llega.
+- **Un cerrojo por cuenta** (``lock``, modo ``mutex``): como mucho una tarea de
+  cada cuenta en curso a la vez. Con varios procesos de worker, una cuenta no
+  los ocupa todos. En modo ``mutex``, una tarea que espera su reintento no
+  retiene el cerrojo, así que no frena las demás de su cuenta.
+
+El recuento usa el índice de procrastinate sobre ``lock`` de las tareas
+pendientes o en curso (``procrastinate_jobs_todo_doing_lock_idx_v1``).
+"""
+
+import json
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.infrastructure.persistence.tenant_scope import TenantScope
+
+PROCRASTINATE_SCHEMA = "procrastinate"
+INGESTION_QUEUE = "ingesta"
+INGEST_DOCUMENT_TASK = "kapataz.ingest_document"
+
+_DEFER = text(
+    """
+SELECT unnest(procrastinate.procrastinate_defer_jobs_v2(ARRAY[ROW(
+    CAST(:queue AS varchar),
+    CAST(:task AS varchar),
+    -(SELECT count(*) FROM procrastinate.procrastinate_jobs j
+       WHERE j.lock = CAST(:lock AS text) AND j.status IN ('todo', 'doing'))::integer,
+    CAST(:lock AS text),
+    NULL::text,
+    CAST(:args AS jsonb),
+    NULL::timestamptz,
+    'mutex'::procrastinate.procrastinate_lock_mode
+)::procrastinate.procrastinate_job_to_defer_v2]))
+"""
+)
+
+
+def tenant_lock(tenant_id: TenantId) -> str:
+    """Cerrojo de procrastinate de una cuenta: una tarea suya en curso a la vez."""
+    return f"cuenta:{tenant_id}"
+
+
+def ingestion_args(tenant_id: TenantId, document_id: SourceDocumentId) -> dict[str, str]:
+    """Argumentos de la tarea: solo identificadores, nunca nombres ni contenido (ADR-015)."""
+    return {"tenant_id": str(tenant_id), "document_id": str(document_id)}
+
+
+class SqlIngestionQueue:
+    """``IngestionQueue`` sobre la sesión de la unidad de trabajo."""
+
+    def __init__(self, session: AsyncSession, scope: TenantScope) -> None:
+        self._session = session
+        self._scope = scope
+
+    async def enqueue(self, tenant_id: TenantId, document_id: SourceDocumentId) -> None:
+        # Solo se encola trabajo de la cuenta fijada: la tarea la vuelve a fijar.
+        self._scope.check(tenant_id)
+        await self._session.execute(
+            _DEFER,
+            {
+                "queue": INGESTION_QUEUE,
+                "task": INGEST_DOCUMENT_TASK,
+                "lock": tenant_lock(tenant_id),
+                "args": json.dumps(ingestion_args(tenant_id, document_id)),
+            },
+        )

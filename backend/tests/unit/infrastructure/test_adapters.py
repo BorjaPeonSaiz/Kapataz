@@ -1,22 +1,39 @@
 """Adaptadores falsos y de seguridad del Bloque 1."""
 
 import asyncio
-import threading
+import json
+import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from procrastinate.testing import InMemoryConnector
 
+from kapataz import worker as worker_module
 from kapataz.application.ports.llm import ChatTurn, LlmUnavailableError
+from kapataz.application.use_cases.import_document import ImportDocument
+from kapataz.application.use_cases.ingest_document import IngestDocument
+from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.documents.source_document import DocumentStatus
 from kapataz.infrastructure.clock import FrozenClock, SystemClock
 from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.llm.fake_llm import DEFAULT_REPLY, FakeLlm
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
+from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
 from kapataz.infrastructure.persistence.database import to_async_url
+from kapataz.infrastructure.queue.sql_queue import INGEST_DOCUMENT_TASK
+from kapataz.infrastructure.queue.worker_app import (
+    build_procrastinate_app,
+    heartbeat_is_fresh,
+    run_worker,
+)
 from kapataz.infrastructure.security.argon2_hasher import Argon2PasswordHasher
-from kapataz.worker import run
+from tests.billing_support import SEED_AT
+from tests.fakes.file_storage import MemoryFileStorage
+from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.support import fast_hasher, make_settings
 
 
@@ -116,8 +133,100 @@ def test_url_de_base_de_datos_usa_asyncpg(url):
     assert to_async_url(url).drivername == "postgresql+asyncpg"
 
 
-# Sin req: arranque del worker; no mide la disponibilidad de RNF-03.
-def test_worker_arranca_y_para_al_recibir_la_senal():
-    stop = threading.Event()
-    stop.set()
-    run(stop)
+# ---------------------------------------------------------------- worker (ADR-026)
+
+
+class _CountingProbe:
+    def __init__(self) -> None:
+        self.pings = 0
+
+    async def ping(self) -> bool:
+        self.pings += 1
+        return True
+
+
+class _WaitForHeartbeat:
+    """Intérprete que no termina hasta ver el latido: el worker late mientras trabaja."""
+
+    def __init__(self, heartbeat: Path) -> None:
+        self.heartbeat = heartbeat
+        self.saw_heartbeat = False
+
+    async def interpret(self, document, text):
+        del document, text
+        for _ in range(200):
+            if self.heartbeat.exists():
+                self.saw_heartbeat = True
+                break
+            await asyncio.sleep(0.01)
+
+
+# Sin req: arranque, latido y parada del proceso worker; no mide la disponibilidad de RNF-03.
+def test_worker_arranca_late_procesa_la_cola_y_para_al_cancelarlo(tmp_path, captured_logs):
+    factory, storage = MemoryUnitOfWorkFactory(), MemoryFileStorage()
+    tenant_id = TenantId(uuid4())
+    document = asyncio.run(
+        ImportDocument(factory, storage, FrozenClock(SEED_AT)).execute(
+            tenant_id, "Factura.pdf", b"%PDF-1.7"
+        )
+    )
+    heartbeat_path = tmp_path / "latido"
+    interpreter = _WaitForHeartbeat(heartbeat_path)
+    ingest = IngestDocument(
+        factory, storage, ReadDocumentText(FakePdfText(["Factura"]), FakeOcr()), interpreter
+    )
+    probe = _CountingProbe()
+    app = build_procrastinate_app("postgresql://kapataz@localhost/kapataz")
+
+    async def scenario() -> None:
+        with app.replace_connector(InMemoryConnector()) as memory_app:
+            await memory_app.configure_task(INGEST_DOCUMENT_TASK).defer_async(
+                tenant_id=str(tenant_id), document_id=str(document.id)
+            )
+            worker = asyncio.create_task(
+                run_worker(
+                    memory_app,
+                    ingest,
+                    probe,
+                    heartbeat_path=heartbeat_path,
+                    install_signal_handlers=False,
+                )
+            )
+            # Espera (wait=True) con la cola vacía hasta que se le pide parar.
+            for _ in range(500):
+                if factory.state.documents[document.id].status is DocumentStatus.READ:
+                    break
+                await asyncio.sleep(0.01)
+            assert not worker.done()
+            worker.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(worker, timeout=10)
+            pings = probe.pings
+            await asyncio.sleep(0.05)
+            # Parado el worker, el latido también para.
+            assert probe.pings == pings
+
+    asyncio.run(scenario())
+
+    assert factory.state.documents[document.id].status is DocumentStatus.READ
+    assert interpreter.saw_heartbeat
+    assert heartbeat_is_fresh(heartbeat_path, now=time.time())
+    lines = [json.loads(raw) for raw in captured_logs.getvalue().splitlines()]
+    events = [line["event"] for line in lines if line.get("logger") == "kapataz.worker"]
+    assert events == ["worker_iniciado", "ingesta_terminada", "worker_detenido"]
+
+
+# Sin req: el punto de entrada del contenedor (python -m kapataz.worker).
+def test_el_proceso_worker_arranca_con_la_configuracion(monkeypatch):
+    settings = make_settings()
+    received: list[object] = []
+
+    async def fake_run_worker_process(given):
+        received.append(given)
+
+    monkeypatch.setattr(worker_module, "Settings", lambda: settings)
+    monkeypatch.setattr(worker_module, "run_worker_process", fake_run_worker_process)
+
+    worker_module.main()
+
+    assert received == [settings]

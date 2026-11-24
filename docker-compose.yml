@@ -91,14 +91,15 @@ services:
     networks:
       - kapataz-internal
       - kapataz-egress
-    # Hasta que el worker tenga su propio latido (Bloque 4, ADR-026), se
-    # comprueba que el proceso principal es el worker.
+    # Latido del worker (ADR-026): mientras su bucle está vivo y la base de
+    # datos responde, toca /tmp/kapataz-worker.heartbeat cada 15 s
+    # (infrastructure/queue/worker_app.py). Sin latido en 60 s, está caído.
     healthcheck:
       test:
         - CMD
         - python
         - -c
-        - "import sys; sys.exit(0 if b'kapataz.worker' in open('/proc/1/cmdline', 'rb').read() else 1)"
+        - "import os, sys, time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/kapataz-worker.heartbeat') < 60 else 1)"
       interval: 30s
       timeout: 5s
       retries: 3

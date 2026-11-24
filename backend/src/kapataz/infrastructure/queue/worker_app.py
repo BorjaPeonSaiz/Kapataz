@@ -1,0 +1,228 @@
+"""El worker de la cola: app de procrastinate, tarea de ingesta y latido (ADR-026).
+
+procrastinate vive en su propio esquema de PostgreSQL (``procrastinate``,
+migración 0006): sus tablas no son de negocio y no se mezclan con las de
+``public``, que llevan RLS. Su conexión usa ese esquema en el ``search_path``.
+
+La tarea de ingesta recibe solo identificadores (``tenant_id`` y
+``document_id``). Fija la cuenta como una petición (ADR-024): ``IngestDocument``
+abre cada transacción con ``set_tenant``, así que la tarea no ve nada de otra
+cuenta, y una tarea sin cuenta válida se rechaza sin tocar datos de negocio.
+
+Los logs llevan la cuenta, el documento, el intento, el resultado y la
+duración; nunca el nombre del fichero ni nada del contenido (ADR-015). De un
+error inesperado se registra solo su tipo: su mensaje podría llevar datos.
+"""
+
+import asyncio
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+import procrastinate
+import structlog
+from sqlalchemy.engine import make_url
+
+from kapataz.application.ports.persistence import DatabaseProbe
+from kapataz.application.use_cases.ingest_document import (
+    IngestDocument,
+    IngestionResult,
+    RetryIngestionError,
+)
+from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.documents.source_document import FailureReason
+from kapataz.infrastructure.queue.sql_queue import (
+    INGEST_DOCUMENT_TASK,
+    INGESTION_QUEUE,
+    PROCRASTINATE_SCHEMA,
+)
+
+MAINTENANCE_QUEUE = "mantenimiento"
+WORKER_QUEUES = (INGESTION_QUEUE, MAINTENANCE_QUEUE)
+INGEST_CONTEXT_KEY = "ingest_document"
+
+# Reintentos de la ingesta: 4 después del primero, con espera exponencial
+# (5 s, 25 s, 125 s y 625 s; unos 13 minutos en total). Cubre una caída breve
+# de la API de Claude (RNF-08) sin dejar el documento en cola indefinidamente.
+MAX_RETRIES = 4
+INGESTION_RETRY = procrastinate.RetryStrategy(
+    max_attempts=MAX_RETRIES,
+    exponential_wait=5,
+    retry_exceptions={RetryIngestionError},
+)
+
+# Latido: cada HEARTBEAT_INTERVAL el worker comprueba la base de datos y, si
+# responde, toca el fichero. El healthcheck de Compose da el worker por caído
+# si el fichero tiene más de HEARTBEAT_MAX_AGE (docker-compose.yml).
+HEARTBEAT_FILE = Path("/tmp/kapataz-worker.heartbeat")  # noqa: S108 - tmpfs propio del contenedor
+HEARTBEAT_INTERVAL_SECONDS = 15.0
+HEARTBEAT_MAX_AGE_SECONDS = 60.0
+# Una tarea en curso de un worker sin latido durante este tiempo se da por
+# atascada (el worker murió a mitad) y se vuelve a encolar.
+STALLED_AFTER_SECONDS = 120.0
+
+_log = structlog.get_logger("kapataz.worker")
+
+
+class InvalidJobError(Exception):
+    """La tarea no trae una cuenta y un documento válidos: no se ejecuta ni se reintenta."""
+
+
+def procrastinate_conninfo(database_url: str) -> str:
+    """URL de libpq para psycopg a partir de ``DATABASE_URL`` (con o sin ``+asyncpg``)."""
+    url = make_url(database_url.replace("postgres://", "postgresql://", 1))
+    if not url.drivername.startswith("postgresql"):
+        msg = "Solo se admite PostgreSQL."
+        raise ValueError(msg)
+    return url.set(drivername="postgresql").render_as_string(hide_password=False)
+
+
+def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> procrastinate.App:
+    """App de procrastinate con su esquema en el ``search_path`` de cada conexión.
+
+    ``connection_options`` añade opciones de libpq (``-c role=…`` en las
+    pruebas que se conectan como superusuario).
+    """
+    options = f"-c search_path={PROCRASTINATE_SCHEMA} {connection_options}".strip()
+    connector = procrastinate.PsycopgConnector(
+        conninfo=conninfo, kwargs={"options": options}, min_size=1, max_size=4
+    )
+    app = procrastinate.App(connector=connector)
+    app.task(
+        name=INGEST_DOCUMENT_TASK,
+        queue=INGESTION_QUEUE,
+        pass_context=True,
+        retry=INGESTION_RETRY,
+    )(ingest_document_task)
+    app.periodic(cron="* * * * *", periodic_id="reencolar-atascadas")(
+        app.task(
+            name="kapataz.retry_stalled_jobs",
+            queue=MAINTENANCE_QUEUE,
+            queueing_lock="kapataz.retry_stalled_jobs",
+            pass_context=True,
+        )(retry_stalled_jobs)
+    )
+    return app
+
+
+async def ingest_document_task(
+    context: procrastinate.JobContext,
+    tenant_id: str | None = None,
+    document_id: str | None = None,
+) -> None:
+    job = context.job
+    log = _log.bind(use_case="IngestDocument", job_id=job.id, attempt=job.attempts + 1)
+    try:
+        tenant = TenantId(UUID(str(tenant_id)))
+        document = SourceDocumentId(UUID(str(document_id)))
+    except ValueError:
+        # ADR-026: una tarea sin cuenta no toca datos de negocio.
+        log.error("tarea_rechazada", motivo="sin cuenta o sin documento")  # noqa: TRY400 - sin traza: los argumentos no se registran
+        msg = "La tarea de ingesta no trae una cuenta y un documento válidos."
+        raise InvalidJobError(msg) from None
+    ingest: IngestDocument = context.additional_context[INGEST_CONTEXT_KEY]
+    final_attempt = job.attempts >= MAX_RETRIES
+    log = log.bind(tenant_id=str(tenant), document_id=str(document))
+    started = time.perf_counter()
+
+    def elapsed_ms() -> int:
+        return round((time.perf_counter() - started) * 1000)
+
+    try:
+        result = await ingest.execute(tenant, document, final_attempt=final_attempt)
+    except RetryIngestionError as retry:
+        log.warning("ingesta_reintento", motivo=retry.reason.value, duracion_ms=elapsed_ms())
+        raise
+    except Exception as error:  # noqa: BLE001 - un fallo de un PDF no detiene la cola (RF-IN-01)
+        # Solo el tipo: el mensaje o la traza podrían llevar datos del documento.
+        log.error(  # noqa: TRY400
+            "ingesta_error_inesperado", error_type=type(error).__name__, duracion_ms=elapsed_ms()
+        )
+        if not final_attempt:
+            raise RetryIngestionError(FailureReason.INTERNAL) from None
+        result = await ingest.record_failure(tenant, document, FailureReason.INTERNAL)
+    _log_result(log, result, elapsed_ms())
+
+
+def _log_result(log: Any, result: IngestionResult, duration_ms: int) -> None:  # noqa: ANN401 - logger de structlog
+    log.info(
+        "ingesta_terminada",
+        estado=None if result.status is None else result.status.value,
+        motivo=None if result.failure is None else result.failure.value,
+        duracion_ms=duration_ms,
+    )
+
+
+async def retry_stalled_jobs(context: procrastinate.JobContext, timestamp: int) -> None:
+    """Vuelve a encolar las tareas de un worker que murió a mitad (prueba de caos, ADR-026)."""
+    del timestamp
+    manager = context.app.job_manager
+    stalled = await manager.get_stalled_jobs(seconds_since_heartbeat=STALLED_AFTER_SECONDS)
+    for job in stalled:
+        await manager.retry_job(job)
+        _log.warning("tarea_atascada_reencolada", job_id=job.id, task=job.task_name)
+
+
+async def beat(probe: DatabaseProbe, path: Path) -> bool:
+    """Un latido: si la base de datos responde, toca el fichero. Devuelve si latió."""
+    if not await probe.ping():
+        _log.warning("latido_sin_base_de_datos")
+        return False
+    await asyncio.to_thread(path.touch)
+    return True
+
+
+async def heartbeat(
+    probe: DatabaseProbe,
+    path: Path = HEARTBEAT_FILE,
+    interval: float = HEARTBEAT_INTERVAL_SECONDS,
+    sleep: Callable[[float], Any] = asyncio.sleep,
+) -> None:
+    """Late mientras el bucle del worker esté vivo. Si el bucle se bloquea, deja de latir."""
+    while True:
+        await beat(probe, path)
+        await sleep(interval)
+
+
+def heartbeat_is_fresh(
+    path: Path, *, now: float, max_age: float = HEARTBEAT_MAX_AGE_SECONDS
+) -> bool:
+    """Lo que comprueba el healthcheck: el fichero existe y es reciente."""
+    try:
+        return now - path.stat().st_mtime <= max_age
+    except FileNotFoundError:
+        return False
+
+
+async def run_worker(
+    app: procrastinate.App,
+    ingest: IngestDocument,
+    probe: DatabaseProbe,
+    *,
+    heartbeat_path: Path = HEARTBEAT_FILE,
+    wait: bool = True,
+    install_signal_handlers: bool = True,
+) -> None:
+    """Procesa la cola hasta SIGTERM (o, con ``wait=False``, hasta vaciarla)."""
+    async with app.open_async():
+        beating = asyncio.create_task(heartbeat(probe, heartbeat_path))
+        _log.info("worker_iniciado", colas=list(WORKER_QUEUES))
+        try:
+            await app.run_worker_async(
+                queues=list(WORKER_QUEUES),
+                name="kapataz-worker",
+                # Una tarea a la vez: el worker tiene una CPU y el OCR la ocupa
+                # entera (docker-compose.yml). El reparto entre cuentas lo da la
+                # prioridad de cada tarea (sql_queue.py).
+                concurrency=1,
+                wait=wait,
+                additional_context={INGEST_CONTEXT_KEY: ingest},
+                install_signal_handlers=install_signal_handlers,
+                delete_jobs="successful",
+            )
+        finally:
+            beating.cancel()
+            _log.info("worker_detenido")

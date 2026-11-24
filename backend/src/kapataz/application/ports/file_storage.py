@@ -1,0 +1,54 @@
+"""FileStoragePort: los ficheros que suben los usuarios, separados por cuenta (RN-10).
+
+La clave de un fichero la componen la cuenta, el tipo de fichero y un
+identificador que genera la app. Nunca sale del nombre que manda el usuario:
+ese nombre se guarda como dato (``SourceDocument.filename``) y no llega al
+sistema de ficheros, así que no hay rutas que inyectar (path traversal).
+"""
+
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Protocol
+from uuid import UUID
+
+from kapataz.domain.accounts.model import TenantId
+
+
+class FileNamespace(StrEnum):
+    """Tipo de fichero. El valor forma parte de la ruta: no se renombra."""
+
+    SOURCE_DOCUMENTS = "documentos"
+
+
+@dataclass(frozen=True, slots=True)
+class FileKey:
+    """Clave de un fichero: de qué cuenta es, de qué tipo y su identificador."""
+
+    tenant_id: TenantId
+    namespace: FileNamespace
+    file_id: UUID
+
+
+class StoredFileNotFoundError(Exception):
+    """No hay fichero con esa clave. No lleva rutas: se puede registrar tal cual."""
+
+
+class StoredFileAlreadyExistsError(Exception):
+    """Ya hay un fichero con esa clave: un fichero guardado no se sobrescribe."""
+
+
+class FileStoragePort(Protocol):
+    async def save(self, key: FileKey, content: bytes) -> None:
+        """Guarda el fichero de forma atómica: o entero o nada.
+
+        Lanza ``StoredFileAlreadyExistsError`` si la clave ya existe.
+        """
+        ...
+
+    async def read(self, key: FileKey) -> bytes:
+        """Lanza ``StoredFileNotFoundError`` si no existe."""
+        ...
+
+    async def delete(self, key: FileKey) -> None:
+        """Borra el fichero. Si no existe, no hace nada."""
+        ...

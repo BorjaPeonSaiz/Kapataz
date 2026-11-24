@@ -91,8 +91,9 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 ## Siguiente acción
 
 1. Bloque 4, fase 1 hecha (23/11/2026, sin commit): lectura de PDF en proceso aislado, seudonimización en tres capas y `SanitizedPrompt`; Tesseract, Presidio y spaCy en la imagen (+209 MB comprimida) y en el CI. Sobre los 156 PDF: 23 al OCR, máximo 1,98 s por documento, 0 fugas y 100 % de nombres no registrados (optimista: reglas ajustadas sobre el mismo conjunto). Verificado en local: ruff, mypy, 9 contratos, trazabilidad, `uv lock --check` y 886 pruebas (las de PostgreSQL y Tesseract, en el CI). Propuestas que esperan a Borja al cerrar el bloque: límites de PDF en ADR-010 (20 MiB, 50 páginas, 512 MiB, 30/60 s), metodología de RNF-17 (identificadores deformados por el OCR, conjunto no usado para ajustar), custodia de la tabla de equivalencias (ADR-030), huella de los modelos locales (LLM03) y el texto invisible de los PDF para `seguridad-ia`.
-2. Dominio hecho (23/11/2026, `arquitecto-python`, ya en la rama): `domain/documents` con estados, motivos de revisión de RF-IN-05 ampliado, validación aritmética pura (coincide con los motivos esperados de los 148 documentos con extracción) e histórico. ADR-017 cerrado en diseño; Borja aprobó ese día las propuestas A (`historical_quotes`) y B (el histórico comparte `Money`, `Quantity` y `Percentage`, no `LineItem`). Con la fase 1, 1285 pruebas en local y todo en verde. Sin commit.
-3. Fase 2: `backend-fastapi` hace la migración 0005 según «Qué necesita la migración de la fase 2» de ADR-017, `FileStoragePort`, la deduplicación y la cola (ADR-026).
+2. Dominio hecho (23/11/2026, `arquitecto-python`, ya en la rama): `domain/documents` con estados, motivos de revisión de RF-IN-05 ampliado, validación aritmética pura (coincide con los motivos esperados de los 148 documentos con extracción) e histórico. ADR-017 cerrado en diseño; Borja aprobó ese día las propuestas A (`historical_quotes`) y B (el histórico comparte `Money`, `Quantity` y `Percentage`, no `LineItem`). Con la fase 1, 1285 pruebas en local y todo en verde. Commit local `5b084ff` (sin push), con el visto bueno de Borja.
+3. Fase 2 hecha (24/11/2026, `backend-fastapi`, en commit con el visto bueno de Borja): migraciones 0005 (documentos, ADR-017) y 0006 (procrastinate 3.12 en su propio esquema), `FileStoragePort` local con `UPLOADS_DIR`, deduplicación por hash, `ImportDocument`/`IngestDocument`, worker con reintentos, recuperación de tareas atascadas y latido para el healthcheck. Corregida una carrera del almacenamiento en Windows (`Path.resolve()` con `\\?\` mientras se crea la carpeta). Verificado: ruff, format, mypy, 9 contratos, trazabilidad, `uv lock --check`; 1740 pruebas con PostgreSQL desechable (5 saltadas: Tesseract y RLIMIT_AS) y 1496 sin él. Borja aprobó el 24/11/2026: la clave del fichero se deriva (`source_file_key`) y ADR-017 se ajusta; la alerta de cola atascada pasa al Bloque 10.
+4. Siguiente: fase 3 (`ingeniero-ia`: clasificación, extracción y validación con `LlmPort` exigiendo `SanitizedPrompt`).
 
 ## Pendiente
 
@@ -145,9 +146,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
     `--strict` no lo detecta.
   - las categorías OWASP cubiertas por etapas de CI (A03 y parte de A02 y A06) están pendientes en ADR-021.
 - **Cuentas de cortesía:** se crean como cuenta normal; el paso al espacio de demostración (RN-13, RF-CF-04) llega con `tenants.kind` en uso.
-- **Bloque 4:**
-  - variable de configuración para la ruta de subidas (el volumen se monta en `/data/uploads`);
-  - latido real del worker.
+- **Bloque 10:** alerta de cola atascada (ADR-026), con el resto de la monitorización; umbral por fijar allí (Borja, 24/11/2026). Hasta entonces, el worker lo vigila solo el healthcheck de Compose.
 - **Bloque 6:** `LlmPort` aún no exige `SanitizedPrompt` (ADR-030).
 - **Bloque 10:**
   - límite de intentos de login y bloqueo creciente (ADR-025);
@@ -286,7 +285,6 @@ Corregidos en el PR: S2-01, S2-02, S2-04/I-02/I-01, M-10, M-12 (dentro de S2-02)
   - `RechazoPrevio` se trata como S/N (la AEAT admite también X) y `SinRegistroPrevio` siempre es N;
   - `FechaHoraHusoGenRegistro` se genera en UTC (`+00:00`).
 
-- **Bloque 4 (ADR-026):** las tablas de la cola (`procrastinate`) no tienen RLS ni están en la lista cerrada de tablas globales. Hay que meterlas en la lista o limitar la prueba al esquema de la aplicación.
 - **Bloque 6 (ADR-028):** límite de uso de IA para las cuentas de cortesía y de demostración.
 - **Bloque 8:** vivienda alquilada en `recipient_type`, según el RDL 29/2026 (depende del asesor).
 - **Bloque 12:**
@@ -334,6 +332,8 @@ Son el detalle de los pendientes legales. No bloquean los bloques de la demo.
 
 - **Python en Windows:** no hay `python` en el PATH (el de `WindowsApps` es el acceso directo a la Microsoft Store). En `backend/`, todo va con `uv run …`; fuera, con `uv run --no-project --python 3.12 python …`.
 - **Docker Desktop:** hay que arrancarlo a mano antes de las pruebas de integración o de `deploy/local-up.sh`.
+- **psycopg y el worker en Windows:** psycopg no funciona con el bucle de eventos por defecto de Windows. Las pruebas de la cola usan `SelectorEventLoop`; el worker solo corre en el contenedor Linux.
+- **Logs de procrastinate:** escribe los argumentos de cada tarea. Hoy solo son identificadores y así debe seguir (nada de datos personales en logs).
 - **Red `kronoqr-app` en el portátil:** existe y es la del entorno de desarrollo de KronoQR (`kronoqr-nginx`, `kronoqr-postgres`). Kapataz se une a ella en local igual que en el servidor. No hay que borrarla nunca.
 - **PostgreSQL de pruebas:** las de integración necesitan `TEST_DATABASE_URL` (y `TEST_DATABASE_MIGRATION_URL` si se separan los roles). Sin ella, se saltan con su motivo.
 - **Finales de línea:** `.gitattributes` fuerza LF en `*.sh`, `Dockerfile` y `*.yml`. Con CRLF fallan el init de PostgreSQL y los scripts de despliegue.
