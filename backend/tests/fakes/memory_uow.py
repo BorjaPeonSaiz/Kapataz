@@ -286,6 +286,10 @@ class MemoryCustomers(_Scoped):
         ranked = sorted((pair for pair in scored if pair[0] >= min_similarity), key=lambda p: -p[0])
         return tuple(c for _, c in ranked[:limit])
 
+    async def list_all(self, *, limit: int) -> tuple[Customer, ...]:
+        own = [c for c in self._s.customers.values() if c.tenant_id == self._tenant]
+        return tuple(sorted(own, key=lambda c: (c.created_at, c.id))[:limit])
+
 
 class MemoryDocuments(_Scoped):
     async def add(self, document: SourceDocument) -> None:

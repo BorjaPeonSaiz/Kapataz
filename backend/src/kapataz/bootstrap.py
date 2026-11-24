@@ -11,8 +11,11 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kapataz.api.app import create_app
+from kapataz.application.interpretation.account_dictionary import UnitOfWorkAccountDictionary
+from kapataz.application.interpretation.interpreter import LlmDocumentInterpreter
 from kapataz.application.ports.email import EmailPort
 from kapataz.application.ports.file_storage import FileStoragePort
+from kapataz.application.ports.ingestion import DocumentInterpreterPort
 from kapataz.application.ports.llm import LlmPort
 from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
 from kapataz.application.ports.security import PasswordHasher
@@ -33,6 +36,7 @@ from kapataz.domain.clock import Clock
 from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.email.smtp_email import SmtpEmail
+from kapataz.infrastructure.llm.claude_structured import ClaudeStructuredLlm
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
 from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
 from kapataz.infrastructure.logging.setup import configure_logging
@@ -40,7 +44,9 @@ from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader
 from kapataz.infrastructure.pdf.tesseract_ocr import TesseractOcr
 from kapataz.infrastructure.persistence.database import SqlDatabaseProbe, create_engine
+from kapataz.infrastructure.persistence.platform_settings import SqlAiSettings
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
+from kapataz.infrastructure.privacy.presidio_pseudonymizer import PresidioPseudonymizer
 from kapataz.infrastructure.queue.worker_app import (
     HEARTBEAT_FILE,
     build_procrastinate_app,
@@ -151,13 +157,36 @@ def build_file_storage(settings: Settings) -> FileStoragePort:
     return LocalFileStorage(settings.uploads_dir)
 
 
-def build_ingest_document(engine: AsyncEngine, storage: FileStoragePort) -> IngestDocument:
+def build_interpreter(
+    settings: Settings, engine: AsyncEngine, uow_factory: UnitOfWorkFactory
+) -> DocumentInterpreterPort:
+    """Clasificación y extracción con Claude (RF-IN-02 a RF-IN-05).
+
+    Sin clave de la API (en local y en CI) no se llama a ninguna IA: el
+    documento se queda leído (``PendingInterpreter``). Con clave, el modelo y
+    el ``effort`` de cada ruta se leen de ``platform_settings`` en cada
+    petición; si el superadministrador no los ha fijado, la ingesta espera
+    con «la IA no está disponible» y no se envía nada.
+    """
+    if settings.anthropic_api_key is None:
+        return PendingInterpreter()
+    return LlmDocumentInterpreter(
+        PresidioPseudonymizer(),
+        ClaudeStructuredLlm(settings.anthropic_api_key, SqlAiSettings(engine)),
+        UnitOfWorkAccountDictionary(uow_factory),
+        SystemClock(),
+    )
+
+
+def build_ingest_document(
+    settings: Settings, engine: AsyncEngine, storage: FileStoragePort
+) -> IngestDocument:
+    uow_factory = SqlAlchemyUnitOfWorkFactory(engine)
     return IngestDocument(
-        SqlAlchemyUnitOfWorkFactory(engine),
+        uow_factory,
         storage,
         ReadDocumentText(PdfPlumberReader(), TesseractOcr()),
-        # Fase 3 del Bloque 4: clasificación y extracción con Claude.
-        PendingInterpreter(),
+        build_interpreter(settings, engine, uow_factory),
     )
 
 
@@ -167,7 +196,7 @@ async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEART
     try:
         await run_worker(
             build_procrastinate_app(procrastinate_conninfo(settings.database_url)),
-            build_ingest_document(engine, build_file_storage(settings)),
+            build_ingest_document(settings, engine, build_file_storage(settings)),
             SqlDatabaseProbe(engine),
             heartbeat_path=heartbeat_path,
         )

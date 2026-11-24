@@ -37,7 +37,8 @@ class Settings(BaseSettings):
     secret_key: SecretStr
     public_base_url: str = "http://localhost:8000"
     llm_backend: Literal["fake"] = "fake"
-    # Sin uso hasta el Bloque 6 (ClaudeLlm). Nunca se registra en logs.
+    # La usa el worker para la ingesta (Bloque 4, ClaudeStructuredLlm); el chat, desde
+    # el Bloque 6. Sin ella no se llama a ninguna IA. Nunca se registra en logs.
     anthropic_api_key: SecretStr | None = None
     registration_open: bool = False
     registration_allowlist: Annotated[tuple[EmailAddress, ...], NoDecode] = ()

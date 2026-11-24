@@ -315,6 +315,21 @@ def test_cada_fallo_tiene_su_mensaje(reason: FailureReason) -> None:
     assert reason.message == reason.message.strip()
 
 
+@pytest.mark.req("RF-IN-01")
+@pytest.mark.parametrize("reason", list(FailureReason))
+def test_la_cola_solo_repite_lo_reintentable_y_nunca_una_extraccion_invalida(
+    reason: FailureReason,
+) -> None:
+    expected = reason.is_retriable and reason is not FailureReason.INVALID_EXTRACTION
+    assert reason.is_retried_automatically is expected
+
+
+@pytest.mark.req("RF-IN-01")
+def test_una_extraccion_invalida_se_puede_reintentar_a_mano() -> None:
+    retried = _failed(FailureReason.INVALID_EXTRACTION).retry()
+    assert retried.status is Status.UPLOADED
+
+
 @pytest.mark.req("RN-11")
 def test_si_falla_la_seudonimizacion_se_puede_reintentar() -> None:
     assert FailureReason.PSEUDONYMIZATION_FAILED.is_retriable

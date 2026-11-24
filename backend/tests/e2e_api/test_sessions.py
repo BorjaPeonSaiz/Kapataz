@@ -134,6 +134,10 @@ def test_login_renueva_la_sesion_y_revoca_la_anterior():
         new = h.client.cookies.get(SESSION_COOKIE)
 
         assert old != new
+        # Se sustituye la cookie, no se añade otra: con httpx2 (el cliente de
+        # Starlette desde que el SDK de Anthropic lo instala) la del servidor,
+        # con su dominio, convive con una nueva sin dominio y es la que viaja.
+        h.client.cookies.delete(SESSION_COOKIE)
         h.client.cookies.set(SESSION_COOKIE, old)
         assert h.client.get("/api/auth/me").status_code == 401
 

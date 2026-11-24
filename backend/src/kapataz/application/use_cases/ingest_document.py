@@ -19,6 +19,8 @@ Fallos (RF-IN-01; un PDF que falla no detiene los demás):
 
 - Lo que no va a salir bien al repetir (PDF cifrado, ilegible o enorme) deja
   el documento en ``failed`` con su motivo, a la primera.
+- Una extracción inválida (la IA rehúsa o no devuelve lo pedido) tampoco se
+  repite sola: queda en ``failed`` y el usuario puede reintentarla a mano.
 - Lo que puede salir bien más tarde (OCR, IA no disponible, límite de IA) se
   reintenta: ``RetryIngestionError`` le pide a la cola que lo repita con
   espera. En el último intento, el documento queda en ``failed`` con su motivo.
@@ -127,7 +129,7 @@ class IngestDocument:
                     return _result(document)
             interpretation = await self._interpreter.interpret(document, text)
         except (_IngestionFailedError, InterpretationFailedError) as failure:
-            if failure.reason.is_retriable and not final_attempt:
+            if failure.reason.is_retried_automatically and not final_attempt:
                 raise RetryIngestionError(failure.reason) from failure
             return await self.record_failure(tenant_id, document_id, failure.reason)
         if interpretation is None:

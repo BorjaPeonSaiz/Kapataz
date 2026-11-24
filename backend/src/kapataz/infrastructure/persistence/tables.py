@@ -903,3 +903,34 @@ class HistoricalLineRow(_HistoricalChildColumns, Base):
     discount: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)
     amount: Mapped[Money] = mapped_column(Cents())
     vat_rate: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)
+
+
+class PlatformSettingsRow(Base):
+    """Ajustes de la plataforma (migración 0007): una sola fila, global y sin RLS (ADR-024).
+
+    Solo la escribe el superadministrador; el rol de la app solo la lee
+    (``SqlAiSettings``). El Bloque 10 añade los límites, los plazos y
+    ``registration_open``.
+    """
+
+    __tablename__ = "platform_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="single_row"),
+        CheckConstraint("claude_model ~ '^[a-z0-9][a-z0-9.-]{0,99}$'", name="claude_model_format"),
+        *(
+            CheckConstraint(
+                f"effort_{route} IN ('low', 'medium', 'high', 'xhigh', 'max')",
+                name=f"effort_{route}_level",
+            )
+            for route in ("chat", "classification", "extraction")
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
+    claude_model: Mapped[str | None] = mapped_column(Text)
+    effort_chat: Mapped[str | None] = mapped_column(Text)
+    effort_classification: Mapped[str | None] = mapped_column(Text)
+    effort_extraction: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )

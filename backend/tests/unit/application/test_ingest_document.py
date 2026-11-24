@@ -178,6 +178,16 @@ def test_la_ia_caida_se_reintenta_desde_leido_y_al_final_queda_fallido():
     assert [status for status, _ in setup.interpreter.calls] == [DocumentStatus.READ] * 2
 
 
+def test_una_extraccion_invalida_no_se_reintenta_en_la_cola():
+    # Cada intento son llamadas de pago que casi seguro fallan igual (Borja, 24/11/2026).
+    setup = Setup(ScriptedInterpreter(InterpretationFailedError(FailureReason.INVALID_EXTRACTION)))
+
+    assert setup.run(final_attempt=False) == IngestionResult(
+        DocumentStatus.FAILED, FailureReason.INVALID_EXTRACTION
+    )
+    assert len(setup.interpreter.calls) == 1
+
+
 def test_un_fallo_definitivo_de_la_ia_no_se_reintenta():
     setup = Setup(ScriptedInterpreter(InterpretationFailedError(FailureReason.UNREADABLE)))
     assert setup.run().failure is FailureReason.UNREADABLE

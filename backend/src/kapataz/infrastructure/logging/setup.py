@@ -113,9 +113,11 @@ def configure_logging(level: int = logging.INFO) -> None:
     root.handlers = [handler]
     root.setLevel(level)
 
-    # httpx registra cada URL en INFO; con el SDK de Anthropic (Bloque 6) o un
-    # cliente de pruebas, esas URL pueden llevar tokens.
-    for name in ("httpx", "httpcore"):
+    # httpx registra cada URL en INFO; con un cliente de pruebas, esas URL pueden
+    # llevar tokens. El SDK de Anthropic usa httpx2 y, en DEBUG, escribe las
+    # opciones de cada petición: el prompt entero (RN-11, ADR-015). Ninguno baja
+    # de WARNING, aunque la app corra en DEBUG.
+    for name in ("httpx", "httpcore", "httpx2", "httpcore2", "anthropic"):
         logging.getLogger(name).setLevel(logging.WARNING)
 
     for name in ("uvicorn", "uvicorn.error"):

@@ -132,6 +132,18 @@ class SqlCustomerRepository:
         )
         return tuple(_to_customer(row) for row in rows)
 
+    async def list_all(self, *, limit: int) -> tuple[Customer, ...]:
+        if limit < 1:
+            msg = "Se pide al menos un cliente."
+            raise ValueError(msg)
+        rows = await self._session.scalars(
+            select(CustomerRow)
+            .where(CustomerRow.tenant_id == self._scope.tenant_id)
+            .order_by(CustomerRow.created_at, CustomerRow.id)
+            .limit(limit)
+        )
+        return tuple(_to_customer(row) for row in rows)
+
 
 def _to_customer(row: CustomerRow) -> Customer:
     return Customer(

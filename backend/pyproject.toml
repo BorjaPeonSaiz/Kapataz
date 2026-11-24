@@ -5,6 +5,10 @@ description = "Asistente con IA para autónomos de oficio: consulta, presupuesto
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20.1",
+    # SDK oficial de la API de Claude (ADR-005), fijado: la forma de la petición
+    # (output_config con effort y format) y los tipos de error dependen de la
+    # versión. Solo lo importa infrastructure.llm (import-linter).
+    "anthropic==2.13.0",
     "argon2-cffi>=25.1.0",
     "asyncpg>=0.32.0",
     # FastAPI y uvicorn van fijados: el contrato OpenAPI exportado y el
@@ -255,6 +259,14 @@ name = "Solo infrastructure.pdf abre PDF (ADR-010, T-42)"
 type = "protected"
 protected_modules = ["pdfplumber", "pdfminer", "pypdfium2"]
 allowed_importers = ["kapataz.infrastructure.pdf"]
+
+# ADR-005 y ADR-030: el SDK de Anthropic solo se usa en el adaptador, que solo
+# acepta SanitizedPrompt. No hay otro camino hacia la API de Claude.
+[[tool.importlinter.contracts]]
+name = "Solo infrastructure.llm usa el SDK de Anthropic (ADR-005, ADR-030)"
+type = "protected"
+protected_modules = ["anthropic"]
+allowed_importers = ["kapataz.infrastructure.llm"]
 
 [[tool.importlinter.contracts]]
 name = "Solo infrastructure.privacy usa Presidio y spaCy (ADR-030)"

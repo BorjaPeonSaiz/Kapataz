@@ -75,6 +75,13 @@ class CustomerRepository(Protocol):
         """
         ...
 
+    async def list_all(self, *, limit: int) -> tuple[Customer, ...]:
+        """Los clientes de la cuenta, del más antiguo al más nuevo, como mucho ``limit``.
+
+        Es el diccionario de la seudonimización (capa 1 de ADR-030).
+        """
+        ...
+
 
 class CatalogRepository(Protocol):
     async def add(self, item: CatalogItem) -> None: ...

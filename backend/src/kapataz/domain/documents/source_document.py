@@ -140,6 +140,13 @@ class FailureReason(StrEnum):
         return self not in _PERMANENT_FAILURES
 
     @property
+    def is_retried_automatically(self) -> bool:
+        """La cola lo repite sola. Una extracción inválida no: cada intento son llamadas
+        de pago que casi seguro fallan igual; el usuario puede reintentarla a mano
+        (Borja, 24/11/2026)."""
+        return self.is_retriable and self is not FailureReason.INVALID_EXTRACTION
+
+    @property
     def message(self) -> str:
         return _FAILURE_MESSAGES[self]
 
