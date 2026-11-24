@@ -39,7 +39,7 @@
 Opciones 1 y 4.
 
 - `PdfTextPort` → `PdfPlumberReader`; `OcrPort` → `TesseractOcr`, con el idioma español.
-- Se rechazan con un motivo claro los PDF cifrados o enormes (Bloque 4).
+- Se rechazan con un motivo claro los PDF cifrados o enormes (Bloque 4). Límites aprobados por Borja el 24/11/2026: 20 MiB por fichero, 50 páginas, 512 MiB de memoria para el proceso aislado que lee el PDF, 30 s para leer el texto y 60 s para el OCR. Un documento que los supera queda fallido con su motivo y no se reintenta.
 - El texto leído pasa por `PseudonymizerPort`; `LlmPort` solo acepta `SanitizedPrompt`, que es texto.
 - La lectura y el OCR corren en el worker (ADR-026).
 - `PdfRenderPort` → `ReportLabRenderer`, con el sistema visual de `ui-ux`.

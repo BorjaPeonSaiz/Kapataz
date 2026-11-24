@@ -16,12 +16,14 @@ import pytest
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 import seed_demo
+from demo_history import load_history
 from kapataz.application.use_cases.account_creation import add_account
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId, demo_tenant_id
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quote import PriceSourceKind, QuoteStatus
 from synthetic.model import Trade
+from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.support import make_settings
 
@@ -103,6 +105,8 @@ class FakeDatabase:
         self.role = seed_demo.ConnectedRole(superuser=False, bypass_rls=False, table_owner=False)
         self.role_error: BaseException | None = None
         self.disposed = 0
+        # Donde la orden guarda los PDF del histórico (UPLOADS_DIR).
+        self.storage = MemoryFileStorage()
 
     @property
     def uow_factory(self) -> MemoryUnitOfWorkFactory:
@@ -130,6 +134,7 @@ def fake_db(monkeypatch) -> FakeDatabase:
     asyncio.run(create())
     database = FakeDatabase(factory)
     monkeypatch.setattr(seed_demo, "open_database", lambda _settings: database)
+    monkeypatch.setattr(seed_demo, "open_storage", lambda _settings: database.storage)
     monkeypatch.setattr(seed_demo, "Settings", make_settings)
     # Los logs los configura ``captured_logs`` cuando la prueba los lee.
     monkeypatch.setattr(seed_demo, "configure_logging", lambda: None)
@@ -160,16 +165,27 @@ def test_la_orden_carga_y_solo_muestra_ids_y_conteos(
     data = dataset.professional(Trade.ELECTRICIAN)
     parent = _parent(fake_db)
     demo_id = demo_tenant_id(parent)
+    history = load_history(Trade.ELECTRICIAN.value, created_at=NOW)
+    discarded = sum(document.other is not None for document in history)
+    in_review = sum(bool(document.review_reasons) for document in history)
+    approved = len(history) - discarded - in_review
     out = capsys.readouterr().out
     assert out == (
         f"Espacio de demostración creado. demo_tenant_id={demo_id} profesional=1 "
         f"clientes={len(data.customers)} catalogo={len(data.catalog)} "
-        f"presupuestos={len(data.quotes)}\n"
+        f"presupuestos={len(data.quotes)} historico={approved} "
+        f"en_revision={in_review} descartados={discarded}\n"
     )
     [event] = [json.loads(line) for line in captured_logs.getvalue().splitlines()]
     assert event["event"] == "demo_space_loaded"
     assert (event["tenant_id"], event["demo_tenant_id"]) == (str(parent), str(demo_id))
     assert event["quotes"] == len(data.quotes)
+    assert (
+        event["historical_documents"],
+        event["documents_in_review"],
+        event["discarded_documents"],
+    ) == (approved, in_review, discarded)
+    assert len(fake_db.storage.files) == len(history)
     logged = out + captured_logs.getvalue()
     assert not [value for value in _personal_data(dataset, Trade.ELECTRICIAN) if value in logged]
     assert fake_db.disposed == 1
@@ -188,7 +204,8 @@ def test_la_orden_admite_el_id_de_la_cuenta(fake_db, capsys):
 
 @pytest.mark.req("RF-CF-04")
 def test_la_orden_falla_con_mensaje_claro_y_sin_datos_personales(fake_db, capsys):
-    assert seed_demo.main(["--account", EMAIL, "--trade", "albanil", "--seed", "7"]) == 0
+    argv = ["--account", EMAIL, "--trade", "albanil", "--seed", "7", "--without-history"]
+    assert seed_demo.main(argv) == 0
     capsys.readouterr()
     before = fake_db.factory.state.copy()
 
@@ -312,3 +329,18 @@ def test_sin_postgresql_la_conexion_rechazada_sale_con_el_mensaje_fijo(monkeypat
 
     assert code == seed_demo.EXIT_ERROR
     assert capsys.readouterr().err == seed_demo.DATABASE_FAILED
+
+
+@pytest.mark.req("RF-CF-04")
+@pytest.mark.req("RF-IN-09")
+def test_con_otra_semilla_el_historico_se_pide_quitar_y_no_se_escribe_nada(fake_db, capsys):
+    # Los PDF de samples/ son los de la semilla de manifest.json: con otra, los
+    # clientes del dataset no serían los de los PDF.
+    before = fake_db.factory.state.copy()
+
+    code = seed_demo.main(["--account", EMAIL, "--trade", "albanil", "--seed", "7"])
+
+    assert code == seed_demo.EXIT_ERROR
+    assert "--without-history" in capsys.readouterr().err
+    assert fake_db.factory.state == before
+    assert fake_db.storage.files == {}

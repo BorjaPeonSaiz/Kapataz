@@ -5,8 +5,9 @@ nunca de un id que llegue con la petición: el tipo del argumento lo impone
 (S3-R-03). Una sola transacción: o se carga todo o nada.
 
 El contenido llega ya construido con el dominio por quien llama
-(``DemoContentBuilder``); este caso de uso no sabe de dónde sale. Las facturas
-no entran aquí: el histórico llega como documentos importados (Bloque 4).
+(``DemoContentBuilder``); este caso de uso no sabe de dónde sale. No emite
+facturas: el histórico llega como documentos importados y aprobados, con sus
+PDF (``DemoContent.history``, RF-IN-09), que se guardan en ``storage``.
 
 La carga para una cuenta elegida por id o por email es de administración y
 vive aparte (``admin/``), fuera del alcance de la API, como el núcleo que
@@ -21,6 +22,7 @@ registra el import de este módulo, no el del núcleo. Lo impiden
 admite reexportaciones implícitas.
 """
 
+from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.use_cases.demo_space import DemoContentBuilder, LoadedDemoSpace
 from kapataz.application.use_cases.demo_space_loader import (
@@ -35,12 +37,24 @@ __all__ = ["LoadDemoSpace"]
 class LoadDemoSpace:
     """Para la cuenta de la sesión."""
 
-    def __init__(self, uow_factory: UnitOfWorkFactory, clock: Clock) -> None:
+    def __init__(
+        self,
+        uow_factory: UnitOfWorkFactory,
+        clock: Clock,
+        *,
+        storage: FileStoragePort | None = None,
+    ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
+        # Dónde se guardan los PDF del histórico de ejemplo, si el contenido los trae.
+        self._storage = storage
 
     async def execute(self, user: AuthenticatedUser, build: DemoContentBuilder) -> LoadedDemoSpace:
         async with self._uow_factory() as uow:
-            loaded = await _load_demo_space(uow, user.tenant_id, build, now=self._clock.now())
-            await uow.commit()
-        return loaded
+            return await _load_demo_space(
+                uow,
+                user.tenant_id,
+                build,
+                now=self._clock.now(),
+                storage=self._storage,
+            )

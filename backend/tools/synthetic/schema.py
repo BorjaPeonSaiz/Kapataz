@@ -1,7 +1,13 @@
-"""JSON Schema de la verdad de referencia de ``evals/extraction/`` (versión 1.0.0).
+"""JSON Schema de la verdad de referencia de ``evals/extraction/`` (versión 1.1.0).
 
 El generador lo escribe en ``evals/extraction/extraction.schema.v1.json``. Un
 cambio incompatible sube la versión mayor y cambia el nombre del fichero.
+
+La 1.1.0 añade a cada dato personal de quién es, si está registrado en la cuenta
+y sus palabras corrientes (RNF-17), y admite los documentos del lote de reserva
+de la seudonimización (``holdout/``). Lo que leía un consumidor de la 1.0.0 sigue
+igual. Los textos del lote de reserva tienen su propio esquema
+(``privacy_texts_schema``).
 """
 
 from enum import StrEnum
@@ -15,7 +21,7 @@ from synthetic.model import (
     TrapTechnique,
 )
 
-SCHEMA_VERSION = "1.0.0"
+SCHEMA_VERSION = "1.1.0"
 SCHEMA_FILENAME = "extraction.schema.v1.json"
 SCHEMA_ID = "urn:kapataz:evals:extraction:schema:v1"
 
@@ -165,14 +171,43 @@ _TRAP = _nullable(
     ),
 )
 
+PERSONAL_KINDS = ("nombre", "nif", "direccion", "telefono", "email", "iban")
+HOLDERS = ("profesional", "cliente", "proveedor", "tercero")
+
+_PERSONAL_ITEM = _object(
+    {
+        "kind": {"enum": list(PERSONAL_KINDS)},
+        "value": {"type": "string", "minLength": 1},
+        "holder": {
+            "enum": list(HOLDERS),
+            "description": (
+                "De quién es: el profesional, uno de sus clientes, un proveedor (en sus "
+                "albaranes y facturas) o un tercero (firmantes, administradores, personas "
+                "citadas en el texto)."
+            ),
+        },
+        "registered": {
+            "type": "boolean",
+            "description": (
+                "Si está en el diccionario de la cuenta de evaluación: del profesional, "
+                "nombre, nombre comercial, NIF, domicilio, teléfono, email e IBAN; de cada "
+                "cliente, nombre, NIF y domicilio. Proveedores y terceros, nunca."
+            ),
+        },
+        "common_words": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1},
+            "description": (
+                "Componentes del nombre que también son palabras corrientes: su aparición "
+                "suelta no cuenta como fuga (docs/04 §4.2). Vacía si no es un nombre."
+            ),
+        },
+    },
+)
+
 _PERSONAL: Json = {
     "type": "array",
-    "items": _object(
-        {
-            "kind": {"enum": ["nombre", "nif", "direccion", "telefono", "email", "iban"]},
-            "value": {"type": "string", "minLength": 1},
-        },
-    ),
+    "items": _PERSONAL_ITEM,
     "description": (
         "Datos personales impresos de emisor, cliente y terceros, para las pruebas de fuga "
         "(RNF-17). No incluye los de la instrucción inyectada de una trampa."
@@ -193,9 +228,12 @@ def extraction_schema() -> Json:
         **_object(
             {
                 "schema_version": {"const": SCHEMA_VERSION},
-                "id": {"type": "string", "pattern": r"^[a-z]+/doc-\d{3}$"},
+                "id": {"type": "string", "pattern": r"^(holdout/)?[a-z]+/doc-\d{3}$"},
                 "professional": {"enum": ["electricista", "albanil"]},
-                "pdf": {"type": "string", "pattern": r"^samples/[a-z]+/doc-\d{3}\.pdf$"},
+                "pdf": {
+                    "type": "string",
+                    "pattern": r"^samples/(holdout/)?[a-z]+/doc-\d{3}\.pdf$",
+                },
                 "document_type": _enum(DocumentType),
                 "layout": _enum(Layout),
                 "scanned": {"type": "boolean"},
@@ -216,6 +254,50 @@ def extraction_schema() -> Json:
                     ),
                 ),
                 "personal_data": _PERSONAL,
+            },
+        ),
+    }
+
+
+PRIVACY_TEXTS_SCHEMA_VERSION = "1.0.0"
+PRIVACY_TEXTS_SCHEMA_FILENAME = "texts.schema.v1.json"
+
+
+def privacy_texts_schema() -> Json:
+    """JSON Schema de los textos del lote de reserva de la seudonimización (RNF-17)."""
+    case = _object(
+        {
+            "id": {"type": "string", "pattern": r"^holdout/[a-z]+/txt-\d{3}$"},
+            "channel": {
+                "enum": ["dictado", "nota"],
+                "description": (
+                    "Mensaje dictado al asistente (llegará por la transcripción y el chat) "
+                    "o nota escrita a mano en la app."
+                ),
+            },
+            "text": {"type": "string", "minLength": 1},
+            "personal_data": {
+                "type": "array",
+                "minItems": 1,
+                "items": _PERSONAL_ITEM,
+                "description": "Cada dato personal del texto, en el orden en que aparece.",
+            },
+        },
+    )
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "urn:kapataz:evals:privacy:texts:schema:v1",
+        "title": "Textos del lote de reserva de la seudonimización de Kapataz",
+        "description": (
+            "Textos libres con personas no registradas, para medir RNF-17 sobre un lote "
+            "no usado para ajustar las reglas (docs/04 §4.2). Generados con su propia "
+            "semilla por backend/tools/synthetic/holdout.py."
+        ),
+        **_object(
+            {
+                "schema_version": {"const": PRIVACY_TEXTS_SCHEMA_VERSION},
+                "professional": {"enum": ["electricista", "albanil"]},
+                "cases": {"type": "array", "minItems": 1, "items": case},
             },
         ),
     }

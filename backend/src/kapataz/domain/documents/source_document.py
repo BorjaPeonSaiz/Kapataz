@@ -141,10 +141,11 @@ class FailureReason(StrEnum):
 
     @property
     def is_retried_automatically(self) -> bool:
-        """La cola lo repite sola. Una extracción inválida no: cada intento son llamadas
-        de pago que casi seguro fallan igual; el usuario puede reintentarla a mano
+        """La cola lo repite sola. Una extracción inválida o el límite de IA agotado, no:
+        cada intento son llamadas de pago que casi seguro fallan igual, y un límite
+        mensual no se recupera en minutos. El usuario puede reintentarlo a mano
         (Borja, 24/11/2026)."""
-        return self.is_retriable and self is not FailureReason.INVALID_EXTRACTION
+        return self.is_retriable and self not in _NOT_RETRIED_AUTOMATICALLY
 
     @property
     def message(self) -> str:
@@ -153,6 +154,9 @@ class FailureReason(StrEnum):
 
 _PERMANENT_FAILURES = frozenset(
     {FailureReason.ENCRYPTED, FailureReason.UNREADABLE, FailureReason.TOO_LARGE},
+)
+_NOT_RETRIED_AUTOMATICALLY = frozenset(
+    {FailureReason.INVALID_EXTRACTION, FailureReason.AI_LIMIT_REACHED},
 )
 _FAILURE_MESSAGES = {
     FailureReason.ENCRYPTED: "el PDF está protegido con contraseña",

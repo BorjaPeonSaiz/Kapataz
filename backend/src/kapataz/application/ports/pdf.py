@@ -7,11 +7,13 @@ la memoria o la CPU. El adaptador lo rechaza con un motivo tipado
 una excepción genérica.
 
 A Claude nunca llega el PDF ni la imagen de una página: solo el texto que sale
-de aquí, y después de seudonimizarlo (RN-11, ADR-030).
+de aquí, y después de seudonimizarlo (RN-11, ADR-030). Los metadatos del PDF y
+las cajas de las palabras tampoco: se quedan en el servidor, para las reglas
+locales de contenido sospechoso y para resaltar los campos en la revisión.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Protocol
@@ -106,17 +108,68 @@ class PdfLimits:
 
 
 @dataclass(frozen=True, slots=True)
+class TextWord:
+    """Una palabra leída y su caja, para resaltar de dónde sale un campo (RF-IN-06).
+
+    Caja en puntos PDF enteros desde la esquina superior izquierda de la
+    página, la misma referencia que ``FieldLocation``: redondeada hacia fuera,
+    para que la caja cubra siempre la palabra. Del OCR, convertida desde
+    píxeles con los ppp de la rasterización.
+    """
+
+    text: str = field(repr=False)
+    x0: int
+    top: int
+    x1: int
+    bottom: int
+
+
+@dataclass(frozen=True, slots=True)
 class PdfPageText:
-    """Texto de una página. ``needs_ocr``: la página es escaneada y su texto no sirve."""
+    """Texto de una página. ``needs_ocr``: la página es escaneada y su texto no sirve.
+
+    ``words`` son las palabras de la capa de texto con su caja; vacío si la
+    página es escaneada (las da el OCR) o si el lector no las conoce.
+    """
 
     number: int
     text: str
     needs_ocr: bool
+    words: tuple[TextWord, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class PdfMetadata:
+    """Metadatos del PDF: diccionario ``/Info`` y texto del XMP (ADR-010, ADR-019).
+
+    **Solo para analizarlos en local** (reglas de contenido sospechoso): nunca
+    se seudonimizan ni se envían a Claude, porque no hacen falta para extraer
+    nada y son un canal clásico de inyección (la trampa ``metadatos`` lleva la
+    instrucción en ``/Subject``). Pueden llevar datos personales (``/Author``):
+    el ``repr`` no muestra valores y no se registran. ``truncated`` dice que
+    había más de lo que admite el lector y se ha cortado.
+    """
+
+    info: tuple[tuple[str, str], ...] = field(default=(), repr=False)
+    xmp: str = field(default="", repr=False)
+    truncated: bool = False
+
+    @property
+    def text(self) -> str:
+        """Todos los valores, uno por línea, para las reglas locales."""
+        return "\n".join([*(value for _, value in self.info), self.xmp]).strip()
+
+    def __repr__(self) -> str:
+        return (
+            f"PdfMetadata(info={len(self.info)}, xmp_chars={len(self.xmp)}, "
+            f"truncated={self.truncated})"
+        )
 
 
 @dataclass(frozen=True, slots=True)
 class PdfText:
     pages: tuple[PdfPageText, ...]
+    metadata: PdfMetadata = field(default_factory=PdfMetadata)
 
     @property
     def pages_needing_ocr(self) -> tuple[int, ...]:
@@ -154,12 +207,23 @@ class OcrError(Exception):
     """
 
 
+@dataclass(frozen=True, slots=True)
+class RecognizedText:
+    """Lo que devuelve el OCR de una página: el texto y sus palabras con caja en puntos PDF."""
+
+    text: str = field(repr=False)
+    words: tuple[TextWord, ...] = ()
+
+    def __repr__(self) -> str:
+        return f"RecognizedText(chars={len(self.text)}, words={len(self.words)})"
+
+
 class OcrPort(Protocol):
     """Reconocimiento de texto en español sobre una imagen (``TesseractOcr``).
 
     Sirve para las páginas escaneadas y, después de la v1, para fotos de tiques.
     """
 
-    async def recognize(self, image: PageImage) -> str:
-        """Texto reconocido. Lanza ``OcrError`` si no se puede reconocer."""
+    async def recognize(self, image: PageImage) -> RecognizedText:
+        """Texto reconocido y sus palabras. Lanza ``OcrError`` si no se puede reconocer."""
         ...

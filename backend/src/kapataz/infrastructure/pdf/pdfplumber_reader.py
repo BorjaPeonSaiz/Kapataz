@@ -22,11 +22,14 @@ import structlog
 from kapataz.application.ports.pdf import (
     PageImage,
     PdfLimits,
+    PdfMetadata,
     PdfPageText,
     PdfRejectedError,
     PdfRejectionReason,
     PdfText,
+    TextWord,
 )
+from kapataz.infrastructure.pdf.words import word_box
 
 _log = structlog.get_logger(__name__)
 
@@ -56,12 +59,14 @@ class PdfPlumberReader:
                     number=int(page["number"]),
                     text=str(page["text"]),
                     needs_ocr=bool(page["needs_ocr"]),
+                    words=_parse_words(page.get("words", [])),
                 )
                 for page in result["pages"]
             )
+            metadata = _parse_metadata(result.get("metadata"))
         except (KeyError, TypeError, ValueError):
             raise PdfRejectedError(PdfRejectionReason.MALFORMED) from None
-        return PdfText(pages)
+        return PdfText(pages, metadata)
 
     async def render_pages(self, data: bytes, page_numbers: Sequence[int]) -> tuple[PageImage, ...]:
         if not page_numbers:
@@ -139,6 +144,27 @@ class PdfPlumberReader:
             )
             raise PdfRejectedError(reason)
         return result
+
+
+def _parse_words(raw: object) -> tuple[TextWord, ...]:
+    if not isinstance(raw, list):
+        raise TypeError("words")
+    words = (
+        word_box(str(text), float(x0), float(top), float(x1), float(bottom))
+        for text, x0, top, x1, bottom in raw
+    )
+    return tuple(word for word in words if word is not None)
+
+
+def _parse_metadata(raw: object) -> PdfMetadata:
+    if raw is None:
+        return PdfMetadata()
+    if not isinstance(raw, dict):
+        raise TypeError("metadata")
+    info = tuple((str(key), str(value)) for key, value in raw.get("info", []))
+    return PdfMetadata(
+        info=info, xmp=str(raw.get("xmp", "")), truncated=bool(raw.get("truncated", False))
+    )
 
 
 def _parse_reason(value: object) -> PdfRejectionReason:

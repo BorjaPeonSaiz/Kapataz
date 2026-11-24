@@ -11,6 +11,11 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kapataz.api.app import create_app
+from kapataz.application.ai_usage.metering import (
+    AiUsageMeter,
+    AiUsagePolicy,
+    MeteredInterpreter,
+)
 from kapataz.application.interpretation.account_dictionary import UnitOfWorkAccountDictionary
 from kapataz.application.interpretation.interpreter import LlmDocumentInterpreter
 from kapataz.application.ports.email import EmailPort
@@ -19,6 +24,7 @@ from kapataz.application.ports.ingestion import DocumentInterpreterPort
 from kapataz.application.ports.llm import LlmPort
 from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
 from kapataz.application.ports.security import PasswordHasher
+from kapataz.application.ports.structured_llm import StructuredLlmPort
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.services import AppServices
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
@@ -32,6 +38,7 @@ from kapataz.application.use_cases.register_account import RegisterAccount
 from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
 from kapataz.application.use_cases.verification_links import VerificationLinkBuilder
 from kapataz.application.use_cases.verify_email import VerifyEmail
+from kapataz.domain.ai_usage.model import MonthlyTokenLimit
 from kapataz.domain.clock import Clock
 from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.email.fake_email import FakeEmail
@@ -170,11 +177,24 @@ def build_interpreter(
     """
     if settings.anthropic_api_key is None:
         return PendingInterpreter()
-    return LlmDocumentInterpreter(
-        PresidioPseudonymizer(),
+    clock = SystemClock()
+    pseudonymizer = PresidioPseudonymizer()
+    dictionaries = UnitOfWorkAccountDictionary(uow_factory)
+
+    def interpreter_with(llm: StructuredLlmPort) -> DocumentInterpreterPort:
+        return LlmDocumentInterpreter(pseudonymizer, llm, dictionaries, clock)
+
+    # Cada petición a Claude se cuenta en la cuenta del documento y respeta su
+    # límite mensual, comprobado antes de enviarla (ADR-028).
+    meter = AiUsageMeter(
+        uow_factory,
+        clock,
+        AiUsagePolicy(limit=MonthlyTokenLimit(settings.ai_monthly_token_limit)),
+    )
+    return MeteredInterpreter(
         ClaudeStructuredLlm(settings.anthropic_api_key, SqlAiSettings(engine)),
-        UnitOfWorkAccountDictionary(uow_factory),
-        SystemClock(),
+        meter,
+        interpreter_with,
     )
 
 

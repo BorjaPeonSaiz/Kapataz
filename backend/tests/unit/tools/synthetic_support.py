@@ -16,6 +16,9 @@ from synthetic.output import MANIFEST, SAMPLES_DIR, dataset_digest, to_json
 REPO_ROOT = Path(__file__).resolve().parents[4]
 SAMPLES = REPO_ROOT / "samples"
 EVALS = REPO_ROOT / "evals" / "extraction"
+# Lote de reserva de RNF-17 (synthetic.holdout).
+HOLDOUT_SAMPLES = SAMPLES / "holdout"
+HOLDOUT_EVALS = REPO_ROOT / "evals" / "privacy" / "holdout"
 _SPACES = re.compile(r"\s+")
 CENT = Decimal("0.01")
 

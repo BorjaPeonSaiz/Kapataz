@@ -13,7 +13,9 @@ Imita lo que importa de la real:
 - los bloqueos: no bloquea nada, pero apunta en ``lock_log`` el orden en que
   se piden, para comprobar el orden de RN-F-07;
 - la ingesta: el hash de contenido es único por cuenta (RF-IN-07), las
-  extracciones solo se añaden y la cola guarda lo encolado al confirmar.
+  extracciones solo se añaden y la cola guarda lo encolado al confirmar;
+- el uso de IA (ADR-028): una petición cerrada no cambia y ``lock_account``
+  se apunta en ``lock_log``.
 
 Las pruebas de integración repiten los flujos contra PostgreSQL real.
 """
@@ -26,6 +28,12 @@ from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
+from kapataz.application.ports.ai_usage import (
+    AiUsageEntry,
+    AiUsageRepository,
+    AiUsageStatus,
+    AiUsageTotals,
+)
 from kapataz.application.ports.documents import (
     DocumentProgress,
     Historical,
@@ -59,6 +67,7 @@ from kapataz.domain.accounts.model import (
     User,
     UserId,
 )
+from kapataz.domain.ai_usage.model import TokenCount
 from kapataz.domain.billing.billing_record import BillingRecord
 from kapataz.domain.billing.errors import InvoiceAlreadyIssuedError, InvoiceNotFoundError
 from kapataz.domain.billing.ids import (
@@ -110,12 +119,28 @@ class MemoryState:
     historical: dict[SourceDocumentId, Historical] = field(default_factory=dict)
     # Tareas de ingesta encoladas, en orden: (cuenta, documento).
     queued: dict[int, tuple[TenantId, SourceDocumentId]] = field(default_factory=dict)
+    ai_usage: dict[UUID, "AiUsageRecord"] = field(default_factory=dict)
 
     def copy(self) -> "MemoryState":
         # Las entidades son inmutables: basta con copiar los diccionarios.
         return MemoryState(
             **{name: dict(value) for name, value in vars(self).items()},
         )
+
+
+@dataclass(frozen=True)
+class AiUsageRecord:
+    """Una fila de ``ai_usage``: la petición y, al cerrarse, su estado, modelo y tokens."""
+
+    entry: AiUsageEntry
+    status: AiUsageStatus = AiUsageStatus.PENDING
+    model: str | None = None
+    tokens: TokenCount = field(default_factory=TokenCount)
+    finished_at: datetime | None = None
+
+    @property
+    def tenant_id(self) -> TenantId:
+        return self.entry.tenant_id
 
 
 class _HasTenant(Protocol):
@@ -373,6 +398,54 @@ class MemoryIngestionQueue(_Scoped):
         self._s.queued[len(self._s.queued)] = (tenant_id, document_id)
 
 
+class MemoryAiUsage(_Scoped):
+    async def lock_account(self) -> None:
+        self._uow.lock_log.append(f"ai_usage:{self._tenant}")
+
+    async def totals_since(self, start: datetime, *, pending_since: datetime) -> AiUsageTotals:
+        rows = [
+            row
+            for row in self._s.ai_usage.values()
+            if row.tenant_id == self._tenant and row.entry.started_at >= start
+        ]
+        reserved = sum(
+            row.entry.reserved_tokens
+            for row in rows
+            if row.status is AiUsageStatus.PENDING and row.entry.started_at >= pending_since
+        )
+        return AiUsageTotals(
+            consumed=TokenCount(
+                input_tokens=sum(row.tokens.input_tokens for row in rows),
+                output_tokens=sum(row.tokens.output_tokens for row in rows),
+                cache_creation_input_tokens=sum(
+                    row.tokens.cache_creation_input_tokens for row in rows
+                ),
+                cache_read_input_tokens=sum(row.tokens.cache_read_input_tokens for row in rows),
+            ),
+            reserved=reserved,
+        )
+
+    async def add(self, entry: AiUsageEntry) -> None:
+        self._check(entry.tenant_id)
+        self._s.ai_usage[entry.id] = AiUsageRecord(entry)
+
+    async def settle(
+        self,
+        entry_id: UUID,
+        *,
+        status: AiUsageStatus,
+        model: str | None,
+        tokens: TokenCount,
+        finished_at: datetime,
+    ) -> None:
+        row = self._visible(self._s.ai_usage.get(entry_id))
+        if row is None or row.status is not AiUsageStatus.PENDING:
+            return
+        self._s.ai_usage[entry_id] = replace(
+            row, status=status, model=model, tokens=tokens, finished_at=finished_at
+        )
+
+
 class MemoryCatalog(_Scoped):
     async def add(self, item: CatalogItem) -> None:
         self._check(item.tenant_id)
@@ -536,6 +609,7 @@ class MemoryUnitOfWork:
         self._documents = MemoryDocuments(self._working, self)
         self._historical = MemoryHistorical(self._working, self)
         self._ingestion_queue = MemoryIngestionQueue(self._working, self)
+        self._ai_usage = MemoryAiUsage(self._working, self)
 
     @property
     def accounts(self) -> AccountRepository:
@@ -584,6 +658,10 @@ class MemoryUnitOfWork:
     @property
     def ingestion_queue(self) -> IngestionQueue:
         return self._ingestion_queue
+
+    @property
+    def ai_usage(self) -> AiUsageRepository:
+        return self._ai_usage
 
     async def set_tenant(self, tenant_id: TenantId) -> None:
         self.tenant_id = tenant_id

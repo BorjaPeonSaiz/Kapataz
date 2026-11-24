@@ -1,0 +1,171 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/albanil/doc-004",
+  "professional": "albanil",
+  "pdf": "samples/holdout/albanil/doc-004.pdf",
+  "document_type": "factura",
+  "layout": "texto_sin_tabla",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Marianela Polo Marquez",
+      "tax_id": "66941661T",
+      "address": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+      "name": "Obras y Proyectos Casares S.L.",
+      "tax_id": "B39392857",
+      "address": "Alameda de Belen Corominas, 100, 2.º C, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0031",
+    "date": "2025-11-05",
+    "valid_until": null,
+    "due_date": "2026-01-04",
+    "lines": [
+      {
+        "concept": "Trasdosado de placa de yeso laminado",
+        "quantity": "291.5",
+        "unit": "m²",
+        "unit_price": "23.00",
+        "discount": null,
+        "amount": "6704.50",
+        "vat_rate": null
+      },
+      {
+        "concept": "Ayudas de albañilería a instalaciones (encargo de Celia Montes Bonet)",
+        "quantity": "1",
+        "unit": "pa",
+        "unit_price": "444.50",
+        "discount": null,
+        "amount": "444.50",
+        "vat_rate": null
+      },
+      {
+        "concept": "Oficial de primera albañil",
+        "quantity": "24",
+        "unit": "h",
+        "unit_price": "25.50",
+        "discount": null,
+        "amount": "612.00",
+        "vat_rate": null
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": null,
+        "base": "7761.00",
+        "amount": "0.00"
+      }
+    ],
+    "reverse_charge": true,
+    "base": "7761.00",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+      "rate": "1",
+      "amount": "77.61"
+    },
+    "guarantee": null,
+    "total": "7683.39",
+    "amount_due": "7683.39"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Marianela Polo Marquez",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Polo"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "66941661T",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Obras y Proyectos Casares S.L.",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Obras",
+        "Proyectos"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "B39392857",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda de Belen Corominas, 100, 2.º C, 39008 Santander (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "460 98 55 42",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "reformasyalbanileriapolo@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "iban",
+      "value": "ES45 0000 9459 9818 1702 5785",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Osvaldo Valero Gisbert",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Bernardo Tormo Villena",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Celia Montes Bonet",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Montes"
+      ]
+    }
+  ]
+}

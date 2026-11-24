@@ -135,24 +135,42 @@ class ClaudeStructuredLlm:
             tokens_cache_lectura=usage.cache_read_input_tokens,
             duracion_ms=elapsed_ms,
         )
+        # Con la respuesta en la mano, los tokens ya se han gastado: los errores
+        # los llevan para contabilizarlos (ADR-028).
         if response.stop_reason == "refusal":
             msg = "El modelo ha rehusado responder."
-            raise LlmRefusalError(msg)
+            raise LlmRefusalError(
+                msg, model=response.model, usage=usage, stop_reason=response.stop_reason
+            )
         if response.stop_reason in _TRUNCATED:
             msg = "La respuesta del modelo se ha cortado."
-            raise LlmInvalidOutputError(msg, truncated=True)
+            raise LlmInvalidOutputError(
+                msg,
+                truncated=True,
+                model=response.model,
+                usage=usage,
+                stop_reason=response.stop_reason,
+            )
         if response.stop_reason != "end_turn":
             msg = "El modelo no ha terminado su respuesta."
-            raise LlmInvalidOutputError(msg)
+            raise LlmInvalidOutputError(
+                msg, model=response.model, usage=usage, stop_reason=response.stop_reason
+            )
         text = "".join(block.text for block in response.content if block.type == "text")
         try:
             output = request.output.model_validate_json(text)
         except ValidationError:
             # El error de Pydantic lleva el valor recibido: no se encadena ni se registra.
             msg = "La respuesta del modelo no sigue el esquema."
-            raise LlmInvalidOutputError(msg) from None
+            raise LlmInvalidOutputError(
+                msg, model=response.model, usage=usage, stop_reason=response.stop_reason
+            ) from None
         return StructuredReply(
-            output=output, model=response.model, effort=settings.effort, usage=usage
+            output=output,
+            model=response.model,
+            effort=settings.effort,
+            usage=usage,
+            stop_reason=response.stop_reason,
         )
 
 

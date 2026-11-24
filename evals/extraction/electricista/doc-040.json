@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "id": "electricista/doc-040",
   "professional": "electricista",
   "pdf": "samples/electricista/doc-040.pdf",
@@ -98,43 +98,75 @@
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Sara Batlle Cardona"
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "39579038V"
+      "value": "39579038V",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Eugenia Manzanares Nogués"
+      "value": "Eugenia Manzanares Nogués",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "38914427Z"
+      "value": "38914427Z",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Camino de Clara Carreras, 84, 1.º A, 39008 Santander (Cantabria)"
+      "value": "Camino de Clara Carreras, 84, 1.º A, 39008 Santander (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "461 76 20 57"
+      "value": "461 76 20 57",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "email",
-      "value": "electricidadbatlle@correo.example"
+      "value": "electricidadbatlle@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Electricidad Batlle"
+      "value": "Electricidad Batlle",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Electricidad"
+      ]
     },
     {
       "kind": "iban",
-      "value": "ES61 0000 2534 2671 0652 9292"
+      "value": "ES61 0000 2534 2671 0652 9292",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     }
   ]
 }

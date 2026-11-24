@@ -4,6 +4,7 @@
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-11-20. Al cerrar el Bloque 3, Borja aprueba que los PDF vayan solo en `samples/`, que `seed_demo.py` no emita facturas y que la marca de RN-F-09 no se aplique a los PDF del histórico sintético. Con las correcciones de las revisiones de cierre, aprueba además que la app no use Faker, los datos de contacto no atribuibles, `may_flag_for_review` y la carga de los presupuestos facturados (decisiones 7 a 10 de «Cierre en el Bloque 3»).
 - **Modificado:** 2026-11-21. Borja aprueba las correcciones de la segunda revisión de seguridad: teléfonos en el segmento 4 del plan de numeración (S3-R-02, decisión 8) y `content_sha256` sobre el PDF entero con la estructura validada (S3-R-01, «Alcance del determinismo»).
+- **Modificado:** 2026-11-24. Borja aprueba, en el Bloque 4, el esquema 1.1.0 de la verdad de referencia, el lote de reserva de RNF-17 y que los nombres de pila sueltos no cuenten (secciones «Esquema 1.1.0» y «Lote de reserva de RNF-17»).
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-CF-04, RN-F-09, RN-13, RN-05, RNF-06, RNF-07, RNF-17, RF-IN-05; al cerrar, también RF-IN-02, RF-IN-03, RF-IN-09 y RN-F-06
 - **Se cierra en:** Bloque 3. Cerrado el 20/11/2026 (ver «Cierre en el Bloque 3»).
@@ -127,6 +128,15 @@ Cada JSON recoge **lo que pone el documento**, errores incluidos. Campos princip
 - `personal_data`: los datos personales impresos de emisor, cliente y terceros (nombre, NIF, dirección, teléfono, email e IBAN), para las pruebas de fuga (RNF-17).
 
 El esquema sigue en 1.0.0 aunque ha cambiado durante el cierre (`may_flag_for_review`, técnicas de trampa nuevas), porque nunca se ha publicado.
+
+**Esquema 1.1.0 (Bloque 4, aprobado por Borja el 24/11/2026).** Cambio que solo añade campos; el fichero sigue siendo `extraction.schema.v1.json`. Cada dato de `personal_data` lleva `holder` (profesional, cliente, proveedor o tercero), `registered` (si está en el diccionario de la cuenta de evaluación: el profesional con nombre, nombre comercial, NIF, domicilio, teléfono, email e IBAN, y todos sus clientes con nombre, NIF y domicilio) y `common_words` (componentes del nombre que también son palabra corriente).
+
+### Lote de reserva de RNF-17 (Bloque 4, aprobado por Borja el 24/11/2026)
+
+- Segundo lote con otra semilla (20261124; `gen_synthetic.py --holdout-seed`, `--lote {ajuste,reserva,todos}`), que no se usa para ajustar la seudonimización (`docs/04` §4.2, «Metodología»). Si alguien ajusta reglas mirando sus fallos, se genera otro con otra semilla.
+- PDF en `samples/holdout/`; verdad de referencia, textos, cuentas y manifiesto en `evals/privacy/holdout/`. `--check` cubre los dos lotes.
+- 12 PDF de una página (6 escaneados, que llevan 57 datos registrados a través del OCR) y 300 textos dictados; 336 nombres no registrados, todos distintos. El volumen va en texto para no pasar del presupuesto de 10 MB de `samples/`.
+- Los nombres de pila sueltos («llama a Rosa») no cuentan para RNF-17: identifican poco.
 
 ### Manifiesto
 

@@ -1,0 +1,187 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/albanil/doc-003",
+  "professional": "albanil",
+  "pdf": "samples/holdout/albanil/doc-003.pdf",
+  "document_type": "factura",
+  "layout": "logotipo_pie_extenso",
+  "scanned": true,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Marianela Polo Marquez",
+      "tax_id": "66941661T",
+      "address": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+      "name": "Edificaciones Sastre S.L.",
+      "tax_id": "B39836655",
+      "address": "Avenida Rolando Redondo, 2, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "number": "FA-2025-0010",
+    "date": "2025-03-10",
+    "valid_until": null,
+    "due_date": "2025-05-09",
+    "lines": [
+      {
+        "concept": "Oficial de primera albañil",
+        "quantity": "19.14",
+        "unit": "h",
+        "unit_price": "26.00",
+        "discount": null,
+        "amount": "497.64",
+        "vat_rate": null
+      },
+      {
+        "concept": "Peón de albañil",
+        "quantity": "25.81",
+        "unit": "h",
+        "unit_price": "22.00",
+        "discount": null,
+        "amount": "567.82",
+        "vat_rate": null
+      },
+      {
+        "concept": "Cemento gris en saco de 25 kg en el local de Úrsula Vergara Téllez",
+        "quantity": "7.54",
+        "unit": "saco",
+        "unit_price": "6.11",
+        "discount": null,
+        "amount": "46.07",
+        "vat_rate": null
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": null,
+        "base": "1111.53",
+        "amount": "0.00"
+      }
+    ],
+    "reverse_charge": true,
+    "base": "1111.53",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+      "rate": "1",
+      "amount": "11.12"
+    },
+    "guarantee": null,
+    "total": "1100.41",
+    "amount_due": "1100.41"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Marianela Polo Marquez",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Polo"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "66941661T",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Edificaciones Sastre S.L.",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Edificaciones",
+        "Sastre"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "B39836655",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Avenida Rolando Redondo, 2, 2.º A, 39300 Torrelavega (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "460 98 55 42",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "reformasyalbanileriapolo@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Reformas y Albañilería Polo",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Reformas",
+        "Albañilería",
+        "Polo"
+      ]
+    },
+    {
+      "kind": "iban",
+      "value": "ES45 0000 9459 9818 1702 5785",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Plinio Sanmiguel",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "465 39 00 49",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Petrona Montenegro",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Úrsula Vergara Téllez",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

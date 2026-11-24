@@ -12,6 +12,9 @@ Implementa ``DocumentInterpreterPort`` para la tarea de la cola (ADR-026):
 5. **Restituir y convertir** la salida al dominio (``mapping``). Los motivos
    de revisión, la validación aritmética incluida, los calcula el dominio al
    registrar la extracción (RN-02).
+6. **Situar** cada campo en el PDF con las cajas de las palabras leídas
+   (``locations``), para resaltarlo en la revisión (RF-IN-06). Las cajas y los
+   metadatos del PDF nunca se envían al modelo.
 
 La tabla de equivalencias vive lo que dura la llamada: no se guarda ni se
 registra. Reintento acotado: una respuesta fuera del esquema o cortada se
@@ -26,6 +29,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel
 
 from kapataz.application.interpretation.account_dictionary import AccountDictionarySource
+from kapataz.application.interpretation.locations import locate_fields
 from kapataz.application.interpretation.mapping import ExtractionMappingError, to_extraction
 from kapataz.application.interpretation.prompts import (
     classification_prompt,
@@ -155,7 +159,7 @@ class LlmDocumentInterpreter:
         except (ExtractionMappingError, InvalidExtractionError) as error:
             raise InterpretationFailedError(FailureReason.INVALID_EXTRACTION) from error
         return ExtractedDocument(
-            extraction=extraction,
+            extraction=locate_fields(extraction, text),
             suspicious_content=merged(local, model_findings(text, flagged)),
         )
 

@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from kapataz.application.ports.ai_usage import AiUsageRepository
 from kapataz.application.ports.documents import HistoricalRepository, SourceDocumentRepository
 from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.persistence import AccountRepository, UnitOfWork
@@ -21,6 +22,7 @@ from kapataz.application.ports.repositories import (
 )
 from kapataz.domain.accounts.model import TenantId
 from kapataz.infrastructure.persistence.account_repository import SqlAccountRepository
+from kapataz.infrastructure.persistence.ai_usage_repository import SqlAiUsageRepository
 from kapataz.infrastructure.persistence.billing_chain_repository import (
     SqlBillingChainRepository,
     SqlSeriesCounterRepository,
@@ -62,6 +64,7 @@ class SqlAlchemyUnitOfWork:
         self._documents = SqlSourceDocumentRepository(session, self._scope)
         self._historical = SqlHistoricalRepository(session, self._scope)
         self._ingestion_queue = SqlIngestionQueue(session, self._scope)
+        self._ai_usage = SqlAiUsageRepository(session, self._scope)
 
     @property
     def accounts(self) -> AccountRepository:
@@ -110,6 +113,10 @@ class SqlAlchemyUnitOfWork:
     @property
     def ingestion_queue(self) -> IngestionQueue:
         return self._ingestion_queue
+
+    @property
+    def ai_usage(self) -> AiUsageRepository:
+        return self._ai_usage
 
     async def set_tenant(self, tenant_id: TenantId) -> None:
         await self._session.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})

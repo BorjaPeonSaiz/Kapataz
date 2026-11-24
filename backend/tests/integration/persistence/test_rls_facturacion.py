@@ -28,6 +28,7 @@ from kapataz.domain.billing.quote import PriceSource, Quote, QuoteLine, QuoteSta
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItemOrigin
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.infrastructure.persistence.tables import GLOBAL_TABLES_WITHOUT_RLS
+from tests.ai_usage_support import CountingLlm, classification_request, meter
 from tests.billing_support import (
     SEED_AT,
     add_corrective_draft,
@@ -83,6 +84,8 @@ KNOWN_BUSINESS_TABLES = frozenset(
         "historical_quotes",
         "historical_vat_rows",
         "historical_lines",
+        # Uso de IA (migración 0008).
+        "ai_usage",
     }
 )
 
@@ -213,6 +216,9 @@ def _seed_every_table(factory) -> SeededAccount:
         add_approved(factory, tenant_id, customer_id, DocumentKind.QUOTE)
     )
     assert invoice_document.extraction is not None
+    # ai_usage: una petición de la ingesta del documento, por el decorador real.
+    metered = meter(factory).bind(CountingLlm(), tenant_id, document_id=invoice_document.id)
+    asyncio.run(metered.generate(classification_request()))
     return SeededAccount(
         tenant_id=tenant_id,
         customer_id=customer_id,
@@ -672,6 +678,12 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
             "historical_vat_rows",
             "historical_invoice_id = :a_historical_invoice",
             "'id', gen_random_uuid(), 'historical_invoice_id', CAST(:b_historical_invoice AS uuid)",
+        ),
+        # Uso de IA (0008): una petición no se apunta al documento de otra cuenta.
+        "fk_ai_usage_source_document": _copy_row(
+            "ai_usage",
+            "source_document_id = :a_document",
+            "'id', gen_random_uuid(), 'source_document_id', CAST(:b_document AS uuid)",
         ),
         "fk_historical_lines_quote": _copy_row(
             "historical_lines",

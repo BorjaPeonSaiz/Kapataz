@@ -5,6 +5,13 @@ la entrada estándar y el texto sale por la salida estándar, sin ficheros
 temporales (el contenedor es de solo lectura y /tmp es pequeño). Cada página
 tiene un tiempo máximo y el proceso se mata al agotarlo.
 
+Una sola pasada da el texto y las cajas de las palabras (para resaltar los
+campos en la revisión, RF-IN-06): con las salidas ``tsv`` y ``txt`` a la vez,
+Tesseract escribe primero la tabla TSV, con su cabecera fija y doce columnas
+separadas por tabuladores, y después el texto, que nunca lleva tabuladores. El
+texto es el mismo que con ``txt`` solo (comprobado con Tesseract 5.5.0, el de
+la imagen). Si la salida no tiene esa forma, el OCR falla.
+
 La imagen la produce ``PdfPlumberReader`` con un tope de píxeles, así que la
 memoria de Tesseract también está acotada.
 """
@@ -12,10 +19,12 @@ memoria de Tesseract también está acotada.
 import asyncio
 import os
 import shutil
+from typing import Final
 
 import structlog
 
-from kapataz.application.ports.pdf import OcrError, PageImage
+from kapataz.application.ports.pdf import OcrError, PageImage, RecognizedText, TextWord
+from kapataz.infrastructure.pdf.words import word_box
 
 _log = structlog.get_logger(__name__)
 
@@ -25,6 +34,13 @@ LANGUAGE = "spa"
 PAGE_SEGMENTATION_MODE = "3"
 # Lo único que necesita Tesseract del entorno (SYSTEMROOT, solo en Windows).
 _INHERITED_ENV = ("PATH", "TESSDATA_PREFIX", "SYSTEMROOT", "LANG", "LC_ALL")
+# Cabecera de la salida TSV de Tesseract 4 y 5.
+TSV_HEADER: Final = (
+    "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
+)
+_TSV_COLUMNS: Final = 12
+_WORD_LEVEL: Final = "5"
+_POINTS_PER_INCH: Final = 72
 
 
 class TesseractOcr:
@@ -36,7 +52,7 @@ class TesseractOcr:
     def available(self) -> bool:
         return self._binary is not None
 
-    async def recognize(self, image: PageImage) -> str:
+    async def recognize(self, image: PageImage) -> RecognizedText:
         if self._binary is None:
             raise OcrError("Tesseract no está instalado.")
         # Un hilo por proceso: el worker tiene una CPU (docker-compose.yml) y
@@ -52,6 +68,8 @@ class TesseractOcr:
             LANGUAGE,
             "--psm",
             PAGE_SEGMENTATION_MODE,
+            "tsv",
+            "txt",
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -76,4 +94,42 @@ class TesseractOcr:
             motivo = "idioma_ausente" if missing_language else "error"
             _log.warning("ocr_fallido", motivo=motivo, pagina=image.page_number)
             raise OcrError("Tesseract no ha podido leer la página.")
-        return stdout.decode("utf-8", errors="replace")
+        try:
+            return parse_tsv_and_text(stdout.decode("utf-8", errors="replace"), image.dpi)
+        except ValueError:
+            _log.warning("ocr_fallido", motivo="salida_inesperada", pagina=image.page_number)
+            raise OcrError("Tesseract ha devuelto una salida inesperada.") from None
+
+
+def parse_tsv_and_text(output: str, dpi: int) -> RecognizedText:
+    """Separa la tabla TSV y el texto de una pasada con ``tsv txt``. ValueError si no cuadra.
+
+    Las cajas del TSV van en píxeles de la imagen; se pasan a puntos PDF con
+    los ``dpi`` de la rasterización.
+    """
+    if dpi <= 0:
+        raise ValueError("dpi")
+    lines = output.split("\n")
+    if not lines or lines[0].rstrip("\r") != TSV_HEADER:
+        raise ValueError("cabecera")
+    words: list[TextWord] = []
+    index = 1
+    while index < len(lines) and "\t" in lines[index]:
+        columns = lines[index].rstrip("\r").split("\t")
+        if len(columns) != _TSV_COLUMNS:
+            raise ValueError("columnas")
+        if columns[0] == _WORD_LEVEL:
+            left, top, width, height = (int(value) for value in columns[6:10])
+            scale = _POINTS_PER_INCH / dpi
+            word = word_box(
+                columns[11],
+                left * scale,
+                top * scale,
+                (left + width) * scale,
+                (top + height) * scale,
+            )
+            if word is not None:
+                words.append(word)
+        index += 1
+    text = "\n".join(lines[index:])
+    return RecognizedText(text, tuple(words))

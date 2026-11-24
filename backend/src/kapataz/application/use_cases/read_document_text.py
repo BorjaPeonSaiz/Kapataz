@@ -4,12 +4,24 @@ Es el primer paso de la ingesta (RF-IN-01, RF-IN-03). No abre transacción: la
 tarea de la cola que lo use (ADR-026) guarda el resultado. El texto que sale de
 aquí es contenido no confiable (RN-05) y todavía lleva datos personales: antes
 de llegar a Claude pasa por ``PseudonymizerPort`` (RN-11).
+
+Además del texto, cada página trae sus palabras con su caja (para resaltar los
+campos en la revisión, RF-IN-06) y el documento trae sus metadatos (para las
+reglas locales de contenido sospechoso). Ni las cajas ni los metadatos se
+envían a Claude.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
-from kapataz.application.ports.pdf import OcrError, OcrPort, PdfTextPort
+from kapataz.application.ports.pdf import (
+    OcrError,
+    OcrPort,
+    PdfMetadata,
+    PdfTextPort,
+    RecognizedText,
+    TextWord,
+)
 
 
 class TextSource(StrEnum):
@@ -22,11 +34,14 @@ class DocumentPage:
     number: int
     text: str
     source: TextSource
+    words: tuple[TextWord, ...] = field(default=(), repr=False)
 
 
 @dataclass(frozen=True, slots=True)
 class DocumentText:
     pages: tuple[DocumentPage, ...]
+    # Solo para el análisis local: nunca va a Claude (ver ``PdfMetadata``).
+    metadata: PdfMetadata = field(default_factory=PdfMetadata)
 
     @property
     def text(self) -> str:
@@ -47,7 +62,7 @@ class ReadDocumentText:
 
     async def __call__(self, data: bytes) -> DocumentText:
         content = await self._pdf.read_text(data)
-        recognized: dict[int, str] = {}
+        recognized: dict[int, RecognizedText] = {}
         scanned = content.pages_needing_ocr
         if scanned:
             # Página a página: el OCR es lo más caro de la ingesta y el worker
@@ -59,9 +74,15 @@ class ReadDocumentText:
                 raise OcrError("Falta el OCR de alguna página escaneada.")
         return DocumentText(
             tuple(
-                DocumentPage(page.number, recognized[page.number], TextSource.OCR)
+                DocumentPage(
+                    page.number,
+                    recognized[page.number].text,
+                    TextSource.OCR,
+                    recognized[page.number].words,
+                )
                 if page.number in recognized
-                else DocumentPage(page.number, page.text, TextSource.TEXT_LAYER)
+                else DocumentPage(page.number, page.text, TextSource.TEXT_LAYER, page.words)
                 for page in content.pages
-            )
+            ),
+            content.metadata,
         )

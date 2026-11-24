@@ -25,7 +25,7 @@ Este proyecto se trabaja en muchas sesiones a lo largo de días o semanas. `HAND
 - Al empezar una sesión nueva, lee primero este archivo y `HANDOFF.md`. Con los dos basta para saber el estado y el objetivo actual.
 - No recorras el repositorio por costumbre. Antes de tocar código, identifica los ficheros exactos que afecta la tarea de `HANDOFF.md` → «Objetivo actual» / «Siguiente acción».
 - Consulta `docs/` solo cuando la tarea concreta lo requiera, no de forma preventiva.
-- Si aparece trabajo fuera del objetivo actual, anótalo en `HANDOFF.md` → «Pendiente» en vez de empezarlo sobre la marcha.
+- Si aparece trabajo fuera del objetivo actual, anótalo en vez de empezarlo sobre la marcha: en `HANDOFF.md` → «Pendiente» si es del bloque en curso, y en `docs/pendientes.md`, en la sección de su bloque, si es de otro.
 - Actualiza `HANDOFF.md` al terminar una tarea significativa, no en cada mensaje: estado, completado, pendiente, archivos tocados y siguiente acción. Sé conciso: sin código, sin volcados de log y sin historial de la conversación.
 - Cuando Borja indique que va a terminar la sesión, revisa el trabajo hecho, deja `HANDOFF.md` completo y responde con un resumen breve: qué se hizo, qué queda, ficheros tocados, problemas conocidos y siguiente acción.
 - Usa `/compact` si la sesión se alarga y `/clear` para empezar limpio cuando `HANDOFF.md` esté al día. Evita `/resume`: si `HANDOFF.md` está bien escrito, no hace falta.

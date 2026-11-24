@@ -308,7 +308,15 @@ allow_indirect_imports = true
 name = "La app no importa el generador sintético de tools/ (ADR-020)"
 type = "forbidden"
 source_modules = ["kapataz"]
-forbidden_modules = ["synthetic", "gen_synthetic", "seed_demo", "tools"]
+forbidden_modules = ["synthetic", "gen_synthetic", "seed_demo", "demo_history", "tools"]
+
+# RecordingLlm graba lo que va a Claude; solo existe en el harness de
+# evaluación y bootstrap.py no lo conecta (docs/04 §3.3).
+[[tool.importlinter.contracts]]
+name = "La app no importa las pruebas ni el harness de evaluación (docs/04 §3.3)"
+type = "forbidden"
+source_modules = ["kapataz"]
+forbidden_modules = ["tests", "measure_ingestion"]
 
 # ---------------------------------------------------------------- bandit
 

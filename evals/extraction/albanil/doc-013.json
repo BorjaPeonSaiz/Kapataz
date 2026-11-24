@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "id": "albanil/doc-013",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-013.pdf",
@@ -66,35 +66,61 @@
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Victoriano Garrido Sandoval"
+      "value": "Victoriano Garrido Sandoval",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "52381187K"
+      "value": "52381187K",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+      "value": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Promociones Montserrat S.L."
+      "value": "Promociones Montserrat S.L.",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Promociones"
+      ]
     },
     {
       "kind": "nif",
-      "value": "B39151113"
+      "value": "B39151113",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Acceso Elías Requena, 96, 3.º D, 39313 Polanco (Cantabria)"
+      "value": "Acceso Elías Requena, 96, 3.º D, 39313 Polanco (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "465 14 65 95"
+      "value": "465 14 65 95",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "email",
-      "value": "reformasyalbanileriagarrido@correo.example"
+      "value": "reformasyalbanileriagarrido@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     }
   ]
 }

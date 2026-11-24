@@ -19,11 +19,12 @@ Fallos (RF-IN-01; un PDF que falla no detiene los demás):
 
 - Lo que no va a salir bien al repetir (PDF cifrado, ilegible o enorme) deja
   el documento en ``failed`` con su motivo, a la primera.
-- Una extracción inválida (la IA rehúsa o no devuelve lo pedido) tampoco se
-  repite sola: queda en ``failed`` y el usuario puede reintentarla a mano.
-- Lo que puede salir bien más tarde (OCR, IA no disponible, límite de IA) se
-  reintenta: ``RetryIngestionError`` le pide a la cola que lo repita con
-  espera. En el último intento, el documento queda en ``failed`` con su motivo.
+- Una extracción inválida (la IA rehúsa o no devuelve lo pedido) o el límite
+  de IA agotado tampoco se repiten solos: quedan en ``failed`` y el usuario
+  puede reintentarlo a mano.
+- Lo que puede salir bien más tarde (OCR, IA no disponible) se reintenta:
+  ``RetryIngestionError`` le pide a la cola que lo repita con espera. En el
+  último intento, el documento queda en ``failed`` con su motivo.
 - Un error inesperado lo trata quien llama (el worker): lo registra, lo
   reintenta y, en el último intento, lo apunta con ``record_failure``.
 """

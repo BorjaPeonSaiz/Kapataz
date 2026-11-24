@@ -237,6 +237,10 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - name: Tesseract con español (OCR, ADR-010)
+        # Los paquetes de Ubuntu no son los de la imagen (Debian trixie, con
+        # versión exacta en el Dockerfile), pero spa.traineddata sí es el
+        # mismo: test_llm03_huella_modelos_locales comprueba su SHA-256
+        # contra la que fija el Dockerfile (LLM03).
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends tesseract-ocr tesseract-ocr-spa

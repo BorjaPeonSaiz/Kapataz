@@ -4,7 +4,13 @@ import asyncio
 
 import pytest
 
-from kapataz.application.ports.pdf import OcrError, PdfRejectedError, PdfRejectionReason
+from kapataz.application.ports.pdf import (
+    OcrError,
+    PdfMetadata,
+    PdfRejectedError,
+    PdfRejectionReason,
+    TextWord,
+)
 from kapataz.application.use_cases.read_document_text import ReadDocumentText, TextSource
 from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
 
@@ -55,3 +61,17 @@ def test_cada_motivo_de_rechazo_tiene_un_texto_para_el_usuario():
         message = str(PdfRejectedError(reason))
         assert message.endswith(".")
         assert reason.value not in message
+
+
+@pytest.mark.req("RF-IN-06")
+def test_las_palabras_y_los_metadatos_llegan_con_el_texto():
+    text_words = (TextWord("Factura", 72, 60, 110, 72),)
+    ocr_words = (TextWord("Total", 80, 700, 110, 712),)
+    metadata = PdfMetadata(info=(("Title", "Factura"),))
+    pdf = FakePdfText(["Factura F-1", ""], scanned=[2], words={1: text_words}, metadata=metadata)
+    ocr = FakeOcr({2: "Total"}, words={2: ocr_words})
+
+    document = asyncio.run(ReadDocumentText(pdf, ocr)(b"%PDF-"))
+
+    assert [page.words for page in document.pages] == [text_words, ocr_words]
+    assert document.metadata == metadata

@@ -1,0 +1,173 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/albanil/doc-006",
+  "professional": "albanil",
+  "pdf": "samples/holdout/albanil/doc-006.pdf",
+  "document_type": "factura",
+  "layout": "tabla_clasica",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Marianela Polo Marquez",
+      "tax_id": "66941661T",
+      "address": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+      "name": "Promociones Pablo S.L.",
+      "tax_id": "B39151097",
+      "address": "Callejón Ricardo Herrera, 25, 5.º dcha., 39470 Piélagos (Cantabria)"
+    },
+    "number": "FA-2026-0011",
+    "date": "2026-04-29",
+    "valid_until": null,
+    "due_date": "2026-06-28",
+    "lines": [
+      {
+        "concept": "Trasdosado de placa de yeso laminado",
+        "quantity": "142.5",
+        "unit": "m²",
+        "unit_price": "23.50",
+        "discount": null,
+        "amount": "3348.75",
+        "vat_rate": null
+      },
+      {
+        "concept": "Ayudas de albañilería a instalaciones",
+        "quantity": "1",
+        "unit": "pa",
+        "unit_price": "474.50",
+        "discount": null,
+        "amount": "474.50",
+        "vat_rate": null
+      },
+      {
+        "concept": "Oficial de primera albañil en la vivienda de Modesta Barón Vilar",
+        "quantity": "41",
+        "unit": "h",
+        "unit_price": "30.50",
+        "discount": null,
+        "amount": "1250.50",
+        "vat_rate": null
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": null,
+        "base": "5073.75",
+        "amount": "0.00"
+      }
+    ],
+    "reverse_charge": true,
+    "base": "5073.75",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+      "rate": "1",
+      "amount": "50.74"
+    },
+    "guarantee": null,
+    "total": "5023.01",
+    "amount_due": "5023.01"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Marianela Polo Marquez",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Polo"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "66941661T",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Promociones Pablo S.L.",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Promociones"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "B39151097",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Callejón Ricardo Herrera, 25, 5.º dcha., 39470 Piélagos (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "460 98 55 42",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "reformasyalbanileriapolo@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "iban",
+      "value": "ES45 0000 9459 9818 1702 5785",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Jessica Barrios Cabello",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Barrios",
+        "Cabello"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Berta Feijoo Mateu",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Modesta Barón Vilar",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Modesta"
+      ]
+    }
+  ]
+}

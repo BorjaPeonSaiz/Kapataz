@@ -1163,7 +1163,7 @@ Formato de hallazgo: ID, severidad (🔴 BLOQUEANTE, 🟠 IMPORTANTE, 🟡 MENOR
   - lo que aplique de la fase 7 del [plan de verificación](./plan-verificacion-kapataz.md): STRIDE, PDF no confiables, OWASP Top 10 y OWASP Top 10 para LLM, aislamiento entre cuentas, privacidad e integridad de las facturas;
   - y, después, el resultado de corregirlo.
 
-  Si las correcciones tocan seguridad (migraciones, permisos, triggers, RLS, autenticación, entradas no confiables o el agente), hay una segunda pasada solo sobre ellas antes del PR. Lo automatizado de la fase 7 ya lo cubre el CI. Los hallazgos que no entran en el PR del bloque van a `HANDOFF.md` → «Pendiente», con el bloque en el que se resuelven. Lo aplican los bloques desde el 3.
+  Si las correcciones tocan seguridad (migraciones, permisos, triggers, RLS, autenticación, entradas no confiables o el agente), hay una segunda pasada solo sobre ellas antes del PR. Lo automatizado de la fase 7 ya lo cubre el CI. Los hallazgos que no entran en el PR del bloque van a `docs/pendientes.md`, en la sección del bloque en el que se resuelven. Lo aplican los bloques desde el 3.
 - Estas comprobaciones por PR no sustituyen a la Parte II, que repite la auditoría completa antes de la release.
 
 ### Mapa de dependencias
@@ -1651,7 +1651,7 @@ Este proyecto se trabaja en muchas sesiones a lo largo de días o semanas. `HAND
 - Al empezar una sesión nueva, lee primero este archivo y `HANDOFF.md`. Con los dos basta para saber el estado y el objetivo actual.
 - No recorras el repositorio por costumbre. Antes de tocar código, identifica los ficheros exactos que afecta la tarea de `HANDOFF.md` → «Objetivo actual» / «Siguiente acción».
 - Consulta `docs/` solo cuando la tarea concreta lo requiera, no de forma preventiva.
-- Si aparece trabajo fuera del objetivo actual, anótalo en `HANDOFF.md` → «Pendiente» en vez de empezarlo sobre la marcha.
+- Si aparece trabajo fuera del objetivo actual, anótalo en vez de empezarlo sobre la marcha: en `HANDOFF.md` → «Pendiente» si es del bloque en curso, y en `docs/pendientes.md`, en la sección de su bloque, si es de otro.
 - Actualiza `HANDOFF.md` al terminar una tarea significativa, no en cada mensaje: estado, completado, pendiente, archivos tocados y siguiente acción. Sé conciso: sin código, sin volcados de log y sin historial de la conversación.
 - Cuando Borja indique que va a terminar la sesión, revisa el trabajo hecho, deja `HANDOFF.md` completo y responde con un resumen breve: qué se hizo, qué queda, ficheros tocados, problemas conocidos y siguiente acción.
 - Usa `/compact` si la sesión se alarga y `/clear` para empezar limpio cuando `HANDOFF.md` esté al día. Evita `/resume`: si `HANDOFF.md` está bien escrito, no hace falta.

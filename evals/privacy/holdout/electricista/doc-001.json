@@ -1,0 +1,171 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/electricista/doc-001",
+  "professional": "electricista",
+  "pdf": "samples/holdout/electricista/doc-001.pdf",
+  "document_type": "factura",
+  "layout": "texto_sin_tabla",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Clímaco Arcos Cases",
+      "tax_id": "15982622Z",
+      "address": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+      "name": "Adora Garcia Velázquez",
+      "tax_id": "21317062H",
+      "address": "Callejón Bartolomé Suarez, 10, 4.º izda., 39400 Los Corrales de Buelna (Cantabria)"
+    },
+    "number": "F-2025-0004",
+    "date": "2025-01-27",
+    "valid_until": null,
+    "due_date": "2025-02-11",
+    "lines": [
+      {
+        "concept": "Desplazamiento a domicilio",
+        "quantity": "1",
+        "unit": "ud",
+        "unit_price": "24.00",
+        "discount": null,
+        "amount": "24.00",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Mano de obra de oficial electricista",
+        "quantity": "4",
+        "unit": "h",
+        "unit_price": "31.00",
+        "discount": null,
+        "amount": "124.00",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Lámpara de techo (solo suministro) - piso de María Carmen Bernad Mayoral",
+        "quantity": "2",
+        "unit": "ud",
+        "unit_price": "93.00",
+        "discount": null,
+        "amount": "186.00",
+        "vat_rate": "21"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "10",
+        "base": "148.00",
+        "amount": "14.80"
+      },
+      {
+        "rate": "21",
+        "base": "186.00",
+        "amount": "39.06"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "334.00",
+    "vat_rate": null,
+    "vat_amount": "53.86",
+    "withholding": null,
+    "guarantee": null,
+    "total": "387.86",
+    "amount_due": "387.86"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Clímaco Arcos Cases",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Arcos"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "15982622Z",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Adora Garcia Velázquez",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "21317062H",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Callejón Bartolomé Suarez, 10, 4.º izda., 39400 Los Corrales de Buelna (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "468 64 85 52",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "electricidadarcos@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "iban",
+      "value": "ES75 0000 9258 7168 6289 9794",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Andrés Felipe Pou",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Mirta Pulido",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "María Carmen Bernad Mayoral",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Carmen",
+        "Mayoral"
+      ]
+    }
+  ]
+}

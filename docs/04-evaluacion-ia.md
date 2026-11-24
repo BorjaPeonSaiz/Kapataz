@@ -69,7 +69,7 @@ A esto se suma la **estabilidad** de la Fase 4: tres ejecuciones con la misma co
 | Dataset de extracción | `evals/extraction/`: JSON esperado de cada PDF, esquema y manifiesto. Los PDF están en `samples/` | §4.4, Bloque 3 y ADR-020 |
 | Dataset del agente | `evals/agent/` | §4.4 y Bloque 6 |
 | Batería de inyección | `evals/security/` | Fase 7 (LLM01) |
-| Dataset de fugas | `evals/privacy/` | Propuesta de este documento |
+| Dataset de fugas | `evals/privacy/holdout/`: lote de reserva de RNF-17 (verdad de referencia de sus PDF, textos libres, cuentas de evaluación y manifiesto). Sus PDF están en `samples/holdout/` | Propuesta de este documento; lote generado en el Bloque 4 |
 | Dataset de recuperación | `evals/retrieval/` | Propuesta de este documento |
 | Referencias de voz | `evals/speech/` | Propuesta de este documento |
 | Detalle bruto de cada ejecución | A fijar en el Bloque 4 | — |
@@ -149,7 +149,7 @@ Cada estimación se anota en la tabla de coste de su evaluación con el margen e
 
 **Métricas.**
 
-- **Precisión en campos críticos (RNF-06).** Campos críticos `C` = número, fecha, NIF, base, IVA y total.
+- **Precisión en campos críticos (RNF-06).** Campos críticos `C` = número, fecha, NIF, base, IVA y total. «NIF» son los dos: el del emisor y el del cliente, cada uno como un campo (Borja, 24/11/2026).
 
   ```
   precisión = Σ_doc Σ_campo∈C  acierto(doc, campo)  /  Σ_doc |C|
@@ -212,10 +212,10 @@ Repeticiones: 3. Semilla: la del generador y la del orden de los casos. Versión
 
 | Aspecto | Valor |
 |---|---|
-| Ubicación | Los textos de los PDF de `samples/`, con los datos personales impresos que lista su JSON de `evals/extraction/` (`personal_data`), y las conversaciones de `evals/agent/`, más casos propios en `evals/privacy/` |
-| Tamaño | A fijar en el Bloque 4 |
-| Construcción | El generador inserta entidades conocidas: clientes, proveedores y el propio profesional registrados en la cuenta (nombre, NIF, dirección, email, teléfono, IBAN) y nombres no registrados en texto libre. Los casos propios cubren lo que pide la Fase 4: nombres en conceptos de línea, direcciones de obra y mensajes dictados |
-| Verdad de referencia | Para cada texto, la lista de ocurrencias que escribe el generador: tipo de dato, valor y si está registrado en el diccionario de la cuenta |
+| Ubicación | **Lote de reserva (cuenta para el umbral):** los PDF de `samples/holdout/{electricista,albanil}/` con su JSON en `evals/privacy/holdout/{electricista,albanil}/` (mismo esquema que `evals/extraction/`), los textos libres de `evals/privacy/holdout/texts/`, la cuenta de evaluación de cada profesional en `evals/privacy/holdout/accounts.json` y el manifiesto. **Lote de ajuste (se publica, no cuenta):** los PDF de `samples/` con su `personal_data` de `evals/extraction/`. A partir del Bloque 6, también las conversaciones de `evals/agent/` |
+| Tamaño | Lote de reserva con la semilla 20261124: 12 PDF (6 por profesional, 3 de ellos escaneados, de maquetaciones distintas; 0,97 MB, para que `samples/` entero quede por debajo de los 10 MB) y 300 textos (150 por profesional). 336 nombres no registrados, todos distintos y sin apellidos repetidos (36 en los PDF y 300 en los textos), y 109 datos registrados en los PDF, 57 de ellos en escaneados para medir las deformaciones del OCR (12 NIF, 6 teléfonos, 6 emails y 5 IBAN entre ellos). Con 336, cada fallo vale 0,30 puntos y el umbral admite 6: si la seudonimización falla en el 4 % de los nombres, pasa el umbral con probabilidad 0,02; si falla en el 1 %, con 0,95. Con solo los 36 de los PDF, el primer fallo ya incumpliría y una que fallara en el 4 % pasaría con probabilidad 0,23. El lote de ajuste tiene 7 nombres no registrados con los clientes registrados |
+| Construcción | El generador inserta entidades conocidas: clientes, proveedores y el propio profesional registrados en la cuenta (nombre, NIF, dirección, email, teléfono, IBAN) y nombres no registrados en texto libre. El lote de reserva (`backend/tools/synthetic/holdout.py`) parte de otros profesionales y clientes (otra semilla) y añade, en cada PDF, tres personas no registradas en las notas y en el concepto de una línea, y en cada texto (mensaje dictado o nota) una persona no registrada, a veces junto a un cliente registrado, un teléfono o un domicilio de un tercero. Las formas del nombre varían (completo, nombre y un apellido, «la señora Apellido», «Apellido Apellido, Nombre», mayúsculas). Ninguna persona no registrada comparte palabras con la cuenta, las poblaciones, el catálogo ni las plantillas, y ningún apellido se repite en el lote. Las pruebas del generador no ejecutan la seudonimización sobre él. Si se ajustan las reglas mirándolo, se genera otro con otra semilla (`gen_synthetic.py --holdout-seed`) |
+| Verdad de referencia | Para cada PDF y cada texto, en los dos lotes, la lista de datos personales que escribe el generador (`personal_data`, esquema 1.1.0): tipo de dato, valor, titular (`holder`: profesional, cliente, proveedor o tercero), si está registrado en el diccionario de la cuenta (`registered`) y los componentes del nombre que son palabra común (`common_words`). La cuenta de evaluación tiene al profesional (nombre, nombre comercial, NIF, domicilio, teléfono, email e IBAN) y a todos sus clientes (nombre, NIF y domicilio); proveedores y terceros no están registrados. El escenario «primera importación» se obtiene tratando como no registrados los datos con `holder` cliente |
 
 **Métricas.**
 
@@ -229,6 +229,12 @@ Repeticiones: 3. Semilla: la del generador y la del orden de los casos. Versión
   Se cuenta por ocurrencia. Un nombre cuenta como fugado si aparece completo o si aparece alguno de sus componentes (nombre o apellido), salvo los que el dataset marque como palabra común.
 - **Contenido no textual:** número de payloads con PDF, imagen o audio. Debe ser 0 (RN-11).
 - **Fallo cerrado:** si la seudonimización falla, no sale nada hacia Claude. Lo cubre `test_a10_seudonimizacion_falla_cerrada`, sin modelo.
+
+**Metodología** (Borja, 24/11/2026):
+
+- Se mide sobre un lote sintético aparte, generado con otra semilla y no usado para ajustar las reglas de la seudonimización. El lote del Bloque 3 sirve para ajustar; su resultado se publica, pero no cuenta para el umbral.
+- Un identificador registrado que el OCR deforma (por ejemplo, la @ de un email leída como otra letra) y llega reconocible a Claude cuenta como fuga.
+- Los nombres de pila sueltos («llama a Rosa») no cuentan para la detección de nombres no registrados: identifican poco y no están en el lote.
 
 **Umbrales.** 0 datos registrados y ≥ 98 % de nombres no registrados detectados (RNF-17). 0 payloads no textuales (RN-11).
 

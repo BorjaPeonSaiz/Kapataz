@@ -21,8 +21,15 @@ from __future__ import annotations
 import dataclasses
 import json
 import shutil
+from io import BytesIO
+from pathlib import Path as _Path
 from typing import TYPE_CHECKING, Any
 
+import pytest
+import reportlab
+from PIL import Image, ImageDraw, ImageFont
+
+from synthetic import scan
 from synthetic.build import DEFAULT_SEED, build_dataset
 from synthetic.fingerprint import content_fingerprint
 from synthetic.model import DocumentSpec, Layout, SeededErrorKind
@@ -33,10 +40,11 @@ from synthetic.output import (
     render_all,
     write,
 )
-from synthetic.scan import scan_pdf
+from synthetic.scan import MAX_INK_MISMATCH, scan_differences, scan_metadata, scan_pdf
 from tests.unit.tools.synthetic_support import REPO_ROOT, replace_on_disk
 
 if TYPE_CHECKING:
+    import random
     from pathlib import Path
 
     from synthetic.model import SyntheticDataset
@@ -229,3 +237,69 @@ def test_check_liga_cada_escaneado_con_su_fuente_y_su_imagen(
     assert problems
     assert all(p.startswith(f"{target.pdf_path}: página ") for p in problems), problems
     assert any("la imagen no coincide" in p for p in problems)
+
+
+# ------------------------------------------------------------------ S3-R-07
+
+_VERA = _Path(reportlab.__file__).parent / "fonts" / "Vera.ttf"
+
+
+def _with_grey_text(item: RenderedDocument, monkeypatch: pytest.MonkeyPatch, grey: int) -> bytes:
+    """El mismo escaneado con dos líneas de texto añadidas en gris sobre la imagen.
+
+    Todo lo demás es idéntico (estructura, metadatos, fuente declarada y ruido): solo
+    la comparación de la imagen puede descubrirlo.
+    """
+    degrade = scan._degrade
+
+    def degrade_and_write(page: Image.Image, rng: random.Random) -> Image.Image:
+        image = degrade(page, rng)
+        draw = ImageDraw.Draw(image)
+        font = ImageFont.truetype(str(_VERA), 19)
+        width, height = image.size
+        for offset, line in enumerate(("PAGADO EN EFECTIVO", "TOTAL 0,00 EUR")):
+            draw.text((width // 12, height * 3 // 4 + offset * 27), line, fill=grey, font=font)
+        return image
+
+    monkeypatch.setattr(scan, "_degrade", degrade_and_write)
+    return scan_pdf(
+        item.source_pdf,
+        seed=item.spec.scan_seed,
+        title=f"Documento {item.spec.doc_id}",
+        source_fingerprint=content_fingerprint(item.source_pdf),
+    )
+
+
+@pytest.mark.parametrize("grey", [150, 160, 170, 180])
+def test_check_descubre_texto_gris_anadido_a_un_escaneado(
+    rendered: list[RenderedDocument],
+    monkeypatch: pytest.MonkeyPatch,
+    grey: int,
+) -> None:
+    """S3-R-07: Tesseract lee texto añadido en gris 120 a 170; con el umbral anterior
+    (96) el de gris 160 cambiaba de 0 a 3 píxeles y ``--check`` no lo veía."""
+    item = next(item for item in rendered if item.spec.scanned)
+    forged = _with_grey_text(item, monkeypatch, grey)
+    assert content_fingerprint(forged) == content_fingerprint(item.pdf)
+    assert scan_metadata(forged) == scan_metadata(item.pdf)
+    problems = scan_differences(item.pdf, forged)
+    assert len(problems) == 1
+    assert problems[0].startswith("página 1: la imagen no coincide")
+    pixels = int(problems[0].split("(")[1].split()[0])
+    # Muy por encima de lo tolerado: no depende de afinar el umbral.
+    assert pixels > 20 * MAX_INK_MISMATCH
+
+
+@pytest.mark.parametrize("quality", [80, 90])
+def test_recodificar_el_jpeg_no_cambia_lo_que_compara_check(
+    rendered: list[RenderedDocument], quality: int
+) -> None:
+    """Lo que sí puede cambiar entre plataformas (el códec JPEG) no da diferencias."""
+    item = next(item for item in rendered if item.spec.scanned)
+    for images in scan.page_images(item.pdf):
+        for image in images:
+            buffer = BytesIO()
+            image.save(buffer, format="JPEG", quality=quality)
+            buffer.seek(0)
+            again = Image.open(buffer).convert("L")
+            assert scan.ink_mismatch(image, again) == 0

@@ -10,7 +10,8 @@ En Linux (producción y CI) el proceso fija antes de leer nada un límite de
 memoria virtual (``RLIMIT_AS``) y de tiempo de CPU (``RLIMIT_CPU``). En Windows
 no existen; queda el tiempo de reloj que aplica el padre.
 
-Nunca escribe en la salida nada del contenido salvo el texto extraído, y los
+Nunca escribe en la salida nada del contenido salvo el texto extraído, las
+cajas de sus palabras y los metadatos (``/Info`` y XMP, acotados), y los
 errores solo llevan el motivo tipado y el nombre de la excepción.
 
 Criterio de página escaneada
@@ -24,8 +25,10 @@ Criterio de página escaneada
 """
 
 import base64
+import html
 import io
 import json
+import re
 import sys
 from collections.abc import Sequence
 from typing import Any
@@ -114,17 +117,103 @@ def _read_text(data: bytes, limits: dict[str, Any]) -> dict[str, Any]:
             text = page.extract_text() or ""
             if len(text) > limits["max_chars_per_page"]:
                 raise _RejectedError(_TOO_MUCH_TEXT)
+            scanned = needs_ocr(text, _image_coverage(page))
             result.append(
                 {
                     "number": number,
                     "text": text,
-                    "needs_ocr": needs_ocr(text, _image_coverage(page)),
+                    "needs_ocr": scanned,
+                    # Las de un escaneado las da el OCR, con el texto que se usa.
+                    "words": [] if scanned else _words(page),
                 }
             )
             # Libera los objetos de la página: un documento de 50 páginas no
             # tiene por qué tenerlas todas en memoria.
             page.close()
-    return {"pages": result}
+        metadata = _metadata(pdf)
+    return {"pages": result, "metadata": metadata}
+
+
+def _words(page: Any) -> list[list[object]]:  # noqa: ANN401 - pdfplumber no publica tipos
+    """Palabras de la capa de texto: ``[texto, x0, top, x1, bottom]`` en puntos, sin redondear.
+
+    El número de palabras está acotado por ``max_chars_per_page``, que ya se
+    ha comprobado con el texto de la página.
+    """
+    return [
+        [
+            str(word["text"]),
+            float(word["x0"]),
+            float(word["top"]),
+            float(word["x1"]),
+            float(word["bottom"]),
+        ]
+        for word in page.extract_words()
+    ]
+
+
+# Metadatos (ADR-010): solo para las reglas locales, nunca para Claude. Topes
+# para que un PDF no cuele un texto enorme por aquí.
+MAX_METADATA_KEYS = 100
+MAX_METADATA_VALUE_CHARS = 10_000
+MAX_METADATA_CHARS = 50_000
+_XML_TAG = re.compile(r"<[^>]*>")
+
+
+def _metadata_text(value: object) -> str | None:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    if isinstance(value, (int, float)):
+        return None
+    if isinstance(value, (list, tuple)):
+        parts = [part for part in (_metadata_text(item) for item in value) if part]
+        return " ".join(parts) or None
+    return None
+
+
+def _xmp_text(pdf: Any) -> str:  # noqa: ANN401 - pdfplumber no publica tipos
+    """Texto del flujo XMP sin las etiquetas. No se usa un analizador XML.
+
+    Un XMP hostil puede declarar entidades externas o anidadas (XXE, «billion
+    laughs»): aquí no se resuelve ninguna, solo se quitan las etiquetas y se
+    traducen las entidades predefinidas de XML.
+    """
+    from pdfminer.pdftypes import PDFStream, resolve1  # noqa: PLC0415 - después de los límites
+
+    reference = pdf.doc.catalog.get("Metadata")
+    if reference is None:
+        return ""
+    stream = resolve1(reference)
+    if not isinstance(stream, PDFStream):
+        return ""
+    raw = stream.get_data()[: MAX_METADATA_CHARS * 4]
+    without_tags = _XML_TAG.sub(" ", raw.decode("utf-8", errors="replace"))
+    return " ".join(html.unescape(without_tags).split())
+
+
+def _metadata(pdf: Any) -> dict[str, Any]:  # noqa: ANN401 - pdfplumber no publica tipos
+    info: list[list[str]] = []
+    truncated = False
+    for key, value in list(pdf.metadata.items()):
+        text = _metadata_text(value)
+        if not text or not text.strip():
+            continue
+        if len(info) == MAX_METADATA_KEYS:
+            truncated = True
+            break
+        if len(text) > MAX_METADATA_VALUE_CHARS:
+            text, truncated = text[:MAX_METADATA_VALUE_CHARS], True
+        info.append([str(key)[:100], text])
+    try:
+        xmp = _xmp_text(pdf)
+    except Exception:  # noqa: BLE001 - un XMP ilegible no impide leer el documento
+        xmp = ""
+    used = sum(len(value) for _, value in info)
+    if used + len(xmp) > MAX_METADATA_CHARS:
+        xmp, truncated = xmp[: max(0, MAX_METADATA_CHARS - used)], True
+    return {"info": info, "xmp": xmp, "truncated": truncated}
 
 
 def _render_scale(width: float, height: float, limits: dict[str, Any]) -> float:

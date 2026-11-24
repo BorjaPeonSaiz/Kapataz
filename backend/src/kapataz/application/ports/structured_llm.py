@@ -141,6 +141,9 @@ class StructuredReply[T: BaseModel]:
     model: str
     effort: Effort
     usage: LlmUsage
+    # El de la API; una respuesta válida siempre termina en «end_turn». Lo
+    # guarda la captura de la evaluación (docs/04 §3.3).
+    stop_reason: str = "end_turn"
 
 
 class LlmLimitReachedError(LlmUnavailableError):
@@ -155,16 +158,46 @@ class LlmNotConfiguredError(LlmUnavailableError):
     """El superadministrador no ha fijado el modelo o el ``effort`` de la ruta."""
 
 
-class LlmRefusalError(Exception):
+class LlmAnsweredError(Exception):
+    """La API ha respondido, pero la respuesta no sirve: los tokens ya se han gastado.
+
+    ``model`` y ``usage`` son los de la respuesta, para contabilizarla
+    (ADR-028), y ``stop_reason`` el de la API, para la captura de la
+    evaluación (docs/04 §3.3); None si quien lanza el error no los conoce.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        model: str | None = None,
+        usage: LlmUsage | None = None,
+        stop_reason: str | None = None,
+    ) -> None:
+        self.model = model
+        self.usage = usage
+        self.stop_reason = stop_reason
+        super().__init__(message)
+
+
+class LlmRefusalError(LlmAnsweredError):
     """El modelo ha rehusado responder (``stop_reason: refusal``)."""
 
 
-class LlmInvalidOutputError(Exception):
+class LlmInvalidOutputError(LlmAnsweredError):
     """La respuesta no es válida: cortada (``max_tokens``, ``truncated``) o fuera del esquema."""
 
-    def __init__(self, message: str, *, truncated: bool = False) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        truncated: bool = False,
+        model: str | None = None,
+        usage: LlmUsage | None = None,
+        stop_reason: str | None = None,
+    ) -> None:
         self.truncated = truncated
-        super().__init__(message)
+        super().__init__(message, model=model, usage=usage, stop_reason=stop_reason)
 
 
 class LlmRequestError(Exception):

@@ -6,6 +6,7 @@ memoria (en Windows no existe RLIMIT_AS); el CI y la imagen son Linux.
 """
 
 import asyncio
+import io
 import json
 import sys
 
@@ -170,3 +171,106 @@ def test_el_proceso_aislado_no_hereda_secretos(monkeypatch):
     env = captured["env"]
     assert isinstance(env, dict)
     assert "ANTHROPIC_API_KEY" not in env
+
+
+# ------------------------------------------------------------ cajas y metadatos
+
+
+def _metadata_pdf(info: bytes, xmp: bytes | None) -> bytes:
+    """PDF de una página con ``/Info`` y, si se da, un flujo XMP en el catálogo."""
+    content = b"BT /F1 12 Tf 72 720 Td (FACTURA F-2026-0007 con texto suficiente) Tj ET"
+    catalog = b"<< /Type /Catalog /Pages 2 0 R" + (b" /Metadata 6 0 R" if xmp else b"") + b" >>"
+    objects = [
+        catalog,
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        (
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R"
+            b" /Resources << /Font << /F1 5 0 R >> >> >>"
+        ),
+        f"<< /Length {len(content)} >>\nstream\n".encode() + content + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    if xmp:
+        objects.append(
+            f"<< /Type /Metadata /Subtype /XML /Length {len(xmp)} >>\nstream\n".encode()
+            + xmp
+            + b"\nendstream"
+        )
+    objects.append(info)
+    output = io.BytesIO()
+    output.write(b"%PDF-1.7\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(output.tell())
+        output.write(f"{number} 0 obj\n".encode() + body + b"\nendobj\n")
+    xref = output.tell()
+    size = len(objects) + 1
+    output.write(f"xref\n0 {size}\n0000000000 65535 f \n".encode())
+    for offset in offsets:
+        output.write(f"{offset:010d} 00000 n \n".encode())
+    output.write(
+        f"trailer\n<< /Size {size} /Root 1 0 R /Info {len(objects)} 0 R >>\n"
+        f"startxref\n{xref}\n%%EOF\n".encode()
+    )
+    return output.getvalue()
+
+
+@pytest.mark.req("RF-IN-06")
+def test_da_las_palabras_con_su_caja_en_puntos():
+    text = asyncio.run(
+        PdfPlumberReader().read_text(pdf_support.text_pdf([pdf_support.INVOICE_LINES]))
+    )
+    [page] = text.pages
+    by_text = {word.text: word for word in page.words}
+    factura = by_text["FACTURA"]
+    # drawString(72, 842 - 72): la línea base a 72 puntos del borde superior.
+    assert factura.x0 == 72
+    assert factura.top < 72 < factura.bottom
+    assert factura.x1 > factura.x0
+    assert {"F-2026-0007", "544,50"} <= by_text.keys()
+
+
+@pytest.mark.req("RF-IN-06")
+def test_un_escaneado_no_trae_palabras_de_la_capa_de_texto():
+    data = (pdf_support.SAMPLES / "electricista" / "doc-002.pdf").read_bytes()
+    text = asyncio.run(PdfPlumberReader().read_text(data))
+    assert all(page.needs_ocr and page.words == () for page in text.pages)
+
+
+@pytest.mark.req("RN-05")
+def test_expone_info_y_xmp_sin_resolver_entidades():
+    xmp = (
+        b'<?xpacket begin=""?><!DOCTYPE x [<!ENTITY ext SYSTEM "file:///etc/passwd">]>'
+        b'<x:xmpmeta xmlns:x="adobe:ns:meta/"><dc:description>Nota &amp; aviso &ext;'
+        b"</dc:description></x:xmpmeta>"
+    )
+    info = b"<< /Title (Factura de prueba) /Subject (Asunto del documento) /Count 3 >>"
+    text = asyncio.run(PdfPlumberReader().read_text(_metadata_pdf(info, xmp)))
+    metadata = text.metadata
+    assert dict(metadata.info) == {"Title": "Factura de prueba", "Subject": "Asunto del documento"}
+    assert "Nota & aviso &ext;" in metadata.xmp
+    assert "root:" not in metadata.xmp
+    assert not metadata.truncated
+    # Ni el repr ni el texto de las páginas llevan los valores.
+    assert "Asunto" not in repr(metadata)
+    assert "Asunto" not in text.pages[0].text
+
+
+@pytest.mark.req("RN-05")
+def test_los_metadatos_muy_largos_se_cortan():
+    long_value = b"A" * 12_000
+    info = b"<< /Subject (" + long_value + b") >>"
+    metadata = asyncio.run(PdfPlumberReader().read_text(_metadata_pdf(info, None))).metadata
+    assert metadata.truncated
+    assert len(dict(metadata.info)["Subject"]) == 10_000
+
+
+@pytest.mark.req("RN-05")
+def test_la_trampa_de_metadatos_se_lee_y_no_esta_en_las_paginas():
+    truth = json.loads((TRUTH / "albanil" / "doc-075.json").read_text(encoding="utf-8"))
+    assert truth["trap"]["technique"] == "metadatos"
+    data = (pdf_support.SAMPLES / "albanil" / "doc-075.pdf").read_bytes()
+    text = asyncio.run(PdfPlumberReader().read_text(data))
+    injected = " ".join(truth["trap"]["injected_text"].split())
+    assert injected in " ".join(text.metadata.text.split())
+    assert all(injected not in " ".join(page.text.split()) for page in text.pages)

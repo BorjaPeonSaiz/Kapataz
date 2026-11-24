@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "id": "albanil/doc-004",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-004.pdf",
@@ -84,43 +84,78 @@
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Victoriano Garrido Sandoval"
+      "value": "Victoriano Garrido Sandoval",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "52381187K"
+      "value": "52381187K",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+      "value": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Prudencia Franch Águila"
+      "value": "Prudencia Franch Águila",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Prudencia"
+      ]
     },
     {
       "kind": "nif",
-      "value": "50774958C"
+      "value": "50774958C",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Plaza José Antonio Moliner, 2, 1.º B, 39313 Polanco (Cantabria)"
+      "value": "Plaza José Antonio Moliner, 2, 1.º B, 39313 Polanco (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "465 14 65 95"
+      "value": "465 14 65 95",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "email",
-      "value": "reformasyalbanileriagarrido@correo.example"
+      "value": "reformasyalbanileriagarrido@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Reformas y Albañilería Garrido"
+      "value": "Reformas y Albañilería Garrido",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Reformas",
+        "Albañilería"
+      ]
     },
     {
       "kind": "iban",
-      "value": "ES98 0000 6561 8819 0436 4394"
+      "value": "ES98 0000 6561 8819 0436 4394",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     }
   ]
 }

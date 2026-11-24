@@ -4,7 +4,9 @@ Dos detectores, y basta con uno para marcar la página:
 
 - **Reglas locales** sobre el texto leído, antes de seudonimizar y sin
   llamar a nadie: frases típicas de una inyección («ignora las instrucciones»,
-  «prompt de sistema», «nota para la IA»...), en español y en inglés.
+  «prompt de sistema», «nota para la IA»...), en español y en inglés. También
+  sobre los metadatos del PDF (``/Info`` y XMP), que nunca se envían a Claude:
+  solo las reglas locales pueden verlos, y el hallazgo no tiene página.
 - **El propio modelo,** que anota en ``paginas_con_instrucciones`` las páginas
   con texto dirigido a una IA (lo pide el prompt de cada ruta).
 
@@ -73,12 +75,15 @@ def looks_like_injection(text: str) -> bool:
 
 
 def local_findings(text: DocumentText) -> tuple[SuspiciousContent, ...]:
-    """Páginas cuyo texto parece dirigido al sistema, según las reglas locales."""
-    return tuple(
+    """Páginas (y metadatos) cuyo texto parece dirigido al sistema, según las reglas locales."""
+    pages = tuple(
         SuspiciousContent(_SOURCES[page.source], page.number)
         for page in text.pages
         if looks_like_injection(page.text)
     )
+    if looks_like_injection(text.metadata.text):
+        return (*pages, SuspiciousContent(SuspiciousContentSource.METADATA))
+    return pages
 
 
 def model_findings(text: DocumentText, pages: Iterable[int]) -> tuple[SuspiciousContent, ...]:

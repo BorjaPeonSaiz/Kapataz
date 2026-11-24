@@ -317,16 +317,20 @@ def test_cada_fallo_tiene_su_mensaje(reason: FailureReason) -> None:
 
 @pytest.mark.req("RF-IN-01")
 @pytest.mark.parametrize("reason", list(FailureReason))
-def test_la_cola_solo_repite_lo_reintentable_y_nunca_una_extraccion_invalida(
+def test_la_cola_no_repite_una_extraccion_invalida_ni_el_limite_agotado(
     reason: FailureReason,
 ) -> None:
-    expected = reason.is_retriable and reason is not FailureReason.INVALID_EXTRACTION
+    manual_only = {FailureReason.INVALID_EXTRACTION, FailureReason.AI_LIMIT_REACHED}
+    expected = reason.is_retriable and reason not in manual_only
     assert reason.is_retried_automatically is expected
 
 
 @pytest.mark.req("RF-IN-01")
-def test_una_extraccion_invalida_se_puede_reintentar_a_mano() -> None:
-    retried = _failed(FailureReason.INVALID_EXTRACTION).retry()
+@pytest.mark.parametrize(
+    "reason", [FailureReason.INVALID_EXTRACTION, FailureReason.AI_LIMIT_REACHED]
+)
+def test_lo_que_la_cola_no_repite_se_puede_reintentar_a_mano(reason: FailureReason) -> None:
+    retried = _failed(reason).retry()
     assert retried.status is Status.UPLOADED
 
 

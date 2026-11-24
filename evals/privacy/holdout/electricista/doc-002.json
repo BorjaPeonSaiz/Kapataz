@@ -1,0 +1,193 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/electricista/doc-002",
+  "professional": "electricista",
+  "pdf": "samples/holdout/electricista/doc-002.pdf",
+  "document_type": "factura",
+  "layout": "programa_generico",
+  "scanned": true,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Clímaco Arcos Cases",
+      "tax_id": "15982622Z",
+      "address": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+      "name": "Trini Cazorla Valderrama",
+      "tax_id": "25660594T",
+      "address": "Via de Sarita Baeza, 36, 2.º C, 39100 Santa Cruz de Bezana (Cantabria)"
+    },
+    "number": "F-2025-0024",
+    "date": "2025-06-09",
+    "valid_until": null,
+    "due_date": "2025-06-24",
+    "lines": [
+      {
+        "concept": "Punto de luz sencillo",
+        "quantity": "2",
+        "unit": "ud",
+        "unit_price": "38.00",
+        "discount": null,
+        "amount": "76.00",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Base de enchufe 16 A",
+        "quantity": "6",
+        "unit": "ud",
+        "unit_price": "35.00",
+        "discount": null,
+        "amount": "210.00",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Tubo corrugado de 20 mm en el local de Pelayo Moles Verdejo",
+        "quantity": "24",
+        "unit": "m",
+        "unit_price": "0.61",
+        "discount": null,
+        "amount": "14.64",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Mano de obra de oficial electricista",
+        "quantity": "2",
+        "unit": "h",
+        "unit_price": "34.00",
+        "discount": null,
+        "amount": "68.00",
+        "vat_rate": "10"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "10",
+        "base": "368.64",
+        "amount": "36.86"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "368.64",
+    "vat_rate": "10",
+    "vat_amount": "36.86",
+    "withholding": null,
+    "guarantee": null,
+    "total": "405.50",
+    "amount_due": "405.50"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Clímaco Arcos Cases",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Arcos"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "15982622Z",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Trini Cazorla Valderrama",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "25660594T",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Via de Sarita Baeza, 36, 2.º C, 39100 Santa Cruz de Bezana (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "468 64 85 52",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "electricidadarcos@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Electricidad Arcos",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Electricidad",
+        "Arcos"
+      ]
+    },
+    {
+      "kind": "iban",
+      "value": "ES75 0000 9258 7168 6289 9794",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Eleuterio Cuervo Priego",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Cuervo"
+      ]
+    },
+    {
+      "kind": "telefono",
+      "value": "465 17 87 30",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Amílcar Toro Rodriguez",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Toro"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Pelayo Moles Verdejo",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

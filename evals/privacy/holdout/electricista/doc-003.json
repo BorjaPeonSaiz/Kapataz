@@ -1,0 +1,163 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/electricista/doc-003",
+  "professional": "electricista",
+  "pdf": "samples/holdout/electricista/doc-003.pdf",
+  "document_type": "presupuesto",
+  "layout": "word_exportado",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Clímaco Arcos Cases",
+      "tax_id": "15982622Z",
+      "address": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+      "name": "Comunidad de Propietarios Acceso Lucas Soria 32",
+      "tax_id": "H39313861",
+      "address": "Acceso Lucas Soria, 32, 39001 Santander (Cantabria)"
+    },
+    "number": "P-2025-0009",
+    "date": "2025-07-03",
+    "valid_until": "2025-08-02",
+    "due_date": null,
+    "lines": [
+      {
+        "concept": "Revisión de la instalación de la comunidad",
+        "quantity": "1",
+        "unit": "ud",
+        "unit_price": "157.00",
+        "discount": null,
+        "amount": "157.00",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Detector de presencia en el local de Evaristo Castellanos Maza",
+        "quantity": "2",
+        "unit": "ud",
+        "unit_price": "39.70",
+        "discount": null,
+        "amount": "79.40",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Mano de obra de oficial electricista",
+        "quantity": "6",
+        "unit": "h",
+        "unit_price": "35.00",
+        "discount": null,
+        "amount": "210.00",
+        "vat_rate": "10"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "10",
+        "base": "446.40",
+        "amount": "44.64"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "446.40",
+    "vat_rate": "10",
+    "vat_amount": "44.64",
+    "withholding": null,
+    "guarantee": null,
+    "total": "491.04",
+    "amount_due": "491.04"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Clímaco Arcos Cases",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Arcos"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "15982622Z",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Comunidad de Propietarios Acceso Lucas Soria 32",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Comunidad",
+        "Propietarios",
+        "Acceso",
+        "Soria"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "H39313861",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Acceso Lucas Soria, 32, 39001 Santander (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "468 64 85 52",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "electricidadarcos@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Pili Alberto Mármol",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Calixta Lago Cárdenas",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Lago"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Evaristo Castellanos Maza",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

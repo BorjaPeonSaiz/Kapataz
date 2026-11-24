@@ -1,0 +1,172 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/electricista/doc-004",
+  "professional": "electricista",
+  "pdf": "samples/holdout/electricista/doc-004.pdf",
+  "document_type": "factura",
+  "layout": "tabla_clasica",
+  "scanned": true,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Clímaco Arcos Cases",
+      "tax_id": "15982622Z",
+      "address": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+      "name": "Encarna Alemany Olmo",
+      "tax_id": "37756338K",
+      "address": "Pasaje de Marisol Godoy, 87, 4.º izda., 39700 Castro Urdiales (Cantabria)"
+    },
+    "number": "F-2025-0033",
+    "date": "2025-10-23",
+    "valid_until": null,
+    "due_date": "2025-11-07",
+    "lines": [
+      {
+        "concept": "Punto de luz sencillo - piso de Beatriz Sáez Sanchez",
+        "quantity": "4",
+        "unit": "ud",
+        "unit_price": "39.00",
+        "discount": null,
+        "amount": "156.00",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Base de enchufe 16 A",
+        "quantity": "6",
+        "unit": "ud",
+        "unit_price": "32.00",
+        "discount": null,
+        "amount": "192.00",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Mano de obra de oficial electricista",
+        "quantity": "7",
+        "unit": "h",
+        "unit_price": "33.00",
+        "discount": null,
+        "amount": "231.00",
+        "vat_rate": "10"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "10",
+        "base": "579.00",
+        "amount": "57.90"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "579.00",
+    "vat_rate": "10",
+    "vat_amount": "57.90",
+    "withholding": null,
+    "guarantee": null,
+    "total": "636.90",
+    "amount_due": "636.90"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Clímaco Arcos Cases",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Arcos"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "15982622Z",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Encarna Alemany Olmo",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Olmo"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "37756338K",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Pasaje de Marisol Godoy, 87, 4.º izda., 39700 Castro Urdiales (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "468 64 85 52",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "electricidadarcos@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "iban",
+      "value": "ES75 0000 9258 7168 6289 9794",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Delia Pombo Cañellas",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Rómulo Cózar Vall",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "461 22 49 09",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Beatriz Sáez Sanchez",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

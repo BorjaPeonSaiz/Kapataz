@@ -934,3 +934,57 @@ class PlatformSettingsRow(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
+
+
+# ------------------------------------------------------------------ uso de IA
+
+
+class AiUsageRow(Base):
+    """Una petición a Claude de una cuenta (migración 0008, ADR-028).
+
+    Solo cuenta, documento, ruta, modelo, tokens y horas: nada del prompt, del
+    documento ni de la respuesta. Nace ``pending`` con los tokens que reserva y
+    se cierra con los que informa la API. El documento se suelta si algún día
+    se borra: el gasto sigue contando.
+    """
+
+    __tablename__ = "ai_usage"
+    __table_args__ = (
+        CheckConstraint("route IN ('chat', 'clasificacion', 'extraccion')", name="route"),
+        CheckConstraint("status IN ('pending', 'completed', 'failed')", name="status"),
+        CheckConstraint("char_length(model) BETWEEN 1 AND 100", name="model_length"),
+        CheckConstraint(
+            "reserved_tokens >= 0 AND input_tokens >= 0 AND output_tokens >= 0 "
+            "AND cache_creation_input_tokens >= 0 AND cache_read_input_tokens >= 0",
+            name="tokens_not_negative",
+        ),
+        CheckConstraint("(status = 'pending') = (finished_at IS NULL)", name="finished"),
+        CheckConstraint(
+            "status <> 'pending' OR (model IS NULL AND input_tokens = 0 AND output_tokens = 0 "
+            "AND cache_creation_input_tokens = 0 AND cache_read_input_tokens = 0)",
+            name="pending_without_usage",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "source_document_id"],
+            ["source_documents.tenant_id", "source_documents.id"],
+            name="fk_ai_usage_source_document",
+            ondelete="SET NULL (source_document_id)",
+        ),
+        # El límite suma el uso de la cuenta desde el inicio del mes.
+        Index("ix_ai_usage_tenant_id_started_at", "tenant_id", "started_at"),
+        Index("ix_ai_usage_tenant_id_source_document_id", "tenant_id", "source_document_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    source_document_id: Mapped[UUID | None]
+    route: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16))
+    model: Mapped[str | None] = mapped_column(Text)
+    reserved_tokens: Mapped[int] = mapped_column(Integer)
+    input_tokens: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    output_tokens: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    cache_creation_input_tokens: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    cache_read_input_tokens: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

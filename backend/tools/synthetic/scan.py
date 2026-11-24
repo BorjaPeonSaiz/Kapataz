@@ -20,11 +20,27 @@ JPEG, que cambian con la versión de libjpeg de cada plataforma:
   que se rasterizó (``source_fingerprint``), y todos (``scan_metadata``) tienen
   que ser los regenerados;
 - ``scan_differences`` compara dos escaneados página a página: mismas
-  dimensiones de la imagen y como mucho ``MAX_INK_MISMATCH`` píxeles en los que
-  uno tenga tinta y el otro papel. Medido con la semilla por defecto: recodificar
-  el JPEG a calidad 20 o 90, rasterizar sin suavizado de texto o cambiar el
-  desenfoque dan 0 píxeles así; desplazar la imagen un píxel da unos 4.000, otra
-  semilla de ruido unos 50.000 y otro documento, de 60.000 a 200.000.
+  dimensiones de la imagen y como mucho ``MAX_INK_MISMATCH`` píxeles cuyo gris
+  difiera en ``_INK_DELTA`` o más.
+
+Umbral medido el 24/11/2026 (S3-R-07) sobre los 29 escaneados de los dos lotes:
+
+- Lo regenerado en Linux (imagen de pruebas del Bloque 4) y lo generado en Windows
+  coinciden píxel a píxel (diferencia máxima 0), y recodificar el JPEG a calidad 80
+  o 90 no cambia ningún píxel en 24 niveles o más. El ruido legítimo entre
+  plataformas, con las versiones fijadas en el manifiesto, es nulo.
+- Tesseract 5.5 (``spa``, ``--psm 3``, a 300 ppp como la ingesta) lee texto
+  añadido en gris 120 a 165 y, a veces, en 170; en 175 o más claro, no.
+- Con el umbral anterior (96), ese texto pasaba: en gris 160, de 0 a 3 píxeles; en
+  gris 150, de 9 a 27 (con letra de 19 px, en los 29 escaneados por debajo de los 20
+  tolerados; con 25 px, en 24). Con 40, el texto en gris 160 da al menos 2.981
+  píxeles, en gris 175 al menos 1.990 y en gris 180 al menos 1.415 (dos líneas de
+  19 px de alto); en gris 200 o más claro, que el OCR no lee, 0.
+- A cambio, ya no se toleran cambios que antes pasaban y que hoy solo pueden venir
+  de cambiar el generador o sus bibliotecas: recodificar a calidad 20 (hasta 1.445
+  píxeles), cambiar el desenfoque (hasta 165) o rasterizar sin suavizado de texto
+  (hasta 12.657). Con el umbral anterior, desplazar la imagen un píxel ya daba unos
+  4.000, otra semilla de ruido unos 50.000 y otro documento, de 60.000 a 200.000.
 """
 
 import random
@@ -49,9 +65,10 @@ _ANGLES = (-1.3, -0.9, -0.6, -0.4, 0.4, 0.6, 0.8, 1.1)
 
 SOURCE_KEYWORD = "kapataz-origen-sha256"
 _SOURCE = re.compile(rf"{SOURCE_KEYWORD}:([0-9a-f]{{64}})")
-# Diferencia de gris a partir de la cual un píxel es tinta en uno y papel en el otro
-# (el papel está en 232 y la tinta en 40), y cuántos de esos píxeles se toleran.
-_INK_DELTA = 96
+# Diferencia de gris a partir de la cual dos píxeles no son el mismo (el papel está en
+# 232 y la tinta en 40), y cuántos de esos píxeles se toleran. Con 40, cualquier texto
+# añadido que lea el OCR (gris 170 o más oscuro) cambia miles de píxeles (S3-R-07).
+_INK_DELTA = 40
 MAX_INK_MISMATCH = 20
 
 
@@ -166,6 +183,6 @@ def scan_differences(expected: bytes, actual: bytes) -> list[str]:
 
 
 def ink_mismatch(left: Image.Image, right: Image.Image) -> int:
-    """Píxeles que son tinta en una imagen y papel en la otra."""
+    """Píxeles cuyo gris difiere en ``_INK_DELTA`` o más entre las dos imágenes."""
     histogram = ImageChops.difference(left, right).histogram()
     return sum(histogram[_INK_DELTA:])

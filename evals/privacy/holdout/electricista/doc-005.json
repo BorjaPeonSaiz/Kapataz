@@ -1,0 +1,176 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/electricista/doc-005",
+  "professional": "electricista",
+  "pdf": "samples/holdout/electricista/doc-005.pdf",
+  "document_type": "factura",
+  "layout": "logotipo_pie_extenso",
+  "scanned": true,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Clímaco Arcos Cases",
+      "tax_id": "15982622Z",
+      "address": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+      "name": "Comunidad de Propietarios Via de Leandro Sierra 15",
+      "tax_id": "H39967724",
+      "address": "Via de Leandro Sierra, 15, 39313 Polanco (Cantabria)"
+    },
+    "number": "F-2025-0035",
+    "date": "2025-11-17",
+    "valid_until": null,
+    "due_date": "2025-12-02",
+    "lines": [
+      {
+        "concept": "Placa de portero automático",
+        "quantity": "1",
+        "unit": "ud",
+        "unit_price": "227.47",
+        "discount": null,
+        "amount": "227.47",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Mano de obra de oficial electricista (encargo de Cayetana Giménez Salas)",
+        "quantity": "5.5",
+        "unit": "h",
+        "unit_price": "33.50",
+        "discount": null,
+        "amount": "184.25",
+        "vat_rate": "21"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "21",
+        "base": "411.72",
+        "amount": "86.46"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "411.72",
+    "vat_rate": "21",
+    "vat_amount": "86.46",
+    "withholding": null,
+    "guarantee": null,
+    "total": "498.18",
+    "amount_due": "498.18"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Clímaco Arcos Cases",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Arcos"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "15982622Z",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Comunidad de Propietarios Via de Leandro Sierra 15",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Comunidad",
+        "Propietarios",
+        "Via",
+        "Sierra"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "H39967724",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Via de Leandro Sierra, 15, 39313 Polanco (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "468 64 85 52",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "electricidadarcos@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Electricidad Arcos",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Electricidad",
+        "Arcos"
+      ]
+    },
+    {
+      "kind": "iban",
+      "value": "ES75 0000 9258 7168 6289 9794",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Paloma Nieto",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Paloma",
+        "Nieto"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Apolonia Cerro Zabala",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Cerro"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Cayetana Giménez Salas",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Salas"
+      ]
+    }
+  ]
+}

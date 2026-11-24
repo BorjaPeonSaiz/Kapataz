@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     # La usa el worker para la ingesta (Bloque 4, ClaudeStructuredLlm); el chat, desde
     # el Bloque 6. Sin ella no se llama a ninguna IA. Nunca se registra en logs.
     anthropic_api_key: SecretStr | None = None
+    # Límite mensual de uso de IA de cada cuenta, en tokens (ADR-028, RF-UC-01). Provisional:
+    # ADR-028 deja la unidad y los valores para el Bloque 6, y el Bloque 10 los pasa a
+    # platform_settings para que los fije el superadministrador (RF-SA-03).
+    ai_monthly_token_limit: int = Field(default=2_000_000, gt=0)
     registration_open: bool = False
     registration_allowlist: Annotated[tuple[EmailAddress, ...], NoDecode] = ()
     email_backend: Literal["fake", "smtp"] = "fake"

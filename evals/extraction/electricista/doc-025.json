@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "id": "electricista/doc-025",
   "professional": "electricista",
   "pdf": "samples/electricista/doc-025.pdf",
@@ -66,39 +66,70 @@
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Sara Batlle Cardona"
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "39579038V"
+      "value": "39579038V",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Comunidad de Propietarios Glorieta de José Antonio Solera 28"
+      "value": "Comunidad de Propietarios Glorieta de José Antonio Solera 28",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Comunidad",
+        "Propietarios",
+        "Glorieta"
+      ]
     },
     {
       "kind": "nif",
-      "value": "H39914916"
+      "value": "H39914916",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Glorieta de José Antonio Solera, 28, 39005 Santander (Cantabria)"
+      "value": "Glorieta de José Antonio Solera, 28, 39005 Santander (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "461 76 20 57"
+      "value": "461 76 20 57",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "email",
-      "value": "electricidadbatlle@correo.example"
+      "value": "electricidadbatlle@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "iban",
-      "value": "ES61 0000 2534 2671 0652 9292"
+      "value": "ES61 0000 2534 2671 0652 9292",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     }
   ]
 }

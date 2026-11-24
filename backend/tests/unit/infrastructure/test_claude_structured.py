@@ -27,6 +27,7 @@ from kapataz.application.ports.structured_llm import (
     LlmRefusalError,
     LlmRequestError,
     LlmRoute,
+    LlmUsage,
     StructuredRequest,
     render_document,
 )
@@ -204,6 +205,26 @@ def test_stop_reason_se_comprueba_antes_de_leer():
     with pytest.raises(LlmInvalidOutputError) as other:
         _generate(Api(httpx2.Response(200, json=_message("{}", stop_reason="tool_use"))))
     assert not other.value.truncated
+
+
+@pytest.mark.req("RF-UC-01")
+@pytest.mark.owasp("LLM10")
+@pytest.mark.parametrize(
+    ("text", "stop_reason", "error"),
+    [
+        ("", "refusal", LlmRefusalError),
+        ('{"emisor":', "max_tokens", LlmInvalidOutputError),
+        ("{}", "end_turn", LlmInvalidOutputError),
+    ],
+)
+def test_una_respuesta_que_no_sirve_lleva_sus_tokens_para_contabilizarlos(text, stop_reason, error):
+    with pytest.raises(error) as caught:
+        _generate(Api(httpx2.Response(200, json=_message(text, stop_reason=stop_reason))))
+
+    assert caught.value.model == SETTINGS.model
+    assert caught.value.usage == LlmUsage(
+        input_tokens=1800, output_tokens=420, cache_read_input_tokens=1500
+    )
 
 
 @pytest.mark.req("RF-IN-03")

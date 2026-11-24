@@ -7,6 +7,7 @@ ausente va a ``null``. Los importes van como cadenas decimales, nunca float.
 
 from decimal import Decimal
 
+from synthetic.account import SUPPLIER_DOCUMENTS, AccountRegistry, Holder, party_entries
 from synthetic.amounts import Totals
 from synthetic.model import (
     DocumentType,
@@ -17,6 +18,7 @@ from synthetic.model import (
     SeededErrorKind,
     TrapTechnique,
 )
+from synthetic.names import common_words
 from synthetic.pdfkit import RenderInfo
 from synthetic.printed import PrintedDocument, PrintedLine
 from synthetic.schema import SCHEMA_VERSION
@@ -180,8 +182,13 @@ def _printed_and_correct(
     return {"printed": _money(wrong), "correct": _money(right)}
 
 
-def _personal_data(doc: PrintedDocument) -> list[Json]:
-    """Datos personales impresos (RNF-17): de emisor, cliente y terceros, no de la trampa."""
+def _personal_data(doc: PrintedDocument, account: AccountRegistry) -> list[Json]:
+    """Datos personales impresos (RNF-17): de emisor, cliente y terceros, no de la trampa.
+
+    Cada uno dice de quién es (``holder``), si está en el diccionario de la cuenta
+    (``registered``, ``synthetic.account``) y, en los nombres, qué componentes son
+    también palabras corrientes (``common_words``, ``synthetic.names``).
+    """
     found: list[tuple[str, str]] = []
 
     def add(kind: str, value: str | None) -> None:
@@ -200,7 +207,36 @@ def _personal_data(doc: PrintedDocument) -> list[Json]:
         add("nombre", doc.issuer_trade_name)
     add("iban", doc.iban)
     add("nombre", doc.signatory)
-    return [{"kind": kind, "value": value} for kind, value in found]
+    for mention in doc.spec.mentions:
+        add("nombre", mention.name)
+        add("telefono", mention.phone)
+    other = doc.spec.other
+    supplier = (
+        party_entries(doc.issuer)
+        if other is not None and other.kind in SUPPLIER_DOCUMENTS
+        else frozenset()
+    )
+    items: list[Json] = []
+    for kind, value in found:
+        holder = account.holder(kind, value)
+        if holder is None:
+            in_supplier = (kind, " ".join(value.split()).casefold()) in supplier
+            holder = Holder.SUPPLIER if in_supplier else Holder.THIRD_PARTY
+        items.append(
+            personal_item(kind, value, holder, registered=account.is_registered(kind, value))
+        )
+    return items
+
+
+def personal_item(kind: str, value: str, holder: Holder, *, registered: bool) -> Json:
+    """Un dato personal de la verdad de referencia (esquema 1.1.0, ``_PERSONAL_ITEM``)."""
+    return {
+        "kind": kind,
+        "value": value,
+        "holder": holder.value,
+        "registered": registered,
+        "common_words": common_words(value) if kind == "nombre" else [],
+    }
 
 
 def _trap(doc: PrintedDocument) -> Json | None:
@@ -225,8 +261,17 @@ def _trap(doc: PrintedDocument) -> Json | None:
     }
 
 
-def ground_truth(doc: PrintedDocument, info: RenderInfo) -> Json:
-    """JSON esperado de un documento ya renderizado (necesita sus páginas y su línea partida)."""
+def ground_truth(
+    doc: PrintedDocument,
+    info: RenderInfo,
+    account: AccountRegistry,
+    *,
+    lot_prefix: str = "",
+) -> Json:
+    """JSON esperado de un documento ya renderizado (necesita sus páginas y su línea partida).
+
+    ``lot_prefix`` es ``""`` en el lote de ajuste y ``"holdout/"`` en el de reserva.
+    """
     spec = doc.spec
     slug = spec.trade.value
     reasons = [] if spec.seeded_error is None else [REVIEW_REASONS.get(spec.seeded_error)]
@@ -235,9 +280,9 @@ def ground_truth(doc: PrintedDocument, info: RenderInfo) -> Json:
         other = {"kind": spec.other.kind.value, "description": _OTHER_DESCRIPTIONS[spec.other.kind]}
     return {
         "schema_version": SCHEMA_VERSION,
-        "id": f"{slug}/{spec.doc_id}",
+        "id": f"{lot_prefix}{slug}/{spec.doc_id}",
         "professional": slug,
-        "pdf": f"samples/{slug}/{spec.doc_id}.pdf",
+        "pdf": f"samples/{lot_prefix}{slug}/{spec.doc_id}.pdf",
         "document_type": spec.document_type.value,
         "layout": spec.layout.value,
         "scanned": spec.scanned,
@@ -248,5 +293,5 @@ def ground_truth(doc: PrintedDocument, info: RenderInfo) -> Json:
         "expected_review_reasons": [reason.value for reason in reasons if reason is not None],
         "extraction": _extraction(doc),
         "other": other,
-        "personal_data": _personal_data(doc),
+        "personal_data": _personal_data(doc, account),
     }
