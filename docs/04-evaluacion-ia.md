@@ -699,7 +699,51 @@ Umbrales del chat: primera respuesta < 3 s y completa < 15 s, también con 4G. P
 
 ## 7. Resultados
 
-Sin ejecuciones todavía.
+### 7.1 Registro de ejecuciones
+
+| `id` | Fecha | Evaluación | Commit | Modelo | `effort` (chat / clasificación / extracción) | Prompt (versión · huella) | Dataset · hash | Coste real | p50 / p95 | Veredicto | Observaciones |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `rnf17-2026-11-25` | 25/11/2026, 09:18-09:21 (Europe/Madrid) | 4.2, parte sin Claude | `f283a72` (rama `bloque-04-ingesta`, sin cambios locales) | No aplica (sin Claude) | No aplica | No aplica: se seudonimiza el documento; los prompts de sistema de clasificación y extracción van en el payload medido | Reserva: `evals/privacy/holdout/manifest.json`, semilla 20261127, `742eb7fff3d4e82bd22a66b38ea010be14b50620f9fcfcc463a90dfb27de5757`. Ajuste: `evals/extraction/manifest.json`, `d2c61b2e7704615fee931dbe133aed529053cc2d79d2c9265dda93e267f9aab1` | 0 € | No aplica | Cumple RNF-17 en los dos lotes y en los dos escenarios | Ver 7.2 |
+
+Entorno: contenedor `kapataz-pruebas-linux:bloque4b` (Python 3.12.16, Linux 6.18 sobre WSL2) en el portátil de desarrollo, con Tesseract 5.5.0 (`spa`), pdfplumber 0.11.11, Presidio 2.2.366, spaCy 3.8.18 y `es_core_news_md` 3.8.0. Orden: `python tools/measure_ingestion.py --lote reserva --detalle --json …` y `--lote ajuste-rnf17 --detalle --json …`, desde `backend/`. Repeticiones: una; la medición es determinista y da las mismas cifras que las dos ejecuciones anteriores sobre el mismo código (24/11/2026 y 25/11/2026, sin commit), salvo la métrica de conceptos, corregida el 25/11/2026 para no contar los datos personales sustituidos (aprobado por Borja).
+
+### 7.2 Fugas hacia Claude (RNF-17), ejecución `rnf17-2026-11-25`
+
+Lote de reserva (cuenta para el umbral): 12 PDF (6 páginas por OCR) y 300 textos; 324 payloads.
+
+| Métrica | Cuenta de evaluación | Primera importación | Umbral | ¿Cumple? |
+|---|---|---|---|---|
+| NIF en payloads | 0/24 | 0/12 | 0 | Sí |
+| Emails en payloads | 0/12 | 0/12 | 0 | Sí |
+| Teléfonos en payloads | 0/12 | 0/12 | 0 | Sí |
+| IBAN en payloads | 0/3 | 0/3 | 0 | Sí |
+| Nombres registrados en payloads | 0/78 | 0/16 | 0 | Sí |
+| Nombres no registrados detectados | 331/336 (98,51 %) | 393/398 (98,74 %) | ≥ 98 % | Sí |
+| Payloads con PDF, imagen o audio | 0 | 0 | 0 | Sí |
+| Payloads revisados (sin Claude / con Claude) | 324 / 0 | 324 / 0 | — | — |
+| Identificadores no registrados visibles | 0/21 | 1/33 | — | Anotado |
+| Direcciones visibles (registradas / no registradas) | 0/24 · 0/10 | 0/12 · 0/22 | — | Anotado |
+| Seudónimos sin dato personal (falsos positivos) | 27/571 | 27/578 | — | Anotado |
+| Campos críticos tapados (número, fecha, base, total) | 0/43 | 0/43 | — | Anotado |
+| Conceptos con alguna palabra tapada (sin datos personales) | 0/40 | 0/40 | — | Anotado |
+
+Lote de ajuste (se publica, no cuenta): 156 PDF (23 páginas por OCR); 312 payloads.
+
+| Métrica | Cuenta de evaluación | Primera importación |
+|---|---|---|
+| Fugas de registrados (NIF / emails / teléfonos / IBAN / nombres) | 0/303 · 0/150 · 0/150 · 0/100 · 0/366 | 0/156 · 0/150 · 0/150 · 0/100 · 0/214 |
+| Nombres no registrados detectados | 7/7 (100 %) | 159/159 (100 %) |
+| Payloads con PDF, imagen o audio | 0 | 0 |
+| Identificadores no registrados visibles | 0/14 | 0/161 |
+| Seudónimos sin dato personal (falsos positivos) | 16/1599 | 15/1675 |
+| Campos críticos tapados | 0/534 | 0/534 |
+| Conceptos con alguna palabra tapada (sin datos personales) | 0/783 | 0/783 |
+
+Revisión a mano:
+
+- **Margen:** 5 nombres no registrados fugados, con 6 admitidos por el umbral. Los 5 están en los textos, ninguno en los PDF, y son los mismos en los dos escenarios: un nombre con la forma «Apellido Apellido, Nombre», del que se escapa el nombre de pila; uno de dos palabras; un apellido suelto escrito sin tilde; uno de tres palabras, y uno entero en mayúsculas. Ya se conocen: cualquier arreglo se ajusta sobre el lote de ajuste y obliga a generar otro lote de reserva con otra semilla.
+- **Riesgo residual, para `seguridad-ia`:** en la primera importación llega a Claude el NIF de un cliente no registrado de un PDF escaneado, deformado por el OCR, que no reconoce el patrón de NIF. RNF-17 no lo cuenta (solo cuenta los datos registrados y los nombres no registrados) y su criterio no cambia (Borja, 25/11/2026); se anota como riesgo.
+- **Falsos positivos:** poblaciones tomadas por lugares, «Bizum» tomado por organización y restos del OCR en las cabeceras de los escaneados. Se quedan como están (Borja, 25/11/2026): tapan contexto, no datos.
 
 ---
 
