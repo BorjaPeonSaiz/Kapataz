@@ -373,3 +373,40 @@ def test_una_salida_que_no_cabe_en_una_extraccion_falla_sin_reintentar():
 
     assert setup.failure() is FailureReason.INVALID_EXTRACTION
     assert len(setup.llm.requests) == 2
+
+
+@pytest.mark.req("RNF-17")
+@pytest.mark.req("RN-11")
+@pytest.mark.parametrize(
+    ("source", "hidden"), [(TextSource.OCR, True), (TextSource.TEXT_LAYER, False)]
+)
+def test_en_las_paginas_del_ocr_el_diccionario_tolera_errores(source, hidden):
+    misread = CUSTOMER_NAME.replace("Prueba", "Prveba")
+    setup = Setup({CLASSIFY: [classification_output()], EXTRACT: [extraction_output()]})
+
+    setup.run(text=_text(f"Factura para {misread}", source=source))
+
+    document_block = setup.llm.sent[0].user[0]
+    # Sin OCR, la variante «nombre y apellido» se sustituye, pero la palabra mal leída queda.
+    assert ("Prveba" not in document_block) is hidden
+
+
+@pytest.mark.req("RNF-17")
+def test_la_continuacion_de_una_celda_llega_junto_a_su_fila():
+    rows = [("Reparación en el local de", 60, 100), ("1,00 480,00 480,00", 300, 100)]
+    words = []
+    for text, x0, top in [*rows, ("Ruperta Villasante", 60, 112)]:
+        x = x0
+        for token in text.split():
+            words.append(TextWord(token, x, top, x + 5 * len(token), top + 9))
+            x += 5 * len(token) + 3
+    page_text = "Reparación en el local de 1,00 480,00 480,00\nRuperta Villasante"
+    page = DocumentPage(1, page_text, TextSource.TEXT_LAYER, tuple(words))
+    setup = Setup({CLASSIFY: [classification_output()], EXTRACT: [extraction_output()]})
+
+    setup.run(text=DocumentText((page,)))
+
+    assert (
+        "Reparación en el local de Ruperta Villasante 1,00 480,00 480,00"
+        in (setup.llm.sent[0].user[0])
+    )

@@ -109,6 +109,11 @@ class OtherDocumentKind(StrEnum):
     def discard_message(self) -> str:
         return _DISCARD_MESSAGES[self]
 
+    @property
+    def discard_reason(self) -> str:
+        """Motivo visible del descarte (RF-IN-02), como frase completa."""
+        return f"No se importa: {self.discard_message}."
+
 
 _DISCARD_MESSAGES = {
     OtherDocumentKind.SUPPLIER_DELIVERY_NOTE: "es un albarán de un proveedor",
@@ -296,7 +301,7 @@ class SourceDocument:
         """Motivo visible del descarte (RF-IN-02)."""
         if self.discarded_as is None:
             return None
-        return f"No se importa: {self.discarded_as.discard_message}."
+        return self.discarded_as.discard_reason
 
     # ------------------------------------------------------------ extracción y revisión
 

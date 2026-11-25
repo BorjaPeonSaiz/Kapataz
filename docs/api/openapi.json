@@ -319,10 +319,1028 @@
           }
         }
       }
+    },
+    "/api/documents": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "Sube uno o varios PDF",
+        "description": "multipart/form-data con 1 a 10 ficheros en `files`. Cada uno tiene su resultado: `imported`, `duplicate` (RF-IN-07: el documento que ya estaba) o `rejected` (`/problemas/no-es-un-pdf`, `/problemas/pdf-demasiado-grande`). El tipo se comprueba por el contenido. Un cuerpo de más de 210763776 bytes se corta sin leerlo (413).",
+        "operationId": "upload_documents_api_documents_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_documents_api_documents_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Demasiado grande",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "Documentos de la cuenta, del más reciente al más antiguo",
+        "operationId": "list_documents_api_documents_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "uploaded",
+                      "read",
+                      "needs_review",
+                      "ready",
+                      "approved",
+                      "discarded",
+                      "excluded",
+                      "failed"
+                    ],
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtra por uno o varios estados.",
+              "title": "Status"
+            },
+            "description": "Filtra por uno o varios estados."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor` de la página anterior.",
+              "title": "Cursor"
+            },
+            "description": "`next_cursor` de la página anterior."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPageOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/events": {
+      "get": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "Progreso de la ingesta de la cuenta en streaming (SSE)",
+        "operationId": "document_events_api_documents_events_get",
+        "responses": {
+          "200": {
+            "description": "Stream `text/event-stream` con el progreso de la ingesta de la cuenta. Eventos: `ready` (`{}`) al quedar suscrito, momento de leer el listado; `document` (`DocumentProgressOut`: id, estado, clase, descarte y fallo; nunca el nombre ni el contenido) por cada documento que cambia; `resync` (`{}`) si hay que releer el listado; y el comentario `: ping` como latido. El servidor cierra el flujo cada 10 minutos y el navegador vuelve a conectar solo.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{document_id}": {
+      "get": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "Detalle de un documento para revisarlo",
+        "operationId": "get_document_api_documents__document_id__get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetailOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{document_id}/file": {
+      "get": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "El PDF original del documento",
+        "operationId": "get_document_file_api_documents__document_id__file_get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El PDF tal como se subió, como descarga.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{document_id}/customer-candidates": {
+      "get": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "Clientes con los que enlazar el documento al aprobarlo (RF-IN-08)",
+        "operationId": "customer_candidates_api_documents__document_id__customer_candidates_get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCandidatesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{document_id}/extraction": {
+      "put": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "Corrige la extracción (crea otra; la anterior se conserva)",
+        "operationId": "correct_extraction_api_documents__document_id__extraction_put",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtractionValues"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetailOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{document_id}/approve": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "Aprueba el documento: pasa al histórico y cuenta para las consultas",
+        "description": "Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con `pending_reasons` (código, gravedad y campo de cada uno).",
+        "operationId": "approve_document_api_documents__document_id__approve_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetailOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{document_id}/exclude": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "Excluye el documento: deja de contar y, si estaba aprobado, sale del histórico",
+        "operationId": "exclude_document_api_documents__document_id__exclude_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetailOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{document_id}/reopen": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "Reabre un documento excluido para revisarlo otra vez",
+        "operationId": "reopen_document_api_documents__document_id__reopen_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetailOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{document_id}/retry": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "Reintenta un documento fallido",
+        "operationId": "retry_document_api_documents__document_id__retry_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetailOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{document_id}/reclassify": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "Rescata un documento descartado indicando si es factura o presupuesto",
+        "operationId": "reclassify_document_api_documents__document_id__reclassify_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReclassifyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetailOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AlreadyImportedOut": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "duplicate",
+            "title": "Outcome",
+            "default": "duplicate"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "existing_document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Existing Document Id"
+          },
+          "existing_uploaded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Existing Uploaded At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "existing_document_id",
+          "existing_uploaded_at"
+        ],
+        "title": "AlreadyImportedOut",
+        "description": "RF-IN-07: ese PDF ya estaba en la cuenta; no se ha duplicado."
+      },
+      "ApproveRequest": {
+        "properties": {
+          "acknowledged": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "linea_no_cuadra",
+                "base_no_cuadra",
+                "cuota_iva_no_cuadra",
+                "retencion_no_cuadra",
+                "total_no_cuadra",
+                "garantia_no_cuadra",
+                "liquido_no_cuadra",
+                "falta_nif_cliente",
+                "nif_no_valido",
+                "falta_dato",
+                "confianza_baja",
+                "contenido_sospechoso"
+              ]
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Acknowledged",
+            "description": "Motivos que se aceptan tal como están («Mantener el total tal como está»)."
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id",
+            "description": "Cliente existente con el que enlazar (fusión propuesta confirmada). Null: el del NIF del documento o uno nuevo."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ApproveRequest"
+      },
+      "Body_upload_documents_api_documents_post": {
+        "properties": {
+          "files": {
+            "items": {
+              "type": "string",
+              "contentMediaType": "application/octet-stream"
+            },
+            "type": "array",
+            "title": "Files",
+            "description": "Los PDF que se importan."
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "Body_upload_documents_api_documents_post"
+      },
       "ChatRequest": {
         "properties": {
           "message": {
@@ -338,6 +1356,751 @@
           "message"
         ],
         "title": "ChatRequest"
+      },
+      "CustomerCandidatesOut": {
+        "properties": {
+          "same_tax_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "similar": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerOut"
+            },
+            "type": "array",
+            "title": "Similar"
+          }
+        },
+        "type": "object",
+        "required": [
+          "same_tax_id",
+          "similar"
+        ],
+        "title": "CustomerCandidatesOut",
+        "description": "RF-IN-08: el cliente con el mismo NIF y los parecidos por nombre."
+      },
+      "CustomerOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "tax_id",
+          "address"
+        ],
+        "title": "CustomerOut"
+      },
+      "DocumentDetailOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "uploaded",
+              "read",
+              "needs_review",
+              "ready",
+              "approved",
+              "discarded",
+              "excluded",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "factura",
+                  "presupuesto",
+                  "otro"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "uploaded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Uploaded At"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "discarded_as": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "albaran_proveedor",
+                  "factura_proveedor",
+                  "carta_comunidad",
+                  "hoja_de_pedido",
+                  "parte_de_trabajo",
+                  "desconocido"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discarded As",
+            "description": "Qué es un documento descartado (RF-IN-02)."
+          },
+          "discard_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discard Reason",
+            "description": "Motivo visible del descarte."
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "encrypted",
+                  "unreadable",
+                  "too_large",
+                  "pseudonymization_failed",
+                  "ai_unavailable",
+                  "ai_limit_reached",
+                  "invalid_extraction",
+                  "internal"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "failure_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Message"
+          },
+          "failure_retriable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Retriable",
+            "description": "Si un documento fallido se puede reintentar a mano."
+          },
+          "text_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pdf_text",
+                  "ocr"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Source"
+          },
+          "review_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewReasonOut"
+            },
+            "type": "array",
+            "title": "Review Reasons"
+          },
+          "suspicious_content": {
+            "items": {
+              "$ref": "#/components/schemas/SuspiciousContentOut"
+            },
+            "type": "array",
+            "title": "Suspicious Content"
+          },
+          "extraction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtractionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomerOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cliente con el que se enlazó al aprobar (RF-IN-08)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "filename",
+          "status",
+          "kind",
+          "uploaded_at",
+          "approved_at",
+          "discarded_as",
+          "discard_reason",
+          "failure",
+          "failure_message",
+          "failure_retriable",
+          "text_source",
+          "review_reasons",
+          "suspicious_content",
+          "extraction",
+          "customer"
+        ],
+        "title": "DocumentDetailOut"
+      },
+      "DocumentPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentSummaryOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Se pasa como `cursor` para pedir la página siguiente; null si no hay más."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "DocumentPageOut"
+      },
+      "DocumentSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "uploaded",
+              "read",
+              "needs_review",
+              "ready",
+              "approved",
+              "discarded",
+              "excluded",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "factura",
+                  "presupuesto",
+                  "otro"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "uploaded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Uploaded At"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "discarded_as": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "albaran_proveedor",
+                  "factura_proveedor",
+                  "carta_comunidad",
+                  "hoja_de_pedido",
+                  "parte_de_trabajo",
+                  "desconocido"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discarded As",
+            "description": "Qué es un documento descartado (RF-IN-02)."
+          },
+          "discard_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discard Reason",
+            "description": "Motivo visible del descarte."
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "encrypted",
+                  "unreadable",
+                  "too_large",
+                  "pseudonymization_failed",
+                  "ai_unavailable",
+                  "ai_limit_reached",
+                  "invalid_extraction",
+                  "internal"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "failure_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Message"
+          },
+          "failure_retriable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Retriable",
+            "description": "Si un documento fallido se puede reintentar a mano."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "filename",
+          "status",
+          "kind",
+          "uploaded_at",
+          "approved_at",
+          "discarded_as",
+          "discard_reason",
+          "failure",
+          "failure_message",
+          "failure_retriable"
+        ],
+        "title": "DocumentSummaryOut",
+        "description": "Un documento del listado: estado y motivos de descarte o de fallo, sin la extracción."
+      },
+      "ExtractionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "model",
+              "review"
+            ],
+            "title": "Origin"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "factura",
+              "presupuesto"
+            ],
+            "title": "Kind"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "values": {
+            "$ref": "#/components/schemas/ExtractionValues"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldOut"
+            },
+            "type": "array",
+            "title": "Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "origin",
+          "kind",
+          "created_at",
+          "values",
+          "fields"
+        ],
+        "title": "ExtractionOut"
+      },
+      "ExtractionValues": {
+        "properties": {
+          "issuer": {
+            "$ref": "#/components/schemas/PartyValues"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/PartyValues"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until",
+            "description": "Solo presupuestos."
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date",
+            "description": "Solo facturas."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LineValues"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Lines"
+          },
+          "vat_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/VatRowValues"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Vat Breakdown"
+          },
+          "reverse_charge": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverse Charge"
+          },
+          "withholding_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withholding Rate"
+          },
+          "withholding_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withholding Amount"
+          },
+          "guarantee_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guarantee Rate"
+          },
+          "guarantee_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guarantee Amount"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "amount_due": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Due"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ExtractionValues",
+        "description": "Lo que pone el documento, campo a campo. Null: el documento no lo trae.\n\n``total`` es el total impreso (base + cuota − retención de IRPF) y\n``amount_due``, el líquido a percibir (total − garantía)."
+      },
+      "FieldLocationOut": {
+        "properties": {
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "x0": {
+            "type": "integer",
+            "title": "X0"
+          },
+          "top": {
+            "type": "integer",
+            "title": "Top"
+          },
+          "x1": {
+            "type": "integer",
+            "title": "X1"
+          },
+          "bottom": {
+            "type": "integer",
+            "title": "Bottom"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "x0",
+          "top",
+          "x1",
+          "bottom"
+        ],
+        "title": "FieldLocationOut",
+        "description": "Caja del campo en el PDF: página desde 1 y puntos PDF desde arriba a la izquierda."
+      },
+      "FieldOut": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "Ruta del campo: `customer.tax_id`, `lines[2].amount`…"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Confidence"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldLocationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "label",
+          "confidence",
+          "location"
+        ],
+        "title": "FieldOut"
       },
       "HealthChecks": {
         "properties": {
@@ -391,6 +2154,120 @@
         ],
         "title": "HealthResponse"
       },
+      "ImportedOut": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "imported",
+            "title": "Outcome",
+            "default": "imported"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "document": {
+            "$ref": "#/components/schemas/DocumentSummaryOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "document"
+        ],
+        "title": "ImportedOut"
+      },
+      "LineValues": {
+        "properties": {
+          "concept": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "discount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "vat_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vat Rate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "LineValues"
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -439,6 +2316,67 @@
         ],
         "title": "MeResponse"
       },
+      "PartyValues": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PartyValues"
+      },
+      "ReclassifyRequest": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "factura",
+              "presupuesto"
+            ],
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "ReclassifyRequest"
+      },
       "RegisterRequest": {
         "properties": {
           "email": {
@@ -461,6 +2399,236 @@
           "password"
         ],
         "title": "RegisterRequest"
+      },
+      "RejectedOut": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "rejected",
+            "title": "Outcome",
+            "default": "rejected"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "Tipo del problema: `/problemas/no-es-un-pdf`…"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "type",
+          "title"
+        ],
+        "title": "RejectedOut"
+      },
+      "ReviewReasonOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "linea_no_cuadra",
+              "base_no_cuadra",
+              "cuota_iva_no_cuadra",
+              "retencion_no_cuadra",
+              "total_no_cuadra",
+              "garantia_no_cuadra",
+              "liquido_no_cuadra",
+              "falta_nif_cliente",
+              "nif_no_valido",
+              "falta_dato",
+              "confianza_baja",
+              "contenido_sospechoso"
+            ],
+            "title": "Code"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "blocking",
+              "needs_acknowledgment",
+              "informative"
+            ],
+            "title": "Severity"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "printed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difference"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "severity",
+          "detail",
+          "field",
+          "printed",
+          "expected",
+          "difference"
+        ],
+        "title": "ReviewReasonOut",
+        "description": "Motivo de revisión (RF-IN-05). ``printed`` y ``expected`` solo en las cuentas."
+      },
+      "SuspiciousContentOut": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "text",
+              "ocr",
+              "metadata"
+            ],
+            "title": "Source"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "page"
+        ],
+        "title": "SuspiciousContentOut"
+      },
+      "UploadOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ImportedOut"
+                },
+                {
+                  "$ref": "#/components/schemas/AlreadyImportedOut"
+                },
+                {
+                  "$ref": "#/components/schemas/RejectedOut"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "outcome",
+                "mapping": {
+                  "duplicate": "#/components/schemas/AlreadyImportedOut",
+                  "imported": "#/components/schemas/ImportedOut",
+                  "rejected": "#/components/schemas/RejectedOut"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "UploadOut",
+        "description": "Un resultado por fichero, en el orden en que se subieron."
+      },
+      "VatRowValues": {
+        "properties": {
+          "rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate",
+            "description": "Null con inversión del sujeto pasivo."
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "VatRowValues"
       },
       "VerifyEmailRequest": {
         "properties": {
@@ -509,6 +2677,95 @@
           "type"
         ],
         "title": "FieldError",
+        "type": "object"
+      },
+      "DocumentProgressOut": {
+        "description": "Evento `document` del SSE: solo identificadores y estado.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "uploaded",
+              "read",
+              "needs_review",
+              "ready",
+              "approved",
+              "discarded",
+              "excluded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "factura",
+                  "presupuesto",
+                  "otro"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "discarded_as": {
+            "anyOf": [
+              {
+                "enum": [
+                  "albaran_proveedor",
+                  "factura_proveedor",
+                  "carta_comunidad",
+                  "hoja_de_pedido",
+                  "parte_de_trabajo",
+                  "desconocido"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discarded As"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "enum": [
+                  "encrypted",
+                  "unreadable",
+                  "too_large",
+                  "pseudonymization_failed",
+                  "ai_unavailable",
+                  "ai_limit_reached",
+                  "invalid_extraction",
+                  "internal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "kind",
+          "discarded_as",
+          "failure"
+        ],
+        "title": "DocumentProgressOut",
         "type": "object"
       },
       "Problem": {

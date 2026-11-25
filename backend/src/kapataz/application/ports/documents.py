@@ -6,6 +6,7 @@ unidad de trabajo y un id de otra cuenta se comporta como uno que no existe.
 
 from collections.abc import Collection
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 from kapataz.domain.customers.model import CustomerId
@@ -36,6 +37,37 @@ class DocumentProgress:
     kind: DocumentKind | None
     discarded_as: OtherDocumentKind | None
     failure: FailureReason | None
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentSummary:
+    """Un documento en el listado de la ingesta: su estado, sin la extracción (fase 4).
+
+    Los motivos de revisión y los campos van en el detalle: calcularlos para
+    cada fila obligaría a cargar todas las extracciones de la página.
+    """
+
+    id: SourceDocumentId
+    filename: str
+    status: DocumentStatus
+    kind: DocumentKind | None
+    discarded_as: OtherDocumentKind | None
+    failure: FailureReason | None
+    uploaded_at: datetime
+    approved_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentCursor:
+    """Posición en el listado, del más reciente al más antiguo: el último documento visto.
+
+    Paginación por clave (``uploaded_at``, ``id``) y no por desplazamiento: una
+    subida nueva no mueve las páginas siguientes y la consulta usa el índice
+    ``ix_source_documents_tenant_id_uploaded_at`` (migración 0010).
+    """
+
+    uploaded_at: datetime
+    id: SourceDocumentId
 
 
 class SourceDocumentRepository(Protocol):
@@ -80,6 +112,20 @@ class SourceDocumentRepository(Protocol):
         self, document_ids: Collection[SourceDocumentId]
     ) -> tuple[DocumentProgress, ...]:
         """Estado de los documentos pedidos que son de la cuenta; los demás no aparecen."""
+        ...
+
+    async def list_page(
+        self,
+        *,
+        statuses: frozenset[DocumentStatus] | None,
+        after: DocumentCursor | None,
+        limit: int,
+    ) -> tuple[DocumentSummary, ...]:
+        """Documentos de la cuenta, del más reciente al más antiguo, como mucho ``limit``.
+
+        ``statuses`` filtra por estado (None, todos). ``after`` es el último
+        documento de la página anterior: se devuelven los que van detrás.
+        """
         ...
 
 

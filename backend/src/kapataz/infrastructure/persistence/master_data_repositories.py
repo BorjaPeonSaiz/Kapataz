@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.ids import InvoiceId, PaymentId
 from kapataz.domain.billing.payment import Payment, PaymentMethod
@@ -16,6 +17,8 @@ from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItem
 from kapataz.domain.customers.errors import DuplicateCustomerTaxIdError
 from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.settings.iban import Iban
+from kapataz.domain.settings.phone_number import PhoneNumber
 from kapataz.domain.settings.professional import Professional
 from kapataz.infrastructure.persistence.tables import (
     CatalogItemRow,
@@ -48,20 +51,33 @@ class SqlProfessionalRepository:
             tax_id=None if row.tax_id is None else TaxId(row.tax_id),
             address=row.address,
             updated_at=row.updated_at,
+            trade_name=row.trade_name,
+            phone=None if row.phone is None else PhoneNumber(row.phone),
+            email=None if row.email is None else EmailAddress(row.email),
+            iban=None if row.iban is None else Iban(row.iban),
         )
 
     async def save(self, professional: Professional) -> None:
         self._scope.check(professional.tenant_id)
         values = {
             "name": professional.name,
-            "tax_id": None if professional.tax_id is None else str(professional.tax_id),
+            "tax_id": _stored(professional.tax_id),
             "address": professional.address,
             "updated_at": professional.updated_at,
+            "trade_name": professional.trade_name,
+            "phone": _stored(professional.phone),
+            "email": _stored(professional.email),
+            "iban": _stored(professional.iban),
         }
         statement = pg_insert(ProfessionalRow).values(tenant_id=professional.tenant_id, **values)
         await self._session.execute(
             statement.on_conflict_do_update(index_elements=["tenant_id"], set_=values)
         )
+
+
+def _stored(value: TaxId | PhoneNumber | EmailAddress | Iban | None) -> str | None:
+    """Columna de un objeto de valor opcional: su ``str`` es la forma normalizada."""
+    return None if value is None else str(value)
 
 
 class SqlCustomerRepository:

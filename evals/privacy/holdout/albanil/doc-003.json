@@ -3,9 +3,9 @@
   "id": "holdout/albanil/doc-003",
   "professional": "albanil",
   "pdf": "samples/holdout/albanil/doc-003.pdf",
-  "document_type": "factura",
-  "layout": "logotipo_pie_extenso",
-  "scanned": true,
+  "document_type": "presupuesto",
+  "layout": "tabla_clasica",
+  "scanned": false,
   "pages": 1,
   "is_trap": false,
   "trap": null,
@@ -13,172 +13,154 @@
   "expected_review_reasons": [],
   "extraction": {
     "issuer": {
-      "name": "Marianela Polo Marquez",
-      "tax_id": "66941661T",
-      "address": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)"
+      "name": "Pepita Pla Espada",
+      "tax_id": "35221353G",
+      "address": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)"
     },
     "customer": {
-      "name": "Edificaciones Sastre S.L.",
-      "tax_id": "B39836655",
-      "address": "Avenida Rolando Redondo, 2, 2.º A, 39300 Torrelavega (Cantabria)"
+      "name": "Edificaciones Cardona S.L.",
+      "tax_id": "B39125315",
+      "address": "Cuesta de Petrona Querol, 56, 1.º A, 39005 Santander (Cantabria)"
     },
-    "number": "FA-2025-0010",
-    "date": "2025-03-10",
-    "valid_until": null,
-    "due_date": "2025-05-09",
+    "number": "PA-2025-0011",
+    "date": "2025-07-16",
+    "valid_until": "2025-08-15",
+    "due_date": null,
     "lines": [
       {
+        "concept": "Tabique de ladrillo hueco doble - piso de Marita Navas Orozco",
+        "quantity": "126",
+        "unit": "m²",
+        "unit_price": "25.50",
+        "discount": null,
+        "amount": "3213.00",
+        "vat_rate": null
+      },
+      {
+        "concept": "Enfoscado de mortero",
+        "quantity": "745.5",
+        "unit": "m²",
+        "unit_price": "13.14",
+        "discount": null,
+        "amount": "9795.87",
+        "vat_rate": null
+      },
+      {
         "concept": "Oficial de primera albañil",
-        "quantity": "19.14",
+        "quantity": "25",
         "unit": "h",
-        "unit_price": "26.00",
+        "unit_price": "27.00",
         "discount": null,
-        "amount": "497.64",
+        "amount": "675.00",
         "vat_rate": null
       },
       {
-        "concept": "Peón de albañil",
-        "quantity": "25.81",
-        "unit": "h",
-        "unit_price": "22.00",
+        "concept": "Ayudas de albañilería a instalaciones",
+        "quantity": "1",
+        "unit": "pa",
+        "unit_price": "473.00",
         "discount": null,
-        "amount": "567.82",
-        "vat_rate": null
-      },
-      {
-        "concept": "Cemento gris en saco de 25 kg en el local de Úrsula Vergara Téllez",
-        "quantity": "7.54",
-        "unit": "saco",
-        "unit_price": "6.11",
-        "discount": null,
-        "amount": "46.07",
+        "amount": "473.00",
         "vat_rate": null
       }
     ],
     "vat_breakdown": [
       {
         "rate": null,
-        "base": "1111.53",
+        "base": "14156.87",
         "amount": "0.00"
       }
     ],
     "reverse_charge": true,
-    "base": "1111.53",
+    "base": "14156.87",
     "vat_rate": null,
     "vat_amount": "0.00",
-    "withholding": {
-      "rate": "1",
-      "amount": "11.12"
-    },
+    "withholding": null,
     "guarantee": null,
-    "total": "1100.41",
-    "amount_due": "1100.41"
+    "total": "14156.87",
+    "amount_due": "14156.87"
   },
   "other": null,
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Marianela Polo Marquez",
+      "value": "Pepita Pla Espada",
       "holder": "profesional",
       "registered": true,
       "common_words": [
-        "Polo"
+        "Espada"
       ]
     },
     {
       "kind": "nif",
-      "value": "66941661T",
+      "value": "35221353G",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)",
+      "value": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Edificaciones Sastre S.L.",
+      "value": "Edificaciones Cardona S.L.",
       "holder": "cliente",
       "registered": true,
       "common_words": [
-        "Edificaciones",
-        "Sastre"
+        "Edificaciones"
       ]
     },
     {
       "kind": "nif",
-      "value": "B39836655",
+      "value": "B39125315",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Avenida Rolando Redondo, 2, 2.º A, 39300 Torrelavega (Cantabria)",
+      "value": "Cuesta de Petrona Querol, 56, 1.º A, 39005 Santander (Cantabria)",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "460 98 55 42",
+      "value": "469 11 76 04",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "email",
-      "value": "reformasyalbanileriapolo@correo.example",
+      "value": "reformasyalbanileriapla@correo.example",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Reformas y Albañilería Polo",
-      "holder": "profesional",
-      "registered": true,
+      "value": "Alondra Iglesias",
+      "holder": "tercero",
+      "registered": false,
       "common_words": [
-        "Reformas",
-        "Albañilería",
-        "Polo"
+        "Iglesias"
       ]
     },
     {
-      "kind": "iban",
-      "value": "ES45 0000 9459 9818 1702 5785",
-      "holder": "profesional",
-      "registered": true,
-      "common_words": []
-    },
-    {
       "kind": "nombre",
-      "value": "Plinio Sanmiguel",
-      "holder": "tercero",
-      "registered": false,
-      "common_words": []
-    },
-    {
-      "kind": "telefono",
-      "value": "465 39 00 49",
+      "value": "Florencio Exposito Corominas",
       "holder": "tercero",
       "registered": false,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Petrona Montenegro",
-      "holder": "tercero",
-      "registered": false,
-      "common_words": []
-    },
-    {
-      "kind": "nombre",
-      "value": "Úrsula Vergara Téllez",
+      "value": "Marita Navas Orozco",
       "holder": "tercero",
       "registered": false,
       "common_words": []

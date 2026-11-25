@@ -2,7 +2,9 @@
 
 Correspondencia con el dominio, para ``seed_demo.py``:
 
-- ``ProfessionalData`` → ``Professional(name, TaxId(tax_id), address)``.
+- ``ProfessionalData`` → ``Professional(name, TaxId(tax_id), address, trade_name,
+  PhoneNumber.parse(phone), EmailAddress.parse(email), Iban.parse(iban))``. La
+  actividad (``activity``) solo la imprimen los documentos.
 - ``CustomerData`` → ``Customer(name, TaxId(tax_id), address)``. ``since`` es
   la fecha de alta: ``created_at`` sale de ella con la zona que elija quien carga.
 - ``CatalogEntryData`` → ``CatalogItem(concept, unit, Money(reference_price),

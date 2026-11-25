@@ -1,22 +1,30 @@
 """Middlewares ASGI puros: contexto de petición, cabeceras de seguridad y CSRF.
 
 Son ASGI puros (no ``BaseHTTPMiddleware``) para no interferir con el streaming
-SSE del chat.
+SSE del chat y del progreso de la ingesta. También el límite del cuerpo de las
+peticiones.
 """
 
 import json
 import re
 import time
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 import structlog
 from starlette.datastructures import MutableHeaders
+from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from kapataz.api.csrf import CSRF_COOKIE, CSRF_HEADER, CsrfTokens
-from kapataz.api.errors import CSRF_INVALID, INTERNAL_ERROR, PROBLEM_MEDIA_TYPE, problem_body
+from kapataz.api.errors import (
+    BODY_TOO_LARGE,
+    CSRF_INVALID,
+    INTERNAL_ERROR,
+    PROBLEM_MEDIA_TYPE,
+    problem_body,
+)
 
 _log = structlog.get_logger("kapataz.http")
 
@@ -183,6 +191,48 @@ class CsrfMiddleware:
                 await _send_problem(send, 403, slug, title)
                 return
         await self.app(scope, receive, send)
+
+
+class BodySizeLimitMiddleware:
+    """Corta el cuerpo de una petición a /api que pase de su límite, sin leerlo entero.
+
+    Con ``Content-Length`` declarado y mayor que el límite, responde 413 sin
+    leer nada. Sin él, o si miente, cuenta lo que llega y corta en cuanto lo
+    pasa: el ``HTTPException`` sale de la lectura del cuerpo y FastAPI lo deja
+    pasar tal cual hasta el manejador de errores (problem+json). Así ni la
+    memoria ni el disco temporal de la subida dependen de lo que mande el
+    cliente (ADR-010, T-42, T-54).
+    """
+
+    def __init__(
+        self, app: ASGIApp, *, default_limit: int, limits: Mapping[str, int] | None = None
+    ) -> None:
+        self.app = app
+        self._default = default_limit
+        self._limits = dict(limits or {})
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not scope["path"].startswith("/api/"):
+            await self.app(scope, receive, send)
+            return
+        limit = self._limits.get(scope["path"], self._default)
+        declared = Request(scope).headers.get("content-length")
+        if declared is not None and (not declared.isdigit() or int(declared) > limit):
+            slug, title = BODY_TOO_LARGE
+            await _send_problem(send, 413, slug, title)
+            return
+        received = 0
+
+        async def limited_receive() -> Message:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > limit:
+                    raise HTTPException(status_code=413)
+            return message
+
+        await self.app(scope, limited_receive, send)
 
 
 async def _send_problem(send: Send, status: int, slug: str, title: str) -> None:

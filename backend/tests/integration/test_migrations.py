@@ -225,3 +225,68 @@ def test_la_0006_y_la_0005_se_deshacen_y_se_rehacen(create_database):
 
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
     assert asyncio.run(_documents_and_queue_state(db)) == complete
+
+
+_PROFESSIONAL_CONTACT_STATE = """
+SELECT
+    (SELECT string_agg(column_name, ',' ORDER BY column_name) FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'professional'
+         AND column_name IN ('trade_name', 'phone', 'email', 'iban') AND is_nullable = 'YES'),
+    (SELECT count(*) FROM pg_constraint WHERE conrelid = 'public.professional'::regclass
+       AND contype = 'c'),
+    (SELECT count(*) FROM pg_policies WHERE tablename = 'professional'
+       AND policyname = 'tenant_isolation'),
+    has_column_privilege('kapataz_app', 'public.professional', 'name', 'UPDATE')
+"""
+
+
+async def _professional_contact_state(db) -> tuple[object, ...]:
+    engine = db.engine(OWNER_ROLE)
+    async with engine.connect() as conn:
+        row = (await conn.execute(text(_PROFESSIONAL_CONTACT_STATE))).one()
+    await engine.dispose()
+    return tuple(row)
+
+
+@pytest.mark.req("RF-CF-01")
+def test_la_0009_se_deshace_y_se_rehace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    complete = ("email,iban,phone,trade_name", 4, 1, True)
+    assert asyncio.run(_professional_contact_state(db)) == complete
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0008_uso_de_ia")))
+    assert asyncio.run(_professional_contact_state(db)) == (None, 0, 1, True)
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_professional_contact_state(db)) == complete
+
+
+_DOCUMENT_LIST_INDEX = """
+SELECT indexdef FROM pg_indexes
+ WHERE schemaname = 'public' AND tablename = 'source_documents'
+   AND indexname = 'ix_source_documents_tenant_id_uploaded_at'
+"""
+
+
+async def _document_list_index(db) -> str | None:
+    engine = db.engine(OWNER_ROLE)
+    async with engine.connect() as conn:
+        value = await conn.scalar(text(_DOCUMENT_LIST_INDEX))
+    await engine.dispose()
+    return value
+
+
+@pytest.mark.req("RF-IN-06")
+def test_la_0010_se_deshace_y_se_rehace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    created = asyncio.run(_document_list_index(db))
+    assert created is not None
+    assert created.endswith("(tenant_id, uploaded_at, id)")
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0009_contacto_del_profesional")))
+    assert asyncio.run(_document_list_index(db)) is None
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_document_list_index(db)) == created

@@ -217,3 +217,75 @@ def test_cualquier_texto_se_seudonimiza_o_falla_cerrado(text):
         return
     assert "Cardona" not in output
     assert "39579038V" not in output
+
+
+# ------------------------------------------------------------ diccionario con errores de OCR
+
+
+def _run_ocr(text: str, *, ocr: bool = True) -> tuple[str, AliasTable]:
+    table = AliasTable()
+    prompt = asyncio.run(
+        FakePseudonymizer().pseudonymize(text, dictionary=DICTIONARY, aliases=table, ocr=ocr)
+    )
+    return prompt.text, table
+
+
+@pytest.mark.req("RNF-17")
+@pytest.mark.parametrize(
+    ("read", "kind"),
+    [
+        ("Sara Batle Cardona", "PROFESIONAL"),  # una letra de menos
+        ("Sara Batlle Cardo na", "PROFESIONAL"),  # un espacio de más
+        ("Electricidad Bat1le", "PROFESIONAL"),
+        ("Alameda de Abel Llopis, 16, 1.2 B, 39001 Santander (Cantabria)", "DIRECCION"),
+        ("holaSelectricidad.example", "EMAIL"),
+        ("ES61 0000 2534 2671 O652 9292", "IBAN"),
+    ],
+)
+def test_un_dato_registrado_mal_leido_por_el_ocr_se_sustituye(read, kind):
+    output, table = _run_ocr(f"Emisor: {read}\nTotal 1.210,00 €")
+
+    assert read not in output
+    assert f"[{kind}_1]" in output
+    assert "Total 1.210,00 €" in output
+    # Se restituye el dato registrado, no la lectura deformada.
+    assert table.restore(output).startswith("Emisor: ")
+
+
+def test_sin_ocr_no_se_busca_con_errores():
+    output, _ = _run_ocr("Visita a Sara Batle Cardona", ocr=False)
+
+    assert "Batle" in output
+
+
+def test_con_ocr_no_se_tapan_importes_fechas_ni_conceptos():
+    text = (
+        "FACTURA F-2025-0042 Fecha: 14/03/2025\n"
+        "Cuadro eléctrico 1 ud 800,00 800,00\nCableado 20 m 10,00 200,00\n"
+        "Base imponible 1.000,00 IVA 21 % 210,00 Total 1.210,00 €\n"
+        "Referencia 39579083 Pedido 0000253426"
+    )
+
+    output, _ = _run_ocr(text)
+
+    assert output == text
+
+
+def test_busqueda_aproximada():
+    assert rules.approximate_matches("martalopez", "xxmartal0pezyy", 1) == [(2, 12, 1)]
+    assert rules.approximate_matches("martalopez", "xxmarcosperezyy", 1) == []
+    assert rules.ocr_errors(7) == 0
+    assert rules.ocr_errors(16) == 2
+    assert rules.ocr_errors(80) == rules.OCR_MAX_ERRORS
+
+
+def test_lo_que_sobra_de_un_patron_de_nombre_pasa_el_filtro_de_precision():
+    text = "Sara Batlle Cardona FACTURA"
+    spans = [
+        rules.Span(0, len(text), rules.AliasKind.PERSON, rules.Layer.PATTERN, "txt:x"),
+        rules.Span(0, 19, rules.AliasKind.PROFESSIONAL, rules.Layer.DICTIONARY, "txt:y"),
+    ]
+
+    resolved = rules.resolve(text, spans, accept_piece=lambda piece: piece != "FACTURA")
+
+    assert [(span.start, span.end) for span in resolved] == [(0, 19)]

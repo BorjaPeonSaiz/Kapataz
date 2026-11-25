@@ -3,9 +3,9 @@
   "id": "holdout/albanil/doc-004",
   "professional": "albanil",
   "pdf": "samples/holdout/albanil/doc-004.pdf",
-  "document_type": "factura",
-  "layout": "texto_sin_tabla",
-  "scanned": false,
+  "document_type": "presupuesto",
+  "layout": "word_exportado",
+  "scanned": true,
   "pages": 1,
   "is_trap": false,
   "trap": null,
@@ -13,159 +13,147 @@
   "expected_review_reasons": [],
   "extraction": {
     "issuer": {
-      "name": "Marianela Polo Marquez",
-      "tax_id": "66941661T",
-      "address": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)"
+      "name": "Pepita Pla Espada",
+      "tax_id": "35221353G",
+      "address": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)"
     },
     "customer": {
-      "name": "Obras y Proyectos Casares S.L.",
-      "tax_id": "B39392857",
-      "address": "Alameda de Belen Corominas, 100, 2.º C, 39008 Santander (Cantabria)"
+      "name": "Construcciones y Reformas Rincón S.L.",
+      "tax_id": "B39006333",
+      "address": "Urbanización de Alcides Zamorano, 38, 2.º A, 39008 Santander (Cantabria)"
     },
-    "number": "FA-2025-0031",
-    "date": "2025-11-05",
-    "valid_until": null,
-    "due_date": "2026-01-04",
+    "number": "PA-2026-0004",
+    "date": "2026-04-02",
+    "valid_until": "2026-05-02",
+    "due_date": null,
     "lines": [
       {
-        "concept": "Trasdosado de placa de yeso laminado",
-        "quantity": "291.5",
+        "concept": "Tabique de ladrillo hueco doble en la vivienda de Teodora Merino Cobos",
+        "quantity": "131.5",
         "unit": "m²",
-        "unit_price": "23.00",
+        "unit_price": "25.50",
         "discount": null,
-        "amount": "6704.50",
+        "amount": "3353.25",
         "vat_rate": null
       },
       {
-        "concept": "Ayudas de albañilería a instalaciones (encargo de Celia Montes Bonet)",
-        "quantity": "1",
-        "unit": "pa",
-        "unit_price": "444.50",
+        "concept": "Enfoscado de mortero",
+        "quantity": "457",
+        "unit": "m²",
+        "unit_price": "15.14",
         "discount": null,
-        "amount": "444.50",
+        "amount": "6918.98",
         "vat_rate": null
       },
       {
         "concept": "Oficial de primera albañil",
-        "quantity": "24",
+        "quantity": "70",
         "unit": "h",
-        "unit_price": "25.50",
+        "unit_price": "27.50",
         "discount": null,
-        "amount": "612.00",
+        "amount": "1925.00",
         "vat_rate": null
       }
     ],
     "vat_breakdown": [
       {
         "rate": null,
-        "base": "7761.00",
+        "base": "12197.23",
         "amount": "0.00"
       }
     ],
     "reverse_charge": true,
-    "base": "7761.00",
+    "base": "12197.23",
     "vat_rate": null,
     "vat_amount": "0.00",
-    "withholding": {
-      "rate": "1",
-      "amount": "77.61"
-    },
+    "withholding": null,
     "guarantee": null,
-    "total": "7683.39",
-    "amount_due": "7683.39"
+    "total": "12197.23",
+    "amount_due": "12197.23"
   },
   "other": null,
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Marianela Polo Marquez",
+      "value": "Pepita Pla Espada",
       "holder": "profesional",
       "registered": true,
       "common_words": [
-        "Polo"
+        "Espada"
       ]
     },
     {
       "kind": "nif",
-      "value": "66941661T",
+      "value": "35221353G",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)",
+      "value": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Obras y Proyectos Casares S.L.",
+      "value": "Construcciones y Reformas Rincón S.L.",
       "holder": "cliente",
       "registered": true,
       "common_words": [
-        "Obras",
-        "Proyectos"
+        "Construcciones",
+        "Reformas"
       ]
     },
     {
       "kind": "nif",
-      "value": "B39392857",
+      "value": "B39006333",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Alameda de Belen Corominas, 100, 2.º C, 39008 Santander (Cantabria)",
+      "value": "Urbanización de Alcides Zamorano, 38, 2.º A, 39008 Santander (Cantabria)",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "460 98 55 42",
+      "value": "469 11 76 04",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "email",
-      "value": "reformasyalbanileriapolo@correo.example",
-      "holder": "profesional",
-      "registered": true,
-      "common_words": []
-    },
-    {
-      "kind": "iban",
-      "value": "ES45 0000 9459 9818 1702 5785",
+      "value": "reformasyalbanileriapla@correo.example",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Osvaldo Valero Gisbert",
+      "value": "Nydia Heras Carrillo",
       "holder": "tercero",
       "registered": false,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Bernardo Tormo Villena",
+      "value": "José María Cabrero",
       "holder": "tercero",
       "registered": false,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Celia Montes Bonet",
+      "value": "Teodora Merino Cobos",
       "holder": "tercero",
       "registered": false,
-      "common_words": [
-        "Montes"
-      ]
+      "common_words": []
     }
   ]
 }

@@ -18,6 +18,7 @@ from kapataz.application.ai_usage.metering import (
 )
 from kapataz.application.interpretation.account_dictionary import UnitOfWorkAccountDictionary
 from kapataz.application.interpretation.interpreter import LlmDocumentInterpreter
+from kapataz.application.ports.document_changes import DocumentChangeFeed
 from kapataz.application.ports.email import EmailPort
 from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.ingestion import DocumentInterpreterPort
@@ -30,6 +31,21 @@ from kapataz.application.services import AppServices
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
 from kapataz.application.use_cases.check_health import CheckHealth
 from kapataz.application.use_cases.create_courtesy_account import CreateCourtesyAccount
+from kapataz.application.use_cases.documents.approve_document import ApproveDocument
+from kapataz.application.use_cases.documents.correct_extraction import CorrectExtraction
+from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
+from kapataz.application.use_cases.documents.get_document import GetDocument
+from kapataz.application.use_cases.documents.get_document_file import GetDocumentFile
+from kapataz.application.use_cases.documents.import_documents import ImportDocuments
+from kapataz.application.use_cases.documents.list_documents import ListDocuments
+from kapataz.application.use_cases.documents.propose_customers import ProposeCustomers
+from kapataz.application.use_cases.documents.reclassify_document import ReclassifyDocument
+from kapataz.application.use_cases.documents.reopen_document import ReopenDocument
+from kapataz.application.use_cases.documents.retry_document import RetryDocument
+from kapataz.application.use_cases.documents.watch_document_progress import (
+    WatchDocumentProgress,
+)
+from kapataz.application.use_cases.import_document import ImportDocument
 from kapataz.application.use_cases.ingest_document import IngestDocument
 from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
@@ -51,6 +67,7 @@ from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader
 from kapataz.infrastructure.pdf.tesseract_ocr import TesseractOcr
 from kapataz.infrastructure.persistence.database import SqlDatabaseProbe, create_engine
+from kapataz.infrastructure.persistence.document_changes import PostgresDocumentChangeFeed
 from kapataz.infrastructure.persistence.platform_settings import SqlAiSettings
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
 from kapataz.infrastructure.privacy.presidio_pseudonymizer import PresidioPseudonymizer
@@ -73,8 +90,11 @@ class Container:
     settings: Settings
     services: AppServices
     engine: AsyncEngine
+    document_changes: PostgresDocumentChangeFeed | None = None
 
     async def aclose(self) -> None:
+        if self.document_changes is not None:
+            await self.document_changes.aclose()
         await self.engine.dispose()
 
 
@@ -88,6 +108,8 @@ def build_services(
     email: EmailPort,
     subscriptions: SubscriptionPort,
     hasher: PasswordHasher,
+    storage: FileStoragePort,
+    document_changes: DocumentChangeFeed,
 ) -> AppServices:
     return AppServices(
         clock=clock,
@@ -106,6 +128,20 @@ def build_services(
         stream_chat_reply=StreamChatReply(llm, subscriptions),
         check_health=CheckHealth(database_probe, llm, settings.git_commit),
         create_courtesy_account=CreateCourtesyAccount(uow_factory, hasher, clock),
+        import_documents=ImportDocuments(
+            ImportDocument(uow_factory, storage, clock), subscriptions
+        ),
+        list_documents=ListDocuments(uow_factory),
+        get_document=GetDocument(uow_factory),
+        get_document_file=GetDocumentFile(uow_factory, storage),
+        correct_extraction=CorrectExtraction(uow_factory, clock),
+        approve_document=ApproveDocument(uow_factory, clock),
+        exclude_document=ExcludeDocument(uow_factory),
+        reopen_document=ReopenDocument(uow_factory),
+        retry_document=RetryDocument(uow_factory, subscriptions),
+        reclassify_document=ReclassifyDocument(uow_factory, subscriptions),
+        propose_customers=ProposeCustomers(uow_factory),
+        watch_document_progress=WatchDocumentProgress(uow_factory, document_changes),
     )
 
 
@@ -136,6 +172,7 @@ def build_email(settings: Settings) -> EmailPort:
 
 def build_container(settings: Settings) -> Container:
     engine = create_engine(settings.database_url)
+    document_changes = PostgresDocumentChangeFeed(engine)
     services = build_services(
         settings,
         uow_factory=SqlAlchemyUnitOfWorkFactory(engine),
@@ -146,8 +183,12 @@ def build_container(settings: Settings) -> Container:
         # Hasta el Bloque 10 (Stripe) toda cuenta tiene la suscripción activa.
         subscriptions=FakeSubscriptions(),
         hasher=Argon2PasswordHasher(),
+        storage=build_file_storage(settings),
+        document_changes=document_changes,
     )
-    return Container(settings=settings, services=services, engine=engine)
+    return Container(
+        settings=settings, services=services, engine=engine, document_changes=document_changes
+    )
 
 
 def build_app(settings: Settings | None = None) -> FastAPI:

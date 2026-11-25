@@ -138,12 +138,35 @@ class ProfessionalRow(Base):
     """Datos del emisor: una fila por cuenta (RF-CF-01)."""
 
     __tablename__ = "professional"
+    __table_args__ = (
+        CheckConstraint(
+            "trade_name = btrim(trade_name) AND trade_name <> ''", name="trade_name_not_blank"
+        ),
+        # E.164; los españoles, con nueve cifras tras el +34 (PhoneNumber).
+        CheckConstraint(
+            r"phone ~ '^\+[1-9][0-9]{7,14}$' "
+            r"AND (phone NOT LIKE '+34%' OR phone ~ '^\+34[4-9][0-9]{8}$')",
+            name="phone_e164",
+        ),
+        CheckConstraint(
+            r"email = lower(btrim(email)) "
+            r"AND email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:].]+$'",
+            name="email_normalized",
+        ),
+        CheckConstraint("iban ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'", name="iban_normalized"),
+    )
 
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
     tax_id: Mapped[str | None] = mapped_column(String(9))
     address: Mapped[str | None] = mapped_column(String(250))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Contacto y cobro (migración 0009). Se guardan normalizados por su objeto de
+    # valor; los CHECK repiten la forma, el control del IBAN lo hace el dominio.
+    trade_name: Mapped[str | None] = mapped_column(String(120))
+    phone: Mapped[str | None] = mapped_column(String(16))
+    email: Mapped[str | None] = mapped_column(String(254))
+    iban: Mapped[str | None] = mapped_column(String(34))
 
 
 class CustomerRow(Base):
@@ -683,6 +706,9 @@ class SourceDocumentRow(Base):
             name="fk_source_documents_current_extraction",
             use_alter=True,
         ),
+        # Listado de la ingesta, del más reciente al más antiguo y por páginas
+        # con cursor (migración 0010).
+        Index("ix_source_documents_tenant_id_uploaded_at", "tenant_id", "uploaded_at", "id"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)

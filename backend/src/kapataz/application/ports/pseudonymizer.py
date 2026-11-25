@@ -220,9 +220,18 @@ class PseudonymizerPort(Protocol):
     """Tres capas: diccionario de la cuenta, patrones y reconocimiento de nombres (ADR-030)."""
 
     async def pseudonymize(
-        self, text: str, *, dictionary: AccountDictionary, aliases: AliasTable
+        self,
+        text: str,
+        *,
+        dictionary: AccountDictionary,
+        aliases: AliasTable,
+        ocr: bool = False,
     ) -> SanitizedPrompt:
         """Seudonimiza ``text`` y añade a ``aliases`` las equivalencias nuevas.
+
+        ``ocr``: el texto sale del OCR de un escaneado. El diccionario de la
+        cuenta se compara entonces también con tolerancia a errores de lectura
+        (un dato registrado mal leído sigue identificando a alguien).
 
         Lanza ``PseudonymizationError`` ante cualquier fallo, sin devolver nada
         parcial (fallo cerrado).

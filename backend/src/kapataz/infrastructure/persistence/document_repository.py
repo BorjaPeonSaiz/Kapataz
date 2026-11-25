@@ -10,11 +10,16 @@ from collections.abc import Collection, Iterable
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, exists, select, update
+from sqlalchemy import delete, exists, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kapataz.application.ports.documents import DocumentProgress, Historical
+from kapataz.application.ports.documents import (
+    DocumentCursor,
+    DocumentProgress,
+    DocumentSummary,
+    Historical,
+)
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.customers.model import CustomerId
@@ -164,6 +169,61 @@ class SqlSourceDocumentRepository:
                 failure=None if failure is None else FailureReason(failure),
             )
             for row_id, status, kind, discarded_as, failure in rows
+        )
+
+    async def list_page(
+        self,
+        *,
+        statuses: frozenset[DocumentStatus] | None,
+        after: DocumentCursor | None,
+        limit: int,
+    ) -> tuple[DocumentSummary, ...]:
+        if limit < 1:
+            msg = "Se pide al menos un documento."
+            raise ValueError(msg)
+        row = SourceDocumentRow
+        # Recorre ix_source_documents_tenant_id_uploaded_at hacia atrás desde el
+        # cursor (migración 0010): no ordena la tabla ni cuenta las filas.
+        statement = select(
+            row.id,
+            row.filename,
+            row.status,
+            row.kind,
+            row.discarded_as,
+            row.failure,
+            row.uploaded_at,
+            row.approved_at,
+        ).where(row.tenant_id == self._scope.tenant_id)
+        if statuses:
+            statement = statement.where(row.status.in_(sorted(status.value for status in statuses)))
+        if after is not None:
+            statement = statement.where(
+                tuple_(row.uploaded_at, row.id) < tuple_(after.uploaded_at, after.id)
+            )
+        rows = await self._session.execute(
+            statement.order_by(row.uploaded_at.desc(), row.id.desc()).limit(limit)
+        )
+        return tuple(
+            DocumentSummary(
+                id=SourceDocumentId(row_id),
+                filename=filename,
+                status=DocumentStatus(status),
+                kind=None if kind is None else DocumentKind(kind),
+                discarded_as=None if discarded_as is None else OtherDocumentKind(discarded_as),
+                failure=None if failure is None else FailureReason(failure),
+                uploaded_at=uploaded_at,
+                approved_at=approved_at,
+            )
+            for (
+                row_id,
+                filename,
+                status,
+                kind,
+                discarded_as,
+                failure,
+                uploaded_at,
+                approved_at,
+            ) in rows
         )
 
     # ------------------------------------------------------------ internas

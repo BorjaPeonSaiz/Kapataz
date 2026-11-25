@@ -3,7 +3,7 @@
   "id": "holdout/albanil/doc-001",
   "professional": "albanil",
   "pdf": "samples/holdout/albanil/doc-001.pdf",
-  "document_type": "presupuesto",
+  "document_type": "factura",
   "layout": "programa_generico",
   "scanned": true,
   "pages": 1,
@@ -13,174 +13,160 @@
   "expected_review_reasons": [],
   "extraction": {
     "issuer": {
-      "name": "Marianela Polo Marquez",
-      "tax_id": "66941661T",
-      "address": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)"
+      "name": "Pepita Pla Espada",
+      "tax_id": "35221353G",
+      "address": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)"
     },
     "customer": {
-      "name": "Construcciones y Reformas Soria S.L.",
-      "tax_id": "B39190285",
-      "address": "Pasadizo de Remedios Valls, 19, 2.º C, 39313 Polanco (Cantabria)"
+      "name": "Obras y Proyectos Berrocal S.L.",
+      "tax_id": "B39913447",
+      "address": "C. de Encarnación Tomas, 86, 3.º D, 39008 Santander (Cantabria)"
     },
-    "number": "PA-2025-0003",
-    "date": "2025-01-17",
-    "valid_until": "2025-02-16",
-    "due_date": null,
+    "number": "FA-2025-0009",
+    "date": "2025-03-31",
+    "valid_until": null,
+    "due_date": "2025-05-30",
     "lines": [
       {
-        "concept": "Tabique de ladrillo hueco doble",
-        "quantity": "234",
-        "unit": "m²",
-        "unit_price": "26.00",
-        "discount": null,
-        "amount": "6084.00",
-        "vat_rate": null
-      },
-      {
-        "concept": "Enfoscado de mortero",
-        "quantity": "341",
-        "unit": "m²",
-        "unit_price": "14.34",
-        "discount": null,
-        "amount": "4889.94",
-        "vat_rate": null
-      },
-      {
-        "concept": "Oficial de primera albañil",
-        "quantity": "35",
+        "concept": "Oficial de primera albañil (encargo de Javier Cabrera Gascón)",
+        "quantity": "71",
         "unit": "h",
-        "unit_price": "26.50",
+        "unit_price": "25.50",
         "discount": null,
-        "amount": "927.50",
+        "amount": "1810.50",
         "vat_rate": null
       },
       {
-        "concept": "Peón de albañil - piso de Susana Blanco Domínguez",
-        "quantity": "64",
+        "concept": "Peón de albañil",
+        "quantity": "118",
         "unit": "h",
         "unit_price": "19.50",
         "discount": null,
-        "amount": "1248.00",
+        "amount": "2301.00",
         "vat_rate": null
       }
     ],
     "vat_breakdown": [
       {
         "rate": null,
-        "base": "13149.44",
+        "base": "4111.50",
         "amount": "0.00"
       }
     ],
     "reverse_charge": true,
-    "base": "13149.44",
+    "base": "4111.50",
     "vat_rate": null,
     "vat_amount": "0.00",
-    "withholding": null,
+    "withholding": {
+      "rate": "1",
+      "amount": "41.12"
+    },
     "guarantee": null,
-    "total": "13149.44",
-    "amount_due": "13149.44"
+    "total": "4070.38",
+    "amount_due": "4070.38"
   },
   "other": null,
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Marianela Polo Marquez",
+      "value": "Pepita Pla Espada",
       "holder": "profesional",
       "registered": true,
       "common_words": [
-        "Polo"
+        "Espada"
       ]
     },
     {
       "kind": "nif",
-      "value": "66941661T",
+      "value": "35221353G",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)",
+      "value": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Construcciones y Reformas Soria S.L.",
+      "value": "Obras y Proyectos Berrocal S.L.",
       "holder": "cliente",
       "registered": true,
       "common_words": [
-        "Construcciones",
-        "Reformas",
-        "Soria"
+        "Obras",
+        "Proyectos"
       ]
     },
     {
       "kind": "nif",
-      "value": "B39190285",
+      "value": "B39913447",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Pasadizo de Remedios Valls, 19, 2.º C, 39313 Polanco (Cantabria)",
+      "value": "C. de Encarnación Tomas, 86, 3.º D, 39008 Santander (Cantabria)",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "460 98 55 42",
+      "value": "469 11 76 04",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "email",
-      "value": "reformasyalbanileriapolo@correo.example",
+      "value": "reformasyalbanileriapla@correo.example",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Reformas y Albañilería Polo",
+      "value": "Reformas y Albañilería Pla",
       "holder": "profesional",
       "registered": true,
       "common_words": [
         "Reformas",
-        "Albañilería",
-        "Polo"
+        "Albañilería"
+      ]
+    },
+    {
+      "kind": "iban",
+      "value": "ES64 0000 6928 5613 1702 1081",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Bernardita Herrera",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Amelia Alcalde",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Alcalde"
       ]
     },
     {
       "kind": "nombre",
-      "value": "Soraya Carrera Chaves",
+      "value": "Javier Cabrera Gascón",
       "holder": "tercero",
       "registered": false,
-      "common_words": [
-        "Carrera"
-      ]
-    },
-    {
-      "kind": "nombre",
-      "value": "Gracia Pizarro",
-      "holder": "tercero",
-      "registered": false,
-      "common_words": [
-        "Gracia"
-      ]
-    },
-    {
-      "kind": "nombre",
-      "value": "Susana Blanco Domínguez",
-      "holder": "tercero",
-      "registered": false,
-      "common_words": [
-        "Blanco"
-      ]
+      "common_words": []
     }
   ]
 }

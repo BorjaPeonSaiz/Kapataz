@@ -46,7 +46,7 @@ from synthetic.names import common_words, fold, name_components
 from synthetic.people import TOWNS, address, phone
 from synthetic.truth import Json, personal_item
 
-HOLDOUT_SEED = 20261124
+HOLDOUT_SEED = 20261127
 HOLDOUT_PDFS = 6
 HOLDOUT_SCANNED = 3
 HOLDOUT_TEXTS = 150

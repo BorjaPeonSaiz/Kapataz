@@ -131,3 +131,92 @@ def test_filtro_de_precision():
     assert not module.accept_entity_piece("Total")
     assert not module.accept_entity_piece("solera de hormigón")
     assert not module.accept_entity_piece("［CLIENTE_1］")
+
+
+# ------------------------------------------------------------ nombres en mayúsculas y vecinos
+# Nombres inventados para estas pruebas: no salen de ningún lote sintético.
+
+
+@pytest.mark.req("RNF-17")
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Administradora de la finca: TEODORA QUINTANILLA ARBÓS. Pide copia de las facturas.",
+        "Pendiente: llamar a GUMERSINDO VILLALBA ORTUÑO para confirmar la fecha.",
+        "Contacto en obra: HERMENEGILDA SOLANA PUIGVERT, que abre por las mañanas.",
+    ],
+)
+def test_nombres_enteros_en_mayusculas(pseudonymizer, text):
+    output, table = _run(pseudonymizer, text)
+
+    name = next(part for part in text.split() if part.isupper() and len(part) > 4)
+    assert name not in output
+    assert table.restore(output) == text
+    # Solo se tapa el nombre: el resto de la frase sigue igual.
+    assert output.startswith(text.split(":")[0])
+
+
+def test_las_mayusculas_de_los_rotulos_no_son_nombres(pseudonymizer):
+    text = (
+        "FACTURA N.º F-2025-0042\nTOTAL FACTURA (EUR) 1.210,00\n"
+        "PRESUPUESTO PA-2025-0003\nALBARÁN DE ENTREGA\nINVERSIÓN DEL SUJETO PASIVO\n"
+        "Base imponible % IVA Cuota IVA\nEmisor Facturar a\nNúmero Fecha Cód. cliente"
+    )
+    output, _ = _run(pseudonymizer, text)
+
+    assert output == text
+
+
+def test_una_entidad_incompleta_tapa_a_sus_vecinos():
+    text = "Contacto: TEODORA QUINTANILLA ARBÓS, en el portal."
+    start = text.index("QUINTANILLA")
+
+    assert module.extend_to_neighbours(text, start, start + len("QUINTANILLA")) == (
+        text.index("TEODORA"),
+        text.index(","),
+    )
+
+
+def test_los_vecinos_paran_en_el_vocabulario_la_linea_y_el_estilo():
+    text = "Factura Gumersindo Villalba\nOrtuño TOTAL"
+    start = text.index("Villalba")
+    # «Factura» es vocabulario; «Ortuño» está en otra línea.
+    assert module.extend_to_neighbours(text, start, start + len("Villalba")) == (
+        text.index("Gumersindo"),
+        start + len("Villalba"),
+    )
+    mixed = "Visita de Gumersindo VILLALBA"
+    start = mixed.index("Gumersindo")
+    assert module.extend_to_neighbours(mixed, start, start + len("Gumersindo")) == (
+        start,
+        start + len("Gumersindo"),
+    )
+    # Un nombre de tres palabras ya está completo: no se extiende a la columna de al lado.
+    columns = "Teodora Quintanilla Arbós Comunidad Valle"
+    assert module.extend_to_neighbours(columns, 0, len("Teodora Quintanilla Arbós")) == (
+        0,
+        len("Teodora Quintanilla Arbós"),
+    )
+
+
+def test_title_caps_conserva_la_longitud():
+    text = "Llamar a ÍÑIGO ÁLVAREZ (IVA 21 %) — Ⅻ ß"
+
+    titled = module.title_caps(text)
+
+    assert len(titled) == len(text)
+    assert "Íñigo Álvarez" in titled
+    assert "(Iva 21 %)" in titled
+
+
+def test_filtro_de_vocabulario():
+    assert module.accept_entity_piece("TEODORA QUINTANILLA")
+    for piece in (
+        "Emisor Facturar",
+        "FACTURA N",
+        "la Ley",
+        "Luminaria LED",
+        "EUR",
+        "Asunto: Reforma",
+    ):
+        assert not module.accept_entity_piece(piece), piece

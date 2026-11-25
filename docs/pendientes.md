@@ -27,6 +27,10 @@ Hallazgos de la revisión de cierre del Bloque 1 (`seguridad-ia`, 17/11/2026):
 
 F-03 sigue en el Bloque 10.
 
+### schemathesis (Borja, 25/11/2026)
+
+El plan y ADR-002 lo piden, pero no está en `pyproject.toml` ni en `uv.lock`. Hay que añadirlo y pasarlo sobre el OpenAPI de los Bloques 1, 2 y 4. Hasta entonces, la cobertura son las pruebas de contrato de `tests/contract/test_openapi_export.py`.
+
 ### Calidad de las pruebas y trazabilidad
 
 - **mypy:** revisa en estricto `src/kapataz` y `tools/`, pero no las pruebas (182 errores de anotaciones en el Bloque 1). Tiparlas o darles una configuración propia.
@@ -54,7 +58,8 @@ F-03 sigue en el Bloque 10.
   - M-09: la arquitectura §7 y los comentarios de `issue_invoice.py` no describen el orden real de bloqueos ni `bootstrap`.
   - M-11: `_locked_head` es poco legible.
   - M-13: código sobrante y mensajes que repiten lo obvio.
-- **Glosario (lo aprueba Borja):** M-08 del Bloque 1 (`Account` y `Courtesy` en código para la cuenta y la cuenta de cortesía), M-05 del Bloque 2 (`BillingPhase` del glosario frente a `PhaseType`; `AdditionalWork` no existe como tipo) y M-7 del Bloque 3 (`AccountNotFoundError` frente a `TenantAlreadyExistsError`).
+- **Objetos de valor con datos personales** (`backend-fastapi`, fase 3b del Bloque 4): decidir una sola política de `repr` (hoy solo `Iban` oculta parte del valor; `TaxId`, `EmailAddress` y `PhoneNumber` lo muestran entero); mover `PhoneNumber` e `Iban` a un módulo común del dominio si `Customer` los necesita; valorar el dígito de control nacional (CCC) en los IBAN españoles, que no está en RF-CF-01.
+- **Glosario (lo aprueba Borja):** nombre comercial, teléfono, email e IBAN del profesional (`trade_name`, `phone`, `email`, `iban`; fase 3b del Bloque 4); M-08 del Bloque 1 (`Account` y `Courtesy` en código para la cuenta y la cuenta de cortesía), M-05 del Bloque 2 (`BillingPhase` del glosario frente a `PhaseType`; `AdditionalWork` no existe como tipo) y M-7 del Bloque 3 (`AccountNotFoundError` frente a `TenantAlreadyExistsError`).
 
 ### Restos pequeños
 

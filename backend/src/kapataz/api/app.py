@@ -12,11 +12,13 @@ from fastapi.openapi.utils import get_openapi
 from kapataz.api.csrf import CsrfTokens
 from kapataz.api.errors import FieldError, Problem, install_error_handlers
 from kapataz.api.middleware import (
+    BodySizeLimitMiddleware,
     CsrfMiddleware,
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
 )
-from kapataz.api.routers import auth, chat, health
+from kapataz.api.routers import auth, chat, documents, health
+from kapataz.api.schemas.documents import DocumentProgressOut
 from kapataz.api.spa import DEFAULT_STATIC_DIR, install_spa
 from kapataz.application.services import AppServices
 from kapataz.infrastructure.settings import Settings
@@ -25,6 +27,8 @@ API_TITLE = "Kapataz API"
 DOCS_URL = "/docs"
 OPENAPI_URL = "/openapi.json"
 _DOCS_PATHS = frozenset({DOCS_URL, f"{DOCS_URL}/oauth2-redirect", "/redoc", OPENAPI_URL})
+# Cuerpo máximo de una petición a /api; la subida de PDF tiene el suyo.
+DEFAULT_BODY_LIMIT_BYTES = 1024 * 1024
 
 
 async def _nothing() -> None:
@@ -63,11 +67,17 @@ def create_app(
     api.include_router(health.router)
     api.include_router(auth.router)
     api.include_router(chat.router)
+    api.include_router(documents.router)
     app.include_router(api)
 
     install_spa(app, static_dir, reserved_paths=frozenset(p.lstrip("/") for p in _DOCS_PATHS))
 
-    # El último que se añade es el más externo: cabeceras > contexto > CSRF.
+    # El último que se añade es el más externo: cabeceras > contexto > CSRF > tamaño.
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        default_limit=DEFAULT_BODY_LIMIT_BYTES,
+        limits={documents.UPLOAD_PATH: documents.MAX_UPLOAD_BODY_BYTES},
+    )
     app.add_middleware(CsrfMiddleware, tokens=app.state.csrf_tokens)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
@@ -79,6 +89,9 @@ def create_app(
             schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
             schemas = schema.setdefault("components", {}).setdefault("schemas", {})
             schemas["FieldError"] = FieldError.model_json_schema()
+            # Datos del evento `document` del SSE de la ingesta: no es la
+            # respuesta de ninguna ruta, pero el frontend lo tipa.
+            schemas["DocumentProgressOut"] = DocumentProgressOut.model_json_schema()
             problem = Problem.model_json_schema(ref_template="#/components/schemas/{model}")
             problem.pop("$defs", None)
             schemas["Problem"] = problem

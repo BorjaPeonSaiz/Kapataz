@@ -1,0 +1,29 @@
+"""Excluir un documento: deja de contar para todo (RN-08).
+
+Si estaba aprobado, su histórico se borra en la misma transacción. La base de
+datos lo exige al confirmar: un documento que no está aprobado no tiene
+histórico (KZF08). Excluir no borra el PDF ni sus extracciones: se puede
+reabrir.
+"""
+
+from kapataz.application.ports.persistence import UnitOfWorkFactory
+from kapataz.application.use_cases.documents.common import document_for_update
+from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.documents.source_document import DocumentStatus, SourceDocument
+
+
+class ExcludeDocument:
+    def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
+        self._uow_factory = uow_factory
+
+    async def execute(self, tenant_id: TenantId, document_id: SourceDocumentId) -> SourceDocument:
+        async with self._uow_factory() as uow:
+            await uow.set_tenant(tenant_id)
+            document = await document_for_update(uow, document_id)
+            excluded = document.exclude()
+            if document.status is DocumentStatus.APPROVED:
+                await uow.historical.delete_for_document(document_id)
+            await uow.documents.save(excluded)
+            await uow.commit()
+        return excluded

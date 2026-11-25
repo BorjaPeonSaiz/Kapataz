@@ -8,6 +8,7 @@ import pytest
 
 from measure_ingestion import (
     PersonalDatum,
+    concept_words,
     fuzzy_find,
     identifier_match,
     name_components,
@@ -67,3 +68,34 @@ def test_un_nombre_se_fuga_completo_o_por_un_componente():
 def test_payloads_no_textuales():
     assert non_textual(["Factura F-1", "Total 10,00"]) == 0
     assert non_textual(["%PDF-1.7 ...", "\x89PNG\r\n", "A" * 300]) == 3
+
+
+def test_las_palabras_de_un_dato_personal_no_cuentan_como_concepto_tapado():
+    personal = ["Telmo Ejemplar Pruebas", "Calle Inventada 3"]
+
+    # El nombre entero en el concepto: taparlo es lo correcto, no cuenta.
+    assert concept_words(
+        "Alicatado de baño en la vivienda de Telmo Ejemplar Pruebas", personal
+    ) == [
+        "alicatado",
+        "bano",
+        "vivienda",
+    ]
+    # Igual en mayúsculas y sin tildes.
+    assert concept_words("Visita (encargo de TELMO EJEMPLAR PRUEBAS)", personal) == [
+        "visita",
+        "encargo",
+    ]
+    # Una palabra que solo coincide con parte de un dato sí cuenta: si se tapa, es un fallo.
+    assert concept_words("Ejemplar de muestra de pruebas", personal) == [
+        "ejemplar",
+        "muestra",
+        "pruebas",
+    ]
+    # Ni dentro de otra palabra.
+    assert concept_words("Ejemplares de Telmo Ejemplar Pruebasito", personal) == [
+        "ejemplares",
+        "telmo",
+        "ejemplar",
+        "pruebasito",
+    ]

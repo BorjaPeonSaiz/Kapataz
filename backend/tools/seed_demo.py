@@ -84,6 +84,7 @@ from kapataz.application.use_cases.demo_space import (
     DemoPendingReview,
     LoadedDemoSpace,
 )
+from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.ids import QuoteId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.money import Money
@@ -102,6 +103,8 @@ from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.errors import DomainError
+from kapataz.domain.settings.iban import Iban
+from kapataz.domain.settings.phone_number import PhoneNumber
 from kapataz.domain.settings.professional import Professional
 from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.logging.setup import configure_logging
@@ -235,6 +238,10 @@ def demo_content(
         tax_id=TaxId(pro.tax_id),
         address=pro.address,
         updated_at=started,
+        trade_name=pro.trade_name,
+        phone=PhoneNumber.parse(pro.phone),
+        email=EmailAddress.parse(pro.email),
+        iban=Iban.parse(pro.iban),
     )
     customers = {
         customer.key: Customer(

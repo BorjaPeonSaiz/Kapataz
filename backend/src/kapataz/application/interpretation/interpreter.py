@@ -31,6 +31,7 @@ from pydantic import BaseModel
 from kapataz.application.interpretation.account_dictionary import AccountDictionarySource
 from kapataz.application.interpretation.locations import locate_fields
 from kapataz.application.interpretation.mapping import ExtractionMappingError, to_extraction
+from kapataz.application.interpretation.pages import pseudonymize_pages
 from kapataz.application.interpretation.prompts import (
     classification_prompt,
     classification_task,
@@ -108,17 +109,8 @@ class LlmDocumentInterpreter:
         dictionary = await self._dictionaries.for_tenant(document.tenant_id)
         aliases = AliasTable()
         try:
-            pages = tuple(
-                [
-                    DocumentPagePrompt(
-                        page.number,
-                        page.source,
-                        await self._pseudonymizer.pseudonymize(
-                            page.text, dictionary=dictionary, aliases=aliases
-                        ),
-                    )
-                    for page in text.pages
-                ]
+            pages = await pseudonymize_pages(
+                self._pseudonymizer, text, dictionary=dictionary, aliases=aliases
             )
         except PseudonymizationError as error:
             raise InterpretationFailedError(FailureReason.PSEUDONYMIZATION_FAILED) from error

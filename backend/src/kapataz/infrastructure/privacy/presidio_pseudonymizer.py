@@ -18,8 +18,26 @@ Filtro de precisión
     necesita), sin mayúscula, de una sola palabra que es vocabulario de
     factura, o de una sola palabra a principio de línea (tras una viñeta o un
     código de artículo, si los hay) seguida de minúscula o cifra: esa mayúscula
-    es la de inicio de línea. Lo que se pierde se mide con RNF-17 (nombres no
-    registrados detectados).
+    es la de inicio de línea. También se descartan los trozos en los que
+    todas las palabras (salvo partículas) son rótulos o vocabulario de factura
+    («Emisor Facturar», «Número Fecha Cód», «la Ley») y las siglas sueltas de
+    hasta cuatro letras («EUR», «CIE»). Lo que se pierde se mide con RNF-17
+    (nombres no registrados detectados).
+
+Nombres en mayúsculas
+    spaCy apenas reconoce un nombre escrito todo en mayúsculas («IRIS RUBIO
+    HOZ»). Si el texto tiene palabras en mayúsculas, se pasa otra vez por spaCy
+    con esas palabras en minúscula salvo la inicial (misma longitud, mismas
+    posiciones), y de esa pasada solo se toman personas de dos palabras o más
+    que en el original estaban enteras en mayúsculas.
+
+Vecinos de una entidad
+    spaCy a veces reconoce solo una parte de un nombre («SERAFINA [ORG]
+    FUENTES»). Una persona u organización de menos de tres palabras se
+    extiende a las palabras vecinas de la misma línea que parecen parte del
+    nombre (mayúscula inicial, del mismo estilo de mayúsculas, sin cifras, sin
+    dos puntos detrás y que no son vocabulario de factura), hasta tres
+    palabras.
 """
 
 import asyncio
@@ -87,7 +105,71 @@ _NOT_NAMES = frozenset(
         "vencimiento",
     }
 )
+# Rótulos y vocabulario de oficio que spaCy confunde con nombres cuando van en
+# mayúscula y juntos («Emisor Facturar», «Número Fecha Cód», «Asunto: Reforma»).
+# Un trozo cuyas palabras son todas de esta lista (o partículas) no es un nombre.
+_INVOICE_WORDS = frozenset(
+    {
+        *_NOT_NAMES,
+        "adecuación",
+        "albarán",
+        "ampliación",
+        "asistente",
+        "asunto",
+        "atentamente",
+        "calle",
+        "cant",
+        "certificación",
+        "cód",
+        "código",
+        "cuadro",
+        "cuota",
+        "descuento",
+        "destinatario",
+        "dirección",
+        "emisor",
+        "entrega",
+        "entregar",
+        "eur",
+        "euros",
+        "facturar",
+        "garantía",
+        "general",
+        "hoja",
+        "imponible",
+        "industria",
+        "inversión",
+        "irpf",
+        "ley",
+        "líquido",
+        "luminaria",
+        "número",
+        "obra",
+        "observaciones",
+        "pág",
+        "pasivo",
+        "percibir",
+        "precio",
+        "reforma",
+        "reparación",
+        "retención",
+        "solados",
+        "sujeto",
+        "sustitución",
+        "tabiquería",
+        "transferencia",
+        "ud",
+        "uds",
+        "urbanización",
+        "validez",
+    }
+)
 _PARTICLES = frozenset({"de", "del", "la", "las", "los", "el", "y", "i", "e", "da", "dos"})
+# Siglas sueltas («EUR», «CIE», «IVA»): no se toman por nombres.
+_MAX_ACRONYM = 4
+# Palabras de un nombre: hasta aquí se extiende una entidad incompleta.
+MAX_NAME_WORDS = 3
+_MIN_NAME_WORDS = 2
 _HAS_DIGIT = re.compile(r"\d")
 _WORD = re.compile(r"[^\W\d_]+")
 # Lo que puede ir delante de un concepto en su línea: viñeta, numeración o
@@ -102,6 +184,10 @@ _SENTENCE_END = re.compile(r"[^\W\d_]{2}[.!?][ \t]+\Z")
 _EDGE_PUNCTUATION = " \t\r.,;:·|()-"
 
 
+def _vocabulary(word: str) -> bool:
+    return word.casefold() in _INVOICE_WORDS
+
+
 def accept_entity_piece(piece: str) -> bool:
     """Si un trozo de entidad de spaCy puede ser un nombre (ver «Filtro de precisión»)."""
     if _HAS_DIGIT.search(piece) or "@" in piece or "[" in piece or "［" in piece:
@@ -109,7 +195,84 @@ def accept_entity_piece(piece: str) -> bool:
     words = _WORD.findall(piece)
     if not words or not any(word[0].isupper() for word in words):
         return False
-    return not (len(words) == 1 and words[0].casefold() in _NOT_NAMES)
+    if len(words) == 1 and words[0].casefold() in _NOT_NAMES:
+        return False
+    if len(words) == 1 and words[0].isupper() and len(words[0]) <= _MAX_ACRONYM:
+        return False
+    # Las letras sueltas («N.º», «ENTREGAR A») no cuentan; en un trozo que no va
+    # todo en mayúsculas, una sigla («Luminaria LED») cuenta como vocabulario.
+    content = [word for word in words if len(word) > 1 and word.casefold() not in _PARTICLES]
+    mixed = not all(word.isupper() for word in content)
+    return bool(content) and not all(
+        _vocabulary(word) or (mixed and word.isupper() and len(word) <= _MAX_ACRONYM)
+        for word in content
+    )
+
+
+def title_caps(text: str) -> str:
+    """Las palabras en mayúsculas, con minúscula salvo la inicial; misma longitud."""
+
+    def title(match: re.Match[str]) -> str:
+        word = match.group()
+        if len(word) < 2 or not word.isupper():  # noqa: PLR2004 - una letra no es una palabra
+            return word
+        titled = word[0] + word[1:].lower()
+        return titled if len(titled) == len(word) else word
+
+    return _WORD.sub(title, text)
+
+
+# Una palabra vecina de un nombre: mayúscula inicial, letras (con apóstrofo o
+# guion), sin dos puntos detrás. Entre la entidad y ella, espacios y como mucho
+# dos partículas.
+_NAME_LIKE = r"[A-ZÁÉÍÓÚÑÜ][^\W\d_]*(?:['’\-][^\W\d_]+)?"
+_GAP = r"[ \t]+(?:(?:de|del|la|las|los|y)[ \t]+){0,2}"
+_NEIGHBOUR_RIGHT = re.compile(rf"{_GAP}(?P<word>{_NAME_LIKE})(?![\w:'’\-])")
+_NEIGHBOUR_LEFT = re.compile(rf"(?<![\w'’\-])(?P<word>{_NAME_LIKE}){_GAP}\Z")
+
+
+def _same_case_style(word: str, *, uppercase: bool) -> bool:
+    return word.isupper() if uppercase else not word.isupper()
+
+
+def _neighbour_ok(word: str, *, uppercase: bool) -> bool:
+    return not _vocabulary(word) and _same_case_style(word, uppercase=uppercase)
+
+
+_CLAUSE_END = re.compile(r"[.!?:;][ \t]*\Z")
+
+
+def _starts_sentence(text: str, line_start: int, word_start: int) -> bool:
+    before = text[line_start:word_start]
+    return _LINE_PREFIX.fullmatch(before) is not None or _CLAUSE_END.search(before) is not None
+
+
+def extend_to_neighbours(text: str, start: int, end: int) -> tuple[int, int]:
+    """Amplía una entidad incompleta a las palabras vecinas que parecen de su nombre."""
+    words = [word for word in _WORD.findall(text, start, end) if word not in _PARTICLES]
+    if not words or len(words) >= MAX_NAME_WORDS:
+        return start, end
+    uppercase = all(word.isupper() for word in words)
+    line_start = text.rfind("\n", 0, start) + 1
+    while len(words) < MAX_NAME_WORDS:
+        left = _NEIGHBOUR_LEFT.search(text[line_start:start])
+        if left is None or not _neighbour_ok(left.group("word"), uppercase=uppercase):
+            break
+        word_start = line_start + left.start("word")
+        if not uppercase and _starts_sentence(text, line_start, word_start):
+            # «Visita de Gumersindo»: la mayúscula es la de principio de frase.
+            break
+        start = word_start
+        words.insert(0, left.group("word"))
+    line_end = text.find("\n", end)
+    line_end = len(text) if line_end == -1 else line_end
+    while len(words) < MAX_NAME_WORDS:
+        right = _NEIGHBOUR_RIGHT.match(text, end, line_end)
+        if right is None or not _neighbour_ok(right.group("word"), uppercase=uppercase):
+            break
+        end = right.end("word")
+        words.append(right.group("word"))
+    return start, end
 
 
 def _trim_at_common_word(text: str, start: int, end: int) -> int:
@@ -173,7 +336,12 @@ class PresidioPseudonymizer:
                 self._analyzer = _build_analyzer()
 
     async def pseudonymize(
-        self, text: str, *, dictionary: AccountDictionary, aliases: AliasTable
+        self,
+        text: str,
+        *,
+        dictionary: AccountDictionary,
+        aliases: AliasTable,
+        ocr: bool = False,
     ) -> SanitizedPrompt:
         try:
             spans = await asyncio.to_thread(self._ner_spans, text)
@@ -183,6 +351,7 @@ class PresidioPseudonymizer:
                 aliases,
                 extra_spans=lambda _neutral: spans,
                 accept_piece=accept_entity_piece,
+                ocr_tolerant=ocr,
             )
         except PseudonymizationError as error:
             _log.error("seudonimizacion_fallida", motivo=str(error))
@@ -198,6 +367,22 @@ class PresidioPseudonymizer:
         """Entidades de spaCy filtradas. Sus posiciones valen también para el texto
         neutralizado de ``pseudonymize_text``, que tiene la misma longitud."""
         self.load()
+        spans = [
+            _span(text, start, end, kind)
+            for start, end, kind in self._pieces(text)
+            if not _capitalized_by_position(text, start, end)
+        ]
+        titled = title_caps(text)
+        if titled != text:
+            # Segunda pasada para los nombres en mayúsculas (ver «Nombres en mayúsculas»).
+            spans.extend(
+                _span(text, start, end, kind)
+                for start, end, kind in self._pieces(titled)
+                if kind is AliasKind.PERSON and _uppercase_name(text[start:end])
+            )
+        return spans
+
+    def _pieces(self, text: str) -> Iterator[tuple[int, int, AliasKind]]:
         with self._lock:
             results = self._analyzer.analyze(
                 text=text,
@@ -205,17 +390,30 @@ class PresidioPseudonymizer:
                 entities=list(_ENTITY_KINDS),
                 score_threshold=self._score_threshold,
             )
-        spans: list[Span] = []
         for result in results:
             kind = _ENTITY_KINDS.get(result.entity_type)
             if kind is None:
                 continue
             for start, piece_end in _entity_pieces(text, result.start, result.end):
                 end = _trim_at_common_word(text, start, piece_end)
-                piece = text[start:end]
-                if accept_entity_piece(piece) and not _capitalized_by_position(text, start, end):
-                    spans.append(Span(start, end, kind, Layer.NER, text_key(piece)))
-        return spans
+                if accept_entity_piece(text[start:end]):
+                    yield start, end, kind
+
+
+def _uppercase_name(original: str) -> bool:
+    """Dos palabras o más, todas en mayúsculas en el original, que pueden ser un nombre."""
+    content = [word for word in _WORD.findall(original) if word.casefold() not in _PARTICLES]
+    return (
+        len(content) >= _MIN_NAME_WORDS
+        and all(word.isupper() for word in content)
+        and accept_entity_piece(original)
+    )
+
+
+def _span(text: str, start: int, end: int, kind: AliasKind) -> Span:
+    if kind in (AliasKind.PERSON, AliasKind.ORGANIZATION):
+        start, end = extend_to_neighbours(text, start, end)
+    return Span(start, end, kind, Layer.NER, text_key(text[start:end]))
 
 
 def _build_analyzer() -> Any:  # noqa: ANN401 - Presidio no publica tipos completos

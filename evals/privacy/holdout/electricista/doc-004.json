@@ -3,7 +3,7 @@
   "id": "holdout/electricista/doc-004",
   "professional": "electricista",
   "pdf": "samples/holdout/electricista/doc-004.pdf",
-  "document_type": "factura",
+  "document_type": "presupuesto",
   "layout": "tabla_clasica",
   "scanned": true,
   "pages": 1,
@@ -13,157 +13,146 @@
   "expected_review_reasons": [],
   "extraction": {
     "issuer": {
-      "name": "Clímaco Arcos Cases",
-      "tax_id": "15982622Z",
-      "address": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)"
+      "name": "Juanito Blanes Bermudez",
+      "tax_id": "58663556D",
+      "address": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)"
     },
     "customer": {
-      "name": "Encarna Alemany Olmo",
-      "tax_id": "37756338K",
-      "address": "Pasaje de Marisol Godoy, 87, 4.º izda., 39700 Castro Urdiales (Cantabria)"
+      "name": "Comunidad de Propietarios Camino Salomé Amores 15",
+      "tax_id": "H39937263",
+      "address": "Camino Salomé Amores, 15, 39001 Santander (Cantabria)"
     },
-    "number": "F-2025-0033",
-    "date": "2025-10-23",
-    "valid_until": null,
-    "due_date": "2025-11-07",
+    "number": "P-2025-0014",
+    "date": "2025-08-27",
+    "valid_until": "2025-09-26",
+    "due_date": null,
     "lines": [
       {
-        "concept": "Punto de luz sencillo - piso de Beatriz Sáez Sanchez",
-        "quantity": "4",
+        "concept": "Revisión de la instalación de la comunidad",
+        "quantity": "1",
         "unit": "ud",
-        "unit_price": "39.00",
+        "unit_price": "155.00",
         "discount": null,
-        "amount": "156.00",
+        "amount": "155.00",
         "vat_rate": "10"
       },
       {
-        "concept": "Base de enchufe 16 A",
-        "quantity": "6",
+        "concept": "Foco empotrable LED en la vivienda de Lisandro Ariza Puga",
+        "quantity": "7",
         "unit": "ud",
-        "unit_price": "32.00",
+        "unit_price": "14.37",
         "discount": null,
-        "amount": "192.00",
+        "amount": "100.59",
         "vat_rate": "10"
       },
       {
         "concept": "Mano de obra de oficial electricista",
-        "quantity": "7",
+        "quantity": "3.5",
         "unit": "h",
-        "unit_price": "33.00",
+        "unit_price": "32.00",
         "discount": null,
-        "amount": "231.00",
+        "amount": "112.00",
         "vat_rate": "10"
       }
     ],
     "vat_breakdown": [
       {
         "rate": "10",
-        "base": "579.00",
-        "amount": "57.90"
+        "base": "367.59",
+        "amount": "36.76"
       }
     ],
     "reverse_charge": false,
-    "base": "579.00",
+    "base": "367.59",
     "vat_rate": "10",
-    "vat_amount": "57.90",
+    "vat_amount": "36.76",
     "withholding": null,
     "guarantee": null,
-    "total": "636.90",
-    "amount_due": "636.90"
+    "total": "404.35",
+    "amount_due": "404.35"
   },
   "other": null,
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Clímaco Arcos Cases",
+      "value": "Juanito Blanes Bermudez",
       "holder": "profesional",
       "registered": true,
-      "common_words": [
-        "Arcos"
-      ]
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "15982622Z",
+      "value": "58663556D",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)",
+      "value": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Encarna Alemany Olmo",
+      "value": "Comunidad de Propietarios Camino Salomé Amores 15",
       "holder": "cliente",
       "registered": true,
       "common_words": [
-        "Olmo"
+        "Comunidad",
+        "Propietarios",
+        "Camino",
+        "Amores"
       ]
     },
     {
       "kind": "nif",
-      "value": "37756338K",
+      "value": "H39937263",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Pasaje de Marisol Godoy, 87, 4.º izda., 39700 Castro Urdiales (Cantabria)",
+      "value": "Camino Salomé Amores, 15, 39001 Santander (Cantabria)",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "468 64 85 52",
+      "value": "461 41 89 96",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "email",
-      "value": "electricidadarcos@correo.example",
-      "holder": "profesional",
-      "registered": true,
-      "common_words": []
-    },
-    {
-      "kind": "iban",
-      "value": "ES75 0000 9258 7168 6289 9794",
+      "value": "electricidadblanes@correo.example",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Delia Pombo Cañellas",
+      "value": "Noemí Mesa Rocha",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Mesa"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Juana Revilla",
       "holder": "tercero",
       "registered": false,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Rómulo Cózar Vall",
-      "holder": "tercero",
-      "registered": false,
-      "common_words": []
-    },
-    {
-      "kind": "telefono",
-      "value": "461 22 49 09",
-      "holder": "tercero",
-      "registered": false,
-      "common_words": []
-    },
-    {
-      "kind": "nombre",
-      "value": "Beatriz Sáez Sanchez",
+      "value": "Lisandro Ariza Puga",
       "holder": "tercero",
       "registered": false,
       "common_words": []

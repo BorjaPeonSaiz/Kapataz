@@ -39,7 +39,6 @@ herramienta lo lee y lo compara, nunca lo interpreta como instrucción.
 
 import argparse
 import asyncio
-import contextlib
 import json
 import re
 import statistics
@@ -48,33 +47,32 @@ import time
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
 
-from pydantic import BaseModel
-
-from kapataz.application.interpretation.interpreter import LlmDocumentInterpreter
-from kapataz.application.interpretation.schemas import ClassificationOutput
-from kapataz.application.ports.ingestion import InterpretationFailedError
-from kapataz.application.ports.llm import LlmUnavailableError
+from kapataz.application.interpretation.locations import date_forms, money_forms
+from kapataz.application.interpretation.pages import pseudonymize_pages
+from kapataz.application.interpretation.prompts import (
+    classification_prompt,
+    classification_task,
+    extraction_prompt,
+    extraction_task,
+)
 from kapataz.application.ports.pdf import OcrError, PdfRejectedError
 from kapataz.application.ports.pseudonymizer import (
     AccountDictionary,
+    AliasKind,
     AliasTable,
     KnownParty,
     PartyRole,
     SanitizedPrompt,
 )
-from kapataz.application.ports.structured_llm import LlmRoute, StructuredRequest
+from kapataz.application.ports.structured_llm import render_document
 from kapataz.application.use_cases.read_document_text import DocumentText, ReadDocumentText
-from kapataz.domain.accounts.model import TenantId
-from kapataz.domain.documents.content_hash import ContentHash
-from kapataz.domain.documents.ids import SourceDocumentId
-from kapataz.domain.documents.source_document import SourceDocument
-from kapataz.domain.documents.source_document import TextSource as DomainTextSource
-from kapataz.infrastructure.clock import SystemClock
-from kapataz.infrastructure.llm.fake_structured import FakeStructuredLlm
+from kapataz.domain.billing.money import Money
+from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader
 from kapataz.infrastructure.pdf.tesseract_ocr import TesseractOcr
 from kapataz.infrastructure.privacy.presidio_pseudonymizer import PresidioPseudonymizer
@@ -507,6 +505,9 @@ class HoldoutItem:
     scanned: bool
     text: str | None
     personal: tuple[PersonalDatum, ...]
+    # Lo impreso (verdad de referencia) de un PDF: para medir lo que la
+    # seudonimización tapa sin ser un dato personal.
+    extraction: dict[str, Any] | None = None
 
 
 def _personal(raw: list[dict[str, Any]]) -> tuple[PersonalDatum, ...]:
@@ -535,6 +536,7 @@ def _load_holdout() -> list[HoldoutItem]:
                 scanned=bool(data["scanned"]),
                 text=None,
                 personal=_personal(data["personal_data"]),
+                extraction=data.get("extraction"),
             )
         )
     for path in sorted((HOLDOUT_DIR / "texts").glob("*.json")):
@@ -592,6 +594,33 @@ def _holdout_accounts() -> dict[str, HoldoutAccount]:
         )
         accounts[str(account["professional"])] = HoldoutAccount(professional, customers)
     return accounts
+
+
+def _load_tuning_items() -> list[HoldoutItem]:
+    """El lote de ajuste (``samples/``) con la misma forma: para ajustar sin mirar la reserva."""
+    items: list[HoldoutItem] = []
+    for path in sorted(TRUTH_DIR.glob("*/doc-*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        items.append(
+            HoldoutItem(
+                item_id=str(data["id"]),
+                professional=str(data["professional"]),
+                channel="pdf",
+                pdf=REPO_ROOT / data["pdf"],
+                scanned=bool(data["scanned"]),
+                text=None,
+                personal=_personal(data["personal_data"]),
+                extraction=data.get("extraction"),
+            )
+        )
+    return items
+
+
+def _tuning_accounts() -> dict[str, HoldoutAccount]:
+    return {
+        slug: HoldoutAccount(account.professional, tuple(account.customers))
+        for slug, account in _build_accounts(_load_truths()).items()
+    }
 
 
 # ---------------------------------------------------------------------- búsqueda en lo enviado
@@ -714,6 +743,12 @@ class HoldoutResult:
     non_textual: int = 0
     not_sanitized: int = 0
     failed: list[str] = field(default_factory=list)
+    # Falsos positivos: «hits», seudónimos cuyo valor no es un dato personal del documento.
+    false_aliases: Count = field(default_factory=Count)
+    # Número, fecha, base y total impresos que estaban en el texto y ya no están.
+    critical_altered: Count = field(default_factory=Count)
+    # Conceptos de línea con alguna palabra tapada que no es de un dato personal.
+    concepts_altered: Count = field(default_factory=Count)
 
     @property
     def unregistered(self) -> Count:
@@ -773,49 +808,182 @@ def _score(item: HoldoutItem, payload: str, scenario: str, result: HoldoutResult
                 )
 
 
-def _classify_then_stop(request: StructuredRequest[BaseModel]) -> BaseModel | Exception:
-    """Clasifica como factura y no extrae: basta para capturar las dos peticiones."""
-    if request.route is LlmRoute.CLASSIFICATION:
-        return ClassificationOutput.model_validate(
-            {"clase": "factura", "tipo_de_otro": "no_aplica", "paginas_con_instrucciones": []}
-        )
-    return LlmUnavailableError("medición: no se extrae")
-
-
-class _Dictionary:
-    def __init__(self, value: AccountDictionary) -> None:
-        self._value = value
-
-    async def for_tenant(self, tenant_id: TenantId) -> AccountDictionary:  # noqa: ARG002
-        return self._value
-
-
 async def _pdf_payloads(
     document: DocumentText, dictionary: AccountDictionary, pseudonymizer: PresidioPseudonymizer
-) -> tuple[list[str], int]:
-    llm = FakeStructuredLlm(responder=_classify_then_stop)
-    interpreter = LlmDocumentInterpreter(pseudonymizer, llm, _Dictionary(dictionary), SystemClock())
-    uploaded = SourceDocument.upload(
-        id=SourceDocumentId(uuid4()),
-        tenant_id=TenantId(uuid4()),
-        filename="reserva.pdf",
-        content_hash=ContentHash.of(document.text.encode("utf-8")),
-        at=SystemClock().now(),
-    ).mark_read(DomainTextSource.OCR if document.ocr_pages else DomainTextSource.PDF_TEXT)
-    with contextlib.suppress(InterpretationFailedError):
-        await interpreter.interpret(uploaded, document)
-    not_sanitized = sum(
-        type(page.text) is not SanitizedPrompt
-        for request in llm.requests
-        for page in request.document
+) -> tuple[list[str], int, AliasTable, str]:
+    """Lo que el intérprete enviaría en sus dos peticiones, con la misma preparación de páginas.
+
+    Devuelve los payloads, las páginas que no son ``SanitizedPrompt``, la tabla
+    de equivalencias y el documento delimitado (sin el prompt de sistema).
+    """
+    aliases = AliasTable()
+    pages = await pseudonymize_pages(
+        pseudonymizer, document, dictionary=dictionary, aliases=aliases
     )
-    return [sent.text for sent in llm.sent], not_sanitized
+    not_sanitized = sum(type(page.text) is not SanitizedPrompt for page in pages)
+    rendered = render_document(pages)
+    payloads = [
+        "\n".join((classification_prompt().system.text, rendered, classification_task().text)),
+        "\n".join(
+            (
+                extraction_prompt().system.text,
+                rendered,
+                extraction_task(DocumentKind.INVOICE).text,
+            )
+        ),
+    ]
+    return payloads, not_sanitized, aliases, rendered
+
+
+_IDENTIFIER_ALIASES = frozenset(
+    {AliasKind.TAX_ID, AliasKind.EMAIL, AliasKind.PHONE, AliasKind.IBAN}
+)
+_MIN_IDENTIFIER_OVERLAP = 4
+
+
+def _personal_values(item: HoldoutItem) -> list[str]:
+    values = [datum.value for datum in item.personal]
+    extraction = item.extraction or {}
+    for party in ("issuer", "customer"):
+        printed = extraction.get(party) or {}
+        values.extend(
+            str(printed[key]) for key in ("name", "tax_id", "address") if printed.get(key)
+        )
+    return values
+
+
+def alias_is_personal(kind: AliasKind, value: str, personal: list[str]) -> bool:
+    """Si el valor sustituido es (sobre todo) un dato personal del documento.
+
+    Identificadores: el mismo, o casi (errores de OCR), que uno del documento.
+    Textos: la mitad o más de sus palabras de tres letras o más están en
+    algún dato personal del documento («Callejón ... Torrelavega Factura»
+    es un domicilio con una palabra de más, no un falso positivo).
+    """
+    if kind in _IDENTIFIER_ALIASES:
+        target = _alnum(value)
+        if len(target) < _MIN_IDENTIFIER_OVERLAP:
+            return False
+        for other in personal:
+            compact = _alnum(other)
+            if len(compact) < _MIN_IDENTIFIER_OVERLAP:
+                continue
+            if target in compact or compact in target:
+                return True
+            if fuzzy_find(compact, target, _max_errors(compact)) is not None:
+                return True
+        return False
+    words = list(re.findall(r"[^\W_]{3,}", _norm(value)))
+    if not words:
+        return False
+    personal_words = {
+        word for other in personal for word in re.findall(r"[^\W_]{3,}", _norm(other))
+    }
+    return sum(word in personal_words for word in words) * 2 >= len(words)
+
+
+def _printed_forms(extraction: dict[str, Any]) -> list[tuple[str, set[str]]]:
+    forms: list[tuple[str, set[str]]] = []
+    if extraction.get("number"):
+        forms.append(("numero", {str(extraction["number"])}))
+    if extraction.get("date"):
+        forms.append(("fecha", date_forms(date.fromisoformat(str(extraction["date"])))))
+    if extraction.get("total") is not None:
+        forms.append(("total", money_forms(Money(Decimal(str(extraction["total"]))))))
+    forms.extend(
+        ("base", money_forms(Money(Decimal(str(row["base"])))))
+        for row in extraction.get("vat_breakdown") or []
+        if row.get("base") is not None
+    )
+    return forms
+
+
+def _tokens_of(text: str) -> set[str]:
+    return {token.strip(".,;:()€") for token in _norm(text).split()}
+
+
+_CONCEPT_WORD = re.compile(r"[^\W\d_]{4,}")
+
+
+def concept_words(concept: str, personal: list[str]) -> list[str]:
+    """Las palabras de un concepto que no deben taparse: las que no son de un dato personal.
+
+    Se quitan las palabras de cada dato personal del documento que aparece
+    entero en el concepto («... en el local de Elisa Ochoa Hierro»): taparlas es
+    la sustitución correcta, y si se escapan lo cuentan las fugas. Una palabra
+    que solo coincide con parte de un dato («tubo de hierro» con un cliente
+    apellidado Hierro) sigue contando.
+    """
+    plain = _norm(concept)
+    personal_words: set[str] = set()
+    for value in personal:
+        target = _norm(value)
+        if target and re.search(rf"(?<![^\W_]){re.escape(target)}(?![^\W_])", plain):
+            personal_words.update(_CONCEPT_WORD.findall(target))
+    return [word for word in _CONCEPT_WORD.findall(plain) if word not in personal_words]
+
+
+def _score_content(item: HoldoutItem, text: str, output: str, result: HoldoutResult) -> None:
+    """Lo que no es un dato personal y no debe taparse: campos críticos y conceptos."""
+    extraction = item.extraction or {}
+    personal = _personal_values(item)
+    before, after = _tokens_of(text), _tokens_of(output)
+    for name, forms in _printed_forms(extraction):
+        plain = {_norm(form) for form in forms}
+        if not plain & before:
+            continue
+        result.critical_altered.add(hit=not plain & after, example=f"{item.item_id} {name}")
+    for line in extraction.get("lines") or []:
+        concept = str(line.get("concept") or "")
+        visible = [word for word in concept_words(concept, personal) if word in before]
+        if not visible:
+            continue
+        lost = [word for word in visible if word not in after]
+        result.concepts_altered.add(hit=bool(lost), example=f"{item.item_id} {concept} -> {lost}")
+
+
+def _score_aliases(item: HoldoutItem, aliases: AliasTable, result: HoldoutResult) -> None:
+    personal = _personal_values(item)
+    for alias in aliases:
+        result.false_aliases.add(
+            hit=not alias_is_personal(alias.kind, alias.value, personal),
+            example=f"{item.item_id} {alias.kind.value}: {alias.value}",
+        )
 
 
 async def measure_holdout(*, skip_ocr: bool, detail: bool) -> dict[str, Any]:
     """RNF-17 sobre el lote de reserva, con los dos escenarios de diccionario."""
-    items = _load_holdout()
-    accounts = _holdout_accounts()
+    return await _measure_lot(
+        "reserva",
+        _load_holdout(),
+        _holdout_accounts(),
+        HOLDOUT_DIR / "manifest.json",
+        skip_ocr=skip_ocr,
+        detail=detail,
+    )
+
+
+async def measure_tuning_rnf17(*, skip_ocr: bool, detail: bool) -> dict[str, Any]:
+    """La misma metodología sobre el lote de ajuste: aquí sí se ajusta."""
+    return await _measure_lot(
+        "ajuste",
+        _load_tuning_items(),
+        _tuning_accounts(),
+        TRUTH_DIR / "manifest.json",
+        skip_ocr=skip_ocr,
+        detail=detail,
+    )
+
+
+async def _measure_lot(
+    lot: str,
+    items: list[HoldoutItem],
+    accounts: dict[str, HoldoutAccount],
+    manifest_path: Path,
+    *,
+    skip_ocr: bool,
+    detail: bool,
+) -> dict[str, Any]:
     reader = ReadDocumentText(PdfPlumberReader(), TesseractOcr())
     documents: dict[str, DocumentText] = {}
     skipped: list[str] = []
@@ -837,27 +1005,29 @@ async def measure_holdout(*, skip_ocr: bool, detail: bool) -> dict[str, Any]:
         for item in items:
             dictionary = accounts[item.professional].dictionary(scenario)
             if item.text is not None:
+                aliases = AliasTable()
                 prompt = await pseudonymizer.pseudonymize(
-                    item.text, dictionary=dictionary, aliases=AliasTable()
+                    item.text, dictionary=dictionary, aliases=aliases
                 )
                 payloads = [prompt.text]
+                result.not_sanitized += type(prompt) is not SanitizedPrompt
             elif item.item_id in documents:
-                payloads, wrong = await _pdf_payloads(
-                    documents[item.item_id], dictionary, pseudonymizer
+                document = documents[item.item_id]
+                payloads, wrong, aliases, rendered = await _pdf_payloads(
+                    document, dictionary, pseudonymizer
                 )
                 result.not_sanitized += wrong
-                if not payloads:
-                    result.failed.append(item.item_id)
-                    continue
+                _score_content(item, document.text, rendered, result)
             else:
                 continue
             result.payloads += len(payloads)
             result.non_textual += non_textual(payloads)
             _score(item, "\n".join(payloads), scenario, result)
+            _score_aliases(item, aliases, result)
         scenarios[scenario] = _holdout_report(result, detail=detail)
-    manifest = json.loads((HOLDOUT_DIR / "manifest.json").read_text(encoding="utf-8"))
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))  # noqa: ASYNC240
     return {
-        "lote": "reserva",
+        "lote": lot,
         "dataset_sha256": manifest["dataset_sha256"],
         "pdf_leidos": len(documents),
         "pdf_omitidos": skipped,
@@ -893,6 +1063,9 @@ def _holdout_report(result: HoldoutResult, *, detail: bool) -> dict[str, Any]:
         "direcciones_visibles": {
             bucket: count.as_dict(detail=detail) for bucket, count in result.addresses.items()
         },
+        "seudonimos_sin_dato_personal": result.false_aliases.as_dict(detail=detail),
+        "campos_criticos_tapados": result.critical_altered.as_dict(detail=detail),
+        "conceptos_tapados": result.concepts_altered.as_dict(detail=detail),
         "payloads": result.payloads,
         "payloads_no_textuales": result.non_textual,
         "paginas_sin_seudonimizar": result.not_sanitized,
@@ -901,7 +1074,7 @@ def _holdout_report(result: HoldoutResult, *, detail: bool) -> dict[str, Any]:
 
 
 def _print_holdout(report: dict[str, Any]) -> None:
-    print(f"Lote de reserva (dataset {report['dataset_sha256'][:12]})")
+    print(f"Lote {report['lote']} (dataset {report['dataset_sha256'][:12]})")
     print(
         f"PDF leídos: {report['pdf_leidos']} (páginas con OCR: {report['ocr_paginas']}); "
         f"omitidos: {report['pdf_omitidos']}; textos: {report['textos']}"
@@ -923,6 +1096,13 @@ def _print_holdout(report: dict[str, Any]) -> None:
         print(f"  Identificadores no registrados visibles: {visible['hits']}/{visible['total']}")
         for bucket, count in scenario["direcciones_visibles"].items():
             print(f"  Direcciones {bucket} visibles: {count['hits']}/{count['total']}")
+        for key, label in (
+            ("seudonimos_sin_dato_personal", "Seudónimos sin dato personal (falsos positivos)"),
+            ("campos_criticos_tapados", "Campos críticos tapados (número, fecha, base, total)"),
+            ("conceptos_tapados", "Conceptos con alguna palabra tapada (sin datos personales)"),
+        ):
+            count = scenario[key]
+            print(f"  {label}: {count['hits']}/{count['total']}")
         print(
             f"  Payloads: {scenario['payloads']}; no textuales: "
             f"{scenario['payloads_no_textuales']}; páginas sin seudonimizar: "
@@ -940,6 +1120,13 @@ def _print_holdout_detail(report: dict[str, Any]) -> None:
         for count in scenario["nombres_no_registrados"]["por_canal"].values():
             for example in count.get("examples", []):
                 print(f"  NO DETECTADO {example}")
+        for key, label in (
+            ("seudonimos_sin_dato_personal", "FALSO POSITIVO"),
+            ("campos_criticos_tapados", "CAMPO TAPADO"),
+            ("conceptos_tapados", "CONCEPTO TAPADO"),
+        ):
+            for example in scenario[key].get("examples", []):
+                print(f"  {label} {example}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -949,13 +1136,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--detalle", action="store_true", help="cita los valores (sintéticos)")
     parser.add_argument(
         "--lote",
-        choices=("ajuste", "reserva"),
+        choices=("ajuste", "ajuste-rnf17", "reserva"),
         default="ajuste",
-        help="ajuste: samples/ (por defecto); reserva: RNF-17 sobre samples/holdout/",
+        help=(
+            "ajuste: samples/ (por defecto); ajuste-rnf17: samples/ con la metodología de "
+            "RNF-17; reserva: RNF-17 sobre samples/holdout/"
+        ),
     )
     args = parser.parse_args(argv)
-    if args.lote == "reserva":
-        holdout = asyncio.run(measure_holdout(skip_ocr=args.sin_ocr, detail=args.detalle))
+    if args.lote in {"reserva", "ajuste-rnf17"}:
+        measure_lot = measure_holdout if args.lote == "reserva" else measure_tuning_rnf17
+        holdout = asyncio.run(measure_lot(skip_ocr=args.sin_ocr, detail=args.detalle))
         _print_holdout(holdout)
         if args.detalle:
             _print_holdout_detail(holdout)

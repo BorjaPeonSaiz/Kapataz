@@ -29,12 +29,19 @@ class FakePseudonymizer:
         self.calls = 0
 
     async def pseudonymize(
-        self, text: str, *, dictionary: AccountDictionary, aliases: AliasTable
+        self,
+        text: str,
+        *,
+        dictionary: AccountDictionary,
+        aliases: AliasTable,
+        ocr: bool = False,
     ) -> SanitizedPrompt:
         self.calls += 1
         if self._fail:
             raise PseudonymizationError("FakePseudonymizer: fallo simulado.")
-        output = pseudonymize_text(text, dictionary, aliases, extra_spans=self._extra_spans)
+        output = pseudonymize_text(
+            text, dictionary, aliases, extra_spans=self._extra_spans, ocr_tolerant=ocr
+        )
         return mint_sanitized_prompt(output)
 
     def _extra_spans(self, text: str) -> list[Span]:

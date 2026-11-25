@@ -46,6 +46,11 @@ def test_el_contenido_sale_del_dataset_en_la_cuenta_dada(dataset: SyntheticDatas
 
     assert content.professional.name == data.professional.name
     assert str(content.professional.tax_id) == data.professional.tax_id
+    # Contacto y cobro del dataset, normalizados por su objeto de valor (RF-CF-01).
+    assert content.professional.trade_name == data.professional.trade_name
+    assert str(content.professional.phone) == "+34" + data.professional.phone.replace(" ", "")
+    assert str(content.professional.email) == data.professional.email
+    assert str(content.professional.iban) == data.professional.iban.replace(" ", "")
     assert len(content.customers) == len(data.customers)
     assert len(content.catalog) == len(data.catalog)
     assert len(content.quotes) == len(data.quotes)

@@ -97,7 +97,10 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 5. Decisiones de Borja del 24/11/2026 sobre la fase 3: `platform_settings` aprobada tal cual (el modelo se fija por SQL con el rol propietario hasta el Bloque 10); `INVALID_EXTRACTION` no se reintenta en la cola, pero sí a mano (`FailureReason.is_retried_automatically`); una llamada frente a dos se mide en la fase 6; el texto invisible y los metadatos del PDF van a la revisión de cierre de `seguridad-ia`. Abierto: qué NIF es campo crítico en RNF-06 (el arnés mide emisor y cliente).
 6. Orden aprobado por Borja el 24/11/2026: ronda de decisiones → fase 3b (ver «Pendiente») → fases 4 a 7 → PR del Bloque 4 → PR de limpieza (`docs/pendientes.md`) → Bloque 5.
 7. Decisiones de Borja del 24/11/2026: commit de la fase 3b hasta aquí; para RNF-17, los cuatro arreglos de `ingeniero-ia` (mayúsculas y vecinos con mayúscula, entidades parcialmente sustituidas, líneas de una celda unidas, diccionario tolerante al OCR en escaneados), ajustados sobre el lote de ajuste y medidos sobre un lote de reserva nuevo; cuatro campos opcionales en `Professional` (nombre comercial, teléfono, email e IBAN) con la migración 0009; se mantienen las reglas locales sobre los metadatos.
-8. Siguiente: `backend-fastapi` amplía `Professional` e `ingeniero-ia` hace los arreglos de RNF-17 y conecta los campos nuevos al diccionario.
+8. `Professional` ampliado (24/11/2026, `backend-fastapi`, sin commit): `trade_name`, `phone` (`PhoneNumber`, E.164), `email` (`EmailAddress`) e `iban` (`Iban`, mod-97, `repr` oculto), migración 0009 con CHECK de forma normalizada; 2094 pruebas con PostgreSQL según el agente.
+9. RNF-17 hecho (25/11/2026, `ingeniero-ia`, sin commit): los cuatro arreglos, el lote de reserva regenerado (semilla 20261127, `docs/04` §4.2) y los campos del profesional en el diccionario. Con Tesseract 5.5.0 en Linux (imagen `kapataz-pruebas-linux:bloque4b`), en la reserva: 331/336 nombres no registrados (98,51 %; 5 fallos con 6 admitidos, todos en textos) y 0 fugas; en la primera importación, 393/398 y 0 fugas; el lote de ajuste, con 0 fugas. La reserva ya se ha medido dos veces con el mismo código: arreglar cualquiera de los 5 fallos obliga a otra semilla.
+10. Fase 4 hecha (25/11/2026, `backend-fastapi`, sin commit): 12 operaciones en `/api/documents` (importar, listar, SSE de progreso, ver, fichero, corregir, aprobar, candidatos de cliente, excluir, reabrir, reintentar y reclasificar) con un caso de uso por fichero, migración 0010 (índice del listado), avisos por `NOTIFY` repartidos por cuenta con `resync` si se pierden, y pruebas de contrato, de integración y de logs. Verificado por el hilo principal: ruff, format, mypy, 11 contratos, trazabilidad y 1873 pruebas sin PostgreSQL; según el agente, 2174 con PostgreSQL desechable.
+11. Siguiente (decisiones de Borja del 25/11/2026 en «Pendiente»): corrección del medidor → commit de la 3b y la fase 4 → medición oficial de RNF-17 sobre el commit limpio (`docs/04` §5) → fase 5 (pantalla de revisión).
 
 ## Pendiente
 
@@ -109,10 +112,21 @@ Hecho el 24/11/2026 (sin commit): `ai_usage` y límite mensual por cuenta con re
 
 Queda:
 
-- **RNF-17 no se cumple en el lote de reserva** (medido el 24/11/2026 con Tesseract, sin tocar reglas): 324/336 nombres no registrados detectados (96,43 %; el umbral admite 6 fallos y hay 12) y 1 fuga de un nombre registrado (el OCR deforma el nombre del profesional en el pie de doc-003). Causas: nombres en MAYÚSCULAS que spaCy no ve, nombres partidos por el salto de línea de una celda y sustituciones parciales. Informe en `tools/measure_ingestion.py --lote reserva --detalle`. Cualquier arreglo se ajusta sobre el lote de ajuste y obliga a regenerar el de reserva con otra semilla.
-- **`Professional` sin nombre comercial, teléfono, email ni IBAN:** el diccionario no puede registrarlos hasta que existan (propuesta: cuatro campos opcionales y migración 0009).
-- **Decisión de `ingeniero-ia` por confirmar:** las reglas locales de contenido sospechoso se aplican también a los metadatos del PDF (`SuspiciousContent(METADATA)`).
-- **Para la revisión de cierre de `seguridad-ia`:** el texto invisible de los PDF (las reglas locales no detectan la trampa `texto_oculto`) y si bastan las reglas locales sobre los metadatos.
+- **Decisiones de Borja del 25/11/2026:**
+  - El criterio de RNF-17 no cambia.
+  - El medidor de «conceptos tapados» deja de contar los nombres bien sustituidos.
+  - ADR-020 pasa a la semilla 20261127 (hecho).
+  - Las poblaciones y «Bizum» se quedan como están.
+  - schemathesis va al PR de limpieza (`docs/pendientes.md`).
+  - Se acepta el `resync` del SSE tras un corte.
+  - Commit de la fase 3b y de la fase 4, y medición oficial de RNF-17 sobre el commit limpio.
+- **Para la revisión de cierre:**
+  - `api/errors.py` importa `infrastructure/persistence/sql_errors.py` para traducir KZF08 y KZF02; lint-imports lo acepta.
+  - Para `seguridad-ia`:
+    - el NIF de un cliente no registrado que el OCR deforma llega visible a Claude, y RNF-17 no lo cuenta (riesgo anotado);
+    - el texto invisible de los PDF: las reglas locales no detectan la trampa `texto_oculto`;
+    - si bastan las reglas locales sobre los metadatos del PDF.
+- **Para la fase 5:** pdf.js desde `/file` (siempre `attachment`), `DocumentProgressOut` en `components` para tipar el SSE, releer el listado con `ready` y `resync`, y mostrar `pending_reasons` del 409 al aprobar (enviar `acknowledged` y `customer_id`).
 
 Hecho además (24/11/2026, sin commit): `RecordingLlm`/`ReplayingLlm` en `tests/evals/`; posiciones de los campos desde pdfplumber y Tesseract (cobertura 87,8 % con capa de texto y 73,0 % con OCR, sin migración); metadatos del PDF acotados, nunca enviados; histórico de la demo con 84 aprobadas, 11 en revisión y 8 descartados entre los dos profesionales (los 3 presupuestos con errores quedan fuera); `AI_LIMIT_REACHED` sin reintento automático. Verificado: 1734 pruebas en Windows; 2009 en Linux con Tesseract y PostgreSQL (según el agente); `--check` de los dos lotes.
 

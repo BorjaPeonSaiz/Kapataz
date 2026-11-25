@@ -33,6 +33,8 @@ dependencies = [
     "uvloop>=0.23.0 ; sys_platform != 'win32'",
     "procrastinate==3.12.0",
     "psycopg[binary]>=3.3.9",
+    # Subida de PDF (multipart/form-data, RF-IN-01): el parser que usa Starlette.
+    "python-multipart>=0.0.34",
 ]
 
 [project.scripts]

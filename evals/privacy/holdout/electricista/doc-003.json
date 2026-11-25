@@ -13,151 +13,155 @@
   "expected_review_reasons": [],
   "extraction": {
     "issuer": {
-      "name": "Clímaco Arcos Cases",
-      "tax_id": "15982622Z",
-      "address": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)"
+      "name": "Juanito Blanes Bermudez",
+      "tax_id": "58663556D",
+      "address": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)"
     },
     "customer": {
-      "name": "Comunidad de Propietarios Acceso Lucas Soria 32",
-      "tax_id": "H39313861",
-      "address": "Acceso Lucas Soria, 32, 39001 Santander (Cantabria)"
+      "name": "Panadería Molins S.L.",
+      "tax_id": "B39047782",
+      "address": "Plaza de Edelmiro Guijarro, 68, 39470 Piélagos (Cantabria)"
     },
-    "number": "P-2025-0009",
-    "date": "2025-07-03",
-    "valid_until": "2025-08-02",
+    "number": "P-2025-0012",
+    "date": "2025-07-18",
+    "valid_until": "2025-08-17",
     "due_date": null,
     "lines": [
       {
-        "concept": "Revisión de la instalación de la comunidad",
-        "quantity": "1",
-        "unit": "ud",
-        "unit_price": "157.00",
-        "discount": null,
-        "amount": "157.00",
-        "vat_rate": "10"
-      },
-      {
-        "concept": "Detector de presencia en el local de Evaristo Castellanos Maza",
+        "concept": "Punto de luz sencillo",
         "quantity": "2",
         "unit": "ud",
-        "unit_price": "39.70",
+        "unit_price": "37.50",
         "discount": null,
-        "amount": "79.40",
-        "vat_rate": "10"
+        "amount": "75.00",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Base de enchufe 16 A (encargo de Gracia Fabregat Salom)",
+        "quantity": "4",
+        "unit": "ud",
+        "unit_price": "35.00",
+        "discount": null,
+        "amount": "140.00",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Cable H07V-K 2,5 mm²",
+        "quantity": "58",
+        "unit": "m",
+        "unit_price": "0.97",
+        "discount": null,
+        "amount": "56.26",
+        "vat_rate": "21"
       },
       {
         "concept": "Mano de obra de oficial electricista",
-        "quantity": "6",
+        "quantity": "5",
         "unit": "h",
-        "unit_price": "35.00",
+        "unit_price": "31.00",
         "discount": null,
-        "amount": "210.00",
-        "vat_rate": "10"
+        "amount": "155.00",
+        "vat_rate": "21"
       }
     ],
     "vat_breakdown": [
       {
-        "rate": "10",
-        "base": "446.40",
-        "amount": "44.64"
+        "rate": "21",
+        "base": "426.26",
+        "amount": "89.51"
       }
     ],
     "reverse_charge": false,
-    "base": "446.40",
-    "vat_rate": "10",
-    "vat_amount": "44.64",
+    "base": "426.26",
+    "vat_rate": "21",
+    "vat_amount": "89.51",
     "withholding": null,
     "guarantee": null,
-    "total": "491.04",
-    "amount_due": "491.04"
+    "total": "515.77",
+    "amount_due": "515.77"
   },
   "other": null,
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Clímaco Arcos Cases",
+      "value": "Juanito Blanes Bermudez",
       "holder": "profesional",
       "registered": true,
-      "common_words": [
-        "Arcos"
-      ]
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "15982622Z",
+      "value": "58663556D",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)",
+      "value": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Comunidad de Propietarios Acceso Lucas Soria 32",
+      "value": "Panadería Molins S.L.",
       "holder": "cliente",
       "registered": true,
       "common_words": [
-        "Comunidad",
-        "Propietarios",
-        "Acceso",
-        "Soria"
+        "Panadería"
       ]
     },
     {
       "kind": "nif",
-      "value": "H39313861",
+      "value": "B39047782",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Acceso Lucas Soria, 32, 39001 Santander (Cantabria)",
+      "value": "Plaza de Edelmiro Guijarro, 68, 39470 Piélagos (Cantabria)",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "468 64 85 52",
+      "value": "461 41 89 96",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "email",
-      "value": "electricidadarcos@correo.example",
+      "value": "electricidadblanes@correo.example",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Pili Alberto Mármol",
+      "value": "Fabiola Checa Segura",
       "holder": "tercero",
       "registered": false,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Calixta Lago Cárdenas",
+      "value": "Eleuterio Garmendia",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Gracia Fabregat Salom",
       "holder": "tercero",
       "registered": false,
       "common_words": [
-        "Lago"
+        "Gracia"
       ]
-    },
-    {
-      "kind": "nombre",
-      "value": "Evaristo Castellanos Maza",
-      "holder": "tercero",
-      "registered": false,
-      "common_words": []
     }
   ]
 }

@@ -18,6 +18,8 @@ from kapataz.infrastructure.llm.fake_llm import FakeLlm
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.persistence.database import SqlDatabaseProbe
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
+from tests.fakes.document_changes import MemoryDocumentChangeFeed
+from tests.fakes.file_storage import MemoryFileStorage
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.support import STRONG_PASSWORD, fast_hasher, harness, make_settings, parse_sse
 
@@ -151,6 +153,8 @@ def test_cli_crea_cuenta_de_cortesia_en_postgresql(database, monkeypatch, capsys
             email=FakeEmail(),
             subscriptions=FakeSubscriptions(),
             hasher=fast_hasher(),
+            storage=MemoryFileStorage(),
+            document_changes=MemoryDocumentChangeFeed(),
         )
         return Container(settings=settings, services=services, engine=engine)
 

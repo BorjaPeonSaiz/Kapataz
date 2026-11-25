@@ -35,7 +35,9 @@ from kapataz.application.ports.ai_usage import (
     AiUsageTotals,
 )
 from kapataz.application.ports.documents import (
+    DocumentCursor,
     DocumentProgress,
+    DocumentSummary,
     Historical,
     HistoricalRepository,
     SourceDocumentRepository,
@@ -89,7 +91,7 @@ from kapataz.domain.documents.content_hash import ContentHash
 from kapataz.domain.documents.errors import DuplicateDocumentError
 from kapataz.domain.documents.extraction import Extraction
 from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
-from kapataz.domain.documents.source_document import SourceDocument
+from kapataz.domain.documents.source_document import DocumentStatus, SourceDocument
 from kapataz.domain.settings.professional import Professional
 
 type CounterKey = tuple[TenantId, str, int]
@@ -364,6 +366,35 @@ class MemoryDocuments(_Scoped):
             DocumentProgress(d.id, d.status, d.kind, d.discarded_as, d.failure)
             for d in visible
             if d is not None
+        )
+
+    async def list_page(
+        self,
+        *,
+        statuses: frozenset[DocumentStatus] | None,
+        after: DocumentCursor | None,
+        limit: int,
+    ) -> tuple[DocumentSummary, ...]:
+        own = [
+            d
+            for d in self._s.documents.values()
+            if d.tenant_id == self._tenant
+            and (not statuses or d.status in statuses)
+            and (after is None or (d.uploaded_at, d.id) < (after.uploaded_at, after.id))
+        ]
+        newest = sorted(own, key=lambda d: (d.uploaded_at, d.id), reverse=True)[:limit]
+        return tuple(
+            DocumentSummary(
+                d.id,
+                d.filename,
+                d.status,
+                d.kind,
+                d.discarded_as,
+                d.failure,
+                d.uploaded_at,
+                d.approved_at,
+            )
+            for d in newest
         )
 
 

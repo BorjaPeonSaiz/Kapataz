@@ -1,0 +1,303 @@
+"""Esquemas de la API de la ingesta. No exponen entidades del dominio (ADR-002).
+
+Importes, cantidades y porcentajes viajan como **cadenas** decimales con punto
+(``"1210.00"``, ``"2.5"``, ``"21"``), nunca como números JSON: un número JSON
+se lee como ``float`` en el navegador y aquí (RN-01). La API los convierte a
+``Decimal`` y el dominio los valida.
+
+La extracción se enseña y se corrige con la misma forma (``ExtractionValues``):
+la pantalla de revisión carga los valores en el formulario y manda el
+formulario entero al corregir. La confianza y la posición de cada campo van
+aparte (``fields``), por la ruta del campo (``lines[2].amount``).
+"""
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from kapataz.domain.documents.extraction import (
+    MAX_LINES,
+    MAX_TAX_ID_LENGTH,
+    MAX_TEXT_LENGTH,
+    MAX_VAT_ROWS,
+)
+from kapataz.domain.documents.review import ReviewReasonCode
+
+DocumentStatusValue = Literal[
+    "uploaded", "read", "needs_review", "ready", "approved", "discarded", "excluded", "failed"
+]
+DocumentKindValue = Literal["factura", "presupuesto", "otro"]
+ExtractableKindValue = Literal["factura", "presupuesto"]
+OtherKindValue = Literal[
+    "albaran_proveedor",
+    "factura_proveedor",
+    "carta_comunidad",
+    "hoja_de_pedido",
+    "parte_de_trabajo",
+    "desconocido",
+]
+FailureValue = Literal[
+    "encrypted",
+    "unreadable",
+    "too_large",
+    "pseudonymization_failed",
+    "ai_unavailable",
+    "ai_limit_reached",
+    "invalid_extraction",
+    "internal",
+]
+ReviewReasonCodeValue = Literal[
+    "linea_no_cuadra",
+    "base_no_cuadra",
+    "cuota_iva_no_cuadra",
+    "retencion_no_cuadra",
+    "total_no_cuadra",
+    "garantia_no_cuadra",
+    "liquido_no_cuadra",
+    "falta_nif_cliente",
+    "nif_no_valido",
+    "falta_dato",
+    "confianza_baja",
+    "contenido_sospechoso",
+]
+SeverityValue = Literal["blocking", "needs_acknowledgment", "informative"]
+ConfidenceValue = Literal["high", "medium", "low"]
+
+# Importe con signo y hasta dos decimales; Money comprueba el máximo (ADR-009).
+MoneyText = Annotated[str, Field(pattern=r"^-?(0|[1-9][0-9]{0,7})(\.[0-9]{1,2})?$")]
+# Cantidad de hasta tres decimales y porcentaje de hasta dos; el dominio, el rango.
+QuantityText = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]{0,5})(\.[0-9]{1,3})?$")]
+PercentText = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]{0,2})(\.[0-9]{1,2})?$")]
+PrintedText = Annotated[str, Field(max_length=MAX_TEXT_LENGTH)]
+PrintedTaxId = Annotated[str, Field(max_length=MAX_TAX_ID_LENGTH + 10)]
+
+
+def decimal_text(value: Decimal) -> str:
+    """Decimal sin ceros sobrantes ni exponente: 21, 2.5, 0.75."""
+    return format(value.normalize(), "f")
+
+
+class _Input(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# ---------------------------------------------------------------- listado
+
+
+class DocumentSummaryOut(BaseModel):
+    """Un documento del listado: estado y motivos de descarte o de fallo, sin la extracción."""
+
+    id: UUID
+    filename: str
+    status: DocumentStatusValue
+    kind: DocumentKindValue | None
+    uploaded_at: datetime
+    approved_at: datetime | None
+    discarded_as: OtherKindValue | None = Field(
+        description="Qué es un documento descartado (RF-IN-02)."
+    )
+    discard_reason: str | None = Field(description="Motivo visible del descarte.")
+    failure: FailureValue | None
+    failure_message: str | None
+    failure_retriable: bool | None = Field(
+        description="Si un documento fallido se puede reintentar a mano."
+    )
+
+
+class DocumentPageOut(BaseModel):
+    items: list[DocumentSummaryOut]
+    next_cursor: str | None = Field(
+        description="Se pasa como `cursor` para pedir la página siguiente; null si no hay más."
+    )
+
+
+# ---------------------------------------------------------------- extracción
+
+
+class PartyValues(_Input):
+    name: PrintedText | None = None
+    tax_id: PrintedTaxId | None = None
+    address: PrintedText | None = None
+
+
+class LineValues(_Input):
+    concept: PrintedText | None = None
+    quantity: QuantityText | None = None
+    unit: PrintedText | None = None
+    unit_price: MoneyText | None = None
+    discount: PercentText | None = None
+    amount: MoneyText | None = None
+    vat_rate: PercentText | None = None
+
+
+class VatRowValues(_Input):
+    rate: PercentText | None = Field(
+        default=None, description="Null con inversión del sujeto pasivo."
+    )
+    base: MoneyText | None = None
+    amount: MoneyText | None = None
+
+
+class ExtractionValues(_Input):
+    """Lo que pone el documento, campo a campo. Null: el documento no lo trae.
+
+    ``total`` es el total impreso (base + cuota − retención de IRPF) y
+    ``amount_due``, el líquido a percibir (total − garantía).
+    """
+
+    issuer: PartyValues = Field(default_factory=PartyValues)
+    customer: PartyValues = Field(default_factory=PartyValues)
+    number: PrintedText | None = None
+    issue_date: date | None = None
+    valid_until: date | None = Field(default=None, description="Solo presupuestos.")
+    due_date: date | None = Field(default=None, description="Solo facturas.")
+    lines: list[LineValues] = Field(default_factory=list, max_length=MAX_LINES)
+    vat_breakdown: list[VatRowValues] = Field(default_factory=list, max_length=MAX_VAT_ROWS)
+    reverse_charge: bool | None = None
+    withholding_rate: PercentText | None = None
+    withholding_amount: MoneyText | None = None
+    guarantee_rate: PercentText | None = None
+    guarantee_amount: MoneyText | None = None
+    total: MoneyText | None = None
+    amount_due: MoneyText | None = None
+
+
+class FieldLocationOut(BaseModel):
+    """Caja del campo en el PDF: página desde 1 y puntos PDF desde arriba a la izquierda."""
+
+    page: int
+    x0: int
+    top: int
+    x1: int
+    bottom: int
+
+
+class FieldOut(BaseModel):
+    path: str = Field(description="Ruta del campo: `customer.tax_id`, `lines[2].amount`…")
+    label: str
+    confidence: ConfidenceValue
+    location: FieldLocationOut | None
+
+
+class ExtractionOut(BaseModel):
+    id: UUID
+    origin: Literal["model", "review"]
+    kind: ExtractableKindValue
+    created_at: datetime
+    values: ExtractionValues
+    fields: list[FieldOut]
+
+
+class ReviewReasonOut(BaseModel):
+    """Motivo de revisión (RF-IN-05). ``printed`` y ``expected`` solo en las cuentas."""
+
+    code: ReviewReasonCodeValue
+    severity: SeverityValue
+    detail: str
+    field: str | None
+    printed: str | None
+    expected: str | None
+    difference: str | None
+
+
+class SuspiciousContentOut(BaseModel):
+    source: Literal["text", "ocr", "metadata"]
+    page: int | None
+
+
+class CustomerOut(BaseModel):
+    id: UUID
+    name: str
+    tax_id: str | None
+    address: str | None
+
+
+class DocumentDetailOut(DocumentSummaryOut):
+    text_source: Literal["pdf_text", "ocr"] | None
+    review_reasons: list[ReviewReasonOut]
+    suspicious_content: list[SuspiciousContentOut]
+    extraction: ExtractionOut | None
+    customer: CustomerOut | None = Field(
+        description="Cliente con el que se enlazó al aprobar (RF-IN-08)."
+    )
+
+
+# ---------------------------------------------------------------- acciones
+
+
+class ApproveRequest(_Input):
+    acknowledged: list[ReviewReasonCodeValue] = Field(
+        default_factory=list,
+        max_length=len(ReviewReasonCode),
+        description="Motivos que se aceptan tal como están («Mantener el total tal como está»).",
+    )
+    customer_id: UUID | None = Field(
+        default=None,
+        description=(
+            "Cliente existente con el que enlazar (fusión propuesta confirmada). Null: el del "
+            "NIF del documento o uno nuevo."
+        ),
+    )
+
+
+class ReclassifyRequest(_Input):
+    kind: ExtractableKindValue
+
+
+class CustomerCandidatesOut(BaseModel):
+    """RF-IN-08: el cliente con el mismo NIF y los parecidos por nombre."""
+
+    same_tax_id: CustomerOut | None
+    similar: list[CustomerOut]
+
+
+# ---------------------------------------------------------------- subida
+
+
+class ImportedOut(BaseModel):
+    outcome: Literal["imported"] = "imported"
+    filename: str
+    document: DocumentSummaryOut
+
+
+class AlreadyImportedOut(BaseModel):
+    """RF-IN-07: ese PDF ya estaba en la cuenta; no se ha duplicado."""
+
+    outcome: Literal["duplicate"] = "duplicate"
+    filename: str
+    existing_document_id: UUID
+    existing_uploaded_at: datetime
+
+
+class RejectedOut(BaseModel):
+    outcome: Literal["rejected"] = "rejected"
+    filename: str
+    type: str = Field(description="Tipo del problema: `/problemas/no-es-un-pdf`…")
+    title: str
+
+
+UploadItemOut = Annotated[
+    ImportedOut | AlreadyImportedOut | RejectedOut, Field(discriminator="outcome")
+]
+
+
+class UploadOut(BaseModel):
+    """Un resultado por fichero, en el orden en que se subieron."""
+
+    items: list[UploadItemOut]
+
+
+# ---------------------------------------------------------------- progreso por SSE
+
+
+class DocumentProgressOut(BaseModel):
+    """Evento `document` del SSE: solo identificadores y estado."""
+
+    id: UUID
+    status: DocumentStatusValue
+    kind: DocumentKindValue | None
+    discarded_as: OtherKindValue | None
+    failure: FailureValue | None

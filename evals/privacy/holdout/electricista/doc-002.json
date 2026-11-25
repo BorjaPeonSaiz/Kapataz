@@ -3,8 +3,8 @@
   "id": "holdout/electricista/doc-002",
   "professional": "electricista",
   "pdf": "samples/holdout/electricista/doc-002.pdf",
-  "document_type": "factura",
-  "layout": "programa_generico",
+  "document_type": "presupuesto",
+  "layout": "texto_sin_tabla",
   "scanned": true,
   "pages": 1,
   "is_trap": false,
@@ -13,178 +13,147 @@
   "expected_review_reasons": [],
   "extraction": {
     "issuer": {
-      "name": "Clímaco Arcos Cases",
-      "tax_id": "15982622Z",
-      "address": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)"
+      "name": "Juanito Blanes Bermudez",
+      "tax_id": "58663556D",
+      "address": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)"
     },
     "customer": {
-      "name": "Trini Cazorla Valderrama",
-      "tax_id": "25660594T",
-      "address": "Via de Sarita Baeza, 36, 2.º C, 39100 Santa Cruz de Bezana (Cantabria)"
+      "name": "Comunidad de Propietarios Ronda Fidel Goñi 84",
+      "tax_id": "H39126883",
+      "address": "Ronda Fidel Goñi, 84, 39313 Polanco (Cantabria)"
     },
-    "number": "F-2025-0024",
-    "date": "2025-06-09",
-    "valid_until": null,
-    "due_date": "2025-06-24",
+    "number": "P-2025-0010",
+    "date": "2025-07-14",
+    "valid_until": "2025-08-13",
+    "due_date": null,
     "lines": [
       {
-        "concept": "Punto de luz sencillo",
-        "quantity": "2",
+        "concept": "Desplazamiento a domicilio",
+        "quantity": "1",
         "unit": "ud",
-        "unit_price": "38.00",
+        "unit_price": "26.50",
         "discount": null,
-        "amount": "76.00",
-        "vat_rate": "10"
+        "amount": "26.50",
+        "vat_rate": "21"
       },
       {
-        "concept": "Base de enchufe 16 A",
-        "quantity": "6",
-        "unit": "ud",
-        "unit_price": "35.00",
-        "discount": null,
-        "amount": "210.00",
-        "vat_rate": "10"
-      },
-      {
-        "concept": "Tubo corrugado de 20 mm en el local de Pelayo Moles Verdejo",
-        "quantity": "24",
-        "unit": "m",
-        "unit_price": "0.61",
-        "discount": null,
-        "amount": "14.64",
-        "vat_rate": "10"
-      },
-      {
-        "concept": "Mano de obra de oficial electricista",
-        "quantity": "2",
+        "concept": "Mano de obra de oficial electricista en el local de Isabel Valentín Bellido",
+        "quantity": "1.5",
         "unit": "h",
-        "unit_price": "34.00",
+        "unit_price": "31.00",
         "discount": null,
-        "amount": "68.00",
-        "vat_rate": "10"
+        "amount": "46.50",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Interruptor diferencial 40 A 30 mA",
+        "quantity": "1",
+        "unit": "ud",
+        "unit_price": "69.63",
+        "discount": "10",
+        "amount": "62.67",
+        "vat_rate": "21"
       }
     ],
     "vat_breakdown": [
       {
-        "rate": "10",
-        "base": "368.64",
-        "amount": "36.86"
+        "rate": "21",
+        "base": "135.67",
+        "amount": "28.49"
       }
     ],
     "reverse_charge": false,
-    "base": "368.64",
-    "vat_rate": "10",
-    "vat_amount": "36.86",
+    "base": "135.67",
+    "vat_rate": "21",
+    "vat_amount": "28.49",
     "withholding": null,
     "guarantee": null,
-    "total": "405.50",
-    "amount_due": "405.50"
+    "total": "164.16",
+    "amount_due": "164.16"
   },
   "other": null,
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Clímaco Arcos Cases",
+      "value": "Juanito Blanes Bermudez",
       "holder": "profesional",
       "registered": true,
-      "common_words": [
-        "Arcos"
-      ]
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "15982622Z",
+      "value": "58663556D",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)",
+      "value": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Trini Cazorla Valderrama",
+      "value": "Comunidad de Propietarios Ronda Fidel Goñi 84",
       "holder": "cliente",
       "registered": true,
-      "common_words": []
+      "common_words": [
+        "Comunidad",
+        "Propietarios",
+        "Ronda"
+      ]
     },
     {
       "kind": "nif",
-      "value": "25660594T",
+      "value": "H39126883",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Via de Sarita Baeza, 36, 2.º C, 39100 Santa Cruz de Bezana (Cantabria)",
+      "value": "Ronda Fidel Goñi, 84, 39313 Polanco (Cantabria)",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "468 64 85 52",
+      "value": "461 41 89 96",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "email",
-      "value": "electricidadarcos@correo.example",
+      "value": "electricidadblanes@correo.example",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Electricidad Arcos",
-      "holder": "profesional",
-      "registered": true,
-      "common_words": [
-        "Electricidad",
-        "Arcos"
-      ]
-    },
-    {
-      "kind": "iban",
-      "value": "ES75 0000 9258 7168 6289 9794",
-      "holder": "profesional",
-      "registered": true,
-      "common_words": []
-    },
-    {
-      "kind": "nombre",
-      "value": "Eleuterio Cuervo Priego",
+      "value": "Maxi Madrid",
       "holder": "tercero",
       "registered": false,
       "common_words": [
-        "Cuervo"
-      ]
-    },
-    {
-      "kind": "telefono",
-      "value": "465 17 87 30",
-      "holder": "tercero",
-      "registered": false,
-      "common_words": []
-    },
-    {
-      "kind": "nombre",
-      "value": "Amílcar Toro Rodriguez",
-      "holder": "tercero",
-      "registered": false,
-      "common_words": [
-        "Toro"
+        "Madrid"
       ]
     },
     {
       "kind": "nombre",
-      "value": "Pelayo Moles Verdejo",
+      "value": "Rosario Riquelme Jordá",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Rosario"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Isabel Valentín Bellido",
       "holder": "tercero",
       "registered": false,
       "common_words": []

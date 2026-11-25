@@ -245,6 +245,132 @@ def dictionary_spans(text: str, entries: Iterable[_DictionaryEntry]) -> list[Spa
     ]
 
 
+# ----------------------------------------------------------------- diccionario con errores de OCR
+#
+# En un escaneado, el OCR puede leer mal un dato registrado («Pol o Marquez»,
+# «reformasSgarrido», «2.2 A» por «2.º A») y la comparación exacta no lo ve.
+# Para las páginas del OCR, cada dato registrado se busca también con una
+# distancia de edición pequeña sobre el texto plegado (solo letras y cifras, sin
+# tildes ni mayúsculas): un error cada 8 caracteres, como mucho 3, y solo datos
+# de 8 caracteres o más. Un filtro de trigramas descarta antes, sin coste, los
+# datos que no pueden estar en la página.
+
+OCR_MIN_CHARS = 8
+OCR_CHARS_PER_ERROR = 8
+OCR_MAX_ERRORS = 3
+_GRAM = 3
+
+
+def _fold_char(char: str) -> str:
+    return _strip_accents(char).casefold()[:1]
+
+
+def _folded(text: str) -> tuple[str, list[int]]:
+    """Solo letras y cifras, sin tildes y en minúscula, con la posición de cada una en ``text``."""
+    chars: list[str] = []
+    positions: list[int] = []
+    for index, char in enumerate(text):
+        if char.isalnum():
+            folded = _fold_char(char)
+            if folded:
+                chars.append(folded)
+                positions.append(index)
+    return "".join(chars), positions
+
+
+def ocr_errors(length: int) -> int:
+    return min(OCR_MAX_ERRORS, length // OCR_CHARS_PER_ERROR)
+
+
+def approximate_matches(target: str, text: str, max_errors: int) -> list[tuple[int, int, int]]:
+    """Subcadenas de ``text`` a distancia de edición ``max_errors`` o menos de ``target`` (Sellers).
+
+    Devuelve ``(inicio, fin, distancia)`` sin solapes, de menor a mayor distancia.
+    """
+    if not target or not text:
+        return []
+    width = len(text)
+    cost = [0] * (width + 1)
+    start = list(range(width + 1))
+    for row, char in enumerate(target, start=1):
+        new_cost = [row] + [0] * width
+        new_start = [0] * (width + 1)
+        for column in range(1, width + 1):
+            best = cost[column - 1] + (char != text[column - 1])
+            origin = start[column - 1]
+            if cost[column] + 1 < best:
+                best, origin = cost[column] + 1, start[column]
+            if new_cost[column - 1] + 1 < best:
+                best, origin = new_cost[column - 1] + 1, new_start[column - 1]
+            new_cost[column], new_start[column] = best, origin
+        cost, start = new_cost, new_start
+    candidates = [
+        (cost[end], start[end], end)
+        for end in range(1, width + 1)
+        if cost[end] <= max_errors
+        and (end == width or cost[end] <= cost[end + 1])
+        and cost[end] <= cost[end - 1]
+    ]
+    chosen: list[tuple[int, int, int]] = []
+    for distance, begin, end in sorted(candidates):
+        if end > begin and all(end <= other[0] or begin >= other[1] for other in chosen):
+            chosen.append((begin, end, distance))
+    return sorted(chosen, key=lambda match: (match[2], match[0]))
+
+
+def _grams(text: str) -> set[str]:
+    return {text[index : index + _GRAM] for index in range(len(text) - _GRAM + 1)}
+
+
+def _ocr_targets(dictionary: AccountDictionary) -> Iterator[tuple[str, AliasKind, str, str]]:
+    """(valor plegado, tipo, clave, valor canónico) de cada dato registrado."""
+    for party in dictionary.parties:
+        for name in filter(str.strip, party.names):
+            canonical = " ".join(name.split())
+            for variant in name_variants(canonical):
+                yield _folded(variant)[0], party.name_kind, text_key(canonical), canonical
+        for address in filter(str.strip, party.addresses):
+            canonical = " ".join(address.split())
+            yield _folded(canonical)[0], AliasKind.ADDRESS, text_key(canonical), canonical
+        identifiers = (
+            (party.tax_ids, AliasKind.TAX_ID, tax_id_key),
+            (party.emails, AliasKind.EMAIL, email_key),
+            (party.phones, AliasKind.PHONE, phone_key),
+            (party.ibans, AliasKind.IBAN, iban_key),
+        )
+        for values, kind, build_key in identifiers:
+            for value in values:
+                canonical = value.strip()
+                yield _folded(canonical)[0], kind, build_key(canonical), canonical
+
+
+def _word_bounds(text: str, start: int, end: int) -> tuple[int, int]:
+    """El tramo ampliado a palabras enteras: un nombre mal leído se tapa entero."""
+    while start > 0 and text[start - 1].isalnum():
+        start -= 1
+    while end < len(text) and text[end].isalnum():
+        end += 1
+    return start, end
+
+
+def ocr_dictionary_spans(text: str, dictionary: AccountDictionary) -> list[Span]:
+    folded, positions = _folded(text)
+    available = _grams(folded)
+    spans: list[Span] = []
+    for target, kind, key, canonical in _ocr_targets(dictionary):
+        if len(target) < OCR_MIN_CHARS:
+            continue
+        errors = ocr_errors(len(target))
+        # Lema de los q-gramas: con k errores, al menos (m - q + 1) - k·q trigramas siguen.
+        needed = (len(target) - _GRAM + 1) - errors * _GRAM
+        if sum(gram in available for gram in _grams(target)) < needed:
+            continue
+        for begin, end, _distance in approximate_matches(target, folded, errors):
+            start, stop = _word_bounds(text, positions[begin], positions[end - 1] + 1)
+            spans.append(Span(start, stop, kind, Layer.DICTIONARY, key, canonical, rank=1))
+    return spans
+
+
 # ----------------------------------------------------------------- patrones
 
 _UPPER = "A-ZÁÉÍÓÚÑÜÇ"
@@ -425,6 +551,9 @@ def pattern_spans(text: str) -> list[Span]:
 # ----------------------------------------------------------------- resolución
 
 
+_NAME_KINDS = frozenset({AliasKind.PERSON, AliasKind.ORGANIZATION})
+
+
 def _subtract(span: Span, taken: list[tuple[int, int]]) -> Iterator[tuple[int, int]]:
     start = span.start
     for taken_start, taken_end in taken:
@@ -465,11 +594,15 @@ def resolve(
                 continue
             start, end = piece_start, piece_end
             if not whole:
-                # El filtro de precisión es solo para la capa de reconocimiento
-                # de nombres: el resto de una dirección o de un dato registrado
-                # se sustituye siempre, aunque lleve cifras.
-                ner_piece = span.layer is Layer.NER
-                if ner_piece and accept_piece is not None and not accept_piece(stripped):
+                # El filtro de precisión es para los nombres (de la capa de
+                # reconocimiento o de un patrón de nombre): el resto de una
+                # dirección o de un dato registrado se sustituye siempre, aunque
+                # lleve cifras. «Victoriano Garrido Sandoval FACTURA», con el
+                # nombre registrado, no deja «FACTURA» como otro nombre.
+                name_piece = span.layer is Layer.NER or (
+                    span.layer is Layer.PATTERN and span.kind in _NAME_KINDS
+                )
+                if name_piece and accept_piece is not None and not accept_piece(stripped):
                     continue
                 if not any(char.isalnum() for char in stripped):
                     continue
@@ -543,8 +676,12 @@ def pseudonymize_text(
     *,
     extra_spans: Callable[[str], Iterable[Span]] | None = None,
     accept_piece: Callable[[str], bool] | None = None,
+    ocr_tolerant: bool = False,
 ) -> str:
     """Las tres capas sobre ``text``. ``extra_spans`` es la capa de reconocimiento de nombres.
+
+    ``ocr_tolerant``: el texto es de una página escaneada; el diccionario se
+    busca también con errores de OCR (``ocr_dictionary_spans``).
 
     Si falla, la tabla puede haber recibido equivalencias nuevas, pero no sale
     ningún texto: quien llama descarta la petición.
@@ -552,6 +689,8 @@ def pseudonymize_text(
     neutral = neutralize_aliases(text)
     entries = dictionary_entries(dictionary)
     spans = dictionary_spans(neutral, entries) + pattern_spans(neutral)
+    if ocr_tolerant:
+        spans.extend(ocr_dictionary_spans(neutral, dictionary))
     if extra_spans is not None:
         spans.extend(extra_spans(neutral))
     output = apply(neutral, resolve(neutral, spans, accept_piece=accept_piece), table)

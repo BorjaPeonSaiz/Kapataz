@@ -133,9 +133,9 @@ El esquema sigue en 1.0.0 aunque ha cambiado durante el cierre (`may_flag_for_re
 
 ### Lote de reserva de RNF-17 (Bloque 4, aprobado por Borja el 24/11/2026)
 
-- Segundo lote con otra semilla (20261124; `gen_synthetic.py --holdout-seed`, `--lote {ajuste,reserva,todos}`), que no se usa para ajustar la seudonimización (`docs/04` §4.2, «Metodología»). Si alguien ajusta reglas mirando sus fallos, se genera otro con otra semilla.
+- Segundo lote con otra semilla (20261127; `gen_synthetic.py --holdout-seed`, `--lote {ajuste,reserva,todos}`), que no se usa para ajustar la seudonimización (`docs/04` §4.2, «Metodología»). Si alguien ajusta reglas mirando sus fallos, se genera otro con otra semilla. La primera semilla, 20261124, se descartó el 24/11/2026 al ajustar las reglas después de medirla (Borja aprobó el cambio de semilla el 25/11/2026).
 - PDF en `samples/holdout/`; verdad de referencia, textos, cuentas y manifiesto en `evals/privacy/holdout/`. `--check` cubre los dos lotes.
-- 12 PDF de una página (6 escaneados, que llevan 57 datos registrados a través del OCR) y 300 textos dictados; 336 nombres no registrados, todos distintos. El volumen va en texto para no pasar del presupuesto de 10 MB de `samples/`.
+- 12 PDF de una página (6 escaneados, que llevan 51 datos registrados a través del OCR) y 300 textos dictados; 336 nombres no registrados, todos distintos. El volumen va en texto para no pasar del presupuesto de 10 MB de `samples/`.
 - Los nombres de pila sueltos («llama a Rosa») no cuentan para RNF-17: identifican poco.
 
 ### Manifiesto

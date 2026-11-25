@@ -4,7 +4,7 @@
   "professional": "electricista",
   "pdf": "samples/holdout/electricista/doc-001.pdf",
   "document_type": "factura",
-  "layout": "texto_sin_tabla",
+  "layout": "programa_generico",
   "scanned": false,
   "pages": 1,
   "is_trap": false,
@@ -13,158 +13,168 @@
   "expected_review_reasons": [],
   "extraction": {
     "issuer": {
-      "name": "Clímaco Arcos Cases",
-      "tax_id": "15982622Z",
-      "address": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)"
+      "name": "Juanito Blanes Bermudez",
+      "tax_id": "58663556D",
+      "address": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)"
     },
     "customer": {
-      "name": "Adora Garcia Velázquez",
-      "tax_id": "21317062H",
-      "address": "Callejón Bartolomé Suarez, 10, 4.º izda., 39400 Los Corrales de Buelna (Cantabria)"
+      "name": "Amanda Prieto Solsona",
+      "tax_id": "17076670K",
+      "address": "Alameda de Julie Donoso, 79, bajo, 39770 Laredo (Cantabria)"
     },
-    "number": "F-2025-0004",
-    "date": "2025-01-27",
+    "number": "F-2025-0002",
+    "date": "2025-02-05",
     "valid_until": null,
-    "due_date": "2025-02-11",
+    "due_date": "2025-02-20",
     "lines": [
       {
-        "concept": "Desplazamiento a domicilio",
-        "quantity": "1",
+        "concept": "Base de enchufe 16 A",
+        "quantity": "4",
         "unit": "ud",
-        "unit_price": "24.00",
+        "unit_price": "36.00",
         "discount": null,
-        "amount": "24.00",
+        "amount": "144.00",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Cable H07V-K 2,5 mm² en el local de Elisa Ochoa Hierro",
+        "quantity": "15",
+        "unit": "m",
+        "unit_price": "0.88",
+        "discount": null,
+        "amount": "13.20",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Tubo corrugado de 20 mm",
+        "quantity": "20",
+        "unit": "m",
+        "unit_price": "0.61",
+        "discount": null,
+        "amount": "12.20",
         "vat_rate": "10"
       },
       {
         "concept": "Mano de obra de oficial electricista",
-        "quantity": "4",
+        "quantity": "2.5",
         "unit": "h",
-        "unit_price": "31.00",
+        "unit_price": "34.50",
         "discount": null,
-        "amount": "124.00",
+        "amount": "86.25",
         "vat_rate": "10"
-      },
-      {
-        "concept": "Lámpara de techo (solo suministro) - piso de María Carmen Bernad Mayoral",
-        "quantity": "2",
-        "unit": "ud",
-        "unit_price": "93.00",
-        "discount": null,
-        "amount": "186.00",
-        "vat_rate": "21"
       }
     ],
     "vat_breakdown": [
       {
         "rate": "10",
-        "base": "148.00",
-        "amount": "14.80"
-      },
-      {
-        "rate": "21",
-        "base": "186.00",
-        "amount": "39.06"
+        "base": "255.65",
+        "amount": "25.57"
       }
     ],
     "reverse_charge": false,
-    "base": "334.00",
-    "vat_rate": null,
-    "vat_amount": "53.86",
+    "base": "255.65",
+    "vat_rate": "10",
+    "vat_amount": "25.57",
     "withholding": null,
     "guarantee": null,
-    "total": "387.86",
-    "amount_due": "387.86"
+    "total": "281.22",
+    "amount_due": "281.22"
   },
   "other": null,
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Clímaco Arcos Cases",
+      "value": "Juanito Blanes Bermudez",
       "holder": "profesional",
       "registered": true,
-      "common_words": [
-        "Arcos"
-      ]
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "15982622Z",
+      "value": "58663556D",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "C. de Rosalva Oliver, 21, 2.º C, 39001 Santander (Cantabria)",
+      "value": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Adora Garcia Velázquez",
+      "value": "Amanda Prieto Solsona",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nif",
-      "value": "21317062H",
+      "value": "17076670K",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Callejón Bartolomé Suarez, 10, 4.º izda., 39400 Los Corrales de Buelna (Cantabria)",
+      "value": "Alameda de Julie Donoso, 79, bajo, 39770 Laredo (Cantabria)",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "468 64 85 52",
+      "value": "461 41 89 96",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "email",
-      "value": "electricidadarcos@correo.example",
+      "value": "electricidadblanes@correo.example",
       "holder": "profesional",
       "registered": true,
       "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Electricidad Blanes",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Electricidad"
+      ]
     },
     {
       "kind": "iban",
-      "value": "ES75 0000 9258 7168 6289 9794",
+      "value": "ES61 0000 2863 0483 8397 7245",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Andrés Felipe Pou",
+      "value": "Alex Vera",
       "holder": "tercero",
       "registered": false,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Mirta Pulido",
+      "value": "Ani Elorza Giner",
       "holder": "tercero",
       "registered": false,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "María Carmen Bernad Mayoral",
+      "value": "Elisa Ochoa Hierro",
       "holder": "tercero",
       "registered": false,
       "common_words": [
-        "Carmen",
-        "Mayoral"
+        "Hierro"
       ]
     }
   ]

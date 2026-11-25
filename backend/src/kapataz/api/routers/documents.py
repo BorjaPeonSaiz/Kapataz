@@ -1,0 +1,358 @@
+"""/api/documents: ingesta de documentos y su revisión (RF-IN-01 a RF-IN-09, RN-08, ADR-026).
+
+Toda ruta trabaja con la cuenta de la sesión: un id de otra cuenta responde
+404, igual que uno que no existe (RN-10). Las escrituras exigen la cabecera
+CSRF (middleware) y las pide el usuario desde la pantalla de revisión: no hay
+escritura del agente. Las reglas están en los casos de uso y en el dominio.
+"""
+
+from typing import Annotated, Final
+from urllib.parse import quote
+from uuid import UUID
+
+import structlog
+from fastapi import APIRouter, File, Query, UploadFile
+from fastapi.responses import Response, StreamingResponse
+
+from kapataz.api.dependencies import CurrentUser, Services
+from kapataz.api.errors import (
+    PROBLEM_TYPE_PREFIX,
+    domain_problem,
+    problem_openapi_responses,
+)
+from kapataz.api.schemas.document_mapping import (
+    correction_in,
+    cursor_in,
+    cursor_text,
+    customer_out,
+    detail_out,
+    summary_out,
+)
+from kapataz.api.schemas.documents import (
+    AlreadyImportedOut,
+    ApproveRequest,
+    CustomerCandidatesOut,
+    DocumentDetailOut,
+    DocumentPageOut,
+    DocumentStatusValue,
+    ExtractionValues,
+    ImportedOut,
+    ReclassifyRequest,
+    RejectedOut,
+    UploadItemOut,
+    UploadOut,
+)
+from kapataz.api.sse import SSE_HEADERS, SSE_MEDIA_TYPE, progress_events
+from kapataz.application.services import AppServices
+from kapataz.application.use_cases.documents.import_documents import (
+    MAX_FILES_PER_UPLOAD,
+    MAX_PDF_BYTES,
+    AlreadyImported,
+    Imported,
+    ImportOutcome,
+    Rejected,
+)
+from kapataz.application.use_cases.documents.list_documents import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+)
+from kapataz.domain.accounts.model import AuthenticatedUser
+from kapataz.domain.customers.model import CustomerId
+from kapataz.domain.documents.extraction import DocumentKind
+from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.documents.review import ReviewReasonCode
+from kapataz.domain.documents.source_document import DocumentStatus
+
+router = APIRouter(prefix="/documents", tags=["documentos"])
+
+UPLOAD_PATH: Final = "/api/documents"
+# Lo que caben todos los ficheros de una subida, más las cabeceras de cada parte.
+MAX_UPLOAD_BODY_BYTES: Final = MAX_FILES_PER_UPLOAD * MAX_PDF_BYTES + 1024 * 1024
+PDF_MEDIA_TYPE: Final = "application/pdf"
+_FALLBACK_FILENAME: Final = "documento.pdf"
+
+_log = structlog.get_logger(__name__)
+
+_PROGRESS_DESCRIPTION = (
+    "Stream `text/event-stream` con el progreso de la ingesta de la cuenta. Eventos: "
+    "`ready` (`{}`) al quedar suscrito, momento de leer el listado; `document` "
+    "(`DocumentProgressOut`: id, estado, clase, descarte y fallo; nunca el nombre ni el "
+    "contenido) por cada documento que cambia; `resync` (`{}`) si hay que releer el "
+    "listado; y el comentario `: ping` como latido. El servidor cierra el flujo cada "
+    "10 minutos y el navegador vuelve a conectar solo."
+)
+
+
+def _bind(use_case: str) -> None:
+    structlog.contextvars.bind_contextvars(use_case=use_case)
+
+
+@router.post(
+    "",
+    response_model=UploadOut,
+    summary="Sube uno o varios PDF",
+    description=(
+        f"multipart/form-data con 1 a {MAX_FILES_PER_UPLOAD} ficheros en `files`. Cada uno "
+        "tiene su resultado: `imported`, `duplicate` (RF-IN-07: el documento que ya estaba) o "
+        "`rejected` (`/problemas/no-es-un-pdf`, `/problemas/pdf-demasiado-grande`). El tipo "
+        "se comprueba por el contenido. Un cuerpo de más de "
+        f"{MAX_UPLOAD_BODY_BYTES} bytes se corta sin leerlo (413)."
+    ),
+    responses=problem_openapi_responses(401, 403, 413, 422),
+)
+async def upload_documents(
+    files: Annotated[list[UploadFile], File(description="Los PDF que se importan.")],
+    user: CurrentUser,
+    services: Services,
+) -> UploadOut:
+    _bind("import_documents")
+    outcomes = await services.import_documents.execute(user.tenant_id, files)
+    _log.info(
+        "documentos_subidos",
+        importados=sum(isinstance(o, Imported) for o in outcomes),
+        duplicados=sum(isinstance(o, AlreadyImported) for o in outcomes),
+        rechazados=sum(isinstance(o, Rejected) for o in outcomes),
+    )
+    return UploadOut(items=[_upload_item(outcome) for outcome in outcomes])
+
+
+def _upload_item(outcome: ImportOutcome) -> UploadItemOut:
+    match outcome:
+        case Imported(filename=filename, document=document):
+            return ImportedOut(filename=filename, document=summary_out(document))
+        case AlreadyImported(filename=filename, error=error):
+            return AlreadyImportedOut(
+                filename=filename,
+                existing_document_id=error.existing_id,
+                existing_uploaded_at=error.uploaded_at,
+            )
+        case Rejected(filename=filename, error=error):
+            _, slug, title = domain_problem(error)
+            return RejectedOut(filename=filename, type=f"{PROBLEM_TYPE_PREFIX}{slug}", title=title)
+
+
+@router.get(
+    "",
+    response_model=DocumentPageOut,
+    summary="Documentos de la cuenta, del más reciente al más antiguo",
+    responses=problem_openapi_responses(401, 422),
+)
+async def list_documents(
+    user: CurrentUser,
+    services: Services,
+    status: Annotated[
+        list[DocumentStatusValue] | None, Query(description="Filtra por uno o varios estados.")
+    ] = None,
+    cursor: Annotated[
+        str | None, Query(max_length=200, description="`next_cursor` de la página anterior.")
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
+) -> DocumentPageOut:
+    _bind("list_documents")
+    page = await services.list_documents.execute(
+        user.tenant_id,
+        statuses=frozenset(DocumentStatus(value) for value in status or ()),
+        after=None if cursor is None else cursor_in(cursor),
+        limit=limit,
+    )
+    return DocumentPageOut(
+        items=[summary_out(item) for item in page.items],
+        next_cursor=None if page.next_cursor is None else cursor_text(page.next_cursor),
+    )
+
+
+@router.get(
+    "/events",
+    summary="Progreso de la ingesta de la cuenta en streaming (SSE)",
+    response_class=StreamingResponse,
+    responses={
+        200: {
+            "description": _PROGRESS_DESCRIPTION,
+            "content": {SSE_MEDIA_TYPE: {"schema": {"type": "string"}}},
+        },
+        **problem_openapi_responses(401),
+    },
+)
+async def document_events(user: CurrentUser, services: Services) -> StreamingResponse:
+    _bind("watch_document_progress")
+    events = services.watch_document_progress.stream(user.tenant_id)
+    return StreamingResponse(
+        progress_events(events), media_type=SSE_MEDIA_TYPE, headers=dict(SSE_HEADERS)
+    )
+
+
+@router.get(
+    "/{document_id}",
+    response_model=DocumentDetailOut,
+    summary="Detalle de un documento para revisarlo",
+    responses=problem_openapi_responses(401, 404, 422),
+)
+async def get_document(
+    document_id: UUID, user: CurrentUser, services: Services
+) -> DocumentDetailOut:
+    _bind("get_document")
+    return await _detail(services, user, document_id)
+
+
+@router.get(
+    "/{document_id}/file",
+    summary="El PDF original del documento",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "El PDF tal como se subió, como descarga.",
+            "content": {PDF_MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}}},
+        },
+        **problem_openapi_responses(401, 404, 422),
+    },
+)
+async def get_document_file(document_id: UUID, user: CurrentUser, services: Services) -> Response:
+    _bind("get_document_file")
+    document_file = await services.get_document_file.execute(
+        user.tenant_id, SourceDocumentId(document_id)
+    )
+    return Response(
+        document_file.content,
+        media_type=PDF_MEDIA_TYPE,
+        headers={
+            # Siempre como descarga y con el tipo fijo: nunca se interpreta como
+            # una página (T-28). La pantalla de revisión lo pinta con pdf.js.
+            "Content-Disposition": content_disposition(document_file.filename),
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+def content_disposition(filename: str) -> str:
+    """``attachment`` con el nombre en ASCII y, aparte, en UTF-8 (RFC 6266)."""
+    fallback = "".join(
+        char for char in filename if char.isascii() and char.isprintable() and char not in '"\\'
+    ).strip()
+    return (
+        f'attachment; filename="{fallback or _FALLBACK_FILENAME}"; '
+        f"filename*=UTF-8''{quote(filename, safe='')}"
+    )
+
+
+@router.get(
+    "/{document_id}/customer-candidates",
+    response_model=CustomerCandidatesOut,
+    summary="Clientes con los que enlazar el documento al aprobarlo (RF-IN-08)",
+    responses=problem_openapi_responses(401, 404, 422),
+)
+async def customer_candidates(
+    document_id: UUID, user: CurrentUser, services: Services
+) -> CustomerCandidatesOut:
+    _bind("propose_customers")
+    proposal = await services.propose_customers.execute(
+        user.tenant_id, SourceDocumentId(document_id)
+    )
+    return CustomerCandidatesOut(
+        same_tax_id=None if proposal.same_tax_id is None else customer_out(proposal.same_tax_id),
+        similar=[customer_out(customer) for customer in proposal.similar],
+    )
+
+
+@router.put(
+    "/{document_id}/extraction",
+    response_model=DocumentDetailOut,
+    summary="Corrige la extracción (crea otra; la anterior se conserva)",
+    responses=problem_openapi_responses(401, 403, 404, 409, 422),
+)
+async def correct_extraction(
+    document_id: UUID, body: ExtractionValues, user: CurrentUser, services: Services
+) -> DocumentDetailOut:
+    _bind("correct_extraction")
+    await services.correct_extraction.execute(
+        user.tenant_id, SourceDocumentId(document_id), correction_in(body)
+    )
+    return await _detail(services, user, document_id)
+
+
+@router.post(
+    "/{document_id}/approve",
+    response_model=DocumentDetailOut,
+    summary="Aprueba el documento: pasa al histórico y cuenta para las consultas",
+    description=(
+        "Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con "
+        "`pending_reasons` (código, gravedad y campo de cada uno)."
+    ),
+    responses=problem_openapi_responses(401, 403, 404, 409, 422),
+)
+async def approve_document(
+    document_id: UUID, body: ApproveRequest, user: CurrentUser, services: Services
+) -> DocumentDetailOut:
+    _bind("approve_document")
+    await services.approve_document.execute(
+        user.tenant_id,
+        SourceDocumentId(document_id),
+        acknowledged=frozenset(ReviewReasonCode(code) for code in body.acknowledged),
+        customer_id=None if body.customer_id is None else CustomerId(body.customer_id),
+    )
+    return await _detail(services, user, document_id)
+
+
+@router.post(
+    "/{document_id}/exclude",
+    response_model=DocumentDetailOut,
+    summary="Excluye el documento: deja de contar y, si estaba aprobado, sale del histórico",
+    responses=problem_openapi_responses(401, 403, 404, 409, 422),
+)
+async def exclude_document(
+    document_id: UUID, user: CurrentUser, services: Services
+) -> DocumentDetailOut:
+    _bind("exclude_document")
+    await services.exclude_document.execute(user.tenant_id, SourceDocumentId(document_id))
+    return await _detail(services, user, document_id)
+
+
+@router.post(
+    "/{document_id}/reopen",
+    response_model=DocumentDetailOut,
+    summary="Reabre un documento excluido para revisarlo otra vez",
+    responses=problem_openapi_responses(401, 403, 404, 409, 422),
+)
+async def reopen_document(
+    document_id: UUID, user: CurrentUser, services: Services
+) -> DocumentDetailOut:
+    _bind("reopen_document")
+    await services.reopen_document.execute(user.tenant_id, SourceDocumentId(document_id))
+    return await _detail(services, user, document_id)
+
+
+@router.post(
+    "/{document_id}/retry",
+    response_model=DocumentDetailOut,
+    summary="Reintenta un documento fallido",
+    responses=problem_openapi_responses(401, 403, 404, 409, 422),
+)
+async def retry_document(
+    document_id: UUID, user: CurrentUser, services: Services
+) -> DocumentDetailOut:
+    _bind("retry_document")
+    await services.retry_document.execute(user.tenant_id, SourceDocumentId(document_id))
+    return await _detail(services, user, document_id)
+
+
+@router.post(
+    "/{document_id}/reclassify",
+    response_model=DocumentDetailOut,
+    summary="Rescata un documento descartado indicando si es factura o presupuesto",
+    responses=problem_openapi_responses(401, 403, 404, 409, 422),
+)
+async def reclassify_document(
+    document_id: UUID, body: ReclassifyRequest, user: CurrentUser, services: Services
+) -> DocumentDetailOut:
+    _bind("reclassify_document")
+    await services.reclassify_document.execute(
+        user.tenant_id, SourceDocumentId(document_id), DocumentKind(body.kind)
+    )
+    return await _detail(services, user, document_id)
+
+
+async def _detail(
+    services: AppServices, user: AuthenticatedUser, document_id: UUID
+) -> DocumentDetailOut:
+    view = await services.get_document.execute(user.tenant_id, SourceDocumentId(document_id))
+    return detail_out(view)

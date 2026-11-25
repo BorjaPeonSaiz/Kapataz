@@ -3,9 +3,9 @@
   "id": "holdout/albanil/doc-002",
   "professional": "albanil",
   "pdf": "samples/holdout/albanil/doc-002.pdf",
-  "document_type": "factura",
-  "layout": "word_exportado",
-  "scanned": true,
+  "document_type": "presupuesto",
+  "layout": "tabla_clasica",
+  "scanned": false,
   "pages": 1,
   "is_trap": false,
   "trap": null,
@@ -13,168 +13,152 @@
   "expected_review_reasons": [],
   "extraction": {
     "issuer": {
-      "name": "Marianela Polo Marquez",
-      "tax_id": "66941661T",
-      "address": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)"
+      "name": "Pepita Pla Espada",
+      "tax_id": "35221353G",
+      "address": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)"
     },
     "customer": {
-      "name": "Promociones Pablo S.L.",
-      "tax_id": "B39151097",
-      "address": "Callejón Ricardo Herrera, 25, 5.º dcha., 39470 Piélagos (Cantabria)"
+      "name": "Construcciones Rincón S.L.",
+      "tax_id": "B39844105",
+      "address": "Alameda Bibiana Pascual, 15, 4.º izda., 39300 Torrelavega (Cantabria)"
     },
-    "number": "FA-2025-0006",
-    "date": "2025-02-19",
-    "valid_until": null,
-    "due_date": "2025-04-20",
+    "number": "PA-2025-0008",
+    "date": "2025-06-04",
+    "valid_until": "2025-07-04",
+    "due_date": null,
     "lines": [
       {
-        "concept": "Solera de hormigón - piso de Griselda Busquets Briones",
-        "quantity": "128.47",
+        "concept": "Solado de gres porcelánico",
+        "quantity": "211.5",
         "unit": "m²",
-        "unit_price": "19.09",
+        "unit_price": "29.50",
         "discount": null,
-        "amount": "2452.49",
+        "amount": "6239.25",
         "vat_rate": null
       },
       {
-        "concept": "Colocación de bordillo",
-        "quantity": "38.86",
-        "unit": "m",
-        "unit_price": "17.17",
+        "concept": "Alicatado de paredes",
+        "quantity": "124.5",
+        "unit": "m²",
+        "unit_price": "26.00",
         "discount": null,
-        "amount": "667.23",
+        "amount": "3237.00",
         "vat_rate": null
       },
       {
-        "concept": "Peón de albañil",
-        "quantity": "28.42",
-        "unit": "h",
-        "unit_price": "21.00",
+        "concept": "Recrecido de mortero autonivelante (encargo de Buenaventura Lladó Blanco)",
+        "quantity": "332.5",
+        "unit": "m²",
+        "unit_price": "12.86",
         "discount": null,
-        "amount": "596.82",
-        "vat_rate": null
-      },
-      {
-        "concept": "Oficial de primera albañil",
-        "quantity": "20.88",
-        "unit": "h",
-        "unit_price": "28.50",
-        "discount": null,
-        "amount": "595.08",
+        "amount": "4275.95",
         "vat_rate": null
       }
     ],
     "vat_breakdown": [
       {
         "rate": null,
-        "base": "4311.62",
+        "base": "13752.20",
         "amount": "0.00"
       }
     ],
     "reverse_charge": true,
-    "base": "4311.62",
+    "base": "13752.20",
     "vat_rate": null,
     "vat_amount": "0.00",
-    "withholding": {
-      "rate": "1",
-      "amount": "43.12"
-    },
-    "guarantee": {
-      "rate": "5",
-      "amount": "215.58"
-    },
-    "total": "4268.50",
-    "amount_due": "4052.92"
+    "withholding": null,
+    "guarantee": null,
+    "total": "13752.20",
+    "amount_due": "13752.20"
   },
   "other": null,
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Marianela Polo Marquez",
+      "value": "Pepita Pla Espada",
       "holder": "profesional",
       "registered": true,
       "common_words": [
-        "Polo"
+        "Espada"
       ]
     },
     {
       "kind": "nif",
-      "value": "66941661T",
+      "value": "35221353G",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)",
+      "value": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Promociones Pablo S.L.",
+      "value": "Construcciones Rincón S.L.",
       "holder": "cliente",
       "registered": true,
       "common_words": [
-        "Promociones"
+        "Construcciones"
       ]
     },
     {
       "kind": "nif",
-      "value": "B39151097",
+      "value": "B39844105",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Callejón Ricardo Herrera, 25, 5.º dcha., 39470 Piélagos (Cantabria)",
+      "value": "Alameda Bibiana Pascual, 15, 4.º izda., 39300 Torrelavega (Cantabria)",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "460 98 55 42",
+      "value": "469 11 76 04",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "email",
-      "value": "reformasyalbanileriapolo@correo.example",
-      "holder": "profesional",
-      "registered": true,
-      "common_words": []
-    },
-    {
-      "kind": "iban",
-      "value": "ES45 0000 9459 9818 1702 5785",
+      "value": "reformasyalbanileriapla@correo.example",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Albina Pagès Atienza",
+      "value": "Rocío Cabezas",
       "holder": "tercero",
       "registered": false,
-      "common_words": []
+      "common_words": [
+        "Cabezas"
+      ]
     },
     {
       "kind": "nombre",
-      "value": "Paulino Bonilla Perelló",
+      "value": "Manu Barrio Bayo",
       "holder": "tercero",
       "registered": false,
-      "common_words": []
+      "common_words": [
+        "Barrio"
+      ]
     },
     {
       "kind": "nombre",
-      "value": "Griselda Busquets Briones",
+      "value": "Buenaventura Lladó Blanco",
       "holder": "tercero",
       "registered": false,
-      "common_words": []
+      "common_words": [
+        "Blanco"
+      ]
     }
   ]
 }

@@ -4,7 +4,7 @@
   "professional": "albanil",
   "pdf": "samples/holdout/albanil/doc-006.pdf",
   "document_type": "factura",
-  "layout": "tabla_clasica",
+  "layout": "logotipo_pie_extenso",
   "scanned": false,
   "pages": 1,
   "is_trap": false,
@@ -13,161 +13,178 @@
   "expected_review_reasons": [],
   "extraction": {
     "issuer": {
-      "name": "Marianela Polo Marquez",
-      "tax_id": "66941661T",
-      "address": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)"
+      "name": "Pepita Pla Espada",
+      "tax_id": "35221353G",
+      "address": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)"
     },
     "customer": {
-      "name": "Promociones Pablo S.L.",
-      "tax_id": "B39151097",
-      "address": "Callejón Ricardo Herrera, 25, 5.º dcha., 39470 Piélagos (Cantabria)"
+      "name": "Comunidad de Propietarios Plaza Raquel Miguel 21",
+      "tax_id": "H39106935",
+      "address": "Plaza Raquel Miguel, 21, 39001 Santander (Cantabria)"
     },
-    "number": "FA-2026-0011",
-    "date": "2026-04-29",
+    "number": "FA-2026-0008",
+    "date": "2026-05-04",
     "valid_until": null,
-    "due_date": "2026-06-28",
+    "due_date": "2026-05-19",
     "lines": [
       {
-        "concept": "Trasdosado de placa de yeso laminado",
-        "quantity": "142.5",
+        "concept": "Enfoscado de mortero",
+        "quantity": "13",
         "unit": "m²",
-        "unit_price": "23.50",
+        "unit_price": "14.67",
         "discount": null,
-        "amount": "3348.75",
-        "vat_rate": null
+        "amount": "190.71",
+        "vat_rate": "10"
       },
       {
-        "concept": "Ayudas de albañilería a instalaciones",
-        "quantity": "1",
-        "unit": "pa",
-        "unit_price": "474.50",
+        "concept": "Cemento gris en saco de 25 kg",
+        "quantity": "6",
+        "unit": "saco",
+        "unit_price": "6.20",
         "discount": null,
-        "amount": "474.50",
-        "vat_rate": null
+        "amount": "37.20",
+        "vat_rate": "10"
       },
       {
-        "concept": "Oficial de primera albañil en la vivienda de Modesta Barón Vilar",
-        "quantity": "41",
+        "concept": "Arena de río lavada",
+        "quantity": "1.5",
+        "unit": "m³",
+        "unit_price": "36.53",
+        "discount": null,
+        "amount": "54.80",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Oficial de primera albañil en la vivienda de Paca Ortiz Porta",
+        "quantity": "15",
         "unit": "h",
-        "unit_price": "30.50",
+        "unit_price": "29.00",
         "discount": null,
-        "amount": "1250.50",
-        "vat_rate": null
+        "amount": "435.00",
+        "vat_rate": "10"
       }
     ],
     "vat_breakdown": [
       {
-        "rate": null,
-        "base": "5073.75",
-        "amount": "0.00"
+        "rate": "10",
+        "base": "717.71",
+        "amount": "71.77"
       }
     ],
-    "reverse_charge": true,
-    "base": "5073.75",
-    "vat_rate": null,
-    "vat_amount": "0.00",
-    "withholding": {
-      "rate": "1",
-      "amount": "50.74"
-    },
+    "reverse_charge": false,
+    "base": "717.71",
+    "vat_rate": "10",
+    "vat_amount": "71.77",
+    "withholding": null,
     "guarantee": null,
-    "total": "5023.01",
-    "amount_due": "5023.01"
+    "total": "789.48",
+    "amount_due": "789.48"
   },
   "other": null,
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Marianela Polo Marquez",
+      "value": "Pepita Pla Espada",
       "holder": "profesional",
       "registered": true,
       "common_words": [
-        "Polo"
+        "Espada"
       ]
     },
     {
       "kind": "nif",
-      "value": "66941661T",
+      "value": "35221353G",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Via de María Jesús Hidalgo, 58, 2.º A, 39300 Torrelavega (Cantabria)",
+      "value": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Promociones Pablo S.L.",
+      "value": "Comunidad de Propietarios Plaza Raquel Miguel 21",
       "holder": "cliente",
       "registered": true,
       "common_words": [
-        "Promociones"
+        "Comunidad",
+        "Propietarios",
+        "Plaza"
       ]
     },
     {
       "kind": "nif",
-      "value": "B39151097",
+      "value": "H39106935",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Callejón Ricardo Herrera, 25, 5.º dcha., 39470 Piélagos (Cantabria)",
+      "value": "Plaza Raquel Miguel, 21, 39001 Santander (Cantabria)",
       "holder": "cliente",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "460 98 55 42",
+      "value": "469 11 76 04",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "email",
-      "value": "reformasyalbanileriapolo@correo.example",
+      "value": "reformasyalbanileriapla@correo.example",
       "holder": "profesional",
       "registered": true,
       "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Reformas y Albañilería Pla",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Reformas",
+        "Albañilería"
+      ]
     },
     {
       "kind": "iban",
-      "value": "ES45 0000 9459 9818 1702 5785",
+      "value": "ES64 0000 6928 5613 1702 1081",
       "holder": "profesional",
       "registered": true,
       "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Jessica Barrios Cabello",
+      "value": "Rita Perera Alba",
       "holder": "tercero",
       "registered": false,
       "common_words": [
-        "Barrios",
-        "Cabello"
+        "Alba"
       ]
     },
     {
       "kind": "nombre",
-      "value": "Berta Feijoo Mateu",
+      "value": "Natividad Benavent",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Natividad"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Paca Ortiz Porta",
       "holder": "tercero",
       "registered": false,
       "common_words": []
-    },
-    {
-      "kind": "nombre",
-      "value": "Modesta Barón Vilar",
-      "holder": "tercero",
-      "registered": false,
-      "common_words": [
-        "Modesta"
-      ]
     }
   ]
 }

@@ -1,7 +1,8 @@
 """Diccionario de la cuenta para la seudonimización (capa 1 de ADR-030, RN-11).
 
-Los datos registrados de la cuenta (el profesional y sus clientes) se
-sustituyen siempre, aunque el reconocimiento de nombres no los vea. Se lee en
+Los datos registrados de la cuenta (el profesional, con su nombre comercial,
+teléfono, email e IBAN, y sus clientes) se sustituyen siempre, aunque el
+reconocimiento de nombres no los vea. Se lee en
 su propia transacción, con la cuenta fijada (RLS, ADR-024): nunca entra un
 dato de otra cuenta. Los proveedores se añaden cuando existan en el modelo.
 """
@@ -42,12 +43,25 @@ class UnitOfWorkAccountDictionary:
 
 
 def _professional(professional: Professional) -> KnownParty:
+    """Nombre o razón social y nombre comercial, NIF, domicilio, teléfono, email e IBAN."""
+    names: tuple[str, ...] = (professional.name,)
+    if professional.trade_name is not None and professional.trade_name != professional.name:
+        names = (professional.name, professional.trade_name)
     return KnownParty(
         role=PartyRole.PROFESSIONAL,
-        names=(professional.name,),
-        tax_ids=() if professional.tax_id is None else (str(professional.tax_id),),
-        addresses=() if professional.address is None else (professional.address,),
+        names=names,
+        tax_ids=_text(professional.tax_id),
+        addresses=_text(professional.address),
+        # Teléfono en E.164 (+34...) e IBAN compacto: los patrones del
+        # diccionario admiten el prefijo y los separadores con que se imprimen.
+        phones=_text(professional.phone),
+        emails=_text(professional.email),
+        ibans=_text(professional.iban),
     )
+
+
+def _text(value: object) -> tuple[str, ...]:
+    return () if value is None else (str(value),)
 
 
 def _customer(customer: Customer) -> KnownParty:
