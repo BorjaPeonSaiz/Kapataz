@@ -88,7 +88,11 @@ class _Input(BaseModel):
 
 
 class DocumentSummaryOut(BaseModel):
-    """Un documento del listado: estado y motivos de descarte o de fallo, sin la extracción."""
+    """Un documento del listado: estado, motivos de descarte o de fallo y cuántos avisos tiene.
+
+    Un documento excluido conserva el motivo de descarte o de fallo con el que
+    llegó, para enseñarlo y para volver a ese estado al reabrirlo.
+    """
 
     id: UUID
     filename: str
@@ -97,13 +101,25 @@ class DocumentSummaryOut(BaseModel):
     uploaded_at: datetime
     approved_at: datetime | None
     discarded_as: OtherKindValue | None = Field(
-        description="Qué es un documento descartado (RF-IN-02)."
+        description="Qué es un documento descartado (RF-IN-02), también si después se excluyó."
     )
     discard_reason: str | None = Field(description="Motivo visible del descarte.")
-    failure: FailureValue | None
+    failure: FailureValue | None = Field(
+        description="Por qué falló el documento, también si después se excluyó."
+    )
     failure_message: str | None
     failure_retriable: bool | None = Field(
-        description="Si un documento fallido se puede reintentar a mano."
+        description=(
+            "Si el motivo del fallo admite reintentarlo a mano. Solo se reintenta en "
+            "estado `failed`: un excluido se reabre antes."
+        )
+    )
+    review_reason_count: int = Field(
+        ge=0,
+        description=(
+            "Cuántos motivos de revisión tiene (RF-IN-05), los mismos que `review_reasons` del "
+            "detalle; 0 sin extracción."
+        ),
     )
 
 

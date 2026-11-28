@@ -14,6 +14,7 @@ from kapataz.domain.documents.content_hash import ContentHash
 from kapataz.domain.documents.extraction import DocumentKind, Extraction
 from kapataz.domain.documents.historical import HistoricalInvoice, HistoricalQuote
 from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.documents.review import ReviewReason, SuspiciousContent, review_reasons
 from kapataz.domain.documents.source_document import (
     DocumentStatus,
     FailureReason,
@@ -41,10 +42,12 @@ class DocumentProgress:
 
 @dataclass(frozen=True, slots=True)
 class DocumentSummary:
-    """Un documento en el listado de la ingesta: su estado, sin la extracción (fase 4).
+    """Un documento en el listado de la ingesta: su estado y cuántos motivos de revisión tiene.
 
-    Los motivos de revisión y los campos van en el detalle: calcularlos para
-    cada fila obligaría a cargar todas las extracciones de la página.
+    ``extraction`` y ``suspicious_content`` son la extracción vigente y lo
+    sospechoso que se encontró, para contar los motivos de revisión con las
+    mismas reglas que el detalle (``review_reasons``). El repositorio las carga
+    para toda la página de una vez, nunca documento a documento.
     """
 
     id: SourceDocumentId
@@ -55,6 +58,15 @@ class DocumentSummary:
     failure: FailureReason | None
     uploaded_at: datetime
     approved_at: datetime | None
+    extraction: Extraction | None = None
+    suspicious_content: tuple[SuspiciousContent, ...] = ()
+
+    @property
+    def review_reasons(self) -> tuple[ReviewReason, ...]:
+        """Los motivos que enseñaría el detalle ahora; sin extracción, ninguno."""
+        if self.extraction is None:
+            return ()
+        return review_reasons(self.extraction, self.suspicious_content)
 
 
 @dataclass(frozen=True, slots=True)

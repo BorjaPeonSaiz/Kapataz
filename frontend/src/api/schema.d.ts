@@ -146,14 +146,509 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Documentos de la cuenta, del más reciente al más antiguo */
+        get: operations["list_documents_api_documents_get"];
+        put?: never;
+        /**
+         * Sube uno o varios PDF
+         * @description multipart/form-data con 1 a 10 ficheros en `files`. Cada uno tiene su resultado: `imported`, `duplicate` (RF-IN-07: el documento que ya estaba) o `rejected` (`/problemas/no-es-un-pdf`, `/problemas/pdf-demasiado-grande`). El tipo se comprueba por el contenido. Un cuerpo de más de 210763776 bytes se corta sin leerlo (413).
+         */
+        post: operations["upload_documents_api_documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Progreso de la ingesta de la cuenta en streaming (SSE) */
+        get: operations["document_events_api_documents_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detalle de un documento para revisarlo */
+        get: operations["get_document_api_documents__document_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** El PDF original del documento */
+        get: operations["get_document_file_api_documents__document_id__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/customer-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Clientes con los que enlazar el documento al aprobarlo (RF-IN-08) */
+        get: operations["customer_candidates_api_documents__document_id__customer_candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/extraction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Corrige la extracción (crea otra; la anterior se conserva) */
+        put: operations["correct_extraction_api_documents__document_id__extraction_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aprueba el documento: pasa al histórico y cuenta para las consultas
+         * @description Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con `pending_reasons` (código, gravedad y campo de cada uno; `ApprovalBlockedProblem`). Los demás 409 son un `Problem` sin extensiones.
+         */
+        post: operations["approve_document_api_documents__document_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/exclude": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Excluye el documento: deja de contar y, si estaba aprobado, sale del histórico
+         * @description Se excluye un documento en revisión, aprobado, fallido o descartado (RN-08); uno que aún está en la cola responde 409. Solo el aprobado tiene histórico que retirar. El excluido conserva su extracción, su motivo de fallo o su descarte.
+         */
+        post: operations["exclude_document_api_documents__document_id__exclude_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reabre un documento excluido: vuelve al estado del que salió
+         * @description Con extracción, a `needs_review` o `ready` según las reglas actuales (un aprobado no recupera la aprobación: se aprueba otra vez y crea otro histórico). Un fallido vuelve a `failed` y un descartado a `discarded`, con su motivo. Si no está excluido, 409.
+         */
+        post: operations["reopen_document_api_documents__document_id__reopen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reintenta un documento fallido */
+        post: operations["retry_document_api_documents__document_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{document_id}/reclassify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rescata un documento descartado indicando si es factura o presupuesto */
+        post: operations["reclassify_document_api_documents__document_id__reclassify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AlreadyImportedOut
+         * @description RF-IN-07: ese PDF ya estaba en la cuenta; no se ha duplicado.
+         */
+        AlreadyImportedOut: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            outcome: "duplicate";
+            /** Filename */
+            filename: string;
+            /**
+             * Existing Document Id
+             * Format: uuid
+             */
+            existing_document_id: string;
+            /**
+             * Existing Uploaded At
+             * Format: date-time
+             */
+            existing_uploaded_at: string;
+        };
+        /** ApproveRequest */
+        ApproveRequest: {
+            /**
+             * Acknowledged
+             * @description Motivos que se aceptan tal como están («Mantener el total tal como está»).
+             */
+            acknowledged?: ("linea_no_cuadra" | "base_no_cuadra" | "cuota_iva_no_cuadra" | "retencion_no_cuadra" | "total_no_cuadra" | "garantia_no_cuadra" | "liquido_no_cuadra" | "falta_nif_cliente" | "nif_no_valido" | "falta_dato" | "confianza_baja" | "contenido_sospechoso")[];
+            /**
+             * Customer Id
+             * @description Cliente existente con el que enlazar (fusión propuesta confirmada). Null: el del NIF del documento o uno nuevo.
+             */
+            customer_id?: string | null;
+        };
+        /** Body_upload_documents_api_documents_post */
+        Body_upload_documents_api_documents_post: {
+            /**
+             * Files
+             * @description Los PDF que se importan.
+             */
+            files: string[];
+        };
         /** ChatRequest */
         ChatRequest: {
             /** Message */
             message: string;
+        };
+        /**
+         * CustomerCandidatesOut
+         * @description RF-IN-08: el cliente con el mismo NIF y los parecidos por nombre.
+         */
+        CustomerCandidatesOut: {
+            same_tax_id: components["schemas"]["CustomerOut"] | null;
+            /** Similar */
+            similar: components["schemas"]["CustomerOut"][];
+        };
+        /** CustomerOut */
+        CustomerOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Tax Id */
+            tax_id: string | null;
+            /** Address */
+            address: string | null;
+        };
+        /** DocumentDetailOut */
+        DocumentDetailOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Filename */
+            filename: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "uploaded" | "read" | "needs_review" | "ready" | "approved" | "discarded" | "excluded" | "failed";
+            /** Kind */
+            kind: ("factura" | "presupuesto" | "otro") | null;
+            /**
+             * Uploaded At
+             * Format: date-time
+             */
+            uploaded_at: string;
+            /** Approved At */
+            approved_at: string | null;
+            /**
+             * Discarded As
+             * @description Qué es un documento descartado (RF-IN-02), también si después se excluyó.
+             */
+            discarded_as: ("albaran_proveedor" | "factura_proveedor" | "carta_comunidad" | "hoja_de_pedido" | "parte_de_trabajo" | "desconocido") | null;
+            /**
+             * Discard Reason
+             * @description Motivo visible del descarte.
+             */
+            discard_reason: string | null;
+            /**
+             * Failure
+             * @description Por qué falló el documento, también si después se excluyó.
+             */
+            failure: ("encrypted" | "unreadable" | "too_large" | "pseudonymization_failed" | "ai_unavailable" | "ai_limit_reached" | "invalid_extraction" | "internal") | null;
+            /** Failure Message */
+            failure_message: string | null;
+            /**
+             * Failure Retriable
+             * @description Si el motivo del fallo admite reintentarlo a mano. Solo se reintenta en estado `failed`: un excluido se reabre antes.
+             */
+            failure_retriable: boolean | null;
+            /**
+             * Review Reason Count
+             * @description Cuántos motivos de revisión tiene (RF-IN-05), los mismos que `review_reasons` del detalle; 0 sin extracción.
+             */
+            review_reason_count: number;
+            /** Text Source */
+            text_source: ("pdf_text" | "ocr") | null;
+            /** Review Reasons */
+            review_reasons: components["schemas"]["ReviewReasonOut"][];
+            /** Suspicious Content */
+            suspicious_content: components["schemas"]["SuspiciousContentOut"][];
+            extraction: components["schemas"]["ExtractionOut"] | null;
+            /** @description Cliente con el que se enlazó al aprobar (RF-IN-08). */
+            customer: components["schemas"]["CustomerOut"] | null;
+        };
+        /** DocumentPageOut */
+        DocumentPageOut: {
+            /** Items */
+            items: components["schemas"]["DocumentSummaryOut"][];
+            /**
+             * Next Cursor
+             * @description Se pasa como `cursor` para pedir la página siguiente; null si no hay más.
+             */
+            next_cursor: string | null;
+        };
+        /**
+         * DocumentSummaryOut
+         * @description Un documento del listado: estado, motivos de descarte o de fallo y cuántos avisos tiene.
+         *
+         *     Un documento excluido conserva el motivo de descarte o de fallo con el que
+         *     llegó, para enseñarlo y para volver a ese estado al reabrirlo.
+         */
+        DocumentSummaryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Filename */
+            filename: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "uploaded" | "read" | "needs_review" | "ready" | "approved" | "discarded" | "excluded" | "failed";
+            /** Kind */
+            kind: ("factura" | "presupuesto" | "otro") | null;
+            /**
+             * Uploaded At
+             * Format: date-time
+             */
+            uploaded_at: string;
+            /** Approved At */
+            approved_at: string | null;
+            /**
+             * Discarded As
+             * @description Qué es un documento descartado (RF-IN-02), también si después se excluyó.
+             */
+            discarded_as: ("albaran_proveedor" | "factura_proveedor" | "carta_comunidad" | "hoja_de_pedido" | "parte_de_trabajo" | "desconocido") | null;
+            /**
+             * Discard Reason
+             * @description Motivo visible del descarte.
+             */
+            discard_reason: string | null;
+            /**
+             * Failure
+             * @description Por qué falló el documento, también si después se excluyó.
+             */
+            failure: ("encrypted" | "unreadable" | "too_large" | "pseudonymization_failed" | "ai_unavailable" | "ai_limit_reached" | "invalid_extraction" | "internal") | null;
+            /** Failure Message */
+            failure_message: string | null;
+            /**
+             * Failure Retriable
+             * @description Si el motivo del fallo admite reintentarlo a mano. Solo se reintenta en estado `failed`: un excluido se reabre antes.
+             */
+            failure_retriable: boolean | null;
+            /**
+             * Review Reason Count
+             * @description Cuántos motivos de revisión tiene (RF-IN-05), los mismos que `review_reasons` del detalle; 0 sin extracción.
+             */
+            review_reason_count: number;
+        };
+        /** ExtractionOut */
+        ExtractionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "model" | "review";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "factura" | "presupuesto";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            values: components["schemas"]["ExtractionValues"];
+            /** Fields */
+            fields: components["schemas"]["FieldOut"][];
+        };
+        /**
+         * ExtractionValues
+         * @description Lo que pone el documento, campo a campo. Null: el documento no lo trae.
+         *
+         *     ``total`` es el total impreso (base + cuota − retención de IRPF) y
+         *     ``amount_due``, el líquido a percibir (total − garantía).
+         */
+        ExtractionValues: {
+            issuer?: components["schemas"]["PartyValues"];
+            customer?: components["schemas"]["PartyValues"];
+            /** Number */
+            number?: string | null;
+            /** Issue Date */
+            issue_date?: string | null;
+            /**
+             * Valid Until
+             * @description Solo presupuestos.
+             */
+            valid_until?: string | null;
+            /**
+             * Due Date
+             * @description Solo facturas.
+             */
+            due_date?: string | null;
+            /** Lines */
+            lines?: components["schemas"]["LineValues"][];
+            /** Vat Breakdown */
+            vat_breakdown?: components["schemas"]["VatRowValues"][];
+            /** Reverse Charge */
+            reverse_charge?: boolean | null;
+            /** Withholding Rate */
+            withholding_rate?: string | null;
+            /** Withholding Amount */
+            withholding_amount?: string | null;
+            /** Guarantee Rate */
+            guarantee_rate?: string | null;
+            /** Guarantee Amount */
+            guarantee_amount?: string | null;
+            /** Total */
+            total?: string | null;
+            /** Amount Due */
+            amount_due?: string | null;
+        };
+        /**
+         * FieldLocationOut
+         * @description Caja del campo en el PDF: página desde 1 y puntos PDF desde arriba a la izquierda.
+         */
+        FieldLocationOut: {
+            /** Page */
+            page: number;
+            /** X0 */
+            x0: number;
+            /** Top */
+            top: number;
+            /** X1 */
+            x1: number;
+            /** Bottom */
+            bottom: number;
+        };
+        /** FieldOut */
+        FieldOut: {
+            /**
+             * Path
+             * @description Ruta del campo: `customer.tax_id`, `lines[2].amount`…
+             */
+            path: string;
+            /** Label */
+            label: string;
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "high" | "medium" | "low";
+            location: components["schemas"]["FieldLocationOut"] | null;
         };
         /** HealthChecks */
         HealthChecks: {
@@ -178,6 +673,34 @@ export interface components {
             /** Version */
             version: string;
             checks: components["schemas"]["HealthChecks"];
+        };
+        /** ImportedOut */
+        ImportedOut: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            outcome: "imported";
+            /** Filename */
+            filename: string;
+            document: components["schemas"]["DocumentSummaryOut"];
+        };
+        /** LineValues */
+        LineValues: {
+            /** Concept */
+            concept?: string | null;
+            /** Quantity */
+            quantity?: string | null;
+            /** Unit */
+            unit?: string | null;
+            /** Unit Price */
+            unit_price?: string | null;
+            /** Discount */
+            discount?: string | null;
+            /** Amount */
+            amount?: string | null;
+            /** Vat Rate */
+            vat_rate?: string | null;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -204,6 +727,23 @@ export interface components {
              */
             tenant_id: string;
         };
+        /** PartyValues */
+        PartyValues: {
+            /** Name */
+            name?: string | null;
+            /** Tax Id */
+            tax_id?: string | null;
+            /** Address */
+            address?: string | null;
+        };
+        /** ReclassifyRequest */
+        ReclassifyRequest: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "factura" | "presupuesto";
+        };
         /** RegisterRequest */
         RegisterRequest: {
             /**
@@ -213,6 +753,79 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /** RejectedOut */
+        RejectedOut: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            outcome: "rejected";
+            /** Filename */
+            filename: string;
+            /**
+             * Type
+             * @description Tipo del problema: `/problemas/no-es-un-pdf`…
+             */
+            type: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * ReviewReasonOut
+         * @description Motivo de revisión (RF-IN-05). ``printed`` y ``expected`` solo en las cuentas.
+         */
+        ReviewReasonOut: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "linea_no_cuadra" | "base_no_cuadra" | "cuota_iva_no_cuadra" | "retencion_no_cuadra" | "total_no_cuadra" | "garantia_no_cuadra" | "liquido_no_cuadra" | "falta_nif_cliente" | "nif_no_valido" | "falta_dato" | "confianza_baja" | "contenido_sospechoso";
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "blocking" | "needs_acknowledgment" | "informative";
+            /** Detail */
+            detail: string;
+            /** Field */
+            field: string | null;
+            /** Printed */
+            printed: string | null;
+            /** Expected */
+            expected: string | null;
+            /** Difference */
+            difference: string | null;
+        };
+        /** SuspiciousContentOut */
+        SuspiciousContentOut: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "text" | "ocr" | "metadata";
+            /** Page */
+            page: number | null;
+        };
+        /**
+         * UploadOut
+         * @description Un resultado por fichero, en el orden en que se subieron.
+         */
+        UploadOut: {
+            /** Items */
+            items: (components["schemas"]["ImportedOut"] | components["schemas"]["AlreadyImportedOut"] | components["schemas"]["RejectedOut"])[];
+        };
+        /** VatRowValues */
+        VatRowValues: {
+            /**
+             * Rate
+             * @description Null con inversión del sujeto pasivo.
+             */
+            rate?: string | null;
+            /** Base */
+            base?: string | null;
+            /** Amount */
+            amount?: string | null;
         };
         /** VerifyEmailRequest */
         VerifyEmailRequest: {
@@ -227,6 +840,28 @@ export interface components {
             msg: string;
             /** Type */
             type: string;
+        };
+        /**
+         * DocumentProgressOut
+         * @description Evento `document` del SSE: solo identificadores y estado.
+         */
+        DocumentProgressOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "uploaded" | "read" | "needs_review" | "ready" | "approved" | "discarded" | "excluded" | "failed";
+            /** Kind */
+            kind: ("factura" | "presupuesto" | "otro") | null;
+            /** Discarded As */
+            discarded_as: ("albaran_proveedor" | "factura_proveedor" | "carta_comunidad" | "hoja_de_pedido" | "parte_de_trabajo" | "desconocido") | null;
+            /** Failure */
+            failure: ("encrypted" | "unreadable" | "too_large" | "pseudonymization_failed" | "ai_unavailable" | "ai_limit_reached" | "invalid_extraction" | "internal") | null;
         };
         /**
          * Problem
@@ -249,6 +884,64 @@ export interface components {
              * @default null
              */
             errors: components["schemas"]["FieldError"][] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PendingReasonOut
+         * @description Un motivo que impide aprobar: el campo que hay que corregir o aceptar (RF-IN-06).
+         */
+        PendingReasonOut: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "linea_no_cuadra" | "base_no_cuadra" | "cuota_iva_no_cuadra" | "retencion_no_cuadra" | "total_no_cuadra" | "garantia_no_cuadra" | "liquido_no_cuadra" | "falta_nif_cliente" | "nif_no_valido" | "falta_dato" | "confianza_baja" | "contenido_sospechoso";
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "blocking" | "needs_acknowledgment" | "informative";
+            /**
+             * Field
+             * @description Ruta del campo: `total`, `lines[2].amount`…
+             */
+            field: string | null;
+        };
+        /**
+         * ApprovalBlockedProblem
+         * @description 409 `/problemas/aprobacion-bloqueada`: un `Problem` con los motivos pendientes.
+         *
+         *     `pending_reasons` es un miembro de extensión de RFC 9457 (§3.2).
+         */
+        ApprovalBlockedProblem: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "/problemas/aprobacion-bloqueada";
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: 409;
+            /**
+             * Detail
+             * @default null
+             */
+            detail: string | null;
+            /**
+             * Errors
+             * @default null
+             */
+            errors: components["schemas"]["FieldError"][] | null;
+            /**
+             * Pending Reasons
+             * @description Motivos sin corregir o sin aceptar, en el orden del detalle.
+             */
+            pending_reasons: components["schemas"]["PendingReasonOut"][];
         } & {
             [key: string]: unknown;
         };
@@ -535,6 +1228,700 @@ export interface operations {
             };
             /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_documents_api_documents_get: {
+        parameters: {
+            query?: {
+                /** @description Filtra por uno o varios estados. */
+                status?: ("uploaded" | "read" | "needs_review" | "ready" | "approved" | "discarded" | "excluded" | "failed")[] | null;
+                /** @description `next_cursor` de la página anterior. */
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentPageOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    upload_documents_api_documents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_documents_api_documents_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    document_events_api_documents_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stream `text/event-stream` con el progreso de la ingesta de la cuenta. Eventos: `ready` (`{}`) al quedar suscrito, momento de leer el listado; `document` (`DocumentProgressOut`: id, estado, clase, descarte y fallo; nunca el nombre ni el contenido) por cada documento que cambia; `resync` (`{}`) si hay que releer el listado; y el comentario `: ping` como latido. El servidor cierra el flujo cada 10 minutos y el navegador vuelve a conectar solo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_document_api_documents__document_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDetailOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_document_file_api_documents__document_id__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El PDF tal como se subió, como descarga. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    customer_candidates_api_documents__document_id__customer_candidates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCandidatesOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    correct_extraction_api_documents__document_id__extraction_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtractionValues"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDetailOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    approve_document_api_documents__document_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDetailOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApprovalBlockedProblem"] | components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exclude_document_api_documents__document_id__exclude_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDetailOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reopen_document_api_documents__document_id__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDetailOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retry_document_api_documents__document_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDetailOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reclassify_document_api_documents__document_id__reclassify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReclassifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDetailOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

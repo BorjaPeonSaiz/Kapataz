@@ -11,6 +11,7 @@ from urllib.parse import quote
 import pytest
 
 from kapataz.api.csrf import CSRF_HEADER
+from kapataz.api.errors import ApprovalBlockedProblem
 from kapataz.application.ports.ingestion import (
     DiscardAsOther,
     ExtractedDocument,
@@ -37,6 +38,12 @@ from tests.unit.domain.document_factories import party
 
 EMAIL = "ingesta@ejemplo.es"
 OTHER_EMAIL = "otra-cuenta@ejemplo.es"
+
+
+def _back_to(h, email):
+    """Vuelve a una cuenta que ya existe, sin registrarla otra vez."""
+    assert h.post("/api/auth/logout").status_code == 204
+    assert h.log_in(email).status_code == 204
 
 
 def _detail(h, document_id):
@@ -174,6 +181,36 @@ def test_sin_ficheros_es_un_error_de_validacion():
 # ---------------------------------------------------------------- listado
 
 
+@pytest.mark.req("RF-IN-05")
+@pytest.mark.req("RF-IN-06")
+def test_el_listado_dice_cuantos_motivos_de_revision_tiene_cada_documento():
+    wrong = model_extraction(total="1300.00", amount_due=None, customer=party(tax_id=None))
+    with harness() as h:
+        tenant_id = log_in(h, EMAIL)
+        flagged = upload_one(h, "Mal sumada.pdf")
+        process(h, tenant_id, flagged, outcome=ExtractedDocument(wrong))
+        ready = upload_one(h, "Cuadra.pdf")
+        process(h, tenant_id, ready)
+        failed = upload_one(h, "Cifrada.pdf")
+        process(h, tenant_id, failed, outcome=InterpretationFailedError(FailureReason.ENCRYPTED))
+        pending = upload_one(h, "En cola.pdf")
+        listed = {doc["id"]: doc for doc in h.client.get("/api/documents").json()["items"]}
+        flagged_detail = _detail(h, flagged)
+        excluded = h.post(f"/api/documents/{flagged}/exclude").json()
+        listed_excluded = h.client.get("/api/documents", params={"status": "excluded"}).json()
+
+    reasons = flagged_detail["review_reasons"]
+    assert {r["code"] for r in reasons} >= {"total_no_cuadra", "falta_nif_cliente"}
+    assert listed[flagged]["review_reason_count"] == len(reasons)
+    assert flagged_detail["review_reason_count"] == len(reasons)
+    assert listed[ready]["review_reason_count"] == 0
+    assert listed[failed]["review_reason_count"] == 0
+    assert listed[pending]["review_reason_count"] == 0
+    # Un excluido con extracción sigue contando sus motivos, igual que su detalle.
+    assert excluded["review_reason_count"] == len(reasons)
+    assert listed_excluded["items"][0]["review_reason_count"] == len(reasons)
+
+
 @pytest.mark.req("RF-IN-06")
 def test_el_listado_se_pagina_con_cursor_y_filtra_por_estado():
     with harness() as h:
@@ -278,6 +315,8 @@ def test_aprobar_con_un_motivo_sin_aceptar_responde_con_los_motivos_pendientes()
     assert problem["pending_reasons"] == [
         {"code": "total_no_cuadra", "severity": "needs_acknowledgment", "field": "total"}
     ]
+    # El cuerpo cumple el esquema publicado como extensión de problem+json.
+    assert ApprovalBlockedProblem.model_validate(problem).pending_reasons[0].field == "total"
     assert accepted.status_code == 200
     assert accepted.json()["status"] == "approved"
 
@@ -353,6 +392,74 @@ def test_excluir_un_aprobado_borra_su_historico_y_reabrir_lo_devuelve_a_revision
     assert reopened.json()["status"] == "ready"
     assert again.status_code == 409
     assert again.json()["type"] == "/problemas/cambio-de-estado-de-documento-no-permitido"
+
+
+@pytest.mark.req("RN-08")
+@pytest.mark.req("RF-IN-01")
+def test_un_fallo_definitivo_se_excluye_y_al_reabrirlo_vuelve_a_fallido():
+    encrypted = InterpretationFailedError(FailureReason.ENCRYPTED)
+    with harness() as h:
+        tenant_id = log_in(h, EMAIL)
+        document_id = upload_one(h)
+        process(h, tenant_id, document_id, outcome=encrypted)
+        excluded = h.post(f"/api/documents/{document_id}/exclude")
+        listed_excluded = h.client.get("/api/documents", params={"status": "excluded"}).json()
+        listed_failed = h.client.get("/api/documents", params={"status": "failed"}).json()
+        retry_excluded = h.post(f"/api/documents/{document_id}/retry")
+        historical = dict(h.uow_factory.state.historical)
+        reopened = h.post(f"/api/documents/{document_id}/reopen")
+        retry_permanent = h.post(f"/api/documents/{document_id}/retry")
+
+    assert excluded.status_code == 200, excluded.text
+    body = excluded.json()
+    assert body["status"] == "excluded"
+    assert body["failure"] == "encrypted"
+    assert body["failure_message"] == "el PDF está protegido con contraseña"
+    assert body["extraction"] is None
+    assert body["review_reasons"] == []
+    assert body["review_reason_count"] == 0
+    assert [doc["id"] for doc in listed_excluded["items"]] == [document_id]
+    assert listed_failed["items"] == []
+    # Un excluido no se reintenta: primero se reabre.
+    assert retry_excluded.status_code == 409
+    assert historical == {}
+    assert reopened.json()["status"] == "failed"
+    assert reopened.json()["failure"] == "encrypted"
+    assert retry_permanent.status_code == 409
+
+
+@pytest.mark.req("RN-08")
+@pytest.mark.req("RF-IN-02")
+def test_un_descartado_se_excluye_y_al_reabrirlo_vuelve_a_descartado():
+    with harness() as h:
+        tenant_id = log_in(h, EMAIL)
+        document_id = upload_one(h)
+        process(h, tenant_id, document_id, outcome=DiscardAsOther(OtherDocumentKind.WORK_REPORT))
+        excluded = h.post(f"/api/documents/{document_id}/exclude")
+        rescue = h.post(f"/api/documents/{document_id}/reclassify", {"kind": "factura"})
+        reopened = h.post(f"/api/documents/{document_id}/reopen")
+        historical = dict(h.uow_factory.state.historical)
+
+    assert excluded.json()["status"] == "excluded"
+    assert excluded.json()["discarded_as"] == "parte_de_trabajo"
+    assert excluded.json()["discard_reason"] == "No se importa: es un parte de trabajo."
+    assert rescue.status_code == 409
+    assert reopened.json()["status"] == "discarded"
+    assert reopened.json()["discarded_as"] == "parte_de_trabajo"
+    assert historical == {}
+
+
+@pytest.mark.req("RN-08")
+def test_un_documento_que_aun_esta_en_la_cola_no_se_excluye():
+    with harness() as h:
+        log_in(h, EMAIL)
+        document_id = upload_one(h)
+        refused = h.post(f"/api/documents/{document_id}/exclude")
+        after = _detail(h, document_id)
+
+    assert refused.status_code == 409
+    assert refused.json()["type"] == "/problemas/cambio-de-estado-de-documento-no-permitido"
+    assert after["status"] == "uploaded"
 
 
 @pytest.mark.req("RF-IN-01")
@@ -490,6 +597,33 @@ def _routes(document_id):
         ("POST", f"/api/documents/{document_id}/retry", None),
         ("POST", f"/api/documents/{document_id}/reclassify", {"kind": "factura"}),
     ]
+
+
+@pytest.mark.req("RN-10")
+@pytest.mark.req("RN-08")
+@pytest.mark.owasp("A01")
+def test_un_fallido_de_otra_cuenta_no_se_excluye_ni_se_reabre():
+    encrypted = InterpretationFailedError(FailureReason.ENCRYPTED)
+    with harness() as h:
+        tenant_id = log_in(h, EMAIL)
+        document_id = upload_one(h)
+        process(h, tenant_id, document_id, outcome=encrypted)
+        switch_to(h, OTHER_EMAIL)
+        foreign_exclude = h.post(f"/api/documents/{document_id}/exclude")
+        _back_to(h, EMAIL)
+        h.post(f"/api/documents/{document_id}/exclude")
+        _back_to(h, OTHER_EMAIL)
+        foreign_reopen = h.post(f"/api/documents/{document_id}/reopen")
+        foreign_list = h.client.get("/api/documents", params={"status": "excluded"}).json()
+        _back_to(h, EMAIL)
+        own = _detail(h, document_id)
+
+    assert foreign_exclude.status_code == 404
+    assert foreign_exclude.json()["type"] == "/problemas/documento-no-encontrado"
+    assert foreign_reopen.status_code == 404
+    assert foreign_reopen.json()["type"] == "/problemas/documento-no-encontrado"
+    assert foreign_list["items"] == []
+    assert own["status"] == "excluded"
 
 
 @pytest.mark.req("RN-10")

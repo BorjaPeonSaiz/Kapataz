@@ -123,6 +123,15 @@ El plan y ADR-002 lo piden, pero no está en `pyproject.toml` ni en `uv.lock`. H
 - Copias fuera del servidor, archivado de WAL y copia de `kapataz-uploads`.
 - Alerta de cola atascada (ADR-026), con el resto de la monitorización; umbral por fijar (Borja, 24/11/2026). Hasta entonces, el worker lo vigila solo el healthcheck de Compose.
 - RNF-10: contrastes automáticos.
+- Consumo de IA visible para el usuario: cuántos tokens lleva gastados y cuándo se renueva el límite mensual (P4 de `docs/05-diseno-importacion.md` §11; Borja, 25/11/2026). Hasta entonces, el aviso del límite solo sale cuando falla el primer documento.
+
+## Mejoras de la importación, sin bloque asignado (Borja, 25/11/2026)
+
+Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
+
+- **P3:** reintentar varios documentos a la vez, o reintentar solo los que fallaron por el límite de IA cuando este se renueve. Hoy se reintenta de uno en uno.
+- **P6:** número de documentos por estado en los filtros del listado.
+- **P7:** ver la extracción original junto a la corregida. No hace falta mientras nadie lo pida.
 
 ## Bloque 12 (despliegue y VERI*FACTU)
 

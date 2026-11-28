@@ -72,6 +72,7 @@ def summary_out(summary: DocumentSummary | SourceDocument) -> DocumentSummaryOut
         failure=None if failure is None else failure.value,
         failure_message=None if failure is None else failure.message,
         failure_retriable=None if failure is None else failure.is_retriable,
+        review_reason_count=len(summary.review_reasons),
     )
 
 

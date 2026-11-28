@@ -29,6 +29,10 @@
   --color-on-issued: #FFFFFF;
   --color-issued-bg: #F3E6D8;
   --color-focus: #B04E24;
+  /* Marca sobre el PDF: la página es blanca en los dos modos, así que no cambia. */
+  --color-mark: #7A4A00;
+  --color-mark-bg: rgb(122 74 0 / 0.16);
+  --color-mark-active: #B04E24;
 
   --radius-sm: 8px;
   --radius-md: 14px;
@@ -72,6 +76,10 @@
     --color-on-issued: #1A1512;
     --color-issued-bg: #33291F;
     --color-focus: #F0956A;
+    /* Marca sobre el PDF: la página es blanca en los dos modos, así que no cambia. */
+    --color-mark: #7A4A00;
+    --color-mark-bg: rgb(122 74 0 / 0.16);
+    --color-mark-active: #B04E24;
     --shadow-1: none;
     --shadow-2: none;
     --shadow-3: none;
@@ -106,6 +114,10 @@
   --color-on-issued: #1A1512;
   --color-issued-bg: #33291F;
   --color-focus: #F0956A;
+  /* Marca sobre el PDF: la página es blanca en los dos modos, así que no cambia. */
+  --color-mark: #7A4A00;
+  --color-mark-bg: rgb(122 74 0 / 0.16);
+  --color-mark-active: #B04E24;
   --shadow-1: none;
   --shadow-2: none;
   --shadow-3: none;

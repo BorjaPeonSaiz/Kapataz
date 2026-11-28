@@ -563,7 +563,13 @@ stateDiagram-v2
     approved --> excluded: excluir, y se borra su histórico
     excluded --> needs_review: reabrir
     excluded --> ready: reabrir
+    failed --> excluded: excluir (fallo definitivo, por ejemplo)
+    discarded --> excluded: excluir
+    excluded --> failed: reabrir, con su motivo
+    excluded --> discarded: reabrir, con su motivo
 ```
+
+- Excluir un `failed` o un `discarded` lo aparta sin tocar el histórico, que no tiene (Borja, 25/11/2026; migración 0011). El excluido conserva lo que traía (su extracción, su fallo o su descarte, solo uno) y reabrirlo lo devuelve a ese estado; un aprobado vuelve a revisión, nunca a aprobado.
 
 - Solo `approved` cuenta para consultas, precios y búsquedas (RN-08). Aprobar crea el histórico en la misma transacción.
 - `needs_review` y `ready` esperan los dos al usuario: todo documento se revisa antes de contar, cuadre o no (RF-IN-06).
@@ -910,7 +916,7 @@ Todos en `components/base/`, solo con tokens. Estados comunes a todos los intera
 
 ### Bocetos de pantallas
 
-Convenciones: `|` bordes del dispositivo; `[Botón]` acción; `[*Botón*]` acción principal (relleno); `[#Emitir#]` botón fiscal con candado; `(chip)` chip de estado; `= = =` borde discontinuo (borrador); `###` borde continuo con candado (emitida). Los móviles son de 360 px; se dibuja el portátil solo cuando cambia la estructura.
+Convenciones: `|` bordes del dispositivo; `[Botón]` acción; `[*Botón*]` acción principal (relleno); `[#Emitir#]` botón fiscal con candado; `(chip)` chip de estado; `= = =` borde discontinuo (borrador); `###` borde continuo con candado (emitida). Los móviles son de 360 px; se dibuja el portátil solo cuando cambia la estructura. Hasta el Bloque 10, la cabecera solo lleva la marca y los enlaces Chat y Documentos; el menú completo llega con RF-CF-03.
 
 #### Chat con tarjeta de resultado y tarjeta de acción pendiente
 
@@ -1241,6 +1247,15 @@ Factura en pantalla y en PDF:
 - App: banda superior fija en todas las pantallas del espacio de demostración (`warning` / `warning-bg`, contraste 6,66 en claro y 8,67 en oscuro), con botón «Vaciar datos de ejemplo» (RF-CF-04).
 - Factura y PDF: marca diagonal repetida de texto (no una imagen, para que sea legible a pantalla y a impresión) con contraste ≥ 4,5:1 sobre el fondo, sin tapar importes ni datos legibles; no se puede quitar desde la interfaz.
 - Las cuentas de cortesía con registro cerrado (RN-13) ven siempre esta marca.
+
+#### Importación y revisión de documentos (Bloque 4)
+
+El diseño completo (pantallas Documentos y Revisión, estados, resaltado de campos dudosos sobre el PDF, accesibilidad, microcopias con claves i18n y propuestas) está en [`05-diseno-importacion.md`](./05-diseno-importacion.md). Decisiones que afectan al sistema de diseño:
+
+- Componentes base nuevos: `BaseBadge` (insignia de estado con icono y texto; tonos neutro, en curso, éxito, aviso, error y borrador) y `BaseAlert` (aviso con `role` según gravedad).
+- Tokens nuevos `--color-mark`, `--color-mark-bg` y `--color-mark-active` para marcar campos sobre el PDF: iguales en claro y oscuro porque la página del PDF es siempre blanca (contraste 7,48:1 y 5,30:1 contra blanco; el texto del PDF bajo la marca conserva ≥ 10:1).
+- Aprobar un documento importado no es un acto fiscal: botón primario normal, sin candado ni hoja de confirmación. Lo importado se marca «Del histórico», sin candado, para no confundirlo con una factura emitida.
+- En móvil, la revisión usa pestañas «Datos» y «Documento» (no apilado); ver §1 del documento enlazado.
 
 ### Microcopias clave
 

@@ -134,3 +134,71 @@ def _is_number(spec):
     if spec.get("type") in {"number", "integer"}:
         return True
     return any(_is_number(option) for option in spec.get("anyOf", ()))
+
+
+@pytest.mark.req("RF-IN-05")
+@pytest.mark.req("RF-IN-06")
+def test_el_resumen_del_listado_publica_el_numero_de_motivos_de_revision():
+    schemas = _schema()["components"]["schemas"]
+    for name in ("DocumentSummaryOut", "DocumentDetailOut"):
+        count = schemas[name]["properties"]["review_reason_count"]
+        assert count["type"] == "integer", name
+        assert count["minimum"] == 0, name
+        assert "review_reason_count" in schemas[name]["required"], name
+
+
+@pytest.mark.req("RF-IN-07")
+def test_el_duplicado_al_subir_trae_la_fecha_del_documento_que_ya_estaba():
+    duplicate = _schema()["components"]["schemas"]["AlreadyImportedOut"]
+    assert duplicate["properties"]["existing_uploaded_at"] == {
+        "type": "string",
+        "format": "date-time",
+        "title": "Existing Uploaded At",
+    }
+    assert {"existing_document_id", "existing_uploaded_at"} <= set(duplicate["required"])
+
+
+@pytest.mark.req("RF-IN-01")
+def test_los_ficheros_de_la_subida_se_publican_como_binarios():
+    schema = _schema()
+    body = schema["paths"]["/api/documents"]["post"]["requestBody"]["content"][
+        "multipart/form-data"
+    ]["schema"]
+    name = body["$ref"].rsplit("/", 1)[-1]
+    files = schema["components"]["schemas"][name]["properties"]["files"]
+    assert files["type"] == "array"
+    assert files["items"]["type"] == "string"
+    # openapi-typescript solo lo tipa como fichero con format: binary.
+    assert files["items"]["format"] == "binary"
+
+
+@pytest.mark.req("RF-IN-06")
+def test_el_409_de_aprobar_publica_los_motivos_pendientes_como_extension():
+    schema = _schema()
+    schemas = schema["components"]["schemas"]
+    conflict = schema["paths"]["/api/documents/{document_id}/approve"]["post"]["responses"]["409"]
+    assert conflict["content"]["application/problem+json"]["schema"] == {
+        "anyOf": [
+            {"$ref": "#/components/schemas/ApprovalBlockedProblem"},
+            {"$ref": "#/components/schemas/Problem"},
+        ]
+    }
+    blocked = schemas["ApprovalBlockedProblem"]
+    assert blocked["properties"]["type"]["const"] == "/problemas/aprobacion-bloqueada"
+    assert blocked["properties"]["status"]["const"] == 409
+    assert {"type", "title", "status", "pending_reasons"} <= set(blocked["required"])
+    pending = blocked["properties"]["pending_reasons"]
+    assert pending["items"] == {"$ref": "#/components/schemas/PendingReasonOut"}
+    reason = schemas["PendingReasonOut"]
+    assert set(reason["required"]) == {"code", "severity", "field"}
+    assert "total_no_cuadra" in reason["properties"]["code"]["enum"]
+    assert reason["properties"]["severity"]["enum"] == [
+        "blocking",
+        "needs_acknowledgment",
+        "informative",
+    ]
+    # El resto de rutas siguen con el Problem de siempre.
+    other = schema["paths"]["/api/documents/{document_id}/exclude"]["post"]["responses"]["409"]
+    assert other["content"]["application/problem+json"]["schema"] == {
+        "$ref": "#/components/schemas/Problem"
+    }

@@ -193,6 +193,8 @@ class SqlSourceDocumentRepository:
             row.failure,
             row.uploaded_at,
             row.approved_at,
+            row.current_extraction_id,
+            row.suspicious_content,
         ).where(row.tenant_id == self._scope.tenant_id)
         if statuses:
             statement = statement.where(row.status.in_(sorted(status.value for status in statuses)))
@@ -200,8 +202,16 @@ class SqlSourceDocumentRepository:
             statement = statement.where(
                 tuple_(row.uploaded_at, row.id) < tuple_(after.uploaded_at, after.id)
             )
-        rows = await self._session.execute(
-            statement.order_by(row.uploaded_at.desc(), row.id.desc()).limit(limit)
+        rows = (
+            await self._session.execute(
+                statement.order_by(row.uploaded_at.desc(), row.id.desc()).limit(limit)
+            )
+        ).all()
+        # Las extracciones vigentes de toda la página en dos consultas más (sus
+        # filas y sus campos), por clave primaria: el número de motivos de
+        # revisión de cada documento sale de ellas sin una consulta por fila.
+        extractions = await self._extractions(
+            [r.current_extraction_id for r in rows if r.current_extraction_id is not None]
         )
         return tuple(
             DocumentSummary(
@@ -213,6 +223,8 @@ class SqlSourceDocumentRepository:
                 failure=None if failure is None else FailureReason(failure),
                 uploaded_at=uploaded_at,
                 approved_at=approved_at,
+                extraction=None if extraction_id is None else extractions[extraction_id],
+                suspicious_content=_suspicious_content(suspicious_content),
             )
             for (
                 row_id,
@@ -223,6 +235,8 @@ class SqlSourceDocumentRepository:
                 failure,
                 uploaded_at,
                 approved_at,
+                extraction_id,
+                suspicious_content,
             ) in rows
         )
 
@@ -286,18 +300,27 @@ class SqlSourceDocumentRepository:
         await self._session.flush()
 
     async def _extraction(self, extraction_id: UUID) -> Extraction:
-        row = (
+        return (await self._extractions([extraction_id]))[extraction_id]
+
+    async def _extractions(self, extraction_ids: list[UUID]) -> dict[UUID, Extraction]:
+        """Las extracciones pedidas con sus campos, en dos consultas sea cuantas sean."""
+        if not extraction_ids:
+            return {}
+        rows = list(
             await self._session.scalars(
                 select(ExtractionRow)
                 .where(
                     ExtractionRow.tenant_id == self._scope.tenant_id,
-                    ExtractionRow.id == extraction_id,
+                    ExtractionRow.id.in_(extraction_ids),
                 )
                 .execution_options(populate_existing=True)
             )
-        ).one()
-        fields = await self._fields([extraction_id])
-        return _to_extraction(row, fields.get(extraction_id, []))
+        )
+        if len(rows) != len(set(extraction_ids)):
+            msg = "Falta una extracción vigente: la clave foránea lo impide."
+            raise LookupError(msg)
+        fields = await self._fields([row.id for row in rows])
+        return {row.id: _to_extraction(row, fields.get(row.id, [])) for row in rows}
 
     async def _fields(self, extraction_ids: list[UUID]) -> dict[UUID, list[FieldRecord]]:
         if not extraction_ids:
@@ -478,11 +501,15 @@ def _to_document(row: SourceDocumentRow, extraction: Extraction | None) -> Sourc
         discarded_as=None if row.discarded_as is None else OtherDocumentKind(row.discarded_as),
         failure=None if row.failure is None else FailureReason(row.failure),
         extraction=extraction,
-        suspicious_content=tuple(
-            SuspiciousContent(SuspiciousContentSource(str(item["source"])), _page(item.get("page")))
-            for item in row.suspicious_content
-        ),
+        suspicious_content=_suspicious_content(row.suspicious_content),
         approved_at=row.approved_at,
+    )
+
+
+def _suspicious_content(items: list[dict[str, object]]) -> tuple[SuspiciousContent, ...]:
+    return tuple(
+        SuspiciousContent(SuspiciousContentSource(str(item["source"])), _page(item.get("page")))
+        for item in items
     )
 
 

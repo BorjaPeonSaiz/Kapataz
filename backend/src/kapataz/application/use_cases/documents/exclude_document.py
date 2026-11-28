@@ -2,8 +2,9 @@
 
 Si estaba aprobado, su histórico se borra en la misma transacción. La base de
 datos lo exige al confirmar: un documento que no está aprobado no tiene
-histórico (KZF08). Excluir no borra el PDF ni sus extracciones: se puede
-reabrir.
+histórico (KZF08). Uno en revisión, fallido o descartado no tiene histórico,
+así que excluirlo no lo toca. Excluir no borra el PDF ni sus extracciones: se
+puede reabrir.
 """
 
 from kapataz.application.ports.persistence import UnitOfWorkFactory

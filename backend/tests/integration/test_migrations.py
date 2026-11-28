@@ -1,6 +1,7 @@
 """Migraciones reversibles y sin desfase respecto a los modelos."""
 
 import asyncio
+from hashlib import sha256
 from uuid import uuid4
 
 import pytest
@@ -290,3 +291,69 @@ def test_la_0010_se_deshace_y_se_rehace(create_database):
 
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
     assert asyncio.run(_document_list_index(db)) == created
+
+
+_EXCLUSION_CHECKS = """
+SELECT string_agg(conname || '=' || pg_get_constraintdef(oid), ' | ' ORDER BY conname)
+  FROM pg_constraint
+ WHERE conrelid = 'public.source_documents'::regclass
+   AND conname IN ('ck_source_documents_discarded', 'ck_source_documents_failed',
+                   'ck_source_documents_extraction', 'ck_source_documents_text_source',
+                   'ck_source_documents_excluded')
+"""
+
+_INSERT_DOCUMENT = (
+    "INSERT INTO source_documents (id, tenant_id, filename, content_hash, status, kind, "
+    "text_source, discarded_as, failure, uploaded_at) VALUES (:id, :tenant, 'Documento.pdf', "
+    ":hash, :status, :kind, :text_source, :discarded_as, :failure, now())"
+)
+
+
+def _document(tenant_id, status, *, kind=None, text_source=None, discarded_as=None, failure=None):
+    document_id = uuid4()
+    params = {
+        "id": document_id,
+        "hash": sha256(document_id.bytes).hexdigest(),
+        "tenant": tenant_id,
+        "status": status,
+        "kind": kind,
+        "text_source": text_source,
+        "discarded_as": discarded_as,
+        "failure": failure,
+    }
+    return document_id, (_INSERT_DOCUMENT, params)
+
+
+@pytest.mark.req("RN-08")
+def test_la_0011_se_deshace_reabriendo_los_fallidos_y_descartados_excluidos(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    upgraded = asyncio.run(_owner_sql(db, (_EXCLUSION_CHECKS, {})))
+    assert "ck_source_documents_excluded" in str(upgraded)
+
+    tenant_id = uuid4()
+    failed, insert_failed = _document(tenant_id, "excluded", failure="encrypted")
+    discarded, insert_discarded = _document(
+        tenant_id, "excluded", kind="otro", text_source="pdf_text", discarded_as="desconocido"
+    )
+    pending, insert_pending = _document(tenant_id, "uploaded")
+    asyncio.run(
+        _owner_sql(
+            db,
+            _insert_tenant(tenant_id, "standard", None),
+            insert_failed,
+            insert_discarded,
+            insert_pending,
+        )
+    )
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0010_listado_de_documentos")))
+    statuses = dict(asyncio.run(_owner_sql(db, ("SELECT id, status FROM source_documents", {}))))
+    restored = asyncio.run(_owner_sql(db, (_EXCLUSION_CHECKS, {})))
+
+    assert statuses == {failed: "failed", discarded: "discarded", pending: "uploaded"}
+    assert "ck_source_documents_excluded" not in str(restored)
+    assert "((status)::text = 'failed'::text) = (failure IS NOT NULL)" in str(restored)
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_EXCLUSION_CHECKS, {}))) == upgraded

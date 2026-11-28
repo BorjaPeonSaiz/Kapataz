@@ -276,9 +276,12 @@ async def correct_extraction(
     summary="Aprueba el documento: pasa al histórico y cuenta para las consultas",
     description=(
         "Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con "
-        "`pending_reasons` (código, gravedad y campo de cada uno)."
+        "`pending_reasons` (código, gravedad y campo de cada uno; `ApprovalBlockedProblem`). "
+        "Los demás 409 son un `Problem` sin extensiones."
     ),
-    responses=problem_openapi_responses(401, 403, 404, 409, 422),
+    responses=problem_openapi_responses(
+        401, 403, 404, 409, 422, extended={409: "ApprovalBlockedProblem"}
+    ),
 )
 async def approve_document(
     document_id: UUID, body: ApproveRequest, user: CurrentUser, services: Services
@@ -297,6 +300,11 @@ async def approve_document(
     "/{document_id}/exclude",
     response_model=DocumentDetailOut,
     summary="Excluye el documento: deja de contar y, si estaba aprobado, sale del histórico",
+    description=(
+        "Se excluye un documento en revisión, aprobado, fallido o descartado (RN-08); uno que "
+        "aún está en la cola responde 409. Solo el aprobado tiene histórico que retirar. El "
+        "excluido conserva su extracción, su motivo de fallo o su descarte."
+    ),
     responses=problem_openapi_responses(401, 403, 404, 409, 422),
 )
 async def exclude_document(
@@ -310,7 +318,12 @@ async def exclude_document(
 @router.post(
     "/{document_id}/reopen",
     response_model=DocumentDetailOut,
-    summary="Reabre un documento excluido para revisarlo otra vez",
+    summary="Reabre un documento excluido: vuelve al estado del que salió",
+    description=(
+        "Con extracción, a `needs_review` o `ready` según las reglas actuales (un aprobado no "
+        "recupera la aprobación: se aprueba otra vez y crea otro histórico). Un fallido vuelve "
+        "a `failed` y un descartado a `discarded`, con su motivo. Si no está excluido, 409."
+    ),
     responses=problem_openapi_responses(401, 403, 404, 409, 422),
 )
 async def reopen_document(

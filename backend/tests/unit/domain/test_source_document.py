@@ -73,6 +73,14 @@ def _excluded() -> SourceDocument:
     return in_review().exclude()
 
 
+def _excluded_failed() -> SourceDocument:
+    return _failed(FailureReason.ENCRYPTED).exclude()
+
+
+def _excluded_discarded() -> SourceDocument:
+    return _discarded().exclude()
+
+
 # ------------------------------------------------------------ camino feliz
 
 
@@ -283,6 +291,63 @@ def test_un_aprobado_no_se_corrige_se_excluye_y_se_reabre() -> None:
     assert flagged.status is Status.NEEDS_REVIEW
 
 
+@pytest.mark.req("RN-08")
+@pytest.mark.req("RF-IN-01")
+@pytest.mark.parametrize("reason", list(FailureReason))
+@pytest.mark.parametrize("before_reading", [True, False], ids=["sin_leer", "leido"])
+def test_un_fallido_se_excluye_y_al_reabrirlo_vuelve_a_fallido(
+    reason: FailureReason, *, before_reading: bool
+) -> None:
+    failed = (uploaded() if before_reading else read()).fail(reason)
+    excluded = failed.exclude()
+    assert excluded.status is Status.EXCLUDED
+    assert excluded.failure is reason
+    assert excluded.text_source is failed.text_source
+    assert excluded.extraction is None
+    assert not excluded.counts_for_queries
+    assert excluded.review_reasons == ()
+
+    reopened = excluded.reopen()
+    assert reopened == failed
+
+
+@pytest.mark.req("RN-08")
+@pytest.mark.req("RF-IN-01")
+@pytest.mark.parametrize("reason", [FailureReason.ENCRYPTED, FailureReason.AI_UNAVAILABLE])
+def test_un_fallido_excluido_no_se_reintenta_sin_reabrirlo(reason: FailureReason) -> None:
+    excluded = _failed(reason).exclude()
+    with pytest.raises(InvalidDocumentTransitionError, match="«excluded»"):
+        excluded.retry()
+    if reason.is_retriable:
+        assert excluded.reopen().retry().status is Status.UPLOADED
+
+
+@pytest.mark.req("RN-08")
+@pytest.mark.req("RF-IN-02")
+def test_un_descartado_se_excluye_y_al_reabrirlo_vuelve_a_descartado() -> None:
+    discarded = _discarded()
+    excluded = discarded.exclude()
+    assert excluded.status is Status.EXCLUDED
+    assert excluded.discarded_as is OtherDocumentKind.SUPPLIER_INVOICE
+    assert excluded.kind is DocumentKind.OTHER
+    assert excluded.discard_reason == discarded.discard_reason
+    assert not excluded.counts_for_queries
+    with pytest.raises(InvalidDocumentTransitionError, match="«excluded»"):
+        excluded.reclassify(DocumentKind.INVOICE)
+
+    reopened = excluded.reopen()
+    assert reopened == discarded
+    assert reopened.reclassify(DocumentKind.INVOICE).status is Status.READ
+
+
+@pytest.mark.req("RN-08")
+def test_reabrir_un_aprobado_excluido_no_recupera_la_aprobacion() -> None:
+    reopened = _approved().exclude().reopen()
+    assert reopened.status is Status.READY
+    assert reopened.approved_at is None
+    assert not reopened.counts_for_queries
+
+
 # ------------------------------------------------------------ fallos
 
 
@@ -373,7 +438,9 @@ _ACTIONS: dict[str, tuple[Callable[[SourceDocument], object], frozenset[Status]]
     ),
     "exclude": (
         lambda d: d.exclude(),
-        frozenset({Status.NEEDS_REVIEW, Status.READY, Status.APPROVED}),
+        frozenset(
+            {Status.NEEDS_REVIEW, Status.READY, Status.APPROVED, Status.FAILED, Status.DISCARDED}
+        ),
     ),
     "reopen": (lambda d: d.reopen(), frozenset({Status.EXCLUDED})),
 }
@@ -390,6 +457,23 @@ def test_matriz_de_transiciones(status: Status, action: str) -> None:
         run(document)
     else:
         with pytest.raises(InvalidDocumentTransitionError, match=f"«{status}»"):
+            run(document)
+
+
+@pytest.mark.req("RN-08")
+@pytest.mark.parametrize(
+    "factory", [_excluded_failed, _excluded_discarded], ids=["desde_fallido", "desde_descartado"]
+)
+@pytest.mark.parametrize("action", list(_ACTIONS))
+def test_un_excluido_sin_extraccion_solo_se_reabre(
+    factory: Callable[[], SourceDocument], action: str
+) -> None:
+    run, allowed = _ACTIONS[action]
+    document = factory()
+    if Status.EXCLUDED in allowed:
+        run(document)
+    else:
+        with pytest.raises(InvalidDocumentTransitionError, match="«excluded»"):
             run(document)
 
 
@@ -428,6 +512,40 @@ def test_otros_estados_imposibles() -> None:
         replace(read(), extraction=extraction())
     with pytest.raises(InvalidSourceDocumentError):
         replace(_approved(), approved_at=LATER.replace(tzinfo=None))
+
+
+@pytest.mark.req("RN-08")
+@pytest.mark.parametrize(
+    ("factory", "changes"),
+    [
+        # Un excluido conserva una sola cosa del estado del que salió.
+        (_excluded, {"failure": FailureReason.INTERNAL}),
+        (_excluded, {"extraction": None}),
+        (_excluded_failed, {"failure": None}),
+        (_excluded_failed, {"discarded_as": OtherDocumentKind.UNKNOWN, "kind": DocumentKind.OTHER}),
+        (_excluded_discarded, {"failure": FailureReason.INTERNAL}),
+        (_excluded_discarded, {"discarded_as": None}),
+        (_excluded_discarded, {"kind": DocumentKind.INVOICE}),
+        (_excluded_discarded, {"text_source": None}),
+        # Fuera de excluded, el motivo de fallo o de descarte va solo con su estado.
+        (in_review, {"failure": FailureReason.INTERNAL}),
+        (read, {"discarded_as": OtherDocumentKind.UNKNOWN, "kind": DocumentKind.OTHER}),
+        (_discarded, {"failure": FailureReason.INTERNAL}),
+        (_failed, {"failure": None}),
+    ],
+    ids=str,
+)
+def test_un_excluido_no_admite_estados_imposibles(
+    factory: Callable[[], SourceDocument], changes: dict[str, object]
+) -> None:
+    with pytest.raises(InvalidSourceDocumentError):
+        replace(factory(), **changes)  # type: ignore[arg-type]
+
+
+@pytest.mark.req("RN-08")
+def test_un_excluido_que_fallo_sin_leerse_no_tiene_texto() -> None:
+    excluded = uploaded().fail(FailureReason.TOO_LARGE).exclude()
+    assert excluded.text_source is None
 
 
 @pytest.mark.req("RF-IN-01")

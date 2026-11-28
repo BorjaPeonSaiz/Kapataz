@@ -36,6 +36,9 @@ export default {
       "on-issued": token("on-issued"),
       "issued-bg": token("issued-bg"),
       focus: token("focus"),
+      mark: token("mark"),
+      "mark-bg": token("mark-bg"),
+      "mark-active": token("mark-active"),
     },
     fontFamily: {
       sans: [

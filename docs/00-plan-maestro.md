@@ -1345,7 +1345,7 @@ Formato de hallazgo: ID, severidad (🔴 BLOQUEANTE, 🟠 IMPORTANTE, 🟡 MENOR
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Cola de ingesta** en el worker (ADR-026) con progreso por SSE; un PDF que falla no detiene los demás y una cuenta no acapara la cola. **Cerrar ADR-026.**
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Pantalla de revisión** con PDF a la izquierda (pdf.js) y campos a la derecha, apilados en el móvil, con los campos dudosos resaltados. ∥
+- [ ] **Pantalla de revisión** con PDF a la izquierda (pdf.js) y campos a la derecha, en pestañas «Datos» y «Documento» en el móvil (Borja, 25/11/2026; `docs/05-diseno-importacion.md`), con los campos dudosos resaltados. ∥
   - 🤖 `arquitecto-vue` · Sonnet 5.5 + `ui-ux` · Sonnet 5.5
 - [ ] **Evaluación de extracción** con Claude real, informe en `docs/04-evaluacion-ia.md`: precisión sobre texto seudonimizado (RNF-06), fugas (RNF-17) y coste por documento. Primera medición del ADR-030, que se cierra en el Bloque 6.
   - 🤖 `ingeniero-ia` · Opus 5.5

@@ -13,7 +13,12 @@ import pytest
 from sqlalchemy import text
 
 from kapataz.api.csrf import CSRF_HEADER
-from kapataz.application.ports.ingestion import ExtractedDocument
+from kapataz.application.ports.ingestion import (
+    DiscardAsOther,
+    ExtractedDocument,
+    InterpretationFailedError,
+)
+from kapataz.domain.documents.source_document import FailureReason, OtherDocumentKind
 from kapataz.infrastructure.persistence.database import SqlDatabaseProbe
 from kapataz.infrastructure.persistence.document_changes import PostgresDocumentChangeFeed
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
@@ -97,6 +102,49 @@ def test_subir_procesar_corregir_aprobar_excluir_y_reabrir(database):
     assert extractions == 2
 
 
+@pytest.mark.req("RN-08")
+@pytest.mark.req("RF-IN-01")
+@pytest.mark.req("RF-IN-02")
+@pytest.mark.req("RF-IN-05")
+def test_fallidos_y_descartados_se_excluyen_y_el_listado_cuenta_los_motivos(database):
+    wrong_total = model_extraction(total="1300.00", amount_due=None)
+    with _app_harness(database) as h:
+        tenant_id = log_in(h, "api-ingesta-excluir@ejemplo.es")
+        failed = upload_one(h, "Cifrada.pdf")
+        process(h, tenant_id, failed, outcome=InterpretationFailedError(FailureReason.ENCRYPTED))
+        discarded = upload_one(h, "Parte.pdf")
+        process(h, tenant_id, discarded, outcome=DiscardAsOther(OtherDocumentKind.WORK_REPORT))
+        flagged = upload_one(h, "Mal sumada.pdf")
+        process(h, tenant_id, flagged, outcome=ExtractedDocument(wrong_total))
+        flagged_reasons = h.client.get(f"/api/documents/{flagged}").json()["review_reasons"]
+
+        excluded = [h.post(f"/api/documents/{d}/exclude") for d in (failed, discarded)]
+        listed = {
+            doc["id"]: doc
+            for doc in h.client.get("/api/documents", params={"status": "excluded"}).json()["items"]
+        }
+        everything = {doc["id"]: doc for doc in h.client.get("/api/documents").json()["items"]}
+        reopened = [h.post(f"/api/documents/{d}/reopen") for d in (failed, discarded)]
+        historical = _owner_scalar(
+            database,
+            "SELECT (SELECT count(*) FROM historical_invoices WHERE tenant_id = :t)"
+            " + (SELECT count(*) FROM historical_quotes WHERE tenant_id = :t)",
+            t=tenant_id,
+        )
+
+    assert [r.status_code for r in excluded] == [200, 200], [r.text for r in excluded]
+    assert set(listed) == {failed, discarded}
+    assert listed[failed]["failure"] == "encrypted"
+    assert listed[discarded]["discarded_as"] == "parte_de_trabajo"
+    assert [r.json()["status"] for r in reopened] == ["failed", "discarded"]
+    assert reopened[0].json()["failure_retriable"] is False
+    assert historical == 0
+    assert len(flagged_reasons) >= 1
+    assert everything[flagged]["review_reason_count"] == len(flagged_reasons)
+    assert everything[failed]["review_reason_count"] == 0
+    assert everything[discarded]["review_reason_count"] == 0
+
+
 @pytest.mark.req("RF-IN-07")
 def test_el_mismo_pdf_en_la_misma_cuenta_es_duplicado_y_en_otra_no(database):
     content = b"%PDF-1.7\n% mismo contenido en dos cuentas\n%%EOF\n"
@@ -120,6 +168,8 @@ def test_un_documento_de_otra_cuenta_responde_404_con_rls(database):
         tenant_id = log_in(h, "api-ingesta-propia@ejemplo.es")
         document_id = upload_one(h)
         process(h, tenant_id, document_id)
+        failed_id = upload_one(h, "Cifrada.pdf")
+        process(h, tenant_id, failed_id, outcome=InterpretationFailedError(FailureReason.ENCRYPTED))
         switch_to(h, "api-ingesta-ajena@ejemplo.es")
         token = h.csrf_token()
         responses = [
@@ -130,6 +180,9 @@ def test_un_documento_de_otra_cuenta_responde_404_con_rls(database):
                 ("GET", f"/api/documents/{document_id}/customer-candidates", None),
                 ("POST", f"/api/documents/{document_id}/approve", {}),
                 ("POST", f"/api/documents/{document_id}/exclude", None),
+                ("POST", f"/api/documents/{document_id}/reopen", None),
+                ("POST", f"/api/documents/{failed_id}/exclude", None),
+                ("POST", f"/api/documents/{failed_id}/reopen", None),
             )
         ]
         listed = h.client.get("/api/documents").json()["items"]
@@ -141,6 +194,10 @@ def test_un_documento_de_otra_cuenta_responde_404_con_rls(database):
         database, "SELECT status FROM source_documents WHERE id = :d", d=UUID(document_id)
     )
     assert status == "ready"
+    failed_status = _owner_scalar(
+        database, "SELECT status FROM source_documents WHERE id = :d", d=UUID(failed_id)
+    )
+    assert failed_status == "failed"
 
 
 def _next_event(lines):

@@ -3,16 +3,17 @@
 El frontend traduce cada ``type`` con i18n: los slugs no cambian sin avisar.
 """
 
-from typing import Any
+from typing import Any, Literal
 
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from kapataz.api.schemas.documents import ReviewReasonCodeValue, SeverityValue
 from kapataz.domain.documents.errors import ApprovalBlockedError, DuplicateDocumentError
 from kapataz.domain.errors import DomainError
 from kapataz.infrastructure.persistence.sql_errors import sqlstate_of
@@ -39,6 +40,27 @@ class Problem(BaseModel):
     status: int
     detail: str | None = None
     errors: list[FieldError] | None = None
+
+
+class PendingReasonOut(BaseModel):
+    """Un motivo que impide aprobar: el campo que hay que corregir o aceptar (RF-IN-06)."""
+
+    code: ReviewReasonCodeValue
+    severity: SeverityValue
+    field: str | None = Field(description="Ruta del campo: `total`, `lines[2].amount`…")
+
+
+class ApprovalBlockedProblem(Problem):
+    """409 `/problemas/aprobacion-bloqueada`: un `Problem` con los motivos pendientes.
+
+    `pending_reasons` es un miembro de extensión de RFC 9457 (§3.2).
+    """
+
+    type: Literal["/problemas/aprobacion-bloqueada"]
+    status: Literal[409]
+    pending_reasons: list[PendingReasonOut] = Field(
+        description="Motivos sin corregir o sin aceptar, en el orden del detalle."
+    )
 
 
 # slug -> (estado HTTP, título para personas)
@@ -151,7 +173,9 @@ async def _approval_blocked(_request: Request, exc: Exception) -> JSONResponse:
         raise exc
     status, slug, title = domain_problem(exc)
     pending = [
-        {"code": reason.code.value, "severity": reason.severity.value, "field": reason.field}
+        PendingReasonOut(
+            code=reason.code.value, severity=reason.severity.value, field=reason.field
+        ).model_dump()
         for reason in exc.reasons
     ]
     return problem_response(status, slug, title, extra={"pending_reasons": pending})
@@ -224,8 +248,17 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, _validation_error)
 
 
-def problem_openapi_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
-    """Respuestas de error para el contrato OpenAPI, con ``application/problem+json``."""
+def problem_openapi_responses(
+    *statuses: int, extended: dict[int, str] | None = None
+) -> dict[int | str, dict[str, Any]]:
+    """Respuestas de error para el contrato OpenAPI, con ``application/problem+json``.
+
+    ``extended`` da, por estado, el esquema de un problema con miembros de
+    extensión (``ApprovalBlockedProblem``): ese estado admite el problema
+    extendido o el ``Problem`` de siempre, porque otros errores responden con
+    el mismo código.
+    """
+    extended = extended or {}
     descriptions = {
         400: "Petición no válida",
         401: "Sin sesión o credenciales incorrectas",
@@ -236,10 +269,19 @@ def problem_openapi_responses(*statuses: int) -> dict[int | str, dict[str, Any]]
         415: "Tipo de fichero no admitido",
         422: "Datos no válidos",
     }
+    plain = {"$ref": "#/components/schemas/Problem"}
     return {
         status: {
             "description": descriptions.get(status, "Error"),
-            "content": {PROBLEM_MEDIA_TYPE: {"schema": {"$ref": "#/components/schemas/Problem"}}},
+            "content": {
+                PROBLEM_MEDIA_TYPE: {
+                    "schema": (
+                        {"anyOf": [{"$ref": f"#/components/schemas/{extended[status]}"}, plain]}
+                        if status in extended
+                        else plain
+                    )
+                }
+            },
         }
         for status in statuses
     }

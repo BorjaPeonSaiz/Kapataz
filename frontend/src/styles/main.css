@@ -6,6 +6,10 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    /* Alto de la cabecera de navegación; el chat lo resta de su altura de pantalla. */
+    --app-header-h: 3.5rem;
+  }
   html {
     background-color: var(--color-bg);
     color: var(--color-text);

@@ -1,0 +1,780 @@
+<script setup lang="ts">
+// Revisión de un documento importado (docs/05 §4 a §7, RF-IN-04 a RF-IN-08). Escritorio: PDF y
+// datos en dos paneles; móvil: pestañas «Datos» y «Documento». El contenedor de los dos paneles
+// está en una sola plantilla (clases `sm:`/`lg:` y `tab`), fácil de pasar a apilado si Borja lo pide.
+import { computed, nextTick, onMounted, onBeforeUnmount, provide, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from "vue-router";
+import BaseAlert from "@/components/base/BaseAlert.vue";
+import BaseBadge from "@/components/base/BaseBadge.vue";
+import BaseButton from "@/components/base/BaseButton.vue";
+import { PROBLEM } from "@/api/problem";
+import { formatDate, formatMoney } from "@/lib/format";
+import { useDocumentsStore } from "@/stores/documents";
+import {
+  correctExtraction,
+  getCustomerCandidates,
+  getDocument,
+  getDocumentFile,
+  type ApiFailure,
+  type ApiResult,
+  type CustomerCandidates,
+  type DocumentDetail,
+  type DocumentStatus,
+  type PendingReason,
+  type ReviewReason,
+} from "./api";
+import { REVIEW_CONTEXT, type FieldInfo } from "./context";
+import ConfirmSheet from "./ConfirmSheet.vue";
+import CustomerBlock from "./CustomerBlock.vue";
+import ExtractionFields from "./ExtractionFields.vue";
+import { fromValues, locToPath, toValues, type ExtractionForm } from "./form";
+import type { PdfMark } from "./marks";
+import PdfViewer from "./PdfViewer.vue";
+import ReasonCard from "./ReasonCard.vue";
+import { reasonKey, reasonText, resolvePending, sortReasons } from "./reasons";
+
+const { t, te } = useI18n();
+const route = useRoute();
+const router = useRouter();
+const documents = useDocumentsStore();
+const id = computed(() => String(route.params.id));
+
+type View = "loading" | "ready" | "error" | "notFound";
+const view = ref<View>("loading");
+const detail = ref<DocumentDetail | null>(null);
+const file = ref<Blob | null>(null);
+const candidates = ref<CustomerCandidates | null>(null);
+const customerChoice = ref("");
+const customerRefreshed = ref(false);
+
+const form = ref<ExtractionForm | null>(null);
+let baseline = "";
+const fieldErrors = ref<Record<string, string>>({});
+const acknowledged = ref(new Set<string>());
+const blocked = ref<PendingReason[] | null>(null);
+const pendingKeys = ref(new Set<string>());
+
+const tab = ref<"data" | "document">("data");
+const page = ref(1);
+const activePath = ref<string | null>(null);
+
+type Busy = "save" | "approve" | "exclude" | "reopen" | "retry" | "reclassify" | null;
+const busy = ref<Busy>(null);
+type Message = { tone: "success" | "info" | "danger"; text: string; undo?: boolean } | null;
+const message = ref<Message>(null);
+const messageEl = ref<HTMLElement | null>(null);
+const blockedEl = ref<HTMLElement | null>(null);
+const titleEl = ref<HTMLElement | null>(null);
+
+const showExclude = ref(false);
+let leaveDecision: ((go: boolean) => void) | null = null;
+const showLeave = ref(false);
+
+const status = computed<DocumentStatus | null>(() => detail.value?.status ?? null);
+const editable = computed(() => status.value === "needs_review" || status.value === "ready");
+const readonlyForm = computed(() => !editable.value);
+const extraction = computed(() => detail.value?.extraction ?? null);
+const dirty = computed(() => form.value !== null && JSON.stringify(form.value) !== baseline);
+
+const reasons = computed(() => sortReasons(detail.value?.review_reasons ?? []));
+const suspiciousPage = computed(
+  () => detail.value?.suspicious_content.find((s) => s.page !== null)?.page ?? null,
+);
+
+// Campos dudosos: los que cita un motivo y los de confianza baja. El número une la marca del
+// PDF, la tarjeta de aviso y la insignia del campo.
+const infos = computed<Record<string, FieldInfo>>(() => {
+  const out: Record<string, FieldInfo> = {};
+  const located = new Map(extraction.value?.fields.map((f) => [f.path, f]) ?? []);
+  let n = 0;
+  const mark = (path: string) => {
+    if (out[path]?.doubtful) return;
+    out[path] = { doubtful: true, n: ++n, location: located.get(path)?.location ?? null };
+  };
+  for (const r of reasons.value) if (r.field) mark(r.field);
+  for (const f of extraction.value?.fields ?? []) if (f.confidence === "low") mark(f.path);
+  return out;
+});
+const marks = computed<PdfMark[]>(() =>
+  Object.entries(infos.value).flatMap(([path, info]) =>
+    info.location && info.n
+      ? [{ key: path, n: info.n, location: info.location, active: path === activePath.value }]
+      : [],
+  ),
+);
+provide(REVIEW_CONTEXT, {
+  infos,
+  errors: fieldErrors,
+  readonly: readonlyForm,
+  showInPdf,
+  focused,
+});
+
+const remaining = computed(
+  () =>
+    reasons.value.filter(
+      (r) =>
+        r.severity === "blocking" ||
+        (r.severity === "needs_acknowledgment" && !acknowledged.value.has(reasonKey(r))),
+    ).length,
+);
+
+const badgeTone = computed(() => {
+  switch (status.value) {
+    case "uploaded":
+    case "read":
+      return "progress";
+    case "needs_review":
+      return "warning";
+    case "ready":
+      return "success";
+    case "excluded":
+      return "draft";
+    case "failed":
+      return "danger";
+    default:
+      return "neutral";
+  }
+});
+
+const nextToReview = computed(
+  () =>
+    documents.items.find(
+      (d) => d.id !== id.value && (d.status === "needs_review" || d.status === "ready"),
+    ) ?? null,
+);
+
+function applyDetail(d: DocumentDetail) {
+  detail.value = d;
+  form.value = d.extraction ? fromValues(d.extraction.values) : null;
+  baseline = JSON.stringify(form.value);
+  fieldErrors.value = {};
+  // Una casilla marcada se pierde si el motivo desaparece.
+  const keys = new Set(d.review_reasons.map(reasonKey));
+  acknowledged.value = new Set([...acknowledged.value].filter((k) => keys.has(k)));
+}
+
+async function loadCandidates() {
+  if (!editable.value) {
+    candidates.value = null;
+    return;
+  }
+  try {
+    const r = await getCustomerCandidates(id.value);
+    if (!r.ok) return;
+    const had = customerChoice.value;
+    candidates.value = r.data;
+    if (had && !r.data.similar.some((c) => c.id === had)) {
+      customerChoice.value = "";
+      customerRefreshed.value = true;
+    }
+  } catch {
+    // Sin candidatos se aprueba igual: el servidor une por NIF o crea el cliente.
+  }
+}
+
+async function load(keepMessage = false) {
+  if (!keepMessage) message.value = null;
+  if (!detail.value) view.value = "loading";
+  try {
+    const [d, f] = await Promise.all([getDocument(id.value), getDocumentFile(id.value)]);
+    if (!d.ok) {
+      view.value = d.status === 404 ? "notFound" : "error";
+      return;
+    }
+    applyDetail(d.data);
+    file.value = f.ok ? f.data : null;
+    view.value = "ready";
+    await loadCandidates();
+  } catch {
+    view.value = "error";
+  }
+}
+
+function networkError() {
+  message.value = { tone: "danger", text: t("documents.error.network") };
+}
+
+function announce(next: Message) {
+  message.value = next;
+  void nextTick(() => messageEl.value?.focus());
+}
+
+function handleFailure(f: ApiFailure): boolean {
+  if (f.status === 409) {
+    announce({ tone: "info", text: t("documents.review.stale") });
+    void load(true);
+    return true;
+  }
+  if (f.status === 404) {
+    view.value = "notFound";
+    return true;
+  }
+  return false;
+}
+
+async function save(): Promise<boolean> {
+  if (!form.value || busy.value) return false;
+  busy.value = "save";
+  message.value = null;
+  fieldErrors.value = {};
+  try {
+    const r = await correctExtraction(id.value, toValues(form.value));
+    if (r.ok) {
+      const who = (f: ExtractionForm | null) =>
+        JSON.stringify([f?.customer.name, f?.customer.tax_id]);
+      const before = who(form.value);
+      applyDetail(r.data);
+      blocked.value = null;
+      pendingKeys.value = new Set();
+      announce({ tone: "success", text: t("documents.action.saved") });
+      documents.applyDetail(r.data);
+      if (before !== who(form.value)) void loadCandidates();
+      return true;
+    }
+    if (r.status === 422 && r.errors?.length) {
+      const next: Record<string, string> = {};
+      for (const e of r.errors) next[locToPath(e.loc)] ||= e.msg;
+      fieldErrors.value = next;
+      message.value = { tone: "danger", text: t("documents.error.save") };
+      void nextTick(() => messageEl.value?.focus());
+    } else if (!handleFailure(r)) {
+      message.value = { tone: "danger", text: t("documents.error.save") };
+    }
+  } catch {
+    networkError();
+  } finally {
+    busy.value = null;
+  }
+  return false;
+}
+
+async function approve() {
+  if (busy.value) return;
+  // Con cambios sin guardar, primero se guarda: se ven los avisos recalculados antes de aprobar.
+  if (dirty.value) {
+    await save();
+    return;
+  }
+  busy.value = "approve";
+  message.value = null;
+  try {
+    const r = await documents.approve(id.value, {
+      acknowledged: reasons.value
+        .filter(
+          (x) => x.severity === "needs_acknowledgment" && acknowledged.value.has(reasonKey(x)),
+        )
+        .map((x) => x.code),
+      customer_id: customerChoice.value || null,
+    });
+    if (r.ok) {
+      applyDetail(r.data);
+      blocked.value = null;
+      pendingKeys.value = new Set();
+      candidates.value = null;
+      announce({ tone: "success", text: t("documents.action.approved") });
+    } else if (r.type === PROBLEM.approvalBlocked && r.pendingReasons) {
+      blocked.value = r.pendingReasons;
+      pendingKeys.value = new Set(r.pendingReasons.map(reasonKey));
+      // El 409 no trae importes: si falta algún motivo en el detalle, se vuelve a pedir.
+      if (r.pendingReasons.some((p) => !resolvePending(p, reasons.value).found)) await load(true);
+      await nextTick();
+      blockedEl.value?.focus();
+    } else if (!handleFailure(r)) {
+      networkError();
+    }
+  } catch {
+    networkError();
+  } finally {
+    busy.value = null;
+  }
+}
+
+async function run(
+  kind: Exclude<Busy, null | "save" | "approve">,
+  action: () => Promise<ApiResult<DocumentDetail>>,
+  ok: Message,
+) {
+  if (busy.value) return;
+  busy.value = kind;
+  message.value = null;
+  try {
+    const r = await action();
+    if (r.ok) {
+      applyDetail(r.data);
+      blocked.value = null;
+      if (ok) announce(ok);
+      if (editable.value) await loadCandidates();
+    } else if (!handleFailure(r)) networkError();
+  } catch {
+    networkError();
+  } finally {
+    busy.value = null;
+  }
+}
+
+function exclude() {
+  if (status.value === "approved") showExclude.value = true;
+  else void doExclude();
+}
+function doExclude() {
+  showExclude.value = false;
+  void run("exclude", () => documents.exclude(id.value), {
+    tone: "info",
+    text: t("documents.action.excluded"),
+    undo: true,
+  });
+}
+const reopen = () => run("reopen", () => documents.reopen(id.value), null);
+const retry = () => run("retry", () => documents.retry(id.value), null);
+const reclassify = (kind: "factura" | "presupuesto") =>
+  run("reclassify", () => documents.reclassify(id.value, kind), null);
+
+function focusField(path: string) {
+  tab.value = "data";
+  activePath.value = path;
+  void nextTick(() => {
+    const el = document.querySelector<HTMLElement>(`[data-field="${CSS.escape(path)}"] input`);
+    el?.focus();
+    el?.scrollIntoView?.({ block: "center" });
+  });
+}
+function goToReason(r: Pick<ReviewReason, "code" | "field">) {
+  if (r.code === "contenido_sospechoso" && suspiciousPage.value) {
+    page.value = suspiciousPage.value;
+    tab.value = "document";
+  } else if (r.field) focusField(r.field);
+  else if (r.code === "falta_nif_cliente") focusField("customer.tax_id");
+}
+function showInPdf(path: string) {
+  const loc = infos.value[path]?.location;
+  if (!loc) return;
+  activePath.value = path;
+  page.value = loc.page;
+  tab.value = "document";
+}
+function focused(path: string) {
+  activePath.value = path;
+  const loc = infos.value[path]?.location;
+  if (loc) page.value = loc.page;
+}
+function firstPending() {
+  const r = blocked.value?.[0];
+  if (r) goToReason(r);
+}
+
+function onTabKey(e: KeyboardEvent) {
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+    tab.value = tab.value === "data" ? "document" : "data";
+    e.preventDefault();
+    void nextTick(() => document.getElementById(`tab-${tab.value}`)?.focus());
+  }
+}
+
+function openNext() {
+  const n = nextToReview.value;
+  if (n) void router.push({ name: "document-review", params: { id: n.id } });
+}
+
+// Aviso al salir con cambios sin guardar.
+onBeforeRouteLeave(() => {
+  if (!dirty.value) return true;
+  showLeave.value = true;
+  return new Promise<boolean>((resolve) => {
+    leaveDecision = resolve;
+  });
+});
+function decideLeave(go: boolean) {
+  showLeave.value = false;
+  leaveDecision?.(go);
+  leaveDecision = null;
+}
+async function saveAndLeave() {
+  const ok = await save();
+  decideLeave(ok);
+}
+
+// El progreso llega por SSE: si el documento cambia de estado desde fuera, se relee el detalle.
+watch(
+  () => documents.items.find((d) => d.id === id.value)?.status,
+  (s) => {
+    if (s && detail.value && s !== detail.value.status && !busy.value) void load(true);
+  },
+);
+watch(id, () => {
+  detail.value = null;
+  form.value = null;
+  file.value = null;
+  page.value = 1;
+  activePath.value = null;
+  customerChoice.value = "";
+  acknowledged.value = new Set();
+  blocked.value = null;
+  void load();
+});
+
+onMounted(async () => {
+  void documents.connect();
+  await load();
+  await nextTick();
+  titleEl.value?.focus();
+});
+onBeforeUnmount(() => documents.disconnect());
+</script>
+
+<template>
+  <main id="contenido" class="mx-auto flex max-w-7xl flex-col gap-4 p-4 pb-0">
+    <RouterLink
+      :to="{ name: 'documents' }"
+      class="focus-ring inline-flex min-h-[44px] items-center text-primary underline"
+    >
+      ‹ {{ t("documents.review.back") }}
+    </RouterLink>
+
+    <p v-if="view === 'loading'" role="status" class="py-8 text-muted">
+      {{ t("documents.review.loading") }}
+    </p>
+    <BaseAlert
+      v-else-if="view === 'notFound'"
+      tone="danger"
+      :title="t('documents.review.notFound')"
+    />
+    <BaseAlert v-else-if="view === 'error'" tone="danger" :title="t('documents.review.error')">
+      <template #actions>
+        <BaseButton variant="secondary" @click="load()">{{
+          t("documents.error.retry")
+        }}</BaseButton>
+      </template>
+    </BaseAlert>
+
+    <template v-else-if="detail">
+      <header class="flex flex-col gap-2">
+        <h1
+          ref="titleEl"
+          tabindex="-1"
+          class="line-clamp-2 break-words font-display text-2xl text-text outline-none"
+        >
+          {{ detail.filename }}
+        </h1>
+        <div class="flex flex-wrap items-center gap-2 text-sm text-muted">
+          <BaseBadge :tone="badgeTone">{{ t(`documents.status.${detail.status}`) }}</BaseBadge>
+          <BaseBadge v-if="detail.status === 'approved'" tone="neutral">
+            {{ t("documents.history.badge") }}
+          </BaseBadge>
+          <span v-if="detail.kind">{{ t(`documents.kind.${detail.kind}`) }}</span>
+          <span>{{
+            t("documents.list.uploadedAt", { date: formatDate(detail.uploaded_at) })
+          }}</span>
+        </div>
+      </header>
+
+      <div
+        ref="messageEl"
+        tabindex="-1"
+        class="outline-none"
+        role="status"
+        aria-live="polite"
+        data-testid="review-message"
+      >
+        <BaseAlert v-if="message" :tone="message.tone" :title="message.text" quiet>
+          <template v-if="message.undo" #actions>
+            <BaseButton variant="secondary" :loading="busy === 'reopen'" @click="reopen">
+              {{ t("documents.action.undo") }}
+            </BaseButton>
+          </template>
+        </BaseAlert>
+      </div>
+
+      <!-- Móvil: pestañas. Desde sm los dos paneles se ven a la vez. -->
+      <div
+        role="tablist"
+        :aria-label="t('documents.review.tabs')"
+        class="flex gap-2 sm:hidden"
+        @keydown="onTabKey"
+      >
+        <button
+          id="tab-data"
+          type="button"
+          role="tab"
+          :aria-selected="tab === 'data'"
+          :tabindex="tab === 'data' ? 0 : -1"
+          class="focus-ring min-h-[44px] flex-1 rounded-md border-2 px-3"
+          :class="
+            tab === 'data' ? 'border-primary bg-surface-alt text-text' : 'border-border text-muted'
+          "
+          @click="tab = 'data'"
+        >
+          {{ t("documents.review.tabData") }}
+        </button>
+        <button
+          id="tab-document"
+          type="button"
+          role="tab"
+          :aria-selected="tab === 'document'"
+          :tabindex="tab === 'document' ? 0 : -1"
+          class="focus-ring min-h-[44px] flex-1 rounded-md border-2 px-3"
+          :class="
+            tab === 'document'
+              ? 'border-primary bg-surface-alt text-text'
+              : 'border-border text-muted'
+          "
+          @click="tab = 'document'"
+        >
+          {{ t("documents.review.tabDocument") }}
+        </button>
+      </div>
+
+      <div class="flex flex-col gap-6 lg:grid lg:grid-cols-12">
+        <section
+          class="lg:sticky lg:top-4 lg:col-span-5 lg:self-start"
+          :class="tab === 'document' ? 'block' : 'hidden sm:block'"
+          role="tabpanel"
+          aria-labelledby="tab-document"
+        >
+          <h2 class="mb-2 hidden font-display text-lg text-text sm:block">
+            {{ t("documents.review.documentHeading") }}
+          </h2>
+          <BaseButton class="mb-2 sm:hidden" variant="ghost" @click="tab = 'data'">
+            {{ t("documents.review.backToData") }}
+          </BaseButton>
+          <PdfViewer v-if="file" v-model:page="page" :file="file" :marks="marks" />
+        </section>
+
+        <section
+          class="flex min-w-0 flex-col gap-4 lg:col-span-7"
+          :class="tab === 'data' ? 'flex' : 'hidden sm:flex'"
+          role="tabpanel"
+          aria-labelledby="tab-data"
+        >
+          <h2 class="hidden font-display text-lg text-text sm:block">
+            {{ t("documents.review.dataHeading") }}
+          </h2>
+
+          <BaseAlert
+            v-if="detail.status === 'uploaded' || detail.status === 'read'"
+            tone="info"
+            :title="t('documents.review.processing')"
+            quiet
+          />
+
+          <BaseAlert
+            v-if="detail.status === 'discarded'"
+            tone="info"
+            :title="t(`documents.discard.${detail.discarded_as ?? 'desconocido'}`)"
+            quiet
+          >
+            {{ t("documents.reclassify.ask") }}
+            <template #actions>
+              <BaseButton
+                variant="secondary"
+                :loading="busy === 'reclassify'"
+                @click="reclassify('factura')"
+              >
+                {{ t("documents.reclassify.invoice") }}
+              </BaseButton>
+              <BaseButton
+                variant="secondary"
+                :loading="busy === 'reclassify'"
+                @click="reclassify('presupuesto')"
+              >
+                {{ t("documents.reclassify.quote") }}
+              </BaseButton>
+            </template>
+          </BaseAlert>
+
+          <BaseAlert
+            v-if="detail.status === 'failed'"
+            tone="danger"
+            quiet
+            :title="
+              te(`documents.failure.${detail.failure}`)
+                ? t(`documents.failure.${detail.failure}`)
+                : (detail.failure_message ?? t('documents.failure.internal'))
+            "
+          >
+            <template v-if="detail.failure_retriable" #actions>
+              <BaseButton variant="secondary" :loading="busy === 'retry'" @click="retry">
+                {{
+                  busy === "retry" ? t("documents.action.retrying") : t("documents.action.retry")
+                }}
+              </BaseButton>
+            </template>
+          </BaseAlert>
+
+          <p v-if="detail.status === 'approved'" class="text-sm text-muted">
+            {{ t("documents.history.note") }}
+            {{ t("documents.approvedOn", { date: formatDate(detail.approved_at) }) }}
+          </p>
+          <p v-if="detail.status === 'approved' && detail.customer" class="text-text">
+            {{ t("documents.customer.linked", { name: detail.customer.name }) }}
+          </p>
+          <BaseAlert
+            v-if="detail.status === 'excluded'"
+            tone="info"
+            quiet
+            :title="t('documents.excluded.note')"
+          />
+
+          <!-- Alerta del 409 aprobacion-bloqueada -->
+          <div ref="blockedEl" tabindex="-1" class="outline-none">
+            <BaseAlert v-if="blocked" tone="danger" :title="t('documents.approve.blocked.title')">
+              <p>{{ t("documents.approve.blocked.body") }}</p>
+              <ul class="list-disc pl-5">
+                <li v-for="r in blocked" :key="reasonKey(r)">
+                  {{ reasonText(t, te, resolvePending(r, reasons).reason) }}
+                </li>
+              </ul>
+              <template #actions>
+                <BaseButton variant="secondary" @click="firstPending">
+                  {{ t("documents.approve.blocked.first") }}
+                </BaseButton>
+              </template>
+            </BaseAlert>
+          </div>
+
+          <section
+            v-if="reasons.length && detail.status !== 'approved'"
+            class="flex flex-col gap-3"
+          >
+            <h3 class="font-display text-lg text-text">{{ t("documents.review.reasonsTitle") }}</h3>
+            <ReasonCard
+              v-for="r in reasons"
+              :key="reasonKey(r)"
+              :reason="r"
+              :n="r.field ? (infos[r.field]?.n ?? null) : null"
+              :page="suspiciousPage"
+              :acknowledged="acknowledged.has(reasonKey(r))"
+              :readonly="readonlyForm"
+              :pending="pendingKeys.has(reasonKey(r))"
+              @update:acknowledged="
+                (v: boolean) =>
+                  v ? acknowledged.add(reasonKey(r)) : acknowledged.delete(reasonKey(r))
+              "
+              @go-to="goToReason(r)"
+            />
+          </section>
+
+          <template v-if="form && extraction">
+            <ExtractionFields v-model="form" :kind="extraction.kind" :readonly="readonlyForm">
+              <template #customer>
+                <CustomerBlock
+                  v-model="customerChoice"
+                  :candidates="candidates"
+                  :refreshed="customerRefreshed"
+                  :readonly="readonlyForm"
+                />
+              </template>
+            </ExtractionFields>
+
+            <dl class="grid grid-cols-2 gap-2 rounded-md bg-surface-alt p-3 tabular-nums">
+              <dt class="text-muted">{{ t("documents.field.total") }}</dt>
+              <dd class="text-right text-2xl text-text">
+                {{ formatMoney(extraction.values.total) }}
+              </dd>
+              <dt v-if="extraction.values.amount_due" class="text-muted">
+                {{ t("documents.field.amountDue") }}
+              </dt>
+              <dd v-if="extraction.values.amount_due" class="text-right text-text">
+                {{ formatMoney(extraction.values.amount_due) }}
+              </dd>
+            </dl>
+          </template>
+          <p v-else-if="editable || detail.status === 'approved'" class="text-muted">
+            {{ t("documents.review.noExtraction") }}
+          </p>
+
+          <!-- Barra de acciones -->
+          <div
+            v-if="
+              editable || ['approved', 'excluded', 'failed', 'discarded'].includes(detail.status)
+            "
+            class="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t border-border bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+          >
+            <p v-if="editable" class="text-sm text-text">
+              {{
+                remaining
+                  ? t("documents.review.pending", { count: remaining }, remaining)
+                  : t("documents.review.allClear")
+              }}
+            </p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <BaseButton
+                v-if="detail.status !== 'excluded'"
+                variant="secondary"
+                :loading="busy === 'exclude'"
+                @click="exclude"
+              >
+                {{ t("documents.action.exclude") }}
+              </BaseButton>
+              <BaseButton
+                v-if="detail.status === 'excluded'"
+                :loading="busy === 'reopen'"
+                @click="reopen"
+              >
+                {{ t("documents.action.reopen") }}
+              </BaseButton>
+              <div v-if="editable" class="flex flex-wrap gap-2">
+                <BaseButton
+                  :variant="dirty ? 'primary' : 'secondary'"
+                  :size="dirty ? 'lg' : 'md'"
+                  :loading="busy === 'save'"
+                  :disabled="!dirty"
+                  @click="save"
+                >
+                  {{ t("documents.action.save") }}
+                </BaseButton>
+                <BaseButton
+                  :variant="dirty ? 'secondary' : 'primary'"
+                  :size="dirty ? 'md' : 'lg'"
+                  :loading="busy === 'approve'"
+                  @click="approve"
+                >
+                  {{ t("documents.action.approve") }}
+                </BaseButton>
+              </div>
+            </div>
+            <div
+              v-if="
+                detail.status === 'approved' && message?.text === t('documents.action.approved')
+              "
+              class="flex flex-wrap gap-2"
+            >
+              <BaseButton v-if="nextToReview" @click="openNext">
+                {{ t("documents.action.next") }}
+              </BaseButton>
+              <RouterLink
+                :to="{ name: 'documents' }"
+                class="focus-ring inline-flex min-h-[44px] items-center text-primary underline"
+              >
+                {{ t("documents.action.backToList") }}
+              </RouterLink>
+            </div>
+          </div>
+        </section>
+      </div>
+    </template>
+
+    <ConfirmSheet
+      v-if="showExclude"
+      danger
+      :title="t('documents.exclude.title')"
+      :body="t('documents.exclude.body')"
+      :confirm-label="t('documents.exclude.confirm')"
+      :cancel-label="t('documents.exclude.cancel')"
+      @confirm="doExclude"
+      @cancel="showExclude = false"
+    />
+    <ConfirmSheet
+      v-if="showLeave"
+      danger
+      :title="t('documents.review.unsaved.title')"
+      :confirm-label="t('documents.review.unsaved.leave')"
+      :cancel-label="t('documents.review.unsaved.stay')"
+      :extra-label="t('documents.review.unsaved.save')"
+      @confirm="decideLeave(true)"
+      @cancel="decideLeave(false)"
+      @extra="saveAndLeave"
+    />
+  </main>
+</template>

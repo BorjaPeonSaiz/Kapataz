@@ -1,7 +1,10 @@
-"""Reabrir un documento excluido: vuelve a revisión con las reglas actuales (RF-IN-06).
+"""Reabrir un documento excluido: vuelve a donde estaba (RF-IN-06).
 
-Así se corrige un histórico ya aprobado: excluir, reabrir, corregir y volver
-a aprobar, que crea otro histórico. Ninguno se modifica (RF-IN-09).
+Con extracción, a revisión con las reglas actuales. Así se corrige un
+histórico ya aprobado: excluir, reabrir, corregir y volver a aprobar, que crea
+otro histórico. Ninguno se modifica (RF-IN-09). Un fallido o un descartado
+excluidos vuelven a ``failed`` o a ``discarded`` con su motivo; la cola no se
+toca: reintentar o rescatar es otro paso del usuario.
 """
 
 from kapataz.application.ports.persistence import UnitOfWorkFactory

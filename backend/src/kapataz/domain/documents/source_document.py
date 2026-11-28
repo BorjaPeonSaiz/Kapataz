@@ -14,6 +14,8 @@ Estados y transiciones::
                                      └──exclude──▶ excluded ◀─exclude
                                                       └──reopen──┘
 
+    failed / discarded ──exclude──▶ excluded ──reopen──▶ failed / discarded
+
 - ``needs_review`` («requiere revisión») tiene al menos un motivo; ``ready``
   («listo para aprobar»), ninguno. Los dos esperan al usuario: todo documento
   se revisa antes de contar (RF-IN-06), cuadre o no.
@@ -26,6 +28,13 @@ Estados y transiciones::
   estaba aprobado, el caso de uso borra su histórico en la misma transacción.
   ``reopen`` lo devuelve a revisión, y aprobarlo otra vez crea otro histórico:
   así un histórico nunca se modifica (RF-IN-09).
+- También se excluye un ``failed`` o un ``discarded`` (Borja, 25/11/2026): un
+  fallo definitivo no se reintenta y, sin excluirlo, se quedaría para siempre
+  entre los que tienen problemas. El excluido conserva lo que traía (su
+  extracción, su motivo de fallo o su descarte, nunca dos) y ``reopen`` lo
+  devuelve a donde estaba: a revisión, a ``failed`` o a ``discarded``. Así
+  reabrir deshace la exclusión, salvo la aprobación, que no se recupera:
+  aprobar es siempre un paso del usuario que crea un histórico nuevo.
 - ``failed`` es un fallo técnico, con su motivo. Solo se reintenta lo que
   puede salir bien la segunda vez (Claude caído, RNF-08; límite de IA).
 
@@ -79,8 +88,12 @@ class DocumentStatus(StrEnum):
 
 
 _IN_REVIEW = frozenset({DocumentStatus.NEEDS_REVIEW, DocumentStatus.READY})
-_WITH_EXTRACTION = _IN_REVIEW | {DocumentStatus.APPROVED, DocumentStatus.EXCLUDED}
-_WITH_TEXT = _WITH_EXTRACTION | {DocumentStatus.READ, DocumentStatus.DISCARDED}
+# Estados que siempre tienen extracción; un excluido la tiene si venía de ellos.
+_EXTRACTED = _IN_REVIEW | {DocumentStatus.APPROVED}
+_WITH_TEXT = _EXTRACTED | {DocumentStatus.READ, DocumentStatus.DISCARDED, DocumentStatus.EXCLUDED}
+# Lo que el usuario puede excluir (RN-08): lo extraído, lo fallido y lo descartado.
+# Lo que aún está en la cola (uploaded, read) no: la tarea lo está cambiando.
+_EXCLUDABLE = _EXTRACTED | {DocumentStatus.FAILED, DocumentStatus.DISCARDED}
 
 
 class TextSource(StrEnum):
@@ -214,20 +227,24 @@ class SourceDocument:
 
     def _check_state(self) -> None:
         status = self.status
-        is_discarded = status is DocumentStatus.DISCARDED
-        if is_discarded != (self.discarded_as is not None):
+        if not self._kept(self.discarded_as, DocumentStatus.DISCARDED):
             raise InvalidSourceDocumentError("Solo un descartado, y siempre, dice qué es.")
-        if is_discarded != (self.kind is DocumentKind.OTHER):
+        if (self.discarded_as is not None) != (self.kind is DocumentKind.OTHER):
             raise InvalidSourceDocumentError("Solo un descartado es de clase «otro».")
-        if (status is DocumentStatus.FAILED) != (self.failure is not None):
+        if not self._kept(self.failure, DocumentStatus.FAILED):
             raise InvalidSourceDocumentError("Solo un fallido, y siempre, lleva su motivo.")
-        if (status in _WITH_EXTRACTION) != (self.extraction is not None):
+        if not self._kept(self.extraction, *_EXTRACTED):
             raise InvalidSourceDocumentError("Solo un documento extraído tiene extracción.")
+        origins = (self.extraction, self.failure, self.discarded_as)
+        if status is DocumentStatus.EXCLUDED and sum(o is not None for o in origins) != 1:
+            msg = "Un excluido conserva de dónde venía: su extracción, su fallo o su descarte."
+            raise InvalidSourceDocumentError(msg)
         if self.extraction is not None and self.kind is not self.extraction.kind:
             raise InvalidSourceDocumentError("La clase del documento es la de su extracción.")
         if self.suspicious_content and self.extraction is None:
             raise InvalidSourceDocumentError("El contenido sospechoso va con su extracción.")
-        if status in _WITH_TEXT and self.text_source is None:
+        # Un fallido (también excluido) puede haber fallado antes o después de leerse.
+        if status in _WITH_TEXT and self.failure is None and self.text_source is None:
             raise InvalidSourceDocumentError("Un documento leído sabe de dónde salió su texto.")
         if status is DocumentStatus.UPLOADED and self.text_source is not None:
             raise InvalidSourceDocumentError("Un documento sin leer no tiene texto.")
@@ -235,6 +252,13 @@ class SourceDocument:
             raise InvalidSourceDocumentError("Solo un aprobado, y siempre, lleva su fecha.")
         if self.approved_at is not None and self.approved_at.tzinfo is None:
             raise InvalidSourceDocumentError("La fecha de aprobación debe llevar zona horaria.")
+
+    def _kept(self, value: object, *own: DocumentStatus) -> bool:
+        """``value`` está en sus estados (``own``) y en ninguno más, salvo en un excluido.
+
+        El excluido conserva lo que traía del estado del que salió.
+        """
+        return self.status is DocumentStatus.EXCLUDED or (value is not None) == (self.status in own)
 
     # ------------------------------------------------------------ alta y lectura
 
@@ -382,13 +406,26 @@ class SourceDocument:
         return replace(self, status=DocumentStatus.APPROVED, approved_at=at), historical
 
     def exclude(self) -> Self:
-        """El usuario lo retira de todo (RN-08); si estaba aprobado, se borra su histórico."""
-        self._require(*_IN_REVIEW, DocumentStatus.APPROVED)
+        """El usuario lo retira de todo (RN-08); si estaba aprobado, se borra su histórico.
+
+        Un fallido o un descartado también se excluyen: no tienen histórico y
+        conservan su motivo para poder reabrirlos.
+        """
+        self._require(*_EXCLUDABLE)
         return replace(self, status=DocumentStatus.EXCLUDED, approved_at=None)
 
     def reopen(self) -> Self:
-        """Vuelve a revisión un excluido, con las reglas de revisión actuales."""
+        """Deshace la exclusión: vuelve al estado del que salió el documento.
+
+        Con extracción, a revisión con las reglas de revisión actuales (también
+        si estaba aprobado: aprobar otra vez crea otro histórico); con su motivo
+        de fallo, a ``failed``; con su descarte, a ``discarded``.
+        """
         self._require(DocumentStatus.EXCLUDED)
+        if self.failure is not None:
+            return replace(self, status=DocumentStatus.FAILED)
+        if self.discarded_as is not None:
+            return replace(self, status=DocumentStatus.DISCARDED)
         status = DocumentStatus.NEEDS_REVIEW if self.review_reasons else DocumentStatus.READY
         return replace(self, status=status)
 
