@@ -12,10 +12,11 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel
 
-from kapataz.application.ai_usage.metering import AiUsageMeter, AiUsagePolicy
+from kapataz.application.ai_usage.metering import AiUsageMeter, AiUsagePolicy, reserved_tokens
 from kapataz.application.interpretation.prompts import classification_prompt, classification_task
 from kapataz.application.interpretation.schemas import ClassificationOutput
 from kapataz.application.ports.structured_llm import (
+    DocumentPagePrompt,
     LlmRoute,
     LlmUsage,
     StructuredReply,
@@ -39,15 +40,20 @@ MAX_OUTPUT_TOKENS = 4_000
 
 def classification_request(
     max_output_tokens: int = MAX_OUTPUT_TOKENS,
+    document: tuple[DocumentPagePrompt, ...] = (),
 ) -> StructuredRequest[ClassificationOutput]:
     return StructuredRequest(
         route=LlmRoute.CLASSIFICATION,
         system=classification_prompt().system,
-        document=(),
+        document=document,
         task=classification_task(),
         output=ClassificationOutput,
         max_output_tokens=max_output_tokens,
     )
+
+
+# Lo que reserva ``classification_request()``: su entrada estimada y su tope de salida.
+RESERVED_TOKENS = reserved_tokens(classification_request())
 
 
 class CountingLlm:

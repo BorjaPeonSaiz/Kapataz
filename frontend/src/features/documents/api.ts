@@ -22,7 +22,9 @@ export type UploadResult = S["UploadOut"];
 export type ApproveBody = S["ApproveRequest"];
 export type DocumentKind = S["ReclassifyRequest"]["kind"];
 
-export const MAX_UPLOAD_FILES = 10;
+// Ficheros por petición: 2 x 20 MB caben en el cuerpo máximo del servidor (S4-01). Más ficheros
+// se suben en tandas seguidas.
+export const MAX_UPLOAD_FILES = 2;
 
 export type ApiFailure = {
   ok: false;
@@ -33,6 +35,8 @@ export type ApiFailure = {
   errors?: S["FieldError"][];
   /** Solo en el 409 `aprobacion-bloqueada`: motivos que impiden aprobar. */
   pendingReasons?: PendingReason[];
+  /** Segundos de la cabecera `Retry-After` (429), si venía. */
+  retryAfter?: number;
 };
 export type ApiResult<T> = { ok: true; data: T } | ApiFailure;
 
@@ -76,7 +80,10 @@ function failure(status: number, problem: unknown): ApiFailure {
 
 function settle<T>(r: { data?: T; error?: unknown; response: Response }): ApiResult<T> {
   if (r.response.ok && r.data !== undefined) return { ok: true, data: r.data };
-  return failure(r.response.status, r.error);
+  const f = failure(r.response.status, r.error);
+  const wait = Number(r.response.headers.get("Retry-After"));
+  if (Number.isFinite(wait) && wait > 0) f.retryAfter = wait;
+  return f;
 }
 
 export async function listDocuments(

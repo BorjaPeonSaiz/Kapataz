@@ -20,6 +20,12 @@ La tabla de equivalencias vive lo que dura la llamada: no se guarda ni se
 registra. Reintento acotado: una respuesta fuera del esquema o cortada se
 pregunta una vez más (con el doble de tokens si se cortó); después, el fallo
 pasa a la cola con su motivo, que decide si se reintenta más tarde.
+
+Tope de entrada (LLM10, ADR-028): un documento con más de
+``MAX_DOCUMENT_CHARS`` caracteres falla con ``too_large`` sin llamar a Claude,
+antes de seudonimizar (texto leído) y otra vez sobre lo que se enviaría (las
+páginas seudonimizadas y delimitadas). Es definitivo: el mismo PDF tendrá el
+mismo texto.
 """
 
 from collections.abc import Callable
@@ -67,6 +73,7 @@ from kapataz.application.ports.structured_llm import (
     StructuredRequest,
     SystemPrompt,
     TaskInstruction,
+    render_document,
 )
 from kapataz.application.use_cases.read_document_text import DocumentText
 from kapataz.domain.clock import Clock
@@ -86,6 +93,15 @@ CLASSIFICATION_MAX_TOKENS: Final = 4_000
 EXTRACTION_MAX_TOKENS: Final = 16_000
 # Un intento más ante una respuesta inválida, y no más: cada uno se paga.
 MAX_ATTEMPTS: Final = 2
+# Caracteres del documento que se envía a Claude (LLM10, ADR-028). Los 156 PDF
+# del dataset de evaluación tienen entre 546 y 3979 (mediana, unos 1050), ya
+# seudonimizados y delimitados; una página A4 densa, unos 6000. 60 000 son 15
+# veces el mayor del dataset y unas diez páginas densas: holgado para una
+# factura o un presupuesto, y unos 40 000 tokens de entrada como mucho por
+# llamada (con 1,5 caracteres por token, ``metering``). Lo que lee el PDF
+# admite 50 páginas de 50 000 caracteres (``PdfLimits``): sin este tope, una
+# sola llamada podría llevar cientos de miles de tokens.
+MAX_DOCUMENT_CHARS: Final = 60_000
 
 
 class LlmDocumentInterpreter:
@@ -105,6 +121,8 @@ class LlmDocumentInterpreter:
         self._new_id = new_id
 
     async def interpret(self, document: SourceDocument, text: DocumentText) -> Interpretation:
+        # Antes de seudonimizar: un texto enorme tampoco pasa por Presidio.
+        _check_size(sum(len(page.text) for page in text.pages))
         local = local_findings(text)
         dictionary = await self._dictionaries.for_tenant(document.tenant_id)
         aliases = AliasTable()
@@ -114,6 +132,8 @@ class LlmDocumentInterpreter:
             )
         except PseudonymizationError as error:
             raise InterpretationFailedError(FailureReason.PSEUDONYMIZATION_FAILED) from error
+        # Y sobre lo que se enviaría: los seudónimos pueden alargar el texto.
+        _check_size(len(render_document(pages)))
 
         kind = document.kind
         flagged: list[int] = []
@@ -187,9 +207,19 @@ class LlmDocumentInterpreter:
             except LlmUnavailableError as error:
                 raise InterpretationFailedError(FailureReason.AI_UNAVAILABLE) from error
             except LlmRequestError as error:
-                raise InterpretationFailedError(FailureReason.INTERNAL) from error
+                # Un 400 es un fallo nuestro (la petición está mal hecha): al
+                # repetirla fallaría igual, y la clasificación ya pagada se
+                # pagaría otra vez. No se reintenta solo; el usuario puede
+                # hacerlo a mano cuando esté corregido. El log del adaptador
+                # dice que fue un 400 (``llm_error``).
+                raise InterpretationFailedError(FailureReason.INVALID_EXTRACTION) from error
         msg = "El bucle de intentos siempre devuelve o lanza."  # pragma: no cover
         raise AssertionError(msg)  # pragma: no cover
+
+
+def _check_size(chars: int) -> None:
+    if chars > MAX_DOCUMENT_CHARS:
+        raise InterpretationFailedError(FailureReason.TOO_LARGE)
 
 
 def _other_kind(label: str) -> OtherDocumentKind:

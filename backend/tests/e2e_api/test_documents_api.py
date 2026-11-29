@@ -166,6 +166,39 @@ def test_sin_suscripcion_no_se_suben_documentos():
     assert listed.status_code == 200
 
 
+@pytest.mark.req("RN-12")
+@pytest.mark.req("RF-IN-06")
+@pytest.mark.req("RN-08")
+def test_sin_suscripcion_no_se_corrige_aprueba_excluye_ni_reabre():
+    with harness() as h:
+        tenant_id = log_in(h, EMAIL)
+        ready_id = upload_one(h, "Lista.pdf")
+        process(h, tenant_id, ready_id)
+        excluded_id = upload_one(h, "Excluida.pdf")
+        process(h, tenant_id, excluded_id)
+        assert h.post(f"/api/documents/{excluded_id}/exclude").status_code == 200
+        ready, excluded = _detail(h, ready_id), _detail(h, excluded_id)
+        values = {**ready["extraction"]["values"], "number": "OTRO-1"}
+        state_before = h.uow_factory.state.copy()
+
+        h.subscriptions.deactivate(tenant_id)
+        responses = [
+            h.put(f"/api/documents/{ready_id}/extraction", values),
+            h.post(f"/api/documents/{ready_id}/approve", {}),
+            h.post(f"/api/documents/{ready_id}/exclude"),
+            h.post(f"/api/documents/{excluded_id}/reopen"),
+        ]
+        after = [_detail(h, ready_id), _detail(h, excluded_id)]
+
+    assert [r.status_code for r in responses] == [403] * 4
+    assert {r.json()["type"] for r in responses} == {"/problemas/suscripcion-inactiva"}
+    # Se sigue viendo todo, y nada ha cambiado: ni extracciones, ni histórico, ni clientes.
+    assert after == [ready, excluded]
+    assert h.uow_factory.state.extractions == state_before.extractions
+    assert h.uow_factory.state.historical == state_before.historical == {}
+    assert h.uow_factory.state.customers == state_before.customers
+
+
 @pytest.mark.req("RF-IN-01")
 def test_sin_ficheros_es_un_error_de_validacion():
     with harness() as h:

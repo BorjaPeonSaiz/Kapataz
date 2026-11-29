@@ -32,11 +32,28 @@ CurrentSettings = Annotated[Settings, Depends(get_settings)]
 Csrf = Annotated[CsrfTokens, Depends(get_csrf_tokens)]
 
 
-async def get_current_user(request: Request, services: Services) -> AuthenticatedUser:
+_USER_STATE = "authenticated_user"
+
+
+async def authenticate_request(request: Request, services: AppServices) -> AuthenticatedUser:
+    """Quién hace la petición, por su cookie de sesión, o ``NotAuthenticatedError``.
+
+    Lo usan ``CurrentUser`` y, antes de leer el cuerpo de una subida,
+    ``UploadSlotsMiddleware`` (S4-13). El usuario queda en el estado de la
+    petición: la segunda vez no se vuelve a la base de datos.
+    """
+    known = getattr(request.state, _USER_STATE, None)
+    if isinstance(known, AuthenticatedUser):
+        return known
     user = await services.authenticate_session.execute(request.cookies.get(SESSION_COOKIE))
+    setattr(request.state, _USER_STATE, user)
     # Desde aquí, cada línea de log de la petición lleva la cuenta (ADR-015).
     structlog.contextvars.bind_contextvars(tenant_id=str(user.tenant_id))
     return user
+
+
+async def get_current_user(request: Request, services: Services) -> AuthenticatedUser:
+    return await authenticate_request(request, services)
 
 
 CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]

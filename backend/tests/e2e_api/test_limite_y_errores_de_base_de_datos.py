@@ -16,6 +16,10 @@ from sqlalchemy.exc import InternalError
 from kapataz.api.csrf import CSRF_HEADER
 from kapataz.api.middleware import BodySizeLimitMiddleware
 from kapataz.api.routers.documents import MAX_UPLOAD_BODY_BYTES, UPLOAD_PATH
+from kapataz.application.use_cases.documents.import_documents import (
+    MAX_FILES_PER_UPLOAD,
+    MAX_PDF_BYTES,
+)
 from tests.documents_api_support import log_in, process, upload_one
 from tests.support import harness
 
@@ -81,7 +85,7 @@ def test_sin_content_length_deja_de_leer_en_cuanto_pasa_del_limite():
 
 @pytest.mark.req("RF-IN-01")
 def test_la_subida_tiene_su_limite_y_el_resto_de_la_api_el_suyo():
-    assert MAX_UPLOAD_BODY_BYTES > 10 * 20 * 1024 * 1024
+    assert MAX_UPLOAD_BODY_BYTES > MAX_FILES_PER_UPLOAD * MAX_PDF_BYTES
     with harness() as h:
         log_in(h, EMAIL)
         token = h.csrf_token()

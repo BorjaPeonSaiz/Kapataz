@@ -1,5 +1,6 @@
 import { ref, watch } from "vue";
 import { defineStore } from "pinia";
+import { PROBLEM } from "@/api/problem";
 import { readSse, type SseEvent } from "@/features/chat/sse";
 import {
   listDocuments,
@@ -21,6 +22,15 @@ import {
 import { useSessionStore } from "@/stores/session";
 
 export type DocumentsProblem = "offline" | "server" | null;
+
+/** Un documento del lote en curso: lo que hace falta para el progreso, sin depender del filtro. */
+export type BatchEntry = { status: DocumentStatus; failure: DocumentProgress["failure"] };
+/** Un documento fallido por la IA (no disponible o límite agotado). */
+export type AiFailure = { failure: "ai_unavailable" | "ai_limit_reached"; retriable: boolean };
+
+const isAiFailure = (f: DocumentProgress["failure"]): f is AiFailure["failure"] =>
+  f === "ai_unavailable" || f === "ai_limit_reached";
+const IN_PROGRESS = new Set<DocumentStatus>(["uploaded", "read"]);
 
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 30_000;
@@ -62,6 +72,13 @@ export const useDocumentsStore = defineStore("documents", () => {
   const connected = ref(false);
   // Se perdió un flujo que ya estaba abierto: la pantalla avisa de que puede estar desfasada.
   const lost = ref(false);
+  // RN-12: la última respuesta dijo `suscripcion-inactiva`; la UI pasa a solo lectura.
+  const readOnly = ref(false);
+  // Lote en curso (id → estado) y fallos de IA. Se alimentan del SSE, que trae todos los
+  // documentos de la cuenta con cualquier filtro, y de dos lecturas al entrar (`syncBatch`).
+  const batch = ref<Record<string, BatchEntry>>({});
+  const aiFailures = ref<Record<string, AiFailure>>({});
+  let watchingBatch = false;
 
   let listSeq = 0;
   let abort: AbortController | null = null;
@@ -121,7 +138,59 @@ export const useDocumentsStore = defineStore("documents", () => {
     await load();
   }
 
+  /** Añade al lote los ids recién subidos. Si el lote anterior ya terminó, empieza uno nuevo. */
+  function trackBatch(ids: string[]) {
+    const finished = Object.values(batch.value).every((e) => !IN_PROGRESS.has(e.status));
+    const next: Record<string, BatchEntry> = finished ? {} : { ...batch.value };
+    for (const id of ids) next[id] = { status: "uploaded", failure: null };
+    batch.value = next;
+    for (const id of ids) delete aiFailures.value[id];
+  }
+
+  async function syncFailures() {
+    const r = await listDocuments({ status: ["failed"], limit: 100 });
+    if (!r.ok) return;
+    const next: Record<string, AiFailure> = {};
+    for (const d of r.data.items) {
+      if (isAiFailure(d.failure)) {
+        next[d.id] = { failure: d.failure, retriable: !!d.failure_retriable };
+      }
+    }
+    aiFailures.value = next;
+  }
+
+  /**
+   * Al entrar en la lista: el lote son los documentos `uploaded` o `read` (la API admite varios
+   * `status`) y los avisos de IA salen de los `failed`, sea cual sea el filtro de la pantalla.
+   */
+  async function syncBatch() {
+    watchingBatch = true;
+    try {
+      const [running] = await Promise.all([
+        listDocuments({ status: ["uploaded", "read"], limit: 100 }),
+        syncFailures(),
+      ]);
+      if (!running.ok) return;
+      const next = { ...batch.value };
+      for (const d of running.data.items) next[d.id] = { status: d.status, failure: d.failure };
+      batch.value = next;
+    } catch {
+      // Sin red: el SSE y el siguiente `ready` lo completan.
+    }
+  }
+
+  function trackProgress(p: DocumentProgress) {
+    if (batch.value[p.id]) batch.value[p.id] = { status: p.status, failure: p.failure };
+    if (p.status === "failed" && isAiFailure(p.failure)) {
+      const known = aiFailures.value[p.id];
+      aiFailures.value[p.id] = { failure: p.failure, retriable: known?.retriable ?? true };
+      // El evento no dice si se puede reintentar: se confirma con la lista de fallidos.
+      if (!known) void syncFailures().catch(() => undefined);
+    } else delete aiFailures.value[p.id];
+  }
+
   function applyProgress(p: DocumentProgress) {
+    trackProgress(p);
     const idx = items.value.findIndex((d) => d.id === p.id);
     const matches = filter.value.length === 0 || filter.value.includes(p.status);
     if (idx === -1) {
@@ -177,6 +246,7 @@ export const useDocumentsStore = defineStore("documents", () => {
     const r = await run();
     if (r.ok) applyDetail(r.data);
     else if (r.status === 401) useSessionStore().clear();
+    else if (r.type === PROBLEM.subscriptionInactive) readOnly.value = true;
     return r;
   }
 
@@ -191,9 +261,11 @@ export const useDocumentsStore = defineStore("documents", () => {
     switch (ev.event) {
       case "ready":
         void load();
+        if (watchingBatch) void syncBatch();
         return "ready";
       case "resync":
         void load();
+        if (watchingBatch) void syncBatch();
         return null;
       case "document": {
         const p = parseProgress(ev.data);
@@ -290,6 +362,10 @@ export const useDocumentsStore = defineStore("documents", () => {
     loadingMore.value = false;
     loaded.value = false;
     problem.value = null;
+    readOnly.value = false;
+    batch.value = {};
+    aiFailures.value = {};
+    watchingBatch = false;
   }
 
   // Al cerrar la sesión (o caducar) no queda nada de la cuenta en memoria ni conexión abierta.
@@ -311,6 +387,11 @@ export const useDocumentsStore = defineStore("documents", () => {
     problem,
     connected,
     lost,
+    readOnly,
+    batch,
+    aiFailures,
+    trackBatch,
+    syncBatch,
     load,
     loadMore,
     setFilter,

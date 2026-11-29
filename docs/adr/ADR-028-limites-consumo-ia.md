@@ -2,6 +2,7 @@
 
 - **Estado:** Propuesto
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-11-29. Reserva con la entrada estimada y topes de entrada y de tiempo de la ingesta (S4-02).
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-UC-01, RF-UC-02, RF-SA-03, RNF-08, RN-12
 - **Se cierra en:** Bloque 6
@@ -37,6 +38,8 @@ Propuesta: opción 3.
 - El usuario ve su consumo en su cuenta (RF-UC-01).
 - El superadministrador ve el coste por cuenta y fija el límite por cuenta y el tope global (RF-SA-03). Los valores viven en `platform_settings`.
 - Límites por turno del agente: iteraciones (por defecto 6), tokens de salida y tiempo.
+- **Reserva de una petición en curso** (Bloque 4, S4-02): al comprobar el límite, cada petición reserva su **entrada estimada más su tope de salida** (`reserved_tokens`, en `application/ai_usage/metering.py`), y lo consumido más lo reservado por las peticiones en curso de la cuenta tiene que quedar por debajo del límite. La entrada se estima por caracteres, antes de enviar nada: prompt de sistema, documento delimitado, tarea y esquema de salida, entre **1,5 caracteres por token**, redondeado hacia arriba, más 500 tokens por lo que añade la API (el prompt de la salida estructurada). El factor es prudente a propósito: queda por debajo del 1,7 del escenario pesimista de la estimación de la evaluación (docs/04 §4.1), porque una reserva corta deja pasar una petición que no cabe y una larga solo adelanta un poco el límite. Se revisa con el uso real (`usage` de la API) de la primera ejecución de pago. Una clasificación típica del dataset reserva unos 8.000 tokens; una extracción, unos 26.000.
+- **Topes de entrada y de tiempo de la ingesta** (Bloque 4, S4-02, ADR-010): el documento que se envía a Claude tiene como mucho 60.000 caracteres (unos 40.000 tokens con el factor de la reserva), y la tarea entera del worker, 15 minutos. Si un documento supera el tope de caracteres, falla con `too_large` sin llamar a Claude; si la tarea agota su tiempo, falla con el motivo interno sin reintento automático. Un 400 de la API (petición mal hecha) acaba en `invalid_extraction`, que tampoco se reintenta solo: la cola no vuelve a pagar llamadas que fallarían igual. Si la tarea se corta a mitad de una llamada, su reserva sigue contando hasta que caduca (10 minutos).
 - Prompt caching con un prefijo estable (sistema y herramientas) para bajar el coste.
 - Alerta de gasto de IA con su runbook. Como segunda barrera, la clave tiene su propio espacio de trabajo y límite de gasto en la consola de Anthropic.
 - Con la cuenta en solo lectura no se usa la IA (RN-12).

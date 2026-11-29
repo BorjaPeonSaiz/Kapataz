@@ -39,6 +39,6 @@ async def document_for_update(uow: UnitOfWork, document_id: SourceDocumentId) ->
 
 
 async def require_active_subscription(subscriptions: SubscriptionPort, tenant_id: TenantId) -> None:
-    """RN-12: sin suscripción activa no se crean documentos ni se usa la IA."""
+    """RN-12: sin suscripción activa se ven los documentos, pero no se sube ni se cambia nada."""
     if not await subscriptions.is_active(tenant_id):
         raise SubscriptionInactiveError("Suscripción inactiva.")

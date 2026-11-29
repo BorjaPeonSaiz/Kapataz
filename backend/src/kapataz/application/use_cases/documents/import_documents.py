@@ -34,7 +34,10 @@ from kapataz.domain.errors import DomainError
 
 # ADR-010 (aprobado por Borja el 24/11/2026): 20 MiB por fichero.
 MAX_PDF_BYTES: Final = 20 * 1024 * 1024
-MAX_FILES_PER_UPLOAD: Final = 10
+# ADR-010 (S4-01, Borja, 29/11/2026): 2 ficheros por petición, para que el
+# cuerpo entero (41 MiB) quepa en los 50 MiB del nginx (ADR-014) y en el disco
+# temporal de la api. El frontend sube en tandas de este tamaño.
+MAX_FILES_PER_UPLOAD: Final = 2
 PDF_SIGNATURE: Final = b"%PDF-"
 DEFAULT_FILENAME: Final = "documento.pdf"
 # Una extensión más larga no es una extensión: se recorta como el resto del nombre.

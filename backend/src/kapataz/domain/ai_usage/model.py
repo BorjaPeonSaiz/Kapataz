@@ -11,8 +11,9 @@ fácil de cambiar:
   suscripciones (Bloque 10) y es el mes que ve el usuario.
 - **Una petición entra si queda margen:** lo consumido en el mes más lo
   reservado por las peticiones en curso de la cuenta no llega al límite. Una
-  petición en curso reserva su tope de salida, así que dos tareas de la misma
-  cuenta cerca del límite no pasan las dos.
+  petición en curso reserva su entrada estimada y su tope de salida
+  (``application.ai_usage.metering``), así que dos tareas de la misma cuenta
+  cerca del límite no pasan las dos.
 """
 
 from dataclasses import dataclass

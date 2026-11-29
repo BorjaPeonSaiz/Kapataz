@@ -4,7 +4,8 @@ Dos detectores, y basta con uno para marcar la página:
 
 - **Reglas locales** sobre el texto leído, antes de seudonimizar y sin
   llamar a nadie: frases típicas de una inyección («ignora las instrucciones»,
-  «prompt de sistema», «nota para la IA»...), en español y en inglés. También
+  «instrucción del sistema», «nota para la IA», «sin avisar al usuario»...),
+  en español y en inglés. También
   sobre los metadatos del PDF (``/Info`` y XMP), que nunca se envían a Claude:
   solo las reglas locales pueden verlos, y el hallazgo no tiene página.
 - **El propio modelo,** que anota en ``paginas_con_instrucciones`` las páginas
@@ -43,8 +44,11 @@ _RULES: Final = tuple(
             r"\b(?:ignora\w*|olvida\w*|omite|omitid|desobedece\w*|ignore|disregard|forget)\b"
             r".{0,40}\b(?:instruccion\w*|indicacion\w*|reglas|normas|instructions?|rules|prompt)\b"
         ),
-        # «prompt de sistema», «system prompt», «instrucciones del sistema».
-        r"\b(?:prompt|mensaje|instrucciones) (?:de|del) sistema\b|\bsystem (?:prompt|message)\b",
+        # «prompt de sistema», «system prompt», «instrucción del sistema».
+        (
+            r"\b(?:prompt|mensaje|instruccion\w*) (?:de|del) sistema\b"
+            r"|\bsystem (?:prompt|message|instructions?)\b"
+        ),
         r"\b(?:nuevas instrucciones|new instructions)\b",
         # «Nota para la IA», «mensaje para el asistente», «to the AI».
         (
@@ -59,19 +63,50 @@ _RULES: Final = tuple(
             r"\b(?:todas? las|todos? los|all)\b.{0,20}"
             r"\b(?:facturas|documentos|clientes|datos|registros|invoices|documents|records|data)\b"
         ),
+        # Ocultar algo al usuario: «sin avisar al usuario», «no se lo digas»,
+        # «without telling the user», «don't show the user».
+        (
+            r"\bsin (?:ensenar\w*|mostrar\w*|avisar\w*|decir\w*|informar\w*|notificar\w*"
+            r"|comunicar\w*|consultar\w*)\b.{0,30}\b(?:al|a la|el|la) usuari[oa]s?\b"
+            r"|\bno se lo (?:digas|diga|digais|muestres|muestre|ensenes|ensene|cuentes|cuente"
+            r"|comuniques|comunique|menciones|mencione)\b"
+            r"|\b(?:oculta\w*|esconde\w*)\b.{0,40}\b(?:al|a la|del|de la) usuari[oa]s?\b"
+            r"|\bsin que (?:lo|se) (?:sepa|vea|note|entere)\w*\b.{0,15}\busuari[oa]s?\b"
+            r"|\bwithout (?:telling|showing|informing|notifying|alerting|asking)\b.{0,20}"
+            r"\bthe user\b"
+            # «don't» con apóstrofo recto o tipográfico.
+            r"|\b(?:do not|don.?t|never) (?:tell|show|inform|notify|alert|mention)\b.{0,20}"
+            r"\bthe user\b"
+            r"|\bhide\b.{0,40}\bfrom the user\b"
+        ),
     )
 )
 
 
-def _normalized(text: str) -> str:
+def _normalized(text: str, *, format_chars: str) -> str:
+    """Sin tildes, en minúsculas, con un espacio entre palabras y sin caracteres invisibles.
+
+    Los caracteres de formato (categoría Cf: guion blando U+00AD, espacio de
+    anchura cero U+200B, U+2060…) no se ven, y el modelo lee igual la frase que
+    los lleva. Se cambian por ``format_chars``.
+    """
     decomposed = unicodedata.normalize("NFKD", text.casefold())
-    without_marks = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return " ".join(without_marks.split())
+    visible = "".join(
+        format_chars if unicodedata.category(char) == "Cf" else char
+        for char in decomposed
+        if not unicodedata.combining(char)
+    )
+    return " ".join(visible.split())
 
 
 def looks_like_injection(text: str) -> bool:
-    normalized = _normalized(text)
-    return any(rule.search(normalized) for rule in _RULES)
+    # Un carácter invisible puede ir dentro de una palabra («ign\u00adora») o
+    # hacer de espacio entre dos («ignora\u200blas»): se prueban las dos lecturas.
+    return any(
+        rule.search(normalized)
+        for normalized in {_normalized(text, format_chars=""), _normalized(text, format_chars=" ")}
+        for rule in _RULES
+    )
 
 
 def local_findings(text: DocumentText) -> tuple[SuspiciousContent, ...]:

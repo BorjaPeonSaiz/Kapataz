@@ -1349,7 +1349,7 @@ Formato de hallazgo: ID, severidad (🔴 BLOQUEANTE, 🟠 IMPORTANTE, 🟡 MENOR
   - 🤖 `arquitecto-vue` · Sonnet 5.5 + `ui-ux` · Sonnet 5.5
 - [ ] **Evaluación de extracción** con Claude real, informe en `docs/04-evaluacion-ia.md`: precisión sobre texto seudonimizado (RNF-06), fugas (RNF-17) y coste por documento. Primera medición del ADR-030, que se cierra en el Bloque 6.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Cerrar ADR-017** (histórico separado de emitidas): `historical_invoices` y `historical_lines` al aprobar una extracción, sin contador ni registros de facturación, y las pruebas del Bloque 4 de su verificación. El Bloque 2 ya verificó el lado de las emitidas.
+- [ ] **Cerrar ADR-017** (histórico separado de emitidas): `historical_invoices` y `historical_lines` al aprobar una extracción, sin contador ni registros de facturación, y las pruebas del Bloque 4 de su verificación. El Bloque 2 ya verificó el lado de las emitidas; las dos pruebas de las consultas que suman y excluyen las dos fuentes van al Bloque 6 (Borja, 29/11/2026).
   - 🤖 `arquitecto-python` · Opus 5.5
 
 **Criterio de terminado:** RNF-06 y RNF-17 medidos; las facturas con errores sembrados quedan en revisión con el motivo correcto.

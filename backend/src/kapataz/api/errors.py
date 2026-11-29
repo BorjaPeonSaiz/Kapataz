@@ -80,7 +80,7 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "documento-duplicado": (409, "Este PDF ya está importado."),
     "no-es-un-pdf": (415, "El fichero no es un PDF."),
     "pdf-demasiado-grande": (413, "El PDF pasa de 20 MiB."),
-    "demasiados-ficheros": (422, "Se suben de 1 a 10 ficheros cada vez."),
+    "demasiados-ficheros": (422, "Se suben de 1 a 2 ficheros cada vez."),
     "cambio-de-estado-de-documento-no-permitido": (
         409,
         "El documento no admite ese cambio en su estado actual.",
@@ -124,6 +124,7 @@ _HTTP_PROBLEMS: dict[int, tuple[str, str]] = {
 
 INTERNAL_ERROR = ("error-interno", "Algo ha fallado. Inténtalo de nuevo.")
 BODY_TOO_LARGE = ("demasiado-grande", "La petición es demasiado grande.")
+TOO_MANY_REQUESTS = _HTTP_PROBLEMS[429]
 CSRF_INVALID = ("csrf-no-valido", "La sesión del formulario ha caducado. Recarga la página.")
 VALIDATION_ERROR = ("datos-no-validos", "Hay datos que no son válidos.")
 
@@ -268,6 +269,7 @@ def problem_openapi_responses(
         413: "Demasiado grande",
         415: "Tipo de fichero no admitido",
         422: "Datos no válidos",
+        429: "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
     }
     plain = {"$ref": "#/components/schemas/Problem"}
     return {

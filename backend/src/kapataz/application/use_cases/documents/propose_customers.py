@@ -13,7 +13,6 @@ from typing import Final
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.use_cases.documents.common import DocumentNotFoundError
 from kapataz.domain.accounts.model import TenantId
-from kapataz.domain.customers.errors import InvalidTaxIdError
 from kapataz.domain.customers.model import Customer
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.ids import SourceDocumentId
@@ -44,7 +43,8 @@ class ProposeCustomers:
             if document.extraction is None:
                 return CustomerProposal(None, ())
             printed = document.extraction.customer
-            tax_id = _valid_tax_id(printed.tax_id.value)
+            printed_tax_id = printed.tax_id.value
+            tax_id = None if printed_tax_id is None else TaxId.from_printed(printed_tax_id)
             same = None if tax_id is None else await uow.customers.get_by_tax_id(tax_id)
             name = printed.name.value
             similar = (
@@ -56,12 +56,3 @@ class ProposeCustomers:
             )
         others = tuple(c for c in similar if same is None or c.id != same.id)
         return CustomerProposal(same, others[:MAX_CANDIDATES])
-
-
-def _valid_tax_id(printed: str | None) -> TaxId | None:
-    if printed is None:
-        return None
-    try:
-        return TaxId(printed)
-    except InvalidTaxIdError:
-        return None

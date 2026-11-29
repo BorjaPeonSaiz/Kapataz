@@ -14,7 +14,7 @@ from sqlalchemy.exc import DBAPIError
 
 from kapataz.application.ports.structured_llm import LlmLimitReachedError, LlmUsage
 from kapataz.domain.documents.extraction import DocumentKind
-from tests.ai_usage_support import NOW, CountingLlm, classification_request, meter
+from tests.ai_usage_support import NOW, RESERVED_TOKENS, CountingLlm, classification_request, meter
 from tests.billing_support import add_customer, create_account
 from tests.documents_support import add_approved
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
@@ -75,7 +75,7 @@ def test_cada_peticion_queda_registrada_sin_nada_del_contenido(app_factory, data
         "clasificacion",
         "completed",
         "fake-llm",
-        4_000,
+        RESERVED_TOKENS,
         1_200,
         300,
         40,
@@ -148,8 +148,9 @@ def test_el_uso_y_el_limite_son_de_cada_cuenta(app_factory, database):
 def test_dos_tareas_de_la_misma_cuenta_cerca_del_limite_no_pasan_las_dos(
     app_factory, database, tasks
 ):
-    # 9.000 consumidos de 10.000: cabe una petición más, que reserva 4.000 de
-    # salida. Las demás, a la vez, encuentran la reserva y no llaman.
+    # 9.000 consumidos de 10.000: cabe una petición más, que reserva su entrada
+    # estimada y 4.000 de salida. Las demás, a la vez, encuentran la reserva y
+    # no llaman.
     tenant_id = asyncio.run(create_account(app_factory))
     _spend(app_factory, tenant_id, 9_000)
     llm = CountingLlm(delay_seconds=0.3)

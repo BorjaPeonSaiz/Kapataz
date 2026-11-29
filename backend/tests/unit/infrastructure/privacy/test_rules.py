@@ -17,6 +17,7 @@ from kapataz.application.ports.pseudonymizer import (
     PartyRole,
     PseudonymizationError,
 )
+from kapataz.domain.customers.tax_id import normalize_printed_tax_id
 from kapataz.infrastructure.privacy import rules
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
 
@@ -95,6 +96,72 @@ def test_patrones_sustituyen_identificadores_y_direcciones_no_registrados(text):
         assert alias.value not in output
 
 
+# Las formas impresas de un NIF que normaliza el dominio
+# (tests/unit/domain/test_nif_impreso.py) en una sola línea, y las del hallazgo
+# S4-14: barra y espacio duro o fino antes de la letra de control.
+PRINTED_TAX_IDS = [
+    ("12345678Z", "12345678Z"),
+    ("12345678-z", "12345678Z"),
+    (" 12.345.678 Z ", "12345678Z"),
+    ("12345678\tZ", "12345678Z"),
+    ("12 345 678Z", "12345678Z"),
+    ("12.345.678-z", "12345678Z"),
+    ("b/1234567/4", "B12345674"),
+    ("B/12345674", "B12345674"),
+    ("B-39.145/198", "B39145198"),
+    ("B-39/145198", "B39145198"),
+    ("x-1234567-l", "X1234567L"),
+    ("X1234567L", "X1234567L"),
+    ("12.345.678/Z", "12345678Z"),
+    ("12.345.678\u00a0Z", "12345678Z"),
+    ("12\u00a0345\u00a0678\u00a0Z", "12345678Z"),
+    ("12\u2009345\u2009678\u202fZ", "12345678Z"),
+    ("X\u00a01234567\u00a0L", "X1234567L"),
+]
+
+
+@pytest.mark.owasp("LLM02")
+@pytest.mark.parametrize(("printed", "expected"), PRINTED_TAX_IDS)
+def test_un_nif_impreso_con_cualquier_separador_de_la_linea_se_sustituye(printed, expected):
+    output, table = _run(f"NIF: {printed}. Total 1.210,00 €", AccountDictionary())
+
+    assert "[NIF_1]" in output
+    rest = output.replace("[NIF_1]", "").replace("1.210,00", "")
+    assert not any(char.isdigit() for char in rest)
+    assert normalize_printed_tax_id(table.restore("[NIF_1]")) == expected
+
+
+_DNI_LETTERS = "TRWAGMYFPDXBNJZSQVHLCKE"
+_GROUP_SEPARATORS = ("", " ", "\u00a0", "\u2009", "\u202f", ".", "/")
+_EDGE_SEPARATORS = (*_GROUP_SEPARATORS, "-", "\t")
+
+
+@pytest.mark.owasp("LLM02")
+@given(
+    st.integers(0, 99_999_999),
+    st.sampled_from(_GROUP_SEPARATORS),
+    st.sampled_from(_GROUP_SEPARATORS),
+    st.sampled_from(_EDGE_SEPARATORS),
+    st.booleans(),
+)
+def test_un_dni_agrupado_de_cualquier_forma_se_sustituye(number, first, second, edge, lower):
+    digits = f"{number:08d}"
+    letter = _DNI_LETTERS[number % 23]
+    printed = f"{digits[:2]}{first}{digits[2:5]}{second}{digits[5:]}{edge}"
+    printed += letter.lower() if lower else letter
+
+    output, _ = _run(f"DNI {printed}\n", AccountDictionary())
+
+    assert output == "DNI [NIF_1]\n"
+
+
+def test_un_nif_registrado_se_sustituye_con_barra_o_partido_entre_lineas():
+    for printed in ("B-39/145198", "B39145\n198", "B 39\u00a0145\u00a0198"):
+        output, _ = _run(f"Cliente con NIF {printed}.")
+
+        assert output == "Cliente con NIF [NIF_1]."
+
+
 @pytest.mark.req("RNF-17")
 @pytest.mark.parametrize(
     "line",
@@ -124,6 +191,12 @@ def test_emails_deformados_por_el_ocr(line):
         ("Código postal en la descripción: 39 unidades", "39 unidades"),
         ("Ver art. 84.Uno.2.º f) de la Ley 37/1992", "84.Uno.2.º"),
         ("Adjunto factura.pdf, p.ej. la de marzo", "factura.pdf, p.ej."),
+        # Fechas y números de documento con la forma de un NIF válido (S4-14):
+        # «a 01/06/2025» y «01/10/2025 a» cuadran como CIF y DNI, y
+        # «F/2025/0007» y «F-2025-0007», como CIF.
+        ("Periodo del 01/10/2025 a 01/06/2025", "01/10/2025 a 01/06/2025"),
+        ("Factura F/2025/0007 y F-2025-0007", "F/2025/0007 y F-2025-0007"),
+        ("Total B 12.345.678,90 €", "12.345.678,90"),
     ],
 )
 def test_patrones_no_tocan_importes_ni_numeros_de_documento(text, kept):
@@ -162,6 +235,12 @@ def test_verificacion_final_falla_cerrada_si_queda_un_identificador():
         rules.verify("queda 12345678Z", ())
     with pytest.raises(PseudonymizationError):
         rules.verify("queda hola@electricidad.example", ())
+    # Un NIF válido con separadores (S4-14), aunque no esté registrado.
+    for printed, _ in PRINTED_TAX_IDS:
+        with pytest.raises(PseudonymizationError):
+            rules.verify(f"queda {printed}", ())
+    # Un NIF con separadores que no valida, una fecha o un número de documento, no.
+    rules.verify("queda 12.345.678/A, del 01/10/2025 a 01/06/2025, F/2025/0007", ())
     entries = rules.dictionary_entries(DICTIONARY)
     with pytest.raises(PseudonymizationError):
         rules.verify("queda Edificaciones Cuadrado", entries)

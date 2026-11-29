@@ -26,8 +26,7 @@ from kapataz.application.ports.pseudonymizer import (
     KnownParty,
     PseudonymizationError,
 )
-from kapataz.domain.customers.errors import InvalidTaxIdError
-from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.customers.tax_id import TaxId, normalize_printed_tax_id
 
 
 class Layer(IntEnum):
@@ -63,8 +62,11 @@ def _digits(value: str) -> str:
 
 
 def tax_id_key(value: str) -> str:
-    compact = re.sub(r"[\s.\-]", "", value).upper()
-    return f"nif:{compact}"
+    # La normalización común del dominio: la clave no decide tramos, solo
+    # agrupa variantes del mismo NIF bajo un seudónimo. Los patrones de NIF
+    # admiten los mismos separadores que el dominio, así que todas las formas
+    # impresas del mismo NIF dan la misma clave.
+    return f"nif:{normalize_printed_tax_id(value)}"
 
 
 def phone_key(value: str) -> str:
@@ -126,11 +128,19 @@ def _loose_text_pattern(value: str) -> str:
     return r"(?<!\w)" + "".join(parts) + r"(?!\w)"
 
 
-def _loose_identifier_pattern(value: str, *, separators: str = r"[\s.\-]?") -> str:
+def _loose_identifier_pattern(value: str, *, separators: str) -> str:
     """Patrón de un NIF o un IBAN: los mismos caracteres, con separadores opcionales."""
     chars = [char for char in value if char.isalnum()]
     body = separators.join(re.escape(char) for char in chars)
     return r"(?<![A-Za-z0-9])" + body + r"(?![A-Za-z0-9])"
+
+
+def _tax_id_pattern(value: str) -> str:
+    # Los separadores del dominio (``normalize_printed_tax_id``), uno como mucho
+    # entre dos caracteres. Aquí sí cruzan de línea: el valor es el registrado,
+    # así que no hay falsos positivos, y un NIF registrado partido entre dos
+    # líneas también se tapa.
+    return _loose_identifier_pattern(value, separators=r"(?:\s|[./\-])?")
 
 
 def _phone_pattern(value: str) -> str | None:
@@ -208,7 +218,7 @@ def _party_entries(party: KnownParty) -> Iterator[_DictionaryEntry]:
             _loose_text_pattern(canonical), AliasKind.ADDRESS, text_key(canonical), canonical
         )
     identifiers = (
-        (party.tax_ids, AliasKind.TAX_ID, _loose_identifier_pattern, tax_id_key),
+        (party.tax_ids, AliasKind.TAX_ID, _tax_id_pattern, tax_id_key),
         (party.emails, AliasKind.EMAIL, _email_pattern, email_key),
         (party.phones, AliasKind.PHONE, _phone_pattern, phone_key),
         (party.ibans, AliasKind.IBAN, _iban_pattern, iban_key),
@@ -404,12 +414,27 @@ STRICT_TAX_ID_PATTERN = re.compile(
     r"(?![A-Za-z0-9])",
     re.IGNORECASE,
 )
-# NIF con separadores («12.345.678-Z», «B-39.145.198»): solo si el control
-# cuadra, validado con el objeto de valor del dominio (TaxId).
+# NIF con separadores («12.345.678-Z», «B-39.145.198», «12.345.678/Z»): solo
+# si el control cuadra, validado con el objeto de valor del dominio (TaxId).
+# Admite los separadores del dominio (``normalize_printed_tax_id``), uno como
+# mucho entre dos caracteres y sin cruzar de línea: cualquier espacio de la
+# línea (también el duro y el fino de un PDF), punto, guion y barra. Entre dos
+# cifras no admite guion, que es lo que separa las partes de un número de
+# documento («F-2025-0002» tiene la forma de un CIF). Se busca desde cada
+# posición (la búsqueda va dentro de un «lookahead»): un candidato que no
+# valida («X 12345678») no tapa al NIF que empieza dentro («12345678Z»).
+_INLINE_SPACE = r"[^\S\n\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]"
+_TAX_ID_EDGE = rf"(?:{_INLINE_SPACE}|[./\-])"
+_TAX_ID_MIDDLE = rf"(?:{_INLINE_SPACE}|[./])"
 LOOSE_TAX_ID_PATTERN = re.compile(
-    r"(?<![A-Za-z0-9])[A-Z]?[ .\-]?\d{1,2}[ .]?\d{3}[ .]?\d{3}[ .\-]?[A-Z0-9](?![A-Za-z0-9])",
+    rf"(?<![A-Za-z0-9])(?=(?P<nif>(?:[A-Z]{_TAX_ID_EDGE}?)?\d(?:{_TAX_ID_MIDDLE}?\d){{6,7}}"
+    rf"{_TAX_ID_EDGE}?[A-Z0-9])(?![A-Za-z0-9])(?!,\d))",
     re.IGNORECASE,
 )
+# Un grupo de cuatro cifras que parece un año (separado del resto) no es de un
+# NIF, que se imprime de corrido o de tres en tres: es una fecha («a
+# 28/02/2025») o un número de documento («F/2025/0002»).
+_YEAR_GROUP = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 # Teléfono español de 9 cifras, con o sin prefijo, en cualquier agrupación. Se
 # admite el segmento 4, sin atribuir, que usan los datos sintéticos (ADR-020).
 # No se confunde con un importe: un importe lleva coma decimal.
@@ -482,11 +507,12 @@ NAME_AFTER_TITLE_PATTERN = re.compile(
 
 
 def _valid_tax_id(value: str) -> bool:
-    try:
-        TaxId.parse(value)
-    except InvalidTaxIdError:
-        return False
-    return True
+    return TaxId.from_printed(value) is not None
+
+
+def _printed_tax_id(value: str) -> bool:
+    """Un NIF impreso con separadores, válido, que no es una fecha ni un número con año."""
+    return _valid_tax_id(value) and _YEAR_GROUP.search(value) is None
 
 
 def _iban_like(value: str) -> bool:
@@ -511,7 +537,7 @@ _RULES: tuple[_Rule, ...] = (
     _Rule(IBAN_PATTERN, AliasKind.IBAN, iban_key, _iban_like),
     _Rule(ACCOUNT_PATTERN, AliasKind.IBAN, iban_key),
     _Rule(STRICT_TAX_ID_PATTERN, AliasKind.TAX_ID, tax_id_key),
-    _Rule(LOOSE_TAX_ID_PATTERN, AliasKind.TAX_ID, tax_id_key, _valid_tax_id),
+    _Rule(LOOSE_TAX_ID_PATTERN, AliasKind.TAX_ID, tax_id_key, _printed_tax_id, group="nif"),
     _Rule(PHONE_PATTERN, AliasKind.PHONE, phone_key),
     _Rule(INTERNATIONAL_PHONE_PATTERN, AliasKind.PHONE, phone_key),
     _Rule(ADDRESS_PATTERN, AliasKind.ADDRESS, text_key),
@@ -664,6 +690,10 @@ def verify(output: str, entries: Iterable[_DictionaryEntry]) -> None:
     for pattern in _LEAK_PATTERNS:
         if pattern.search(output):
             raise PseudonymizationError("Queda un identificador sin seudonimizar.")
+    # Un NIF válido con separadores («12.345.678/Z»): el modelo lo leería y la
+    # extracción lo convertiría en un NIF del dominio.
+    if any(_printed_tax_id(match.group("nif")) for match in LOOSE_TAX_ID_PATTERN.finditer(output)):
+        raise PseudonymizationError("Queda un identificador sin seudonimizar.")
     for entry in entries:
         if entry.pattern.search(output):
             raise PseudonymizationError("Queda un dato registrado sin seudonimizar.")

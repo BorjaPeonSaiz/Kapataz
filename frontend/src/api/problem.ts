@@ -16,6 +16,7 @@ export const PROBLEM = {
   approvalBlocked: `${BASE}aprobacion-bloqueada`,
   notAPdf: `${BASE}no-es-un-pdf`,
   pdfTooLarge: `${BASE}pdf-demasiado-grande`,
+  tooManyRequests: `${BASE}demasiadas-peticiones`,
   internal: `${BASE}error-interno`,
 } as const;
 
@@ -34,6 +35,7 @@ const MESSAGE_KEYS: Record<string, string> = {
   [PROBLEM.approvalBlocked]: "errors.problem.approvalBlocked",
   [PROBLEM.notAPdf]: "errors.problem.notAPdf",
   [PROBLEM.pdfTooLarge]: "errors.problem.pdfTooLarge",
+  [PROBLEM.tooManyRequests]: "errors.problem.tooManyRequests",
   [PROBLEM.internal]: "errors.problem.internal",
 };
 

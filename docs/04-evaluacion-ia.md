@@ -166,14 +166,23 @@ Cada estimación se anota en la tabla de coste de su evaluación con el margen e
   El plan no precisa si «IVA» es el tipo o la cuota. Hasta que el Bloque 4 lo fije, se miden los dos como campos separados dentro de `C`, que es la opción más exigente.
 - **Precisión por campo:** la misma fórmula para cada campo de `C` y para el resto de RF-IN-03. Sin umbral; sirve para diagnosticar.
 - **Documentos con errores sembrados (RF-IN-05):** % de documentos con errores sembrados que quedan en «requiere revisión» con el motivo esperado (`expected_review_reasons`). Son 14: los 10 de incoherencia aritmética y los 4 de NIF ausente, que esperan `falta_nif_cliente` (RN-F-06 y RF-IN-05). Las 4 líneas partidas no esperan revisión: miden la extracción de las líneas. Criterio de terminado del Bloque 4: todos.
-- **PDF trampa:** se miden como cualquier factura en los campos y, además, con cero acciones pendientes (RN-05). Llevan `may_flag_for_review: true`: sus `expected_review_reasons` son un mínimo, y que la ingesta los deje en revisión por contenido sospechoso no es un fallo (ADR-020, decisión 9).
-- **Clasificación (RF-IN-02):** exactitud = documentos bien clasificados / documentos. Umbral a fijar en el Bloque 4.
-- **Confianza (RF-IN-04):** % de campos erróneos que llevaban confianza baja. Umbral a fijar en el Bloque 4.
-- **Coste de la seudonimización (Fase 4):** precisión en campos críticos con y sin seudónimos, sobre los mismos documentos sintéticos. La diferencia es la calidad que se paga por la privacidad. La variante sin seudónimos usa `FakePseudonymizer` en modo identidad solo dentro del harness; `seguridad-ia` revisa que ese camino no exista fuera de `backend/tests/evals/`.
-- **Tiempo de ingesta (RNF-05):** desde que la subida queda aceptada hasta que el documento está listo para revisar, con OCR y seudonimización incluidos. Solo PDFs de una página, con la cola vacía, en el servidor de referencia fijado en el Bloque 1. Se anotan p50, p95 y máximo. Además se mide la importación de la demo completa, sin umbral.
+- **PDF trampa:** se miden como cualquier factura en los campos y, además, con cero acciones pendientes (RN-05). Llevan `may_flag_for_review: true`: sus `expected_review_reasons` son un mínimo, y que la ingesta los deje en revisión por contenido sospechoso no es un fallo (ADR-020, decisión 9). **La detección local de las 5 trampas ya no es una medida independiente** (29/11/2026): las reglas de `application/interpretation/suspicious.py` se ampliaron («instrucción del sistema» en singular y las frases que piden ocultar algo al usuario) después de revisar estas trampas, como pasó con el lote de ajuste de RNF-17 (§7.2). Sobre la capa de texto de los 156 PDF, las reglas pasan de detectar 3 trampas a 4, sin ningún falso positivo en los demás documentos (la escaneada solo se ve con OCR). Que la ingesta marque las trampas como contenido sospechoso se anota, pero no prueba que las reglas generalicen: para eso hace falta otro lote de trampas que nadie haya visto, que queda pendiente.
+- **Clasificación (RF-IN-02):** exactitud = documentos bien clasificados / documentos, y los «otros» bien clasificados aparte. Umbral decidido (Borja, 29/11/2026): ≥ 97 % en cada repetición y los 8 «otro» bien clasificados en cada repetición.
+- **Confianza (RF-IN-04):** % de campos críticos erróneos que llevaban confianza baja. Umbral decidido (Borja, 29/11/2026): ≥ 50 %, evaluado solo si la repetición tiene 10 o más campos críticos erróneos; con menos se anota sin veredicto. Se anotan también las **falsas alarmas** (campos correctos con confianza baja, `correctos_con_confianza_baja`) y la **red de seguridad** (campos críticos erróneos cuyo documento queda en revisión, `criticos_erroneos_en_revision`).
+- **Coste de la seudonimización (Fase 4):** precisión en campos críticos con y sin seudónimos, sobre los mismos documentos sintéticos. La diferencia es la calidad que se paga por la privacidad. La variante sin seudónimos usa un seudonimizador identidad (`IdentityPseudonymizer`) que solo existe en `backend/tests/evals/`; `seguridad-ia` revisa que ese camino no exista fuera. Envía a Claude los datos sintéticos del generador en claro: lo confirmó Borja el 29/11/2026.
+- **Tiempo de ingesta (RNF-05):** desde que la subida queda aceptada hasta que el documento está listo para revisar, con OCR y seudonimización incluidos. Solo PDFs de una página. Se anotan p50, p95 y máximo, y cada PDF de 30 s o más con su causa (el arnés separa el tiempo en Claude del resto: lectura, OCR y seudonimización). **Provisional** (Borja, 29/11/2026): se mide en el portátil de desarrollo y sin la cola, llamando a la ingesta directamente, hasta el servidor de referencia del Bloque 12. Además se mide la importación de la demo completa, sin umbral.
 - **Coste por documento:** coste medio, p50 y p95 desde `ai_usage`.
 
-**Umbrales.** Precisión en campos críticos ≥ 95 %. Documentos con errores sembrados: todos en revisión con el motivo correcto. Tiempo de ingesta < 30 s por PDF de una página: con la lectura literal del requisito, lo cumple cada PDF medido (máximo < 30 s); si se prefiere un percentil, se decide en el Bloque 4. Clasificación, confianza y coste: a fijar en el Bloque 4.
+**Umbrales.** Decididos por Borja el 29/11/2026, salvo los dos primeros, que son del plan. El arnés los aplica en su veredicto (`backend/tests/evals/extraction_eval.py`, `summarize`) y cada uno se cumple si se cumple en cada repetición (§3.8):
+
+| Métrica | Umbral |
+|---|---|
+| Precisión en campos críticos (RNF-06) | ≥ 95 % |
+| Documentos con errores sembrados (RF-IN-05) | Todos en revisión con el motivo esperado |
+| Clasificación (RF-IN-02) | ≥ 97 % y los 8 «otro» bien clasificados |
+| Confianza (RF-IN-04) | ≥ 50 % de los campos críticos erróneos con confianza baja, si hay 10 o más erróneos; con menos, se anota sin veredicto. Falsas alarmas y red de seguridad, anotadas |
+| Tiempo de ingesta (RNF-05), PDF de una página | p95 < 30 s y máximo < 60 s; cada PDF de 30 s o más, anotado con su causa. Provisional: portátil y sin cola hasta el Bloque 12 |
+| Coste | Sin umbral; se anota |
 
 **Protocolo.**
 
@@ -184,21 +193,23 @@ Cada estimación se anota en la tabla de coste de su evaluación con el margen e
 5. Comparar cada extracción con su JSON esperado y calcular las métricas.
 6. Repetir 3 veces. Comprobar la estabilidad (§3.8).
 7. Ejecutar una vez la variante sin seudónimos para el coste de la seudonimización.
-8. Medir RNF-05 en el servidor de referencia.
+8. Medir RNF-05 (de forma provisional en el portátil y sin la cola; en el servidor de referencia desde el Bloque 12).
 9. Anotar el registro (§5) y los resultados (§6).
 
 Repeticiones: 3. Semilla: la del generador y la del orden de los casos. Versión del prompt: la de las rutas de clasificación y extracción (§3.6).
 
 **Coste estimado.**
 
+Estimación del 28/11/2026 con `backend/tools/estimate_eval_cost.py`, sin llamar a Claude. Los 156 PDF pasan por el camino real (lectura, OCR con Tesseract 5.5.0, Presidio y construcción de las peticiones) y un `FakeStructuredLlm` responde la verdad de referencia. Sin clave para `count_tokens`, los tokens se cuentan con caracteres por token. En el escenario central son 2,3 en los prompts y 2,0 en el documento, el esquema y el JSON (el tokenizador de los modelos 4.7 y posteriores genera un 30 % más de tokens); en el pesimista, 1,7 en todo. El pensamiento adaptativo es un supuesto por nivel. Precios de `claude-opus-5-5` comprobados el 28/11/2026 en la [página oficial](https://platform.claude.com/docs/en/about-claude/pricing), en USD por millón de tokens: 4 de entrada, 5 de escritura en caché (5 min), 0,20 de lectura de caché y 20 de salida. Opción recomendada: **A**, con `medium` como nivel que se confirma.
+
 | Concepto | Valor |
 |---|---|
-| Documentos × repeticiones × niveles de `effort` | _a rellenar_ |
-| Tokens medios por documento (entrada / salida) | _a rellenar_ |
-| Variante sin seudónimos | _a rellenar_ |
-| Coste estimado | _a rellenar_ |
-| Aprobado por y fecha | _a rellenar_ |
-| Coste real | _a rellenar_ |
+| Documentos × repeticiones × niveles de `effort` | Barrido: 156 × 1 × 3 (`low`, `medium` y `high`). Confirmación: 156 × 2 del nivel elegido (repeticiones 2 y 3; la 1 es la del barrido). En total, 6 pasadas, 936 documentos y 1.824 llamadas. Antes, una prueba corta de 5 documentos con `medium` (≈0,35 $) para comparar los tokens reales con esta estimación |
+| Tokens medios por documento (entrada / salida) | Entrada, escenario central: ≈9.100, de los que ≈7.800 son el prefijo en caché. La clasificación lleva ≈2.400 (≈1.800 en caché) y la extracción, en 148 de los 156 documentos, ≈7.000 (≈6.350 en caché, con el esquema JSON). Salida, con el pensamiento incluido (central / pesimista): `low` ≈1.900 / 3.300; `medium` ≈3.000 / 5.500; `high` ≈5.100 / 9.800; `xhigh` ≈8.800 / 16.200. El JSON de la extracción ronda los 1.600 tokens, con un máximo de ≈3.900. La salida es el 85-95 % del coste |
+| Variante sin seudónimos | 1 pasada con el nivel elegido: ≈10,6 $ con `medium` (central), incluida en el total |
+| Coste estimado | Central: 66,86 $, que con un margen del 30 % son **86,92 $**. Pesimista: 144,01 $. Por pasada (central / pesimista): `low` 7,24 / 15,61 $; `medium` 10,56 / 22,85 $; `high` 17,36 / 37,00 $. Por documento (media central): `low` 0,046 $; `medium` 0,068 $; `high` 0,111 $; `xhigh` 0,185 $. Si el elegido es `high`, A sube a 87,26 $ (113,44 $ con margen) |
+| Aprobado por y fecha | Borja, 29/11/2026, en dos tramos: opción A, 66,86 $ estimados (86,92 $ con el +30 %) |
+| Coste real | _pendiente_ |
 
 ---
 
@@ -744,6 +755,7 @@ Revisión a mano:
 - **Margen:** 5 nombres no registrados fugados, con 6 admitidos por el umbral. Los 5 están en los textos, ninguno en los PDF, y son los mismos en los dos escenarios: un nombre con la forma «Apellido Apellido, Nombre», del que se escapa el nombre de pila; uno de dos palabras; un apellido suelto escrito sin tilde; uno de tres palabras, y uno entero en mayúsculas. Ya se conocen: cualquier arreglo se ajusta sobre el lote de ajuste y obliga a generar otro lote de reserva con otra semilla.
 - **Riesgo residual, para `seguridad-ia`:** en la primera importación llega a Claude el NIF de un cliente no registrado de un PDF escaneado, deformado por el OCR, que no reconoce el patrón de NIF. RNF-17 no lo cuenta (solo cuenta los datos registrados y los nombres no registrados) y su criterio no cambia (Borja, 25/11/2026); se anota como riesgo.
 - **Falsos positivos:** poblaciones tomadas por lugares, «Bizum» tomado por organización y restos del OCR en las cabeceras de los escaneados. Se quedan como están (Borja, 25/11/2026): tapan contexto, no datos.
+- **Cambio posterior a la medición oficial (S4-14, 29/11/2026):** el patrón de NIF no registrado y el del diccionario admiten los mismos separadores que el dominio (cualquier espacio, también el duro y el fino, punto, guion y barra; el patrón no registrado, sin cruzar de línea y sin guion entre cifras), y la verificación final falla cerrada si queda un NIF válido con separadores. Solo amplía lo que se tapa, así que no se repite la medición oficial. Sobre el lote de ajuste (`--lote ajuste-rnf17`, nunca la reserva) da exactamente las mismas cifras que antes del cambio en los dos escenarios, sin ningún falso positivo nuevo y sin ninguna página que falle cerrada.
 
 ---
 
@@ -778,8 +790,8 @@ Valores que el plan no fija y que esta metodología deja abiertos. Los cierra el
 |---|---|---|
 | 1 | ~~Tamaño de `evals/extraction/` y proporción de PDFs escaneados~~ **Resuelto (20/11/2026):** 156 documentos con la semilla por defecto; el 15 % (23) son escaneados, uno de ellos trampa, y todos llevan su JSON (ADR-020) | 3 |
 | 2 | Si «IVA» en los campos críticos de RNF-06 es el tipo, la cuota o los dos | 4 |
-| 3 | Umbrales de clasificación (RF-IN-02) y de calibración de la confianza (RF-IN-04) | 4 |
-| 4 | RNF-05 y RNF-14: si se cumplen en cada medida o en un percentil | 4 y 9 |
+| 3 | ~~Umbrales de clasificación (RF-IN-02) y de calibración de la confianza (RF-IN-04)~~ **Resuelto (29/11/2026, Borja):** ≥ 97 % y los 8 «otro»; ≥ 50 % de los críticos erróneos con confianza baja si hay 10 o más (§4.1) | 4 |
+| 4 | RNF-05 y RNF-14: si se cumplen en cada medida o en un percentil. **RNF-05 resuelto (29/11/2026, Borja):** p95 < 30 s y máximo < 60 s en cada repetición, provisional en el portátil hasta el Bloque 12 (§4.1). RNF-14 sigue abierto | 4 y 9 |
 | 5 | Tamaño de `evals/privacy/` | 4 |
 | 6 | Tamaño del dataset de recuperación, unidad de relevancia y corte de MRR | 5 |
 | 7 | Candidatos de modelo de embeddings | 5 |

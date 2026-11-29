@@ -41,7 +41,23 @@ MAX_TAX_ID_LENGTH = 20
 MAX_LINES = 500
 # Los tipos de IVA que han existido en España caben de sobra.
 MAX_VAT_ROWS = 10
-_PRINTED_TAX_ID = re.compile(r"^[A-Z0-9]+$")
+# Lo que queda de un NIF tras ``normalize_printed_tax_id``: solo letras y cifras
+# ASCII. Cualquier otro carácter es que no se normalizó o que no es un NIF.
+_PRINTED_TAX_ID = re.compile(r"[A-Z0-9]+")
+
+
+def is_printed_tax_id(value: str) -> bool:
+    """Si ``value`` es un NIF impreso ya normalizado y de longitud razonable.
+
+    Lo comparten la extracción, el histórico y el adaptador del modelo para que
+    un mismo NIF no se acepte en un sitio y se rechace en otro.
+    """
+    return len(value) <= MAX_TAX_ID_LENGTH and _PRINTED_TAX_ID.fullmatch(value) is not None
+
+
+def is_printed_text(text: str) -> bool:
+    """Si ``text`` vale como texto impreso: no vacío, sin espacios en los bordes y acotado."""
+    return bool(text.strip()) and text == text.strip() and len(text) <= MAX_TEXT_LENGTH
 
 
 class DocumentKind(StrEnum):
@@ -135,11 +151,10 @@ class ExtractedParty:
         _check_text(self.name)
         _check_text(self.address)
         tax_id = self.tax_id.value
-        if tax_id is not None and (
-            len(tax_id) > MAX_TAX_ID_LENGTH or not _PRINTED_TAX_ID.fullmatch(tax_id)
-        ):
-            # Normalizar (mayúsculas, sin espacios ni guiones) es del adaptador;
-            # el dominio solo exige que llegue normalizado para comparar NIF.
+        if tax_id is not None and not is_printed_tax_id(tax_id):
+            # Normalizar (``normalize_printed_tax_id``) es de quien construye la
+            # extracción; el dominio solo exige que llegue normalizado para
+            # comparar NIF.
             msg = "El NIF impreso llega en mayúsculas, sin espacios ni separadores."
             raise InvalidExtractionError(msg)
 
@@ -312,12 +327,9 @@ def _vat_row_fields(
 
 
 def _check_text(field: Extracted[str]) -> None:
-    text = field.value
-    if text is None:
-        return
-    if not text.strip() or text != text.strip():
-        msg = "Un texto extraído no puede estar vacío ni tener espacios en los bordes."
-        raise InvalidExtractionError(msg)
-    if len(text) > MAX_TEXT_LENGTH:
-        msg = f"Un texto extraído admite como mucho {MAX_TEXT_LENGTH} caracteres."
+    if field.value is not None and not is_printed_text(field.value):
+        msg = (
+            "Un texto extraído no puede estar vacío ni tener espacios en los bordes, "
+            f"y admite {MAX_TEXT_LENGTH} caracteres."
+        )
         raise InvalidExtractionError(msg)

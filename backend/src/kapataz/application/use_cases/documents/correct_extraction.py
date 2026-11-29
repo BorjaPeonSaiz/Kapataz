@@ -13,22 +13,27 @@ queda en revisión o listo para aprobar.
   impreso ese dato, y eso no cambia porque se corrija lo que se leyó. Una
   línea añadida no tiene caja.
 - **Normalización de lo que escribe el usuario:** textos sin espacios en los
-  bordes (uno vacío es que no está) y NIF en mayúsculas sin espacios, puntos
-  ni guiones, que es como el dominio compara NIF impresos.
+  bordes (uno vacío es que no está) y NIF con ``normalize_printed_tax_id``
+  (mayúsculas, sin espacios en blanco, puntos, guiones ni barras), que es
+  como el dominio compara NIF impresos.
 - La clase del documento (factura o presupuesto) no se cambia aquí.
 """
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
 from uuid import uuid4
 
 from kapataz.application.ports.persistence import UnitOfWorkFactory
-from kapataz.application.use_cases.documents.common import document_for_update
+from kapataz.application.ports.subscriptions import SubscriptionPort
+from kapataz.application.use_cases.documents.common import (
+    document_for_update,
+    require_active_subscription,
+)
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.clock import Clock
+from kapataz.domain.customers.tax_id import normalize_printed_tax_id
 from kapataz.domain.documents.errors import InvalidDocumentTransitionError
 from kapataz.domain.documents.extraction import (
     Confidence,
@@ -42,8 +47,6 @@ from kapataz.domain.documents.extraction import (
 )
 from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
 from kapataz.domain.documents.source_document import SourceDocument
-
-_TAX_ID_SEPARATORS: Final = str.maketrans("", "", " .-/")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -93,9 +96,12 @@ class ExtractionCorrection:
 
 
 class CorrectExtraction:
-    def __init__(self, uow_factory: UnitOfWorkFactory, clock: Clock) -> None:
+    def __init__(
+        self, uow_factory: UnitOfWorkFactory, clock: Clock, subscriptions: SubscriptionPort
+    ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
+        self._subscriptions = subscriptions
 
     async def execute(
         self,
@@ -103,6 +109,8 @@ class CorrectExtraction:
         document_id: SourceDocumentId,
         correction: ExtractionCorrection,
     ) -> SourceDocument:
+        # RN-12: corregir cambia los datos de la cuenta.
+        await require_active_subscription(self._subscriptions, tenant_id)
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
             document = await document_for_update(uow, document_id)
@@ -195,4 +203,6 @@ def _text(value: str | None) -> str | None:
 def _tax_id(value: str | None) -> str | None:
     if value is None:
         return None
-    return value.translate(_TAX_ID_SEPARATORS).upper() or None
+    # El mismo criterio que con lo que lee el modelo: un NIF corregido tiene
+    # que casar con el mismo cliente que el leído (RF-IN-08).
+    return normalize_printed_tax_id(value) or None

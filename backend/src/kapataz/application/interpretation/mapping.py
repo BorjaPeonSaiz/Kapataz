@@ -17,7 +17,6 @@ Pasos para cada campo:
    confianza baja.
 """
 
-import re
 from collections.abc import Callable, Iterable
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -39,10 +38,9 @@ from kapataz.application.ports.pseudonymizer import ALIAS_PATTERN, AliasTable
 from kapataz.domain.billing.errors import InvalidAmountError
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
+from kapataz.domain.customers.tax_id import normalize_printed_tax_id
 from kapataz.domain.documents.extraction import (
     MAX_LINES,
-    MAX_TAX_ID_LENGTH,
-    MAX_TEXT_LENGTH,
     MAX_VAT_ROWS,
     Confidence,
     DocumentKind,
@@ -52,14 +50,13 @@ from kapataz.domain.documents.extraction import (
     ExtractedVatRow,
     Extraction,
     ExtractionOrigin,
+    is_printed_tax_id,
+    is_printed_text,
 )
 from kapataz.domain.documents.ids import ExtractionId
 
 _CONFIDENCE: Final = {"alta": Confidence.HIGH, "media": Confidence.MEDIUM, "baja": Confidence.LOW}
 _RANK: Final = {Confidence.LOW: 0, Confidence.MEDIUM: 1, Confidence.HIGH: 2}
-# Separadores que se imprimen en un NIF y que el dominio no admite.
-_TAX_ID_SEPARATORS: Final = re.compile(r"[\s.\-/]")
-_PRINTED_TAX_ID: Final = re.compile(r"[A-Z0-9]+")
 
 
 class ExtractionMappingError(Exception):
@@ -151,7 +148,8 @@ class _Reader:
         value, confidence = self._restored(field.value, confidence)
         if not value:
             return Extracted(None, confidence)
-        if len(value) > MAX_TEXT_LENGTH:
+        if not is_printed_text(value):
+            # Ya va sin bordes ni vacío: solo puede ser demasiado largo.
             return Extracted(None, Confidence.LOW)
         return Extracted(value, confidence)
 
@@ -160,8 +158,8 @@ class _Reader:
         value, confidence = self._restored(field.value, confidence)
         if not value:
             return Extracted(None, confidence)
-        normalized = _TAX_ID_SEPARATORS.sub("", value).upper()
-        if len(normalized) > MAX_TAX_ID_LENGTH or not _PRINTED_TAX_ID.fullmatch(normalized):
+        normalized = normalize_printed_tax_id(value)
+        if not is_printed_tax_id(normalized):
             return Extracted(None, Confidence.LOW)
         return Extracted(normalized, confidence)
 

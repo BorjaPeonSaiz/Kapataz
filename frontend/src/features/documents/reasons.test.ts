@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ReviewReason } from "./api";
-import { reasonText, resolvePending } from "./reasons";
+import { ackableCounts, reasonText, remainingCount, resolvePending } from "./reasons";
 
 const known: ReviewReason[] = [
   {
@@ -44,5 +44,23 @@ describe("motivos de revisión", () => {
     expect(
       reasonText(t, te, { ...known[0]!, code: "nuevo" as never, detail: "Texto del servidor" }),
     ).toBe("Texto del servidor");
+  });
+});
+
+describe("avisos aceptables por código", () => {
+  const dos: ReviewReason[] = [
+    { ...known[0]!, code: "linea_no_cuadra", field: "lines[0].amount" },
+    { ...known[0]!, code: "linea_no_cuadra", field: "lines[1].amount" },
+    { ...known[0]!, code: "falta_dato", severity: "blocking", field: "number" },
+    { ...known[0]!, code: "confianza_baja", severity: "informative", field: "total" },
+  ];
+
+  it("cuenta los avisos aceptables de cada código req('RF-IN-05')", () => {
+    expect([...ackableCounts(dos)]).toEqual([["linea_no_cuadra", 2]]);
+  });
+
+  it("aceptar un código resuelve todos sus avisos, como hace el servidor req('RF-IN-05')", () => {
+    expect(remainingCount(dos, new Set())).toBe(3);
+    expect(remainingCount(dos, new Set(["linea_no_cuadra"]))).toBe(1);
   });
 });

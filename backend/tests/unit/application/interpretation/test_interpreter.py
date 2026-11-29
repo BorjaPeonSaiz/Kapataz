@@ -12,6 +12,7 @@ import pytest
 
 from kapataz.application.interpretation.interpreter import (
     EXTRACTION_MAX_TOKENS,
+    MAX_DOCUMENT_CHARS,
     LlmDocumentInterpreter,
 )
 from kapataz.application.ports.ingestion import (
@@ -328,7 +329,7 @@ def test_a10_seudonimizacion_falla_cerrada():
         (LlmNotConfiguredError("sin modelo"), FailureReason.AI_UNAVAILABLE),
         (LlmLimitReachedError("límite"), FailureReason.AI_LIMIT_REACHED),
         (LlmRefusalError("rehúsa"), FailureReason.INVALID_EXTRACTION),
-        (LlmRequestError("400"), FailureReason.INTERNAL),
+        (LlmRequestError("400"), FailureReason.INVALID_EXTRACTION),
     ],
 )
 def test_cada_error_del_modelo_tiene_su_motivo_sin_reintento_inmediato(error, reason):
@@ -337,6 +338,72 @@ def test_cada_error_del_modelo_tiene_su_motivo_sin_reintento_inmediato(error, re
     assert setup.failure() is reason
     assert len(setup.llm.requests) == 1
     assert reason.is_retriable
+
+
+@pytest.mark.req("RF-IN-01")
+@pytest.mark.owasp("LLM10")
+def test_un_400_en_la_extraccion_no_lo_reintenta_la_cola_sola():
+    # La clasificación ya se ha pagado: un reintento automático la pagaría otra vez
+    # para volver a fallar igual (R4-11).
+    factory = MemoryUnitOfWorkFactory()
+    storage = MemoryFileStorage()
+    document = asyncio.run(
+        ImportDocument(factory, storage, FrozenClock(SEED_AT)).execute(
+            TENANT, "Factura.pdf", b"%PDF-1.7 prueba"
+        )
+    )
+    llm = FakeStructuredLlm(
+        {CLASSIFY: [classification_output()], EXTRACT: [LlmRequestError("400")]}
+    )
+    ingest = IngestDocument(
+        factory,
+        storage,
+        ReadDocumentText(FakePdfText([INVOICE_PAGE]), FakeOcr()),
+        LlmDocumentInterpreter(FakePseudonymizer(), llm, StaticDictionary(), FrozenClock(SEED_AT)),
+    )
+
+    result = asyncio.run(ingest.execute(TENANT, document.id, final_attempt=False))
+
+    assert result == IngestionResult(DocumentStatus.FAILED, FailureReason.INVALID_EXTRACTION)
+    assert [r.route for r in llm.requests] == [CLASSIFY, EXTRACT]
+    assert not FailureReason.INVALID_EXTRACTION.is_retried_automatically
+
+
+# ------------------------------------------------------------ tope de entrada (LLM10)
+
+
+@pytest.mark.req("RF-IN-01")
+@pytest.mark.owasp("LLM10")
+def test_un_texto_por_encima_del_tope_falla_sin_seudonimizar_ni_llamar():
+    pseudonymizer = FakePseudonymizer()
+    setup = Setup({CLASSIFY: [classification_output()]}, pseudonymizer=pseudonymizer)
+    page = "x" * (MAX_DOCUMENT_CHARS // 2 + 1)
+
+    assert setup.failure(text=_text(page, page)) is FailureReason.TOO_LARGE
+    assert setup.llm.requests == []
+    assert pseudonymizer.calls == 0
+    # Definitivo: el mismo PDF tendrá el mismo texto.
+    assert not FailureReason.TOO_LARGE.is_retriable
+
+
+@pytest.mark.req("RF-IN-01")
+@pytest.mark.owasp("LLM10")
+def test_el_tope_se_comprueba_tambien_sobre_lo_que_se_enviaria():
+    # Lo leído cabe, pero con los delimitadores de página ya no.
+    page = "x" * (MAX_DOCUMENT_CHARS // 2)
+    setup = Setup({CLASSIFY: [classification_output()]})
+
+    assert setup.failure(text=_text(page, page)) is FailureReason.TOO_LARGE
+    assert setup.llm.requests == []
+
+
+@pytest.mark.req("RF-IN-01")
+def test_un_documento_por_debajo_del_tope_se_envia():
+    page = "Factura F-1. Total 10,00 " + "x" * (MAX_DOCUMENT_CHARS - 1_000)
+    setup = Setup({CLASSIFY: [classification_output()], EXTRACT: [extraction_output()]})
+
+    assert isinstance(setup.run(text=_text(page)), ExtractedDocument)
+    assert len(setup.llm.requests) == 2
 
 
 @pytest.mark.req("RF-IN-03")

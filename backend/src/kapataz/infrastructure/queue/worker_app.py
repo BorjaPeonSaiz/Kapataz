@@ -54,6 +54,18 @@ INGESTION_RETRY = procrastinate.RetryStrategy(
     retry_exceptions={RetryIngestionError},
 )
 
+# Tiempo máximo de una tarea de ingesta entera (LLM10, RNF-08). Cada paso ya
+# tiene el suyo (lectura 30 s, rasterizado 60 s y OCR 60 s por página, en
+# PdfLimits y TesseractOcr; 90 s por intento a Claude, con dos reintentos del
+# SDK, en ClaudeStructuredLlm), pero no la suma: con un worker que procesa una
+# tarea a la vez, un documento colgado pararía la cola de todas las cuentas.
+# 15 minutos son 15 veces el máximo de RNF-05 (60 s, docs/04 §4.1) y caben la
+# lectura, unas diez páginas escaneadas lentas y dos llamadas con sus
+# reintentos. Al agotarse, el documento queda en ``failed`` con el motivo
+# interno y no se reintenta solo: repetirlo volvería a pagar las llamadas que
+# ya se hicieron. El usuario puede reintentarlo a mano.
+INGESTION_TIMEOUT_SECONDS = 900.0
+
 # Latido: cada HEARTBEAT_INTERVAL el worker comprueba la base de datos y, si
 # responde, toca el fichero. El healthcheck de Compose da el worker por caído
 # si el fichero tiene más de HEARTBEAT_MAX_AGE (docker-compose.yml).
@@ -131,12 +143,25 @@ async def ingest_document_task(
     def elapsed_ms() -> int:
         return round((time.perf_counter() - started) * 1000)
 
+    deadline = asyncio.timeout(INGESTION_TIMEOUT_SECONDS)
     try:
-        result = await ingest.execute(tenant, document, final_attempt=final_attempt)
+        async with deadline:
+            result = await ingest.execute(tenant, document, final_attempt=final_attempt)
     except RetryIngestionError as retry:
         log.warning("ingesta_reintento", motivo=retry.reason.value, duracion_ms=elapsed_ms())
         raise
     except Exception as error:  # noqa: BLE001 - un fallo de un PDF no detiene la cola (RF-IN-01)
+        if deadline.expired():
+            # Sin reintento automático, ni siquiera antes del último intento. Sin
+            # traza: podría llevar datos del documento.
+            log.error(  # noqa: TRY400
+                "ingesta_tiempo_agotado",
+                limite_s=INGESTION_TIMEOUT_SECONDS,
+                duracion_ms=elapsed_ms(),
+            )
+            result = await ingest.record_failure(tenant, document, FailureReason.INTERNAL)
+            _log_result(log, result, elapsed_ms())
+            return
         # Solo el tipo: el mensaje o la traza podrían llevar datos del documento.
         log.error(  # noqa: TRY400
             "ingesta_error_inesperado", error_type=type(error).__name__, duracion_ms=elapsed_ms()

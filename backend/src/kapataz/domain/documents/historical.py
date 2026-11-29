@@ -29,7 +29,6 @@ origen) que un documento ajeno no tiene. Se comparten los objetos de valor
 ``Money``, ``Quantity`` y ``Percentage``.
 """
 
-import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import TypedDict
@@ -39,21 +38,19 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.calculation import line_base
 from kapataz.domain.billing.money import Money, sum_money
 from kapataz.domain.billing.quantity import Percentage, Quantity
-from kapataz.domain.customers.errors import InvalidTaxIdError
 from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.errors import InvalidHistoricalDocumentError
 from kapataz.domain.documents.extraction import (
-    MAX_TAX_ID_LENGTH,
     MAX_TEXT_LENGTH,
     DocumentKind,
     ExtractedLine,
     ExtractedParty,
     Extraction,
+    is_printed_tax_id,
+    is_printed_text,
 )
 from kapataz.domain.documents.ids import HistoricalInvoiceId, HistoricalQuoteId, SourceDocumentId
-
-_PRINTED_TAX_ID = re.compile(r"^[A-Z0-9]+$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,19 +70,12 @@ class HistoricalParty:
         _check_text(self.name, "El nombre")
         if self.address is not None:
             _check_text(self.address, "El domicilio")
-        if self.tax_id is not None and (
-            len(self.tax_id) > MAX_TAX_ID_LENGTH or not _PRINTED_TAX_ID.fullmatch(self.tax_id)
-        ):
+        if self.tax_id is not None and not is_printed_tax_id(self.tax_id):
             raise InvalidHistoricalDocumentError("El NIF impreso va normalizado.")
 
     @property
     def valid_tax_id(self) -> TaxId | None:
-        if self.tax_id is None:
-            return None
-        try:
-            return TaxId(self.tax_id)
-        except InvalidTaxIdError:
-            return None
+        return None if self.tax_id is None else TaxId.from_printed(self.tax_id)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -340,7 +330,9 @@ def _required[T](value: T | None, what: str) -> T:
 
 
 def _check_text(text: str, what: str) -> None:
-    if not text.strip() or text != text.strip() or len(text) > MAX_TEXT_LENGTH:
+    # El criterio es el de la extracción (``is_printed_text``): lo que se pudo
+    # aprobar siempre cabe en el histórico. Solo cambia el error.
+    if not is_printed_text(text):
         msg = (
             f"{what} no puede estar vacío ni tener espacios en los bordes, "
             f"y admite {MAX_TEXT_LENGTH} caracteres."

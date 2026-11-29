@@ -30,6 +30,23 @@ const count = ref(0);
 const batch = ref({ current: 0, total: 0 });
 const rows = ref<Row[]>([]);
 const error = ref("");
+const waiting = ref(false);
+
+// El servidor limita las subidas simultáneas: 429 con `Retry-After`. Se reintenta unas veces.
+const MAX_RETRIES = 3;
+const DEFAULT_WAIT_S = 30;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+async function send(tanda: File[]) {
+  let r = await uploadDocuments(tanda);
+  for (let n = 0; n < MAX_RETRIES && !r.ok && r.type === PROBLEM.tooManyRequests; n++) {
+    waiting.value = true;
+    await sleep((r.retryAfter ?? DEFAULT_WAIT_S) * 1000);
+    waiting.value = false;
+    r = await uploadDocuments(tanda);
+  }
+  return r;
+}
 const dragging = ref(false);
 
 const summary = computed(() => {
@@ -63,9 +80,11 @@ async function handle(list: File[]) {
   try {
     for (const [i, tanda] of tandas.entries()) {
       batch.value = { current: i + 1, total: tandas.length };
-      const r = await uploadDocuments(tanda);
+      const r = await send(tanda);
       if (!r.ok) {
         if (r.type === PROBLEM.subscriptionInactive) emit("readOnly");
+        else if (r.type === PROBLEM.tooManyRequests)
+          error.value = t("documents.upload.busy.giveUp");
         else if (r.status === 413) error.value = t("documents.upload.tooMuch");
         else error.value = t("documents.error.network");
         for (const f of tanda) rows.value.push({ kind: "rejected", name: f.name, reason: "other" });
@@ -95,6 +114,7 @@ async function handle(list: File[]) {
     error.value = t("documents.offline");
   } finally {
     uploading.value = false;
+    waiting.value = false;
     if (input.value) input.value.value = "";
   }
   if (ids.length) emit("uploaded", ids);
@@ -141,6 +161,9 @@ function onDrop(e: DragEvent) {
         <span v-if="batch.total > 1">
           {{ t("documents.upload.batch", { current: batch.current, total: batch.total }) }}
         </span>
+      </p>
+      <p v-if="waiting" role="status" class="text-sm text-text">
+        {{ t("documents.upload.busy.waiting") }}
       </p>
     </div>
 

@@ -1,11 +1,35 @@
 import { formatMoney } from "@/lib/format";
-import type { ReviewReason } from "./api";
+import type { ReviewReason, ReviewReasonCode } from "./api";
 
 type T = (key: string, params?: Record<string, unknown>) => string;
 type Te = (key: string) => boolean;
 
 /** Identidad de un motivo dentro de un documento (código y campo). */
 export const reasonKey = (r: Pick<ReviewReason, "code" | "field">) => `${r.code}|${r.field ?? ""}`;
+
+/**
+ * Los avisos se aceptan por código: el servidor, al aprobar, recibe códigos y acepta todos los
+ * avisos de ese código. Por eso hay una casilla por código y no por aviso.
+ */
+export const isAckable = (r: Pick<ReviewReason, "severity">) =>
+  r.severity === "needs_acknowledgment";
+
+/** Cuántos avisos aceptables hay de cada código. */
+export function ackableCounts(reasons: ReviewReason[]): Map<ReviewReasonCode, number> {
+  const out = new Map<ReviewReasonCode, number>();
+  for (const r of reasons) if (isAckable(r)) out.set(r.code, (out.get(r.code) ?? 0) + 1);
+  return out;
+}
+
+/** Avisos que quedan por resolver: los bloqueantes y los aceptables de códigos sin aceptar. */
+export function remainingCount(
+  reasons: ReviewReason[],
+  acknowledged: Set<ReviewReasonCode>,
+): number {
+  return reasons.filter(
+    (r) => r.severity === "blocking" || (isAckable(r) && !acknowledged.has(r.code)),
+  ).length;
+}
 
 const ORDER = { blocking: 0, needs_acknowledgment: 1, informative: 2 } as const;
 

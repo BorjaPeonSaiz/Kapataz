@@ -2,14 +2,16 @@
 
 Son ASGI puros (no ``BaseHTTPMiddleware``) para no interferir con el streaming
 SSE del chat y del progreso de la ingesta. También el límite del cuerpo de las
-peticiones.
+peticiones y los huecos de la subida de documentos.
 """
 
+import asyncio
 import json
+import math
 import re
 import time
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 
 import structlog
 from starlette.datastructures import MutableHeaders
@@ -23,8 +25,12 @@ from kapataz.api.errors import (
     CSRF_INVALID,
     INTERNAL_ERROR,
     PROBLEM_MEDIA_TYPE,
+    TOO_MANY_REQUESTS,
+    domain_problem,
     problem_body,
 )
+from kapataz.domain.accounts.errors import NotAuthenticatedError
+from kapataz.domain.accounts.model import AuthenticatedUser, TenantId
 
 _log = structlog.get_logger("kapataz.http")
 
@@ -199,13 +205,15 @@ class BodySizeLimitMiddleware:
     Con ``Content-Length`` declarado y mayor que el límite, responde 413 sin
     leer nada. Sin él, o si miente, cuenta lo que llega y corta en cuanto lo
     pasa: el ``HTTPException`` sale de la lectura del cuerpo y FastAPI lo deja
-    pasar tal cual hasta el manejador de errores (problem+json). Así ni la
-    memoria ni el disco temporal de la subida dependen de lo que mande el
-    cliente (ADR-010, T-42, T-54).
+    pasar tal cual hasta el manejador de errores (problem+json).
     """
 
     def __init__(
-        self, app: ASGIApp, *, default_limit: int, limits: Mapping[str, int] | None = None
+        self,
+        app: ASGIApp,
+        *,
+        default_limit: int,
+        limits: Mapping[str, int] | None = None,
     ) -> None:
         self.app = app
         self._default = default_limit
@@ -235,7 +243,100 @@ class BodySizeLimitMiddleware:
         await self.app(scope, limited_receive, send)
 
 
-async def _send_problem(send: Send, status: int, slug: str, title: str) -> None:
+Authenticate = Callable[[Request], Awaitable[AuthenticatedUser]]
+
+
+class UploadSlotsMiddleware:
+    """Huecos de la subida de documentos: quién lee el cuerpo y cuántas a la vez.
+
+    Solo para ``POST`` a ``path``. El parser multipart lee el cuerpo entero al
+    disco temporal antes de que FastAPI resuelva ``CurrentUser``, así que aquí,
+    antes de leer nada:
+
+    1. Sesión válida, con ``authenticate`` (lo mismo que ``CurrentUser``, que
+       luego reutiliza el usuario sin volver a la base de datos). Sin ella,
+       401 y el cuerpo sin leer: sin cuenta no se ocupa hueco (S4-13). El CSRF
+       ya lo ha comprobado ``CsrfMiddleware``, que va por fuera.
+    2. Como mucho ``per_account`` subidas de la misma cuenta, entre las que
+       leen y las que esperan. La que pasa de ahí, 429 al momento: una cuenta
+       no puede ocupar todos los huecos (S4-13).
+    3. Como mucho ``total`` subidas leyendo el cuerpo a la vez. Las demás
+       esperan su turno sin leer nada; si no lo tienen en ``wait_seconds``,
+       429 con ``Retry-After`` (S4-01).
+
+    Los huecos se liberan al terminar la petición, también si falla o se
+    corta. Así el disco temporal que llena el parser tiene un máximo fijo,
+    ``total`` × límite del cuerpo, que no depende de lo que mande el cliente
+    (ADR-010, T-42, T-54). Los máximos son por proceso: uvicorn corre con un
+    solo proceso (Dockerfile).
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        path: str,
+        total: int,
+        per_account: int,
+        wait_seconds: float,
+        authenticate: Authenticate,
+    ) -> None:
+        self.app = app
+        self._path = path
+        self._slots = asyncio.Semaphore(total)
+        self._per_account = per_account
+        self._by_account: dict[TenantId, int] = {}
+        self._wait_seconds = wait_seconds
+        self._authenticate = authenticate
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] != self._path:
+            await self.app(scope, receive, send)
+            return
+        try:
+            user = await self._authenticate(Request(scope))
+        except NotAuthenticatedError as exc:
+            status, slug, title = domain_problem(exc)
+            await _send_problem(send, status, slug, title)
+            return
+        account = user.tenant_id
+        if self._by_account.get(account, 0) >= self._per_account:
+            _log.warning("subidas_de_la_cuenta_al_maximo", path=self._path)
+            await self._too_many(send)
+            return
+        self._by_account[account] = self._by_account.get(account, 0) + 1
+        try:
+            try:
+                await asyncio.wait_for(self._slots.acquire(), timeout=self._wait_seconds)
+            except TimeoutError:
+                _log.warning("subidas_simultaneas_al_maximo", path=self._path)
+                await self._too_many(send)
+                return
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                self._slots.release()
+        finally:
+            left = self._by_account[account] - 1
+            if left:
+                self._by_account[account] = left
+            else:
+                del self._by_account[account]
+
+    async def _too_many(self, send: Send) -> None:
+        slug, title = TOO_MANY_REQUESTS
+        retry_after = str(max(1, math.ceil(self._wait_seconds))).encode("ascii")
+        await _send_problem(send, 429, slug, title, headers=[(b"retry-after", retry_after)])
+
+
+async def _send_problem(
+    send: Send,
+    status: int,
+    slug: str,
+    title: str,
+    *,
+    headers: Iterable[tuple[bytes, bytes]] = (),
+) -> None:
     body = json.dumps(problem_body(status, slug, title), ensure_ascii=False).encode("utf-8")
     await send(
         {
@@ -244,6 +345,7 @@ async def _send_problem(send: Send, status: int, slug: str, title: str) -> None:
             "headers": [
                 (b"content-type", PROBLEM_MEDIA_TYPE.encode("ascii")),
                 (b"content-length", str(len(body)).encode("ascii")),
+                *headers,
             ],
         }
     )

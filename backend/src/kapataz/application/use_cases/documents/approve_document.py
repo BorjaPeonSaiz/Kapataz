@@ -17,6 +17,8 @@ Una transacción, con el documento bloqueado:
 3. Se guardan el documento aprobado, el cliente nuevo si lo hay y el
    histórico. La base de datos comprueba al confirmar que un aprobado tiene
    su histórico y que el histórico es de un documento aprobado (KZF08).
+
+Aprobar cambia los datos de la cuenta: hace falta la suscripción activa (RN-12).
 """
 
 from dataclasses import replace
@@ -24,10 +26,12 @@ from uuid import uuid4
 
 from kapataz.application.ports.documents import Historical
 from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
+from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.use_cases.documents.common import (
     CustomerMismatchError,
     CustomerNotFoundError,
     document_for_update,
+    require_active_subscription,
 )
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.clock import Clock
@@ -38,9 +42,12 @@ from kapataz.domain.documents.source_document import SourceDocument
 
 
 class ApproveDocument:
-    def __init__(self, uow_factory: UnitOfWorkFactory, clock: Clock) -> None:
+    def __init__(
+        self, uow_factory: UnitOfWorkFactory, clock: Clock, subscriptions: SubscriptionPort
+    ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
+        self._subscriptions = subscriptions
 
     async def execute(
         self,
@@ -50,6 +57,7 @@ class ApproveDocument:
         acknowledged: frozenset[ReviewReasonCode] = frozenset(),
         customer_id: CustomerId | None = None,
     ) -> SourceDocument:
+        await require_active_subscription(self._subscriptions, tenant_id)
         now = self._clock.now()
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)

@@ -17,11 +17,12 @@ usuario lo ha cambiado), la tarea no hace nada.
 
 Fallos (RF-IN-01; un PDF que falla no detiene los demás):
 
-- Lo que no va a salir bien al repetir (PDF cifrado, ilegible o enorme) deja
-  el documento en ``failed`` con su motivo, a la primera.
-- Una extracción inválida (la IA rehúsa o no devuelve lo pedido) o el límite
-  de IA agotado tampoco se repiten solos: quedan en ``failed`` y el usuario
-  puede reintentarlo a mano.
+- Lo que no va a salir bien al repetir (PDF cifrado, ilegible o enorme, o con
+  más texto del que se envía a Claude) deja el documento en ``failed`` con su
+  motivo, a la primera.
+- Una extracción inválida (la IA rehúsa o no devuelve lo pedido, o la API
+  rechaza la petición con un 400) o el límite de IA agotado tampoco se repiten
+  solos: quedan en ``failed`` y el usuario puede reintentarlo a mano.
 - Lo que puede salir bien más tarde (OCR, IA no disponible) se reintenta:
   ``RetryIngestionError`` le pide a la cola que lo repita con espera. En el
   último intento, el documento queda en ``failed`` con su motivo.

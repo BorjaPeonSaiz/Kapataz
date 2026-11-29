@@ -16,6 +16,10 @@ const props = defineProps<{
   page?: number | null;
   /** Aceptar el motivo tal cual (solo `needs_acknowledgment`). */
   acknowledged?: boolean;
+  /** Cuántos avisos del documento comparten este código (la casilla vale para todos). */
+  keepCount?: number;
+  /** Solo la primera tarjeta de cada código lleva la casilla. */
+  showKeep?: boolean;
   readonly?: boolean;
   /** Resaltado tras un 409 que lo cita como pendiente. */
   pending?: boolean;
@@ -27,7 +31,20 @@ const suspicious = computed(() => props.reason.code === "contenido_sospechoso");
 const tone = computed(() =>
   suspicious.value || props.reason.severity !== "informative" ? "warning" : "info",
 );
-const canKeep = computed(() => props.reason.severity === "needs_acknowledgment" && !props.readonly);
+const canKeep = computed(
+  () =>
+    props.reason.severity === "needs_acknowledgment" && !props.readonly && props.showKeep !== false,
+);
+const keepLabel = computed(() => {
+  const many = (props.keepCount ?? 1) > 1;
+  const params = { count: props.keepCount ?? 1 };
+  if (suspicious.value) {
+    return many
+      ? t("documents.reason.contenido_sospechosoKeepAll", params)
+      : t("documents.reason.contenido_sospechosoKeep");
+  }
+  return many ? t("documents.review.keepAll", params) : t("documents.review.keep");
+});
 </script>
 
 <template>
@@ -49,9 +66,7 @@ const canKeep = computed(() => props.reason.severity === "needs_acknowledgment" 
           :checked="acknowledged"
           @change="$emit('update:acknowledged', ($event.target as HTMLInputElement).checked)"
         />
-        {{
-          suspicious ? t("documents.reason.contenido_sospechosoKeep") : t("documents.review.keep")
-        }}
+        {{ keepLabel }}
       </label>
       <BaseButton variant="secondary" @click="$emit('goTo')">
         {{

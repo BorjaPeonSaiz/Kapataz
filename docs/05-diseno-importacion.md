@@ -40,7 +40,7 @@ Tipo de documento (`kind`): «Factura emitida», «Presupuesto», «Otro». Filt
 | +- - - - - - - - - - - - - - - - - + |
 | |  Sube tus facturas y presupuestos| |
 | |  [*Elegir PDF*]                  | |
-| |  Hasta 10 a la vez, 20 MB cada uno| |
+| |  Elige varios; 20 MB cada uno   | |
 | +- - - - - - - - - - - - - - - - - + |
 | (Para revisar) (En proceso) (...)    |
 | Leyendo 3 de 12 documentos...        |
@@ -58,7 +58,7 @@ En escritorio: zona de arrastre ancha arriba (borde discontinuo, «Suelta aquí 
 ### 3.1 Subida (RF-IN-01, RF-IN-07)
 
 - `input type="file" accept="application/pdf" multiple` detrás de un botón de 48 px; en escritorio, además, arrastrar y soltar. El arrastre nunca es la única vía (WCAG 2.5.7). La zona es un botón enfocable que abre el selector con Intro o Espacio.
-- Más de 10 ficheros: se suben en tandas de 10 en secuencia, con el texto «Subiendo tanda 2 de 3». Los que no son `.pdf` se descartan antes de enviar y se listan como rechazados («No es un PDF»); el servidor comprueba el contenido y decide.
+- Cada petición lleva como máximo 2 ficheros (cuerpo de 41 MiB, cabe en el nginx de 50m; S4-01): se suben en tandas de 2 en secuencia, con el texto «Subiendo tanda 2 de 3». Los que no son `.pdf` se descartan antes de enviar y se listan como rechazados («No es un PDF»); el servidor comprueba el contenido y decide.
 - Mientras sube: botón con `loading`, zona con `aria-busy`, texto «Subiendo 4 documentos…». La API no da progreso por bytes; no se simula una barra.
 - **Resultado por fichero** (`items[].outcome`), lista visible bajo la zona, que no desaparece sola y se puede cerrar:
   - `imported`: «factura-ruiz.pdf: subido. Ahora se lee.» (tono success, sin icono de alerta).
@@ -66,13 +66,14 @@ En escritorio: zona de arrastre ancha arriba (borde discontinuo, «Suelta aquí 
   - `rejected`: tono danger, texto por el `type` del problema: `no-es-un-pdf` → «no es un PDF. Sube el archivo en formato PDF.»; `pdf-demasiado-grande` → «pesa más de 20 MB. Reduce el PDF o súbelo por partes.»
   - Resumen anunciado una sola vez (`role="status"`): «Subidos 3, repetidos 1, rechazados 1.»
 - Antes de la **primera subida** de la cuenta se muestra la hoja del aviso de IA de §Microcopias (RNF-01: «el usuario lo sabe antes de usar la IA»); el texto añade que la importación también usa Claude con datos sustituidos. Ver propuesta P5.
+- 429 `demasiadas-peticiones` (el servidor admite como mucho 4 subidas a la vez por proceso y espera hasta 30 s): la tanda se reintenta tras `Retry-After` (hasta 3 veces) con el estado «Hay muchas subidas en curso. Seguimos en unos segundos…». Si se agota, los ficheros de la tanda quedan como no subidos con el mensaje de `busy.giveUp`, no con el error de red.
 - 413 (cuerpo demasiado grande, no debería llegar por las tandas): «La subida es demasiado grande. Sube menos documentos a la vez.»
 
 ### 3.2 Listado con progreso
 
 - Carga inicial con `GET /api/documents` filtrado y paginado por cursor («Ver más» al final, 44 px; no hay desplazamiento infinito: pierde el foco y complica el teclado). Al cambiar de filtro se recarga y el foco pasa al encabezado de resultados.
 - SSE `GET /api/documents/events`: `ready` → se relee el listado; `document` → se actualiza la fila (id, estado, tipo, descarte, fallo) sin moverla ni reordenar bajo el dedo; `resync` → se relee todo el listado visible. Si el flujo se corta, banner «Sin conexión» de §Diseño y un botón «Actualizar»; al volver el foco a la pestaña se vuelve a leer.
-- **Resumen de progreso del lote** sobre la lista, con barra `role="progressbar"` (`aria-valuenow` documentos terminados, `aria-valuemax` del lote) y texto: «Leyendo 3 de 12 documentos». El lote son los ids devueltos por la última subida más los que están `uploaded` o `read` al cargar. Sin lote en curso, no se muestra.
+- **Resumen de progreso del lote** sobre la lista, con barra `role="progressbar"` (`aria-valuenow` documentos terminados, `aria-valuemax` del lote) y texto: «Leyendo 3 de 12 documentos». El lote son los ids devueltos por la última subida más los que están `uploaded` o `read` al cargar (`GET /api/documents?status=uploaded&status=read`), con independencia del filtro activo: se sigue por los eventos `document` del SSE, que llegan para toda la cuenta. Los avisos de IA («IA no disponible», «Límite alcanzado») salen de los documentos `failed` (`GET ?status=failed` al entrar y los eventos del SSE), también con cualquier filtro. Sin lote en curso, no se muestra.
 - **Anuncios (`aria-live`)**: una única región `role="status"` (`aria-live="polite"`, `aria-atomic="true"`) fuera de la lista. No se anuncia cada cambio de fila. Se anuncia, con un mínimo de 3 s entre mensajes, (a) al empezar: «Leyendo 12 documentos»; (b) al terminar el lote: «Terminado: 9 para revisar, 1 no importado, 2 con problemas. [Empezar a revisar]». Los chips de las filas no son regiones vivas.
 - Con `prefers-reduced-motion` el spinner de «Analizando» pasa a un icono fijo (ya lo hace `BaseBadge`).
 - Al terminar un lote con documentos para revisar, el botón principal de la pantalla pasa a «Revisar el primero» (un solo primario por pantalla).
@@ -104,7 +105,7 @@ Un fallo concreto de un documento con reintento se ve en su fila (chip «No se h
 
 ### 4.1 Visor del PDF (pdf.js)
 
-- Fichero de `GET /api/documents/{id}/file` (siempre `attachment`): se descarga con `fetch` y se pasa a pdf.js como datos; nunca se abre en un `<iframe>` ni en pestaña. Un PDF es dato no confiable: el visor no ejecuta JavaScript del documento ni enlaces (`isEvalSupported: false`, sin capa de anotaciones ni de enlaces).
+- Fichero de `GET /api/documents/{id}/file` (siempre `attachment`): se descarga con `fetch` y se pasa a pdf.js como datos; nunca se abre en un `<iframe>` ni en pestaña. Un PDF es dato no confiable: el visor no ejecuta JavaScript del documento ni enlaces (sin `eval` en el bundle de pdf.js, CSP sin `unsafe-eval` y sin capa de anotaciones ni de enlaces).
 - Una página a la vez en móvil y escritorio, con «‹ ›», «Página 2 de 3», «Alejar», «Acercar» y «Ajustar al ancho» (por defecto), todo de 44 px y con `aria-label`. Contenedor con `tabindex="0"`, `role="region"`, `aria-label="Documento original"` y desplazamiento con flechas (WCAG 2.1.1). El zoom con pellizco del navegador sigue funcionando.
 - Cada página es un `canvas` con `role="img"` y `aria-label="Página 2 de 3 del documento original"`. Los datos que importan están en los campos, que son texto.
 - Las marcas (apartado 7) son `div` con `aria-hidden="true"` posicionados con `FieldLocation` (puntos PDF, origen arriba a la izquierda) por el factor de escala de la página renderizada; se recalculan al cambiar el zoom.
@@ -119,10 +120,10 @@ Un bloque «Para revisar» arriba con una tarjeta por motivo de `review_reasons`
 | `severity` | Qué exige | Control de la tarjeta |
 |---|---|---|
 | `blocking` | Corregirlo (falta el dato) | Solo «Ir al dato» |
-| `needs_acknowledgment` | Corregirlo o aceptarlo tal cual | «Ir al dato» y casilla «Lo dejo así» (44 px, etiqueta visible). Marcada, entra en `acknowledged` al aprobar |
+| `needs_acknowledgment` | Corregirlo o aceptarlo tal cual | «Ir al dato» y casilla «Lo dejo así» (44 px, etiqueta visible). **Una casilla por código de aviso**, no por aviso: el servidor acepta por código al aprobar, así que marcarla vale para todos los avisos de ese código del documento. La lleva la primera tarjeta de cada código y, si hay más de uno, su etiqueta lo dice: «Lo dejo así (los 2 avisos de este tipo)». Marcada, el código entra en `acknowledged` al aprobar |
 | `informative` | Mirarlo | «Ir al dato». Aprobar ya es la confirmación |
 
-Si el usuario corrige el dato y guarda, el servidor recalcula y el aviso desaparece (o cambia). Una casilla marcada se pierde si el motivo desaparece. Las tarjetas se ordenan: bloqueantes, por aceptar, informativas. Su gravedad también se dice con texto («Hay que corregirlo», «Corrígelo o déjalo así», «Solo para que lo mires»), no solo con color ni icono. El anuncio de que hay avisos va en el encabezado de la sección, no en una región viva.
+Si el usuario corrige el dato y guarda, el servidor recalcula y el aviso desaparece (o cambia). Una casilla marcada se pierde si ya no queda ningún aviso de ese código. El recuento «Te quedan N avisos» cuenta los bloqueantes y los avisos aceptables de códigos sin aceptar: lo que el servidor admitirá al aprobar. Las tarjetas se ordenan: bloqueantes, por aceptar, informativas. Su gravedad también se dice con texto («Hay que corregirlo», «Corrígelo o déjalo así», «Solo para que lo mires»), no solo con color ni icono. El anuncio de que hay avisos va en el encabezado de la sección, no en una región viva.
 
 Texto por código (claves en 9.4). Importes y diferencia vienen del servidor; el front solo los formatea. En los motivos con cifras: «En el documento pone 1.300,00 € y según las líneas son 1.210,00 €. Diferencia: 90,00 €.»
 
@@ -228,7 +229,9 @@ Convención: `documents.*`. Plurales con la sintaxis de `vue-i18n` (`|`). Parám
 | `documents.upload.title` | Importa tus documentos |
 | `documents.upload.choose` | Elegir PDF |
 | `documents.upload.dropHere` | Suelta aquí tus PDF o elige archivos |
-| `documents.upload.hint` | Hasta 10 a la vez y 20 MB cada uno. |
+| `documents.upload.hint` | Puedes elegir varios a la vez. Máximo 20 MB cada uno. |
+| `documents.upload.busy.waiting` | Hay muchas subidas en curso. Seguimos en unos segundos… |
+| `documents.upload.busy.giveUp` | Hay demasiadas subidas en curso y no se han podido subir estos documentos. Inténtalo de nuevo en un minuto. |
 | `documents.upload.uploading` | Subiendo {count} documentos… \| Subiendo 1 documento… |
 | `documents.upload.batch` | Subiendo tanda {current} de {total} |
 | `documents.upload.imported` | {name}: subido. Ahora se lee. |
@@ -323,6 +326,7 @@ Convención: `documents.*`. Plurales con la sintaxis de `vue-i18n` (`|`). Parám
 | `documents.review.severity.needs_acknowledgment` | Corrígelo o déjalo así |
 | `documents.review.severity.informative` | Solo para que lo mires |
 | `documents.review.keep` | Lo dejo así |
+| `documents.review.keepAll` | Lo dejo así (los {count} avisos de este tipo) |
 | `documents.review.unsaved.title` | Tienes cambios sin guardar |
 | `documents.review.unsaved.save` | Guardar |
 | `documents.review.unsaved.leave` | Salir sin guardar |
@@ -368,6 +372,7 @@ Convención: `documents.*`. Plurales con la sintaxis de `vue-i18n` (`|`). Parám
 | `documents.reason.confianza_baja` | No estamos seguros de haber leído bien este dato. Compáralo con el documento. |
 | `documents.reason.contenido_sospechoso` | Este documento contiene frases que parecen dirigidas a un sistema automático, no a una persona. Kapataz las ha tratado como un texto más y no les ha hecho caso. Mira el documento antes de aprobar. Si no te cuadra, exclúyelo. |
 | `documents.reason.contenido_sospechoso.keep` | Lo he mirado y lo dejo así |
+| `documents.reason.contenido_sospechosoKeepAll` | Lo he mirado y lo dejo así (los {count} avisos de este tipo) |
 | `documents.suspicious.text` | Estaba en el texto del documento. |
 | `documents.suspicious.ocr` | Estaba en una parte escaneada del documento. |
 | `documents.suspicious.metadata` | Estaba en los datos internos del PDF. |

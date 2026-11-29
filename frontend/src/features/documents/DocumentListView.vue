@@ -6,9 +6,11 @@ import { RouterLink, useRouter } from "vue-router";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseBadge from "@/components/base/BaseBadge.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
+import { PROBLEM } from "@/api/problem";
 import { formatDate } from "@/lib/format";
 import { useDocumentsStore } from "@/stores/documents";
-import { retryDocument, type DocumentStatus, type DocumentSummary } from "./api";
+import type { DocumentStatus } from "./api";
+import { statusTone } from "./status";
 import UploadZone from "./UploadZone.vue";
 
 const { t } = useI18n();
@@ -24,31 +26,28 @@ const FILTERS: Record<FilterKey, DocumentStatus[]> = {
   excluded: ["excluded"],
 };
 const active = ref<FilterKey>("review");
-const readOnly = ref(false);
-const batchIds = ref(new Set<string>());
+// RN-12: la marca vive en el store, para que la revisión la herede.
+const readOnly = computed(() => documents.readOnly);
 const announcement = ref("");
 const resultsHeading = ref<HTMLElement | null>(null);
 const retrying = ref(false);
 let lastAnnounce = 0;
 
+// El lote y los avisos de IA salen del store (SSE y lecturas propias), no de la lista visible:
+// con el filtro «Para revisar» la lista no trae los documentos en proceso ni los fallidos.
 const IN_PROGRESS = new Set<DocumentStatus>(["uploaded", "read"]);
 const batch = computed(() => {
-  const all = documents.items.filter((d) => batchIds.value.has(d.id));
+  const all = Object.entries(documents.batch).map(([id, e]) => ({ id, ...e }));
   return { total: all.length, done: all.filter((d) => !IN_PROGRESS.has(d.status)).length, all };
 });
 const batchRunning = computed(() => batch.value.total > 0 && batch.value.done < batch.value.total);
 const batchFinished = computed(() => batch.value.total > 0 && !batchRunning.value);
-const firstToReview = computed(
-  () => batch.value.all.find((d) => d.status === "needs_review" || d.status === "ready") ?? null,
-);
-const aiDown = computed(() => documents.items.some((d) => d.failure === "ai_unavailable"));
-const aiLimit = computed(() => documents.items.some((d) => d.failure === "ai_limit_reached"));
-const retriable = computed(() =>
-  documents.items.filter(
-    (d) =>
-      (d.failure === "ai_unavailable" || d.failure === "ai_limit_reached") && d.failure_retriable,
-  ),
-);
+const isReviewable = (s: DocumentStatus) => s === "needs_review" || s === "ready";
+const firstToReview = computed(() => batch.value.all.find((d) => isReviewable(d.status)) ?? null);
+const aiFailures = computed(() => Object.entries(documents.aiFailures));
+const aiDown = computed(() => aiFailures.value.some(([, f]) => f.failure === "ai_unavailable"));
+const aiLimit = computed(() => aiFailures.value.some(([, f]) => f.failure === "ai_limit_reached"));
+const retriable = computed(() => aiFailures.value.filter(([, f]) => f.retriable).map(([id]) => id));
 const empty = computed(() => documents.loaded && documents.items.length === 0);
 
 function say(text: string) {
@@ -66,19 +65,20 @@ async function select(key: FilterKey) {
 }
 
 function onUploaded(ids: string[]) {
-  batchIds.value = new Set([...batchIds.value, ...ids]);
+  documents.trackBatch(ids);
   say(t("documents.progress.started", { count: ids.length }));
   void documents.load();
 }
 
 watch(batchFinished, (done) => {
   if (!done) return;
-  const count = (f: (d: DocumentSummary) => boolean) => batch.value.all.filter(f).length;
+  const count = (f: (s: DocumentStatus) => boolean) =>
+    batch.value.all.filter((d) => f(d.status)).length;
   say(
     t("documents.progress.done", {
-      review: count((d) => d.status === "needs_review" || d.status === "ready"),
-      discarded: count((d) => d.status === "discarded"),
-      failed: count((d) => d.status === "failed"),
+      review: count(isReviewable),
+      discarded: count((s) => s === "discarded"),
+      failed: count((s) => s === "failed"),
     }),
   );
 });
@@ -87,7 +87,11 @@ async function retryPending() {
   retrying.value = true;
   try {
     // De uno en uno: no hay ruta de reintento múltiple (P3 aplazada).
-    for (const d of retriable.value) await retryDocument(d.id);
+    for (const id of retriable.value) {
+      const r = await documents.retry(id);
+      if (r.ok) documents.trackBatch([id]);
+      else if (r.type === PROBLEM.subscriptionInactive) break;
+    }
   } finally {
     retrying.value = false;
     void documents.load();
@@ -108,27 +112,13 @@ onMounted(async () => {
   await documents.setFilter(FILTERS.review);
   // Por defecto «Para revisar»; si no hay nada, «Aprobados» (docs/05 §2).
   if (documents.items.length === 0 && !documents.problem) await select("approved");
-  // Lo que ya se está leyendo al entrar forma parte del lote.
-  const running = documents.items.filter((d) => IN_PROGRESS.has(d.status));
-  if (running.length) batchIds.value = new Set(running.map((d) => d.id));
+  // Lo que ya se está leyendo al entrar forma parte del lote; los fallos de IA, también.
+  await documents.syncBatch();
 });
 onBeforeUnmount(() => {
   document.removeEventListener("visibilitychange", onVisible);
   documents.disconnect();
 });
-
-const tone = (s: DocumentStatus) =>
-  s === "uploaded" || s === "read"
-    ? "progress"
-    : s === "needs_review"
-      ? "warning"
-      : s === "ready"
-        ? "success"
-        : s === "excluded"
-          ? "draft"
-          : s === "failed"
-            ? "danger"
-            : "neutral";
 </script>
 
 <template>
@@ -164,7 +154,7 @@ const tone = (s: DocumentStatus) =>
       </template>
     </BaseAlert>
 
-    <UploadZone v-if="!readOnly" @uploaded="onUploaded" @read-only="readOnly = true" />
+    <UploadZone v-if="!readOnly" @uploaded="onUploaded" @read-only="documents.readOnly = true" />
 
     <!-- Una única región educada fuera de la lista. -->
     <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcement }}</p>
@@ -263,7 +253,7 @@ const tone = (s: DocumentStatus) =>
               </template>
             </span>
           </span>
-          <BaseBadge :tone="tone(d.status)" class="shrink-0">
+          <BaseBadge :tone="statusTone(d.status)" class="shrink-0">
             {{ t(`documents.status.${d.status}`) }}
           </BaseBadge>
         </RouterLink>

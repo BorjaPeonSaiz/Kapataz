@@ -6,10 +6,11 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.openapi.utils import get_openapi
 
 from kapataz.api.csrf import CsrfTokens
+from kapataz.api.dependencies import authenticate_request
 from kapataz.api.errors import (
     ApprovalBlockedProblem,
     FieldError,
@@ -21,11 +22,13 @@ from kapataz.api.middleware import (
     CsrfMiddleware,
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
+    UploadSlotsMiddleware,
 )
 from kapataz.api.routers import auth, chat, documents, health
 from kapataz.api.schemas.documents import DocumentProgressOut
 from kapataz.api.spa import DEFAULT_STATIC_DIR, install_spa
 from kapataz.application.services import AppServices
+from kapataz.domain.accounts.model import AuthenticatedUser
 from kapataz.infrastructure.settings import Settings
 
 API_TITLE = "Kapataz API"
@@ -77,7 +80,19 @@ def create_app(
 
     install_spa(app, static_dir, reserved_paths=frozenset(p.lstrip("/") for p in _DOCS_PATHS))
 
-    # El último que se añade es el más externo: cabeceras > contexto > CSRF > tamaño.
+    async def authenticate(request: Request) -> AuthenticatedUser:
+        return await authenticate_request(request, services)
+
+    # El último que se añade es el más externo:
+    # cabeceras > contexto > CSRF > tamaño > huecos de la subida.
+    app.add_middleware(
+        UploadSlotsMiddleware,
+        path=documents.UPLOAD_PATH,
+        total=documents.MAX_CONCURRENT_UPLOADS,
+        per_account=documents.MAX_CONCURRENT_UPLOADS_PER_ACCOUNT,
+        wait_seconds=documents.UPLOAD_SLOT_WAIT_SECONDS,
+        authenticate=authenticate,
+    )
     app.add_middleware(
         BodySizeLimitMiddleware,
         default_limit=DEFAULT_BODY_LIMIT_BYTES,

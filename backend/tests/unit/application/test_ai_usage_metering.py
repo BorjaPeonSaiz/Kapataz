@@ -6,6 +6,8 @@ contra PostgreSQL, con RLS y concurrencia, en
 """
 
 import asyncio
+import json
+import math
 from datetime import timedelta
 from uuid import uuid4
 
@@ -14,20 +16,28 @@ import pytest
 from kapataz.application.ai_usage.metering import (
     LIMIT_REACHED_MESSAGE,
     PENDING_TTL,
+    REQUEST_OVERHEAD_TOKENS,
+    RESERVATION_CHARS_PER_TOKEN,
     MeteredInterpreter,
+    estimated_input_tokens,
+    reserved_tokens,
 )
 from kapataz.application.interpretation.interpreter import LlmDocumentInterpreter
+from kapataz.application.interpretation.schemas import output_json_schema
 from kapataz.application.ports.ai_usage import AiUsageEntry, AiUsageStatus
 from kapataz.application.ports.llm import LlmUnavailableError
+from kapataz.application.ports.pseudonymizer import AccountDictionary, AliasTable
 from kapataz.application.ports.structured_llm import (
+    DocumentPagePrompt,
     LlmInvalidOutputError,
     LlmLimitReachedError,
     LlmRoute,
     LlmUsage,
+    render_document,
 )
 from kapataz.application.use_cases.import_document import ImportDocument
 from kapataz.application.use_cases.ingest_document import IngestDocument
-from kapataz.application.use_cases.read_document_text import ReadDocumentText
+from kapataz.application.use_cases.read_document_text import ReadDocumentText, TextSource
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.ai_usage.model import TokenCount
 from kapataz.domain.documents.ids import SourceDocumentId
@@ -38,6 +48,7 @@ from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
 from tests.ai_usage_support import (
     MAX_OUTPUT_TOKENS,
     NOW,
+    RESERVED_TOKENS,
     USAGE,
     CountingLlm,
     classification_request,
@@ -55,6 +66,15 @@ OTHER = TenantId(uuid4())
 
 def _generate(llm, request=None):
     return asyncio.run(llm.generate(request or classification_request()))
+
+
+def _sanitized(chars: int):
+    """Una página seudonimizada de ``chars`` caracteres, acuñada por el doble."""
+    return asyncio.run(
+        FakePseudonymizer().pseudonymize(
+            "x" * chars, dictionary=AccountDictionary(), aliases=AliasTable()
+        )
+    )
 
 
 def _rows(factory, tenant_id=TENANT) -> list[AiUsageRecord]:
@@ -93,7 +113,7 @@ def test_cada_peticion_queda_registrada_con_su_cuenta_ruta_modelo_y_tokens():
     [row] = _rows(factory)
     assert row.entry.route is LlmRoute.CLASSIFICATION
     assert row.entry.source_document_id == document_id
-    assert row.entry.reserved_tokens == MAX_OUTPUT_TOKENS
+    assert row.entry.reserved_tokens == RESERVED_TOKENS
     assert row.entry.started_at == NOW
     assert row.status is AiUsageStatus.COMPLETED
     assert row.model == "fake-llm"
@@ -129,6 +149,57 @@ def test_una_peticion_sin_respuesta_se_cierra_sin_tokens():
     assert row.status is AiUsageStatus.FAILED
     assert row.model is None
     assert row.tokens == TokenCount()
+
+
+def test_una_peticion_cancelada_por_el_tope_de_tiempo_se_cierra_y_la_cancelacion_sigue():
+    # El tope de la ingesta (``asyncio.timeout``) cancela la llamada a mitad:
+    # la entrada no se queda pendiente y la cancelación llega a quien la pidió.
+    factory = MemoryUnitOfWorkFactory()
+    llm = CountingLlm(delay_seconds=60)
+
+    async def with_deadline():
+        async with asyncio.timeout(0.01):
+            await meter(factory).bind(llm, TENANT).generate(classification_request())
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(with_deadline())
+
+    [row] = _rows(factory)
+    assert row.status is AiUsageStatus.FAILED
+    assert row.model is None
+    assert row.tokens == TokenCount()
+    assert row.finished_at == NOW
+
+
+def test_una_peticion_cancelada_otra_vez_mientras_se_cierra_termina_de_cerrarse():
+    # Una segunda cancelación durante la escritura no la interrumpe.
+    factory = MemoryUnitOfWorkFactory()
+    llm = CountingLlm(delay_seconds=60)
+    usage_meter = meter(factory)
+    settle = usage_meter.settle
+    settling = asyncio.Event()
+
+    async def slow_settle(*args, **kwargs):
+        settling.set()
+        await asyncio.sleep(0.05)
+        await settle(*args, **kwargs)
+
+    usage_meter.settle = slow_settle  # type: ignore[method-assign]
+
+    async def cancel_twice():
+        task = asyncio.create_task(usage_meter.bind(llm, TENANT).generate(classification_request()))
+        await asyncio.sleep(0.01)
+        task.cancel()
+        await settling.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await asyncio.sleep(0.1)
+
+    asyncio.run(cancel_twice())
+
+    [row] = _rows(factory)
+    assert row.status is AiUsageStatus.FAILED
 
 
 # ------------------------------------------------------------ límite
@@ -170,6 +241,58 @@ def test_una_peticion_en_curso_reserva_su_tope_de_salida():
     _generate(meter(factory, limit=4_001).bind(llm, TENANT))
 
     assert len(llm.requests) == 1
+
+
+def test_la_reserva_cuenta_la_entrada_estimada_ademas_del_tope_de_salida():
+    request = classification_request()
+    chars = (
+        len(request.system.text)
+        + len(render_document(request.document))
+        + len(request.task.text)
+        + len(
+            json.dumps(
+                output_json_schema(request.output), ensure_ascii=False, separators=(",", ":")
+            )
+        )
+    )
+
+    estimated = estimated_input_tokens(request)
+
+    assert estimated == math.ceil(chars / RESERVATION_CHARS_PER_TOKEN) + REQUEST_OVERHEAD_TOKENS
+    assert reserved_tokens(request) == estimated + MAX_OUTPUT_TOKENS
+    # El factor es prudente: más tokens que el escenario pesimista de docs/04 (1,7).
+    assert RESERVATION_CHARS_PER_TOKEN < 1.7
+
+
+def test_la_entrada_estimada_crece_con_el_documento():
+    page = DocumentPagePrompt(1, TextSource.TEXT_LAYER, _sanitized(15_000))
+
+    small = estimated_input_tokens(classification_request())
+    big = estimated_input_tokens(classification_request(document=(page,)))
+
+    assert big - small >= 15_000 / RESERVATION_CHARS_PER_TOKEN
+
+
+@pytest.mark.req("RF-UC-02")
+def test_un_documento_grande_en_curso_frena_a_la_siguiente_peticion():
+    # Con solo el tope de salida (4.000), la segunda cabría en 8.000; con la
+    # entrada del documento, no.
+    factory = MemoryUnitOfWorkFactory()
+    page = DocumentPagePrompt(1, TextSource.TEXT_LAYER, _sanitized(6_000))
+    request = classification_request(document=(page,))
+    llm = CountingLlm(delay_seconds=0.2)
+    metered = meter(factory, limit=8_000).bind(llm, TENANT)
+
+    async def together():
+        return await asyncio.gather(
+            metered.generate(request), metered.generate(request), return_exceptions=True
+        )
+
+    results = asyncio.run(together())
+
+    assert reserved_tokens(request) > 8_000
+    assert len(llm.requests) == 1
+    assert sum(isinstance(result, LlmLimitReachedError) for result in results) == 1
 
 
 def test_la_reserva_de_un_proceso_que_murio_deja_de_contar():

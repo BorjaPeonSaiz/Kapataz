@@ -66,8 +66,24 @@ from kapataz.domain.documents.source_document import DocumentStatus
 router = APIRouter(prefix="/documents", tags=["documentos"])
 
 UPLOAD_PATH: Final = "/api/documents"
-# Lo que caben todos los ficheros de una subida, más las cabeceras de cada parte.
+# Espacio de las subidas (ADR-010, S4-01). Las tres cifras van juntas y las
+# comprueba tests/security/test_subida_cabe_en_disco_temporal.py:
+# - Cuerpo: lo que caben todos los ficheros de una subida, más las cabeceras de
+#   cada parte (2 × 20 MiB + 1 MiB = 41 MiB), por debajo de los 50 MiB del
+#   nginx (ADR-014).
+# - Subidas a la vez en la api: el parser de Starlette pasa cada fichero de más
+#   de 1 MiB al disco temporal (TMPDIR), así que como mucho ocupan
+#   MAX_CONCURRENT_UPLOADS × MAX_UPLOAD_BODY_BYTES (164 MiB). El tmpfs de TMPDIR
+#   del servicio kapataz (docker-compose.yml) es de 192 MiB. Las que esperan no
+#   han leído nada; si no hay hueco en UPLOAD_SLOT_WAIT_SECONDS, 429.
+# - Subidas a la vez de una cuenta (S4-13): 2, la mitad de los huecos, para que
+#   una cuenta sola no los ocupe todos. El frontend sube sus tandas de una en
+#   una, así que una pestaña usa un hueco y caben dos pestañas o dispositivos.
+#   La que pasa de ahí, 429 sin esperar. Sin sesión, 401 sin leer el cuerpo.
 MAX_UPLOAD_BODY_BYTES: Final = MAX_FILES_PER_UPLOAD * MAX_PDF_BYTES + 1024 * 1024
+MAX_CONCURRENT_UPLOADS: Final = 4
+MAX_CONCURRENT_UPLOADS_PER_ACCOUNT: Final = 2
+UPLOAD_SLOT_WAIT_SECONDS: Final = 30.0
 PDF_MEDIA_TYPE: Final = "application/pdf"
 _FALLBACK_FILENAME: Final = "documento.pdf"
 
@@ -96,9 +112,13 @@ def _bind(use_case: str) -> None:
         "tiene su resultado: `imported`, `duplicate` (RF-IN-07: el documento que ya estaba) o "
         "`rejected` (`/problemas/no-es-un-pdf`, `/problemas/pdf-demasiado-grande`). El tipo "
         "se comprueba por el contenido. Un cuerpo de más de "
-        f"{MAX_UPLOAD_BODY_BYTES} bytes se corta sin leerlo (413)."
+        f"{MAX_UPLOAD_BODY_BYTES} bytes se corta sin leerlo (413). Sin sesión, 401 sin leer "
+        f"el cuerpo. Si la cuenta ya tiene {MAX_CONCURRENT_UPLOADS_PER_ACCOUNT} subidas en "
+        "curso, 429 con `Retry-After` al momento. Si ya hay "
+        f"{MAX_CONCURRENT_UPLOADS} subidas en curso, la petición espera su turno sin leer el "
+        f"cuerpo; si no lo tiene en {UPLOAD_SLOT_WAIT_SECONDS:g} s, 429 con `Retry-After`."
     ),
-    responses=problem_openapi_responses(401, 403, 413, 422),
+    responses=problem_openapi_responses(401, 403, 413, 422, 429),
 )
 async def upload_documents(
     files: Annotated[list[UploadFile], File(description="Los PDF que se importan.")],

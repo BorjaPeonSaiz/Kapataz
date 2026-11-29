@@ -23,6 +23,7 @@ import {
   type DocumentStatus,
   type PendingReason,
   type ReviewReason,
+  type ReviewReasonCode,
 } from "./api";
 import { REVIEW_CONTEXT, type FieldInfo } from "./context";
 import ConfirmSheet from "./ConfirmSheet.vue";
@@ -32,7 +33,16 @@ import { fromValues, locToPath, toValues, type ExtractionForm } from "./form";
 import type { PdfMark } from "./marks";
 import PdfViewer from "./PdfViewer.vue";
 import ReasonCard from "./ReasonCard.vue";
-import { reasonKey, reasonText, resolvePending, sortReasons } from "./reasons";
+import {
+  ackableCounts,
+  isAckable,
+  reasonKey,
+  reasonText,
+  remainingCount,
+  resolvePending,
+  sortReasons,
+} from "./reasons";
+import { statusTone } from "./status";
 
 const { t, te } = useI18n();
 const route = useRoute();
@@ -51,7 +61,8 @@ const customerRefreshed = ref(false);
 const form = ref<ExtractionForm | null>(null);
 let baseline = "";
 const fieldErrors = ref<Record<string, string>>({});
-const acknowledged = ref(new Set<string>());
+// Códigos de aviso aceptados («Lo dejo así»): el servidor acepta por código.
+const acknowledged = ref(new Set<ReviewReasonCode>());
 const blocked = ref<PendingReason[] | null>(null);
 const pendingKeys = ref(new Set<string>());
 
@@ -61,7 +72,13 @@ const activePath = ref<string | null>(null);
 
 type Busy = "save" | "approve" | "exclude" | "reopen" | "retry" | "reclassify" | null;
 const busy = ref<Busy>(null);
-type Message = { tone: "success" | "info" | "danger"; text: string; undo?: boolean } | null;
+type Message = {
+  tone: "success" | "info" | "danger";
+  text: string;
+  undo?: boolean;
+  /** Mensaje de «Aprobado»: habilita «Siguiente» y «Volver a la lista». */
+  approved?: boolean;
+} | null;
 const message = ref<Message>(null);
 const messageEl = ref<HTMLElement | null>(null);
 const blockedEl = ref<HTMLElement | null>(null);
@@ -73,7 +90,9 @@ const showLeave = ref(false);
 
 const status = computed<DocumentStatus | null>(() => detail.value?.status ?? null);
 const editable = computed(() => status.value === "needs_review" || status.value === "ready");
-const readonlyForm = computed(() => !editable.value);
+// RN-12: sin suscripción activa se puede mirar, pero no cambiar nada.
+const locked = computed(() => documents.readOnly);
+const readonlyForm = computed(() => !editable.value || locked.value);
 const extraction = computed(() => detail.value?.extraction ?? null);
 const dirty = computed(() => form.value !== null && JSON.stringify(form.value) !== baseline);
 
@@ -111,32 +130,18 @@ provide(REVIEW_CONTEXT, {
   focused,
 });
 
-const remaining = computed(
-  () =>
-    reasons.value.filter(
-      (r) =>
-        r.severity === "blocking" ||
-        (r.severity === "needs_acknowledgment" && !acknowledged.value.has(reasonKey(r))),
-    ).length,
-);
-
-const badgeTone = computed(() => {
-  switch (status.value) {
-    case "uploaded":
-    case "read":
-      return "progress";
-    case "needs_review":
-      return "warning";
-    case "ready":
-      return "success";
-    case "excluded":
-      return "draft";
-    case "failed":
-      return "danger";
-    default:
-      return "neutral";
-  }
+const ackCounts = computed(() => ackableCounts(reasons.value));
+// Primera tarjeta de cada código aceptable: es la que lleva la casilla.
+const keepOwner = computed(() => {
+  const seen = new Set<string>();
+  return reasons.value.map((r) => {
+    if (!isAckable(r) || seen.has(r.code)) return false;
+    seen.add(r.code);
+    return true;
+  });
 });
+const remaining = computed(() => remainingCount(reasons.value, acknowledged.value));
+const badgeTone = computed(() => statusTone(status.value));
 
 const nextToReview = computed(
   () =>
@@ -150,9 +155,9 @@ function applyDetail(d: DocumentDetail) {
   form.value = d.extraction ? fromValues(d.extraction.values) : null;
   baseline = JSON.stringify(form.value);
   fieldErrors.value = {};
-  // Una casilla marcada se pierde si el motivo desaparece.
-  const keys = new Set(d.review_reasons.map(reasonKey));
-  acknowledged.value = new Set([...acknowledged.value].filter((k) => keys.has(k)));
+  // Una casilla marcada se pierde si ya no queda ningún aviso de ese código.
+  const codes = new Set(d.review_reasons.filter(isAckable).map((r) => r.code));
+  acknowledged.value = new Set([...acknowledged.value].filter((c) => codes.has(c)));
 }
 
 async function loadCandidates() {
@@ -202,6 +207,11 @@ function announce(next: Message) {
 }
 
 function handleFailure(f: ApiFailure): boolean {
+  if (f.type === PROBLEM.subscriptionInactive) {
+    documents.readOnly = true;
+    message.value = null;
+    return true;
+  }
   if (f.status === 409) {
     announce({ tone: "info", text: t("documents.review.stale") });
     void load(true);
@@ -261,11 +271,7 @@ async function approve() {
   message.value = null;
   try {
     const r = await documents.approve(id.value, {
-      acknowledged: reasons.value
-        .filter(
-          (x) => x.severity === "needs_acknowledgment" && acknowledged.value.has(reasonKey(x)),
-        )
-        .map((x) => x.code),
+      acknowledged: [...ackCounts.value.keys()].filter((c) => acknowledged.value.has(c)),
       customer_id: customerChoice.value || null,
     });
     if (r.ok) {
@@ -273,7 +279,7 @@ async function approve() {
       blocked.value = null;
       pendingKeys.value = new Set();
       candidates.value = null;
-      announce({ tone: "success", text: t("documents.action.approved") });
+      announce({ tone: "success", text: t("documents.action.approved"), approved: true });
     } else if (r.type === PROBLEM.approvalBlocked && r.pendingReasons) {
       blocked.value = r.pendingReasons;
       pendingKeys.value = new Set(r.pendingReasons.map(reasonKey));
@@ -478,7 +484,7 @@ onBeforeUnmount(() => documents.disconnect());
         data-testid="review-message"
       >
         <BaseAlert v-if="message" :tone="message.tone" :title="message.text" quiet>
-          <template v-if="message.undo" #actions>
+          <template v-if="message.undo && !locked" #actions>
             <BaseButton variant="secondary" :loading="busy === 'reopen'" @click="reopen">
               {{ t("documents.action.undo") }}
             </BaseButton>
@@ -551,6 +557,8 @@ onBeforeUnmount(() => documents.disconnect());
             {{ t("documents.review.dataHeading") }}
           </h2>
 
+          <BaseAlert v-if="locked" tone="info" :title="t('documents.readOnly')" quiet />
+
           <BaseAlert
             v-if="detail.status === 'uploaded' || detail.status === 'read'"
             tone="info"
@@ -565,7 +573,7 @@ onBeforeUnmount(() => documents.disconnect());
             quiet
           >
             {{ t("documents.reclassify.ask") }}
-            <template #actions>
+            <template v-if="!locked" #actions>
               <BaseButton
                 variant="secondary"
                 :loading="busy === 'reclassify'"
@@ -593,7 +601,7 @@ onBeforeUnmount(() => documents.disconnect());
                 : (detail.failure_message ?? t('documents.failure.internal'))
             "
           >
-            <template v-if="detail.failure_retriable" #actions>
+            <template v-if="detail.failure_retriable && !locked" #actions>
               <BaseButton variant="secondary" :loading="busy === 'retry'" @click="retry">
                 {{
                   busy === "retry" ? t("documents.action.retrying") : t("documents.action.retry")
@@ -617,11 +625,11 @@ onBeforeUnmount(() => documents.disconnect());
           />
 
           <!-- Alerta del 409 aprobacion-bloqueada -->
-          <div ref="blockedEl" tabindex="-1" class="outline-none">
+          <div ref="blockedEl" tabindex="-1" class="outline-none" data-testid="approve-blocked">
             <BaseAlert v-if="blocked" tone="danger" :title="t('documents.approve.blocked.title')">
               <p>{{ t("documents.approve.blocked.body") }}</p>
               <ul class="list-disc pl-5">
-                <li v-for="r in blocked" :key="reasonKey(r)">
+                <li v-for="(r, i) in blocked" :key="i">
                   {{ reasonText(t, te, resolvePending(r, reasons).reason) }}
                 </li>
               </ul>
@@ -639,17 +647,18 @@ onBeforeUnmount(() => documents.disconnect());
           >
             <h3 class="font-display text-lg text-text">{{ t("documents.review.reasonsTitle") }}</h3>
             <ReasonCard
-              v-for="r in reasons"
-              :key="reasonKey(r)"
+              v-for="(r, i) in reasons"
+              :key="i"
               :reason="r"
               :n="r.field ? (infos[r.field]?.n ?? null) : null"
               :page="suspiciousPage"
-              :acknowledged="acknowledged.has(reasonKey(r))"
+              :acknowledged="acknowledged.has(r.code)"
+              :keep-count="ackCounts.get(r.code) ?? 0"
+              :show-keep="keepOwner[i]"
               :readonly="readonlyForm"
               :pending="pendingKeys.has(reasonKey(r))"
               @update:acknowledged="
-                (v: boolean) =>
-                  v ? acknowledged.add(reasonKey(r)) : acknowledged.delete(reasonKey(r))
+                (v: boolean) => (v ? acknowledged.add(r.code) : acknowledged.delete(r.code))
               "
               @go-to="goToReason(r)"
             />
@@ -700,7 +709,7 @@ onBeforeUnmount(() => documents.disconnect());
             </p>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <BaseButton
-                v-if="detail.status !== 'excluded'"
+                v-if="detail.status !== 'excluded' && !locked"
                 variant="secondary"
                 :loading="busy === 'exclude'"
                 @click="exclude"
@@ -708,13 +717,13 @@ onBeforeUnmount(() => documents.disconnect());
                 {{ t("documents.action.exclude") }}
               </BaseButton>
               <BaseButton
-                v-if="detail.status === 'excluded'"
+                v-if="detail.status === 'excluded' && !locked"
                 :loading="busy === 'reopen'"
                 @click="reopen"
               >
                 {{ t("documents.action.reopen") }}
               </BaseButton>
-              <div v-if="editable" class="flex flex-wrap gap-2">
+              <div v-if="editable && !locked" class="flex flex-wrap gap-2">
                 <BaseButton
                   :variant="dirty ? 'primary' : 'secondary'"
                   :size="dirty ? 'lg' : 'md'"
@@ -735,9 +744,7 @@ onBeforeUnmount(() => documents.disconnect());
               </div>
             </div>
             <div
-              v-if="
-                detail.status === 'approved' && message?.text === t('documents.action.approved')
-              "
+              v-if="detail.status === 'approved' && message?.approved"
               class="flex flex-wrap gap-2"
             >
               <BaseButton v-if="nextToReview" @click="openNext">

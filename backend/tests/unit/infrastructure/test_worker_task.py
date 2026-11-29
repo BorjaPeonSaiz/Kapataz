@@ -18,6 +18,7 @@ from kapataz.domain.documents.source_document import DocumentStatus, FailureReas
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
 from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
+from kapataz.infrastructure.queue import worker_app
 from kapataz.infrastructure.queue.worker_app import (
     HEARTBEAT_FILE,
     HEARTBEAT_MAX_AGE_SECONDS,
@@ -131,6 +132,30 @@ def test_un_error_inesperado_se_reintenta_y_no_registra_datos_del_documento(capt
     assert "Ruiz" not in logs
     assert "12345678Z" not in logs
     assert "fallo con datos" not in logs
+
+
+class HangingInterpreter:
+    """Un documento que no termina: la tarea entera tiene un tiempo máximo."""
+
+    async def interpret(self, document, text):
+        await asyncio.sleep(3600)
+
+
+@pytest.mark.req("RNF-08")
+@pytest.mark.owasp("LLM10")
+def test_una_tarea_que_agota_su_tiempo_falla_sin_reintento_automatico(monkeypatch, captured_logs):
+    monkeypatch.setattr(worker_app, "INGESTION_TIMEOUT_SECONDS", 0.05)
+    factory, ingest, tenant_id, document = _setup(HangingInterpreter())
+
+    # Ni en el primer intento se repite: volvería a pagar las llamadas hechas.
+    _run(ingest, attempts=0, tenant_id=str(tenant_id), document_id=str(document.id))
+
+    stored = factory.state.documents[document.id]
+    assert stored.status is DocumentStatus.FAILED
+    assert stored.failure is FailureReason.INTERNAL
+    assert stored.failure.is_retriable  # a mano, sí
+    events = [json.loads(raw)["event"] for raw in captured_logs.getvalue().splitlines()]
+    assert events == ["ingesta_tiempo_agotado", "ingesta_terminada"]
 
 
 def test_la_url_de_la_app_sirve_para_psycopg():

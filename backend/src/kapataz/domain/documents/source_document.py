@@ -162,7 +162,8 @@ class FailureReason(StrEnum):
         """La cola lo repite sola. Una extracción inválida o el límite de IA agotado, no:
         cada intento son llamadas de pago que casi seguro fallan igual, y un límite
         mensual no se recupera en minutos. El usuario puede reintentarlo a mano
-        (Borja, 24/11/2026)."""
+        (Borja, 24/11/2026). Un 400 de la API (petición mal hecha) también acaba
+        en extracción inválida (Borja, 29/11/2026)."""
         return self.is_retriable and self not in _NOT_RETRIED_AUTOMATICALLY
 
     @property

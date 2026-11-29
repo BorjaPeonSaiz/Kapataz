@@ -35,7 +35,6 @@ from kapataz.domain.billing.calculation import line_base
 from kapataz.domain.billing.errors import InvalidAmountError
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
-from kapataz.domain.customers.errors import InvalidTaxIdError
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.errors import InvalidExtractionError
 from kapataz.domain.documents.extraction import (
@@ -602,7 +601,7 @@ def tax_id_reasons(extraction: Extraction) -> tuple[ReviewReason, ...]:
         ("issuer", "del emisor", extraction.issuer.tax_id.value),
         ("customer", "del cliente", customer_tax_id),
     ):
-        if printed is not None and not _is_valid_tax_id(printed):
+        if printed is not None and TaxId.from_printed(printed) is None:
             reasons.append(
                 ReviewReason(
                     code=ReviewReasonCode.INVALID_TAX_ID,
@@ -611,14 +610,6 @@ def tax_id_reasons(extraction: Extraction) -> tuple[ReviewReason, ...]:
                 ),
             )
     return tuple(reasons)
-
-
-def _is_valid_tax_id(printed: str) -> bool:
-    try:
-        TaxId(printed)
-    except InvalidTaxIdError:
-        return False
-    return True
 
 
 # ------------------------------------------------------------ confianza (RF-IN-04)

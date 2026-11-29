@@ -7,12 +7,14 @@ la ingesta, un documento). Cada petición:
    con el uso de la cuenta bloqueado: lo consumido en el mes más lo reservado
    por las peticiones en curso tiene que quedar por debajo del límite. Si no,
    lanza ``LlmLimitReachedError`` sin llamar a Claude; la ingesta deja el
-   documento en ``ai_limit_reached``. La reserva es el tope de salida de la
-   petición: dos tareas de la misma cuenta cerca del límite no pasan las dos.
+   documento en ``ai_limit_reached``. La reserva es la entrada estimada más el
+   tope de salida de la petición (``reserved_tokens``): dos tareas de la misma
+   cuenta cerca del límite no pasan las dos.
 2. **Llama al modelo** con la transacción ya cerrada: la respuesta tarda.
 3. **Registra lo gastado** en otra transacción: los tokens que informa la
    API, también cuando la respuesta no sirve (``LlmAnsweredError``). Si la
-   petición falla sin respuesta, se cierra sin tokens.
+   petición falla sin respuesta o se cancela (el tope de tiempo de la
+   ingesta), se cierra sin tokens.
 
 Si el proceso muere entre 1 y 3, la reserva deja de contar pasado
 ``pending_ttl``.
@@ -21,6 +23,9 @@ Nada de la petición ni de la respuesta se guarda: solo la cuenta, el
 documento, la ruta, el modelo, los tokens y las horas (``ai_usage``).
 """
 
+import asyncio
+import json
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta, tzinfo
@@ -30,6 +35,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
+from kapataz.application.interpretation.schemas import output_json_schema
 from kapataz.application.ports.ai_usage import AiUsageEntry, AiUsageStatus
 from kapataz.application.ports.ingestion import DocumentInterpreterPort, Interpretation
 from kapataz.application.ports.persistence import UnitOfWorkFactory
@@ -41,6 +47,7 @@ from kapataz.application.ports.structured_llm import (
     StructuredLlmPort,
     StructuredReply,
     StructuredRequest,
+    render_document,
 )
 from kapataz.application.use_cases.read_document_text import DocumentText
 from kapataz.domain.accounts.model import TenantId
@@ -57,6 +64,40 @@ USAGE_TIMEZONE: Final = ZoneInfo("Europe/Madrid")
 PENDING_TTL: Final = timedelta(minutes=10)
 
 LIMIT_REACHED_MESSAGE: Final = "La cuenta ha agotado su límite mensual de uso de IA."
+
+# Entrada estimada de la reserva (LLM10): caracteres / RESERVATION_CHARS_PER_TOKEN,
+# redondeado hacia arriba. Prudente a propósito: menos caracteres por token que
+# el escenario pesimista de la estimación de la evaluación (1,7; docs/04 §4.1),
+# porque una reserva corta deja pasar una petición que no cabe y una larga solo
+# adelanta un poco el límite. Cuenta el prompt de sistema, el documento
+# delimitado, la tarea y el esquema de salida, que también es entrada. Se
+# revisa con el uso real de la primera ejecución de pago (docs/04 §4.1).
+RESERVATION_CHARS_PER_TOKEN: Final = 1.5
+# Lo que la API añade y no vemos: el prompt que inyecta para la salida
+# estructurada y el marco de los mensajes (docs/04 §4.1 supone 150-400).
+REQUEST_OVERHEAD_TOKENS: Final = 500
+
+# Cierres de ``ai_usage`` en curso, protegidos de la cancelación (``_settle``).
+_SETTLING: set[asyncio.Task[None]] = set()
+
+
+def estimated_input_tokens[T: BaseModel](request: StructuredRequest[T]) -> int:
+    """Tokens de entrada de la petición, estimados por caracteres antes de enviarla."""
+    schema = json.dumps(
+        output_json_schema(request.output), ensure_ascii=False, separators=(",", ":")
+    )
+    chars = (
+        len(request.system.text)
+        + len(render_document(request.document))
+        + len(request.task.text)
+        + len(schema)
+    )
+    return math.ceil(chars / RESERVATION_CHARS_PER_TOKEN) + REQUEST_OVERHEAD_TOKENS
+
+
+def reserved_tokens[T: BaseModel](request: StructuredRequest[T]) -> int:
+    """Lo que reserva una petición en curso: su entrada estimada más su tope de salida."""
+    return estimated_input_tokens(request) + request.max_output_tokens
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,7 +213,7 @@ class MeteredStructuredLlm:
         entry_id = await self._meter.reserve(
             self._tenant_id,
             request.route,
-            reserved_tokens=request.max_output_tokens,
+            reserved_tokens=reserved_tokens(request),
             document_id=self._document_id,
         )
         try:
@@ -180,7 +221,11 @@ class MeteredStructuredLlm:
         except LlmAnsweredError as error:
             await self._settle(entry_id, AiUsageStatus.FAILED, error.model, error.usage)
             raise
-        except Exception:
+        except BaseException:
+            # También ante la cancelación: si salta el tope de la ingesta
+            # (``CancelledError``) a mitad de la llamada, la entrada no se queda
+            # pendiente. Se cierra sin tokens, porque la API no llegó a
+            # informarlos, y la cancelación sigue su curso.
             await self._settle(entry_id, AiUsageStatus.FAILED, None, None)
             raise
         await self._settle(entry_id, AiUsageStatus.COMPLETED, reply.model, reply.usage)
@@ -189,7 +234,15 @@ class MeteredStructuredLlm:
     async def _settle(
         self, entry_id: UUID, status: AiUsageStatus, model: str | None, usage: LlmUsage | None
     ) -> None:
-        await self._meter.settle(self._tenant_id, entry_id, status=status, model=model, usage=usage)
+        # Protegida de una cancelación que llegue mientras se escribe: la
+        # escritura termina aunque quien espera se vaya. Se guarda la tarea
+        # hasta que acaba para que no la recoja el recolector de basura.
+        task = asyncio.ensure_future(
+            self._meter.settle(self._tenant_id, entry_id, status=status, model=model, usage=usage)
+        )
+        _SETTLING.add(task)
+        task.add_done_callback(_SETTLING.discard)
+        await asyncio.shield(task)
 
 
 class MeteredInterpreter:

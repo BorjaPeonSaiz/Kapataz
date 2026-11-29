@@ -36,6 +36,7 @@ export default {
         "El documento tiene puntos pendientes de revisar. Revísalos antes de aprobarlo.",
       notAPdf: "El fichero no es un PDF.",
       pdfTooLarge: "El PDF es demasiado grande.",
+      tooManyRequests: "Hay muchas peticiones en curso. Inténtalo de nuevo en unos segundos.",
       internal:
         "Algo ha ido mal por nuestra parte y no se ha guardado. Inténtalo de nuevo; si sigue igual, escríbenos.",
       unknown:
@@ -104,7 +105,7 @@ export default {
       title: "Importa tus documentos",
       choose: "Elegir PDF",
       dropHere: "Suelta aquí tus PDF o elige archivos",
-      hint: "Hasta 10 a la vez y 20 MB cada uno.",
+      hint: "Puedes elegir varios a la vez. Máximo 20 MB cada uno.",
       uploading: "Subiendo 1 documento… | Subiendo {count} documentos…",
       batch: "Subiendo tanda {current} de {total}",
       imported: "{name}: subido. Ahora se lee.",
@@ -114,6 +115,11 @@ export default {
         noPdf: "{name}: no es un PDF. Sube el archivo en formato PDF.",
         tooBig: "{name}: pesa más de 20 MB. Reduce el PDF o súbelo por partes.",
         other: "{name}: no se ha podido subir. Inténtalo de nuevo.",
+      },
+      busy: {
+        waiting: "Hay muchas subidas en curso. Seguimos en unos segundos…",
+        giveUp:
+          "Hay demasiadas subidas en curso y no se han podido subir estos documentos. Inténtalo de nuevo en un minuto.",
       },
       tooMuch: "La subida es demasiado grande. Sube menos documentos a la vez.",
       summary: "Subidos {imported}, repetidos {duplicates}, rechazados {rejected}.",
@@ -238,6 +244,7 @@ export default {
         informative: "Solo para que lo mires",
       },
       keep: "Lo dejo así",
+      keepAll: "Lo dejo así (los {count} avisos de este tipo)",
       noExtraction: "Este documento no tiene datos extraídos.",
       unsaved: {
         title: "Tienes cambios sin guardar",
@@ -300,6 +307,7 @@ export default {
       contenido_sospechoso:
         "Este documento contiene frases que parecen dirigidas a un sistema automático, no a una persona. Kapataz las ha tratado como un texto más y no les ha hecho caso. Mira el documento antes de aprobar. Si no te cuadra, exclúyelo.",
       contenido_sospechosoKeep: "Lo he mirado y lo dejo así",
+      contenido_sospechosoKeepAll: "Lo he mirado y lo dejo así (los {count} avisos de este tipo)",
       unknown: "Hay un punto que revisar en este documento.",
     },
     suspicious: {

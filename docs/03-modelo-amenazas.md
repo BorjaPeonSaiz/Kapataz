@@ -184,7 +184,7 @@ S = suplantación, T = manipulación, R = repudio, I = divulgación, D = denegac
 | T-01 | S, I | Un XSS roba la sesión o actúa en nombre del usuario. | Cookie `HttpOnly`, sin tokens en el navegador (ADR-025); CSP sin `unsafe-inline` ni `unsafe-eval`; prohibido `v-html` | 1, 10 | `test_a07_cookie_flags`, `test_a02_cabeceras_seguridad`, regla ESLint `vue/no-v-html` |
 | T-02 | T | Una web ajena hace que el navegador emita una factura o confirme una `PendingAction` (CSRF). | `SameSite` y protección CSRF en mutaciones (ADR-025); la confirmación solo llega desde la UI (ADR-018) | 1, 6 | Fase 7 · STRIDE «Ataques desde el navegador»; ZAP con sesión |
 | T-03 | I | El service worker guarda respuestas de la API y quedan datos en un móvil compartido. | El service worker nunca guarda respuestas de la API; al cerrar sesión no quedan datos (ADR-027) | 10 | Fase 3 · «Service worker» |
-| T-04 | E | Un PDF con una fuente manipulada ejecuta JavaScript en el visor (CVE-2024-4367). | `pdfjs-dist` ≥ 4.2.67 e `isEvalSupported: false` | 4 | Fase 7 · «Visor en la pantalla de revisión» |
+| T-04 | E | Un PDF con una fuente manipulada ejecuta JavaScript en el visor (CVE-2024-4367). | `pdfjs-dist` ≥ 4.2.67, sin `eval` ni `new Function` en el bundle de pdf.js y CSP sin `unsafe-eval` | 4 | Fase 7 · «Visor en la pantalla de revisión» |
 | T-05 | T | Una escritura sin conexión se encola y se pierde o se duplica. | Sin escrituras offline (RF-MO-03, ADR-027) | 10 | Escenario «Sin conexión en el móvil» |
 
 ### 4.2 Proxy del proveedor y borde
@@ -286,7 +286,7 @@ S = suplantación, T = manipulación, R = repudio, I = divulgación, D = denegac
 |---|---|---|---|---|---|
 | T-52 | I | Ruta de ficheros compartida o predecible entre cuentas. | Ficheros separados por cuenta y servidos por ID (`FileStoragePort`) | 4 | Fase 7 · «Ficheros y caché» |
 | T-53 | I | Se filtran las autorizaciones firmadas con copia del DNI. | El plan fija el plazo de conservación (RF-VF-07, RN-12), no la protección. **Propuesta P-08** | 12 | Prueba de P-08 |
-| T-54 | D | Disco lleno durante una subida. | Límites de tamaño; alerta de disco (Fase 6) | 4, 10 | Fase 5 · «Pruebas de caos» |
+| T-54 | D | Disco lleno durante una subida, o subidas que ocupan todos los huecos y dejan sin subir a las demás cuentas. | Límites de tamaño: 41 MiB por petición, cortada sin leerla si los pasa (413). Como mucho 4 subidas leyendo el cuerpo a la vez, en un `TMPDIR` de 192 MiB; las demás esperan sin leer y, a los 30 s, 429. Los huecos piden sesión antes de leer nada (401) y son como mucho 2 por cuenta (429 al momento) (ADR-010, S4-01, S4-13). **Propuesta:** `limit_req`/`limit_conn` por IP en el nginx para la subida, que decide el administrador (`docs/operacion/despliegue.md` §10). Alerta de disco (Fase 6) | 4, 10, 12 | `tests/security/test_subida_cabe_en_disco_temporal.py`, `tests/security/test_huecos_de_subida.py`; Fase 5 · «Pruebas de caos» |
 
 ### 4.12 Proveedor de Verifactu y AEAT
 

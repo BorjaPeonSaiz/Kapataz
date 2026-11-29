@@ -470,7 +470,7 @@ Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.5 → corrige: el agente
 
 Un PDF importado es la principal entrada hostil del producto, y se procesa en tres sitios: en el servidor, en el modelo y en el navegador.
 
-- [ ] **Visor en la pantalla de revisión:** `pdfjs-dist` ≥ 4.2.67 (CVE-2024-4367: un PDF con una fuente manipulada ejecuta JavaScript) y `isEvalSupported: false`; el JavaScript embebido no se ejecuta. Prueba con un PDF malicioso de ejemplo.
+- [ ] **Visor en la pantalla de revisión:** `pdfjs-dist` ≥ 4.2.67 (CVE-2024-4367: un PDF con una fuente manipulada ejecuta JavaScript), sin `eval(` ni `new Function(` en el bundle de pdf.js y CSP sin `unsafe-eval` (desde pdf.js 5 la opción `isEvalSupported` ya no existe; S4-04, 29/11/2026); el JavaScript embebido no se ejecuta. Prueba con un PDF malicioso de ejemplo.
   - 🤖 `seguridad-ia` · Opus 5.5 (revisa) + `qa-testing` · Opus 5.5 (prueba) → corrige: `arquitecto-vue`
 - [ ] **Lectura en el servidor:** pdfplumber y Tesseract corren en el worker con límites de tiempo y memoria; un PDF hostil no tumba el proceso ni la cola.
   - 🤖 `seguridad-ia` · Opus 5.5 (revisa) → corrige: `ingeniero-ia`

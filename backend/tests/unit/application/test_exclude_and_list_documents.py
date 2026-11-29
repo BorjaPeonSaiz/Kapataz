@@ -25,6 +25,7 @@ from kapataz.domain.documents.source_document import (
     OtherDocumentKind,
     SourceDocument,
 )
+from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.unit.domain.document_factories import (
     CUSTOMER_ID,
@@ -51,11 +52,11 @@ class Setup:
         return owned
 
     def exclude(self, document: SourceDocument, tenant_id: TenantId | None = None):
-        use_case = ExcludeDocument(self.factory)
+        use_case = ExcludeDocument(self.factory, FakeSubscriptions())
         return asyncio.run(use_case.execute(tenant_id or self.tenant_id, document.id))
 
     def reopen(self, document: SourceDocument, tenant_id: TenantId | None = None):
-        use_case = ReopenDocument(self.factory)
+        use_case = ReopenDocument(self.factory, FakeSubscriptions())
         return asyncio.run(use_case.execute(tenant_id or self.tenant_id, document.id))
 
     def list(self, **kwargs):

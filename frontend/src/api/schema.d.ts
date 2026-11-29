@@ -158,7 +158,7 @@ export interface paths {
         put?: never;
         /**
          * Sube uno o varios PDF
-         * @description multipart/form-data con 1 a 10 ficheros en `files`. Cada uno tiene su resultado: `imported`, `duplicate` (RF-IN-07: el documento que ya estaba) o `rejected` (`/problemas/no-es-un-pdf`, `/problemas/pdf-demasiado-grande`). El tipo se comprueba por el contenido. Un cuerpo de más de 210763776 bytes se corta sin leerlo (413).
+         * @description multipart/form-data con 1 a 2 ficheros en `files`. Cada uno tiene su resultado: `imported`, `duplicate` (RF-IN-07: el documento que ya estaba) o `rejected` (`/problemas/no-es-un-pdf`, `/problemas/pdf-demasiado-grande`). El tipo se comprueba por el contenido. Un cuerpo de más de 42991616 bytes se corta sin leerlo (413). Sin sesión, 401 sin leer el cuerpo. Si la cuenta ya tiene 2 subidas en curso, 429 con `Retry-After` al momento. Si ya hay 4 subidas en curso, la petición espera su turno sin leer el cuerpo; si no lo tiene en 30 s, 429 con `Retry-After`.
          */
         post: operations["upload_documents_api_documents_post"];
         delete?: never;
@@ -1341,6 +1341,15 @@ export interface operations {
             };
             /** @description Datos no válidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

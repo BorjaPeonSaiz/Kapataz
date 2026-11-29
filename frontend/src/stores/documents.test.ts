@@ -352,4 +352,72 @@ describe("store de documentos", () => {
     expect(store.problem).toBe("offline");
     expect(store.loading).toBe(false);
   });
+
+  it("el lote y los fallos de IA salen de todos los estados, no del filtro activo req(RF-IN-01)", async () => {
+    const stream = sseStream();
+    route({
+      list: (req) => {
+        const statuses = new URL(req.url).searchParams.getAll("status");
+        if (statuses.join() === "uploaded,read") return page([doc(ID_A, { status: "uploaded" })]);
+        if (statuses.join() === "failed") {
+          return page([
+            doc(ID_B, { status: "failed", failure: "ai_limit_reached", failure_retriable: true }),
+          ]);
+        }
+        return page([]);
+      },
+      events: () => stream.response,
+    });
+    const store = useDocumentsStore();
+    await store.setFilter(["needs_review", "ready"]);
+    await store.syncBatch();
+
+    expect(store.items).toHaveLength(0);
+    expect(store.batch).toEqual({ [ID_A]: { status: "uploaded", failure: null } });
+    expect(store.aiFailures).toEqual({ [ID_B]: { failure: "ai_limit_reached", retriable: true } });
+
+    void store.connect();
+    stream.send("document", {
+      id: ID_A,
+      status: "needs_review",
+      kind: "factura",
+      discarded_as: null,
+      failure: null,
+    });
+    await vi.waitFor(() => expect(store.batch[ID_A]?.status).toBe("needs_review"));
+    store.disconnect();
+  });
+
+  it("un lote nuevo descarta el anterior si ya había terminado req(RF-IN-01)", () => {
+    const store = useDocumentsStore();
+    store.trackBatch([ID_A]);
+    store.trackBatch([ID_B]);
+    expect(Object.keys(store.batch)).toEqual([ID_A, ID_B]);
+
+    store.batch[ID_A]!.status = "needs_review";
+    store.batch[ID_B]!.status = "discarded";
+    store.trackBatch(["cccccccc-cccc-4ccc-8ccc-cccccccccccc"]);
+    expect(Object.keys(store.batch)).toEqual(["cccccccc-cccc-4ccc-8ccc-cccccccccccc"]);
+  });
+
+  it("una acción con suscripcion-inactiva pasa el store a solo lectura req(RN-12)", async () => {
+    route({
+      list: () => page([]),
+      events: () => sseStream().response,
+      other: () =>
+        new Response(
+          JSON.stringify({ type: PROBLEM.subscriptionInactive, title: "x", status: 403 }),
+          { status: 403, headers: { "content-type": "application/problem+json" } },
+        ),
+    });
+    const store = useDocumentsStore();
+    expect(store.readOnly).toBe(false);
+
+    const r = await store.approve(ID_A, {});
+
+    expect(r.ok).toBe(false);
+    expect(store.readOnly).toBe(true);
+    store.reset();
+    expect(store.readOnly).toBe(false);
+  });
 });
