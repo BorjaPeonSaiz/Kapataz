@@ -11,7 +11,9 @@ from sqlalchemy import text
 
 from kapataz import admin_cli
 from kapataz.api.cookies import SESSION_COOKIE
+from kapataz.application.use_cases.password_change import replace_password
 from kapataz.bootstrap import Container, build_services
+from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
@@ -84,6 +86,60 @@ def test_email_repetido_no_crea_otra_cuenta(database):
         return value
 
     assert asyncio.run(count()) == 1
+
+
+@pytest.mark.req("RF-AC-01")
+@pytest.mark.owasp("A07")
+def test_secuestro_previo_y_cambio_de_contrasena_con_postgres(database):
+    """F-02 y revocación: verificar aplica la contraseña del enlace; cambiarla cierra sesiones."""
+    email = "integracion-f02@example.com"
+    first_password = "contrasena-que-puso-otra-persona"
+    new_password = "otra-contrasena-bastante-larga"
+
+    async def change_password() -> None:
+        engine = database.engine(APP_ROLE)
+        async with SqlAlchemyUnitOfWorkFactory(engine)() as uow:
+            user = await uow.accounts.get_user_by_email(EmailAddress.parse(email))
+            assert user is not None
+            new_hash = await fast_hasher().hash(new_password)
+            await replace_password(uow, user.id, new_hash, now=SystemClock().now())
+            await uow.commit()
+        await engine.dispose()
+
+    with _app_harness(database) as h:
+        h.post("/api/auth/register", {"email": email, "password": first_password})
+        first_link = h.last_verification_token()
+        h.post("/api/auth/register", {"email": email, "password": STRONG_PASSWORD})
+        own_link = h.last_verification_token()
+
+        assert h.post("/api/auth/verify-email", {"token": own_link}).status_code == 204
+        assert h.log_in(email, first_password).status_code == 401
+        assert h.post("/api/auth/verify-email", {"token": first_link}).status_code == 400
+        assert h.log_in(email).status_code == 204
+        assert h.client.get("/api/auth/me").status_code == 200
+
+        asyncio.run(change_password())
+        assert h.client.get("/api/auth/me").status_code == 401
+        assert h.log_in(email).status_code == 401
+        assert h.log_in(email, new_password).status_code == 204
+
+    async def stored_links() -> list[tuple[bool, bool]]:
+        engine = database.engine(OWNER_ROLE)
+        async with engine.connect() as conn:
+            rows = await conn.execute(
+                text(
+                    "SELECT v.used_at IS NOT NULL, v.password_hash IS NULL "
+                    "FROM email_verifications v JOIN users u ON u.id = v.user_id "
+                    "WHERE u.email = :e"
+                ),
+                {"e": email},
+            )
+            values = [tuple(row) for row in rows]
+        await engine.dispose()
+        return values
+
+    # Ningún enlace queda pendiente ni guarda una copia del hash.
+    assert asyncio.run(stored_links()) == [(True, True), (True, True)]
 
 
 @pytest.mark.req("RF-AC-01")

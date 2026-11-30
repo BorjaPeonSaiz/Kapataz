@@ -133,7 +133,7 @@ No abras el 8443 en el router: no se reenvía ningún puerto a internet.
 2. **Desde el portátil:** abre `https://<IP>:8443` en Chrome o Edge.
    - Hay candado y ningún aviso.
    - Inicias sesión.
-   - En DevTools > Application > Cookies, `kapataz_session` tiene `Secure` y `HttpOnly`.
+   - En DevTools > Application > Cookies, `__Host-kapataz_session` tiene `Secure` y `HttpOnly`, y `__Host-kapataz_csrf`, `Secure` (F-07: con `COOKIE_SECURE=true` las cookies llevan el prefijo `__Host-`).
    - Envías un mensaje en el chat y la respuesta del `FakeLlm` llega palabra a palabra, no de golpe.
 3. **Desde el móvil**, en la misma wifi: abre `https://<IP>:8443`. Sin aviso de certificado, inicias sesión y el chat responde palabra a palabra.
 4. **Desde Git Bash**, sin `-k`: el `curl` de Git para Windows usa el almacén de Windows, así que comprueba también la confianza.
@@ -182,7 +182,7 @@ Hecha sin mkcert, con un certificado autofirmado de usar y tirar en `.local-tls/
   - HTTP plano al 8443 redirige con `301` a HTTPS;
   - sin `kapataz`, el proxy responde `502`, y vuelve a `200` cuando `kapataz` vuelve, sin recargar nginx.
 - **Sesión y chat:**
-  - las cookies `kapataz_csrf` y `kapataz_session` llevan `Secure`;
+  - las cookies `kapataz_csrf` y `kapataz_session` llevan `Secure` (comprobado antes de F-07; desde entonces se llaman `__Host-kapataz_csrf` y `__Host-kapataz_session`);
   - el chat por SSE da el primer byte a los 0,015 s, con un total de 0,83 s, así que no hay búfer.
 - **Cabeceras reenviadas:** con un servicio de eco en el lugar de `kapataz`, uvicorn ve `scheme=https`, el `Host` con el puerto y como cliente la IP que pone nginx.
-- **Modo HTTP:** al volver a él, el proxy se para, `http://localhost:8000` responde, la sesión funciona sin `Secure` y el chat responde.
+- **Modo HTTP:** al volver a él, el proxy se para, `http://localhost:8000` responde, la sesión funciona sin `Secure` y el chat responde. En este modo (`COOKIE_SECURE=false`) las cookies se llaman `kapataz_session` y `kapataz_csrf`, sin el prefijo `__Host-`, que el navegador solo acepta con `Secure`.

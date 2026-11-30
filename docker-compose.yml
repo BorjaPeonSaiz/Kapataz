@@ -44,7 +44,11 @@ x-kapataz-app: &kapataz-app
 # se vacía también, por si un .env antiguo aún la trae: kapataz y
 # kapataz-worker nunca la reciben. Lo comprueba deploy/check-compose-env.sh
 # en el CI.
+#
+# APP_ENV es obligatoria y la app no tiene valor por defecto (F-08): sin ella
+# en el .env, Compose no arranca nada en vez de arrancar en modo local.
 x-kapataz-app-environment: &kapataz-app-environment
+  APP_ENV: "${APP_ENV:?Falta APP_ENV (local o production)}"
   POSTGRES_PASSWORD: ""
   KAPATAZ_OWNER_DB_PASSWORD: ""
   KAPATAZ_APP_DB_PASSWORD: ""
@@ -73,12 +77,10 @@ services:
       - kapataz-internal
       - kapataz-egress
       - kronoqr-app
+    # /api/health y, fuera de APP_ENV=local, /openapi.json y /docs con 404
+    # (F-08; backend/src/kapataz/healthcheck.py).
     healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "import sys, urllib.request; r = urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4); sys.exit(0 if r.status == 200 else 1)"
+      test: ["CMD", "python", "-m", "kapataz.healthcheck"]
       interval: 15s
       timeout: 5s
       retries: 3

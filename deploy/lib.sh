@@ -71,6 +71,8 @@ kapataz_db_running() {
 # kronoqr-app, por el nombre kapataz. Exige además que ese nombre resuelva a
 # un solo contenedor (ADR-014, «Prueba de red») y que la versión que informa
 # /api/health sea la etiqueta desplegada (el commit hasta la 1.0.0, ADR-032).
+# En producción, /openapi.json y /docs deben dar 404 (F-08): si responden, la
+# app arrancó en modo local.
 kapataz_check_health() {
     docker run --rm \
         --network kronoqr-app \
@@ -78,7 +80,7 @@ kapataz_check_health() {
         --env "KAPATAZ_EXPECTED_VERSION=$1" \
         --entrypoint python \
         "kapataz:$1" -c '
-import json, os, socket, sys, urllib.request
+import json, os, socket, sys, urllib.error, urllib.request
 ips = {info[4][0] for info in socket.getaddrinfo("kapataz", 8000, proto=socket.IPPROTO_TCP)}
 if len(ips) != 1:
     sys.exit("kapataz resuelve a %d direcciones en kronoqr-app: %s" % (len(ips), sorted(ips)))
@@ -89,6 +91,14 @@ version = json.loads(body).get("version")
 expected = os.environ["KAPATAZ_EXPECTED_VERSION"]
 if version != expected:
     sys.exit("/api/health informa la versión %r y se esperaba %r" % (version, expected))
+for path in ("/openapi.json", "/docs"):
+    try:
+        with urllib.request.urlopen("http://kapataz:8000" + path, timeout=5) as r:
+            status = r.status
+    except urllib.error.HTTPError as error:
+        status = error.code
+    if status != 404:
+        sys.exit("%s responde %s y en producción debe dar 404 (¿APP_ENV?)" % (path, status))
 '
 }
 

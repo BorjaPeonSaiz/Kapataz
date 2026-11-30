@@ -13,6 +13,7 @@ from sqlalchemy.exc import DBAPIError
 
 from kapataz.infrastructure.persistence.tables import Base
 from tests.integration.conftest import OWNER_ROLE, run_alembic
+from tests.support import START
 
 # Sin req: reversibilidad y desfase de las migraciones, sin requisito propio. El aislamiento
 # de RNF-13 lo comprueba test_rls.py.
@@ -357,3 +358,68 @@ def test_la_0011_se_deshace_reabriendo_los_fallidos_y_descartados_excluidos(crea
 
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
     assert asyncio.run(_owner_sql(db, (_EXCLUSION_CHECKS, {}))) == upgraded
+
+
+_INSERT_USER = (
+    "INSERT INTO users (id, tenant_id, email, password_hash, email_verified_at, created_at) "
+    "VALUES (:id, :tenant, :email, 'hash-del-usuario', NULL, now())"
+)
+_INSERT_LINK_0011 = (
+    "INSERT INTO email_verifications (id, user_id, token_hash, expires_at, used_at) "
+    "VALUES (:id, :user, :token, now() + interval '1 day', :used)"
+)
+_LINKS = "SELECT id, used_at IS NOT NULL FROM email_verifications ORDER BY used_at NULLS FIRST"
+_INSERT_LINK_0012 = (
+    "INSERT INTO email_verifications "
+    "(id, user_id, token_hash, expires_at, used_at, password_hash) "
+    "VALUES (:id, :user, :token, now(), :used, :hash)"
+)
+_PASSWORD_HASH_COLUMN = (
+    "SELECT count(*) FROM information_schema.columns "
+    "WHERE table_name = 'email_verifications' AND column_name = 'password_hash'"
+)
+
+
+@pytest.mark.req("RF-AC-01")
+@pytest.mark.owasp("A07")
+def test_la_0012_borra_los_enlaces_pendientes_sin_contrasena_y_se_deshace(create_database):
+    """F-02: un enlace pendiente de antes no lleva la contraseña de su registro."""
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0011_excluir_fallidos")))
+    tenant, user, pending, used = uuid4(), uuid4(), uuid4(), uuid4()
+    asyncio.run(
+        _owner_sql(
+            db,
+            _insert_tenant(tenant, "standard", None),
+            (_INSERT_USER, {"id": user, "tenant": tenant, "email": "f02@example.com"}),
+            (_INSERT_LINK_0011, {"id": pending, "user": user, "token": "a" * 64, "used": None}),
+            (_INSERT_LINK_0011, {"id": used, "user": user, "token": "b" * 64, "used": START}),
+        )
+    )
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_LINKS, {}))) == [(used, True)]
+
+    # Pendiente si y solo si lleva contraseña.
+    for used_at, password_hash in ((None, None), (START, "hash")):
+        with pytest.raises(DBAPIError, match="ck_email_verifications_password_hash_pending"):
+            asyncio.run(
+                _owner_sql(
+                    db,
+                    (
+                        _INSERT_LINK_0012,
+                        {
+                            "id": uuid4(),
+                            "user": user,
+                            "token": sha256(uuid4().bytes).hexdigest(),
+                            "used": used_at,
+                            "hash": password_hash,
+                        },
+                    ),
+                )
+            )
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0011_excluir_fallidos")))
+    assert asyncio.run(_owner_sql(db, (_PASSWORD_HASH_COLUMN, {}))) == [(0,)]
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_LINKS, {}))) == [(used, True)]

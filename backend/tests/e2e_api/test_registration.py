@@ -4,8 +4,9 @@ from datetime import timedelta
 
 import pytest
 
+from kapataz.application.ports.security import PasswordHasherBusyError
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
-from tests.support import STRONG_PASSWORD, harness, make_settings
+from tests.support import STRONG_PASSWORD, fast_hasher, harness, make_settings
 
 
 def _register(h, email: str, password: str = STRONG_PASSWORD):
@@ -123,6 +124,78 @@ def test_verificacion_activa_la_cuenta_y_el_enlace_es_de_un_solo_uso():
         assert second.status_code == 400
         assert second.json()["type"] == "/problemas/enlace-no-valido"
         assert h.log_in("ana@ejemplo.es").status_code == 204
+
+
+ATTACKER_PASSWORD = "contrasena-que-puso-otra-persona"
+
+
+@pytest.mark.req("RF-AC-01")
+@pytest.mark.owasp("A07")
+def test_secuestro_previo_la_cuenta_se_queda_con_la_contrasena_de_quien_verifica():
+    """F-02: alguien registra antes el email de otra persona con su contraseña."""
+    with harness() as h:
+        _register(h, "ana@ejemplo.es", ATTACKER_PASSWORD)
+        first_link = h.last_verification_token()
+        _register(h, "ana@ejemplo.es", STRONG_PASSWORD)
+        own_link = h.last_verification_token()
+
+        assert h.post("/api/auth/verify-email", {"token": own_link}).status_code == 204
+        assert h.log_in("ana@ejemplo.es", ATTACKER_PASSWORD).status_code == 401
+        assert h.log_in("ana@ejemplo.es").status_code == 204
+
+        # El enlace del primer registro ya no sirve ni cambia la contraseña.
+        stale = h.post("/api/auth/verify-email", {"token": first_link})
+        assert stale.status_code == 400
+        assert stale.json()["type"] == "/problemas/enlace-no-valido"
+        assert h.log_in("ana@ejemplo.es", ATTACKER_PASSWORD).status_code == 401
+        assert h.log_in("ana@ejemplo.es").status_code == 204
+
+
+class BusyHasher:
+    """Como Argon2PasswordHasher sin sitio para otro cálculo (F-04)."""
+
+    async def hash(self, plain: str) -> str:
+        raise PasswordHasherBusyError
+
+    async def verify(self, password_hash: str, plain: str) -> bool:
+        raise PasswordHasherBusyError
+
+
+@pytest.mark.req("RF-AC-01")
+@pytest.mark.owasp("A07")
+@pytest.mark.parametrize("path", ["/api/auth/register", "/api/auth/login"])
+def test_sin_sitio_para_calcular_la_contrasena_responde_429_con_retry_after(path):
+    with harness(hasher=BusyHasher()) as h:
+        response = h.post(path, {"email": "ana@ejemplo.es", "password": STRONG_PASSWORD})
+
+    assert response.status_code == 429
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.headers["retry-after"] == "2"
+    assert response.json() == {
+        "type": "/problemas/demasiadas-peticiones",
+        "title": "Demasiadas peticiones. Espera un poco.",
+        "status": 429,
+    }
+
+
+@pytest.mark.req("RF-AC-01")
+@pytest.mark.owasp("A07")
+def test_el_429_por_falta_de_sitio_no_revela_si_el_email_tiene_cuenta():
+    factory = MemoryUnitOfWorkFactory()
+    with harness(uow_factory=factory) as h:
+        h.register_and_verify("ana@ejemplo.es")
+    with harness(uow_factory=factory, hasher=BusyHasher()) as h:
+        existing = h.log_in("ana@ejemplo.es")
+        unknown = h.log_in("nadie@ejemplo.es")
+
+    assert existing.status_code == unknown.status_code == 429
+    assert existing.json() == unknown.json()
+
+
+@pytest.mark.req("RF-AC-01")
+def test_con_sitio_el_registro_sigue_igual():
+    with harness(hasher=fast_hasher()) as h:
+        assert _register(h, "ana@ejemplo.es").status_code == 202
 
 
 @pytest.mark.req("RF-AC-01")

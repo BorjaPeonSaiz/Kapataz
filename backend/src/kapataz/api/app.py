@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.openapi.utils import get_openapi
 
+from kapataz.api.cookies import AuthCookies
 from kapataz.api.csrf import CsrfTokens
 from kapataz.api.dependencies import authenticate_request
 from kapataz.api.errors import (
@@ -68,6 +69,7 @@ def create_app(
     app.state.settings = settings
     app.state.services = services
     app.state.csrf_tokens = CsrfTokens(settings.secret_key.get_secret_value())
+    app.state.auth_cookies = AuthCookies(secure=settings.cookie_secure)
 
     install_error_handlers(app)
 
@@ -98,7 +100,7 @@ def create_app(
         default_limit=DEFAULT_BODY_LIMIT_BYTES,
         limits={documents.UPLOAD_PATH: documents.MAX_UPLOAD_BODY_BYTES},
     )
-    app.add_middleware(CsrfMiddleware, tokens=app.state.csrf_tokens)
+    app.add_middleware(CsrfMiddleware, tokens=app.state.csrf_tokens, cookies=app.state.auth_cookies)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         SecurityHeadersMiddleware, docs_paths=_DOCS_PATHS if docs_enabled else frozenset()

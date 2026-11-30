@@ -91,6 +91,17 @@ class SqlAccountRepository:
         row = await self._session.scalar(select(UserRow).where(UserRow.email == email.value))
         return None if row is None else _to_user(row)
 
+    async def get_user_for_update(self, user_id: UserId) -> User | None:
+        row = await self._session.scalar(
+            select(UserRow).where(UserRow.id == user_id).with_for_update()
+        )
+        return None if row is None else _to_user(row)
+
+    async def set_password_hash(self, user_id: UserId, password_hash: str) -> None:
+        await self._session.execute(
+            update(UserRow).where(UserRow.id == user_id).values(password_hash=password_hash)
+        )
+
     async def mark_email_verified(self, user_id: UserId, at: datetime) -> None:
         await self._session.execute(
             update(UserRow)
@@ -108,9 +119,16 @@ class SqlAccountRepository:
                 token_hash=token_hash,
                 expires_at=verification.expires_at,
                 used_at=verification.used_at,
+                password_hash=verification.password_hash,
             )
         )
         await self._session.flush()
+
+    async def get_email_verification(self, token_hash: str) -> EmailVerification | None:
+        row = await self._session.scalar(
+            select(EmailVerificationRow).where(EmailVerificationRow.token_hash == token_hash)
+        )
+        return None if row is None else _to_email_verification(row)
 
     async def get_email_verification_for_update(self, token_hash: str) -> EmailVerification | None:
         row = await self._session.scalar(
@@ -118,17 +136,24 @@ class SqlAccountRepository:
             .where(EmailVerificationRow.token_hash == token_hash)
             .with_for_update()
         )
-        if row is None:
-            return None
-        return EmailVerification(
-            id=row.id, user_id=UserId(row.user_id), expires_at=row.expires_at, used_at=row.used_at
-        )
+        return None if row is None else _to_email_verification(row)
 
     async def mark_email_verification_used(self, verification_id: UUID, at: datetime) -> None:
         await self._session.execute(
             update(EmailVerificationRow)
             .where(EmailVerificationRow.id == verification_id)
-            .values(used_at=at)
+            .values(used_at=at, password_hash=None)
+        )
+
+    async def discard_pending_email_verifications(self, user_id: UserId, at: datetime) -> None:
+        # ix_email_verifications_user_id.
+        await self._session.execute(
+            update(EmailVerificationRow)
+            .where(
+                EmailVerificationRow.user_id == user_id,
+                EmailVerificationRow.used_at.is_(None),
+            )
+            .values(used_at=at, password_hash=None)
         )
 
     async def add_session(self, session: Session, token_hash: str) -> None:
@@ -168,6 +193,24 @@ class SqlAccountRepository:
             .where(SessionRow.id == session_id, SessionRow.revoked_at.is_(None))
             .values(revoked_at=at)
         )
+
+    async def revoke_all_sessions(self, user_id: UserId, at: datetime) -> None:
+        # ix_sessions_user_id.
+        await self._session.execute(
+            update(SessionRow)
+            .where(SessionRow.user_id == user_id, SessionRow.revoked_at.is_(None))
+            .values(revoked_at=at)
+        )
+
+
+def _to_email_verification(row: EmailVerificationRow) -> EmailVerification:
+    return EmailVerification(
+        id=row.id,
+        user_id=UserId(row.user_id),
+        expires_at=row.expires_at,
+        used_at=row.used_at,
+        password_hash=row.password_hash,
+    )
 
 
 def _to_user(row: UserRow) -> User:

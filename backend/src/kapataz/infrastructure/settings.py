@@ -29,7 +29,9 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
-    app_env: Literal["local", "production"] = "local"
+    # Obligatoria y sin valor por defecto (F-08): olvidarla en el servidor no
+    # debe dejar la app en modo local, con /docs y /openapi.json publicados.
+    app_env: Literal["local", "production"]
     # Rol de la aplicación (kapataz_app): sin BYPASSRLS ni propiedad de tablas.
     database_url: str
     # Rol propietario (kapataz_owner): solo lo usa Alembic.

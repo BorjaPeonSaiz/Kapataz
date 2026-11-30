@@ -63,6 +63,20 @@ def test_puerto_587_usa_starttls_antes_de_autenticarse(smtp):
 
 
 @pytest.mark.req("RF-AC-01")
+@pytest.mark.owasp("A07")
+def test_el_email_avisa_de_no_abrir_un_registro_que_no_se_reconoce(smtp):
+    # Riesgo residual de F-02: el enlace activa la cuenta con la contraseña de su registro.
+    email = SmtpEmail("smtp.ejemplo.eu", 465, "no-responder@kapataz.es")
+    asyncio.run(email.send_email_verification(TO, LINK))
+
+    [client] = smtp.instances
+    [message] = client.sent
+    content = message.get_content()
+    assert "con la contraseña que se eligió en ese registro" in content
+    assert "no reconoces este registro, no abras el enlace" in content
+
+
+@pytest.mark.req("RF-AC-01")
 @pytest.mark.owasp("A04")
 def test_puerto_465_usa_smtps(smtp):
     email = SmtpEmail("smtp.ejemplo.eu", 465, "no-responder@kapataz.es")

@@ -24,7 +24,9 @@ class RegisterAccount:
 
     La respuesta es la misma tanto si el email es nuevo como si ya existe, para
     no revelar qué emails tienen cuenta (ADR-025). Si ya existe sin verificar,
-    se envía un enlace nuevo: así quien perdió el primero no queda bloqueado.
+    se envía un enlace nuevo con la contraseña de este registro: así quien
+    perdió el primero no queda bloqueado, y quien registró antes el email de
+    otra persona no se queda con la cuenta (F-02; ``VerifyEmail``).
     """
 
     def __init__(
@@ -61,9 +63,9 @@ class RegisterAccount:
                     user_id = await add_account(
                         uow, email, password_hash, now=self._clock.now(), verified=False
                     )
-                    token = await self._issue_verification(uow, user_id)
+                    token = await self._issue_verification(uow, user_id, password_hash)
                 elif not existing.is_verified:
-                    token = await self._issue_verification(uow, existing.id)
+                    token = await self._issue_verification(uow, existing.id, password_hash)
                 await uow.commit()
         except EmailAlreadyRegisteredError:
             # Dos registros simultáneos del mismo email: el segundo no hace nada.
@@ -79,7 +81,9 @@ class RegisterAccount:
                 # Responder con un error revelaría que el email no estaba verificado.
                 _log.warning("email_verificacion_no_enviado")
 
-    async def _issue_verification(self, uow: UnitOfWork, user_id: UserId) -> str:
+    async def _issue_verification(
+        self, uow: UnitOfWork, user_id: UserId, password_hash: str
+    ) -> str:
         token = new_secret_token()
         await uow.accounts.add_email_verification(
             EmailVerification(
@@ -87,6 +91,7 @@ class RegisterAccount:
                 user_id=user_id,
                 expires_at=self._clock.now() + EMAIL_VERIFICATION_TTL,
                 used_at=None,
+                password_hash=password_hash,
             ),
             hash_token(token),
         )

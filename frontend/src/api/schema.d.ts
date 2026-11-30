@@ -29,8 +29,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Entrega la cookie kapataz_csrf
-         * @description Fija la cookie `kapataz_csrf`, legible por JavaScript. Toda petición con método no seguro bajo /api debe enviar su valor en la cabecera `X-CSRF-Token`.
+         * Entrega la cookie CSRF
+         * @description Fija la cookie `__Host-kapataz_csrf` (`kapataz_csrf` en local por http, con `COOKIE_SECURE=false`), legible por JavaScript. Toda petición con método no seguro bajo /api debe enviar su valor en la cabecera `X-CSRF-Token`. El token va ligado a la sesión: el inicio y el cierre de sesión entregan otro.
          */
         get: operations["csrf_api_auth_csrf_get"];
         put?: never;
@@ -87,7 +87,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Inicia sesión y fija la cookie kapataz_session */
+        /**
+         * Inicia sesión y fija la cookie de sesión
+         * @description Fija la cookie de sesión `HttpOnly` (`__Host-kapataz_session`, o `kapataz_session` con `COOKIE_SECURE=false`) y otra cookie CSRF ligada a ella.
+         */
         post: operations["login_api_auth_login_post"];
         delete?: never;
         options?: never;
@@ -104,7 +107,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cierra la sesión y la revoca en el servidor */
+        /**
+         * Cierra la sesión y la revoca en el servidor
+         * @description Borra la cookie de sesión y entrega otra cookie CSRF, ya sin sesión.
+         */
         post: operations["logout_api_auth_logout_post"];
         delete?: never;
         options?: never;
@@ -1039,6 +1045,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     verify_email_api_auth_verify_email_post: {
@@ -1130,6 +1145,15 @@ export interface operations {
             };
             /** @description Datos no válidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

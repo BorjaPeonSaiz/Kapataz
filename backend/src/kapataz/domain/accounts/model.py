@@ -103,10 +103,24 @@ class Session:
 
 @dataclass(frozen=True, slots=True)
 class EmailVerification:
+    """Enlace de verificación del email, con la contraseña del registro que lo pidió.
+
+    Verificar aplica ``password_hash`` (F-02): quien abre el enlace en el buzón
+    se queda con la contraseña de ese registro, no con la de quien registró
+    antes el mismo email sin poder leerlo. Mientras está pendiente lleva el
+    hash; una vez usado o descartado ya no (migración 0012).
+    """
+
     id: UUID
     user_id: UserId
     expires_at: datetime
     used_at: datetime | None
+    password_hash: str | None
+
+    def __post_init__(self) -> None:
+        if (self.used_at is None) != (self.password_hash is not None):
+            msg = "Un enlace pendiente lleva la contraseña del registro, y uno usado no."
+            raise ValueError(msg)
 
     def is_usable(self, now: datetime) -> bool:
         """Un enlace sirve una sola vez y antes de caducar (ADR-025)."""

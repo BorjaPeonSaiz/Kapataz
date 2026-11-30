@@ -2,14 +2,7 @@
 
 from fastapi import APIRouter, Request, Response, status
 
-from kapataz.api.cookies import (
-    SESSION_COOKIE,
-    clear_session_cookie,
-    set_csrf_cookie,
-    set_session_cookie,
-)
-from kapataz.api.csrf import CSRF_COOKIE
-from kapataz.api.dependencies import Csrf, CurrentSettings, CurrentUser, Services
+from kapataz.api.dependencies import Cookies, Csrf, CurrentUser, Services
 from kapataz.api.errors import problem_openapi_responses
 from kapataz.api.schemas.auth import LoginRequest, MeResponse, RegisterRequest, VerifyEmailRequest
 
@@ -19,18 +12,25 @@ router = APIRouter(prefix="/auth", tags=["cuentas"])
 @router.get(
     "/csrf",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Entrega la cookie kapataz_csrf",
+    summary="Entrega la cookie CSRF",
     description=(
-        "Fija la cookie `kapataz_csrf`, legible por JavaScript. Toda petición con método "
-        "no seguro bajo /api debe enviar su valor en la cabecera `X-CSRF-Token`."
+        "Fija la cookie `__Host-kapataz_csrf` (`kapataz_csrf` en local por http, con "
+        "`COOKIE_SECURE=false`), legible por JavaScript. Toda petición con método no "
+        "seguro bajo /api debe enviar su valor en la cabecera `X-CSRF-Token`. El token "
+        "va ligado a la sesión: el inicio y el cierre de sesión entregan otro."
     ),
 )
-async def csrf(request: Request, tokens: Csrf, settings: CurrentSettings) -> Response:
+async def csrf(request: Request, tokens: Csrf, cookies: Cookies) -> Response:
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
-    current = request.cookies.get(CSRF_COOKIE)
+    session = cookies.session_token(request.cookies)
+    current = cookies.csrf_token(request.cookies)
     # Se reutiliza el token vigente para que varias pestañas no se pisen.
-    token = current if tokens.is_valid(current) and current is not None else tokens.issue()
-    set_csrf_cookie(response, token, secure=settings.cookie_secure)
+    token = (
+        current
+        if current is not None and tokens.is_valid(current, session)
+        else tokens.issue(session)
+    )
+    cookies.set_csrf(response, token)
     return response
 
 
@@ -44,7 +44,7 @@ async def csrf(request: Request, tokens: Csrf, settings: CurrentSettings) -> Res
         "qué emails tienen cuenta. Con el registro cerrado (RN-13) solo admite los "
         "emails habilitados."
     ),
-    responses=problem_openapi_responses(403, 422),
+    responses=problem_openapi_responses(403, 422, 429),
 )
 async def register(body: RegisterRequest, services: Services) -> Response:
     await services.register_account.execute(body.email, body.password)
@@ -65,23 +65,26 @@ async def verify_email(body: VerifyEmailRequest, services: Services) -> Response
 @router.post(
     "/login",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Inicia sesión y fija la cookie kapataz_session",
-    responses=problem_openapi_responses(401, 403, 422),
+    summary="Inicia sesión y fija la cookie de sesión",
+    description=(
+        "Fija la cookie de sesión `HttpOnly` (`__Host-kapataz_session`, o "
+        "`kapataz_session` con `COOKIE_SECURE=false`) y otra cookie CSRF ligada a ella."
+    ),
+    responses=problem_openapi_responses(401, 403, 422, 429),
 )
 async def login(
-    body: LoginRequest, request: Request, services: Services, settings: CurrentSettings
+    body: LoginRequest, request: Request, services: Services, tokens: Csrf, cookies: Cookies
 ) -> Response:
     issued = await services.log_in.execute(
-        body.email, body.password, previous_session_token=request.cookies.get(SESSION_COOKIE)
+        body.email,
+        body.password,
+        previous_session_token=cookies.session_token(request.cookies),
     )
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
-    set_session_cookie(
-        response,
-        issued.token,
-        expires_at=issued.expires_at,
-        now=services.clock.now(),
-        secure=settings.cookie_secure,
+    cookies.set_session(
+        response, issued.token, expires_at=issued.expires_at, now=services.clock.now()
     )
+    cookies.set_csrf(response, tokens.issue(issued.token))
     return response
 
 
@@ -89,12 +92,14 @@ async def login(
     "/logout",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Cierra la sesión y la revoca en el servidor",
+    description="Borra la cookie de sesión y entrega otra cookie CSRF, ya sin sesión.",
     responses=problem_openapi_responses(403),
 )
-async def logout(request: Request, services: Services, settings: CurrentSettings) -> Response:
-    await services.log_out.execute(request.cookies.get(SESSION_COOKIE))
+async def logout(request: Request, services: Services, tokens: Csrf, cookies: Cookies) -> Response:
+    await services.log_out.execute(cookies.session_token(request.cookies))
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
-    clear_session_cookie(response, secure=settings.cookie_secure)
+    cookies.clear_session(response)
+    cookies.set_csrf(response, tokens.issue(None))
     return response
 
 

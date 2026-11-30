@@ -13,15 +13,10 @@ Aprobado por Borja el 24/11/2026: no arrastrar deuda que ya se puede cerrar. Lle
 
 ### Seguridad de la autenticación (adelantada del Bloque 10; Borja, 24/11/2026)
 
-Hallazgos de la revisión de cierre del Bloque 1 (`seguridad-ia`, 17/11/2026):
+Hallazgos de la revisión de cierre del Bloque 1 (`seguridad-ia`, 17/11/2026). F-02, F-04, F-07, F-08 y la revocación de sesiones, hechos el 30/11/2026 (migración 0012). Decisiones de Borja de ese día: el prefijo `__Host-` solo con `COOKIE_SECURE=true` (el modo HTTP local sigue con `kapataz_*`) y, para el riesgo residual de F-02 (quien se registra después con el mismo email), un aviso en el texto del email. Falta probarlo en un navegador real.
 
-- **F-02:** secuestro previo de cuenta. Guardar el hash de la contraseña en `email_verifications` y aplicarlo al verificar.
-- **F-04:** Argon2 sin límite de concurrencia permite tumbar la api por memoria. Añadir un semáforo y responder 429 o 503.
-- **F-07:** cookies con prefijo `__Host-` y CSRF ligado a la sesión.
-- Cambiar o recuperar la contraseña debe revocar todas las sesiones.
-- **F-08:** `APP_ENV` obligatorio, sin el valor por defecto `local`, y health check que compruebe que `/openapi.json` da 404 en producción.
-- **Restos de F-01, por decidir:**
-  - `kapataz-admin` corre en `kapataz-tools` y recibe la URL del propietario sin usarla; se puede separar un servicio `kapataz-migrate`;
+- **Restos de F-01** (Borja, 30/11/2026: servicio `kapataz-migrate` aparte):
+  - `kapataz-admin` corre en `kapataz-tools` y recibe la URL del propietario sin usarla. Separar un servicio `kapataz-migrate`, único con esa URL; `kapataz-tools`, con el rol de la app;
   - `deploy/deploy.sh` podría lanzar `deploy/check-compose-env.sh production .env` antes de migrar, pero haría falta jq en el servidor;
   - el `.env.local` del portátil conserva la línea antigua `DATABASE_MIGRATION_URL` (vacía e inocua; borrarla a mano, no está en el repositorio).
 
@@ -95,6 +90,7 @@ El plan y ADR-002 lo piden, pero no está en `pyproject.toml` ni en `uv.lock`. H
 - `tests/unit/domain/extraction_truth.py` repite la conversión de `tools/demo_history.extraction_from_truth`; que delegue en ella (fase 3b del Bloque 4).
 - Una petición de IA con la ruta sin configurar deja en `ai_usage` una fila `failed` con 0 tokens; comprobar la configuración antes de reservar (fase 3b del Bloque 4).
 - Segunda revisión de seguridad del Bloque 2, menores: `search_path` podría ser `pg_catalog, pg_temp`; `.semgrep/` y `.github/` sin CODEOWNERS; la regla de Semgrep no detecta `float` implícito (división entre enteros).
+- ADR-025 y `docs/03` (T-09, T-12): citar el límite de Argon2, el CSRF ligado a la sesión, las cookies `__Host-` y la contraseña guardada en el enlace de verificación (30/11/2026).
 - **Excepción de Trivy (`seguridad-ia`, 30/11/2026, pasada corta sobre los arreglos del CI del PR #8):**
   - S4-R-01 (bajo): anclar la ruta de `.trivy/secret-allow.yaml` a la de la imagen (`^/?app/\.venv/lib/python[0-9.]+/site-packages/anthropic/`), confirmarlo con un escaneo en local y anotar en el comentario que se revise en cada actualización de `anthropic` (si los falsos positivos desaparecen, se borra).
   - S4-R-02 (bajo): `.trivy/` en CODEOWNERS junto con `.semgrep/` y `.github/`; en la revisión, ninguna excepción genérica.
@@ -143,6 +139,9 @@ El plan y ADR-002 lo piden, pero no está en `pyproject.toml` ni en `uv.lock`. H
 
 - **F-03** (Borja, 23/11/2026): el registro enumera cuentas por el tiempo de respuesta, porque el SMTP es síncrono y solo se envía si el email es nuevo; con el registro cerrado, el 403 revela la lista de emails habilitados. Con la cola de procrastinate ya se puede enviar el email desde ella.
 - Límite de intentos de login y bloqueo creciente (ADR-025).
+- Cambio y recuperación de contraseña (RF-AC-03): deben pasar por `application/use_cases/password_change.py::replace_password`, que revoca todas las sesiones (limpieza, 30/11/2026).
+- Los enlaces de verificación caducados sin usar guardan el hash de la contraseña para siempre: purgarlos periódicamente o borrar el hash al caducar (limpieza, 30/11/2026).
+- F-04: el límite de Argon2 (2 a la vez, 6 en espera) es por proceso; si hay varios workers de uvicorn, se multiplica.
 - Service worker de la PWA (volver a añadir `vite-plugin-pwa` sin cachear `/api`).
 - Copias fuera del servidor, archivado de WAL y copia de `kapataz-uploads`.
 - Alerta de cola atascada (ADR-026), con el resto de la monitorización; umbral por fijar (Borja, 24/11/2026). Hasta entonces, el worker lo vigila solo el healthcheck de Compose.

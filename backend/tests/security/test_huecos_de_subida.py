@@ -320,6 +320,9 @@ def test_subir_sin_sesion_responde_401_sin_leer_el_multipart(monkeypatch):
     with harness() as h:
         without = h.upload(("Factura.pdf", pdf_bytes()))
         h.client.cookies.set(SESSION_COOKIE, "inventada")
+        # El token CSRF va ligado a la cookie de sesión (F-07): con otra cookie
+        # hace falta otro token para llegar hasta la comprobación de la sesión.
+        h.client.cookies.delete(h.cookies.csrf_name)
         invented = h.upload(("Factura.pdf", pdf_bytes()))
 
     for response in (without, invented):

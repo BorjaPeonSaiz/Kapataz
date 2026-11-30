@@ -138,14 +138,41 @@ def test_sesion_solo_se_toca_cada_cierto_tiempo():
 @pytest.mark.req("RF-AC-01")
 def test_enlace_de_verificacion_de_un_solo_uso_y_con_caducidad():
     verification = EmailVerification(
-        id=uuid4(), user_id=UserId(uuid4()), expires_at=NOW + timedelta(hours=24), used_at=None
+        id=uuid4(),
+        user_id=UserId(uuid4()),
+        expires_at=NOW + timedelta(hours=24),
+        used_at=None,
+        password_hash="$argon2id$hash-del-registro",
     )
     assert verification.is_usable(NOW)
     assert not verification.is_usable(NOW + timedelta(hours=24))
     used = EmailVerification(
-        id=uuid4(), user_id=UserId(uuid4()), expires_at=NOW + timedelta(hours=24), used_at=NOW
+        id=uuid4(),
+        user_id=UserId(uuid4()),
+        expires_at=NOW + timedelta(hours=24),
+        used_at=NOW,
+        password_hash=None,
     )
     assert not used.is_usable(NOW)
+
+
+@pytest.mark.req("RF-AC-01")
+@pytest.mark.owasp("A07")
+@pytest.mark.parametrize(
+    ("used_at", "password_hash"),
+    [(None, None), (NOW, "$argon2id$hash-del-registro")],
+    ids=["pendiente-sin-contrasena", "usado-con-contrasena"],
+)
+def test_enlace_pendiente_lleva_la_contrasena_del_registro_y_el_usado_no(used_at, password_hash):
+    """F-02: verificar aplica la contraseña del registro que pidió el enlace."""
+    with pytest.raises(ValueError, match="contraseña"):
+        EmailVerification(
+            id=uuid4(),
+            user_id=UserId(uuid4()),
+            expires_at=NOW + timedelta(hours=24),
+            used_at=used_at,
+            password_hash=password_hash,
+        )
 
 
 @pytest.mark.req("RF-CF-04")

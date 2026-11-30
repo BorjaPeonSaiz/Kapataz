@@ -14,6 +14,7 @@ from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from kapataz.api.schemas.documents import ReviewReasonCodeValue, SeverityValue
+from kapataz.application.ports.security import PasswordHasherBusyError
 from kapataz.domain.documents.errors import ApprovalBlockedError, DuplicateDocumentError
 from kapataz.domain.errors import DomainError
 from kapataz.infrastructure.persistence.sql_errors import sqlstate_of
@@ -216,6 +217,22 @@ async def _database_rule(_request: Request, exc: Exception) -> JSONResponse:
     return problem_response(status, slug, title)
 
 
+# Segundos que se piden esperar cuando no hay sitio para calcular otra contraseña:
+# lo que tardan los cálculos que van delante (F-04).
+PASSWORD_HASHER_RETRY_AFTER_SECONDS = 2
+
+
+async def _password_hasher_busy(_request: Request, exc: Exception) -> JSONResponse:
+    """F-04: demasiados cálculos de Argon2 a la vez. Igual para cualquier email."""
+    if not isinstance(exc, PasswordHasherBusyError):
+        raise exc
+    _log.warning("calculo_de_contrasena_sin_sitio")
+    slug, title = TOO_MANY_REQUESTS
+    return problem_response(
+        429, slug, title, headers={"Retry-After": str(PASSWORD_HASHER_RETRY_AFTER_SECONDS)}
+    )
+
+
 async def _http_error(_request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, StarletteHTTPException):
         raise exc
@@ -245,6 +262,7 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ApprovalBlockedError, _approval_blocked)
     app.add_exception_handler(DuplicateDocumentError, _duplicate_document)
     app.add_exception_handler(DBAPIError, _database_rule)
+    app.add_exception_handler(PasswordHasherBusyError, _password_hasher_busy)
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
 

@@ -104,8 +104,9 @@ LABEL org.opencontainers.image.title="kapataz" \
 USER 10001:10001
 EXPOSE 8000
 
+# /api/health y, fuera de APP_ENV=local, /openapi.json y /docs con 404 (F-08).
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
-    CMD ["python", "-c", "import sys, urllib.request; r = urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4); sys.exit(0 if r.status == 200 else 1)"]
+    CMD ["python", "-m", "kapataz.healthcheck"]
 
 # FORWARDED_ALLOW_IPS viene del entorno: en producción, la subred de
 # kronoqr-app (ADR-014). exec para que uvicorn reciba las señales de parada.

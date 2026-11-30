@@ -232,6 +232,12 @@ class MemoryAccounts:
     async def get_user_by_email(self, email: EmailAddress) -> User | None:
         return next((u for u in self._s.users.values() if u.email == email.value), None)
 
+    async def get_user_for_update(self, user_id: UserId) -> User | None:
+        return self._s.users.get(user_id)
+
+    async def set_password_hash(self, user_id: UserId, password_hash: str) -> None:
+        self._s.users[user_id] = replace(self._s.users[user_id], password_hash=password_hash)
+
     async def mark_email_verified(self, user_id: UserId, at: datetime) -> None:
         user = self._s.users[user_id]
         if user.email_verified_at is None:
@@ -242,12 +248,26 @@ class MemoryAccounts:
     ) -> None:
         self._s.verifications[verification.id] = (verification, token_hash)
 
-    async def get_email_verification_for_update(self, token_hash: str) -> EmailVerification | None:
+    async def get_email_verification(self, token_hash: str) -> EmailVerification | None:
         return next((v for v, h in self._s.verifications.values() if h == token_hash), None)
+
+    async def get_email_verification_for_update(self, token_hash: str) -> EmailVerification | None:
+        return await self.get_email_verification(token_hash)
 
     async def mark_email_verification_used(self, verification_id: UUID, at: datetime) -> None:
         verification, token_hash = self._s.verifications[verification_id]
-        self._s.verifications[verification_id] = (replace(verification, used_at=at), token_hash)
+        self._s.verifications[verification_id] = (
+            replace(verification, used_at=at, password_hash=None),
+            token_hash,
+        )
+
+    async def discard_pending_email_verifications(self, user_id: UserId, at: datetime) -> None:
+        for key, (verification, token_hash) in list(self._s.verifications.items()):
+            if verification.user_id == user_id and verification.used_at is None:
+                self._s.verifications[key] = (
+                    replace(verification, used_at=at, password_hash=None),
+                    token_hash,
+                )
 
     async def add_session(self, session: Session, token_hash: str) -> None:
         self._s.sessions[session.id] = (session, token_hash)
@@ -266,6 +286,11 @@ class MemoryAccounts:
         session, token_hash = self._s.sessions[session_id]
         if session.revoked_at is None:
             self._s.sessions[session_id] = (replace(session, revoked_at=at), token_hash)
+
+    async def revoke_all_sessions(self, user_id: UserId, at: datetime) -> None:
+        for session_id, (session, token_hash) in list(self._s.sessions.items()):
+            if session.user_id == user_id and session.revoked_at is None:
+                self._s.sessions[session_id] = (replace(session, revoked_at=at), token_hash)
 
 
 class MemoryProfessional(_Scoped):

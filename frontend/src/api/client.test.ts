@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api } from "./client";
+import { api, readCsrfCookie } from "./client";
 
 const problem = (type: string, status: number) =>
   new Response(JSON.stringify({ type }), {
@@ -33,5 +33,13 @@ describe("cliente de API: CSRF", () => {
     });
     expect(seen).toEqual(["viejo", "nuevo"]);
     expect(response.status).toBe(204);
+  });
+
+  it("lee la cookie CSRF con el prefijo __Host- y, en local por http, sin él req('RF-AC-01') owasp('A01')", () => {
+    expect(readCsrfCookie("__Host-kapataz_csrf=seguro")).toBe("seguro");
+    expect(readCsrfCookie("kapataz_csrf=local")).toBe("local");
+    // Si conviven, manda la del prefijo: es la única que el servidor lee con HTTPS.
+    expect(readCsrfCookie("kapataz_csrf=colada; __Host-kapataz_csrf=seguro")).toBe("seguro");
+    expect(readCsrfCookie("otra=1")).toBeUndefined();
   });
 });

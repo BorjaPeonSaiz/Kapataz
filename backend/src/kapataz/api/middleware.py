@@ -19,7 +19,8 @@ from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from kapataz.api.csrf import CSRF_COOKIE, CSRF_HEADER, CsrfTokens
+from kapataz.api.cookies import AuthCookies
+from kapataz.api.csrf import CSRF_HEADER, CsrfTokens
 from kapataz.api.errors import (
     BODY_TOO_LARGE,
     CSRF_INVALID,
@@ -175,13 +176,15 @@ class RequestContextMiddleware:
 class CsrfMiddleware:
     """Doble envío: toda mutación bajo /api exige ``X-CSRF-Token`` igual a la cookie.
 
-    El token va firmado con ``SECRET_KEY``: alguien que pueda fijar cookies en
-    el dominio no puede inventarse uno válido.
+    El token va firmado con ``SECRET_KEY`` y ligado a la cookie de sesión que
+    llega (F-07): alguien que pueda fijar cookies en el dominio no puede
+    inventarse uno válido ni colar el de su propia sesión.
     """
 
-    def __init__(self, app: ASGIApp, *, tokens: CsrfTokens) -> None:
+    def __init__(self, app: ASGIApp, *, tokens: CsrfTokens, cookies: AuthCookies) -> None:
         self.app = app
         self._tokens = tokens
+        self._cookies = cookies
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if (
@@ -190,9 +193,10 @@ class CsrfMiddleware:
             and scope["path"].startswith("/api/")
         ):
             request = Request(scope)
-            cookie = request.cookies.get(CSRF_COOKIE)
+            cookie = self._cookies.csrf_token(request.cookies)
             header = request.headers.get(CSRF_HEADER)
-            if not self._tokens.matches(cookie, header):
+            session = self._cookies.session_token(request.cookies)
+            if not self._tokens.matches(cookie, header, session):
                 slug, title = CSRF_INVALID
                 await _send_problem(send, 403, slug, title)
                 return

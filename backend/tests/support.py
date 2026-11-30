@@ -12,11 +12,13 @@ import httpx
 from fastapi.testclient import TestClient
 
 from kapataz.api.app import create_app
-from kapataz.api.csrf import CSRF_COOKIE, CSRF_HEADER
+from kapataz.api.cookies import AuthCookies
+from kapataz.api.csrf import CSRF_HEADER
 from kapataz.application.ports.document_changes import DocumentChangeFeed
 from kapataz.application.ports.email import EmailPort
 from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
+from kapataz.application.ports.security import PasswordHasher
 from kapataz.bootstrap import build_services
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.email.fake_email import FakeEmail
@@ -79,12 +81,17 @@ class Harness:
     document_changes: DocumentChangeFeed
     subscriptions: FakeSubscriptions
 
+    @property
+    def cookies(self) -> AuthCookies:
+        """Nombres de las cookies con esta configuración (``__Host-`` con ``cookie_secure``)."""
+        return AuthCookies(secure=self.settings.cookie_secure)
+
     def csrf_token(self) -> str:
-        token = self.client.cookies.get(CSRF_COOKIE)
+        token = self.client.cookies.get(self.cookies.csrf_name)
         if token is None:
             response = self.client.get("/api/auth/csrf")
             assert response.status_code == 204
-            token = self.client.cookies.get(CSRF_COOKIE)
+            token = self.client.cookies.get(self.cookies.csrf_name)
         assert token is not None
         return token
 
@@ -130,6 +137,7 @@ def harness(
     storage: FileStoragePort | None = None,
     document_changes: DocumentChangeFeed | None = None,
     on_shutdown: Callable[[], Awaitable[None]] | None = None,
+    hasher: PasswordHasher | None = None,
 ) -> Iterator[Harness]:
     resolved = settings or make_settings()
     clock = FrozenClock(START)
@@ -147,7 +155,7 @@ def harness(
         llm=fake_llm,
         email=email_port or email,
         subscriptions=fake_subscriptions,
-        hasher=fast_hasher(),
+        hasher=hasher or fast_hasher(),
         storage=file_storage,
         document_changes=changes,
     )

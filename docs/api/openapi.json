@@ -41,8 +41,8 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "Entrega la cookie kapataz_csrf",
-        "description": "Fija la cookie `kapataz_csrf`, legible por JavaScript. Toda petición con método no seguro bajo /api debe enviar su valor en la cabecera `X-CSRF-Token`.",
+        "summary": "Entrega la cookie CSRF",
+        "description": "Fija la cookie `__Host-kapataz_csrf` (`kapataz_csrf` en local por http, con `COOKIE_SECURE=false`), legible por JavaScript. Toda petición con método no seguro bajo /api debe enviar su valor en la cabecera `X-CSRF-Token`. El token va ligado a la sesión: el inicio y el cierre de sesión entregan otro.",
         "operationId": "csrf_api_auth_csrf_get",
         "responses": {
           "204": {
@@ -85,6 +85,16 @@
           },
           "422": {
             "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -155,7 +165,8 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "Inicia sesión y fija la cookie kapataz_session",
+        "summary": "Inicia sesión y fija la cookie de sesión",
+        "description": "Fija la cookie de sesión `HttpOnly` (`__Host-kapataz_session`, o `kapataz_session` con `COOKIE_SECURE=false`) y otra cookie CSRF ligada a ella.",
         "operationId": "login_api_auth_login_post",
         "requestBody": {
           "content": {
@@ -200,6 +211,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -210,6 +231,7 @@
           "cuentas"
         ],
         "summary": "Cierra la sesión y la revoca en el servidor",
+        "description": "Borra la cookie de sesión y entrega otra cookie CSRF, ya sin sesión.",
         "operationId": "logout_api_auth_logout_post",
         "responses": {
           "204": {
