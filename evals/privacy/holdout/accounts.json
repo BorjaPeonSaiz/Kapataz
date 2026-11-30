@@ -1,0 +1,181 @@
+{
+  "accounts": [
+    {
+      "professional": "electricista",
+      "owner": {
+        "names": [
+          "Juanito Blanes Bermudez",
+          "Electricidad Blanes"
+        ],
+        "tax_id": "58663556D",
+        "address": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)",
+        "phone": "461 41 89 96",
+        "email": "electricidadblanes@correo.example",
+        "iban": "ES61 0000 2863 0483 8397 7245"
+      },
+      "customers": [
+        {
+          "name": "Tadeo Villaverde Melero",
+          "tax_id": "65171810E",
+          "address": "Ronda de Arturo Mosquera, 114, bajo, 39470 Piélagos (Cantabria)"
+        },
+        {
+          "name": "Cesar Julián Alcaraz",
+          "tax_id": "24942747Y",
+          "address": "Urbanización Mayte Gonzalo, 41, 5.º dcha., 39610 El Astillero (Cantabria)"
+        },
+        {
+          "name": "Amanda Prieto Solsona",
+          "tax_id": "17076670K",
+          "address": "Alameda de Julie Donoso, 79, bajo, 39770 Laredo (Cantabria)"
+        },
+        {
+          "name": "Felipa Zaragoza Atienza",
+          "tax_id": "73267460V",
+          "address": "Alameda de Valero Olivé, 20, bajo, 39600 Camargo (Cantabria)"
+        },
+        {
+          "name": "Buenaventura Avilés Sastre",
+          "tax_id": "48915535D",
+          "address": "Urbanización de Sarita Garriga, 36, 5.º dcha., 39750 Colindres (Cantabria)"
+        },
+        {
+          "name": "Marisol Corbacho Prieto",
+          "tax_id": "27790666L",
+          "address": "Rambla José Ángel Páez, 18, 3.º D, 39100 Santa Cruz de Bezana (Cantabria)"
+        },
+        {
+          "name": "Gerardo Chaves Pedro",
+          "tax_id": "22812795S",
+          "address": "Cañada de Baldomero Nevado, 45, 2.º C, 39610 El Astillero (Cantabria)"
+        },
+        {
+          "name": "Conrado Cañas Cabello",
+          "tax_id": "22304765D",
+          "address": "Vial de Chelo Ferrer, 10, 5.º dcha., 39008 Santander (Cantabria)"
+        },
+        {
+          "name": "Severino España Herrero",
+          "tax_id": "20876473V",
+          "address": "Acceso Manuela Cabeza, 91, bajo, 39750 Colindres (Cantabria)"
+        },
+        {
+          "name": "Tadeo Villaverde Melero",
+          "tax_id": "63845633W",
+          "address": "Avenida de Ema Albero, 8, 2.º C, 39470 Piélagos (Cantabria)"
+        },
+        {
+          "name": "Comunidad de Propietarios Camino Salomé Amores 15",
+          "tax_id": "H39937263",
+          "address": "Camino Salomé Amores, 15, 39001 Santander (Cantabria)"
+        },
+        {
+          "name": "Comunidad de Propietarios Camino Salomé Amores 51",
+          "tax_id": "H39259999",
+          "address": "Camino Salomé Amores, 51, 39001 Santander (Cantabria)"
+        },
+        {
+          "name": "Comunidad de Propietarios Plaza Susanita Pinedo 56",
+          "tax_id": "H39708664",
+          "address": "Plaza Susanita Pinedo, 56, 39313 Polanco (Cantabria)"
+        },
+        {
+          "name": "Comunidad de Propietarios Ronda Fidel Goñi 84",
+          "tax_id": "H39126883",
+          "address": "Ronda Fidel Goñi, 84, 39313 Polanco (Cantabria)"
+        },
+        {
+          "name": "Cafetería Cruz S.L.",
+          "tax_id": "B39848833",
+          "address": "Rambla Francisco Jose Vicente, 77, 39770 Laredo (Cantabria)"
+        },
+        {
+          "name": "Talleres Medina S.L.",
+          "tax_id": "B39944772",
+          "address": "Pasadizo Miguela Barrios, 53, 39600 Camargo (Cantabria)"
+        },
+        {
+          "name": "Panadería Molins S.L.",
+          "tax_id": "B39047782",
+          "address": "Plaza de Edelmiro Guijarro, 68, 39470 Piélagos (Cantabria)"
+        },
+        {
+          "name": "Gestoría Tomás S.L.",
+          "tax_id": "B39429279",
+          "address": "Plaza Nico Barrena, 13, 39750 Colindres (Cantabria)"
+        }
+      ]
+    },
+    {
+      "professional": "albanil",
+      "owner": {
+        "names": [
+          "Pepita Pla Espada",
+          "Reformas y Albañilería Pla"
+        ],
+        "tax_id": "35221353G",
+        "address": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)",
+        "phone": "469 11 76 04",
+        "email": "reformasyalbanileriapla@correo.example",
+        "iban": "ES64 0000 6928 5613 1702 1081"
+      },
+      "customers": [
+        {
+          "name": "Construcciones Rincón S.L.",
+          "tax_id": "B39844105",
+          "address": "Alameda Bibiana Pascual, 15, 4.º izda., 39300 Torrelavega (Cantabria)"
+        },
+        {
+          "name": "Promociones Girona S.L.",
+          "tax_id": "B39048335",
+          "address": "Avenida de Manuel Valentín, 60, bajo, 39610 El Astillero (Cantabria)"
+        },
+        {
+          "name": "Edificaciones Cardona S.L.",
+          "tax_id": "B39125315",
+          "address": "Cuesta de Petrona Querol, 56, 1.º A, 39005 Santander (Cantabria)"
+        },
+        {
+          "name": "Obras y Proyectos Berrocal S.L.",
+          "tax_id": "B39913447",
+          "address": "C. de Encarnación Tomas, 86, 3.º D, 39008 Santander (Cantabria)"
+        },
+        {
+          "name": "Construcciones y Reformas Rincón S.L.",
+          "tax_id": "B39006333",
+          "address": "Urbanización de Alcides Zamorano, 38, 2.º A, 39008 Santander (Cantabria)"
+        },
+        {
+          "name": "Teresita Manrique Guardiola",
+          "tax_id": "21034106P",
+          "address": "Cuesta Magdalena Borrell, 85, 4.º izda., 39200 Reinosa (Cantabria)"
+        },
+        {
+          "name": "Eleuterio Franch Garmendia",
+          "tax_id": "46253242N",
+          "address": "Pasaje Marciano Camacho, 81, 2.º A, 39200 Reinosa (Cantabria)"
+        },
+        {
+          "name": "Serafina Arroyo Araujo",
+          "tax_id": "14137013V",
+          "address": "Urbanización de Lina Huerta, 28, 1.º A, 39500 Cabezón de la Sal (Cantabria)"
+        },
+        {
+          "name": "Teresita Manrique Guardiola",
+          "tax_id": "16849809D",
+          "address": "Via de Laura Sotelo, 33, 1.º B, 39470 Piélagos (Cantabria)"
+        },
+        {
+          "name": "Comunidad de Propietarios Plaza Raquel Miguel 21",
+          "tax_id": "H39106935",
+          "address": "Plaza Raquel Miguel, 21, 39001 Santander (Cantabria)"
+        },
+        {
+          "name": "Clínica Dental Fuster S.L.",
+          "tax_id": "B39055827",
+          "address": "Acceso Sergio Márquez, 63, 39740 Santoña (Cantabria)"
+        }
+      ]
+    }
+  ]
+}

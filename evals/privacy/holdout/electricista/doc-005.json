@@ -1,0 +1,165 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/electricista/doc-005",
+  "professional": "electricista",
+  "pdf": "samples/holdout/electricista/doc-005.pdf",
+  "document_type": "presupuesto",
+  "layout": "tabla_clasica",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Juanito Blanes Bermudez",
+      "tax_id": "58663556D",
+      "address": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+      "name": "Gerardo Chaves Pedro",
+      "tax_id": "22812795S",
+      "address": "Cañada de Baldomero Nevado, 45, 2.º C, 39610 El Astillero (Cantabria)"
+    },
+    "number": "P-2025-0021",
+    "date": "2025-10-27",
+    "valid_until": "2025-11-26",
+    "due_date": null,
+    "lines": [
+      {
+        "concept": "Punto de luz sencillo",
+        "quantity": "3",
+        "unit": "ud",
+        "unit_price": "36.50",
+        "discount": null,
+        "amount": "109.50",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Base de enchufe 16 A",
+        "quantity": "5",
+        "unit": "ud",
+        "unit_price": "34.00",
+        "discount": null,
+        "amount": "170.00",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Cable H07V-K 2,5 mm² en la vivienda de Roldán Pazos Hoz",
+        "quantity": "18",
+        "unit": "m",
+        "unit_price": "1.00",
+        "discount": null,
+        "amount": "18.00",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Mano de obra de oficial electricista",
+        "quantity": "6.5",
+        "unit": "h",
+        "unit_price": "32.00",
+        "discount": null,
+        "amount": "208.00",
+        "vat_rate": "10"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "10",
+        "base": "505.50",
+        "amount": "50.55"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "505.50",
+    "vat_rate": "10",
+    "vat_amount": "50.55",
+    "withholding": null,
+    "guarantee": null,
+    "total": "556.05",
+    "amount_due": "556.05"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Juanito Blanes Bermudez",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "58663556D",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Gerardo Chaves Pedro",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "22812795S",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Cañada de Baldomero Nevado, 45, 2.º C, 39610 El Astillero (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "461 41 89 96",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "electricidadblanes@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Rosalina Cabanillas",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Clarisa Múgica Gordillo",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Roldán Pazos Hoz",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Hoz"
+      ]
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-11-17. Borja decide que todo se hace en local y que el primer despliegue llega al cerrar el Bloque 12 (plan maestro, §1.5).
+- **Modificado:** 2026-11-29. Disco temporal de la api y tamaño de la subida de PDF (S4-01, ADR-010).
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RNF-01, RNF-03, RNF-12, RNF-14, RNF-15, RNF-16, RN-13
 - **Se cierra en:** Bloque 12
@@ -68,7 +69,8 @@ Opción 2, aprobada por Borja el 12/11/2026. Sustituye a la opción 1, que era l
   - Redirección de `http://` a `https://`.
   - `proxy_set_header` de `Host`, `X-Real-IP`, `X-Forwarded-For` y `X-Forwarded-Proto`.
   - Para el SSE del chat: `proxy_http_version 1.1`, `proxy_buffering off`, `proxy_cache off`, y `proxy_read_timeout` y `proxy_send_timeout` de 300 s. Además, la app envía `X-Accel-Buffering: no` en las respuestas SSE, por si el búfer se reactivara.
-  - `client_max_body_size 50m`. El límite general actual del proxy es de 8 MB. La app fija después límites propios por endpoint para PDF (Bloque 4) y audio (Bloque 9), siempre por debajo de 50 MB.
+  - `client_max_body_size 50m`. El límite general actual del proxy es de 8 MB. La app fija después límites propios por endpoint para PDF (Bloque 4) y audio (Bloque 9), siempre por debajo de 50 MB. La subida de PDF admite 41 MiB por petición (2 PDF de 20 MiB; ADR-010, S4-01, 29/11/2026).
+- **Disco temporal de la api** (S4-01, 29/11/2026): el contenedor es de solo lectura; `TMPDIR` apunta a un tmpfs de 192 MiB en `/var/tmp`, donde el parser multipart deja los PDF que suben, con 4 subidas a la vez como mucho (ADR-010). Lo que ocupa cuenta en el límite de 1 GiB de memoria del servicio `kapataz`.
 - **Quién ve el tráfico en claro:** el proxy termina TLS en el mismo VPS, bajo la misma administración. No entra ningún tercero nuevo; el proveedor del VPS ya figura como subencargado («el alojamiento») en el contrato de encargo.
 - **Imágenes:** Dockerfile multietapa sin root, fijadas por digest (ADR-022). Se identifican por commit hasta la 1.0.0 y por versión desde entonces (ADR-032).
 - **Despliegue manual, por imagen identificada.** Nunca se usa `latest` ni se despliega en cada push.

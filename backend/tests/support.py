@@ -1,6 +1,6 @@
 """Utilidades compartidas: configuración de prueba y app con adaptadores falsos."""
 
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -13,7 +13,9 @@ from fastapi.testclient import TestClient
 
 from kapataz.api.app import create_app
 from kapataz.api.csrf import CSRF_COOKIE, CSRF_HEADER
+from kapataz.application.ports.document_changes import DocumentChangeFeed
 from kapataz.application.ports.email import EmailPort
+from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
 from kapataz.bootstrap import build_services
 from kapataz.infrastructure.clock import FrozenClock
@@ -22,6 +24,8 @@ from kapataz.infrastructure.llm.fake_llm import FakeLlm
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.security.argon2_hasher import Argon2PasswordHasher
 from kapataz.infrastructure.settings import Settings
+from tests.fakes.document_changes import MemoryDocumentChangeFeed
+from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 
 TEST_SECRET_KEY = "clave-de-pruebas-que-no-es-secreta-0123456789"  # gitleaks:allow (solo pruebas)
@@ -71,6 +75,9 @@ class Harness:
     llm: FakeLlm
     clock: FrozenClock
     uow_factory: UnitOfWorkFactory
+    storage: FileStoragePort
+    document_changes: DocumentChangeFeed
+    subscriptions: FakeSubscriptions
 
     def csrf_token(self) -> str:
         token = self.client.cookies.get(CSRF_COOKIE)
@@ -83,6 +90,17 @@ class Harness:
 
     def post(self, path: str, json: dict[str, Any] | None = None) -> httpx.Response:
         return self.client.post(path, json=json, headers={CSRF_HEADER: self.csrf_token()})
+
+    def put(self, path: str, json: dict[str, Any]) -> httpx.Response:
+        return self.client.put(path, json=json, headers={CSRF_HEADER: self.csrf_token()})
+
+    def upload(self, *files: tuple[str, bytes]) -> httpx.Response:
+        """Sube PDF a /api/documents como lo hace el navegador (multipart, campo files)."""
+        return self.client.post(
+            "/api/documents",
+            files=[("files", (name, content, "application/pdf")) for name, content in files],
+            headers={CSRF_HEADER: self.csrf_token()},
+        )
 
     def last_verification_token(self) -> str:
         url = self.email.sent[-1].verification_url
@@ -109,12 +127,18 @@ def harness(
     email_port: EmailPort | None = None,
     static_dir: Path = NO_STATIC_DIR,
     base_url: str = "https://testserver",
+    storage: FileStoragePort | None = None,
+    document_changes: DocumentChangeFeed | None = None,
+    on_shutdown: Callable[[], Awaitable[None]] | None = None,
 ) -> Iterator[Harness]:
     resolved = settings or make_settings()
     clock = FrozenClock(START)
     email = FakeEmail()
     fake_llm = llm or FakeLlm()
     factory = uow_factory or MemoryUnitOfWorkFactory()
+    file_storage = storage or MemoryFileStorage()
+    changes = document_changes or MemoryDocumentChangeFeed()
+    fake_subscriptions = subscriptions or FakeSubscriptions()
     services = build_services(
         resolved,
         uow_factory=factory,
@@ -122,10 +146,15 @@ def harness(
         clock=clock,
         llm=fake_llm,
         email=email_port or email,
-        subscriptions=subscriptions or FakeSubscriptions(),
+        subscriptions=fake_subscriptions,
         hasher=fast_hasher(),
+        storage=file_storage,
+        document_changes=changes,
     )
-    app = create_app(resolved, services, static_dir=static_dir)
+    if on_shutdown is None:
+        app = create_app(resolved, services, static_dir=static_dir)
+    else:
+        app = create_app(resolved, services, static_dir=static_dir, on_shutdown=on_shutdown)
     with TestClient(app, base_url=base_url) as client:
         yield Harness(
             client=client,
@@ -134,6 +163,9 @@ def harness(
             llm=fake_llm,
             clock=clock,
             uow_factory=factory,
+            storage=file_storage,
+            document_changes=changes,
+            subscriptions=fake_subscriptions,
         )
 
 

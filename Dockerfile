@@ -48,11 +48,36 @@ FROM python:3.12-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65
 
 ARG GIT_COMMIT=unknown
 
+# Tesseract y su modelo de español para el OCR de los PDF escaneados, en
+# nuestro servidor (ADR-010, RN-11). Cadena de suministro de los modelos
+# locales (LLM03, ADR-022):
+# - Versiones exactas de Debian trixie. tesseract-ocr exige libtesseract5 de
+#   la misma versión, y tesseract-ocr-eng y -osd son dependencias suyas que
+#   salen del mismo paquete fuente que -spa (tesseract-lang).
+# - Huella SHA-256 de spa.traineddata, el único modelo que se carga (-l spa,
+#   --psm 3, sin OSD). Si no coincide, el build falla.
+# - tests/security/test_llm03_huella_modelos_locales.py lee la huella de aquí
+#   y la comprueba en el CI (ubuntu-latest instala el mismo 1:4.1.0-2).
+# Para actualizar: apt-cache policy y sha256sum dentro de la imagen base, y
+# se cambian los tres valores en un PR.
+ARG TESSERACT_VERSION=5.5.0-1+b1
+ARG TESSERACT_LANG_VERSION=1:4.1.0-2
+ARG TESSERACT_SPA_SHA256=6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a40ea6b464
+
 # Parches de seguridad de Debian publicados después del digest fijado (Trivy
 # falla con CVE altos o críticos que ya tienen arreglo). pip sobra: la app
 # corre desde /app/.venv, instalado por uv.
 RUN apt-get update \
     && apt-get upgrade --yes --no-install-recommends \
+    && apt-get install --yes --no-install-recommends \
+       "tesseract-ocr=${TESSERACT_VERSION}" \
+       "libtesseract5=${TESSERACT_VERSION}" \
+       "tesseract-ocr-spa=${TESSERACT_LANG_VERSION}" \
+       "tesseract-ocr-eng=${TESSERACT_LANG_VERSION}" \
+       "tesseract-ocr-osd=${TESSERACT_LANG_VERSION}" \
+    && echo "${TESSERACT_SPA_SHA256}  /usr/share/tesseract-ocr/5/tessdata/spa.traineddata" \
+       | sha256sum --check --strict - \
+    && tesseract --list-langs | grep -qx spa \
     && rm -rf /var/lib/apt/lists/* \
     && python -m pip uninstall --yes --quiet pip
 

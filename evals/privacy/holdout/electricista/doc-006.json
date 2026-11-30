@@ -1,0 +1,156 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/electricista/doc-006",
+  "professional": "electricista",
+  "pdf": "samples/holdout/electricista/doc-006.pdf",
+  "document_type": "presupuesto",
+  "layout": "logotipo_pie_extenso",
+  "scanned": true,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Juanito Blanes Bermudez",
+      "tax_id": "58663556D",
+      "address": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+      "name": "Gerardo Chaves Pedro",
+      "tax_id": "22812795S",
+      "address": "Cañada de Baldomero Nevado, 45, 2.º C, 39610 El Astillero (Cantabria)"
+    },
+    "number": "P-2026-0003",
+    "date": "2026-03-16",
+    "valid_until": "2026-04-15",
+    "due_date": null,
+    "lines": [
+      {
+        "concept": "Desplazamiento a domicilio",
+        "quantity": "1",
+        "unit": "ud",
+        "unit_price": "25.50",
+        "discount": null,
+        "amount": "25.50",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Mano de obra de oficial electricista en la vivienda de Nilo Barón Coloma",
+        "quantity": "2.5",
+        "unit": "h",
+        "unit_price": "31.50",
+        "discount": null,
+        "amount": "78.75",
+        "vat_rate": "10"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "10",
+        "base": "104.25",
+        "amount": "10.43"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "104.25",
+    "vat_rate": "10",
+    "vat_amount": "10.43",
+    "withholding": null,
+    "guarantee": null,
+    "total": "114.68",
+    "amount_due": "114.68"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Juanito Blanes Bermudez",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "58663556D",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Gerardo Chaves Pedro",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "22812795S",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Cañada de Baldomero Nevado, 45, 2.º C, 39610 El Astillero (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "461 41 89 96",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "electricidadblanes@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Electricidad Blanes",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Electricidad"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Gerónimo Vilanova Mayo",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Mayo"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Maxi Roselló",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Nilo Barón Coloma",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

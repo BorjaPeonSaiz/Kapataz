@@ -4,11 +4,12 @@ Todos filtran por la cuenta fijada (``TenantScope``); RLS vuelve a hacerlo en
 la base de datos (ADR-024).
 """
 
-from sqlalchemy import select
+from sqlalchemy import String, cast, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.ids import InvoiceId, PaymentId
 from kapataz.domain.billing.payment import Payment, PaymentMethod
@@ -16,6 +17,8 @@ from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItem
 from kapataz.domain.customers.errors import DuplicateCustomerTaxIdError
 from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.settings.iban import Iban
+from kapataz.domain.settings.phone_number import PhoneNumber
 from kapataz.domain.settings.professional import Professional
 from kapataz.infrastructure.persistence.tables import (
     CatalogItemRow,
@@ -48,20 +51,33 @@ class SqlProfessionalRepository:
             tax_id=None if row.tax_id is None else TaxId(row.tax_id),
             address=row.address,
             updated_at=row.updated_at,
+            trade_name=row.trade_name,
+            phone=None if row.phone is None else PhoneNumber(row.phone),
+            email=None if row.email is None else EmailAddress(row.email),
+            iban=None if row.iban is None else Iban(row.iban),
         )
 
     async def save(self, professional: Professional) -> None:
         self._scope.check(professional.tenant_id)
         values = {
             "name": professional.name,
-            "tax_id": None if professional.tax_id is None else str(professional.tax_id),
+            "tax_id": _stored(professional.tax_id),
             "address": professional.address,
             "updated_at": professional.updated_at,
+            "trade_name": professional.trade_name,
+            "phone": _stored(professional.phone),
+            "email": _stored(professional.email),
+            "iban": _stored(professional.iban),
         }
         statement = pg_insert(ProfessionalRow).values(tenant_id=professional.tenant_id, **values)
         await self._session.execute(
             statement.on_conflict_do_update(index_elements=["tenant_id"], set_=values)
         )
+
+
+def _stored(value: TaxId | PhoneNumber | EmailAddress | Iban | None) -> str | None:
+    """Columna de un objeto de valor opcional: su ``str`` es la forma normalizada."""
+    return None if value is None else str(value)
 
 
 class SqlCustomerRepository:
@@ -98,16 +114,62 @@ class SqlCustomerRepository:
                 CustomerRow.tenant_id == self._scope.tenant_id, CustomerRow.id == customer_id
             )
         )
-        if row is None:
-            return None
-        return Customer(
-            id=CustomerId(row.id),
-            tenant_id=TenantId(row.tenant_id),
-            name=row.name,
-            tax_id=None if row.tax_id is None else TaxId(row.tax_id),
-            address=row.address,
-            created_at=row.created_at,
+        return None if row is None else _to_customer(row)
+
+    async def get_by_tax_id(self, tax_id: TaxId) -> Customer | None:
+        # uq_customers_tenant_id_tax_id hace de índice (RF-IN-08).
+        row = await self._session.scalar(
+            select(CustomerRow).where(
+                CustomerRow.tenant_id == self._scope.tenant_id, CustomerRow.tax_id == str(tax_id)
+            )
         )
+        return None if row is None else _to_customer(row)
+
+    async def find_similar_by_name(
+        self, name: str, *, min_similarity: float, limit: int
+    ) -> tuple[Customer, ...]:
+        if not 0 < min_similarity <= 1 or limit < 1:
+            msg = "La similitud mínima va de 0 a 1 y se pide al menos un candidato."
+            raise ValueError(msg)
+        # El operador % de pg_trgm usa el índice GIN ix_customers_name_trgm con
+        # el umbral de la transacción (SET LOCAL): la búsqueda no recorre la
+        # tabla entera. El orden, del más parecido al menos.
+        await self._session.execute(
+            text("SELECT set_config('pg_trgm.similarity_threshold', :threshold, true)"),
+            {"threshold": str(min_similarity)},
+        )
+        key = func.customer_name_key(CustomerRow.name)
+        wanted = func.customer_name_key(cast(name, String))
+        rows = await self._session.scalars(
+            select(CustomerRow)
+            .where(CustomerRow.tenant_id == self._scope.tenant_id, key.op("%")(wanted))
+            .order_by(func.similarity(key, wanted).desc(), CustomerRow.created_at, CustomerRow.id)
+            .limit(limit)
+        )
+        return tuple(_to_customer(row) for row in rows)
+
+    async def list_all(self, *, limit: int) -> tuple[Customer, ...]:
+        if limit < 1:
+            msg = "Se pide al menos un cliente."
+            raise ValueError(msg)
+        rows = await self._session.scalars(
+            select(CustomerRow)
+            .where(CustomerRow.tenant_id == self._scope.tenant_id)
+            .order_by(CustomerRow.created_at, CustomerRow.id)
+            .limit(limit)
+        )
+        return tuple(_to_customer(row) for row in rows)
+
+
+def _to_customer(row: CustomerRow) -> Customer:
+    return Customer(
+        id=CustomerId(row.id),
+        tenant_id=TenantId(row.tenant_id),
+        name=row.name,
+        tax_id=None if row.tax_id is None else TaxId(row.tax_id),
+        address=row.address,
+        created_at=row.created_at,
+    )
 
 
 class SqlCatalogRepository:

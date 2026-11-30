@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "id": "albanil/doc-007",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-007.pdf",
@@ -19,35 +19,61 @@
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Contenedores Font S.L."
+      "value": "Contenedores Font S.L.",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": [
+        "Contenedores"
+      ]
     },
     {
       "kind": "nif",
-      "value": "B39485974"
+      "value": "B39485974",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Camino Carla Rey, 49, 39400 Los Corrales de Buelna (Cantabria)"
+      "value": "Camino Carla Rey, 49, 39400 Los Corrales de Buelna (Cantabria)",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Victoriano Garrido Sandoval"
+      "value": "Victoriano Garrido Sandoval",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "52381187K"
+      "value": "52381187K",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+      "value": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "492 00 65 75"
+      "value": "492 00 65 75",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
     },
     {
       "kind": "email",
-      "value": "pedidosfont@correo.example"
+      "value": "pedidosfont@correo.example",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
     }
   ]
 }

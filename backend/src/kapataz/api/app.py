@@ -6,25 +6,37 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.openapi.utils import get_openapi
 
 from kapataz.api.csrf import CsrfTokens
-from kapataz.api.errors import FieldError, Problem, install_error_handlers
+from kapataz.api.dependencies import authenticate_request
+from kapataz.api.errors import (
+    ApprovalBlockedProblem,
+    FieldError,
+    Problem,
+    install_error_handlers,
+)
 from kapataz.api.middleware import (
+    BodySizeLimitMiddleware,
     CsrfMiddleware,
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
+    UploadSlotsMiddleware,
 )
-from kapataz.api.routers import auth, chat, health
+from kapataz.api.routers import auth, chat, documents, health
+from kapataz.api.schemas.documents import DocumentProgressOut
 from kapataz.api.spa import DEFAULT_STATIC_DIR, install_spa
 from kapataz.application.services import AppServices
+from kapataz.domain.accounts.model import AuthenticatedUser
 from kapataz.infrastructure.settings import Settings
 
 API_TITLE = "Kapataz API"
 DOCS_URL = "/docs"
 OPENAPI_URL = "/openapi.json"
 _DOCS_PATHS = frozenset({DOCS_URL, f"{DOCS_URL}/oauth2-redirect", "/redoc", OPENAPI_URL})
+# Cuerpo máximo de una petición a /api; la subida de PDF tiene el suyo.
+DEFAULT_BODY_LIMIT_BYTES = 1024 * 1024
 
 
 async def _nothing() -> None:
@@ -63,11 +75,29 @@ def create_app(
     api.include_router(health.router)
     api.include_router(auth.router)
     api.include_router(chat.router)
+    api.include_router(documents.router)
     app.include_router(api)
 
     install_spa(app, static_dir, reserved_paths=frozenset(p.lstrip("/") for p in _DOCS_PATHS))
 
-    # El último que se añade es el más externo: cabeceras > contexto > CSRF.
+    async def authenticate(request: Request) -> AuthenticatedUser:
+        return await authenticate_request(request, services)
+
+    # El último que se añade es el más externo:
+    # cabeceras > contexto > CSRF > tamaño > huecos de la subida.
+    app.add_middleware(
+        UploadSlotsMiddleware,
+        path=documents.UPLOAD_PATH,
+        total=documents.MAX_CONCURRENT_UPLOADS,
+        per_account=documents.MAX_CONCURRENT_UPLOADS_PER_ACCOUNT,
+        wait_seconds=documents.UPLOAD_SLOT_WAIT_SECONDS,
+        authenticate=authenticate,
+    )
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        default_limit=DEFAULT_BODY_LIMIT_BYTES,
+        limits={documents.UPLOAD_PATH: documents.MAX_UPLOAD_BODY_BYTES},
+    )
     app.add_middleware(CsrfMiddleware, tokens=app.state.csrf_tokens)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
@@ -79,11 +109,34 @@ def create_app(
             schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
             schemas = schema.setdefault("components", {}).setdefault("schemas", {})
             schemas["FieldError"] = FieldError.model_json_schema()
-            problem = Problem.model_json_schema(ref_template="#/components/schemas/{model}")
-            problem.pop("$defs", None)
-            schemas["Problem"] = problem
+            # Datos del evento `document` del SSE de la ingesta: no es la
+            # respuesta de ninguna ruta, pero el frontend lo tipa.
+            schemas["DocumentProgressOut"] = DocumentProgressOut.model_json_schema()
+            for model in (Problem, ApprovalBlockedProblem):
+                problem = model.model_json_schema(ref_template="#/components/schemas/{model}")
+                for name, nested in problem.pop("$defs", {}).items():
+                    schemas.setdefault(name, nested)
+                schemas[model.__name__] = problem
+            _mark_binary_uploads(schemas)
             app.openapi_schema = schema
         return app.openapi_schema
 
     app.openapi = custom_openapi  # type: ignore[method-assign]
     return app
+
+
+def _mark_binary_uploads(node: object) -> None:
+    """Añade ``format: binary`` a los ficheros subidos (``UploadFile``).
+
+    Pydantic los publica con ``contentMediaType`` (OpenAPI 3.1), y los
+    generadores de clientes (openapi-typescript) solo los tipan como fichero
+    con ``format: binary``. Los dos se pueden publicar a la vez.
+    """
+    if isinstance(node, dict):
+        if node.get("type") == "string" and "contentMediaType" in node:
+            node.setdefault("format", "binary")
+        for value in node.values():
+            _mark_binary_uploads(value)
+    elif isinstance(node, list):
+        for value in node:
+            _mark_binary_uploads(value)

@@ -1,0 +1,172 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/albanil/doc-001",
+  "professional": "albanil",
+  "pdf": "samples/holdout/albanil/doc-001.pdf",
+  "document_type": "factura",
+  "layout": "programa_generico",
+  "scanned": true,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Pepita Pla Espada",
+      "tax_id": "35221353G",
+      "address": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+      "name": "Obras y Proyectos Berrocal S.L.",
+      "tax_id": "B39913447",
+      "address": "C. de Encarnación Tomas, 86, 3.º D, 39008 Santander (Cantabria)"
+    },
+    "number": "FA-2025-0009",
+    "date": "2025-03-31",
+    "valid_until": null,
+    "due_date": "2025-05-30",
+    "lines": [
+      {
+        "concept": "Oficial de primera albañil (encargo de Javier Cabrera Gascón)",
+        "quantity": "71",
+        "unit": "h",
+        "unit_price": "25.50",
+        "discount": null,
+        "amount": "1810.50",
+        "vat_rate": null
+      },
+      {
+        "concept": "Peón de albañil",
+        "quantity": "118",
+        "unit": "h",
+        "unit_price": "19.50",
+        "discount": null,
+        "amount": "2301.00",
+        "vat_rate": null
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": null,
+        "base": "4111.50",
+        "amount": "0.00"
+      }
+    ],
+    "reverse_charge": true,
+    "base": "4111.50",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": {
+      "rate": "1",
+      "amount": "41.12"
+    },
+    "guarantee": null,
+    "total": "4070.38",
+    "amount_due": "4070.38"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Pepita Pla Espada",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Espada"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "35221353G",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Obras y Proyectos Berrocal S.L.",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Obras",
+        "Proyectos"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "B39913447",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "C. de Encarnación Tomas, 86, 3.º D, 39008 Santander (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "469 11 76 04",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "reformasyalbanileriapla@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Reformas y Albañilería Pla",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Reformas",
+        "Albañilería"
+      ]
+    },
+    {
+      "kind": "iban",
+      "value": "ES64 0000 6928 5613 1702 1081",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Bernardita Herrera",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Amelia Alcalde",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Alcalde"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Javier Cabrera Gascón",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

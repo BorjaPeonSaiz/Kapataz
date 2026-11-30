@@ -1,0 +1,335 @@
+"""Extraction: lo que pone un documento importado, campo a campo y con su confianza.
+
+RF-IN-03 y RF-IN-04.
+
+Recoge lo **impreso**, errores incluidos. Lo que no cuadra no se corrige aquí:
+se guarda tal cual y la revisión lo señala (RF-IN-05, ``review``). Por eso los
+tipos son más laxos que los de una factura emitida:
+
+- El tipo de IVA es un ``Percentage``, no un ``TaxRate``: el histórico puede
+  traer un 18 % o un 8 % de años anteriores y conserva sus facturas como son
+  (RN-F-13). ``TaxRate`` es la lista cerrada de lo que la app emite.
+- El NIF es el texto impreso, no un ``TaxId``: un dígito mal leído no se podría
+  representar y se perdería. La revisión lo marca (``nif_no_valido``).
+- El número es texto, no un ``DocumentNumber``: lo puso otro programa y no
+  pertenece a ninguna serie de la app (RN-F-08).
+- No hay base, cuota ni total «del dominio» calculados: solo lo impreso. Los
+  calcula ``review`` para compararlos, y ``historical`` al aprobar.
+
+Una extracción no cambia: corregirla (RF-IN-06) es crear otra con origen
+``REVIEW``. Así la del modelo se conserva para medir la extracción (RNF-06) y
+la confianza (RF-IN-04) contra lo que corrigió el usuario.
+"""
+
+import re
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import date, datetime
+from enum import StrEnum
+
+from kapataz.domain.billing.money import Money
+from kapataz.domain.billing.quantity import Percentage, Quantity
+from kapataz.domain.documents.errors import InvalidExtractionError
+from kapataz.domain.documents.ids import ExtractionId
+
+# Ningún texto de una factura de oficio se acerca a esto; más largo solo puede
+# ser un error de lectura o un intento de colar un texto enorme en la revisión.
+MAX_TEXT_LENGTH = 1000
+# Un NIF español tiene 9 caracteres; un NIF-IVA europeo, hasta 14. 20 deja
+# margen para lo impreso sin admitir párrafos.
+MAX_TAX_ID_LENGTH = 20
+MAX_LINES = 500
+# Los tipos de IVA que han existido en España caben de sobra.
+MAX_VAT_ROWS = 10
+# Lo que queda de un NIF tras ``normalize_printed_tax_id``: solo letras y cifras
+# ASCII. Cualquier otro carácter es que no se normalizó o que no es un NIF.
+_PRINTED_TAX_ID = re.compile(r"[A-Z0-9]+")
+
+
+def is_printed_tax_id(value: str) -> bool:
+    """Si ``value`` es un NIF impreso ya normalizado y de longitud razonable.
+
+    Lo comparten la extracción, el histórico y el adaptador del modelo para que
+    un mismo NIF no se acepte en un sitio y se rechace en otro.
+    """
+    return len(value) <= MAX_TAX_ID_LENGTH and _PRINTED_TAX_ID.fullmatch(value) is not None
+
+
+def is_printed_text(text: str) -> bool:
+    """Si ``text`` vale como texto impreso: no vacío, sin espacios en los bordes y acotado."""
+    return bool(text.strip()) and text == text.strip() and len(text) <= MAX_TEXT_LENGTH
+
+
+class DocumentKind(StrEnum):
+    """Clase del documento (RF-IN-02).
+
+    Los valores son los de la verdad de referencia (ADR-020) y los que ve el
+    clasificador, que trabaja en español: así no hay tabla de traducción que
+    pueda desalinearse. ``INVOICE`` es una factura **emitida por el
+    profesional**; una factura de un proveedor es ``OTHER``.
+    """
+
+    INVOICE = "factura"
+    QUOTE = "presupuesto"
+    OTHER = "otro"
+
+
+class Confidence(StrEnum):
+    """Nivel de confianza de un campo (RF-IN-04).
+
+    Niveles y no un número: la confianza que declara un modelo de lenguaje no
+    está calibrada, y un 0,73 aparenta una precisión que no tiene. Solo
+    ``LOW`` manda el documento a revisión; ``MEDIUM`` se muestra, pero no
+    obliga a nada.
+    """
+
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+class ExtractionOrigin(StrEnum):
+    """Quién produjo la extracción: el modelo o el usuario al revisarla (RF-IN-06)."""
+
+    MODEL = "model"
+    REVIEW = "review"
+
+
+@dataclass(frozen=True, slots=True)
+class FieldLocation:
+    """Dónde está el campo en el PDF, para resaltarlo en la revisión (RF-IN-06).
+
+    Página desde 1 y caja en puntos PDF enteros desde la esquina superior
+    izquierda. Enteros, y no ``float``: un punto (1/72 de pulgada) basta para
+    resaltar y así la posición se compara y se guarda sin sorpresas.
+    """
+
+    page: int
+    x0: int
+    top: int
+    x1: int
+    bottom: int
+
+    def __post_init__(self) -> None:
+        if self.page < 1:
+            raise InvalidExtractionError("Las páginas se numeran desde 1.")
+        if not (0 <= self.x0 < self.x1 and 0 <= self.top < self.bottom):
+            raise InvalidExtractionError("La caja de un campo tiene que tener área.")
+
+
+@dataclass(frozen=True, slots=True)
+class Extracted[T]:
+    """Un campo extraído: su valor, si está, y la confianza en él.
+
+    ``value`` None significa que el documento no lo trae. Con confianza alta es
+    «seguro que no está impreso» (el NIF ausente sembrado, ADR-020); con
+    confianza baja, «no he sabido leerlo». Un valor ausente no tiene posición.
+    """
+
+    value: T | None
+    confidence: Confidence
+    location: FieldLocation | None = None
+
+    def __post_init__(self) -> None:
+        if self.value is None and self.location is not None:
+            raise InvalidExtractionError("Un campo sin valor no tiene posición en el PDF.")
+
+    @property
+    def is_present(self) -> bool:
+        return self.value is not None
+
+
+@dataclass(frozen=True, slots=True)
+class ExtractedParty:
+    """Emisor o cliente tal como figuran: nombre, NIF y domicilio."""
+
+    name: Extracted[str]
+    tax_id: Extracted[str]
+    address: Extracted[str]
+
+    def __post_init__(self) -> None:
+        _check_text(self.name)
+        _check_text(self.address)
+        tax_id = self.tax_id.value
+        if tax_id is not None and not is_printed_tax_id(tax_id):
+            # Normalizar (``normalize_printed_tax_id``) es de quien construye la
+            # extracción; el dominio solo exige que llegue normalizado para
+            # comparar NIF.
+            msg = "El NIF impreso llega en mayúsculas, sin espacios ni separadores."
+            raise InvalidExtractionError(msg)
+
+
+@dataclass(frozen=True, slots=True)
+class ExtractedLine:
+    """Línea impresa: concepto, cantidad, unidad, precio, descuento, importe y tipo de IVA.
+
+    Todo puede faltar: una partida alzada trae importe sin precio, y una línea
+    sin tipo propio toma el de la factura si solo hay uno. ``amount`` es la
+    base de la línea tal como se imprime.
+    """
+
+    concept: Extracted[str]
+    quantity: Extracted[Quantity]
+    unit: Extracted[str]
+    unit_price: Extracted[Money]
+    discount: Extracted[Percentage]
+    amount: Extracted[Money]
+    vat_rate: Extracted[Percentage]
+
+    def __post_init__(self) -> None:
+        _check_text(self.concept)
+        _check_text(self.unit)
+
+
+@dataclass(frozen=True, slots=True)
+class ExtractedVatRow:
+    """Una fila del desglose de IVA: tipo, base y cuota impresos.
+
+    Con inversión del sujeto pasivo el tipo suele faltar. Una factura con un
+    solo tipo tiene una fila; la base y la cuota del documento son la suma de
+    las filas, así que no se guardan aparte y no pueden contradecirse con ellas.
+    """
+
+    rate: Extracted[Percentage]
+    base: Extracted[Money]
+    amount: Extracted[Money]
+
+
+@dataclass(frozen=True, slots=True)
+class ExtractionField:
+    """Un campo de la extracción con su ruta estable y su nombre legible.
+
+    La ruta (``customer.tax_id``, ``lines[2].amount``) es la clave de
+    ``extraction_fields`` y la que usa la pantalla de revisión para resaltar.
+    """
+
+    path: str
+    label: str
+    extracted: Extracted[object]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Extraction:
+    """Campos de RF-IN-03 de una factura emitida o un presupuesto, con su confianza.
+
+    Las retenciones van como tipo e importe impresos. ``total`` es el **total
+    impreso**: base + cuota − retención de IRPF; la garantía no lo cambia y
+    ``amount_due`` es el total menos la garantía (ADR-020, decisión 4).
+    """
+
+    id: ExtractionId
+    origin: ExtractionOrigin
+    created_at: datetime
+    kind: DocumentKind
+    issuer: ExtractedParty
+    customer: ExtractedParty
+    number: Extracted[str]
+    issue_date: Extracted[date]
+    valid_until: Extracted[date]
+    due_date: Extracted[date]
+    lines: tuple[ExtractedLine, ...]
+    vat_breakdown: tuple[ExtractedVatRow, ...]
+    reverse_charge: Extracted[bool]
+    withholding_rate: Extracted[Percentage]
+    withholding_amount: Extracted[Money]
+    guarantee_rate: Extracted[Percentage]
+    guarantee_amount: Extracted[Money]
+    total: Extracted[Money]
+    amount_due: Extracted[Money]
+
+    def __post_init__(self) -> None:
+        if self.created_at.tzinfo is None:
+            raise InvalidExtractionError("La fecha de la extracción debe llevar zona horaria.")
+        if self.kind is DocumentKind.OTHER:
+            # Un «otro» se descarta (RF-IN-02): no tiene campos que extraer.
+            raise InvalidExtractionError("Solo se extraen facturas emitidas y presupuestos.")
+        if self.kind is DocumentKind.INVOICE and self.valid_until.is_present:
+            raise InvalidExtractionError("Una factura no tiene plazo de validez.")
+        if self.kind is DocumentKind.QUOTE and self.due_date.is_present:
+            raise InvalidExtractionError("Un presupuesto no tiene vencimiento de cobro.")
+        _check_text(self.number)
+        if len(self.lines) > MAX_LINES:
+            msg = f"Un documento admite como mucho {MAX_LINES} líneas."
+            raise InvalidExtractionError(msg)
+        if len(self.vat_breakdown) > MAX_VAT_ROWS:
+            msg = f"El desglose de IVA admite como mucho {MAX_VAT_ROWS} filas."
+            raise InvalidExtractionError(msg)
+        rates = [row.rate.value for row in self.vat_breakdown]
+        if len(set(rates)) != len(rates):
+            # Dos filas al mismo tipo no se distinguen al repartir las líneas
+            # por tipo; el adaptador las suma en una.
+            raise InvalidExtractionError("El desglose de IVA no repite tipo.")
+
+    @property
+    def is_corrected(self) -> bool:
+        return self.origin is ExtractionOrigin.REVIEW
+
+    def fields(self) -> tuple[ExtractionField, ...]:
+        """Todos los campos, en el orden de la pantalla de revisión, con su ruta y su nombre."""
+        return tuple(self._iter_fields())
+
+    def _iter_fields(self) -> Iterator[ExtractionField]:
+        for prefix, who, party in (
+            ("issuer", "del emisor", self.issuer),
+            ("customer", "del cliente", self.customer),
+        ):
+            yield ExtractionField(f"{prefix}.name", f"el nombre {who}", party.name)
+            yield ExtractionField(f"{prefix}.tax_id", f"el NIF {who}", party.tax_id)
+            yield ExtractionField(f"{prefix}.address", f"el domicilio {who}", party.address)
+        yield ExtractionField("number", "el número", self.number)
+        yield ExtractionField("issue_date", "la fecha", self.issue_date)
+        yield ExtractionField("valid_until", "la validez", self.valid_until)
+        yield ExtractionField("due_date", "el vencimiento", self.due_date)
+        for index, line in enumerate(self.lines):
+            yield from _line_fields(index, line)
+        single_row = len(self.vat_breakdown) == 1
+        for index, row in enumerate(self.vat_breakdown):
+            yield from _vat_row_fields(index, row, single_row=single_row)
+        yield ExtractionField(
+            "reverse_charge", "la inversión del sujeto pasivo", self.reverse_charge
+        )
+        yield ExtractionField("withholding_rate", "el tipo de retención", self.withholding_rate)
+        yield ExtractionField("withholding_amount", "la retención", self.withholding_amount)
+        yield ExtractionField("guarantee_rate", "el tipo de la garantía", self.guarantee_rate)
+        yield ExtractionField("guarantee_amount", "la garantía", self.guarantee_amount)
+        yield ExtractionField("total", "el total", self.total)
+        yield ExtractionField("amount_due", "el líquido a percibir", self.amount_due)
+
+
+def line_label(index: int) -> str:
+    """Las líneas se nombran desde 1 ante el usuario, aunque la ruta cuente desde 0."""
+    return f"la línea {index + 1}"
+
+
+def vat_row_label(index: int) -> str:
+    return f"la fila {index + 1} del desglose de IVA"
+
+
+def _line_fields(index: int, line: ExtractedLine) -> Iterator[ExtractionField]:
+    path, of = f"lines[{index}]", f"de {line_label(index)}"
+    yield ExtractionField(f"{path}.concept", f"el concepto {of}", line.concept)
+    yield ExtractionField(f"{path}.quantity", f"la cantidad {of}", line.quantity)
+    yield ExtractionField(f"{path}.unit", f"la unidad {of}", line.unit)
+    yield ExtractionField(f"{path}.unit_price", f"el precio {of}", line.unit_price)
+    yield ExtractionField(f"{path}.discount", f"el descuento {of}", line.discount)
+    yield ExtractionField(f"{path}.amount", f"el importe {of}", line.amount)
+    yield ExtractionField(f"{path}.vat_rate", f"el tipo de IVA {of}", line.vat_rate)
+
+
+def _vat_row_fields(
+    index: int, row: ExtractedVatRow, *, single_row: bool
+) -> Iterator[ExtractionField]:
+    path = f"vat_breakdown[{index}]"
+    of = "" if single_row else f" de {vat_row_label(index)}"
+    yield ExtractionField(f"{path}.rate", f"el tipo de IVA{of}", row.rate)
+    yield ExtractionField(f"{path}.base", f"la base{of}", row.base)
+    yield ExtractionField(f"{path}.amount", f"la cuota de IVA{of}", row.amount)
+
+
+def _check_text(field: Extracted[str]) -> None:
+    if field.value is not None and not is_printed_text(field.value):
+        msg = (
+            "Un texto extraído no puede estar vacío ni tener espacios en los bordes, "
+            f"y admite {MAX_TEXT_LENGTH} caracteres."
+        )
+        raise InvalidExtractionError(msg)

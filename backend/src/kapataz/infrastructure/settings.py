@@ -5,6 +5,7 @@ docker-compose.yml y ``/opt/kapataz/.env``). No se añade ni se renombra ninguna
 sin acordarlo. Plantilla en ``backend/.env.example``.
 """
 
+from pathlib import Path
 from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 
@@ -36,8 +37,13 @@ class Settings(BaseSettings):
     secret_key: SecretStr
     public_base_url: str = "http://localhost:8000"
     llm_backend: Literal["fake"] = "fake"
-    # Sin uso hasta el Bloque 6 (ClaudeLlm). Nunca se registra en logs.
+    # La usa el worker para la ingesta (Bloque 4, ClaudeStructuredLlm); el chat, desde
+    # el Bloque 6. Sin ella no se llama a ninguna IA. Nunca se registra en logs.
     anthropic_api_key: SecretStr | None = None
+    # Límite mensual de uso de IA de cada cuenta, en tokens (ADR-028, RF-UC-01). Provisional:
+    # ADR-028 deja la unidad y los valores para el Bloque 6, y el Bloque 10 los pasa a
+    # platform_settings para que los fije el superadministrador (RF-SA-03).
+    ai_monthly_token_limit: int = Field(default=2_000_000, gt=0)
     registration_open: bool = False
     registration_allowlist: Annotated[tuple[EmailAddress, ...], NoDecode] = ()
     email_backend: Literal["fake", "smtp"] = "fake"
@@ -48,6 +54,9 @@ class Settings(BaseSettings):
     smtp_from: str | None = None
     cookie_secure: bool = True
     git_commit: str = "dev"
+    # Ficheros subidos (FileStoragePort): el volumen kapataz-uploads se monta
+    # aquí en la api y en el worker (docker-compose.yml, ADR-014).
+    uploads_dir: Path = Path("/data/uploads")
 
     @field_validator("registration_allowlist", mode="before")
     @classmethod
@@ -72,6 +81,14 @@ class Settings(BaseSettings):
             msg = "PUBLIC_BASE_URL debe ser una URL http(s) absoluta."
             raise ValueError(msg)
         return value.rstrip("/")
+
+    @field_validator("uploads_dir")
+    @classmethod
+    def _uploads_dir_is_absolute(cls, value: Path) -> Path:
+        if not value.anchor:
+            msg = "UPLOADS_DIR debe ser una ruta absoluta."
+            raise ValueError(msg)
+        return value
 
     @model_validator(mode="after")
     def _coherent(self) -> Self:

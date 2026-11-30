@@ -198,7 +198,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | RF-IN-02 | El sistema clasifica cada documento como factura emitida, presupuesto u otro, y descarta los que no lo son con un motivo visible. |
 | RF-IN-03 | El sistema extrae de cada documento: emisor, cliente (nombre, NIF, dirección), número, fecha, líneas (concepto, cantidad, unidad, precio unitario, descuento), base, tipo y cuota de IVA, retención si existe y total. |
 | RF-IN-04 | Cada campo extraído lleva un nivel de confianza; los de baja confianza se marcan para revisión. |
-| RF-IN-05 | El sistema valida la coherencia aritmética (suma de líneas, IVA, total) y marca para revisión todo documento que no cuadre. |
+| RF-IN-05 | El sistema valida la coherencia aritmética (suma de líneas, IVA, total) y marca para revisión, con un motivo legible, todo documento que no cuadre, toda factura sin el NIF del cliente (RN-F-06) y todo documento con contenido sospechoso (instrucciones dirigidas al sistema). |
 | RF-IN-06 | El usuario revisa y corrige la extracción en una pantalla con el PDF original al lado antes de que el documento cuente para consultas. |
 | RF-IN-07 | Un documento importado dos veces en la misma cuenta (mismo hash de contenido) se detecta y no se duplica. |
 | RF-IN-08 | Los clientes se deduplican por NIF y, si no hay NIF, se proponen fusiones por similitud de nombre que el usuario confirma. |
@@ -404,7 +404,14 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | Cobro | Pago recibido de una factura, con fecha y forma de pago | `Payment` |
 | Serie | Secuencia de numeración (`F`, `R`, `P`) | `Series` |
 | Documento fuente | PDF importado del histórico | `SourceDocument` |
-| Extracción | Resultado estructurado de leer un documento fuente | `Extraction` |
+| Extracción | Resultado estructurado de leer un documento fuente: lo impreso, campo a campo. Corregirla en la revisión crea otra | `Extraction` |
+| Confianza | Nivel de seguridad de un campo extraído: alta, media o baja. La baja manda el documento a revisión | `Confidence` |
+| Motivo de revisión | Razón legible por la que un documento queda en «requiere revisión»: cuenta que no cuadra, dato que falta, NIF del cliente ausente, confianza baja o contenido sospechoso | `ReviewReason` |
+| Contenido sospechoso | Texto de un documento con instrucciones dirigidas al sistema; se trata como dato | `SuspiciousContent` |
+| Factura histórica | Factura importada y aprobada; de solo lectura, sin serie ni registro de facturación | `HistoricalInvoice` |
+| Presupuesto histórico | Presupuesto importado y aprobado; de solo lectura, separado de los presupuestos que emite la app (ADR-017) | `HistoricalQuote` |
+| Línea histórica | Línea de una factura o un presupuesto históricos, con su importe impreso | `HistoricalLine` |
+| Total impreso | Total que figura en un documento importado: base + cuota − retención de IRPF | `printed_total` |
 | Borrador | Documento aún editable, sin número definitivo | estado `draft` |
 | Emisión | Paso de borrador a factura numerada e inmutable | `issue()` |
 | Registro de facturación | Registro encadenado de cada emisión, según Verifactu | `BillingRecord` |
@@ -1156,7 +1163,7 @@ Formato de hallazgo: ID, severidad (🔴 BLOQUEANTE, 🟠 IMPORTANTE, 🟡 MENOR
   - lo que aplique de la fase 7 del [plan de verificación](./plan-verificacion-kapataz.md): STRIDE, PDF no confiables, OWASP Top 10 y OWASP Top 10 para LLM, aislamiento entre cuentas, privacidad e integridad de las facturas;
   - y, después, el resultado de corregirlo.
 
-  Si las correcciones tocan seguridad (migraciones, permisos, triggers, RLS, autenticación, entradas no confiables o el agente), hay una segunda pasada solo sobre ellas antes del PR. Lo automatizado de la fase 7 ya lo cubre el CI. Los hallazgos que no entran en el PR del bloque van a `HANDOFF.md` → «Pendiente», con el bloque en el que se resuelven. Lo aplican los bloques desde el 3.
+  Si las correcciones tocan seguridad (migraciones, permisos, triggers, RLS, autenticación, entradas no confiables o el agente), hay una segunda pasada solo sobre ellas antes del PR. Lo automatizado de la fase 7 ya lo cubre el CI. Los hallazgos que no entran en el PR del bloque van a `docs/pendientes.md`, en la sección del bloque en el que se resuelven. Lo aplican los bloques desde el 3.
 - Estas comprobaciones por PR no sustituyen a la Parte II, que repite la auditoría completa antes de la release.
 
 ### Mapa de dependencias
@@ -1338,14 +1345,16 @@ Formato de hallazgo: ID, severidad (🔴 BLOQUEANTE, 🟠 IMPORTANTE, 🟡 MENOR
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Cola de ingesta** en el worker (ADR-026) con progreso por SSE; un PDF que falla no detiene los demás y una cuenta no acapara la cola. **Cerrar ADR-026.**
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Pantalla de revisión** con PDF a la izquierda (pdf.js) y campos a la derecha, apilados en el móvil, con los campos dudosos resaltados. ∥
+- [ ] **Pantalla de revisión** con PDF a la izquierda (pdf.js) y campos a la derecha, en pestañas «Datos» y «Documento» en el móvil (Borja, 25/11/2026; `docs/05-diseno-importacion.md`), con los campos dudosos resaltados. ∥
   - 🤖 `arquitecto-vue` · Sonnet 5.5 + `ui-ux` · Sonnet 5.5
 - [ ] **Evaluación de extracción** con Claude real, informe en `docs/04-evaluacion-ia.md`: precisión sobre texto seudonimizado (RNF-06), fugas (RNF-17) y coste por documento. Primera medición del ADR-030, que se cierra en el Bloque 6.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Cerrar ADR-017** (histórico separado de emitidas): `historical_invoices` y `historical_lines` al aprobar una extracción, sin contador ni registros de facturación, y las pruebas del Bloque 4 de su verificación. El Bloque 2 ya verificó el lado de las emitidas.
+- [ ] **Cerrar ADR-017** (histórico separado de emitidas): `historical_invoices` y `historical_lines` al aprobar una extracción, sin contador ni registros de facturación, y las pruebas del Bloque 4 de su verificación. El Bloque 2 ya verificó el lado de las emitidas; las dos pruebas de las consultas que suman y excluyen las dos fuentes van al Bloque 6 (Borja, 29/11/2026).
   - 🤖 `arquitecto-python` · Opus 5.5
 
 **Criterio de terminado:** RNF-06 y RNF-17 medidos; las facturas con errores sembrados quedan en revisión con el motivo correcto.
+
+Excepción aprobada por Borja el 30/11/2026: la evaluación con Claude real (y con ella la medición de RNF-06) se aplaza por presupuesto y se hará antes de la 1.0.0 (`docs/pendientes.md`). El Bloque 4 se integra con RNF-17 medido.
 
 ---
 
@@ -1644,7 +1653,7 @@ Este proyecto se trabaja en muchas sesiones a lo largo de días o semanas. `HAND
 - Al empezar una sesión nueva, lee primero este archivo y `HANDOFF.md`. Con los dos basta para saber el estado y el objetivo actual.
 - No recorras el repositorio por costumbre. Antes de tocar código, identifica los ficheros exactos que afecta la tarea de `HANDOFF.md` → «Objetivo actual» / «Siguiente acción».
 - Consulta `docs/` solo cuando la tarea concreta lo requiera, no de forma preventiva.
-- Si aparece trabajo fuera del objetivo actual, anótalo en `HANDOFF.md` → «Pendiente» en vez de empezarlo sobre la marcha.
+- Si aparece trabajo fuera del objetivo actual, anótalo en vez de empezarlo sobre la marcha: en `HANDOFF.md` → «Pendiente» si es del bloque en curso, y en `docs/pendientes.md`, en la sección de su bloque, si es de otro.
 - Actualiza `HANDOFF.md` al terminar una tarea significativa, no en cada mensaje: estado, completado, pendiente, archivos tocados y siguiente acción. Sé conciso: sin código, sin volcados de log y sin historial de la conversación.
 - Cuando Borja indique que va a terminar la sesión, revisa el trabajo hecho, deja `HANDOFF.md` completo y responde con un resumen breve: qué se hizo, qué queda, ficheros tocados, problemas conocidos y siguiente acción.
 - Usa `/compact` si la sesión se alarga y `/clear` para empezar limpio cuando `HANDOFF.md` esté al día. Evita `/resume`: si `HANDOFF.md` está bien escrito, no hace falta.

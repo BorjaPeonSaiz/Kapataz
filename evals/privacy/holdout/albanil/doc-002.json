@@ -1,0 +1,164 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/albanil/doc-002",
+  "professional": "albanil",
+  "pdf": "samples/holdout/albanil/doc-002.pdf",
+  "document_type": "presupuesto",
+  "layout": "tabla_clasica",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Pepita Pla Espada",
+      "tax_id": "35221353G",
+      "address": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+      "name": "Construcciones Rincón S.L.",
+      "tax_id": "B39844105",
+      "address": "Alameda Bibiana Pascual, 15, 4.º izda., 39300 Torrelavega (Cantabria)"
+    },
+    "number": "PA-2025-0008",
+    "date": "2025-06-04",
+    "valid_until": "2025-07-04",
+    "due_date": null,
+    "lines": [
+      {
+        "concept": "Solado de gres porcelánico",
+        "quantity": "211.5",
+        "unit": "m²",
+        "unit_price": "29.50",
+        "discount": null,
+        "amount": "6239.25",
+        "vat_rate": null
+      },
+      {
+        "concept": "Alicatado de paredes",
+        "quantity": "124.5",
+        "unit": "m²",
+        "unit_price": "26.00",
+        "discount": null,
+        "amount": "3237.00",
+        "vat_rate": null
+      },
+      {
+        "concept": "Recrecido de mortero autonivelante (encargo de Buenaventura Lladó Blanco)",
+        "quantity": "332.5",
+        "unit": "m²",
+        "unit_price": "12.86",
+        "discount": null,
+        "amount": "4275.95",
+        "vat_rate": null
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": null,
+        "base": "13752.20",
+        "amount": "0.00"
+      }
+    ],
+    "reverse_charge": true,
+    "base": "13752.20",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": null,
+    "guarantee": null,
+    "total": "13752.20",
+    "amount_due": "13752.20"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Pepita Pla Espada",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Espada"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "35221353G",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Construcciones Rincón S.L.",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Construcciones"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "B39844105",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda Bibiana Pascual, 15, 4.º izda., 39300 Torrelavega (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "469 11 76 04",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "reformasyalbanileriapla@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Rocío Cabezas",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Cabezas"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Manu Barrio Bayo",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Barrio"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Buenaventura Lladó Blanco",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Blanco"
+      ]
+    }
+  ]
+}

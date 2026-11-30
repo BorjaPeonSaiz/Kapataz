@@ -1,0 +1,167 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/electricista/doc-003",
+  "professional": "electricista",
+  "pdf": "samples/holdout/electricista/doc-003.pdf",
+  "document_type": "presupuesto",
+  "layout": "word_exportado",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Juanito Blanes Bermudez",
+      "tax_id": "58663556D",
+      "address": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+      "name": "Panadería Molins S.L.",
+      "tax_id": "B39047782",
+      "address": "Plaza de Edelmiro Guijarro, 68, 39470 Piélagos (Cantabria)"
+    },
+    "number": "P-2025-0012",
+    "date": "2025-07-18",
+    "valid_until": "2025-08-17",
+    "due_date": null,
+    "lines": [
+      {
+        "concept": "Punto de luz sencillo",
+        "quantity": "2",
+        "unit": "ud",
+        "unit_price": "37.50",
+        "discount": null,
+        "amount": "75.00",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Base de enchufe 16 A (encargo de Gracia Fabregat Salom)",
+        "quantity": "4",
+        "unit": "ud",
+        "unit_price": "35.00",
+        "discount": null,
+        "amount": "140.00",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Cable H07V-K 2,5 mm²",
+        "quantity": "58",
+        "unit": "m",
+        "unit_price": "0.97",
+        "discount": null,
+        "amount": "56.26",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Mano de obra de oficial electricista",
+        "quantity": "5",
+        "unit": "h",
+        "unit_price": "31.00",
+        "discount": null,
+        "amount": "155.00",
+        "vat_rate": "21"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "21",
+        "base": "426.26",
+        "amount": "89.51"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "426.26",
+    "vat_rate": "21",
+    "vat_amount": "89.51",
+    "withholding": null,
+    "guarantee": null,
+    "total": "515.77",
+    "amount_due": "515.77"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Juanito Blanes Bermudez",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "58663556D",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Panadería Molins S.L.",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Panadería"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "B39047782",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Plaza de Edelmiro Guijarro, 68, 39470 Piélagos (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "461 41 89 96",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "electricidadblanes@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Fabiola Checa Segura",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Eleuterio Garmendia",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Gracia Fabregat Salom",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Gracia"
+      ]
+    }
+  ]
+}

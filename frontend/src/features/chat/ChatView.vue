@@ -65,7 +65,7 @@ watch(
 </script>
 
 <template>
-  <div class="mx-auto flex h-dvh w-full max-w-chat flex-col">
+  <div class="mx-auto flex h-[calc(100dvh-var(--app-header-h))] w-full max-w-chat flex-col">
     <header class="flex items-center justify-between gap-2 px-4 py-2 sm:px-6">
       <h1 class="text-xl">{{ t("chat.title") }}</h1>
       <BaseButton variant="ghost" :loading="loggingOut" @click="logout">

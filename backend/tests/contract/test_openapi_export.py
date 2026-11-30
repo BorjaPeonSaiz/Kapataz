@@ -4,6 +4,8 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
+
 TOOL = Path(__file__).resolve().parents[2] / "tools" / "export_openapi.py"
 
 
@@ -29,20 +31,174 @@ def test_openapi_exportado_coincide_con_la_app():
     )
 
 
+_BLOCK_1_PATHS = {
+    "/api/health",
+    "/api/auth/csrf",
+    "/api/auth/register",
+    "/api/auth/verify-email",
+    "/api/auth/login",
+    "/api/auth/logout",
+    "/api/auth/me",
+    "/api/chat",
+}
+
+_DOCUMENT_ROUTES = {
+    ("post", "/api/documents"),
+    ("get", "/api/documents"),
+    ("get", "/api/documents/events"),
+    ("get", "/api/documents/{document_id}"),
+    ("get", "/api/documents/{document_id}/file"),
+    ("get", "/api/documents/{document_id}/customer-candidates"),
+    ("put", "/api/documents/{document_id}/extraction"),
+    ("post", "/api/documents/{document_id}/approve"),
+    ("post", "/api/documents/{document_id}/exclude"),
+    ("post", "/api/documents/{document_id}/reopen"),
+    ("post", "/api/documents/{document_id}/retry"),
+    ("post", "/api/documents/{document_id}/reclassify"),
+}
+
+
+def _schema():
+    return json.loads(_tool().OPENAPI_PATH.read_text(encoding="utf-8"))
+
+
 def test_contrato_publica_las_rutas_del_bloque_1():
-    schema = json.loads(_tool().OPENAPI_PATH.read_text(encoding="utf-8"))
-    assert set(schema["paths"]) == {
-        "/api/health",
-        "/api/auth/csrf",
-        "/api/auth/register",
-        "/api/auth/verify-email",
-        "/api/auth/login",
-        "/api/auth/logout",
-        "/api/auth/me",
-        "/api/chat",
-    }
+    schema = _schema()
+    assert set(schema["paths"]) >= _BLOCK_1_PATHS
     assert "Problem" in schema["components"]["schemas"]
     chat_200 = schema["paths"]["/api/chat"]["post"]["responses"]["200"]
     assert set(chat_200["content"]) == {"text/event-stream"}
     login_401 = schema["paths"]["/api/auth/login"]["post"]["responses"]["401"]
     assert set(login_401["content"]) == {"application/problem+json"}
+
+
+@pytest.mark.req("RF-IN-01")
+@pytest.mark.req("RF-IN-06")
+def test_contrato_publica_las_rutas_de_la_ingesta():
+    schema = _schema()
+    paths = schema["paths"]
+    published = {(method, path) for path, operations in paths.items() for method in operations}
+    assert published == {(m, p) for m, p in _DOCUMENT_ROUTES} | {
+        (m, p) for p in _BLOCK_1_PATHS for m in paths[p]
+    }
+    content_of = {
+        (method, path): {
+            status: set(response.get("content", {}))
+            for status, response in paths[path][method]["responses"].items()
+        }
+        for method, path in _DOCUMENT_ROUTES
+    }
+    for (method, path), responses in content_of.items():
+        # Todo error de la ingesta es problem+json (RFC 9457); sin sesión, 401.
+        assert "401" in responses, (method, path)
+        errors = {status: types for status, types in responses.items() if status >= "400"}
+        assert all(types == {"application/problem+json"} for types in errors.values()), (
+            method,
+            path,
+        )
+        # Lo que va por id de documento responde 404 si no es de la cuenta (RN-10).
+        if "{document_id}" in path:
+            assert "404" in responses, (method, path)
+        # Las escrituras pasan por CSRF y por la suscripción: 403.
+        if method != "get":
+            assert "403" in responses, (method, path)
+    assert content_of[("get", "/api/documents/events")]["200"] == {"text/event-stream"}
+    assert content_of[("get", "/api/documents/{document_id}/file")]["200"] == {"application/pdf"}
+    upload = paths["/api/documents"]["post"]["requestBody"]["content"]
+    assert set(upload) == {"multipart/form-data"}
+
+
+@pytest.mark.req("RN-01")
+def test_contrato_de_la_ingesta_no_publica_importes_como_numeros():
+    # Un número JSON se lee como float en el navegador: importes, cantidades y
+    # porcentajes de la extracción viajan como cadenas decimales.
+    schemas = _schema()["components"]["schemas"]
+    numeric = sorted(
+        f"{name}.{field}"
+        for name in (
+            "ExtractionValues",
+            "PartyValues",
+            "LineValues",
+            "VatRowValues",
+            "ReviewReasonOut",
+        )
+        if name in schemas
+        for field, spec in schemas[name].get("properties", {}).items()
+        if _is_number(spec)
+    )
+    assert "ExtractionValues" in schemas
+    assert numeric == []
+
+
+def _is_number(spec):
+    if spec.get("type") in {"number", "integer"}:
+        return True
+    return any(_is_number(option) for option in spec.get("anyOf", ()))
+
+
+@pytest.mark.req("RF-IN-05")
+@pytest.mark.req("RF-IN-06")
+def test_el_resumen_del_listado_publica_el_numero_de_motivos_de_revision():
+    schemas = _schema()["components"]["schemas"]
+    for name in ("DocumentSummaryOut", "DocumentDetailOut"):
+        count = schemas[name]["properties"]["review_reason_count"]
+        assert count["type"] == "integer", name
+        assert count["minimum"] == 0, name
+        assert "review_reason_count" in schemas[name]["required"], name
+
+
+@pytest.mark.req("RF-IN-07")
+def test_el_duplicado_al_subir_trae_la_fecha_del_documento_que_ya_estaba():
+    duplicate = _schema()["components"]["schemas"]["AlreadyImportedOut"]
+    assert duplicate["properties"]["existing_uploaded_at"] == {
+        "type": "string",
+        "format": "date-time",
+        "title": "Existing Uploaded At",
+    }
+    assert {"existing_document_id", "existing_uploaded_at"} <= set(duplicate["required"])
+
+
+@pytest.mark.req("RF-IN-01")
+def test_los_ficheros_de_la_subida_se_publican_como_binarios():
+    schema = _schema()
+    body = schema["paths"]["/api/documents"]["post"]["requestBody"]["content"][
+        "multipart/form-data"
+    ]["schema"]
+    name = body["$ref"].rsplit("/", 1)[-1]
+    files = schema["components"]["schemas"][name]["properties"]["files"]
+    assert files["type"] == "array"
+    assert files["items"]["type"] == "string"
+    # openapi-typescript solo lo tipa como fichero con format: binary.
+    assert files["items"]["format"] == "binary"
+
+
+@pytest.mark.req("RF-IN-06")
+def test_el_409_de_aprobar_publica_los_motivos_pendientes_como_extension():
+    schema = _schema()
+    schemas = schema["components"]["schemas"]
+    conflict = schema["paths"]["/api/documents/{document_id}/approve"]["post"]["responses"]["409"]
+    assert conflict["content"]["application/problem+json"]["schema"] == {
+        "anyOf": [
+            {"$ref": "#/components/schemas/ApprovalBlockedProblem"},
+            {"$ref": "#/components/schemas/Problem"},
+        ]
+    }
+    blocked = schemas["ApprovalBlockedProblem"]
+    assert blocked["properties"]["type"]["const"] == "/problemas/aprobacion-bloqueada"
+    assert blocked["properties"]["status"]["const"] == 409
+    assert {"type", "title", "status", "pending_reasons"} <= set(blocked["required"])
+    pending = blocked["properties"]["pending_reasons"]
+    assert pending["items"] == {"$ref": "#/components/schemas/PendingReasonOut"}
+    reason = schemas["PendingReasonOut"]
+    assert set(reason["required"]) == {"code", "severity", "field"}
+    assert "total_no_cuadra" in reason["properties"]["code"]["enum"]
+    assert reason["properties"]["severity"]["enum"] == [
+        "blocking",
+        "needs_acknowledgment",
+        "informative",
+    ]
+    # El resto de rutas siguen con el Problem de siempre.
+    other = schema["paths"]["/api/documents/{document_id}/exclude"]["post"]["responses"]["409"]
+    assert other["content"]["application/problem+json"]["schema"] == {
+        "$ref": "#/components/schemas/Problem"
+    }

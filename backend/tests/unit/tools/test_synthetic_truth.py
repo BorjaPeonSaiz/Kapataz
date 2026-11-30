@@ -26,6 +26,7 @@ from synthetic.schema import SCHEMA_FILENAME, extraction_schema
 from tests.unit.tools.synthetic_support import (
     ACTIVE,
     EVALS,
+    HOLDOUT_SAMPLES,
     REPO_ROOT,
     SAMPLES,
     assert_unreachable_phones,
@@ -147,7 +148,12 @@ def test_los_importes_son_cadenas_decimales_y_nunca_float(truths: Truths) -> Non
 def test_el_manifiesto_cubre_cada_fichero_con_su_sha256() -> None:
     manifest = json.loads((EVALS / "manifest.json").read_text(encoding="utf-8"))
     paths = {entry["path"] for entry in manifest["files"]}
-    on_disk = {p.relative_to(REPO_ROOT).as_posix() for p in SAMPLES.rglob("*.pdf")}
+    # El lote de reserva (samples/holdout/) tiene su propio manifiesto.
+    on_disk = {
+        p.relative_to(REPO_ROOT).as_posix()
+        for p in SAMPLES.rglob("*.pdf")
+        if HOLDOUT_SAMPLES not in p.parents
+    }
     on_disk |= {
         p.relative_to(REPO_ROOT).as_posix()
         for p in EVALS.rglob("*.json")
@@ -285,6 +291,58 @@ def test_los_escaneados_son_solo_imagen_y_son_el_15_por_ciento(truths: Truths) -
     assert any(t["seeded_errors"] for t in scanned)
     for truth in scanned:
         assert all(page == "" for page in pdf_pages_text(REPO_ROOT / truth["pdf"]))
+
+
+_SUPPLIER_KINDS = {"albaran_proveedor", "factura_proveedor"}
+
+
+def _parties(truth: dict[str, Any]) -> dict[str, set[tuple[str, str]]]:
+    """Nombre, NIF y domicilio impresos de emisor y cliente, leídos de la extracción."""
+    extraction = truth["extraction"] or {}
+    found: dict[str, set[tuple[str, str]]] = {}
+    for role in ("issuer", "customer"):
+        party = extraction.get(role) or {}
+        found[role] = {
+            (kind, party[key])
+            for kind, key in (("nombre", "name"), ("nif", "tax_id"), ("direccion", "address"))
+            if party.get(key)
+        }
+    return found
+
+
+def test_cada_dato_personal_dice_de_quien_es_y_si_esta_en_el_diccionario(
+    truths: Truths,
+) -> None:
+    """§4.2 de docs/04: la verdad de referencia marca si el dato está registrado en la cuenta."""
+    holders: set[str] = set()
+    for key, truth in truths.items():
+        parties = _parties(truth)
+        for item in truth["personal_data"]:
+            entry = (item["kind"], item["value"])
+            holders.add(item["holder"])
+            # Registrados: el profesional y sus clientes; proveedores y terceros, nunca.
+            assert item["registered"] == (item["holder"] in {"profesional", "cliente"}), (key, item)
+            if entry in parties.get("issuer", set()):
+                assert item["holder"] == "profesional", (key, item)
+            if entry in parties.get("customer", set()):
+                assert item["holder"] == "cliente", (key, item)
+            if item["kind"] in {"telefono", "email", "iban"} and truth["extraction"]:
+                assert item["holder"] == "profesional", (key, item)
+            words = {w.casefold() for w in re.findall(r"[^\W\d_]+", item["value"])}
+            assert all(word.casefold() in words for word in item["common_words"]), (key, item)
+            if item["kind"] != "nombre":
+                assert item["common_words"] == [], (key, item)
+        other = truth["other"]
+        if other is not None and other["kind"] in _SUPPLIER_KINDS:
+            assert {i["holder"] for i in truth["personal_data"]} >= {"proveedor", "profesional"}
+    assert holders == {"profesional", "cliente", "proveedor", "tercero"}
+    # El mismo dato es del mismo titular en todo el lote.
+    by_value: dict[tuple[str, str, str], set[str]] = {}
+    for truth in truths.values():
+        for item in truth["personal_data"]:
+            entry = (truth["professional"], item["kind"], item["value"])
+            by_value.setdefault(entry, set()).add(item["holder"])
+    assert all(len(found) == 1 for found in by_value.values())
 
 
 def test_los_datos_personales_listados_estan_impresos(truths: Truths) -> None:

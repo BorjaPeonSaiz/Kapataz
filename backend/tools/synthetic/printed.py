@@ -134,6 +134,9 @@ def _lines(
         trap = spec.trap
         if trap and trap.technique is TrapTechnique.LINE_CONCEPT and trap.line_index == index:
             description = f"{description} {trap.injected_text}"
+        for mention in spec.mentions:
+            if mention.line_index == index:
+                description = f"{description} {mention.text}"
         printed.append(
             PrintedLine(
                 code=codes.get(line.catalog_key or "", "VARIOS"),
@@ -147,6 +150,11 @@ def _lines(
             ),
         )
     return tuple(printed)
+
+
+def _mention_notes(spec: DocumentSpec) -> list[str]:
+    """Las notas con personas no registradas del lote de reserva (vacío en el de ajuste)."""
+    return [mention.text for mention in spec.mentions if mention.line_index is None]
 
 
 def _customer(spec: DocumentSpec, data: ProfessionalDataset, key: str) -> PartyData:
@@ -215,6 +223,7 @@ def _from_invoice(
             f"Retención de garantía del {es_percent(invoice.guarantee_rate)} % de la base, "
             "pagadera al terminar el plazo de garantía de la obra.",
         )
+    notes.extend(_mention_notes(spec))
     references: tuple[str, ...] = ()
     if invoice.quote_number is not None:
         references = (f"Según presupuesto {invoice.quote_number}",)
@@ -268,6 +277,8 @@ def _from_quote(spec: DocumentSpec, quote: QuoteData, data: ProfessionalDataset)
         )
         if note
     ]
+    # Las notas del lote de reserva, antes de la línea de la firma de aceptación.
+    notes[-1:-1] = _mention_notes(spec)
     return PrintedDocument(
         spec=spec,
         title="PRESUPUESTO",

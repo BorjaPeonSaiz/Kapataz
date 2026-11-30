@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "id": "albanil/doc-024",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-024.pdf",
@@ -19,35 +19,62 @@
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Materiales de Construcción Martorell S.L."
+      "value": "Materiales de Construcción Martorell S.L.",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": [
+        "Materiales",
+        "Construcción"
+      ]
     },
     {
       "kind": "nif",
-      "value": "B39631197"
+      "value": "B39631197",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Glorieta de Verónica Anguita, 94, 39740 Santoña (Cantabria)"
+      "value": "Glorieta de Verónica Anguita, 94, 39740 Santoña (Cantabria)",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Victoriano Garrido Sandoval"
+      "value": "Victoriano Garrido Sandoval",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "52381187K"
+      "value": "52381187K",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+      "value": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "499 12 53 84"
+      "value": "499 12 53 84",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
     },
     {
       "kind": "email",
-      "value": "pedidosmartorell@correo.example"
+      "value": "pedidosmartorell@correo.example",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
     }
   ]
 }

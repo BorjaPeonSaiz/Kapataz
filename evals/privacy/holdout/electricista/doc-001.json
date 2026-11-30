@@ -1,0 +1,181 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/electricista/doc-001",
+  "professional": "electricista",
+  "pdf": "samples/holdout/electricista/doc-001.pdf",
+  "document_type": "factura",
+  "layout": "programa_generico",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Juanito Blanes Bermudez",
+      "tax_id": "58663556D",
+      "address": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+      "name": "Amanda Prieto Solsona",
+      "tax_id": "17076670K",
+      "address": "Alameda de Julie Donoso, 79, bajo, 39770 Laredo (Cantabria)"
+    },
+    "number": "F-2025-0002",
+    "date": "2025-02-05",
+    "valid_until": null,
+    "due_date": "2025-02-20",
+    "lines": [
+      {
+        "concept": "Base de enchufe 16 A",
+        "quantity": "4",
+        "unit": "ud",
+        "unit_price": "36.00",
+        "discount": null,
+        "amount": "144.00",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Cable H07V-K 2,5 mm² en el local de Elisa Ochoa Hierro",
+        "quantity": "15",
+        "unit": "m",
+        "unit_price": "0.88",
+        "discount": null,
+        "amount": "13.20",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Tubo corrugado de 20 mm",
+        "quantity": "20",
+        "unit": "m",
+        "unit_price": "0.61",
+        "discount": null,
+        "amount": "12.20",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Mano de obra de oficial electricista",
+        "quantity": "2.5",
+        "unit": "h",
+        "unit_price": "34.50",
+        "discount": null,
+        "amount": "86.25",
+        "vat_rate": "10"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "10",
+        "base": "255.65",
+        "amount": "25.57"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "255.65",
+    "vat_rate": "10",
+    "vat_amount": "25.57",
+    "withholding": null,
+    "guarantee": null,
+    "total": "281.22",
+    "amount_due": "281.22"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Juanito Blanes Bermudez",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "58663556D",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Amanda Prieto Solsona",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "17076670K",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda de Julie Donoso, 79, bajo, 39770 Laredo (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "461 41 89 96",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "electricidadblanes@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Electricidad Blanes",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Electricidad"
+      ]
+    },
+    {
+      "kind": "iban",
+      "value": "ES61 0000 2863 0483 8397 7245",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Alex Vera",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Ani Elorza Giner",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Elisa Ochoa Hierro",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Hierro"
+      ]
+    }
+  ]
+}

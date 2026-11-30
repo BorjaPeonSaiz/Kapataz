@@ -1,0 +1,2522 @@
+{
+  "schema_version": "1.0.0",
+  "professional": "albanil",
+  "cases": [
+    {
+      "id": "holdout/albanil/txt-001",
+      "channel": "dictado",
+      "text": "Manda a Odalys Angulo el presupuesto de alicatar el baño por correo, que no tiene WhatsApp.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Odalys Angulo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-002",
+      "channel": "nota",
+      "text": "Jennifer Fuertes autoriza a entrar en la vivienda en su ausencia.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Jennifer Fuertes",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Fuertes"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-003",
+      "channel": "dictado",
+      "text": "El aparejador de la obra de Clínica Dental Fuster S.L. es Isaac Peña y quiere la certificación antes del viernes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Clínica Dental Fuster S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Clínica",
+            "Dental"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Isaac Peña",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Peña"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-004",
+      "channel": "dictado",
+      "text": "La factura de Construcciones y Reformas Rincón S.L. la recoge Aristides Luján Mulet, su hijo.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Construcciones y Reformas Rincón S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Construcciones",
+            "Reformas"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Aristides Luján Mulet",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-005",
+      "channel": "nota",
+      "text": "Cliente nuevo: Silvestre Duque Lamas. Pide precio para rematar la fachada.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Silvestre Duque Lamas",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Duque"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-006",
+      "channel": "nota",
+      "text": "Factura a nombre de Susanita Jaume, con domicilio en Plaza Dionisio Peña, 5, 2.º C, 39750 Colindres (Cantabria).",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Susanita Jaume",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "direccion",
+          "value": "Plaza Dionisio Peña, 5, 2.º C, 39750 Colindres (Cantabria)",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-007",
+      "channel": "nota",
+      "text": "Trabajo en casa de Elías Ferrer, Sebastian: cambiar el plato de ducha.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Elías Ferrer, Sebastian",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-008",
+      "channel": "dictado",
+      "text": "Ha venido Ariel Bru a preguntar por el presupuesto de reparar el muro del jardín.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Ariel Bru",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-009",
+      "channel": "dictado",
+      "text": "Anota que Marisa Garrido me ha recomendado a un vecino de Santoña.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Marisa Garrido",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-010",
+      "channel": "dictado",
+      "text": "Recuérdame llamar a Martina Priego León al 464 34 54 79 para lo de alicatar el baño.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Martina Priego León",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "León"
+          ]
+        },
+        {
+          "kind": "telefono",
+          "value": "464 34 54 79",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-011",
+      "channel": "dictado",
+      "text": "El aparejador de la obra de Obras y Proyectos Berrocal S.L. es Roberta Seco Solano y quiere la certificación antes del viernes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Obras y Proyectos Berrocal S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Obras",
+            "Proyectos"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Roberta Seco Solano",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Seco"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-012",
+      "channel": "dictado",
+      "text": "Que me llame Horacio Colom cuando tenga el permiso del ayuntamiento.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Horacio Colom",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-013",
+      "channel": "nota",
+      "text": "Roig Fuentes, Joaquina autoriza a entrar en la vivienda en su ausencia.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Roig Fuentes, Joaquina",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Fuentes"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-014",
+      "channel": "nota",
+      "text": "Visita pedida por Guadalupe Manzanares Pulido, vecina del tercero, para enfoscar el garaje.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Guadalupe Manzanares Pulido",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-015",
+      "channel": "dictado",
+      "text": "He quedado con Amaro Villena en el almacén a las ocho.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Amaro Villena",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-016",
+      "channel": "nota",
+      "text": "Pendiente: llamar a Trinidad Acevedo Moles para confirmar la fecha.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Trinidad Acevedo Moles",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Trinidad"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-017",
+      "channel": "nota",
+      "text": "Cliente nuevo: Pepe González. Pide precio para arreglar la humedad del baño.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Pepe González",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-018",
+      "channel": "nota",
+      "text": "Llaves en el bajo, a nombre de Anacleto Ríos Llorente.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Anacleto Ríos Llorente",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Ríos"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-019",
+      "channel": "dictado",
+      "text": "Manda a María Belén Donoso el presupuesto de cambiar el plato de ducha por correo, que no tiene WhatsApp.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "María Belén Donoso",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-020",
+      "channel": "nota",
+      "text": "Visita pedida por Natalia Alfonso, vecina del tercero, para poner el suelo de la terraza.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Natalia Alfonso",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-021",
+      "channel": "nota",
+      "text": "Pendiente: llamar a RUFINA VIÑAS ALMAZÁN para confirmar la fecha.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "RUFINA VIÑAS ALMAZÁN",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-022",
+      "channel": "dictado",
+      "text": "Anota que Leonor Morillo me ha recomendado a un vecino de Cabezón de la Sal.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Leonor Morillo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-023",
+      "channel": "dictado",
+      "text": "¿Tengo algo pendiente de cobrar con Eutimio Barros Lucas?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Eutimio Barros Lucas",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Barros"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-024",
+      "channel": "nota",
+      "text": "Contacto en obra: Darío Tudela Echeverría, tel. 467 98 90 46.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Darío Tudela Echeverría",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "telefono",
+          "value": "467 98 90 46",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-025",
+      "channel": "nota",
+      "text": "Visita pedida por María Cristina Coll, vecina del tercero, para levantar el tabique de la cocina.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "María Cristina Coll",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-026",
+      "channel": "dictado",
+      "text": "Todavía me debe Sabas Izaguirre lo de rematar la fachada, desde enero.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Sabas Izaguirre",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-027",
+      "channel": "dictado",
+      "text": "Anota que Candela Roda Matas me ha recomendado a un vecino de Torrelavega.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Candela Roda Matas",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Matas"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-028",
+      "channel": "dictado",
+      "text": "El señor Moliner quiere cambiar el día de la visita al jueves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Moliner",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-029",
+      "channel": "nota",
+      "text": "Factura a nombre de Rico Torrijos Ayala, con domicilio en Avenida Anunciación Martín, 23, 3.º D, 39470 Piélagos (Cantabria).",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Rico Torrijos Ayala",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Rico"
+          ]
+        },
+        {
+          "kind": "direccion",
+          "value": "Avenida Anunciación Martín, 23, 3.º D, 39470 Piélagos (Cantabria)",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-030",
+      "channel": "nota",
+      "text": "Visita pedida por Ofelia Carrasco Duarte, vecina del tercero, para rematar la fachada.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Ofelia Carrasco Duarte",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-031",
+      "channel": "nota",
+      "text": "Administradora de la finca: Maribel Barba Somoza. Pide copia de las facturas de la comunidad.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Maribel Barba Somoza",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Barba"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-032",
+      "channel": "dictado",
+      "text": "El aparejador de la obra de Promociones Girona S.L. es Arturo Perelló y quiere la certificación antes del viernes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Promociones Girona S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Promociones"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Arturo Perelló",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-033",
+      "channel": "dictado",
+      "text": "Anota que Tere Barco me ha recomendado a un vecino de Santander.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Tere Barco",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Barco"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-034",
+      "channel": "dictado",
+      "text": "¿Cuánto le cobré a Fernanda Barreda la última vez que fui a cambiar el plato de ducha?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Fernanda Barreda",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-035",
+      "channel": "dictado",
+      "text": "Apunta que mañana a las nueve voy a casa de Renata Morales Chico a poner el suelo de la terraza.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Renata Morales Chico",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Chico"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-036",
+      "channel": "dictado",
+      "text": "Dile a Maristela Baró que el material llega el martes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Maristela Baró",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-037",
+      "channel": "dictado",
+      "text": "He quedado con Nazaret Cerro en el almacén a las ocho.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Nazaret Cerro",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Cerro"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-038",
+      "channel": "dictado",
+      "text": "El aparejador de la obra de Eleuterio Franch Garmendia es Martina Naranjo y quiere la certificación antes del viernes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Eleuterio Franch Garmendia",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Martina Naranjo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Naranjo"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-039",
+      "channel": "dictado",
+      "text": "Hazme un presupuesto para Eliseo Ballesteros Uribe: rematar la fachada, con el material incluido.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Eliseo Ballesteros Uribe",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-040",
+      "channel": "dictado",
+      "text": "Dile a Teodoro Anguita Ropero que el material llega el martes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Teodoro Anguita Ropero",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-041",
+      "channel": "dictado",
+      "text": "Apunta que mañana a las nueve voy a casa de Heliodoro Arrieta a cambiar el plato de ducha.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Heliodoro Arrieta",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-042",
+      "channel": "dictado",
+      "text": "Jose Angel Morán Gargallo ha pagado la señal por Bizum; apúntalo cuando lo veas en el banco.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Jose Angel Morán Gargallo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Angel"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-043",
+      "channel": "nota",
+      "text": "Obra de Eleuterio Franch Garmendia: la encargada ahora es Mayte Maestre.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Eleuterio Franch Garmendia",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Mayte Maestre",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Maestre"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-044",
+      "channel": "nota",
+      "text": "Isabela Alvarez autoriza a entrar en la vivienda en su ausencia.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Isabela Alvarez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-045",
+      "channel": "nota",
+      "text": "Llaves en el bajo, a nombre de Gisbert Fajardo, Evangelina.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Gisbert Fajardo, Evangelina",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-046",
+      "channel": "nota",
+      "text": "Cliente nuevo: Calatayud Marco, Ambrosio. Pide precio para poner el suelo de la terraza.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Calatayud Marco, Ambrosio",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-047",
+      "channel": "dictado",
+      "text": "Todavía me debe Casemiro Prieto Bermejo lo de enfoscar el garaje, desde enero.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Casemiro Prieto Bermejo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-048",
+      "channel": "dictado",
+      "text": "Anota que Isidro Reina me ha recomendado a un vecino de Santander.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Isidro Reina",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Reina"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-049",
+      "channel": "dictado",
+      "text": "He quedado con Marcela Yáñez en el almacén a las ocho.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Marcela Yáñez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-050",
+      "channel": "dictado",
+      "text": "Hazme un presupuesto para José Ángel Tejera Fernández: reparar el muro del jardín, con el material incluido.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "José Ángel Tejera Fernández",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Ángel"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-051",
+      "channel": "nota",
+      "text": "Visita pedida por Mirta Batlle, vecina del tercero, para cambiar el plato de ducha.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Mirta Batlle",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-052",
+      "channel": "nota",
+      "text": "Pendiente: llamar a DOMINGA ARRANZ BUSTOS para confirmar la fecha.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "DOMINGA ARRANZ BUSTOS",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-053",
+      "channel": "nota",
+      "text": "Basilio Riera Ramón autoriza a entrar en la vivienda en su ausencia.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Basilio Riera Ramón",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-054",
+      "channel": "nota",
+      "text": "Pendiente: llamar a Sofía Robles Sedano para confirmar la fecha.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Sofía Robles Sedano",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-055",
+      "channel": "dictado",
+      "text": "Dile a Consuelo Diéguez Carretero que el material llega el martes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Consuelo Diéguez Carretero",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Consuelo",
+            "Carretero"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-056",
+      "channel": "nota",
+      "text": "Cliente nuevo: Narcisa Llabrés. Pide precio para alicatar el baño.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Narcisa Llabrés",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-057",
+      "channel": "dictado",
+      "text": "¿Cuánto le cobré a Arcelia Tormo la última vez que fui a poner el suelo de la terraza?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Arcelia Tormo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-058",
+      "channel": "dictado",
+      "text": "Pepe Sanjuan ha pagado la señal por Bizum; apúntalo cuando lo veas en el banco.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Pepe Sanjuan",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-059",
+      "channel": "dictado",
+      "text": "Busca el presupuesto que le hice a Anselma Cañellas Montalbán en primavera.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Anselma Cañellas Montalbán",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-060",
+      "channel": "dictado",
+      "text": "Mañana no puedo ir a lo de Teresita Manrique Guardiola; que abra Rosalva Landa Mora, que tiene llaves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Teresita Manrique Guardiola",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Rosalva Landa Mora",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Mora"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-061",
+      "channel": "nota",
+      "text": "Llaves en el bajo, a nombre de MARCELA VÉLEZ CANTERO.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "MARCELA VÉLEZ CANTERO",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "CANTERO"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-062",
+      "channel": "dictado",
+      "text": "Busca el presupuesto que le hice a Candelas Castelló en primavera.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Candelas Castelló",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-063",
+      "channel": "dictado",
+      "text": "Mañana no puedo ir a lo de Obras y Proyectos Berrocal S.L.; que abra Pedro Alfaro Aznar, que tiene llaves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Obras y Proyectos Berrocal S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Obras",
+            "Proyectos"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Pedro Alfaro Aznar",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-064",
+      "channel": "dictado",
+      "text": "Apunta que mañana a las nueve voy a casa de Ciriaco Bernal a alicatar el baño.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Ciriaco Bernal",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-065",
+      "channel": "dictado",
+      "text": "Ha venido Telmo Valdés a preguntar por el presupuesto de alicatar el baño.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Telmo Valdés",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-066",
+      "channel": "nota",
+      "text": "Obra de Teresita Manrique Guardiola: el encargado ahora es Fulgencio Espejo.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Teresita Manrique Guardiola",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Fulgencio Espejo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Espejo"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-067",
+      "channel": "dictado",
+      "text": "Mañana no puedo ir a lo de Construcciones y Reformas Rincón S.L.; que abra Aitana Esteve, que tiene llaves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Construcciones y Reformas Rincón S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Construcciones",
+            "Reformas"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Aitana Esteve",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-068",
+      "channel": "dictado",
+      "text": "Todavía me debe Fermín Atienza Aguirre lo de alicatar el baño, desde enero.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Fermín Atienza Aguirre",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-069",
+      "channel": "dictado",
+      "text": "Dile a Carlito Valero que el material llega el martes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Carlito Valero",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-070",
+      "channel": "dictado",
+      "text": "Que me llame Viviana Gras cuando tenga el permiso del ayuntamiento.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Viviana Gras",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-071",
+      "channel": "nota",
+      "text": "Factura a nombre de Sandra Folch, con domicilio en Camino Mónica Soler, 112, 4.º izda., 39600 Camargo (Cantabria).",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Sandra Folch",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "direccion",
+          "value": "Camino Mónica Soler, 112, 4.º izda., 39600 Camargo (Cantabria)",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-072",
+      "channel": "nota",
+      "text": "Contacto en obra: CIRO PONS TALAVERA, tel. 465 97 69 13.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "CIRO PONS TALAVERA",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "telefono",
+          "value": "465 97 69 13",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-073",
+      "channel": "nota",
+      "text": "Cliente nuevo: Marcos Pelayo Miranda. Pide precio para levantar el tabique de la cocina.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Marcos Pelayo Miranda",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-074",
+      "channel": "dictado",
+      "text": "Manda a Fortunata Bolaños Mariño el presupuesto de cambiar el plato de ducha por correo, que no tiene WhatsApp.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Fortunata Bolaños Mariño",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-075",
+      "channel": "nota",
+      "text": "Administrador de la finca: Onofre Nogueira. Pide copia de las facturas de la comunidad.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Onofre Nogueira",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-076",
+      "channel": "dictado",
+      "text": "Recuérdame llamar a Alma Carrión Roura al 467 72 32 89 para lo de reparar el muro del jardín.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Alma Carrión Roura",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Alma"
+          ]
+        },
+        {
+          "kind": "telefono",
+          "value": "467 72 32 89",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-077",
+      "channel": "dictado",
+      "text": "¿Cuánto le cobré a Milagros Campo la última vez que fui a reparar el muro del jardín?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Milagros Campo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Milagros",
+            "Campo"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-078",
+      "channel": "dictado",
+      "text": "Jose Ignacio Barroso Catalá ha pagado la señal por Bizum; apúntalo cuando lo veas en el banco.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Jose Ignacio Barroso Catalá",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-079",
+      "channel": "dictado",
+      "text": "Hazme un presupuesto para Nidia Vazquez: alicatar el baño, con el material incluido.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Nidia Vazquez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-080",
+      "channel": "dictado",
+      "text": "Recuérdame llamar a Rodolfo Arnau al 467 80 76 18 para lo de enfoscar el garaje.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Rodolfo Arnau",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "telefono",
+          "value": "467 80 76 18",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-081",
+      "channel": "dictado",
+      "text": "Ha venido Cirino Goñi a preguntar por el presupuesto de alicatar el baño.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Cirino Goñi",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-082",
+      "channel": "dictado",
+      "text": "La factura de Promociones Girona S.L. la recoge Buenaventura Juliá, su hijo.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Promociones Girona S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Promociones"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Buenaventura Juliá",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-083",
+      "channel": "nota",
+      "text": "Llaves en el bajo, a nombre de PÁNFILO ARAGONÉS CONESA.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "PÁNFILO ARAGONÉS CONESA",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-084",
+      "channel": "nota",
+      "text": "Administradora de la finca: Falcó Boada, Perlita. Pide copia de las facturas de la comunidad.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Falcó Boada, Perlita",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-085",
+      "channel": "dictado",
+      "text": "Busca el presupuesto que le hice a Apolinar Quiroga Portillo en primavera.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Apolinar Quiroga Portillo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-086",
+      "channel": "nota",
+      "text": "Obra de Eleuterio Franch Garmendia: la encargada ahora es Lucía Olivé Amorós.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Eleuterio Franch Garmendia",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Lucía Olivé Amorós",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-087",
+      "channel": "dictado",
+      "text": "Hazme un presupuesto para Luisina Baños Calvet: arreglar la humedad del baño, con el material incluido.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Luisina Baños Calvet",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-088",
+      "channel": "nota",
+      "text": "Contacto en obra: Aura Pujadas, tel. 465 84 38 63.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Aura Pujadas",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "telefono",
+          "value": "465 84 38 63",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-089",
+      "channel": "nota",
+      "text": "Factura a nombre de DANILO CORDERO OSUNA, con domicilio en Plaza Adolfo Serna, 3, 3.º D, 39610 El Astillero (Cantabria).",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "DANILO CORDERO OSUNA",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "CORDERO"
+          ]
+        },
+        {
+          "kind": "direccion",
+          "value": "Plaza Adolfo Serna, 3, 3.º D, 39610 El Astillero (Cantabria)",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-090",
+      "channel": "nota",
+      "text": "Pendiente: llamar a Florina Ávila Vendrell para confirmar la fecha.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Florina Ávila Vendrell",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-091",
+      "channel": "dictado",
+      "text": "Que me llame Gabino Barrera Ferrando cuando tenga el permiso del ayuntamiento.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Gabino Barrera Ferrando",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-092",
+      "channel": "dictado",
+      "text": "¿Cuánto le cobré a Pancho Garay Niño la última vez que fui a arreglar la humedad del baño?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Pancho Garay Niño",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Niño"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-093",
+      "channel": "nota",
+      "text": "Trabajo en casa de Teodosio Tejedor: arreglar la humedad del baño.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Teodosio Tejedor",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Tejedor"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-094",
+      "channel": "nota",
+      "text": "Llaves en el bajo, a nombre de Patricia Lledó Figuerola.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Patricia Lledó Figuerola",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-095",
+      "channel": "dictado",
+      "text": "El aparejador de la obra de Clínica Dental Fuster S.L. es Amada Báez y quiere la certificación antes del viernes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Clínica Dental Fuster S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Clínica",
+            "Dental"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Amada Báez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Amada"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-096",
+      "channel": "dictado",
+      "text": "La señora Martinez quiere cambiar el día de la visita al jueves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Martinez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-097",
+      "channel": "dictado",
+      "text": "Dile a Javi Herranz que el material llega el martes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Javi Herranz",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-098",
+      "channel": "dictado",
+      "text": "Mañana no puedo ir a lo de Clínica Dental Fuster S.L.; que abra Saturnino Frías Sandoval, que tiene llaves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Clínica Dental Fuster S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Clínica",
+            "Dental"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Saturnino Frías Sandoval",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-099",
+      "channel": "dictado",
+      "text": "Apunta que mañana a las nueve voy a casa de Emilio Serna a levantar el tabique de la cocina.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Emilio Serna",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-100",
+      "channel": "dictado",
+      "text": "Me ha llamado María Jesús Sanmartín, que quiere que vaya a rematar la fachada esta semana.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "María Jesús Sanmartín",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-101",
+      "channel": "dictado",
+      "text": "Todavía me debe Amaro Castillo lo de enfoscar el garaje, desde enero.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Amaro Castillo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Castillo"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-102",
+      "channel": "dictado",
+      "text": "Todavía me debe Fidela Puerta lo de reparar el muro del jardín, desde enero.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Fidela Puerta",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Puerta"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-103",
+      "channel": "dictado",
+      "text": "Hazme un presupuesto para Aura Duran Castrillo: poner el suelo de la terraza, con el material incluido.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Aura Duran Castrillo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-104",
+      "channel": "nota",
+      "text": "Contacto en obra: ESPIRIDIÓN SÁENZ ASENSIO, tel. 460 60 39 37.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "ESPIRIDIÓN SÁENZ ASENSIO",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "telefono",
+          "value": "460 60 39 37",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-105",
+      "channel": "dictado",
+      "text": "Me ha llamado Paula Jurado, que quiere que vaya a rematar la fachada esta semana.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Paula Jurado",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Jurado"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-106",
+      "channel": "dictado",
+      "text": "Cuando termine en lo de Promociones Girona S.L., paso por casa de Vilma Goicoechea Sans, que me ha pedido que le mire una cosa.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Promociones Girona S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Promociones"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Vilma Goicoechea Sans",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-107",
+      "channel": "nota",
+      "text": "Obra de Serafina Arroyo Araujo: la encargada ahora es Fidela Velázquez.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Serafina Arroyo Araujo",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Fidela Velázquez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-108",
+      "channel": "dictado",
+      "text": "Recuérdame llamar a Porfirio Batalla al 469 26 18 41 para lo de cambiar el plato de ducha.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Porfirio Batalla",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Batalla"
+          ]
+        },
+        {
+          "kind": "telefono",
+          "value": "469 26 18 41",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-109",
+      "channel": "dictado",
+      "text": "Hermenegildo Lago Molins ha pagado la señal por Bizum; apúntalo cuando lo veas en el banco.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Hermenegildo Lago Molins",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Lago"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-110",
+      "channel": "dictado",
+      "text": "La factura de Edificaciones Cardona S.L. la recoge Goyo Llanos Medina, su hijo.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Edificaciones Cardona S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Edificaciones"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Goyo Llanos Medina",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Llanos"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-111",
+      "channel": "dictado",
+      "text": "Me ha llamado Sarita Casas Muñoz, que quiere que vaya a enfoscar el garaje esta semana.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Sarita Casas Muñoz",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Casas"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-112",
+      "channel": "dictado",
+      "text": "Eduardo Hervia Mosquera ha pagado la señal por Bizum; apúntalo cuando lo veas en el banco.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Eduardo Hervia Mosquera",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-113",
+      "channel": "dictado",
+      "text": "La factura de Edificaciones Cardona S.L. la recoge Julián Sacristán Arteaga, su hijo.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Edificaciones Cardona S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Edificaciones"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Julián Sacristán Arteaga",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-114",
+      "channel": "dictado",
+      "text": "Ha venido Paulino Pineda a preguntar por el presupuesto de levantar el tabique de la cocina.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Paulino Pineda",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-115",
+      "channel": "dictado",
+      "text": "La señora Guijarro quiere cambiar el día de la visita al jueves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Guijarro",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-116",
+      "channel": "dictado",
+      "text": "Cuando termine en lo de Edificaciones Cardona S.L., paso por casa de Selena Amores Melero, que me ha pedido que le mire una cosa.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Edificaciones Cardona S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Edificaciones"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Selena Amores Melero",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Amores"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-117",
+      "channel": "dictado",
+      "text": "¿Tengo algo pendiente de cobrar con Rafa Hernández Haro?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Rafa Hernández Haro",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-118",
+      "channel": "dictado",
+      "text": "Cuando termine en lo de Edificaciones Cardona S.L., paso por casa de René Hurtado, que me ha pedido que le mire una cosa.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Edificaciones Cardona S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Edificaciones"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "René Hurtado",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-119",
+      "channel": "dictado",
+      "text": "Manda a Sarita Valle el presupuesto de alicatar el baño por correo, que no tiene WhatsApp.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Sarita Valle",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Valle"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-120",
+      "channel": "nota",
+      "text": "Trabajo en casa de Simó Montes, Tito: cambiar el plato de ducha.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Simó Montes, Tito",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Montes"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-121",
+      "channel": "dictado",
+      "text": "Cuando termine en lo de Edificaciones Cardona S.L., paso por casa de Felipa Olivera Menendez, que me ha pedido que le mire una cosa.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Edificaciones Cardona S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Edificaciones"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Felipa Olivera Menendez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-122",
+      "channel": "dictado",
+      "text": "¿Tengo algo pendiente de cobrar con Esteban Pinedo Sevillano?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Esteban Pinedo Sevillano",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-123",
+      "channel": "dictado",
+      "text": "He quedado con Sandalio Trujillo en el almacén a las ocho.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Sandalio Trujillo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-124",
+      "channel": "dictado",
+      "text": "Me ha llamado Ileana Borja, que quiere que vaya a poner el suelo de la terraza esta semana.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Ileana Borja",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-125",
+      "channel": "nota",
+      "text": "Abilio Montserrat autoriza a entrar en la vivienda en su ausencia.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Abilio Montserrat",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-126",
+      "channel": "dictado",
+      "text": "Busca el presupuesto que le hice a Ibán Ocaña Martí en primavera.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Ibán Ocaña Martí",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-127",
+      "channel": "dictado",
+      "text": "¿Cuánto le cobré a Nicodemo Carmona Morata la última vez que fui a poner el suelo de la terraza?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Nicodemo Carmona Morata",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-128",
+      "channel": "dictado",
+      "text": "Manda a Tere Gil el presupuesto de rematar la fachada por correo, que no tiene WhatsApp.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Tere Gil",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-129",
+      "channel": "dictado",
+      "text": "¿Tengo algo pendiente de cobrar con Mateo Alemany?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Mateo Alemany",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-130",
+      "channel": "dictado",
+      "text": "Me ha llamado Carlito Zamora Garriga, que quiere que vaya a poner el suelo de la terraza esta semana.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Carlito Zamora Garriga",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-131",
+      "channel": "nota",
+      "text": "Contacto en obra: Salvador Parejo, tel. 465 89 24 05.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Salvador Parejo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Salvador"
+          ]
+        },
+        {
+          "kind": "telefono",
+          "value": "465 89 24 05",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-132",
+      "channel": "dictado",
+      "text": "Mañana no puedo ir a lo de Construcciones y Reformas Rincón S.L.; que abra Amaya Rosselló, que tiene llaves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Construcciones y Reformas Rincón S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Construcciones",
+            "Reformas"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Amaya Rosselló",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-133",
+      "channel": "nota",
+      "text": "Trabajo en casa de Manu Zorrilla Huguet: rematar la fachada.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Manu Zorrilla Huguet",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-134",
+      "channel": "dictado",
+      "text": "Cuando termine en lo de Promociones Girona S.L., paso por casa de Albina Nicolás, que me ha pedido que le mire una cosa.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Promociones Girona S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Promociones"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Albina Nicolás",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-135",
+      "channel": "dictado",
+      "text": "La señora Bermudez quiere cambiar el día de la visita al jueves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Bermudez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-136",
+      "channel": "dictado",
+      "text": "Que me llame Pilar Campillo Abellán cuando tenga el permiso del ayuntamiento.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Pilar Campillo Abellán",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Pilar"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-137",
+      "channel": "dictado",
+      "text": "Busca el presupuesto que le hice a Lucio Vigil en primavera.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Lucio Vigil",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-138",
+      "channel": "nota",
+      "text": "Trabajo en casa de TATIANA COBO POMARES: reparar el muro del jardín.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "TATIANA COBO POMARES",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-139",
+      "channel": "dictado",
+      "text": "La factura de Construcciones Rincón S.L. la recoge Germán Molina, su hijo.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Construcciones Rincón S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Construcciones"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Germán Molina",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Molina"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-140",
+      "channel": "dictado",
+      "text": "Que me llame Kike Aramburu Almeida cuando tenga el permiso del ayuntamiento.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Kike Aramburu Almeida",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-141",
+      "channel": "nota",
+      "text": "Administrador de la finca: Cortina Ballester, Amílcar. Pide copia de las facturas de la comunidad.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Cortina Ballester, Amílcar",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Cortina"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-142",
+      "channel": "dictado",
+      "text": "Recuérdame llamar a Jesús Arana Aguilera al 466 97 70 49 para lo de levantar el tabique de la cocina.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Jesús Arana Aguilera",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "telefono",
+          "value": "466 97 70 49",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-143",
+      "channel": "dictado",
+      "text": "He quedado con Natalia Cañas Rius en el almacén a las ocho.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Natalia Cañas Rius",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-144",
+      "channel": "nota",
+      "text": "Administradora de la finca: Genoveva Vidal. Pide copia de las facturas de la comunidad.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Genoveva Vidal",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-145",
+      "channel": "dictado",
+      "text": "Apunta que mañana a las nueve voy a casa de María Fernanda Avilés a poner el suelo de la terraza.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "María Fernanda Avilés",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-146",
+      "channel": "nota",
+      "text": "Obra de Serafina Arroyo Araujo: la encargada ahora es Yuste Vargas, Lupita.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Serafina Arroyo Araujo",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Yuste Vargas, Lupita",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-147",
+      "channel": "nota",
+      "text": "Factura a nombre de Julieta Casals, con domicilio en Glorieta Carlota Blanch, 53, 1.º A, 39470 Piélagos (Cantabria).",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Julieta Casals",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "direccion",
+          "value": "Glorieta Carlota Blanch, 53, 1.º A, 39470 Piélagos (Cantabria)",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-148",
+      "channel": "dictado",
+      "text": "¿Tengo algo pendiente de cobrar con Concha Nevado?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Concha Nevado",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Nevado"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-149",
+      "channel": "dictado",
+      "text": "El señor Lorenzo quiere cambiar el día de la visita al jueves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Lorenzo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/albanil/txt-150",
+      "channel": "dictado",
+      "text": "Ha venido Toribio Adadia Bernat a preguntar por el presupuesto de arreglar la humedad del baño.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Toribio Adadia Bernat",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    }
+  ]
+}

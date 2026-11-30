@@ -46,6 +46,7 @@ Propuesta: opción 4.
 - **Todo lo que va a Claude pasa por aquí:** mensajes, transcripciones, fragmentos recuperados, resultados de herramientas, reintentos y errores.
 - **Nunca se envía** un PDF, una imagen ni un audio: el texto se obtiene en nuestro servidor (ADR-010, ADR-011).
 - La tabla de equivalencias no se guarda en logs ni en `agent_runs`.
+- **Custodia en la ingesta** (Borja, 24/11/2026): la tabla es de cada documento y vive solo en memoria mientras dura la tarea. No se guarda en ningún sitio; si la tarea falla, se rehace al reintentar.
 - El usuario sabe, antes de usar la IA, que Anthropic recibe solo texto seudonimizado (RNF-01).
 
 ## Consecuencias

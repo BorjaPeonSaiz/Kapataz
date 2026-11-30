@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "id": "electricista/doc-011",
   "professional": "electricista",
   "pdf": "samples/electricista/doc-011.pdf",
@@ -102,35 +102,59 @@
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Sara Batlle Cardona"
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "39579038V"
+      "value": "39579038V",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Damián Hervia Serra"
+      "value": "Damián Hervia Serra",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "44351713P"
+      "value": "44351713P",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Avenida Eliana Lago, 90, 1.º B, 39011 Santander (Cantabria)"
+      "value": "Avenida Eliana Lago, 90, 1.º B, 39011 Santander (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "461 76 20 57"
+      "value": "461 76 20 57",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "email",
-      "value": "electricidadbatlle@correo.example"
+      "value": "electricidadbatlle@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     }
   ]
 }

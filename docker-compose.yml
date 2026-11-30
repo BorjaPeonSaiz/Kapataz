@@ -53,8 +53,19 @@ x-kapataz-app-environment: &kapataz-app-environment
 services:
   kapataz:
     <<: *kapataz-app
+    # Disco temporal de las subidas (ADR-010, S4-01). El parser multipart pasa
+    # al disco cada PDF de más de 1 MiB, en TMPDIR. Como mucho hay 4 subidas a
+    # la vez de 41 MiB (MAX_CONCURRENT_UPLOADS y MAX_UPLOAD_BODY_BYTES en
+    # api/routers/documents.py): 164 MiB. Es un tmpfs aparte para que una
+    # subida no deje sin /tmp al resto del proceso. Lo que ocupa cuenta en el
+    # límite de memoria de abajo. Si cambia una cifra, cambian las tres; lo
+    # comprueba tests/security/test_subida_cabe_en_disco_temporal.py.
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /var/tmp:size=192m,mode=1777
     environment:
       <<: *kapataz-app-environment
+      TMPDIR: /var/tmp
     depends_on:
       kapataz-db:
         condition: service_healthy
@@ -91,14 +102,15 @@ services:
     networks:
       - kapataz-internal
       - kapataz-egress
-    # Hasta que el worker tenga su propio latido (Bloque 4, ADR-026), se
-    # comprueba que el proceso principal es el worker.
+    # Latido del worker (ADR-026): mientras su bucle está vivo y la base de
+    # datos responde, toca /tmp/kapataz-worker.heartbeat cada 15 s
+    # (infrastructure/queue/worker_app.py). Sin latido en 60 s, está caído.
     healthcheck:
       test:
         - CMD
         - python
         - -c
-        - "import sys; sys.exit(0 if b'kapataz.worker' in open('/proc/1/cmdline', 'rb').read() else 1)"
+        - "import os, sys, time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/kapataz-worker.heartbeat') < 60 else 1)"
       interval: 30s
       timeout: 5s
       retries: 3

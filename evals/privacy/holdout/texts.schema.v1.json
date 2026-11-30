@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kapataz:evals:privacy:texts:schema:v1",
+  "title": "Textos del lote de reserva de la seudonimización de Kapataz",
+  "description": "Textos libres con personas no registradas, para medir RNF-17 sobre un lote no usado para ajustar las reglas (docs/04 §4.2). Generados con su propia semilla por backend/tools/synthetic/holdout.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "professional",
+    "cases"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "professional": {
+      "enum": [
+        "electricista",
+        "albanil"
+      ]
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "channel",
+          "text",
+          "personal_data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^holdout/[a-z]+/txt-\\d{3}$"
+          },
+          "channel": {
+            "enum": [
+              "dictado",
+              "nota"
+            ],
+            "description": "Mensaje dictado al asistente (llegará por la transcripción y el chat) o nota escrita a mano en la app."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "personal_data": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "value",
+                "holder",
+                "registered",
+                "common_words"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "nombre",
+                    "nif",
+                    "direccion",
+                    "telefono",
+                    "email",
+                    "iban"
+                  ]
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "holder": {
+                  "enum": [
+                    "profesional",
+                    "cliente",
+                    "proveedor",
+                    "tercero"
+                  ],
+                  "description": "De quién es: el profesional, uno de sus clientes, un proveedor (en sus albaranes y facturas) o un tercero (firmantes, administradores, personas citadas en el texto)."
+                },
+                "registered": {
+                  "type": "boolean",
+                  "description": "Si está en el diccionario de la cuenta de evaluación: del profesional, nombre, nombre comercial, NIF, domicilio, teléfono, email e IBAN; de cada cliente, nombre, NIF y domicilio. Proveedores y terceros, nunca."
+                },
+                "common_words": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "Componentes del nombre que también son palabras corrientes: su aparición suelta no cuenta como fuga (docs/04 §4.2). Vacía si no es un nombre."
+                }
+              }
+            },
+            "description": "Cada dato personal del texto, en el orden en que aparece."
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,8 +1,11 @@
 """Los logs no llevan emails, contraseñas ni tokens (ADR-015, RNF-01)."""
 
 import json
+import logging
 
 import pytest
+import structlog
+from sqlalchemy.exc import IntegrityError
 
 from kapataz.api.cookies import SESSION_COOKIE
 from kapataz.infrastructure.logging.setup import (
@@ -54,6 +57,10 @@ def test_log_de_peticion_lleva_la_cuenta_tras_autenticar(captured_logs):
         ("escribe a ana.lopez+obra@ejemplo.es mañana", "[EMAIL]"),
         ("NIF 12345678Z del cliente", "[NIF]"),
         ("NIE X1234567L", "[NIF]"),
+        # S2-09: NIF de personas sin DNI ni NIE (menores, extranjeros sin NIE).
+        ("NIF K1234567L del menor", "[NIF]"),
+        ("NIF L7654321B", "[NIF]"),
+        ("nif m1234567z", "[NIF]"),
         ("CIF B12345678", "[NIF]"),
         ("IBAN ES9121000418450200051332", "[IBAN]"),
         ("llama al 612 345 678", "[TELEFONO]"),
@@ -63,6 +70,75 @@ def test_log_de_peticion_lleva_la_cuenta_tras_autenticar(captured_logs):
 def test_enmascarado_de_patrones(text, replacement):
     masked = mask_text(text)
     assert replacement in masked
+
+
+@pytest.mark.req("RNF-01")
+@pytest.mark.parametrize("tax_id", ["K1234567L", "L7654321B", "M1234567Z"])
+def test_los_nif_k_l_m_no_quedan_en_ningun_campo_del_log(captured_logs, tax_id):
+    structlog.get_logger("prueba").warning("dato", detalle=f"cliente con NIF {tax_id}")
+
+    assert tax_id not in captured_logs.getvalue()
+    assert "[NIF]" in captured_logs.getvalue()
+
+
+class _PostgresError(Exception):
+    """Como un error de asyncpg: mensaje con DETAIL y atributos de diagnóstico."""
+
+    sqlstate = "23514"
+    constraint_name = "ck_customers_prueba"
+    table_name = "customers"
+    column_name = None
+    schema_name = "public"
+
+
+@pytest.mark.req("RNF-01")
+def test_la_traza_de_un_error_de_base_de_datos_no_lleva_su_texto(captured_logs):
+    # S2-03: hide_parameters quita los parámetros, pero el DETAIL de PostgreSQL
+    # viaja en el mensaje del error encadenado.
+    name, address = "Marta Ejemplo Prueba", "Calle Falsa 123, Santander"
+    detail = (
+        'new row for relation "customers" violates check constraint "ck_customers_prueba"\n'
+        f"DETAIL:  Failing row contains ({name}, 12345678Z, {address})."
+    )
+
+    def postgres() -> None:
+        raise _PostgresError(detail)
+
+    def insert() -> None:
+        try:
+            postgres()
+        except _PostgresError as error:
+            raise IntegrityError("INSERT INTO customers ...", None, error) from error
+
+    try:
+        insert()
+    except IntegrityError:
+        structlog.get_logger("prueba").exception("fallo")
+        logging.getLogger("prueba.stdlib").exception("fallo")
+
+    output = captured_logs.getvalue()
+    lines = [json.loads(line) for line in output.splitlines() if line.strip()]
+    assert len(lines) == 2
+    for line in lines:
+        assert "sqlstate=23514" in line["exception"]
+        assert "restriccion=ck_customers_prueba" in line["exception"]
+        assert "Traceback (most recent call last)" in line["exception"]
+    for secret in (name, address, "12345678Z", "Failing row", "DETAIL"):
+        assert secret not in output
+
+
+def test_la_traza_de_otros_errores_no_cambia(captured_logs):
+    # Fuera de la base de datos, la traza es la de siempre (después se enmascara).
+    def fails() -> None:
+        raise ValueError("importe no válido")
+
+    try:
+        fails()
+    except ValueError:
+        structlog.get_logger("prueba").exception("fallo")
+
+    [line] = [json.loads(line) for line in captured_logs.getvalue().splitlines() if line]
+    assert line["exception"].endswith("ValueError: importe no válido")
 
 
 def test_enmascarado_no_toca_identificadores():

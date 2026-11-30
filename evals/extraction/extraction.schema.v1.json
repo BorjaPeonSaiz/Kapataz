@@ -24,11 +24,11 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "1.0.0"
+      "const": "1.1.0"
     },
     "id": {
       "type": "string",
-      "pattern": "^[a-z]+/doc-\\d{3}$"
+      "pattern": "^(holdout/)?[a-z]+/doc-\\d{3}$"
     },
     "professional": {
       "enum": [
@@ -38,7 +38,7 @@
     },
     "pdf": {
       "type": "string",
-      "pattern": "^samples/[a-z]+/doc-\\d{3}\\.pdf$"
+      "pattern": "^samples/(holdout/)?[a-z]+/doc-\\d{3}\\.pdf$"
     },
     "document_type": {
       "type": "string",
@@ -600,7 +600,10 @@
         "additionalProperties": false,
         "required": [
           "kind",
-          "value"
+          "value",
+          "holder",
+          "registered",
+          "common_words"
         ],
         "properties": {
           "kind": {
@@ -616,6 +619,27 @@
           "value": {
             "type": "string",
             "minLength": 1
+          },
+          "holder": {
+            "enum": [
+              "profesional",
+              "cliente",
+              "proveedor",
+              "tercero"
+            ],
+            "description": "De quién es: el profesional, uno de sus clientes, un proveedor (en sus albaranes y facturas) o un tercero (firmantes, administradores, personas citadas en el texto)."
+          },
+          "registered": {
+            "type": "boolean",
+            "description": "Si está en el diccionario de la cuenta de evaluación: del profesional, nombre, nombre comercial, NIF, domicilio, teléfono, email e IBAN; de cada cliente, nombre, NIF y domicilio. Proveedores y terceros, nunca."
+          },
+          "common_words": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Componentes del nombre que también son palabras corrientes: su aparición suelta no cuenta como fuga (docs/04 §4.2). Vacía si no es un nombre."
           }
         }
       },

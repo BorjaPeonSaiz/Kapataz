@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "id": "albanil/doc-051",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-051.pdf",
@@ -75,39 +75,71 @@
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Victoriano Garrido Sandoval"
+      "value": "Victoriano Garrido Sandoval",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "52381187K"
+      "value": "52381187K",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+      "value": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Construcciones Borrás S.L."
+      "value": "Construcciones Borrás S.L.",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Construcciones"
+      ]
     },
     {
       "kind": "nif",
-      "value": "B39410469"
+      "value": "B39410469",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)"
+      "value": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "465 14 65 95"
+      "value": "465 14 65 95",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "email",
-      "value": "reformasyalbanileriagarrido@correo.example"
+      "value": "reformasyalbanileriagarrido@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Reformas y Albañilería Garrido"
+      "value": "Reformas y Albañilería Garrido",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Reformas",
+        "Albañilería"
+      ]
     }
   ]
 }

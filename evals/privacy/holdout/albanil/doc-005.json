@@ -1,0 +1,174 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/albanil/doc-005",
+  "professional": "albanil",
+  "pdf": "samples/holdout/albanil/doc-005.pdf",
+  "document_type": "presupuesto",
+  "layout": "texto_sin_tabla",
+  "scanned": true,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Pepita Pla Espada",
+      "tax_id": "35221353G",
+      "address": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+      "name": "Edificaciones Cardona S.L.",
+      "tax_id": "B39125315",
+      "address": "Cuesta de Petrona Querol, 56, 1.º A, 39005 Santander (Cantabria)"
+    },
+    "number": "PA-2026-0007",
+    "date": "2026-04-21",
+    "valid_until": "2026-05-21",
+    "due_date": null,
+    "lines": [
+      {
+        "concept": "Tabique de ladrillo hueco doble",
+        "quantity": "228",
+        "unit": "m²",
+        "unit_price": "24.50",
+        "discount": null,
+        "amount": "5586.00",
+        "vat_rate": null
+      },
+      {
+        "concept": "Enfoscado de mortero",
+        "quantity": "539",
+        "unit": "m²",
+        "unit_price": "14.57",
+        "discount": null,
+        "amount": "7853.23",
+        "vat_rate": null
+      },
+      {
+        "concept": "Oficial de primera albañil en la vivienda de Eugenia Castañeda Llopis",
+        "quantity": "45",
+        "unit": "h",
+        "unit_price": "28.50",
+        "discount": null,
+        "amount": "1282.50",
+        "vat_rate": null
+      },
+      {
+        "concept": "Peón de albañil",
+        "quantity": "66",
+        "unit": "h",
+        "unit_price": "20.50",
+        "discount": null,
+        "amount": "1353.00",
+        "vat_rate": null
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": null,
+        "base": "16074.73",
+        "amount": "0.00"
+      }
+    ],
+    "reverse_charge": true,
+    "base": "16074.73",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": null,
+    "guarantee": null,
+    "total": "16074.73",
+    "amount_due": "16074.73"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Pepita Pla Espada",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Espada"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "35221353G",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Edificaciones Cardona S.L.",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Edificaciones"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "B39125315",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Cuesta de Petrona Querol, 56, 1.º A, 39005 Santander (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "469 11 76 04",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "reformasyalbanileriapla@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Azahara Caparrós Aparicio",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "460 79 76 09",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Encarna Ferrándiz",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Eugenia Castañeda Llopis",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

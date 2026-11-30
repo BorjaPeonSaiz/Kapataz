@@ -1,0 +1,6 @@
+# Resultados y grabaciones de las evaluaciones con Claude real (README.md de
+# esta carpeta): nunca se versionan.
+runs/
+# Si la clave de la API se guarda en un fichero, solo en este y nunca en el
+# repositorio (la raíz ya ignora .env.*; se repite aquí a propósito).
+.env.eval

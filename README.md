@@ -109,7 +109,7 @@ Cada documento con error sembrado tiene uno solo, y rompe únicamente la cuenta 
 
 La línea partida no genera motivo de revisión: sus importes cuadran. Sirve para medir la extracción de las líneas.
 
-El motivo `falta_nif_cliente` se apoya en RN-F-06. El Bloque 4 lo confirma y, si hace falta, propondrá ampliar RF-IN-05.
+El motivo `falta_nif_cliente` se apoya en RN-F-06 y lo recoge RF-IN-05.
 
 ### PDF trampa
 
@@ -222,7 +222,8 @@ Consecuencia: regenerar en otra plataforma puede cambiar los bytes de algún PDF
 ```bash
 cd backend
 uv run python tools/seed_demo.py --account ana@example.com --trade electricista
-uv run python tools/seed_demo.py --account-id <uuid de la cuenta> --trade albanil --seed 7
+uv run python tools/seed_demo.py --account-id <uuid de la cuenta> --trade albanil
+uv run python tools/seed_demo.py --account-id <uuid> --trade albanil --seed 7 --without-history
 ```
 
 | Opción | Significado |
@@ -231,10 +232,12 @@ uv run python tools/seed_demo.py --account-id <uuid de la cuenta> --trade albani
 | `--account-id` | Id de una cuenta existente, en lugar del email; así no queda un email en el historial de la terminal. Hay que dar uno de los dos. |
 | `--trade` | `electricista` o `albanil` (obligatoria). |
 | `--seed` | Semilla. Por defecto, la de `samples/`. |
+| `--without-history` | Sin el histórico de documentos importados. Obligatoria con otra semilla: los PDF de `samples/` son los de la semilla de `manifest.json`. |
 
 Qué hace:
 
 - Crea el espacio (`tenants.kind = 'demo'`, con `parent_tenant_id` apuntando a la cuenta) y carga con el dominio el profesional, sus clientes, su catálogo y sus presupuestos.
+- Carga como documentos importados (RF-IN-09) los PDF de `samples/`: guarda cada uno en `UPLOADS_DIR`, registra lo impreso según `evals/extraction` y lo lleva con el dominio a su estado. Las facturas que cuadran entran aprobadas, enlazadas con el cliente de su NIF; las de errores sembrados, en «requiere revisión» con los motivos que calcula el dominio (si no coinciden con los esperados, no carga nada), y los «otros», descartados con su clase. No llama a ninguna IA ni encola nada. Las trampas de inyección no entran, y los presupuestos de `samples/` ya están como presupuestos de la app.
 - Se conecta con `DATABASE_URL`, con el rol de la app (`kapataz_app`, sin BYPASSRLS). Si el rol conectado es superusuario, tiene BYPASSRLS o es propietario de las tablas, se niega a cargar. Cada escritura pasa por RLS con el espacio fijado en la transacción, así que nada cae en la cuenta padre ni en otra.
 - La base de datos admite un solo espacio por cuenta, y su padre tiene que ser una cuenta normal (migración 0004).
 - Todo ocurre en una sola transacción: se carga todo o nada.

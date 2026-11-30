@@ -1,0 +1,162 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/electricista/doc-002",
+  "professional": "electricista",
+  "pdf": "samples/holdout/electricista/doc-002.pdf",
+  "document_type": "presupuesto",
+  "layout": "texto_sin_tabla",
+  "scanned": true,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Juanito Blanes Bermudez",
+      "tax_id": "58663556D",
+      "address": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)"
+    },
+    "customer": {
+      "name": "Comunidad de Propietarios Ronda Fidel Goñi 84",
+      "tax_id": "H39126883",
+      "address": "Ronda Fidel Goñi, 84, 39313 Polanco (Cantabria)"
+    },
+    "number": "P-2025-0010",
+    "date": "2025-07-14",
+    "valid_until": "2025-08-13",
+    "due_date": null,
+    "lines": [
+      {
+        "concept": "Desplazamiento a domicilio",
+        "quantity": "1",
+        "unit": "ud",
+        "unit_price": "26.50",
+        "discount": null,
+        "amount": "26.50",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Mano de obra de oficial electricista en el local de Isabel Valentín Bellido",
+        "quantity": "1.5",
+        "unit": "h",
+        "unit_price": "31.00",
+        "discount": null,
+        "amount": "46.50",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Interruptor diferencial 40 A 30 mA",
+        "quantity": "1",
+        "unit": "ud",
+        "unit_price": "69.63",
+        "discount": "10",
+        "amount": "62.67",
+        "vat_rate": "21"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "21",
+        "base": "135.67",
+        "amount": "28.49"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "135.67",
+    "vat_rate": "21",
+    "vat_amount": "28.49",
+    "withholding": null,
+    "guarantee": null,
+    "total": "164.16",
+    "amount_due": "164.16"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Juanito Blanes Bermudez",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "58663556D",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Pasadizo de Eladio Jaume, 12, 3.º D, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Comunidad de Propietarios Ronda Fidel Goñi 84",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Comunidad",
+        "Propietarios",
+        "Ronda"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "H39126883",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Ronda Fidel Goñi, 84, 39313 Polanco (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "461 41 89 96",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "electricidadblanes@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Maxi Madrid",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Madrid"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Rosario Riquelme Jordá",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Rosario"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Isabel Valentín Bellido",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

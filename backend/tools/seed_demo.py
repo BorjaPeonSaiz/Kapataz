@@ -3,7 +3,8 @@
 Uso, desde ``backend/``::
 
     uv run python tools/seed_demo.py --account ana@example.com --trade electricista
-    uv run python tools/seed_demo.py --account-id <uuid de la cuenta> --trade albanil --seed 7
+    uv run python tools/seed_demo.py --account-id <uuid de la cuenta> --trade albanil
+    uv run python tools/seed_demo.py --account-id <uuid> --trade albanil --seed 7 --without-history
 
 La cuenta se elige por el email de su usuario (``--account``) o por su id
 (``--account-id``), uno de los dos. El id evita dejar un email en el historial
@@ -13,7 +14,14 @@ Crea el espacio de demostración de la cuenta (``tenants.kind = 'demo'``, con
 ``parent_tenant_id`` apuntando a ella) y carga en él, con el dominio y los
 repositorios de la app, el profesional, sus clientes, su catálogo y sus
 presupuestos, tal como los produce ``synthetic.build.build_dataset(seed)``.
-No emite facturas: el histórico llega como documentos importados (Bloque 4).
+
+No emite facturas: el histórico llega como documentos importados (RF-IN-09,
+ADR-017), con sus PDF de ``samples/`` guardados en ``UPLOADS_DIR`` y lo
+impreso de la verdad de referencia de ``evals/extraction`` (``demo_history``).
+Las facturas que cuadran entran aprobadas; las de errores sembrados, en
+revisión con los motivos que calcula el dominio, y los «otros», descartados.
+No se llama a ninguna IA ni se encola nada. Los PDF son de la semilla de
+``manifest.json``: con otra semilla, ``--without-history``.
 
 - Se conecta con ``DATABASE_URL``, que tiene que ser el rol de la app
   (``kapataz_app``): cada escritura pasa por RLS con la cuenta fijada en la
@@ -22,6 +30,8 @@ No emite facturas: el histórico llega como documentos importados (Bloque 4).
   tiene los privilegios del propietario de las tablas: con él, RLS no filtra.
 - Una sola transacción: o se carga todo o nada.
 - Si la cuenta ya tiene espacio de demostración, falla sin escribir nada.
+- Los ficheros del histórico se guardan antes de confirmar y se borran si la
+  carga falla.
 - Solo muestra ids y conteos: ni nombres ni NIF, aunque sean sintéticos
   (ADR-015). Un error de base de datos sale con un mensaje fijo, sin traza ni
   ``DETAIL``, que podrían llevar datos.
@@ -31,7 +41,8 @@ Códigos de salida:
 - 0: espacio creado y cargado;
 - 1: la cuenta no existe, ya tiene espacio, el email no es válido, el rol
   conectado no es seguro (superusuario, BYPASSRLS o propietario), la
-  configuración no es válida, o ha fallado la base de datos o la conexión;
+  configuración no es válida, falta el histórico de ejemplo o no es el de
+  ``manifest.json``, o ha fallado la base de datos o la conexión;
 - 2: los argumentos no son válidos (los rechaza ``argparse``).
 """
 
@@ -39,7 +50,7 @@ import argparse
 import asyncio
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from datetime import time as day_time
@@ -54,6 +65,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from demo_history import DemoHistoryError, HistoryDocument, load_history, manifest_seed
+from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.use_cases.admin.load_demo_space_for_account import (
     LoadDemoSpaceForAccount,
@@ -62,10 +75,16 @@ from kapataz.application.use_cases.admin.load_demo_space_for_account_id import (
     LoadDemoSpaceForAccountId,
 )
 from kapataz.application.use_cases.demo_space import (
+    DemoApproved,
     DemoContent,
     DemoContentBuilder,
+    DemoDiscarded,
+    DemoDocumentOutcome,
+    DemoImportedDocument,
+    DemoPendingReview,
     LoadedDemoSpace,
 )
+from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.ids import QuoteId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.money import Money
@@ -84,12 +103,15 @@ from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.errors import DomainError
+from kapataz.domain.settings.iban import Iban
+from kapataz.domain.settings.phone_number import PhoneNumber
 from kapataz.domain.settings.professional import Professional
 from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.logging.setup import configure_logging
 from kapataz.infrastructure.persistence.database import create_engine
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
 from kapataz.infrastructure.settings import Settings
+from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage
 from synthetic.build import DEFAULT_SEED, build_dataset
 from synthetic.model import CatalogEntryData, LineData, ProfessionalDataset, QuoteData, Trade
 
@@ -193,12 +215,20 @@ def _quote(
     )
 
 
-def demo_content(data: ProfessionalDataset, tenant_id: TenantId, *, since: date) -> DemoContent:
+def demo_content(
+    data: ProfessionalDataset,
+    tenant_id: TenantId,
+    *,
+    since: date,
+    history: Sequence[HistoryDocument] = (),
+) -> DemoContent:
     """Paso del dataset sintético al dominio, en la cuenta ``tenant_id``.
 
     Las fechas salen del dataset: el profesional y su catálogo, del primer día
     de actividad (``since``); cada cliente, de su alta; cada presupuesto, de su
-    fecha.
+    fecha. Cada factura del histórico que entra aprobada se enlaza con el
+    cliente de su NIF (RF-IN-08), que es uno del dataset; las que entran en
+    revisión se enlazan al aprobarlas.
     """
     started = _at(since)
     pro = data.professional
@@ -208,6 +238,10 @@ def demo_content(data: ProfessionalDataset, tenant_id: TenantId, *, since: date)
         tax_id=TaxId(pro.tax_id),
         address=pro.address,
         updated_at=started,
+        trade_name=pro.trade_name,
+        phone=PhoneNumber.parse(pro.phone),
+        email=EmailAddress.parse(pro.email),
+        iban=Iban.parse(pro.iban),
     )
     customers = {
         customer.key: Customer(
@@ -227,11 +261,48 @@ def demo_content(data: ProfessionalDataset, tenant_id: TenantId, *, since: date)
         customers=tuple(customers.values()),
         catalog=tuple(catalog.values()),
         quotes=quotes,
+        history=_imported(history, customers.values()),
     )
 
 
-def content_builder(data: ProfessionalDataset, *, since: date) -> DemoContentBuilder:
-    return partial(demo_content, data, since=since)
+def _imported(
+    history: Sequence[HistoryDocument], customers: Iterable[Customer]
+) -> tuple[DemoImportedDocument, ...]:
+    by_tax_id = {str(customer.tax_id): customer.id for customer in customers if customer.tax_id}
+    return tuple(
+        DemoImportedDocument(
+            filename=document.name,
+            content=document.content,
+            text_source=document.text_source,
+            outcome=_outcome(document, by_tax_id),
+        )
+        for document in history
+    )
+
+
+def _outcome(document: HistoryDocument, by_tax_id: dict[str, CustomerId]) -> DemoDocumentOutcome:
+    """Descartado si es un «otro»; en revisión si el dominio le ve motivos; si no, aprobado."""
+    if document.other is not None:
+        return DemoDiscarded(other=document.other)
+    extraction = document.extraction
+    if extraction is None:  # pragma: no cover - lo impide HistoryDocument
+        msg = f"{document.name} no es ni factura ni «otro»."
+        raise DemoHistoryError(msg)
+    if document.review_reasons:
+        return DemoPendingReview(extraction=extraction)
+    printed = extraction.customer.tax_id.value
+    customer_id = None if printed is None else by_tax_id.get(str(TaxId(printed)))
+    if customer_id is None:
+        # Los PDF son del dataset: un cliente que no está en él es un PDF ajeno.
+        msg = f"El cliente de {document.name} no está entre los del dataset."
+        raise DemoHistoryError(msg)
+    return DemoApproved(extraction=extraction, customer_id=customer_id)
+
+
+def content_builder(
+    data: ProfessionalDataset, *, since: date, history: Sequence[HistoryDocument] = ()
+) -> DemoContentBuilder:
+    return partial(demo_content, data, since=since, history=history)
 
 
 async def seed_demo(
@@ -241,16 +312,36 @@ async def seed_demo(
     account: str | TenantId,
     trade: Trade,
     seed: int = DEFAULT_SEED,
+    history: Sequence[HistoryDocument] = (),
+    storage: FileStoragePort | None = None,
 ) -> LoadedDemoSpace:
     """Crea y llena el espacio de la cuenta (su email o su id), en una transacción.
 
-    El dataset se genera antes de abrir la transacción, para que dure poco.
+    El dataset y el histórico (``history``, cuyos PDF se guardan en
+    ``storage``) se preparan antes de abrir la transacción, para que dure poco.
     """
     dataset = build_dataset(seed)
-    build = content_builder(dataset.professional(trade), since=dataset.period_start)
+    build = content_builder(
+        dataset.professional(trade), since=dataset.period_start, history=history
+    )
     if isinstance(account, UUID):
-        return await LoadDemoSpaceForAccountId(uow_factory, clock).execute(account, build)
-    return await LoadDemoSpaceForAccount(uow_factory, clock).execute(account, build)
+        use_case = LoadDemoSpaceForAccountId(uow_factory, clock, storage=storage)
+        return await use_case.execute(account, build)
+    return await LoadDemoSpaceForAccount(uow_factory, clock, storage=storage).execute(
+        account, build
+    )
+
+
+def demo_history(trade: Trade, seed: int, clock: Clock) -> tuple[HistoryDocument, ...]:
+    """Los documentos del histórico de ejemplo, si los PDF de ``samples/`` son de ``seed``."""
+    generated_with = manifest_seed()
+    if seed != generated_with:
+        msg = (
+            f"los PDF de samples/ son de la semilla {generated_with}; con otra semilla, "
+            "usa --without-history."
+        )
+        raise DemoHistoryError(msg)
+    return load_history(trade.value, created_at=clock.now())
 
 
 # ------------------------------------------------------------ base de datos
@@ -316,6 +407,11 @@ class SqlDatabase:
         await self._engine.dispose()
 
 
+def open_storage(settings: Settings) -> FileStoragePort:
+    """Donde la app guarda los PDF importados (``UPLOADS_DIR``). Las pruebas lo sustituyen."""
+    return LocalFileStorage(settings.uploads_dir)
+
+
 def open_database(settings: Settings) -> Database:
     """Motor con ``DATABASE_URL`` y su unidad de trabajo.
 
@@ -336,13 +432,22 @@ async def check_role(database: Database) -> None:
 
 
 async def _run(
-    settings: Settings, account: str | TenantId, trade: Trade, seed: int
+    settings: Settings, account: str | TenantId, trade: Trade, seed: int, *, with_history: bool
 ) -> LoadedDemoSpace:
+    clock = SystemClock()
+    # Antes de conectar: si falta el histórico, no se escribe nada.
+    history = demo_history(trade, seed, clock) if with_history else ()
     database = open_database(settings)
     try:
         await check_role(database)
         return await seed_demo(
-            database.uow_factory, SystemClock(), account=account, trade=trade, seed=seed
+            database.uow_factory,
+            clock,
+            account=account,
+            trade=trade,
+            seed=seed,
+            history=history,
+            storage=open_storage(settings) if history else None,
         )
     finally:
         await database.dispose()
@@ -365,6 +470,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--seed", type=int, default=DEFAULT_SEED, help="semilla (por defecto, la de samples/)"
     )
+    parser.add_argument(
+        "--without-history",
+        action="store_true",
+        help="sin el histórico de documentos importados (los PDF de samples/)",
+    )
     return parser
 
 
@@ -375,7 +485,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     account: str | TenantId = args.account if args.account_id is None else TenantId(args.account_id)
     started = time.perf_counter()
     try:
-        loaded = asyncio.run(_run(Settings(), account, trade, args.seed))
+        loaded = asyncio.run(
+            _run(Settings(), account, trade, args.seed, with_history=not args.without_history)
+        )
     except _DATABASE_ERRORS as error:
         # Antes que ValueError: algún error de asyncpg también lo es. El texto
         # de PostgreSQL puede llevar valores en DETAIL: solo se apunta el tipo.
@@ -384,7 +496,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         sys.stderr.write(DATABASE_FAILED)
         return EXIT_ERROR
-    except (DomainError, ValueError, UnsafeRoleError) as error:
+    except (DomainError, ValueError, UnsafeRoleError, DemoHistoryError) as error:
         # Ni los errores del dominio, ni los de configuración (hide_input_in_errors),
         # ni el del rol llevan en el mensaje el email u otros datos.
         sys.stderr.write(f"{FAILED}: {error}\n")
@@ -400,12 +512,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         customers=loaded.customers,
         catalog_items=loaded.catalog_items,
         quotes=loaded.quotes,
+        historical_documents=loaded.historical_documents,
+        documents_in_review=loaded.documents_in_review,
+        discarded_documents=loaded.discarded_documents,
         duration_ms=duration_ms,
     )
     sys.stdout.write(
         f"Espacio de demostración creado. demo_tenant_id={loaded.demo_tenant_id} "
         f"profesional=1 clientes={loaded.customers} catalogo={loaded.catalog_items} "
-        f"presupuestos={loaded.quotes}\n"
+        f"presupuestos={loaded.quotes} historico={loaded.historical_documents} "
+        f"en_revision={loaded.documents_in_review} descartados={loaded.discarded_documents}\n"
     )
     return EXIT_OK
 

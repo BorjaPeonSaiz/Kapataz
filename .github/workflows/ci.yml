@@ -223,6 +223,9 @@ jobs:
       TEST_DATABASE_MIGRATION_URL: postgresql+asyncpg://kapataz_owner:owner-ci@localhost:5432/kapataz_test
       LLM_BACKEND: fake
       EMAIL_BACKEND: fake
+      # Las pruebas de OCR y de RNF-17 con escaneados corren siempre en CI: si
+      # falta Tesseract, fallan en vez de omitirse (ADR-010).
+      KAPATAZ_REQUIRE_TESSERACT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -233,6 +236,16 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
+      - name: Tesseract con español (OCR, ADR-010)
+        # Los paquetes de Ubuntu no son los de la imagen (Debian trixie, con
+        # versión exacta en el Dockerfile), pero spa.traineddata sí es el
+        # mismo: test_llm03_huella_modelos_locales comprueba su SHA-256
+        # contra la que fija el Dockerfile (LLM03).
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends tesseract-ocr tesseract-ocr-spa
+          tesseract --version
+          tesseract --list-langs | grep -qx spa
       - name: Roles de PostgreSQL (kapataz_owner y kapataz_app)
         env:
           PGHOST: localhost
@@ -317,9 +330,13 @@ jobs:
       - name: Trivy sobre la imagen
         # --ignore-unfixed: un CVE sin arreglo publicado no se puede corregir
         # en la imagen; se revisa en la Parte II (Fase 7).
+        # .trivy/secret-allow.yaml: falsos positivos de secretos en paquetes de
+        # terceros, cada uno acotado a su ruta y explicado.
         run: >-
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          -v "$PWD/.trivy/secret-allow.yaml:/trivy/secret-allow.yaml:ro" "$TRIVY_IMAGE"
           image --scanners vuln,secret --severity HIGH,CRITICAL
+          --secret-config /trivy/secret-allow.yaml
           --ignore-unfixed --exit-code 1
           --no-progress --skip-version-check "kapataz:$IMAGE_TAG"
       - name: Arranque con Compose y /api/health

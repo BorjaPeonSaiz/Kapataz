@@ -1,6 +1,7 @@
 """Migraciones reversibles y sin desfase respecto a los modelos."""
 
 import asyncio
+from hashlib import sha256
 from uuid import uuid4
 
 import pytest
@@ -183,3 +184,176 @@ def test_la_0004_no_se_aplica_si_hay_filas_que_la_incumplen(
     # La base queda como la dejan las migraciones, con su clave foránea.
     asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "base")))
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+
+_DOCUMENTS_AND_QUEUE_STATE = """
+SELECT
+    (SELECT count(*) FROM pg_namespace WHERE nspname = 'procrastinate'),
+    (SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY(
+        ARRAY['source_documents', 'extractions', 'extraction_fields', 'historical_invoices',
+              'historical_quotes', 'historical_vat_rows', 'historical_lines'])),
+    (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = ANY(
+        ARRAY['historical_read_only', 'document_row_immutable',
+              'document_row_deleted_with_parent', 'document_rows_complete',
+              'document_header_complete', 'historical_insert_bound',
+              'source_document_historical_consistent', 'source_documents_notify_progress',
+              'customer_name_key'])),
+    (SELECT count(*) FROM pg_indexes WHERE indexname = 'ix_customers_name_trgm'),
+    (SELECT count(*) FROM pg_extension WHERE extname IN ('pg_trgm', 'unaccent'))
+"""
+
+
+async def _documents_and_queue_state(db) -> tuple[object, ...]:
+    engine = db.engine(OWNER_ROLE)
+    async with engine.connect() as conn:
+        row = (await conn.execute(text(_DOCUMENTS_AND_QUEUE_STATE))).one()
+    await engine.dispose()
+    return tuple(row)
+
+
+# Sin req: reversibilidad de las migraciones 0005 (ingesta) y 0006 (cola).
+def test_la_0006_y_la_0005_se_deshacen_y_se_rehacen(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    complete = (1, 7, 9, 1, 2)
+    assert asyncio.run(_documents_and_queue_state(db)) == complete
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0005_documentos")))
+    assert asyncio.run(_documents_and_queue_state(db)) == (0, 7, 9, 1, 2)
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0004_espacio_de_demostracion")))
+    assert asyncio.run(_documents_and_queue_state(db)) == (0, 0, 0, 0, 0)
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_documents_and_queue_state(db)) == complete
+
+
+_PROFESSIONAL_CONTACT_STATE = """
+SELECT
+    (SELECT string_agg(column_name, ',' ORDER BY column_name) FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'professional'
+         AND column_name IN ('trade_name', 'phone', 'email', 'iban') AND is_nullable = 'YES'),
+    (SELECT count(*) FROM pg_constraint WHERE conrelid = 'public.professional'::regclass
+       AND contype = 'c'),
+    (SELECT count(*) FROM pg_policies WHERE tablename = 'professional'
+       AND policyname = 'tenant_isolation'),
+    has_column_privilege('kapataz_app', 'public.professional', 'name', 'UPDATE')
+"""
+
+
+async def _professional_contact_state(db) -> tuple[object, ...]:
+    engine = db.engine(OWNER_ROLE)
+    async with engine.connect() as conn:
+        row = (await conn.execute(text(_PROFESSIONAL_CONTACT_STATE))).one()
+    await engine.dispose()
+    return tuple(row)
+
+
+@pytest.mark.req("RF-CF-01")
+def test_la_0009_se_deshace_y_se_rehace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    complete = ("email,iban,phone,trade_name", 4, 1, True)
+    assert asyncio.run(_professional_contact_state(db)) == complete
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0008_uso_de_ia")))
+    assert asyncio.run(_professional_contact_state(db)) == (None, 0, 1, True)
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_professional_contact_state(db)) == complete
+
+
+_DOCUMENT_LIST_INDEX = """
+SELECT indexdef FROM pg_indexes
+ WHERE schemaname = 'public' AND tablename = 'source_documents'
+   AND indexname = 'ix_source_documents_tenant_id_uploaded_at'
+"""
+
+
+async def _document_list_index(db) -> str | None:
+    engine = db.engine(OWNER_ROLE)
+    async with engine.connect() as conn:
+        value = await conn.scalar(text(_DOCUMENT_LIST_INDEX))
+    await engine.dispose()
+    return value
+
+
+@pytest.mark.req("RF-IN-06")
+def test_la_0010_se_deshace_y_se_rehace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    created = asyncio.run(_document_list_index(db))
+    assert created is not None
+    assert created.endswith("(tenant_id, uploaded_at, id)")
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0009_contacto_del_profesional")))
+    assert asyncio.run(_document_list_index(db)) is None
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_document_list_index(db)) == created
+
+
+_EXCLUSION_CHECKS = """
+SELECT string_agg(conname || '=' || pg_get_constraintdef(oid), ' | ' ORDER BY conname)
+  FROM pg_constraint
+ WHERE conrelid = 'public.source_documents'::regclass
+   AND conname IN ('ck_source_documents_discarded', 'ck_source_documents_failed',
+                   'ck_source_documents_extraction', 'ck_source_documents_text_source',
+                   'ck_source_documents_excluded')
+"""
+
+_INSERT_DOCUMENT = (
+    "INSERT INTO source_documents (id, tenant_id, filename, content_hash, status, kind, "
+    "text_source, discarded_as, failure, uploaded_at) VALUES (:id, :tenant, 'Documento.pdf', "
+    ":hash, :status, :kind, :text_source, :discarded_as, :failure, now())"
+)
+
+
+def _document(tenant_id, status, *, kind=None, text_source=None, discarded_as=None, failure=None):
+    document_id = uuid4()
+    params = {
+        "id": document_id,
+        "hash": sha256(document_id.bytes).hexdigest(),
+        "tenant": tenant_id,
+        "status": status,
+        "kind": kind,
+        "text_source": text_source,
+        "discarded_as": discarded_as,
+        "failure": failure,
+    }
+    return document_id, (_INSERT_DOCUMENT, params)
+
+
+@pytest.mark.req("RN-08")
+def test_la_0011_se_deshace_reabriendo_los_fallidos_y_descartados_excluidos(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    upgraded = asyncio.run(_owner_sql(db, (_EXCLUSION_CHECKS, {})))
+    assert "ck_source_documents_excluded" in str(upgraded)
+
+    tenant_id = uuid4()
+    failed, insert_failed = _document(tenant_id, "excluded", failure="encrypted")
+    discarded, insert_discarded = _document(
+        tenant_id, "excluded", kind="otro", text_source="pdf_text", discarded_as="desconocido"
+    )
+    pending, insert_pending = _document(tenant_id, "uploaded")
+    asyncio.run(
+        _owner_sql(
+            db,
+            _insert_tenant(tenant_id, "standard", None),
+            insert_failed,
+            insert_discarded,
+            insert_pending,
+        )
+    )
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0010_listado_de_documentos")))
+    statuses = dict(asyncio.run(_owner_sql(db, ("SELECT id, status FROM source_documents", {}))))
+    restored = asyncio.run(_owner_sql(db, (_EXCLUSION_CHECKS, {})))
+
+    assert statuses == {failed: "failed", discarded: "discarded", pending: "uploaded"}
+    assert "ck_source_documents_excluded" not in str(restored)
+    assert "((status)::text = 'failed'::text) = (failure IS NOT NULL)" in str(restored)
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_EXCLUSION_CHECKS, {}))) == upgraded

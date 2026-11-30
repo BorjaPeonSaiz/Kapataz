@@ -1,0 +1,2499 @@
+{
+  "schema_version": "1.0.0",
+  "professional": "electricista",
+  "cases": [
+    {
+      "id": "holdout/electricista/txt-001",
+      "channel": "dictado",
+      "text": "Cuando termine en lo de Marisol Corbacho Prieto, paso por casa de Iker Cárdenas Mendoza, que me ha pedido que le mire una cosa.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Marisol Corbacho Prieto",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Iker Cárdenas Mendoza",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-002",
+      "channel": "dictado",
+      "text": "La factura de Amanda Prieto Solsona la recoge Jorge Soriano, su hijo.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Amanda Prieto Solsona",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Jorge Soriano",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-003",
+      "channel": "nota",
+      "text": "Visita pedida por Jessica Tovar Núñez, vecina del tercero, para instalar el portero automático.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Jessica Tovar Núñez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-004",
+      "channel": "dictado",
+      "text": "Apunta que mañana a las nueve voy a casa de Marisa Fábregas Silva a pasar la revisión de la instalación.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Marisa Fábregas Silva",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-005",
+      "channel": "dictado",
+      "text": "He quedado con Víctor Poza Losada en el almacén a las ocho.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Víctor Poza Losada",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-006",
+      "channel": "nota",
+      "text": "Trabajo en casa de Eloísa Sales Águila: pasar la revisión de la instalación.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Eloísa Sales Águila",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-007",
+      "channel": "dictado",
+      "text": "Cuando termine en lo de Felipa Zaragoza Atienza, paso por casa de Rolando Otero Hidalgo, que me ha pedido que le mire una cosa.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Felipa Zaragoza Atienza",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Zaragoza"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Rolando Otero Hidalgo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-008",
+      "channel": "nota",
+      "text": "Obra de Panadería Molins S.L.: la encargada ahora es Eugenia Benavides.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Panadería Molins S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Panadería"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Eugenia Benavides",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-009",
+      "channel": "nota",
+      "text": "Juan Carlos Rivas Arnaiz autoriza a entrar en la vivienda en su ausencia.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Juan Carlos Rivas Arnaiz",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-010",
+      "channel": "dictado",
+      "text": "Busca el presupuesto que le hice a Dorotea Andreu en primavera.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Dorotea Andreu",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-011",
+      "channel": "nota",
+      "text": "Lorenza Contreras Macías autoriza a entrar en la vivienda en su ausencia.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Lorenza Contreras Macías",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-012",
+      "channel": "nota",
+      "text": "Factura a nombre de Eleuterio Grande, con domicilio en Calle Amanda Bauzà, 6, 2.º C, 39008 Santander (Cantabria).",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Eleuterio Grande",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Grande"
+          ]
+        },
+        {
+          "kind": "direccion",
+          "value": "Calle Amanda Bauzà, 6, 2.º C, 39008 Santander (Cantabria)",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-013",
+      "channel": "dictado",
+      "text": "Mañana no puedo ir a lo de Tadeo Villaverde Melero; que abra Kike Lobato Rubio, que tiene llaves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Tadeo Villaverde Melero",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Kike Lobato Rubio",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Rubio"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-014",
+      "channel": "nota",
+      "text": "Llaves en el bajo, a nombre de Jacinto Sancho Cueto.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Jacinto Sancho Cueto",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-015",
+      "channel": "nota",
+      "text": "Trabajo en casa de Ligia Casado Santiago: cambiar el cuadro eléctrico.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Ligia Casado Santiago",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Casado"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-016",
+      "channel": "dictado",
+      "text": "El aparejador de la obra de Panadería Molins S.L. es Maristela Mata y quiere la certificación antes del viernes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Panadería Molins S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Panadería"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Maristela Mata",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Mata"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-017",
+      "channel": "dictado",
+      "text": "Que me llame Wálter Navarro cuando tenga el permiso del ayuntamiento.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Wálter Navarro",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-018",
+      "channel": "dictado",
+      "text": "Reynaldo Alcalá ha pagado la señal por Bizum; apúntalo cuando lo veas en el banco.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Reynaldo Alcalá",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-019",
+      "channel": "nota",
+      "text": "Obra de Conrado Cañas Cabello: la encargada ahora es SATURNINA CABAÑAS SEGOVIA.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Conrado Cañas Cabello",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Cabello"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "SATURNINA CABAÑAS SEGOVIA",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "SEGOVIA"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-020",
+      "channel": "nota",
+      "text": "Administradora de la finca: Magdalena Castilla Perales. Pide copia de las facturas de la comunidad.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Magdalena Castilla Perales",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-021",
+      "channel": "dictado",
+      "text": "Mañana no puedo ir a lo de Tadeo Villaverde Melero; que abra Édgar Carrera, que tiene llaves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Tadeo Villaverde Melero",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Édgar Carrera",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Carrera"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-022",
+      "channel": "dictado",
+      "text": "Severo Valderrama ha pagado la señal por Bizum; apúntalo cuando lo veas en el banco.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Severo Valderrama",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-023",
+      "channel": "nota",
+      "text": "Llaves en el bajo, a nombre de GRACIA SARMIENTO MARIN.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "GRACIA SARMIENTO MARIN",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "GRACIA"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-024",
+      "channel": "dictado",
+      "text": "Anota que Chema Tejada me ha recomendado a un vecino de Santa Cruz de Bezana.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Chema Tejada",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-025",
+      "channel": "nota",
+      "text": "Factura a nombre de ELISEO OLIVERAS CUADRADO, con domicilio en Via Isabel Valencia, 69, 1.º A, 39610 El Astillero (Cantabria).",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "ELISEO OLIVERAS CUADRADO",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "CUADRADO"
+          ]
+        },
+        {
+          "kind": "direccion",
+          "value": "Via Isabel Valencia, 69, 1.º A, 39610 El Astillero (Cantabria)",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-026",
+      "channel": "nota",
+      "text": "Visita pedida por Casandra Calderón, vecina del tercero, para pasar la revisión de la instalación.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Casandra Calderón",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-027",
+      "channel": "dictado",
+      "text": "Hazme un presupuesto para Bautista Giménez Jara: poner luces led en el portal, con el material incluido.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Bautista Giménez Jara",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-028",
+      "channel": "dictado",
+      "text": "Me ha llamado María Teresa Lopez, que quiere que vaya a revisar los enchufes de la cocina esta semana.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "María Teresa Lopez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-029",
+      "channel": "dictado",
+      "text": "¿Tengo algo pendiente de cobrar con Donato Villalonga?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Donato Villalonga",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-030",
+      "channel": "dictado",
+      "text": "¿Tengo algo pendiente de cobrar con Delfina Lumbreras?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Delfina Lumbreras",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-031",
+      "channel": "dictado",
+      "text": "Recuérdame llamar a Arsenio Pavón al 469 57 55 10 para lo de mirar el diferencial que salta.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Arsenio Pavón",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "telefono",
+          "value": "469 57 55 10",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-032",
+      "channel": "dictado",
+      "text": "Todavía me debe Nélida Rojas Sureda lo de instalar el portero automático, desde enero.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Nélida Rojas Sureda",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-033",
+      "channel": "nota",
+      "text": "Pendiente: llamar a Ligia Jáuregui Girón para confirmar la fecha.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Ligia Jáuregui Girón",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-034",
+      "channel": "dictado",
+      "text": "He quedado con Octavia Losa Murcia en el almacén a las ocho.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Octavia Losa Murcia",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Murcia"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-035",
+      "channel": "nota",
+      "text": "Visita pedida por Palomo Santamaria, Olivia, vecina del tercero, para poner luces led en el portal.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Palomo Santamaria, Olivia",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Palomo"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-036",
+      "channel": "nota",
+      "text": "Administrador de la finca: Matías Isern Narváez. Pide copia de las facturas de la comunidad.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Matías Isern Narváez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-037",
+      "channel": "dictado",
+      "text": "El aparejador de la obra de Conrado Cañas Cabello es Marianela Torrents y quiere la certificación antes del viernes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Conrado Cañas Cabello",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Cabello"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Marianela Torrents",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-038",
+      "channel": "dictado",
+      "text": "Recuérdame llamar a Noelia Pintor Román al 469 30 45 70 para lo de cambiar el termo.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Noelia Pintor Román",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Pintor"
+          ]
+        },
+        {
+          "kind": "telefono",
+          "value": "469 30 45 70",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-039",
+      "channel": "nota",
+      "text": "Heriberto Pinilla Agudo autoriza a entrar en la vivienda en su ausencia.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Heriberto Pinilla Agudo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Agudo"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-040",
+      "channel": "nota",
+      "text": "Pendiente: llamar a Víctor Coca Ros para confirmar la fecha.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Víctor Coca Ros",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-041",
+      "channel": "nota",
+      "text": "Trabajo en casa de Vega Hernando, Guadalupe: revisar los enchufes de la cocina.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Vega Hernando, Guadalupe",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Vega"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-042",
+      "channel": "nota",
+      "text": "Llaves en el bajo, a nombre de Correa Sabater, Manuelita.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Correa Sabater, Manuelita",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Correa"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-043",
+      "channel": "dictado",
+      "text": "Que me llame Noelia Valverde cuando tenga el permiso del ayuntamiento.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Noelia Valverde",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-044",
+      "channel": "dictado",
+      "text": "¿Tengo algo pendiente de cobrar con Carmelo Gallego?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Carmelo Gallego",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Gallego"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-045",
+      "channel": "dictado",
+      "text": "Busca el presupuesto que le hice a Pepe Ledesma en primavera.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Pepe Ledesma",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-046",
+      "channel": "dictado",
+      "text": "Apunta que mañana a las nueve voy a casa de Jaime Nadal Azorin a instalar el portero automático.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Jaime Nadal Azorin",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-047",
+      "channel": "dictado",
+      "text": "Anota que Marcelo Mariscal me ha recomendado a un vecino de Cabezón de la Sal.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Marcelo Mariscal",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Mariscal"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-048",
+      "channel": "dictado",
+      "text": "El señor Mercader quiere cambiar el día de la visita al jueves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Mercader",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-049",
+      "channel": "dictado",
+      "text": "Todavía me debe Joaquín Larrea lo de pasar la revisión de la instalación, desde enero.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Joaquín Larrea",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-050",
+      "channel": "dictado",
+      "text": "El aparejador de la obra de Cesar Julián Alcaraz es Adalberto Lastra Lloret y quiere la certificación antes del viernes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Cesar Julián Alcaraz",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Adalberto Lastra Lloret",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-051",
+      "channel": "dictado",
+      "text": "Recuérdame llamar a Angelino Viana Vall al 463 20 60 28 para lo de poner un punto de recarga en el garaje.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Angelino Viana Vall",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "telefono",
+          "value": "463 20 60 28",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-052",
+      "channel": "dictado",
+      "text": "Me ha llamado Pepito Casanovas, que quiere que vaya a poner luces led en el portal esta semana.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Pepito Casanovas",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-053",
+      "channel": "nota",
+      "text": "Contacto en obra: Arsenio Plana, tel. 468 14 13 95.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Arsenio Plana",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "telefono",
+          "value": "468 14 13 95",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-054",
+      "channel": "dictado",
+      "text": "¿Cuánto le cobré a Gabino Villalobos Larrañaga la última vez que fui a instalar el portero automático?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Gabino Villalobos Larrañaga",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-055",
+      "channel": "dictado",
+      "text": "Hazme un presupuesto para Loreto Leiva Saldaña: pasar la revisión de la instalación, con el material incluido.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Loreto Leiva Saldaña",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-056",
+      "channel": "dictado",
+      "text": "¿Cuánto le cobré a Cristina Solé Llorens la última vez que fui a instalar el portero automático?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Cristina Solé Llorens",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-057",
+      "channel": "nota",
+      "text": "Obra de Marisol Corbacho Prieto: el encargado ahora es Nando Torrecilla Aroca.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Marisol Corbacho Prieto",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Nando Torrecilla Aroca",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-058",
+      "channel": "dictado",
+      "text": "La factura de Amanda Prieto Solsona la recoge Kike Arroyo, su hijo.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Amanda Prieto Solsona",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Kike Arroyo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-059",
+      "channel": "dictado",
+      "text": "Ha venido Trinidad Coello a preguntar por el presupuesto de pasar la revisión de la instalación.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Trinidad Coello",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Trinidad"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-060",
+      "channel": "dictado",
+      "text": "Cuando termine en lo de Marisol Corbacho Prieto, paso por casa de Rosalina Andrade Parra, que me ha pedido que le mire una cosa.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Marisol Corbacho Prieto",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Rosalina Andrade Parra",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Parra"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-061",
+      "channel": "dictado",
+      "text": "La señora Ruiz quiere cambiar el día de la visita al jueves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Ruiz",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-062",
+      "channel": "nota",
+      "text": "Factura a nombre de Dalila Sevilla, con domicilio en Camino de Lara Segura, 37, 4.º izda., 39001 Santander (Cantabria).",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Dalila Sevilla",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Sevilla"
+          ]
+        },
+        {
+          "kind": "direccion",
+          "value": "Camino de Lara Segura, 37, 4.º izda., 39001 Santander (Cantabria)",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-063",
+      "channel": "dictado",
+      "text": "Me ha llamado Xavier Blazquez Sanchez, que quiere que vaya a cambiar el termo esta semana.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Xavier Blazquez Sanchez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-064",
+      "channel": "nota",
+      "text": "Administradora de la finca: FLORENCIA MATE BONET. Pide copia de las facturas de la comunidad.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "FLORENCIA MATE BONET",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "MATE"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-065",
+      "channel": "dictado",
+      "text": "Olimpia Quintero Vallejo ha pagado la señal por Bizum; apúntalo cuando lo veas en el banco.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Olimpia Quintero Vallejo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-066",
+      "channel": "dictado",
+      "text": "Busca el presupuesto que le hice a Juan Antonio Trillo Bertrán en primavera.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Juan Antonio Trillo Bertrán",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-067",
+      "channel": "nota",
+      "text": "Cliente nuevo: Doménech Carbonell, Emilio. Pide precio para pasar la revisión de la instalación.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Doménech Carbonell, Emilio",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-068",
+      "channel": "dictado",
+      "text": "¿Tengo algo pendiente de cobrar con Benigno Arnal?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Benigno Arnal",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-069",
+      "channel": "dictado",
+      "text": "He quedado con Anselmo Barriga Domínguez en el almacén a las ocho.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Anselmo Barriga Domínguez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Barriga"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-070",
+      "channel": "nota",
+      "text": "Obra de Tadeo Villaverde Melero: la encargada ahora es Neira Figueroa, Úrsula.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Tadeo Villaverde Melero",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Neira Figueroa, Úrsula",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-071",
+      "channel": "dictado",
+      "text": "Que me llame Albina Galindo Escrivá cuando tenga el permiso del ayuntamiento.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Albina Galindo Escrivá",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-072",
+      "channel": "dictado",
+      "text": "He quedado con Benjamín Torrent Mena en el almacén a las ocho.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Benjamín Torrent Mena",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-073",
+      "channel": "nota",
+      "text": "Administradora de la finca: Mercedes Reig. Pide copia de las facturas de la comunidad.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Mercedes Reig",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-074",
+      "channel": "dictado",
+      "text": "¿Tengo algo pendiente de cobrar con Consuelo Garcia?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Consuelo Garcia",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Consuelo"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-075",
+      "channel": "dictado",
+      "text": "Que me llame Yésica Miró Sanz cuando tenga el permiso del ayuntamiento.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Yésica Miró Sanz",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-076",
+      "channel": "nota",
+      "text": "Cliente nuevo: Maricela Iglesia. Pide precio para poner un punto de recarga en el garaje.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Maricela Iglesia",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Iglesia"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-077",
+      "channel": "dictado",
+      "text": "¿Cuánto le cobré a Elisabet Morell la última vez que fui a poner un punto de recarga en el garaje?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Elisabet Morell",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-078",
+      "channel": "dictado",
+      "text": "El aparejador de la obra de Marisol Corbacho Prieto es Luciana Quero Saavedra y quiere la certificación antes del viernes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Marisol Corbacho Prieto",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Luciana Quero Saavedra",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-079",
+      "channel": "dictado",
+      "text": "¿Cuánto le cobré a Asunción Crespi Murillo la última vez que fui a pasar la revisión de la instalación?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Asunción Crespi Murillo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-080",
+      "channel": "dictado",
+      "text": "Me ha llamado Domitila Calvo Escribano, que quiere que vaya a cambiar el termo esta semana.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Domitila Calvo Escribano",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-081",
+      "channel": "dictado",
+      "text": "Dile a Silvia Aliaga que el material llega el martes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Silvia Aliaga",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-082",
+      "channel": "nota",
+      "text": "Contacto en obra: Evelia Escamilla, tel. 460 46 49 10.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Evelia Escamilla",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "telefono",
+          "value": "460 46 49 10",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-083",
+      "channel": "dictado",
+      "text": "Anota que Pili Jimenez Ribas me ha recomendado a un vecino de Santoña.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Pili Jimenez Ribas",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-084",
+      "channel": "dictado",
+      "text": "Manda a Diego Manso Aguado el presupuesto de cambiar el termo por correo, que no tiene WhatsApp.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Diego Manso Aguado",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Manso"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-085",
+      "channel": "dictado",
+      "text": "Cuando termine en lo de Conrado Cañas Cabello, paso por casa de Adora Urrutia, que me ha pedido que le mire una cosa.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Conrado Cañas Cabello",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Cabello"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Adora Urrutia",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-086",
+      "channel": "dictado",
+      "text": "La factura de Cesar Julián Alcaraz la recoge Aránzazu Quintanilla, su hija.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Cesar Julián Alcaraz",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Aránzazu Quintanilla",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-087",
+      "channel": "nota",
+      "text": "Cliente nuevo: Odalys Santana Iriarte. Pide precio para pasar la revisión de la instalación.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Odalys Santana Iriarte",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-088",
+      "channel": "dictado",
+      "text": "Cuando termine en lo de Severino España Herrero, paso por casa de Heriberto Cañete Almansa, que me ha pedido que le mire una cosa.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Severino España Herrero",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "España",
+            "Herrero"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Heriberto Cañete Almansa",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-089",
+      "channel": "nota",
+      "text": "Llaves en el bajo, a nombre de Ángela Vizcaíno Vilaplana.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Ángela Vizcaíno Vilaplana",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-090",
+      "channel": "nota",
+      "text": "Factura a nombre de Sebastián Alberola, con domicilio en Pasadizo de Emigdio Balaguer, 74, 1.º A, 39200 Reinosa (Cantabria).",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Sebastián Alberola",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "direccion",
+          "value": "Pasadizo de Emigdio Balaguer, 74, 1.º A, 39200 Reinosa (Cantabria)",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-091",
+      "channel": "dictado",
+      "text": "He quedado con Marina Segarra en el almacén a las ocho.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Marina Segarra",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-092",
+      "channel": "nota",
+      "text": "Visita pedida por Rosa Vilalta, Juan Pablo, vecino del tercero, para mirar el diferencial que salta.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Rosa Vilalta, Juan Pablo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Rosa"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-093",
+      "channel": "dictado",
+      "text": "Ha venido Joan Olmedo a preguntar por el presupuesto de mirar el diferencial que salta.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Joan Olmedo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-094",
+      "channel": "dictado",
+      "text": "Mañana no puedo ir a lo de Tadeo Villaverde Melero; que abra Rodolfo Dueñas, que tiene llaves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Tadeo Villaverde Melero",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Rodolfo Dueñas",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-095",
+      "channel": "dictado",
+      "text": "Ha venido Nazaret Nogués a preguntar por el presupuesto de instalar el portero automático.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Nazaret Nogués",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-096",
+      "channel": "dictado",
+      "text": "Apunta que mañana a las nueve voy a casa de Verónica Arribas Robledo a revisar los enchufes de la cocina.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Verónica Arribas Robledo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-097",
+      "channel": "dictado",
+      "text": "Todavía me debe Candelas Cardona Noriega lo de cambiar el cuadro eléctrico, desde enero.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Candelas Cardona Noriega",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-098",
+      "channel": "dictado",
+      "text": "Dile a Consuela Sobrino Salas que el material llega el martes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Consuela Sobrino Salas",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Sobrino",
+            "Salas"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-099",
+      "channel": "nota",
+      "text": "Administradora de la finca: Tomasa Porcel Villa. Pide copia de las facturas de la comunidad.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Tomasa Porcel Villa",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Villa"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-100",
+      "channel": "dictado",
+      "text": "Apunta que mañana a las nueve voy a casa de Francisca Pacheco Arce a poner luces led en el portal.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Francisca Pacheco Arce",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-101",
+      "channel": "dictado",
+      "text": "Todavía me debe Anacleto Berenguer Diez lo de poner un punto de recarga en el garaje, desde enero.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Anacleto Berenguer Diez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-102",
+      "channel": "dictado",
+      "text": "Manda a Roxana Zabaleta Paz el presupuesto de revisar los enchufes de la cocina por correo, que no tiene WhatsApp.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Roxana Zabaleta Paz",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Paz"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-103",
+      "channel": "nota",
+      "text": "Cliente nuevo: Torre Giralt, Ofelia. Pide precio para pasar la revisión de la instalación.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Torre Giralt, Ofelia",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Torre"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-104",
+      "channel": "nota",
+      "text": "Rosendo Feijoo Cerdá autoriza a entrar en la vivienda en su ausencia.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Rosendo Feijoo Cerdá",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-105",
+      "channel": "dictado",
+      "text": "Recuérdame llamar a Godofredo Vara al 460 64 50 89 para lo de revisar los enchufes de la cocina.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Godofredo Vara",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Vara"
+          ]
+        },
+        {
+          "kind": "telefono",
+          "value": "460 64 50 89",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-106",
+      "channel": "dictado",
+      "text": "El señor Arias quiere cambiar el día de la visita al jueves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Arias",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-107",
+      "channel": "dictado",
+      "text": "Manda a Toribio Lluch el presupuesto de poner luces led en el portal por correo, que no tiene WhatsApp.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Toribio Lluch",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-108",
+      "channel": "dictado",
+      "text": "Anota que Felisa Gutierrez Alsina me ha recomendado a un vecino de Suances.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Felisa Gutierrez Alsina",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-109",
+      "channel": "dictado",
+      "text": "El señor Oller quiere cambiar el día de la visita al jueves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Oller",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-110",
+      "channel": "dictado",
+      "text": "Todavía me debe Herminio Tenorio lo de poner luces led en el portal, desde enero.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Herminio Tenorio",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-111",
+      "channel": "dictado",
+      "text": "Ha venido Hugo Cisneros Perez a preguntar por el presupuesto de cambiar el cuadro eléctrico.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Hugo Cisneros Perez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-112",
+      "channel": "dictado",
+      "text": "Apunta que mañana a las nueve voy a casa de Ruperto Sosa Pardo a mirar el diferencial que salta.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Ruperto Sosa Pardo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Pardo"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-113",
+      "channel": "dictado",
+      "text": "Busca el presupuesto que le hice a Leandro Cuervo en primavera.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Leandro Cuervo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Cuervo"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-114",
+      "channel": "dictado",
+      "text": "¿Cuánto le cobré a Maxi Jove la última vez que fui a cambiar el termo?",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Maxi Jove",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-115",
+      "channel": "nota",
+      "text": "Llaves en el bajo, a nombre de Marcelino Guzman Fonseca.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Marcelino Guzman Fonseca",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-116",
+      "channel": "dictado",
+      "text": "El aparejador de la obra de Gestoría Tomás S.L. es Brunilda Company y quiere la certificación antes del viernes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Gestoría Tomás S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Gestoría"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Brunilda Company",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-117",
+      "channel": "dictado",
+      "text": "Busca el presupuesto que le hice a Eloísa Pizarro en primavera.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Eloísa Pizarro",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-118",
+      "channel": "dictado",
+      "text": "La factura de Felipa Zaragoza Atienza la recoge Chus Armas Benito, su hijo.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Felipa Zaragoza Atienza",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Zaragoza"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Chus Armas Benito",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Armas"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-119",
+      "channel": "dictado",
+      "text": "Dile a Amelia Agustín que el material llega el martes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Amelia Agustín",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-120",
+      "channel": "dictado",
+      "text": "La señora Bárcena quiere cambiar el día de la visita al jueves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Bárcena",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-121",
+      "channel": "nota",
+      "text": "Macaria Alemán autoriza a entrar en la vivienda en su ausencia.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Macaria Alemán",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-122",
+      "channel": "dictado",
+      "text": "Ha venido Albano Bueno Pinto a preguntar por el presupuesto de poner luces led en el portal.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Albano Bueno Pinto",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Bueno"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-123",
+      "channel": "dictado",
+      "text": "Mañana no puedo ir a lo de Talleres Medina S.L.; que abra Guiomar Bustamante, que tiene llaves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Talleres Medina S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Talleres"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Guiomar Bustamante",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-124",
+      "channel": "nota",
+      "text": "Trabajo en casa de Juan Gálvez Valcárcel: cambiar el termo.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Juan Gálvez Valcárcel",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-125",
+      "channel": "nota",
+      "text": "Pendiente: llamar a Ceferino Clemente Méndez para confirmar la fecha.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Ceferino Clemente Méndez",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-126",
+      "channel": "nota",
+      "text": "Pendiente: llamar a BALTASAR ROCAMORA ROYO para confirmar la fecha.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "BALTASAR ROCAMORA ROYO",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-127",
+      "channel": "dictado",
+      "text": "Manda a Florentino Galiano Moraleda el presupuesto de poner luces led en el portal por correo, que no tiene WhatsApp.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Florentino Galiano Moraleda",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-128",
+      "channel": "dictado",
+      "text": "Hazme un presupuesto para Gervasio Oliva: pasar la revisión de la instalación, con el material incluido.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Gervasio Oliva",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Oliva"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-129",
+      "channel": "dictado",
+      "text": "Alcides Lozano ha pagado la señal por Bizum; apúntalo cuando lo veas en el banco.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Alcides Lozano",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-130",
+      "channel": "nota",
+      "text": "Visita pedida por EDU ARIÑO BUENDÍA, vecino del tercero, para pasar la revisión de la instalación.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "EDU ARIÑO BUENDÍA",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-131",
+      "channel": "nota",
+      "text": "Contacto en obra: Amaya Alarcón Fuente, tel. 467 36 75 09.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Amaya Alarcón Fuente",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Fuente"
+          ]
+        },
+        {
+          "kind": "telefono",
+          "value": "467 36 75 09",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-132",
+      "channel": "dictado",
+      "text": "Carlos Padilla Arco ha pagado la señal por Bizum; apúntalo cuando lo veas en el banco.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Carlos Padilla Arco",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Arco"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-133",
+      "channel": "dictado",
+      "text": "Dile a Dolores Piñol que el material llega el martes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Dolores Piñol",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Dolores"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-134",
+      "channel": "dictado",
+      "text": "Anota que Yaiza Andres Mateos me ha recomendado a un vecino de Camargo.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Yaiza Andres Mateos",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-135",
+      "channel": "nota",
+      "text": "Contacto en obra: Octavia Carpio Arévalo, tel. 465 49 92 72.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Octavia Carpio Arévalo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "telefono",
+          "value": "465 49 92 72",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-136",
+      "channel": "dictado",
+      "text": "Dile a Jaime Crespo Mur que el material llega el martes.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Jaime Crespo Mur",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-137",
+      "channel": "dictado",
+      "text": "Manda a María Dolores Pareja el presupuesto de mirar el diferencial que salta por correo, que no tiene WhatsApp.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "María Dolores Pareja",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Dolores",
+            "Pareja"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-138",
+      "channel": "dictado",
+      "text": "Que me llame Apolonia Álamo cuando tenga el permiso del ayuntamiento.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Apolonia Álamo",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-139",
+      "channel": "dictado",
+      "text": "Recuérdame llamar a Miriam Uría al 463 19 53 51 para lo de poner un punto de recarga en el garaje.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Miriam Uría",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "telefono",
+          "value": "463 19 53 51",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-140",
+      "channel": "dictado",
+      "text": "Me ha llamado Olivia Catalán Torralba, que quiere que vaya a instalar el portero automático esta semana.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Olivia Catalán Torralba",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-141",
+      "channel": "nota",
+      "text": "Cliente nuevo: Jesusa Teruel Guitart. Pide precio para mirar el diferencial que salta.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Jesusa Teruel Guitart",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-142",
+      "channel": "nota",
+      "text": "Factura a nombre de Guillermo Rosell Ripoll, con domicilio en Cuesta de Roque Calzada, 20, 1.º B, 39700 Castro Urdiales (Cantabria).",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Guillermo Rosell Ripoll",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        },
+        {
+          "kind": "direccion",
+          "value": "Cuesta de Roque Calzada, 20, 1.º B, 39700 Castro Urdiales (Cantabria)",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-143",
+      "channel": "nota",
+      "text": "Obra de Talleres Medina S.L.: el encargado ahora es Leoncio Requena Jover.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Talleres Medina S.L.",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Talleres"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Leoncio Requena Jover",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-144",
+      "channel": "nota",
+      "text": "Pendiente: llamar a Áurea Mayoral para confirmar la fecha.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Áurea Mayoral",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Mayoral"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-145",
+      "channel": "nota",
+      "text": "Contacto en obra: EDGARDO PALMA BAQUERO, tel. 468 74 09 45.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "EDGARDO PALMA BAQUERO",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "PALMA"
+          ]
+        },
+        {
+          "kind": "telefono",
+          "value": "468 74 09 45",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-146",
+      "channel": "dictado",
+      "text": "Hazme un presupuesto para Domitila Aranda Huerta: mirar el diferencial que salta, con el material incluido.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Domitila Aranda Huerta",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Huerta"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-147",
+      "channel": "dictado",
+      "text": "La factura de Felipa Zaragoza Atienza la recoge Concha Canals Díaz, su hija.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Felipa Zaragoza Atienza",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": [
+            "Zaragoza"
+          ]
+        },
+        {
+          "kind": "nombre",
+          "value": "Concha Canals Díaz",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-148",
+      "channel": "dictado",
+      "text": "Mañana no puedo ir a lo de Gerardo Chaves Pedro; que abra Pacífica Salazar Chacón, que tiene llaves.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Gerardo Chaves Pedro",
+          "holder": "cliente",
+          "registered": true,
+          "common_words": []
+        },
+        {
+          "kind": "nombre",
+          "value": "Pacífica Salazar Chacón",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-149",
+      "channel": "dictado",
+      "text": "Hazme un presupuesto para Raquel Manjón: poner un punto de recarga en el garaje, con el material incluido.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Raquel Manjón",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": []
+        }
+      ]
+    },
+    {
+      "id": "holdout/electricista/txt-150",
+      "channel": "nota",
+      "text": "Trabajo en casa de Fernanda Montero: instalar el portero automático.",
+      "personal_data": [
+        {
+          "kind": "nombre",
+          "value": "Fernanda Montero",
+          "holder": "tercero",
+          "registered": false,
+          "common_words": [
+            "Montero"
+          ]
+        }
+      ]
+    }
+  ]
+}

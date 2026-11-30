@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "id": "electricista/doc-052",
   "professional": "electricista",
   "pdf": "samples/electricista/doc-052.pdf",
@@ -103,43 +103,80 @@
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Sara Batlle Cardona"
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "39579038V"
+      "value": "39579038V",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Comunidad de Propietarios Acceso de Evita Sastre 13"
+      "value": "Comunidad de Propietarios Acceso de Evita Sastre 13",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Comunidad",
+        "Propietarios",
+        "Acceso",
+        "Sastre"
+      ]
     },
     {
       "kind": "nif",
-      "value": "H39897079"
+      "value": "H39897079",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Acceso de Evita Sastre, 13, 39001 Santander (Cantabria)"
+      "value": "Acceso de Evita Sastre, 13, 39001 Santander (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "461 76 20 57"
+      "value": "461 76 20 57",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "email",
-      "value": "electricidadbatlle@correo.example"
+      "value": "electricidadbatlle@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Electricidad Batlle"
+      "value": "Electricidad Batlle",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Electricidad"
+      ]
     },
     {
       "kind": "iban",
-      "value": "ES61 0000 2534 2671 0652 9292"
+      "value": "ES61 0000 2534 2671 0652 9292",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     }
   ]
 }

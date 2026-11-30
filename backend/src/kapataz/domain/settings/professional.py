@@ -1,20 +1,30 @@
-"""Entidad Professional: datos fiscales del emisor, una por cuenta (RF-CF-01, RN-F-06).
+"""Entidad Professional: datos del emisor, una por cuenta (RF-CF-01, RN-F-06).
 
-Es lo mínimo que necesita la emisión: nombre o razón social, NIF y domicilio.
+Lo mínimo que necesita la emisión es nombre o razón social, NIF y domicilio.
 El asistente de primer arranque (RF-CF-01) puede guardarlos a medias, por eso
 el NIF y el domicilio son opcionales aquí y se exigen al emitir, igual que en
-``Customer``. El logotipo, las series, el IVA por defecto y las condiciones de
-pago llegan con el asistente.
+``Customer``. El nombre comercial, el teléfono, el email y el IBAN son datos
+de contacto y de cobro que salen en el documento y que la seudonimización
+reconoce como del profesional (ADR-030); ninguno es obligatorio para emitir.
+El logotipo, las series, el IVA por defecto y las condiciones de pago llegan
+con el asistente.
 """
 
 from dataclasses import dataclass
 from datetime import datetime
 
+from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.aeat_limits import MAX_PARTY_NAME_LENGTH
 from kapataz.domain.customers.model import MAX_ADDRESS_LENGTH, is_valid_address
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.errors import DomainError
+from kapataz.domain.settings.iban import Iban
+from kapataz.domain.settings.phone_number import PhoneNumber
+
+# El nombre comercial no va al registro de la AEAT, pero comparte hueco con la
+# razón social en el documento: mismo límite.
+MAX_TRADE_NAME_LENGTH = MAX_PARTY_NAME_LENGTH
 
 
 class InvalidProfessionalError(DomainError):
@@ -23,22 +33,42 @@ class InvalidProfessionalError(DomainError):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Professional:
-    """Emisor de las facturas de una cuenta. Mismas reglas de nombre y domicilio que ``Party``."""
+    """Emisor de las facturas de una cuenta. Mismas reglas de nombre y domicilio que ``Party``.
+
+    El email, el teléfono y el IBAN llegan ya validados en su objeto de valor.
+    """
 
     tenant_id: TenantId
     name: str
     tax_id: TaxId | None
     address: str | None
     updated_at: datetime
+    trade_name: str | None = None
+    phone: PhoneNumber | None = None
+    email: EmailAddress | None = None
+    iban: Iban | None = None
 
     def __post_init__(self) -> None:
-        if not self.name.strip() or self.name != self.name.strip():
+        if not _is_valid_name(self.name):
             raise InvalidProfessionalError("El nombre o razón social no puede estar vacío.")
         if len(self.name) > MAX_PARTY_NAME_LENGTH:
             msg = f"El nombre o razón social admite {MAX_PARTY_NAME_LENGTH} caracteres."
+            raise InvalidProfessionalError(msg)
+        if self.trade_name is not None and not (
+            _is_valid_name(self.trade_name) and len(self.trade_name) <= MAX_TRADE_NAME_LENGTH
+        ):
+            msg = (
+                "El nombre comercial no puede estar vacío y admite "
+                f"{MAX_TRADE_NAME_LENGTH} caracteres."
+            )
             raise InvalidProfessionalError(msg)
         if self.address is not None and not is_valid_address(self.address):
             msg = f"El domicilio no puede estar vacío y admite {MAX_ADDRESS_LENGTH} caracteres."
             raise InvalidProfessionalError(msg)
         if self.updated_at.tzinfo is None:
             raise InvalidProfessionalError("La fecha de cambio debe llevar zona horaria.")
+
+
+def _is_valid_name(value: str) -> bool:
+    """Sin vacíos ni espacios sobrantes al principio o al final."""
+    return bool(value.strip()) and value == value.strip()

@@ -1,0 +1,34 @@
+"""Almacenamiento de ficheros en memoria para las pruebas sin disco."""
+
+from kapataz.application.ports.file_storage import (
+    FileKey,
+    StoredFileAlreadyExistsError,
+    StoredFileNotFoundError,
+)
+
+
+class MemoryFileStorage:
+    """Como ``LocalFileStorage``: no sobrescribe y borrar lo que no existe no falla."""
+
+    def __init__(self) -> None:
+        self.files: dict[FileKey, bytes] = {}
+        self.fail_on_save = False
+
+    async def save(self, key: FileKey, content: bytes) -> None:
+        if self.fail_on_save:
+            msg = "Disco lleno (simulado)."
+            raise OSError(msg)
+        if key in self.files:
+            msg = "Ya hay un fichero guardado con esa clave."
+            raise StoredFileAlreadyExistsError(msg)
+        self.files[key] = content
+
+    async def read(self, key: FileKey) -> bytes:
+        try:
+            return self.files[key]
+        except KeyError:
+            msg = "No hay ningún fichero guardado con esa clave."
+            raise StoredFileNotFoundError(msg) from None
+
+    async def delete(self, key: FileKey) -> None:
+        self.files.pop(key, None)

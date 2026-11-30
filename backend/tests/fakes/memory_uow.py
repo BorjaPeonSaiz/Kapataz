@@ -11,18 +11,38 @@ Imita lo que importa de la real:
   un presupuesto, una versión de su cuenta;
 - los triggers: una factura emitida no se toca y la cadena no se bifurca;
 - los bloqueos: no bloquea nada, pero apunta en ``lock_log`` el orden en que
-  se piden, para comprobar el orden de RN-F-07.
+  se piden, para comprobar el orden de RN-F-07;
+- la ingesta: el hash de contenido es único por cuenta (RF-IN-07), las
+  extracciones solo se añaden y la cola guarda lo encolado al confirmar;
+- el uso de IA (ADR-028): una petición cerrada no cambia y ``lock_account``
+  se apunta en ``lock_log``.
 
 Las pruebas de integración repiten los flujos contra PostgreSQL real.
 """
 
-from collections.abc import AsyncIterator
+import difflib
+from collections.abc import AsyncIterator, Collection
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
+from kapataz.application.ports.ai_usage import (
+    AiUsageEntry,
+    AiUsageRepository,
+    AiUsageStatus,
+    AiUsageTotals,
+)
+from kapataz.application.ports.documents import (
+    DocumentCursor,
+    DocumentProgress,
+    DocumentSummary,
+    Historical,
+    HistoricalRepository,
+    SourceDocumentRepository,
+)
+from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.persistence import AccountRepository, UnitOfWork
 from kapataz.application.ports.repositories import (
     BillingChainRepository,
@@ -49,6 +69,7 @@ from kapataz.domain.accounts.model import (
     User,
     UserId,
 )
+from kapataz.domain.ai_usage.model import TokenCount
 from kapataz.domain.billing.billing_record import BillingRecord
 from kapataz.domain.billing.errors import InvoiceAlreadyIssuedError, InvoiceNotFoundError
 from kapataz.domain.billing.ids import (
@@ -65,6 +86,12 @@ from kapataz.domain.billing.quote import Quote, QuoteVersion
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId
 from kapataz.domain.customers.errors import DuplicateCustomerTaxIdError
 from kapataz.domain.customers.model import Customer, CustomerId
+from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.documents.content_hash import ContentHash
+from kapataz.domain.documents.errors import DuplicateDocumentError
+from kapataz.domain.documents.extraction import Extraction
+from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
+from kapataz.domain.documents.source_document import DocumentStatus, SourceDocument
 from kapataz.domain.settings.professional import Professional
 
 type CounterKey = tuple[TenantId, str, int]
@@ -87,12 +114,35 @@ class MemoryState:
     billing_records: dict[BillingRecordId, BillingRecord] = field(default_factory=dict)
     # Registro anterior de cada uno, como la columna previous_record_id.
     previous_records: dict[BillingRecordId, BillingRecordId | None] = field(default_factory=dict)
+    documents: dict[SourceDocumentId, SourceDocument] = field(default_factory=dict)
+    extractions: dict[ExtractionId, tuple[SourceDocumentId, Extraction]] = field(
+        default_factory=dict
+    )
+    historical: dict[SourceDocumentId, Historical] = field(default_factory=dict)
+    # Tareas de ingesta encoladas, en orden: (cuenta, documento).
+    queued: dict[int, tuple[TenantId, SourceDocumentId]] = field(default_factory=dict)
+    ai_usage: dict[UUID, "AiUsageRecord"] = field(default_factory=dict)
 
     def copy(self) -> "MemoryState":
         # Las entidades son inmutables: basta con copiar los diccionarios.
         return MemoryState(
             **{name: dict(value) for name, value in vars(self).items()},
         )
+
+
+@dataclass(frozen=True)
+class AiUsageRecord:
+    """Una fila de ``ai_usage``: la petición y, al cerrarse, su estado, modelo y tokens."""
+
+    entry: AiUsageEntry
+    status: AiUsageStatus = AiUsageStatus.PENDING
+    model: str | None = None
+    tokens: TokenCount = field(default_factory=TokenCount)
+    finished_at: datetime | None = None
+
+    @property
+    def tenant_id(self) -> TenantId:
+        return self.entry.tenant_id
 
 
 class _HasTenant(Protocol):
@@ -240,6 +290,193 @@ class MemoryCustomers(_Scoped):
 
     async def get(self, customer_id: CustomerId) -> Customer | None:
         return self._visible(self._s.customers.get(customer_id))
+
+    async def get_by_tax_id(self, tax_id: TaxId) -> Customer | None:
+        return next(
+            (
+                c
+                for c in self._s.customers.values()
+                if c.tenant_id == self._tenant and c.tax_id == tax_id
+            ),
+            None,
+        )
+
+    async def find_similar_by_name(
+        self, name: str, *, min_similarity: float, limit: int
+    ) -> tuple[Customer, ...]:
+        # Aproximación sin trigramas: la de verdad la prueban las de integración.
+        scored = [
+            (difflib.SequenceMatcher(None, c.name.lower(), name.lower()).ratio(), c)
+            for c in self._s.customers.values()
+            if c.tenant_id == self._tenant
+        ]
+        ranked = sorted((pair for pair in scored if pair[0] >= min_similarity), key=lambda p: -p[0])
+        return tuple(c for _, c in ranked[:limit])
+
+    async def list_all(self, *, limit: int) -> tuple[Customer, ...]:
+        own = [c for c in self._s.customers.values() if c.tenant_id == self._tenant]
+        return tuple(sorted(own, key=lambda c: (c.created_at, c.id))[:limit])
+
+
+class MemoryDocuments(_Scoped):
+    async def add(self, document: SourceDocument) -> None:
+        self._check(document.tenant_id)
+        existing = await self.find_by_hash(document.content_hash)
+        if existing is not None:
+            raise DuplicateDocumentError(existing.id, existing.uploaded_at)
+        self._s.documents[document.id] = document
+
+    async def get(self, document_id: SourceDocumentId) -> SourceDocument | None:
+        return self._visible(self._s.documents.get(document_id))
+
+    async def get_for_update(self, document_id: SourceDocumentId) -> SourceDocument | None:
+        self._uow.lock_log.append(f"documento:{document_id}")
+        return await self.get(document_id)
+
+    async def find_by_hash(self, content_hash: ContentHash) -> SourceDocument | None:
+        return next(
+            (
+                d
+                for d in self._s.documents.values()
+                if d.tenant_id == self._tenant and d.content_hash == content_hash
+            ),
+            None,
+        )
+
+    async def save(self, document: SourceDocument) -> None:
+        self._check(document.tenant_id)
+        if await self.get(document.id) is None:
+            msg = "El documento no existe en la cuenta."
+            raise LookupError(msg)
+        extraction = document.extraction
+        if extraction is not None and extraction.id not in self._s.extractions:
+            self._s.extractions[extraction.id] = (document.id, extraction)
+        self._s.documents[document.id] = document
+
+    async def list_extractions(self, document_id: SourceDocumentId) -> tuple[Extraction, ...]:
+        if await self.get(document_id) is None:
+            return ()
+        return tuple(e for d, e in self._s.extractions.values() if d == document_id)
+
+    async def progress(
+        self, document_ids: Collection[SourceDocumentId]
+    ) -> tuple[DocumentProgress, ...]:
+        visible = [self._visible(self._s.documents.get(i)) for i in document_ids]
+        return tuple(
+            DocumentProgress(d.id, d.status, d.kind, d.discarded_as, d.failure)
+            for d in visible
+            if d is not None
+        )
+
+    async def list_page(
+        self,
+        *,
+        statuses: frozenset[DocumentStatus] | None,
+        after: DocumentCursor | None,
+        limit: int,
+    ) -> tuple[DocumentSummary, ...]:
+        own = [
+            d
+            for d in self._s.documents.values()
+            if d.tenant_id == self._tenant
+            and (not statuses or d.status in statuses)
+            and (after is None or (d.uploaded_at, d.id) < (after.uploaded_at, after.id))
+        ]
+        newest = sorted(own, key=lambda d: (d.uploaded_at, d.id), reverse=True)[:limit]
+        return tuple(
+            DocumentSummary(
+                d.id,
+                d.filename,
+                d.status,
+                d.kind,
+                d.discarded_as,
+                d.failure,
+                d.uploaded_at,
+                d.approved_at,
+                extraction=d.extraction,
+                suspicious_content=d.suspicious_content,
+            )
+            for d in newest
+        )
+
+
+class MemoryHistorical(_Scoped):
+    async def add(self, historical: Historical) -> None:
+        self._check(historical.tenant_id)
+        self._s.historical[historical.source_document_id] = historical
+
+    async def get_for_document(self, document_id: SourceDocumentId) -> Historical | None:
+        return self._visible(self._s.historical.get(document_id))
+
+    async def delete_for_document(self, document_id: SourceDocumentId) -> None:
+        if self._visible(self._s.historical.get(document_id)) is not None:
+            del self._s.historical[document_id]
+
+    async def reassign_customer(self, from_customer: CustomerId, to_customer: CustomerId) -> int:
+        changed = [
+            h
+            for h in self._s.historical.values()
+            if h.tenant_id == self._tenant and h.customer_id == from_customer
+        ]
+        for historical in changed:
+            self._s.historical[historical.source_document_id] = replace(
+                historical, customer_id=to_customer
+            )
+        return len(changed)
+
+
+class MemoryIngestionQueue(_Scoped):
+    async def enqueue(self, tenant_id: TenantId, document_id: SourceDocumentId) -> None:
+        self._check(tenant_id)
+        self._s.queued[len(self._s.queued)] = (tenant_id, document_id)
+
+
+class MemoryAiUsage(_Scoped):
+    async def lock_account(self) -> None:
+        self._uow.lock_log.append(f"ai_usage:{self._tenant}")
+
+    async def totals_since(self, start: datetime, *, pending_since: datetime) -> AiUsageTotals:
+        rows = [
+            row
+            for row in self._s.ai_usage.values()
+            if row.tenant_id == self._tenant and row.entry.started_at >= start
+        ]
+        reserved = sum(
+            row.entry.reserved_tokens
+            for row in rows
+            if row.status is AiUsageStatus.PENDING and row.entry.started_at >= pending_since
+        )
+        return AiUsageTotals(
+            consumed=TokenCount(
+                input_tokens=sum(row.tokens.input_tokens for row in rows),
+                output_tokens=sum(row.tokens.output_tokens for row in rows),
+                cache_creation_input_tokens=sum(
+                    row.tokens.cache_creation_input_tokens for row in rows
+                ),
+                cache_read_input_tokens=sum(row.tokens.cache_read_input_tokens for row in rows),
+            ),
+            reserved=reserved,
+        )
+
+    async def add(self, entry: AiUsageEntry) -> None:
+        self._check(entry.tenant_id)
+        self._s.ai_usage[entry.id] = AiUsageRecord(entry)
+
+    async def settle(
+        self,
+        entry_id: UUID,
+        *,
+        status: AiUsageStatus,
+        model: str | None,
+        tokens: TokenCount,
+        finished_at: datetime,
+    ) -> None:
+        row = self._visible(self._s.ai_usage.get(entry_id))
+        if row is None or row.status is not AiUsageStatus.PENDING:
+            return
+        self._s.ai_usage[entry_id] = replace(
+            row, status=status, model=model, tokens=tokens, finished_at=finished_at
+        )
 
 
 class MemoryCatalog(_Scoped):
@@ -402,6 +639,10 @@ class MemoryUnitOfWork:
         self._payments = MemoryPayments(self._working, self)
         self._series_counters = MemorySeriesCounters(self._working, self)
         self._billing_chain = MemoryBillingChain(self._working, self)
+        self._documents = MemoryDocuments(self._working, self)
+        self._historical = MemoryHistorical(self._working, self)
+        self._ingestion_queue = MemoryIngestionQueue(self._working, self)
+        self._ai_usage = MemoryAiUsage(self._working, self)
 
     @property
     def accounts(self) -> AccountRepository:
@@ -438,6 +679,22 @@ class MemoryUnitOfWork:
     @property
     def billing_chain(self) -> BillingChainRepository:
         return self._billing_chain
+
+    @property
+    def documents(self) -> SourceDocumentRepository:
+        return self._documents
+
+    @property
+    def historical(self) -> HistoricalRepository:
+        return self._historical
+
+    @property
+    def ingestion_queue(self) -> IngestionQueue:
+        return self._ingestion_queue
+
+    @property
+    def ai_usage(self) -> AiUsageRepository:
+        return self._ai_usage
 
     async def set_tenant(self, tenant_id: TenantId) -> None:
         self.tenant_id = tenant_id

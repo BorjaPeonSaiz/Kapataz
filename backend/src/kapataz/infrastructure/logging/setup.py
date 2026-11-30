@@ -13,6 +13,8 @@ from typing import Any
 import structlog
 from structlog.types import EventDict, Processor
 
+from kapataz.infrastructure.logging.safe_traceback import format_exception_safely
+
 REDACTED = "[redactado]"
 
 # Claves cuyo valor nunca se registra, aunque alguien las pase por error.
@@ -38,7 +40,11 @@ _SENSITIVE_KEYS = frozenset(
 _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[EMAIL]"),
     (re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){4,7}\b"), "[IBAN]"),
-    (re.compile(r"(?<![\w-])[XYZ]?\d{7,8}[A-Z](?![\w-])", re.IGNORECASE), "[NIF]"),
+    # DNI, NIE (X, Y, Z) y NIF de personas sin DNI ni NIE (K, L, M; S2-09).
+    (
+        re.compile(r"(?<![\w-])(?:[XYZ]?\d{7,8}|[KLM]\d{7})[A-Z](?![\w-])", re.IGNORECASE),
+        "[NIF]",
+    ),
     (re.compile(r"(?<![\w-])[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J](?![\w-])"), "[NIF]"),
     (re.compile(r"(?<![\w-])(?:\+34\s?)?[6789]\d{2}\s?\d{3}\s?\d{3}(?![\w-])"), "[TELEFONO]"),
 )
@@ -85,7 +91,8 @@ def configure_logging(level: int = logging.INFO) -> None:
         structlog.stdlib.add_logger_name,
         structlog.processors.TimeStamper(fmt="iso", utc=True),
         _drop_color_message,
-        structlog.processors.format_exc_info,
+        # Como format_exc_info, pero sin el texto de los errores de PostgreSQL (S2-03).
+        structlog.processors.ExceptionRenderer(format_exception_safely),
         mask_personal_data,
     ]
 
@@ -113,9 +120,11 @@ def configure_logging(level: int = logging.INFO) -> None:
     root.handlers = [handler]
     root.setLevel(level)
 
-    # httpx registra cada URL en INFO; con el SDK de Anthropic (Bloque 6) o un
-    # cliente de pruebas, esas URL pueden llevar tokens.
-    for name in ("httpx", "httpcore"):
+    # httpx registra cada URL en INFO; con un cliente de pruebas, esas URL pueden
+    # llevar tokens. El SDK de Anthropic usa httpx2 y, en DEBUG, escribe las
+    # opciones de cada petición: el prompt entero (RN-11, ADR-015). Ninguno baja
+    # de WARNING, aunque la app corra en DEBUG.
+    for name in ("httpx", "httpcore", "httpx2", "httpcore2", "anthropic"):
         logging.getLogger(name).setLevel(logging.WARNING)
 
     for name in ("uvicorn", "uvicorn.error"):

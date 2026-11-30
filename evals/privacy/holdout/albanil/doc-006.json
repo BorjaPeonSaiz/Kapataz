@@ -1,0 +1,190 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/albanil/doc-006",
+  "professional": "albanil",
+  "pdf": "samples/holdout/albanil/doc-006.pdf",
+  "document_type": "factura",
+  "layout": "logotipo_pie_extenso",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Pepita Pla Espada",
+      "tax_id": "35221353G",
+      "address": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+      "name": "Comunidad de Propietarios Plaza Raquel Miguel 21",
+      "tax_id": "H39106935",
+      "address": "Plaza Raquel Miguel, 21, 39001 Santander (Cantabria)"
+    },
+    "number": "FA-2026-0008",
+    "date": "2026-05-04",
+    "valid_until": null,
+    "due_date": "2026-05-19",
+    "lines": [
+      {
+        "concept": "Enfoscado de mortero",
+        "quantity": "13",
+        "unit": "m²",
+        "unit_price": "14.67",
+        "discount": null,
+        "amount": "190.71",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Cemento gris en saco de 25 kg",
+        "quantity": "6",
+        "unit": "saco",
+        "unit_price": "6.20",
+        "discount": null,
+        "amount": "37.20",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Arena de río lavada",
+        "quantity": "1.5",
+        "unit": "m³",
+        "unit_price": "36.53",
+        "discount": null,
+        "amount": "54.80",
+        "vat_rate": "10"
+      },
+      {
+        "concept": "Oficial de primera albañil en la vivienda de Paca Ortiz Porta",
+        "quantity": "15",
+        "unit": "h",
+        "unit_price": "29.00",
+        "discount": null,
+        "amount": "435.00",
+        "vat_rate": "10"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "10",
+        "base": "717.71",
+        "amount": "71.77"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "717.71",
+    "vat_rate": "10",
+    "vat_amount": "71.77",
+    "withholding": null,
+    "guarantee": null,
+    "total": "789.48",
+    "amount_due": "789.48"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Pepita Pla Espada",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Espada"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "35221353G",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Comunidad de Propietarios Plaza Raquel Miguel 21",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Comunidad",
+        "Propietarios",
+        "Plaza"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "H39106935",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Plaza Raquel Miguel, 21, 39001 Santander (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "469 11 76 04",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "reformasyalbanileriapla@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Reformas y Albañilería Pla",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Reformas",
+        "Albañilería"
+      ]
+    },
+    {
+      "kind": "iban",
+      "value": "ES64 0000 6928 5613 1702 1081",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Rita Perera Alba",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Alba"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Natividad Benavent",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": [
+        "Natividad"
+      ]
+    },
+    {
+      "kind": "nombre",
+      "value": "Paca Ortiz Porta",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

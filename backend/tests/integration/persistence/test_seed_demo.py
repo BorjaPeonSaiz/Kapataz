@@ -7,6 +7,7 @@ que la app no vería.
 """
 
 import asyncio
+import json
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -17,6 +18,8 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 import seed_demo
+from demo_history import TRUTH_DIR, load_history
+from kapataz.application.ports.file_storage import FileKey, FileNamespace
 from kapataz.application.use_cases.account_creation import add_account
 from kapataz.application.use_cases.admin.load_demo_space_for_account import (
     LoadDemoSpaceForAccount,
@@ -40,11 +43,22 @@ from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.customers.errors import DuplicateCustomerTaxIdError
 from kapataz.domain.customers.model import CustomerId
+from kapataz.domain.documents.errors import DuplicateDocumentError
+from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.documents.review import ReviewReasonCode
+from kapataz.domain.documents.source_document import (
+    DocumentStatus,
+    OtherDocumentKind,
+    SourceDocument,
+)
 from kapataz.domain.settings.professional import Professional
 from kapataz.infrastructure.clock import FrozenClock
+from kapataz.infrastructure.queue.sql_queue import tenant_lock
+from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage
 from synthetic.build import DEFAULT_SEED, build_dataset
 from synthetic.model import SyntheticDataset, Trade
 from tests.billing_support import ISSUER_TAX_ID, SEED_AT
+from tests.fakes.file_storage import MemoryFileStorage
 from tests.integration import conftest as integration
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import run_sql
@@ -409,6 +423,8 @@ def _point_main_at(
         return seed_demo.SqlDatabase(create_async_engine(url, poolclass=NullPool))
 
     monkeypatch.setattr(seed_demo, "open_database", open_database)
+    # Los PDF del histórico, en memoria: nunca en el UPLOADS_DIR de quien prueba.
+    monkeypatch.setattr(seed_demo, "open_storage", lambda _settings: MemoryFileStorage())
     monkeypatch.setattr(seed_demo, "Settings", make_settings)
     monkeypatch.setattr(seed_demo, "configure_logging", lambda: None)
 
@@ -473,3 +489,184 @@ def test_un_error_de_postgresql_al_conectar_sale_con_el_mensaje_fijo(monkeypatch
     err = capsys.readouterr().err
     assert err == seed_demo.DATABASE_FAILED
     assert missing not in err
+
+
+# ------------------------------------------------------------ histórico (RF-IN-09)
+
+
+# Decisión de Borja del 24/11/2026: (aprobados, en revisión, descartados).
+EXPECTED_HISTORY = {Trade.BRICKLAYER: (39, 5, 4), Trade.ELECTRICIAN: (45, 6, 4)}
+
+
+def _seed_history(factory, email: str, trade: Trade, storage):
+    history = load_history(trade.value, created_at=NOW)
+    loaded = asyncio.run(
+        seed_demo.seed_demo(
+            factory,
+            FrozenClock(NOW),
+            account=email,
+            trade=trade,
+            history=history,
+            storage=storage,
+        )
+    )
+    return history, loaded
+
+
+@pytest.mark.req("RF-CF-04")
+@pytest.mark.req("RF-IN-09")
+@pytest.mark.req("RN-F-08")
+@pytest.mark.parametrize("trade", list(Trade))
+def test_el_historico_entra_en_su_estado_con_sus_pdf_sin_tocar_la_serie(
+    app_factory, database, tmp_path, trade
+):
+    email, parent = _new_account(app_factory)
+    storage = LocalFileStorage(tmp_path)
+
+    history, loaded = _seed_history(app_factory, email, trade, storage)
+
+    demo = demo_tenant_id(parent)
+    approved, in_review, discarded = EXPECTED_HISTORY[trade]
+    assert (
+        loaded.historical_documents,
+        loaded.documents_in_review,
+        loaded.discarded_documents,
+    ) == EXPECTED_HISTORY[trade]
+    counts = {
+        table: run_sql(database, APP_ROLE, f"SELECT count(*) FROM {table}", tenant_id=demo)[0][0]
+        for table in (
+            "source_documents",
+            "extractions",
+            "historical_invoices",
+            "historical_quotes",
+            "series_counters",
+            "billing_records",
+            "invoices",
+            "ai_usage",
+        )
+    }
+    assert counts == {
+        "source_documents": len(history),
+        # Los descartados no tienen extracción: el clasificador no la pide.
+        "extractions": approved + in_review,
+        "historical_invoices": approved,
+        "historical_quotes": 0,
+        "series_counters": 0,
+        "billing_records": 0,
+        "invoices": 0,
+        "ai_usage": 0,
+    }
+    statuses = run_sql(
+        database,
+        APP_ROLE,
+        "SELECT status, count(*), bool_and(text_source IS NOT NULL) "
+        "FROM source_documents GROUP BY status ORDER BY status",
+        tenant_id=demo,
+    )
+    assert statuses == [
+        ("approved", approved, True),
+        ("discarded", discarded, True),
+        ("needs_review", in_review, True),
+    ]
+    # Nada encolado en la ingesta: la carga no llama a ninguna IA.
+    jobs = run_sql(
+        database,
+        OWNER_ROLE,
+        "SELECT count(*) FROM procrastinate.procrastinate_jobs WHERE lock = :lock",
+        {"lock": tenant_lock(demo)},
+    )
+    assert jobs == [(0,)]
+    # El total impreso de cada aprobada es el de su PDF (en céntimos, ADR-009).
+    printed = run_sql(
+        database, APP_ROLE, "SELECT printed_total FROM historical_invoices", tenant_id=demo
+    )
+    assert sorted(total for (total,) in printed) == sorted(
+        int(document.extraction.total.value.amount * 100)
+        for document in history
+        if document.extraction is not None
+        and document.extraction.total.value is not None
+        and not document.review_reasons
+    )
+    # Cada PDF, en la carpeta de la cuenta del espacio y con su contenido.
+    ids = run_sql(database, APP_ROLE, "SELECT id FROM source_documents", tenant_id=demo)
+    stored = [
+        asyncio.run(storage.read(FileKey(demo, FileNamespace.SOURCE_DOCUMENTS, document_id)))
+        for (document_id,) in ids
+    ]
+    assert sorted(stored) == sorted(document.content for document in history)
+    # La cuenta padre no ve nada del histórico del espacio.
+    assert run_sql(
+        database, APP_ROLE, "SELECT count(*) FROM source_documents", tenant_id=parent
+    ) == [(0,)]
+
+
+@pytest.mark.req("RF-IN-02")
+@pytest.mark.req("RF-IN-05")
+@pytest.mark.req("RF-IN-09")
+@pytest.mark.parametrize("trade", list(Trade))
+def test_los_motivos_y_los_descartes_son_los_del_dominio_al_leerlos(
+    app_factory, database, tmp_path, trade
+):
+    """Leídos con el repositorio de la app, como los verá la pantalla de revisión."""
+    email, parent = _new_account(app_factory)
+    history, _ = _seed_history(app_factory, email, trade, LocalFileStorage(tmp_path))
+    truths = {
+        f"{path.stem}.pdf": json.loads(path.read_text(encoding="utf-8"))
+        for path in (TRUTH_DIR / trade.value).glob("doc-*.json")
+    }
+
+    demo = demo_tenant_id(parent)
+    ids = run_sql(database, APP_ROLE, "SELECT id FROM source_documents", tenant_id=demo)
+
+    async def read() -> dict[str, SourceDocument]:
+        async with app_factory() as uow:
+            await uow.set_tenant(demo)
+            found = [await uow.documents.get(SourceDocumentId(i)) for (i,) in ids]
+        return {document.filename: document for document in found if document is not None}
+
+    documents = asyncio.run(read())
+
+    assert sorted(documents) == sorted(document.name for document in history)
+    for name, document in documents.items():
+        truth = truths[name]
+        # Ninguna trampa ni ningún presupuesto de los PDF.
+        assert truth["is_trap"] is False
+        assert truth["document_type"] in {"factura", "otro"}
+        if truth["document_type"] == "otro":
+            assert document.status is DocumentStatus.DISCARDED
+            assert document.discarded_as is OtherDocumentKind(truth["other"]["kind"])
+            continue
+        expected = {ReviewReasonCode(code) for code in truth["expected_review_reasons"]}
+        assert {reason.code for reason in document.review_reasons} == expected, name
+        status = DocumentStatus.NEEDS_REVIEW if expected else DocumentStatus.APPROVED
+        assert document.status is status, name
+
+
+@pytest.mark.req("RF-CF-04")
+def test_si_falla_el_historico_no_queda_nada_ni_los_pdf(app_factory, database, tmp_path):
+    email, parent = _new_account(app_factory)
+    history = load_history(Trade.BRICKLAYER.value, created_at=NOW)
+    before = _all_rows(database)
+    storage = LocalFileStorage(tmp_path)
+
+    # El mismo PDF dos veces: la base de datos rechaza el segundo (RF-IN-07).
+    with pytest.raises(DuplicateDocumentError):
+        asyncio.run(
+            seed_demo.seed_demo(
+                app_factory,
+                FrozenClock(NOW),
+                account=email,
+                trade=Trade.BRICKLAYER,
+                history=(*history, history[0]),
+                storage=storage,
+            )
+        )
+
+    assert _all_rows(database) == before
+    assert run_sql(
+        database,
+        OWNER_ROLE,
+        "SELECT count(*) FROM source_documents WHERE tenant_id = :t",
+        {"t": demo_tenant_id(parent)},
+    ) == [(0,)]
+    assert [path for path in tmp_path.rglob("*") if path.is_file()] == []

@@ -12,6 +12,18 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { requiresAuth: true },
       },
       {
+        path: "/documentos",
+        name: "documents",
+        component: () => import("@/features/documents/DocumentListView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/documentos/:id",
+        name: "document-review",
+        component: () => import("@/features/documents/DocumentReviewView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
         path: "/",
         component: () => import("@/features/account/AccessLayout.vue"),
         children: [

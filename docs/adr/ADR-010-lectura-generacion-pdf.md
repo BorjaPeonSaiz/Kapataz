@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-11-29. Espacio de una subida (S4-01): 2 PDF por petición, 4 subidas a la vez y `TMPDIR` de 192 MiB; los huecos piden sesión y son como mucho 2 por cuenta (S4-13). Tope de texto enviado a Claude y tiempo máximo de la ingesta (S4-02).
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-IN-01, RF-IN-03, RF-IN-04, RF-IN-05, RF-IN-06, RF-PR-06, RF-FA-07, RN-11, RN-F-09, RNF-01, RNF-05, RNF-06
 
@@ -39,7 +40,15 @@
 Opciones 1 y 4.
 
 - `PdfTextPort` → `PdfPlumberReader`; `OcrPort` → `TesseractOcr`, con el idioma español.
-- Se rechazan con un motivo claro los PDF cifrados o enormes (Bloque 4).
+- Se rechazan con un motivo claro los PDF cifrados o enormes (Bloque 4). Límites aprobados por Borja el 24/11/2026: 20 MiB por fichero, 50 páginas, 512 MiB de memoria para el proceso aislado que lee el PDF, 30 s para leer el texto y 60 s para el OCR. Un documento que los supera queda fallido con su motivo y no se reintenta.
+- **Texto que llega a Claude** (S4-02, LLM10; la corrección y la cifra, propuesta por `ingeniero-ia`, las aprobó Borja el 29/11/2026). Además de los 50.000 caracteres por página de la lectura, el documento entero que se envía, ya seudonimizado y delimitado, tiene un tope de **60.000 caracteres** (`MAX_DOCUMENT_CHARS`, en `application/interpretation/interpreter.py`). Se comprueba antes de seudonimizar y otra vez sobre lo que se enviaría. Si lo supera, el documento queda fallido con `too_large`, sin llamar a Claude, y no se reintenta. Los 156 PDF del dataset tienen entre 546 y 3.979 caracteres (15 veces por debajo del tope); una página A4 densa, unos 6.000. Sin este tope, 50 páginas de 50.000 caracteres serían cientos de miles de tokens en cada llamada.
+- **Tiempo máximo de la tarea de ingesta** (S4-02): 15 minutos para la tarea entera del worker (`INGESTION_TIMEOUT_SECONDS`, ADR-026), por encima de la suma de los tiempos de cada paso que caben en un documento normal. Si se agota, el documento queda fallido con el motivo interno, sin reintento automático; el usuario puede reintentarlo a mano.
+- **Espacio de una subida** (S4-01, aprobado por Borja el 29/11/2026). Tres cifras que van juntas, comprobadas por `tests/security/test_subida_cabe_en_disco_temporal.py`:
+  - **2 PDF por petición** y un cuerpo de 41 MiB como mucho (2 × 20 MiB + 1 MiB de cabeceras de las partes). La api lo corta sin leerlo si lo pasa (413). Cabe en los 50 MiB del nginx (ADR-014). Para subir más, el frontend envía tandas de 2 en secuencia.
+  - **4 subidas a la vez** en la api. El parser multipart de Starlette pasa al disco temporal cada fichero de más de 1 MiB, así que las subidas en curso ocupan como mucho 4 × 41 = 164 MiB. Las demás esperan su turno sin leer el cuerpo; si no lo tienen en 30 s, 429 con `Retry-After`.
+  - **Los huecos, solo para cuentas y como mucho 2 por cuenta** (S4-13). El parser lee el cuerpo entero antes de que FastAPI compruebe la sesión, así que `UploadSlotsMiddleware` la comprueba antes de tomar hueco, con el mismo `AuthenticateSession` que `CurrentUser` (que luego reutiliza el usuario). Sin sesión, 401 sin leer el cuerpo. El CSRF ya lo ha comprobado su middleware, que va por fuera; no basta solo, porque la cookie se obtiene gratis con `GET /api/auth/csrf`. Una cuenta tiene como mucho 2 subidas en curso, entre las que leen y las que esperan; la tercera recibe 429 al momento. El frontend sube sus tandas de una en una: una pestaña usa un hueco y caben dos pestañas o dispositivos, y una cuenta sola deja libres la mitad de los huecos. El listado (`GET /api/documents`) no toma hueco. Para varias cuentas o muchas conexiones desde la misma IP, la propuesta de `limit_req`/`limit_conn` en el nginx (`docs/operacion/despliegue.md` §10), que decide el administrador.
+  - **`TMPDIR` en un tmpfs de 192 MiB** (`/var/tmp` del servicio `kapataz`), aparte del `/tmp` de 64 MiB, para que las subidas no dejen sin espacio temporal al resto del proceso.
+  - Descartado: subir los 50 MiB del nginx o dejar 10 PDF por petición, porque cada subida podría ocupar 201 MiB y obligaría a pedir al administrador un límite mayor en un proxy compartido, y un tmpfs de casi 1 GiB que cuenta en la memoria del contenedor. Si hiciera falta mantener 10 PDF por petición, la alternativa es limitar el total de la petición y que el frontend agrupe por tamaño.
 - El texto leído pasa por `PseudonymizerPort`; `LlmPort` solo acepta `SanitizedPrompt`, que es texto.
 - La lectura y el OCR corren en el worker (ADR-026).
 - `PdfRenderPort` → `ReportLabRenderer`, con el sistema visual de `ui-ux`.

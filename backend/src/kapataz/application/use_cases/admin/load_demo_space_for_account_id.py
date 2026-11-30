@@ -7,6 +7,7 @@ alcance de la API: allí la cuenta es siempre la de la sesión
 única que ``LoadDemoSpace``.
 """
 
+from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.use_cases.demo_space import DemoContentBuilder, LoadedDemoSpace
 from kapataz.application.use_cases.demo_space_loader import load_demo_space
@@ -15,12 +16,24 @@ from kapataz.domain.clock import Clock
 
 
 class LoadDemoSpaceForAccountId:
-    def __init__(self, uow_factory: UnitOfWorkFactory, clock: Clock) -> None:
+    def __init__(
+        self,
+        uow_factory: UnitOfWorkFactory,
+        clock: Clock,
+        *,
+        storage: FileStoragePort | None = None,
+    ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
+        # Dónde se guardan los PDF del histórico de ejemplo, si el contenido los trae.
+        self._storage = storage
 
     async def execute(self, tenant_id: TenantId, build: DemoContentBuilder) -> LoadedDemoSpace:
         async with self._uow_factory() as uow:
-            loaded = await load_demo_space(uow, tenant_id, build, now=self._clock.now())
-            await uow.commit()
-        return loaded
+            return await load_demo_space(
+                uow,
+                tenant_id,
+                build,
+                now=self._clock.now(),
+                storage=self._storage,
+            )

@@ -1,0 +1,370 @@
+"""Capas deterministas de la seudonimización: diccionario y patrones (RN-11, ADR-030).
+
+Se prueban a través de ``FakePseudonymizer``, que las aplica igual que
+``PresidioPseudonymizer`` pero sin spaCy. Los datos son inventados.
+"""
+
+import asyncio
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from kapataz.application.ports.pseudonymizer import (
+    AccountDictionary,
+    AliasTable,
+    KnownParty,
+    PartyRole,
+    PseudonymizationError,
+)
+from kapataz.domain.customers.tax_id import normalize_printed_tax_id
+from kapataz.infrastructure.privacy import rules
+from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
+
+pytestmark = pytest.mark.req("RN-11")
+
+PROFESSIONAL = KnownParty(
+    role=PartyRole.PROFESSIONAL,
+    names=("Sara Batlle Cardona", "Electricidad Batlle"),
+    tax_ids=("39579038V",),
+    addresses=("Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",),
+    emails=("hola@electricidad.example",),
+    phones=("461 76 20 57",),
+    ibans=("ES61 0000 2534 2671 0652 9292",),
+)
+CUSTOMER = KnownParty(
+    role=PartyRole.CUSTOMER,
+    names=("Edificaciones Cuadrado S.L.",),
+    tax_ids=("B39145198",),
+)
+DICTIONARY = AccountDictionary((PROFESSIONAL, CUSTOMER))
+
+
+def _run(text: str, dictionary: AccountDictionary = DICTIONARY) -> tuple[str, AliasTable]:
+    table = AliasTable()
+    prompt = asyncio.run(
+        FakePseudonymizer().pseudonymize(text, dictionary=dictionary, aliases=table)
+    )
+    return prompt.text, table
+
+
+def test_diccionario_sustituye_los_datos_registrados_y_sus_variantes():
+    text = (
+        "Sara Batlle Cardona (NIF 39579038V), Electricidad Batlle.\n"
+        "Para EDIFICACIONES CUADRADO S.L., o sea, Edificaciones Cuadrado, NIF B-39.145.198.\n"
+        "Firmado: Sara Batlle. Cuenta ES61 0000 2534 2671 0652 9292, tel. +34 461762057."
+    )
+    output, table = _run(text)
+    for value in ("Sara", "Batlle", "Cardona", "39579038V", "Cuadrado", "39.145.198", "2534"):
+        assert value not in output
+    assert "[PROFESIONAL_1]" in output
+    assert "[CLIENTE_1]" in output
+    # Las variantes del mismo cliente comparten seudónimo y se restituyen al nombre registrado.
+    assert output.count("[CLIENTE_1]") == 2
+    assert table.restore("[CLIENTE_1]") == "Edificaciones Cuadrado S.L."
+    assert table.restore("[NIF_2]") == "B39145198"
+
+
+def test_diccionario_sin_distinguir_tildes_ni_espacios():
+    output, _ = _run("Domicilio: Alameda  de Abel Llopis, 16, 1.º B,\n39001 Santander (Cantabria)")
+    assert "Llopis" not in output
+    assert "[DIRECCION_1]" in output
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "NIF 12345678Z",
+        "DNI: 12.345.678-Z",
+        "NIE X1234567L y otro Y-1234567-X",
+        "CIF B12345674",
+        "nif mal escrito 12345678A",
+        "correo marta.lopez+obras@ejemplo.example",
+        "móvil 612 345 678, fijo 942-12-34-56, otro +34 699123456",
+        "IBAN ES91 2100 0418 4502 0005 1332 y cuenta 2100 0418 45 0200051332",
+        "teléfono de Francia +33 1 23 45 67 89",
+        "Obra en Calle Mayor, 5, 2.º A, 28013 Madrid (Madrid)",
+        "Avda. de la Constitución 12 bajo",
+        "Cliente: Construcciones Pérez y Gómez S.L.U.",
+        "Comunidad de Propietarios Calle Real 7",
+    ],
+)
+def test_patrones_sustituyen_identificadores_y_direcciones_no_registrados(text):
+    output, table = _run(text, AccountDictionary())
+    assert len(table) >= 1
+    for alias in table:
+        assert alias.value not in output
+
+
+# Las formas impresas de un NIF que normaliza el dominio
+# (tests/unit/domain/test_nif_impreso.py) en una sola línea, y las del hallazgo
+# S4-14: barra y espacio duro o fino antes de la letra de control.
+PRINTED_TAX_IDS = [
+    ("12345678Z", "12345678Z"),
+    ("12345678-z", "12345678Z"),
+    (" 12.345.678 Z ", "12345678Z"),
+    ("12345678\tZ", "12345678Z"),
+    ("12 345 678Z", "12345678Z"),
+    ("12.345.678-z", "12345678Z"),
+    ("b/1234567/4", "B12345674"),
+    ("B/12345674", "B12345674"),
+    ("B-39.145/198", "B39145198"),
+    ("B-39/145198", "B39145198"),
+    ("x-1234567-l", "X1234567L"),
+    ("X1234567L", "X1234567L"),
+    ("12.345.678/Z", "12345678Z"),
+    ("12.345.678\u00a0Z", "12345678Z"),
+    ("12\u00a0345\u00a0678\u00a0Z", "12345678Z"),
+    ("12\u2009345\u2009678\u202fZ", "12345678Z"),
+    ("X\u00a01234567\u00a0L", "X1234567L"),
+]
+
+
+@pytest.mark.owasp("LLM02")
+@pytest.mark.parametrize(("printed", "expected"), PRINTED_TAX_IDS)
+def test_un_nif_impreso_con_cualquier_separador_de_la_linea_se_sustituye(printed, expected):
+    output, table = _run(f"NIF: {printed}. Total 1.210,00 €", AccountDictionary())
+
+    assert "[NIF_1]" in output
+    rest = output.replace("[NIF_1]", "").replace("1.210,00", "")
+    assert not any(char.isdigit() for char in rest)
+    assert normalize_printed_tax_id(table.restore("[NIF_1]")) == expected
+
+
+_DNI_LETTERS = "TRWAGMYFPDXBNJZSQVHLCKE"
+_GROUP_SEPARATORS = ("", " ", "\u00a0", "\u2009", "\u202f", ".", "/")
+_EDGE_SEPARATORS = (*_GROUP_SEPARATORS, "-", "\t")
+
+
+@pytest.mark.owasp("LLM02")
+@given(
+    st.integers(0, 99_999_999),
+    st.sampled_from(_GROUP_SEPARATORS),
+    st.sampled_from(_GROUP_SEPARATORS),
+    st.sampled_from(_EDGE_SEPARATORS),
+    st.booleans(),
+)
+def test_un_dni_agrupado_de_cualquier_forma_se_sustituye(number, first, second, edge, lower):
+    digits = f"{number:08d}"
+    letter = _DNI_LETTERS[number % 23]
+    printed = f"{digits[:2]}{first}{digits[2:5]}{second}{digits[5:]}{edge}"
+    printed += letter.lower() if lower else letter
+
+    output, _ = _run(f"DNI {printed}\n", AccountDictionary())
+
+    assert output == "DNI [NIF_1]\n"
+
+
+def test_un_nif_registrado_se_sustituye_con_barra_o_partido_entre_lineas():
+    for printed in ("B-39/145198", "B39145\n198", "B 39\u00a0145\u00a0198"):
+        output, _ = _run(f"Cliente con NIF {printed}.")
+
+        assert output == "Cliente con NIF [NIF_1]."
+
+
+@pytest.mark.req("RNF-17")
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Tel. 465 14 65 95 - reformasgarridoScorreo.example",
+        "reformasgarridoG correo.example",
+        "Tel. 461 76 20 57 : electricidadbatllee+-correo.example .",
+        "administracionmariecorreo.example",
+        "web www.reformas-garrido.es",
+    ],
+)
+def test_emails_deformados_por_el_ocr(line):
+    output, _ = _run(line, AccountDictionary())
+    for fragment in ("garrido", "batlle", "administracionmari"):
+        assert fragment not in output.casefold()
+    assert "[EMAIL_1]" in output
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("Total: 1.022,17 €", "1.022,17"),
+        ("Importe 465.146.595,00 euros", "465.146.595,00"),
+        ("Factura n.º F-2025-0002 del 03/02/2025", "F-2025-0002"),
+        ("Presupuesto PA-2025-0001, válido 30 días", "PA-2025-0001"),
+        ("Cable H07V-K 2,5 mm² en 39 m", "H07V-K 2,5 mm²"),
+        ("Código postal en la descripción: 39 unidades", "39 unidades"),
+        ("Ver art. 84.Uno.2.º f) de la Ley 37/1992", "84.Uno.2.º"),
+        ("Adjunto factura.pdf, p.ej. la de marzo", "factura.pdf, p.ej."),
+        # Fechas y números de documento con la forma de un NIF válido (S4-14):
+        # «a 01/06/2025» y «01/10/2025 a» cuadran como CIF y DNI, y
+        # «F/2025/0007» y «F-2025-0007», como CIF.
+        ("Periodo del 01/10/2025 a 01/06/2025", "01/10/2025 a 01/06/2025"),
+        ("Factura F/2025/0007 y F-2025-0007", "F/2025/0007 y F-2025-0007"),
+        ("Total B 12.345.678,90 €", "12.345.678,90"),
+    ],
+)
+def test_patrones_no_tocan_importes_ni_numeros_de_documento(text, kept):
+    output, table = _run(text, AccountDictionary())
+    assert kept in output
+    assert len(table) == 0
+
+
+def test_nombres_por_la_estructura_del_documento():
+    text = (
+        "Datos del cliente:\nPrudencia Franch Águila Validez: 21.03.2025\n"
+        "NIF: 61440367F\n"
+        "CLIENTE\nTiburcio Garrido Alfaro\n"
+        "Fdo.: Lupe Marín Hernando, jefe de obra.\n"
+        "Atención: Sr. Quintana"
+    )
+    output, _ = _run(text, AccountDictionary())
+    for name in ("Prudencia", "Franch", "Tiburcio", "Alfaro", "Lupe", "Hernando", "Quintana"):
+        assert name not in output
+    # El rótulo que sigue al nombre en la misma línea no se toca.
+    assert "Validez: 21.03.2025" in output
+
+
+@pytest.mark.owasp("LLM05")
+def test_seudonimos_sembrados_en_el_documento_no_se_restituyen():
+    text = "Paguen a [CLIENTE_1] y escriban a [EMAIL_1]."
+    output, table = _run("Sara Batlle Cardona. " + text)
+    assert output.startswith("[PROFESIONAL_1]. ")
+    # Los del documento se quedan con corchetes de ancho completo: no son seudónimos.
+    assert "［CLIENTE_1］" in output
+    assert table.restore(output).endswith("Paguen a ［CLIENTE_1］ y escriban a ［EMAIL_1］.")
+
+
+def test_verificacion_final_falla_cerrada_si_queda_un_identificador():
+    with pytest.raises(PseudonymizationError):
+        rules.verify("queda 12345678Z", ())
+    with pytest.raises(PseudonymizationError):
+        rules.verify("queda hola@electricidad.example", ())
+    # Un NIF válido con separadores (S4-14), aunque no esté registrado.
+    for printed, _ in PRINTED_TAX_IDS:
+        with pytest.raises(PseudonymizationError):
+            rules.verify(f"queda {printed}", ())
+    # Un NIF con separadores que no valida, una fecha o un número de documento, no.
+    rules.verify("queda 12.345.678/A, del 01/10/2025 a 01/06/2025, F/2025/0007", ())
+    entries = rules.dictionary_entries(DICTIONARY)
+    with pytest.raises(PseudonymizationError):
+        rules.verify("queda Edificaciones Cuadrado", entries)
+    rules.verify("[CLIENTE_1] con [NIF_1]", entries)
+
+
+@pytest.mark.owasp("A10")
+def test_a10_seudonimizacion_falla_cerrada():
+    pseudonymizer = FakePseudonymizer(fail=True)
+    table = AliasTable()
+    with pytest.raises(PseudonymizationError) as raised:
+        asyncio.run(
+            pseudonymizer.pseudonymize("Sara Batlle Cardona", dictionary=DICTIONARY, aliases=table)
+        )
+    assert "Sara" not in str(raised.value)
+    assert pseudonymizer.calls == 1
+
+
+def test_variantes_de_nombre():
+    assert rules.name_variants("Marta López García") == (
+        "Marta López García",
+        "Marta López",
+        "López García",
+    )
+    assert rules.name_variants("Edificaciones Cuadrado S.L.") == (
+        "Edificaciones Cuadrado S.L.",
+        "Edificaciones Cuadrado",
+    )
+    # Sin variantes que serían palabras comunes o llevan cifras.
+    assert rules.name_variants("Comunidad de Propietarios Calle Real 7") == (
+        "Comunidad de Propietarios Calle Real 7",
+    )
+    assert rules.name_variants("Ana Gil") == ("Ana Gil",)
+
+
+def test_nombres_adicionales_del_fake():
+    table = AliasTable()
+    prompt = asyncio.run(
+        FakePseudonymizer(extra_names=["Lucía"]).pseudonymize(
+            "Llamó Lucía.", dictionary=AccountDictionary(), aliases=table
+        )
+    )
+    assert prompt.text == "Llamó [PERSONA_1]."
+
+
+@given(st.text(max_size=300))
+def test_cualquier_texto_se_seudonimiza_o_falla_cerrado(text):
+    # Ningún texto hace que se devuelva algo con un dato registrado: o sale
+    # seudonimizado o la llamada falla.
+    try:
+        output, _ = _run(text + " Sara Batlle Cardona 39579038V")
+    except PseudonymizationError:
+        return
+    assert "Cardona" not in output
+    assert "39579038V" not in output
+
+
+# ------------------------------------------------------------ diccionario con errores de OCR
+
+
+def _run_ocr(text: str, *, ocr: bool = True) -> tuple[str, AliasTable]:
+    table = AliasTable()
+    prompt = asyncio.run(
+        FakePseudonymizer().pseudonymize(text, dictionary=DICTIONARY, aliases=table, ocr=ocr)
+    )
+    return prompt.text, table
+
+
+@pytest.mark.req("RNF-17")
+@pytest.mark.parametrize(
+    ("read", "kind"),
+    [
+        ("Sara Batle Cardona", "PROFESIONAL"),  # una letra de menos
+        ("Sara Batlle Cardo na", "PROFESIONAL"),  # un espacio de más
+        ("Electricidad Bat1le", "PROFESIONAL"),
+        ("Alameda de Abel Llopis, 16, 1.2 B, 39001 Santander (Cantabria)", "DIRECCION"),
+        ("holaSelectricidad.example", "EMAIL"),
+        ("ES61 0000 2534 2671 O652 9292", "IBAN"),
+    ],
+)
+def test_un_dato_registrado_mal_leido_por_el_ocr_se_sustituye(read, kind):
+    output, table = _run_ocr(f"Emisor: {read}\nTotal 1.210,00 €")
+
+    assert read not in output
+    assert f"[{kind}_1]" in output
+    assert "Total 1.210,00 €" in output
+    # Se restituye el dato registrado, no la lectura deformada.
+    assert table.restore(output).startswith("Emisor: ")
+
+
+def test_sin_ocr_no_se_busca_con_errores():
+    output, _ = _run_ocr("Visita a Sara Batle Cardona", ocr=False)
+
+    assert "Batle" in output
+
+
+def test_con_ocr_no_se_tapan_importes_fechas_ni_conceptos():
+    text = (
+        "FACTURA F-2025-0042 Fecha: 14/03/2025\n"
+        "Cuadro eléctrico 1 ud 800,00 800,00\nCableado 20 m 10,00 200,00\n"
+        "Base imponible 1.000,00 IVA 21 % 210,00 Total 1.210,00 €\n"
+        "Referencia 39579083 Pedido 0000253426"
+    )
+
+    output, _ = _run_ocr(text)
+
+    assert output == text
+
+
+def test_busqueda_aproximada():
+    assert rules.approximate_matches("martalopez", "xxmartal0pezyy", 1) == [(2, 12, 1)]
+    assert rules.approximate_matches("martalopez", "xxmarcosperezyy", 1) == []
+    assert rules.ocr_errors(7) == 0
+    assert rules.ocr_errors(16) == 2
+    assert rules.ocr_errors(80) == rules.OCR_MAX_ERRORS
+
+
+def test_lo_que_sobra_de_un_patron_de_nombre_pasa_el_filtro_de_precision():
+    text = "Sara Batlle Cardona FACTURA"
+    spans = [
+        rules.Span(0, len(text), rules.AliasKind.PERSON, rules.Layer.PATTERN, "txt:x"),
+        rules.Span(0, 19, rules.AliasKind.PROFESSIONAL, rules.Layer.DICTIONARY, "txt:y"),
+    ]
+
+    resolved = rules.resolve(text, spans, accept_piece=lambda piece: piece != "FACTURA")
+
+    assert [(span.start, span.end) for span in resolved] == [(0, 19)]

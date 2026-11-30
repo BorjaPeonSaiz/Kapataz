@@ -236,7 +236,7 @@ Desde el portátil, salvo que se indique otra cosa.
 | HSTS y cabeceras | `curl -sI https://kapataz.kodigolab.es/` | `strict-transport-security: max-age=31536000; includeSubDomains` una sola vez, más CSP, `x-content-type-options` y `x-frame-options` |
 | SSE sin búfer | Con sesión iniciada (cookies y `X-CSRF-Token`): `curl -sN -o /dev/null -w '%{time_starttransfer} %{time_total}\n' -d '{"message":"hola"}' -H 'Content-Type: application/json' ... https://kapataz.kodigolab.es/api/chat` | El primer byte llega en centésimas y el total tarda lo que tarda el `FakeLlm`. Si los dos tiempos son casi iguales, hay búfer. nginx consume `X-Accel-Buffering` y no la reenvía al cliente |
 | IP real del cliente | `tests/e2e_api/test_transporte.py` contra producción (ADR-014, `qa-testing`) | La api ve la IP pública del portátil, no `172.18.x.x`. Los logs no registran la IP, porque es un dato personal |
-| Tamaño de subida | Petición de 20 MB a un endpoint de subida (desde el Bloque 4) | La rechaza o la acepta la app, no nginx con `413` |
+| Tamaño de subida | Con sesión iniciada: `POST /api/documents` con 2 PDF de 20 MiB (41 MiB en total), y otra de unos 45 MiB | La primera la acepta la app; la segunda la rechaza la app con `413` en `application/problem+json`, no nginx con su página HTML (ADR-010, S4-01) |
 | `kapataz-db` no es accesible desde `kronoqr-app` | En el servidor: comandos de abajo | No resuelve el nombre y no conecta por IP |
 | `kapataz` resuelve a un solo contenedor | Lo comprueba `deploy.sh` en cada despliegue | Una sola dirección |
 | Puertos 8000 y 5432 cerrados desde fuera | `nc -vz -w 5 <IP pública> 8000` y `nc -vz -w 5 <IP pública> 5432` (o `nmap -Pn -p 22,80,443,5432,8000 <IP pública>`) | Solo responden 22, 80 y 443 |
@@ -321,7 +321,7 @@ server {
     # común ya la añade, comprueba que no sale duplicada.
 
     # Subidas de PDF (Bloque 4) y audio (Bloque 9); la app aplica límites
-    # menores por endpoint.
+    # menores por endpoint: 41 MiB la subida de PDF (ADR-010).
     client_max_body_size 50m;
 
     # Resolver interno de Docker. Con la dirección en una variable, nginx
@@ -348,6 +348,38 @@ server {
         proxy_read_timeout 300s;
         proxy_send_timeout 300s;
     }
+
+    # PROPUESTA (S4-13), comentada: la decide el administrador. Frena por IP
+    # las subidas de PDF antes de que lleguen a la app. La app ya pide sesión
+    # antes de leer el cuerpo y deja como mucho 2 subidas a la vez por cuenta
+    # y 4 en total (ADR-010), pero no ve varias cuentas o muchas conexiones
+    # desde una misma IP. El frontend sube tandas de 2 PDF de una en una:
+    # 20 PDF son 10 peticiones seguidas, que caben en la ráfaga.
+    #
+    # En el contexto http (fuera de este server). Solo cuenta los POST: con
+    # la clave vacía, el listado (GET /api/documents) no se limita.
+    #
+    #   map $request_method $kapataz_upload_ip {
+    #       POST    $binary_remote_addr;
+    #       default "";
+    #   }
+    #   limit_req_zone  $kapataz_upload_ip zone=kapataz_subidas:1m rate=10r/m;
+    #   limit_conn_zone $kapataz_upload_ip zone=kapataz_subidas_conn:1m;
+    #
+    # Aquí, junto a la location / y con sus mismas directivas de proxy:
+    #
+    #   location = /api/documents {
+    #       limit_req  zone=kapataz_subidas burst=10 nodelay;
+    #       limit_conn kapataz_subidas_conn 2;
+    #       limit_req_status  429;
+    #       limit_conn_status 429;
+    #
+    #       proxy_pass $kapataz_upstream;
+    #       # ... el resto de directivas de la location / ...
+    #   }
+    #
+    # Una oficina o una red móvil con NAT comparte IP: si hay quejas, subir
+    # limit_conn antes que quitar el límite.
 }
 ```
 

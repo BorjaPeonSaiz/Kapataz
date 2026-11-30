@@ -18,6 +18,7 @@ from kapataz.domain.billing.payment import Payment
 from kapataz.domain.billing.quote import Quote, QuoteVersion
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId
 from kapataz.domain.customers.model import Customer, CustomerId
+from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.settings.professional import Professional
 
 
@@ -59,6 +60,27 @@ class CustomerRepository(Protocol):
         ...
 
     async def get(self, customer_id: CustomerId) -> Customer | None: ...
+
+    async def get_by_tax_id(self, tax_id: TaxId) -> Customer | None:
+        """El cliente de la cuenta con ese NIF (RF-IN-08): el NIF es único por cuenta."""
+        ...
+
+    async def find_similar_by_name(
+        self, name: str, *, min_similarity: float, limit: int
+    ) -> tuple[Customer, ...]:
+        """Candidatos a fusión por similitud de nombre, del más parecido al menos (RF-IN-08).
+
+        La similitud va de 0 a 1 (trigramas del nombre sin acentos ni
+        mayúsculas). Solo propone: la fusión la confirma el usuario.
+        """
+        ...
+
+    async def list_all(self, *, limit: int) -> tuple[Customer, ...]:
+        """Los clientes de la cuenta, del más antiguo al más nuevo, como mucho ``limit``.
+
+        Es el diccionario de la seudonimización (capa 1 de ADR-030).
+        """
+        ...
 
 
 class CatalogRepository(Protocol):

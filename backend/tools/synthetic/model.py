@@ -2,7 +2,9 @@
 
 Correspondencia con el dominio, para ``seed_demo.py``:
 
-- ``ProfessionalData`` → ``Professional(name, TaxId(tax_id), address)``.
+- ``ProfessionalData`` → ``Professional(name, TaxId(tax_id), address, trade_name,
+  PhoneNumber.parse(phone), EmailAddress.parse(email), Iban.parse(iban))``. La
+  actividad (``activity``) solo la imprimen los documentos.
 - ``CustomerData`` → ``Customer(name, TaxId(tax_id), address)``. ``since`` es
   la fecha de alta: ``created_at`` sale de ella con la zona que elija quien carga.
 - ``CatalogEntryData`` → ``CatalogItem(concept, unit, Money(reference_price),
@@ -263,6 +265,21 @@ class TrapData:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class MentionData:
+    """Una persona no registrada citada en el texto libre del documento (RNF-17).
+
+    Solo la usa el lote de reserva de la seudonimización (``synthetic.holdout``).
+    ``text`` es la nota completa o, si ``line_index`` está informado, lo que se añade
+    al concepto de esa línea. ``phone`` es un teléfono de esa persona que sale en el texto.
+    """
+
+    name: str
+    text: str
+    line_index: int | None = None
+    phone: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DocumentSpec:
     """Qué PDF se genera: de qué dato sale, con qué maquetación y con qué imperfección.
 
@@ -283,6 +300,7 @@ class DocumentSpec:
     seeded_error: SeededErrorKind | None
     error_variant: int
     trap: TrapData | None
+    mentions: tuple[MentionData, ...] = ()
 
     @property
     def issue_date(self) -> date:

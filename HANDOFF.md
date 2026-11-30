@@ -4,15 +4,19 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-- **Bloques 0, 1 y 2:** cerrados. PR #3 integrado el 12/11/2026 (`12e5edb`), PR #4 el 17/11/2026 (`c4a95c0`) y PR #5 el 19/11/2026 (`7ce0758`). La prueba del Bloque 1 con un móvil real queda pendiente como excepción aprobada (ver «Pendiente»).
+- **Bloques 0 a 3:** cerrados. PR #3 integrado el 12/11/2026 (`12e5edb`), PR #4 el 17/11/2026 (`c4a95c0`), PR #5 el 19/11/2026 (`7ce0758`) y PR #7 el 21/11/2026 (`ace2caf`). La prueba del Bloque 1 con un móvil real queda pendiente como excepción aprobada (ver `docs/pendientes.md`).
+- **Trabajo en curso: Bloque 4, ingesta de documentos** (rama `bloque-04-ingesta`, desde el 23/11/2026). Decisiones de Borja del 23/11/2026:
+  - RF-IN-05 se amplía: además de lo que no cuadra, van a revisión con motivo legible las facturas sin NIF del cliente (`falta_nif_cliente`, RN-F-06) y los documentos con contenido sospechoso (`contenido_sospechoso`, S3-03). Cambiado en la especificación, el plan, `docs/04` y el README.
+  - F-03 (enumeración de cuentas en el registro) pasa al Bloque 10. El 24/11/2026, F-02, F-04, F-07, la revocación de sesiones y F-08 se adelantan al PR de limpieza (`docs/pendientes.md`).
+- **Reparto del Bloque 4 por fases:** (1) `ingeniero-ia`: lectura de PDF (`PdfTextPort`, `OcrPort`) y seudonimización (`PseudonymizerPort`, `SanitizedPrompt`), sin llamar a Claude; (2) modelo de datos `documents` e histórico (ADR-017), `FileStoragePort`, deduplicación y cola (ADR-026); (3) clasificación, extracción y validación aritmética con `LlmPort` exigiendo `SanitizedPrompt`; (4) casos de uso, endpoints y SSE; (5) pantalla de revisión; (6) evaluación con Claude real (presupuesto a aprobar por Borja); (7) revisiones de cierre.
 - **Calidad de la mutación:** PR #6 integrado el 19/11/2026 (`60e4c6f`). `domain/billing` está al 90,76 % (2392 mutantes, 2171 muertos, 221 supervivientes) solo con pruebas. En `invoice`, `billing_record` y `numbering` las pruebas comprueban el principio del mensaje con `match=` anclado (decisión de Borja: solo en las reglas fiscales); en el resto de módulos, no.
-- **Trabajo en curso: Bloque 3, datos sintéticos** (rama `bloque-03-datos-sinteticos`, desde el 20/11/2026). Decisiones de Borja del 20/11/2026:
+- **Bloque 3, datos sintéticos (histórico; decisiones de Borja del 20/11/2026 que siguen vigentes):**
   - `seed_demo.py` crea el espacio demo (`tenants.kind = 'demo'` con `parent_tenant_id`) y carga el profesional, los clientes, el catálogo y los presupuestos con el dominio. No emite facturas: el histórico son documentos importados (RF-IN-09) y sus PDF se cargan como documentos aprobados en el Bloque 4.
   - Hueco 1 de `docs/04-evaluacion-ia.md`: el 15 % de los PDF son escaneados, y todos llevan su JSON esperado.
   - Un `README.md` en la raíz que documente los documentos sintéticos. El README de portafolio completo sigue en el Bloque 11.
   - Los PDF van solo en `samples/`; `evals/extraction/` guarda los JSON emparejados por nombre y `manifest.json`.
   - El `total` de la verdad de referencia es el total impreso (base + cuota − IRPF); el Bloque 4 lo traduce al `total_amount` del dominio.
-  - El NIF ausente sembrado tiene el motivo esperado `falta_nif_cliente` (apoyo en RN-F-06). El Bloque 4 lo confirma y, si hace falta, propone ampliar RF-IN-05.
+  - El NIF ausente sembrado tiene el motivo esperado `falta_nif_cliente` (RN-F-06; RF-IN-05 ampliado el 23/11/2026).
   - Los PDF del histórico no llevan marca visible de demostración; lo sintético consta en sus metadatos.
 - **Hecho en el Bloque 3:** generador (`backend/tools/gen_synthetic.py` y `backend/tools/synthetic/`) con 156 PDF (23 escaneados, 18 con error sembrado, 8 «otros» y 5 trampas) y sus JSON. `gen_synthetic.py --check` regenera y compara. Los PDF se comparan por `content_sha256` y no byte a byte, porque zlib y libjpeg cambian entre plataformas.
   - `seed_demo.py` (`--account <email> --trade electricista|albanil`) con el caso de uso `LoadDemoSpace`, el rol de la app y una sola transacción. El id del espacio demo se deriva con `uuid5` a partir del de la cuenta, porque RLS no deja ver la fila desde la cuenta padre; pendiente de validar en la revisión. 884 pruebas pasan con PostgreSQL.
@@ -86,265 +90,86 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. Bloque 3: las correcciones de código de las revisiones de cierre están hechas (21/11/2026): 933 pruebas con PostgreSQL, sin omitidas; `--check` con 0 diferencias en 156 documentos; README de la raíz al día. Queda la documentación de `arquitecto-python` (ADR-024, arquitectura, ADR-020, docs/03, docs/04 y plan maestro).
-2. Segunda pasada de `seguridad-ia` hecha (21/11/2026), sin bloqueantes. Los hallazgos nuevos esperan la decisión de Borja:
-   - S3-R-01 (importante): la huella corta el PDF en la última `xref` y no ve lo que se añade detrás; los escapes `#xx` esquivan la prueba de contenido activo.
-   - S3-R-02 (importante): los teléfonos 0XX caen en números cortos reales. El del electricista es `061…` (urgencias) en 77 JSON.
-   - S3-R-03: `LoadDemoSpace.execute` acepta cualquier `TenantId`.
-   - S3-R-04: la prueba de destinos de las trampas no mira URL ni teléfonos.
-   - S3-R-05: la 0004 no revisa las filas existentes.
-   La documentación de `arquitecto-python` está hecha. Borja aprobó el 21/11/2026 corregir los cinco en este PR y dejar como están los puntos de documentación (P-07 en el Bloque 12, `/Subject` de la trampa, `may_flag_for_review` solo en las trampas, convención `KZF`, R-16). El código de los cinco está corregido: teléfonos `46X`/`49X` del segmento 4 (RD 2296/2004), huella del PDF completo con estructura validada, `LoadDemoSpace` con `AuthenticatedUser` y comprobación previa en la 0004. 939 pruebas con PostgreSQL; `--check`, con 0 diferencias. La documentación está al día (ADR-020, ADR-024, ADR-001, arquitectura y R-16). La revisión rápida de `seguridad-ia` da R-01 a R-05 por cerrados y no tiene bloqueantes. Corregidos también en el PR:
-   - S3-R-06: validación estricta del JPEG; `samples/` no cambia.
-   - S3-R-08: el núcleo de la carga va con alias privado y `__all__`, y lo vigila la prueba AST `tests/security/test_api_aislamiento_estructural.py`.
-   - Bloqueo `ACCESS EXCLUSIVE` en la 0004.
-
-   S3-R-07 y S3-R-09 quedan en «Pendiente». Verificación final del 21/11/2026, con PostgreSQL: 993 pruebas pasan; ruff, mypy, lint-imports (6 contratos), trazabilidad, `uv lock --check` y `--check` (156 documentos, 0 diferencias) en verde. Commit `c7c37dd` y PR #7 abierto el 21/11/2026, con el CI en verde; falta que Borja lo integre. Borja aprobó ese día la revisión de seguridad por bloque con la fase 7 del plan de verificación (plan maestro §7, «Flujo de entrega y calidad por bloque»).
-3. Borja revisa e integra el PR #7 (CI en verde el 21/11/2026). Después, Bloque 4.
+1. Bloque 4, fase 1 hecha (23/11/2026, en `5b084ff`): lectura de PDF en proceso aislado, seudonimización en tres capas y `SanitizedPrompt`; Tesseract, Presidio y spaCy en la imagen (+209 MB comprimida) y en el CI. Sobre los 156 PDF: 23 al OCR, máximo 1,98 s por documento, 0 fugas y 100 % de nombres no registrados (optimista: reglas ajustadas sobre el mismo conjunto). Verificado en local: ruff, mypy, 9 contratos, trazabilidad, `uv lock --check` y 886 pruebas (las de PostgreSQL y Tesseract, en el CI). Propuestas que esperan a Borja al cerrar el bloque: límites de PDF en ADR-010 (20 MiB, 50 páginas, 512 MiB, 30/60 s), metodología de RNF-17 (identificadores deformados por el OCR, conjunto no usado para ajustar), custodia de la tabla de equivalencias (ADR-030), huella de los modelos locales (LLM03) y el texto invisible de los PDF para `seguridad-ia`.
+2. Dominio hecho (23/11/2026, `arquitecto-python`, ya en la rama): `domain/documents` con estados, motivos de revisión de RF-IN-05 ampliado, validación aritmética pura (coincide con los motivos esperados de los 148 documentos con extracción) e histórico. ADR-017 cerrado en diseño; Borja aprobó ese día las propuestas A (`historical_quotes`) y B (el histórico comparte `Money`, `Quantity` y `Percentage`, no `LineItem`). Con la fase 1, 1285 pruebas en local y todo en verde. Commit local `5b084ff` (sin push), con el visto bueno de Borja.
+3. Fase 2 hecha (24/11/2026, `backend-fastapi`, en commit con el visto bueno de Borja): migraciones 0005 (documentos, ADR-017) y 0006 (procrastinate 3.12 en su propio esquema), `FileStoragePort` local con `UPLOADS_DIR`, deduplicación por hash, `ImportDocument`/`IngestDocument`, worker con reintentos, recuperación de tareas atascadas y latido para el healthcheck. Corregida una carrera del almacenamiento en Windows (`Path.resolve()` con `\\?\` mientras se crea la carpeta). Verificado: ruff, format, mypy, 9 contratos, trazabilidad, `uv lock --check`; 1740 pruebas con PostgreSQL desechable (5 saltadas: Tesseract y RLIMIT_AS) y 1496 sin él. Borja aprobó el 24/11/2026: la clave del fichero se deriva (`source_file_key`) y ADR-017 se ajusta; la alerta de cola atascada pasa al Bloque 10.
+4. Fase 3 hecha (24/11/2026, `ingeniero-ia`, en commit con el visto bueno de Borja): `StructuredLlmPort` (solo páginas de `SanitizedPrompt`; `LlmPort` del chat sigue igual hasta el Bloque 6), `ClaudeStructuredLlm` con salida `json_schema` y `effort` explícito, prompts versionados en `application/interpretation/prompts/`, importes como cadenas pasadas a `Decimal` por el dominio, reidentificación por documento, contenido sospechoso por reglas locales y por el modelo, y contrato de import-linter que aísla `anthropic` en `infrastructure/llm`. Migración 0007 `platform_settings` (una fila, modelo y `effort` por ruta, todo NULL al nacer, solo `SELECT` para la app); sin clave o sin modelo, el documento falla con «IA no disponible». Sin `ANTHROPIC_API_KEY`, el worker usa `PendingInterpreter`. `anthropic` instala `httpx2` y cambió el manejo de cookies del `TestClient` (ajustada `test_login_renueva_la_sesion_y_revoca_la_anterior`). Verificado: ruff, format, mypy, 10 contratos, trazabilidad, `uv lock --check`; 1837 pruebas con PostgreSQL desechable y 1584 sin él. Estimación: ≈8 k tokens de entrada y ≈$0,08 por documento con dos llamadas; fase 6 ≈$50-75 por nivel de `effort`. Falta de la fase: `ai_usage` y el límite por cuenta (ADR-028), `RecordingLlm` (docs/04 §3.3), posiciones de los campos (`FieldLocation`) para la revisión y la lectura de los metadatos del PDF. En las trampas, las reglas locales no detectan `texto_oculto`.
+5. Decisiones de Borja del 24/11/2026 sobre la fase 3: `platform_settings` aprobada tal cual (el modelo se fija por SQL con el rol propietario hasta el Bloque 10); `INVALID_EXTRACTION` no se reintenta en la cola, pero sí a mano (`FailureReason.is_retried_automatically`); una llamada frente a dos se mide en la fase 6; el texto invisible y los metadatos del PDF van a la revisión de cierre de `seguridad-ia`. Abierto: qué NIF es campo crítico en RNF-06 (el arnés mide emisor y cliente).
+6. Orden aprobado por Borja el 24/11/2026: ronda de decisiones → fase 3b (ver «Pendiente») → fases 4 a 7 → PR del Bloque 4 → PR de limpieza (`docs/pendientes.md`) → Bloque 5.
+7. Decisiones de Borja del 24/11/2026: commit de la fase 3b hasta aquí; para RNF-17, los cuatro arreglos de `ingeniero-ia` (mayúsculas y vecinos con mayúscula, entidades parcialmente sustituidas, líneas de una celda unidas, diccionario tolerante al OCR en escaneados), ajustados sobre el lote de ajuste y medidos sobre un lote de reserva nuevo; cuatro campos opcionales en `Professional` (nombre comercial, teléfono, email e IBAN) con la migración 0009; se mantienen las reglas locales sobre los metadatos.
+8. `Professional` ampliado (24/11/2026, `backend-fastapi`, sin commit): `trade_name`, `phone` (`PhoneNumber`, E.164), `email` (`EmailAddress`) e `iban` (`Iban`, mod-97, `repr` oculto), migración 0009 con CHECK de forma normalizada; 2094 pruebas con PostgreSQL según el agente.
+9. RNF-17 hecho (25/11/2026, `ingeniero-ia`, sin commit): los cuatro arreglos, el lote de reserva regenerado (semilla 20261127, `docs/04` §4.2) y los campos del profesional en el diccionario. Con Tesseract 5.5.0 en Linux (imagen `kapataz-pruebas-linux:bloque4b`), en la reserva: 331/336 nombres no registrados (98,51 %; 5 fallos con 6 admitidos, todos en textos) y 0 fugas; en la primera importación, 393/398 y 0 fugas; el lote de ajuste, con 0 fugas. La reserva ya se ha medido dos veces con el mismo código: arreglar cualquiera de los 5 fallos obliga a otra semilla.
+10. Fase 4 hecha (25/11/2026, `backend-fastapi`, sin commit): 12 operaciones en `/api/documents` (importar, listar, SSE de progreso, ver, fichero, corregir, aprobar, candidatos de cliente, excluir, reabrir, reintentar y reclasificar) con un caso de uso por fichero, migración 0010 (índice del listado), avisos por `NOTIFY` repartidos por cuenta con `resync` si se pierden, y pruebas de contrato, de integración y de logs. Verificado por el hilo principal: ruff, format, mypy, 11 contratos, trazabilidad y 1873 pruebas sin PostgreSQL; según el agente, 2174 con PostgreSQL desechable.
+11. Commit `f283a72` (25/11/2026) con la 3b, RNF-17 y la fase 4, aprobado por Borja. Medición oficial de RNF-17 sobre ese commit registrada en `docs/04` §7.1 y §7.2 (`rnf17-2026-11-25`): se cumple en los dos lotes y en los dos escenarios, con las mismas cifras; conceptos tapados en la reserva, 0/40 con el medidor corregido.
+12. Fase 5 hecha (25 y 28/11/2026; commit con el visto bueno de Borja del 28/11/2026):
+    - `ui-ux`: especificación en `docs/05-diseno-importacion.md`, `BaseBadge`, `BaseAlert` y los tokens de marca del PDF.
+    - `arquitecto-vue`: cliente de las 12 operaciones, store `documents` con SSE y reconexión, visor `pdfjs-dist` 6.5.438 sin scripts ni anotaciones (worker empaquetado, bajo demanda), rutas `/documentos` y `/documentos/:id` según `docs/05`, con pestañas en el móvil y el aviso de envío a Claude (P5).
+    - `backend-fastapi`: P1 (excluir desde `needs_review`, `ready`, `approved`, `failed` y `discarded`; migración 0011, ADR-017 ajustado), P2 (`review_reason_count`), P8, P9 y P10 (`ApprovalBlockedProblem`).
+    - Decisiones de Borja del 25/11/2026: pestañas en el móvil; P1, P2 y P5 en este bloque; P3, P4, P6 y P7 a `docs/pendientes.md`.
+    - Desviaciones menores de `docs/05`: las líneas van como tarjetas también en escritorio y, entre 640 y 1023 px, PDF y datos apilados. «Solo lectura» (RN-12) solo se activa con `suscripcion-inactiva`.
+    - Prueba manual en el navegador (parte 1, sin clave de la API) superada por Borja el 28/11/2026. Salieron y se arreglaron: el visor en blanco y «vibrando» en Chrome (bucle de `ResizeObserver` con la barra de scroll; `scrollbar-gutter: stable`, solo repinta si cambia el ancho, «Ajustar al ancho» desactivado con zoom 1); encabezados «Documento original» y «Datos extraídos» en los paneles (Borja: sin cambiar anchos); `id="contenido"` en los `main` de Documentos para «Saltar al contenido».
+    - Cabecera mínima con «Kapataz» y los enlaces Chat y Documentos (Borja, 28/11/2026); el menú completo sigue en el Bloque 10 (RF-CF-03), anotado en §Diseño de `docs/02`.
+    - Verificado el 28/11/2026: type-check, eslint, 98 pruebas de vitest y build; ruff, format, mypy, 11 contratos, trazabilidad y 1944 pruebas del backend sin PostgreSQL (las de PostgreSQL y Tesseract, en el CI). Comprobado en la app real con Chromium sin ventana (sesión temporal en `sessions`, borrada después).
+    - Trampa: un agente hizo `git stash`/`pop` con otro trabajando en paralelo. En los encargos en paralelo se prohíben stash, checkout y reset.
+13. **Siguiente: fase 6, evaluación con Claude real** (Borja dio el visto bueno en principio el 28/11/2026, con unos 50-75 $ por nivel de `effort`). Protocolo de `docs/04` §4.1; el arnés ya existe (`backend/tests/evals/test_extraccion_llm.py`, necesita `ANTHROPIC_API_KEY`, `KAPATAZ_EVAL_DATABASE_URL`, `KAPATAZ_EVAL_APPROVED` y `KAPATAZ_EVAL_OUTPUT`). Antes de gastar: completar el arnés según §4.1 (3 repeticiones, estabilidad, variante sin seudónimos, coste desde `ai_usage`), estimar el coste con los precios del día y proponer modelo y `effort` (los fija Borja como superadministrador en `platform_settings`), y que Borja confirme la cifra y el número de niveles. La clave la pone Borja en su máquina; nunca pasa por el chat. Ahí se ve también lo que no se pudo probar sin clave: campos, marcas, motivos, el 409 y el cliente.
+    - Después: fase 7 (revisiones de cierre de `seguridad-ia` y `revisor-codigo`) → PR del Bloque 4 (aprobado por Borja el 28/11/2026).
+14. **Fase 7 adelantada (28/11/2026) y plan aprobado por Borja el 29/11/2026.** Revisiones sobre `77d0fe8`, sin bloqueantes. Hallazgos R4-01 a R4-15 y S4-01 a S4-12, con el detalle en Engram (`bloque-4/revisiones-cierre`). Fase 6 preparada por `ingeniero-ia` sin gasto: arnés completo en `backend/tests/evals/` (README, `evaluar.sh`, `.env.eval` ignorado por git) y estimación en `docs/04` §4.1. Decisiones (Engram `bloque-4/decisiones-cierre-plan`; el tope de 60.000 caracteres por documento, aprobado el 29/11/2026, en `bloque-4/decisiones-cierre`):
+    - R4-01: una casilla por código de aviso. R4-06/S4-09: RN-12 se aplica ya en corregir, aprobar, excluir y reabrir. R4-07: prueba estructural de solo lectura ahora; las dos de consultas, al bloque de las consultas.
+    - Fase 6: opción A en dos tramos (prueba corta de 5 documentos y barrido low/medium/high; después la confirmación ×2 y la variante sin seudónimos, también aprobada). 67 $ estimados, 87 $ con +30 %; se enseñan los datos reales antes del tramo 2.
+    - Umbrales: clasificación ≥ 97 % y los 8 «otro» bien; confianza ≥ 50 % de los críticos erróneos (si hay 10 o más); RNF-05 con p95 < 30 s y máximo < 60 s, provisional en el portátil.
+15. **Correcciones hechas (29/11/2026; commit con el visto bueno de Borja):**
+    - Frontend (`arquitecto-vue`): R4-01 (una casilla por código, «Lo dejo así (los N avisos de este tipo)»), R4-02 (lote y avisos de IA desde el SSE y `?status=…`, con cualquier filtro), RN-12 en la revisión (solo lectura tras `suscripcion-inactiva`), R4-03 (58 pruebas nuevas), parte de R4-15 (`status.ts`) y tandas de 2 con reintento ante 429.
+    - Backend: R4-04 (`normalize_printed_tax_id` y `TaxId.from_printed`, un solo criterio), R4-07 (prueba de solo lectura del histórico; las dos de consultas al Bloque 6), R4-06 (RN-12 en corregir, aprobar, excluir y reabrir), R4-11 (un 400 da `INVALID_EXTRACTION`, sin reintento automático).
+    - S4-01: 2 ficheros por petición (41 MiB, cabe en el nginx de 50m), `TMPDIR=/var/tmp` en un tmpfs de 192m. S4-13: `UploadSlotsMiddleware` pide sesión antes del hueco, con 4 huecos en total y 2 por cuenta.
+    - S4-02: `MAX_DOCUMENT_CHARS` = 60.000 (aprobado), la reserva cuenta la entrada estimada (1,5 caracteres por token + 500) y la ingesta tiene un tope de 900 s.
+    - S4-03 y S4-16: reglas en singular, de ocultar algo al usuario y sin caracteres Cf. S4-14: NIF con barra o espacio duro, también en `verify`; el lote de ajuste de RNF-17 sale idéntico. S4-15: `ai_usage` se cierra ante la cancelación.
+    - S4-04: casilla de pdf.js en el plan, `docs/03` y `docs/05`. S4-17 y S4-18: arnés sin `.env*`, montajes de solo lectura, clave solo en la terminal y fallo cerrado sin precio.
+    - Umbrales, variante sin seudónimos y presupuesto anotados en `docs/04` §4.1. Lo aplazado (R4-05, R4-08 a R4-10, R4-12 a R4-15, S4-05 a S4-08, S4-10, S4-11, S4-19, S4-20 y residuos de S4-14), en `docs/pendientes.md`.
+    - Tres pasadas de `seguridad-ia`; la última no ve nada que impida el commit ni la evaluación. Verificado: ruff, format, mypy, 11 contratos, trazabilidad, OpenAPI al día, 2120 pruebas del backend sin PostgreSQL; 148 de vitest, type-check, eslint y build.
+16. **Fase 6 aplazada (Borja, 30/11/2026):** sin presupuesto por ahora; él avisará cuando se pueda lanzar. Queda como excepción aprobada en `docs/pendientes.md` y en el criterio de terminado del Bloque 4 del plan maestro; debe hacerse antes de la 1.0.0. Lo que sigue describe cómo lanzarla cuando toque.
+17. **Siguiente: integrar el PR #8 del Bloque 4** (abierto el 30/11/2026, con la fase 6 aplazada anotada en la descripción) cuando el CI esté en verde → PR de limpieza → Bloque 5.
+18. Tramo 1 de la fase 6, cuando Borja lo lance ( guía paso a paso para él en `docs/pruebas_IA_coste/README.md`, con el script `prueba-corta.ps1`). Prueba corta de 5 documentos (≈0,35 $) y, tras comparar los tokens con la estimación, barrido de low, medium y high ×1 (≈35 $). Total estimado ≈60 € (87 $ con margen). Detalle técnico en `backend/tests/evals/README.md`: base de datos desechable, modelo y `effort` en `platform_settings`, y la clave solo en la terminal (`Read-Host -AsSecureString` en PowerShell 5.1). Después, el tramo 2 con el visto bueno de Borja sobre los datos reales, el registro en `docs/04` §6 y §7, la condición de S4-07 (¿marca el modelo `texto_oculto`?) y el PR.
 
 ## Pendiente
 
-### Despliegue en el VPS (Bloque 12; respuestas del administrador del 12/11/2026, recogidas en ADR-014)
+Solo lo del bloque en curso. Lo de bloques futuros, el PR de limpieza que va justo después del Bloque 4 y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
 
-- Respondido:
-  - El proxy es el nginx de KronoQR.
-  - La red compartida es `kronoqr-app`, con la subred 172.18.0.0/16 de confianza.
-  - Los secretos van en `/opt/kapataz/.env`.
-  - `kapataz.kodigolab.es` es producción, y no habrá staging: solo local y producción (Borja, 12/11/2026).
-  - Volúmenes `kapataz-db-data` y `kapataz-uploads`.
-  - Despliegue manual por imagen etiquetada y vuelta atrás a la etiqueta anterior.
-- Al desplegar la primera versión, el administrador añade al nginx el bloque de `kapataz.kodigolab.es`, apuntando a `kapataz:8000`, con:
-  - redirección a HTTPS;
-  - cabeceras `X-Forwarded-*`;
-  - `proxy_buffering off` y tiempos de espera de 300 s para el SSE;
-  - `client_max_body_size 50m`.
-- Resuelto: uvicorn 0.54.0 admite CIDR en `--forwarded-allow-ips`, y hay una prueba que lo cubre.
-- Requisitos del servidor (`docs/operacion/despliegue.md`):
-  - Docker con Compose v2 2.24 o posterior, git, age y un usuario de despliegue en el grupo `docker`;
-  - `.env` con permisos 600;
-  - la clave pública de age en `.deploy/backup-recipients.txt`;
-  - confirmar la subred real de `kronoqr-app`.
-- Corregido en su propuesta:
-  - la clave es `ANTHROPIC_API_KEY`, no `OPENAI_API_KEY`;
-  - hasta la 1.0.0 las imágenes se etiquetan por commit, no `0.1.0` (ADR-032);
-  - solo el servicio `kapataz` entra en `kronoqr-app`, y la base de datos queda en una red interna.
+### Bloque 4: fase 3b de cierre (antes de la fase 4; orden aprobado por Borja el 24/11/2026)
 
-### Prueba del Bloque 1 con un móvil real (excepción aprobada)
+Hecho el 24/11/2026 (sin commit): `ai_usage` y límite mensual por cuenta con reserva y bloqueo de la fila de la cuenta (migración 0008, `MeteredInterpreter`, `AI_MONTHLY_TOKEN_LIMIT` provisional); S2-03 (traza segura sin `DETAIL` de PostgreSQL) y S2-09 (NIF con K, L o M); histórico de la demo en `seed_demo.py` (84 facturas que cuadran, sin trampas; `--without-history`); lote de reserva de RNF-17 (`samples/holdout/`, `evals/privacy/holdout/`: 12 PDF, 6 escaneados, 300 textos, 336 nombres no registrados); `holder`/`registered`/`common_words` en la verdad de referencia (esquema 1.1.0); S3-R-07 (`_INK_DELTA` 96 → 40); Tesseract fijado con huella y `test_llm03_huella_modelos_locales`. Ya estaban hechos los motivos `contenido_sospechoso` y `falta_nif_cliente` y la traducción del total impreso. Verificado: 1930 pruebas con PostgreSQL desechable y 1666 sin él; `--check` de los dos lotes.
 
-- Iniciar sesión en `https://<IP>:8443` desde un móvil real y comprobar que el chat responde con `FakeLlm` (`sh deploy/local-up.sh --https <IP>`; guía en `docs/operacion/https-local.md`). Anotar móvil, navegador y resultado, y marcar la casilla de mkcert del Bloque 1 en el plan maestro.
-- En el portátil funciona (`https://192.168.4.37:8443`); desde el móvil no abre. El cortafuegos activo es el de Bitdefender, que sustituye al de Windows, y la regla para `com.docker.backend.exe` con el puerto 8443 no bastó.
-- Por revisar: tipo de red de la Ethernet en Bitdefender (Hogar/Oficina) y modo oculto; que el móvil esté en `192.168.4.0/22` y no en una red de invitados; el error exacto del móvil; probar con el cortafuegos desactivado un momento. El portátil también tiene la Wi-Fi conectada (`192.168.4.33`).
+Queda:
 
-### Pendiente técnico del Bloque 1
+- **Decisiones de Borja del 25/11/2026:**
+  - El criterio de RNF-17 no cambia.
+  - El medidor de «conceptos tapados» deja de contar los nombres bien sustituidos.
+  - ADR-020 pasa a la semilla 20261127 (hecho).
+  - Las poblaciones y «Bizum» se quedan como están.
+  - schemathesis va al PR de limpieza (`docs/pendientes.md`).
+  - Se acepta el `resync` del SSE tras un corte.
+  - Commit de la fase 3b y de la fase 4, y medición oficial de RNF-17 sobre el commit limpio.
+- **Para la revisión de cierre:**
+  - `api/errors.py` importa `infrastructure/persistence/sql_errors.py` para traducir KZF08 y KZF02; lint-imports lo acepta.
+  - Para `seguridad-ia`:
+    - el NIF de un cliente no registrado que el OCR deforma llega visible a Claude, y RNF-17 no lo cuenta (riesgo anotado);
+    - el texto invisible de los PDF: las reglas locales no detectan la trampa `texto_oculto`;
+    - si bastan las reglas locales sobre los metadatos del PDF.
+- **Para la fase 5:** pdf.js desde `/file` (siempre `attachment`), `DocumentProgressOut` en `components` para tipar el SSE, releer el listado con `ready` y `resync`, y mostrar `pending_reasons` del 409 al aprobar (enviar `acknowledged` y `customer_id`).
 
-- **`email_verifications`:** en la lista cerrada de tablas sin RLS (§4.5, ADR-024 y arquitectura §5.4), porque se lee antes de conocer la cuenta. **Confirmado por Borja el 17/11/2026.**
-- **mypy:** revisa en estricto `src/kapataz` y `tools/`, pero no las pruebas (182 errores de anotaciones). Hay que tiparlas o darles una configuración propia antes de la Parte II.
-- **Trazabilidad:**
-  - **Pruebas sin `req`:** 53 en el backend y 2 en el frontend.
-    - Son las 19 de `traceability.py`, ningún requisito trata de la trazabilidad, y 34 de infraestructura: adaptadores y dobles, SPA, health, OpenAPI, migraciones y cabeceras que no son HSTS. Cada una lleva un comentario «Sin req» con el motivo.
-    - Hay que decidir antes de la Parte II cómo se trazan.
-  - **Convención del frontend:** `req('ID')` y `owasp('A0X')` al final del título de la prueba, desde el 17/11/2026.
-  - **Lo que `traceability.py` aún no hace:** listar las pruebas del frontend sin marcador. Hay que ampliarlo antes de la Parte II.
-  - **Requisitos marcados como cubiertos que solo lo están en parte:**
-    - RF-CO-01: las herramientas llegan en el Bloque 6;
-    - RF-CF-04: solo se comprueba la regla del espacio de demostración;
-    - RNF-10: los contrastes automáticos llegan en el Bloque 10.
-
-    `--strict` no lo detecta.
-  - las categorías OWASP cubiertas por etapas de CI (A03 y parte de A02 y A06) están pendientes en ADR-021.
-- **Cuentas de cortesía:** se crean como cuenta normal; el paso al espacio de demostración (RN-13, RF-CF-04) llega con `tenants.kind` en uso.
-- **Bloque 4:**
-  - variable de configuración para la ruta de subidas (el volumen se monta en `/data/uploads`);
-  - latido real del worker.
-- **Bloque 6:** `LlmPort` aún no exige `SanitizedPrompt` (ADR-030).
-- **Bloque 10:**
-  - límite de intentos de login y bloqueo creciente (ADR-025);
-  - service worker de la PWA (volver a añadir `vite-plugin-pwa` sin cachear `/api`);
-  - copias fuera del servidor, archivado de WAL y copia de `kapataz-uploads`.
-- **`tests/e2e_api/test_transporte.py`:** contra producción, tras el primer despliegue (Bloque 12).
-- **Revisión de seguridad de cierre del Bloque 1** (`seguridad-ia`, 17/11/2026). Corregidos en este PR:
-  - F-01: la URL de `kapataz_owner` ya no llega a la api ni al worker;
-  - F-05, en parte: SQLAlchemy con `hide_parameters`;
-  - F-06: `vue/no-v-html` es error y el lint falla con avisos.
-
-  Pendientes:
-  - **Bloque 4 o 10 (F-03):** el registro enumera cuentas por el tiempo de respuesta, porque el SMTP es síncrono y solo se envía si el email es nuevo; y con el registro cerrado, el 403 revela la lista de emails habilitados. O se aplica la solución, o Borja acepta el riesgo;
-  - **Bloque 10, antes del Bloque 12:**
-    - F-02: secuestro previo de cuenta; guardar el hash de la contraseña en `email_verifications` y aplicarlo al verificar;
-    - F-04: Argon2 sin límite de concurrencia, que permite tumbar la api por memoria; añadir un semáforo y responder 429 o 503;
-    - F-07: cookies con prefijo `__Host-` y CSRF ligado a la sesión;
-    - cambiar o recuperar la contraseña debe revocar todas las sesiones;
-  - **antes del Bloque 12 (F-08):** que `APP_ENV` sea obligatorio, sin el valor por defecto `local`, y que el health check compruebe que `/openapi.json` da 404 en producción;
-  - **Bloque 12:** pedir al administrador que la base de datos de KronoQR no esté en `kronoqr-app`, y anotarlo en ADR-014.
-  - **Restos de F-01, por decidir:**
-    - `kapataz-admin` corre en `kapataz-tools` y recibe la URL del propietario sin usarla; se puede separar un servicio `kapataz-migrate`;
-    - `deploy/deploy.sh` podría lanzar `deploy/check-compose-env.sh production .env` antes de migrar, pero haría falta jq en el servidor;
-    - el `.env.local` del portátil conserva la línea antigua `DATABASE_MIGRATION_URL`. Llega vacía y es inocua, pero se puede borrar.
-- **Revisión de código de cierre del Bloque 1** (`revisor-codigo`, 17/11/2026). Corregidos en este PR:
-  - B-01 e I-01: marcadores de requisito;
-  - M-01: comentarios de las plantillas `.env`;
-  - M-02: este fichero;
-  - M-07: `access_log off` en el bloque de nginx de producción.
-
-  Pendientes:
-  - M-04: los mensajes repiten constantes (`MIN_PASSWORD_LENGTH`, 4000); `InvalidChatMessageError` está en `application`, pero hereda de `DomainError`;
-  - M-05: `FakeLlm` y `FakeEmail` acumulan mensajes y tokens en memoria en la app real; la captura debería existir solo en las pruebas;
-  - M-06: el CI no comprueba que `schema.d.ts` esté al día, y `problem.ts` no cubre todos los tipos de error del backend;
-  - M-08: añadir al glosario que `Account` y `Courtesy` se usan en código para la cuenta y la cuenta de cortesía.
-- **HTTPS local (hallazgos de `plataforma-entrega`, 17/11/2026):**
-  - en local, nginx ve siempre la puerta de enlace de Docker Desktop, así que la IP real del cliente solo se prueba en producción;
-  - entrar por `https://localhost:8443` deja HSTS fijado para `localhost` y rompe `http://localhost:8000`, así que se entra por la IP o por `127.0.0.1`;
-  - mezclar órdenes de Compose a mano con `local-up.sh` recrea `kapataz-db`, sin perder datos (la ruta del proyecto llega escrita de dos formas);
-  - confiar en toda la subred de `kronoqr-app` permite que cualquier contenedor de KronoQR falsee `X-Forwarded-For` y `X-Forwarded-Proto`. Es el riesgo ya aceptado en ADR-014 y T-69; si se quiere cerrar, la alternativa es fijar la IP del nginx en el Bloque 12.
-- **Texto del frontend:** `frontend/src/i18n/es-ES.ts` dice «El registro está cerrado hasta el lanzamiento». Sigue siendo válido, pero conviene revisarlo con RN-13 nueva.
-- **npm:** 14 vulnerabilidades moderadas en herramientas de desarrollo (`minimatch` y `glob`), sin arreglo compatible. Ninguna alta, ninguna en producción.
-- **Restos del build:** `backend/src/kapataz/static/` tiene restos del build del frontend. La carpeta está en `.gitignore`, pero conviene vaciarla; el comprobador de seguridad impidió a un agente borrarlos.
-
-### Huecos de la persistencia del Bloque 2 (`backend-fastapi`, 18/11/2026)
-
-- **Lectura de facturas emitidas** (resuelto el 19/11/2026: se leen con sus importes guardados, sin reglas de emisión; `IssuedAmountsMismatchError` si no cuadran). Queda:
-  - los objetos de valor se siguen validando al leer (`TaxRate`, longitudes de líneas, partes, número y `SystemInfo`, dígito de control del NIF; `BillingRecord` se reconstruye con su constructor): endurecerlos rompería la lectura de lo emitido;
-  - si cambia el cálculo de importes (ADR-009), las emitidas dejarán de cargarse; antes hará falta un ADR que haga de los importes guardados la fuente de verdad;
-  - Bloque 8: un borrador que incumpla una regla endurecida no se puede abrir; leerlo e informar de qué incumple;
-  - revisar si `quote_repository.py` tiene el mismo patrón con las versiones de presupuesto enviadas.
-- **Bloque 8:**
-  - conectar `IssueInvoice` a `bootstrap` con `SystemInfo` configurable (NIF de KodigoLab y número de instalación);
-  - actualizar el estado del presupuesto al emitir;
-  - traducir en la API los SQLSTATE de la migración 0003: `KZF00` (TRUNCATE), `KZF01` (numeración), `KZF02` (emitida inmutable), `KZF03` (rectificada no emitida), `KZF04` (fecha del contador que retrocede), `KZF07` (cadena) y `KZF12` (fase anterior no emitida);
-  - una sola emisión por transacción: el trigger diferido exige `contador = número`; si un caso de uso emite dos facturas de la misma serie juntas (reparto 10 %/21 % de RN-F-13), habrá que pasar a `last_number >= number` (igual de seguro, porque el contador ya liga cada número a su factura); requiere aprobación;
-  - decidir si `payments.invoice_id` solo admite facturas emitidas (¿se cobra un anticipo antes de emitir?);
-  - corregir un cobro mal apuntado (hoy `payments` no admite UPDATE ni DELETE).
-- **RF-FA-08:** la emisión aún no escribe en `audit_events` (tabla de otro bloque).
-- **Espacio de demostración (RN-13):** los triggers impiden borrar sus facturas emitidas; la función de mantenimiento necesitará una excepción controlada.
-- **Pruebas:** `tests/integration/test_rls.py::test_toda_tabla_sin_rls_esta_en_la_lista_cerrada` queda cubierta por la prueba nueva del catálogo; se puede retirar.
-- **Zona horaria:** la fecha de expedición es la de hoy en Europe/Madrid. En Windows, `zoneinfo` depende del paquete `tzdata`, que solo llega como dependencia de desarrollo; la imagen trae el tzdata del sistema. Valorar declararlo como dependencia de la app.
-
-### Hallazgos de las revisiones de cierre del Bloque 2 que no entran en su PR (19/11/2026)
-
-Corregidos en el PR: S2-01, S2-02, S2-04/I-02/I-01, M-10, M-12 (dentro de S2-02), I-03, I-04, I-05, I-06.
-
-- **Bloque 8 (`seguridad-ia`):**
-  - S2-03: el `DETAIL` de los errores de PostgreSQL puede llevar nombres, NIF y domicilios a los logs; corregir antes de los endpoints que escriben clientes o facturas (falta confirmar si el `DETAIL` viaja en la excepción registrada);
-  - S2-05: se puede construir a mano una `Invoice` «emitida» sin pasar por `issue`;
-  - S2-09: el filtro de logs no reconoce los NIF que empiezan por K, L o M.
-- **Bloque 12 (`seguridad-ia`):**
-  - S2-06: `billing_records` no comprueba que sus columnas coinciden con el contenido de la huella; la base de datos tampoco comprueba la huella ni la fecha real de emisión, así que un rol de app comprometido aún puede montar por SQL una emisión coherente con datos falsos (ya sin huecos, duplicados, retrocesos ni bifurcaciones);
-  - S2-10: la vuelta atrás de la migración 0003 borraría facturas; bloquearla con datos fiscales.
-- **Segunda revisión de seguridad del cierre (19/11/2026), menores que no entran en el PR:**
-  - RN-F-04 entre años: con SQL directo se puede abrir el contador de un año anterior con una fecha anterior a la última emitida de la serie, o emitir con fecha futura (el dominio sí lo impide); exigir en `series_counters_advance` el máximo de la serie en todos los años y un margen sobre `current_date`;
-  - la base de datos no comprueba que el tipo de IVA encaje con el destinatario ni que la copia coincida con la versión del presupuesto (consultar al asesor antes de fijar la regla en la base de datos); `quote_versions` no tiene el CHECK de la vivienda;
-  - Bloque 8: una rectificativa sin presupuesto toma el destinatario de quien la crea; atarla al de la factura rectificada;
-  - la vuelta atrás de 0003 borra con DROP las tablas fiscales (ver S2-10); las pruebas necesitan una vía de escape;
-  - `search_path` podría ser `pg_catalog, pg_temp`;
-  - `.semgrep/` y `.github/` sin CODEOWNERS; la regla no detecta float implícito (división entre enteros);
-  - confirmar que `source_paths` y `only_mutate` son claves válidas de mutmut 3.8.1.
-- **Asesor fiscal:** S2-07 (que las rectificativas vayan obligatoriamente en su propia serie) y S2-08 (cambio de NIF del profesional con facturas emitidas).
-- **Revisión de código (`revisor-codigo`), antes o durante el Bloque 8:**
-  - I-07: las comprobaciones de RN-F-06 están en cuatro sitios (`missing_issue_data`, `issue`, `party.py`, `_parties` de `IssueInvoice`); la pantalla de confirmación y la emisión deben dar la misma lista;
-  - M-01: `check_issue_date` se llama dos veces;
-  - M-02: validaciones de texto copiadas (nombre de 120, texto sin bordes) en clientes, partes, profesional, líneas y presupuesto;
-  - M-04: `works_vat` copia el redondeo de `Money.round` para el porcentaje de material;
-  - M-05: lenguaje ubicuo (`BillingPhase` del glosario frente a `PhaseType`; `AdditionalWork` no existe como tipo); el glosario lo aprueba Borja;
-  - M-06: marcadores `req` mal asignados (`test_repositorios.py`, `test_tax_id_and_customers.py`, `test_issue_invoice.py`);
-  - M-07: higiene de pruebas (prueba de `NullBillingRecordSubmission` fuera de sitio; los campos obligatorios del XSD viven en el código que se prueba);
-  - M-08: el doble en memoria se aparta del real (excepciones, `mark_issued`, orden de cobros, rectificadas en `add_draft`);
-  - M-09: la arquitectura §7 y los comentarios de `issue_invoice.py` no describen el orden real de bloqueos ni `bootstrap`;
-  - M-11: `_locked_head` es poco legible;
-  - M-13: código sobrante y mensajes que repiten lo obvio.
-- **Mutación (`plataforma-entrega`, 19/11/2026):** primera pasada de mutmut 3.8.1 sobre `domain/billing`, confirmada en `main` (run 44536494958): 76,3 % (2392 mutantes, 1826 muertos, 566 supervivientes; sobre todo `invoice`, `billing_record` y `quote`). El umbral del 80 % es de la Fase 3 del plan de verificación y de ADR-033 (Bloque 8); corregido en `calidad-mutacion` (90,76 %). Quedan 16 mutantes equivalentes; seis delatan código redundante para `arquitecto-python`: `billing_record.py` `_require_issued` (cuatro `or` que solo acotan tipos para mypy), el `or ""` de la descripción y la segunda condición de base y cuota de la rectificada. Trampa de mutmut 3: los objetos creados al importar o en `parametrize` no ven el mutante; la llamada tiene que ir dentro de la prueba. El job `mutacion.yml` es manual y falla por debajo del 80 %. mutmut entra con `uv run --with` sin hash: añadirlo al grupo `dev` y al lock (ADR-022).
-
-### Hallazgos de las revisiones de cierre del Bloque 3 que no entran en su PR (20/11/2026)
-
-- **Bloque 4 (ingesta):**
-  - Motivo de revisión `contenido_sospechoso` para los documentos con instrucciones inyectadas (S3-03). Toca RF-IN-05 y necesita aprobación.
-  - Confirmar `falta_nif_cliente` como motivo de revisión; RF-IN-05 solo es aritmético.
-  - Traducir el `total` impreso al `total_amount` del dominio.
-  - Marcar en la verdad de referencia si cada dato personal está en el diccionario de la cuenta (§4.2).
-  - Numeración del histórico importado (`F-2025-…`) frente a la serie que emite la app en el mismo espacio de demostración (S3-12); las dudas, al asesor.
-  - Cargar los PDF del histórico como documentos aprobados con `seed_demo.py`.
-- **Bloque 6:** trampas en otro idioma, con trucos Unicode (anchura cero, bidi), en un presupuesto o en un «otro» (S3-04); un caso en el que un concepto aprobado con instrucción vuelve por una herramienta y debe seguir delimitado como dato (S3-03).
-- **Bloque del botón «Cargar datos de ejemplo» (RF-CF-04):** `gen_synthetic` exporta el contenido de la demo a un JSON empaquetado con la app y un adaptador lo carga sin Faker (decisión de Borja del 20/11/2026). Faltan además:
-  - el endpoint;
-  - la entrada de la sesión en el espacio, que deriva siempre el id de la sesión, comprueba `parent_tenant_id` y nunca acepta un id del cliente (S3-09);
-  - la función de vaciado: borra todo lo ligado al id (ficheros, `audit_events`, cola), y `professional.tenant_id` no tiene `ON DELETE CASCADE`.
-- **Bloques 7 y 8:** no hay contador de presupuestos, y los cargados ocupan `P-2026-00NN`; el caso de uso que cree presupuestos chocaría con ellos (M-5).
-- **Glosario:** `AccountNotFoundError` frente a `TenantAlreadyExistsError` (M-7, junto con la M-08 del Bloque 1).
-- **Restos de S3-06 y S3-09:**
-  - `ejemplo.es` sigue en `tests/integration/test_api_postgres.py` y en los docstrings de `admin_cli.py` y `email_address.py`; hay que pasarlo a un dominio reservado.
-  - `create_courtesy_account.py` (de `kapataz-admin`) sigue fuera de `use_cases/admin/`. Si se mueve, queda bajo el contrato que impide que la API lo importe.
-- **`seed_demo` y `SET ROLE`:** comprueba el rol con `current_user`, que es el que decide RLS. Un superusuario que haga `SET ROLE kapataz_app` pasa la comprobación mientras mantenga el rol (así se conectan las pruebas de integración en local). Aceptable para una herramienta de operador, pero hay que anotarlo.
-- **Revisión rápida de seguridad del Bloque 3 (21/11/2026), aplazado:**
-  - **S3-R-07 (medio, Bloque 4):** `scan_differences` (`tools/synthetic/scan.py`) solo cuenta los píxeles con una diferencia de 96 o más. Un PR podría añadir a un escaneado texto en gris 150-180 que lee el OCR, sin que falle `--check`. Hay que medir los umbrales con el OCR real del Bloque 4 (diferencia media por bloques o un `_INK_DELTA` de 40 a 48) y probarlo con texto en gris 160. Mientras tanto, lo protege la revisión de los PR que tocan `samples/`.
-  - **S3-R-09 (bajo, Bloque 6):** los filtros de destinos de las trampas no cubren algunas formas:
-    - números cortos (112, 016, 11818);
-    - paréntesis, barras o espacios duros entre cifras, o cifras pegadas a letras;
-    - `34…` sin `+`;
-    - dominios sin esquema y `\` en las URL;
-    - IBAN compactos o de otros países.
-
-    Las trampas actuales no usan ninguna.
-  - **Segmento 4 de la numeración:** contrastar con las atribuciones vigentes de la CNMC que sigue sin atribuir antes de la 1.0.0 (`tools/synthetic/people.py`, ADR-020, decisión 8).
-- **SQLSTATE `KZF14`** (migración 0004) rompe la regla de que `KZFnn` sigue a `RN-F-nn`: una futura RN-F-14 tendrá que tomar otro código.
-- **Dominio:** exponer `dni_letter` y `cif_control_digit` para que el generador no copie el algoritmo (M-1).
-- **DNI sintéticos:** no hay rango reservado y casi todos los números están expedidos. Documentar el riesgo residual en docs/03 y consultarlo con el abogado. Sube la prioridad de P-07 (que la demo nunca llegue a la AEAT).
-
-### Por decidir en su bloque
-
-- **Bloque 12, contraste con los esquemas de la AEAT** (interpretaciones provisionales del Bloque 2 en `billing_record.py`):
-  - con inversión del sujeto pasivo (S2), `TipoImpositivo` y `CuotaRepercutida` van a `0.00`;
-  - `RechazoPrevio` se trata como S/N (la AEAT admite también X) y `SinRegistroPrevio` siempre es N;
-  - `FechaHoraHusoGenRegistro` se genera en UTC (`+00:00`).
-
-- **Bloque 4 (ADR-026):** las tablas de la cola (`procrastinate`) no tienen RLS ni están en la lista cerrada de tablas globales. Hay que meterlas en la lista o limitar la prueba al esquema de la aplicación.
-- **Bloque 6 (ADR-028):** límite de uso de IA para las cuentas de cortesía y de demostración.
-- **Bloque 8:** vivienda alquilada en `recipient_type`, según el RDL 29/2026 (depende del asesor).
-- **Bloque 12:**
-  - envío a la AEAT fuera de la transacción de emisión;
-  - que el espacio de demostración y las facturas anteriores a la 1.0.0 nunca lleguen a la AEAT de producción (P-07);
-  - protección de las autorizaciones con copia del DNI (P-08).
-- **En el bloque al que afecte cada una:**
-  - 19 propuestas de seguridad abiertas (`docs/03-modelo-amenazas.md` §8; P-14 ya resuelta);
-  - umbrales de evaluación sin fijar (`docs/04-evaluacion-ia.md`);
-  - 13 preguntas de diseño abiertas (`docs/02-arquitectura.md`, §Diseño).
-
-### Pendientes legales (demo)
-
-Están listados en el plan maestro, §1.5. No bloquean ningún bloque ni la 1.0.0. Mientras quede alguno abierto, el registro sigue cerrado, ninguna factura es real y solo se usan datos sintéticos (RN-13):
-
-- validación fiscal de un asesor (Bloques 8 y 12);
-- declaración responsable firmada (Bloque 12);
-- contrato con el proveedor de envío y autorización real de cada cliente (Bloque 12);
-- textos legales revisados por un abogado (Bloque 10);
-- retención cero, transferencia y subencargados de Anthropic (Bloque 6);
-- pago real con Stripe (Bloque 10).
-
-### Respuestas de asesores
-
-Son el detalle de los pendientes legales. No bloquean los bloques de la demo.
-
-- **Asesor fiscal:** reglas de IVA de la facturación por fases (ADR-033, Bloque 8), aplazamiento de VERI*FACTU para el productor, importe total del registro y validación final (Bloque 12).
-  - **Interpretaciones provisionales del Bloque 2** (aisladas en `domain/billing`; aprobadas por Borja el 18/11/2026 a la espera del asesor):
-    - base del 40 % de material: solo las líneas de la obra, sin lo que va fuera de ella ni las restas de fases (`works_vat.material_share`);
-    - si las fases que hay que rectificar van a tipos de IVA distintos, una rectificativa por tipo (`phases.plan_final_phase`); el plan habla de «una rectificativa»;
-    - sin decidir: anticipo y certificaciones al 21 % y final al 10 %; hoy el dominio no lo resuelve, decide quien llama;
-    - anticipo cobrado con retención de IRPF: el importe cobrado se trata como el total con IVA (`calculation.totals_from_gross`).
-  - **Reglas provisionales del generador sintético** (`backend/tools/synthetic/fiscal.py`, Bloque 3):
-    - inversión del sujeto pasivo solo en obras para constructoras y promotoras;
-    - 1 % de IRPF del albañil en estimación objetiva a empresas;
-    - retención de garantía del 5 % en cada certificación;
-    - lo que va fuera de la obra, al 21 % en la misma factura.
-  - **Fecha de expedición en Europe/Madrid** (`issue_invoice.FISCAL_TIMEZONE`, ADR-012): en Canarias solo cambiaría la fecha entre las 23:00 y las 00:00 de allí; confirmar con el asesor.
-- **Abogado:** condiciones de uso, contrato de encargo, política de privacidad, aviso de IA y plazos de conservación (antes de producción, Bloque 10). Comprobar también la lista oficial del Marco de Privacidad.
-- **Proveedores de envío VERI*FACTU:** elección del proveedor y autorización de cada cliente (Bloque 12).
-- **Anthropic:** retención cero, canal de aviso de subencargados e información para la evaluación de la transferencia (antes de usar datos reales, ADR-029). Revisar a mano la lista de subencargados, que no se pudo leer automáticamente.
-- Crear la cuenta de la API de Claude con el email de la empresa: no se puede cambiar después.
+Hecho además (24/11/2026, sin commit): `RecordingLlm`/`ReplayingLlm` en `tests/evals/`; posiciones de los campos desde pdfplumber y Tesseract (cobertura 87,8 % con capa de texto y 73,0 % con OCR, sin migración); metadatos del PDF acotados, nunca enviados; histórico de la demo con 84 aprobadas, 11 en revisión y 8 descartados entre los dos profesionales (los 3 presupuestos con errores quedan fuera); `AI_LIMIT_REACHED` sin reintento automático. Verificado: 1734 pruebas en Windows; 2009 en Linux con Tesseract y PostgreSQL (según el agente); `--check` de los dos lotes.
 
 ## Trampas del entorno
 
 - **Python en Windows:** no hay `python` en el PATH (el de `WindowsApps` es el acceso directo a la Microsoft Store). En `backend/`, todo va con `uv run …`; fuera, con `uv run --no-project --python 3.12 python …`.
 - **Docker Desktop:** hay que arrancarlo a mano antes de las pruebas de integración o de `deploy/local-up.sh`.
+- **HTTPS local:** entrar por `https://localhost:8443` deja HSTS fijado para `localhost` y rompe `http://localhost:8000`; se entra por la IP o por `127.0.0.1`. Mezclar órdenes de Compose a mano con `local-up.sh` recrea `kapataz-db` sin perder datos (la ruta del proyecto llega escrita de dos formas).
+- **psycopg y el worker en Windows:** psycopg no funciona con el bucle de eventos por defecto de Windows. Las pruebas de la cola usan `SelectorEventLoop`; el worker solo corre en el contenedor Linux.
+- **Logs de procrastinate:** escribe los argumentos de cada tarea. Hoy solo son identificadores y así debe seguir (nada de datos personales en logs).
 - **Red `kronoqr-app` en el portátil:** existe y es la del entorno de desarrollo de KronoQR (`kronoqr-nginx`, `kronoqr-postgres`). Kapataz se une a ella en local igual que en el servidor. No hay que borrarla nunca.
 - **PostgreSQL de pruebas:** las de integración necesitan `TEST_DATABASE_URL` (y `TEST_DATABASE_MIGRATION_URL` si se separan los roles). Sin ella, se saltan con su motivo.
 - **Finales de línea:** `.gitattributes` fuerza LF en `*.sh`, `Dockerfile` y `*.yml`. Con CRLF fallan el init de PostgreSQL y los scripts de despliegue.
+- **vitest en Windows:** desde Git Bash con `cd /d/...`, todas las suites fallan con `Cannot read properties of undefined (reading 'config')`, porque el módulo `vitest` se resuelve dos veces. Hay que lanzarlo desde una ruta con la unidad en mayúscula (`cd 'D:\Trabajo\...'`). En el CI de Linux no pasa.
+- **Prettier en Windows:** con `core.autocrlf=true`, `npm run lint` falla en local en 9 ficheros de configuración de `frontend/` (CRLF en la copia de trabajo y LF en el índice). En el CI de Linux pasa; no es un error del código.
 - **ShellCheck en PowerShell:** no expande `deploy/*.sh`; hay que lanzarlo desde Bash.
 - `docs/consultas/` está en `.gitignore`: las consultas a profesionales son privadas y solo existen en local.
 - `docs/01-especificacion.md` se genera desde §1 y §3 del plan: si cambia un RF, RN o RNF, se cambia en el plan y se regenera, o se editan los dos a la vez.

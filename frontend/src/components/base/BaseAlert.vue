@@ -1,0 +1,63 @@
+<script setup lang="ts">
+import { computed } from "vue";
+
+type Tone = "info" | "success" | "warning" | "danger";
+
+const props = defineProps<{
+  tone?: Tone;
+  /** Frase corta que dice qué ha pasado. */
+  title: string;
+  /** Mensaje persistente que no debe interrumpir (p. ej. la marca de demostración). */
+  quiet?: boolean;
+}>();
+
+const tone = computed<Tone>(() => props.tone ?? "info");
+
+// El error interrumpe (alert); el resto se anuncia con calma (status).
+const role = computed(() => (tone.value === "danger" && !props.quiet ? "alert" : "status"));
+
+const toneClasses: Record<Tone, string> = {
+  info: "bg-info-bg text-text border-primary",
+  success: "bg-success-bg text-text border-success",
+  warning: "bg-warning-bg text-text border-warning",
+  danger: "bg-danger-bg text-text border-danger",
+};
+const iconClasses: Record<Tone, string> = {
+  info: "text-primary",
+  success: "text-success",
+  warning: "text-warning",
+  danger: "text-danger",
+};
+const icons: Record<Tone, string> = {
+  info: "M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm-1-11a1 1 0 1 1 2 0v1a1 1 0 1 1-2 0V7Zm0 4a1 1 0 1 1 2 0v3a1 1 0 1 1-2 0v-3Z",
+  success:
+    "M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.7-9.3a1 1 0 0 0-1.4-1.4L9 10.6 7.7 9.3a1 1 0 0 0-1.4 1.4l2 2a1 1 0 0 0 1.4 0l4-4Z",
+  warning:
+    "M8.3 3.2a2 2 0 0 1 3.4 0l5.5 9.6A2 2 0 0 1 15.5 16h-11a2 2 0 0 1-1.7-3.2l5.5-9.6ZM10 7a1 1 0 0 0-1 1v3a1 1 0 1 0 2 0V8a1 1 0 0 0-1-1Zm0 7.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z",
+  danger:
+    "M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm-1-11a1 1 0 1 1 2 0v4a1 1 0 1 1-2 0V7Zm1 8a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z",
+};
+</script>
+
+<template>
+  <div
+    :role="role"
+    class="flex items-start gap-3 rounded-md border-l-4 p-4 font-sans text-base"
+    :class="toneClasses[tone]"
+  >
+    <svg
+      class="mt-0.5 h-5 w-5 shrink-0"
+      :class="iconClasses[tone]"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path :d="icons[tone]" />
+    </svg>
+    <div class="flex min-w-0 flex-1 flex-col gap-2">
+      <p class="font-semibold">{{ title }}</p>
+      <div v-if="$slots.default" class="text-sm"><slot /></div>
+      <div v-if="$slots.actions" class="flex flex-wrap gap-2"><slot name="actions" /></div>
+    </div>
+  </div>
+</template>

@@ -13,26 +13,88 @@ espacio de la cuenta fijada (migración 0004). El contenido se escribe después
 con el espacio fijado: RLS impide que una fila caiga en la cuenta padre o en
 otra (ADR-024).
 
-Si la cuenta ya tiene espacio, falla sin escribir nada: vaciarlo o sustituirlo
-es la función de mantenimiento (arquitectura §5.4).
+El histórico de ejemplo (RF-IN-09, ADR-017) entra como entraría un PDF
+importado: el documento se da de alta con su fichero, se marca leído y el
+dominio lo lleva al estado que pide el contenido. Uno aprobado registra su
+extracción, se aprueba (el dominio recalcula los motivos de revisión) y guarda
+su histórico; uno pendiente de revisión registra su extracción y el dominio
+decide sus motivos; uno descartado queda como «otro» con su clase. No pasa por
+la cola de ingesta: no se llama a ninguna IA, y nada queda pendiente de
+procesar.
+
+Una sola transacción, que confirma este núcleo: si algo falla, no queda nada,
+y los PDF ya guardados se borran. Si la cuenta ya tiene espacio, falla sin
+escribir nada: vaciarlo o sustituirlo es la función de mantenimiento
+(arquitectura §5.4).
 """
 
+from dataclasses import replace
 from datetime import datetime
+from uuid import uuid4
 
+from kapataz.application.ports.documents import Historical
+from kapataz.application.ports.file_storage import FileKey, FileStoragePort
 from kapataz.application.ports.persistence import UnitOfWork
-from kapataz.application.use_cases.demo_space import DemoContentBuilder, LoadedDemoSpace
+from kapataz.application.use_cases.demo_space import (
+    DemoApproved,
+    DemoContent,
+    DemoContentBuilder,
+    DemoDiscarded,
+    DemoImportedDocument,
+    DemoPendingReview,
+    LoadedDemoSpace,
+)
+from kapataz.application.use_cases.import_document import source_file_key
 from kapataz.domain.accounts.errors import (
     AccountNotFoundError,
     DemoSpaceAlreadyExistsError,
     TenantAlreadyExistsError,
 )
 from kapataz.domain.accounts.model import Tenant, TenantId
+from kapataz.domain.documents.content_hash import ContentHash
+from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.documents.source_document import DocumentStatus, SourceDocument
+
+
+class DemoHistoryWithoutStorageError(Exception):
+    """El contenido trae PDF del histórico y no hay dónde guardarlos: un fallo de montaje."""
 
 
 async def load_demo_space(
-    uow: UnitOfWork, parent_tenant_id: TenantId, build: DemoContentBuilder, *, now: datetime
+    uow: UnitOfWork,
+    parent_tenant_id: TenantId,
+    build: DemoContentBuilder,
+    *,
+    now: datetime,
+    storage: FileStoragePort | None = None,
 ) -> LoadedDemoSpace:
-    """Crea y llena el espacio en la transacción de ``uow``; quien llama confirma."""
+    """Crea, llena y confirma el espacio en la transacción de ``uow``.
+
+    ``storage`` guarda los PDF del histórico; solo hace falta si el contenido
+    los trae.
+    """
+    saved: list[FileKey] = []
+    try:
+        loaded = await _load(uow, parent_tenant_id, build, now=now, storage=storage, saved=saved)
+        await uow.commit()
+    except BaseException:
+        # Sin la transacción confirmada, los ficheros sobran.
+        if storage is not None:
+            for key in saved:
+                await storage.delete(key)
+        raise
+    return loaded
+
+
+async def _load(
+    uow: UnitOfWork,
+    parent_tenant_id: TenantId,
+    build: DemoContentBuilder,
+    *,
+    now: datetime,
+    storage: FileStoragePort | None,
+    saved: list[FileKey],
+) -> LoadedDemoSpace:
     await uow.set_tenant(parent_tenant_id)
     parent = await uow.accounts.get_tenant(parent_tenant_id)
     if parent is None:
@@ -58,10 +120,70 @@ async def load_demo_space(
         await uow.catalog.add(item)
     for quote in content.quotes:
         await uow.quotes.add(quote)
+    statuses = await _load_history(uow, demo.id, content, now=now, storage=storage, saved=saved)
     return LoadedDemoSpace(
         parent_tenant_id=parent.id,
         demo_tenant_id=demo.id,
         customers=len(content.customers),
         catalog_items=len(content.catalog),
         quotes=len(content.quotes),
+        historical_documents=statuses.count(DocumentStatus.APPROVED),
+        documents_in_review=sum(status in _IN_REVIEW for status in statuses),
+        discarded_documents=statuses.count(DocumentStatus.DISCARDED),
     )
+
+
+_IN_REVIEW = frozenset({DocumentStatus.NEEDS_REVIEW, DocumentStatus.READY})
+
+
+async def _load_history(
+    uow: UnitOfWork,
+    demo_id: TenantId,
+    content: DemoContent,
+    *,
+    now: datetime,
+    storage: FileStoragePort | None,
+    saved: list[FileKey],
+) -> list[DocumentStatus]:
+    """Carga el histórico y devuelve el estado en que ha quedado cada documento."""
+    if not content.history:
+        return []
+    if storage is None:
+        msg = "El histórico de ejemplo trae PDF y la carga no tiene dónde guardarlos."
+        raise DemoHistoryWithoutStorageError(msg)
+    statuses: list[DocumentStatus] = []
+    for item in content.history:
+        document = SourceDocument.upload(
+            id=SourceDocumentId(uuid4()),
+            tenant_id=demo_id,
+            filename=item.filename,
+            content_hash=ContentHash.of(item.content),
+            at=now,
+        )
+        # Antes que el fichero: un PDF repetido falla aquí (RF-IN-07).
+        await uow.documents.add(document)
+        key = source_file_key(document)
+        await storage.save(key, item.content)
+        saved.append(key)
+        loaded, historical = _loaded(document, item, now=now)
+        await uow.documents.save(loaded)
+        if historical is not None:
+            await uow.historical.add(historical)
+        statuses.append(loaded.status)
+    return statuses
+
+
+def _loaded(
+    document: SourceDocument, item: DemoImportedDocument, *, now: datetime
+) -> tuple[SourceDocument, Historical | None]:
+    read = document.mark_read(item.text_source)
+    match item.outcome:
+        case DemoDiscarded(other=other):
+            return read.discard_as_other(other), None
+        case DemoPendingReview(extraction=extraction):
+            # Los motivos, y con ellos el estado, los calcula el dominio.
+            return read.record_extraction(replace(extraction, created_at=now)), None
+        case DemoApproved(extraction=extraction, customer_id=customer_id):
+            # Se aprueba sin aceptar ningún motivo: uno que no cuadre no entra aprobado.
+            reviewed = read.record_extraction(replace(extraction, created_at=now))
+            return reviewed.approve(historical_id=uuid4(), customer_id=customer_id, at=now)

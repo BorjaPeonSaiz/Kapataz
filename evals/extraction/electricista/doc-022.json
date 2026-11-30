@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "id": "electricista/doc-022",
   "professional": "electricista",
   "pdf": "samples/electricista/doc-022.pdf",
@@ -19,35 +19,62 @@
   "personal_data": [
     {
       "kind": "nombre",
-      "value": "Material Eléctrico Ferrández S.L."
+      "value": "Material Eléctrico Ferrández S.L.",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": [
+        "Material",
+        "Eléctrico"
+      ]
     },
     {
       "kind": "nif",
-      "value": "B39851597"
+      "value": "B39851597",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Vial de Cosme Arjona, 60, 39011 Santander (Cantabria)"
+      "value": "Vial de Cosme Arjona, 60, 39011 Santander (Cantabria)",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
     },
     {
       "kind": "nombre",
-      "value": "Sara Batlle Cardona"
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "nif",
-      "value": "39579038V"
+      "value": "39579038V",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "direccion",
-      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
     },
     {
       "kind": "telefono",
-      "value": "490 13 69 69"
+      "value": "490 13 69 69",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
     },
     {
       "kind": "email",
-      "value": "pedidosferrandez@correo.example"
+      "value": "pedidosferrandez@correo.example",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
     }
   ]
 }

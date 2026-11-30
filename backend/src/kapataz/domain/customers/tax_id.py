@@ -32,8 +32,12 @@ _DNI_PATTERN = re.compile(r"^\d{8}[A-Z]$")
 _NIE_PATTERN = re.compile(r"^[XYZ]\d{7}[A-Z]$")
 _SPECIAL_PATTERN = re.compile(r"^[KLM]\d{7}[A-Z]$")
 _CIF_PATTERN = re.compile(r"^[A-Z]\d{7}[A-Z0-9]$")
-# Separadores que la gente escribe y que no forman parte del NIF.
-_SEPARATORS = re.compile(r"[\s.\-]")
+# Separadores que se imprimen o se escriben en un NIF y no forman parte de él:
+# espacios en blanco de cualquier tipo (también tabuladores, saltos de línea y
+# el espacio duro de un PDF), puntos, guiones y barras («B-39/145198»). Es el
+# único criterio de la app: el NIF enlaza clientes (RF-IN-08), y si el modelo y
+# la corrección del usuario lo limpiaran distinto, el mismo NIF no casaría.
+_SEPARATORS = re.compile(r"[\s./\-]")
 
 
 class TaxIdKind(StrEnum):
@@ -59,10 +63,31 @@ class TaxId:
 
     @classmethod
     def parse(cls, raw: str) -> Self:
-        return cls(_SEPARATORS.sub("", raw).upper())
+        return cls(normalize_printed_tax_id(raw))
+
+    @classmethod
+    def from_printed(cls, value: str) -> Self | None:
+        """El NIF impreso como ``TaxId``, o None si no es un NIF español válido.
+
+        Un NIF impreso mal leído o de otro país no es un error: el documento se
+        conserva tal cual y simplemente no enlaza por NIF (RF-IN-08).
+        """
+        try:
+            return cls.parse(value)
+        except InvalidTaxIdError:
+            return None
 
     def __str__(self) -> str:
         return self.value
+
+
+def normalize_printed_tax_id(raw: str) -> str:
+    """El NIF sin separadores y en mayúsculas, que es como se guarda y se compara.
+
+    No valida: lo impreso puede ser un NIF erróneo o extranjero y se conserva
+    igual (RF-IN-03). Es idempotente.
+    """
+    return _SEPARATORS.sub("", raw).upper()
 
 
 def _kind_of(value: str) -> TaxIdKind | None:

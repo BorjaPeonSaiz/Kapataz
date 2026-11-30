@@ -6,6 +6,9 @@ from contextlib import asynccontextmanager
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from kapataz.application.ports.ai_usage import AiUsageRepository
+from kapataz.application.ports.documents import HistoricalRepository, SourceDocumentRepository
+from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.persistence import AccountRepository, UnitOfWork
 from kapataz.application.ports.repositories import (
     BillingChainRepository,
@@ -19,9 +22,14 @@ from kapataz.application.ports.repositories import (
 )
 from kapataz.domain.accounts.model import TenantId
 from kapataz.infrastructure.persistence.account_repository import SqlAccountRepository
+from kapataz.infrastructure.persistence.ai_usage_repository import SqlAiUsageRepository
 from kapataz.infrastructure.persistence.billing_chain_repository import (
     SqlBillingChainRepository,
     SqlSeriesCounterRepository,
+)
+from kapataz.infrastructure.persistence.document_repository import (
+    SqlHistoricalRepository,
+    SqlSourceDocumentRepository,
 )
 from kapataz.infrastructure.persistence.invoice_repository import SqlInvoiceRepository
 from kapataz.infrastructure.persistence.master_data_repositories import (
@@ -32,6 +40,7 @@ from kapataz.infrastructure.persistence.master_data_repositories import (
 )
 from kapataz.infrastructure.persistence.quote_repository import SqlQuoteRepository
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
+from kapataz.infrastructure.queue.sql_queue import SqlIngestionQueue
 
 # set_config(..., true) es SET LOCAL con parámetros: el valor vive solo hasta el
 # final de la transacción, así que una conexión reutilizada del pool no arrastra
@@ -52,6 +61,10 @@ class SqlAlchemyUnitOfWork:
         self._payments = SqlPaymentRepository(session, self._scope)
         self._series_counters = SqlSeriesCounterRepository(session, self._scope)
         self._billing_chain = SqlBillingChainRepository(session, self._scope)
+        self._documents = SqlSourceDocumentRepository(session, self._scope)
+        self._historical = SqlHistoricalRepository(session, self._scope)
+        self._ingestion_queue = SqlIngestionQueue(session, self._scope)
+        self._ai_usage = SqlAiUsageRepository(session, self._scope)
 
     @property
     def accounts(self) -> AccountRepository:
@@ -88,6 +101,22 @@ class SqlAlchemyUnitOfWork:
     @property
     def billing_chain(self) -> BillingChainRepository:
         return self._billing_chain
+
+    @property
+    def documents(self) -> SourceDocumentRepository:
+        return self._documents
+
+    @property
+    def historical(self) -> HistoricalRepository:
+        return self._historical
+
+    @property
+    def ingestion_queue(self) -> IngestionQueue:
+        return self._ingestion_queue
+
+    @property
+    def ai_usage(self) -> AiUsageRepository:
+        return self._ai_usage
 
     async def set_tenant(self, tenant_id: TenantId) -> None:
         await self._session.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})

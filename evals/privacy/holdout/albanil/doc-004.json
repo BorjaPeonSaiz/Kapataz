@@ -1,0 +1,159 @@
+{
+  "schema_version": "1.1.0",
+  "id": "holdout/albanil/doc-004",
+  "professional": "albanil",
+  "pdf": "samples/holdout/albanil/doc-004.pdf",
+  "document_type": "presupuesto",
+  "layout": "word_exportado",
+  "scanned": true,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Pepita Pla Espada",
+      "tax_id": "35221353G",
+      "address": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+      "name": "Construcciones y Reformas Rincón S.L.",
+      "tax_id": "B39006333",
+      "address": "Urbanización de Alcides Zamorano, 38, 2.º A, 39008 Santander (Cantabria)"
+    },
+    "number": "PA-2026-0004",
+    "date": "2026-04-02",
+    "valid_until": "2026-05-02",
+    "due_date": null,
+    "lines": [
+      {
+        "concept": "Tabique de ladrillo hueco doble en la vivienda de Teodora Merino Cobos",
+        "quantity": "131.5",
+        "unit": "m²",
+        "unit_price": "25.50",
+        "discount": null,
+        "amount": "3353.25",
+        "vat_rate": null
+      },
+      {
+        "concept": "Enfoscado de mortero",
+        "quantity": "457",
+        "unit": "m²",
+        "unit_price": "15.14",
+        "discount": null,
+        "amount": "6918.98",
+        "vat_rate": null
+      },
+      {
+        "concept": "Oficial de primera albañil",
+        "quantity": "70",
+        "unit": "h",
+        "unit_price": "27.50",
+        "discount": null,
+        "amount": "1925.00",
+        "vat_rate": null
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": null,
+        "base": "12197.23",
+        "amount": "0.00"
+      }
+    ],
+    "reverse_charge": true,
+    "base": "12197.23",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": null,
+    "guarantee": null,
+    "total": "12197.23",
+    "amount_due": "12197.23"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Pepita Pla Espada",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": [
+        "Espada"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "35221353G",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Urbanización Irene España, 82, 4.º izda., 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Construcciones y Reformas Rincón S.L.",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Construcciones",
+        "Reformas"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "B39006333",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Urbanización de Alcides Zamorano, 38, 2.º A, 39008 Santander (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "469 11 76 04",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "reformasyalbanileriapla@correo.example",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Nydia Heras Carrillo",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "José María Cabrero",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Teodora Merino Cobos",
+      "holder": "tercero",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}
