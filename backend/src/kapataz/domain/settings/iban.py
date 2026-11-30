@@ -4,7 +4,8 @@ Es la cuenta que el profesional da a sus clientes para cobrar por transferencia
 (RF-CF-01). Se normaliza como el NIF (``TaxId``): mayúsculas, sin espacios ni
 guiones. Además del control se comprueba la longitud del país en los países
 SEPA, que es donde cobra un autónomo de oficio español; del resto solo se exige
-el formato general.
+el formato general. En los IBAN españoles se exigen también los dos dígitos de
+control nacionales (CCC).
 """
 
 import re
@@ -21,6 +22,10 @@ _MODULUS: Final = 97
 # 00, 01 y 99 pueden dar resto 1, pero ningún IBAN emitido los lleva.
 _MIN_CHECK_DIGITS: Final = 2
 _MAX_CHECK_DIGITS: Final = 98
+# Control nacional de las cuentas españolas (CCC; Borja, 30/11/2026).
+_SPANISH_BBAN_LENGTH: Final = 20
+_CCC_MODULUS: Final = 11
+_CCC_WEIGHTS: Final = (1, 2, 4, 8, 5, 10, 9, 7, 3, 6)
 
 # Longitud del IBAN en los países SEPA (registro IBAN de SWIFT).
 _SEPA_LENGTHS: Final[dict[str, int]] = {
@@ -82,7 +87,34 @@ def is_valid_iban(value: str) -> bool:
         return False
     if not _MIN_CHECK_DIGITS <= int(value[2:4]) <= _MAX_CHECK_DIGITS:
         return False
+    if value[:2] == "ES" and not _spanish_ccc_is_valid(value[4:]):
+        return False
     return _mod97(value[4:] + value[:4]) == 1
+
+
+def ccc_check_digits(bank: str, branch: str, account: str) -> str:
+    """Los dos dígitos de control de una cuenta española (CCC): entidad y oficina, y cuenta.
+
+    El primero sale de ``00`` + entidad + oficina; el segundo, de las diez cifras de
+    la cuenta. El mod 97 del IBAN no detecta todos los errores que detectan estos.
+    """
+    return _ccc_digit(f"00{bank}{branch}") + _ccc_digit(account)
+
+
+def _spanish_ccc_is_valid(bban: str) -> bool:
+    # BBAN español: entidad (4), oficina (4), control (2) y cuenta (10); todo cifras.
+    if len(bban) != _SPANISH_BBAN_LENGTH or not bban.isdigit():
+        return False
+    return bban[8:10] == ccc_check_digits(bban[:4], bban[4:8], bban[10:])
+
+
+def _ccc_digit(digits: str) -> str:
+    remainder = (
+        _CCC_MODULUS
+        - sum(int(digit) * weight for digit, weight in zip(digits, _CCC_WEIGHTS, strict=True))
+        % _CCC_MODULUS
+    )
+    return {11: "0", 10: "1"}.get(remainder, str(remainder))
 
 
 def _mod97(rearranged: str) -> int:

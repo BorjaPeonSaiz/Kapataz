@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from faker import Faker
 
 from kapataz.domain.customers.tax_id import cif_control_digit, dni_letter
+from kapataz.domain.settings.iban import ccc_check_digits
 
 # Código de provincia de Cantabria en los CIF.
 _CANTABRIA_PROVINCE = "39"
@@ -126,14 +127,7 @@ def phone(rng: random.Random, *, mobile: bool) -> str:
 # Los dígitos de control nacionales y los del IBAN (mod 97, ISO 13616) son correctos,
 # para que la cuenta pase cualquier validación de formato como una real.
 FAKE_BANK_CODE = "0000"
-_CCC_WEIGHTS = (1, 2, 4, 8, 5, 10, 9, 7, 3, 6)
 _IBAN_MODULUS = 97
-
-
-def _ccc_digit(digits: str) -> str:
-    """Dígito de control de la cuenta española (CCC) para diez cifras."""
-    remainder = 11 - sum(int(d) * w for d, w in zip(digits, _CCC_WEIGHTS, strict=True)) % 11
-    return {11: "0", 10: "1"}.get(remainder, str(remainder))
 
 
 def iban_check_digits(country: str, bban: str) -> str:
@@ -153,7 +147,7 @@ def iban(rng: random.Random) -> str:
     """IBAN español en la entidad inexistente 0000, con sus controles, en grupos de cuatro."""
     branch = f"{rng.randint(0, 9999):04d}"
     account = f"{rng.randint(0, 9_999_999_999):010d}"
-    control = _ccc_digit(f"00{FAKE_BANK_CODE}{branch}") + _ccc_digit(account)
+    control = ccc_check_digits(FAKE_BANK_CODE, branch, account)
     bban = f"{FAKE_BANK_CODE}{branch}{control}{account}"
     raw = f"ES{iban_check_digits('ES', bban)}{bban}"
     return " ".join(raw[index : index + 4] for index in range(0, len(raw), 4))

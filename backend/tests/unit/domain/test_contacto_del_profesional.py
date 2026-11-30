@@ -1,6 +1,7 @@
 """Nombre comercial, teléfono, email e IBAN del profesional (RF-CF-01)."""
 
 from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -9,7 +10,7 @@ from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import InvalidEmailError
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.customers.tax_id import TaxId
-from kapataz.domain.settings.iban import Iban, InvalidIbanError, is_valid_iban
+from kapataz.domain.settings.iban import Iban, InvalidIbanError, ccc_check_digits, is_valid_iban
 from kapataz.domain.settings.phone_number import InvalidPhoneNumberError, PhoneNumber
 from kapataz.domain.settings.professional import InvalidProfessionalError, Professional
 
@@ -20,7 +21,7 @@ SPANISH_IBAN = "ES9121000418450200051332"
 
 
 def professional(**overrides) -> Professional:
-    values = {
+    values: dict[str, Any] = {
         "tenant_id": TENANT,
         "name": "Reformas Ejemplo",
         "tax_id": TaxId("12345678Z"),
@@ -36,12 +37,18 @@ def _numeric(text: str) -> int:
 
 
 def _iban_with_check(check: str) -> str:
-    """IBAN español cuyo resto mod 97 es 1 con esos dígitos de control (00, 01 o 99)."""
-    for account in range(10_000):
-        bban = f"21000418{account:016d}"
+    """IBAN español con el CCC bien y cuyo resto mod 97 es 1 con esos dígitos de control."""
+    for number in range(100_000):
+        account = f"{number:010d}"
+        bban = f"21000418{ccc_check_digits('2100', '0418', account)}{account}"
         if _numeric(f"{bban}ES{check}") % 97 == 1:
             return f"ES{check}{bban}"
     raise AssertionError(check)
+
+
+def _iban_from_bban(bban: str) -> str:
+    """IBAN español con los dígitos de control del mod 97 bien calculados para ese BBAN."""
+    return f"ES{98 - _numeric(f'{bban}ES00') % 97:02d}{bban}"
 
 
 @pytest.mark.req("RF-CF-01")
@@ -55,12 +62,12 @@ def test_el_profesional_guarda_su_contacto_y_su_cuenta():
     pro = professional(
         trade_name="Electricidad Ejemplo",
         phone=PhoneNumber.parse("612 34 56 78"),
-        email=EmailAddress.parse(" Taller@Ejemplo.ES "),
+        email=EmailAddress.parse(" Taller@Example.COM "),
         iban=Iban.parse("es91 2100 0418 4502 0005 1332"),
     )
     assert pro.trade_name == "Electricidad Ejemplo"
     assert str(pro.phone) == "+34612345678"
-    assert str(pro.email) == "taller@ejemplo.es"
+    assert str(pro.email) == "taller@example.com"
     assert str(pro.iban) == SPANISH_IBAN
 
 
@@ -151,6 +158,30 @@ def test_control_fuera_de_02_a_98_aunque_cuadre_el_mod_97(check):
 
 
 @pytest.mark.req("RF-CF-01")
+def test_el_ccc_del_ejemplo_publicado_es_45():
+    # ES91 2100 0418 45 0200051332: entidad 2100, oficina 0418, control 45.
+    assert ccc_check_digits("2100", "0418", "0200051332") == "45"
+
+
+@pytest.mark.req("RF-CF-01")
+@pytest.mark.parametrize("wrong", ["00", "44", "54", "99"])
+def test_iban_espanol_con_el_mod_97_bien_pero_el_ccc_mal(wrong):
+    # El mod 97 cuadra (dígitos del IBAN recalculados), pero el control nacional no.
+    value = _iban_from_bban(f"21000418{wrong}0200051332")
+    assert _numeric(value[4:] + value[:4]) % 97 == 1
+    assert not is_valid_iban(value)
+    with pytest.raises(InvalidIbanError):
+        Iban(value)
+
+
+@pytest.mark.req("RF-CF-01")
+def test_iban_espanol_con_el_ccc_recalculado_es_valido():
+    account = "1234567890"
+    value = _iban_from_bban(f"00491500{ccc_check_digits('0049', '1500', account)}{account}")
+    assert Iban(value).value == value
+
+
+@pytest.mark.req("RF-CF-01")
 def test_el_mod_97_se_calcula_con_las_letras_como_numeros():
     # ES = 14 28: el número reordenado de ES91 2100 0418 4502 0005 1332.
     assert _numeric("21000418450200051332ES91") == 21000418450200051332142891
@@ -222,7 +253,7 @@ def test_el_telefono_sin_normalizar_no_se_construye(value):
 
 
 @pytest.mark.req("RF-CF-01")
-@pytest.mark.parametrize("raw", ["", "taller", "taller@ejemplo", "taller @ejemplo.es"])
+@pytest.mark.parametrize("raw", ["", "taller", "taller@example", "taller @example.com"])
 def test_el_email_del_profesional_usa_el_objeto_de_valor_de_cuentas(raw):
     with pytest.raises(InvalidEmailError):
         professional(email=EmailAddress.parse(raw))
