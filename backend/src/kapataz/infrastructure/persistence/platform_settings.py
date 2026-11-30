@@ -15,15 +15,15 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kapataz.application.ports.structured_llm import AiRouteSettings, Effort, LlmRoute
 
-_COLUMNS: Final = {
-    LlmRoute.CHAT: "effort_chat",
-    LlmRoute.CLASSIFICATION: "effort_classification",
-    LlmRoute.EXTRACTION: "effort_extraction",
-}
-# Las columnas salen de la tabla de arriba, nunca de un dato de fuera.
+# Una consulta literal por ruta: ninguna parte del SQL se construye en tiempo de ejecución.
 _QUERIES: Final = {
-    route: text(f"SELECT claude_model, {column} FROM platform_settings WHERE id = 1")  # noqa: S608
-    for route, column in _COLUMNS.items()
+    LlmRoute.CHAT: text("SELECT claude_model, effort_chat FROM platform_settings WHERE id = 1"),
+    LlmRoute.CLASSIFICATION: text(
+        "SELECT claude_model, effort_classification FROM platform_settings WHERE id = 1"
+    ),
+    LlmRoute.EXTRACTION: text(
+        "SELECT claude_model, effort_extraction FROM platform_settings WHERE id = 1"
+    ),
 }
 
 
