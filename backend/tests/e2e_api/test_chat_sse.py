@@ -8,9 +8,10 @@ import pytest
 from kapataz.domain.accounts.model import TenantId
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
+from tests.fakes.recording import RecordingLlm
 from tests.support import harness, parse_sse
 
-EMAIL = "ana@ejemplo.es"
+EMAIL = "ana@example.com"
 
 
 def _logged_in(h) -> None:
@@ -41,7 +42,7 @@ def test_chat_emite_tokens_en_orden_y_termina_con_done():
 
 @pytest.mark.req("RF-CO-01")
 def test_chat_entrega_el_mensaje_al_llm():
-    llm = FakeLlm()
+    llm = RecordingLlm()
     with harness(llm=llm) as h:
         _logged_in(h)
         h.post("/api/chat", {"message": "hola"})

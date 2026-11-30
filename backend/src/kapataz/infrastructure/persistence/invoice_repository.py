@@ -24,11 +24,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.codes import (
+    BillingPhase,
     CorrectionType,
     InvoiceStatus,
     InvoiceType,
     LineOrigin,
-    PhaseType,
     RecipientType,
 )
 from kapataz.domain.billing.errors import InvoiceAlreadyIssuedError, InvoiceNotFoundError
@@ -327,7 +327,7 @@ def _common_fields(row: InvoiceRow, lines: tuple[LineItem, ...]) -> dict[str, An
         "created_at": row.created_at,
         "description": row.description,
         "regime_key": RegimeKey(row.regime_key),
-        "phase_type": None if row.phase_type is None else PhaseType(row.phase_type),
+        "phase_type": None if row.phase_type is None else BillingPhase(row.phase_type),
         "quote_version_id": (
             None if row.quote_version_id is None else QuoteVersionId(row.quote_version_id)
         ),
@@ -372,7 +372,9 @@ def _number(row: InvoiceRow) -> DocumentNumber:
 
 
 def _party(name: str | None, tax_id: str | None, address: str | None) -> Party | None:
-    if name is None or tax_id is None:
+    # Un borrador no tiene partes; una emitida las tiene enteras (CHECK de
+    # ``invoices``). Una fila a medias llega como None y la rechaza ``Invoice``.
+    if name is None or tax_id is None or address is None:
         return None
     return Party(name, TaxId(tax_id), address)
 

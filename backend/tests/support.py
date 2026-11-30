@@ -21,7 +21,6 @@ from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFacto
 from kapataz.application.ports.security import PasswordHasher
 from kapataz.bootstrap import build_services
 from kapataz.infrastructure.clock import FrozenClock
-from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.security.argon2_hasher import Argon2PasswordHasher
@@ -29,6 +28,7 @@ from kapataz.infrastructure.settings import Settings
 from tests.fakes.document_changes import MemoryDocumentChangeFeed
 from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
+from tests.fakes.recording import RecordingEmail, RecordingLlm
 
 TEST_SECRET_KEY = "clave-de-pruebas-que-no-es-secreta-0123456789"  # gitleaks:allow (solo pruebas)
 STRONG_PASSWORD = "caballo-grapa-bateria-correcta"
@@ -73,7 +73,7 @@ class StubDatabaseProbe:
 class Harness:
     client: TestClient
     settings: Settings
-    email: FakeEmail
+    email: RecordingEmail
     llm: FakeLlm
     clock: FrozenClock
     uow_factory: UnitOfWorkFactory
@@ -141,8 +141,8 @@ def harness(
 ) -> Iterator[Harness]:
     resolved = settings or make_settings()
     clock = FrozenClock(START)
-    email = FakeEmail()
-    fake_llm = llm or FakeLlm()
+    email = RecordingEmail()
+    fake_llm = llm or RecordingLlm()
     factory = uow_factory or MemoryUnitOfWorkFactory()
     file_storage = storage or MemoryFileStorage()
     changes = document_changes or MemoryDocumentChangeFeed()

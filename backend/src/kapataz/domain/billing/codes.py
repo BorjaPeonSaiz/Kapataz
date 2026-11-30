@@ -58,11 +58,12 @@ class CorrectionType(StrEnum):
         return "S" if self is CorrectionType.SUBSTITUTION else "I"
 
 
-class PhaseType(StrEnum):
-    """Fase de facturación de un presupuesto (RF-FA-10, ``BillingPhase``).
+class BillingPhase(StrEnum):
+    """Fase de facturación de un presupuesto (RF-FA-10).
 
-    ``FULL`` es la factura completa de una vez; también la usa una factura que
-    no sale de ningún presupuesto.
+    Los valores son los que guarda ``invoices.phase_type``: renombrar la clase
+    no toca datos, cambiar un valor sí. ``FULL`` es la factura completa de una
+    vez; también la usa una factura que no sale de ningún presupuesto.
     """
 
     FULL = "full"
@@ -74,8 +75,9 @@ class PhaseType(StrEnum):
 class LineOrigin(StrEnum):
     """De dónde sale una línea de factura (RF-FA-12, RN-F-12).
 
-    ``ADDITIONAL`` es el trabajo adicional (``AdditionalWork``): se marca en la
-    app, pero la factura no lo distingue. ``PRIOR_INVOICE`` resta, en la fase
+    ``ADDITIONAL`` es el trabajo adicional del glosario; no hay un tipo
+    propio, ``Invoice.additional_work`` reúne estas líneas. Se marca en la app,
+    pero la factura no lo distingue. ``PRIOR_INVOICE`` resta, en la fase
     final, la base de una factura anterior citándola.
     """
 

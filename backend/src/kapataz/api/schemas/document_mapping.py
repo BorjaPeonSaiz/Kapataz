@@ -29,6 +29,7 @@ from kapataz.api.schemas.documents import (
     VatRowValues,
     decimal_text,
 )
+from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.documents import DocumentCursor, DocumentProgress, DocumentSummary
 from kapataz.application.use_cases.documents.correct_extraction import (
     ExtractionCorrection,
@@ -45,12 +46,11 @@ from kapataz.domain.documents.extraction import Extracted, ExtractedParty, Extra
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.review import ReviewReason
 from kapataz.domain.documents.source_document import SourceDocument
-from kapataz.domain.errors import DomainError
 
 _CURSOR_SEPARATOR = "|"
 
 
-class InvalidCursorError(DomainError):
+class InvalidCursorError(ApplicationError):
     slug = "cursor-no-valido"
 
 

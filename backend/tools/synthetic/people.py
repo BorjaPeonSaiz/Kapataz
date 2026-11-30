@@ -19,7 +19,8 @@ from dataclasses import dataclass
 
 from faker import Faker
 
-_DNI_LETTERS = "TRWAGMYFPDXBNJZSQVHLCKE"
+from kapataz.domain.customers.tax_id import cif_control_digit, dni_letter
+
 # Código de provincia de Cantabria en los CIF.
 _CANTABRIA_PROVINCE = "39"
 
@@ -55,17 +56,14 @@ _FLOORS = ("bajo", "1.º A", "1.º B", "2.º A", "2.º C", "3.º D", "4.º izda.
 
 
 def dni(rng: random.Random) -> str:
-    number = rng.randint(10_000_000, 79_999_999)
-    return f"{number}{_DNI_LETTERS[number % 23]}"
+    number = f"{rng.randint(10_000_000, 79_999_999)}"
+    return f"{number}{dni_letter(number)}"
 
 
 def cif(rng: random.Random, entity: str) -> str:
     """CIF de la provincia de Cantabria con control en cifra (letras A, B, E y H)."""
     digits = _CANTABRIA_PROVINCE + f"{rng.randint(0, 99_999):05d}"
-    even_sum = sum(int(d) for d in digits[1::2])
-    odd_sum = sum(sum(divmod(int(d) * 2, 10)) for d in digits[0::2])
-    check = (10 - (even_sum + odd_sum) % 10) % 10
-    return f"{entity}{digits}{check}"
+    return f"{entity}{digits}{cif_control_digit(digits)}"
 
 
 def person_name(fake: Faker) -> str:

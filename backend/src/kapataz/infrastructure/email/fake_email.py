@@ -1,6 +1,10 @@
-"""FakeEmail: guarda los mensajes en memoria en lugar de enviarlos."""
+"""FakeEmail: no envía los emails; solo deja constancia en el log, sin datos.
 
-from dataclasses import dataclass
+No los guarda: también corre en la app con ``EMAIL_BACKEND=fake``, y una app
+de demostración no debe acumular en memoria destinatarios ni enlaces. Las
+pruebas que leen el enlace usan ``tests/fakes/recording.py`` (M-05 del
+Bloque 1).
+"""
 
 import structlog
 
@@ -9,17 +13,8 @@ from kapataz.domain.accounts.email_address import EmailAddress
 _log = structlog.get_logger(__name__)
 
 
-@dataclass(frozen=True, slots=True)
-class SentVerificationEmail:
-    to: EmailAddress
-    verification_url: str
-
-
 class FakeEmail:
-    def __init__(self) -> None:
-        self.sent: list[SentVerificationEmail] = []
-
     async def send_email_verification(self, to: EmailAddress, verification_url: str) -> None:
-        self.sent.append(SentVerificationEmail(to=to, verification_url=verification_url))
-        # Ni el destinatario ni el enlace van al log (ADR-015).
+        # Ni el destinatario ni el enlace van al log (ADR-015), ni se guardan.
+        del to, verification_url
         _log.info("email_no_enviado", reason="EMAIL_BACKEND=fake", kind="email_verification")

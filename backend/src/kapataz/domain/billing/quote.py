@@ -26,6 +26,7 @@ from kapataz.domain.billing.numbering import DocumentNumber
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.works_vat import requires_dwelling_age
 from kapataz.domain.customers.model import CustomerId
+from kapataz.domain.text import is_trimmed_text
 
 # RN-07: con menos de tres muestras no se propone un precio de forma automática.
 MIN_HISTORY_SAMPLES = 3
@@ -88,11 +89,7 @@ class QuoteLine:
     outside_works: bool = False
 
     def __post_init__(self) -> None:
-        if (
-            not self.description.strip()
-            or self.description != self.description.strip()
-            or len(self.description) > MAX_LINE_DESCRIPTION_LENGTH
-        ):
+        if not is_trimmed_text(self.description, MAX_LINE_DESCRIPTION_LENGTH):
             raise InvalidQuoteError("Una línea necesita una descripción válida.")
         if (self.unit_price is None) != (self.price_source.kind is PriceSourceKind.NONE):
             raise InvalidQuoteError("Una línea sin origen de precio queda sin precio (RN-06).")

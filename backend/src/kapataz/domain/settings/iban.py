@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Final, Self
 
 from kapataz.domain.errors import DomainError
+from kapataz.domain.redaction import redacted
 
 MIN_IBAN_LENGTH: Final = 15
 MAX_IBAN_LENGTH: Final = 34
@@ -33,7 +34,8 @@ _SEPA_LENGTHS: Final[dict[str, int]] = {
 _PATTERN = re.compile(r"^[A-Z]{2}\d{2}[A-Z0-9]+$")
 # Separadores que la gente escribe al copiar la cuenta («ES91 2100 0418 …»).
 _SEPARATORS = re.compile(r"[\s\-]")
-# Cifras visibles al final en ``repr``: suficiente para reconocer la cuenta.
+# Lo visible en ``repr``: el país y cuatro cifras bastan para reconocer la cuenta.
+_VISIBLE_HEAD: Final = 2
 _VISIBLE_TAIL: Final = 4
 
 
@@ -65,8 +67,8 @@ class Iban:
         return self.value
 
     def __repr__(self) -> str:
-        # Un dato bancario no aparece entero en trazas ni en errores de pruebas.
-        return f"Iban('{self.value[:2]}...{self.value[-_VISIBLE_TAIL:]}')"
+        # Política común de ``domain.redaction``: el país y las últimas cifras.
+        return f"Iban('{redacted(self.value, head=_VISIBLE_HEAD, tail=_VISIBLE_TAIL)}')"
 
 
 def is_valid_iban(value: str) -> bool:

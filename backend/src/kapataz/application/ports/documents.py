@@ -113,13 +113,6 @@ class SourceDocumentRepository(Protocol):
         """
         ...
 
-    async def list_extractions(self, document_id: SourceDocumentId) -> tuple[Extraction, ...]:
-        """Todas las extracciones del documento, de la más antigua a la vigente.
-
-        La primera es la del modelo, que se conserva para medir RNF-06 y RF-IN-04.
-        """
-        ...
-
     async def progress(
         self, document_ids: Collection[SourceDocumentId]
     ) -> tuple[DocumentProgress, ...]:

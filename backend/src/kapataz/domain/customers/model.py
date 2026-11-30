@@ -9,6 +9,7 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.aeat_limits import MAX_PARTY_NAME_LENGTH
 from kapataz.domain.customers.errors import InvalidCustomerError
 from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.text import is_trimmed, is_trimmed_text
 
 CustomerId = NewType("CustomerId", UUID)
 
@@ -22,11 +23,7 @@ MAX_ADDRESS_LENGTH = 250
 
 def is_valid_address(address: str) -> bool:
     """Domicilio sin espacios al principio ni al final, no vacío y de 250 como mucho."""
-    return (
-        bool(address.strip())
-        and address == address.strip()
-        and (len(address) <= MAX_ADDRESS_LENGTH)
-    )
+    return is_trimmed_text(address, MAX_ADDRESS_LENGTH)
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +44,7 @@ class Customer:
     created_at: datetime
 
     def __post_init__(self) -> None:
-        if not self.name.strip() or self.name != self.name.strip():
+        if not is_trimmed(self.name):
             raise InvalidCustomerError("El nombre del cliente no puede estar vacío.")
         if len(self.name) > MAX_PARTY_NAME_LENGTH:
             msg = f"El nombre del cliente admite como mucho {MAX_PARTY_NAME_LENGTH} caracteres."

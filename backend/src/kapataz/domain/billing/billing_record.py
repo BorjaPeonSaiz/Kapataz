@@ -22,7 +22,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Final, Self
+from typing import TYPE_CHECKING, Final, Self, cast
 
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.aeat_limits import (
@@ -39,6 +39,10 @@ from kapataz.domain.billing.errors import InvalidBillingRecordError
 from kapataz.domain.billing.ids import BillingRecordId, InvoiceId
 from kapataz.domain.billing.invoice import CorrectiveInvoice, Invoice
 from kapataz.domain.customers.tax_id import TaxId
+
+if TYPE_CHECKING:
+    from kapataz.domain.billing.numbering import DocumentNumber
+    from kapataz.domain.billing.party import Party
 
 type CanonicalValue = str | list[CanonicalValue] | dict[str, CanonicalValue]
 type CanonicalContent = dict[str, CanonicalValue]
@@ -489,22 +493,20 @@ class _IssuedData:
 
 
 def _require_issued(invoice: Invoice) -> _IssuedData:
-    if (
-        not invoice.is_issued
-        or invoice.issuer is None
-        or invoice.recipient is None
-        or invoice.number is None
-        or invoice.issue_date is None
-    ):
+    if not invoice.is_issued:
         raise InvalidBillingRecordError("Solo una factura emitida tiene registro.")
+    # ``Invoice`` no se construye emitida sin número, fecha y las dos partes
+    # (``_check_status``): los ``cast`` solo se lo dicen a mypy. Volver a
+    # comprobarlo aquí sería código que ninguna factura puede alcanzar.
+    issuer, recipient = cast("Party", invoice.issuer), cast("Party", invoice.recipient)
     return _IssuedData(
         invoice=invoice,
-        issuer_tax_id=invoice.issuer.tax_id,
-        issuer_name=invoice.issuer.name,
-        recipient_tax_id=invoice.recipient.tax_id,
-        recipient_name=invoice.recipient.name,
-        series_number=str(invoice.number),
-        issue_date=invoice.issue_date,
+        issuer_tax_id=issuer.tax_id,
+        issuer_name=issuer.name,
+        recipient_tax_id=recipient.tax_id,
+        recipient_name=recipient.name,
+        series_number=str(cast("DocumentNumber", invoice.number)),
+        issue_date=cast("date", invoice.issue_date),
     )
 
 
@@ -532,8 +534,12 @@ def _registration_content(
 ) -> CanonicalContent:
     invoice = issued.invoice
     totals = invoice.totals
-    # La v1 no emite sin descripción: Invoice.issue lo garantiza (RN-F-06).
-    description = invoice.description or ""
+    # ``Invoice.issue`` la exige (RN-F-06), pero una emitida leída de la base o
+    # construida a mano podría no tenerla, y DescripcionOperacion es
+    # obligatoria: mejor un error que un registro que la AEAT rechazaría.
+    description = invoice.description
+    if description is None:
+        raise InvalidBillingRecordError("Una factura sin descripción no tiene registro de alta.")
     content: CanonicalContent = {
         "IDVersion": ID_VERSION,
         "IDFactura": {
@@ -591,8 +597,9 @@ def _correction_fields(invoice: CorrectiveInvoice, issuer_tax_id: TaxId) -> Cano
             for item in invoice.rectified
         ],
     }
-    base, tax = invoice.rectified_base_total, invoice.rectified_tax_total
-    if base is not None and tax is not None:
+    totals = invoice.rectified_totals
+    if totals is not None:
+        base, tax = totals
         fields["ImporteRectificacion"] = {
             "BaseRectificada": str(base),
             "CuotaRectificada": str(tax),

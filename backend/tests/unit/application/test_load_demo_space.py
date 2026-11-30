@@ -29,10 +29,10 @@ from kapataz.application.use_cases.demo_space import DemoContent
 from kapataz.application.use_cases.load_demo_space import LoadDemoSpace
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import (
-    AccountNotFoundError,
     DemoSpaceAlreadyExistsError,
     InvalidDemoParentError,
     InvalidEmailError,
+    TenantNotFoundError,
 )
 from kapataz.domain.accounts.model import (
     AuthenticatedUser,
@@ -251,9 +251,9 @@ def test_dos_cargas_a_la_vez_la_segunda_falla_con_el_mismo_error(monkeypatch):
 def test_cuenta_inexistente_o_email_no_valido():
     s = Scenario()
     before = s.factory.state.copy()
-    with pytest.raises(AccountNotFoundError, match="ninguna cuenta con ese email"):
+    with pytest.raises(TenantNotFoundError, match="ninguna cuenta con ese email"):
         asyncio.run(s.for_account.execute("nadie@example.com", _content))
-    with pytest.raises(AccountNotFoundError):
+    with pytest.raises(TenantNotFoundError):
         asyncio.run(s.for_account_id.execute(TenantId(uuid4()), _content))
     with pytest.raises(InvalidEmailError):
         asyncio.run(s.for_account.execute("no-es-un-email", _content))

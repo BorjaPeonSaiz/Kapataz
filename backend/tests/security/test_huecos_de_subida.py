@@ -5,7 +5,9 @@ resuelva ``CurrentUser``. ``UploadSlotsMiddleware`` decide antes de leer nada:
 sin sesión, 401; una cuenta, como mucho ``per_account`` subidas a la vez; y en
 total, como mucho ``total`` leyendo el cuerpo, con el resto esperando su turno.
 Así nadie sin cuenta, ni una cuenta sola, deja a las demás sin subir (ADR-010,
-T-42, T-54).
+T-42, T-54). Con el cuerpo ya leído, la ruta vuelve a validar la sesión antes
+de importar: una sesión cerrada mientras la subida esperaba no importa nada
+(S4-19).
 """
 
 import asyncio
@@ -102,7 +104,7 @@ class _Authenticate:
         return AuthenticatedUser(
             user_id=UserId(uuid4()),
             tenant_id=TenantId(uuid5(NAMESPACE_URL, account)),
-            email=f"{account}@ejemplo.es",
+            email=f"{account}@example.com",
             session_id=SessionId(uuid4()),
         )
 
@@ -332,9 +334,12 @@ def test_subir_sin_sesion_responde_401_sin_leer_el_multipart(monkeypatch):
 
 
 @pytest.mark.req("RF-IN-01")
-def test_con_sesion_la_subida_consulta_la_sesion_una_sola_vez(monkeypatch):
+@pytest.mark.owasp("A07")
+def test_la_subida_valida_la_sesion_antes_de_esperar_y_otra_vez_antes_de_importar(
+    monkeypatch,
+):
     with harness() as h:
-        log_in(h, "huecos@ejemplo.es")
+        log_in(h, "huecos@example.com")
         use_case = h.client.app.state.services.authenticate_session
         real = use_case.execute
         calls: list[object] = []
@@ -347,4 +352,43 @@ def test_con_sesion_la_subida_consulta_la_sesion_una_sola_vez(monkeypatch):
         response = h.upload(("Factura.pdf", pdf_bytes()))
 
     assert response.status_code == 200, response.text
-    assert len(calls) == 1
+    # Una en UploadSlotsMiddleware y otra en la ruta, con el cuerpo leído (S4-19).
+    assert len(calls) == 2
+
+
+@pytest.mark.req("RF-IN-01")
+@pytest.mark.req("RF-AC-01")
+@pytest.mark.owasp("A07")
+def test_una_sesion_cerrada_mientras_la_subida_espera_responde_401_sin_importar(monkeypatch):
+    """S4-19: la sesión se cierra entre la comprobación del middleware y la importación."""
+    with harness() as h:
+        log_in(h, "revocada@example.com")
+        services = h.client.app.state.services
+        authenticate = services.authenticate_session
+        real_authenticate = authenticate.execute
+        real_import = services.import_documents.execute
+        imports: list[object] = []
+
+        async def revoked_while_waiting(token: str | None) -> AuthenticatedUser:
+            user = await real_authenticate(token)
+            # La primera comprobación es la del middleware: la sesión se
+            # cierra justo después, mientras la subida espera hueco.
+            async with h.uow_factory() as uow:
+                await uow.accounts.revoke_session(user.session_id, h.clock.now())
+                await uow.commit()
+            return user
+
+        async def counted_import(*args: object, **kwargs: object) -> object:
+            imports.append(args)
+            return await real_import(*args, **kwargs)
+
+        monkeypatch.setattr(authenticate, "execute", revoked_while_waiting)
+        monkeypatch.setattr(services.import_documents, "execute", counted_import)
+        response = h.upload(("Factura.pdf", pdf_bytes()))
+        stored = dict(h.uow_factory.state.documents)
+
+    assert response.status_code == 401, response.text
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert response.json()["type"] == "/problemas/no-autenticado"
+    assert imports == []
+    assert stored == {}

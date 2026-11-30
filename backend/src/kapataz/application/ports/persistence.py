@@ -111,6 +111,10 @@ class UnitOfWork(Protocol):
 
     Los repositorios de negocio trabajan en la cuenta fijada con ``set_tenant``
     (``repositories``).
+
+    Si salta una regla que guarda la base de datos (factura emitida, histórico
+    importado), al escribir o en ``commit()``, sale del bloque como su
+    ``DatabaseRuleError`` (``application.errors``), con su slug.
     """
 
     @property

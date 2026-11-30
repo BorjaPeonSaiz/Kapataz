@@ -75,10 +75,7 @@ class Money:
         """
         if isinstance(value, Decimal) and not value.is_finite():
             raise InvalidAmountError("Un importe tiene que ser un número finito.")
-        exact = Fraction(value)
-        cents = int(abs(exact) * 100 + _HALF)
-        signed = -cents if exact < 0 else cents
-        return cls(Decimal(signed).scaleb(-2))
+        return cls(round_half_up(Fraction(value), _DECIMALS))
 
     def as_fraction(self) -> Fraction:
         return Fraction(self.amount)
@@ -107,6 +104,17 @@ class Money:
     def __str__(self) -> str:
         """Formato con punto decimal y dos decimales, el del registro de la AEAT."""
         return f"{self.amount:.2f}"
+
+
+def round_half_up(value: Fraction, decimals: int) -> Decimal:
+    """``value`` con ``decimals`` decimales, la mitad hacia fuera del cero (RN-03).
+
+    Es el único redondeo del dominio: ``Money.round`` lo usa para los importes
+    y ``MaterialShare.percent`` para mostrar el peso del material, que no es
+    un importe pero sigue el mismo criterio.
+    """
+    units = int(abs(value) * 10**decimals + _HALF)
+    return Decimal(-units if value < 0 else units).scaleb(-decimals)
 
 
 def sum_money(amounts: Iterable[Money]) -> Money:

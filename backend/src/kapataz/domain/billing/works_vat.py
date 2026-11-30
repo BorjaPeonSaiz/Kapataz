@@ -26,7 +26,7 @@ from typing import Protocol
 from kapataz.domain.billing.codes import RecipientType
 from kapataz.domain.billing.errors import InvalidTaxRateError
 from kapataz.domain.billing.line_item import LineItem
-from kapataz.domain.billing.money import Money, sum_money
+from kapataz.domain.billing.money import Money, round_half_up, sum_money
 from kapataz.domain.billing.tax import TaxRate, VatTreatment
 
 # Art. 91.Uno.2.10º de la Ley del IVA: el material no puede exceder el 40 %.
@@ -73,10 +73,8 @@ class MaterialShare:
         ratio = self.ratio
         if ratio is None:
             return None
-        # Mismo criterio que los importes (mitad hacia arriba), pero no es un
-        # importe: no pasa por Money.
-        hundredths = int(abs(ratio) * 10_000 + Fraction(1, 2))
-        return Decimal(-hundredths if ratio < 0 else hundredths).scaleb(-2)
+        # No es un importe y no pasa por Money, pero se redondea igual (RN-03).
+        return round_half_up(ratio * 100, 2)
 
     @property
     def exceeds_limit(self) -> bool:

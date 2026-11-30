@@ -3,8 +3,10 @@
 - El cuerpo de una petición a /api no pasa de su límite: con ``Content-Length``
   se responde 413 sin leer nada; sin él, se corta en cuanto lo pasa (ADR-010,
   T-42, T-54).
-- Un trigger que salta con un SQLSTATE propio llega como su problema RFC 9457,
-  sin el texto de PostgreSQL; uno desconocido, como error interno.
+- Una regla de la base de datos que la unidad de trabajo traduce llega como su
+  problema RFC 9457; un SQLSTATE sin traducción, como error interno, sin el
+  texto de PostgreSQL. La traducción misma, en
+  ``tests/unit/infrastructure/test_reglas_de_base_de_datos.py``.
 """
 
 import asyncio
@@ -16,6 +18,12 @@ from sqlalchemy.exc import InternalError
 from kapataz.api.csrf import CSRF_HEADER
 from kapataz.api.middleware import BodySizeLimitMiddleware
 from kapataz.api.routers.documents import MAX_UPLOAD_BODY_BYTES, UPLOAD_PATH
+from kapataz.application.errors import (
+    ApprovalHistoricalMismatchError,
+    DatabaseRuleError,
+    HistoricalReadOnlyError,
+    IssuedInvoiceImmutableError,
+)
 from kapataz.application.use_cases.documents.import_documents import (
     MAX_FILES_PER_UPLOAD,
     MAX_PDF_BYTES,
@@ -23,7 +31,7 @@ from kapataz.application.use_cases.documents.import_documents import (
 from tests.documents_api_support import log_in, process, upload_one
 from tests.support import harness
 
-EMAIL = "limites@ejemplo.es"
+EMAIL = "limites@example.com"
 
 
 class _Sent:
@@ -129,12 +137,36 @@ class _RejectedError(Exception):
 
 
 @pytest.mark.req("RF-IN-09")
-@pytest.mark.owasp("A09")
-def test_el_trigger_del_historico_llega_como_su_problema_sin_el_texto_de_postgresql(
-    monkeypatch, captured_logs
+@pytest.mark.req("RN-08")
+@pytest.mark.req("RN-F-02")
+@pytest.mark.parametrize(
+    ("error", "status", "problem", "title"),
+    [
+        (
+            HistoricalReadOnlyError("KZF08"),
+            409,
+            "historico-no-modificable",
+            "El histórico importado no se modifica: se excluye y se vuelve a aprobar.",
+        ),
+        (
+            ApprovalHistoricalMismatchError("KZF08"),
+            409,
+            "cambio-de-estado-de-documento-no-permitido",
+            "El documento no admite ese cambio en su estado actual.",
+        ),
+        (
+            IssuedInvoiceImmutableError("KZF02"),
+            409,
+            "factura-emitida-inmutable",
+            "La factura emitida no se puede modificar.",
+        ),
+    ],
+)
+def test_una_regla_de_la_base_de_datos_llega_como_su_problema(
+    monkeypatch, error: DatabaseRuleError, status: int, problem: str, title: str
 ):
     async def rejected(*_args, **_kwargs):
-        raise InternalError("UPDATE historical_invoices ...", None, _RejectedError("KZF08"))
+        raise error
 
     with harness() as h:
         tenant_id = log_in(h, EMAIL)
@@ -143,16 +175,9 @@ def test_el_trigger_del_historico_llega_como_su_problema_sin_el_texto_de_postgre
         monkeypatch.setattr(h.client.app.state.services.exclude_document, "execute", rejected)
         response = h.post(f"/api/documents/{document_id}/exclude")
 
-    assert response.status_code == 409
-    assert response.json() == {
-        "type": "/problemas/historico-no-modificable",
-        "title": "El histórico importado no se modifica: se excluye y se vuelve a aprobar.",
-        "status": 409,
-    }
-    output = captured_logs.getvalue()
-    assert '"sqlstate": "KZF08"' in output
-    assert "Construcciones Ruiz" not in output
-    assert "B12345674" not in output
+    assert response.status_code == status
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json() == {"type": f"/problemas/{problem}", "title": title, "status": status}
 
 
 @pytest.mark.req("RF-IN-09")

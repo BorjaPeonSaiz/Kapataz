@@ -126,23 +126,25 @@ def test_la_correccion_es_otra_fila_y_la_del_modelo_se_conserva(database, app_fa
     async def load():
         async with app_factory() as uow:
             await uow.set_tenant(tenant_id)
-            return (
-                await uow.documents.get(document.id),
-                await uow.documents.list_extractions(document.id),
-            )
+            return await uow.documents.get(document.id)
 
-    stored, extractions = asyncio.run(load())
+    stored = asyncio.run(load())
     assert stored is not None
     assert stored.extraction == correction
-    assert extractions == (model, correction)
-    origins = run_sql(
+    assert model is not None
+    # La del modelo sigue en su fila, con todos sus campos (RNF-06 se mide con ella).
+    rows = run_sql(
         database,
         OWNER_ROLE,
-        "SELECT origin, count(*) FROM extractions WHERE source_document_id = :d "
-        "GROUP BY origin ORDER BY origin",
+        "SELECT e.id, e.origin, e.field_count, count(f.extraction_id) "
+        "FROM extractions e LEFT JOIN extraction_fields f ON f.extraction_id = e.id "
+        "WHERE e.source_document_id = :d GROUP BY e.id ORDER BY e.origin",
         {"d": document.id},
     )
-    assert [tuple(row) for row in origins] == [("model", 1), ("review", 1)]
+    [(model_id, model_origin, declared, stored_fields), (review_id, review_origin, *_)] = rows
+    assert (model_id, model_origin) == (model.id, "model")
+    assert declared == stored_fields > 0
+    assert (review_id, review_origin) == (correction.id, "review")
 
 
 def test_solo_hay_una_extraccion_del_modelo_por_documento(database, in_review):

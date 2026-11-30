@@ -2,6 +2,7 @@
 
 Lo comprueba la base de datos (trigger ``historical_insert_bound`` y claves
 foráneas compuestas), también si un repositorio o un caso de uso se equivocan.
+Por la unidad de trabajo llega como ``HistoricalReadOnlyError`` (R4-08).
 """
 
 import asyncio
@@ -11,6 +12,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.exc import DBAPIError
 
+from kapataz.application.errors import HistoricalReadOnlyError
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import HistoricalQuoteId
 from tests.billing_support import SEED_AT, add_customer, create_account
@@ -39,11 +41,13 @@ def test_no_nace_de_un_documento_sin_aprobar(app_factory):
     # El histórico que daría la aprobación, sin aprobar el documento.
     _, historical = ready.approve(historical_id=uuid4(), customer_id=customer_id, at=SEED_AT)
 
-    with pytest.raises(DBAPIError) as rejected:
+    with pytest.raises(HistoricalReadOnlyError) as rejected:
         asyncio.run(_add_historical(app_factory, tenant_id, historical))
 
-    assert _sqlstate(rejected.value) == "KZF08"
-    assert "documento aprobado" in str(rejected.value.orig)
+    cause = rejected.value.__cause__
+    assert isinstance(cause, DBAPIError)
+    assert _sqlstate(cause) == "KZF08"
+    assert "documento aprobado" in str(cause.orig)
 
 
 def test_no_nace_de_un_documento_de_otra_clase(app_factory):
@@ -58,11 +62,13 @@ def test_no_nace_de_un_documento_de_otra_clase(app_factory):
         quote, id=HistoricalQuoteId(uuid4()), source_document_id=invoice_document.id
     )
 
-    with pytest.raises(DBAPIError) as rejected:
+    with pytest.raises(HistoricalReadOnlyError) as rejected:
         asyncio.run(_add_historical(app_factory, tenant_id, misplaced))
 
-    assert _sqlstate(rejected.value) == "KZF08"
-    assert "clase" in str(rejected.value.orig)
+    cause = rejected.value.__cause__
+    assert isinstance(cause, DBAPIError)
+    assert _sqlstate(cause) == "KZF08"
+    assert "clase" in str(cause.orig)
 
 
 @pytest.mark.req("RN-10")

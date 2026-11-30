@@ -58,12 +58,22 @@ def test_fake_llm_simula_caida():
     assert asyncio.run(FakeLlm(available=False).is_available()) is False
 
 
-# Sin req: prueba el doble FakeEmail, no un requisito.
-def test_fake_email_guarda_el_mensaje():
+@pytest.mark.req("RNF-01")
+@pytest.mark.owasp("A09")
+def test_los_dobles_de_la_app_no_guardan_lo_que_reciben(captured_logs):
+    """M-05 del Bloque 1: con LLM_BACKEND=fake o EMAIL_BACKEND=fake no se acumula nada."""
     email = FakeEmail()
-    to = EmailAddress.parse("ana@ejemplo.es")
-    asyncio.run(email.send_email_verification(to, "https://kapataz.test/v?token=x"))
-    assert email.sent[0].to == to
+    to = EmailAddress.parse("ana@example.com")
+    asyncio.run(email.send_email_verification(to, "https://kapataz.test/v?token=secreto"))
+    llm = FakeLlm()
+    asyncio.run(_collect(llm))
+
+    assert vars(email) == {}
+    assert not [name for name in vars(llm) if name.startswith(("received", "sent"))]
+    output = captured_logs.getvalue()
+    assert "email_no_enviado" in output
+    assert "ana@example.com" not in output
+    assert "secreto" not in output
 
 
 # Sin req: prueba el doble FakeSubscriptions; RN-12 se comprueba en test_chat_sse.
@@ -105,11 +115,11 @@ def test_hasher_de_pruebas_tambien_es_argon2id():
 @pytest.mark.req("RN-13")
 def test_configuracion_lee_la_lista_de_emails_separada_por_comas():
     settings = make_settings(
-        registration_open=False, registration_allowlist="Ana@Ejemplo.es, ,luis@ejemplo.es"
+        registration_open=False, registration_allowlist="Ana@Example.com, ,luis@example.com"
     )
     assert [email.value for email in settings.registration_allowlist] == [
-        "ana@ejemplo.es",
-        "luis@ejemplo.es",
+        "ana@example.com",
+        "luis@example.com",
     ]
 
 

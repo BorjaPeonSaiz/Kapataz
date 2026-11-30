@@ -1,11 +1,37 @@
-"""Qué regla de la base de datos ha saltado: el SQLSTATE de un error, sin su texto.
+"""Qué regla de la base de datos ha saltado, sin el texto de PostgreSQL.
 
 Los triggers de las migraciones lanzan códigos propios de la clase ``KZ``
-(arquitectura §5.4). La API los traduce a problemas RFC 9457; el texto de
-PostgreSQL no se lee nunca, porque puede citar la fila rechazada (S2-03).
+(arquitectura §5.4). La unidad de trabajo traduce los que tienen problema
+propio a errores de la aplicación con su slug (``application.errors``); el
+resto sigue como error de la base de datos, que es un fallo del programa.
+
+Del mensaje solo se lee la etiqueta de la regla con la que empiezan los
+mensajes de nuestros triggers (``RN-08:``, ``RN-F-08:``), que las migraciones
+escriben a mano y no llevan datos. El resto del texto no se lee nunca: en
+otros errores puede citar la fila rechazada (S2-03).
 """
 
+import re
+from typing import Final
+
 from sqlalchemy.exc import DBAPIError
+
+from kapataz.application.errors import (
+    ApprovalHistoricalMismatchError,
+    DatabaseRuleError,
+    HistoricalReadOnlyError,
+    IssuedInvoiceImmutableError,
+)
+
+# Migración 0003: factura emitida inmutable (RN-F-02).
+ISSUED_INVOICE_IMMUTABLE: Final = "KZF02"
+# Migración 0005: histórico de solo lectura y alta atada a un documento
+# aprobado (RN-F-08), y aprobado si y solo si tiene histórico (RN-08).
+HISTORICAL_RULES: Final = "KZF08"
+# KZF08 lleva dos reglas: la etiqueta del mensaje dice cuál.
+_APPROVAL_RULE: Final = "RN-08"
+
+_RULE_TAG = re.compile(r"(RN(?:-F)?-\d{2}):")
 
 
 def sqlstate_of(error: BaseException) -> str | None:
@@ -15,4 +41,40 @@ def sqlstate_of(error: BaseException) -> str | None:
         value = getattr(source, attribute, None)
         if isinstance(value, str) and value:
             return value
+    return None
+
+
+def rule_of(error: BaseException) -> str | None:
+    """La regla con la que empieza el mensaje de un trigger propio (``RN-F-02``); None si no.
+
+    El mensaje principal está en el error del driver: asyncpg lo da en
+    ``message`` (encadenado al de SQLAlchemy) y psycopg en
+    ``diag.message_primary``. Solo se devuelve la etiqueta.
+    """
+    source = error.orig if isinstance(error, DBAPIError) else error
+    for candidate in (source, getattr(source, "__cause__", None)):
+        if candidate is None:
+            continue
+        diagnostics = getattr(candidate, "diag", None)
+        for message in (
+            getattr(candidate, "message", None),
+            getattr(diagnostics, "message_primary", None),
+        ):
+            if isinstance(message, str) and (match := _RULE_TAG.match(message)):
+                return match.group(1)
+    return None
+
+
+def database_rule_error(error: BaseException) -> DatabaseRuleError | None:
+    """El error de la aplicación de una regla de la base de datos con problema propio.
+
+    None si el SQLSTATE no es de esas reglas: sigue como error inesperado.
+    """
+    sqlstate = sqlstate_of(error)
+    if sqlstate == ISSUED_INVOICE_IMMUTABLE:
+        return IssuedInvoiceImmutableError(sqlstate)
+    if sqlstate == HISTORICAL_RULES:
+        if rule_of(error) == _APPROVAL_RULE:
+            return ApprovalHistoricalMismatchError(sqlstate)
+        return HistoricalReadOnlyError(sqlstate)
     return None

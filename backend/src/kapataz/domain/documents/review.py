@@ -386,7 +386,7 @@ def _total_reasons(extraction: Extraction) -> Iterator[ReviewReason]:
         return
     yield from _sum_mismatch(
         ReviewReasonCode.TOTAL_MISMATCH,
-        "el total no coincide con la suma",
+        "el total no coincide con base + IVA − IRPF",
         field="total",
         printed=printed.as_fraction(),
         expected=base + tax - withholding,

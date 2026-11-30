@@ -5,6 +5,11 @@ del cliente: si el cliente cambia de nombre o de domicilio después, la factura
 emitida no puede cambiar con él (RN-F-02). El registro de facturación lleva
 nombre y NIF (RN-F-07); el domicilio va en la factura (RN-F-06, art. 6 del RD
 1619/2012).
+
+RN-F-06 se comprueba en un solo sitio por dato: aquí los de las partes
+(``missing_issuer_data`` y ``missing_recipient_data``) y en ``Invoice`` los de
+la propia factura. ``invoice.missing_to_issue`` junta las tres listas para la
+pantalla de confirmación y para la emisión.
 """
 
 from dataclasses import dataclass
@@ -15,30 +20,31 @@ from kapataz.domain.billing.errors import InvalidInvoiceError, MissingIssueDataE
 from kapataz.domain.customers.model import MAX_ADDRESS_LENGTH, Customer, is_valid_address
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.settings.professional import Professional
+from kapataz.domain.text import is_trimmed
 
 
 @dataclass(frozen=True, slots=True)
 class Party:
-    """Emisor o destinatario: nombre, NIF y domicilio.
+    """Emisor o destinatario completo: nombre, NIF y domicilio (RN-F-06).
 
-    ``address`` puede faltar mientras se prepara la emisión, para que
-    ``Invoice.issue`` diga qué domicilio falta (``issuer_address`` o
-    ``recipient_address``); una factura emitida siempre lo tiene. Mismas
-    reglas que el nombre: sin espacios en los bordes, no vacío y con un límite
-    de ``MAX_ADDRESS_LENGTH`` (250), porque la AEAT no fija ninguno.
+    Solo existe con los tres datos, así que una factura emitida no puede
+    quedarse sin ninguno. Lo que falta se dice antes de construirla, con los
+    códigos de ``MissingIssueDataError``. El domicilio sigue las reglas del
+    nombre, con un límite de ``MAX_ADDRESS_LENGTH`` (250), porque la AEAT no
+    fija ninguno.
     """
 
     name: str
     tax_id: TaxId
-    address: str | None
+    address: str
 
     def __post_init__(self) -> None:
-        if not self.name.strip() or self.name != self.name.strip():
+        if not is_trimmed(self.name):
             raise InvalidInvoiceError("El nombre o razón social no puede estar vacío.")
         if len(self.name) > MAX_PARTY_NAME_LENGTH:
             msg = f"El nombre o razón social admite {MAX_PARTY_NAME_LENGTH} caracteres."
             raise InvalidInvoiceError(msg)
-        if self.address is not None and not is_valid_address(self.address):
+        if not is_valid_address(self.address):
             msg = f"El domicilio no puede estar vacío y admite {MAX_ADDRESS_LENGTH} caracteres."
             raise InvalidInvoiceError(msg)
 

@@ -46,9 +46,9 @@ from kapataz.application.use_cases.demo_space import (
 )
 from kapataz.application.use_cases.import_document import source_file_key
 from kapataz.domain.accounts.errors import (
-    AccountNotFoundError,
     DemoSpaceAlreadyExistsError,
     TenantAlreadyExistsError,
+    TenantNotFoundError,
 )
 from kapataz.domain.accounts.model import Tenant, TenantId
 from kapataz.domain.documents.content_hash import ContentHash
@@ -98,7 +98,7 @@ async def _load(
     await uow.set_tenant(parent_tenant_id)
     parent = await uow.accounts.get_tenant(parent_tenant_id)
     if parent is None:
-        raise AccountNotFoundError("La cuenta no existe.")
+        raise TenantNotFoundError("La cuenta no existe.")
     demo = Tenant.demo_of(parent, now)
     # El alta, con la cuenta padre fijada. La clave primaria (id derivado) y el
     # índice único de la cuenta padre deciden si ya tenía espacio, también si

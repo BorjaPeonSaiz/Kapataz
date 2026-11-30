@@ -23,6 +23,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final, Protocol
 
+from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.use_cases.documents.common import require_active_subscription
 from kapataz.application.use_cases.import_document import ImportDocument
@@ -30,7 +31,6 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.errors import DuplicateDocumentError
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import MAX_FILENAME_LENGTH, SourceDocument
-from kapataz.domain.errors import DomainError
 
 # ADR-010 (aprobado por Borja el 24/11/2026): 20 MiB por fichero.
 MAX_PDF_BYTES: Final = 20 * 1024 * 1024
@@ -44,15 +44,15 @@ DEFAULT_FILENAME: Final = "documento.pdf"
 _MAX_SUFFIX_LENGTH: Final = 10
 
 
-class NotAPdfError(DomainError):
+class NotAPdfError(ApplicationError):
     slug = "no-es-un-pdf"
 
 
-class PdfTooLargeError(DomainError):
+class PdfTooLargeError(ApplicationError):
     slug = "pdf-demasiado-grande"
 
 
-class TooManyFilesError(DomainError):
+class TooManyFilesError(ApplicationError):
     slug = "demasiados-ficheros"
 
 
@@ -88,7 +88,7 @@ class Rejected:
     """No se ha importado: no es un PDF o es demasiado grande."""
 
     filename: str
-    error: DomainError
+    error: ApplicationError
 
 
 type ImportOutcome = Imported | AlreadyImported | Rejected

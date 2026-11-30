@@ -31,48 +31,26 @@ El plan y ADR-002 lo piden, pero no está en `pyproject.toml` ni en `uv.lock`. H
 - **Cobertura parcial que `--strict` no detecta:** RF-CO-01 (herramientas, Bloque 6), RF-CF-04 (solo la regla del espacio de demostración) y RNF-10 (contrastes automáticos, Bloque 10). Valorar marcarlo en la herramienta.
 - **ADR-021:** las categorías OWASP cubiertas por etapas de CI (A03 y parte de A02 y A06).
 - `tests/integration/test_rls.py::test_toda_tabla_sin_rls_esta_en_la_lista_cerrada` ya la cubre la prueba del catálogo; se puede retirar.
-- **Mutación:** `mutmut` entra con `uv run --with` sin hash; añadirlo al grupo `dev` y al lock (ADR-022). Confirmar que `source_paths` y `only_mutate` son claves válidas de mutmut 3.8.1. De los 16 mutantes equivalentes, seis delatan código redundante para `arquitecto-python`: en `billing_record.py`, `_require_issued` (cuatro `or` que solo acotan tipos para mypy), el `or ""` de la descripción y la segunda condición de base y cuota de la rectificada.
+- **Mutación:** `mutmut` entra con `uv run --with` sin hash; añadirlo al grupo `dev` y al lock (ADR-022). Confirmar que `source_paths` y `only_mutate` son claves válidas de mutmut 3.8.1.
 
 ### Revisiones de código pendientes (`revisor-codigo`)
 
-- **Bloque 1 (17/11/2026):**
-  - M-04: los mensajes repiten constantes (`MIN_PASSWORD_LENGTH`, 4000); `InvalidChatMessageError` está en `application`, pero hereda de `DomainError`.
-  - M-05: `FakeLlm` y `FakeEmail` acumulan mensajes y tokens en memoria en la app real; la captura debería existir solo en las pruebas.
 - **Bloque 2 (19/11/2026), antes del Bloque 8:**
-  - I-07: las comprobaciones de RN-F-06 están en cuatro sitios (`missing_issue_data`, `issue`, `party.py`, `_parties` de `IssueInvoice`); la pantalla de confirmación y la emisión deben dar la misma lista.
-  - M-01: `check_issue_date` se llama dos veces.
-  - M-02: validaciones de texto copiadas (nombre de 120, texto sin bordes) en clientes, partes, profesional, líneas y presupuesto.
-  - M-04: `works_vat` copia el redondeo de `Money.round` para el porcentaje de material.
   - M-06: marcadores `req` mal asignados (`test_repositorios.py`, `test_tax_id_and_customers.py`, `test_issue_invoice.py`).
   - M-07: higiene de pruebas (prueba de `NullBillingRecordSubmission` fuera de sitio; los campos obligatorios del XSD viven en el código que se prueba).
   - M-08: el doble en memoria se aparta del real (excepciones, `mark_issued`, orden de cobros, rectificadas en `add_draft`).
-  - M-09: la arquitectura §7 y los comentarios de `issue_invoice.py` no describen el orden real de bloqueos ni `bootstrap`.
-  - M-11: `_locked_head` es poco legible.
-  - M-13: código sobrante y mensajes que repiten lo obvio.
 - **Bloque 4 (revisiones de cierre del 28/11/2026; Borja, 29/11/2026):**
-  - R4-08 y S4-12: `api/errors.py` conoce los SQLSTATE `KZF08` y `KZF02`. Que la unidad de trabajo los traduzca a errores de aplicación con su slug, y que KZF08 distinga «no se modifica» de «aprobado sin histórico».
-  - R4-09: prueba de que los `Literal` de `api/schemas/documents.py` coinciden con los enums del dominio (un valor nuevo da hoy un 500 al serializar).
-  - R4-10: `SourceDocumentRepository.list_extractions` solo lo usan las pruebas; quitarlo si la medición de RNF-06 no lo usa. `HistoricalRepository.reassign_customer` se queda (ADR-017) hasta la fusión de clientes.
-  - R4-13 (resto, frontend; 30/11/2026): el backend ya nombra el campo en `confianza_baja` y `nif_no_valido`, y `docs/05` §9.4 trae el texto nuevo de `total_no_cuadra` (base + IVA − IRPF). Falta que `es-ES.ts` use la etiqueta del campo (`extraction.fields[].label`, buscando `reason.field`) en `falta_dato`, `confianza_baja`, `nif_no_valido` y `linea_no_cuadra`, y siga la fila nueva de §9.4. El texto del backend de `total_no_cuadra` lo fija el escenario «Extracción que no cuadra» de `docs/01`: cambiarlo necesita a Borja.
-  - `docs/03`, T-42: mencionar el tope de 60.000 caracteres por documento (el límite de subidas a la vez ya está en T-54, S4-13).
-  - S4-19 (bajo): la sesión se valida en `UploadSlotsMiddleware` antes de esperar hueco y leer el cuerpo, y `CurrentUser` reutiliza el usuario guardado en `request.state`. Una sesión revocada mientras tanto aún importa esa subida en su propia cuenta. Volver a comprobar la sesión en `upload_documents` justo antes de importar, o documentarlo como riesgo aceptado.
   - Seudonimización (riesgo residual de S4-14, aceptado): un NIF no registrado partido entre dos líneas, con guion entre cifras o impreso en grupos 4+4 con un grupo que parece un año («2019 1234 Z») no se reconoce. El diccionario sigue tapando los registrados.
-- **Objetos de valor con datos personales** (`backend-fastapi`, fase 3b del Bloque 4): decidir una sola política de `repr` (hoy solo `Iban` oculta parte del valor; `TaxId`, `EmailAddress` y `PhoneNumber` lo muestran entero); mover `PhoneNumber` e `Iban` a un módulo común del dominio si `Customer` los necesita; valorar el dígito de control nacional (CCC) en los IBAN españoles, que no está en RF-CF-01.
-- **Glosario (lo aprueba Borja):** nombre comercial, teléfono, email e IBAN del profesional (`trade_name`, `phone`, `email`, `iban`; fase 3b del Bloque 4); M-08 del Bloque 1 (`Account` y `Courtesy` en código para la cuenta y la cuenta de cortesía), M-05 del Bloque 2 (`BillingPhase` del glosario frente a `PhaseType`; `AdditionalWork` no existe como tipo) y M-7 del Bloque 3 (`AccountNotFoundError` frente a `TenantAlreadyExistsError`).
+- **CCC de los IBAN españoles** (propuesta de `arquitecto-python`, 30/11/2026; pendiente de Borja): `Iban` comprueba el mod 97 pero no los dos dígitos de control nacionales, que el generador sintético ya calcula (`_ccc_digit`). Se propone moverlo al dominio y exigirlo en los IBAN `ES`; no está en RF-CF-01.
 
 ### Restos pequeños
 
-- `ejemplo.es` sigue en `tests/integration/test_api_postgres.py` y en los docstrings de `admin_cli.py` y `email_address.py`; pasarlo a un dominio reservado (S3-06).
-- `create_courtesy_account.py` (de `kapataz-admin`) sigue fuera de `use_cases/admin/`; si se mueve, queda bajo el contrato que impide que la API lo importe (S3-09).
-- Dominio: exponer `dni_letter` y `cif_control_digit` para que el generador no copie el algoritmo (M-1 del Bloque 3).
-- `seed_demo` comprueba el rol con `current_user`: un superusuario con `SET ROLE kapataz_app` pasa la comprobación. Aceptable para una herramienta de operador; anotarlo en su docstring.
-- SQLSTATE `KZF14` (migración 0004) rompe la regla de que `KZFnn` sigue a `RN-F-nn`: anotarlo donde se documentan los códigos.
+- `ejemplo.es` sigue en unas 80 direcciones de otras pruebas del backend (`e2e_api`, `security`, `integration`, `unit/domain`, `test_admin_cli.py`), algunas en mayúsculas para probar la normalización. El PR de limpieza solo cambió las de S3-06 y las de los ficheros que tocó (`backend-fastapi`, 30/11/2026). Pasarlas a `example.com` de una vez, cuando nadie esté tocando `tests/unit/domain`.
 - `backend/src/kapataz/static/` tiene restos del build del frontend (está en `.gitignore`; vaciarlo a mano).
 - Texto del frontend: «El registro está cerrado hasta el lanzamiento» (`es-ES.ts`) contradice RN-13. Propuesta de `arquitecto-vue`: «El registro está cerrado por ahora. Todavía no se pueden crear cuentas nuevas.» Pendiente de Borja.
 - npm: quedan 5 vulnerabilidades moderadas en herramientas de desarrollo (`@vue/test-utils` → `js-beautify` → `editorconfig`/`glob`/`minimatch`), que solo se arreglan con `npm audit fix --force` (30/11/2026; eran 14).
 - **Tesseract fijado (fase 3b del Bloque 4, `plataforma-entrega`, 24/11/2026):**
   - si Debian retira `tesseract-ocr 5.5.0-1+b1` o `tesseract-ocr-spa 1:4.1.0-2`, el build falla. Propuesta: recurrir a `snapshot.debian.org` solo para esos paquetes y un aviso periódico (workflow programado o Renovate) que abra un PR con versión y huella nuevas;
-- ADR-025 y `docs/03` (T-09, T-12): citar el límite de Argon2, el CSRF ligado a la sesión, las cookies `__Host-` y la contraseña guardada en el enlace de verificación (30/11/2026).
 
 ## Bloque 6 (agente y chat)
 
@@ -112,7 +90,7 @@ El plan y ADR-002 lo piden, pero no está en `pyproject.toml` ni en `uv.lock`. H
 - La entrada de la sesión en el espacio: deriva siempre el id de la sesión, comprueba `parent_tenant_id` y nunca acepta un id del cliente (S3-09).
 - La función de vaciado: borra todo lo ligado al id (ficheros, `audit_events`, cola); `professional.tenant_id` no tiene `ON DELETE CASCADE`.
 - `seed_demo` lanzado en el host guarda los PDF del histórico en el `UPLOADS_DIR` del host, no en el volumen `kapataz-uploads`; para que la app los vea hay que ejecutarlo en `kapataz-tools` con `samples/` y `evals/` montados en solo lectura (`plataforma-entrega`).
-- Cuentas de cortesía: hoy se crean como cuenta normal; el paso al espacio de demostración (RN-13, RF-CF-04) llega con `tenants.kind` en uso.
+- Cuentas de cortesía: hoy se crean como cuenta normal (`tenants.kind = 'standard'`; el CHECK de la migración 0001 solo admite `standard` y `demo`). El glosario (30/11/2026) recoge ese estado. Propuesta de `arquitecto-python`: añadir `courtesy` a `TenantKind` y al CHECK cuando llegue el paso al espacio de demostración (RN-13, RF-CF-04), con su migración, el trigger `tenants_check_hierarchy` (hoy el padre de un `demo` tiene que ser `standard`) y el glosario a la vez.
 
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 

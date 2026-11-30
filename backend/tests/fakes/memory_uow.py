@@ -378,11 +378,6 @@ class MemoryDocuments(_Scoped):
             self._s.extractions[extraction.id] = (document.id, extraction)
         self._s.documents[document.id] = document
 
-    async def list_extractions(self, document_id: SourceDocumentId) -> tuple[Extraction, ...]:
-        if await self.get(document_id) is None:
-            return ()
-        return tuple(e for d, e in self._s.extractions.values() if d == document_id)
-
     async def progress(
         self, document_ids: Collection[SourceDocumentId]
     ) -> tuple[DocumentProgress, ...]:

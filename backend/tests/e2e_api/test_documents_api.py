@@ -301,7 +301,7 @@ def test_flujo_subir_procesar_revisar_corregir_y_aprobar():
     assert total_reason == {
         "code": "total_no_cuadra",
         "severity": "needs_acknowledgment",
-        "detail": "el total no coincide con la suma (diferencia 90,00 €)",
+        "detail": "el total no coincide con base + IVA − IRPF (diferencia 90,00 €)",
         "field": "total",
         "printed": "1300.00",
         "expected": "1210.00",

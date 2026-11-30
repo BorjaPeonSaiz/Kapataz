@@ -293,6 +293,15 @@ allowed_importers = [
     "kapataz.infrastructure.privacy",
 ]
 
+# R4-08 y S4-12: las reglas de la base de datos llegan a la API como errores
+# de la aplicación (la unidad de trabajo traduce los SQLSTATE). La API no sabe
+# qué base de datos hay detrás.
+[[tool.importlinter.contracts]]
+name = "La API no conoce la persistencia (R4-08, S4-12)"
+type = "forbidden"
+source_modules = ["kapataz.api"]
+forbidden_modules = ["kapataz.infrastructure.persistence", "sqlalchemy", "asyncpg", "psycopg"]
+
 [[tool.importlinter.contracts]]
 name = "La API no usa los casos de uso de administración (S3-09)"
 type = "forbidden"

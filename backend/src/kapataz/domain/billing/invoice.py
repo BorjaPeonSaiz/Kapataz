@@ -34,11 +34,11 @@ from kapataz.domain.billing.calculation import (
     totals_from_lines,
 )
 from kapataz.domain.billing.codes import (
+    BillingPhase,
     CorrectionType,
     InvoiceStatus,
     InvoiceType,
     LineOrigin,
-    PhaseType,
     RecipientType,
 )
 from kapataz.domain.billing.errors import (
@@ -51,9 +51,9 @@ from kapataz.domain.billing.errors import (
 )
 from kapataz.domain.billing.ids import InvoiceId, QuoteVersionId
 from kapataz.domain.billing.line_item import LineItem
-from kapataz.domain.billing.money import Money
+from kapataz.domain.billing.money import Money, sum_money
 from kapataz.domain.billing.numbering import DocumentNumber, Series, check_issue_date
-from kapataz.domain.billing.party import Party
+from kapataz.domain.billing.party import Party, missing_issuer_data, missing_recipient_data
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.quote import QuoteVersion
 from kapataz.domain.billing.tax import RegimeKey, TaxRate, VatTreatment
@@ -63,13 +63,15 @@ from kapataz.domain.billing.works_vat import (
     recipient_obstacles,
     requires_dwelling_age,
 )
-from kapataz.domain.customers.model import CustomerId
+from kapataz.domain.customers.model import Customer, CustomerId
+from kapataz.domain.settings.professional import Professional
+from kapataz.domain.text import is_trimmed_text
 
 # RF-FA-15: la garantía solo en la factura completa o en la fase final.
-_GUARANTEE_PHASES = frozenset({PhaseType.FULL, PhaseType.FINAL})
+_GUARANTEE_PHASES = frozenset({BillingPhase.FULL, BillingPhase.FINAL})
 # Fases en las que las líneas son la obra entera y el 40 % se puede comprobar.
 # La certificación solo lleva una parte y el anticipo no lleva trabajos.
-_WHOLE_WORKS_PHASES = frozenset({PhaseType.FULL, PhaseType.FINAL})
+_WHOLE_WORKS_PHASES = frozenset({BillingPhase.FULL, BillingPhase.FINAL})
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -150,7 +152,7 @@ class Invoice:
     description: str | None = None
     invoice_type: InvoiceType = InvoiceType.F1
     regime_key: RegimeKey = RegimeKey.GENERAL
-    phase_type: PhaseType | None = PhaseType.FULL
+    phase_type: BillingPhase | None = BillingPhase.FULL
     quote_version_id: QuoteVersionId | None = None
     recipient_type: RecipientType | None = None
     dwelling_over_two_years: bool | None = None
@@ -234,9 +236,8 @@ class Invoice:
     def missing_issue_data(self) -> tuple[str, ...]:
         """Datos de la propia factura que faltan para emitir (RN-F-06).
 
-        El NIF del destinatario y del emisor los garantiza ``Party``; sus
-        domicilios los comprueba ``issue``, que recibe las partes. La pantalla
-        de confirmación usa esta lista antes de emitir.
+        Los de las partes están en ``party.py``; ``missing_to_issue`` junta
+        las dos cosas.
         """
         missing: list[str] = []
         if self.description is None:
@@ -266,8 +267,8 @@ class Invoice:
     ) -> Self:
         """Emite el borrador con el número que da el contador ya bloqueado (RN-F-01).
 
-        Comprueba los datos obligatorios (RN-F-06), domicilios de las dos partes
-        incluidos, y la fecha frente a la última de la serie (RN-F-04).
+        Comprueba los datos obligatorios de la factura (RN-F-06; las partes ya
+        llegan completas) y la fecha frente a la última de la serie (RN-F-04).
         ``issued_at`` sale del ``Clock``, en el caso de uso.
 
         ``quote_version`` es la versión de la que sale la factura, y solo ella:
@@ -276,11 +277,7 @@ class Invoice:
         """
         self._ensure_draft()
         recipient_type, dwelling_over_two_years = self._works_recipient(quote_version)
-        missing = list(self.missing_issue_data())
-        if issuer.address is None:
-            missing.append("issuer_address")
-        if recipient.address is None:
-            missing.append("recipient_address")
+        missing = self.missing_issue_data()
         if missing:
             raise MissingIssueDataError(missing)
         if number.series != self.series or number.year != issue_date.year:
@@ -334,14 +331,15 @@ class Invoice:
             raise InvalidInvoiceError("Una factura de la v1 es completa (F1).")
         if self.phase_type is None:
             raise InvalidInvoiceError("Una factura lleva su fase (completa si no hay fases).")
-        if self.phase_type is not PhaseType.FULL and self.quote_version_id is None:
+        if self.phase_type is not BillingPhase.FULL and self.quote_version_id is None:
             raise InvalidInvoiceError("Solo se factura por fases un presupuesto (RF-FA-10).")
-        if (self.phase_type is PhaseType.ADVANCE) != (self.gross_amount is not None):
+        if (self.phase_type is BillingPhase.ADVANCE) != (self.gross_amount is not None):
             msg = "El anticipo, y solo él, se factura por el importe cobrado (RN-F-12)."
             raise InvalidInvoiceError(msg)
-        if self.phase_type is PhaseType.ADVANCE:
-            _check_advance(self)
-        if self.phase_type is not PhaseType.FINAL and any(
+        # Con la comprobación anterior, hay importe cobrado si y solo si es el anticipo.
+        if self.gross_amount is not None:
+            _check_advance(self, self.gross_amount)
+        if self.phase_type is not BillingPhase.FINAL and any(
             line.origin is LineOrigin.PRIOR_INVOICE for line in self.lines
         ):
             raise InvalidInvoiceError("Solo la fase final resta facturas anteriores (RN-F-12).")
@@ -386,7 +384,7 @@ class Invoice:
             lines=(line,),
             created_at=created_at,
             description=description,
-            phase_type=PhaseType.ADVANCE,
+            phase_type=BillingPhase.ADVANCE,
             quote_version_id=quote_version_id,
             gross_amount=gross_amount,
             withholding_rate=withholding_rate,
@@ -411,6 +409,16 @@ class RectifiedInvoice:
         if (self.rectified_base is None) != (self.rectified_tax is None):
             raise InvalidInvoiceError("La base y la cuota rectificadas van juntas.")
 
+    @property
+    def rectified_amount(self) -> tuple[Money, Money] | None:
+        """Base y cuota rectificadas como par, o None en la de diferencias."""
+        # El patrón comprueba los dos a la vez y así mypy los da por presentes.
+        match self.rectified_base, self.rectified_tax:
+            case Money() as base, Money() as tax:
+                return base, tax
+            case _:
+                return None
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CorrectiveInvoice(Invoice):
@@ -431,7 +439,7 @@ class CorrectiveInvoice(Invoice):
     # Se redefinen sin el valor por defecto de Invoice: una rectificativa
     # declara siempre su clase y no es una fase de facturación.
     invoice_type: InvoiceType
-    phase_type: PhaseType | None = None
+    phase_type: BillingPhase | None = None
     correction_type: CorrectionType
     rectified: tuple[RectifiedInvoice, ...]
     reason: str
@@ -469,22 +477,33 @@ class CorrectiveInvoice(Invoice):
             raise InvalidInvoiceError(msg)
 
     @property
-    def rectified_base_total(self) -> Money | None:
-        """Suma de bases rectificadas (BaseRectificada), solo por sustitución."""
-        return _sum_optional(item.rectified_base for item in self.rectified)
+    def rectified_totals(self) -> tuple[Money, Money] | None:
+        """Suma de bases y de cuotas rectificadas (ImporteRectificacion), solo por sustitución.
 
-    @property
-    def rectified_tax_total(self) -> Money | None:
-        return _sum_optional(item.rectified_tax for item in self.rectified)
-
-
-def _sum_optional(amounts: Iterable[Money | None]) -> Money | None:
-    total: Money | None = None
-    for amount in amounts:
-        if amount is None:
+        ``_check_kind`` garantiza que, por sustitución, todas las citadas
+        llevan su par y que, por diferencias, no lo lleva ninguna.
+        """
+        amounts = [
+            amount for item in self.rectified if (amount := item.rectified_amount) is not None
+        ]
+        if not amounts:
             return None
-        total = amount if total is None else total + amount
-    return total
+        return sum_money(base for base, _ in amounts), sum_money(tax for _, tax in amounts)
+
+
+def missing_to_issue(
+    draft: Invoice, professional: Professional | None, customer: Customer
+) -> tuple[str, ...]:
+    """Todo lo que falta para emitir el borrador, de una vez (RN-F-06).
+
+    Es la lista de la pantalla de confirmación y la de ``IssueInvoice``: las
+    dos la sacan de aquí para que nunca digan cosas distintas.
+    """
+    return (
+        *draft.missing_issue_data(),
+        *missing_issuer_data(professional),
+        *missing_recipient_data(customer),
+    )
 
 
 def _check_structure(invoice: Invoice) -> None:
@@ -526,10 +545,8 @@ def _check_works_recipient(invoice: Invoice) -> None:
 
 def _check_common_issue_rules(invoice: Invoice) -> None:
     """Reglas de emisión comunes a facturas y rectificativas (RN-F-06, RN-F-13)."""
-    if invoice.description is not None and (
-        not invoice.description.strip()
-        or invoice.description != invoice.description.strip()
-        or len(invoice.description) > MAX_DESCRIPTION_LENGTH
+    if invoice.description is not None and not is_trimmed_text(
+        invoice.description, MAX_DESCRIPTION_LENGTH
     ):
         msg = f"La descripción general es texto sin bordes en blanco de {MAX_DESCRIPTION_LENGTH}."
         raise InvalidInvoiceError(msg)
@@ -584,10 +601,8 @@ def _check_material_limit(invoice: Invoice) -> None:
         raise InvalidInvoiceError(msg)
 
 
-def _check_advance(invoice: Invoice) -> None:
-    gross = invoice.gross_amount
-    # _check_kind solo llama aquí si hay importe cobrado.
-    if gross is None or not gross.is_positive():
+def _check_advance(invoice: Invoice, gross: Money) -> None:
+    if not gross.is_positive():
         raise InvalidInvoiceError("El anticipo es un importe cobrado mayor que cero.")
     if len(invoice.lines) != 1:
         raise InvalidInvoiceError("El anticipo lleva una sola línea.")
@@ -616,14 +631,13 @@ def _check_status(invoice: Invoice) -> None:
             raise InvalidInvoiceError("Un borrador no tiene número, fecha de emisión ni partes.")
         return
     number, issue_date, issued_at = invoice.number, invoice.issue_date, invoice.issued_at
+    # ``Party`` siempre lleva domicilio: basta con que estén las dos partes.
     if (
         number is None
         or issue_date is None
         or issued_at is None
         or invoice.issuer is None
         or invoice.recipient is None
-        or invoice.issuer.address is None
-        or invoice.recipient.address is None
     ):
         msg = "Una emitida tiene número, fechas, y emisor y destinatario con domicilio."
         raise InvalidInvoiceError(msg)

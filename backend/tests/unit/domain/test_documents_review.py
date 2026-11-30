@@ -57,7 +57,7 @@ def test_escenario_extraccion_que_no_cuadra() -> None:
     [reason] = review_reasons(extraction(total="1300.00", amount_due="1300.00"))
 
     assert reason.code is Code.TOTAL_MISMATCH
-    assert reason.detail == "el total no coincide con la suma (diferencia 90,00 €)"
+    assert reason.detail == "el total no coincide con base + IVA − IRPF (diferencia 90,00 €)"
     assert reason.field == "total"
     assert reason.printed == money("1300.00")
     assert reason.expected == money("1210.00")
@@ -367,7 +367,7 @@ def test_total_con_miles_y_diferencia_negativa() -> None:
     [reason] = review_reasons(doc)
     assert reason.difference == money("-1000.00")
     # Como Intl es-ES en la pantalla: cuatro cifras van sin punto de millares.
-    assert reason.detail == "el total no coincide con la suma (diferencia 1000,00 €)"
+    assert reason.detail == "el total no coincide con base + IVA − IRPF (diferencia 1000,00 €)"
 
 
 @pytest.mark.req("RF-IN-05")
@@ -380,7 +380,7 @@ def test_diferencia_agrupa_millares_desde_cinco_cifras(total: str, difference: s
     rows = (vat_row("21", "2000.00", "420.00"),)
     doc = extraction(lines=lines, rows=rows, total=total, amount_due=None)
     [reason] = arithmetic_reasons(doc)
-    assert reason.detail == f"el total no coincide con la suma (diferencia {difference})"
+    assert reason.detail == f"el total no coincide con base + IVA − IRPF (diferencia {difference})"
 
 
 @pytest.mark.req("RF-IN-05")
@@ -395,7 +395,7 @@ def test_suma_fuera_de_rango_da_motivo_sin_importes() -> None:
     [reason] = arithmetic_reasons(extraction(lines=lines, rows=rows, total="1.00", amount_due=None))
     assert reason.code is Code.TOTAL_MISMATCH
     assert reason.printed is None
-    assert reason.detail == "el total no coincide con la suma"
+    assert reason.detail == "el total no coincide con base + IVA − IRPF"
 
 
 @pytest.mark.req("RF-IN-05")

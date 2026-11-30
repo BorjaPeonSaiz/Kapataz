@@ -168,7 +168,8 @@ def test_la_lectura_de_una_emitida_sigue_comprobando_la_estructura():
     ):
         _reload(issued, number=DocumentNumber(Series.correctives(), 2026, 1))
     with pytest.raises(InvalidInvoiceError, match=r"^Una emitida tiene"):
-        _reload(issued, recipient=dataclasses.replace(RECIPIENT, address=None))
+        # El repositorio da None si la fila no trae la parte entera (`_party`).
+        _reload(issued, recipient=None)
     with pytest.raises(InvalidInvoiceError, match=r"^El vencimiento no puede"):
         _reload(issued, due_date=date(2026, 1, 1))
 

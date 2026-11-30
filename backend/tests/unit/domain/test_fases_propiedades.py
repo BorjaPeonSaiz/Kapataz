@@ -21,7 +21,7 @@ import pytest
 from hypothesis import event, given
 from hypothesis import strategies as st
 
-from kapataz.domain.billing.codes import LineOrigin, PhaseType, RecipientType
+from kapataz.domain.billing.codes import BillingPhase, LineOrigin, RecipientType
 from kapataz.domain.billing.ids import InvoiceId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.invoice import Invoice
 from kapataz.domain.billing.line_item import LineItem
@@ -288,7 +288,7 @@ def _progress_draft(
         *lines,
         treatment=treatment,
         description="Certificación de obra",
-        phase_type=PhaseType.PROGRESS,
+        phase_type=BillingPhase.PROGRESS,
         quote_version_id=quote_version_id,
     )
 
@@ -314,7 +314,7 @@ def realized_lines(draw: st.DrawFn, version: QuoteVersion) -> list[LineItem]:
 
 
 def _assert_advance_matches_gross(works_: Works) -> None:
-    advances = [p for p in works_.phases if p.phase_type is PhaseType.ADVANCE]
+    advances = [p for p in works_.phases if p.phase_type is BillingPhase.ADVANCE]
     if works_.advance_gross is None:
         assert advances == []
         return
@@ -383,7 +383,7 @@ def test_sin_cambios_la_suma_de_las_fases_cuadra_con_el_presupuesto(works_, data
     final = draft(
         *plan.lines,
         treatment=plan.treatment,
-        phase_type=PhaseType.FINAL,
+        phase_type=BillingPhase.FINAL,
         quote_version_id=version.id,
     )
     assert final.totals.base == plan.base

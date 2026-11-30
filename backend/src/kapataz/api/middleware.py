@@ -257,10 +257,10 @@ class UploadSlotsMiddleware:
     disco temporal antes de que FastAPI resuelva ``CurrentUser``, así que aquí,
     antes de leer nada:
 
-    1. Sesión válida, con ``authenticate`` (lo mismo que ``CurrentUser``, que
-       luego reutiliza el usuario sin volver a la base de datos). Sin ella,
-       401 y el cuerpo sin leer: sin cuenta no se ocupa hueco (S4-13). El CSRF
-       ya lo ha comprobado ``CsrfMiddleware``, que va por fuera.
+    1. Sesión válida, con ``authenticate`` (lo mismo que ``CurrentUser``). Sin
+       ella, 401 y el cuerpo sin leer: sin cuenta no se ocupa hueco (S4-13). El
+       CSRF ya lo ha comprobado ``CsrfMiddleware``, que va por fuera. La ruta
+       la vuelve a validar con el cuerpo leído, antes de importar (S4-19).
     2. Como mucho ``per_account`` subidas de la misma cuenta, entre las que
        leen y las que esperan. La que pasa de ahí, 429 al momento: una cuenta
        no puede ocupar todos los huecos (S4-13).

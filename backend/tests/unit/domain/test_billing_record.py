@@ -412,6 +412,17 @@ def test_un_registro_no_es_anterior_al_que_le_precede(invoice):
 
 
 @pytest.mark.req("RN-F-07")
+@pytest.mark.req("RN-F-06")
+def test_una_emitida_sin_descripcion_no_tiene_registro_de_alta(invoice):
+    # Solo se llega así leyendo de la base o construyéndola a mano: ``issue``
+    # exige la descripción.
+    without = dataclasses.replace(invoice, description=None)
+    with pytest.raises(InvalidBillingRecordError, match=r"^Una factura sin descripción"):
+        alta(without)
+    assert anulacion(without, alta(invoice)).record_type is RecordType.CANCELLATION
+
+
+@pytest.mark.req("RN-F-07")
 def test_registros_no_validos(invoice):
     with pytest.raises(InvalidBillingRecordError, match=r"^Solo una factura emitida tiene"):
         alta(draft(line("1.00")))

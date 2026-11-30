@@ -62,13 +62,11 @@ def test_el_documento_y_su_extraccion_vuelven_tal_cual(app_factory):
         return (
             await uow.documents.get(document.id),
             await uow.documents.find_by_hash(document.content_hash),
-            await uow.documents.list_extractions(document.id),
         )
 
-    by_id, by_hash, extractions = asyncio.run(_in_tenant(app_factory, tenant_id, load))
+    by_id, by_hash = asyncio.run(_in_tenant(app_factory, tenant_id, load))
     assert by_id == in_review
     assert by_hash == in_review
-    assert extractions == (in_review.extraction,)
     assert by_id.status is DocumentStatus.NEEDS_REVIEW  # contenido sospechoso
 
 
@@ -133,13 +131,12 @@ def test_un_id_de_otra_cuenta_es_como_uno_que_no_existe(app_factory):
             await uow.documents.get(document.id),
             await uow.documents.get_for_update(document.id),
             await uow.documents.find_by_hash(document.content_hash),
-            await uow.documents.list_extractions(document.id),
             await uow.documents.progress([document.id]),
             await uow.historical.get_for_document(document.id),
             await uow.historical.reassign_customer(customer_id, other_customer),
         )
 
-    assert asyncio.run(_in_tenant(app_factory, other, look)) == (None, None, None, (), (), None, 0)
+    assert asyncio.run(_in_tenant(app_factory, other, look)) == (None, None, None, (), None, 0)
 
     async def save_foreign(uow) -> None:
         await uow.historical.delete_for_document(document.id)

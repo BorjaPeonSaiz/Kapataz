@@ -41,15 +41,18 @@ Cookies = Annotated[AuthCookies, Depends(get_auth_cookies)]
 _USER_STATE = "authenticated_user"
 
 
-async def authenticate_request(request: Request, services: AppServices) -> AuthenticatedUser:
+async def authenticate_request(
+    request: Request, services: AppServices, *, recheck: bool = False
+) -> AuthenticatedUser:
     """Quién hace la petición, por su cookie de sesión, o ``NotAuthenticatedError``.
 
     Lo usan ``CurrentUser`` y, antes de leer el cuerpo de una subida,
     ``UploadSlotsMiddleware`` (S4-13). El usuario queda en el estado de la
-    petición: la segunda vez no se vuelve a la base de datos.
+    petición: la segunda vez no se vuelve a la base de datos, salvo con
+    ``recheck``, que vuelve a validar la sesión aunque ya se conozca (S4-19).
     """
     known = getattr(request.state, _USER_STATE, None)
-    if isinstance(known, AuthenticatedUser):
+    if isinstance(known, AuthenticatedUser) and not recheck:
         return known
     cookies = get_auth_cookies(request)
     user = await services.authenticate_session.execute(cookies.session_token(request.cookies))

@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from kapataz.domain.billing.codes import CorrectionType, InvoiceType, PhaseType, RecipientType
+from kapataz.domain.billing.codes import BillingPhase, CorrectionType, InvoiceType, RecipientType
 from kapataz.domain.billing.errors import (
     InvalidInvoiceError,
     MissingIssueDataError,
@@ -53,7 +53,7 @@ def test_rectificativa_por_diferencias_de_varias_facturas():
     assert invoice.rectified == (first, second)
     assert invoice.invoice_type is InvoiceType.R1
     assert invoice.correction_type is CorrectionType.DIFFERENCE
-    assert invoice.rectified_base_total is None
+    assert invoice.rectified_totals is None
     issued = issue(invoice)
     assert str(issued.number) == "R-2026-0001"
     assert issued.totals.base == money("-1000.00")
@@ -71,8 +71,7 @@ def test_rectificativa_por_sustitucion_guarda_lo_rectificado():
         correction_type=CorrectionType.SUBSTITUTION,
         invoice_type=InvoiceType.R4,
     )
-    assert invoice.rectified_base_total == money("1050.00")
-    assert invoice.rectified_tax_total == money("220.50")
+    assert invoice.rectified_totals == (money("1050.00"), money("220.50"))
     assert issue(invoice).totals.base == money("900.00")
 
 
@@ -124,7 +123,7 @@ def test_una_rectificativa_no_es_una_fase_ni_lleva_garantia():
     invoice = corrective(rectified=(rectified(),))
     assert invoice.phase_type is None
     with pytest.raises(InvalidInvoiceError, match=r"^Una rectificativa no es una fase"):
-        dataclasses.replace(invoice, phase_type=PhaseType.FULL)
+        dataclasses.replace(invoice, phase_type=BillingPhase.FULL)
     with pytest.raises(InvalidInvoiceError, match=r"^Una rectificativa no lleva garantía"):
         invoice.with_guarantee(Guarantee(rate=Percentage.of("5"), due_date=TODAY))
     with pytest.raises(InvalidInvoiceError, match=r"^Una rectificativa no es una fase"):

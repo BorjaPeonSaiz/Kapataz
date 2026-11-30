@@ -8,6 +8,7 @@ segunda espera a la primera y después bloquea la misma fila.
 """
 
 import json
+from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import func, select, update
@@ -99,13 +100,23 @@ class SqlSeriesCounterRepository:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class _LockedHead:
+    """Cabeza de la cadena ya bloqueada en esta transacción.
+
+    ``last_record_id`` es None con la cadena vacía. Va en su propio tipo
+    porque «sin bloquear» y «cadena vacía» son cosas distintas.
+    """
+
+    last_record_id: BillingRecordId | None
+
+
 class SqlBillingChainRepository:
     def __init__(self, session: AsyncSession, scope: TenantScope) -> None:
         self._session = session
         self._scope = scope
-        # Último registro según la cabeza bloqueada en esta transacción. None
-        # dentro de la tupla es la cadena vacía; None fuera, sin bloquear.
-        self._locked_head: tuple[BillingRecordId | None] | None = None
+        # None hasta que ``lock_head`` bloquea la cabeza.
+        self._locked_head: _LockedHead | None = None
 
     async def lock_head(self) -> BillingRecord | None:
         tenant_id = self._scope.tenant_id
@@ -120,7 +131,7 @@ class SqlBillingChainRepository:
             .with_for_update()
         )
         head = None if last_record_id is None else BillingRecordId(last_record_id)
-        self._locked_head = (head,)
+        self._locked_head = _LockedHead(head)
         if head is None:
             return None
         row = await self._session.scalar(
@@ -138,7 +149,7 @@ class SqlBillingChainRepository:
         if self._locked_head is None:
             msg = "Hay que bloquear la cabeza de la cadena antes de añadir un registro (RN-F-07)."
             raise RuntimeError(msg)
-        (previous_id,) = self._locked_head
+        previous_id = self._locked_head.last_record_id
         row = BillingRecordRow(**_record_values(record), previous_record_id=previous_id)
         self._session.add(row)
         await self._session.flush()
@@ -147,7 +158,7 @@ class SqlBillingChainRepository:
             .where(BillingChainHeadRow.tenant_id == record.tenant_id)
             .values(last_record_id=record.id)
         )
-        self._locked_head = (record.id,)
+        self._locked_head = _LockedHead(record.id)
 
     async def list_chain(self) -> tuple[BillingRecord, ...]:
         tenant_id = self._scope.tenant_id

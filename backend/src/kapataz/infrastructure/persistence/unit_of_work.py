@@ -1,9 +1,16 @@
-"""Unidad de trabajo con SQLAlchemy: una transacción por caso de uso (ADR-001, ADR-024)."""
+"""Unidad de trabajo con SQLAlchemy: una transacción por caso de uso (ADR-001, ADR-024).
+
+Las reglas que guarda la base de datos con SQLSTATE propio y problema en la
+API (``KZF02``, ``KZF08``) salen de aquí como errores de la aplicación
+(``sql_errors``): ni los casos de uso ni la API conocen los SQLSTATE.
+"""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import structlog
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from kapataz.application.ports.ai_usage import AiUsageRepository
@@ -39,6 +46,7 @@ from kapataz.infrastructure.persistence.master_data_repositories import (
     SqlProfessionalRepository,
 )
 from kapataz.infrastructure.persistence.quote_repository import SqlQuoteRepository
+from kapataz.infrastructure.persistence.sql_errors import database_rule_error
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
 from kapataz.infrastructure.queue.sql_queue import SqlIngestionQueue
 
@@ -46,6 +54,8 @@ from kapataz.infrastructure.queue.sql_queue import SqlIngestionQueue
 # final de la transacción, así que una conexión reutilizada del pool no arrastra
 # la cuenta anterior. Las políticas RLS lo leen con current_setting.
 _SET_TENANT = text("SELECT set_config('app.tenant_id', :tenant_id, true)")
+
+_log = structlog.get_logger(__name__)
 
 
 class SqlAlchemyUnitOfWork:
@@ -134,4 +144,14 @@ class SqlAlchemyUnitOfWorkFactory:
     async def __call__(self) -> AsyncIterator[UnitOfWork]:
         # Al cerrar la sesión sin commit, SQLAlchemy hace rollback.
         async with self._sessionmaker() as session:
-            yield SqlAlchemyUnitOfWork(session)
+            try:
+                yield SqlAlchemyUnitOfWork(session)
+            except DBAPIError as error:
+                # Al escribir o al confirmar (los triggers diferidos). Se registra
+                # el SQLSTATE, nunca el texto de PostgreSQL (S2-03); la traza
+                # encadenada la escribe sin él safe_traceback.
+                rule = database_rule_error(error)
+                if rule is None:
+                    raise
+                _log.warning("regla_de_base_de_datos", sqlstate=rule.sqlstate, slug=rule.slug)
+                raise rule from error

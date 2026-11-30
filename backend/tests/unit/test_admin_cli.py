@@ -5,9 +5,11 @@ import io
 import pytest
 
 from kapataz import admin_cli
-from kapataz.bootstrap import Container
+from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
+from kapataz.bootstrap import AdminContainer
+from kapataz.infrastructure.clock import FrozenClock
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
-from tests.support import STRONG_PASSWORD, harness, make_settings
+from tests.support import START, STRONG_PASSWORD, fast_hasher, harness, make_settings
 
 
 class _NoEngine:
@@ -19,12 +21,11 @@ class _NoEngine:
 def memory(monkeypatch):
     factory = MemoryUnitOfWorkFactory()
 
-    def fake_container(settings):
-        with harness(settings, uow_factory=factory) as h:
-            services = h.client.app.state.services
-        return Container(settings=settings, services=services, engine=_NoEngine())
+    def fake_container(_settings):
+        use_case = CreateCourtesyAccount(factory, fast_hasher(), FrozenClock(START))
+        return AdminContainer(create_courtesy_account=use_case, engine=_NoEngine())
 
-    monkeypatch.setattr(admin_cli, "build_container", fake_container)
+    monkeypatch.setattr(admin_cli, "build_admin_container", fake_container)
     monkeypatch.setattr(admin_cli, "Settings", lambda: make_settings(registration_open=False))
     monkeypatch.setattr(admin_cli, "configure_logging", lambda: None)
     return factory

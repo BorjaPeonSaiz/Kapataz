@@ -48,8 +48,12 @@ class SubscriptionInactiveError(DomainError):
     slug = "suscripcion-inactiva"
 
 
-class AccountNotFoundError(DomainError):
-    """No hay ninguna cuenta con ese email o ese id."""
+class TenantNotFoundError(DomainError):
+    """No hay ninguna cuenta con ese email o ese id.
+
+    ``Tenant``, como ``TenantAlreadyExistsError``, porque falta el espacio
+    aislado de datos; el slug sigue en el lenguaje del usuario.
+    """
 
     slug = "cuenta-no-encontrada"
 
