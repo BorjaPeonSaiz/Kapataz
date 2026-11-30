@@ -95,6 +95,9 @@ El plan y ADR-002 lo piden, pero no está en `pyproject.toml` ni en `uv.lock`. H
 - `tests/unit/domain/extraction_truth.py` repite la conversión de `tools/demo_history.extraction_from_truth`; que delegue en ella (fase 3b del Bloque 4).
 - Una petición de IA con la ruta sin configurar deja en `ai_usage` una fila `failed` con 0 tokens; comprobar la configuración antes de reservar (fase 3b del Bloque 4).
 - Segunda revisión de seguridad del Bloque 2, menores: `search_path` podría ser `pg_catalog, pg_temp`; `.semgrep/` y `.github/` sin CODEOWNERS; la regla de Semgrep no detecta `float` implícito (división entre enteros).
+- **Excepción de Trivy (`seguridad-ia`, 30/11/2026, pasada corta sobre los arreglos del CI del PR #8):**
+  - S4-R-01 (bajo): anclar la ruta de `.trivy/secret-allow.yaml` a la de la imagen (`^/?app/\.venv/lib/python[0-9.]+/site-packages/anthropic/`), confirmarlo con un escaneo en local y anotar en el comentario que se revise en cada actualización de `anthropic` (si los falsos positivos desaparecen, se borra).
+  - S4-R-02 (bajo): `.trivy/` en CODEOWNERS junto con `.semgrep/` y `.github/`; en la revisión, ninguna excepción genérica.
 
 ## Bloque 6 (agente y chat)
 
