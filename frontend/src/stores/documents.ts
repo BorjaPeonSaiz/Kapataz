@@ -1,8 +1,9 @@
 import { ref, watch } from "vue";
 import { defineStore } from "pinia";
 import { PROBLEM } from "@/api/problem";
-import { readSse, type SseEvent } from "@/features/chat/sse";
+import { readSse, type SseEvent } from "@/lib/sse";
 import {
+  listAllDocuments,
   listDocuments,
   openDocumentEvents,
   approveDocument,
@@ -148,7 +149,7 @@ export const useDocumentsStore = defineStore("documents", () => {
   }
 
   async function syncFailures() {
-    const r = await listDocuments({ status: ["failed"], limit: 100 });
+    const r = await listAllDocuments(["failed"]);
     if (!r.ok) return;
     const next: Record<string, AiFailure> = {};
     for (const d of r.data.items) {
@@ -166,10 +167,7 @@ export const useDocumentsStore = defineStore("documents", () => {
   async function syncBatch() {
     watchingBatch = true;
     try {
-      const [running] = await Promise.all([
-        listDocuments({ status: ["uploaded", "read"], limit: 100 }),
-        syncFailures(),
-      ]);
+      const [running] = await Promise.all([listAllDocuments(["uploaded", "read"]), syncFailures()]);
       if (!running.ok) return;
       const next = { ...batch.value };
       for (const d of running.data.items) next[d.id] = { status: d.status, failure: d.failure };

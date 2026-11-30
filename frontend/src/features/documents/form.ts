@@ -40,6 +40,8 @@ export interface ExtractionForm {
 }
 
 const s = (v: string | null | undefined) => v ?? "";
+/** Decimal de la API («1210.50») → como se escribe en España («1210,50»). */
+const d = (v: string | null | undefined) => (v ?? "").replace(".", ",");
 
 export function emptyLine(): LineForm {
   return {
@@ -68,30 +70,31 @@ export function fromValues(v: ExtractionValues): ExtractionForm {
     customer: party(v.customer),
     lines: (v.lines ?? []).map((l) => ({
       concept: s(l.concept),
-      quantity: s(l.quantity),
+      quantity: d(l.quantity),
       unit: s(l.unit),
-      unit_price: s(l.unit_price),
-      discount: s(l.discount),
-      amount: s(l.amount),
-      vat_rate: s(l.vat_rate),
+      unit_price: d(l.unit_price),
+      discount: d(l.discount),
+      amount: d(l.amount),
+      vat_rate: d(l.vat_rate),
     })),
     vat_breakdown: (v.vat_breakdown ?? []).map((r) => ({
-      rate: s(r.rate),
-      base: s(r.base),
-      amount: s(r.amount),
+      rate: d(r.rate),
+      base: d(r.base),
+      amount: d(r.amount),
     })),
     reverse_charge: v.reverse_charge === true,
-    withholding_rate: s(v.withholding_rate),
-    withholding_amount: s(v.withholding_amount),
-    guarantee_rate: s(v.guarantee_rate),
-    guarantee_amount: s(v.guarantee_amount),
-    total: s(v.total),
-    amount_due: s(v.amount_due),
+    withholding_rate: d(v.withholding_rate),
+    withholding_amount: d(v.withholding_amount),
+    guarantee_rate: d(v.guarantee_rate),
+    guarantee_amount: d(v.guarantee_amount),
+    total: d(v.total),
+    amount_due: d(v.amount_due),
   };
 }
 
 /**
- * Lo escrito → cadena decimal con punto («1.210,50» → «1210.50», «12,5» → «12.5»).
+ * Lo escrito → cadena decimal con punto («1.210,50» → «1210.50», «12,5» → «12.5»). Sin coma,
+ * `1.210` y `1.210.000` (grupos de tres) son millares; `1.5` y `12.50` son decimales.
  * Si el texto no es un número, se devuelve tal cual para que el servidor lo rechace con 422.
  */
 export function normalizeDecimal(input: string): string {
@@ -99,7 +102,7 @@ export function normalizeDecimal(input: string): string {
   if (t === "") return "";
   let out = t;
   if (t.includes(",")) out = t.replace(/\./g, "").replace(",", ".");
-  else if ((t.match(/\./g) ?? []).length > 1) out = t.replace(/\./g, "");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) out = t.replace(/\./g, "");
   return /^-?\d+(\.\d+)?$/.test(out) ? out : t;
 }
 

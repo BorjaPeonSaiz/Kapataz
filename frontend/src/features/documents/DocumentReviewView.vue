@@ -351,7 +351,6 @@ function goToReason(r: Pick<ReviewReason, "code" | "field">) {
     page.value = suspiciousPage.value;
     tab.value = "document";
   } else if (r.field) focusField(r.field);
-  else if (r.code === "falta_nif_cliente") focusField("customer.tax_id");
 }
 function showInPdf(path: string) {
   const loc = infos.value[path]?.location;

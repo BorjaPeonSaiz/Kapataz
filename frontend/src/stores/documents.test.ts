@@ -10,7 +10,7 @@ const fetchMock = vi.hoisted(() => {
 });
 
 import { PROBLEM } from "@/api/problem";
-import type { DocumentSummary } from "@/features/documents/api";
+import { listAllDocuments, type DocumentSummary } from "@/features/documents/api";
 import { useDocumentsStore } from "./documents";
 import { useSessionStore } from "./session";
 
@@ -386,6 +386,49 @@ describe("store de documentos", () => {
     });
     await vi.waitFor(() => expect(store.batch[ID_A]?.status).toBe("needs_review"));
     store.disconnect();
+  });
+
+  it("el lote y los avisos recorren todas las páginas de la lista req(RF-IN-01)", async () => {
+    const stream = sseStream();
+    route({
+      list: (req) => {
+        const url = new URL(req.url);
+        const statuses = url.searchParams.getAll("status").join();
+        const cursor = url.searchParams.get("cursor");
+        if (statuses === "failed" && !cursor) {
+          return page([doc(ID_A, { status: "failed", failure: "ai_unavailable" })], "p2");
+        }
+        if (statuses === "failed" && cursor === "p2") {
+          return page(
+            [doc(ID_B, { status: "failed", failure: "ai_limit_reached", failure_retriable: true })],
+            null,
+          );
+        }
+        if (statuses === "uploaded,read" && !cursor) {
+          return page([doc(ID_A, { status: "uploaded" })], "q2");
+        }
+        if (statuses === "uploaded,read" && cursor === "q2") {
+          return page([doc(ID_B, { status: "read" })]);
+        }
+        return page([]);
+      },
+      events: () => stream.response,
+    });
+    const store = useDocumentsStore();
+    await store.syncBatch();
+
+    expect(Object.keys(store.batch).sort()).toEqual([ID_A, ID_B].sort());
+    expect(Object.keys(store.aiFailures).sort()).toEqual([ID_A, ID_B].sort());
+  });
+
+  it("un cursor que nunca acaba se corta en un tope de páginas req(RF-IN-01)", async () => {
+    route({
+      list: () => page([doc(ID_A, { status: "uploaded" })], "siempre"),
+      events: () => sseStream().response,
+    });
+    const r = await listAllDocuments(["uploaded"]);
+    expect(r.ok && r.data.truncated).toBe(true);
+    expect(calls("/api/documents")).toHaveLength(10);
   });
 
   it("un lote nuevo descarta el anterior si ya había terminado req(RF-IN-01)", () => {
