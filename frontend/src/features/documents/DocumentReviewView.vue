@@ -35,6 +35,7 @@ import PdfViewer from "./PdfViewer.vue";
 import ReasonCard from "./ReasonCard.vue";
 import {
   ackableCounts,
+  fieldLabels,
   isAckable,
   reasonKey,
   reasonText,
@@ -96,6 +97,7 @@ const readonlyForm = computed(() => !editable.value || locked.value);
 const extraction = computed(() => detail.value?.extraction ?? null);
 const dirty = computed(() => form.value !== null && JSON.stringify(form.value) !== baseline);
 
+const labels = computed(() => fieldLabels(extraction.value?.fields ?? []));
 const reasons = computed(() => sortReasons(detail.value?.review_reasons ?? []));
 const suspiciousPage = computed(
   () => detail.value?.suspicious_content.find((s) => s.page !== null)?.page ?? null,
@@ -629,7 +631,7 @@ onBeforeUnmount(() => documents.disconnect());
               <p>{{ t("documents.approve.blocked.body") }}</p>
               <ul class="list-disc pl-5">
                 <li v-for="(r, i) in blocked" :key="i">
-                  {{ reasonText(t, te, resolvePending(r, reasons).reason) }}
+                  {{ reasonText(t, te, resolvePending(r, reasons).reason, labels) }}
                 </li>
               </ul>
               <template #actions>
@@ -649,6 +651,7 @@ onBeforeUnmount(() => documents.disconnect());
               v-for="(r, i) in reasons"
               :key="i"
               :reason="r"
+              :labels="labels"
               :n="r.field ? (infos[r.field]?.n ?? null) : null"
               :page="suspiciousPage"
               :acknowledged="acknowledged.has(r.code)"

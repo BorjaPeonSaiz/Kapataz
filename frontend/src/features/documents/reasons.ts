@@ -43,15 +43,36 @@ export function sortReasons(reasons: ReviewReason[]): ReviewReason[] {
  * Texto del motivo por su código (con importes formateados en es-ES). `detail` del servidor solo
  * se usa si llega un código que esta versión no conoce.
  */
-export function reasonText(t: T, te: Te, r: ReviewReason): string {
-  const key = `documents.reason.${r.code}`;
+export function reasonText(t: T, te: Te, r: ReviewReason, labels?: FieldLabels): string {
+  const base = `documents.reason.${r.code}`;
+  const label = r.field ? labels?.get(r.field) : undefined;
+  const key = LABELLED.has(r.code) && !label ? `${base}Generic` : base;
   if (!te(key)) return r.detail || t("documents.reason.unknown");
   return t(key, {
     printed: formatMoney(r.printed),
     expected: formatMoney(r.expected),
     difference: formatMoney(r.difference),
+    field: label ?? "",
+    Field: capitalize(label ?? ""),
   });
 }
+
+/** Etiquetas legibles de los campos de la extracción, por ruta (`customer.tax_id`). */
+export type FieldLabels = ReadonlyMap<string, string>;
+
+export function fieldLabels(fields: ReadonlyArray<{ path: string; label: string }>): FieldLabels {
+  return new Map(fields.map((f) => [f.path, f.label]));
+}
+
+const capitalize = (s: string) => (s ? s.charAt(0).toLocaleUpperCase("es-ES") + s.slice(1) : s);
+
+/** Códigos cuyo texto nombra el campo; sin etiqueta usan la variante `<código>Generic`. */
+const LABELLED = new Set<string>([
+  "falta_dato",
+  "confianza_baja",
+  "nif_no_valido",
+  "linea_no_cuadra",
+]);
 
 /**
  * Motivo completo para un pendiente del 409: se busca en los `review_reasons` del detalle por

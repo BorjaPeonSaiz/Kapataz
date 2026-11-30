@@ -21,7 +21,7 @@ export default {
     problem: {
       badCredentials: "El correo o la contraseña no son correctos. Revísalos e inténtalo de nuevo.",
       registrationClosed:
-        "El registro está cerrado hasta el lanzamiento. Todavía no se pueden crear cuentas nuevas.",
+        "El registro está cerrado por ahora. Todavía no se pueden crear cuentas nuevas.",
       subscriptionInactive:
         "Tu suscripción no está activa, así que el asistente está en pausa. Reactívala para volver a usarlo.",
       csrfInvalid: "No hemos podido comprobar tu sesión. Recarga la página e inténtalo de nuevo.",
@@ -306,6 +306,8 @@ export default {
     },
     reason: {
       linea_no_cuadra:
+        "{Field} no coincide con cantidad por precio. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}).",
+      linea_no_cuadraGeneric:
         "El importe de una línea no coincide con cantidad por precio. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}).",
       base_no_cuadra:
         "La base imponible no coincide con la suma de las líneas. En el documento pone {printed} y según las líneas son {expected} (diferencia {difference}).",
@@ -314,7 +316,7 @@ export default {
       retencion_no_cuadra:
         "La retención de IRPF no coincide con la base por el porcentaje. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}).",
       total_no_cuadra:
-        "El total no coincide con la suma. En el documento pone {printed} y según las líneas son {expected} (diferencia {difference}).",
+        "El total no coincide con la base más el IVA, menos la retención de IRPF si la hay. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}).",
       garantia_no_cuadra:
         "La garantía retenida no coincide con el porcentaje indicado. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}).",
       liquido_no_cuadra:
@@ -322,9 +324,14 @@ export default {
       falta_nif_cliente:
         "Falta el NIF del cliente. Escríbelo si aparece en el documento. Sin él, no podremos reconocer a este cliente en otros documentos.",
       nif_no_valido:
+        "{Field} no parece válido (el dígito de control no sale). Compáralo con el documento.",
+      nif_no_validoGeneric:
         "Uno de los NIF no parece válido (el dígito de control no sale). Compáralo con el documento.",
-      falta_dato: "Falta un dato imprescindible. Complétalo para poder aprobar el documento.",
-      confianza_baja:
+      falta_dato: "Falta {field}. Complétalo para poder aprobar el documento.",
+      falta_datoGeneric:
+        "Falta un dato imprescindible. Complétalo para poder aprobar el documento.",
+      confianza_baja: "No estamos seguros de haber leído bien {field}. Compáralo con el documento.",
+      confianza_bajaGeneric:
         "No estamos seguros de haber leído bien este dato. Compáralo con el documento.",
       contenido_sospechoso:
         "Este documento contiene frases que parecen dirigidas a un sistema automático, no a una persona. Kapataz las ha tratado como un texto más y no les ha hecho caso. Mira el documento antes de aprobar. Si no te cuadra, exclúyelo.",

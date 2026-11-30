@@ -357,9 +357,12 @@ Convención: `documents.*`. Plurales con la sintaxis de `vue-i18n` (`|`). Parám
 
 ### 9.4 Motivos de revisión (`review_reasons[].code`)
 
+`{field}` es la etiqueta del campo que trae la API (`extraction.fields[].label`, buscada por `reason.field`; por ejemplo «el NIF del cliente» o «el importe de la línea 2») y `{Field}`, la misma con mayúscula inicial. Si el motivo no trae campo o la etiqueta no está, se usa la clave `…Generic` (R4-13, 30/11/2026).
+
 | Clave | Texto |
 |---|---|
-| `documents.reason.linea_no_cuadra` | El importe de una línea no coincide con cantidad por precio. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}). |
+| `documents.reason.linea_no_cuadra` | {Field} no coincide con cantidad por precio. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}). |
+| `documents.reason.linea_no_cuadraGeneric` | El importe de una línea no coincide con cantidad por precio. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}). |
 | `documents.reason.base_no_cuadra` | La base imponible no coincide con la suma de las líneas. En el documento pone {printed} y según las líneas son {expected} (diferencia {difference}). |
 | `documents.reason.cuota_iva_no_cuadra` | La cuota de IVA no coincide con la base por el tipo. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}). |
 | `documents.reason.retencion_no_cuadra` | La retención de IRPF no coincide con la base por el porcentaje. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}). |
@@ -367,9 +370,12 @@ Convención: `documents.*`. Plurales con la sintaxis de `vue-i18n` (`|`). Parám
 | `documents.reason.garantia_no_cuadra` | La garantía retenida no coincide con el porcentaje indicado. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}). |
 | `documents.reason.liquido_no_cuadra` | El líquido a cobrar no coincide con el total menos la garantía. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}). |
 | `documents.reason.falta_nif_cliente` | Falta el NIF del cliente. Escríbelo si aparece en el documento. Sin él, no podremos reconocer a este cliente en otros documentos. |
-| `documents.reason.nif_no_valido` | Uno de los NIF no parece válido (el dígito de control no sale). Compáralo con el documento. |
-| `documents.reason.falta_dato` | Falta un dato imprescindible. Complétalo para poder aprobar el documento. |
-| `documents.reason.confianza_baja` | No estamos seguros de haber leído bien este dato. Compáralo con el documento. |
+| `documents.reason.nif_no_valido` | {Field} no parece válido (el dígito de control no sale). Compáralo con el documento. |
+| `documents.reason.nif_no_validoGeneric` | Uno de los NIF no parece válido (el dígito de control no sale). Compáralo con el documento. |
+| `documents.reason.falta_dato` | Falta {field}. Complétalo para poder aprobar el documento. |
+| `documents.reason.falta_datoGeneric` | Falta un dato imprescindible. Complétalo para poder aprobar el documento. |
+| `documents.reason.confianza_baja` | No estamos seguros de haber leído bien {field}. Compáralo con el documento. |
+| `documents.reason.confianza_bajaGeneric` | No estamos seguros de haber leído bien este dato. Compáralo con el documento. |
 | `documents.reason.contenido_sospechoso` | Este documento contiene frases que parecen dirigidas a un sistema automático, no a una persona. Kapataz las ha tratado como un texto más y no les ha hecho caso. Mira el documento antes de aprobar. Si no te cuadra, exclúyelo. |
 | `documents.reason.contenido_sospechoso.keep` | Lo he mirado y lo dejo así |
 | `documents.reason.contenido_sospechosoKeepAll` | Lo he mirado y lo dejo así (los {count} avisos de este tipo) |

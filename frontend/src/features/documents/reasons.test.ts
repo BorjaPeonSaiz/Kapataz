@@ -1,6 +1,8 @@
+import { createI18n } from "vue-i18n";
+import esES from "@/i18n/es-ES";
 import { describe, expect, it } from "vitest";
 import type { ReviewReason } from "./api";
-import { ackableCounts, reasonText, remainingCount, resolvePending } from "./reasons";
+import { ackableCounts, fieldLabels, reasonText, remainingCount, resolvePending } from "./reasons";
 
 const known: ReviewReason[] = [
   {
@@ -62,5 +64,44 @@ describe("avisos aceptables por código", () => {
   it("aceptar un código resuelve todos sus avisos, como hace el servidor req('RF-IN-05')", () => {
     expect(remainingCount(dos, new Set())).toBe(3);
     expect(remainingCount(dos, new Set(["linea_no_cuadra"]))).toBe(1);
+  });
+});
+
+describe("motivos con el campo nombrado", () => {
+  const i18n = createI18n({ legacy: false, locale: "es-ES", messages: { "es-ES": esES } });
+  const t = i18n.global.t as unknown as (k: string, p?: Record<string, unknown>) => string;
+  const te = (k: string) => i18n.global.te(k);
+  const labels = fieldLabels([
+    { path: "customer.tax_id", label: "el NIF del cliente" },
+    { path: "lines[1].amount", label: "el importe de la línea 2" },
+  ]);
+  const base = { ...known[0]!, printed: null, expected: null, difference: null };
+
+  it("falta_dato y confianza_baja dicen qué campo req('RF-IN-05')", () => {
+    const f = { ...base, code: "falta_dato" as const, field: "customer.tax_id" };
+    expect(reasonText(t, te, f, labels)).toContain("Falta el NIF del cliente.");
+    const c = { ...f, code: "confianza_baja" as const };
+    expect(reasonText(t, te, c, labels)).toContain("haber leído bien el NIF del cliente.");
+  });
+
+  it("nif_no_valido empieza por mayúscula req('RF-IN-05')", () => {
+    const r = { ...base, code: "nif_no_valido" as const, field: "customer.tax_id" };
+    expect(reasonText(t, te, r, labels)).toMatch(/^El NIF del cliente no parece válido/);
+  });
+
+  it("linea_no_cuadra nombra la línea req('RF-IN-05')", () => {
+    const r = { ...base, code: "linea_no_cuadra" as const, field: "lines[1].amount" };
+    expect(reasonText(t, te, r, labels)).toMatch(/^El importe de la línea 2 no coincide/);
+  });
+
+  it("sin etiqueta usa el texto genérico req('RF-IN-05')", () => {
+    const r = { ...base, code: "falta_dato" as const, field: "otro" };
+    expect(reasonText(t, te, r, labels)).toContain("Falta un dato imprescindible");
+    expect(reasonText(t, te, { ...r, field: null })).toContain("Falta un dato imprescindible");
+  });
+
+  it("total_no_cuadra habla de base, IVA y retención req('RF-IN-05')", () => {
+    const text = reasonText(t, te, known[0]!, labels);
+    expect(text).toContain("base más el IVA, menos la retención de IRPF si la hay");
   });
 });
