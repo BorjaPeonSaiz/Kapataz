@@ -15,10 +15,7 @@ Aprobado por Borja el 24/11/2026: no arrastrar deuda que ya se puede cerrar. Lle
 
 Hallazgos de la revisión de cierre del Bloque 1 (`seguridad-ia`, 17/11/2026). F-02, F-04, F-07, F-08 y la revocación de sesiones, hechos el 30/11/2026 (migración 0012). Decisiones de Borja de ese día: el prefijo `__Host-` solo con `COOKIE_SECURE=true` (el modo HTTP local sigue con `kapataz_*`) y, para el riesgo residual de F-02 (quien se registra después con el mismo email), un aviso en el texto del email. Falta probarlo en un navegador real.
 
-- **Restos de F-01** (Borja, 30/11/2026: servicio `kapataz-migrate` aparte):
-  - `kapataz-admin` corre en `kapataz-tools` y recibe la URL del propietario sin usarla. Separar un servicio `kapataz-migrate`, único con esa URL; `kapataz-tools`, con el rol de la app;
-  - `deploy/deploy.sh` podría lanzar `deploy/check-compose-env.sh production .env` antes de migrar, pero haría falta jq en el servidor;
-  - el `.env.local` del portátil conserva la línea antigua `DATABASE_MIGRATION_URL` (vacía e inocua; borrarla a mano, no está en el repositorio).
+- **Restos de F-01:** `kapataz-migrate` separado y `deploy.sh` con `check-compose-env.sh` (sin jq: Python de la imagen), hechos el 30/11/2026 (`plataforma-entrega`). Queda, a mano: el `.env.local` del portátil conserva la línea antigua `DATABASE_MIGRATION_URL` (inocua: Compose la vacía en `kapataz`, `kapataz-worker` y `kapataz-tools`, y `kapataz-migrate` no lee el `.env`; borrarla, no está en el repositorio).
 
 F-03 sigue en el Bloque 10.
 
@@ -41,7 +38,6 @@ El plan y ADR-002 lo piden, pero no está en `pyproject.toml` ni en `uv.lock`. H
 - **Bloque 1 (17/11/2026):**
   - M-04: los mensajes repiten constantes (`MIN_PASSWORD_LENGTH`, 4000); `InvalidChatMessageError` está en `application`, pero hereda de `DomainError`.
   - M-05: `FakeLlm` y `FakeEmail` acumulan mensajes y tokens en memoria en la app real; la captura debería existir solo en las pruebas.
-  - M-06: el CI no comprueba que `schema.d.ts` esté al día, y `problem.ts` no cubre todos los tipos de error del backend.
 - **Bloque 2 (19/11/2026), antes del Bloque 8:**
   - I-07: las comprobaciones de RN-F-06 están en cuatro sitios (`missing_issue_data`, `issue`, `party.py`, `_parties` de `IssueInvoice`); la pantalla de confirmación y la emisión deben dar la misma lista.
   - M-01: `check_issue_date` se llama dos veces.
@@ -54,21 +50,12 @@ El plan y ADR-002 lo piden, pero no está en `pyproject.toml` ni en `uv.lock`. H
   - M-11: `_locked_head` es poco legible.
   - M-13: código sobrante y mensajes que repiten lo obvio.
 - **Bloque 4 (revisiones de cierre del 28/11/2026; Borja, 29/11/2026):**
-  - R4-05: dos enums `TextSource` (`domain/documents/source_document.py` y `use_cases/read_document_text.py`), y `ports/structured_llm.py`, `interpretation/pages.py` y `ai_usage/metering.py` importan `DocumentText` de un caso de uso. Un solo enum (el del dominio) y `DocumentText`/`DocumentPage` a `ports/pdf.py`, sin cambiar las etiquetas «texto»/«ocr» del prompt (cambiaría la huella). `ImportDocument`, `IngestDocument` y `ReadDocumentText` siguen en la raíz de `use_cases/`.
   - R4-08 y S4-12: `api/errors.py` conoce los SQLSTATE `KZF08` y `KZF02`. Que la unidad de trabajo los traduzca a errores de aplicación con su slug, y que KZF08 distinga «no se modifica» de «aprobado sin histórico».
   - R4-09: prueba de que los `Literal` de `api/schemas/documents.py` coinciden con los enums del dominio (un valor nuevo da hoy un 500 al serializar).
   - R4-10: `SourceDocumentRepository.list_extractions` solo lo usan las pruebas; quitarlo si la medición de RNF-06 no lo usa. `HistoricalRepository.reassign_customer` se queda (ADR-017) hasta la fusión de clientes.
-  - R4-12: `_euros` de `domain/documents/review.py` agrupa millares desde 1.000 y `Intl` es-ES desde 10.000; alinearlos y corregir el ejemplo de `docs/05`.
-  - R4-13: los textos de motivo no dicen qué campo o línea (`falta_dato`, `confianza_baja`, `linea_no_cuadra`, `nif_no_valido`), y `total_no_cuadra` dice «según las líneas» cuando lo esperado es base + cuota − IRPF.
-  - R4-14: `form.ts` enseña los importes con punto y lee «1.210» como 1,21 €; enseñarlos con coma y tratar `^\d{1,3}(\.\d{3})+$` como millares.
-  - R4-15 (resto): `readSse` a `lib/` (hoy el store de documentos lo importa de `features/chat`) y la rama muerta de `falta_nif_cliente` en `goToReason`.
-  - Lote y avisos de IA de la lista: los `GET ?status=…` traen una sola página de 100; con más fallidos o en proceso se ve parcial.
-  - S4-06, lo barato: `prctl(PR_SET_DUMPABLE, 0)` al arrancar el worker (el proceso aislado del PDF corre con el mismo uid y puede leer `/proc/<ppid>/environ`) y secretos en ficheros `*_FILE` en vez de variables de entorno. Lo completo, en el Bloque 12.
+  - R4-13 (resto, frontend; 30/11/2026): el backend ya nombra el campo en `confianza_baja` y `nif_no_valido`, y `docs/05` §9.4 trae el texto nuevo de `total_no_cuadra` (base + IVA − IRPF). Falta que `es-ES.ts` use la etiqueta del campo (`extraction.fields[].label`, buscando `reason.field`) en `falta_dato`, `confianza_baja`, `nif_no_valido` y `linea_no_cuadra`, y siga la fila nueva de §9.4. El texto del backend de `total_no_cuadra` lo fija el escenario «Extracción que no cuadra» de `docs/01`: cambiarlo necesita a Borja.
   - `docs/03`, T-42: mencionar el tope de 60.000 caracteres por documento (el límite de subidas a la vez ya está en T-54, S4-13).
-  - `suspicious.py`: «Instrucciones del sistema de riego» da un falso positivo (también en plural); valorar exigir contexto.
   - S4-19 (bajo): la sesión se valida en `UploadSlotsMiddleware` antes de esperar hueco y leer el cuerpo, y `CurrentUser` reutiliza el usuario guardado en `request.state`. Una sesión revocada mientras tanto aún importa esa subida en su propia cuenta. Volver a comprobar la sesión en `upload_documents` justo antes de importar, o documentarlo como riesgo aceptado.
-  - S4-20 (bajo): `suspicious.py` quita los invisibles Cf pero no U+034F, los selectores de variación U+FE00-FE0F ni los rellenos hangul (U+115F, U+1160, U+3164), y una frase que mezcle un invisible dentro de una palabra con otro en lugar de un espacio no casa con ninguna lectura. Quitar por categoría (`Mn`, `Me`, `Cf` y los rellenos hangul) y probar una lectura sin espacios.
-  - Seudonimización: un NIF con cifras de ancho completo («１２.３４５.６７８-Z») lo encuentra `\d` pero `TaxId` lo rechaza por `isascii` y no se tapa. Normalizar con NFKC antes de los patrones de `rules.py`.
   - Seudonimización (riesgo residual de S4-14, aceptado): un NIF no registrado partido entre dos líneas, con guion entre cifras o impreso en grupos 4+4 con un grupo que parece un año («2019 1234 Z») no se reconoce. El diccionario sigue tapando los registrados.
 - **Objetos de valor con datos personales** (`backend-fastapi`, fase 3b del Bloque 4): decidir una sola política de `repr` (hoy solo `Iban` oculta parte del valor; `TaxId`, `EmailAddress` y `PhoneNumber` lo muestran entero); mover `PhoneNumber` e `Iban` a un módulo común del dominio si `Customer` los necesita; valorar el dígito de control nacional (CCC) en los IBAN españoles, que no está en RF-CF-01.
 - **Glosario (lo aprueba Borja):** nombre comercial, teléfono, email e IBAN del profesional (`trade_name`, `phone`, `email`, `iban`; fase 3b del Bloque 4); M-08 del Bloque 1 (`Account` y `Courtesy` en código para la cuenta y la cuenta de cortesía), M-05 del Bloque 2 (`BillingPhase` del glosario frente a `PhaseType`; `AdditionalWork` no existe como tipo) y M-7 del Bloque 3 (`AccountNotFoundError` frente a `TenantAlreadyExistsError`).
@@ -80,20 +67,12 @@ El plan y ADR-002 lo piden, pero no está en `pyproject.toml` ni en `uv.lock`. H
 - Dominio: exponer `dni_letter` y `cif_control_digit` para que el generador no copie el algoritmo (M-1 del Bloque 3).
 - `seed_demo` comprueba el rol con `current_user`: un superusuario con `SET ROLE kapataz_app` pasa la comprobación. Aceptable para una herramienta de operador; anotarlo en su docstring.
 - SQLSTATE `KZF14` (migración 0004) rompe la regla de que `KZFnn` sigue a `RN-F-nn`: anotarlo donde se documentan los códigos.
-- `zoneinfo` en Windows depende de `tzdata`, que solo llega como dependencia de desarrollo; valorar declararlo como dependencia de la app.
 - `backend/src/kapataz/static/` tiene restos del build del frontend (está en `.gitignore`; vaciarlo a mano).
-- Texto del frontend: `frontend/src/i18n/es-ES.ts` dice «El registro está cerrado hasta el lanzamiento»; revisarlo con RN-13.
-- npm: 14 vulnerabilidades moderadas en herramientas de desarrollo (`minimatch` y `glob`), sin arreglo compatible. Revisar si ya lo hay.
+- Texto del frontend: «El registro está cerrado hasta el lanzamiento» (`es-ES.ts`) contradice RN-13. Propuesta de `arquitecto-vue`: «El registro está cerrado por ahora. Todavía no se pueden crear cuentas nuevas.» Pendiente de Borja.
+- npm: quedan 5 vulnerabilidades moderadas en herramientas de desarrollo (`@vue/test-utils` → `js-beautify` → `editorconfig`/`glob`/`minimatch`), que solo se arreglan con `npm audit fix --force` (30/11/2026; eran 14).
 - **Tesseract fijado (fase 3b del Bloque 4, `plataforma-entrega`, 24/11/2026):**
   - si Debian retira `tesseract-ocr 5.5.0-1+b1` o `tesseract-ocr-spa 1:4.1.0-2`, el build falla. Propuesta: recurrir a `snapshot.debian.org` solo para esos paquetes y un aviso periódico (workflow programado o Renovate) que abra un PR con versión y huella nuevas;
-  - el CI hace el OCR con Tesseract 5.3.4 de Ubuntu y la imagen con 5.5.0 de Debian (el modelo es el mismo). Propuesta: ejecutar las pruebas de OCR dentro de la imagen en el job `imagen`.
-- `tests/unit/domain/extraction_truth.py` repite la conversión de `tools/demo_history.extraction_from_truth`; que delegue en ella (fase 3b del Bloque 4).
-- Una petición de IA con la ruta sin configurar deja en `ai_usage` una fila `failed` con 0 tokens; comprobar la configuración antes de reservar (fase 3b del Bloque 4).
-- Segunda revisión de seguridad del Bloque 2, menores: `search_path` podría ser `pg_catalog, pg_temp`; `.semgrep/` y `.github/` sin CODEOWNERS; la regla de Semgrep no detecta `float` implícito (división entre enteros).
 - ADR-025 y `docs/03` (T-09, T-12): citar el límite de Argon2, el CSRF ligado a la sesión, las cookies `__Host-` y la contraseña guardada en el enlace de verificación (30/11/2026).
-- **Excepción de Trivy (`seguridad-ia`, 30/11/2026, pasada corta sobre los arreglos del CI del PR #8):**
-  - S4-R-01 (bajo): anclar la ruta de `.trivy/secret-allow.yaml` a la de la imagen (`^/?app/\.venv/lib/python[0-9.]+/site-packages/anthropic/`), confirmarlo con un escaneo en local y anotar en el comentario que se revise en cada actualización de `anthropic` (si los falsos positivos desaparecen, se borra).
-  - S4-R-02 (bajo): `.trivy/` en CODEOWNERS junto con `.semgrep/` y `.github/`; en la revisión, ninguna excepción genérica.
 
 ## Bloque 6 (agente y chat)
 
@@ -171,7 +150,8 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - Pedir al administrador que la base de datos de KronoQR no esté en `kronoqr-app`, y anotarlo en ADR-014.
 - Confiar en toda la subred de `kronoqr-app` permite que cualquier contenedor de KronoQR falsee `X-Forwarded-For` y `X-Forwarded-Proto` (riesgo aceptado en ADR-014 y T-69). Si se quiere cerrar, fijar la IP del nginx. En local, nginx ve siempre la puerta de enlace de Docker Desktop, así que la IP real del cliente solo se prueba en producción.
 - `tests/e2e_api/test_transporte.py` contra producción, tras el primer despliegue.
-- S4-06, lo completo: leer los PDF en un contenedor aparte sin red, sin secretos y sin el volumen de subidas (o nsjail/bubblewrap con seccomp). Hoy un fallo de memoria en PDFium daría acceso al entorno del worker, a las subidas de todas las cuentas y a internet. Mantener pypdfium2 al día con `pip-audit`.
+- S4-06, lo completo: leer los PDF en un contenedor aparte sin red, sin secretos y sin el volumen de subidas (o nsjail/bubblewrap con seccomp). Hoy un fallo de memoria en PDFium daría acceso al entorno del worker, a las subidas de todas las cuentas y a internet. Mantener pypdfium2 al día con `pip-audit`. Lo barato ya está (30/11/2026): el worker se marca no volcable (`prctl(PR_SET_DUMPABLE, 0)`) y el proceso aislado ya no lee su `/proc/<pid>/environ`.
+- S4-06, secretos en ficheros (`*_FILE`, secretos de Compose) en lugar de variables de entorno (`plataforma-entrega`, 30/11/2026, propuesta para Borja): no se hizo en el PR de limpieza. Con el mismo uid, el proceso aislado podría leer `/run/secrets/*` igual que leía el entorno, así que solo protege de verdad junto con lo completo (otro uid u otro contenedor). Además toca `settings.py` (leer `SECRET_KEY_FILE`, `ANTHROPIC_API_KEY_FILE`, `SMTP_PASSWORD_FILE` y la contraseña de `DATABASE_URL`, que hoy compone Compose), `docker-compose.yml` (`secrets:` con ficheros legibles por el uid 10001), las plantillas `.env`, `check-compose-env.sh` y `despliegue.md`. Hacerlo a la vez.
 
 ### Integridad fiscal y AEAT
 

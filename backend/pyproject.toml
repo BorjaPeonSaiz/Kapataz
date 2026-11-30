@@ -35,6 +35,11 @@ dependencies = [
     "psycopg[binary]>=3.3.9",
     # Subida de PDF (multipart/form-data, RF-IN-01): el parser que usa Starlette.
     "python-multipart>=0.0.34",
+    # Zona horaria Europe/Madrid (ZoneInfo: fecha fiscal de RN-F-04 y mes de
+    # uso de IA). Windows no trae la base de datos de zonas y una imagen slim
+    # puede no traerla: sin tzdata, ZoneInfo falla. Hoy también llega con
+    # procrastinate, pero la app no depende de eso.
+    "tzdata>=2026.6",
 ]
 
 [project.scripts]

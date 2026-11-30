@@ -239,7 +239,7 @@ main() {
     kapataz_log "arrancando kapataz-db"
     local_compose up --detach --wait --wait-timeout "$KAPATAZ_WAIT_TIMEOUT" kapataz-db
     kapataz_log "aplicando migraciones"
-    local_compose run --rm --no-deps kapataz-tools
+    local_compose run --rm --no-deps kapataz-migrate
     kapataz_log "arrancando kapataz y kapataz-worker"
     local_compose up --detach --no-build --wait --wait-timeout "$KAPATAZ_WAIT_TIMEOUT" \
         kapataz kapataz-worker

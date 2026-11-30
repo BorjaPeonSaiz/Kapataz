@@ -1,0 +1,21 @@
+# Propietarios del código (S4-R-02 y segunda revisión de seguridad del Bloque 2).
+#
+# Rutas que deciden qué comprueba el CI, qué excepciones admite y qué cambia
+# en el esquema de la base de datos (RLS, triggers fiscales, permisos). Un PR
+# que las toque pide la revisión de su propietario. En la revisión no se
+# acepta ninguna excepción genérica (Trivy, Semgrep, gitleaks): cada una,
+# acotada a su ruta y explicada.
+#
+# La última regla que coincide es la que manda.
+
+# CI, workflows y este mismo fichero.
+/.github/ @BorjaPeonSaiz
+
+# Reglas propias de Semgrep (p. ej., sin float en domain/billing, ADR-009).
+/.semgrep/ @BorjaPeonSaiz
+
+# Excepciones del escáner de secretos de Trivy.
+/.trivy/ @BorjaPeonSaiz
+
+# Migraciones de Alembic: RLS, triggers KZF y permisos de los roles (ADR-024).
+/backend/alembic/ @BorjaPeonSaiz

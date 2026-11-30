@@ -14,12 +14,11 @@
 
 name: kapataz
 
-x-kapataz-app: &kapataz-app
+# Lo común a todo contenedor con la imagen de Kapataz: sin root (lo fija el
+# Dockerfile), de solo lectura y sin capacidades.
+x-kapataz-image: &kapataz-image
   image: "kapataz:${KAPATAZ_IMAGE_TAG:?Falta KAPATAZ_IMAGE_TAG; usa deploy/compose.sh o deploy/local-up.sh}"
   pull_policy: never
-  restart: unless-stopped
-  env_file:
-    - ${KAPATAZ_ENV_FILE:-.env}
   read_only: true
   tmpfs:
     - /tmp:size=64m,mode=1777
@@ -27,23 +26,31 @@ x-kapataz-app: &kapataz-app
     - ALL
   security_opt:
     - no-new-privileges:true
-  volumes:
-    - kapataz-uploads:/data/uploads
   logging: &kapataz-logging
     driver: json-file
     options:
       max-size: "10m"
       max-file: "5"
 
+# La app (api, worker y herramientas de operador): reciben el .env y el
+# volumen de ficheros. kapataz-migrate no.
+x-kapataz-app: &kapataz-app
+  <<: *kapataz-image
+  restart: unless-stopped
+  env_file:
+    - ${KAPATAZ_ENV_FILE:-.env}
+  volumes:
+    - kapataz-uploads:/data/uploads
+
 # Los contenedores de la app no necesitan las contraseñas de PostgreSQL: se
 # vacían aunque estén en .env (solo sirven para kapataz-db y para componer
 # las URL de conexión).
 #
 # Rol propietario (kapataz_owner, no sujeto a RLS; ADR-024): su URL no está en
-# .env. Solo la recibe kapataz-tools, que la compone abajo para Alembic. Aquí
-# se vacía también, por si un .env antiguo aún la trae: kapataz y
-# kapataz-worker nunca la reciben. Lo comprueba deploy/check-compose-env.sh
-# en el CI.
+# .env. Solo la recibe kapataz-migrate, que la compone abajo para Alembic. Aquí
+# se vacía también, por si un .env antiguo aún la trae: kapataz,
+# kapataz-worker y kapataz-tools nunca la reciben. Lo comprueba
+# deploy/check-compose-env.sh en el CI y en cada despliegue.
 #
 # APP_ENV es obligatoria y la app no tiene valor por defecto (F-08): sin ella
 # en el .env, Compose no arranca nada en vez de arrancar en modo local.
@@ -130,18 +137,39 @@ services:
         reservations:
           memory: 256m
 
-  # Tareas puntuales con la misma imagen: migraciones y kapataz-admin.
-  # No arranca con «up»; se usa con «run --rm». Solo ve la base de datos.
-  # Es el único contenedor de la app con la URL del rol propietario, que
-  # backend/alembic/env.py lee de DATABASE_MIGRATION_URL.
+  # Herramientas de operador con la misma imagen (kapataz-admin). No arranca
+  # con «up»; se usa con «run --rm». Solo ve la base de datos, con el rol de
+  # la app (kapataz_app, sujeto a RLS), como la api y el worker. No ejecuta
+  # migraciones: eso es kapataz-migrate.
   kapataz-tools:
     <<: *kapataz-app
     restart: "no"
     profiles: ["tools"]
     working_dir: /app
-    command: ["alembic", "upgrade", "head"]
+    command: ["kapataz-admin", "--help"]
     environment:
       <<: *kapataz-app-environment
+    depends_on:
+      kapataz-db:
+        condition: service_healthy
+    networks:
+      - kapataz-internal
+    healthcheck:
+      disable: true
+
+  # Migraciones (alembic upgrade head). Es el único contenedor con la URL del
+  # rol propietario (kapataz_owner, no sujeto a RLS; ADR-024), que
+  # backend/alembic/env.py lee de DATABASE_MIGRATION_URL. No recibe el .env
+  # ni el volumen de ficheros: ni la clave de sesión, ni la de la API de
+  # Claude, ni la del SMTP. No arranca con «up»: lo lanzan deploy/deploy.sh y
+  # deploy/local-up.sh con «run --rm».
+  kapataz-migrate:
+    <<: *kapataz-image
+    restart: "no"
+    profiles: ["tools"]
+    working_dir: /app
+    command: ["alembic", "upgrade", "head"]
+    environment:
       DATABASE_MIGRATION_URL: "postgresql+asyncpg://kapataz_owner:${KAPATAZ_OWNER_DB_PASSWORD:?Falta KAPATAZ_OWNER_DB_PASSWORD}@kapataz-db:5432/kapataz"
     depends_on:
       kapataz-db:

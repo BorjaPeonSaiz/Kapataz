@@ -5,6 +5,11 @@
 # Prueba local (desde la raíz del repositorio, con la imagen fijada en ci.yml):
 #   docker run --rm -v "$PWD:/src" -w /src <SEMGREP_IMAGE> \
 #     semgrep scan --metrics=off --error --config .semgrep/
+#
+# Cada regla tiene sus casos en .semgrep/kapataz.py («ruleid» y «ok»), que el
+# CI comprueba con:
+#   semgrep scan --test --metrics=off --config .semgrep/kapataz.yml .semgrep/kapataz.py
+# Una regla nueva o un cambio de regla lleva sus casos en el mismo PR.
 
 rules:
   - id: kapataz-billing-sin-float
@@ -39,3 +44,58 @@ rules:
           - metavariable-regex:
               metavariable: $LIT
               regex: ^\S*[.eE]\S*$
+
+  - id: kapataz-billing-division-entre-enteros
+    # ADR-009, segunda revisión de seguridad del Bloque 2. En Python 3, «/»
+    # entre dos enteros da un float aunque no aparezca la palabra float: la
+    # regla de arriba no lo ve. Los cálculos van con Fraction o Decimal
+    # («Fraction(x) / 100», «importe.as_fraction() / …»), y la división entera
+    # es «//».
+    #
+    # Solo marca lo que es seguro que es entero a los dos lados, para no dar
+    # falsos positivos: literales enteros, variables y parámetros anotados o
+    # deducidos como int, y len(…), int(…), round(x) con un solo argumento y
+    # .numerator o .denominator. Un entero que Semgrep no puede deducir (por
+    # ejemplo, sum(…) o un atributo de una clase) no se marca: lo cubren las
+    # pruebas de propiedades y la mutación de domain/billing.
+    message: >-
+      División entre enteros en domain/billing: «/» da un float (ADR-009).
+      Usa Fraction(a, b) o Fraction(a) / b, Decimal, o «//» si es división
+      entera.
+    severity: ERROR
+    languages: [python]
+    metadata:
+      adr: ADR-009
+      category: correctness
+    paths:
+      include:
+        - "/backend/src/kapataz/domain/billing/"
+    # Las cuatro combinaciones de «entero deducido» (metavariable-type) y
+    # «expresión entera» (regex) a cada lado. La regex exige una sola llamada,
+    # con un nivel de paréntesis dentro: así «int(a) * f(b)» no cuenta como
+    # «int(…)». Semgrep no admite las fusiones de YAML («<<»): va repetida.
+    pattern-either:
+      - patterns:
+          - pattern-either: [{pattern: $A / $B}, {pattern: $A /= $B}]
+          - metavariable-type: {metavariable: $A, type: int}
+          - metavariable-type: {metavariable: $B, type: int}
+      - patterns:
+          - pattern-either: [{pattern: $A / $B}, {pattern: $A /= $B}]
+          - metavariable-type: {metavariable: $A, type: int}
+          - metavariable-regex:
+              metavariable: $B
+              regex: ^(?:(?:len|int)\((?:[^()]|\([^()]*\))*\)|round\([^(),]*\)|[\w.]+\.(?:numerator|denominator))$
+      - patterns:
+          - pattern-either: [{pattern: $A / $B}, {pattern: $A /= $B}]
+          - metavariable-regex:
+              metavariable: $A
+              regex: ^(?:(?:len|int)\((?:[^()]|\([^()]*\))*\)|round\([^(),]*\)|[\w.]+\.(?:numerator|denominator))$
+          - metavariable-type: {metavariable: $B, type: int}
+      - patterns:
+          - pattern-either: [{pattern: $A / $B}, {pattern: $A /= $B}]
+          - metavariable-regex:
+              metavariable: $A
+              regex: ^(?:(?:len|int)\((?:[^()]|\([^()]*\))*\)|round\([^(),]*\)|[\w.]+\.(?:numerator|denominator))$
+          - metavariable-regex:
+              metavariable: $B
+              regex: ^(?:(?:len|int)\((?:[^()]|\([^()]*\))*\)|round\([^(),]*\)|[\w.]+\.(?:numerator|denominator))$

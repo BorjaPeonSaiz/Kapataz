@@ -4,6 +4,7 @@
 #   sh deploy/compose.sh ps
 #   sh deploy/compose.sh logs --tail=200 kapataz
 #   sh deploy/compose.sh run --rm kapataz-tools kapataz-admin create-user --email ...
+#   (las migraciones solo las lanza deploy.sh, con kapataz-migrate)
 #
 # Toma la etiqueta de .deploy/current, salvo que se pase KAPATAZ_IMAGE_TAG.
 # Para desplegar o volver atrás no se usa: deploy.sh y rollback.sh.

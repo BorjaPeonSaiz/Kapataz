@@ -6,9 +6,13 @@
 # Pasos:
 #   1. Construye kapataz:<commit> en el servidor desde «git archive» (solo lo
 #      versionado entra en el contexto; nunca .env).
-#   2. Deja /opt/kapataz en ese commit (docker-compose.yml y postgres-init).
+#   2. Deja /opt/kapataz en ese commit (docker-compose.yml y postgres-init) y
+#      comprueba que .env y docker-compose.yml solo dan las credenciales de
+#      kapataz_owner a kapataz-db y kapataz-migrate (deploy/check-compose-env.sh,
+#      con el Python de la imagen nueva: el servidor no necesita jq ni python3).
 #   3. Copia cifrada de la base de datos (deploy/backup-db.sh), si ya existe.
-#   4. Migraciones con alembic upgrade head (servicio kapataz-tools).
+#   4. Migraciones con alembic upgrade head (servicio kapataz-migrate, el único
+#      con la URL del rol propietario).
 #   5. up -d de kapataz y kapataz-worker y espera a que estén sanos.
 #   6. Comprueba /api/health desde la red kronoqr-app.
 # Si falla algo a partir del paso 2, vuelve al commit y a la etiqueta
@@ -92,8 +96,14 @@ main() {
         trap - EXIT
     fi
 
-    # 2. Árbol de trabajo
+    # 2. Árbol de trabajo y credenciales de PostgreSQL (ADR-024)
     kapataz_checkout "$commit"
+    if ! KAPATAZ_CHECK_IMAGE=kapataz:$commit KAPATAZ_IMAGE_TAG=$commit \
+        sh "$KAPATAZ_ROOT/deploy/check-compose-env.sh" production "$KAPATAZ_ROOT/.env"; then
+        kapataz_log "kapataz_owner llegaría a otros servicios; no se despliega"
+        restore_previous
+        exit 1
+    fi
 
     # 3. Copia de la base de datos
     if kapataz_db_running; then
@@ -116,7 +126,7 @@ main() {
         exit 1
     fi
     kapataz_log "aplicando migraciones"
-    if ! KAPATAZ_IMAGE_TAG=$commit kapataz_compose run --rm --no-deps kapataz-tools; then
+    if ! KAPATAZ_IMAGE_TAG=$commit kapataz_compose run --rm --no-deps kapataz-migrate; then
         kapataz_log "las migraciones han fallado"
         restore_previous
         exit 1

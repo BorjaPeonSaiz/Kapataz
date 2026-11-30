@@ -111,3 +111,26 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \
 # FORWARDED_ALLOW_IPS viene del entorno: en producción, la subred de
 # kronoqr-app (ADR-014). exec para que uvicorn reciba las señales de parada.
 CMD ["sh", "-c", "exec uvicorn kapataz.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips \"$FORWARDED_ALLOW_IPS\""]
+
+# ---------------------------------------------------------------- pruebas de OCR (solo CI)
+# No entra en la imagen final. Es la imagen de arriba, con sus mismas capas y
+# su Tesseract fijado, más las dependencias de desarrollo (pytest), para que
+# las pruebas de OCR corran con el Tesseract de la imagen y no con el de
+# Ubuntu del CI. La construye el job «imagen» con --target ocr-test. Las
+# pruebas no se copian (.dockerignore las deja fuera): se montan del
+# repositorio, de solo lectura, al ejecutarla.
+FROM runtime AS ocr-test
+
+USER root
+COPY --from=uv /uv /usr/local/bin/uv
+RUN --mount=type=cache,target=/root/.cache/uv \
+    UV_PROJECT_ENVIRONMENT=/app/.venv UV_PYTHON=/usr/local/bin/python3.12 \
+    UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 \
+    uv sync --locked --group dev
+USER 10001:10001
+
+# ---------------------------------------------------------------- imagen final
+# La última etapa es la que construyen deploy/deploy.sh y Compose, sin
+# --target: la imagen «runtime», tal cual.
+FROM runtime
+USER 10001:10001
