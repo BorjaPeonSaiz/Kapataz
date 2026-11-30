@@ -197,6 +197,16 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - En el portátil funciona (`https://192.168.4.37:8443`); desde el móvil no abre. El cortafuegos activo es el de Bitdefender, que sustituye al de Windows, y la regla para `com.docker.backend.exe` con el puerto 8443 no bastó.
 - Por revisar: tipo de red de la Ethernet en Bitdefender (Hogar/Oficina) y modo oculto; que el móvil esté en `192.168.4.0/22` y no en una red de invitados; el error exacto del móvil; probar con el cortafuegos desactivado un momento. El portátil también tiene la Wi-Fi conectada (`192.168.4.33`).
 
+## Excepción aprobada: evaluación con Claude real del Bloque 4 (fase 6)
+
+Borja, 30/11/2026: aplazada por presupuesto, hasta que él avise de que se puede lanzar. Debe hacerse antes de la 1.0.0. Se junta con las evaluaciones de pago del Bloque 6 si para entonces ya existen.
+
+- Tramo 1 (prueba corta de 5 documentos y barrido low/medium/high) y tramo 2 (confirmación ×2 y variante sin seudónimos), según `docs/04-evaluacion-ia.md` §4.1. Guía para Borja en `docs/pruebas_IA_coste/README.md`; arnés en `backend/tests/evals/`. Antes de lanzarlo, rehacer la estimación con los precios del día.
+- Queda sin medir: RNF-06 (precisión en campos críticos), RNF-05 (tiempo por documento), la clasificación, la confianza de los campos erróneos y el coste real por documento. El criterio de terminado del Bloque 4 se cumple a medias hasta entonces.
+- Queda sin decidir: modelo y `effort` en `platform_settings` (sin ellos, la app responde «IA no disponible»), y una llamada frente a dos.
+- Queda abierta la condición de S4-07: si el modelo marca `texto_oculto` en las trampas.
+- Si la precisión no llega, el arreglo (prompts o esquema) va en un PR propio, con el registro en `docs/04` §6 y §7.
+
 ## Terceros: asesores, abogado y proveedores
 
 Detalle de los pendientes legales del plan maestro, §1.5. No bloquean ningún bloque ni la 1.0.0. Mientras quede alguno abierto, el registro sigue cerrado, ninguna factura es real y solo se usan datos sintéticos (RN-13).

@@ -1354,6 +1354,8 @@ Formato de hallazgo: ID, severidad (🔴 BLOQUEANTE, 🟠 IMPORTANTE, 🟡 MENOR
 
 **Criterio de terminado:** RNF-06 y RNF-17 medidos; las facturas con errores sembrados quedan en revisión con el motivo correcto.
 
+Excepción aprobada por Borja el 30/11/2026: la evaluación con Claude real (y con ella la medición de RNF-06) se aplaza por presupuesto y se hará antes de la 1.0.0 (`docs/pendientes.md`). El Bloque 4 se integra con RNF-17 medido.
+
 ---
 
 ### Bloque 5 — Búsqueda híbrida (RAG)
