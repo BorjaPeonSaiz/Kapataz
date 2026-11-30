@@ -330,9 +330,13 @@ jobs:
       - name: Trivy sobre la imagen
         # --ignore-unfixed: un CVE sin arreglo publicado no se puede corregir
         # en la imagen; se revisa en la Parte II (Fase 7).
+        # .trivy/secret-allow.yaml: falsos positivos de secretos en paquetes de
+        # terceros, cada uno acotado a su ruta y explicado.
         run: >-
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          -v "$PWD/.trivy/secret-allow.yaml:/trivy/secret-allow.yaml:ro" "$TRIVY_IMAGE"
           image --scanners vuln,secret --severity HIGH,CRITICAL
+          --secret-config /trivy/secret-allow.yaml
           --ignore-unfixed --exit-code 1
           --no-progress --skip-version-check "kapataz:$IMAGE_TAG"
       - name: Arranque con Compose y /api/health
