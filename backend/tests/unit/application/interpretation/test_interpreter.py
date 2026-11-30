@@ -21,7 +21,7 @@ from kapataz.application.ports.ingestion import (
     InterpretationFailedError,
 )
 from kapataz.application.ports.llm import LlmUnavailableError
-from kapataz.application.ports.pdf import PdfMetadata, TextWord
+from kapataz.application.ports.pdf import DocumentPage, DocumentText, PdfMetadata, TextWord
 from kapataz.application.ports.pseudonymizer import SanitizedPrompt
 from kapataz.application.ports.structured_llm import (
     LlmInvalidOutputError,
@@ -33,12 +33,7 @@ from kapataz.application.ports.structured_llm import (
 )
 from kapataz.application.use_cases.import_document import ImportDocument
 from kapataz.application.use_cases.ingest_document import IngestDocument, IngestionResult
-from kapataz.application.use_cases.read_document_text import (
-    DocumentPage,
-    DocumentText,
-    ReadDocumentText,
-    TextSource,
-)
+from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.extraction import MAX_LINES, DocumentKind
 from kapataz.domain.documents.review import (
@@ -50,8 +45,8 @@ from kapataz.domain.documents.source_document import (
     DocumentStatus,
     FailureReason,
     OtherDocumentKind,
+    TextSource,
 )
-from kapataz.domain.documents.source_document import TextSource as DocumentTextSource
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.llm.fake_structured import FakeStructuredLlm
 from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
@@ -79,14 +74,14 @@ CLASSIFY = LlmRoute.CLASSIFICATION
 EXTRACT = LlmRoute.EXTRACTION
 
 
-def _text(*pages: str, source: TextSource = TextSource.TEXT_LAYER) -> DocumentText:
+def _text(*pages: str, source: TextSource = TextSource.PDF_TEXT) -> DocumentText:
     return DocumentText(
         tuple(DocumentPage(n, text, source) for n, text in enumerate(pages or (INVOICE_PAGE,), 1))
     )
 
 
 def _document(kind: DocumentKind | None = None):
-    document = new_document(TENANT).mark_read(DocumentTextSource.PDF_TEXT)
+    document = new_document(TENANT).mark_read(TextSource.PDF_TEXT)
     return replace(document, kind=kind)
 
 
@@ -162,7 +157,7 @@ def _with_layout(metadata: PdfMetadata | None = None) -> DocumentText:
         for word in line_text.split():
             words.append(TextWord(word, x, 10 + 20 * row, x + 5 * len(word), 20 + 20 * row))
             x += 5 * len(word) + 5
-    page = DocumentPage(1, INVOICE_PAGE, TextSource.TEXT_LAYER, tuple(words))
+    page = DocumentPage(1, INVOICE_PAGE, TextSource.PDF_TEXT, tuple(words))
     return DocumentText((page,), metadata or PdfMetadata())
 
 
@@ -445,7 +440,7 @@ def test_una_salida_que_no_cabe_en_una_extraccion_falla_sin_reintentar():
 @pytest.mark.req("RNF-17")
 @pytest.mark.req("RN-11")
 @pytest.mark.parametrize(
-    ("source", "hidden"), [(TextSource.OCR, True), (TextSource.TEXT_LAYER, False)]
+    ("source", "hidden"), [(TextSource.OCR, True), (TextSource.PDF_TEXT, False)]
 )
 def test_en_las_paginas_del_ocr_el_diccionario_tolera_errores(source, hidden):
     misread = CUSTOMER_NAME.replace("Prueba", "Prveba")
@@ -468,7 +463,7 @@ def test_la_continuacion_de_una_celda_llega_junto_a_su_fila():
             words.append(TextWord(token, x, top, x + 5 * len(token), top + 9))
             x += 5 * len(token) + 3
     page_text = "Reparación en el local de 1,00 480,00 480,00\nRuperta Villasante"
-    page = DocumentPage(1, page_text, TextSource.TEXT_LAYER, tuple(words))
+    page = DocumentPage(1, page_text, TextSource.PDF_TEXT, tuple(words))
     setup = Setup({CLASSIFY: [classification_output()], EXTRACT: [extraction_output()]})
 
     setup.run(text=DocumentText((page,)))

@@ -26,8 +26,8 @@ from kapataz.application.ports.structured_llm import (
     DocumentPagePrompt,
     render_document,
 )
-from kapataz.application.use_cases.read_document_text import TextSource
 from kapataz.domain.documents.extraction import DocumentKind
+from kapataz.domain.documents.source_document import TextSource
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
 from tests.interpretation_support import dictionary, extraction_data
 
@@ -181,7 +181,7 @@ def test_la_huella_cambia_con_el_prompt_y_con_el_esquema():
 # ------------------------------------------------------------ documento como dato
 
 
-def _pages(*texts: str, source: TextSource = TextSource.TEXT_LAYER):
+def _pages(*texts: str, source: TextSource = TextSource.PDF_TEXT):
     aliases = AliasTable()
     pseudonymizer = FakePseudonymizer()
     return tuple(

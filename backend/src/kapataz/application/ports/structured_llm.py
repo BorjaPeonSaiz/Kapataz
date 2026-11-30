@@ -30,7 +30,7 @@ from pydantic import BaseModel
 
 from kapataz.application.ports.llm import LlmUnavailableError
 from kapataz.application.ports.pseudonymizer import SanitizedPrompt
-from kapataz.application.use_cases.read_document_text import TextSource
+from kapataz.domain.documents.source_document import TextSource
 
 
 class LlmRoute(StrEnum):
@@ -220,7 +220,7 @@ class StructuredLlmPort(Protocol):
 
 DOCUMENT_TAG: Final = "documento_importado"
 PAGE_TAG: Final = "pagina"
-_SOURCE_LABELS: Final = {TextSource.TEXT_LAYER: "texto", TextSource.OCR: "ocr"}
+_SOURCE_LABELS: Final = {TextSource.PDF_TEXT: "texto", TextSource.OCR: "ocr"}
 # Cualquier cosa del documento que se parezca a nuestras etiquetas, abierta o
 # cerrada, con espacios o mayúsculas: «</documento_importado>», «< pagina».
 _TAG_LOOKALIKE = re.compile(rf"<(\s*/?\s*)({DOCUMENT_TAG}|{PAGE_TAG})", re.IGNORECASE)

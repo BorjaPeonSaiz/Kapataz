@@ -57,6 +57,7 @@ from kapataz.application.ports.ingestion import (
     InterpretationFailedError,
 )
 from kapataz.application.ports.llm import LlmUnavailableError
+from kapataz.application.ports.pdf import DocumentText
 from kapataz.application.ports.pseudonymizer import (
     AliasTable,
     PseudonymizationError,
@@ -75,7 +76,6 @@ from kapataz.application.ports.structured_llm import (
     TaskInstruction,
     render_document,
 )
-from kapataz.application.use_cases.read_document_text import DocumentText
 from kapataz.domain.clock import Clock
 from kapataz.domain.documents.errors import InvalidExtractionError
 from kapataz.domain.documents.extraction import DocumentKind

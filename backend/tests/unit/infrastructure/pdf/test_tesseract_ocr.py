@@ -16,7 +16,8 @@ import subprocess
 import pytest
 
 from kapataz.application.ports.pdf import OcrError, PageImage, TextWord
-from kapataz.application.use_cases.read_document_text import ReadDocumentText, TextSource
+from kapataz.application.use_cases.read_document_text import ReadDocumentText
+from kapataz.domain.documents.source_document import TextSource
 from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader
 from kapataz.infrastructure.pdf.tesseract_ocr import TSV_HEADER, TesseractOcr, parse_tsv_and_text
 from tests import pdf_support

@@ -15,14 +15,10 @@ from kapataz.application.interpretation.locations import (
     money_forms,
     number_forms,
 )
-from kapataz.application.ports.pdf import TextWord
-from kapataz.application.use_cases.read_document_text import (
-    DocumentPage,
-    DocumentText,
-    TextSource,
-)
+from kapataz.application.ports.pdf import DocumentPage, DocumentText, TextWord
 from kapataz.domain.billing.money import Money
 from kapataz.domain.documents.extraction import FieldLocation
+from kapataz.domain.documents.source_document import TextSource
 from tests.unit.domain.document_factories import (
     ext_line,
     extraction,
@@ -63,7 +59,7 @@ def _words(rows: tuple[str, ...]) -> tuple[TextWord, ...]:
     return tuple(words)
 
 
-def _text(*pages: tuple[str, ...], source: TextSource = TextSource.TEXT_LAYER) -> DocumentText:
+def _text(*pages: tuple[str, ...], source: TextSource = TextSource.PDF_TEXT) -> DocumentText:
     return DocumentText(
         tuple(
             DocumentPage(number, "\n".join(rows), source, _words(rows))
@@ -172,7 +168,7 @@ def test_no_cambia_valores_ni_confianzas():
 
 def test_sin_palabras_devuelve_la_misma_extraccion():
     original = extraction()
-    text = DocumentText((DocumentPage(1, "\n".join(INVOICE_ROWS), TextSource.TEXT_LAYER),))
+    text = DocumentText((DocumentPage(1, "\n".join(INVOICE_ROWS), TextSource.PDF_TEXT),))
 
     assert locate_fields(original, text) == original
 

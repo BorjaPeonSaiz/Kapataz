@@ -18,6 +18,8 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Protocol
 
+from kapataz.domain.documents.source_document import TextSource
+
 
 class PdfRejectionReason(StrEnum):
     """Por qué no se lee un PDF. El valor es estable: se guarda y se muestra."""
@@ -227,3 +229,35 @@ class OcrPort(Protocol):
     async def recognize(self, image: PageImage) -> RecognizedText:
         """Texto reconocido y sus palabras. Lanza ``OcrError`` si no se puede reconocer."""
         ...
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentPage:
+    """Una página leída: el texto de la capa del PDF o el del OCR, y sus palabras con caja."""
+
+    number: int
+    text: str
+    source: TextSource
+    words: tuple[TextWord, ...] = field(default=(), repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentText:
+    """El texto de un documento importado, tal como sale de ``ReadDocumentText``.
+
+    Contenido no confiable (RN-05) y con datos personales: antes de llegar a
+    Claude pasa por ``PseudonymizerPort`` (RN-11).
+    """
+
+    pages: tuple[DocumentPage, ...]
+    # Solo para el análisis local: nunca va a Claude (ver ``PdfMetadata``).
+    metadata: PdfMetadata = field(default_factory=PdfMetadata)
+
+    @property
+    def text(self) -> str:
+        """Todas las páginas, separadas por un salto de página."""
+        return "\f".join(page.text for page in self.pages)
+
+    @property
+    def ocr_pages(self) -> int:
+        return sum(page.source is TextSource.OCR for page in self.pages)

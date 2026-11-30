@@ -7,8 +7,8 @@ en x = 60, la columna de importes en x = 300 y cada línea baja 12 puntos.
 import pytest
 
 from kapataz.application.interpretation.layout import join_cell_continuations
-from kapataz.application.ports.pdf import TextWord
-from kapataz.application.use_cases.read_document_text import DocumentPage, TextSource
+from kapataz.application.ports.pdf import DocumentPage, TextWord
+from kapataz.domain.documents.source_document import TextSource
 
 pytestmark = [pytest.mark.req("RNF-17"), pytest.mark.req("RN-11")]
 
@@ -26,7 +26,7 @@ def _line(parts: list[tuple[int, str]], top: int) -> list[TextWord]:
     return words
 
 
-def _page(lines: list[list[tuple[int, str]]], *, source: TextSource = TextSource.TEXT_LAYER):
+def _page(lines: list[list[tuple[int, str]]], *, source: TextSource = TextSource.PDF_TEXT):
     words = [word for index, parts in enumerate(lines) for word in _line(parts, 100 + 12 * index)]
     text = "\n".join(" ".join(part for _, part in parts) for parts in lines)
     return DocumentPage(1, text, source, tuple(words))
@@ -78,7 +78,7 @@ def test_lo_que_no_es_continuacion_se_queda_como_esta(following):
 def test_una_linea_lejos_no_es_continuacion():
     words = _line(ROW, 100) + _line([(60, "Gracias por su confianza")], 160)
     text = "AL003 Reparación en el local de Ruperta 1,00 480,00 480,00\nGracias por su confianza"
-    page = DocumentPage(1, text, TextSource.TEXT_LAYER, tuple(words))
+    page = DocumentPage(1, text, TextSource.PDF_TEXT, tuple(words))
 
     assert join_cell_continuations(page) == text
 
@@ -101,7 +101,7 @@ def test_la_cola_empieza_en_el_hueco_de_columna():
 
 def test_sin_cajas_o_si_no_casan_no_se_toca():
     text = "AL003 Reparación de Ruperta 1,00 480,00 480,00\nVillasante Ocaña"
-    assert join_cell_continuations(DocumentPage(1, text, TextSource.TEXT_LAYER)) == text
+    assert join_cell_continuations(DocumentPage(1, text, TextSource.PDF_TEXT)) == text
     page = _page([ROW, [(60, "Villasante Ocaña")]])
     mismatched = DocumentPage(1, page.text.replace("Ocaña", "Ocana"), page.source, page.words)
 

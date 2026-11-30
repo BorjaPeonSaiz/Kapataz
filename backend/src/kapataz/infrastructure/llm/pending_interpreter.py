@@ -6,7 +6,7 @@ cola lee el PDF y deja el documento en ``read``; no se llama a ninguna IA.
 """
 
 from kapataz.application.ports.ingestion import Interpretation
-from kapataz.application.use_cases.read_document_text import DocumentText
+from kapataz.application.ports.pdf import DocumentText
 from kapataz.domain.documents.source_document import SourceDocument
 
 

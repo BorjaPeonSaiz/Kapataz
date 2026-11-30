@@ -3,6 +3,10 @@
 ``MeteredStructuredLlm`` decora ``StructuredLlmPort`` para una cuenta (y, en
 la ingesta, un documento). Cada petición:
 
+0. **Comprueba que la ruta tiene modelo y ``effort``** (``AiSettingsPort``).
+   Si el superadministrador no los ha fijado, lanza ``LlmNotConfiguredError``
+   sin reservar: no queda en ``ai_usage`` una fila fallida con 0 tokens de
+   una petición que nunca pudo salir.
 1. **Comprueba el límite antes de enviar nada** y reserva, en una transacción
    con el uso de la cuenta bloqueado: lo consumido en el mes más lo reservado
    por las peticiones en curso tiene que quedar por debajo del límite. Si no,
@@ -38,10 +42,13 @@ from pydantic import BaseModel
 from kapataz.application.interpretation.schemas import output_json_schema
 from kapataz.application.ports.ai_usage import AiUsageEntry, AiUsageStatus
 from kapataz.application.ports.ingestion import DocumentInterpreterPort, Interpretation
+from kapataz.application.ports.pdf import DocumentText
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.ports.structured_llm import (
+    AiSettingsPort,
     LlmAnsweredError,
     LlmLimitReachedError,
+    LlmNotConfiguredError,
     LlmRoute,
     LlmUsage,
     StructuredLlmPort,
@@ -49,7 +56,6 @@ from kapataz.application.ports.structured_llm import (
     StructuredRequest,
     render_document,
 )
-from kapataz.application.use_cases.read_document_text import DocumentText
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.ai_usage.model import MonthlyTokenLimit, TokenCount, usage_month_start
 from kapataz.domain.clock import Clock
@@ -64,6 +70,7 @@ USAGE_TIMEZONE: Final = ZoneInfo("Europe/Madrid")
 PENDING_TTL: Final = timedelta(minutes=10)
 
 LIMIT_REACHED_MESSAGE: Final = "La cuenta ha agotado su límite mensual de uso de IA."
+NOT_CONFIGURED_MESSAGE: Final = "El superadministrador no ha fijado el modelo de esta ruta."
 
 # Entrada estimada de la reserva (LLM10): caracteres / RESERVATION_CHARS_PER_TOKEN,
 # redondeado hacia arriba. Prudente a propósito: menos caracteres por token que
@@ -110,19 +117,24 @@ class AiUsagePolicy:
 
 
 class AiUsageMeter:
-    """Comprueba el límite, reserva y registra el uso de IA de una cuenta."""
+    """Comprueba la configuración y el límite, reserva y registra el uso de IA de una cuenta.
+
+    ``settings`` es la misma configuración que lee el adaptador del modelo.
+    """
 
     def __init__(
         self,
         uow_factory: UnitOfWorkFactory,
         clock: Clock,
         policy: AiUsagePolicy,
+        settings: AiSettingsPort,
         *,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
         self._policy = policy
+        self._settings = settings
         self._new_id = new_id
 
     def bind(
@@ -143,7 +155,13 @@ class AiUsageMeter:
         reserved_tokens: int,
         document_id: SourceDocumentId | None,
     ) -> UUID:
-        """Da de alta la petición si cabe en el límite; si no, ``LlmLimitReachedError``."""
+        """Da de alta la petición si cabe en el límite; si no, ``LlmLimitReachedError``.
+
+        Antes, sin tocar la base de datos de la cuenta: si la ruta no tiene
+        modelo, ``LlmNotConfiguredError`` y no se reserva nada.
+        """
+        if await self._settings.for_route(route) is None:
+            raise LlmNotConfiguredError(NOT_CONFIGURED_MESSAGE)
         now = self._clock.now()
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)

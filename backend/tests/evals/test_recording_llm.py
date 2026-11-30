@@ -16,6 +16,7 @@ from kapataz.application.interpretation.prompts import extraction_prompt, extrac
 from kapataz.application.interpretation.schemas import ExtractionOutput
 from kapataz.application.ports.ingestion import ExtractedDocument, InterpretationFailedError
 from kapataz.application.ports.llm import LlmUnavailableError
+from kapataz.application.ports.pdf import DocumentPage, DocumentText
 from kapataz.application.ports.pseudonymizer import AliasTable
 from kapataz.application.ports.structured_llm import (
     DocumentPagePrompt,
@@ -25,14 +26,8 @@ from kapataz.application.ports.structured_llm import (
     LlmUsage,
     StructuredRequest,
 )
-from kapataz.application.use_cases.read_document_text import (
-    DocumentPage,
-    DocumentText,
-    TextSource,
-)
 from kapataz.domain.documents.extraction import DocumentKind
-from kapataz.domain.documents.source_document import FailureReason
-from kapataz.domain.documents.source_document import TextSource as DocumentTextSource
+from kapataz.domain.documents.source_document import FailureReason, TextSource
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.llm.fake_structured import FakeStructuredLlm
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
@@ -67,7 +62,7 @@ def _request(page_text: str = INVOICE_PAGE) -> StructuredRequest[ExtractionOutpu
     return StructuredRequest(
         route=LlmRoute.EXTRACTION,
         system=extraction_prompt().system,
-        document=(DocumentPagePrompt(1, TextSource.TEXT_LAYER, sanitized),),
+        document=(DocumentPagePrompt(1, TextSource.PDF_TEXT, sanitized),),
         task=extraction_task(DocumentKind.INVOICE),
         output=ExtractionOutput,
         max_output_tokens=16_000,
@@ -179,8 +174,8 @@ def _interpreter(llm):
 
 
 def _run(interpreter):
-    document = new_document(FIXED_ID).mark_read(DocumentTextSource.PDF_TEXT)
-    text = DocumentText((DocumentPage(1, INVOICE_PAGE, TextSource.TEXT_LAYER),))
+    document = new_document(FIXED_ID).mark_read(TextSource.PDF_TEXT)
+    text = DocumentText((DocumentPage(1, INVOICE_PAGE, TextSource.PDF_TEXT),))
     return asyncio.run(interpreter.interpret(document, text))
 
 

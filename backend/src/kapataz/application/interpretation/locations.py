@@ -36,8 +36,7 @@ from decimal import Decimal
 from enum import Enum, auto
 from typing import Final
 
-from kapataz.application.ports.pdf import TextWord
-from kapataz.application.use_cases.read_document_text import DocumentText
+from kapataz.application.ports.pdf import DocumentText, TextWord
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.documents.extraction import (

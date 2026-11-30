@@ -30,8 +30,7 @@ import re
 from collections.abc import Sequence
 from typing import Final
 
-from kapataz.application.ports.pdf import TextWord
-from kapataz.application.use_cases.read_document_text import DocumentPage
+from kapataz.application.ports.pdf import DocumentPage, TextWord
 
 MIN_TAIL_AMOUNTS: Final = 2
 MAX_CONTINUATION_WORDS: Final = 14

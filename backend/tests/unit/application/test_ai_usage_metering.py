@@ -31,18 +31,20 @@ from kapataz.application.ports.structured_llm import (
     DocumentPagePrompt,
     LlmInvalidOutputError,
     LlmLimitReachedError,
+    LlmNotConfiguredError,
     LlmRoute,
     LlmUsage,
     render_document,
 )
 from kapataz.application.use_cases.import_document import ImportDocument
 from kapataz.application.use_cases.ingest_document import IngestDocument
-from kapataz.application.use_cases.read_document_text import ReadDocumentText, TextSource
+from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.ai_usage.model import TokenCount
 from kapataz.domain.documents.ids import SourceDocumentId
-from kapataz.domain.documents.source_document import DocumentStatus, FailureReason
+from kapataz.domain.documents.source_document import DocumentStatus, FailureReason, TextSource
 from kapataz.infrastructure.clock import FrozenClock
+from kapataz.infrastructure.llm.static_ai_settings import StaticAiSettings
 from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
 from tests.ai_usage_support import (
@@ -149,6 +151,19 @@ def test_una_peticion_sin_respuesta_se_cierra_sin_tokens():
     assert row.status is AiUsageStatus.FAILED
     assert row.model is None
     assert row.tokens == TokenCount()
+
+
+def test_una_ruta_sin_configurar_no_reserva_ni_deja_una_fila_fallida():
+    factory = MemoryUnitOfWorkFactory()
+    llm = CountingLlm()
+    settings = StaticAiSettings()
+
+    with pytest.raises(LlmNotConfiguredError):
+        _generate(meter(factory, settings=settings).bind(llm, TENANT))
+
+    assert settings.reads == [LlmRoute.CLASSIFICATION]
+    assert _rows(factory) == []
+    assert llm.requests == []
 
 
 def test_una_peticion_cancelada_por_el_tope_de_tiempo_se_cierra_y_la_cancelacion_sigue():
@@ -265,7 +280,7 @@ def test_la_reserva_cuenta_la_entrada_estimada_ademas_del_tope_de_salida():
 
 
 def test_la_entrada_estimada_crece_con_el_documento():
-    page = DocumentPagePrompt(1, TextSource.TEXT_LAYER, _sanitized(15_000))
+    page = DocumentPagePrompt(1, TextSource.PDF_TEXT, _sanitized(15_000))
 
     small = estimated_input_tokens(classification_request())
     big = estimated_input_tokens(classification_request(document=(page,)))
@@ -278,7 +293,7 @@ def test_un_documento_grande_en_curso_frena_a_la_siguiente_peticion():
     # Con solo el tope de salida (4.000), la segunda cabría en 8.000; con la
     # entrada del documento, no.
     factory = MemoryUnitOfWorkFactory()
-    page = DocumentPagePrompt(1, TextSource.TEXT_LAYER, _sanitized(6_000))
+    page = DocumentPagePrompt(1, TextSource.PDF_TEXT, _sanitized(6_000))
     request = classification_request(document=(page,))
     llm = CountingLlm(delay_seconds=0.2)
     metered = meter(factory, limit=8_000).bind(llm, TENANT)

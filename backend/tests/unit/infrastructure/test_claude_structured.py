@@ -31,8 +31,8 @@ from kapataz.application.ports.structured_llm import (
     StructuredRequest,
     render_document,
 )
-from kapataz.application.use_cases.read_document_text import TextSource
 from kapataz.domain.documents.extraction import DocumentKind
+from kapataz.domain.documents.source_document import TextSource
 from kapataz.infrastructure.llm.claude_structured import ClaudeStructuredLlm
 from kapataz.infrastructure.llm.static_ai_settings import StaticAiSettings
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
@@ -59,7 +59,7 @@ def _request() -> StructuredRequest[ExtractionOutput]:
     return StructuredRequest(
         route=LlmRoute.EXTRACTION,
         system=extraction_prompt().system,
-        document=(DocumentPagePrompt(1, TextSource.TEXT_LAYER, page),),
+        document=(DocumentPagePrompt(1, TextSource.PDF_TEXT, page),),
         task=extraction_task(DocumentKind.INVOICE),
         output=ExtractionOutput,
         max_output_tokens=16_000,

@@ -226,14 +226,17 @@ def build_interpreter(
         return LlmDocumentInterpreter(pseudonymizer, llm, dictionaries, clock)
 
     # Cada petición a Claude se cuenta en la cuenta del documento y respeta su
-    # límite mensual, comprobado antes de enviarla (ADR-028).
+    # límite mensual, comprobado antes de enviarla (ADR-028). Si la ruta no
+    # tiene modelo, no se reserva nada.
+    ai_settings = SqlAiSettings(engine)
     meter = AiUsageMeter(
         uow_factory,
         clock,
         AiUsagePolicy(limit=MonthlyTokenLimit(settings.ai_monthly_token_limit)),
+        ai_settings,
     )
     return MeteredInterpreter(
-        ClaudeStructuredLlm(settings.anthropic_api_key, SqlAiSettings(engine)),
+        ClaudeStructuredLlm(settings.anthropic_api_key, ai_settings),
         meter,
         interpreter_with,
     )

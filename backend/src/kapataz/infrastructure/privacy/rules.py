@@ -15,7 +15,7 @@ retroceso catastrófico (ReDoS).
 import re
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import IntEnum
 
 from kapataz.application.ports.pseudonymizer import (
@@ -57,8 +57,13 @@ class Span:
 # ----------------------------------------------------------------- claves
 
 
+def _compatible(value: str) -> str:
+    """NFKC: «１２３» y «123», o «Ｚ» y «Z», son el mismo dato y dan la misma clave."""
+    return unicodedata.normalize("NFKC", value)
+
+
 def _digits(value: str) -> str:
-    return "".join(char for char in value if char.isdigit())
+    return "".join(char for char in _compatible(value) if char.isdigit())
 
 
 def tax_id_key(value: str) -> str:
@@ -66,7 +71,7 @@ def tax_id_key(value: str) -> str:
     # agrupa variantes del mismo NIF bajo un seudónimo. Los patrones de NIF
     # admiten los mismos separadores que el dominio, así que todas las formas
     # impresas del mismo NIF dan la misma clave.
-    return f"nif:{normalize_printed_tax_id(value)}"
+    return f"nif:{normalize_printed_tax_id(_compatible(value))}"
 
 
 def phone_key(value: str) -> str:
@@ -79,11 +84,11 @@ def phone_key(value: str) -> str:
 
 
 def email_key(value: str) -> str:
-    return f"email:{value.strip().casefold()}"
+    return f"email:{_compatible(value).strip().casefold()}"
 
 
 def iban_key(value: str) -> str:
-    return f"iban:{re.sub(r'\s|-', '', value).upper()}"
+    return f"iban:{re.sub(r'\s|-', '', _compatible(value)).upper()}"
 
 
 def text_key(value: str) -> str:
@@ -678,15 +683,56 @@ def apply(text: str, spans: Iterable[Span], table: AliasTable) -> str:
     return "".join(output)
 
 
+# ----------------------------------------------------------------- forma compatible (NFKC)
+#
+# Un dato con caracteres de compatibilidad («１２.３４５.６７８-Z», con cifras de
+# ancho completo; «Ｚ»; un espacio duro) se ve y lo lee el modelo igual que el
+# normal, pero los patrones y ``TaxId`` (que solo admite ASCII) no lo
+# reconocen. El diccionario y los patrones se pasan también sobre la forma
+# NFKC del texto, carácter a carácter, y sus tramos se llevan a las posiciones
+# del original. Lo que se envía es el texto original con los tramos
+# sustituidos: la normalización solo sirve para encontrar, nunca cambia lo que
+# no se tapa (ni «m²» ni «1.º»).
+
+
+def compatible_view(text: str) -> tuple[str, list[int]]:
+    """El texto en NFKC carácter a carácter, con la posición en ``text`` de cada carácter.
+
+    Carácter a carácter para que cada uno de la vista venga de uno solo del
+    original (un «①» da «1»; un «㎡», «m2», y las dos letras apuntan a él).
+    """
+    chars: list[str] = []
+    positions: list[int] = []
+    for index, char in enumerate(text):
+        normal = unicodedata.normalize("NFKC", char)
+        chars.append(normal)
+        positions.extend([index] * len(normal))
+    return "".join(chars), positions
+
+
+def _to_original(spans: Iterable[Span], positions: list[int]) -> Iterator[Span]:
+    for span in spans:
+        if span.end > span.start:
+            yield replace(span, start=positions[span.start], end=positions[span.end - 1] + 1)
+
+
 _LEAK_PATTERNS = (EMAIL_PATTERN, STRICT_TAX_ID_PATTERN, PHONE_PATTERN)
 
 
 def verify(output: str, entries: Iterable[_DictionaryEntry]) -> None:
     """Comprobación final: ni un dato registrado ni un identificador evidente en la salida.
 
-    No debería fallar nunca; si falla, es un error de las capas anteriores y la
-    petición no se envía (fallo cerrado).
+    Se comprueba la salida tal cual y en su forma NFKC. No debería fallar
+    nunca; si falla, es un error de las capas anteriores y la petición no se
+    envía (fallo cerrado).
     """
+    entries = tuple(entries)
+    view = compatible_view(output)[0]
+    for candidate in (output, view) if view != output else (output,):
+        _verify(candidate, entries)
+
+
+def _verify(output: str, entries: Iterable[_DictionaryEntry]) -> None:
     for pattern in _LEAK_PATTERNS:
         if pattern.search(output):
             raise PseudonymizationError("Queda un identificador sin seudonimizar.")
@@ -719,6 +765,10 @@ def pseudonymize_text(
     neutral = neutralize_aliases(text)
     entries = dictionary_entries(dictionary)
     spans = dictionary_spans(neutral, entries) + pattern_spans(neutral)
+    view, positions = compatible_view(neutral)
+    if view != neutral:
+        found = dictionary_spans(view, entries) + pattern_spans(view)
+        spans.extend(_to_original(found, positions))
     if ocr_tolerant:
         spans.extend(ocr_dictionary_spans(neutral, dictionary))
     if extra_spans is not None:

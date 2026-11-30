@@ -368,3 +368,58 @@ def test_lo_que_sobra_de_un_patron_de_nombre_pasa_el_filtro_de_precision():
     resolved = rules.resolve(text, spans, accept_piece=lambda piece: piece != "FACTURA")
 
     assert [(span.start, span.end) for span in resolved] == [(0, 19)]
+
+
+# Caracteres de compatibilidad (NFKC): cifras, letras y arroba de ancho completo.
+def _wide(text: str, chars: str = "0123456789ABZ@") -> str:
+    return text.translate(str.maketrans(chars, "".join(chr(ord(c) + 0xFEE0) for c in chars)))
+
+
+@pytest.mark.owasp("LLM02")
+@pytest.mark.parametrize(
+    ("printed", "expected"),
+    [("12.345.678-Z", "12345678Z"), ("12345678Z", "12345678Z"), ("B-12.345.674", "B12345674")],
+)
+@pytest.mark.parametrize("chars", ["0123456789", "0123456789ABZ"])
+def test_un_nif_con_cifras_de_ancho_completo_se_sustituye(printed, expected, chars):
+    wide = _wide(printed, chars)
+    output, table = _run(f"NIF: {wide}. Total 1.210,00 €", AccountDictionary())
+
+    assert "[NIF_1]" in output
+    rest = output.replace("[NIF_1]", "").replace("1.210,00", "")
+    assert not any(char.isdigit() for char in rest)
+    # Se restituye tal como estaba impreso.
+    assert table.restore("[NIF_1]") == wide
+    assert rules.tax_id_key(wide) == f"nif:{expected}"
+
+
+def test_un_dato_registrado_con_caracteres_de_ancho_completo_comparte_seudonimo():
+    wide = _wide("B39145198")
+    output, table = _run(f"Cliente con NIF B39145198 y con NIF {wide}.")
+
+    assert output == "Cliente con NIF [NIF_1] y con NIF [NIF_1]."
+    assert table.restore("[NIF_1]") == "B39145198"
+
+
+@pytest.mark.owasp("LLM02")
+def test_telefono_y_email_de_ancho_completo_se_sustituyen():
+    phone = _wide("612 345 678")
+    email = _wide("marta@obras.example")
+    output, _ = _run(f"Tel. {phone}, correo {email}", AccountDictionary())
+
+    assert output == "Tel. [TELEFONO_1], correo [EMAIL_1]"
+
+
+def test_lo_que_no_se_tapa_no_se_normaliza():
+    # NFKC solo sirve para encontrar: «m²», «1.º», «½» y la ligadura «ﬁ» llegan como están.
+    text = "Cable 2,5 mm\u00b2, piso 1.\u00ba, \u00bd jornada, \ufb01jación"
+    output, table = _run(text, AccountDictionary())
+
+    assert output == text
+    assert len(table) == 0
+
+
+def test_verificacion_final_mira_tambien_la_forma_compatible():
+    for printed in ("12345678Z", "12.345.678-Z", "612 345 678", "marta@obras.example"):
+        with pytest.raises(PseudonymizationError):
+            rules.verify(f"queda {_wide(printed)}", ())

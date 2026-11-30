@@ -11,46 +11,15 @@ reglas locales de contenido sospechoso). Ni las cajas ni los metadatos se
 envían a Claude.
 """
 
-from dataclasses import dataclass, field
-from enum import StrEnum
-
 from kapataz.application.ports.pdf import (
+    DocumentPage,
+    DocumentText,
     OcrError,
     OcrPort,
-    PdfMetadata,
     PdfTextPort,
     RecognizedText,
-    TextWord,
 )
-
-
-class TextSource(StrEnum):
-    TEXT_LAYER = "texto"
-    OCR = "ocr"
-
-
-@dataclass(frozen=True, slots=True)
-class DocumentPage:
-    number: int
-    text: str
-    source: TextSource
-    words: tuple[TextWord, ...] = field(default=(), repr=False)
-
-
-@dataclass(frozen=True, slots=True)
-class DocumentText:
-    pages: tuple[DocumentPage, ...]
-    # Solo para el análisis local: nunca va a Claude (ver ``PdfMetadata``).
-    metadata: PdfMetadata = field(default_factory=PdfMetadata)
-
-    @property
-    def text(self) -> str:
-        """Todas las páginas, separadas por un salto de página."""
-        return "\f".join(page.text for page in self.pages)
-
-    @property
-    def ocr_pages(self) -> int:
-        return sum(page.source is TextSource.OCR for page in self.pages)
+from kapataz.domain.documents.source_document import TextSource
 
 
 class ReadDocumentText:
@@ -81,7 +50,7 @@ class ReadDocumentText:
                     recognized[page.number].words,
                 )
                 if page.number in recognized
-                else DocumentPage(page.number, page.text, TextSource.TEXT_LAYER, page.words)
+                else DocumentPage(page.number, page.text, TextSource.PDF_TEXT, page.words)
                 for page in content.pages
             ),
             content.metadata,

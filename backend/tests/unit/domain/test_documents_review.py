@@ -366,7 +366,21 @@ def test_total_con_miles_y_diferencia_negativa() -> None:
     doc = extraction(lines=lines, rows=(vat_row("21", "12345.00", "2592.45"),), total="13937.45")
     [reason] = review_reasons(doc)
     assert reason.difference == money("-1000.00")
-    assert reason.detail == "el total no coincide con la suma (diferencia 1.000,00 €)"
+    # Como Intl es-ES en la pantalla: cuatro cifras van sin punto de millares.
+    assert reason.detail == "el total no coincide con la suma (diferencia 1000,00 €)"
+
+
+@pytest.mark.req("RF-IN-05")
+@pytest.mark.parametrize(
+    ("total", "difference"),
+    [("12419.00", "9999,00 €"), ("12420.00", "10.000,00 €"), ("1002420.00", "1.000.000,00 €")],
+)
+def test_diferencia_agrupa_millares_desde_cinco_cifras(total: str, difference: str) -> None:
+    lines = (ext_line("Reforma", "1", "2000.00", "2000.00"),)
+    rows = (vat_row("21", "2000.00", "420.00"),)
+    doc = extraction(lines=lines, rows=rows, total=total, amount_due=None)
+    [reason] = arithmetic_reasons(doc)
+    assert reason.detail == f"el total no coincide con la suma (diferencia {difference})"
 
 
 @pytest.mark.req("RF-IN-05")
@@ -450,7 +464,10 @@ def test_nif_impreso_que_no_es_valido() -> None:
     [reason] = review_reasons(doc)
     assert reason.code is Code.INVALID_TAX_ID
     assert reason.field == "customer.tax_id"
-    assert reason.detail == "el NIF del cliente no es un NIF español válido"
+    assert reason.detail == (
+        "el NIF del cliente no parece válido: la letra o el número de control "
+        "no cuadran con el resto"
+    )
 
 
 # ------------------------------------------------------------ confianza (RF-IN-04)
@@ -462,7 +479,7 @@ def test_campo_de_confianza_baja_se_marca() -> None:
     [reason] = review_reasons(extraction(customer=customer))
     assert reason.code is Code.LOW_CONFIDENCE
     assert reason.field == "customer.tax_id"
-    assert reason.detail == "confianza baja en el NIF del cliente"
+    assert reason.detail == "no estamos seguros de haber leído bien el NIF del cliente"
     assert reason.severity is ReviewSeverity.INFORMATIVE
 
 
@@ -501,10 +518,13 @@ def test_confianza_baja_en_lineas_y_filas_de_varios_tipos() -> None:
     )
     reasons = confidence_reasons(extraction(lines=lines, rows=rows, total="231.00"))
     assert [(r.field, r.detail) for r in reasons] == [
-        ("lines[0].unit_price", "confianza baja en el precio de la línea 1"),
+        ("lines[0].unit_price", "no estamos seguros de haber leído bien el precio de la línea 1"),
         (
             "vat_breakdown[0].amount",
-            "confianza baja en la cuota de IVA de la fila 1 del desglose de IVA",
+            (
+                "no estamos seguros de haber leído bien "
+                "la cuota de IVA de la fila 1 del desglose de IVA"
+            ),
         ),
     ]
 
