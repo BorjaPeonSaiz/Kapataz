@@ -2,7 +2,8 @@ import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import { api } from "@/api/client";
 import { PROBLEM, problemType } from "@/api/problem";
-import { readSse, toChatEvent } from "@/features/chat/sse";
+import { toChatEvent } from "@/features/chat/sse";
+import { readSse } from "@/lib/sse";
 import { useSessionStore } from "@/stores/session";
 
 export interface ChatMessage {

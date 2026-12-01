@@ -16,7 +16,7 @@ from kapataz.domain.catalog.model import (
 )
 from kapataz.domain.customers.errors import InvalidCustomerError, InvalidTaxIdError
 from kapataz.domain.customers.model import Customer, CustomerId
-from kapataz.domain.customers.tax_id import TaxId, TaxIdKind
+from kapataz.domain.customers.tax_id import TaxId, TaxIdKind, cif_control_digit, dni_letter
 from tests.unit.domain.billing_factories import money
 
 NOW = datetime(2026, 11, 18, tzinfo=UTC)
@@ -75,6 +75,36 @@ def test_nif_se_normaliza(raw):
     assert TaxId.parse(raw) == TaxId("12345678Z")
 
 
+@pytest.mark.req("RN-F-06")
+@pytest.mark.parametrize(
+    ("digits", "letter"), [("12345678", "Z"), ("00000000", "T"), ("00000022", "E")]
+)
+def test_letra_de_control_del_dni(digits, letter):
+    assert dni_letter(digits) == letter
+    assert TaxId(digits + letter).kind is TaxIdKind.DNI
+
+
+@pytest.mark.req("RN-F-06")
+@pytest.mark.parametrize(("digits", "control"), [("3914519", 8), ("1000000", 8), ("5865814", 7)])
+def test_control_del_cif(digits, control):
+    assert cif_control_digit(digits) == control
+    assert TaxId(f"B{digits}{control}").kind is TaxIdKind.CIF
+
+
+@pytest.mark.req("RN-F-06")
+@pytest.mark.parametrize("digits", ["1234567", "123456789", "1234567A", "１２３４５６７８"])
+def test_letra_del_dni_exige_ocho_cifras(digits):
+    with pytest.raises(ValueError, match="ocho cifras"):
+        dni_letter(digits)
+
+
+@pytest.mark.req("RN-F-06")
+@pytest.mark.parametrize("digits", ["391451", "39145198", "391451A"])
+def test_control_del_cif_exige_siete_cifras(digits):
+    with pytest.raises(ValueError, match="siete cifras"):
+        cif_control_digit(digits)
+
+
 @pytest.mark.req("RF-IN-08")
 def test_cliente_sin_nif_se_puede_guardar():
     customer = Customer(
@@ -102,7 +132,7 @@ def test_cliente_con_nombre_no_valido(name):
         )
 
 
-@pytest.mark.req("RN-F-06")
+@pytest.mark.infra("las fechas del dominio llevan zona horaria (ADR-001)")
 def test_cliente_con_fecha_sin_zona():
     with pytest.raises(InvalidCustomerError):
         Customer(

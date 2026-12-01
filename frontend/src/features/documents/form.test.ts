@@ -7,10 +7,28 @@ describe("formulario de extracción", () => {
     expect(normalizeDecimal("1210,5 €")).toBe("1210.5");
     expect(normalizeDecimal("1210.00")).toBe("1210.00");
     expect(normalizeDecimal("1.210.500")).toBe("1210500");
+    // Tres cifras tras el punto son millares (R4-14); si no, es el punto decimal.
+    expect(normalizeDecimal("1.210")).toBe("1210");
+    expect(normalizeDecimal("1.5")).toBe("1.5");
+    expect(normalizeDecimal("12.50")).toBe("12.50");
+    expect(normalizeDecimal("1.21")).toBe("1.21");
+    expect(normalizeDecimal("-1.210")).toBe("-1210");
+    expect(normalizeDecimal("1.2345")).toBe("1.2345");
     expect(normalizeDecimal("21 %")).toBe("21");
     expect(normalizeDecimal("")).toBe("");
     // Lo que no es un número pasa tal cual: lo rechaza el servidor con 422.
     expect(normalizeDecimal("doce")).toBe("doce");
+  });
+
+  it("muestra los importes con coma y vuelven iguales al guardar req('RF-IN-06')", () => {
+    const form = fromValues({ total: "1210.50", lines: [{ quantity: "1.210", amount: "100.00" }] });
+    expect(form.total).toBe("1210,50");
+    expect(form.lines[0]?.amount).toBe("100,00");
+    const out = toValues(form);
+    expect(out.total).toBe("1210.50");
+    expect(form.lines[0]?.quantity).toBe("1,210");
+    expect(out.lines?.[0]?.quantity).toBe("1.210");
+    expect(out.lines?.[0]?.amount).toBe("100.00");
   });
 
   it("ida y vuelta: lo vacío es null y no se inventa nada req('RF-IN-06')", () => {

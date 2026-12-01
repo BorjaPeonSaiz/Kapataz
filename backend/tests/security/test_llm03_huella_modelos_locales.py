@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import tomllib
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -44,7 +45,7 @@ def _dockerfile_args() -> dict[str, str]:
     return dict(re.findall(r"^ARG\s+(\w+)=(\S+)\s*$", text, flags=re.MULTILINE))
 
 
-def _locked_spacy_model() -> dict:
+def _locked_spacy_model() -> dict[str, Any]:
     lock = tomllib.loads((REPO_ROOT / "backend" / "uv.lock").read_text("utf-8"))
     name = SPACY_MODEL.replace("_", "-")
     matches = [package for package in lock["package"] if package["name"] == name]

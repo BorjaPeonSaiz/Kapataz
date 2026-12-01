@@ -40,10 +40,15 @@ from kapataz.application.ports.ingestion import (
     Interpretation,
     InterpretationFailedError,
 )
-from kapataz.application.ports.pdf import OcrError, PdfRejectedError, PdfRejectionReason
+from kapataz.application.ports.pdf import (
+    DocumentText,
+    OcrError,
+    PdfRejectedError,
+    PdfRejectionReason,
+)
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.use_cases.import_document import source_file_key
-from kapataz.application.use_cases.read_document_text import DocumentText, ReadDocumentText
+from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import (

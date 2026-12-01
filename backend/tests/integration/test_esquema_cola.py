@@ -52,7 +52,7 @@ def test_fuera_de_public_solo_estan_las_tablas_de_la_cola(database):
     assert {name for _, name in tables} == QUEUE_TABLES
 
 
-# Sin req: endurecimiento de las funciones de procrastinate (S2-01), sin requisito propio.
+@pytest.mark.infra("endurecimiento de las funciones de procrastinate (S2-01)")
 def test_las_funciones_de_la_cola_fijan_su_search_path(database):
     routines = _rows(
         database,
@@ -68,7 +68,7 @@ def test_las_funciones_de_la_cola_fijan_su_search_path(database):
     assert unfixed == []
 
 
-# Sin req: permisos mínimos del rol de la app sobre la cola (ADR-026).
+@pytest.mark.infra("permisos mínimos del rol de la app sobre la cola (ADR-026)")
 def test_la_app_usa_la_cola_sin_ser_su_propietaria(database):
     [(usage, create, owner)] = _rows(
         database,

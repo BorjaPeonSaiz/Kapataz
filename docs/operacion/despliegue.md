@@ -9,7 +9,8 @@ Procedimiento de despliegue en producción (`https://kapataz.kodigolab.es`) y en
 | `kapataz` | api (FastAPI + build de Vue), `uvicorn` en `0.0.0.0:8000` | `kapataz-internal`, `kapataz-egress`, `kronoqr-app` | ninguno |
 | `kapataz-worker` | `python -m kapataz.worker` | `kapataz-internal`, `kapataz-egress` | ninguno |
 | `kapataz-db` | `pgvector/pgvector:pg16`, fijada por digest | `kapataz-internal` | ninguno |
-| `kapataz-tools` | misma imagen; solo con `run --rm`: migraciones y `kapataz-admin` | `kapataz-internal` | ninguno |
+| `kapataz-tools` | misma imagen; solo con `run --rm`: `kapataz-admin`, con el rol de la app | `kapataz-internal` | ninguno |
+| `kapataz-migrate` | misma imagen; solo con `run --rm` desde `deploy.sh` y `local-up.sh`: `alembic upgrade head` con el rol propietario | `kapataz-internal` | ninguno |
 
 - **Redes:**
   - `kapataz-internal` es `internal: true`: no tiene salida a internet y solo la ven nuestros servicios.
@@ -21,10 +22,10 @@ Procedimiento de despliegue en producción (`https://kapataz.kodigolab.es`) y en
   - `kapataz_owner` es propietario de la base de datos y del esquema; ejecuta las migraciones.
   - `kapataz_app` es el rol de la aplicación, sin `BYPASSRLS`, sin propiedad de tablas y sin permiso para crear objetos.
 - **Secretos:** solo en `/opt/kapataz/.env`, con permisos 600. Compose lo usa para interpolar `docker-compose.yml` y lo pasa a los contenedores de la app, con estas diferencias:
-  - `kapataz` y `kapataz-worker` reciben `DATABASE_URL` (rol `kapataz_app`) y el resto de la configuración de la app. Las tres contraseñas de PostgreSQL y `DATABASE_MIGRATION_URL` les llegan vacías: nunca tienen credenciales de `kapataz_owner`, que no está sujeto a RLS (ADR-024).
-  - `kapataz-tools` recibe lo mismo más `DATABASE_MIGRATION_URL`, la URL de `kapataz_owner`, que `docker-compose.yml` compone con `KAPATAZ_OWNER_DB_PASSWORD` y que Alembic lee del entorno. Esa URL no va en `.env`.
+  - `kapataz`, `kapataz-worker` y `kapataz-tools` reciben `DATABASE_URL` (rol `kapataz_app`) y el resto de la configuración de la app. Las tres contraseñas de PostgreSQL y `DATABASE_MIGRATION_URL` les llegan vacías: nunca tienen credenciales de `kapataz_owner`, que no está sujeto a RLS (ADR-024).
+  - `kapataz-migrate` no recibe `.env` ni el volumen de ficheros: solo `DATABASE_MIGRATION_URL`, la URL de `kapataz_owner`, que `docker-compose.yml` compone con `KAPATAZ_OWNER_DB_PASSWORD` y que Alembic lee del entorno. Esa URL no va en `.env`. Ni la clave de sesión ni la de la API de Claude llegan al contenedor que tiene el rol propietario.
   - `kapataz-db` no recibe `.env`: solo sus tres contraseñas.
-  - Lo comprueba `sh deploy/check-compose-env.sh` en el CI, en modo local y en modo producción. En el servidor, `sh deploy/check-compose-env.sh production .env` comprueba el `.env` real sin imprimir ningún valor.
+  - Lo comprueba `sh deploy/check-compose-env.sh` (reglas en `deploy/check_compose_env.py`) en el CI, en modo local y en modo producción; `deploy.sh` en cada despliegue, con el `.env` real, antes de la copia y de las migraciones, y `rollback.sh` antes de cada vuelta atrás. Los scripts de `deploy/` usan siempre `/opt/kapataz/.env`, tanto para la comprobación como para `docker compose`: un `KAPATAZ_ENV_FILE` o un `COMPOSE_ENV_FILES` que traiga la terminal no tiene efecto. Del mismo modo, el proyecto de Compose es siempre `kapataz` (`--project-name`), en producción y en local: un `COMPOSE_PROJECT_NAME` en la terminal o en el `.env` no crea una segunda pila sobre los mismos volúmenes. En el servidor no hace falta jq ni python3: con `KAPATAZ_CHECK_IMAGE=kapataz:<etiqueta>` usa el Python de la imagen, en un contenedor sin red. Nunca imprime ningún valor. A mano: `KAPATAZ_CHECK_IMAGE=kapataz:"$(cat .deploy/current)" sh deploy/check-compose-env.sh production .env`.
 
 ## 2. Entorno local
 
@@ -45,7 +46,7 @@ docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.loc
 docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml down      # -v borra los datos
 ```
 
-En local, la api publica `127.0.0.1:8000` y usa `APP_ENV=local`, `COOKIE_SECURE=false` y `EMAIL_BACKEND=fake`. Los contenedores reciben lo mismo que en producción (sección 1): solo `kapataz-tools` tiene la URL de `kapataz_owner`. Un `.env.local` copiado de una plantilla anterior aún lleva la línea `DATABASE_MIGRATION_URL`; se puede borrar, y mientras tanto `kapataz` y `kapataz-worker` la reciben vacía.
+En local, la api publica `127.0.0.1:8000` y usa `APP_ENV=local`, `COOKIE_SECURE=false` y `EMAIL_BACKEND=fake`. Los contenedores reciben lo mismo que en producción (sección 1): solo `kapataz-migrate` tiene la URL de `kapataz_owner`. Un `.env.local` copiado de una plantilla anterior aún lleva la línea `DATABASE_MIGRATION_URL`; se puede borrar, y mientras tanto `kapataz`, `kapataz-worker` y `kapataz-tools` la reciben vacía, y `kapataz-migrate` no lee el `.env.local`.
 
 ### 2.1 HTTPS en la red local
 
@@ -124,7 +125,7 @@ cd /opt/kapataz
 sh deploy/compose.sh run --rm kapataz-tools kapataz-admin create-user --email persona@example.com
 ```
 
-`kapataz-tools` solo está en `kapataz-internal`: llega a la base de datos, pero no a internet ni a `kronoqr-app`.
+`kapataz-tools` solo está en `kapataz-internal`: llega a la base de datos, pero no a internet ni a `kronoqr-app`. Usa el rol de la app (`kapataz_app`), como la api; sin argumentos, muestra la ayuda de `kapataz-admin`. No ejecuta migraciones: eso es `kapataz-migrate`.
 
 ## 5. Despliegue normal
 
@@ -145,9 +146,9 @@ sh deploy/deploy.sh <commit>
 
 1. `git fetch` y comprueba que el commit está en `origin/main` y que el árbol de trabajo no tiene cambios.
 2. Construye `kapataz:<commit>` desde `git archive`, así que solo entra lo versionado. La versión en marcha sigue funcionando mientras tanto.
-3. Deja `/opt/kapataz` en ese commit, para que `docker-compose.yml` coincida con la imagen.
+3. Deja `/opt/kapataz` en ese commit, para que `docker-compose.yml` coincida con la imagen, y comprueba con `deploy/check-compose-env.sh` que el `.env` real y ese `docker-compose.yml` solo dan las credenciales de `kapataz_owner` a `kapataz-db` y `kapataz-migrate`. Si no, no despliega.
 4. Hace una copia cifrada de la base de datos (`deploy/backup-db.sh pre-deploy-<commit>`). Si falla, no despliega.
-5. Ejecuta `alembic upgrade head` con `kapataz-tools`. Si falla, no despliega y la versión anterior sigue en marcha.
+5. Ejecuta `alembic upgrade head` con `kapataz-migrate`. Si falla, no despliega y la versión anterior sigue en marcha.
 6. `up -d` de `kapataz` y `kapataz-worker` con la nueva etiqueta, y espera a sus health checks.
 7. Pide `/api/health` desde un contenedor en `kronoqr-app`, por el nombre `kapataz`, como lo haría nginx. Exige que `kapataz` resuelva a un solo contenedor y que la versión que informa sea la desplegada.
 
@@ -179,9 +180,9 @@ sh deploy/rollback.sh              # a la etiqueta de .deploy/previous
 sh deploy/rollback.sh <etiqueta>   # a una etiqueta concreta (su imagen debe existir)
 ```
 
-`rollback.sh` deja el árbol en el commit de esa etiqueta y recrea solo `kapataz` y `kapataz-worker`, con la misma espera de health checks y la comprobación desde `kronoqr-app`. La base de datos no se toca. Si la etiqueta destino no queda sana, vuelve a la que estaba.
+`rollback.sh` deja el árbol en el commit de esa etiqueta y, antes de parar nada, pasa `deploy/check-compose-env.sh` sobre su `docker-compose.yml` y el `.env` real. Usa la comprobación del commit en marcha, copiada antes del checkout, y no la de la etiqueta destino, que puede ser más laxa o no existir. Si `kapataz_owner` llegara a otro servicio que no sea `kapataz-db` o `kapataz-migrate`, vuelve al commit anterior, apunta `rollback-rechazado` en `.deploy/history` y no toca la versión en marcha. Si pasa, recrea solo `kapataz` y `kapataz-worker`, con la misma espera de health checks y la comprobación desde `kronoqr-app`. La base de datos no se toca. Si la etiqueta destino no queda sana, vuelve a la que estaba.
 
-Probado en local el 12/11/2026 con tres commits: despliegue inicial, despliegue con copia, despliegue roto que vuelve solo al anterior, y `rollback.sh`.
+Probado en local el 12/11/2026 con tres commits: despliegue inicial, despliegue con copia, despliegue roto que vuelve solo al anterior, y `rollback.sh`. La comprobación de credenciales de `rollback.sh` (SL-02) se ensayó en local el 01/12/2026, en un clon desechable, con `KAPATAZ_CHECK_IMAGE`. Se probó contra una etiqueta cuyo Compose daba la URL del propietario a la app y cuyas propias reglas, laxas, lo aceptaban. `rollback.sh` la rechazó con las reglas actuales, volvió al commit anterior y no tocó ningún contenedor. Antes del primer despliegue falta repetir, con la pila local parada, un despliegue y una vuelta atrás que sí se completen (`docs/pendientes.md`, Bloque 12).
 
 ## 7. Copias de seguridad
 
@@ -219,7 +220,7 @@ age --decrypt --identity kapataz-backup.key kapataz-<fecha>.dump.age > /tmp/kapa
 C="docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.local.yml"
 $C down -v && $C up -d --wait kapataz-db
 $C exec -T kapataz-db pg_restore --username=postgres --dbname=kapataz --clean --if-exists --exit-on-error < /tmp/kapataz.dump
-$C run --rm --no-deps kapataz-tools          # alembic upgrade head de la versión nueva
+$C run --rm --no-deps kapataz-migrate        # alembic upgrade head de la versión nueva
 rm /tmp/kapataz.dump
 ```
 

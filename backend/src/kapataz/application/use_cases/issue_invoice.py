@@ -1,16 +1,19 @@
 """Emisión de una factura (RF-FA-02, RN-F-01, RN-F-04, RN-F-06, RN-F-07, RN-F-13; arquitectura §7).
 
 Todo ocurre en una sola transacción. Si algo falla, se deshace entero y no se
-consume ningún número, así que no quedan huecos (RN-F-01). Los bloqueos van
-siempre en el mismo orden en toda operación que añade un registro de
-facturación (RN-F-07):
+consume ningún número, así que no quedan huecos (RN-F-01). Los bloqueos se
+toman en este orden, el mismo en toda operación que añade un registro de
+facturación (RN-F-07), para que dos emisiones no se bloqueen entre sí:
 
-1. la fila del borrador, para que nadie cambie sus líneas mientras se numera;
-2. la cabeza de la cadena de la cuenta;
-3. el contador de la serie y el año.
+1. la fila del borrador (``get_for_update``), para que nadie cambie sus líneas
+   ni lo emita otra vez mientras se numera;
+2. la cabeza de la cadena de la cuenta (``lock_head``);
+3. el contador de la serie y el año (``series_counters.lock``).
 
-Las emisiones simultáneas de una cuenta esperan en la cabeza de la cadena; las
-de cuentas distintas no se esperan entre sí.
+Las emisiones simultáneas de una cuenta esperan en la cabeza de la cadena,
+aunque sean de series distintas; las de cuentas distintas no se esperan entre
+sí. Las comprobaciones de RN-F-04, RN-F-06 y RN-F-13 se hacen después, con
+todo bloqueado, en ``Invoice.issue``.
 """
 
 from dataclasses import dataclass
@@ -29,9 +32,9 @@ from kapataz.domain.billing.errors import (
     MissingIssueDataError,
 )
 from kapataz.domain.billing.ids import BillingRecordId, InvoiceId
-from kapataz.domain.billing.invoice import Invoice
-from kapataz.domain.billing.numbering import check_issue_date, next_number
-from kapataz.domain.billing.party import Party, missing_issuer_data, missing_recipient_data
+from kapataz.domain.billing.invoice import Invoice, missing_to_issue
+from kapataz.domain.billing.numbering import next_number
+from kapataz.domain.billing.party import Party
 from kapataz.domain.billing.quote import QuoteVersion
 from kapataz.domain.clock import Clock
 
@@ -54,8 +57,11 @@ class IssuedInvoice:
 class IssueInvoice:
     """Convierte un borrador en una factura numerada e inmutable con su registro encadenado.
 
-    ``system`` es el bloque SistemaInformatico de los registros (ADR-012); lo
-    compone ``bootstrap.py`` con la versión de la app.
+    ``system`` es el bloque SistemaInformatico de los registros (ADR-012).
+    Todavía no lo compone ``bootstrap.py``: el caso de uso se conecta a la app
+    con el router de facturas (Bloques 7 y 8, con el NIF de KodigoLab y el
+    número de instalación configurables). Hasta entonces solo lo construyen
+    las pruebas.
     """
 
     def __init__(
@@ -73,27 +79,28 @@ class IssueInvoice:
     async def execute(self, tenant_id: TenantId, invoice_id: InvoiceId) -> IssuedInvoice:
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
+            # Bloqueo 1: la fila del borrador.
             draft = await uow.invoices.get_for_update(invoice_id)
             if draft is None:
                 raise InvoiceNotFoundError("La factura no existe.")
             if draft.is_issued:
                 raise InvoiceAlreadyIssuedError("La factura ya está emitida.")
 
-            # 1. Cabeza de la cadena, siempre antes que el contador (RN-F-07).
+            # Bloqueo 2: la cabeza de la cadena, siempre antes que el contador (RN-F-07).
             previous = await uow.billing_chain.lock_head()
 
-            # 2. Contador de la serie y el año de la fecha de expedición (RN-F-01).
+            # Bloqueo 3: el contador de la serie y del año de la fecha de
+            # expedición (RN-F-01). La hora se toma antes porque da el año.
             now = self._clock.now()
             issue_date = fiscal_date(now)
             counter = await uow.series_counters.lock(draft.series, issue_date.year)
-
-            # 3. RN-F-04 con el contador ya bloqueado.
+            # Se lee con el contador bloqueado, para que otra emisión no se
+            # cuele entre la comprobación de RN-F-04 y el número.
             last_issue_date = await uow.series_counters.last_issue_date(draft.series)
-            check_issue_date(issue_date, last_issue_date)
 
-            # 4. RN-F-06, numeración sin huecos y emisión en el dominio, que
-            #    copia de la versión del presupuesto el destinatario y la
-            #    vivienda y comprueba con ellos el tipo de IVA (RN-F-13).
+            # Emisión en el dominio: RN-F-06, RN-F-04 con ``last_issue_date`` y
+            # RN-F-13 con el destinatario y la vivienda copiados de la versión
+            # del presupuesto.
             issuer, recipient = await self._parties(uow, draft)
             quote_version = await self._quote_version(uow, draft)
             number = next_number(draft.series, issue_date.year, counter.last_number)
@@ -116,7 +123,7 @@ class IssueInvoice:
                 )
             )
 
-            # 5. Registro de alta encadenado con el último de la cuenta (RN-F-07).
+            # Registro de alta encadenado con el último de la cuenta (RN-F-07).
             record = registration_record(
                 record_id=BillingRecordId(uuid4()),
                 invoice=issued,
@@ -126,7 +133,7 @@ class IssueInvoice:
             )
             await uow.billing_chain.append(record)
 
-            # 6. Envío del registro: no hace nada hasta el Bloque 12 (ADR-012).
+            # Envío del registro: no hace nada hasta el Bloque 12 (ADR-012).
             await self._submission.submit(record)
 
             await uow.commit()
@@ -141,11 +148,7 @@ class IssueInvoice:
             # Las claves foráneas compuestas impiden un borrador sin su cliente.
             msg = "El borrador cita un cliente que no existe en la cuenta."
             raise RuntimeError(msg)
-        missing = (
-            *draft.missing_issue_data(),
-            *missing_issuer_data(professional),
-            *missing_recipient_data(customer),
-        )
+        missing = missing_to_issue(draft, professional, customer)
         if missing:
             raise MissingIssueDataError(missing)
         return Party.issuer_from(professional), Party.recipient_from(customer)

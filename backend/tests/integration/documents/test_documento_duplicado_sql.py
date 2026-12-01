@@ -68,7 +68,7 @@ def test_dos_subidas_iguales_a_la_vez_dejan_un_documento_una_tarea_y_un_fichero(
     importer = ImportDocument(app_factory, storage, FrozenClock(SEED_AT))
     content = f"%PDF-1.7 {uuid4()}".encode()
 
-    async def both() -> list[object]:
+    async def both() -> tuple[object, object]:
         return await asyncio.gather(
             importer.execute(tenant_id, "Factura.pdf", content),
             importer.execute(tenant_id, "Factura (1).pdf", content),

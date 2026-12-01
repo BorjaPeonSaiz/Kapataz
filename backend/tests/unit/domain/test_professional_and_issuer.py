@@ -1,6 +1,7 @@
 """Profesional como emisor, datos que faltan para emitir y bloque SistemaInformatico."""
 
 from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -23,7 +24,7 @@ TENANT = TenantId(uuid4())
 
 
 def professional(**overrides) -> Professional:
-    values = {
+    values: dict[str, Any] = {
         "tenant_id": TENANT,
         "name": "Reformas Ejemplo",
         "tax_id": TaxId("12345678Z"),

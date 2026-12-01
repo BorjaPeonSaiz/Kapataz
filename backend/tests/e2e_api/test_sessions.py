@@ -4,10 +4,10 @@ from datetime import timedelta
 
 import pytest
 
-from kapataz.api.cookies import SESSION_COOKIE
+from kapataz.api.cookies import LOCAL_SESSION_COOKIE, SESSION_COOKIE
 from tests.support import STRONG_PASSWORD, harness, make_settings, set_cookie_headers
 
-EMAIL = "ana@ejemplo.es"
+EMAIL = "ana@example.com"
 
 
 @pytest.mark.req("RF-AC-01")
@@ -19,7 +19,10 @@ def test_login_correcto_fija_cookie_de_sesion_con_sus_flags():
 
     assert response.status_code == 204
     [cookie] = set_cookie_headers(response, SESSION_COOKIE)
+    # F-07: con el prefijo __Host- el navegador exige Secure, Path=/ y ningún Domain.
+    assert cookie.startswith("__Host-kapataz_session=")
     lowered = cookie.lower()
+    assert "domain=" not in lowered
     assert "httponly" in lowered
     assert "secure" in lowered
     assert "samesite=lax" in lowered
@@ -34,7 +37,7 @@ def test_cookie_sin_secure_si_cookie_secure_es_false():
         h.register_and_verify(EMAIL)
         response = h.log_in(EMAIL)
 
-    [cookie] = set_cookie_headers(response, SESSION_COOKIE)
+    [cookie] = set_cookie_headers(response, LOCAL_SESSION_COOKIE)
     assert "secure" not in cookie.lower()
     assert "httponly" in cookie.lower()
 
@@ -45,7 +48,7 @@ def test_cookie_sin_secure_si_cookie_secure_es_false():
     ("email", "password", "verify"),
     [
         (EMAIL, "contrasena-equivocada", True),
-        ("nadie@ejemplo.es", STRONG_PASSWORD, True),
+        ("nadie@example.com", STRONG_PASSWORD, True),
         (EMAIL, STRONG_PASSWORD, False),
         ("no-es-un-email", STRONG_PASSWORD, True),
     ],
@@ -106,6 +109,7 @@ def test_logout_revoca_la_sesion_en_el_servidor():
         h.register_and_verify(EMAIL)
         h.log_in(EMAIL)
         token = h.client.cookies.get(SESSION_COOKIE)
+        assert token is not None
 
         response = h.post("/api/auth/logout")
         assert response.status_code == 204
@@ -130,6 +134,7 @@ def test_login_renueva_la_sesion_y_revoca_la_anterior():
         h.register_and_verify(EMAIL)
         h.log_in(EMAIL)
         old = h.client.cookies.get(SESSION_COOKIE)
+        assert old is not None
         h.log_in(EMAIL)
         new = h.client.cookies.get(SESSION_COOKIE)
 

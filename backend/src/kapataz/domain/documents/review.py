@@ -30,6 +30,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from fractions import Fraction
+from typing import Final
 
 from kapataz.domain.billing.calculation import line_base
 from kapataz.domain.billing.errors import InvalidAmountError
@@ -385,7 +386,7 @@ def _total_reasons(extraction: Extraction) -> Iterator[ReviewReason]:
         return
     yield from _sum_mismatch(
         ReviewReasonCode.TOTAL_MISMATCH,
-        "el total no coincide con la suma",
+        "el total no coincide con base + IVA − IRPF",
         field="total",
         printed=printed.as_fraction(),
         expected=base + tax - withholding,
@@ -605,7 +606,10 @@ def tax_id_reasons(extraction: Extraction) -> tuple[ReviewReason, ...]:
             reasons.append(
                 ReviewReason(
                     code=ReviewReasonCode.INVALID_TAX_ID,
-                    detail=f"el NIF {who} no es un NIF español válido",
+                    detail=(
+                        f"el NIF {who} no parece válido: la letra o el número de control "
+                        "no cuadran con el resto"
+                    ),
                     field=f"{prefix}.tax_id",
                 ),
             )
@@ -626,7 +630,7 @@ def confidence_reasons(extraction: Extraction) -> tuple[ReviewReason, ...]:
     return tuple(
         ReviewReason(
             code=ReviewReasonCode.LOW_CONFIDENCE,
-            detail=f"confianza baja en {field.label}",
+            detail=f"no estamos seguros de haber leído bien {field.label}",
             field=field.path,
         )
         for field in extraction.fields()
@@ -663,11 +667,16 @@ def _where(finding: SuspiciousContent) -> str:
 # ------------------------------------------------------------ formato
 
 
+# Como ``Intl.NumberFormat("es-ES")`` del frontend (y la norma de la RAE): los
+# millares se agrupan a partir de cinco cifras. 1300,00 € y 13.000,00 €.
+_MIN_GROUPED: Final = 10_000
+
+
 def _euros(amount: Money) -> str:
-    """Importe en formato español: 1.300,00 €."""
+    """Importe en formato español, como lo escribe la pantalla: 1300,00 €, 13.000,00 €."""
     sign = "-" if amount.is_negative() else ""
     units, cents = f"{abs(amount.amount):.2f}".split(".")
-    grouped = f"{int(units):,}".replace(",", ".")
+    grouped = f"{int(units):,}".replace(",", ".") if int(units) >= _MIN_GROUPED else units
     return f"{sign}{grouped},{cents} €"
 
 

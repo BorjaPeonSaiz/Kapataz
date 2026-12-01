@@ -2,16 +2,16 @@
 
 from collections.abc import AsyncIterator
 
+from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.llm import ChatTurn, LlmPort
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.domain.accounts.errors import SubscriptionInactiveError
 from kapataz.domain.accounts.model import AuthenticatedUser
-from kapataz.domain.errors import DomainError
 
 MAX_CHAT_MESSAGE_LENGTH = 4000
 
 
-class InvalidChatMessageError(DomainError):
+class InvalidChatMessageError(ApplicationError):
     slug = "mensaje-no-valido"
 
 
@@ -27,7 +27,7 @@ class StreamChatReply:
         evento a mitad de la conversación.
         """
         if not 1 <= len(message) <= MAX_CHAT_MESSAGE_LENGTH or not message.strip():
-            msg = "El mensaje debe tener entre 1 y 4000 caracteres."
+            msg = f"El mensaje debe tener entre 1 y {MAX_CHAT_MESSAGE_LENGTH} caracteres."
             raise InvalidChatMessageError(msg)
         if not await self._subscriptions.is_active(user.tenant_id):
             raise SubscriptionInactiveError("Suscripción inactiva.")

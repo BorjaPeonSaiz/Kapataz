@@ -19,8 +19,10 @@ from kapataz.domain.aeat_limits import MAX_PARTY_NAME_LENGTH
 from kapataz.domain.customers.model import MAX_ADDRESS_LENGTH, is_valid_address
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.errors import DomainError
+from kapataz.domain.redaction import masked_repr, name_repr
 from kapataz.domain.settings.iban import Iban
 from kapataz.domain.settings.phone_number import PhoneNumber
+from kapataz.domain.text import is_trimmed, is_trimmed_text
 
 # El nombre comercial no va al registro de la AEAT, pero comparte hueco con la
 # razón social en el documento: mismo límite.
@@ -49,13 +51,13 @@ class Professional:
     iban: Iban | None = None
 
     def __post_init__(self) -> None:
-        if not _is_valid_name(self.name):
+        if not is_trimmed(self.name):
             raise InvalidProfessionalError("El nombre o razón social no puede estar vacío.")
         if len(self.name) > MAX_PARTY_NAME_LENGTH:
             msg = f"El nombre o razón social admite {MAX_PARTY_NAME_LENGTH} caracteres."
             raise InvalidProfessionalError(msg)
-        if self.trade_name is not None and not (
-            _is_valid_name(self.trade_name) and len(self.trade_name) <= MAX_TRADE_NAME_LENGTH
+        if self.trade_name is not None and not is_trimmed_text(
+            self.trade_name, MAX_TRADE_NAME_LENGTH
         ):
             msg = (
                 "El nombre comercial no puede estar vacío y admite "
@@ -68,7 +70,8 @@ class Professional:
         if self.updated_at.tzinfo is None:
             raise InvalidProfessionalError("La fecha de cambio debe llevar zona horaria.")
 
-
-def _is_valid_name(value: str) -> bool:
-    """Sin vacíos ni espacios sobrantes al principio o al final."""
-    return bool(value.strip()) and value == value.strip()
+    def __repr__(self) -> str:
+        # Política común de ``domain.redaction``. El nombre comercial también:
+        # el de un autónomo suele llevar su nombre o su apellido. El NIF, el
+        # teléfono, el email y el IBAN se ocultan en su objeto de valor.
+        return masked_repr(self, name=name_repr, trade_name=name_repr, address=name_repr)

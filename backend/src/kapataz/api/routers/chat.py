@@ -6,7 +6,7 @@ from fastapi.responses import StreamingResponse
 from kapataz.api.dependencies import CurrentUser, Services
 from kapataz.api.errors import problem_openapi_responses
 from kapataz.api.schemas.chat import ChatRequest
-from kapataz.api.sse import SSE_HEADERS, SSE_MEDIA_TYPE, chat_events
+from kapataz.api.sse import CHAT_EVENT_SCHEMA, SSE_HEADERS, SSE_MEDIA_TYPE, chat_events
 
 router = APIRouter(tags=["chat"])
 
@@ -23,7 +23,7 @@ _SSE_DESCRIPTION = (
     responses={
         200: {
             "description": _SSE_DESCRIPTION,
-            "content": {SSE_MEDIA_TYPE: {"schema": {"type": "string"}}},
+            "content": {SSE_MEDIA_TYPE: {"schema": CHAT_EVENT_SCHEMA}},
         },
         **problem_openapi_responses(401, 403, 422),
     },

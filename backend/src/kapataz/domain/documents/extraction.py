@@ -22,15 +22,17 @@ la confianza (RF-IN-04) contra lo que corrigió el usuario.
 """
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
+from typing import Any, Final
 
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.documents.errors import InvalidExtractionError
 from kapataz.domain.documents.ids import ExtractionId
+from kapataz.domain.redaction import masked_repr, name_repr, tax_id_repr
 
 # Ningún texto de una factura de oficio se acerca a esto; más largo solo puede
 # ser un error de lectura o un intento de colar un texto enorme en la revisión.
@@ -147,6 +149,11 @@ class ExtractedParty:
     tax_id: Extracted[str]
     address: Extracted[str]
 
+    def __repr__(self) -> str:
+        return masked_repr(
+            self, **{name: _extracted_repr(mask) for name, mask in _PARTY_VALUE_MASKS.items()}
+        )
+
     def __post_init__(self) -> None:
         _check_text(self.name)
         _check_text(self.address)
@@ -206,6 +213,15 @@ class ExtractionField:
     path: str
     label: str
     extracted: Extracted[object]
+
+    def __repr__(self) -> str:
+        # Los datos de una parte se ocultan igual que en ``ExtractedParty``;
+        # el resto (importes, fechas, conceptos) no son datos personales.
+        party, _, leaf = self.path.partition(".")
+        mask = _PARTY_VALUE_MASKS.get(leaf) if party in _PARTY_PATHS else None
+        if mask is None:
+            return masked_repr(self)
+        return masked_repr(self, extracted=_extracted_repr(mask))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -303,6 +319,22 @@ def line_label(index: int) -> str:
 
 def vat_row_label(index: int) -> str:
     return f"la fila {index + 1} del desglose de IVA"
+
+
+# Cómo sale en el repr cada dato de una parte (``domain.redaction``). Lo
+# impreso no es un ``TaxId`` ni otro objeto de valor que se oculte solo.
+_PARTY_VALUE_MASKS: Final[Mapping[str, Callable[[str], str]]] = {
+    "name": name_repr,
+    "tax_id": tax_id_repr,
+    "address": name_repr,
+}
+# Prefijos de ruta de las partes en ``Extraction.fields``.
+_PARTY_PATHS: Final = frozenset({"issuer", "customer"})
+
+
+def _extracted_repr(mask: Callable[[str], str]) -> Callable[[Extracted[Any]], str]:
+    """Máscara de un campo extraído: oculta el valor y deja la confianza y la posición."""
+    return lambda extracted: masked_repr(extracted, value=mask)
 
 
 def _line_fields(index: int, line: ExtractedLine) -> Iterator[ExtractionField]:

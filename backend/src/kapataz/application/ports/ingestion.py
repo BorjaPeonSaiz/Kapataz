@@ -13,7 +13,7 @@ lo llama; hasta entonces, el adaptador no interpreta y el documento queda leído
 from dataclasses import dataclass
 from typing import Protocol
 
-from kapataz.application.use_cases.read_document_text import DocumentText
+from kapataz.application.ports.pdf import DocumentText
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.extraction import Extraction
 from kapataz.domain.documents.ids import SourceDocumentId

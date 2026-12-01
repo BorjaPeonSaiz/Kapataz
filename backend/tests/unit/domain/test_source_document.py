@@ -129,7 +129,7 @@ def test_escenario_extraccion_que_no_cuadra() -> None:
 
     assert document.status is Status.NEEDS_REVIEW
     [reason] = document.review_reasons
-    assert reason.detail == "el total no coincide con la suma (diferencia 90,00 €)"
+    assert reason.detail == "el total no coincide con base + IVA − IRPF (diferencia 90,00 €)"
     assert not document.counts_for_queries
 
 

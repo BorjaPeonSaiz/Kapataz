@@ -21,6 +21,7 @@ from kapataz.domain.documents.source_document import (
     OtherDocumentKind,
     SourceDocument,
 )
+from kapataz.domain.redaction import masked_repr, name_repr
 
 type Historical = HistoricalInvoice | HistoricalQuote
 
@@ -60,6 +61,10 @@ class DocumentSummary:
     approved_at: datetime | None
     extraction: Extraction | None = None
     suspicious_content: tuple[SuspiciousContent, ...] = ()
+
+    def __repr__(self) -> str:
+        # Mismo criterio que ``SourceDocument``: el nombre del fichero, con la inicial.
+        return masked_repr(self, filename=name_repr)
 
     @property
     def review_reasons(self) -> tuple[ReviewReason, ...]:
@@ -110,13 +115,6 @@ class SourceDocumentRepository(Protocol):
 
         Las extracciones anteriores no cambian: la del modelo y cada corrección
         son filas distintas (RF-IN-06).
-        """
-        ...
-
-    async def list_extractions(self, document_id: SourceDocumentId) -> tuple[Extraction, ...]:
-        """Todas las extracciones del documento, de la más antigua a la vigente.
-
-        La primera es la del modelo, que se conserva para medir RNF-06 y RF-IN-04.
         """
         ...
 

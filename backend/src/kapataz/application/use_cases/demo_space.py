@@ -14,6 +14,7 @@ from kapataz.domain.catalog.model import CatalogItem
 from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.documents.extraction import Extraction
 from kapataz.domain.documents.source_document import OtherDocumentKind, TextSource
+from kapataz.domain.redaction import name_repr
 from kapataz.domain.settings.professional import Professional
 
 
@@ -67,7 +68,8 @@ class DemoImportedDocument:
 
     def __repr__(self) -> str:
         return (
-            f"DemoImportedDocument(filename={self.filename!r}, bytes={len(self.content)}, "
+            f"DemoImportedDocument(filename={name_repr(self.filename)}, "
+            f"bytes={len(self.content)}, "
             f"outcome={type(self.outcome).__name__})"
         )
 

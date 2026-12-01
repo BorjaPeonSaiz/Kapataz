@@ -11,10 +11,10 @@ from uuid import uuid4
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.billing_record import SystemInfo
 from kapataz.domain.billing.codes import (
+    BillingPhase,
     CorrectionType,
     InvoiceType,
     LineOrigin,
-    PhaseType,
     RecipientType,
 )
 from kapataz.domain.billing.ids import InvoiceId, QuoteLineId, QuoteVersionId
@@ -84,7 +84,7 @@ def draft(
     description: str | None = "Reforma de baño",
     recipient_type: RecipientType | None = RecipientType.BUSINESS,
     dwelling_over_two_years: bool | None = None,
-    phase_type: PhaseType = PhaseType.FULL,
+    phase_type: BillingPhase = BillingPhase.FULL,
     quote_version_id: QuoteVersionId | None = None,
     series: Series | None = None,
 ) -> Invoice:

@@ -44,7 +44,7 @@ NGINX_CONFS = (
     ROOT / "docs" / "operacion" / "despliegue.md",
 )
 _UNITS = {"k": 1024, "m": 1024**2, "g": 1024**3}
-EMAIL = "subida-maxima@ejemplo.es"
+EMAIL = "subida-maxima@example.com"
 
 
 def _size(text: str) -> int:
@@ -76,7 +76,7 @@ def test_las_subidas_simultaneas_caben_en_el_tmpfs_de_tmpdir():
 
 @pytest.mark.req("RF-IN-01")
 def test_el_cuerpo_de_la_subida_cabe_en_el_limite_del_nginx():
-    limits = set()
+    limits: set[int] = set()
     for conf in NGINX_CONFS:
         found = re.findall(r"client_max_body_size (\d+[kmg]);", conf.read_text(encoding="utf-8"))
         assert found, f"{conf.name} no fija client_max_body_size"
@@ -90,9 +90,11 @@ def test_el_cuerpo_de_la_subida_cabe_en_el_limite_del_nginx():
 @pytest.mark.owasp("LLM10")
 def test_la_app_limita_las_subidas_simultaneas():
     with harness() as h:
-        stack = [m.cls for m in h.client.app.user_middleware]
-        [limit] = [m for m in h.client.app.user_middleware if m.cls is BodySizeLimitMiddleware]
-        [slots] = [m for m in h.client.app.user_middleware if m.cls is UploadSlotsMiddleware]
+        # Starlette tipa cada capa como una fábrica genérica; aquí se comparan las clases.
+        middleware: list[Any] = list(h.app.user_middleware)
+        stack = [m.cls for m in middleware]
+        [limit] = [m for m in middleware if m.cls is BodySizeLimitMiddleware]
+        [slots] = [m for m in middleware if m.cls is UploadSlotsMiddleware]
 
     assert limit.kwargs["limits"][UPLOAD_PATH] == MAX_UPLOAD_BODY_BYTES
     assert slots.kwargs["path"] == UPLOAD_PATH

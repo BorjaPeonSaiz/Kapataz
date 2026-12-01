@@ -39,7 +39,11 @@ class SmtpEmail:
             "Para activar tu cuenta de Kapataz, abre este enlace:\n\n"
             f"{verification_url}\n\n"
             "El enlace caduca en 24 horas y solo sirve una vez.\n"
-            "Si no has pedido una cuenta, ignora este mensaje.\n"
+            "Al abrirlo, la cuenta se activa con la contraseña que se eligió en ese registro.\n\n"
+            # Riesgo residual de F-02 (Borja, 30/11/2026): si otra persona se
+            # registra con este email, su enlace activaría la cuenta con su contraseña.
+            "Si no has pedido una cuenta o no reconoces este registro, no abras el enlace\n"
+            "e ignora este mensaje.\n"
         )
         await asyncio.to_thread(self._send, message)
 

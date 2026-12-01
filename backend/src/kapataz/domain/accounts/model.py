@@ -1,12 +1,13 @@
 """Entidades de cuentas: Tenant, User, Session y EmailVerification."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import NewType, Self
 from uuid import UUID, uuid5
 
 from kapataz.domain.accounts.errors import InvalidDemoParentError
+from kapataz.domain.redaction import email_repr, masked_repr, name_repr
 
 TenantId = NewType("TenantId", UUID)
 UserId = NewType("UserId", UUID)
@@ -46,6 +47,10 @@ class Tenant:
             msg = "Un espacio de demostración, y solo él, tiene cuenta padre."
             raise ValueError(msg)
 
+    def __repr__(self) -> str:
+        # El nombre de la cuenta es el del profesional, que puede ser una persona.
+        return masked_repr(self, name=name_repr)
+
     @classmethod
     def demo_of(cls, parent: "Tenant", created_at: datetime) -> Self:
         """El espacio de demostración de una cuenta normal (RF-CF-04), sin nombre."""
@@ -76,13 +81,17 @@ class User:
     id: UserId
     tenant_id: TenantId
     email: str
-    password_hash: str
+    # Un hash Argon2 se puede atacar sin conexión: no sale ni en parte.
+    password_hash: str = field(repr=False)
     email_verified_at: datetime | None
     created_at: datetime
 
     @property
     def is_verified(self) -> bool:
         return self.email_verified_at is not None
+
+    def __repr__(self) -> str:
+        return masked_repr(self, email=email_repr)
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,10 +112,25 @@ class Session:
 
 @dataclass(frozen=True, slots=True)
 class EmailVerification:
+    """Enlace de verificación del email, con la contraseña del registro que lo pidió.
+
+    Verificar aplica ``password_hash`` (F-02): quien abre el enlace en el buzón
+    se queda con la contraseña de ese registro, no con la de quien registró
+    antes el mismo email sin poder leerlo. Mientras está pendiente lleva el
+    hash; una vez usado o descartado ya no (migración 0012).
+    """
+
     id: UUID
     user_id: UserId
     expires_at: datetime
     used_at: datetime | None
+    # Mismo motivo que en ``User``: el hash no sale en el repr.
+    password_hash: str | None = field(repr=False)
+
+    def __post_init__(self) -> None:
+        if (self.used_at is None) != (self.password_hash is not None):
+            msg = "Un enlace pendiente lleva la contraseña del registro, y uno usado no."
+            raise ValueError(msg)
 
     def is_usable(self, now: datetime) -> bool:
         """Un enlace sirve una sola vez y antes de caducar (ADR-025)."""
@@ -121,3 +145,6 @@ class AuthenticatedUser:
     tenant_id: TenantId
     email: str
     session_id: SessionId
+
+    def __repr__(self) -> str:
+        return masked_repr(self, email=email_repr)

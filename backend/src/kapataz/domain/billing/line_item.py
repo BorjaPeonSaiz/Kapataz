@@ -8,6 +8,7 @@ from kapataz.domain.billing.errors import InvalidLineItemError
 from kapataz.domain.billing.ids import InvoiceId, QuoteLineId
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
+from kapataz.domain.text import is_trimmed
 
 MAX_LINE_DESCRIPTION_LENGTH = 1000
 
@@ -71,7 +72,7 @@ class LineItem:
 
 
 def _check_description(description: str) -> None:
-    if not description.strip() or description != description.strip():
+    if not is_trimmed(description):
         raise InvalidLineItemError("Una línea necesita una descripción sin espacios sobrantes.")
     if len(description) > MAX_LINE_DESCRIPTION_LENGTH:
         msg = f"La descripción de una línea admite {MAX_LINE_DESCRIPTION_LENGTH} caracteres."

@@ -102,6 +102,29 @@ export async function listDocuments(
   );
 }
 
+// Páginas que se recorren como máximo al juntar todos los documentos de un estado: 10 x 100.
+const MAX_LIST_PAGES = 10;
+
+/**
+ * Todos los documentos de unos estados, recorriendo el cursor de página en página (100 por
+ * página, el máximo del contrato). Se corta en `MAX_LIST_PAGES` páginas: `truncated` avisa de
+ * que había más.
+ */
+export async function listAllDocuments(
+  status: DocumentStatus[],
+): Promise<ApiResult<{ items: DocumentSummary[]; truncated: boolean }>> {
+  const items: DocumentSummary[] = [];
+  let cursor: string | null = null;
+  for (let n = 0; n < MAX_LIST_PAGES; n++) {
+    const r: ApiResult<DocumentPage> = await listDocuments({ status, cursor, limit: 100 });
+    if (!r.ok) return r;
+    items.push(...r.data.items);
+    cursor = r.data.next_cursor;
+    if (!cursor) return { ok: true, data: { items, truncated: false } };
+  }
+  return { ok: true, data: { items, truncated: true } };
+}
+
 /** Sube de 1 a 10 PDF (multipart, campo `files`). Cada fichero trae su resultado. */
 export async function uploadDocuments(files: File[]): Promise<ApiResult<UploadResult>> {
   if (files.length < 1 || files.length > MAX_UPLOAD_FILES) {

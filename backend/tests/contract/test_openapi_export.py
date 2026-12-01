@@ -18,9 +18,7 @@ def _tool():
     return module
 
 
-# Sin req: comprueban el contrato publicado (ADR-002), no el comportamiento de un requisito.
-
-
+@pytest.mark.infra("contrato OpenAPI publicado (ADR-002)")
 def test_openapi_exportado_coincide_con_la_app():
     tool = _tool()
     expected = tool.render(tool.build_openapi_schema())
@@ -62,6 +60,7 @@ def _schema():
     return json.loads(_tool().OPENAPI_PATH.read_text(encoding="utf-8"))
 
 
+@pytest.mark.infra("contrato OpenAPI publicado (ADR-002)")
 def test_contrato_publica_las_rutas_del_bloque_1():
     schema = _schema()
     assert set(schema["paths"]) >= _BLOCK_1_PATHS

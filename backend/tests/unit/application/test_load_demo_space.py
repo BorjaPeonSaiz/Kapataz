@@ -13,6 +13,7 @@ Las mismas reglas se repiten contra PostgreSQL, con el dataset sintético, en
 import asyncio
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from functools import partial
 from uuid import uuid4
 
 import pytest
@@ -29,10 +30,10 @@ from kapataz.application.use_cases.demo_space import DemoContent
 from kapataz.application.use_cases.load_demo_space import LoadDemoSpace
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import (
-    AccountNotFoundError,
     DemoSpaceAlreadyExistsError,
     InvalidDemoParentError,
     InvalidEmailError,
+    TenantNotFoundError,
 )
 from kapataz.domain.accounts.model import (
     AuthenticatedUser,
@@ -58,6 +59,10 @@ from tests.fakes.memory_uow import MemoryAccounts, MemoryUnitOfWorkFactory
 NOW = datetime(2026, 11, 20, 10, 0, tzinfo=UTC)
 SINCE = datetime(2025, 1, 2, 9, 0, tzinfo=UTC)
 EMAIL = "demo@example.com"
+
+
+def _ignore_tenant(target: TenantId, _tenant: TenantId) -> DemoContent:
+    return _content(target)
 
 
 def _customer(tenant_id: TenantId) -> Customer:
@@ -177,8 +182,12 @@ def test_desde_el_email_crea_el_espacio_con_su_padre_y_carga_el_contenido():
     )
     assert state.professionals[demo_id].name == "Electricidad Demo"
     assert s.parent not in state.professionals
-    rows = (*state.customers.values(), *state.catalog.values(), *state.quotes.values())
-    assert {row.tenant_id for row in rows} == {demo_id}
+    tenants = {
+        row.tenant_id
+        for rows in (state.customers.values(), state.catalog.values(), state.quotes.values())
+        for row in rows
+    }
+    assert tenants == {demo_id}
 
 
 @pytest.mark.req("RF-CF-04")
@@ -251,9 +260,9 @@ def test_dos_cargas_a_la_vez_la_segunda_falla_con_el_mismo_error(monkeypatch):
 def test_cuenta_inexistente_o_email_no_valido():
     s = Scenario()
     before = s.factory.state.copy()
-    with pytest.raises(AccountNotFoundError, match="ninguna cuenta con ese email"):
+    with pytest.raises(TenantNotFoundError, match="ninguna cuenta con ese email"):
         asyncio.run(s.for_account.execute("nadie@example.com", _content))
-    with pytest.raises(AccountNotFoundError):
+    with pytest.raises(TenantNotFoundError):
         asyncio.run(s.for_account_id.execute(TenantId(uuid4()), _content))
     with pytest.raises(InvalidEmailError):
         asyncio.run(s.for_account.execute("no-es-un-email", _content))
@@ -286,5 +295,5 @@ def test_un_contenido_de_otra_cuenta_no_se_escribe():
     before = s.factory.state.copy()
     for target in (s.parent, other):
         with pytest.raises(TenantMismatchError):
-            asyncio.run(s.use_case.execute(s.user, lambda _t, target=target: _content(target)))
+            asyncio.run(s.use_case.execute(s.user, partial(_ignore_tenant, target)))
     assert s.factory.state == before

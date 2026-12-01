@@ -11,7 +11,8 @@ from kapataz.application.ports.pdf import (
     PdfRejectionReason,
     TextWord,
 )
-from kapataz.application.use_cases.read_document_text import ReadDocumentText, TextSource
+from kapataz.application.use_cases.read_document_text import ReadDocumentText
+from kapataz.domain.documents.source_document import TextSource
 from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
 
 pytestmark = pytest.mark.req("RF-IN-03")
@@ -20,7 +21,7 @@ pytestmark = pytest.mark.req("RF-IN-03")
 def test_paginas_con_texto_no_pasan_por_el_ocr():
     ocr = FakeOcr()
     document = asyncio.run(ReadDocumentText(FakePdfText(["Factura F-1", "Total"]), ocr)(b"%PDF-"))
-    assert [page.source for page in document.pages] == [TextSource.TEXT_LAYER] * 2
+    assert [page.source for page in document.pages] == [TextSource.PDF_TEXT] * 2
     assert document.text == "Factura F-1\fTotal"
     assert document.ocr_pages == 0
     assert ocr.received == []
@@ -31,9 +32,9 @@ def test_solo_las_paginas_escaneadas_van_al_ocr():
     ocr = FakeOcr({2: "Página escaneada"})
     document = asyncio.run(ReadDocumentText(pdf, ocr)(b"%PDF-1.7"))
     assert [page.source for page in document.pages] == [
-        TextSource.TEXT_LAYER,
+        TextSource.PDF_TEXT,
         TextSource.OCR,
-        TextSource.TEXT_LAYER,
+        TextSource.PDF_TEXT,
     ]
     assert document.pages[1].text == "Página escaneada"
     assert ocr.received == [2]

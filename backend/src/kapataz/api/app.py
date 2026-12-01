@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.openapi.utils import get_openapi
 
+from kapataz.api.cookies import AuthCookies
 from kapataz.api.csrf import CsrfTokens
 from kapataz.api.dependencies import authenticate_request
 from kapataz.api.errors import (
@@ -16,6 +17,7 @@ from kapataz.api.errors import (
     FieldError,
     Problem,
     install_error_handlers,
+    problem_openapi_responses,
 )
 from kapataz.api.middleware import (
     BodySizeLimitMiddleware,
@@ -68,6 +70,7 @@ def create_app(
     app.state.settings = settings
     app.state.services = services
     app.state.csrf_tokens = CsrfTokens(settings.secret_key.get_secret_value())
+    app.state.auth_cookies = AuthCookies(secure=settings.cookie_secure)
 
     install_error_handlers(app)
 
@@ -98,7 +101,7 @@ def create_app(
         default_limit=DEFAULT_BODY_LIMIT_BYTES,
         limits={documents.UPLOAD_PATH: documents.MAX_UPLOAD_BODY_BYTES},
     )
-    app.add_middleware(CsrfMiddleware, tokens=app.state.csrf_tokens)
+    app.add_middleware(CsrfMiddleware, tokens=app.state.csrf_tokens, cookies=app.state.auth_cookies)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         SecurityHeadersMiddleware, docs_paths=_DOCS_PATHS if docs_enabled else frozenset()
@@ -118,11 +121,29 @@ def create_app(
                     schemas.setdefault(name, nested)
                 schemas[model.__name__] = problem
             _mark_binary_uploads(schemas)
+            _document_unreadable_bodies(schema)
             app.openapi_schema = schema
         return app.openapi_schema
 
     app.openapi = custom_openapi  # type: ignore[method-assign]
     return app
+
+
+def _document_unreadable_bodies(schema: dict[str, Any]) -> None:
+    """Toda operación con cuerpo publica el 400 de un cuerpo que no se puede leer.
+
+    FastAPI responde 400 (``/problemas/peticion-no-valida``) si el JSON no es
+    UTF-8 o el multipart está mal formado, antes de validar nada; los datos que
+    se leen pero no son válidos siguen siendo 422. Lo encontró schemathesis
+    (tests/contract/test_openapi_schemathesis.py).
+    """
+    [(status, unreadable)] = problem_openapi_responses(400).items()
+    for operations in schema.get("paths", {}).values():
+        for operation in operations.values():
+            responses = operation.setdefault("responses", {})
+            if "requestBody" in operation and str(status) not in responses:
+                responses[str(status)] = unreadable
+                operation["responses"] = dict(sorted(responses.items()))
 
 
 def _mark_binary_uploads(node: object) -> None:

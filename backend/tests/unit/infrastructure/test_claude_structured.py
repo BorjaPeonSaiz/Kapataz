@@ -8,6 +8,7 @@ salida estructurada, caché del sistema, nada de ``temperature`` ni de
 
 import asyncio
 import json
+from typing import Any
 
 import anthropic
 import httpx2
@@ -31,8 +32,8 @@ from kapataz.application.ports.structured_llm import (
     StructuredRequest,
     render_document,
 )
-from kapataz.application.use_cases.read_document_text import TextSource
 from kapataz.domain.documents.extraction import DocumentKind
+from kapataz.domain.documents.source_document import TextSource
 from kapataz.infrastructure.llm.claude_structured import ClaudeStructuredLlm
 from kapataz.infrastructure.llm.static_ai_settings import StaticAiSettings
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
@@ -59,7 +60,7 @@ def _request() -> StructuredRequest[ExtractionOutput]:
     return StructuredRequest(
         route=LlmRoute.EXTRACTION,
         system=extraction_prompt().system,
-        document=(DocumentPagePrompt(1, TextSource.TEXT_LAYER, page),),
+        document=(DocumentPagePrompt(1, TextSource.PDF_TEXT, page),),
         task=extraction_task(DocumentKind.INVOICE),
         output=ExtractionOutput,
         max_output_tokens=16_000,
@@ -101,7 +102,7 @@ class Api:
 
     def __init__(self, *responses: httpx2.Response | Exception) -> None:
         self._responses = list(responses)
-        self.bodies: list[dict[str, object]] = []
+        self.bodies: list[dict[str, Any]] = []
         self.headers: list[httpx2.Headers] = []
 
     def handler(self, request: httpx2.Request) -> httpx2.Response:

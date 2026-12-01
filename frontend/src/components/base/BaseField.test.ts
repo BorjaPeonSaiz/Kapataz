@@ -43,8 +43,7 @@ describe("BaseField", () => {
     expect(idle.get("input").classes()).toContain("border-border-strong");
   });
 
-  // Sin req: comportamiento funcional del componente, no accesibilidad (RNF-10).
-  it("v-model actualiza el valor", async () => {
+  it("v-model actualiza el valor infra('comportamiento del componente base, no accesibilidad')", async () => {
     const w = mount(BaseField, {
       props: {
         label: "Correo",

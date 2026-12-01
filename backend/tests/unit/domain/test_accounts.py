@@ -1,6 +1,7 @@
 """Reglas de cuentas en el dominio, sin E/S."""
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -32,13 +33,13 @@ NOW = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
 
 
 @pytest.mark.req("RF-AC-01")
-@pytest.mark.parametrize("raw", ["Ana@Ejemplo.ES", "  ana@ejemplo.es\t", "ANA@EJEMPLO.ES"])
+@pytest.mark.parametrize("raw", ["Ana@Example.COM", "  ana@example.com\t", "ANA@EXAMPLE.COM"])
 def test_email_se_normaliza(raw):
-    assert EmailAddress.parse(raw).value == "ana@ejemplo.es"
+    assert EmailAddress.parse(raw).value == "ana@example.com"
 
 
 @pytest.mark.req("RF-AC-01")
-@pytest.mark.parametrize("raw", ["", "ana", "ana@", "@ejemplo.es", "ana@ejemplo", "a b@c.es"])
+@pytest.mark.parametrize("raw", ["", "ana", "ana@", "@example.com", "ana@example", "a b@c.es"])
 def test_email_no_valido(raw):
     with pytest.raises(InvalidEmailError):
         EmailAddress.parse(raw)
@@ -47,13 +48,13 @@ def test_email_no_valido(raw):
 @pytest.mark.req("RF-AC-01")
 def test_email_demasiado_largo():
     with pytest.raises(InvalidEmailError):
-        EmailAddress.parse("a" * 250 + "@ejemplo.es")
+        EmailAddress.parse("a" * 250 + "@example.com")
 
 
 @pytest.mark.req("RF-AC-01")
 def test_email_sin_normalizar_no_se_puede_construir():
     with pytest.raises(InvalidEmailError):
-        EmailAddress("Ana@ejemplo.es")
+        EmailAddress("Ana@example.com")
 
 
 @pytest.mark.req("RF-AC-01")
@@ -81,21 +82,21 @@ def test_contrasena_aceptada(password):
 
 @pytest.mark.req("RN-13")
 def test_registro_cerrado_por_defecto_sin_lista():
-    assert not RegistrationPolicy().allows(EmailAddress.parse("ana@ejemplo.es"))
+    assert not RegistrationPolicy().allows(EmailAddress.parse("ana@example.com"))
 
 
 @pytest.mark.req("RN-13")
 def test_registro_cerrado_con_lista():
     policy = RegistrationPolicy(
-        is_open=False, allowlist=frozenset({EmailAddress.parse("ana@ejemplo.es")})
+        is_open=False, allowlist=frozenset({EmailAddress.parse("ana@example.com")})
     )
-    assert policy.allows(EmailAddress.parse("ANA@ejemplo.es"))
-    assert not policy.allows(EmailAddress.parse("luis@ejemplo.es"))
+    assert policy.allows(EmailAddress.parse("ANA@example.com"))
+    assert not policy.allows(EmailAddress.parse("luis@example.com"))
 
 
 @pytest.mark.req("RF-AC-01")
 def test_registro_abierto():
-    assert RegistrationPolicy(is_open=True).allows(EmailAddress.parse("luis@ejemplo.es"))
+    assert RegistrationPolicy(is_open=True).allows(EmailAddress.parse("luis@example.com"))
 
 
 @pytest.mark.req("RF-AC-01")
@@ -109,7 +110,7 @@ def test_tokens_aleatorios_y_hash_estable():
 
 
 def _session(**overrides):
-    values = {
+    values: dict[str, Any] = {
         "id": SessionId(uuid4()),
         "user_id": UserId(uuid4()),
         "created_at": NOW,
@@ -128,7 +129,9 @@ def test_sesion_activa_caducada_y_revocada():
     assert not _session(revoked_at=NOW).is_active(NOW)
 
 
-# Sin req: solo limita las escrituras de last_seen_at; RF-AC-02 (ver las sesiones) aún no existe.
+@pytest.mark.infra(
+    "solo limita las escrituras de last_seen_at; RF-AC-02 (ver las sesiones) aún no existe"
+)
 def test_sesion_solo_se_toca_cada_cierto_tiempo():
     session = _session()
     assert not session.needs_touch(NOW + SESSION_TOUCH_INTERVAL - timedelta(seconds=1))
@@ -138,14 +141,41 @@ def test_sesion_solo_se_toca_cada_cierto_tiempo():
 @pytest.mark.req("RF-AC-01")
 def test_enlace_de_verificacion_de_un_solo_uso_y_con_caducidad():
     verification = EmailVerification(
-        id=uuid4(), user_id=UserId(uuid4()), expires_at=NOW + timedelta(hours=24), used_at=None
+        id=uuid4(),
+        user_id=UserId(uuid4()),
+        expires_at=NOW + timedelta(hours=24),
+        used_at=None,
+        password_hash="$argon2id$hash-del-registro",
     )
     assert verification.is_usable(NOW)
     assert not verification.is_usable(NOW + timedelta(hours=24))
     used = EmailVerification(
-        id=uuid4(), user_id=UserId(uuid4()), expires_at=NOW + timedelta(hours=24), used_at=NOW
+        id=uuid4(),
+        user_id=UserId(uuid4()),
+        expires_at=NOW + timedelta(hours=24),
+        used_at=NOW,
+        password_hash=None,
     )
     assert not used.is_usable(NOW)
+
+
+@pytest.mark.req("RF-AC-01")
+@pytest.mark.owasp("A07")
+@pytest.mark.parametrize(
+    ("used_at", "password_hash"),
+    [(None, None), (NOW, "$argon2id$hash-del-registro")],
+    ids=["pendiente-sin-contrasena", "usado-con-contrasena"],
+)
+def test_enlace_pendiente_lleva_la_contrasena_del_registro_y_el_usado_no(used_at, password_hash):
+    """F-02: verificar aplica la contraseña del registro que pidió el enlace."""
+    with pytest.raises(ValueError, match="contraseña"):
+        EmailVerification(
+            id=uuid4(),
+            user_id=UserId(uuid4()),
+            expires_at=NOW + timedelta(hours=24),
+            used_at=used_at,
+            password_hash=password_hash,
+        )
 
 
 @pytest.mark.req("RF-CF-04")

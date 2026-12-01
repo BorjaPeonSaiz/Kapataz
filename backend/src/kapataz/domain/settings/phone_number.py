@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Final, Self
 
 from kapataz.domain.errors import DomainError
+from kapataz.domain.redaction import redacted
 
 SPAIN_PREFIX: Final = "+34"
 # E.164: hasta 15 cifras con el prefijo de país; el número más corto en uso tiene 8.
@@ -20,6 +21,10 @@ MAX_PHONE_LENGTH: Final = 16
 
 _E164 = re.compile(r"^\+[1-9]\d{7,14}$")
 _SPANISH_NATIONAL = re.compile(r"^[4-9]\d{8}$")
+# Lo visible en ``repr``: el «+» con las dos primeras cifras (el prefijo de
+# España entero) y las dos últimas.
+_VISIBLE_HEAD: Final = 3
+_VISIBLE_TAIL: Final = 2
 # Separadores que la gente escribe y que no forman parte del número.
 _SEPARATORS = re.compile(r"[\s.\-()/]")
 
@@ -49,6 +54,10 @@ class PhoneNumber:
 
     def __str__(self) -> str:
         return self.value
+
+    def __repr__(self) -> str:
+        # Política común de ``domain.redaction``.
+        return f"PhoneNumber('{redacted(self.value, head=_VISIBLE_HEAD, tail=_VISIBLE_TAIL)}')"
 
 
 def is_valid_phone_number(value: str) -> bool:

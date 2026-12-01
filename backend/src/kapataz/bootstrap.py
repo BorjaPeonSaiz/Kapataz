@@ -28,9 +28,9 @@ from kapataz.application.ports.security import PasswordHasher
 from kapataz.application.ports.structured_llm import StructuredLlmPort
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.services import AppServices
+from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
 from kapataz.application.use_cases.check_health import CheckHealth
-from kapataz.application.use_cases.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
 from kapataz.application.use_cases.documents.correct_extraction import CorrectExtraction
 from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
@@ -127,7 +127,6 @@ def build_services(
         authenticate_session=AuthenticateSession(uow_factory, clock),
         stream_chat_reply=StreamChatReply(llm, subscriptions),
         check_health=CheckHealth(database_probe, llm, settings.git_commit),
-        create_courtesy_account=CreateCourtesyAccount(uow_factory, hasher, clock),
         import_documents=ImportDocuments(
             ImportDocument(uow_factory, storage, clock), subscriptions
         ),
@@ -191,6 +190,27 @@ def build_container(settings: Settings) -> Container:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class AdminContainer:
+    """Casos de uso de ``kapataz-admin``, fuera de ``AppServices``: la API no los ve (S3-09)."""
+
+    create_courtesy_account: CreateCourtesyAccount
+    engine: AsyncEngine
+
+    async def aclose(self) -> None:
+        await self.engine.dispose()
+
+
+def build_admin_container(settings: Settings) -> AdminContainer:
+    engine = create_engine(settings.database_url)
+    return AdminContainer(
+        create_courtesy_account=CreateCourtesyAccount(
+            SqlAlchemyUnitOfWorkFactory(engine), Argon2PasswordHasher(), SystemClock()
+        ),
+        engine=engine,
+    )
+
+
 def build_app(settings: Settings | None = None) -> FastAPI:
     configure_logging()
     resolved = settings if settings is not None else Settings()
@@ -226,14 +246,17 @@ def build_interpreter(
         return LlmDocumentInterpreter(pseudonymizer, llm, dictionaries, clock)
 
     # Cada petición a Claude se cuenta en la cuenta del documento y respeta su
-    # límite mensual, comprobado antes de enviarla (ADR-028).
+    # límite mensual, comprobado antes de enviarla (ADR-028). Si la ruta no
+    # tiene modelo, no se reserva nada.
+    ai_settings = SqlAiSettings(engine)
     meter = AiUsageMeter(
         uow_factory,
         clock,
         AiUsagePolicy(limit=MonthlyTokenLimit(settings.ai_monthly_token_limit)),
+        ai_settings,
     )
     return MeteredInterpreter(
-        ClaudeStructuredLlm(settings.anthropic_api_key, SqlAiSettings(engine)),
+        ClaudeStructuredLlm(settings.anthropic_api_key, ai_settings),
         meter,
         interpreter_with,
     )

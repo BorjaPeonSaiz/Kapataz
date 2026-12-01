@@ -127,20 +127,6 @@ class SqlSourceDocumentRepository:
             msg = "El documento no existe en la cuenta."
             raise LookupError(msg)
 
-    async def list_extractions(self, document_id: SourceDocumentId) -> tuple[Extraction, ...]:
-        rows = await self._session.scalars(
-            select(ExtractionRow)
-            .where(
-                ExtractionRow.tenant_id == self._scope.tenant_id,
-                ExtractionRow.source_document_id == document_id,
-            )
-            # La del modelo es siempre la primera; las correcciones, por fecha.
-            .order_by((ExtractionRow.origin != "model"), ExtractionRow.created_at, ExtractionRow.id)
-        )
-        extraction_rows = list(rows)
-        fields = await self._fields([row.id for row in extraction_rows])
-        return tuple(_to_extraction(row, fields.get(row.id, [])) for row in extraction_rows)
-
     async def progress(
         self, document_ids: Collection[SourceDocumentId]
     ) -> tuple[DocumentProgress, ...]:

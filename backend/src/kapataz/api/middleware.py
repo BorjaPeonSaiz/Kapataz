@@ -19,7 +19,8 @@ from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from kapataz.api.csrf import CSRF_COOKIE, CSRF_HEADER, CsrfTokens
+from kapataz.api.cookies import AuthCookies
+from kapataz.api.csrf import CSRF_HEADER, CsrfTokens
 from kapataz.api.errors import (
     BODY_TOO_LARGE,
     CSRF_INVALID,
@@ -175,13 +176,15 @@ class RequestContextMiddleware:
 class CsrfMiddleware:
     """Doble envío: toda mutación bajo /api exige ``X-CSRF-Token`` igual a la cookie.
 
-    El token va firmado con ``SECRET_KEY``: alguien que pueda fijar cookies en
-    el dominio no puede inventarse uno válido.
+    El token va firmado con ``SECRET_KEY`` y ligado a la cookie de sesión que
+    llega (F-07): alguien que pueda fijar cookies en el dominio no puede
+    inventarse uno válido ni colar el de su propia sesión.
     """
 
-    def __init__(self, app: ASGIApp, *, tokens: CsrfTokens) -> None:
+    def __init__(self, app: ASGIApp, *, tokens: CsrfTokens, cookies: AuthCookies) -> None:
         self.app = app
         self._tokens = tokens
+        self._cookies = cookies
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if (
@@ -190,9 +193,10 @@ class CsrfMiddleware:
             and scope["path"].startswith("/api/")
         ):
             request = Request(scope)
-            cookie = request.cookies.get(CSRF_COOKIE)
+            cookie = self._cookies.csrf_token(request.cookies)
             header = request.headers.get(CSRF_HEADER)
-            if not self._tokens.matches(cookie, header):
+            session = self._cookies.session_token(request.cookies)
+            if not self._tokens.matches(cookie, header, session):
                 slug, title = CSRF_INVALID
                 await _send_problem(send, 403, slug, title)
                 return
@@ -253,10 +257,10 @@ class UploadSlotsMiddleware:
     disco temporal antes de que FastAPI resuelva ``CurrentUser``, así que aquí,
     antes de leer nada:
 
-    1. Sesión válida, con ``authenticate`` (lo mismo que ``CurrentUser``, que
-       luego reutiliza el usuario sin volver a la base de datos). Sin ella,
-       401 y el cuerpo sin leer: sin cuenta no se ocupa hueco (S4-13). El CSRF
-       ya lo ha comprobado ``CsrfMiddleware``, que va por fuera.
+    1. Sesión válida, con ``authenticate`` (lo mismo que ``CurrentUser``). Sin
+       ella, 401 y el cuerpo sin leer: sin cuenta no se ocupa hueco (S4-13). El
+       CSRF ya lo ha comprobado ``CsrfMiddleware``, que va por fuera. La ruta
+       la vuelve a validar con el cuerpo leído, antes de importar (S4-19).
     2. Como mucho ``per_account`` subidas de la misma cuenta, entre las que
        leen y las que esperan. La que pasa de ahí, 429 al momento: una cuenta
        no puede ocupar todos los huecos (S4-13).

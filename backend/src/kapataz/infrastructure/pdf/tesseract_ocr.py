@@ -3,7 +3,12 @@
 Se llama al binario directamente, sin envoltorio de Python: la imagen entra por
 la entrada estándar y el texto sale por la salida estándar, sin ficheros
 temporales (el contenedor es de solo lectura y /tmp es pequeño). Cada página
-tiene un tiempo máximo y el proceso se mata al agotarlo.
+tiene un tiempo máximo y al agotarlo se mata el grupo del proceso.
+
+La imagen viene de un documento no confiable. Tesseract recibe un entorno
+mínimo (sin los secretos de la app), corre en un grupo propio y, en Unix, sin
+poder crear procesos ni hilos (``untrusted_process.py``); con
+``OMP_THREAD_LIMIT=1``, OpenMP trabaja en el hilo principal.
 
 Una sola pasada da el texto y las cajas de las palabras (para resaltar los
 campos en la revisión, RF-IN-06): con las salidas ``tsv`` y ``txt`` a la vez,
@@ -24,6 +29,11 @@ from typing import Final
 import structlog
 
 from kapataz.application.ports.pdf import OcrError, PageImage, RecognizedText, TextWord
+from kapataz.infrastructure.pdf.untrusted_process import (
+    NEW_SESSION,
+    kill_process_group,
+    without_children,
+)
 from kapataz.infrastructure.pdf.words import word_box
 
 _log = structlog.get_logger(__name__)
@@ -56,11 +66,12 @@ class TesseractOcr:
         if self._binary is None:
             raise OcrError("Tesseract no está instalado.")
         # Un hilo por proceso: el worker tiene una CPU (docker-compose.yml) y
-        # varios hilos de OpenMP solo compiten entre sí.
+        # varios hilos de OpenMP solo compiten entre sí. Además, con
+        # ``without_children`` OpenMP no puede crear hilos.
         # Entorno mínimo: el proceso hijo no hereda los secretos de la app.
         env = {name: os.environ[name] for name in _INHERITED_ENV if name in os.environ}
         env["OMP_THREAD_LIMIT"] = "1"
-        process = await asyncio.create_subprocess_exec(
+        command = [
             self._binary,
             "stdin",
             "stdout",
@@ -70,22 +81,23 @@ class TesseractOcr:
             PAGE_SEGMENTATION_MODE,
             "tsv",
             "txt",
+        ]
+        process = await asyncio.create_subprocess_exec(
+            *without_children(command),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             env=env,
+            start_new_session=NEW_SESSION,
         )
         try:
             stdout, stderr = await asyncio.wait_for(process.communicate(image.png), self._timeout)
         except TimeoutError:
-            process.kill()
-            await process.wait()
+            await kill_process_group(process)
             _log.warning("ocr_fallido", motivo="tiempo_agotado", pagina=image.page_number)
             raise OcrError("El OCR ha superado el tiempo máximo.") from None
         except BaseException:
-            if process.returncode is None:
-                process.kill()
-                await process.wait()
+            await kill_process_group(process)
             raise
         if process.returncode != 0:
             # stderr de Tesseract solo trae diagnósticos (idioma ausente, imagen

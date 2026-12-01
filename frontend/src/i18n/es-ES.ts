@@ -21,7 +21,7 @@ export default {
     problem: {
       badCredentials: "El correo o la contraseña no son correctos. Revísalos e inténtalo de nuevo.",
       registrationClosed:
-        "El registro está cerrado hasta el lanzamiento. Todavía no se pueden crear cuentas nuevas.",
+        "El registro está cerrado por ahora. Todavía no se pueden crear cuentas nuevas.",
       subscriptionInactive:
         "Tu suscripción no está activa, así que el asistente está en pausa. Reactívala para volver a usarlo.",
       csrfInvalid: "No hemos podido comprobar tu sesión. Recarga la página e inténtalo de nuevo.",
@@ -39,6 +39,28 @@ export default {
       tooManyRequests: "Hay muchas peticiones en curso. Inténtalo de nuevo en unos segundos.",
       internal:
         "Algo ha ido mal por nuestra parte y no se ha guardado. Inténtalo de nuevo; si sigue igual, escríbenos.",
+      messageInvalid: "El mensaje no es válido. Revisa que no esté vacío ni sea demasiado largo.",
+      emailTaken: "Ese correo ya tiene una cuenta. Entra con él o usa otro.",
+      documentNotFound: "No encontramos ese documento.",
+      documentInvalid: "El documento no es válido.",
+      documentDuplicate: "Este PDF ya estaba importado.",
+      tooManyFiles: "Se suben de uno a dos ficheros cada vez.",
+      documentStateChange: "El documento no admite ese cambio en su estado actual.",
+      extractionInvalid: "Los datos extraídos no son válidos. Revísalos e inténtalo de nuevo.",
+      amountInvalid: "Un importe, una cantidad o un porcentaje no es válido.",
+      historyInvalid: "Faltan datos para guardar el documento en el histórico.",
+      historyReadOnly: "El histórico importado no se modifica: exclúyelo y vuelve a aprobarlo.",
+      customerNotFound: "No encontramos ese cliente.",
+      customerMismatch: "El documento trae el NIF de otro cliente.",
+      customerInvalid: "Los datos del cliente no son válidos.",
+      taxIdInvalid: "El NIF no es válido. Revisa que lo has escrito bien.",
+      customerTaxIdTaken: "Ya tienes un cliente con ese NIF.",
+      cursorInvalid: "No se ha podido cargar esa página de la lista. Vuelve a abrir la lista.",
+      invoiceIssuedImmutable: "Una factura emitida no se modifica: se rectifica.",
+      badRequest: "La petición no es válida. Inténtalo de nuevo.",
+      forbidden: "No tienes permiso para hacer esto.",
+      methodNotAllowed: "Esa acción no está disponible.",
+      tooLarge: "Lo que envías es demasiado grande.",
       unknown:
         "No se ha podido completar la acción. Inténtalo de nuevo; si sigue igual, escríbenos.",
     },
@@ -284,6 +306,8 @@ export default {
     },
     reason: {
       linea_no_cuadra:
+        "{Field} no coincide con cantidad por precio. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}).",
+      linea_no_cuadraGeneric:
         "El importe de una línea no coincide con cantidad por precio. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}).",
       base_no_cuadra:
         "La base imponible no coincide con la suma de las líneas. En el documento pone {printed} y según las líneas son {expected} (diferencia {difference}).",
@@ -292,7 +316,7 @@ export default {
       retencion_no_cuadra:
         "La retención de IRPF no coincide con la base por el porcentaje. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}).",
       total_no_cuadra:
-        "El total no coincide con la suma. En el documento pone {printed} y según las líneas son {expected} (diferencia {difference}).",
+        "El total no coincide con la base más el IVA, menos la retención de IRPF si la hay. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}).",
       garantia_no_cuadra:
         "La garantía retenida no coincide con el porcentaje indicado. En el documento pone {printed} y según la cuenta son {expected} (diferencia {difference}).",
       liquido_no_cuadra:
@@ -300,9 +324,14 @@ export default {
       falta_nif_cliente:
         "Falta el NIF del cliente. Escríbelo si aparece en el documento. Sin él, no podremos reconocer a este cliente en otros documentos.",
       nif_no_valido:
+        "{Field} no parece válido (el dígito de control no sale). Compáralo con el documento.",
+      nif_no_validoGeneric:
         "Uno de los NIF no parece válido (el dígito de control no sale). Compáralo con el documento.",
-      falta_dato: "Falta un dato imprescindible. Complétalo para poder aprobar el documento.",
-      confianza_baja:
+      falta_dato: "Falta {field}. Complétalo para poder aprobar el documento.",
+      falta_datoGeneric:
+        "Falta un dato imprescindible. Complétalo para poder aprobar el documento.",
+      confianza_baja: "No estamos seguros de haber leído bien {field}. Compáralo con el documento.",
+      confianza_bajaGeneric:
         "No estamos seguros de haber leído bien este dato. Compáralo con el documento.",
       contenido_sospechoso:
         "Este documento contiene frases que parecen dirigidas a un sistema automático, no a una persona. Kapataz las ha tratado como un texto más y no les ha hecho caso. Mira el documento antes de aprobar. Si no te cuadra, exclúyelo.",

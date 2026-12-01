@@ -2,7 +2,9 @@ import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./schema";
 import { PROBLEM, problemType } from "./problem";
 
-const CSRF_COOKIE = "kapataz_csrf";
+// Con HTTPS la cookie lleva el prefijo __Host- (F-07); en local por http, con
+// COOKIE_SECURE=false, va sin él. Manda la del prefijo si están las dos.
+const CSRF_COOKIES = ["__Host-kapataz_csrf", "kapataz_csrf"] as const;
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export function readCookie(name: string, source: string = document.cookie): string | undefined {
@@ -13,20 +15,29 @@ export function readCookie(name: string, source: string = document.cookie): stri
   return undefined;
 }
 
-async function fetchCsrf(): Promise<string | undefined> {
-  await fetch("/api/auth/csrf", { credentials: "same-origin" });
-  return readCookie(CSRF_COOKIE);
+export function readCsrfCookie(source: string = document.cookie): string | undefined {
+  for (const name of CSRF_COOKIES) {
+    const value = readCookie(name, source);
+    if (value) return value;
+  }
+  return undefined;
 }
 
-// El token CSRF va firmado por el servidor: la SPA solo copia la cookie en la cabecera.
-// Si la cookie aún no existe, se pide antes con GET /api/auth/csrf.
+async function fetchCsrf(): Promise<string | undefined> {
+  await fetch("/api/auth/csrf", { credentials: "same-origin" });
+  return readCsrfCookie();
+}
+
+// El token CSRF va firmado por el servidor y ligado a la sesión: la SPA solo copia la
+// cookie en la cabecera. Si la cookie aún no existe, se pide antes con GET /api/auth/csrf;
+// el inicio y el cierre de sesión ya la renuevan en su respuesta.
 const originals = new WeakMap<Request, Request>();
 const retried = new WeakSet<Request>();
 
 const csrf: Middleware = {
   async onRequest({ request }) {
     if (SAFE_METHODS.has(request.method)) return undefined;
-    const token = readCookie(CSRF_COOKIE) ?? (await fetchCsrf());
+    const token = readCsrfCookie() ?? (await fetchCsrf());
     if (token) request.headers.set("X-CSRF-Token", token);
     originals.set(request, request.clone());
     return request;

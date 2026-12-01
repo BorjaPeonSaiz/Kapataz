@@ -11,10 +11,10 @@ from urllib.parse import quote
 from uuid import UUID
 
 import structlog
-from fastapi import APIRouter, File, Query, UploadFile
+from fastapi import APIRouter, File, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 
-from kapataz.api.dependencies import CurrentUser, Services
+from kapataz.api.dependencies import CurrentUser, Services, authenticate_request
 from kapataz.api.errors import (
     PROBLEM_TYPE_PREFIX,
     domain_problem,
@@ -42,7 +42,12 @@ from kapataz.api.schemas.documents import (
     UploadItemOut,
     UploadOut,
 )
-from kapataz.api.sse import SSE_HEADERS, SSE_MEDIA_TYPE, progress_events
+from kapataz.api.sse import (
+    PROGRESS_EVENT_SCHEMA,
+    SSE_HEADERS,
+    SSE_MEDIA_TYPE,
+    progress_events,
+)
 from kapataz.application.services import AppServices
 from kapataz.application.use_cases.documents.import_documents import (
     MAX_FILES_PER_UPLOAD,
@@ -80,6 +85,9 @@ UPLOAD_PATH: Final = "/api/documents"
 #   una cuenta sola no los ocupe todos. El frontend sube sus tandas de una en
 #   una, así que una pestaña usa un hueco y caben dos pestañas o dispositivos.
 #   La que pasa de ahí, 429 sin esperar. Sin sesión, 401 sin leer el cuerpo.
+# - La sesión se vuelve a comprobar con el cuerpo ya leído, justo antes de
+#   importar: si la han cerrado mientras la subida esperaba hueco, 401 y no se
+#   importa nada (S4-19, Borja, 30/11/2026).
 MAX_UPLOAD_BODY_BYTES: Final = MAX_FILES_PER_UPLOAD * MAX_PDF_BYTES + 1024 * 1024
 MAX_CONCURRENT_UPLOADS: Final = 4
 MAX_CONCURRENT_UPLOADS_PER_ACCOUNT: Final = 2
@@ -122,10 +130,14 @@ def _bind(use_case: str) -> None:
 )
 async def upload_documents(
     files: Annotated[list[UploadFile], File(description="Los PDF que se importan.")],
-    user: CurrentUser,
+    request: Request,
     services: Services,
 ) -> UploadOut:
     _bind("import_documents")
+    # S4-19: UploadSlotsMiddleware validó la sesión antes de esperar hueco y de
+    # leer el cuerpo, que puede tardar. Se vuelve a validar contra la base de
+    # datos justo antes de importar: una sesión cerrada entretanto no importa.
+    user = await authenticate_request(request, services, recheck=True)
     outcomes = await services.import_documents.execute(user.tenant_id, files)
     _log.info(
         "documentos_subidos",
@@ -188,7 +200,7 @@ async def list_documents(
     responses={
         200: {
             "description": _PROGRESS_DESCRIPTION,
-            "content": {SSE_MEDIA_TYPE: {"schema": {"type": "string"}}},
+            "content": {SSE_MEDIA_TYPE: {"schema": PROGRESS_EVENT_SCHEMA}},
         },
         **problem_openapi_responses(401),
     },

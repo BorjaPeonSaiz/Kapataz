@@ -119,7 +119,7 @@ def test_modelo_ausente_falla_cerrado_sin_descargar(monkeypatch):
 
     monkeypatch.setattr(spacy.util, "is_package", lambda _name: False)
     monkeypatch.setattr(
-        spacy.cli, "download", lambda *_a, **_k: pytest.fail("no se descarga en ejecución")
+        "spacy.cli.download", lambda *_a, **_k: pytest.fail("no se descarga en ejecución")
     )
     with pytest.raises(PseudonymizationError, match="no está instalado"):
         PresidioPseudonymizer().load()

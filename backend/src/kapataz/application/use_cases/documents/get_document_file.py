@@ -13,12 +13,17 @@ from kapataz.application.use_cases.documents.common import DocumentNotFoundError
 from kapataz.application.use_cases.import_document import source_file_key
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.redaction import name_repr
 
 
 @dataclass(frozen=True, slots=True)
 class DocumentFile:
     filename: str
     content: bytes
+
+    def __repr__(self) -> str:
+        # El PDF entero lleva los datos del documento: solo su tamaño.
+        return f"DocumentFile(filename={name_repr(self.filename)}, bytes={len(self.content)})"
 
 
 class GetDocumentFile:

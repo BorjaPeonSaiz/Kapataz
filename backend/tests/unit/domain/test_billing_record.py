@@ -2,16 +2,17 @@
 
 import dataclasses
 import json
+from collections.abc import Mapping
 from datetime import date, timedelta
+from typing import Any
 from uuid import uuid4
 
 import pytest
 
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.billing_record import (
-    CANCELLATION_REQUIRED_FIELDS,
-    REGISTRATION_REQUIRED_FIELDS,
     BillingRecord,
+    CanonicalValue,
     ChainLink,
     RecordType,
     SubmissionStatus,
@@ -46,6 +47,19 @@ from tests.unit.domain.billing_factories import (
 )
 
 
+def _section(content: Mapping[str, CanonicalValue], key: str) -> Mapping[str, CanonicalValue]:
+    value = content[key]
+    assert isinstance(value, dict)
+    return value
+
+
+def _breakdown(record: BillingRecord) -> list[Mapping[str, CanonicalValue]]:
+    """Las líneas de ``Desglose`` del registro."""
+    lines = record.content()["Desglose"]
+    assert isinstance(lines, list)
+    return [_section({"linea": line}, "linea") for line in lines]
+
+
 def alta(
     invoice: Invoice, previous: BillingRecord | None = None, **kwargs: object
 ) -> BillingRecord:
@@ -70,6 +84,35 @@ def anulacion(
         generated_at=NOW,
         external_ref=external_ref,
     )
+
+
+# Campos obligatorios de primer nivel de los registros de alta y de anulación,
+# copiados a mano de los esquemas XSD de la AEAT. Son el oráculo de la prueba:
+# viven aquí y no en el código que se prueba, para que un campo que faltara en
+# los dos no pasara inadvertido (M-07).
+REGISTRATION_REQUIRED_FIELDS = (
+    "IDVersion",
+    "IDFactura",
+    "NombreRazonEmisor",
+    "TipoFactura",
+    "DescripcionOperacion",
+    "Destinatarios",
+    "Desglose",
+    "CuotaTotal",
+    "ImporteTotal",
+    "Encadenamiento",
+    "SistemaInformatico",
+    "FechaHoraHusoGenRegistro",
+    "TipoHuella",
+)
+CANCELLATION_REQUIRED_FIELDS = (
+    "IDVersion",
+    "IDFactura",
+    "Encadenamiento",
+    "SistemaInformatico",
+    "FechaHoraHusoGenRegistro",
+    "TipoHuella",
+)
 
 
 @pytest.fixture
@@ -149,7 +192,7 @@ def test_importe_total_sin_retencion_ni_garantia():
 @pytest.mark.req("RN-F-05")
 def test_desglose_con_inversion_del_sujeto_pasivo():
     reverse = issue(draft(line("1000.00"), treatment=VatTreatment.reverse_charge()))
-    (detail,) = alta(reverse).content()["Desglose"]
+    (detail,) = _breakdown(alta(reverse))
     assert detail["CalificacionOperacion"] == "S2"
     assert detail["TipoImpositivo"] == "0.00"
     assert detail["CuotaRepercutida"] == "0.00"
@@ -370,7 +413,10 @@ def test_subsanacion_y_anulacion_se_encadenan_en_la_misma_cadena_que_las_altas()
         RecordType.CANCELLATION,
     ]
     assert second.previous == first.as_link()
-    assert second.content()["Encadenamiento"]["RegistroAnterior"]["Huella"] == first.hash
+    assert (
+        _section(_section(second.content(), "Encadenamiento"), "RegistroAnterior")["Huella"]
+        == first.hash
+    )
     assert fix.content()["Subsanacion"] == "S"
     assert fix.content()["RechazoPrevio"] == "S"
     assert cancel.previous is not None
@@ -409,6 +455,17 @@ def test_un_registro_no_es_anterior_al_que_le_precede(invoice):
         alta(invoice, first, generated_at=NOW - timedelta(seconds=1))
     same_second = alta(invoice, first, generated_at=NOW + timedelta(microseconds=500))
     assert same_second.generated_at == NOW
+
+
+@pytest.mark.req("RN-F-07")
+@pytest.mark.req("RN-F-06")
+def test_una_emitida_sin_descripcion_no_tiene_registro_de_alta(invoice):
+    # Solo se llega así leyendo de la base o construyéndola a mano: ``issue``
+    # exige la descripción.
+    without = dataclasses.replace(invoice, description=None)
+    with pytest.raises(InvalidBillingRecordError, match=r"^Una factura sin descripción"):
+        alta(without)
+    assert anulacion(without, alta(invoice)).record_type is RecordType.CANCELLATION
 
 
 @pytest.mark.req("RN-F-07")
@@ -516,7 +573,7 @@ def test_sistema_de_un_solo_obligado():
 
 @pytest.mark.req("RN-F-07")
 def test_serializacion_canonica_exacta():
-    content = {"b": "Peón", "a": ["x", {"d": "1", "c": "2"}]}
+    content: dict[str, CanonicalValue] = {"b": "Peón", "a": ["x", {"d": "1", "c": "2"}]}
     assert canonical_json(content) == '{"a":["x",{"c":"2","d":"1"}],"b":"Peón"}'
 
 
@@ -578,7 +635,7 @@ def test_contenido_completo_de_la_anulacion(invoice):
 def test_el_registro_guarda_sus_datos(invoice, build):
     record_id = BillingRecordId(uuid4())
     system = dataclasses.replace(SYSTEM, installation_number="obra-2")
-    common = {
+    common: dict[str, Any] = {
         "record_id": record_id,
         "invoice": invoice,
         "previous": None,
@@ -587,9 +644,9 @@ def test_el_registro_guarda_sus_datos(invoice, build):
         "external_ref": "REF-9",
     }
     if build == "registration":
-        record = registration_record(**common)  # type: ignore[arg-type]
+        record = registration_record(**common)
     else:
-        record = cancellation_record(**common)  # type: ignore[arg-type]
+        record = cancellation_record(**common)
     assert record.id == record_id
     assert record.invoice_id == invoice.id
     assert record.tenant_id == invoice.tenant_id
@@ -598,7 +655,7 @@ def test_el_registro_guarda_sus_datos(invoice, build):
     assert record.issue_date == TODAY
     assert record.system == system
     assert record.external_ref == "REF-9"
-    assert record.content()["SistemaInformatico"]["NumeroInstalacion"] == "obra-2"
+    assert _section(record.content(), "SistemaInformatico")["NumeroInstalacion"] == "obra-2"
 
 
 @pytest.mark.req("RN-F-07")

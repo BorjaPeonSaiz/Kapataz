@@ -329,11 +329,16 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 | Término | Significado | Nombre en código |
 |---|---|---|
 | Cuenta | Espacio aislado de datos de un profesional | `Tenant` |
+| Cuenta de cortesía | Cuenta sin suscripción que da el superadministrador para demos y pruebas (RF-SA-04, RN-13) | `CreateCourtesyAccount`; hoy se guarda como `tenants.kind = 'standard'` |
 | Usuario | Persona que inicia sesión en una cuenta | `User` |
 | Superadministrador | Dueño de la plataforma; gestiona modelo, límites y suscripciones | `PlatformAdmin` |
 | Suscripción | Cuota mensual que da acceso a la app | `Subscription` |
 | Seudónimo | Etiqueta que sustituye a un dato personal ante Claude (`[CLIENTE_1]`) | `Alias` |
 | Profesional | El autónomo usuario de la app | `Professional` |
+| Nombre comercial | Nombre con el que trabaja el profesional, si no es su nombre o razón social | `trade_name` |
+| Teléfono | Teléfono de contacto, siempre en formato internacional E.164 | `phone` (`PhoneNumber`) |
+| Email | Correo de contacto, normalizado en minúsculas | `email` (`EmailAddress`) |
+| IBAN | Cuenta bancaria del profesional para cobrar por transferencia | `iban` (`Iban`) |
 | Cliente | Destinatario de presupuestos y facturas | `Customer` |
 | Concepto | Trabajo o material facturable genérico («punto de luz») | `CatalogItem` |
 | Línea | Concepto concreto con cantidad y precio dentro de un documento | `LineItem` |
@@ -341,7 +346,7 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 | Factura | Documento fiscal emitido por la app, inmutable | `Invoice` |
 | Rectificativa | Factura que corrige otra | `CorrectiveInvoice` |
 | Fase de facturación | Parte de un presupuesto que se factura por separado: anticipo, certificación o final | `BillingPhase` |
-| Trabajo adicional | Trabajo que se factura sin estar en el presupuesto del que sale la factura | `AdditionalWork` |
+| Trabajo adicional | Trabajo que se factura sin estar en el presupuesto del que sale la factura | línea con `LineOrigin.ADDITIONAL` (`Invoice.additional_work`) |
 | Retención | Retención de IRPF que se descuenta en la factura. No es la garantía | `Withholding` |
 | Garantía | Parte del importe de una factura cuyo cobro se aplaza hasta una fecha, como garantía de la obra | `Guarantee` |
 | Vencimiento | Fecha límite de cobro de una factura o de su garantía | `due_date` |
@@ -362,6 +367,8 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 | Herramienta | Función que el agente puede invocar | `Tool` |
 
 > El código usa nombres en inglés para las clases y en español para los textos de usuario. El glosario es la fuente única de ambos. Excepción: las herramientas del agente (§4.6) se llaman en español, porque las lee el modelo en conversaciones en español.
+>
+> «Cuenta» tiene dos caras en el código. `Tenant` es el espacio aislado de datos (RLS, `TenantNotFoundError`, `TenantAlreadyExistsError`). `Account*` (`AccountRepository`, `AccountDictionary`) es la cuenta y sus usuarios vistos desde el registro y la sesión.
 
 ---
 
@@ -412,7 +419,7 @@ Escenario: Inyección de instrucciones en un PDF
 Escenario: Extracción que no cuadra
   Dado un PDF cuyas líneas suman 1.000,00 € de base con IVA del 21 %, pero declara un total de 1.300,00 €
   Cuando se importa
-  Entonces queda en estado "requiere revisión" con el motivo "el total no coincide con la suma (diferencia 90,00 €)"
+  Entonces queda en estado "requiere revisión" con el motivo "el total no coincide con base + IVA − IRPF (diferencia 90,00 €)"
   Y no cuenta para las consultas hasta revisarse
 
 Escenario: Sin conexión en el móvil

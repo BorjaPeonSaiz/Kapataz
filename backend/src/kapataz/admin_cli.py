@@ -1,6 +1,6 @@
 """CLI de administración ``kapataz-admin``.
 
-``kapataz-admin create-user --email ana@ejemplo.es`` crea una cuenta de
+``kapataz-admin create-user --email ana@example.com`` crea una cuenta de
 cortesía ya verificada (RN-13) y pide la contraseña por la entrada estándar.
 Sirve para probar en producción sin SMTP.
 """
@@ -12,7 +12,7 @@ import sys
 from collections.abc import Sequence
 from typing import TextIO
 
-from kapataz.bootstrap import build_container
+from kapataz.bootstrap import build_admin_container
 from kapataz.domain.errors import DomainError
 from kapataz.infrastructure.logging.setup import configure_logging
 from kapataz.infrastructure.settings import Settings
@@ -34,9 +34,9 @@ def _read_password(stdin: TextIO) -> str:
 
 
 async def _create_user(settings: Settings, email: str, password: str) -> str:
-    container = build_container(settings)
+    container = build_admin_container(settings)
     try:
-        user_id = await container.services.create_courtesy_account.execute(email, password)
+        user_id = await container.create_courtesy_account.execute(email, password)
     finally:
         await container.aclose()
     return str(user_id)

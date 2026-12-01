@@ -12,6 +12,7 @@ from typing import Self
 
 from kapataz.domain.aeat_limits import TAX_ID_LENGTH
 from kapataz.domain.customers.errors import InvalidTaxIdError
+from kapataz.domain.redaction import redacted_tax_id
 
 # Letra de control del DNI y del NIE: resto de dividir el número entre 23.
 _DNI_LETTERS = "TRWAGMYFPDXBNJZSQVHLCKE"
@@ -27,6 +28,9 @@ _CIF_ENTITY_LETTERS = "ABCDEFGHJNPQRSUVW"
 # entidades religiosas…) y siempre cifra (sociedades anónimas y limitadas…).
 _CIF_LETTER_CONTROL = "NPQRSW"
 _CIF_DIGIT_CONTROL = "ABEH"
+
+_DNI_NUMBER_LENGTH = 8
+_CIF_NUMBER_LENGTH = 7
 
 _DNI_PATTERN = re.compile(r"^\d{8}[A-Z]$")
 _NIE_PATTERN = re.compile(r"^[XYZ]\d{7}[A-Z]$")
@@ -80,6 +84,10 @@ class TaxId:
     def __str__(self) -> str:
         return self.value
 
+    def __repr__(self) -> str:
+        # Política común de ``domain.redaction``, la misma que el NIF impreso.
+        return f"TaxId('{redacted_tax_id(self.value)}')"
+
 
 def normalize_printed_tax_id(raw: str) -> str:
     """El NIF sin separadores y en mayúsculas, que es como se guarda y se compara.
@@ -94,26 +102,44 @@ def _kind_of(value: str) -> TaxIdKind | None:
     if len(value) != TAX_ID_LENGTH or not value.isascii():
         return None
     if _DNI_PATTERN.fullmatch(value):
-        return TaxIdKind.DNI if _dni_letter(value[:8]) == value[8] else None
+        return TaxIdKind.DNI if dni_letter(value[:8]) == value[8] else None
     if _SPECIAL_PATTERN.fullmatch(value):
-        return TaxIdKind.DNI if _dni_letter("0" + value[1:8]) == value[8] else None
+        return TaxIdKind.DNI if dni_letter("0" + value[1:8]) == value[8] else None
     if _NIE_PATTERN.fullmatch(value):
         digits = _NIE_PREFIX[value[0]] + value[1:8]
-        return TaxIdKind.NIE if _dni_letter(digits) == value[8] else None
+        return TaxIdKind.NIE if dni_letter(digits) == value[8] else None
     if _CIF_PATTERN.fullmatch(value) and value[0] in _CIF_ENTITY_LETTERS:
         return TaxIdKind.CIF if _cif_control_matches(value) else None
     return None
 
 
-def _dni_letter(digits: str) -> str:
+def dni_letter(digits: str) -> str:
+    """Letra de control de un DNI (ocho cifras) o de un NIE con su letra ya sustituida.
+
+    Pública para que el generador de datos sintéticos (ADR-020) no copie el
+    algoritmo: si los dos divergieran, los NIF sintéticos dejarían de validar.
+    """
+    if len(digits) != _DNI_NUMBER_LENGTH or not (digits.isascii() and digits.isdigit()):
+        raise ValueError("Hacen falta ocho cifras.")
     return _DNI_LETTERS[int(digits) % 23]
+
+
+def cif_control_digit(digits: str) -> int:
+    """Control de un CIF (0 a 9) a partir de sus siete cifras centrales.
+
+    Las entidades con control en letra lo llevan en ``"JABCDEFGHI"[control]``.
+    Pública por la misma razón que ``dni_letter``.
+    """
+    if len(digits) != _CIF_NUMBER_LENGTH or not (digits.isascii() and digits.isdigit()):
+        raise ValueError("Hacen falta siete cifras.")
+    even_sum = sum(int(d) for d in digits[1::2])
+    odd_sum = sum(sum(divmod(int(d) * 2, 10)) for d in digits[0::2])
+    return (10 - (even_sum + odd_sum) % 10) % 10
 
 
 def _cif_control_matches(value: str) -> bool:
     entity, digits, control = value[0], value[1:8], value[8]
-    even_sum = sum(int(d) for d in digits[1::2])
-    odd_sum = sum(sum(divmod(int(d) * 2, 10)) for d in digits[0::2])
-    check = (10 - (even_sum + odd_sum) % 10) % 10
+    check = cif_control_digit(digits)
     as_digit, as_letter = str(check), _CIF_CONTROL_LETTERS[check]
     # Los CIF de no residentes empiezan por «00» y llevan siempre letra.
     if entity in _CIF_LETTER_CONTROL or digits.startswith("00"):

@@ -16,7 +16,9 @@ from kapataz.application.ai_usage.metering import AiUsageMeter, AiUsagePolicy, r
 from kapataz.application.interpretation.prompts import classification_prompt, classification_task
 from kapataz.application.interpretation.schemas import ClassificationOutput
 from kapataz.application.ports.structured_llm import (
+    AiRouteSettings,
     DocumentPagePrompt,
+    Effort,
     LlmRoute,
     LlmUsage,
     StructuredReply,
@@ -25,6 +27,7 @@ from kapataz.application.ports.structured_llm import (
 from kapataz.domain.ai_usage.model import MonthlyTokenLimit
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.llm.fake_structured import FakeStructuredLlm
+from kapataz.infrastructure.llm.static_ai_settings import StaticAiSettings
 from tests.interpretation_support import classification_output, extraction_output
 
 # Un martes de noviembre a media mañana en Madrid.
@@ -88,5 +91,23 @@ class CountingLlm:
         return replace(reply, usage=self._usage)
 
 
-def meter(factory, limit: int = 100_000, *, at: datetime = NOW) -> AiUsageMeter:
-    return AiUsageMeter(factory, FrozenClock(at), AiUsagePolicy(limit=MonthlyTokenLimit(limit)))
+def configured() -> StaticAiSettings:
+    """Todas las rutas configuradas, con un modelo de mentira: el doble no lo usa."""
+    return StaticAiSettings(
+        {route: AiRouteSettings(model="modelo-de-prueba", effort=Effort.LOW) for route in LlmRoute}
+    )
+
+
+def meter(
+    factory,
+    limit: int = 100_000,
+    *,
+    at: datetime = NOW,
+    settings: StaticAiSettings | None = None,
+) -> AiUsageMeter:
+    return AiUsageMeter(
+        factory,
+        FrozenClock(at),
+        AiUsagePolicy(limit=MonthlyTokenLimit(limit)),
+        configured() if settings is None else settings,
+    )

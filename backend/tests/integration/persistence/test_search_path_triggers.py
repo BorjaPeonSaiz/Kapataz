@@ -7,14 +7,16 @@ borrador y el trigger dejaba cambiar sus líneas. Dos defensas, y una prueba
 para cada una:
 
 - ni ``PUBLIC`` ni ``kapataz_app`` crean tablas temporales;
-- cada función de trigger fija ``search_path = pg_catalog, public, pg_temp`` y
-  nombra sus tablas con el esquema. El propietario sí puede crear tablas
-  temporales, y con él se repite el ataque contra cada trigger que consulta
-  tablas: los triggers actúan también para el propietario.
+- cada función de trigger fija ``search_path = pg_catalog, pg_temp`` (sin
+  ``public`` desde la migración 0013) y nombra sus tablas con el esquema. El
+  propietario sí puede crear tablas temporales, y con él se repite el ataque
+  contra cada trigger que consulta tablas: los triggers actúan también para
+  el propietario.
 """
 
 import asyncio
 from datetime import date
+from typing import Any
 
 import pytest
 
@@ -23,10 +25,10 @@ from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import ISSUE_AT, issue_new, issue_use_case, run_sql
 from tests.integration.persistence.sql_support import attempt
 
-SEARCH_PATH = "search_path=pg_catalog, public, pg_temp"
+SEARCH_PATH = "search_path=pg_catalog, pg_temp"
 
 # Una tabla temporal que se hace pasar por invoices, con la factura en borrador.
-_SHADOW_INVOICES = [
+_SHADOW_INVOICES: list[tuple[str, dict[str, Any]]] = [
     ("CREATE TEMP TABLE invoices (id uuid, status text)", {}),
     ("INSERT INTO pg_temp.invoices VALUES (:id, 'draft')", {}),
 ]

@@ -27,9 +27,9 @@ from kapataz.application.use_cases.admin.load_demo_space_for_account import (
 from kapataz.application.use_cases.load_demo_space import LoadDemoSpace
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import (
-    AccountNotFoundError,
     DemoSpaceAlreadyExistsError,
     TenantAlreadyExistsError,
+    TenantNotFoundError,
 )
 from kapataz.domain.accounts.model import (
     AuthenticatedUser,
@@ -310,9 +310,9 @@ def test_la_base_de_datos_impide_dar_de_alta_dos_espacios_de_una_cuenta(app_fact
 @pytest.mark.req("RF-CF-04")
 def test_una_cuenta_inexistente_da_un_error_claro_sin_escribir_nada(app_factory, database):
     before = _all_rows(database)
-    with pytest.raises(AccountNotFoundError, match="No hay ninguna cuenta con ese email"):
+    with pytest.raises(TenantNotFoundError, match="No hay ninguna cuenta con ese email"):
         _seed(app_factory, f"nadie-{uuid4().hex[:8]}@example.com")
-    with pytest.raises(AccountNotFoundError, match="La cuenta no existe"):
+    with pytest.raises(TenantNotFoundError, match="La cuenta no existe"):
         _seed(app_factory, TenantId(uuid4()))
     assert _all_rows(database) == before
 

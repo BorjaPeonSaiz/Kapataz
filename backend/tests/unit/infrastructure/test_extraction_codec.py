@@ -5,6 +5,7 @@ Ida y vuelta exacta y rechazo de datos corruptos.
 
 from dataclasses import replace
 from decimal import Decimal
+from typing import Any
 
 import pytest
 
@@ -120,7 +121,7 @@ def test_un_valor_que_no_es_canonico_es_un_dato_corrupto(path, value):
 def test_faltan_o_sobran_campos():
     original = extraction()
     records = to_records(original)
-    common = {
+    common: dict[str, Any] = {
         "extraction_id": original.id,
         "origin": "model",
         "kind": "factura",

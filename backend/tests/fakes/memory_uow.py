@@ -8,8 +8,14 @@ Imita lo que importa de la real:
   otra cuenta y no escriben entidades de otra (``tenants`` igual, como su
   política);
 - las claves foráneas compuestas: una factura cita un cliente y, si sale de
-  un presupuesto, una versión de su cuenta;
+  un presupuesto, una versión de su cuenta; una rectificativa cita facturas de
+  su cuenta, ya emitidas (KZF03). Donde la real lanza ``IntegrityError`` sin
+  traducir, esta lanza ``MemoryIntegrityError``;
 - los triggers: una factura emitida no se toca y la cadena no se bifurca;
+- las facturas: los mismos errores y mensajes que ``SqlInvoiceRepository``, y
+  ``mark_issued`` solo cambia la cabecera (las líneas no se tocan al emitir);
+- los cobros salen en el orden de la consulta real: fecha de cobro, fecha de
+  registro e id;
 - los bloqueos: no bloquea nada, pero apunta en ``lock_log`` el orden en que
   se piden, para comprobar el orden de RN-F-07;
 - la ingesta: el hash de contenido es único por cuenta (RF-IN-07), las
@@ -79,7 +85,7 @@ from kapataz.domain.billing.ids import (
     QuoteId,
     QuoteVersionId,
 )
-from kapataz.domain.billing.invoice import Invoice
+from kapataz.domain.billing.invoice import CorrectiveInvoice, Invoice
 from kapataz.domain.billing.numbering import Series
 from kapataz.domain.billing.payment import Payment
 from kapataz.domain.billing.quote import Quote, QuoteVersion
@@ -200,7 +206,7 @@ class MemoryAccounts:
             # normal, y no tiene ya otro espacio.
             parent = (
                 None
-                if tenant.parent_tenant_id != self._uow.tenant_id
+                if tenant.parent_tenant_id is None or tenant.parent_tenant_id != self._uow.tenant_id
                 else self._s.tenants.get(tenant.parent_tenant_id)
             )
             if parent is None or parent.kind is not TenantKind.STANDARD:
@@ -232,6 +238,12 @@ class MemoryAccounts:
     async def get_user_by_email(self, email: EmailAddress) -> User | None:
         return next((u for u in self._s.users.values() if u.email == email.value), None)
 
+    async def get_user_for_update(self, user_id: UserId) -> User | None:
+        return self._s.users.get(user_id)
+
+    async def set_password_hash(self, user_id: UserId, password_hash: str) -> None:
+        self._s.users[user_id] = replace(self._s.users[user_id], password_hash=password_hash)
+
     async def mark_email_verified(self, user_id: UserId, at: datetime) -> None:
         user = self._s.users[user_id]
         if user.email_verified_at is None:
@@ -242,12 +254,26 @@ class MemoryAccounts:
     ) -> None:
         self._s.verifications[verification.id] = (verification, token_hash)
 
-    async def get_email_verification_for_update(self, token_hash: str) -> EmailVerification | None:
+    async def get_email_verification(self, token_hash: str) -> EmailVerification | None:
         return next((v for v, h in self._s.verifications.values() if h == token_hash), None)
+
+    async def get_email_verification_for_update(self, token_hash: str) -> EmailVerification | None:
+        return await self.get_email_verification(token_hash)
 
     async def mark_email_verification_used(self, verification_id: UUID, at: datetime) -> None:
         verification, token_hash = self._s.verifications[verification_id]
-        self._s.verifications[verification_id] = (replace(verification, used_at=at), token_hash)
+        self._s.verifications[verification_id] = (
+            replace(verification, used_at=at, password_hash=None),
+            token_hash,
+        )
+
+    async def discard_pending_email_verifications(self, user_id: UserId, at: datetime) -> None:
+        for key, (verification, token_hash) in list(self._s.verifications.items()):
+            if verification.user_id == user_id and verification.used_at is None:
+                self._s.verifications[key] = (
+                    replace(verification, used_at=at, password_hash=None),
+                    token_hash,
+                )
 
     async def add_session(self, session: Session, token_hash: str) -> None:
         self._s.sessions[session.id] = (session, token_hash)
@@ -266,6 +292,11 @@ class MemoryAccounts:
         session, token_hash = self._s.sessions[session_id]
         if session.revoked_at is None:
             self._s.sessions[session_id] = (replace(session, revoked_at=at), token_hash)
+
+    async def revoke_all_sessions(self, user_id: UserId, at: datetime) -> None:
+        for session_id, (session, token_hash) in list(self._s.sessions.items()):
+            if session.user_id == user_id and session.revoked_at is None:
+                self._s.sessions[session_id] = (replace(session, revoked_at=at), token_hash)
 
 
 class MemoryProfessional(_Scoped):
@@ -353,11 +384,6 @@ class MemoryDocuments(_Scoped):
             self._s.extractions[extraction.id] = (document.id, extraction)
         self._s.documents[document.id] = document
 
-    async def list_extractions(self, document_id: SourceDocumentId) -> tuple[Extraction, ...]:
-        if await self.get(document_id) is None:
-            return ()
-        return tuple(e for d, e in self._s.extractions.values() if d == document_id)
-
     async def progress(
         self, document_ids: Collection[SourceDocumentId]
     ) -> tuple[DocumentProgress, ...]:
@@ -406,7 +432,10 @@ class MemoryHistorical(_Scoped):
         self._s.historical[historical.source_document_id] = historical
 
     async def get_for_document(self, document_id: SourceDocumentId) -> Historical | None:
-        return self._visible(self._s.historical.get(document_id))
+        historical = self._s.historical.get(document_id)
+        if historical is None or historical.tenant_id != self._tenant:
+            return None
+        return historical
 
     async def delete_for_document(self, document_id: SourceDocumentId) -> None:
         if self._visible(self._s.historical.get(document_id)) is not None:
@@ -504,21 +533,45 @@ class MemoryQuotes(_Scoped):
         self._s.quotes[quote.id] = quote
 
 
+# Mismo texto que SqlInvoiceRepository.
+_ISSUED_IS_IMMUTABLE = "Una factura emitida no se modifica; se corrige con una rectificativa."
+
+
+class MemoryIntegrityError(LookupError):
+    """Lo que en PostgreSQL es un ``IntegrityError`` que la unidad de trabajo no traduce.
+
+    Claves primarias y foráneas y los triggers sin problema propio (KZF03): un
+    fallo del programa, no de la persona usuaria.
+    """
+
+
 class MemoryInvoices(_Scoped):
     async def add_draft(self, invoice: Invoice) -> None:
         self._check(invoice.tenant_id)
         if invoice.is_issued:
-            raise InvoiceAlreadyIssuedError("Una factura nace como borrador.")
+            raise InvoiceAlreadyIssuedError(_ISSUED_IS_IMMUTABLE)
+        if invoice.id in self._s.invoices:
+            msg = "PK: ya hay una factura con ese id."
+            raise MemoryIntegrityError(msg)
         customer = self._s.customers.get(invoice.customer_id)
         if customer is None or customer.tenant_id != invoice.tenant_id:
             msg = "FK compuesta: el cliente no existe en la cuenta de la factura."
-            raise LookupError(msg)
+            raise MemoryIntegrityError(msg)
         if (
             invoice.quote_version_id is not None
             and _find_version(self._s, invoice.tenant_id, invoice.quote_version_id) is None
         ):
             msg = "FK compuesta: la versión del presupuesto no existe en la cuenta de la factura."
-            raise LookupError(msg)
+            raise MemoryIntegrityError(msg)
+        if isinstance(invoice, CorrectiveInvoice):
+            for item in invoice.rectified:
+                rectified = self._s.invoices.get(item.invoice_id)
+                if rectified is None or rectified.tenant_id != invoice.tenant_id:
+                    msg = "FK compuesta: la factura rectificada no existe en la cuenta."
+                    raise MemoryIntegrityError(msg)
+                if not rectified.is_issued:
+                    msg = "KZF03: la factura rectificada no está emitida."
+                    raise MemoryIntegrityError(msg)
         self._s.invoices[invoice.id] = invoice
 
     async def get(self, invoice_id: InvoiceId) -> Invoice | None:
@@ -531,7 +584,7 @@ class MemoryInvoices(_Scoped):
     async def save_draft(self, invoice: Invoice) -> None:
         self._check(invoice.tenant_id)
         if invoice.is_issued:
-            raise InvoiceAlreadyIssuedError("Una factura emitida no se modifica.")
+            raise InvoiceAlreadyIssuedError(_ISSUED_IS_IMMUTABLE)
         self._require_stored_draft(invoice.id)
         self._s.invoices[invoice.id] = invoice
 
@@ -544,16 +597,28 @@ class MemoryInvoices(_Scoped):
         if not invoice.is_issued:
             msg = "mark_issued recibe la factura ya emitida por el dominio."
             raise ValueError(msg)
-        self._require_stored_draft(invoice.id)
+        stored = self._require_stored_draft(invoice.id)
+        # La real solo actualiza la cabecera: las líneas y las rectificadas que
+        # se guardaron con el borrador son las que quedan.
+        if invoice.lines != stored.lines or _rectified(invoice) != _rectified(stored):
+            msg = "mark_issued no cambia las líneas ni las rectificadas del borrador."
+            raise ValueError(msg)
         self._s.invoices[invoice.id] = invoice
 
-    def _require_stored_draft(self, invoice_id: InvoiceId) -> None:
+    def _require_stored_draft(self, invoice_id: InvoiceId) -> Invoice:
         stored = self._visible(self._s.invoices.get(invoice_id))
         if stored is None:
             raise InvoiceNotFoundError("La factura no existe.")
         if stored.is_issued:
             # Como el trigger de RN-F-02.
-            raise InvoiceAlreadyIssuedError("Una factura emitida no se modifica.")
+            raise InvoiceAlreadyIssuedError(_ISSUED_IS_IMMUTABLE)
+        return stored
+
+
+def _rectified(invoice: Invoice) -> tuple[InvoiceId, ...]:
+    if isinstance(invoice, CorrectiveInvoice):
+        return tuple(item.invoice_id for item in invoice.rectified)
+    return ()
 
 
 class MemoryPayments(_Scoped):
@@ -562,10 +627,16 @@ class MemoryPayments(_Scoped):
         self._s.payments[payment.id] = payment
 
     async def list_for_invoice(self, invoice_id: InvoiceId) -> tuple[Payment, ...]:
+        # El orden de SqlPaymentRepository: fecha de cobro, fecha de registro e id.
         return tuple(
-            p
-            for p in self._s.payments.values()
-            if p.tenant_id == self._tenant and p.invoice_id == invoice_id
+            sorted(
+                (
+                    p
+                    for p in self._s.payments.values()
+                    if p.tenant_id == self._tenant and p.invoice_id == invoice_id
+                ),
+                key=lambda p: (p.paid_at, p.created_at, p.id),
+            )
         )
 
 

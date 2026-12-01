@@ -5,25 +5,32 @@ admite un rango CIDR, como exige el despliegue detrás del nginx de KronoQR.
 """
 
 import asyncio
+from typing import Any
 
 import pytest
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-# Sin req: comprueba el middleware de uvicorn con la subred de ADR-014; no comprueba HTTPS
-# ni HSTS (RNF-12).
+pytestmark = pytest.mark.infra(
+    "cabeceras del proxy con la subred de ADR-014; no comprueba HTTPS ni HSTS (RNF-12)"
+)
+
 
 TRUSTED = "172.18.0.0/16"
 
 
+async def _never_called(*_args: Any) -> Any:
+    raise AssertionError
+
+
 def _seen_by_app(client_host: str) -> tuple[tuple[str, int], str]:
-    seen: dict[str, object] = {}
+    seen: dict[str, Any] = {}
 
     async def app(scope, receive, send):
         seen["client"] = scope["client"]
         seen["scheme"] = scope["scheme"]
 
     middleware = ProxyHeadersMiddleware(app, trusted_hosts=TRUSTED)
-    scope = {
+    scope: Any = {
         "type": "http",
         "scheme": "http",
         "client": (client_host, 40000),
@@ -32,7 +39,7 @@ def _seen_by_app(client_host: str) -> tuple[tuple[str, int], str]:
             (b"x-forwarded-proto", b"https"),
         ],
     }
-    asyncio.run(middleware(scope, None, None))
+    asyncio.run(middleware(scope, _never_called, _never_called))
     return seen["client"], seen["scheme"]
 
 

@@ -28,6 +28,10 @@ No se llama a ninguna IA ni se encola nada. Los PDF son de la semilla de
   transacción, así que nada puede caer en otra cuenta. Antes de cargar nada
   comprueba el rol conectado y se niega si es superusuario, tiene BYPASSRLS o
   tiene los privilegios del propietario de las tablas: con él, RLS no filtra.
+  La comprobación mira ``current_user``, no ``session_user``: un superusuario
+  que entra y hace ``SET ROLE kapataz_app`` antes la pasa. Se acepta: es una
+  herramienta de operador, y quien tiene un superusuario no necesita
+  engañarla para saltarse RLS.
 - Una sola transacción: o se carga todo o nada.
 - Si la cuenta ya tiene espacio de demostración, falla sin escribir nada.
 - Los ficheros del histórico se guardan antes de confirmar y se borran si la

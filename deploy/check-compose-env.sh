@@ -1,9 +1,10 @@
 #!/bin/sh
 # Comprueba, sobre el modelo resuelto de Compose (docker compose config), que
 # las credenciales del rol propietario de PostgreSQL (kapataz_owner, no sujeto
-# a RLS; ADR-024) y las del superusuario solo llegan a kapataz-db y, la del
-# propietario, a kapataz-tools para las migraciones. kapataz, kapataz-worker y
-# cualquier otro servicio no deben recibirlas, ni en producción ni en local.
+# a RLS; ADR-024) y las del superusuario solo llegan a kapataz-db y, la URL del
+# propietario, a kapataz-migrate, que no recibe nada más. kapataz,
+# kapataz-worker, kapataz-tools y cualquier otro servicio no deben recibirlas,
+# ni en producción ni en local.
 #
 #   sh deploy/check-compose-env.sh                        # plantillas, los dos modos (CI)
 #   sh deploy/check-compose-env.sh local .env.local       # un fichero real, modo local
@@ -13,13 +14,31 @@
 # contraseñas de prueba en una copia temporal que se borra al salir.
 # Nunca imprime valores: solo el servicio y el nombre de la variable.
 #
-# Necesita docker compose y jq.
+# Las reglas están en deploy/check_compose_env.py (solo biblioteca estándar).
+# Lo ejecuta, por orden de preferencia:
+#   KAPATAZ_CHECK_IMAGE=kapataz:<etiqueta>  el Python de esa imagen, en un
+#                                          contenedor sin red ni capacidades
+#                                          (así lo lanza deploy/deploy.sh: el
+#                                          servidor no necesita python3 ni jq)
+#   KAPATAZ_CHECK_PYTHON=<intérprete>       ese intérprete
+#   python3 o python del sistema            (el CI)
+#
+# Las reglas y lib.sh se toman del directorio de este script, y el Compose y
+# el .env, de la raíz del repositorio: la que está encima de ese directorio o
+# KAPATAZ_CHECK_ROOT. rollback.sh ejecuta una copia de este script, hecha
+# antes del checkout, con KAPATAZ_CHECK_ROOT=/opt/kapataz (kapataz_check_env
+# en deploy/lib.sh).
+#
+# Necesita docker compose.
 
 set -eu
 
-KAPATAZ_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
+check_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+KAPATAZ_ROOT=$(CDPATH='' cd -- "${KAPATAZ_CHECK_ROOT:-$check_dir/..}" && pwd -P)
 # shellcheck source=deploy/lib.sh
-. "$KAPATAZ_ROOT/deploy/lib.sh"
+. "$check_dir/lib.sh"
+
+rules_file=$check_dir/check_compose_env.py
 
 check_tmp_files=
 cleanup() {
@@ -30,45 +49,31 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-# Una línea por cada infracción; nada si todo está bien.
-# shellcheck disable=SC2016 # $variables de jq, no del shell
-jq_program='
-  (.services["kapataz-db"].environment // {}) as $db
-  | ($db.KAPATAZ_OWNER_DB_PASSWORD // "") as $owner
-  | ($db.POSTGRES_PASSWORD // "") as $super
-  | def leaks($v):
-      ($v | ascii_downcase | contains("kapataz_owner"))
-      or ($owner != "" and ($v | contains($owner)))
-      or ($super != "" and ($v | contains($super)));
-    (if $owner == "" then "kapataz-db: KAPATAZ_OWNER_DB_PASSWORD vacía o ausente" else empty end),
-    (.services
-      | to_entries[]
-      | select(.key != "kapataz-db" and .key != "kapataz-tools")
-      | .key as $svc
-      | (.value.environment // {})
-      | to_entries[]
-      | (.value // "" | tostring) as $v
-      | select(
-          leaks($v)
-          or (.key == "DATABASE_MIGRATION_URL" and $v != "")
-          or (.key == "KAPATAZ_OWNER_DB_PASSWORD" and $v != "")
-          or (.key == "POSTGRES_PASSWORD" and $v != ""))
-      | "\($svc): \(.key) lleva credenciales del propietario o del superusuario"),
-    (.services["kapataz-tools"] as $tools
-      | if $tools == null then "falta el servicio kapataz-tools"
-        else
-          ($tools.environment // {}) as $env
-          | (if (($env.DATABASE_MIGRATION_URL // "")
-                  | startswith("postgresql+asyncpg://kapataz_owner:" + $owner + "@kapataz-db:"))
-             then empty
-             else "kapataz-tools: DATABASE_MIGRATION_URL no es la URL del propietario" end),
-            ($env | to_entries[]
-              | (.value // "" | tostring) as $v
-              | select(($super != "" and ($v | contains($super)))
-                  or (.key == "POSTGRES_PASSWORD" and $v != ""))
-              | "kapataz-tools: \(.key) lleva credenciales del superusuario")
-        end)
-'
+# Intérprete del sistema con Python 3.9 o posterior. En Windows, python3 puede
+# ser el acceso directo a la Microsoft Store, que no ejecuta nada.
+host_python() {
+    for candidate in ${KAPATAZ_CHECK_PYTHON:-} python3 python; do
+        if "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Lee el JSON de docker compose config por la entrada estándar y escribe las
+# infracciones. Sale con 0 si no hay ninguna.
+run_rules() {
+    if [ -n "${KAPATAZ_CHECK_IMAGE:-}" ]; then
+        # El programa va como argumento (no tiene secretos) y el JSON, que sí
+        # los tiene, por la entrada estándar: sin volúmenes ni red.
+        docker run --rm --interactive --network none --read-only \
+            --cap-drop ALL --security-opt no-new-privileges:true \
+            --entrypoint python "$KAPATAZ_CHECK_IMAGE" -c "$(cat "$rules_file")"
+    else
+        "$check_python" "$rules_file"
+    fi
+}
 
 # check_mode <local|production> <fichero .env, relativo a la raíz del repositorio>
 # Relativo porque env_file se resuelve desde el directorio del proyecto y
@@ -76,9 +81,12 @@ jq_program='
 check_mode() {
     check_mode_name=$1
     check_env_file=$2
-    [ -r "$KAPATAZ_ROOT/$check_env_file" ] || kapataz_die "no se puede leer $check_env_file"
+    [ -f "$KAPATAZ_ROOT/$check_env_file" ] && [ -r "$KAPATAZ_ROOT/$check_env_file" ] \
+        || kapataz_die "no se puede leer $check_env_file"
 
-    set -- --project-directory "$KAPATAZ_ROOT" --env-file "$KAPATAZ_ROOT/$check_env_file" \
+    # El mismo proyecto que kapataz_compose y local-up.sh (SL2-02).
+    set -- --project-name "$KAPATAZ_COMPOSE_PROJECT" \
+        --project-directory "$KAPATAZ_ROOT" --env-file "$KAPATAZ_ROOT/$check_env_file" \
         --file "$KAPATAZ_ROOT/docker-compose.yml"
     case $check_mode_name in
         local) set -- "$@" --file "$KAPATAZ_ROOT/docker-compose.local.yml" --profile https ;;
@@ -94,15 +102,19 @@ check_mode() {
         docker compose "$@" config --format json) \
         || kapataz_die "$check_mode_name: docker compose config ha fallado"
 
-    check_errors=$(printf '%s\n' "$check_config" | jq -r "$jq_program") \
-        || kapataz_die "$check_mode_name: jq ha fallado"
-    if [ -n "$check_errors" ]; then
-        printf '%s\n' "$check_errors" | while IFS= read -r check_line; do
-            kapataz_log "ERROR: $check_mode_name: $check_line"
-        done
-        return 1
+    if check_errors=$(printf '%s\n' "$check_config" | run_rules); then
+        kapataz_log "$check_mode_name: kapataz_owner solo llega a kapataz-db y kapataz-migrate ($check_env_file)"
+        return 0
+    else
+        check_status=$?
     fi
-    kapataz_log "$check_mode_name: kapataz_owner solo llega a kapataz-db y kapataz-tools ($check_env_file)"
+    if [ "$check_status" -ne 1 ] || [ -z "$check_errors" ]; then
+        kapataz_die "$check_mode_name: la comprobación no ha podido ejecutarse (código $check_status)"
+    fi
+    printf '%s\n' "$check_errors" | while IFS= read -r check_line; do
+        kapataz_log "ERROR: $check_mode_name: $check_line"
+    done
+    return 1
 }
 
 # Copia temporal de una plantilla, dentro del repositorio (ignorada por git y
@@ -134,7 +146,15 @@ root_relative() {
 }
 
 main() {
-    kapataz_require docker jq
+    kapataz_require docker
+    [ -r "$rules_file" ] || kapataz_die "falta $rules_file"
+    if [ -n "${KAPATAZ_CHECK_IMAGE:-}" ]; then
+        docker image inspect "$KAPATAZ_CHECK_IMAGE" >/dev/null 2>&1 \
+            || kapataz_die "no existe la imagen $KAPATAZ_CHECK_IMAGE"
+    else
+        check_python=$(host_python) \
+            || kapataz_die "falta Python 3.9 o posterior; usa KAPATAZ_CHECK_PYTHON o KAPATAZ_CHECK_IMAGE=kapataz:<etiqueta>"
+    fi
     case $# in
         0)
             status=0
@@ -145,7 +165,10 @@ main() {
             exit "$status"
             ;;
         2)
-            check_mode "$1" "$(root_relative "$2")"
+            # root_relative termina con kapataz_die dentro de $(...): hay que
+            # salir aquí también, o check_mode recibiría una ruta vacía.
+            env_relative=$(root_relative "$2") || exit 1
+            check_mode "$1" "$env_relative"
             ;;
         *)
             kapataz_die "uso: sh deploy/check-compose-env.sh [local|production <fichero .env>]"

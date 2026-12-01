@@ -19,10 +19,10 @@ import hashlib
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Final, Self
+from typing import TYPE_CHECKING, Final, Self, cast
 
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.aeat_limits import (
@@ -39,6 +39,11 @@ from kapataz.domain.billing.errors import InvalidBillingRecordError
 from kapataz.domain.billing.ids import BillingRecordId, InvoiceId
 from kapataz.domain.billing.invoice import CorrectiveInvoice, Invoice
 from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.redaction import masked_repr, name_repr
+
+if TYPE_CHECKING:
+    from kapataz.domain.billing.numbering import DocumentNumber
+    from kapataz.domain.billing.party import Party
 
 type CanonicalValue = str | list[CanonicalValue] | dict[str, CanonicalValue]
 type CanonicalContent = dict[str, CanonicalValue]
@@ -49,32 +54,6 @@ HASH_TYPE: Final = "01"
 # Impuesto 01: IVA.
 VAT_TAX_CODE: Final = "01"
 _HASH_PATTERN = re.compile(r"^[0-9A-F]{64}$")
-
-# Campos obligatorios de primer nivel de cada tipo de registro, según los
-# esquemas de la AEAT. La prueba de campos obligatorios los recorre.
-REGISTRATION_REQUIRED_FIELDS: Final = (
-    "IDVersion",
-    "IDFactura",
-    "NombreRazonEmisor",
-    "TipoFactura",
-    "DescripcionOperacion",
-    "Destinatarios",
-    "Desglose",
-    "CuotaTotal",
-    "ImporteTotal",
-    "Encadenamiento",
-    "SistemaInformatico",
-    "FechaHoraHusoGenRegistro",
-    "TipoHuella",
-)
-CANCELLATION_REQUIRED_FIELDS: Final = (
-    "IDVersion",
-    "IDFactura",
-    "Encadenamiento",
-    "SistemaInformatico",
-    "FechaHoraHusoGenRegistro",
-    "TipoHuella",
-)
 
 
 class RecordType(StrEnum):
@@ -122,6 +101,11 @@ class SystemInfo:
                 raise InvalidBillingRecordError("Dato del sistema vacío o demasiado largo.")
         if len(self.system_id) != SYSTEM_ID_LENGTH or not self.system_id.isalnum():
             raise InvalidBillingRecordError("El id del sistema son dos caracteres alfanuméricos.")
+
+    def __repr__(self) -> str:
+        # El productor puede ser una persona física: su nombre, como cualquier
+        # otro, sale con la política común de ``domain.redaction``.
+        return masked_repr(self, producer_name=name_repr)
 
     def canonical(self) -> CanonicalContent:
         return {
@@ -202,7 +186,9 @@ class BillingRecord:
     system: SystemInfo
     generated_at: datetime
     external_ref: str | None
-    canonical_json: str
+    # Lleva nombres y NIF de emisor y destinatarios en claro; la huella ya
+    # identifica el contenido al depurar.
+    canonical_json: str = field(repr=False)
     hash: str
     submission_status: SubmissionStatus = SubmissionStatus.PENDING
     error_code: str | None = None
@@ -481,30 +467,29 @@ class _IssuedData:
 
     invoice: Invoice
     issuer_tax_id: TaxId
-    issuer_name: str
+    # Las partes ya salen, ocultas, en el repr de ``invoice``.
+    issuer_name: str = field(repr=False)
     recipient_tax_id: TaxId
-    recipient_name: str
+    recipient_name: str = field(repr=False)
     series_number: str
     issue_date: date
 
 
 def _require_issued(invoice: Invoice) -> _IssuedData:
-    if (
-        not invoice.is_issued
-        or invoice.issuer is None
-        or invoice.recipient is None
-        or invoice.number is None
-        or invoice.issue_date is None
-    ):
+    if not invoice.is_issued:
         raise InvalidBillingRecordError("Solo una factura emitida tiene registro.")
+    # ``Invoice`` no se construye emitida sin número, fecha y las dos partes
+    # (``_check_status``): los ``cast`` solo se lo dicen a mypy. Volver a
+    # comprobarlo aquí sería código que ninguna factura puede alcanzar.
+    issuer, recipient = cast("Party", invoice.issuer), cast("Party", invoice.recipient)
     return _IssuedData(
         invoice=invoice,
-        issuer_tax_id=invoice.issuer.tax_id,
-        issuer_name=invoice.issuer.name,
-        recipient_tax_id=invoice.recipient.tax_id,
-        recipient_name=invoice.recipient.name,
-        series_number=str(invoice.number),
-        issue_date=invoice.issue_date,
+        issuer_tax_id=issuer.tax_id,
+        issuer_name=issuer.name,
+        recipient_tax_id=recipient.tax_id,
+        recipient_name=recipient.name,
+        series_number=str(cast("DocumentNumber", invoice.number)),
+        issue_date=cast("date", invoice.issue_date),
     )
 
 
@@ -532,8 +517,12 @@ def _registration_content(
 ) -> CanonicalContent:
     invoice = issued.invoice
     totals = invoice.totals
-    # La v1 no emite sin descripción: Invoice.issue lo garantiza (RN-F-06).
-    description = invoice.description or ""
+    # ``Invoice.issue`` la exige (RN-F-06), pero una emitida leída de la base o
+    # construida a mano podría no tenerla, y DescripcionOperacion es
+    # obligatoria: mejor un error que un registro que la AEAT rechazaría.
+    description = invoice.description
+    if description is None:
+        raise InvalidBillingRecordError("Una factura sin descripción no tiene registro de alta.")
     content: CanonicalContent = {
         "IDVersion": ID_VERSION,
         "IDFactura": {
@@ -591,8 +580,9 @@ def _correction_fields(invoice: CorrectiveInvoice, issuer_tax_id: TaxId) -> Cano
             for item in invoice.rectified
         ],
     }
-    base, tax = invoice.rectified_base_total, invoice.rectified_tax_total
-    if base is not None and tax is not None:
+    totals = invoice.rectified_totals
+    if totals is not None:
+        base, tax = totals
         fields["ImporteRectificacion"] = {
             "BaseRectificada": str(base),
             "CuotaRectificada": str(tax),

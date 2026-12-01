@@ -9,6 +9,7 @@ from uuid import UUID
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.money import Money
 from kapataz.domain.errors import DomainError
+from kapataz.domain.text import is_trimmed_text
 
 CatalogItemId = NewType("CatalogItemId", UUID)
 
@@ -46,7 +47,7 @@ class CatalogItem:
 
     def __post_init__(self) -> None:
         for value, limit in ((self.concept, MAX_CONCEPT_LENGTH), (self.unit, MAX_UNIT_LENGTH)):
-            if not value.strip() or value != value.strip() or len(value) > limit:
+            if not is_trimmed_text(value, limit):
                 raise InvalidCatalogItemError("Concepto o unidad vacíos o demasiado largos.")
         if self.reference_price is not None and not self.reference_price.is_positive():
             raise InvalidCatalogItemError("El precio de referencia es mayor que cero.")

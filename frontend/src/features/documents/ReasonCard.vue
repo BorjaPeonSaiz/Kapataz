@@ -6,7 +6,7 @@ import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import type { ReviewReason } from "./api";
-import { reasonText } from "./reasons";
+import { reasonText, type FieldLabels } from "./reasons";
 
 const props = defineProps<{
   reason: ReviewReason;
@@ -20,6 +20,8 @@ const props = defineProps<{
   keepCount?: number;
   /** Solo la primera tarjeta de cada código lleva la casilla. */
   showKeep?: boolean;
+  /** Etiquetas de los campos de la extracción, por ruta. */
+  labels?: FieldLabels;
   readonly?: boolean;
   /** Resaltado tras un 409 que lo cita como pendiente. */
   pending?: boolean;
@@ -56,7 +58,8 @@ const keepLabel = computed(() => {
     :data-reason="reason.code"
   >
     <p>
-      <span v-if="n" class="mr-1 font-semibold">{{ n }}.</span>{{ reasonText(t, te, reason) }}
+      <span v-if="n" class="mr-1 font-semibold">{{ n }}.</span
+      >{{ reasonText(t, te, reason, labels) }}
     </p>
     <template #actions>
       <label v-if="canKeep" class="flex min-h-[44px] items-center gap-2 text-text">

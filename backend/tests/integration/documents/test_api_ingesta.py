@@ -7,6 +7,7 @@ se procesa con ``IngestDocument`` y el intérprete doble (sin Claude).
 
 import asyncio
 import json
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -59,7 +60,7 @@ def _owner_scalar(database, sql, **params):
 def test_subir_procesar_corregir_aprobar_excluir_y_reabrir(database):
     wrong_total = model_extraction(total="1300.00", amount_due=None)
     with _app_harness(database) as h:
-        tenant_id = log_in(h, "api-ingesta-flujo@ejemplo.es")
+        tenant_id = log_in(h, "api-ingesta-flujo@example.com")
         document_id = upload_one(h, "Factura Ruiz.pdf")
         process(h, tenant_id, document_id, outcome=ExtractedDocument(wrong_total))
         review = h.client.get(f"/api/documents/{document_id}").json()
@@ -109,7 +110,7 @@ def test_subir_procesar_corregir_aprobar_excluir_y_reabrir(database):
 def test_fallidos_y_descartados_se_excluyen_y_el_listado_cuenta_los_motivos(database):
     wrong_total = model_extraction(total="1300.00", amount_due=None)
     with _app_harness(database) as h:
-        tenant_id = log_in(h, "api-ingesta-excluir@ejemplo.es")
+        tenant_id = log_in(h, "api-ingesta-excluir@example.com")
         failed = upload_one(h, "Cifrada.pdf")
         process(h, tenant_id, failed, outcome=InterpretationFailedError(FailureReason.ENCRYPTED))
         discarded = upload_one(h, "Parte.pdf")
@@ -149,10 +150,10 @@ def test_fallidos_y_descartados_se_excluyen_y_el_listado_cuenta_los_motivos(data
 def test_el_mismo_pdf_en_la_misma_cuenta_es_duplicado_y_en_otra_no(database):
     content = b"%PDF-1.7\n% mismo contenido en dos cuentas\n%%EOF\n"
     with _app_harness(database) as h:
-        log_in(h, "api-ingesta-dup-a@ejemplo.es")
+        log_in(h, "api-ingesta-dup-a@example.com")
         first = upload_one(h, "A.pdf", content)
         again = h.upload(("B.pdf", content)).json()["items"]
-        switch_to(h, "api-ingesta-dup-b@ejemplo.es")
+        switch_to(h, "api-ingesta-dup-b@example.com")
         elsewhere = h.upload(("C.pdf", content)).json()["items"]
 
     assert [(i["outcome"], i.get("existing_document_id")) for i in again] == [("duplicate", first)]
@@ -165,12 +166,12 @@ def test_el_mismo_pdf_en_la_misma_cuenta_es_duplicado_y_en_otra_no(database):
 @pytest.mark.owasp("A01")
 def test_un_documento_de_otra_cuenta_responde_404_con_rls(database):
     with _app_harness(database) as h:
-        tenant_id = log_in(h, "api-ingesta-propia@ejemplo.es")
+        tenant_id = log_in(h, "api-ingesta-propia@example.com")
         document_id = upload_one(h)
         process(h, tenant_id, document_id)
         failed_id = upload_one(h, "Cifrada.pdf")
         process(h, tenant_id, failed_id, outcome=InterpretationFailedError(FailureReason.ENCRYPTED))
-        switch_to(h, "api-ingesta-ajena@ejemplo.es")
+        switch_to(h, "api-ingesta-ajena@example.com")
         token = h.csrf_token()
         responses = [
             h.client.request(method, path, json=body, headers={CSRF_HEADER: token})
@@ -221,9 +222,9 @@ def test_el_progreso_llega_por_sse_desde_el_notify_de_postgresql(database):
     feed_engine = database.engine(APP_ROLE)
     feed = PostgresDocumentChangeFeed(feed_engine)
     with _app_harness(database, document_changes=feed, on_shutdown=feed.aclose) as h:
-        other_tenant = log_in(h, "api-ingesta-sse-otra@ejemplo.es")
+        other_tenant = log_in(h, "api-ingesta-sse-otra@example.com")
         foreign_id = upload_one(h)
-        tenant_id = switch_to(h, "api-ingesta-sse@ejemplo.es")
+        tenant_id = switch_to(h, "api-ingesta-sse@example.com")
         document_id = upload_one(h, "Factura Construcciones Ruiz.pdf")
         with h.client.stream("GET", "/api/documents/events") as response:
             lines = response.iter_lines()
@@ -232,7 +233,7 @@ def test_el_progreso_llega_por_sse_desde_el_notify_de_postgresql(database):
             process(h, other_tenant, foreign_id)
             process(h, tenant_id, document_id)
             # Leído y extraído son dos cambios; pueden llegar juntos en un solo evento.
-            events = []
+            events: list[Any] = []
             while not any(
                 name == "document" and data["id"] == document_id and data["status"] == "ready"
                 for name, data in events

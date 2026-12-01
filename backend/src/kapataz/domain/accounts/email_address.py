@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Self
 
 from kapataz.domain.accounts.errors import InvalidEmailError
+from kapataz.domain.redaction import redacted_email
 
 MAX_EMAIL_LENGTH = 254
 
@@ -17,7 +18,7 @@ _EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s.]+$")
 class EmailAddress:
     """Email normalizado (sin espacios y en minúsculas).
 
-    La normalización hace que ``Ana@Ejemplo.es`` y ``ana@ejemplo.es`` sean la
+    La normalización hace que ``Ana@Example.com`` y ``ana@example.com`` sean la
     misma cuenta: la columna ``users.email`` es única sobre el valor normalizado.
     """
 
@@ -36,6 +37,10 @@ class EmailAddress:
 
     def __str__(self) -> str:
         return self.value
+
+    def __repr__(self) -> str:
+        # Política común de ``domain.redaction``, la misma que el email de ``User``.
+        return f"EmailAddress('{redacted_email(self.value)}')"
 
 
 def _normalize(raw: str) -> str:

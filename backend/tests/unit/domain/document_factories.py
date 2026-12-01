@@ -41,7 +41,7 @@ HASH = ContentHash.of(b"%PDF-1.7 factura de prueba")
 SAME_AS_TOTAL = "="
 
 
-def ok[T](value: T) -> Extracted[T]:
+def ok[T](value: T | None) -> Extracted[T]:
     return Extracted(value, Confidence.HIGH)
 
 

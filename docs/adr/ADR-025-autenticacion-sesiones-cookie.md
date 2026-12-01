@@ -36,6 +36,13 @@ Se elige la opción 3.
 - TOTP opcional para los clientes y obligatorio para el superadministrador (ADR-031).
 - El Bloque 1 implementa registro con verificación, inicio y cierre de sesión. El Bloque 10 completa recuperación, sesiones abiertas, TOTP y cierre de cuenta.
 
+### Cómo se concreta (PR de limpieza, 30/11/2026; decisiones de Borja de ese día)
+
+- **Límite de Argon2 (F-04).** Cada cálculo reserva 64 MiB mientras dura. `Argon2PasswordHasher` hace como mucho 2 a la vez y deja 6 más esperando turno; del noveno en adelante responde 429 con `Retry-After` al momento, sin calcular nada y sin revelar si el email tiene cuenta. El límite es por proceso: con varios workers de uvicorn se multiplica (pendiente del Bloque 10).
+- **CSRF ligado a la sesión (F-07).** Doble envío: la cookie CSRF y la cabecera `X-CSRF-Token` tienen que coincidir, y el token es `nonce.firma`, con la firma HMAC de la clave del servidor sobre el nonce y el resumen de la cookie de sesión que había al emitirlo. Quien consiga fijar cookies en el navegador no puede fabricar uno válido, y uno obtenido con su propia sesión no sirve con la de la víctima. Al iniciar o cerrar sesión se entrega otro token ligado a la nueva.
+- **Cookies `__Host-` (F-08), solo con `COOKIE_SECURE=true`.** En producción la sesión y el CSRF van en `__Host-kapataz_session` y `__Host-kapataz_csrf`: el navegador solo las acepta con `Secure`, `Path=/` y sin `Domain`, así que un subdominio no puede sobrescribirlas. Con `COOKIE_SECURE=false` (la app por HTTP en la red local) el navegador rechazaría ese prefijo, y se usan `kapataz_session` y `kapataz_csrf`. Con `COOKIE_SECURE=true` no se leen las cookies sin prefijo.
+- **Contraseña guardada en el enlace de verificación (F-02).** El registro guarda el hash de la contraseña en el propio enlace, y la cuenta se activa con la del enlace que se abre. Si alguien registró antes el email de otra persona, el dueño del email se registra de nuevo, recibe otro enlace y la cuenta se queda con su contraseña. Riesgo residual aceptado: quien se registre después con el mismo email recibe un enlace que activaría la cuenta con su contraseña; el email avisa de que, si no se reconoce el registro, no se abra el enlace. Los enlaces caducados conservan el hash hasta que se purguen (pendiente del Bloque 10).
+
 ## Consecuencias
 
 - **Positivas:**
@@ -52,6 +59,9 @@ Se elige la opción 3.
 
 - `test_a07_bloqueo_creciente`, `test_a07_sin_enumeracion`, `test_a07_cookie_flags`, `test_a07_enlace_un_solo_uso` y `test_a07_sesion_revocada` (`@pytest.mark.req("RF-AC-02")` y los RF-AC que correspondan, `owasp("A07")`).
 - `test_a04_password_argon2id` (`owasp("A04")`).
-- Prueba de CSRF: una mutación sin el token CSRF se rechaza.
+- Prueba de CSRF: una mutación sin el token CSRF se rechaza (`tests/e2e_api/test_csrf.py`), y el token de otra sesión o emitido sin sesión no sirve (`test_el_token_de_otra_sesion_no_sirve`, `test_el_token_sin_sesion_no_sirve_con_sesion`).
+- Cookies: `test_csrf_entrega_cookie_host_legible_por_js`, `test_sin_cookie_secure_los_nombres_van_sin_prefijo` y `test_con_cookie_secure_no_se_leen_las_cookies_sin_prefijo`.
+- Argon2: `tests/unit/infrastructure/test_argon2_concurrencia.py` y `test_sin_sitio_para_calcular_la_contrasena_responde_429_con_retry_after`.
+- Enlace con contraseña: `test_secuestro_previo_la_cuenta_se_queda_con_la_contrasena_de_quien_verifica`.
 - Pruebas de cuentas del plan de verificación: email ya usado, email sin verificar, enlace caducado, contraseña débil, cierre remoto, caducidad, recuperación y TOTP.
 - Prueba de superadministración: sin TOTP no se entra (`req("RF-SA-01")`).

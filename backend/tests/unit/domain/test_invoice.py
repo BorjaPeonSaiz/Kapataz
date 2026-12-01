@@ -7,10 +7,10 @@ from uuid import uuid4
 import pytest
 
 from kapataz.domain.billing.codes import (
+    BillingPhase,
     InvoiceStatus,
     InvoiceType,
     LineOrigin,
-    PhaseType,
     RecipientType,
 )
 from kapataz.domain.billing.errors import (
@@ -24,11 +24,14 @@ from kapataz.domain.billing.errors import (
     NegativeInvoiceBaseError,
 )
 from kapataz.domain.billing.ids import InvoiceId, QuoteVersionId
-from kapataz.domain.billing.invoice import Guarantee, Invoice
+from kapataz.domain.billing.invoice import Guarantee, Invoice, missing_to_issue
 from kapataz.domain.billing.line_item import LineItem
 from kapataz.domain.billing.numbering import DocumentNumber, Series
+from kapataz.domain.billing.party import Party
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.tax import TaxRate, VatTreatment
+from kapataz.domain.customers.model import Customer
+from kapataz.domain.settings.professional import Professional
 from tests.unit.domain.billing_factories import (
     CUSTOMER,
     GENERAL,
@@ -133,7 +136,7 @@ def test_factura_emitida_no_se_emite_dos_veces(invoice_emitida):
 @pytest.mark.req("RN-F-02")
 def test_la_entidad_es_inmutable(invoice_emitida):
     with pytest.raises(dataclasses.FrozenInstanceError):
-        invoice_emitida.description = "Otra"  # type: ignore[misc]
+        invoice_emitida.description = "Otra"
 
 
 # ----------------------------------------------------------- datos obligatorios
@@ -254,21 +257,21 @@ def test_una_factura_es_completa_f1(invoice_type):
 @pytest.mark.req("RF-FA-10")
 def test_las_fases_salen_de_un_presupuesto():
     with pytest.raises(InvalidInvoiceError, match=r"^Solo se factura por fases"):
-        draft(line("1.00"), phase_type=PhaseType.PROGRESS)
+        draft(line("1.00"), phase_type=BillingPhase.PROGRESS)
     with pytest.raises(InvalidInvoiceError, match=r"^Una factura lleva su fase"):
         dataclasses.replace(draft(), phase_type=None)
-    progress = draft(line("1.00"), phase_type=PhaseType.PROGRESS, quote_version_id=QUOTE_VERSION)
-    assert progress.phase_type is PhaseType.PROGRESS
+    progress = draft(line("1.00"), phase_type=BillingPhase.PROGRESS, quote_version_id=QUOTE_VERSION)
+    assert progress.phase_type is BillingPhase.PROGRESS
 
 
 @pytest.mark.req("RF-FA-15")
-@pytest.mark.parametrize("phase", [PhaseType.PROGRESS])
+@pytest.mark.parametrize("phase", [BillingPhase.PROGRESS])
 def test_la_garantia_solo_en_completa_o_final(phase):
     guarantee = Guarantee(rate=Percentage.of("5"), due_date=TODAY)
     invoice = draft(line("1.00"), phase_type=phase, quote_version_id=QUOTE_VERSION)
     with pytest.raises(InvalidInvoiceError, match=r"^La garantía solo cabe"):
         invoice.with_guarantee(guarantee)
-    final = draft(line("1.00"), phase_type=PhaseType.FINAL, quote_version_id=QUOTE_VERSION)
+    final = draft(line("1.00"), phase_type=BillingPhase.FINAL, quote_version_id=QUOTE_VERSION)
     assert final.with_guarantee(guarantee).guarantee == guarantee
 
 
@@ -296,11 +299,11 @@ def test_solo_la_final_resta_facturas_anteriores():
         prior_invoice_id=InvoiceId(uuid4()),
     )
     with pytest.raises(InvalidInvoiceError, match=r"^Solo la fase final resta"):
-        draft(prior, phase_type=PhaseType.PROGRESS, quote_version_id=QUOTE_VERSION)
+        draft(prior, phase_type=BillingPhase.PROGRESS, quote_version_id=QUOTE_VERSION)
     final = draft(
         line("300.00", origin=LineOrigin.QUOTE),
         prior,
-        phase_type=PhaseType.FINAL,
+        phase_type=BillingPhase.FINAL,
         quote_version_id=QUOTE_VERSION,
     )
     assert final.totals.base == money("200.00")
@@ -331,9 +334,9 @@ def test_con_presupuesto_destinatario_y_vivienda_estan_en_el():
 # ----------------------------------------------------------- desde un presupuesto
 
 
-def from_quote(treatment: VatTreatment, phase: PhaseType = PhaseType.FULL) -> Invoice:
+def from_quote(treatment: VatTreatment, phase: BillingPhase = BillingPhase.FULL) -> Invoice:
     """Borrador que sale de ``QUOTE_VERSION``: sin destinatario ni vivienda propios."""
-    if phase is PhaseType.ADVANCE:
+    if phase is BillingPhase.ADVANCE:
         return advance("1100.00", treatment)
     return draft(
         line("1000.00", origin=LineOrigin.QUOTE),
@@ -345,7 +348,7 @@ def from_quote(treatment: VatTreatment, phase: PhaseType = PhaseType.FULL) -> In
 
 @pytest.mark.req("RN-F-13")
 @pytest.mark.req("RN-F-06")
-@pytest.mark.parametrize("phase", [PhaseType.FULL, PhaseType.ADVANCE, PhaseType.PROGRESS])
+@pytest.mark.parametrize("phase", [BillingPhase.FULL, BillingPhase.ADVANCE, BillingPhase.PROGRESS])
 @pytest.mark.parametrize(
     ("recipient", "dwelling"),
     [
@@ -504,7 +507,7 @@ def test_inversion_solo_con_empresario():
 
 
 @pytest.mark.req("RN-F-13")
-@pytest.mark.parametrize("phase", [PhaseType.FULL, PhaseType.FINAL])
+@pytest.mark.parametrize("phase", [BillingPhase.FULL, BillingPhase.FINAL])
 def test_al_10_el_material_no_supera_el_40_en_la_obra_entera(phase):
     lines = (
         line("2500.00", origin=LineOrigin.QUOTE),
@@ -520,7 +523,7 @@ def test_la_certificacion_no_comprueba_el_40_con_una_parte_de_la_obra():
     invoice = draft(
         line("2500.00", is_material=True, origin=LineOrigin.QUOTE),
         treatment=REDUCED,
-        phase_type=PhaseType.PROGRESS,
+        phase_type=BillingPhase.PROGRESS,
         quote_version_id=QUOTE_VERSION,
     )
     assert invoice.totals.base == money("2500.00")
@@ -556,7 +559,7 @@ def advance(gross: str, treatment: VatTreatment = REDUCED, **kwargs: object) -> 
 @pytest.mark.req("RF-FA-10")
 def test_anticipo_antes_de_empezar_la_obra():
     invoice = issue(advance("6000.00"))
-    assert invoice.phase_type is PhaseType.ADVANCE
+    assert invoice.phase_type is BillingPhase.ADVANCE
     assert invoice.totals.base == money("5454.55")
     assert invoice.totals.tax == money("545.45")
     assert invoice.totals.total_amount == money("6000.00")
@@ -584,7 +587,7 @@ def test_anticipo_no_valido():
     with pytest.raises(InvalidInvoiceError, match=r"^La garantía solo cabe"):
         good.with_guarantee(Guarantee(rate=Percentage.of("5"), due_date=TODAY))
     with pytest.raises(InvalidInvoiceError, match=r"^El anticipo, y solo él"):
-        dataclasses.replace(good, phase_type=PhaseType.PROGRESS)
+        dataclasses.replace(good, phase_type=BillingPhase.PROGRESS)
     with pytest.raises(InvalidInvoiceError, match=r"^El anticipo, y solo él"):
         dataclasses.replace(draft(line("1.00")), gross_amount=money("1.00"))
 
@@ -664,17 +667,6 @@ def test_la_resta_de_una_factura_no_cuenta_para_la_obra():
 # ----------------------------------------------------------- domicilios
 
 
-def _issue_with(issuer, recipient):
-    return draft(line("1.00")).issue(
-        number=DocumentNumber(Series.invoices(), 2026, 1),
-        issue_date=TODAY,
-        issued_at=NOW,
-        issuer=issuer,
-        recipient=recipient,
-        last_issue_date=None,
-    )
-
-
 @pytest.mark.req("RN-F-06")
 @pytest.mark.parametrize(
     ("issuer_address", "recipient_address", "missing"),
@@ -685,11 +677,40 @@ def _issue_with(issuer, recipient):
     ],
 )
 def test_sin_domicilio_no_se_emite(issuer_address, recipient_address, missing):
-    issuer = dataclasses.replace(ISSUER, address=issuer_address)
-    recipient = dataclasses.replace(RECIPIENT, address=recipient_address)
-    with pytest.raises(MissingIssueDataError) as error:
-        _issue_with(issuer, recipient)
-    assert error.value.missing == missing
+    professional = Professional(
+        tenant_id=TENANT,
+        name=ISSUER.name,
+        tax_id=ISSUER.tax_id,
+        address=issuer_address,
+        updated_at=NOW,
+    )
+    customer = Customer(
+        id=CUSTOMER,
+        tenant_id=TENANT,
+        name=RECIPIENT.name,
+        tax_id=RECIPIENT.tax_id,
+        address=recipient_address,
+        created_at=NOW,
+    )
+    assert missing_to_issue(draft(line("1.00")), professional, customer) == missing
+    # Y una parte sin domicilio no existe: ``issue`` no puede recibirla.
+    with pytest.raises(InvalidInvoiceError, match=r"^El domicilio"):
+        Party(ISSUER.name, ISSUER.tax_id, None)  # type: ignore[arg-type]
+
+
+@pytest.mark.req("RN-F-06")
+def test_la_lista_de_lo_que_falta_junta_factura_emisor_y_destinatario():
+    customer = Customer(
+        id=CUSTOMER, tenant_id=TENANT, name="Cliente", tax_id=None, address=None, created_at=NOW
+    )
+    assert missing_to_issue(draft(line("1.00"), description=None), None, customer) == (
+        "description",
+        "issuer_name",
+        "issuer_tax_id",
+        "issuer_address",
+        "recipient_tax_id",
+        "recipient_address",
+    )
 
 
 @pytest.mark.req("RN-F-06")
@@ -698,7 +719,7 @@ def test_la_emitida_guarda_la_copia_completa_de_las_partes(invoice_emitida):
     assert invoice_emitida.issuer.address == "Calle Mayor 1, 28001 Madrid"
     assert invoice_emitida.recipient.address == "Avenida del Puerto 2, 46021 Valencia"
     with pytest.raises(InvalidInvoiceError, match=r"^Una emitida tiene"):
-        dataclasses.replace(invoice_emitida, recipient=dataclasses.replace(RECIPIENT, address=None))
+        dataclasses.replace(invoice_emitida, recipient=None)
 
 
 # ----------------------------------------------------------- tope de importes

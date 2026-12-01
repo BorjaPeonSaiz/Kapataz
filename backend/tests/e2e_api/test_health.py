@@ -5,10 +5,10 @@ import pytest
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
 from tests.support import StubDatabaseProbe, harness
 
-# Sin req en las pruebas de /api/health salvo RNF-08: el endpoint es infraestructura de
-# despliegue y no mide la disponibilidad mensual de RNF-03.
 
-
+@pytest.mark.infra(
+    "/api/health es infraestructura de despliegue; no mide la disponibilidad de RNF-03"
+)
 def test_health_ok_con_version():
     with harness() as h:
         response = h.client.get("/api/health")
@@ -31,6 +31,9 @@ def test_health_sin_llm_sigue_en_200_degradado():
     assert response.json()["checks"] == {"database": "ok", "llm": "error"}
 
 
+@pytest.mark.infra(
+    "/api/health es infraestructura de despliegue; no mide la disponibilidad de RNF-03"
+)
 def test_health_sin_base_de_datos_responde_503():
     with harness(database_probe=StubDatabaseProbe(ok=False)) as h:
         response = h.client.get("/api/health")
@@ -40,6 +43,9 @@ def test_health_sin_base_de_datos_responde_503():
     assert response.json()["checks"]["database"] == "error"
 
 
+@pytest.mark.infra(
+    "/api/health es infraestructura de despliegue; no mide la disponibilidad de RNF-03"
+)
 def test_health_no_exige_csrf_ni_sesion():
     with harness() as h:
         assert h.client.get("/api/health").status_code == 200

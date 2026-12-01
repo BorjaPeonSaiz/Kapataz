@@ -7,7 +7,7 @@ nombres no registrados y todos distintos, escaneados para el OCR, la marca de
 registrado coherente con la cuenta de evaluación y nada que confunda una palabra
 suelta de una persona con otro dato.
 
-Sin req en todo el módulo: verifican el dataset de la evaluación de fugas, no
+Marcador infra en todo el módulo: verifican el dataset de la evaluación de fugas, no
 RNF-17, que se mide contra la seudonimización (``tools/measure_ingestion.py`` y
 ``backend/tests/evals/``). Estas pruebas no ejecutan la seudonimización sobre el lote:
 así no se ajusta nada mirándolo.
@@ -47,6 +47,8 @@ from tests.unit.tools.synthetic_support import (
 if TYPE_CHECKING:
     from synthetic.holdout import HoldoutDataset
     from synthetic.output import LotOutput
+
+pytestmark = pytest.mark.infra("lote de reserva de la evaluación de fugas (ADR-020), no RNF-17")
 
 # Presupuesto de tamaño de samples/ entero, los dos lotes (encargo del Bloque 3).
 MAX_SAMPLES_BYTES = 10_000_000

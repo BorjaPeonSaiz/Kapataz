@@ -16,7 +16,7 @@ import json
 import shutil
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 import pytest
@@ -37,6 +37,7 @@ from kapataz.application.use_cases.admin.load_demo_space_for_account import (
 from kapataz.application.use_cases.demo_space import DemoApproved, DemoContent
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId, demo_tenant_id
+from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.documents.content_hash import ContentHash
 from kapataz.domain.documents.errors import ApprovalBlockedError
 from kapataz.domain.documents.extraction import Confidence, DocumentKind, Extracted
@@ -68,7 +69,7 @@ APPROVED, IN_REVIEW, DISCARDED = "aprobado", "en_revision", "descartado"
 pytestmark = pytest.mark.req("RF-IN-09")
 
 
-def _truths(trade: Trade) -> list[dict[str, object]]:
+def _truths(trade: Trade) -> list[dict[str, Any]]:
     return [
         json.loads(path.read_text(encoding="utf-8"))
         for path in sorted((TRUTH_DIR / trade.value).glob("doc-*.json"))
@@ -178,7 +179,7 @@ def test_los_motivos_son_los_del_dominio_y_coinciden_con_los_esperados(trade):
         if expected:
             assert recorded.status is DocumentStatus.NEEDS_REVIEW, document.name
             with pytest.raises(ApprovalBlockedError):
-                recorded.approve(historical_id=uuid4(), customer_id=uuid4(), at=NOW)
+                recorded.approve(historical_id=uuid4(), customer_id=CustomerId(uuid4()), at=NOW)
 
 
 @pytest.mark.req("RF-IN-02")
@@ -208,7 +209,9 @@ def test_cada_factura_que_cuadra_queda_lista_para_aprobar_y_su_total_se_traduce(
             continue
         ready = _read(document).record_extraction(document.extraction)
         assert ready.status is DocumentStatus.READY, document.name
-        _, historical = ready.approve(historical_id=uuid4(), customer_id=uuid4(), at=NOW)
+        _, historical = ready.approve(
+            historical_id=uuid4(), customer_id=CustomerId(uuid4()), at=NOW
+        )
         assert isinstance(historical, HistoricalInvoice)
         assert historical.total_amount == historical.base + historical.tax
         assert historical.matches_printed_total, document.name
@@ -222,7 +225,7 @@ def test_la_semilla_de_los_pdf_es_la_del_dataset():
 def _read(document: HistoryDocument) -> SourceDocument:
     return SourceDocument.upload(
         id=SourceDocumentId(uuid4()),
-        tenant_id=demo_tenant_id(uuid4()),
+        tenant_id=demo_tenant_id(TenantId(uuid4())),
         filename=document.name,
         content_hash=ContentHash.of(document.content),
         at=NOW,
@@ -269,12 +272,12 @@ def _load(samples: Path, truths: Path, manifest: Path) -> tuple[HistoryDocument,
     )
 
 
-def _truth(truths: Path, name: str) -> dict:
+def _truth(truths: Path, name: str) -> dict[str, Any]:
     path = truths / Trade.ELECTRICIAN.value / f"{name}.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _write(truths: Path, truth: dict, name: str) -> None:
+def _write(truths: Path, truth: dict[str, Any], name: str) -> None:
     path = truths / Trade.ELECTRICIAN.value / f"{name}.json"
     path.write_text(json.dumps(truth), encoding="utf-8")
 

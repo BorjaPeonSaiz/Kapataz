@@ -59,17 +59,39 @@ class AccountRepository(Protocol):
 
     async def get_user_by_email(self, email: EmailAddress) -> User | None: ...
 
+    async def get_user_for_update(self, user_id: UserId) -> User | None:
+        """Bloquea la fila del usuario hasta el final de la transacción.
+
+        Los cambios de contraseña y la verificación del email se ordenan con
+        ella: el usuario se bloquea antes que sus enlaces.
+        """
+        ...
+
+    async def set_password_hash(self, user_id: UserId, password_hash: str) -> None:
+        """Solo lo llama ``replace_password``, que además revoca las sesiones."""
+        ...
+
     async def mark_email_verified(self, user_id: UserId, at: datetime) -> None: ...
 
     async def add_email_verification(
         self, verification: EmailVerification, token_hash: str
     ) -> None: ...
 
+    async def get_email_verification(self, token_hash: str) -> EmailVerification | None:
+        """Sin bloquear: sirve para saber de qué usuario es antes de bloquearlo."""
+        ...
+
     async def get_email_verification_for_update(self, token_hash: str) -> EmailVerification | None:
         """Bloquea la fila: dos peticiones con el mismo enlace no lo usan dos veces."""
         ...
 
-    async def mark_email_verification_used(self, verification_id: UUID, at: datetime) -> None: ...
+    async def mark_email_verification_used(self, verification_id: UUID, at: datetime) -> None:
+        """Lo da por usado y borra la contraseña que guardaba."""
+        ...
+
+    async def discard_pending_email_verifications(self, user_id: UserId, at: datetime) -> None:
+        """Da por usados los enlaces pendientes del usuario y borra sus contraseñas."""
+        ...
 
     async def add_session(self, session: Session, token_hash: str) -> None: ...
 
@@ -79,12 +101,20 @@ class AccountRepository(Protocol):
 
     async def revoke_session(self, session_id: SessionId, at: datetime) -> None: ...
 
+    async def revoke_all_sessions(self, user_id: UserId, at: datetime) -> None:
+        """Revoca todas las sesiones activas del usuario."""
+        ...
+
 
 class UnitOfWork(Protocol):
     """Una transacción. Sin ``commit()`` explícito, todo se deshace al salir.
 
     Los repositorios de negocio trabajan en la cuenta fijada con ``set_tenant``
     (``repositories``).
+
+    Si salta una regla que guarda la base de datos (factura emitida, histórico
+    importado), al escribir o en ``commit()``, sale del bloque como su
+    ``DatabaseRuleError`` (``application.errors``), con su slug.
     """
 
     @property

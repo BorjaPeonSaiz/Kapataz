@@ -6,6 +6,7 @@ import { PROBLEM } from "@/api/problem";
 
 const api = vi.hoisted(() => ({
   listDocuments: vi.fn(),
+  listAllDocuments: vi.fn(),
   uploadDocuments: vi.fn(),
   retryDocument: vi.fn(),
   openDocumentEvents: vi.fn(),
@@ -66,6 +67,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   backend = [];
   api.listDocuments.mockImplementation(fakeList);
+  api.listAllDocuments.mockImplementation(async (status: DocumentStatus[]) => {
+    const r = await fakeList({ status });
+    return { ok: true, data: { items: r.data.items, truncated: false } };
+  });
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   const body = new ReadableStream<Uint8Array>({
     start(c) {

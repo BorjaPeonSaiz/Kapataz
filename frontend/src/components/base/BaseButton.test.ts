@@ -43,8 +43,7 @@ describe("BaseButton", () => {
     expect(w.emitted("click")).toBeUndefined();
   });
 
-  // Sin req: comportamiento funcional del componente, no accesibilidad (RNF-10).
-  it("activo emite el clic", async () => {
+  it("activo emite el clic infra('comportamiento del componente base, no accesibilidad')", async () => {
     const w = mount(BaseButton);
     await w.trigger("click");
     expect(w.emitted("click")).toHaveLength(1);

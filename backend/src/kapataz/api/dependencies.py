@@ -5,7 +5,7 @@ from typing import Annotated
 import structlog
 from fastapi import Depends, Request
 
-from kapataz.api.cookies import SESSION_COOKIE
+from kapataz.api.cookies import AuthCookies
 from kapataz.api.csrf import CsrfTokens
 from kapataz.application.services import AppServices
 from kapataz.domain.accounts.model import AuthenticatedUser
@@ -27,25 +27,35 @@ def get_csrf_tokens(request: Request) -> CsrfTokens:
     return tokens
 
 
+def get_auth_cookies(request: Request) -> AuthCookies:
+    cookies: AuthCookies = request.app.state.auth_cookies
+    return cookies
+
+
 Services = Annotated[AppServices, Depends(get_services)]
 CurrentSettings = Annotated[Settings, Depends(get_settings)]
 Csrf = Annotated[CsrfTokens, Depends(get_csrf_tokens)]
+Cookies = Annotated[AuthCookies, Depends(get_auth_cookies)]
 
 
 _USER_STATE = "authenticated_user"
 
 
-async def authenticate_request(request: Request, services: AppServices) -> AuthenticatedUser:
+async def authenticate_request(
+    request: Request, services: AppServices, *, recheck: bool = False
+) -> AuthenticatedUser:
     """Quién hace la petición, por su cookie de sesión, o ``NotAuthenticatedError``.
 
     Lo usan ``CurrentUser`` y, antes de leer el cuerpo de una subida,
     ``UploadSlotsMiddleware`` (S4-13). El usuario queda en el estado de la
-    petición: la segunda vez no se vuelve a la base de datos.
+    petición: la segunda vez no se vuelve a la base de datos, salvo con
+    ``recheck``, que vuelve a validar la sesión aunque ya se conozca (S4-19).
     """
     known = getattr(request.state, _USER_STATE, None)
-    if isinstance(known, AuthenticatedUser):
+    if isinstance(known, AuthenticatedUser) and not recheck:
         return known
-    user = await services.authenticate_session.execute(request.cookies.get(SESSION_COOKIE))
+    cookies = get_auth_cookies(request)
+    user = await services.authenticate_session.execute(cookies.session_token(request.cookies))
     setattr(request.state, _USER_STATE, user)
     # Desde aquí, cada línea de log de la petición lleva la cuenta (ADR-015).
     structlog.contextvars.bind_contextvars(tenant_id=str(user.tenant_id))

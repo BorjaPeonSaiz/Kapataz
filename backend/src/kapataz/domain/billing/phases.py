@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from kapataz.domain.billing.calculation import TaxBreakdown, tax_breakdown
-from kapataz.domain.billing.codes import CorrectionType, InvoiceType, LineOrigin, PhaseType
+from kapataz.domain.billing.codes import BillingPhase, CorrectionType, InvoiceType, LineOrigin
 from kapataz.domain.billing.errors import InvalidPhaseError
 from kapataz.domain.billing.ids import InvoiceId, QuoteLineId
 from kapataz.domain.billing.line_item import LineItem
@@ -38,7 +38,7 @@ PRIOR_INVOICE_LINE_TEMPLATE = "A deducir: factura {number} de {issue_date}"
 # rectificativa que corrige fases facturadas de más (art. 80.Dos de la Ley
 # del IVA), también cuando rectifica varias facturas.
 OVERBILLING_INVOICE_TYPE = InvoiceType.R1
-_PRIOR_PHASES = frozenset({PhaseType.ADVANCE, PhaseType.PROGRESS})
+_PRIOR_PHASES = frozenset({BillingPhase.ADVANCE, BillingPhase.PROGRESS})
 _REALIZED_ORIGINS = frozenset({LineOrigin.QUOTE, LineOrigin.ADDITIONAL})
 
 
@@ -53,7 +53,7 @@ class PriorPhase:
     invoice_id: InvoiceId
     number: DocumentNumber
     issue_date: date
-    phase_type: PhaseType
+    phase_type: BillingPhase
     base: Money
     tax: Money
     treatment: VatTreatment

@@ -4,7 +4,6 @@ from dataclasses import dataclass
 
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
 from kapataz.application.use_cases.check_health import CheckHealth
-from kapataz.application.use_cases.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
 from kapataz.application.use_cases.documents.correct_extraction import CorrectExtraction
 from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
@@ -37,7 +36,6 @@ class AppServices:
     authenticate_session: AuthenticateSession
     stream_chat_reply: StreamChatReply
     check_health: CheckHealth
-    create_courtesy_account: CreateCourtesyAccount
     import_documents: ImportDocuments
     list_documents: ListDocuments
     get_document: GetDocument

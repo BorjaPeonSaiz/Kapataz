@@ -13,6 +13,18 @@
 KAPATAZ_STATE_DIR=${KAPATAZ_STATE_DIR:-$KAPATAZ_ROOT/.deploy}
 # Tiempo máximo para que los servicios queden sanos tras «up».
 KAPATAZ_WAIT_TIMEOUT=${KAPATAZ_WAIT_TIMEOUT:-180}
+# El .env de producción, relativo a la raíz. Fijo a propósito: no se toma de
+# la terminal, para que kapataz_compose use siempre el mismo fichero que
+# comprueba kapataz_check_env (SL-02). Relativo porque env_file se resuelve
+# desde el directorio del proyecto (deploy/check-compose-env.sh).
+KAPATAZ_PRODUCTION_ENV_FILE=.env
+# Proyecto de Compose, en producción y en local. Se pasa siempre con
+# --project-name, que manda sobre COMPOSE_PROJECT_NAME (de la terminal o del
+# .env) y sobre «name:» (SL2-02). Con otro nombre, «up» crearía una segunda
+# pila: otro kapataz-db sobre el mismo volumen kapataz-db-data (de nombre
+# fijo), un segundo «kapataz» en kronoqr-app, y kapataz_db_running no vería
+# la base en marcha, así que deploy.sh se saltaría la copia.
+KAPATAZ_COMPOSE_PROJECT=kapataz
 
 kapataz_log() {
     printf '%s [kapataz] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >&2
@@ -30,13 +42,48 @@ kapataz_require() {
     done
 }
 
-# docker compose con el fichero de producción, el proyecto kapataz y la
-# etiqueta que se le pase en KAPATAZ_IMAGE_TAG.
+# docker compose con el fichero de producción, el proyecto kapataz
+# (KAPATAZ_COMPOSE_PROJECT) y la etiqueta que se le pase en KAPATAZ_IMAGE_TAG.
+#
+# El .env es siempre KAPATAZ_PRODUCTION_ENV_FILE, para interpolar
+# (--env-file, que además manda sobre un COMPOSE_ENV_FILES heredado) y como
+# env_file de la app (KAPATAZ_ENV_FILE, que manda sobre un valor heredado de la
+# terminal o escrito en el propio .env). Es el mismo que comprueba
+# kapataz_check_env.
 kapataz_compose() {
-    docker compose \
+    KAPATAZ_ENV_FILE=$KAPATAZ_PRODUCTION_ENV_FILE docker compose \
+        --project-name "$KAPATAZ_COMPOSE_PROJECT" \
         --project-directory "$KAPATAZ_ROOT" \
+        --env-file "$KAPATAZ_ROOT/$KAPATAZ_PRODUCTION_ENV_FILE" \
         --file "$KAPATAZ_ROOT/docker-compose.yml" \
         "$@"
+}
+
+# kapataz_check_env <etiqueta> [<directorio de la comprobación>]
+# Comprueba con check-compose-env.sh, en modo producción y con el Python de
+# kapataz:<etiqueta>, que el .env de kapataz_compose y el docker-compose.yml
+# del árbol de trabajo solo dan las credenciales de kapataz_owner a kapataz-db
+# y kapataz-migrate (ADR-024). Sale con 0 si es así.
+#
+# El directorio debe tener check-compose-env.sh, check_compose_env.py y
+# lib.sh; por defecto, deploy/ del árbol de trabajo. rollback.sh pasa una
+# copia hecha antes del checkout: así el Compose de una etiqueta antigua se
+# juzga con las reglas de hoy y no con las suyas, que pueden ser más laxas o
+# no existir.
+kapataz_check_env() {
+    KAPATAZ_CHECK_IMAGE=kapataz:$1 KAPATAZ_IMAGE_TAG=$1 KAPATAZ_CHECK_ROOT=$KAPATAZ_ROOT \
+        sh "${2:-$KAPATAZ_ROOT/deploy}/check-compose-env.sh" \
+        production "$KAPATAZ_ROOT/$KAPATAZ_PRODUCTION_ENV_FILE"
+}
+
+# kapataz_check_env_snapshot <directorio>
+# Copia en ese directorio la comprobación del árbol de trabajo actual, para
+# usarla con kapataz_check_env después de un checkout.
+kapataz_check_env_snapshot() {
+    cp "$KAPATAZ_ROOT/deploy/check-compose-env.sh" \
+        "$KAPATAZ_ROOT/deploy/check_compose_env.py" \
+        "$KAPATAZ_ROOT/deploy/lib.sh" \
+        "$1/"
 }
 
 kapataz_state_get() {
@@ -71,6 +118,8 @@ kapataz_db_running() {
 # kronoqr-app, por el nombre kapataz. Exige además que ese nombre resuelva a
 # un solo contenedor (ADR-014, «Prueba de red») y que la versión que informa
 # /api/health sea la etiqueta desplegada (el commit hasta la 1.0.0, ADR-032).
+# En producción, /openapi.json y /docs deben dar 404 (F-08): si responden, la
+# app arrancó en modo local.
 kapataz_check_health() {
     docker run --rm \
         --network kronoqr-app \
@@ -78,7 +127,7 @@ kapataz_check_health() {
         --env "KAPATAZ_EXPECTED_VERSION=$1" \
         --entrypoint python \
         "kapataz:$1" -c '
-import json, os, socket, sys, urllib.request
+import json, os, socket, sys, urllib.error, urllib.request
 ips = {info[4][0] for info in socket.getaddrinfo("kapataz", 8000, proto=socket.IPPROTO_TCP)}
 if len(ips) != 1:
     sys.exit("kapataz resuelve a %d direcciones en kronoqr-app: %s" % (len(ips), sorted(ips)))
@@ -89,6 +138,14 @@ version = json.loads(body).get("version")
 expected = os.environ["KAPATAZ_EXPECTED_VERSION"]
 if version != expected:
     sys.exit("/api/health informa la versión %r y se esperaba %r" % (version, expected))
+for path in ("/openapi.json", "/docs"):
+    try:
+        with urllib.request.urlopen("http://kapataz:8000" + path, timeout=5) as r:
+            status = r.status
+    except urllib.error.HTTPError as error:
+        status = error.code
+    if status != 404:
+        sys.exit("%s responde %s y en producción debe dar 404 (¿APP_ENV?)" % (path, status))
 '
 }
 

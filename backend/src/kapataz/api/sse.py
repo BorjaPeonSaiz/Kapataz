@@ -32,6 +32,63 @@ HEARTBEAT_COMMENT = ": ping\n\n"
 _log = structlog.get_logger(__name__)
 
 
+EMPTY_EVENT_DATA: dict[str, Any] = {"type": "object", "maxProperties": 0}
+
+
+def sse_event_schema(events: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Esquema OpenAPI de un evento del flujo, uno por nombre de evento.
+
+    En OpenAPI 3.1, el ``schema`` de ``text/event-stream`` describe cada evento
+    (``event``, ``data``, ``id``, ``retry``), no el flujo entero. ``data`` lleva
+    JSON en una línea (``format_event``); su forma va en ``contentSchema``.
+    schemathesis valida así cada evento de la respuesta (prueba de contrato).
+    """
+    return {
+        "oneOf": [
+            {
+                "type": "object",
+                "required": ["event", "data"],
+                "properties": {
+                    "event": {"const": name},
+                    "data": {
+                        "type": "string",
+                        "contentMediaType": "application/json",
+                        "contentSchema": payload,
+                    },
+                    "retry": {"type": "integer", "minimum": 0},
+                },
+            }
+            for name, payload in events.items()
+        ]
+    }
+
+
+CHAT_EVENT_SCHEMA = sse_event_schema(
+    {
+        "token": {
+            "type": "object",
+            "required": ["text"],
+            "properties": {"text": {"type": "string"}},
+            "additionalProperties": False,
+        },
+        "done": EMPTY_EVENT_DATA,
+        "error": {
+            "type": "object",
+            "required": ["detail"],
+            "properties": {"detail": {"type": "string"}},
+            "additionalProperties": False,
+        },
+    }
+)
+PROGRESS_EVENT_SCHEMA = sse_event_schema(
+    {
+        "ready": EMPTY_EVENT_DATA,
+        "document": {"$ref": "#/components/schemas/DocumentProgressOut"},
+        "resync": EMPTY_EVENT_DATA,
+    }
+)
+
+
 def format_event(event: str, data: dict[str, Any]) -> str:
     # json.dumps no emite saltos de línea, así que el campo data ocupa una sola línea.
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"

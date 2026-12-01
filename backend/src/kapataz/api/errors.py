@@ -10,13 +10,14 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from kapataz.api.schemas.documents import ReviewReasonCodeValue, SeverityValue
+from kapataz.application.errors import ApplicationError
+from kapataz.application.ports.security import PasswordHasherBusyError
+from kapataz.domain.accounts.password_policy import MIN_PASSWORD_LENGTH
 from kapataz.domain.documents.errors import ApprovalBlockedError, DuplicateDocumentError
 from kapataz.domain.errors import DomainError
-from kapataz.infrastructure.persistence.sql_errors import sqlstate_of
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
 PROBLEM_TYPE_PREFIX = "/problemas/"
@@ -66,7 +67,10 @@ class ApprovalBlockedProblem(Problem):
 # slug -> (estado HTTP, título para personas)
 _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "email-no-valido": (422, "El email no es válido."),
-    "contrasena-debil": (422, "La contraseña debe tener al menos 12 caracteres."),
+    "contrasena-debil": (
+        422,
+        f"La contraseña debe tener al menos {MIN_PASSWORD_LENGTH} caracteres.",
+    ),
     "registro-cerrado": (403, "El registro está cerrado."),
     "credenciales-incorrectas": (401, "Email o contraseña incorrectos."),
     "enlace-no-valido": (400, "El enlace no es válido o ha caducado."),
@@ -100,16 +104,6 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "cliente-con-nif-repetido": (409, "Ya hay un cliente con ese NIF."),
     "cursor-no-valido": (422, "La posición de la página no es válida."),
     "factura-emitida-inmutable": (409, "La factura emitida no se puede modificar."),
-}
-
-# SQLSTATE propios de los triggers (arquitectura §5.4) que la API traduce. Los
-# demás llegan como error interno: son fallos del programa, no del usuario.
-_SQLSTATE_PROBLEMS: dict[str, str] = {
-    # Migración 0005: histórico de solo lectura, alta atada a un documento
-    # aprobado y aprobado si y solo si tiene histórico (RN-F-08, RN-08).
-    "KZF08": "historico-no-modificable",
-    # Migración 0003: factura emitida inmutable (RN-F-02).
-    "KZF02": "factura-emitida-inmutable",
 }
 
 _HTTP_PROBLEMS: dict[int, tuple[str, str]] = {
@@ -155,14 +149,18 @@ def problem_response(
     return JSONResponse(body, status_code=status, media_type=PROBLEM_MEDIA_TYPE, headers=headers)
 
 
-def domain_problem(exc: DomainError) -> tuple[int, str, str]:
-    """Estado HTTP, slug y título del problema de un error de negocio."""
+type KnownError = DomainError | ApplicationError
+
+
+def domain_problem(exc: KnownError) -> tuple[int, str, str]:
+    """Estado HTTP, slug y título del problema de un error del dominio o de la aplicación."""
     status, title = _DOMAIN_PROBLEMS.get(exc.slug, (400, "La petición no es válida."))
     return status, exc.slug, title
 
 
 async def _domain_error(_request: Request, exc: Exception) -> JSONResponse:
-    if not isinstance(exc, DomainError):  # lo garantiza el registro del manejador
+    # El registro del manejador garantiza el tipo.
+    if not isinstance(exc, DomainError | ApplicationError):
         raise exc
     status, slug, title = domain_problem(exc)
     return problem_response(status, slug, title)
@@ -197,23 +195,20 @@ def duplicate_extra(exc: DuplicateDocumentError) -> dict[str, str]:
     }
 
 
-async def _database_rule(_request: Request, exc: Exception) -> JSONResponse:
-    """Una regla de la base de datos (trigger con SQLSTATE propio) que la app no vio antes.
+# Segundos que se piden esperar cuando no hay sitio para calcular otra contraseña:
+# lo que tardan los cálculos que van delante (F-04).
+PASSWORD_HASHER_RETRY_AFTER_SECONDS = 2
 
-    Pasa si dos peticiones se cruzan o si un caso de uso se equivoca: la base
-    de datos es la última barrera. Se registra el SQLSTATE, nunca el texto de
-    PostgreSQL, que puede citar la fila (S2-03).
-    """
-    if not isinstance(exc, DBAPIError):
+
+async def _password_hasher_busy(_request: Request, exc: Exception) -> JSONResponse:
+    """F-04: demasiados cálculos de Argon2 a la vez. Igual para cualquier email."""
+    if not isinstance(exc, PasswordHasherBusyError):
         raise exc
-    sqlstate = sqlstate_of(exc)
-    slug = _SQLSTATE_PROBLEMS.get(sqlstate or "")
-    if slug is None:
-        # Sigue como cualquier error inesperado: traza segura y 500 (middleware).
-        raise exc
-    _log.warning("regla_de_base_de_datos", sqlstate=sqlstate)
-    status, title = _DOMAIN_PROBLEMS[slug]
-    return problem_response(status, slug, title)
+    _log.warning("calculo_de_contrasena_sin_sitio")
+    slug, title = TOO_MANY_REQUESTS
+    return problem_response(
+        429, slug, title, headers={"Retry-After": str(PASSWORD_HASHER_RETRY_AFTER_SECONDS)}
+    )
 
 
 async def _http_error(_request: Request, exc: Exception) -> JSONResponse:
@@ -242,9 +237,13 @@ async def _validation_error(_request: Request, exc: Exception) -> JSONResponse:
 
 def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(DomainError, _domain_error)
+    # Incluye las reglas de la base de datos (DatabaseRuleError), que la unidad
+    # de trabajo traduce desde su SQLSTATE (R4-08, S4-12). Un SQLSTATE sin
+    # traducción sigue como error inesperado: traza segura y 500 (middleware).
+    app.add_exception_handler(ApplicationError, _domain_error)
     app.add_exception_handler(ApprovalBlockedError, _approval_blocked)
     app.add_exception_handler(DuplicateDocumentError, _duplicate_document)
-    app.add_exception_handler(DBAPIError, _database_rule)
+    app.add_exception_handler(PasswordHasherBusyError, _password_hasher_busy)
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
 

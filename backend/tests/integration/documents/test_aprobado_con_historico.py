@@ -2,7 +2,9 @@
 
 Lo comprueba la base de datos al confirmar (trigger diferido
 ``source_document_historical_consistent``): aprobar sin histórico, o excluir
-sin retirarlo, no se confirma. Excluir y borrar el histórico van en la misma
+sin retirarlo, no se confirma, y la unidad de trabajo lo traduce a
+``ApprovalHistoricalMismatchError`` (R4-08: no es «el histórico no se
+modifica»). Excluir y borrar el histórico van en la misma
 transacción, y lo excluido se puede reabrir y aprobar otra vez, con otro
 histórico (ADR-017, decisión 1).
 """
@@ -14,6 +16,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.exc import DBAPIError
 
+from kapataz.application.errors import ApprovalHistoricalMismatchError
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.source_document import DocumentStatus
 from tests.billing_support import SEED_AT, add_customer, create_account
@@ -55,9 +58,10 @@ def test_aprobar_sin_historico_no_se_confirma(app_factory, account):
             await uow.documents.save(approved)
             await uow.commit()
 
-    with pytest.raises(DBAPIError) as rejected:
+    with pytest.raises(ApprovalHistoricalMismatchError) as rejected:
         asyncio.run(approve_without_historical())
-    assert getattr(rejected.value.orig, "sqlstate", None) == "KZF08"
+    assert isinstance(rejected.value.__cause__, DBAPIError)
+    assert getattr(rejected.value.__cause__.orig, "sqlstate", None) == "KZF08"
 
 
 def test_excluir_sin_retirar_el_historico_no_se_confirma(database, app_factory, account):
@@ -70,9 +74,10 @@ def test_excluir_sin_retirar_el_historico_no_se_confirma(database, app_factory, 
             await uow.documents.save(approved.exclude())
             await uow.commit()
 
-    with pytest.raises(DBAPIError) as rejected:
+    with pytest.raises(ApprovalHistoricalMismatchError) as rejected:
         asyncio.run(exclude_keeping_historical())
-    assert getattr(rejected.value.orig, "sqlstate", None) == "KZF08"
+    assert isinstance(rejected.value.__cause__, DBAPIError)
+    assert getattr(rejected.value.__cause__.orig, "sqlstate", None) == "KZF08"
     assert _historical_rows(database, approved.id) == (1, 2, 1)
 
 

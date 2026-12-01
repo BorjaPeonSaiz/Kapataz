@@ -10,6 +10,7 @@ import asyncio
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -433,7 +434,7 @@ def test_a01_sin_cuenta_fijada_ninguna_tabla_de_negocio_da_ni_toca_filas(
         # La cuenta tiene filas en la tabla (si no, falla aquí): la prueba no es vacía.
         own_row = _row_as_json(database, table, seeded.tenant_id)
         can_update, can_delete = privileges[table]
-        statements = [(f"SELECT count(*) FROM {table}", {})]
+        statements: list[tuple[str, dict[str, Any]]] = [(f"SELECT count(*) FROM {table}", {})]
         if can_update:
             statements.append((f"UPDATE {table} SET {column} = {column}", {}))
         if can_delete:
@@ -461,7 +462,7 @@ def test_a01_una_cuenta_no_lee_ni_escribe_filas_de_otra_en_ninguna_tabla(app_fac
 
     for table in tables:
         column = _tenant_column(table)
-        ids = {"mine": mine.tenant_id, "other": other.tenant_id}
+        ids: dict[str, Any] = {"mine": mine.tenant_id, "other": other.tenant_id}
         can_update, can_delete = privileges[table]
         statements = [
             (f"SELECT count(*) FROM {table} WHERE {column} = :mine", ids),
@@ -494,7 +495,10 @@ def test_a01_una_cuenta_no_lee_ni_escribe_filas_de_otra_en_ninguna_tabla(app_fac
             if expected_value == "alguna":
                 assert value > 0, table
             elif kind == "error":
-                assert any(part in value for part in expected_value.split("|")), (table, value)
+                assert any(part in value for part in str(expected_value).split("|")), (
+                    table,
+                    value,
+                )
             else:
                 assert value == expected_value, (table, value)
 

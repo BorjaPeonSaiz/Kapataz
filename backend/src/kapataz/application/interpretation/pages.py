@@ -13,13 +13,14 @@ para que lo que se mide sea exactamente lo que se envía:
 """
 
 from kapataz.application.interpretation.layout import join_cell_continuations
+from kapataz.application.ports.pdf import DocumentText
 from kapataz.application.ports.pseudonymizer import (
     AccountDictionary,
     AliasTable,
     PseudonymizerPort,
 )
 from kapataz.application.ports.structured_llm import DocumentPagePrompt
-from kapataz.application.use_cases.read_document_text import DocumentText, TextSource
+from kapataz.domain.documents.source_document import TextSource
 
 
 async def pseudonymize_pages(

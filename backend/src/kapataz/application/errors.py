@@ -1,0 +1,49 @@
+"""Errores de la aplicación: lo que no es una regla del dominio, pero la API enseña.
+
+Como los del dominio (``DomainError``), cada uno lleva un ``slug`` estable que
+la API traduce a un tipo RFC 9457 (``/problemas/<slug>``). Son de la
+aplicación los de los casos de uso (un id que no está en la cuenta, un fichero
+que no es un PDF) y los de las barreras de la base de datos, que la unidad de
+trabajo traduce desde su SQLSTATE (arquitectura §5.4).
+"""
+
+
+class ApplicationError(Exception):
+    """Base de los errores de la aplicación con problema propio en la API."""
+
+    slug: str = "error-de-aplicacion"
+
+
+class DatabaseRuleError(ApplicationError):
+    """Una regla que guarda la base de datos (trigger con SQLSTATE propio) ha saltado.
+
+    La aplicación la comprueba antes; si llega aquí es que dos peticiones se
+    han cruzado o que un caso de uso se ha equivocado: la base de datos es la
+    última barrera. No lleva el texto de PostgreSQL (S2-03).
+    """
+
+    def __init__(self, sqlstate: str) -> None:
+        super().__init__(f"Regla de la base de datos ({sqlstate}).")
+        self.sqlstate = sqlstate
+
+
+class IssuedInvoiceImmutableError(DatabaseRuleError):
+    """``KZF02``: una factura emitida no se modifica ni se borra; se rectifica (RN-F-02)."""
+
+    slug = "factura-emitida-inmutable"
+
+
+class HistoricalReadOnlyError(DatabaseRuleError):
+    """``KZF08`` de RN-F-08: el histórico importado y las extracciones no se modifican."""
+
+    slug = "historico-no-modificable"
+
+
+class ApprovalHistoricalMismatchError(DatabaseRuleError):
+    """``KZF08`` de RN-08: aprobado sin su histórico, o histórico de uno no aprobado.
+
+    Es un cambio de estado del documento que no cuadra con su histórico, no un
+    intento de modificar el histórico.
+    """
+
+    slug = "cambio-de-estado-de-documento-no-permitido"

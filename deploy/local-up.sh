@@ -43,8 +43,12 @@ tls_dir=$KAPATAZ_ROOT/.local-tls
 tls_port=8443
 tls_container=kapataz-local-tls
 
+# Proyecto fijo, como en producción (KAPATAZ_COMPOSE_PROJECT en lib.sh,
+# SL2-02): un COMPOSE_PROJECT_NAME en la terminal o en .env.local no crea
+# una segunda pila sobre los mismos volúmenes.
 local_compose() {
     docker compose \
+        --project-name "$KAPATAZ_COMPOSE_PROJECT" \
         --project-directory "$KAPATAZ_ROOT" \
         --env-file "$local_env_file" \
         --file "$KAPATAZ_ROOT/docker-compose.yml" \
@@ -239,7 +243,7 @@ main() {
     kapataz_log "arrancando kapataz-db"
     local_compose up --detach --wait --wait-timeout "$KAPATAZ_WAIT_TIMEOUT" kapataz-db
     kapataz_log "aplicando migraciones"
-    local_compose run --rm --no-deps kapataz-tools
+    local_compose run --rm --no-deps kapataz-migrate
     kapataz_log "arrancando kapataz y kapataz-worker"
     local_compose up --detach --no-build --wait --wait-timeout "$KAPATAZ_WAIT_TIMEOUT" \
         kapataz kapataz-worker

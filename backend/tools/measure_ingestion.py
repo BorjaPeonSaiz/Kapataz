@@ -60,7 +60,7 @@ from kapataz.application.interpretation.prompts import (
     extraction_prompt,
     extraction_task,
 )
-from kapataz.application.ports.pdf import OcrError, PdfRejectedError
+from kapataz.application.ports.pdf import DocumentText, OcrError, PdfRejectedError
 from kapataz.application.ports.pseudonymizer import (
     AccountDictionary,
     AliasKind,
@@ -70,7 +70,7 @@ from kapataz.application.ports.pseudonymizer import (
     SanitizedPrompt,
 )
 from kapataz.application.ports.structured_llm import render_document
-from kapataz.application.use_cases.read_document_text import DocumentText, ReadDocumentText
+from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.billing.money import Money
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader

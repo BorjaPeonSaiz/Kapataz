@@ -11,7 +11,7 @@ from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.use_cases.demo_space import DemoContentBuilder, LoadedDemoSpace
 from kapataz.application.use_cases.demo_space_loader import load_demo_space
 from kapataz.domain.accounts.email_address import EmailAddress
-from kapataz.domain.accounts.errors import AccountNotFoundError
+from kapataz.domain.accounts.errors import TenantNotFoundError
 from kapataz.domain.clock import Clock
 
 
@@ -33,7 +33,7 @@ class LoadDemoSpaceForAccount:
         async with self._uow_factory() as uow:
             user = await uow.accounts.get_user_by_email(email)
             if user is None:
-                raise AccountNotFoundError("No hay ninguna cuenta con ese email.")
+                raise TenantNotFoundError("No hay ninguna cuenta con ese email.")
             return await load_demo_space(
                 uow,
                 user.tenant_id,

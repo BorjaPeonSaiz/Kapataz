@@ -51,6 +51,7 @@ from kapataz.domain.documents.extraction import (
     is_printed_text,
 )
 from kapataz.domain.documents.ids import HistoricalInvoiceId, HistoricalQuoteId, SourceDocumentId
+from kapataz.domain.redaction import masked_repr, name_repr, tax_id_repr
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +73,11 @@ class HistoricalParty:
             _check_text(self.address, "El domicilio")
         if self.tax_id is not None and not is_printed_tax_id(self.tax_id):
             raise InvalidHistoricalDocumentError("El NIF impreso va normalizado.")
+
+    def __repr__(self) -> str:
+        # Política común de ``domain.redaction``. El NIF impreso es texto, no
+        # ``TaxId``, así que se oculta aquí con el mismo criterio.
+        return masked_repr(self, name=name_repr, tax_id=tax_id_repr, address=name_repr)
 
     @property
     def valid_tax_id(self) -> TaxId | None:

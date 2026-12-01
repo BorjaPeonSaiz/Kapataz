@@ -8,18 +8,20 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-import httpx
+import httpx2
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from kapataz.api.app import create_app
-from kapataz.api.csrf import CSRF_COOKIE, CSRF_HEADER
+from kapataz.api.cookies import AuthCookies
+from kapataz.api.csrf import CSRF_HEADER
 from kapataz.application.ports.document_changes import DocumentChangeFeed
 from kapataz.application.ports.email import EmailPort
 from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
+from kapataz.application.ports.security import PasswordHasher
 from kapataz.bootstrap import build_services
 from kapataz.infrastructure.clock import FrozenClock
-from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.security.argon2_hasher import Argon2PasswordHasher
@@ -27,6 +29,7 @@ from kapataz.infrastructure.settings import Settings
 from tests.fakes.document_changes import MemoryDocumentChangeFeed
 from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
+from tests.fakes.recording import RecordingEmail, RecordingLlm
 
 TEST_SECRET_KEY = "clave-de-pruebas-que-no-es-secreta-0123456789"  # gitleaks:allow (solo pruebas)
 STRONG_PASSWORD = "caballo-grapa-bateria-correcta"
@@ -71,7 +74,7 @@ class StubDatabaseProbe:
 class Harness:
     client: TestClient
     settings: Settings
-    email: FakeEmail
+    email: RecordingEmail
     llm: FakeLlm
     clock: FrozenClock
     uow_factory: UnitOfWorkFactory
@@ -79,22 +82,50 @@ class Harness:
     document_changes: DocumentChangeFeed
     subscriptions: FakeSubscriptions
 
+    @property
+    def app(self) -> FastAPI:
+        """La app de FastAPI que hay detrás del cliente."""
+        app = self.client.app
+        assert isinstance(app, FastAPI)
+        return app
+
+    @property
+    def memory_uow(self) -> MemoryUnitOfWorkFactory:
+        """La unidad de trabajo en memoria, para mirar su estado (no vale con PostgreSQL)."""
+        assert isinstance(self.uow_factory, MemoryUnitOfWorkFactory)
+        return self.uow_factory
+
+    @property
+    def memory_storage(self) -> MemoryFileStorage:
+        assert isinstance(self.storage, MemoryFileStorage)
+        return self.storage
+
+    @property
+    def memory_changes(self) -> MemoryDocumentChangeFeed:
+        assert isinstance(self.document_changes, MemoryDocumentChangeFeed)
+        return self.document_changes
+
+    @property
+    def cookies(self) -> AuthCookies:
+        """Nombres de las cookies con esta configuración (``__Host-`` con ``cookie_secure``)."""
+        return AuthCookies(secure=self.settings.cookie_secure)
+
     def csrf_token(self) -> str:
-        token = self.client.cookies.get(CSRF_COOKIE)
+        token = self.client.cookies.get(self.cookies.csrf_name)
         if token is None:
             response = self.client.get("/api/auth/csrf")
             assert response.status_code == 204
-            token = self.client.cookies.get(CSRF_COOKIE)
+            token = self.client.cookies.get(self.cookies.csrf_name)
         assert token is not None
         return token
 
-    def post(self, path: str, json: dict[str, Any] | None = None) -> httpx.Response:
+    def post(self, path: str, json: dict[str, Any] | None = None) -> httpx2.Response:
         return self.client.post(path, json=json, headers={CSRF_HEADER: self.csrf_token()})
 
-    def put(self, path: str, json: dict[str, Any]) -> httpx.Response:
+    def put(self, path: str, json: dict[str, Any]) -> httpx2.Response:
         return self.client.put(path, json=json, headers={CSRF_HEADER: self.csrf_token()})
 
-    def upload(self, *files: tuple[str, bytes]) -> httpx.Response:
+    def upload(self, *files: tuple[str, bytes]) -> httpx2.Response:
         """Sube PDF a /api/documents como lo hace el navegador (multipart, campo files)."""
         return self.client.post(
             "/api/documents",
@@ -112,7 +143,7 @@ class Harness:
         response = self.post("/api/auth/verify-email", {"token": self.last_verification_token()})
         assert response.status_code == 204, response.text
 
-    def log_in(self, email: str, password: str = STRONG_PASSWORD) -> httpx.Response:
+    def log_in(self, email: str, password: str = STRONG_PASSWORD) -> httpx2.Response:
         return self.post("/api/auth/login", {"email": email, "password": password})
 
 
@@ -130,11 +161,12 @@ def harness(
     storage: FileStoragePort | None = None,
     document_changes: DocumentChangeFeed | None = None,
     on_shutdown: Callable[[], Awaitable[None]] | None = None,
+    hasher: PasswordHasher | None = None,
 ) -> Iterator[Harness]:
     resolved = settings or make_settings()
     clock = FrozenClock(START)
-    email = FakeEmail()
-    fake_llm = llm or FakeLlm()
+    email = RecordingEmail()
+    fake_llm = llm or RecordingLlm()
     factory = uow_factory or MemoryUnitOfWorkFactory()
     file_storage = storage or MemoryFileStorage()
     changes = document_changes or MemoryDocumentChangeFeed()
@@ -147,7 +179,7 @@ def harness(
         llm=fake_llm,
         email=email_port or email,
         subscriptions=fake_subscriptions,
-        hasher=fast_hasher(),
+        hasher=hasher or fast_hasher(),
         storage=file_storage,
         document_changes=changes,
     )
@@ -180,7 +212,7 @@ def parse_sse(body: str) -> list[tuple[str, str]]:
     return events
 
 
-def set_cookie_headers(response: httpx.Response, name: str) -> list[str]:
+def set_cookie_headers(response: httpx2.Response, name: str) -> list[str]:
     return [
         value for value in response.headers.get_list("set-cookie") if value.startswith(f"{name}=")
     ]

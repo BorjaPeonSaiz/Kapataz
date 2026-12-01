@@ -64,6 +64,8 @@ jobs:
         run: uv run --frozen ruff format --check .
       - name: mypy --strict
         run: uv run --frozen mypy --strict
+      - name: mypy de las pruebas (configuración propia, [tool.mypy] de pyproject.toml)
+        run: uv run --frozen mypy tests
       - name: import-linter
         run: uv run --frozen lint-imports
 
@@ -89,6 +91,16 @@ jobs:
         run: npm run type-check
       - name: eslint y prettier
         run: npm run lint
+      - name: schema.d.ts al día con docs/api/openapi.json (ADR-002, M-06 del Bloque 1)
+        # openapi.json lo comprueba contra la app tests/contract/test_openapi_export.py;
+        # aquí, que los tipos del frontend salen de ese contrato (npm run gen:api).
+        run: |
+          npx --no-install openapi-typescript ../docs/api/openapi.json \
+            -o "$RUNNER_TEMP/schema.d.ts"
+          if ! diff -u src/api/schema.d.ts "$RUNNER_TEMP/schema.d.ts"; then
+            echo "::error file=frontend/src/api/schema.d.ts::Desactualizado: ejecuta «npm run gen:api» en frontend/"
+            exit 1
+          fi
 
   lint-plataforma:
     name: lint · plataforma
@@ -100,11 +112,13 @@ jobs:
           persist-credentials: false
       - name: ShellCheck de deploy/
         run: shellcheck --version && shellcheck -x deploy/*.sh deploy/postgres-init/*.sh
-      - name: kapataz_owner solo en kapataz-db y kapataz-tools (ADR-024)
+      - name: kapataz_owner solo en kapataz-db y kapataz-migrate (ADR-024)
         # docker compose config en modo local y producción, con las plantillas:
-        # kapataz y kapataz-worker sin DATABASE_MIGRATION_URL ni contraseñas
-        # de PostgreSQL; kapataz-tools con la URL del propietario.
-        run: jq --version && sh deploy/check-compose-env.sh
+        # kapataz, kapataz-worker y kapataz-tools sin DATABASE_MIGRATION_URL ni
+        # contraseñas de PostgreSQL; kapataz-migrate con la URL del
+        # propietario y nada más. Reglas en deploy/check_compose_env.py, con
+        # el python3 del runner (en el servidor, el de la imagen).
+        run: python3 --version && sh deploy/check-compose-env.sh
       - name: actionlint
         run: docker run --rm -v "$PWD:/repo" -w /repo "$ACTIONLINT_IMAGE" -color
       - name: Imágenes y acciones fijadas (ADR-022)
@@ -117,9 +131,12 @@ jobs:
             echo "::error::Hay acciones sin fijar por SHA de commit completo"
             status=1
           fi
-          # Todo FROM del Dockerfile, por digest.
+          # Todo FROM del Dockerfile, por digest, salvo los que parten de una
+          # etapa anterior del propio Dockerfile («FROM runtime AS ocr-test»).
+          stages=$(sed -nE 's/^[[:space:]]*FROM[[:space:]].*[[:space:]][Aa][Ss][[:space:]]+([A-Za-z0-9_.-]+)[[:space:]]*$/\1/p' Dockerfile | paste -sd '|' -)
           if grep -nE '^[[:space:]]*FROM[[:space:]]' Dockerfile \
-              | grep -vE '@sha256:[0-9a-f]{64}'; then
+              | grep -vE '@sha256:[0-9a-f]{64}' \
+              | grep -vE "FROM[[:space:]]+(${stages:-.^})([[:space:]]|\$)"; then
             echo "::error::Hay imágenes base sin digest en el Dockerfile"
             status=1
           fi
@@ -183,6 +200,12 @@ jobs:
           --config p/dockerfile --config p/github-actions --config p/secrets
           --exclude backend/src/kapataz/static
           --exclude backend/.venv --exclude frontend/node_modules
+      - name: Semgrep, casos de las reglas propias
+        # .semgrep/kapataz.py: lo que cada regla debe marcar y lo que no.
+        run: >-
+          docker run --rm -v "$PWD:/src" -w /src "$SEMGREP_IMAGE"
+          semgrep scan --test --metrics=off
+          --config .semgrep/kapataz.yml .semgrep/kapataz.py
       - name: Dependencias de backend (uv sync --locked)
         working-directory: backend
         run: uv sync --locked
@@ -302,7 +325,7 @@ jobs:
     name: imagen
     needs: [pruebas-backend, frontend]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       IMAGE_TAG: ci-${{ github.sha }}
     steps:
@@ -327,6 +350,42 @@ jobs:
           case "$user" in
             "" | root | 0 | 0:* | root:*) echo "::error::La imagen corre como root"; exit 1 ;;
           esac
+      - name: Construir la etapa ocr-test (la imagen más pytest)
+        # Parte de las mismas capas que kapataz:${{ env.IMAGE_TAG }} (etapa
+        # runtime, en la caché del builder) y solo añade las dependencias de
+        # desarrollo. No se publica ni se despliega.
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: ocr-test
+          push: false
+          load: true
+          tags: kapataz-ocr-test:${{ env.IMAGE_TAG }}
+          build-args: GIT_COMMIT=${{ github.sha }}
+          cache-from: |
+            type=gha
+            type=gha,scope=ocr-test
+          cache-to: type=gha,mode=max,scope=ocr-test
+      - name: Pruebas de OCR dentro de la imagen (Tesseract fijado, ADR-010)
+        # El job de pruebas usa el Tesseract de Ubuntu; aquí corren con el de
+        # la imagen (versión exacta en el Dockerfile), con el uid 10001, sin
+        # red ni capacidades y con el repositorio de solo lectura. También la
+        # prueba de que el worker no es volcable (S4-06).
+        run: >-
+          docker run --rm --network none --read-only
+          --cap-drop ALL --security-opt no-new-privileges:true
+          --tmpfs /tmp:size=512m,mode=1777
+          --env KAPATAZ_REQUIRE_TESSERACT=1
+          --env HYPOTHESIS_STORAGE_DIRECTORY=/tmp/hypothesis
+          --volume "$PWD:/repo:ro" --workdir /repo/backend
+          --entrypoint sh "kapataz-ocr-test:$IMAGE_TAG" -c
+          'tesseract --version | head -n 1 && exec python -m pytest
+          -p no:cacheprovider -m "not llm"
+          tests/unit/infrastructure/pdf
+          tests/security/test_llm03_huella_modelos_locales.py
+          tests/security/test_seudonimizacion_muestras.py
+          tests/security/test_ingesta_sin_pdf_hacia_llm.py
+          tests/security/test_worker_no_volcable.py'
       - name: Trivy sobre la imagen
         # --ignore-unfixed: un CVE sin arreglo publicado no se puede corregir
         # en la imagen; se revisa en la Parte II (Fase 7).

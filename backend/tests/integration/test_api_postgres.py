@@ -11,15 +11,13 @@ from sqlalchemy import text
 
 from kapataz import admin_cli
 from kapataz.api.cookies import SESSION_COOKIE
-from kapataz.bootstrap import Container, build_services
+from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
+from kapataz.application.use_cases.password_change import replace_password
+from kapataz.bootstrap import AdminContainer
+from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.infrastructure.clock import SystemClock
-from kapataz.infrastructure.email.fake_email import FakeEmail
-from kapataz.infrastructure.llm.fake_llm import FakeLlm
-from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.persistence.database import SqlDatabaseProbe
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
-from tests.fakes.document_changes import MemoryDocumentChangeFeed
-from tests.fakes.file_storage import MemoryFileStorage
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.support import STRONG_PASSWORD, fast_hasher, harness, make_settings, parse_sse
 
@@ -33,7 +31,9 @@ def _app_harness(database, **kwargs):
     )
 
 
-# Sin req: /api/health es infraestructura; no mide la disponibilidad de RNF-03.
+@pytest.mark.infra(
+    "/api/health es infraestructura de despliegue; no mide la disponibilidad de RNF-03"
+)
 def test_health_con_base_de_datos_real(database):
     with _app_harness(database) as h:
         response = h.client.get("/api/health")
@@ -45,7 +45,7 @@ def test_health_con_base_de_datos_real(database):
 @pytest.mark.req("RF-AC-01")
 @pytest.mark.req("RF-CO-01")
 def test_registro_verificacion_login_chat_y_logout(database):
-    email = "integracion-flujo@ejemplo.es"
+    email = "integracion-flujo@example.com"
     with _app_harness(database) as h:
         h.register_and_verify(email)
         assert h.log_in(email).status_code == 204
@@ -66,7 +66,7 @@ def test_registro_verificacion_login_chat_y_logout(database):
 @pytest.mark.req("RF-AC-01")
 @pytest.mark.owasp("A07")
 def test_email_repetido_no_crea_otra_cuenta(database):
-    email = "integracion-repetido@ejemplo.es"
+    email = "integracion-repetido@example.com"
     with _app_harness(database) as h:
         h.register_and_verify(email)
         response = h.post(
@@ -87,8 +87,62 @@ def test_email_repetido_no_crea_otra_cuenta(database):
 
 
 @pytest.mark.req("RF-AC-01")
+@pytest.mark.owasp("A07")
+def test_secuestro_previo_y_cambio_de_contrasena_con_postgres(database):
+    """F-02 y revocación: verificar aplica la contraseña del enlace; cambiarla cierra sesiones."""
+    email = "integracion-f02@example.com"
+    first_password = "contrasena-que-puso-otra-persona"
+    new_password = "otra-contrasena-bastante-larga"
+
+    async def change_password() -> None:
+        engine = database.engine(APP_ROLE)
+        async with SqlAlchemyUnitOfWorkFactory(engine)() as uow:
+            user = await uow.accounts.get_user_by_email(EmailAddress.parse(email))
+            assert user is not None
+            new_hash = await fast_hasher().hash(new_password)
+            await replace_password(uow, user.id, new_hash, now=SystemClock().now())
+            await uow.commit()
+        await engine.dispose()
+
+    with _app_harness(database) as h:
+        h.post("/api/auth/register", {"email": email, "password": first_password})
+        first_link = h.last_verification_token()
+        h.post("/api/auth/register", {"email": email, "password": STRONG_PASSWORD})
+        own_link = h.last_verification_token()
+
+        assert h.post("/api/auth/verify-email", {"token": own_link}).status_code == 204
+        assert h.log_in(email, first_password).status_code == 401
+        assert h.post("/api/auth/verify-email", {"token": first_link}).status_code == 400
+        assert h.log_in(email).status_code == 204
+        assert h.client.get("/api/auth/me").status_code == 200
+
+        asyncio.run(change_password())
+        assert h.client.get("/api/auth/me").status_code == 401
+        assert h.log_in(email).status_code == 401
+        assert h.log_in(email, new_password).status_code == 204
+
+    async def stored_links() -> list[tuple[bool, bool]]:
+        engine = database.engine(OWNER_ROLE)
+        async with engine.connect() as conn:
+            rows = await conn.execute(
+                text(
+                    "SELECT v.used_at IS NOT NULL, v.password_hash IS NULL "
+                    "FROM email_verifications v JOIN users u ON u.id = v.user_id "
+                    "WHERE u.email = :e"
+                ),
+                {"e": email},
+            )
+            values = [tuple(row) for row in rows]
+        await engine.dispose()
+        return values
+
+    # Ningún enlace queda pendiente ni guarda una copia del hash.
+    assert asyncio.run(stored_links()) == [(True, True), (True, True)]
+
+
+@pytest.mark.req("RF-AC-01")
 def test_la_base_de_datos_solo_guarda_el_hash_del_token(database):
-    email = "integracion-hash@ejemplo.es"
+    email = "integracion-hash@example.com"
     with _app_harness(database) as h:
         h.register_and_verify(email)
         h.log_in(email)
@@ -117,8 +171,8 @@ def test_la_base_de_datos_solo_guarda_el_hash_del_token(database):
 @pytest.mark.owasp("A01")
 def test_la_cuenta_creada_solo_es_visible_con_su_cuenta_fijada(database):
     with _app_harness(database) as h:
-        h.register_and_verify("integracion-rls@ejemplo.es")
-        h.log_in("integracion-rls@ejemplo.es")
+        h.register_and_verify("integracion-rls@example.com")
+        h.log_in("integracion-rls@example.com")
         tenant_id = UUID(h.client.get("/api/auth/me").json()["tenant_id"])
 
     async def visible(fixed):
@@ -144,30 +198,21 @@ def test_cli_crea_cuenta_de_cortesia_en_postgresql(database, monkeypatch, capsys
 
     def container_for_tests(_settings):
         engine = database.engine(APP_ROLE)
-        services = build_services(
-            settings,
-            uow_factory=SqlAlchemyUnitOfWorkFactory(engine),
-            database_probe=SqlDatabaseProbe(engine),
-            clock=SystemClock(),
-            llm=FakeLlm(),
-            email=FakeEmail(),
-            subscriptions=FakeSubscriptions(),
-            hasher=fast_hasher(),
-            storage=MemoryFileStorage(),
-            document_changes=MemoryDocumentChangeFeed(),
+        use_case = CreateCourtesyAccount(
+            SqlAlchemyUnitOfWorkFactory(engine), fast_hasher(), SystemClock()
         )
-        return Container(settings=settings, services=services, engine=engine)
+        return AdminContainer(create_courtesy_account=use_case, engine=engine)
 
-    monkeypatch.setattr(admin_cli, "build_container", container_for_tests)
+    monkeypatch.setattr(admin_cli, "build_admin_container", container_for_tests)
     monkeypatch.setattr(admin_cli, "Settings", lambda: settings)
     monkeypatch.setattr(admin_cli, "configure_logging", lambda: None)
     monkeypatch.setattr("sys.stdin", io.StringIO(STRONG_PASSWORD + "\n"))
 
-    assert admin_cli.main(["create-user", "--email", "cortesia-pg@ejemplo.es"]) == 0
+    assert admin_cli.main(["create-user", "--email", "cortesia-pg@example.com"]) == 0
     assert "user_id=" in capsys.readouterr().out
 
     with _app_harness(database, settings=settings) as h:
-        assert h.log_in("cortesia-pg@ejemplo.es").status_code == 204
+        assert h.log_in("cortesia-pg@example.com").status_code == 204
 
 
 @pytest.mark.req("RF-AC-01")
@@ -197,7 +242,7 @@ def test_email_largo_no_llega_al_nombre_de_la_cuenta(database):
 def test_error_de_base_de_datos_no_deja_datos_personales_en_logs(database, captured_logs):
     # PostgreSQL detalla la fila rechazada («Failing row contains …», con el email) y
     # SQLAlchemy añade los parámetros de la consulta. Ninguno de los dos debe llegar al log.
-    email = "integracion-error-bd@ejemplo.es"
+    email = "integracion-error-bd@example.com"
 
     async def owner(sql):
         engine = database.engine(OWNER_ROLE)

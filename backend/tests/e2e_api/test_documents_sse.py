@@ -13,8 +13,8 @@ from kapataz.domain.documents.ids import SourceDocumentId
 from tests.documents_api_support import log_in, process, switch_to, upload_one
 from tests.support import harness
 
-EMAIL = "progreso@ejemplo.es"
-OTHER_EMAIL = "progreso-otra@ejemplo.es"
+EMAIL = "progreso@example.com"
+OTHER_EMAIL = "progreso-otra@example.com"
 
 
 def _events(lines, count):
@@ -46,7 +46,7 @@ def test_el_flujo_avisa_de_los_documentos_de_la_cuenta_con_solo_su_estado():
             lines = response.iter_lines()
             [ready] = _events(lines, 1)
             process(h, tenant_id, document_id)
-            h.document_changes.publish(tenant_id, SourceDocumentId(UUID(document_id)))
+            h.memory_changes.publish(tenant_id, SourceDocumentId(UUID(document_id)))
             [event] = _events(lines, 1)
             headers = response.headers
 
@@ -80,8 +80,8 @@ def test_un_aviso_de_un_documento_ajeno_no_llega_aunque_se_cuele_en_la_suscripci
         with h.client.stream("GET", "/api/documents/events") as response:
             lines = response.iter_lines()
             _events(lines, 1)
-            h.document_changes.publish(tenant_id, SourceDocumentId(UUID(foreign_id)))
-            h.document_changes.publish(tenant_id, SourceDocumentId(UUID(own_id)))
+            h.memory_changes.publish(tenant_id, SourceDocumentId(UUID(foreign_id)))
+            h.memory_changes.publish(tenant_id, SourceDocumentId(UUID(own_id)))
             [event] = _events(lines, 1)
 
     assert event[0] == "document"
@@ -96,7 +96,7 @@ def test_si_se_pierden_avisos_pide_releer_el_listado():
         with h.client.stream("GET", "/api/documents/events") as response:
             lines = response.iter_lines()
             _events(lines, 1)
-            h.document_changes.publish(tenant_id, None)
+            h.memory_changes.publish(tenant_id, None)
             [event] = _events(lines, 1)
 
     assert event == ("resync", {})
@@ -110,8 +110,8 @@ def test_la_suscripcion_es_la_de_la_cuenta_de_la_sesion_y_se_suelta_al_cerrar():
             # Se guarda el iterador: si se suelta, httpx cierra la respuesta.
             lines = response.iter_lines()
             _events(lines, 1)
-            during = h.document_changes.subscribers(tenant_id)
+            during = h.memory_changes.subscribers(tenant_id)
 
-    assert h.document_changes.subscribed == [tenant_id]
+    assert h.memory_changes.subscribed == [tenant_id]
     assert during == 1
-    assert h.document_changes.subscribers(tenant_id) == 0
+    assert h.memory_changes.subscribers(tenant_id) == 0

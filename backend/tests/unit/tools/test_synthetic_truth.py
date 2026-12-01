@@ -4,7 +4,7 @@ Leen ``samples/`` y ``evals/extraction/`` tal como están en el repositorio y
 comprueban con ``Decimal``, sin usar el código del generador, que los importes
 cuadran donde deben cuadrar y no cuadran donde se sembró el error (ADR-020).
 
-Sin req en todo el módulo: verifican el dataset de evaluación de la ingesta
+Marcador infra en todo el módulo: verifican el dataset de evaluación de la ingesta
 (RF-IN-02, RF-IN-03, RF-IN-05), de las trampas (RN-05) y de la fuga (RNF-17), no
 esos requisitos, que se prueban contra la app cuando exista la ingesta.
 """
@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
+import pytest
 from jsonschema import Draft202012Validator
 
 from kapataz.domain.customers.tax_id import TaxId
@@ -43,6 +44,10 @@ from tests.unit.tools.synthetic_support import (
 
 if TYPE_CHECKING:
     from synthetic.output import RenderedDocument
+
+pytestmark = pytest.mark.infra(
+    "verdad de referencia del dataset de evaluación (ADR-020), no los requisitos que mide"
+)
 
 Truths = dict[str, dict[str, Any]]
 # Presupuesto de tamaño de samples/ (encargo del Bloque 3).
@@ -340,8 +345,8 @@ def test_cada_dato_personal_dice_de_quien_es_y_si_esta_en_el_diccionario(
     by_value: dict[tuple[str, str, str], set[str]] = {}
     for truth in truths.values():
         for item in truth["personal_data"]:
-            entry = (truth["professional"], item["kind"], item["value"])
-            by_value.setdefault(entry, set()).add(item["holder"])
+            owned = (truth["professional"], item["kind"], item["value"])
+            by_value.setdefault(owned, set()).add(item["holder"])
     assert all(len(found) == 1 for found in by_value.values())
 
 

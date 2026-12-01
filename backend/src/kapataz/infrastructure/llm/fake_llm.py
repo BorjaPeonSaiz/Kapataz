@@ -18,8 +18,9 @@ class FakeLlm:
     """Emite siempre la misma respuesta, palabra a palabra.
 
     ``fail_after_chunks`` simula una caída a mitad de respuesta y ``available``
-    una API que no responde (RNF-08). ``received`` guarda lo que llega al
-    puerto, para las pruebas de fuga del Bloque 6 (RNF-17).
+    una API que no responde (RNF-08). No guarda lo que recibe: también corre en
+    la app con ``LLM_BACKEND=fake``. Las pruebas que miran lo que llega al
+    puerto usan ``tests/fakes/recording.py`` (M-05 del Bloque 1).
     """
 
     def __init__(
@@ -34,14 +35,13 @@ class FakeLlm:
         self._delay = delay_seconds
         self._fail_after = fail_after_chunks
         self._available = available
-        self.received: list[tuple[ChatTurn, ...]] = []
 
     @property
     def chunks(self) -> tuple[str, ...]:
         return self._chunks
 
     async def stream_reply(self, conversation: Sequence[ChatTurn]) -> AsyncIterator[str]:
-        self.received.append(tuple(conversation))
+        del conversation  # La respuesta no depende de ella y no se guarda.
         for index, chunk in enumerate(self._chunks):
             if self._fail_after is not None and index >= self._fail_after:
                 msg = "FakeLlm: fallo simulado."

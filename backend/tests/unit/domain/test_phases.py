@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from kapataz.domain.billing.codes import CorrectionType, InvoiceType, LineOrigin, PhaseType
+from kapataz.domain.billing.codes import BillingPhase, CorrectionType, InvoiceType, LineOrigin
 from kapataz.domain.billing.errors import InvalidPhaseError
 from kapataz.domain.billing.ids import InvoiceId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.invoice import Invoice
@@ -34,7 +34,7 @@ def prior(
     sequence: int,
     *,
     treatment: VatTreatment = GENERAL,
-    phase: PhaseType = PhaseType.PROGRESS,
+    phase: BillingPhase = BillingPhase.PROGRESS,
     issued: date | None = None,
 ) -> PriorPhase:
     return PriorPhase(
@@ -55,7 +55,7 @@ def realized(base: str, origin: LineOrigin = LineOrigin.QUOTE, **kwargs: object)
 @pytest.mark.req("RN-F-12")
 @pytest.mark.req("RF-FA-10")
 def test_fases_sin_cambios_sobre_el_presupuesto():
-    advance = prior("3000.00", "630.00", 1, phase=PhaseType.ADVANCE)
+    advance = prior("3000.00", "630.00", 1, phase=BillingPhase.ADVANCE)
     progress = prior("4000.00", "840.00", 2)
     plan = plan_final_phase(
         realized_lines=[realized("10000.00")],
@@ -87,7 +87,7 @@ def test_la_final_sale_como_borrador_de_factura_final():
     invoice = draft(
         *plan.lines,
         treatment=plan.treatment,
-        phase_type=PhaseType.FINAL,
+        phase_type=BillingPhase.FINAL,
         quote_version_id=QUOTE_VERSION,
     )
     assert isinstance(invoice, Invoice)
@@ -136,7 +136,7 @@ def test_se_ha_facturado_mas_de_lo_que_se_ha_hecho():
         unit_price=money("4000.00"),
         price_source=PriceSource.manual(),
     )
-    advance = prior("3000.00", "630.00", 1, phase=PhaseType.ADVANCE)
+    advance = prior("3000.00", "630.00", 1, phase=BillingPhase.ADVANCE)
     progress = prior("4000.00", "840.00", 2)
     plan = plan_final_phase(
         realized_lines=[floor.to_invoice_line()],
@@ -161,7 +161,7 @@ def test_se_ha_facturado_mas_de_lo_que_se_ha_hecho():
 
 @pytest.mark.req("RN-F-12")
 def test_si_la_ultima_fase_no_basta_se_rectifican_tambien_las_anteriores():
-    advance = prior("3000.00", "630.00", 1, phase=PhaseType.ADVANCE)
+    advance = prior("3000.00", "630.00", 1, phase=BillingPhase.ADVANCE)
     progress = prior("4000.00", "840.00", 2)
     plan = plan_final_phase(
         realized_lines=[realized("2000.00")],
@@ -180,7 +180,7 @@ def test_si_la_ultima_fase_no_basta_se_rectifican_tambien_las_anteriores():
 @pytest.mark.req("RN-F-12")
 @pytest.mark.req("RN-F-13")
 def test_una_rectificativa_por_tipo_si_las_fases_van_a_tipos_distintos():
-    advance = prior("1000.00", "100.00", 1, treatment=REDUCED, phase=PhaseType.ADVANCE)
+    advance = prior("1000.00", "100.00", 1, treatment=REDUCED, phase=BillingPhase.ADVANCE)
     progress = prior("1000.00", "210.00", 2)
     zero = prior("0.00", "0.00", 3)
     plan = plan_final_phase(
@@ -201,7 +201,7 @@ def test_una_rectificativa_por_tipo_si_las_fases_van_a_tipos_distintos():
 
 @pytest.mark.req("RN-F-13")
 def test_material_supera_el_40_con_anticipo_ya_facturado_al_10():
-    advance = prior("1000.00", "100.00", 1, treatment=REDUCED, phase=PhaseType.ADVANCE)
+    advance = prior("1000.00", "100.00", 1, treatment=REDUCED, phase=BillingPhase.ADVANCE)
     plan = plan_final_phase(
         realized_lines=[realized("3000.00"), realized("2500.00", is_material=True)],
         prior_phases=[advance],
@@ -244,7 +244,7 @@ def test_entradas_no_validas_de_la_final():
     with pytest.raises(InvalidPhaseError):
         plan_final_phase(realized_lines=[realized("-1.00")], prior_phases=[], treatment=GENERAL)
     with pytest.raises(InvalidPhaseError):
-        prior("1.00", "0.21", 1, phase=PhaseType.FINAL)
+        prior("1.00", "0.21", 1, phase=BillingPhase.FINAL)
 
 
 @pytest.mark.req("RN-F-12")
@@ -350,7 +350,7 @@ def test_trabajos_quitados_tras_una_linea_sin_precio():
 def test_el_iva_que_ingresar_tras_rectificar_cuenta_cada_fase_con_sus_datos():
     # La lista no va en orden: se rectifica la última emitida (la del día 2),
     # que aquí va en segundo lugar.
-    earlier = prior("1000.00", "100.00", 1, treatment=REDUCED, phase=PhaseType.ADVANCE)
+    earlier = prior("1000.00", "100.00", 1, treatment=REDUCED, phase=BillingPhase.ADVANCE)
     later = prior("1000.00", "100.00", 2, treatment=REDUCED)
     plan = plan_final_phase(
         realized_lines=[realized("1500.00")],
@@ -364,7 +364,7 @@ def test_el_iva_que_ingresar_tras_rectificar_cuenta_cada_fase_con_sus_datos():
             invoice_id=later.invoice_id,
             number=later.number,
             issue_date=later.issue_date,
-            phase_type=PhaseType.PROGRESS,
+            phase_type=BillingPhase.PROGRESS,
             base=money("500.00"),
             tax=money("50.00"),
             treatment=REDUCED,
