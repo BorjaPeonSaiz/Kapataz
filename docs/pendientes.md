@@ -28,8 +28,6 @@ F-03 sigue en el Bloque 10.
 
 - `backend/src/kapataz/static/` tiene restos del build del frontend (está en `.gitignore`; vaciarlo a mano).
 - npm: quedan 5 vulnerabilidades moderadas en herramientas de desarrollo (`@vue/test-utils` → `js-beautify` → `editorconfig`/`glob`/`minimatch`), que solo se arreglan con `npm audit fix --force` (30/11/2026; eran 14). Borja, 30/11/2026: sin `--force`; se espera a una versión nueva de `@vue/test-utils` y se revisa en cada bloque.
-- **Tesseract fijado (fase 3b del Bloque 4, `plataforma-entrega`, 24/11/2026):**
-  - si Debian retira `tesseract-ocr 5.5.0-1+b1` o `tesseract-ocr-spa 1:4.1.0-2`, el build falla. Propuesta: recurrir a `snapshot.debian.org` solo para esos paquetes y un aviso periódico (workflow programado o Renovate) que abra un PR con versión y huella nuevas;
 
 ## Bloque 6 (agente y chat)
 
@@ -111,6 +109,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - `tests/e2e_api/test_transporte.py` contra producción, tras el primer despliegue.
 - S4-06, lo completo: leer los PDF en un contenedor aparte sin red, sin secretos y sin el volumen de subidas (o nsjail/bubblewrap con seccomp). Hoy un fallo de memoria en PDFium daría acceso al entorno del worker, a las subidas de todas las cuentas y a internet. Mantener pypdfium2 al día con `pip-audit`. Lo barato ya está (30/11/2026): el worker se marca no volcable (`prctl(PR_SET_DUMPABLE, 0)`) y el proceso aislado ya no lee su `/proc/<pid>/environ`.
 - S4-06, secretos en ficheros (`*_FILE`, secretos de Compose) en lugar de variables de entorno (`plataforma-entrega`, 30/11/2026, propuesta para Borja): no se hizo en el PR de limpieza. Con el mismo uid, el proceso aislado podría leer `/run/secrets/*` igual que leía el entorno, así que solo protege de verdad junto con lo completo (otro uid u otro contenedor). Además toca `settings.py` (leer `SECRET_KEY_FILE`, `ANTHROPIC_API_KEY_FILE`, `SMTP_PASSWORD_FILE` y la contraseña de `DATABASE_URL`, que hoy compone Compose), `docker-compose.yml` (`secrets:` con ficheros legibles por el uid 10001), las plantillas `.env`, `check-compose-env.sh` y `despliegue.md`. Hacerlo a la vez.
+- Tesseract fijado (fase 3b del Bloque 4, `plataforma-entrega`, 24/11/2026; pasa aquí por decisión de Borja del 30/11/2026): si Debian retira `tesseract-ocr 5.5.0-1+b1` o `tesseract-ocr-spa 1:4.1.0-2`, el build falla. Propuesta: recurrir a `snapshot.debian.org` solo para esos paquetes y un aviso periódico (workflow programado o Renovate) que abra un PR con versión y huella nuevas.
 
 ### Integridad fiscal y AEAT
 
