@@ -13,9 +13,9 @@ Aprobado por Borja el 24/11/2026: no arrastrar deuda que ya se puede cerrar. Lle
 
 ### Seguridad de la autenticación (adelantada del Bloque 10; Borja, 24/11/2026)
 
-Hallazgos de la revisión de cierre del Bloque 1 (`seguridad-ia`, 17/11/2026). F-02, F-04, F-07, F-08 y la revocación de sesiones, hechos el 30/11/2026 (migración 0012). Decisiones de Borja de ese día: el prefijo `__Host-` solo con `COOKIE_SECURE=true` (el modo HTTP local sigue con `kapataz_*`) y, para el riesgo residual de F-02 (quien se registra después con el mismo email), un aviso en el texto del email. Falta probarlo en un navegador real.
+Hallazgos de la revisión de cierre del Bloque 1 (`seguridad-ia`, 17/11/2026). F-02, F-04, F-07, F-08 y la revocación de sesiones, hechos el 30/11/2026 (migración 0012). Decisiones de Borja de ese día: el prefijo `__Host-` solo con `COOKIE_SECURE=true` (el modo HTTP local sigue con `kapataz_*`) y, para el riesgo residual de F-02 (quien se registra después con el mismo email), un aviso en el texto del email. Probado por Borja en un navegador real el 01/12/2026, por HTTPS local con `COOKIE_SECURE=true`. Las cookies `__Host-kapataz_session` y `__Host-kapataz_csrf` tienen `Secure`, `Path=/` y no llevan `Domain`; la de sesión, además, `HttpOnly`. El CSRF se renueva al iniciar sesión, y el chat responde. En el registro, dos veces con el mismo email, la cuenta se queda con la contraseña del enlace que se abre y el otro enlace deja de valer. El texto del email no se ve en local (`EMAIL_BACKEND=fake`); lo cubre `test_smtp_email.py` (Bloque 12).
 
-- **Restos de F-01:** `kapataz-migrate` separado y `deploy.sh` con `check-compose-env.sh` (sin jq: Python de la imagen), hechos el 30/11/2026 (`plataforma-entrega`). Queda, a mano: el `.env.local` del portátil conserva la línea antigua `DATABASE_MIGRATION_URL` (inocua: Compose la vacía en `kapataz`, `kapataz-worker` y `kapataz-tools`, y `kapataz-migrate` no lee el `.env`; borrarla, no está en el repositorio).
+- **Restos de F-01:** `kapataz-migrate` separado y `deploy.sh` con `check-compose-env.sh` (sin jq: Python de la imagen), hechos el 30/11/2026 (`plataforma-entrega`). La línea antigua `DATABASE_MIGRATION_URL` del `.env.local` del portátil, borrada por Borja el 01/12/2026.
 
 F-03 sigue en el Bloque 10.
 
@@ -26,7 +26,6 @@ F-03 sigue en el Bloque 10.
 
 ### Restos pequeños
 
-- `backend/src/kapataz/static/` tiene restos del build del frontend (está en `.gitignore`; vaciarlo a mano).
 - npm: quedan 5 vulnerabilidades moderadas en herramientas de desarrollo (`@vue/test-utils` → `js-beautify` → `editorconfig`/`glob`/`minimatch`), que solo se arreglan con `npm audit fix --force` (30/11/2026; eran 14). Borja, 30/11/2026: sin `--force`; se espera a una versión nueva de `@vue/test-utils` y se revisa en cada bloque.
 
 ## Bloque 6 (agente y chat)
@@ -105,6 +104,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 
 - Respondido: el proxy es el nginx de KronoQR; la red compartida es `kronoqr-app` (172.18.0.0/16 de confianza); los secretos van en `/opt/kapataz/.env`; `kapataz.kodigolab.es` es producción y no habrá staging (Borja, 12/11/2026); volúmenes `kapataz-db-data` y `kapataz-uploads`; despliegue manual por imagen etiquetada y vuelta atrás a la etiqueta anterior.
 - Al desplegar la primera versión, el administrador añade al nginx el bloque de `kapataz.kodigolab.es`, apuntando a `kapataz:8000`, con redirección a HTTPS, cabeceras `X-Forwarded-*`, `proxy_buffering off` y tiempos de espera de 300 s para el SSE, y `client_max_body_size 50m`. La subida de PDF de la app admite 41 MiB por petición (2 PDF de 20 MiB; ADR-010, S4-01), por debajo de esos 50 MiB; comprobarlo con la fila «Tamaño de subida» de `docs/operacion/despliegue.md` §8.
+- Con el SMTP de producción, abrir un email de verificación real: comprobar el aviso de F-02 («si no reconoces este registro, no abras el enlace»), que el enlace apunta a `https://kapataz.kodigolab.es/verificar-email` y que caduca a las 24 horas. En local no se puede ver, porque `EMAIL_BACKEND=fake` no guarda nada (01/12/2026).
 - Pedir al administrador (S4-13): un `limit_req` y un `limit_conn` por IP para `location = /api/documents` en el bloque de `kapataz.kodigolab.es`, según la propuesta comentada de `docs/operacion/despliegue.md` §10 (2 subidas a la vez y unas 10 por minuto por IP). La api ya exige sesión antes de leer el cuerpo y limita a 2 las subidas de una cuenta (ADR-010), pero no puede frenar a varias cuentas o muchas conexiones desde una misma IP antes de que lleguen. Las zonas `limit_req_zone`/`limit_conn_zone` van en el contexto `http` del nginx compartido, así que las decide él; anotarlo en ADR-014 cuando conteste.
 - Requisitos del servidor (`docs/operacion/despliegue.md`): Docker con Compose v2 2.24 o posterior, git, age y un usuario de despliegue en el grupo `docker`; `.env` con permisos 600; la clave pública de age en `.deploy/backup-recipients.txt`; confirmar la subred real de `kronoqr-app`.
 - Corregido en su propuesta: la clave es `ANTHROPIC_API_KEY`, no `OPENAI_API_KEY`; hasta la 1.0.0 las imágenes se etiquetan por commit (ADR-032); solo el servicio `kapataz` entra en `kronoqr-app` y la base de datos queda en una red interna.
