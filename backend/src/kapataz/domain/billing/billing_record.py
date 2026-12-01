@@ -54,32 +54,6 @@ HASH_TYPE: Final = "01"
 VAT_TAX_CODE: Final = "01"
 _HASH_PATTERN = re.compile(r"^[0-9A-F]{64}$")
 
-# Campos obligatorios de primer nivel de cada tipo de registro, según los
-# esquemas de la AEAT. La prueba de campos obligatorios los recorre.
-REGISTRATION_REQUIRED_FIELDS: Final = (
-    "IDVersion",
-    "IDFactura",
-    "NombreRazonEmisor",
-    "TipoFactura",
-    "DescripcionOperacion",
-    "Destinatarios",
-    "Desglose",
-    "CuotaTotal",
-    "ImporteTotal",
-    "Encadenamiento",
-    "SistemaInformatico",
-    "FechaHoraHusoGenRegistro",
-    "TipoHuella",
-)
-CANCELLATION_REQUIRED_FIELDS: Final = (
-    "IDVersion",
-    "IDFactura",
-    "Encadenamiento",
-    "SistemaInformatico",
-    "FechaHoraHusoGenRegistro",
-    "TipoHuella",
-)
-
 
 class RecordType(StrEnum):
     REGISTRATION = "registration"

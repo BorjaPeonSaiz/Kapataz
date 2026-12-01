@@ -54,9 +54,13 @@ def test_el_contenido_sale_del_dataset_en_la_cuenta_dada(dataset: SyntheticDatas
     assert len(content.customers) == len(data.customers)
     assert len(content.catalog) == len(data.catalog)
     assert len(content.quotes) == len(data.quotes)
-    entities = (*content.customers, *content.catalog, *content.quotes)
-    assert {entity.tenant_id for entity in (content.professional, *entities)} == {tenant_id}
-    assert all(entity.created_at.tzinfo is not None for entity in entities)
+    entities = [
+        *((c.tenant_id, c.created_at) for c in content.customers),
+        *((c.tenant_id, c.created_at) for c in content.catalog),
+        *((q.tenant_id, q.created_at) for q in content.quotes),
+    ]
+    assert {content.professional.tenant_id} | {t for t, _ in entities} == {tenant_id}
+    assert all(created_at.tzinfo is not None for _, created_at in entities)
     catalog_ids = {item.id for item in content.catalog}
     customer_ids = {customer.id for customer in content.customers}
     for expected, quote in zip(data.quotes, content.quotes, strict=True):

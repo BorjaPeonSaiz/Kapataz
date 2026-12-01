@@ -136,7 +136,7 @@ def test_factura_emitida_no_se_emite_dos_veces(invoice_emitida):
 @pytest.mark.req("RN-F-02")
 def test_la_entidad_es_inmutable(invoice_emitida):
     with pytest.raises(dataclasses.FrozenInstanceError):
-        invoice_emitida.description = "Otra"  # type: ignore[misc]
+        invoice_emitida.description = "Otra"
 
 
 # ----------------------------------------------------------- datos obligatorios

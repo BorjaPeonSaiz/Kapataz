@@ -16,7 +16,7 @@ def _register(h, email: str, password: str = STRONG_PASSWORD):
 @pytest.mark.req("RN-13")
 def test_registro_cerrado_rechaza_email_no_habilitado():
     with harness(make_settings(registration_open=False)) as h:
-        response = _register(h, "ana@ejemplo.es")
+        response = _register(h, "ana@example.com")
 
     assert response.status_code == 403
     assert response.headers["content-type"] == "application/problem+json"
@@ -27,13 +27,13 @@ def test_registro_cerrado_rechaza_email_no_habilitado():
 @pytest.mark.req("RN-13")
 def test_registro_cerrado_admite_email_de_la_lista():
     settings = make_settings(
-        registration_open=False, registration_allowlist="otro@ejemplo.es, Ana@Ejemplo.es"
+        registration_open=False, registration_allowlist="otro@example.com, Ana@Example.com"
     )
     with harness(settings) as h:
-        response = _register(h, "  ana@EJEMPLO.es ")
+        response = _register(h, "  ana@EXAMPLE.com ")
 
     assert response.status_code == 202
-    assert [str(sent.to) for sent in h.email.sent] == ["ana@ejemplo.es"]
+    assert [str(sent.to) for sent in h.email.sent] == ["ana@example.com"]
 
 
 @pytest.mark.req("RN-13")
@@ -46,7 +46,7 @@ def test_registro_cerrado_por_defecto():
 @pytest.mark.req("RF-AC-01")
 def test_registro_abierto_envia_enlace_de_verificacion():
     with harness(make_settings(registration_open=True)) as h:
-        response = _register(h, "ana@ejemplo.es")
+        response = _register(h, "ana@example.com")
 
     assert response.status_code == 202
     assert response.content == b""
@@ -58,23 +58,23 @@ def test_registro_abierto_envia_enlace_de_verificacion():
 @pytest.mark.owasp("A07")
 def test_email_ya_registrado_responde_igual_y_no_crea_otra_cuenta():
     with harness() as h:
-        h.register_and_verify("ana@ejemplo.es")
+        h.register_and_verify("ana@example.com")
         sent_before = len(h.email.sent)
-        response = _register(h, "ANA@ejemplo.es", "otra-contrasena-cualquiera")
+        response = _register(h, "ANA@example.com", "otra-contrasena-cualquiera")
 
         assert response.status_code == 202
         assert response.content == b""
         # Cuenta ya verificada: no se manda nada nuevo ni cambia la contraseña.
         assert len(h.email.sent) == sent_before
-        assert h.log_in("ana@ejemplo.es").status_code == 204
+        assert h.log_in("ana@example.com").status_code == 204
 
 
 @pytest.mark.req("RF-AC-01")
 def test_registro_repetido_sin_verificar_envia_enlace_nuevo():
     with harness() as h:
-        _register(h, "ana@ejemplo.es")
+        _register(h, "ana@example.com")
         first = h.last_verification_token()
-        _register(h, "ana@ejemplo.es")
+        _register(h, "ana@example.com")
         second = h.last_verification_token()
 
     assert first != second
@@ -84,7 +84,7 @@ def test_registro_repetido_sin_verificar_envia_enlace_nuevo():
 @pytest.mark.owasp("A07")
 def test_contrasena_corta_se_rechaza():
     with harness() as h:
-        response = _register(h, "ana@ejemplo.es", "corta-11car")
+        response = _register(h, "ana@example.com", "corta-11car")
 
     assert response.status_code == 422
     assert response.json()["type"] == "/problemas/contrasena-debil"
@@ -102,7 +102,7 @@ def test_email_no_valido_se_rechaza():
 @pytest.mark.req("RF-AC-01")
 def test_errores_de_validacion_no_devuelven_lo_enviado():
     with harness() as h:
-        response = h.post("/api/auth/register", {"email": "ana@ejemplo.es", "password": 7})
+        response = h.post("/api/auth/register", {"email": "ana@example.com", "password": 7})
 
     assert response.status_code == 422
     body = response.json()
@@ -113,9 +113,9 @@ def test_errores_de_validacion_no_devuelven_lo_enviado():
 @pytest.mark.req("RF-AC-01")
 def test_verificacion_activa_la_cuenta_y_el_enlace_es_de_un_solo_uso():
     with harness() as h:
-        _register(h, "ana@ejemplo.es")
+        _register(h, "ana@example.com")
         token = h.last_verification_token()
-        assert h.log_in("ana@ejemplo.es").status_code == 401
+        assert h.log_in("ana@example.com").status_code == 401
 
         first = h.post("/api/auth/verify-email", {"token": token})
         second = h.post("/api/auth/verify-email", {"token": token})
@@ -123,7 +123,7 @@ def test_verificacion_activa_la_cuenta_y_el_enlace_es_de_un_solo_uso():
         assert first.status_code == 204
         assert second.status_code == 400
         assert second.json()["type"] == "/problemas/enlace-no-valido"
-        assert h.log_in("ana@ejemplo.es").status_code == 204
+        assert h.log_in("ana@example.com").status_code == 204
 
 
 ATTACKER_PASSWORD = "contrasena-que-puso-otra-persona"
@@ -134,21 +134,21 @@ ATTACKER_PASSWORD = "contrasena-que-puso-otra-persona"
 def test_secuestro_previo_la_cuenta_se_queda_con_la_contrasena_de_quien_verifica():
     """F-02: alguien registra antes el email de otra persona con su contraseña."""
     with harness() as h:
-        _register(h, "ana@ejemplo.es", ATTACKER_PASSWORD)
+        _register(h, "ana@example.com", ATTACKER_PASSWORD)
         first_link = h.last_verification_token()
-        _register(h, "ana@ejemplo.es", STRONG_PASSWORD)
+        _register(h, "ana@example.com", STRONG_PASSWORD)
         own_link = h.last_verification_token()
 
         assert h.post("/api/auth/verify-email", {"token": own_link}).status_code == 204
-        assert h.log_in("ana@ejemplo.es", ATTACKER_PASSWORD).status_code == 401
-        assert h.log_in("ana@ejemplo.es").status_code == 204
+        assert h.log_in("ana@example.com", ATTACKER_PASSWORD).status_code == 401
+        assert h.log_in("ana@example.com").status_code == 204
 
         # El enlace del primer registro ya no sirve ni cambia la contraseña.
         stale = h.post("/api/auth/verify-email", {"token": first_link})
         assert stale.status_code == 400
         assert stale.json()["type"] == "/problemas/enlace-no-valido"
-        assert h.log_in("ana@ejemplo.es", ATTACKER_PASSWORD).status_code == 401
-        assert h.log_in("ana@ejemplo.es").status_code == 204
+        assert h.log_in("ana@example.com", ATTACKER_PASSWORD).status_code == 401
+        assert h.log_in("ana@example.com").status_code == 204
 
 
 class BusyHasher:
@@ -166,7 +166,7 @@ class BusyHasher:
 @pytest.mark.parametrize("path", ["/api/auth/register", "/api/auth/login"])
 def test_sin_sitio_para_calcular_la_contrasena_responde_429_con_retry_after(path):
     with harness(hasher=BusyHasher()) as h:
-        response = h.post(path, {"email": "ana@ejemplo.es", "password": STRONG_PASSWORD})
+        response = h.post(path, {"email": "ana@example.com", "password": STRONG_PASSWORD})
 
     assert response.status_code == 429
     assert response.headers["content-type"] == "application/problem+json"
@@ -183,10 +183,10 @@ def test_sin_sitio_para_calcular_la_contrasena_responde_429_con_retry_after(path
 def test_el_429_por_falta_de_sitio_no_revela_si_el_email_tiene_cuenta():
     factory = MemoryUnitOfWorkFactory()
     with harness(uow_factory=factory) as h:
-        h.register_and_verify("ana@ejemplo.es")
+        h.register_and_verify("ana@example.com")
     with harness(uow_factory=factory, hasher=BusyHasher()) as h:
-        existing = h.log_in("ana@ejemplo.es")
-        unknown = h.log_in("nadie@ejemplo.es")
+        existing = h.log_in("ana@example.com")
+        unknown = h.log_in("nadie@example.com")
 
     assert existing.status_code == unknown.status_code == 429
     assert existing.json() == unknown.json()
@@ -195,13 +195,13 @@ def test_el_429_por_falta_de_sitio_no_revela_si_el_email_tiene_cuenta():
 @pytest.mark.req("RF-AC-01")
 def test_con_sitio_el_registro_sigue_igual():
     with harness(hasher=fast_hasher()) as h:
-        assert _register(h, "ana@ejemplo.es").status_code == 202
+        assert _register(h, "ana@example.com").status_code == 202
 
 
 @pytest.mark.req("RF-AC-01")
 def test_enlace_caducado_no_verifica():
     with harness() as h:
-        _register(h, "ana@ejemplo.es")
+        _register(h, "ana@example.com")
         h.clock.advance(timedelta(hours=24, seconds=1))
         response = h.post("/api/auth/verify-email", {"token": h.last_verification_token()})
 

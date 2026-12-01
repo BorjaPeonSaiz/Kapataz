@@ -22,7 +22,8 @@ WAIT = 5.0
 
 async def _changes_until(subscription, predicate):
     """Junta avisos hasta que ``predicate`` se cumple o pasa ``WAIT``."""
-    ids, lost = set(), False
+    ids: set[object] = set()
+    lost = False
     loop = asyncio.get_running_loop()
     deadline = loop.time() + WAIT
     while not predicate(ids, lost) and (remaining := deadline - loop.time()) > 0:

@@ -12,7 +12,7 @@ Qué se compara y por qué:
   página: dimensiones y tinta. Dentro de una misma máquina se comprueba que sus
   bytes son idénticos entre dos ejecuciones.
 
-Sin req en todo el módulo: verifican el dataset de evaluación de ``samples/`` y
+Marcador infra en todo el módulo: verifican el dataset de evaluación de ``samples/`` y
 ``evals/``, no un requisito de la app.
 """
 
@@ -49,6 +49,10 @@ if TYPE_CHECKING:
 
     from synthetic.model import SyntheticDataset
     from synthetic.output import RenderedDocument
+
+pytestmark = pytest.mark.infra(
+    "regeneración del dataset de samples/ y evals/ (ADR-020), no un requisito de la app"
+)
 
 TRADES = ["electricista", "albanil"]
 

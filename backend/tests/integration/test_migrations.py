@@ -2,6 +2,7 @@
 
 import asyncio
 from hashlib import sha256
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -15,9 +16,6 @@ from kapataz.infrastructure.persistence.tables import Base
 from tests.integration.conftest import OWNER_ROLE, run_alembic
 from tests.support import START
 
-# Sin req: reversibilidad y desfase de las migraciones, sin requisito propio. El aislamiento
-# de RNF-13 lo comprueba test_rls.py.
-
 
 async def _tables(db) -> set[str]:
     engine = db.engine(OWNER_ROLE)
@@ -30,6 +28,9 @@ async def _tables(db) -> set[str]:
     return names
 
 
+@pytest.mark.infra(
+    "reversibilidad y desfase de las migraciones; el aislamiento (RNF-13) va en test_rls.py"
+)
 def test_upgrade_downgrade_upgrade(create_database):
     db = create_database()
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
@@ -42,6 +43,9 @@ def test_upgrade_downgrade_upgrade(create_database):
     assert "tenants" in asyncio.run(_tables(db))
 
 
+@pytest.mark.infra(
+    "reversibilidad y desfase de las migraciones; el aislamiento (RNF-13) va en test_rls.py"
+)
 def test_modelos_y_migraciones_coinciden(database):
     async def diff():
         engine = database.engine(OWNER_ROLE)
@@ -158,7 +162,7 @@ def test_la_0004_no_se_aplica_si_hay_filas_que_la_incumplen(
 ):
     db = create_database()
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0003_facturacion")))
-    drop_fk = [(_DROP_PARENT_FK, {})] if without_fk else []
+    drop_fk: list[tuple[str, dict[str, Any]]] = [(_DROP_PARENT_FK, {})] if without_fk else []
     asyncio.run(_owner_sql(db, *drop_fk, *(_insert_tenant(*row) for row in rows)))
 
     with pytest.raises(DBAPIError) as failure:
@@ -212,7 +216,7 @@ async def _documents_and_queue_state(db) -> tuple[object, ...]:
     return tuple(row)
 
 
-# Sin req: reversibilidad de las migraciones 0005 (ingesta) y 0006 (cola).
+@pytest.mark.infra("reversibilidad de las migraciones 0005 (ingesta) y 0006 (cola)")
 def test_la_0006_y_la_0005_se_deshacen_y_se_rehacen(create_database):
     db = create_database()
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
@@ -349,7 +353,8 @@ def test_la_0011_se_deshace_reabriendo_los_fallidos_y_descartados_excluidos(crea
     )
 
     asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0010_listado_de_documentos")))
-    statuses = dict(asyncio.run(_owner_sql(db, ("SELECT id, status FROM source_documents", {}))))
+    rows = asyncio.run(_owner_sql(db, ("SELECT id, status FROM source_documents", {})))
+    statuses = {row[0]: row[1] for row in rows}
     restored = asyncio.run(_owner_sql(db, (_EXCLUSION_CHECKS, {})))
 
     assert statuses == {failed: "failed", discarded: "discarded", pending: "uploaded"}

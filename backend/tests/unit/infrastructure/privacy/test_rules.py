@@ -12,6 +12,7 @@ from hypothesis import strategies as st
 
 from kapataz.application.ports.pseudonymizer import (
     AccountDictionary,
+    AliasKind,
     AliasTable,
     KnownParty,
     PartyRole,
@@ -361,8 +362,8 @@ def test_busqueda_aproximada():
 def test_lo_que_sobra_de_un_patron_de_nombre_pasa_el_filtro_de_precision():
     text = "Sara Batlle Cardona FACTURA"
     spans = [
-        rules.Span(0, len(text), rules.AliasKind.PERSON, rules.Layer.PATTERN, "txt:x"),
-        rules.Span(0, 19, rules.AliasKind.PROFESSIONAL, rules.Layer.DICTIONARY, "txt:y"),
+        rules.Span(0, len(text), AliasKind.PERSON, rules.Layer.PATTERN, "txt:x"),
+        rules.Span(0, 19, AliasKind.PROFESSIONAL, rules.Layer.DICTIONARY, "txt:y"),
     ]
 
     resolved = rules.resolve(text, spans, accept_piece=lambda piece: piece != "FACTURA")

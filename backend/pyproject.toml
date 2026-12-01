@@ -70,6 +70,9 @@ dev = [
     "hypothesis>=6.170.15",
     "import-linter>=2.16",
     "jsonschema>=4.26.0",
+    # mutmut fijado: las claves de [tool.mutmut] y la salida de export-cicd-stats
+    # que lee .github/workflows/mutacion.yml dependen de la versión (ADR-022).
+    "mutmut==3.8.1",
     "mypy>=2.4.1",
     "pillow==13.0.0",
     "pip-audit>=2.10.1",
@@ -78,6 +81,10 @@ dev = [
     "pytest-cov>=7.1.0",
     "reportlab==5.1.0",
     "ruff>=0.17.4",
+    # schemathesis fijado: los casos que genera la prueba de contrato contra el
+    # OpenAPI (tests/contract/test_openapi_schemathesis.py) cambian entre versiones.
+    "schemathesis==4.34.4",
+    "types-jsonschema>=4.26.0.20261006",
     "types-reportlab>=5.1.0.20261104",
 ]
 
@@ -170,9 +177,10 @@ quote-style = "double"
 python_version = "3.12"
 strict = true
 warn_unreachable = true
-mypy_path = "src"
-# El paquete y las herramientas, en modo estricto. Las pruebas quedan fuera por ahora
-# (pendiente en HANDOFF.md).
+mypy_path = ["src", "tools"]
+# El paquete y las herramientas, en modo estricto. Las pruebas tienen su propia
+# configuración, más abajo. tools/ está en mypy_path porque las pruebas importan el
+# generador sintético (synthetic) como paquete de primer nivel.
 files = ["src/kapataz", "tools"]
 plugins = ["pydantic.mypy"]
 
@@ -186,6 +194,20 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = ["asyncpg", "asyncpg.*"]
 ignore_missing_imports = true
+
+# Las pruebas, con una configuración propia y menos estricta que la del paquete:
+# no se exige anotar cada prueba ni cada fixture, pero se comprueba el cuerpo de
+# las funciones sin anotar (check_untyped_defs). Así mypy ve las llamadas mal
+# hechas al código de la app sin obligar a tipar los parámetros que inyecta pytest.
+# Se lanza aparte: uv run mypy tests (CI, job «lint · backend»).
+[[tool.mypy.overrides]]
+module = ["tests", "tests.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
+disallow_untyped_decorators = false
+check_untyped_defs = true
+warn_return_any = false
 
 [tool.pydantic-mypy]
 init_forbid_extra = true
@@ -356,6 +378,7 @@ filterwarnings = [
 markers = [
     "req(id): requisito de docs/01-especificacion.md que cubre la prueba (RF-, RN-, RNF-).",
     "owasp(id): categoría OWASP Top 10 o LLM Top 10 que cubre la prueba (ADR-021).",
+    "infra(motivo): prueba de infraestructura sin requisito propio (adaptadores, dobles, herramientas, migraciones...); el motivo es obligatorio y tools/traceability.py la lista aparte.",
     "llm: evaluación contra la API real de Claude; nunca en CI (ADR-008).",
     "slow: prueba lenta.",
 ]
@@ -363,7 +386,8 @@ markers = [
 # ---------------------------------------------------------------- mutmut
 
 # Mutación sobre domain/billing (ADR-009, ADR-033; objetivo >= 80 %). Corre a
-# mano en GitHub Actions (.github/workflows/mutacion.yml). mutmut 3 no funciona
+# mano en GitHub Actions (.github/workflows/mutacion.yml), con el mutmut del grupo
+# dev. Claves comprobadas en mutmut 3.8.1 (mutmut/configuration.py). mutmut 3 no funciona
 # en Windows nativo: en local, con WSL o Docker. Se copia todo src/ para que el
 # paquete se importe entero desde mutants/, pero solo se muta billing.
 [tool.mutmut]

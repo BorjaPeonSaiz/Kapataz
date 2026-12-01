@@ -344,6 +344,7 @@ def test_un_registro_con_otro_numero_no_se_admite(app_factory, database, role):
     rejection = attempt(database, role, [(_NEXT_RECORD, params)], tenant_id=tenant_id)
 
     _expect(rejection, "KZF07", "RN-F-07")
+    assert rejection is not None
     assert "no identifica a su factura" in rejection.message
 
 

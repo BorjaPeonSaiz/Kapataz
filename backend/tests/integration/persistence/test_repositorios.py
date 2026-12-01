@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.exc import DBAPIError
 
+from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.codes import CorrectionType, InvoiceType, LineOrigin, RecipientType
 from kapataz.domain.billing.errors import InvoiceAlreadyIssuedError, InvoiceNotFoundError
 from kapataz.domain.billing.ids import InvoiceId, PaymentId, QuoteId, QuoteLineId, QuoteVersionId
@@ -85,7 +86,7 @@ def test_profesional_ida_y_vuelta_y_sustitucion(app_factory):
     assert _in_tenant(app_factory, tenant_id, lambda uow: uow.professional.get()) == changed
 
 
-@pytest.mark.req("RN-F-06")
+@pytest.mark.req("RF-IN-08")
 def test_cliente_ida_y_vuelta_y_nif_unico_por_cuenta(app_factory):
     tenant_id = asyncio.run(create_account(app_factory))
     other_tenant = asyncio.run(create_account(app_factory))
@@ -382,9 +383,9 @@ def test_cobros_ida_y_vuelta(app_factory):
     assert loaded == tuple(payments)
 
 
-# Sin req: comprueba el constructor de datos de partida que comparten las pruebas de emisión.
+@pytest.mark.infra("constructor de datos de partida de las pruebas de emisión")
 def test_draft_invoice_de_apoyo_es_un_borrador_valido():
-    draft = draft_invoice(uuid4(), uuid4())
+    draft = draft_invoice(TenantId(uuid4()), CustomerId(uuid4()))
     assert not draft.is_issued
     assert draft.totals.total_amount == Money.of("1512.50")
 

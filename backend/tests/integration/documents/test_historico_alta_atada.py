@@ -14,6 +14,7 @@ from sqlalchemy.exc import DBAPIError
 
 from kapataz.application.errors import HistoricalReadOnlyError
 from kapataz.domain.documents.extraction import DocumentKind
+from kapataz.domain.documents.historical import HistoricalQuote
 from kapataz.domain.documents.ids import HistoricalQuoteId
 from tests.billing_support import SEED_AT, add_customer, create_account
 from tests.documents_support import add_approved, add_in_review
@@ -58,6 +59,7 @@ def test_no_nace_de_un_documento_de_otra_clase(app_factory):
     )
     _, quote = asyncio.run(add_approved(app_factory, tenant_id, customer_id, DocumentKind.QUOTE))
     # Un presupuesto del histórico colgado de un documento que es una factura.
+    assert isinstance(quote, HistoricalQuote)
     misplaced = replace(
         quote, id=HistoricalQuoteId(uuid4()), source_document_id=invoice_document.id
     )

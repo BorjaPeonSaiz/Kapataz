@@ -1354,7 +1354,7 @@ Cosas que estas pantallas necesitan y que el plan no recoge de forma explícita.
 
 Una tarea está terminada cuando cumple todo esto:
 
-- [ ] Pruebas con marcador de requisito y en verde.
+- [ ] Pruebas con marcador de requisito (o `infra("motivo")` si no tienen requisito propio; Borja, 30/11/2026) y en verde.
 - [ ] ruff, mypy `--strict` e import-linter en verde.
 - [ ] Sin literales de UI fuera de i18n.
 - [ ] ADR creado o actualizado si hubo decisión estructural.

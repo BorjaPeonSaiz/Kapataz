@@ -115,7 +115,7 @@ def historical_uses(tree: ast.AST) -> list[tuple[int, str]]:
 def row_names(tree: ast.AST) -> list[tuple[int, str]]:
     """Nombres de las tablas del histórico: fuera del repositorio, nadie las toca."""
     return sorted(
-        (node.lineno, name)
+        (getattr(node, "lineno", 0), name)
         for node in ast.walk(tree)
         for name in (_name(node),)
         if name in HISTORICAL_ROWS

@@ -4,8 +4,10 @@ import pytest
 
 from tests.support import harness
 
-# Sin req: servir la SPA es infraestructura (ADR-013). No comprueba que la PWA se pueda
-# instalar (RF-MO-01); eso lo hará Playwright cuando exista el service worker (Bloque 10).
+# No comprueba que la PWA se pueda instalar (RF-MO-01); eso lo hará Playwright cuando
+# exista el service worker (Bloque 10).
+pytestmark = pytest.mark.infra("servir la SPA es infraestructura (ADR-013)")
+
 
 INDEX = "<!doctype html><title>Kapataz</title>"
 

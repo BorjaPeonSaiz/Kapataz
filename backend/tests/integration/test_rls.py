@@ -10,12 +10,12 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.pool import AsyncAdaptedQueuePool
 
 from kapataz.domain.accounts.model import TenantId
-from kapataz.infrastructure.persistence.tables import GLOBAL_TABLES_WITHOUT_RLS
-from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
+from kapataz.infrastructure.persistence.unit_of_work import (
+    SqlAlchemyUnitOfWork,
+    SqlAlchemyUnitOfWorkFactory,
+)
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 
-# Tabla de Alembic: no es de negocio y la app no tiene permisos sobre ella.
-INFRASTRUCTURE_TABLES = frozenset({"alembic_version"})
 NOW = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
 
 
@@ -44,28 +44,6 @@ async def _visible_tenants(database, tenant_id: UUID | None) -> set[UUID]:
         visible = {row[0] for row in rows}
     await engine.dispose()
     return visible
-
-
-@pytest.mark.req("RNF-13")
-def test_toda_tabla_sin_rls_esta_en_la_lista_cerrada(database):
-    async def tables_without_rls() -> set[str]:
-        engine = database.engine(OWNER_ROLE)
-        async with engine.connect() as conn:
-            rows = await conn.execute(
-                text(
-                    "SELECT c.relname FROM pg_class c "
-                    "JOIN pg_namespace n ON n.oid = c.relnamespace "
-                    "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') "
-                    "AND NOT c.relrowsecurity"
-                )
-            )
-            names = {row[0] for row in rows}
-        await engine.dispose()
-        return names
-
-    unexpected = asyncio.run(tables_without_rls()) - GLOBAL_TABLES_WITHOUT_RLS
-    unexpected -= INFRASTRUCTURE_TABLES
-    assert unexpected == set(), f"Tablas sin RLS fuera de la lista cerrada: {sorted(unexpected)}"
 
 
 @pytest.mark.req("RNF-13")
@@ -181,11 +159,13 @@ def test_conexion_reutilizada_no_conserva_la_cuenta(database):
         engine = database.engine(APP_ROLE, poolclass=AsyncAdaptedQueuePool, pool_size=1)
         factory = SqlAlchemyUnitOfWorkFactory(engine)
         async with factory() as uow:
+            assert isinstance(uow, SqlAlchemyUnitOfWork)
             await uow.set_tenant(TenantId(tenant))
             pid_first = await uow._session.scalar(text("SELECT pg_backend_pid()"))
             seen_first = await uow._session.scalar(text("SELECT count(*) FROM tenants"))
             await uow.commit()
         async with factory() as uow:
+            assert isinstance(uow, SqlAlchemyUnitOfWork)
             pid_second = await uow._session.scalar(text("SELECT pg_backend_pid()"))
             setting = await uow._session.scalar(
                 text("SELECT current_setting('app.tenant_id', true)")

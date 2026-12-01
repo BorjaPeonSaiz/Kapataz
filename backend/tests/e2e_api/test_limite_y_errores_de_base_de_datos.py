@@ -11,6 +11,7 @@
 
 import asyncio
 import json
+from typing import Any
 
 import pytest
 from sqlalchemy.exc import InternalError
@@ -36,7 +37,7 @@ EMAIL = "limites@example.com"
 
 class _Sent:
     def __init__(self) -> None:
-        self.messages: list[dict] = []
+        self.messages: list[dict[str, Any]] = []
 
     async def __call__(self, message) -> None:
         self.messages.append(message)
@@ -172,7 +173,7 @@ def test_una_regla_de_la_base_de_datos_llega_como_su_problema(
         tenant_id = log_in(h, EMAIL)
         document_id = upload_one(h)
         process(h, tenant_id, document_id)
-        monkeypatch.setattr(h.client.app.state.services.exclude_document, "execute", rejected)
+        monkeypatch.setattr(h.app.state.services.exclude_document, "execute", rejected)
         response = h.post(f"/api/documents/{document_id}/exclude")
 
     assert response.status_code == status
@@ -190,8 +191,8 @@ def test_un_sqlstate_desconocido_es_un_error_interno(monkeypatch, captured_logs)
         tenant_id = log_in(h, EMAIL)
         document_id = upload_one(h)
         process(h, tenant_id, document_id)
-        monkeypatch.setattr(h.client.app.state.services.exclude_document, "execute", rejected)
-        h.client.app.state  # noqa: B018 - la app sigue viva
+        monkeypatch.setattr(h.app.state.services.exclude_document, "execute", rejected)
+        h.app.state  # noqa: B018 - la app sigue viva
         response = h.post(f"/api/documents/{document_id}/exclude")
 
     assert response.status_code == 500

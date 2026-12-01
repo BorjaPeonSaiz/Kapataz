@@ -132,7 +132,7 @@ def test_cliente_con_nombre_no_valido(name):
         )
 
 
-@pytest.mark.req("RN-F-06")
+@pytest.mark.infra("las fechas del dominio llevan zona horaria (ADR-001)")
 def test_cliente_con_fecha_sin_zona():
     with pytest.raises(InvalidCustomerError):
         Customer(

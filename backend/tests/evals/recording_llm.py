@@ -119,8 +119,9 @@ class RecordedCall:
 
 def _document(request: StructuredRequest[BaseModel]) -> str:
     for page in request.document:
+        # El tipo ya lo exige; se comprueba igual por si llega un str disfrazado.
         if type(page.text) is not SanitizedPrompt:
-            msg = "Una página del documento no está seudonimizada."
+            msg = "Una página del documento no está seudonimizada."  # type: ignore[unreachable]
             raise NotSanitizedError(msg)
     return render_document(request.document)
 
@@ -178,6 +179,9 @@ class RecordingLlm:
         error: Exception | None = None,
     ) -> None:
         answered = error if isinstance(error, LlmAnsweredError) else None
+        model: str | None
+        usage: LlmUsage | None
+        stop_reason: str | None
         if reply is not None:
             model, usage, stop_reason = reply.model, reply.usage, reply.stop_reason
         elif answered is not None:

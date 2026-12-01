@@ -65,19 +65,21 @@ def test_error_500_tambien_lleva_cabeceras_y_es_problem_json():
 @pytest.mark.req("RNF-12")
 def test_sse_lleva_las_cabeceras():
     with harness() as h:
-        h.register_and_verify("ana@ejemplo.es")
-        h.log_in("ana@ejemplo.es")
+        h.register_and_verify("ana@example.com")
+        h.log_in("ana@example.com")
         response = h.post("/api/chat", {"message": "hola"})
 
     _assert_security_headers(response)
 
 
+@pytest.mark.infra("la API no se guarda en caché (ADR-013); no es HSTS")
 def test_api_no_se_guarda_en_cache():
     with harness() as h:
         assert h.client.get("/api/auth/me").headers["cache-control"] == "no-store"
         assert h.client.get("/api/health").headers["cache-control"] == "no-store"
 
 
+@pytest.mark.infra("mismo origen sin CORS (ADR-013); no es HSTS")
 def test_sin_cors():
     """Mismo origen: la API no anuncia CORS a otros orígenes (ADR-013)."""
     with harness() as h:
@@ -91,6 +93,7 @@ def test_sin_cors():
     assert "access-control-allow-origin" not in preflight.headers
 
 
+@pytest.mark.infra("identificador de petición de la traza (ADR-014)")
 def test_request_id_en_la_respuesta():
     with harness() as h:
         generated = h.client.get("/api/health").headers["x-request-id"]
@@ -102,6 +105,7 @@ def test_request_id_en_la_respuesta():
     assert rejected.headers["x-request-id"] != "<script>"
 
 
+@pytest.mark.infra("/docs y /openapi.json solo en local (ADR-002)")
 @pytest.mark.parametrize("path", ["/docs", "/openapi.json", "/redoc"])
 def test_docs_desactivado_en_produccion(path, tmp_path):
     (tmp_path / "index.html").write_text("<!doctype html><title>Kapataz</title>")
@@ -113,6 +117,7 @@ def test_docs_desactivado_en_produccion(path, tmp_path):
     assert response.headers["content-type"] == "application/problem+json"
 
 
+@pytest.mark.infra("/docs y /openapi.json solo en local (ADR-002)")
 def test_docs_disponible_en_local():
     with harness(make_settings(app_env="local")) as h:
         docs = h.client.get("/docs")

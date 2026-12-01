@@ -64,6 +64,8 @@ jobs:
         run: uv run --frozen ruff format --check .
       - name: mypy --strict
         run: uv run --frozen mypy --strict
+      - name: mypy de las pruebas (configuración propia, [tool.mypy] de pyproject.toml)
+        run: uv run --frozen mypy tests
       - name: import-linter
         run: uv run --frozen lint-imports
 

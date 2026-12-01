@@ -42,7 +42,12 @@ from kapataz.api.schemas.documents import (
     UploadItemOut,
     UploadOut,
 )
-from kapataz.api.sse import SSE_HEADERS, SSE_MEDIA_TYPE, progress_events
+from kapataz.api.sse import (
+    PROGRESS_EVENT_SCHEMA,
+    SSE_HEADERS,
+    SSE_MEDIA_TYPE,
+    progress_events,
+)
 from kapataz.application.services import AppServices
 from kapataz.application.use_cases.documents.import_documents import (
     MAX_FILES_PER_UPLOAD,
@@ -195,7 +200,7 @@ async def list_documents(
     responses={
         200: {
             "description": _PROGRESS_DESCRIPTION,
-            "content": {SSE_MEDIA_TYPE: {"schema": {"type": "string"}}},
+            "content": {SSE_MEDIA_TYPE: {"schema": PROGRESS_EVENT_SCHEMA}},
         },
         **problem_openapi_responses(401),
     },

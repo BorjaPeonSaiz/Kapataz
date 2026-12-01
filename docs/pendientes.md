@@ -19,36 +19,15 @@ Hallazgos de la revisión de cierre del Bloque 1 (`seguridad-ia`, 17/11/2026). F
 
 F-03 sigue en el Bloque 10.
 
-### schemathesis (Borja, 25/11/2026)
-
-El plan y ADR-002 lo piden, pero no está en `pyproject.toml` ni en `uv.lock`. Hay que añadirlo y pasarlo sobre el OpenAPI de los Bloques 1, 2 y 4. Hasta entonces, la cobertura son las pruebas de contrato de `tests/contract/test_openapi_export.py`.
-
-### Calidad de las pruebas y trazabilidad
-
-- **mypy:** revisa en estricto `src/kapataz` y `tools/`, pero no las pruebas (182 errores de anotaciones en el Bloque 1). Tiparlas o darles una configuración propia.
-- **Pruebas sin `req`:** 53 en el backend y 2 en el frontend (19 de `traceability.py` y 34 de infraestructura: adaptadores y dobles, SPA, health, OpenAPI, migraciones y cabeceras que no son HSTS). Cada una lleva un comentario «Sin req». Decidir cómo se trazan.
-- **`traceability.py`:** que liste las pruebas del frontend sin marcador. Convención del frontend desde el 17/11/2026: `req('ID')` y `owasp('A0X')` al final del título.
-- **Cobertura parcial que `--strict` no detecta:** RF-CO-01 (herramientas, Bloque 6), RF-CF-04 (solo la regla del espacio de demostración) y RNF-10 (contrastes automáticos, Bloque 10). Valorar marcarlo en la herramienta.
-- **ADR-021:** las categorías OWASP cubiertas por etapas de CI (A03 y parte de A02 y A06).
-- `tests/integration/test_rls.py::test_toda_tabla_sin_rls_esta_en_la_lista_cerrada` ya la cubre la prueba del catálogo; se puede retirar.
-- **Mutación:** `mutmut` entra con `uv run --with` sin hash; añadirlo al grupo `dev` y al lock (ADR-022). Confirmar que `source_paths` y `only_mutate` son claves válidas de mutmut 3.8.1.
-
 ### Revisiones de código pendientes (`revisor-codigo`)
 
-- **Bloque 2 (19/11/2026), antes del Bloque 8:**
-  - M-06: marcadores `req` mal asignados (`test_repositorios.py`, `test_tax_id_and_customers.py`, `test_issue_invoice.py`).
-  - M-07: higiene de pruebas (prueba de `NullBillingRecordSubmission` fuera de sitio; los campos obligatorios del XSD viven en el código que se prueba).
-  - M-08: el doble en memoria se aparta del real (excepciones, `mark_issued`, orden de cobros, rectificadas en `add_draft`).
 - **Bloque 4 (revisiones de cierre del 28/11/2026; Borja, 29/11/2026):**
   - Seudonimización (riesgo residual de S4-14, aceptado): un NIF no registrado partido entre dos líneas, con guion entre cifras o impreso en grupos 4+4 con un grupo que parece un año («2019 1234 Z») no se reconoce. El diccionario sigue tapando los registrados.
-- **CCC de los IBAN españoles** (propuesta de `arquitecto-python`, 30/11/2026; pendiente de Borja): `Iban` comprueba el mod 97 pero no los dos dígitos de control nacionales, que el generador sintético ya calcula (`_ccc_digit`). Se propone moverlo al dominio y exigirlo en los IBAN `ES`; no está en RF-CF-01.
 
 ### Restos pequeños
 
-- `ejemplo.es` sigue en unas 80 direcciones de otras pruebas del backend (`e2e_api`, `security`, `integration`, `unit/domain`, `test_admin_cli.py`), algunas en mayúsculas para probar la normalización. El PR de limpieza solo cambió las de S3-06 y las de los ficheros que tocó (`backend-fastapi`, 30/11/2026). Pasarlas a `example.com` de una vez, cuando nadie esté tocando `tests/unit/domain`.
 - `backend/src/kapataz/static/` tiene restos del build del frontend (está en `.gitignore`; vaciarlo a mano).
-- Texto del frontend: «El registro está cerrado hasta el lanzamiento» (`es-ES.ts`) contradice RN-13. Propuesta de `arquitecto-vue`: «El registro está cerrado por ahora. Todavía no se pueden crear cuentas nuevas.» Pendiente de Borja.
-- npm: quedan 5 vulnerabilidades moderadas en herramientas de desarrollo (`@vue/test-utils` → `js-beautify` → `editorconfig`/`glob`/`minimatch`), que solo se arreglan con `npm audit fix --force` (30/11/2026; eran 14).
+- npm: quedan 5 vulnerabilidades moderadas en herramientas de desarrollo (`@vue/test-utils` → `js-beautify` → `editorconfig`/`glob`/`minimatch`), que solo se arreglan con `npm audit fix --force` (30/11/2026; eran 14). Borja, 30/11/2026: sin `--force`; se espera a una versión nueva de `@vue/test-utils` y se revisa en cada bloque.
 - **Tesseract fijado (fase 3b del Bloque 4, `plataforma-entrega`, 24/11/2026):**
   - si Debian retira `tesseract-ocr 5.5.0-1+b1` o `tesseract-ocr-spa 1:4.1.0-2`, el build falla. Propuesta: recurrir a `snapshot.debian.org` solo para esos paquetes y un aviso periódico (workflow programado o Renovate) que abra un PR con versión y huella nuevas;
 
@@ -56,6 +35,7 @@ El plan y ADR-002 lo piden, pero no está en `pyproject.toml` ni en `uv.lock`. H
 
 - `LlmPort` del chat aún no exige `SanitizedPrompt` (ADR-030). La ingesta ya usa `StructuredLlmPort`, que sí lo exige.
 - RF-CO-01: las herramientas del agente.
+- **schemathesis, caminos felices** (`qa-testing`, 30/11/2026): la prueba de contrato genera identificadores al azar, así que las operaciones de `/api/documents/{document_id}/…` solo llegan al 404 y al 422, y `/api/documents/events` queda fuera porque el flujo no termina. Propuesta: enlaces OpenAPI o pruebas con estado de schemathesis con las operaciones nuevas del bloque.
 - ADR-028 (registro de uso y límite mensual por cuenta hechos en el Bloque 4, con valores provisionales): unidad y valores definitivos, ponderar el caché por su precio, límite de cortesía y de demostración (que el espacio comparta el de su cuenta padre), tope global con una función `SECURITY DEFINER` (RLS impide sumar entre cuentas), RN-12 (sin IA en solo lectura) y aviso con el consumo. El límite pasa de la variable `AI_MONTHLY_TOKEN_LIMIT` a `platform_settings` en el Bloque 10.
 - ADR-017: `queries/test_total_facturado_dos_fuentes.py` y `queries/test_exclusion_recalcula.py`, con las herramientas de lectura de §4.6 (Borja, 29/11/2026).
 - S4-05 (cierre de ADR-030): el NIF, el IBAN o el teléfono de un cliente no registrado que el OCR deforma llegan visibles a Claude. En las páginas de OCR, sustituir sin exigir el dígito de control las fichas de 8-10 caracteres con 6 cifras o más junto a «NIF/DNI/NIE/CIF», tras un mapa de confusiones (O→0, l/I/|→1, S→5, B→8, Z→2); añadir a RNF-17 una métrica de identificadores deformados y anotarlo en el RAT y la EIPD.
@@ -77,6 +57,7 @@ El plan y ADR-002 lo piden, pero no está en `pyproject.toml` ni en `uv.lock`. H
 - RF-FA-08: la emisión aún no escribe en `audit_events`.
 - Lectura de lo emitido: los objetos de valor se siguen validando al leer (`TaxRate`, longitudes de líneas, partes, número y `SystemInfo`, dígito de control del NIF; `BillingRecord` se reconstruye con su constructor); endurecerlos rompería la lectura. Si cambia el cálculo de importes (ADR-009), las emitidas dejarán de cargarse: antes hará falta un ADR que haga de los importes guardados la fuente de verdad. Un borrador que incumpla una regla endurecida no se puede abrir: leerlo e informar de qué incumple. Revisar si `quote_repository.py` tiene el mismo patrón con las versiones enviadas.
 - S2-05: se puede construir a mano una `Invoice` «emitida» sin pasar por `issue`.
+- El doble en memoria (`tests/fakes/memory_uow.py`) no imita los triggers de S2-02 que atan la emisión al contador y al alta en la misma transacción; esas reglas solo se prueban contra PostgreSQL. Si los casos de uso de los Bloques 7 y 8 emiten de otra forma, añadir el caso a `tests/integration/persistence/test_doble_en_memoria.py`, que exige lo mismo al doble y a PostgreSQL (M-08, `qa-testing`, 30/11/2026).
 - RN-F-04 entre años: con SQL directo se puede abrir el contador de un año anterior con una fecha anterior a la última emitida de la serie, o emitir con fecha futura (el dominio sí lo impide); exigir en `series_counters_advance` el máximo de la serie en todos los años y un margen sobre `current_date`.
 - La base de datos no comprueba que el tipo de IVA encaje con el destinatario ni que la copia coincida con la versión del presupuesto (consultar al asesor antes de fijar la regla); `quote_versions` no tiene el CHECK de la vivienda.
 - Una rectificativa sin presupuesto toma el destinatario de quien la crea; atarla al de la factura rectificada.

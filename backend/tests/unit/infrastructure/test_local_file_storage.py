@@ -70,9 +70,9 @@ def test_una_clave_que_no_es_un_uuid_no_forma_ruta(tmp_path, malicious):
     # (por ejemplo, el nombre que manda el usuario), no llega al disco.
     storage = LocalFileStorage(tmp_path)
     for key in (
-        FileKey(TenantId(malicious), FileNamespace.SOURCE_DOCUMENTS, uuid4()),  # type: ignore[arg-type]
-        FileKey(TenantId(uuid4()), FileNamespace.SOURCE_DOCUMENTS, malicious),  # type: ignore[arg-type]
-        FileKey(TenantId(uuid4()), malicious, uuid4()),  # type: ignore[arg-type]
+        FileKey(TenantId(malicious), FileNamespace.SOURCE_DOCUMENTS, uuid4()),
+        FileKey(TenantId(uuid4()), FileNamespace.SOURCE_DOCUMENTS, malicious),
+        FileKey(TenantId(uuid4()), malicious, uuid4()),
     ):
         with pytest.raises(ValueError):  # noqa: PT011 - UUID y FileNamespace lanzan ValueError
             asyncio.run(storage.save(key, PDF))

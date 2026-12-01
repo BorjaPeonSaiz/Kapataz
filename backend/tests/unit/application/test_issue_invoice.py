@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -71,7 +72,7 @@ class Scenario:
 
         return asyncio.run(read())
 
-    def counters(self) -> dict:
+    def counters(self) -> dict[Any, Any]:
         return dict(self.factory.state.counters)
 
 
@@ -137,7 +138,7 @@ def test_cada_cuenta_numera_por_separado():
     assert second.record.is_first
 
 
-@pytest.mark.req("RN-F-01")
+@pytest.mark.req("RF-FA-02")
 def test_la_fecha_de_expedicion_es_la_del_calendario_espanol():
     # 31/12/2026 a las 23:30 UTC ya es 1 de enero en Madrid: número del año 2027.
     s = Scenario(at=datetime(2026, 12, 31, 23, 30, tzinfo=UTC))
@@ -261,6 +262,7 @@ def test_el_registro_lleva_los_importes_que_calcula_el_dominio():
     assert result.invoice.totals.total_amount == Money.of("1512.50")
 
 
+@pytest.mark.req("RN-F-01")
 @pytest.mark.req("RN-F-07")
 def test_bloquea_el_borrador_despues_la_cabeza_y_despues_el_contador():
     s = Scenario()
@@ -335,7 +337,7 @@ def test_una_factura_emitida_no_se_vuelve_a_emitir():
     assert len(s.chain(tenant_id)) == 1
 
 
-@pytest.mark.req("RN-10")
+@pytest.mark.req("RF-FA-01")
 def test_un_id_inexistente_no_existe():
     s = Scenario()
     tenant_id = s.run(create_account(s.factory))

@@ -36,8 +36,8 @@ from tests.documents_api_support import (
 from tests.support import harness
 from tests.unit.domain.document_factories import party
 
-EMAIL = "ingesta@ejemplo.es"
-OTHER_EMAIL = "otra-cuenta@ejemplo.es"
+EMAIL = "ingesta@example.com"
+OTHER_EMAIL = "otra-cuenta@example.com"
 
 
 def _back_to(h, email):
@@ -69,7 +69,7 @@ def test_subir_varios_pdf_los_da_de_alta_y_encola_su_ingesta():
     assert {item["document"]["status"] for item in items} == {"uploaded"}
     assert {doc["id"] for doc in listed["items"]} == {item["document"]["id"] for item in items}
     assert listed["next_cursor"] is None
-    assert len(h.uow_factory.state.queued) == 2
+    assert len(h.memory_uow.state.queued) == 2
 
 
 @pytest.mark.req("RF-IN-07")
@@ -121,7 +121,7 @@ def test_un_pdf_de_mas_de_20_mib_se_rechaza_y_los_demas_entran():
     with harness() as h:
         log_in(h, EMAIL)
         response = h.upload(("enorme.pdf", big), ("normal.pdf", pdf_bytes()))
-        stored = len(h.storage.files)
+        stored = len(h.memory_storage.files)
 
     outcomes = [(item["outcome"], item.get("type")) for item in response.json()["items"]]
     assert outcomes == [("rejected", "/problemas/pdf-demasiado-grande"), ("imported", None)]
@@ -179,7 +179,7 @@ def test_sin_suscripcion_no_se_corrige_aprueba_excluye_ni_reabre():
         assert h.post(f"/api/documents/{excluded_id}/exclude").status_code == 200
         ready, excluded = _detail(h, ready_id), _detail(h, excluded_id)
         values = {**ready["extraction"]["values"], "number": "OTRO-1"}
-        state_before = h.uow_factory.state.copy()
+        state_before = h.memory_uow.state.copy()
 
         h.subscriptions.deactivate(tenant_id)
         responses = [
@@ -194,9 +194,9 @@ def test_sin_suscripcion_no_se_corrige_aprueba_excluye_ni_reabre():
     assert {r.json()["type"] for r in responses} == {"/problemas/suscripcion-inactiva"}
     # Se sigue viendo todo, y nada ha cambiado: ni extracciones, ni histórico, ni clientes.
     assert after == [ready, excluded]
-    assert h.uow_factory.state.extractions == state_before.extractions
-    assert h.uow_factory.state.historical == state_before.historical == {}
-    assert h.uow_factory.state.customers == state_before.customers
+    assert h.memory_uow.state.extractions == state_before.extractions
+    assert h.memory_uow.state.historical == state_before.historical == {}
+    assert h.memory_uow.state.customers == state_before.customers
 
 
 @pytest.mark.req("RF-IN-01")
@@ -326,7 +326,7 @@ def test_flujo_subir_procesar_revisar_corregir_y_aprobar():
     assert result["customer"]["name"] == "Construcciones Ruiz"
     assert result["customer"]["tax_id"] == "B12345674"
     assert [doc["id"] for doc in listed["items"]] == [document_id]
-    assert len(h.uow_factory.state.historical) == 1
+    assert len(h.memory_uow.state.historical) == 1
 
 
 @pytest.mark.req("RF-IN-06")
@@ -378,7 +378,7 @@ def test_aprobar_confirmando_la_fusion_con_un_cliente_parecido_no_crea_otro():
     assert proposal["same_tax_id"] is None
     assert [c["id"] for c in proposal["similar"]] == [kept["id"]]
     assert merged.json()["customer"]["id"] == kept["id"]
-    assert len(h.uow_factory.state.customers) == 1
+    assert len(h.memory_uow.state.customers) == 1
 
 
 @pytest.mark.req("RF-IN-08")
@@ -415,7 +415,7 @@ def test_excluir_un_aprobado_borra_su_historico_y_reabrir_lo_devuelve_a_revision
         process(h, tenant_id, document_id)
         h.post(f"/api/documents/{document_id}/approve", {})
         excluded = h.post(f"/api/documents/{document_id}/exclude")
-        historical = dict(h.uow_factory.state.historical)
+        historical = dict(h.memory_uow.state.historical)
         reopened = h.post(f"/api/documents/{document_id}/reopen")
         again = h.post(f"/api/documents/{document_id}/reopen")
 
@@ -439,7 +439,7 @@ def test_un_fallo_definitivo_se_excluye_y_al_reabrirlo_vuelve_a_fallido():
         listed_excluded = h.client.get("/api/documents", params={"status": "excluded"}).json()
         listed_failed = h.client.get("/api/documents", params={"status": "failed"}).json()
         retry_excluded = h.post(f"/api/documents/{document_id}/retry")
-        historical = dict(h.uow_factory.state.historical)
+        historical = dict(h.memory_uow.state.historical)
         reopened = h.post(f"/api/documents/{document_id}/reopen")
         retry_permanent = h.post(f"/api/documents/{document_id}/retry")
 
@@ -471,7 +471,7 @@ def test_un_descartado_se_excluye_y_al_reabrirlo_vuelve_a_descartado():
         excluded = h.post(f"/api/documents/{document_id}/exclude")
         rescue = h.post(f"/api/documents/{document_id}/reclassify", {"kind": "factura"})
         reopened = h.post(f"/api/documents/{document_id}/reopen")
-        historical = dict(h.uow_factory.state.historical)
+        historical = dict(h.memory_uow.state.historical)
 
     assert excluded.json()["status"] == "excluded"
     assert excluded.json()["discarded_as"] == "parte_de_trabajo"
@@ -507,9 +507,9 @@ def test_reintentar_un_fallido_lo_vuelve_a_encolar_y_uno_definitivo_no():
             outcome=InterpretationFailedError(FailureReason.INVALID_EXTRACTION),
         )
         failed = _detail(h, retriable)
-        queued_before = len(h.uow_factory.state.queued)
+        queued_before = len(h.memory_uow.state.queued)
         retried = h.post(f"/api/documents/{retriable}/retry")
-        queued_after = len(h.uow_factory.state.queued)
+        queued_after = len(h.memory_uow.state.queued)
 
         permanent = upload_one(h)
         process(h, tenant_id, permanent, outcome=InterpretationFailedError(FailureReason.ENCRYPTED))
@@ -571,7 +571,7 @@ def test_el_recorrido_de_un_documento_no_deja_datos_personales_en_los_logs(captu
     with harness() as h:
         tenant_id = log_in(h, EMAIL)
         document_id = upload_one(h, PERSONAL_FILENAME)
-        h.upload((PERSONAL_FILENAME, h.storage.files[next(iter(h.storage.files))]))
+        h.upload((PERSONAL_FILENAME, h.memory_storage.files[next(iter(h.memory_storage.files))]))
         process(
             h,
             tenant_id,
@@ -702,7 +702,7 @@ def test_las_escrituras_exigen_la_cabecera_csrf():
     assert [r.status_code for r in [*responses, upload]] == [403] * (len(writes) + 1)
     assert {r.json()["type"] for r in [*responses, upload]} == {"/problemas/csrf-no-valido"}
     assert after["status"] == "ready"
-    assert len(h.uow_factory.state.documents) == 1
+    assert len(h.memory_uow.state.documents) == 1
 
 
 @pytest.mark.req("RN-10")

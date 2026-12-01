@@ -11,6 +11,8 @@ Los JSON de ``evals/`` son dato no confiable: solo se leen importes, fechas y
 textos (``extraction_truth``).
 """
 
+from typing import Any
+
 import pytest
 
 from kapataz.domain.documents.review import ReviewReasonCode, review_reasons
@@ -43,8 +45,8 @@ def test_el_vocabulario_de_la_verdad_es_un_subconjunto_de_los_motivos() -> None:
     [truth for truth in EXTRACTED if not truth["is_trap"]],
     ids=lambda truth: truth["id"],
 )
-def test_cada_documento_tiene_exactamente_sus_motivos_esperados(truth: dict[str, object]) -> None:
-    assert _codes(truth) == sorted(truth["expected_review_reasons"])  # type: ignore[arg-type]
+def test_cada_documento_tiene_exactamente_sus_motivos_esperados(truth: dict[str, Any]) -> None:
+    assert _codes(truth) == sorted(truth["expected_review_reasons"])
 
 
 @pytest.mark.parametrize(

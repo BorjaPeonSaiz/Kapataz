@@ -1,5 +1,7 @@
 """Protección CSRF por doble envío firmado y ligado a la sesión (ADR-025, F-07)."""
 
+from typing import Any
+
 import pytest
 
 from kapataz.api.cookies import (
@@ -19,8 +21,8 @@ from tests.support import (
 
 pytestmark = [pytest.mark.req("RF-AC-01"), pytest.mark.owasp("A01")]
 
-LOGIN = {"email": "ana@ejemplo.es", "password": "lo-que-sea-largo"}
-EMAIL = "ana@ejemplo.es"
+LOGIN = {"email": "ana@example.com", "password": "lo-que-sea-largo"}
+EMAIL = "ana@example.com"
 # Dominio con el que el cliente de pruebas guarda las cookies de https://testserver.
 _TEST_DOMAIN = "testserver.local"
 
@@ -124,7 +126,9 @@ def test_token_inventado_igual_en_cookie_y_cabecera_se_rechaza():
 def test_cabecera_con_caracteres_no_ascii_se_rechaza_sin_error():
     with harness() as h:
         h.client.get("/api/auth/csrf")
-        response = h.client.post("/api/auth/login", json=LOGIN, headers={CSRF_HEADER: "ñ".encode()})
+        # Una cabecera que no es ASCII: el tipo de httpx no la admite, el navegador sí.
+        bad: Any = {CSRF_HEADER: "ñ".encode()}
+        response = h.client.post("/api/auth/login", json=LOGIN, headers=bad)
 
     assert response.status_code == 403
 

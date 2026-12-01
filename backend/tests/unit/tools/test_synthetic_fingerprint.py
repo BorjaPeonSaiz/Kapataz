@@ -11,7 +11,7 @@ Dos cosas:
   que no son la imagen (S3-R-06).
 
 Los PDF manipulados se construyen aquí, sin el código del generador, como lo haría
-quien quiera colar uno en un PR. Sin req en todo el módulo: verifican el dataset de
+quien quiera colar uno en un PR. Marcador infra en todo el módulo: verifican el dataset de
 ``samples/`` y ``evals/``, no un requisito de la app.
 """
 
@@ -41,6 +41,10 @@ if TYPE_CHECKING:
 
     from synthetic.model import SyntheticDataset
     from synthetic.output import RenderedDocument
+
+pytestmark = pytest.mark.infra(
+    "huella del dataset de samples/ y evals/ (ADR-020), no un requisito de la app"
+)
 
 _STREAM = re.compile(rb"(?<!end)stream\r?\n")
 _LENGTH = re.compile(rb"/Length (\d+)")

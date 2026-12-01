@@ -39,13 +39,15 @@ from synthetic.planning import SCANNED_PERCENT
 from tests.unit.tools.synthetic_support import assert_unreachable_phones
 
 if TYPE_CHECKING:
+    from datetime import date
+
     from synthetic.model import SyntheticDataset
 
-# Marcadores de requisito (convención «Sin req» del repositorio): lo que carga
-# seed_demo.py en el espacio de demostración (profesional, clientes, catálogo y
-# presupuestos) lleva RF-CF-04. El histórico de facturas y el plan de los PDF solo
-# alimentan las evaluaciones de la ingesta: esas pruebas verifican el dataset, no
-# RF-IN-02, RF-IN-05, RF-FA-05, RN-F-05 ni RN-F-13, que se prueban contra la app.
+# Marcadores: lo que carga seed_demo.py en el espacio de demostración (profesional,
+# clientes, catálogo y presupuestos) lleva RF-CF-04. El histórico de facturas y el
+# plan de los PDF solo alimentan las evaluaciones de la ingesta: esas pruebas llevan
+# infra, porque verifican el dataset y no RF-IN-02, RF-IN-05, RF-FA-05, RN-F-05 ni
+# RN-F-13, que se prueban contra la app.
 
 
 def _walk(value: object) -> list[object]:
@@ -112,7 +114,7 @@ def test_numeracion_correlativa_por_serie_y_anio_en_orden_de_fecha(
             (p.invoice_series, [(i.number, i.issue_date) for i in data.invoices]),
             (p.quote_series, [(q.number, q.issue_date) for q in data.quotes]),
         ):
-            by_year: dict[int, list[tuple[DocumentNumber, object]]] = {}
+            by_year: dict[int, list[tuple[DocumentNumber, date]]] = {}
             for number, when in items:
                 parsed = DocumentNumber.parse(number)
                 assert parsed.series.code == series
@@ -149,8 +151,8 @@ def test_catalogo_de_referencia_con_precios_coherentes(dataset: SyntheticDataset
     for data in dataset.professionals:
         catalog = {entry.key: entry for entry in data.catalog}
         assert len(catalog) >= 15
-        for document in (*data.quotes, *data.invoices):
-            for line in document.lines:
+        for lines in [*(q.lines for q in data.quotes), *(i.lines for i in data.invoices)]:
+            for line in lines:
                 if line.catalog_key is None:
                     continue
                 reference = catalog[line.catalog_key].reference_price
@@ -162,7 +164,7 @@ def test_catalogo_de_referencia_con_precios_coherentes(dataset: SyntheticDataset
 # ------------------------------------------------------------------ fiscalidad
 
 
-# Sin req: verifica las reglas fiscales del histórico de evaluación, no RF-FA-05 ni RN-F-05.
+@pytest.mark.infra("reglas fiscales del histórico de evaluación (ADR-020), no RF-FA-05 ni RN-F-05")
 def test_el_albanil_factura_a_constructoras_con_inversion_y_retencion(
     dataset: SyntheticDataset,
 ) -> None:
@@ -178,7 +180,7 @@ def test_el_albanil_factura_a_constructoras_con_inversion_y_retencion(
     assert any(i.guarantee_rate == Decimal(5) for i in bricklayer.invoices)
 
 
-# Sin req: verifica el histórico de evaluación, no RF-FA-05 ni RN-F-13.
+@pytest.mark.infra("histórico de evaluación (ADR-020), no RF-FA-05 ni RN-F-13")
 def test_el_electricista_usa_iva_general_y_reducido_sin_retencion(
     dataset: SyntheticDataset,
 ) -> None:
@@ -196,7 +198,7 @@ def test_el_electricista_usa_iva_general_y_reducido_sin_retencion(
     assert len(mixed) == 3
 
 
-# Sin req: comprueba que el generador calcula como el dominio; RN-03 lo prueba el dominio.
+@pytest.mark.infra("el generador calcula como el dominio; RN-03 lo prueba el dominio")
 def test_los_totales_de_un_solo_tipo_coinciden_con_los_del_dominio(
     dataset: SyntheticDataset,
 ) -> None:
@@ -274,7 +276,7 @@ def test_hay_particulares_con_el_mismo_nombre_y_distinto_nif(
         pair = [c for c in privates if c.name == twins[0]]
         assert pair[0].tax_id != pair[1].tax_id
         assert pair[0].address != pair[1].address
-        used = {d.customer_key for d in (*data.invoices, *data.quotes)}
+        used = {i.customer_key for i in data.invoices} | {q.customer_key for q in data.quotes}
         assert {c.key for c in pair} <= used
 
 
@@ -311,7 +313,7 @@ def test_los_presupuestos_cubren_los_estados_de_un_historico(dataset: SyntheticD
 # ------------------------------------------------------------------ documentos
 
 
-# Sin req: verifica el plan de los PDF de evaluación de RF-IN-02 y RF-IN-05, no el requisito.
+@pytest.mark.infra("plan de los PDF de evaluación de RF-IN-02 y RF-IN-05, no el requisito")
 def test_reparto_de_maquetaciones_escaneados_errores_trampas_y_otros(
     dataset: SyntheticDataset,
 ) -> None:
@@ -365,7 +367,7 @@ def test_otras_semillas_tambien_cumplen_el_plan(seed: int) -> None:
     for data in other.professionals:
         assert 40 <= len(data.invoices) <= 60
         assert 20 <= len(data.quotes) <= 30
-        used = {d.customer_key for d in (*data.invoices, *data.quotes)}
+        used = {i.customer_key for i in data.invoices} | {q.customer_key for q in data.quotes}
         assert used == {c.key for c in data.customers}
     special = render_all(
         other,
@@ -396,7 +398,7 @@ def _texts(dataset: SyntheticDataset) -> list[str]:
     return [value for value in _walk(dataset) if isinstance(value, str)]
 
 
-# Sin req: fijan que los datos de contacto del dataset no pueden ser de nadie (ADR-020).
+@pytest.mark.infra("los datos de contacto del dataset no pueden ser de nadie (ADR-020)")
 def test_los_correos_solo_usan_dominios_reservados(dataset: SyntheticDataset) -> None:
     domains = {match.group(1) for text in _texts(dataset) for match in _EMAIL.finditer(text)}
     assert domains
@@ -404,7 +406,7 @@ def test_los_correos_solo_usan_dominios_reservados(dataset: SyntheticDataset) ->
     assert email("Electricidad Ñandú").endswith("@correo.example")
 
 
-# Sin req: fija el patrón ficticio de los teléfonos (ADR-020).
+@pytest.mark.infra("patrón ficticio de los teléfonos del dataset (ADR-020)")
 def test_los_telefonos_son_del_segmento_sin_atribuir_y_no_se_pueden_marcar(
     dataset: SyntheticDataset,
 ) -> None:
@@ -420,7 +422,7 @@ def test_los_telefonos_son_del_segmento_sin_atribuir_y_no_se_pueden_marcar(
         assert phone(rng, mobile=False).startswith("49")
 
 
-# Sin req: fija la entidad inexistente de los IBAN y su mod 97 (ADR-020).
+@pytest.mark.infra("entidad inexistente de los IBAN del dataset y su mod 97 (ADR-020)")
 def test_los_iban_son_de_una_entidad_inexistente_con_control_valido(
     dataset: SyntheticDataset,
 ) -> None:

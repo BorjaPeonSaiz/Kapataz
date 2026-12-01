@@ -16,6 +16,7 @@ para cada una:
 
 import asyncio
 from datetime import date
+from typing import Any
 
 import pytest
 
@@ -27,7 +28,7 @@ from tests.integration.persistence.sql_support import attempt
 SEARCH_PATH = "search_path=pg_catalog, pg_temp"
 
 # Una tabla temporal que se hace pasar por invoices, con la factura en borrador.
-_SHADOW_INVOICES = [
+_SHADOW_INVOICES: list[tuple[str, dict[str, Any]]] = [
     ("CREATE TEMP TABLE invoices (id uuid, status text)", {}),
     ("INSERT INTO pg_temp.invoices VALUES (:id, 'draft')", {}),
 ]

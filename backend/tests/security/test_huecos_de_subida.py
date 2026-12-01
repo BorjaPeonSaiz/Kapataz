@@ -340,7 +340,7 @@ def test_la_subida_valida_la_sesion_antes_de_esperar_y_otra_vez_antes_de_importa
 ):
     with harness() as h:
         log_in(h, "huecos@example.com")
-        use_case = h.client.app.state.services.authenticate_session
+        use_case = h.app.state.services.authenticate_session
         real = use_case.execute
         calls: list[object] = []
 
@@ -363,7 +363,7 @@ def test_una_sesion_cerrada_mientras_la_subida_espera_responde_401_sin_importar(
     """S4-19: la sesión se cierra entre la comprobación del middleware y la importación."""
     with harness() as h:
         log_in(h, "revocada@example.com")
-        services = h.client.app.state.services
+        services = h.app.state.services
         authenticate = services.authenticate_session
         real_authenticate = authenticate.execute
         real_import = services.import_documents.execute
@@ -385,7 +385,7 @@ def test_una_sesion_cerrada_mientras_la_subida_espera_responde_401_sin_importar(
         monkeypatch.setattr(authenticate, "execute", revoked_while_waiting)
         monkeypatch.setattr(services.import_documents, "execute", counted_import)
         response = h.upload(("Factura.pdf", pdf_bytes()))
-        stored = dict(h.uow_factory.state.documents)
+        stored = dict(h.memory_uow.state.documents)
 
     assert response.status_code == 401, response.text
     assert response.headers["content-type"].startswith("application/problem+json")

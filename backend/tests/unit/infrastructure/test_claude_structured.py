@@ -8,6 +8,7 @@ salida estructurada, caché del sistema, nada de ``temperature`` ni de
 
 import asyncio
 import json
+from typing import Any
 
 import anthropic
 import httpx2
@@ -101,7 +102,7 @@ class Api:
 
     def __init__(self, *responses: httpx2.Response | Exception) -> None:
         self._responses = list(responses)
-        self.bodies: list[dict[str, object]] = []
+        self.bodies: list[dict[str, Any]] = []
         self.headers: list[httpx2.Headers] = []
 
     def handler(self, request: httpx2.Request) -> httpx2.Response:

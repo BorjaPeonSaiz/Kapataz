@@ -31,7 +31,9 @@ def _app_harness(database, **kwargs):
     )
 
 
-# Sin req: /api/health es infraestructura; no mide la disponibilidad de RNF-03.
+@pytest.mark.infra(
+    "/api/health es infraestructura de despliegue; no mide la disponibilidad de RNF-03"
+)
 def test_health_con_base_de_datos_real(database):
     with _app_harness(database) as h:
         response = h.client.get("/api/health")

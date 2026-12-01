@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from kapataz import healthcheck
 from kapataz.infrastructure.settings import Settings
@@ -18,9 +18,9 @@ def test_sin_app_env_la_configuracion_no_se_carga(monkeypatch):
     monkeypatch.delenv("APP_ENV", raising=False)
     with pytest.raises(ValidationError, match="app_env"):
         Settings(
-            _env_file=None,  # type: ignore[call-arg]
+            _env_file=None,
             database_url="postgresql://kapataz_app:x@localhost:5432/kapataz",
-            secret_key=TEST_SECRET_KEY,
+            secret_key=SecretStr(TEST_SECRET_KEY),
         )
 
 

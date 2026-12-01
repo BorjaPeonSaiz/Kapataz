@@ -41,7 +41,7 @@ async def _collect(llm: FakeLlm) -> list[str]:
     return [chunk async for chunk in llm.stream_reply([ChatTurn("user", "hola")])]
 
 
-# Sin req: prueba el doble FakeLlm (ADR-008), no un requisito.
+@pytest.mark.infra("doble FakeLlm (ADR-008)")
 def test_fake_llm_es_determinista_y_trocea_la_respuesta():
     first = asyncio.run(_collect(FakeLlm()))
     second = asyncio.run(_collect(FakeLlm()))
@@ -50,7 +50,7 @@ def test_fake_llm_es_determinista_y_trocea_la_respuesta():
     assert "".join(first) == DEFAULT_REPLY
 
 
-# Sin req: prueba el doble FakeLlm; RNF-08 se comprueba en la API (test_health, test_chat_sse).
+@pytest.mark.infra("doble FakeLlm; RNF-08 se comprueba en la API (test_health, test_chat_sse)")
 def test_fake_llm_simula_caida():
     llm = FakeLlm("a b c", fail_after_chunks=1)
     with pytest.raises(LlmUnavailableError):
@@ -76,7 +76,7 @@ def test_los_dobles_de_la_app_no_guardan_lo_que_reciben(captured_logs):
     assert "secreto" not in output
 
 
-# Sin req: prueba el doble FakeSubscriptions; RN-12 se comprueba en test_chat_sse.
+@pytest.mark.infra("doble FakeSubscriptions; RN-12 se comprueba en test_chat_sse")
 def test_fake_subscriptions_activa_por_defecto():
     subscriptions = FakeSubscriptions()
     tenant = TenantId(uuid4())
@@ -85,7 +85,7 @@ def test_fake_subscriptions_activa_por_defecto():
     assert not asyncio.run(subscriptions.is_active(tenant))
 
 
-# Sin req: prueba los relojes (Clock), infraestructura sin requisito propio.
+@pytest.mark.infra("relojes del puerto Clock (ADR-001)")
 def test_relojes():
     assert SystemClock().now().tzinfo is UTC
     start = datetime(2026, 1, 1, tzinfo=UTC)
@@ -107,7 +107,7 @@ def test_a04_password_argon2id():
     assert not asyncio.run(hasher.verify("no-es-un-hash", "otra-cosa"))
 
 
-# Sin req: comprueba el hasher de apoyo de las pruebas, no código de la app.
+@pytest.mark.infra("hasher de apoyo de las pruebas")
 def test_hasher_de_pruebas_tambien_es_argon2id():
     assert asyncio.run(fast_hasher().hash("x" * 12)).startswith("$argon2id$")
 
@@ -123,14 +123,14 @@ def test_configuracion_lee_la_lista_de_emails_separada_por_comas():
     ]
 
 
-# Sin req: ningún requisito trata de los secretos en los errores de configuración.
+@pytest.mark.infra("los errores de configuración no vuelcan secretos")
 def test_configuracion_no_vuelca_secretos_en_errores():
     with pytest.raises(ValueError, match="SECRET_KEY") as error:
         make_settings(secret_key="corta-y-secreta")
     assert "corta-y-secreta" not in str(error.value)
 
 
-# Sin req: elección del driver de la base de datos, infraestructura sin requisito.
+@pytest.mark.infra("driver de la base de datos")
 @pytest.mark.parametrize(
     "url",
     [
@@ -171,7 +171,7 @@ class _WaitForHeartbeat:
             await asyncio.sleep(0.01)
 
 
-# Sin req: arranque, latido y parada del proceso worker; no mide la disponibilidad de RNF-03.
+@pytest.mark.infra("arranque, latido y parada del worker; no mide la disponibilidad de RNF-03")
 def test_worker_arranca_late_procesa_la_cola_y_para_al_cancelarlo(tmp_path, captured_logs):
     factory, storage = MemoryUnitOfWorkFactory(), MemoryFileStorage()
     tenant_id = TenantId(uuid4())
@@ -226,7 +226,7 @@ def test_worker_arranca_late_procesa_la_cola_y_para_al_cancelarlo(tmp_path, capt
     assert events == ["worker_iniciado", "ingesta_terminada", "worker_detenido"]
 
 
-# Sin req: el punto de entrada del contenedor (python -m kapataz.worker).
+@pytest.mark.infra("punto de entrada del contenedor (python -m kapataz.worker)")
 def test_el_proceso_worker_arranca_con_la_configuracion(monkeypatch):
     settings = make_settings()
     received: list[object] = []

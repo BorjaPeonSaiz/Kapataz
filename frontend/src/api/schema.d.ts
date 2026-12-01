@@ -1027,6 +1027,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
             403: {
                 headers: {
@@ -1124,6 +1133,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
             };
             /** @description Sin sesión o credenciales incorrectas */
             401: {
@@ -1238,7 +1256,31 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": string;
+                    "text/event-stream": {
+                        /** @constant */
+                        event: "token";
+                        data: string;
+                        retry?: number;
+                    } | {
+                        /** @constant */
+                        event: "done";
+                        data: string;
+                        retry?: number;
+                    } | {
+                        /** @constant */
+                        event: "error";
+                        data: string;
+                        retry?: number;
+                    };
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Sin sesión o credenciales incorrectas */
@@ -1336,6 +1378,15 @@ export interface operations {
                     "application/json": components["schemas"]["UploadOut"];
                 };
             };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Sin sesión o credenciales incorrectas */
             401: {
                 headers: {
@@ -1398,7 +1449,22 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": string;
+                    "text/event-stream": {
+                        /** @constant */
+                        event: "ready";
+                        data: string;
+                        retry?: number;
+                    } | {
+                        /** @constant */
+                        event: "document";
+                        data: string;
+                        retry?: number;
+                    } | {
+                        /** @constant */
+                        event: "resync";
+                        data: string;
+                        retry?: number;
+                    };
                 };
             };
             /** @description Sin sesión o credenciales incorrectas */
@@ -1583,6 +1649,15 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentDetailOut"];
                 };
             };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Sin sesión o credenciales incorrectas */
             401: {
                 headers: {
@@ -1652,6 +1727,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentDetailOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Sin sesión o credenciales incorrectas */
@@ -1924,6 +2008,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentDetailOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Sin sesión o credenciales incorrectas */

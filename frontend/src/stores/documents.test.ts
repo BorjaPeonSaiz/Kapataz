@@ -353,7 +353,7 @@ describe("store de documentos", () => {
     expect(store.loading).toBe(false);
   });
 
-  it("el lote y los fallos de IA salen de todos los estados, no del filtro activo req(RF-IN-01)", async () => {
+  it("el lote y los fallos de IA salen de todos los estados, no del filtro activo req('RF-IN-01')", async () => {
     const stream = sseStream();
     route({
       list: (req) => {
@@ -388,7 +388,7 @@ describe("store de documentos", () => {
     store.disconnect();
   });
 
-  it("el lote y los avisos recorren todas las páginas de la lista req(RF-IN-01)", async () => {
+  it("el lote y los avisos recorren todas las páginas de la lista req('RF-IN-01')", async () => {
     const stream = sseStream();
     route({
       list: (req) => {
@@ -421,7 +421,7 @@ describe("store de documentos", () => {
     expect(Object.keys(store.aiFailures).sort()).toEqual([ID_A, ID_B].sort());
   });
 
-  it("un cursor que nunca acaba se corta en un tope de páginas req(RF-IN-01)", async () => {
+  it("un cursor que nunca acaba se corta en un tope de páginas req('RF-IN-01')", async () => {
     route({
       list: () => page([doc(ID_A, { status: "uploaded" })], "siempre"),
       events: () => sseStream().response,
@@ -431,7 +431,7 @@ describe("store de documentos", () => {
     expect(calls("/api/documents")).toHaveLength(10);
   });
 
-  it("un lote nuevo descarta el anterior si ya había terminado req(RF-IN-01)", () => {
+  it("un lote nuevo descarta el anterior si ya había terminado req('RF-IN-01')", () => {
     const store = useDocumentsStore();
     store.trackBatch([ID_A]);
     store.trackBatch([ID_B]);
@@ -443,7 +443,7 @@ describe("store de documentos", () => {
     expect(Object.keys(store.batch)).toEqual(["cccccccc-cccc-4ccc-8ccc-cccccccccccc"]);
   });
 
-  it("una acción con suscripcion-inactiva pasa el store a solo lectura req(RN-12)", async () => {
+  it("una acción con suscripcion-inactiva pasa el store a solo lectura req('RN-12')", async () => {
     route({
       list: () => page([]),
       events: () => sseStream().response,

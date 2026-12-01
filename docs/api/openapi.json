@@ -73,6 +73,16 @@
           "202": {
             "description": "Successful Response"
           },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
             "content": {
@@ -181,6 +191,16 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "401": {
             "description": "Sin sesión o credenciales incorrectas",
@@ -304,7 +324,106 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "type": "string"
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "event": {
+                          "const": "token"
+                        },
+                        "data": {
+                          "type": "string",
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "properties": {
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "text"
+                            ]
+                          }
+                        },
+                        "retry": {
+                          "type": "integer",
+                          "minimum": 0.0
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "event",
+                        "data"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "event": {
+                          "const": "done"
+                        },
+                        "data": {
+                          "type": "string",
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "type": "object",
+                            "maxProperties": 0
+                          }
+                        },
+                        "retry": {
+                          "type": "integer",
+                          "minimum": 0.0
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "event",
+                        "data"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "event": {
+                          "const": "error"
+                        },
+                        "data": {
+                          "type": "string",
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "properties": {
+                              "detail": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "detail"
+                            ]
+                          }
+                        },
+                        "retry": {
+                          "type": "integer",
+                          "minimum": 0.0
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "event",
+                        "data"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -367,6 +486,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UploadOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -540,7 +669,79 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "type": "string"
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "event": {
+                          "const": "ready"
+                        },
+                        "data": {
+                          "type": "string",
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "type": "object",
+                            "maxProperties": 0
+                          }
+                        },
+                        "retry": {
+                          "type": "integer",
+                          "minimum": 0.0
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "event",
+                        "data"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "event": {
+                          "const": "document"
+                        },
+                        "data": {
+                          "type": "string",
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "$ref": "#/components/schemas/DocumentProgressOut"
+                          }
+                        },
+                        "retry": {
+                          "type": "integer",
+                          "minimum": 0.0
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "event",
+                        "data"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "event": {
+                          "const": "resync"
+                        },
+                        "data": {
+                          "type": "string",
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "type": "object",
+                            "maxProperties": 0
+                          }
+                        },
+                        "retry": {
+                          "type": "integer",
+                          "minimum": 0.0
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "event",
+                        "data"
+                      ]
+                    }
+                  ]
                 }
               }
             }
@@ -788,6 +989,16 @@
               }
             }
           },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Sin sesión o credenciales incorrectas",
             "content": {
@@ -878,6 +1089,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DocumentDetailOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -1229,6 +1450,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DocumentDetailOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }

@@ -10,6 +10,7 @@ creación y emisión sigue aplicando todas las reglas.
 
 import dataclasses
 from datetime import date
+from typing import Any
 
 import pytest
 
@@ -56,12 +57,12 @@ def _amounts(totals: InvoiceTotals) -> IssuedAmounts:
     )
 
 
-def _fields(invoice: Invoice) -> dict[str, object]:
+def _fields(invoice: Invoice) -> dict[str, Any]:
     return {field.name: getattr(invoice, field.name) for field in dataclasses.fields(invoice)}
 
 
 def _reload[T: Invoice](
-    invoice: T, *, issued_amounts: IssuedAmounts | None = None, **changes: object
+    invoice: T, *, issued_amounts: IssuedAmounts | None = None, **changes: Any
 ) -> T:
     """Lo que hace el repositorio al leer una emitida: sus campos y sus importes guardados."""
     stored = issued_amounts or _amounts(invoice.totals)
@@ -82,7 +83,9 @@ def _issued_corrective() -> CorrectiveInvoice:
             ),
         ),
     )
-    return issue(draft_corrective)
+    issued = issue(draft_corrective)
+    assert isinstance(issued, CorrectiveInvoice)
+    return issued
 
 
 @pytest.mark.req("RN-F-02")

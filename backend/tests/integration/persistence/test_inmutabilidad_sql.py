@@ -195,7 +195,7 @@ def test_las_tablas_fiscales_no_se_vacian(database, table):
     # inmutable (KZF02), que la API traduce a otro problema.
     with pytest.raises(DBAPIError, match="TRUNCATE no está permitido") as raised:
         run_sql(database, OWNER_ROLE, f"TRUNCATE {table} CASCADE")
-    assert raised.value.orig.sqlstate == "KZF00"
+    assert getattr(raised.value.orig, "sqlstate", None) == "KZF00"
     assert "RN-F-02" not in str(raised.value)
 
 

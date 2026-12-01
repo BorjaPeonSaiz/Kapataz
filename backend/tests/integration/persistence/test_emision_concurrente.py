@@ -139,7 +139,7 @@ def test_veinte_procesos_en_una_cuenta_sin_huecos_ni_duplicados(app_factory, dat
     outcomes = run_in_processes(database, _one_job_per_process(tenant_id, drafts))
 
     _assert_no_errors(outcomes)
-    assert sorted(o.number for o in outcomes) == _f(2026, *range(1, PROCESSES + 1))
+    assert sorted(str(o.number) for o in outcomes) == _f(2026, *range(1, PROCESSES + 1))
     assert _issued_numbers(database, tenant_id) == {("F", 2026): list(range(1, PROCESSES + 1))}
     assert _counters(database, tenant_id) == {("F", 2026): (PROCESSES, date(2026, 11, 18))}
     chain = _assert_single_chain(app_factory, database, tenant_id, PROCESSES)
@@ -171,7 +171,7 @@ def test_varias_cuentas_a_la_vez_cada_una_con_su_numeracion_y_su_cadena(app_fact
     for tenant_id, drafts in accounts:
         mine = [o for o in outcomes if o.tenant_id == tenant_id]
         assert {o.invoice_id for o in mine} == set(drafts)
-        assert sorted(o.number for o in mine) == _f(2026, *range(1, PROCESSES + 1))
+        assert sorted(str(o.number) for o in mine) == _f(2026, *range(1, PROCESSES + 1))
         assert _issued_numbers(database, tenant_id) == {("F", 2026): list(range(1, PROCESSES + 1))}
         assert _counters(database, tenant_id) == {("F", 2026): (PROCESSES, date(2026, 11, 18))}
         chain = _assert_single_chain(app_factory, database, tenant_id, PROCESSES)

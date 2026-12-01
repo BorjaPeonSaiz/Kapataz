@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-import httpx
+import httpx2
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from kapataz.api.app import create_app
@@ -82,6 +83,29 @@ class Harness:
     subscriptions: FakeSubscriptions
 
     @property
+    def app(self) -> FastAPI:
+        """La app de FastAPI que hay detrás del cliente."""
+        app = self.client.app
+        assert isinstance(app, FastAPI)
+        return app
+
+    @property
+    def memory_uow(self) -> MemoryUnitOfWorkFactory:
+        """La unidad de trabajo en memoria, para mirar su estado (no vale con PostgreSQL)."""
+        assert isinstance(self.uow_factory, MemoryUnitOfWorkFactory)
+        return self.uow_factory
+
+    @property
+    def memory_storage(self) -> MemoryFileStorage:
+        assert isinstance(self.storage, MemoryFileStorage)
+        return self.storage
+
+    @property
+    def memory_changes(self) -> MemoryDocumentChangeFeed:
+        assert isinstance(self.document_changes, MemoryDocumentChangeFeed)
+        return self.document_changes
+
+    @property
     def cookies(self) -> AuthCookies:
         """Nombres de las cookies con esta configuración (``__Host-`` con ``cookie_secure``)."""
         return AuthCookies(secure=self.settings.cookie_secure)
@@ -95,13 +119,13 @@ class Harness:
         assert token is not None
         return token
 
-    def post(self, path: str, json: dict[str, Any] | None = None) -> httpx.Response:
+    def post(self, path: str, json: dict[str, Any] | None = None) -> httpx2.Response:
         return self.client.post(path, json=json, headers={CSRF_HEADER: self.csrf_token()})
 
-    def put(self, path: str, json: dict[str, Any]) -> httpx.Response:
+    def put(self, path: str, json: dict[str, Any]) -> httpx2.Response:
         return self.client.put(path, json=json, headers={CSRF_HEADER: self.csrf_token()})
 
-    def upload(self, *files: tuple[str, bytes]) -> httpx.Response:
+    def upload(self, *files: tuple[str, bytes]) -> httpx2.Response:
         """Sube PDF a /api/documents como lo hace el navegador (multipart, campo files)."""
         return self.client.post(
             "/api/documents",
@@ -119,7 +143,7 @@ class Harness:
         response = self.post("/api/auth/verify-email", {"token": self.last_verification_token()})
         assert response.status_code == 204, response.text
 
-    def log_in(self, email: str, password: str = STRONG_PASSWORD) -> httpx.Response:
+    def log_in(self, email: str, password: str = STRONG_PASSWORD) -> httpx2.Response:
         return self.post("/api/auth/login", {"email": email, "password": password})
 
 
@@ -188,7 +212,7 @@ def parse_sse(body: str) -> list[tuple[str, str]]:
     return events
 
 
-def set_cookie_headers(response: httpx.Response, name: str) -> list[str]:
+def set_cookie_headers(response: httpx2.Response, name: str) -> list[str]:
     return [
         value for value in response.headers.get_list("set-cookie") if value.startswith(f"{name}=")
     ]

@@ -26,6 +26,7 @@ from kapataz.application.ports.structured_llm import (
     LlmUsage,
     StructuredRequest,
 )
+from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.source_document import FailureReason, TextSource
 from kapataz.infrastructure.clock import FrozenClock
@@ -121,7 +122,7 @@ def test_una_pagina_sin_seudonimizar_no_se_graba_ni_se_envia():
     recorder = RecordingLlm(inner)
     request = _request()
     # Un str en lugar de un SanitizedPrompt: el tipo no lo impide en tiempo de ejecución.
-    raw = replace(request.document[0], text=INVOICE_PAGE)
+    raw = replace(request.document[0], text=INVOICE_PAGE)  # type: ignore[arg-type]
     tampered = replace(request, document=(raw,))
 
     with pytest.raises(NotSanitizedError):
@@ -174,7 +175,7 @@ def _interpreter(llm):
 
 
 def _run(interpreter):
-    document = new_document(FIXED_ID).mark_read(TextSource.PDF_TEXT)
+    document = new_document(TenantId(FIXED_ID)).mark_read(TextSource.PDF_TEXT)
     text = DocumentText((DocumentPage(1, INVOICE_PAGE, TextSource.PDF_TEXT),))
     return asyncio.run(interpreter.interpret(document, text))
 

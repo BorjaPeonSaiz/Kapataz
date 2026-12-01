@@ -7,7 +7,7 @@ import pytest
 from kapataz.api.cookies import LOCAL_SESSION_COOKIE, SESSION_COOKIE
 from tests.support import STRONG_PASSWORD, harness, make_settings, set_cookie_headers
 
-EMAIL = "ana@ejemplo.es"
+EMAIL = "ana@example.com"
 
 
 @pytest.mark.req("RF-AC-01")
@@ -48,7 +48,7 @@ def test_cookie_sin_secure_si_cookie_secure_es_false():
     ("email", "password", "verify"),
     [
         (EMAIL, "contrasena-equivocada", True),
-        ("nadie@ejemplo.es", STRONG_PASSWORD, True),
+        ("nadie@example.com", STRONG_PASSWORD, True),
         (EMAIL, STRONG_PASSWORD, False),
         ("no-es-un-email", STRONG_PASSWORD, True),
     ],
@@ -109,6 +109,7 @@ def test_logout_revoca_la_sesion_en_el_servidor():
         h.register_and_verify(EMAIL)
         h.log_in(EMAIL)
         token = h.client.cookies.get(SESSION_COOKIE)
+        assert token is not None
 
         response = h.post("/api/auth/logout")
         assert response.status_code == 204
@@ -133,6 +134,7 @@ def test_login_renueva_la_sesion_y_revoca_la_anterior():
         h.register_and_verify(EMAIL)
         h.log_in(EMAIL)
         old = h.client.cookies.get(SESSION_COOKIE)
+        assert old is not None
         h.log_in(EMAIL)
         new = h.client.cookies.get(SESSION_COOKIE)
 

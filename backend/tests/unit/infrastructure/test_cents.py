@@ -1,6 +1,5 @@
-"""Conversor único entre Money y céntimos (ADR-009) y adaptador nulo de envío (ADR-012)."""
+"""Conversor único entre Money y céntimos (ADR-009)."""
 
-import asyncio
 from decimal import Decimal
 
 import pytest
@@ -9,7 +8,6 @@ from hypothesis import strategies as st
 from sqlalchemy.dialects import postgresql
 
 from kapataz.domain.billing.money import MAX_ABS_AMOUNT, Money
-from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
 from kapataz.infrastructure.persistence.money import Cents, cents_to_money, money_to_cents
 
 _MAX_CENTS = int(MAX_ABS_AMOUNT * 100)
@@ -62,9 +60,3 @@ def test_la_columna_cents_convierte_en_los_dos_sentidos():
 def test_la_columna_cents_solo_admite_money(value):
     with pytest.raises(TypeError):
         Cents().process_bind_param(value, _DIALECT)
-
-
-# Sin req: el adaptador nulo no tiene comportamiento que trazar; la llamada desde la
-# emisión la cubre test_issue_invoice.py (RF-VF-01).
-def test_el_adaptador_nulo_no_hace_nada():
-    assert asyncio.run(NullBillingRecordSubmission().submit(object())) is None  # type: ignore[arg-type]

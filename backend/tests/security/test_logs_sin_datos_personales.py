@@ -22,7 +22,7 @@ pytestmark = pytest.mark.owasp("A09")
 
 @pytest.mark.req("RNF-01")
 def test_flujo_de_cuenta_no_deja_datos_personales_en_logs(captured_logs):
-    email = "maria.garcia@ejemplo.es"
+    email = "maria.garcia@example.com"
     with harness() as h:
         h.register_and_verify(email)
         verification_token = h.last_verification_token()
@@ -39,10 +39,11 @@ def test_flujo_de_cuenta_no_deja_datos_personales_en_logs(captured_logs):
         assert secret not in output
 
 
+@pytest.mark.infra("la traza de cada petición lleva la cuenta (observabilidad)")
 def test_log_de_peticion_lleva_la_cuenta_tras_autenticar(captured_logs):
     with harness() as h:
-        h.register_and_verify("ana@ejemplo.es")
-        h.log_in("ana@ejemplo.es")
+        h.register_and_verify("ana@example.com")
+        h.log_in("ana@example.com")
         tenant_id = h.client.get("/api/auth/me").json()["tenant_id"]
 
     lines = [json.loads(line) for line in captured_logs.getvalue().splitlines() if line.strip()]
@@ -54,7 +55,7 @@ def test_log_de_peticion_lleva_la_cuenta_tras_autenticar(captured_logs):
 @pytest.mark.parametrize(
     ("text", "replacement"),
     [
-        ("escribe a ana.lopez+obra@ejemplo.es mañana", "[EMAIL]"),
+        ("escribe a ana.lopez+obra@example.com mañana", "[EMAIL]"),
         ("NIF 12345678Z del cliente", "[NIF]"),
         ("NIE X1234567L", "[NIF]"),
         # S2-09: NIF de personas sin DNI ni NIE (menores, extranjeros sin NIE).
@@ -127,6 +128,7 @@ def test_la_traza_de_un_error_de_base_de_datos_no_lleva_su_texto(captured_logs):
         assert secret not in output
 
 
+@pytest.mark.infra("fuera de la base de datos, la traza de un error es la de siempre")
 def test_la_traza_de_otros_errores_no_cambia(captured_logs):
     # Fuera de la base de datos, la traza es la de siempre (después se enmascara).
     def fails() -> None:
@@ -141,6 +143,7 @@ def test_la_traza_de_otros_errores_no_cambia(captured_logs):
     assert line["exception"].endswith("ValueError: importe no válido")
 
 
+@pytest.mark.infra("el enmascarado de los logs respeta los identificadores técnicos")
 def test_enmascarado_no_toca_identificadores():
     request_id = "3f9a1c2b4d5e6f708192a3b4c5d6e7f8"
     uuid = "0b6f1d2e-3c4a-4b5c-8d9e-0f1a2b3c4d5e"

@@ -44,6 +44,10 @@ type Run = Callable[
 ]
 
 
+async def _awaited[T](awaitable: Awaitable[T]) -> T:
+    return await awaitable
+
+
 @dataclass(frozen=True)
 class Case:
     document: Callable[[], SourceDocument]
@@ -124,11 +128,11 @@ def test_sin_suscripcion_no_se_cambia_ningun_documento(case: Case) -> None:
     inactive.deactivate(tenant_id)
 
     with pytest.raises(SubscriptionInactiveError):
-        asyncio.run(case.run(factory, inactive, tenant_id, document))
+        asyncio.run(_awaited(case.run(factory, inactive, tenant_id, document)))
 
     assert factory.state == before
     # Con la suscripción activa, lo mismo sale bien: el rechazo era por RN-12.
-    changed = asyncio.run(case.run(factory, FakeSubscriptions(), tenant_id, document))
+    changed = asyncio.run(_awaited(case.run(factory, FakeSubscriptions(), tenant_id, document)))
     assert factory.state.documents[document.id] == changed != document
 
 

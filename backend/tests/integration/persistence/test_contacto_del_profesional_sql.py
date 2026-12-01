@@ -61,13 +61,13 @@ def test_contacto_ida_y_vuelta_normalizado_y_vuelta_a_nulos(app_factory, databas
         tenant_id,
         trade_name="Electricidad Ejemplo",
         phone=PhoneNumber.parse("612 34 56 78"),
-        email=EmailAddress.parse("Taller@Ejemplo.es"),
+        email=EmailAddress.parse("Taller@Example.com"),
         iban=Iban.parse("ES91 2100 0418 4502 0005 1332"),
     )
     _save(app_factory, full)
     assert _get(app_factory, tenant_id) == full
     assert run_sql(database, OWNER_ROLE, _CONTACT, {"t": tenant_id}) == [
-        ("Electricidad Ejemplo", "+34612345678", "taller@ejemplo.es", IBAN)
+        ("Electricidad Ejemplo", "+34612345678", "taller@example.com", IBAN)
     ]
 
     cleared = _professional(tenant_id)
@@ -105,9 +105,9 @@ _REJECTED = {
     "telefono-espanol-por-3": ("phone", "+34312345678", "phone_e164"),
     "telefono-empieza-por-0": ("phone", "+0123456789", "phone_e164"),
     "telefono-con-letras": ("phone", "+34612345abc", "phone_e164"),
-    "email-con-mayusculas": ("email", "Taller@ejemplo.es", "email_normalized"),
-    "email-con-espacios": ("email", " taller@ejemplo.es", "email_normalized"),
-    "email-sin-dominio": ("email", "taller@ejemplo", "email_normalized"),
+    "email-con-mayusculas": ("email", "Taller@example.com", "email_normalized"),
+    "email-con-espacios": ("email", " taller@example.com", "email_normalized"),
+    "email-sin-dominio": ("email", "taller@example", "email_normalized"),
     "iban-en-minusculas": ("iban", IBAN.lower(), "iban_normalized"),
     "iban-con-espacios": ("iban", "ES91 2100 0418 4502 0005 1332", "iban_normalized"),
     "iban-corto": ("iban", "ES91210004184", "iban_normalized"),

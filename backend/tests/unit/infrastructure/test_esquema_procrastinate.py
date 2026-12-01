@@ -23,7 +23,7 @@ def _migration():
     return module
 
 
-# Sin req: la copia del esquema de la cola sigue a la versión instalada de procrastinate.
+@pytest.mark.infra("la copia del esquema de la cola sigue a la versión instalada de procrastinate")
 def test_la_copia_del_esquema_es_la_de_la_version_instalada():
     migration = _migration()
     installed = files(procrastinate).joinpath("sql", "schema.sql").read_text(encoding="utf-8")
@@ -33,7 +33,7 @@ def test_la_copia_del_esquema_es_la_de_la_version_instalada():
     assert copy.replace("\r\n", "\n") == installed.replace("\r\n", "\n")
 
 
-# Sin req: el troceo del script en sentencias, para el driver de la app (asyncpg).
+@pytest.mark.infra("troceo del esquema de la cola en sentencias para asyncpg")
 def test_el_script_se_trocea_respetando_los_cuerpos_de_las_funciones():
     split = _migration().split_statements
     script = (
@@ -56,7 +56,7 @@ def test_el_script_se_trocea_respetando_los_cuerpos_de_las_funciones():
         list(split("CREATE TABLE t (id int)\n"))
 
 
-# Sin req: el script real se trocea entero, sin restos.
+@pytest.mark.infra("troceo del esquema de la cola en sentencias para asyncpg")
 def test_el_esquema_real_se_trocea_entero():
     migration = _migration()
     statements = list(migration.split_statements(migration.SCHEMA_SQL.read_text(encoding="utf-8")))
