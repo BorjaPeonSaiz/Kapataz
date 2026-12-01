@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Self
 
 from kapataz.domain.accounts.errors import InvalidEmailError
-from kapataz.domain.redaction import ELLIPSIS, redacted
+from kapataz.domain.redaction import redacted_email
 
 MAX_EMAIL_LENGTH = 254
 
@@ -39,11 +39,8 @@ class EmailAddress:
         return self.value
 
     def __repr__(self) -> str:
-        # Política común de ``domain.redaction``. El dominio puede ser el
-        # apellido o la empresa de alguien, así que solo queda su última parte.
-        local, _, domain = self.value.rpartition("@")
-        top_level = domain.rpartition(".")[2]
-        return f"EmailAddress('{redacted(local, head=1, tail=0)}@{ELLIPSIS}{top_level}')"
+        # Política común de ``domain.redaction``, la misma que el email de ``User``.
+        return f"EmailAddress('{redacted_email(self.value)}')"
 
 
 def _normalize(raw: str) -> str:

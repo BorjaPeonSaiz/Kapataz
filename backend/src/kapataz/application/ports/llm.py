@@ -1,14 +1,15 @@
 """LlmPort: el modelo de lenguaje visto desde la aplicación (ADR-005, ADR-008)."""
 
 from collections.abc import AsyncIterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 
 @dataclass(frozen=True, slots=True)
 class ChatTurn:
     role: Literal["user", "assistant"]
-    text: str
+    # Texto libre del chat: suele llevar nombres y domicilios de clientes (RNF-01).
+    text: str = field(repr=False)
 
 
 class LlmUnavailableError(Exception):

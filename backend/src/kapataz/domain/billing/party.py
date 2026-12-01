@@ -19,6 +19,7 @@ from kapataz.domain.aeat_limits import MAX_PARTY_NAME_LENGTH
 from kapataz.domain.billing.errors import InvalidInvoiceError, MissingIssueDataError
 from kapataz.domain.customers.model import MAX_ADDRESS_LENGTH, Customer, is_valid_address
 from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.redaction import masked_repr, name_repr
 from kapataz.domain.settings.professional import Professional
 from kapataz.domain.text import is_trimmed
 
@@ -47,6 +48,10 @@ class Party:
         if not is_valid_address(self.address):
             msg = f"El domicilio no puede estar vacío y admite {MAX_ADDRESS_LENGTH} caracteres."
             raise InvalidInvoiceError(msg)
+
+    def __repr__(self) -> str:
+        # Política común de ``domain.redaction``; el NIF se oculta en su ``TaxId``.
+        return masked_repr(self, name=name_repr, address=name_repr)
 
     @classmethod
     def recipient_from(cls, customer: Customer) -> Self:

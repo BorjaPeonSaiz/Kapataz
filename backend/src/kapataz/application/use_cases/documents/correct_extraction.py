@@ -47,6 +47,7 @@ from kapataz.domain.documents.extraction import (
 )
 from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
 from kapataz.domain.documents.source_document import SourceDocument
+from kapataz.domain.redaction import masked_repr, name_repr, tax_id_repr
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -54,6 +55,11 @@ class PartyCorrection:
     name: str | None = None
     tax_id: str | None = None
     address: str | None = None
+
+    def __repr__(self) -> str:
+        # Lo que corrige el usuario son datos de una parte: mismo criterio que
+        # ``ExtractedParty`` (``domain.redaction``).
+        return masked_repr(self, name=name_repr, tax_id=tax_id_repr, address=name_repr)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

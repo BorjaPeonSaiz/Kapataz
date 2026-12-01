@@ -693,18 +693,30 @@ def apply(text: str, spans: Iterable[Span], table: AliasTable) -> str:
 # del original. Lo que se envía es el texto original con los tramos
 # sustituidos: la normalización solo sirve para encontrar, nunca cambia lo que
 # no se tapa (ni «m²» ni «1.º»).
+#
+# NFKC no quita los caracteres de formato (Cf: guion blando U+00AD, anchura
+# cero U+200B-U+200D, U+2060, U+FEFF...). Dentro de un identificador
+# («12345678\u200bZ») no se ven y el modelo los lee como si no estuvieran,
+# pero rompen los patrones. En la vista se quitan, con el mismo criterio que
+# ``application/interpretation/suspicious.py``.
+
+
+def _format_char(char: str) -> bool:
+    return unicodedata.category(char) == "Cf"
 
 
 def compatible_view(text: str) -> tuple[str, list[int]]:
     """El texto en NFKC carácter a carácter, con la posición en ``text`` de cada carácter.
 
     Carácter a carácter para que cada uno de la vista venga de uno solo del
-    original (un «①» da «1»; un «㎡», «m2», y las dos letras apuntan a él).
+    original (un «①» da «1»; un «㎡», «m2», y las dos letras apuntan a él). Los
+    caracteres de formato (Cf) no dan nada: un tramo de la vista que los
+    rodea abarca en el original también el invisible.
     """
     chars: list[str] = []
     positions: list[int] = []
     for index, char in enumerate(text):
-        normal = unicodedata.normalize("NFKC", char)
+        normal = "" if _format_char(char) else unicodedata.normalize("NFKC", char)
         chars.append(normal)
         positions.extend([index] * len(normal))
     return "".join(chars), positions
@@ -722,7 +734,8 @@ _LEAK_PATTERNS = (EMAIL_PATTERN, STRICT_TAX_ID_PATTERN, PHONE_PATTERN)
 def verify(output: str, entries: Iterable[_DictionaryEntry]) -> None:
     """Comprobación final: ni un dato registrado ni un identificador evidente en la salida.
 
-    Se comprueba la salida tal cual y en su forma NFKC. No debería fallar
+    Se comprueba la salida tal cual y en su forma NFKC sin caracteres de
+    formato (``compatible_view``). No debería fallar
     nunca; si falla, es un error de las capas anteriores y la petición no se
     envía (fallo cerrado).
     """

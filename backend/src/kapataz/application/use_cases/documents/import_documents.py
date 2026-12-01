@@ -31,6 +31,7 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.errors import DuplicateDocumentError
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import MAX_FILENAME_LENGTH, SourceDocument
+from kapataz.domain.redaction import masked_repr, name_repr
 
 # ADR-010 (aprobado por Borja el 24/11/2026): 20 MiB por fichero.
 MAX_PDF_BYTES: Final = 20 * 1024 * 1024
@@ -70,6 +71,10 @@ class Imported:
     filename: str
     document: SourceDocument
 
+    def __repr__(self) -> str:
+        # Mismo criterio que ``SourceDocument``: el nombre del fichero, con la inicial.
+        return masked_repr(self, filename=name_repr)
+
 
 @dataclass(frozen=True, slots=True)
 class AlreadyImported:
@@ -77,6 +82,9 @@ class AlreadyImported:
 
     filename: str
     error: DuplicateDocumentError
+
+    def __repr__(self) -> str:
+        return masked_repr(self, filename=name_repr)
 
     @property
     def existing_id(self) -> SourceDocumentId:
@@ -89,6 +97,9 @@ class Rejected:
 
     filename: str
     error: ApplicationError
+
+    def __repr__(self) -> str:
+        return masked_repr(self, filename=name_repr)
 
 
 type ImportOutcome = Imported | AlreadyImported | Rejected

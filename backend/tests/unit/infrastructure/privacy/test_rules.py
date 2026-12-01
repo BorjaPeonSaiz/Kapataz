@@ -424,3 +424,70 @@ def test_verificacion_final_mira_tambien_la_forma_compatible():
     for printed in ("12345678Z", "12.345.678-Z", "612 345 678", "marta@obras.example"):
         with pytest.raises(PseudonymizationError):
             rules.verify(f"queda {_wide(printed)}", ())
+
+
+# Caracteres de formato (Cf) que NFKC no quita: guion blando, anchura cero,
+# unidores, unión de palabras y marca de orden de bytes.
+FORMAT_CHARS = ("\u00ad", "\u200b", "\u200c", "\u200d", "\u2060", "\ufeff")
+
+
+def _hidden(text: str, char: str) -> str:
+    """El texto con ``char`` entre cada dos caracteres."""
+    return char.join(text)
+
+
+@pytest.mark.owasp("LLM02")
+@pytest.mark.parametrize("char", FORMAT_CHARS)
+@pytest.mark.parametrize(
+    ("printed", "alias"),
+    [
+        ("12345678Z", "[NIF_1]"),
+        ("12.345.678-Z", "[NIF_1]"),
+        ("ES91 2100 0418 4502 0005 1332", "[IBAN_1]"),
+        ("612 345 678", "[TELEFONO_1]"),
+    ],
+)
+def test_un_identificador_con_caracteres_de_formato_se_sustituye(printed, alias, char):
+    hidden = _hidden(printed, char)
+    output, table = _run(f"Dato: {hidden}. Total 1.210,00 €", AccountDictionary())
+
+    assert output == f"Dato: {alias}. Total 1.210,00 €"
+    # Se restituye tal como estaba impreso, con el invisible.
+    assert table.restore(alias) == hidden
+
+
+@pytest.mark.owasp("LLM02")
+@pytest.mark.parametrize("char", FORMAT_CHARS)
+def test_un_dato_registrado_con_un_invisible_dentro_se_sustituye(char):
+    output, table = _run(
+        f"NIF 3957903{char}8V, IBAN ES61 0000 2534 2671 0652 92{char}92, tel. 461 76{char} 20 57."
+    )
+
+    assert output == "NIF [NIF_1], IBAN [IBAN_1], tel. [TELEFONO_1]."
+    assert table.restore("[NIF_1]") == "39579038V"
+
+
+def test_un_invisible_fuera_de_un_dato_llega_como_esta():
+    # La vista solo sirve para encontrar: un guion blando en una palabra se queda.
+    text = "Insta\u00adlación de 3 enchu\u200bfes"
+    output, table = _run(text, AccountDictionary())
+
+    assert output == text
+    assert len(table) == 0
+
+
+@pytest.mark.parametrize("char", FORMAT_CHARS)
+@pytest.mark.parametrize("printed", ["12345678Z", "B-12.345.674", "612 345 678"])
+def test_verificacion_final_quita_los_caracteres_de_formato(printed, char):
+    with pytest.raises(PseudonymizationError):
+        rules.verify(f"queda {_hidden(printed, char)}", ())
+    # Un dato registrado partido por un invisible tampoco pasa.
+    with pytest.raises(PseudonymizationError):
+        rules.verify(f"queda 3957903{char}8V", rules.dictionary_entries(DICTIONARY))
+
+
+def test_la_vista_compatible_quita_los_de_formato_y_conserva_las_posiciones():
+    view, positions = rules.compatible_view("a\u200b１\u00adb")
+
+    assert view == "a1b"
+    assert positions == [0, 2, 4]

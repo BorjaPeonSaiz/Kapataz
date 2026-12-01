@@ -8,8 +8,10 @@
 #      versionado entra en el contexto; nunca .env).
 #   2. Deja /opt/kapataz en ese commit (docker-compose.yml y postgres-init) y
 #      comprueba que .env y docker-compose.yml solo dan las credenciales de
-#      kapataz_owner a kapataz-db y kapataz-migrate (deploy/check-compose-env.sh,
-#      con el Python de la imagen nueva: el servidor no necesita jq ni python3).
+#      kapataz_owner a kapataz-db y kapataz-migrate (kapataz_check_env:
+#      deploy/check-compose-env.sh con el Python de la imagen nueva, así que
+#      el servidor no necesita jq ni python3). El .env es siempre
+#      /opt/kapataz/.env, aunque la terminal traiga otro KAPATAZ_ENV_FILE.
 #   3. Copia cifrada de la base de datos (deploy/backup-db.sh), si ya existe.
 #   4. Migraciones con alembic upgrade head (servicio kapataz-migrate, el único
 #      con la URL del rol propietario).
@@ -63,7 +65,8 @@ main() {
     kapataz_require docker git
 
     cd "$KAPATAZ_ROOT"
-    [ -r "$KAPATAZ_ROOT/.env" ] || kapataz_die "falta $KAPATAZ_ROOT/.env"
+    [ -r "$KAPATAZ_ROOT/$KAPATAZ_PRODUCTION_ENV_FILE" ] \
+        || kapataz_die "falta $KAPATAZ_ROOT/$KAPATAZ_PRODUCTION_ENV_FILE"
 
     git fetch --quiet --tags origin
     commit=$(git rev-parse --verify --quiet "$1^{commit}") \
@@ -97,9 +100,10 @@ main() {
     fi
 
     # 2. Árbol de trabajo y credenciales de PostgreSQL (ADR-024)
+    # Con las reglas del commit nuevo, que ya están en main, y el mismo .env
+    # que usará kapataz_compose.
     kapataz_checkout "$commit"
-    if ! KAPATAZ_CHECK_IMAGE=kapataz:$commit KAPATAZ_IMAGE_TAG=$commit \
-        sh "$KAPATAZ_ROOT/deploy/check-compose-env.sh" production "$KAPATAZ_ROOT/.env"; then
+    if ! kapataz_check_env "$commit"; then
         kapataz_log "kapataz_owner llegaría a otros servicios; no se despliega"
         restore_previous
         exit 1

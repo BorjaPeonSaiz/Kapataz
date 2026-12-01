@@ -3,7 +3,8 @@
 Cada lectura lanza ``kapataz.infrastructure.pdf.sandbox`` en un proceso nuevo
 con límites de tiempo y de memoria (T-42). Arrancarlo cuesta unas décimas de
 segundo, poco frente a los 30 s de RNF-05, y a cambio un PDF hostil no puede
-bloquear ni tumbar el worker.
+bloquear ni tumbar el worker. El proceso va en un grupo propio y, al agotar el
+tiempo o al cancelar, se mata el grupo entero (``untrusted_process.py``).
 """
 
 import asyncio
@@ -29,6 +30,7 @@ from kapataz.application.ports.pdf import (
     PdfText,
     TextWord,
 )
+from kapataz.infrastructure.pdf.untrusted_process import NEW_SESSION, kill_process_group
 from kapataz.infrastructure.pdf.words import word_box
 
 _log = structlog.get_logger(__name__)
@@ -111,19 +113,18 @@ class PdfPlumberReader:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
             env={name: os.environ[name] for name in _INHERITED_ENV if name in os.environ},
+            start_new_session=NEW_SESSION,
         )
         try:
             stdout, _ = await asyncio.wait_for(process.communicate(data), limit_seconds)
         except TimeoutError:
-            process.kill()
-            await process.wait()
+            await kill_process_group(process)
             _log.warning("pdf_rechazado", motivo="tiempo_agotado")
             raise PdfRejectedError(PdfRejectionReason.TOO_COMPLEX) from None
         except BaseException:
-            # Cancelación de la tarea: el proceso no se queda huérfano.
-            if process.returncode is None:
-                process.kill()
-                await process.wait()
+            # Cancelación de la tarea: ni el proceso ni nada de su grupo se
+            # quedan huérfanos.
+            await kill_process_group(process)
             raise
         if process.returncode != 0 or not stdout:
             # Muerto por RLIMIT_CPU, por falta de memoria al arrancar o por el

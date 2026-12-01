@@ -1,6 +1,6 @@
 """Inicio de sesión con email y contraseña (RF-AC-01, ADR-025)."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import uuid4
 
@@ -17,7 +17,8 @@ from kapataz.domain.clock import Clock
 class IssuedSession:
     """El token en claro solo sale de aquí hacia la cookie ``HttpOnly``."""
 
-    token: str
+    # Con el token se entra en la cuenta: no sale en el repr.
+    token: str = field(repr=False)
     expires_at: datetime
 
 

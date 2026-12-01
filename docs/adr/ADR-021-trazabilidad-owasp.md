@@ -29,7 +29,7 @@ Se elige la opción 3, junto con los escáneres de la opción 2 como evidencia a
 
 - Cada categoría tiene al menos una prueba automatizada en `backend/tests/security/`, o en Playwright cuando corresponde.
 - La prueba lleva `@pytest.mark.owasp("A0X")` además de su marcador de requisito. El marcador `owasp` se registra en la configuración de pytest del Bloque 1, junto a `req`, `llm` y `slow`.
-- `traceability.py --check` falla si alguna categoría se queda sin prueba.
+- `traceability.py --check --strict` falla si alguna categoría se queda sin prueba ni etapa de CI declarada; `--check` solo falla si una prueba cita una categoría inexistente.
 - Las pruebas de cada categoría son las que nombra la tabla de la Fase 7 (por ejemplo, `test_a01_idor_todas_las_rutas` o `test_a05_csv_formula_neutralizada`).
 - Las pruebas de las categorías LLM que necesitan el modelo real llevan además el marcador `llm` y se ejecutan en la Fase 4, fuera de CI.
 - `seguridad-ia` revisa y `qa-testing` automatiza.
@@ -52,7 +52,7 @@ Estado a 01/12/2026 (PR de limpieza tras el Bloque 4), según `.github/workflows
 | Categoría | Etapas de CI que la cubren | Qué falta |
 |---|---|---|
 | A03 Fallos en la cadena de suministro (toda) | `seguridad`: pip-audit, npm audit (`--audit-level=high`), Trivy sobre el repositorio (vulnerabilidades y secretos) y gitleaks. `imagen`: Trivy sobre la imagen. `lint · plataforma`: acciones fijadas por SHA, imágenes por digest y nunca `latest` (ADR-022). `uv sync --locked` y `npm ci` en todos los jobs: dependencias con huella del lock. | El job `sbom-y-auditoria` que cita el plan no existe todavía: no se genera SBOM. |
-| A02 Configuración de seguridad incorrecta (en parte) | `seguridad`: Trivy `misconfig` sobre Dockerfile y Compose; Semgrep con `p/dockerfile` y `p/github-actions`. `imagen`: «Sin root» y «Contenedores en marcha sin credenciales del propietario» (ADR-024). `lint · plataforma`: `kapataz_owner` solo en `kapataz-db` y `kapataz-migrate`. Con marcador: `test_security_headers.py`, `test_app_env_obligatorio.py` y `test_proxy_headers.py`. | ZAP baseline contra la app servida, que pide el plan (Fase 7). |
+| A02 Configuración de seguridad incorrecta (en parte) | `seguridad`: Trivy `misconfig` sobre el Dockerfile (Trivy no analiza Docker Compose; el modelo de credenciales de Compose lo comprueba `check-compose-env.sh`); Semgrep con `p/dockerfile` y `p/github-actions`. `imagen`: «Sin root» y «Contenedores en marcha sin credenciales del propietario» (ADR-024). `lint · plataforma`: `kapataz_owner` solo en `kapataz-db` y `kapataz-migrate`. Con marcador: `test_security_headers.py`, `test_app_env_obligatorio.py` y `test_proxy_headers.py`. | ZAP baseline contra la app servida, que pide el plan (Fase 7). |
 | A06 Diseño inseguro (en parte) | `lint · backend`: los contratos de import-linter que hacen cumplir el diseño (capas, el SDK de Anthropic solo en `infrastructure.llm`, `SanitizedPrompt` solo desde el seudonimizador, la API sin persistencia). `seguridad`: la regla propia de Semgrep contra `float` en `domain/billing` y sus casos. | Los escenarios Gherkin del plan (Parte II). |
 
 Decisión (Borja, 01/12/2026): una lista declarada en `traceability.py`, `CI_COVERAGE`, como la de cobertura parcial (`PARTIAL_COVERAGE`). Cada entrada lleva la categoría, el id del job en `ci.yml` (la clave bajo `jobs:`, no su `name` visible), las etapas que la cubren y, si la cobertura es parcial, qué falta. Una categoría puede tener varias entradas, una por job.
@@ -67,6 +67,6 @@ Así A03 y A06 dejan de salir «sin prueba» sin inventar una prueba de pytest q
 ## Verificación
 
 - `traceability.py --check` en CI (desde el Bloque 1) falla si una prueba cita una categoría inexistente; `--check --strict` falla además si una categoría no tiene prueba ni etapa de CI declarada.
-- Prueba del propio `traceability.py`: con una suite de ejemplo sin prueba para A05, `--check` devuelve error.
+- Prueba del propio `traceability.py`: con una suite de ejemplo sin prueba para A05, `--check --strict` devuelve error y `--check` no.
 - Pruebas de `CI_COVERAGE` en `backend/tests/unit/tools/test_traceability.py`: una categoría cubierta por un job que existe pasa `--strict`; un job o una categoría inexistentes hacen fallar `--check`, y las entradas reales citan jobs de `ci.yml`.
-- Criterio de salida de la verificación: «`traceability.py --check` en verde: ningún requisito ni categoría OWASP sin prueba».
+- Criterio de salida de la verificación: «`traceability.py --check --strict` en verde: ningún requisito ni categoría OWASP sin prueba» (Parte II; hasta entonces el CI lanza `--check`).

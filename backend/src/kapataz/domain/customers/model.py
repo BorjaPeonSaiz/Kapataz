@@ -9,6 +9,7 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.aeat_limits import MAX_PARTY_NAME_LENGTH
 from kapataz.domain.customers.errors import InvalidCustomerError
 from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.redaction import masked_repr, name_repr
 from kapataz.domain.text import is_trimmed, is_trimmed_text
 
 CustomerId = NewType("CustomerId", UUID)
@@ -57,3 +58,7 @@ class Customer:
             raise InvalidCustomerError(msg)
         if self.created_at.tzinfo is None:
             raise InvalidCustomerError("La fecha de alta debe llevar zona horaria.")
+
+    def __repr__(self) -> str:
+        # Política común de ``domain.redaction``; el NIF se oculta en su ``TaxId``.
+        return masked_repr(self, name=name_repr, address=name_repr)

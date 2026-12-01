@@ -23,15 +23,22 @@
 #   KAPATAZ_CHECK_PYTHON=<intérprete>       ese intérprete
 #   python3 o python del sistema            (el CI)
 #
+# Las reglas y lib.sh se toman del directorio de este script, y el Compose y
+# el .env, de la raíz del repositorio: la que está encima de ese directorio o
+# KAPATAZ_CHECK_ROOT. rollback.sh ejecuta una copia de este script, hecha
+# antes del checkout, con KAPATAZ_CHECK_ROOT=/opt/kapataz (kapataz_check_env
+# en deploy/lib.sh).
+#
 # Necesita docker compose.
 
 set -eu
 
-KAPATAZ_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
+check_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+KAPATAZ_ROOT=$(CDPATH='' cd -- "${KAPATAZ_CHECK_ROOT:-$check_dir/..}" && pwd -P)
 # shellcheck source=deploy/lib.sh
-. "$KAPATAZ_ROOT/deploy/lib.sh"
+. "$check_dir/lib.sh"
 
-rules_file=$KAPATAZ_ROOT/deploy/check_compose_env.py
+rules_file=$check_dir/check_compose_env.py
 
 check_tmp_files=
 cleanup() {
@@ -74,9 +81,12 @@ run_rules() {
 check_mode() {
     check_mode_name=$1
     check_env_file=$2
-    [ -r "$KAPATAZ_ROOT/$check_env_file" ] || kapataz_die "no se puede leer $check_env_file"
+    [ -f "$KAPATAZ_ROOT/$check_env_file" ] && [ -r "$KAPATAZ_ROOT/$check_env_file" ] \
+        || kapataz_die "no se puede leer $check_env_file"
 
-    set -- --project-directory "$KAPATAZ_ROOT" --env-file "$KAPATAZ_ROOT/$check_env_file" \
+    # El mismo proyecto que kapataz_compose y local-up.sh (SL2-02).
+    set -- --project-name "$KAPATAZ_COMPOSE_PROJECT" \
+        --project-directory "$KAPATAZ_ROOT" --env-file "$KAPATAZ_ROOT/$check_env_file" \
         --file "$KAPATAZ_ROOT/docker-compose.yml"
     case $check_mode_name in
         local) set -- "$@" --file "$KAPATAZ_ROOT/docker-compose.local.yml" --profile https ;;
@@ -155,7 +165,10 @@ main() {
             exit "$status"
             ;;
         2)
-            check_mode "$1" "$(root_relative "$2")"
+            # root_relative termina con kapataz_die dentro de $(...): hay que
+            # salir aquí también, o check_mode recibiría una ruta vacía.
+            env_relative=$(root_relative "$2") || exit 1
+            check_mode "$1" "$env_relative"
             ;;
         *)
             kapataz_die "uso: sh deploy/check-compose-env.sh [local|production <fichero .env>]"

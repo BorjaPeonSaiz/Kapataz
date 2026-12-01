@@ -12,7 +12,7 @@ from typing import Self
 
 from kapataz.domain.aeat_limits import TAX_ID_LENGTH
 from kapataz.domain.customers.errors import InvalidTaxIdError
-from kapataz.domain.redaction import redacted
+from kapataz.domain.redaction import redacted_tax_id
 
 # Letra de control del DNI y del NIE: resto de dividir el número entre 23.
 _DNI_LETTERS = "TRWAGMYFPDXBNJZSQVHLCKE"
@@ -85,9 +85,8 @@ class TaxId:
         return self.value
 
     def __repr__(self) -> str:
-        # Política común de ``domain.redaction``: la primera letra o cifra (dice
-        # el tipo en un CIF o un NIE) y las dos últimas, con el control.
-        return f"TaxId('{redacted(self.value, head=1, tail=2)}')"
+        # Política común de ``domain.redaction``, la misma que el NIF impreso.
+        return f"TaxId('{redacted_tax_id(self.value)}')"
 
 
 def normalize_printed_tax_id(raw: str) -> str:

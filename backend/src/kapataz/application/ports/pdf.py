@@ -135,7 +135,9 @@ class PdfPageText:
     """
 
     number: int
-    text: str
+    # El texto de una factura lleva nombres, NIF y domicilios: fuera del repr,
+    # como el de ``TextWord`` y ``RecognizedText``.
+    text: str = field(repr=False)
     needs_ocr: bool
     words: tuple[TextWord, ...] = ()
 
@@ -236,7 +238,8 @@ class DocumentPage:
     """Una página leída: el texto de la capa del PDF o el del OCR, y sus palabras con caja."""
 
     number: int
-    text: str
+    # Mismo motivo que en ``PdfPageText``.
+    text: str = field(repr=False)
     source: TextSource
     words: tuple[TextWord, ...] = field(default=(), repr=False)
 

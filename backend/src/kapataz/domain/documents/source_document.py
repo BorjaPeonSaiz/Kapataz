@@ -69,6 +69,7 @@ from kapataz.domain.documents.review import (
     pending_for_approval,
     review_reasons,
 )
+from kapataz.domain.redaction import masked_repr, name_repr
 
 # Nombre de fichero que se enseña en la lista y en la revisión. 255 es el
 # límite habitual de un nombre de fichero en los sistemas de ficheros.
@@ -225,6 +226,11 @@ class SourceDocument:
         if self.uploaded_at.tzinfo is None:
             raise InvalidSourceDocumentError("La fecha de subida debe llevar zona horaria.")
         self._check_state()
+
+    def __repr__(self) -> str:
+        # El nombre del fichero lo pone el usuario y suele llevar el del cliente
+        # («Factura-ruiz.pdf»): sale como un nombre, con la inicial.
+        return masked_repr(self, filename=name_repr)
 
     def _check_state(self) -> None:
         status = self.status

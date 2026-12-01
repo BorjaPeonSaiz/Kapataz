@@ -19,6 +19,7 @@ from kapataz.domain.aeat_limits import MAX_PARTY_NAME_LENGTH
 from kapataz.domain.customers.model import MAX_ADDRESS_LENGTH, is_valid_address
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.errors import DomainError
+from kapataz.domain.redaction import masked_repr, name_repr
 from kapataz.domain.settings.iban import Iban
 from kapataz.domain.settings.phone_number import PhoneNumber
 from kapataz.domain.text import is_trimmed, is_trimmed_text
@@ -68,3 +69,9 @@ class Professional:
             raise InvalidProfessionalError(msg)
         if self.updated_at.tzinfo is None:
             raise InvalidProfessionalError("La fecha de cambio debe llevar zona horaria.")
+
+    def __repr__(self) -> str:
+        # Política común de ``domain.redaction``. El nombre comercial también:
+        # el de un autónomo suele llevar su nombre o su apellido. El NIF, el
+        # teléfono, el email y el IBAN se ocultan en su objeto de valor.
+        return masked_repr(self, name=name_repr, trade_name=name_repr, address=name_repr)

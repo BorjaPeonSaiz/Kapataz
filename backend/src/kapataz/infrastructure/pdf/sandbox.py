@@ -7,8 +7,12 @@ solo tumba este proceso, que el padre mata al agotar el tiempo, y nunca el
 worker ni los demás documentos de la cola.
 
 En Linux (producción y CI) el proceso fija antes de leer nada un límite de
-memoria virtual (``RLIMIT_AS``) y de tiempo de CPU (``RLIMIT_CPU``). En Windows
-no existen; queda el tiempo de reloj que aplica el padre.
+memoria virtual (``RLIMIT_AS``), de tiempo de CPU (``RLIMIT_CPU``) y de
+procesos (``RLIMIT_NPROC`` a 0: no puede crear procesos ni hilos), y el padre
+lo lanza en un grupo propio que mata entero al agotar el tiempo
+(``untrusted_process.py``). Así, si un PDF explota PDFium o pdfminer, el
+código del atacante no deja ningún proceso vivo detrás. En Windows no existen
+esos límites; queda el tiempo de reloj que aplica el padre.
 
 Nunca escribe en la salida nada del contenido salvo el texto extraído, las
 cajas de sus palabras y los metadatos (``/Info`` y XMP, acotados), y los
@@ -54,12 +58,16 @@ class _RejectedError(Exception):
         self.reason = reason
 
 
-def _apply_resource_limits(max_memory_bytes: int, cpu_seconds: int) -> None:
+def apply_resource_limits(max_memory_bytes: int, cpu_seconds: int) -> None:
+    """Memoria, CPU y ningún proceso ni hilo nuevo. Antes de importar los lectores."""
     if sys.platform != "win32":
         import resource  # noqa: PLC0415 - solo existe en Unix
 
         resource.setrlimit(resource.RLIMIT_AS, (max_memory_bytes, max_memory_bytes))
         resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
+        # En Linux cuenta también los hilos. Root no está sujeto a este límite
+        # (el contenedor corre con el uid 10001).
+        resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
 
 
 def _meaningful_chars(text: str) -> int:
@@ -310,7 +318,7 @@ def main() -> None:
     operation = sys.argv[1]
     request = json.loads(sys.argv[2])
     limits: dict[str, Any] = request["limits"]
-    _apply_resource_limits(limits["max_memory_bytes"], limits["cpu_seconds"])
+    apply_resource_limits(limits["max_memory_bytes"], limits["cpu_seconds"])
     data = sys.stdin.buffer.read()
     output = run(operation, data, limits, request.get("pages", []))
     sys.stdout.buffer.write(output.encode("utf-8"))

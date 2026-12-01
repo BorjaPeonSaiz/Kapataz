@@ -43,8 +43,12 @@ tls_dir=$KAPATAZ_ROOT/.local-tls
 tls_port=8443
 tls_container=kapataz-local-tls
 
+# Proyecto fijo, como en producción (KAPATAZ_COMPOSE_PROJECT en lib.sh,
+# SL2-02): un COMPOSE_PROJECT_NAME en la terminal o en .env.local no crea
+# una segunda pila sobre los mismos volúmenes.
 local_compose() {
     docker compose \
+        --project-name "$KAPATAZ_COMPOSE_PROJECT" \
         --project-directory "$KAPATAZ_ROOT" \
         --env-file "$local_env_file" \
         --file "$KAPATAZ_ROOT/docker-compose.yml" \

@@ -21,6 +21,7 @@ from kapataz.domain.documents.source_document import (
     OtherDocumentKind,
     SourceDocument,
 )
+from kapataz.domain.redaction import masked_repr, name_repr
 
 type Historical = HistoricalInvoice | HistoricalQuote
 
@@ -60,6 +61,10 @@ class DocumentSummary:
     approved_at: datetime | None
     extraction: Extraction | None = None
     suspicious_content: tuple[SuspiciousContent, ...] = ()
+
+    def __repr__(self) -> str:
+        # Mismo criterio que ``SourceDocument``: el nombre del fichero, con la inicial.
+        return masked_repr(self, filename=name_repr)
 
     @property
     def review_reasons(self) -> tuple[ReviewReason, ...]:

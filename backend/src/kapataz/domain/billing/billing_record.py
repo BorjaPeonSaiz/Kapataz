@@ -19,7 +19,7 @@ import hashlib
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final, Self, cast
@@ -39,6 +39,7 @@ from kapataz.domain.billing.errors import InvalidBillingRecordError
 from kapataz.domain.billing.ids import BillingRecordId, InvoiceId
 from kapataz.domain.billing.invoice import CorrectiveInvoice, Invoice
 from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.redaction import masked_repr, name_repr
 
 if TYPE_CHECKING:
     from kapataz.domain.billing.numbering import DocumentNumber
@@ -100,6 +101,11 @@ class SystemInfo:
                 raise InvalidBillingRecordError("Dato del sistema vacío o demasiado largo.")
         if len(self.system_id) != SYSTEM_ID_LENGTH or not self.system_id.isalnum():
             raise InvalidBillingRecordError("El id del sistema son dos caracteres alfanuméricos.")
+
+    def __repr__(self) -> str:
+        # El productor puede ser una persona física: su nombre, como cualquier
+        # otro, sale con la política común de ``domain.redaction``.
+        return masked_repr(self, producer_name=name_repr)
 
     def canonical(self) -> CanonicalContent:
         return {
@@ -180,7 +186,9 @@ class BillingRecord:
     system: SystemInfo
     generated_at: datetime
     external_ref: str | None
-    canonical_json: str
+    # Lleva nombres y NIF de emisor y destinatarios en claro; la huella ya
+    # identifica el contenido al depurar.
+    canonical_json: str = field(repr=False)
     hash: str
     submission_status: SubmissionStatus = SubmissionStatus.PENDING
     error_code: str | None = None
@@ -459,9 +467,10 @@ class _IssuedData:
 
     invoice: Invoice
     issuer_tax_id: TaxId
-    issuer_name: str
+    # Las partes ya salen, ocultas, en el repr de ``invoice``.
+    issuer_name: str = field(repr=False)
     recipient_tax_id: TaxId
-    recipient_name: str
+    recipient_name: str = field(repr=False)
     series_number: str
     issue_date: date
 

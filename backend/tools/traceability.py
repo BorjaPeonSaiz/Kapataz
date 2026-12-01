@@ -167,7 +167,8 @@ CI_COVERAGE: Final[Sequence[CiCoverage]] = (
     CiCoverage(
         "A02",
         "seguridad",
-        "Trivy misconfig sobre Dockerfile y Compose; Semgrep con p/dockerfile y p/github-actions",
+        "Trivy misconfig sobre el Dockerfile (no analiza Compose); "
+        "Semgrep con p/dockerfile y p/github-actions",
         "ZAP baseline contra la app servida (plan de verificación, Fase 7)",
     ),
     CiCoverage(

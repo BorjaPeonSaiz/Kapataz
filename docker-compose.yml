@@ -114,10 +114,21 @@ services:
     # Latido del worker (ADR-026): mientras su bucle está vivo y la base de
     # datos responde, toca /tmp/kapataz-worker.heartbeat cada 15 s
     # (infrastructure/queue/worker_app.py). Sin latido en 60 s, está caído.
+    #
+    # Con «env -i» (SL-01, S4-06): docker exec lanza la orden con todo el
+    # entorno del contenedor (ANTHROPIC_API_KEY, SECRET_KEY, DATABASE_URL,
+    # SMTP_PASSWORD) y el uid 10001, y un proceso aislado de PDF comprometido
+    # podría leerle /proc/<pid>/environ. Así, el Python del healthcheck
+    # arranca sin entorno y solo env lo lleva, mientras hace execve. Rutas
+    # absolutas porque sin PATH no hay búsqueda; -I, por lo mismo con
+    # PYTHON*. La api no lo necesita: en su contenedor no se abren PDF.
     healthcheck:
       test:
         - CMD
-        - python
+        - /usr/bin/env
+        - -i
+        - /app/.venv/bin/python
+        - -I
         - -c
         - "import os, sys, time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/kapataz-worker.heartbeat') < 60 else 1)"
       interval: 30s
