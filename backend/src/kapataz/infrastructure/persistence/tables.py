@@ -679,10 +679,12 @@ class PaymentRow(Base):
 # invariantes de SourceDocument y los triggers de solo lectura (KZF08) están en
 # la migración, que es la que los crea; aquí van las columnas, las claves y los
 # índices que compara test_migrations.py. Los textos impresos admiten
-# MAX_TEXT_LENGTH (1000) del dominio de documentos, y el NIF impreso, 20.
+# MAX_TEXT_LENGTH (1000) del dominio de documentos, y el NIF impreso, 20. El
+# asunto del histórico (migración 0014), MAX_SUBJECT_LENGTH (200).
 
 _PRINTED_TEXT = String(1000)
 _PRINTED_TAX_ID = String(20)
+_SUBJECT = String(200)
 
 
 class SourceDocumentRow(Base):
@@ -848,6 +850,8 @@ class _HistoricalHeaderColumns:
     guarantee_amount: Mapped[Money | None] = mapped_column(Cents())
     printed_total: Mapped[Money] = mapped_column(Cents())
     printed_amount_due: Mapped[Money | None] = mapped_column(Cents())
+    # Asunto del trabajo (ADR-017, 01/12/2026); lo indexa la búsqueda (ADR-007).
+    subject: Mapped[str | None] = mapped_column(_SUBJECT)
     # El trigger comprueba al confirmar que no hay ni más ni menos filas.
     line_count: Mapped[int] = mapped_column(Integer)
     vat_row_count: Mapped[int] = mapped_column(Integer)

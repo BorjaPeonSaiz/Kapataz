@@ -63,6 +63,8 @@ from tests.evals.extraction_eval import (
     run_record,
     run_repetition,
     score_extraction,
+    score_subject,
+    subject_metrics,
     summarize,
     write_report,
 )
@@ -186,6 +188,77 @@ def test_los_campos_personales_no_llevan_valores_al_informe():
 
     assert scores["issuer_tax_id"] == FieldScore(hit=False, low=False)
     assert scores["total"].expected == "1.00"
+
+
+# ------------------------------------------------------------------ asunto (aparte de RNF-06)
+
+
+@pytest.mark.req("RF-IN-03")
+def test_la_verdad_de_referencia_acierta_el_asunto_de_cada_documento_que_lo_trae():
+    documents = [
+        data for data in _truths() if data["extraction"] and "subject" in data["extraction"]
+    ]
+
+    misses = [
+        data["id"]
+        for data in documents
+        if not (score := score_subject(data["extraction"], _extraction(data))) or not score.hit
+    ]
+
+    assert misses == []
+
+
+@pytest.mark.req("RF-IN-03")
+def test_el_asunto_se_compara_normalizado_y_sin_distinguir_mayusculas():
+    data = next(d for d in _truths() if d["extraction"])
+    printed = {**data["extraction"], "subject": "Reforma de baño"}
+    expected = {**data["extraction"], "subject": "  REFORMA de\nBAÑO "}
+
+    score = score_subject(expected, _extraction(data, printed))
+
+    assert score == FieldScore(hit=True, low=False)
+
+
+@pytest.mark.req("RF-IN-03")
+def test_un_asunto_inventado_o_perdido_falla_y_sin_verdad_no_se_puntua():
+    data = next(d for d in _truths() if d["extraction"])
+    with_subject = {**data["extraction"], "subject": "Reforma de baño"}
+    without = {**data["extraction"], "subject": None}
+    old_truth = {key: value for key, value in data["extraction"].items() if key != "subject"}
+
+    invented = score_subject(without, _extraction(data, with_subject))
+    lost = score_subject(with_subject, _extraction(data, without))
+    assert invented is not None
+    assert lost is not None
+    assert not invented.hit
+    assert not lost.hit
+    assert score_subject(old_truth, _extraction(data, with_subject)) is None
+
+
+@pytest.mark.req("RF-IN-03")
+def test_el_asunto_se_informa_aparte_de_los_campos_criticos_y_de_la_confianza():
+    printed_ok = _result("a", expects_subject=True, subject_printed=True)
+    printed_ok.subject = FieldScore(hit=True, low=False)
+    invented = _result("b", expects_subject=True, subject_printed=False)
+    invented.subject = FieldScore(hit=False, low=True)
+    failed = _result("c", failure="ai_unavailable", got_type=None, fields={})
+    failed.expects_subject = failed.subject_printed = True
+    old_truth = _result("d")
+
+    metrics = repetition_metrics([printed_ok, invented, failed, old_truth])
+
+    assert metrics["asunto"] == subject_metrics([printed_ok, invented, failed, old_truth])
+    assert metrics["asunto"]["aciertos"] == {"aciertos": 1, "total": 3, "pct": 33.33}
+    assert metrics["asunto"]["impreso"] == {"aciertos": 1, "total": 2, "pct": 50.0}
+    assert metrics["asunto"]["no_impreso"] == {"aciertos": 0, "total": 1, "pct": 0.0}
+    assert metrics["asunto"]["erroneos_con_confianza_baja"]["aciertos"] == 1
+    assert metrics["asunto"]["fallos_ids"] == ["b", "c"]
+    assert metrics["asunto"]["sin_verdad"] == 1
+    # Ni en RNF-06 ni en la confianza de los campos.
+    assert metrics["precision_criticos"] == {"aciertos": 24, "total": 32, "pct": 75.0}
+    assert metrics["confianza"]["erroneos_con_confianza_baja"]["total"] == 0
+    assert "subject" not in CRITICAL + OTHER
+    assert summarize([metrics])["anotado"]["asunto por repetición"] == [metrics["asunto"]]
 
 
 # ------------------------------------------------------------------ métricas

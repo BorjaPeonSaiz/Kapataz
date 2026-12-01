@@ -14,6 +14,9 @@ const props = defineProps<{
   label: string;
   type?: string;
   inputmode?: "text" | "decimal" | "numeric";
+  maxlength?: number;
+  /** Ayuda breve bajo el campo. */
+  help?: string;
 }>();
 const model = defineModel<string>({ default: "" });
 
@@ -23,9 +26,11 @@ const ctx = inject(REVIEW_CONTEXT)!;
 const info = computed(() => ctx.infos.value[props.path]);
 const error = computed(() => ctx.errors.value[props.path]);
 const readonly = computed(() => ctx.readonly.value);
-const hint = computed(() =>
-  info.value?.doubtful && !info.value.location ? t("documents.review.noLocation") : undefined,
-);
+const hint = computed(() => {
+  const noLocation =
+    info.value?.doubtful && !info.value.location ? t("documents.review.noLocation") : undefined;
+  return [props.help, noLocation].filter(Boolean).join(" ") || undefined;
+});
 </script>
 
 <template>
@@ -54,6 +59,7 @@ const hint = computed(() =>
       :label="label"
       :type="type"
       :inputmode="inputmode"
+      :maxlength="maxlength"
       :readonly="readonly"
       :error="error"
       :hint="hint"

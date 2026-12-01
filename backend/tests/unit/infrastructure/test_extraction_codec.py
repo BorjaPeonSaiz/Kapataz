@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from kapataz.domain.billing.quantity import Percentage, Quantity
+from kapataz.domain.documents.errors import InvalidExtractionError
 from kapataz.domain.documents.extraction import (
     Confidence,
     DocumentKind,
@@ -136,3 +137,43 @@ def test_faltan_o_sobran_campos():
         )
     with pytest.raises(CorruptExtractionError, match="campos que no conoce"):
         from_records(**common, records=[*records, FieldRecord("comentario", "x", "high", None)])
+
+
+# ---------------------------------------------------------------- asunto (Bloque 5, decisión 1)
+
+
+def test_el_asunto_leido_vuelve_con_su_confianza_y_su_posicion():
+    subject = Extracted("Reforma de baño", Confidence.MEDIUM, FieldLocation(1, 40, 180, 300, 192))
+    original = extraction(subject=subject)
+    records = {record.path: record for record in to_records(original)}
+
+    assert records["subject"] == FieldRecord(
+        "subject", "Reforma de baño", "medium", FieldLocation(1, 40, 180, 300, 192)
+    )
+    assert _roundtrip(original) == original
+
+
+def test_el_asunto_leido_y_ausente_no_es_un_asunto_sin_leer():
+    absent = extraction(subject=Extracted(None, Confidence.HIGH))
+    unread = extraction()
+
+    assert _roundtrip(absent).subject == Extracted(None, Confidence.HIGH)
+    # Sin fila: las extracciones guardadas antes de la 0014.
+    assert "subject" not in {record.path for record in to_records(unread)}
+    assert _roundtrip(unread).subject is None
+
+
+def test_un_asunto_guardado_sin_normalizar_no_se_carga():
+    original = extraction(subject=Extracted("Reforma de baño", Confidence.HIGH))
+    records = [
+        replace(record, value="Reforma  de baño") if record.path == "subject" else record
+        for record in to_records(original)
+    ]
+    with pytest.raises(InvalidExtractionError, match="asunto"):
+        from_records(
+            extraction_id=original.id,
+            origin="model",
+            kind="factura",
+            created_at=original.created_at,
+            records=records,
+        )

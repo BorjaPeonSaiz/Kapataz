@@ -9,6 +9,12 @@ El valor va en texto canónico y su tipo lo da la ruta: importe con dos
 decimales y punto (por ``money.py``, el único conversor de importes), cantidad
 y porcentaje como decimal sin ceros sobrantes, fecha ISO y ``true`` o
 ``false``. Cualquier otra forma al leer es un dato corrupto y falla.
+
+El asunto (``subject``, migración 0014) es el único campo que puede faltar:
+las extracciones guardadas antes no tienen su fila, y las de un extractor que
+no lo lee tampoco. Sin fila, ``Extraction.subject`` es None («sin leer»), que
+no es lo mismo que una fila sin valor. Las extracciones solo se insertan y
+guardan cuántos campos tienen, así que no se les añade la fila después.
 """
 
 import re
@@ -21,6 +27,7 @@ from typing import Any
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.documents.extraction import (
+    SUBJECT_PATH,
     Confidence,
     DocumentKind,
     Extracted,
@@ -105,6 +112,7 @@ _PARSERS: Mapping[str, Callable[[str], object]] = {
     "guarantee_amount": text_to_money,
     "total": text_to_money,
     "amount_due": text_to_money,
+    SUBJECT_PATH: str,
 }
 
 
@@ -159,6 +167,12 @@ class _Fields:
             msg = f"El campo {path} no tiene un valor canónico."
             raise CorruptExtractionError(msg) from error
         return Extracted(value, Confidence(record.confidence), record.location)
+
+    def get_optional(self, path: str, parse: Callable[[str], object]) -> Extracted[Any] | None:
+        """El campo si tiene fila; None si no la tiene (un campo que nadie leyó)."""
+        if path not in self._by_path:
+            return None
+        return self.get(path, parse)
 
     def count(self, prefix: str) -> int:
         indices = {
@@ -236,6 +250,7 @@ def from_records(
         guarantee_amount=single("guarantee_amount"),
         total=single("total"),
         amount_due=single("amount_due"),
+        subject=fields.get_optional(SUBJECT_PATH, _PARSERS[SUBJECT_PATH]),
     )
     fields.check_all_used()
     return extraction

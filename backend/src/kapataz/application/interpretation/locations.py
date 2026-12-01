@@ -10,7 +10,7 @@ Es una ayuda para la vista, no una verificación. Por eso, ante la duda, no
 pone caja: un campo sin posición se revisa igual, y una caja en el sitio
 equivocado confunde más que ninguna. Reglas:
 
-- **Textos** (nombres, NIF, domicilios, número, concepto): palabras seguidas
+- **Textos** (nombres, NIF, domicilios, número, asunto, concepto): palabras seguidas
   cuyo texto compacto (sin tildes, mayúsculas, espacios ni signos) es el del
   valor; si el valor sigue en otra columna o en la línea de abajo, basta con
   el principio si cubre al menos el 60 % del valor o, en un texto largo, tres
@@ -437,6 +437,10 @@ def locate_fields(extraction: Extraction, text: DocumentText) -> Extraction:
         located, cursor = locator.line(line, cursor)
         lines.append(located)
     number = locator.text(extraction.number)[0]
+    # El asunto, sin leer (None), no tiene caja que buscar. Va detrás de su
+    # etiqueta («Obra:»), que no forma parte del valor: se busca como un texto
+    # más, y si sigue en el renglón de abajo basta con el principio.
+    subject = None if extraction.subject is None else locator.text(extraction.subject)[0]
 
     def single[T](field: Extracted[T], prefer: _Prefer) -> Extracted[T]:
         return locator.value(field, prefer=prefer)[0]
@@ -466,6 +470,7 @@ def locate_fields(extraction: Extraction, text: DocumentText) -> Extraction:
         issuer=locator.party(extraction.issuer),
         customer=locator.party(extraction.customer),
         number=number,
+        subject=subject,
         issue_date=single(extraction.issue_date, _Prefer.FIRST),
         valid_until=single(extraction.valid_until, _Prefer.FIRST),
         due_date=single(extraction.due_date, _Prefer.FIRST),

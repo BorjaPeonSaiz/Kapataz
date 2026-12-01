@@ -578,7 +578,10 @@ export interface components {
              */
             created_at: string;
             values: components["schemas"]["ExtractionValues"];
-            /** Fields */
+            /**
+             * Fields
+             * @description Confianza y posición de cada campo. `subject` falta si la extracción no leyó el asunto (las anteriores a que existiera); no es lo mismo que leído y sin valor.
+             */
             fields: components["schemas"]["FieldOut"][];
         };
         /**
@@ -623,6 +626,11 @@ export interface components {
             total?: string | null;
             /** Amount Due */
             amount_due?: string | null;
+            /**
+             * Subject
+             * @description Asunto del trabajo tal como se imprime («Trabajo:», «Obra:», «Asunto:»). Al corregir se guarda con un solo espacio entre palabras.
+             */
+            subject?: string | null;
         };
         /**
          * FieldLocationOut

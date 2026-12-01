@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "albanil/doc-066",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-066.pdf",
@@ -26,6 +26,7 @@
     "date": "2026-03-04",
     "valid_until": null,
     "due_date": "2026-05-03",
+    "subject": "Reforma del local",
     "lines": [
       {
         "concept": "Demolición de tabique",

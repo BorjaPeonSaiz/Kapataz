@@ -138,7 +138,7 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 |---|---|
 | RF-IN-01 | El usuario puede importar uno o varios PDF arrastrándolos a la app en el portátil o seleccionándolos desde el móvil. |
 | RF-IN-02 | El sistema clasifica cada documento como factura emitida, presupuesto u otro, y descarta los que no lo son con un motivo visible. |
-| RF-IN-03 | El sistema extrae de cada documento: emisor, cliente (nombre, NIF, dirección), número, fecha, líneas (concepto, cantidad, unidad, precio unitario, descuento), base, tipo y cuota de IVA, retención si existe y total. |
+| RF-IN-03 | El sistema extrae de cada documento: emisor, cliente (nombre, NIF, dirección), número, fecha, asunto u obra si consta, líneas (concepto, cantidad, unidad, precio unitario, descuento), base, tipo y cuota de IVA, retención si existe y total. |
 | RF-IN-04 | Cada campo extraído lleva un nivel de confianza; los de baja confianza se marcan para revisión. |
 | RF-IN-05 | El sistema valida la coherencia aritmética (suma de líneas, IVA, total) y marca para revisión, con un motivo legible, todo documento que no cuadre, toda factura sin el NIF del cliente (RN-F-06) y todo documento con contenido sospechoso (instrucciones dirigidas al sistema). |
 | RF-IN-06 | El usuario revisa y corrige la extracción en una pantalla con el PDF original al lado antes de que el documento cuente para consultas. |

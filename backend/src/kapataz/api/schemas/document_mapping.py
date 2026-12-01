@@ -177,6 +177,7 @@ def _values(extraction: Extraction) -> ExtractionValues:
         guarantee_amount=_money_text(extraction.guarantee_amount.value),
         total=_money_text(extraction.total.value),
         amount_due=_money_text(extraction.amount_due.value),
+        subject=None if extraction.subject is None else extraction.subject.value,
     )
 
 
@@ -245,6 +246,7 @@ def correction_in(values: ExtractionValues) -> ExtractionCorrection:
         guarantee_amount=_parsed(values.guarantee_amount, Money),
         total=_parsed(values.total, Money),
         amount_due=_parsed(values.amount_due, Money),
+        subject=values.subject,
     )
 
 

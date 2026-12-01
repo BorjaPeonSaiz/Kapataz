@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-01. Borja aprueba, en la fase 1 del Bloque 5, los ajustes de «Ajustes aprobados el 01/12/2026»: embedding de la consulta en la api, tablas `chunks` y `chunk_embeddings`, búsqueda exacta sin HNSW y alcance del índice. Sigue aceptado; se cierra con los resultados en la fase 4 del Bloque 5.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-CO-03, RF-CO-04, RF-PR-02, RN-06, RN-08, RN-10, RNF-01, RNF-13
 - **Se cierra en:** Bloque 5
@@ -68,3 +69,19 @@ El enfoque queda aceptado. El Bloque 5 completa este ADR con los resultados: mod
 - `tests/integration/search/test_retirada_documento.py`: excluir un documento elimina sus fragmentos en la misma transacción. `@pytest.mark.req("RN-08")`.
 - `tests/integration/search/test_busqueda_hibrida.py`: con `FakeEmbeddings` de vectores fijados por la prueba, la fusión RRF devuelve tanto el documento que solo encuentra la búsqueda de texto como el que solo encuentra la vectorial. `@pytest.mark.req("RF-CO-04")`.
 - **Evaluación de recuperación** en el Bloque 5: recall@5 ≥ 0,85 y MRR sobre consultas de referencia; reindexado de la demo < 2 min.
+
+## Ajustes aprobados el 01/12/2026
+
+Propuesta de `ingeniero-ia` en la fase 1 del Bloque 5; Borja aprobó las diez recomendaciones el 01/12/2026. Precisan la decisión sin cambiar el enfoque (opción 1). Las de la evaluación (recall@5 capado, MRR@5, RRF con k = 60, tamaño del dataset, candidatos y medida del reindexado) están en `docs/04-evaluacion-ia.md` §4.3. El estado sigue siendo «Aceptado»: el ADR se cierra en la fase 4 del Bloque 5, con el modelo elegido, recall@5, MRR y el tiempo de reindexado.
+
+1. **Embedding de la consulta en la api** (decisión 3). El indexado sigue en el worker (ADR-026), pero la consulta se vectoriza en la api, en la misma petición: mandarla a la cola añadiría la espera del worker a cada búsqueda del agente. Para no competir con el resto de la api:
+   - el modelo es pequeño (el tamaño cuenta al elegirlo, §4.3 de `docs/04`) y es el mismo con el que se indexó, porque los vectores solo se comparan dentro del mismo modelo;
+   - corre con 1 hilo de ONNX;
+   - se carga de forma perezosa, en la primera búsqueda, y no al arrancar;
+   - si no carga o falla al calcular, la búsqueda sigue **solo por texto** y lo registra sin el texto de la consulta. Una búsqueda peor es mejor que ninguna, y la parte de texto es la que encuentra los nombres propios.
+2. **Dos tablas: `chunks` y `chunk_embeddings`** (decisión 5). Sustituye a la tabla única `chunks` con columnas `tsvector` y `vector` de «Decisión».
+   - `chunks`: el fragmento (texto, `tsvector` en español con `unaccent` y metadatos: cliente, fecha, tipo e importe), con `tenant_id`, RLS y el documento del que sale, que lo borra en cascada.
+   - `chunk_embeddings`: el vector de un fragmento con un modelo, con `tenant_id` y RLS. La columna es `vector` **sin dimensión fija** y cada fila lleva el **modelo** que la calculó. Así cambiar de modelo es reindexar, no migrar; dos modelos pueden convivir mientras se mide; y la búsqueda filtra por el modelo en uso, que es lo que pide LLM08 (el modelo y su dimensión se guardan con el índice).
+   - La migración es de la fase 2.1 del Bloque 5; `docs/02-arquitectura.md` §5.3 la describe.
+3. **Búsqueda exacta, sin HNSW** (decisión 6). Con los filtros de cuenta y de modelo en SQL, cada búsqueda recorre solo los fragmentos de una cuenta, y a la escala de un autónomo eso es rápido y da el resultado exacto; un índice aproximado añadiría error de recuperación que habría que medir aparte y, con un vector sin dimensión fija, no se puede crear sobre la columna tal cual. **Se revisa** si una cuenta pasa de 20.000 fragmentos o si la búsqueda pasa de 200 ms en p95.
+4. **Solo el histórico importado en el Bloque 5** (decisión 7). Se indexan los documentos aprobados del histórico (`historical_invoices` y `historical_quotes`, ADR-017), con su asunto (ADR-017, «Ajuste del Bloque 5»). Las facturas y los presupuestos que emite la app se indexan en los Bloques 7 y 8, que los construyen.

@@ -27,6 +27,10 @@ cerrada de lo que la app emite (un 18 % antiguo no cabe), su ``LineItem``
 recalcula la base que aquí es impresa y lleva marcas de la emisión (material,
 origen) que un documento ajeno no tiene. Se comparten los objetos de valor
 ``Money``, ``Quantity`` y ``Percentage``.
+
+El asunto del trabajo (``subject``) se guarda tal como se aprobó (ADR-017,
+ajuste del 01/12/2026): es lo que la búsqueda de trabajos parecidos indexa del
+documento entero (ADR-007).
 """
 
 from dataclasses import dataclass
@@ -42,6 +46,7 @@ from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.errors import InvalidHistoricalDocumentError
 from kapataz.domain.documents.extraction import (
+    MAX_SUBJECT_LENGTH,
     MAX_TEXT_LENGTH,
     DocumentKind,
     ExtractedLine,
@@ -49,9 +54,13 @@ from kapataz.domain.documents.extraction import (
     Extraction,
     is_printed_tax_id,
     is_printed_text,
+    is_subject_text,
 )
 from kapataz.domain.documents.ids import HistoricalInvoiceId, HistoricalQuoteId, SourceDocumentId
 from kapataz.domain.redaction import masked_repr, name_repr, tax_id_repr
+
+# El asunto, como en ``Extraction``: puede llevar el domicilio de la obra.
+_SUBJECT_REPR = name_repr
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,7 +139,11 @@ class _HistoricalDocument:
 
     ``customer_id`` es el cliente de la cuenta con el que se enlaza al aprobar
     (RF-IN-08); ``customer`` es cómo figura en el papel, que no cambia aunque
-    el cliente cambie después.
+    el cliente cambie después. ``subject`` es el asunto del trabajo, si el
+    documento lo trae y se leyó.
+
+    El ``repr`` lo definen aquí y lo heredan la factura y el presupuesto
+    (``repr=False`` en ellos), para que ninguno enseñe el asunto en claro.
     """
 
     tenant_id: TenantId
@@ -148,9 +161,19 @@ class _HistoricalDocument:
     printed_total: Money
     printed_amount_due: Money | None
     approved_at: datetime
+    subject: str | None
+
+    def __repr__(self) -> str:
+        return masked_repr(self, subject=_SUBJECT_REPR)
 
     def __post_init__(self) -> None:
         _check_text(self.number, "El número")
+        if self.subject is not None and not is_subject_text(self.subject):
+            msg = (
+                "El asunto va con los espacios normalizados, sin caracteres de control, "
+                f"y admite {MAX_SUBJECT_LENGTH} caracteres."
+            )
+            raise InvalidHistoricalDocumentError(msg)
         if not self.lines:
             raise InvalidHistoricalDocumentError("Un documento del histórico tiene líneas.")
         if not self.vat_breakdown:
@@ -201,7 +224,7 @@ class _HistoricalDocument:
         return self.printed_total == self.collectible
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class HistoricalInvoice(_HistoricalDocument):
     """Factura emitida por el profesional antes de usar la app, ya revisada."""
 
@@ -209,7 +232,7 @@ class HistoricalInvoice(_HistoricalDocument):
     due_date: date | None
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
 class HistoricalQuote(_HistoricalDocument):
     """Presupuesto anterior a la app, ya revisado.
 
@@ -259,6 +282,9 @@ def historical_from(
         printed_total=_required(extraction.total.value, "el total"),
         printed_amount_due=extraction.amount_due.value,
         approved_at=approved_at,
+        # Sin leer (``subject`` None) y leído sin valor son lo mismo aquí: el
+        # histórico no guarda confianzas, solo lo que consta.
+        subject=None if extraction.subject is None else extraction.subject.value,
     )
     if extraction.kind is DocumentKind.INVOICE:
         return HistoricalInvoice(
@@ -285,6 +311,7 @@ class _CommonFields(TypedDict):
     printed_total: Money
     printed_amount_due: Money | None
     approved_at: datetime
+    subject: str | None
 
 
 def _party(party: ExtractedParty) -> HistoricalParty:

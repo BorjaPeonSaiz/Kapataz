@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "electricista/doc-078",
   "professional": "electricista",
   "pdf": "samples/electricista/doc-078.pdf",
@@ -26,6 +26,7 @@
     "date": "2026-06-08",
     "valid_until": null,
     "due_date": "2026-08-07",
+    "subject": "Adecuación del cuadro eléctrico",
     "lines": [
       {
         "concept": "Cuadro general de mando y protección",

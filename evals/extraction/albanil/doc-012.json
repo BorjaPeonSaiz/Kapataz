@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "albanil/doc-012",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-012.pdf",
@@ -26,6 +26,7 @@
     "date": "2025-05-19",
     "valid_until": "2025-06-18",
     "due_date": null,
+    "subject": "Trasdosados y ayudas a instalaciones",
     "lines": [
       {
         "concept": "Trasdosado de placa de yeso laminado",

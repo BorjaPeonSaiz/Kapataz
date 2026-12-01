@@ -186,6 +186,46 @@ describe("DocumentReviewView: guardar", () => {
     expect((w.get('[data-field="number"] input').element as HTMLInputElement).value).toBe("???");
   });
 
+  it("vaciar el asunto lo envía como null y se muestra el existente req('RF-IN-06')", async () => {
+    const base = detail({ status: "needs_review" });
+    base.extraction!.values.subject = "Reforma del baño";
+    const { w } = await open(base);
+    const input = w.get('[data-field="subject"] input');
+    expect((input.element as HTMLInputElement).value).toBe("Reforma del baño");
+    api.correctExtraction.mockResolvedValue({ ok: true, data: detail({ status: "ready" }) });
+
+    await input.setValue("");
+    await button(w, "Guardar cambios")!.trigger("click");
+    await flushPromises();
+
+    expect(api.correctExtraction.mock.calls[0]![1].subject).toBeNull();
+  });
+
+  it("el 422 del asunto (largo o con caracteres de control) se enseña req('RF-IN-06')", async () => {
+    const { w } = await open(detail({ status: "needs_review" }));
+    api.correctExtraction.mockResolvedValueOnce({
+      ok: false,
+      status: 422,
+      type: PROBLEM.invalidData,
+      errors: [{ loc: ["body", "subject"], msg: "Demasiado largo", type: "string_too_long" }],
+    });
+    await w.get('[data-field="subject"] input').setValue("Obra");
+    await button(w, "Guardar cambios")!.trigger("click");
+    await flushPromises();
+    expect(w.get('[data-field="subject"]').text()).toContain("Demasiado largo");
+
+    api.correctExtraction.mockResolvedValueOnce({
+      ok: false,
+      status: 422,
+      type: PROBLEM.extractionInvalid,
+    });
+    await button(w, "Guardar cambios")!.trigger("click");
+    await flushPromises();
+    expect(w.get('[data-testid="review-message"]').text()).toContain(
+      "No se han guardado los cambios",
+    );
+  });
+
   it("guardar con éxito aplica el detalle devuelto req('RF-IN-06')", async () => {
     const { w } = await open(detail({ status: "needs_review" }));
     api.correctExtraction.mockResolvedValue({ ok: true, data: detail({ status: "ready" }) });

@@ -330,6 +330,65 @@ def test_flujo_subir_procesar_revisar_corregir_y_aprobar():
 
 
 @pytest.mark.req("RF-IN-06")
+@pytest.mark.req("RF-IN-09")
+def test_el_asunto_se_corrige_normalizado_y_pasa_al_historico():
+    # Decisión 1 del Bloque 5: la búsqueda de trabajos parecidos lo necesita.
+    with harness() as h:
+        tenant_id = log_in(h, EMAIL)
+        document_id = upload_one(h)
+        process(h, tenant_id, document_id)
+        review = _detail(h, document_id)
+        read_subject = review["extraction"]["values"]["subject"]
+
+        values = review["extraction"]["values"]
+        values["subject"] = "  Reforma   de\nbaño "
+        corrected = h.put(f"/api/documents/{document_id}/extraction", values)
+        approved = h.post(f"/api/documents/{document_id}/approve", {})
+        (historical,) = h.memory_uow.state.historical.values()
+
+    # El extractor de hoy no lo lee: ni valor ni campo con confianza.
+    assert read_subject is None
+    assert "subject" not in {f["path"] for f in review["extraction"]["fields"]}
+
+    assert corrected.status_code == 200, corrected.text
+    extraction = corrected.json()["extraction"]
+    assert extraction["values"]["subject"] == "Reforma de baño"
+    subject = next(f for f in extraction["fields"] if f["path"] == "subject")
+    assert subject == {
+        "path": "subject",
+        "label": "el asunto",
+        "confidence": "high",
+        "location": None,
+    }
+    assert approved.status_code == 200, approved.text
+    assert historical.subject == "Reforma de baño"
+
+
+@pytest.mark.req("RF-IN-06")
+@pytest.mark.parametrize(
+    ("subject", "problem"),
+    [
+        ("x" * 201, "/problemas/datos-no-validos"),
+        ("Reforma\x00de baño", "/problemas/extraccion-no-valida"),
+    ],
+    ids=["demasiado-largo", "caracter-de-control"],
+)
+def test_un_asunto_que_no_vale_no_se_guarda(subject, problem):
+    with harness() as h:
+        tenant_id = log_in(h, EMAIL)
+        document_id = upload_one(h)
+        process(h, tenant_id, document_id)
+        values = _detail(h, document_id)["extraction"]["values"]
+        values["subject"] = subject
+        response = h.put(f"/api/documents/{document_id}/extraction", values)
+        after = _detail(h, document_id)
+
+    assert response.status_code == 422, response.text
+    assert response.json()["type"] == problem
+    assert after["extraction"]["origin"] == "model"
+
+
+@pytest.mark.req("RF-IN-06")
 @pytest.mark.req("RF-IN-05")
 def test_aprobar_con_un_motivo_sin_aceptar_responde_con_los_motivos_pendientes():
     with harness() as h:

@@ -489,6 +489,7 @@ erDiagram
     historical_invoices ||--|{ historical_lines : "contiene"
     historical_invoices ||--|{ historical_vat_rows : "desglosa"
     source_documents ||--o{ chunks : "se trocea en"
+    chunks ||--o{ chunk_embeddings : "se vectoriza en"
     agent_runs ||--|{ agent_steps : "contiene"
 
     source_documents {
@@ -525,6 +526,11 @@ erDiagram
         fk tenant_id FK
         fk source_document_id FK
     }
+    chunk_embeddings {
+        fk chunk_id PK, FK
+        text model PK
+        fk tenant_id FK
+    }
     agent_runs {
         id id PK
         fk tenant_id FK
@@ -537,7 +543,7 @@ erDiagram
 ```
 
 - `source_documents` guarda el hash del fichero, único por cuenta (RF-IN-07), la clase del documento y su estado. `extractions` solo se insertan: la del modelo y cada corrección de la revisión son filas nuevas (RF-IN-06). `extraction_fields` guarda cada campo con su ruta, su valor, su confianza (`high`, `medium`, `low`, RF-IN-04) y su posición opcional en el PDF.
-- `historical_invoices`, `historical_lines` y `historical_vat_rows` son el histórico importado y aprobado, con lo impreso: el desglose por tipos, las retenciones y el total impreso. Están separados de `invoices` y no se mezclan con la serie emitida (RN-F-08, ADR-017). Un trigger impide modificarlos; solo cambia `customer_id` al fusionar clientes (RF-IN-08), y excluir el documento los borra (RN-08). Columnas, restricciones y triggers, en «Cierre de diseño en el Bloque 4» de ADR-017.
+- `historical_invoices`, `historical_lines` y `historical_vat_rows` son el histórico importado y aprobado, con lo impreso: el desglose por tipos, las retenciones, el total impreso y el asunto del trabajo (`subject`, migración 0014; ADR-017, «Ajuste del Bloque 5»). Están separados de `invoices` y no se mezclan con la serie emitida (RN-F-08, ADR-017). Un trigger impide modificarlos; solo cambia `customer_id` al fusionar clientes (RF-IN-08), y excluir el documento los borra (RN-08). Columnas, restricciones y triggers, en «Cierre de diseño en el Bloque 4» de ADR-017.
 - Los presupuestos importados van en `historical_quotes`, con las mismas reglas (ADR-017, propuesta A aprobada por Borja el 23/11/2026).
 
 Estados de un documento importado (`SourceDocument`, `domain/documents`):
@@ -574,7 +580,10 @@ stateDiagram-v2
 - Solo `approved` cuenta para consultas, precios y búsquedas (RN-08). Aprobar crea el histórico en la misma transacción.
 - `needs_review` y `ready` esperan los dos al usuario: todo documento se revisa antes de contar, cuadre o no (RF-IN-06).
 - Un motivo de revisión puede bloquear (falta un dato que el histórico necesita), pedir que se acepte expresamente si no se corrige (una cuenta que no cuadra, el NIF del cliente ausente o no válido, contenido sospechoso) o ser informativo (confianza baja). La validación aritmética es una función pura del dominio (RN-02).
-- `chunks` tiene una columna `tsvector` y otra `vector` (pgvector) para la búsqueda híbrida (ADR-007).
+- Búsqueda híbrida (ADR-007, «Ajustes aprobados el 01/12/2026»; la migración llega en la fase 2.1 del Bloque 5):
+  - `chunks`: cada fragmento de un documento aprobado del histórico, con su texto, una columna `tsvector` (español, con `unaccent`) y los metadatos para filtrar en SQL (cliente, fecha, tipo e importe). Lleva `tenant_id` con RLS y se borra con su documento, en la misma transacción que la exclusión (RN-08).
+  - `chunk_embeddings`: el vector de un fragmento con un modelo, con `tenant_id` y RLS. La columna es `vector` de pgvector **sin dimensión fija** y cada fila guarda el **modelo** que la calculó: cambiar de modelo es reindexar, no migrar, y la búsqueda filtra por el modelo en uso (LLM08). Un fragmento tiene como mucho un vector por modelo.
+  - Búsqueda exacta, sin índice HNSW: se revisa si una cuenta pasa de 20.000 fragmentos o la búsqueda de 200 ms en p95.
 - `agent_runs` y `agent_steps` guardan herramienta, parámetros y duración, sin contenido de documentos.
 
 ### 5.4 RLS, rol de aplicación e inmutabilidad

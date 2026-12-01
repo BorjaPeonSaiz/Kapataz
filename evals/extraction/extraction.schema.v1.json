@@ -24,7 +24,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "1.1.0"
+      "const": "1.2.0"
     },
     "id": {
       "type": "string",
@@ -236,6 +236,7 @@
             "date",
             "valid_until",
             "due_date",
+            "subject",
             "lines",
             "vat_breakdown",
             "reverse_charge",
@@ -342,6 +343,20 @@
                   "type": "null"
                 }
               ]
+            },
+            "subject": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "pattern": "^\\S+( \\S+)*$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Asunto del trabajo tal como se imprime, sin la etiqueta («Trabajo:», «Obra:», «Asunto:», «Descripción del trabajo:») ni el punto con que la maqueta de texto corrido cierra la frase, y con un solo espacio entre palabras. null si el documento no lo imprime. Campo informativo, no crítico de RNF-06: se compara tras normalizar los espacios y sin distinguir mayúsculas."
             },
             "lines": {
               "type": "array",

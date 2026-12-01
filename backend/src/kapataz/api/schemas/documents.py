@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from kapataz.domain.documents.extraction import (
     MAX_LINES,
+    MAX_SUBJECT_LENGTH,
     MAX_TAX_ID_LENGTH,
     MAX_TEXT_LENGTH,
     MAX_VAT_ROWS,
@@ -73,6 +74,7 @@ QuantityText = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]{0,5})(\.[0-9]{1,3})
 PercentText = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]{0,2})(\.[0-9]{1,2})?$")]
 PrintedText = Annotated[str, Field(max_length=MAX_TEXT_LENGTH)]
 PrintedTaxId = Annotated[str, Field(max_length=MAX_TAX_ID_LENGTH + 10)]
+SubjectText = Annotated[str, Field(max_length=MAX_SUBJECT_LENGTH)]
 
 
 def decimal_text(value: Decimal) -> str:
@@ -179,6 +181,13 @@ class ExtractionValues(_Input):
     guarantee_amount: MoneyText | None = None
     total: MoneyText | None = None
     amount_due: MoneyText | None = None
+    subject: SubjectText | None = Field(
+        default=None,
+        description=(
+            "Asunto del trabajo tal como se imprime («Trabajo:», «Obra:», «Asunto:»). "
+            "Al corregir se guarda con un solo espacio entre palabras."
+        ),
+    )
 
 
 class FieldLocationOut(BaseModel):
@@ -204,7 +213,12 @@ class ExtractionOut(BaseModel):
     kind: ExtractableKindValue
     created_at: datetime
     values: ExtractionValues
-    fields: list[FieldOut]
+    fields: list[FieldOut] = Field(
+        description=(
+            "Confianza y posición de cada campo. `subject` falta si la extracción no leyó el "
+            "asunto (las anteriores a que existiera); no es lo mismo que leído y sin valor."
+        )
+    )
 
 
 class ReviewReasonOut(BaseModel):

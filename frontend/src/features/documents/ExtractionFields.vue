@@ -3,7 +3,7 @@
 // y editable; nada se rellena por inferencia ni se recalcula aquí.
 import { useI18n } from "vue-i18n";
 import BaseButton from "@/components/base/BaseButton.vue";
-import { emptyLine, type ExtractionForm } from "./form";
+import { emptyLine, SUBJECT_MAX_LENGTH, type ExtractionForm } from "./form";
 import ReviewField from "./ReviewField.vue";
 
 defineProps<{ kind: "factura" | "presupuesto"; readonly: boolean }>();
@@ -44,6 +44,13 @@ function removeLine(i: number) {
         path="due_date"
         type="date"
         :label="t('documents.field.dueDate')"
+      />
+      <ReviewField
+        v-model="form.subject"
+        path="subject"
+        :maxlength="SUBJECT_MAX_LENGTH"
+        :label="t('documents.field.subject')"
+        :help="t('documents.field.subjectHelp')"
       />
     </section>
 

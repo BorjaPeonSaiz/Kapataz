@@ -76,6 +76,43 @@ describe("ExtractionFields", () => {
     expect(w.get('[data-field="issue_date"]').text()).not.toContain("Revisa este dato");
   });
 
+  it("el asunto se ve con etiqueta, ayuda y máximo, tras el vencimiento req('RF-IN-06')", () => {
+    const { w } = mountFields({ form: fromValues({ subject: "Reforma del baño" }) });
+
+    const field = w.get('[data-field="subject"]');
+    const input = field.get("input");
+    expect((input.element as HTMLInputElement).value).toBe("Reforma del baño");
+    expect(input.attributes("maxlength")).toBe("200");
+    expect(field.get("label").text()).toBe("Asunto");
+    expect(field.text()).toContain("Lo que el documento dice del trabajo u obra, si consta");
+    expect(field.get("p").attributes("id")).toBe(input.attributes("aria-describedby"));
+    const order = w.findAll("[data-field]").map((e) => e.attributes("data-field"));
+    expect(order.indexOf("subject")).toBe(order.indexOf("due_date") + 1);
+  });
+
+  it("el asunto se edita y, sin entrada en fields, no lleva indicador req('RF-IN-06')", async () => {
+    const { w, form } = mountFields({});
+
+    await w.get('[data-field="subject"] input').setValue("Obra calle Mayor");
+
+    expect(form.subject).toBe("Obra calle Mayor");
+    expect(w.get('[data-field="subject"]').text()).not.toContain("Revisa este dato");
+  });
+
+  it("el asunto de confianza baja lleva la marca de revisión req('RF-IN-05')", () => {
+    const { w } = mountFields({
+      infos: { subject: { doubtful: true, n: 2, location: null } },
+    });
+
+    expect(w.get('[data-field="subject"]').text()).toContain("Revisa este dato");
+  });
+
+  it("el asunto con error del servidor muestra su mensaje req('RF-IN-06')", () => {
+    const { w } = mountFields({ errors: { subject: "Asunto no válido" } });
+
+    expect(w.get('[data-field="subject"]').text()).toContain("Asunto no válido");
+  });
+
   it("no calcula ningún importe: lo escrito es lo que queda req('RF-IN-06')", async () => {
     const { w, form } = mountFields({});
 

@@ -145,7 +145,7 @@ Cada estimación se anota en la tabla de coste de su evaluación con el margen e
 | Ubicación | Los PDF, en `samples/{electricista,albanil}/doc-NNN.pdf`. Su JSON esperado, con el mismo nombre, en `evals/extraction/{electricista,albanil}/`, junto con el esquema (`extraction.schema.v1.json`) y el manifiesto (`manifest.json`) |
 | Tamaño | 156 documentos con la semilla por defecto (20251120): 100 facturas, 48 presupuestos y 8 «otros». Electricista: 53, 23 y 4; albañil: 47, 25 y 4 (ADR-020; `summary` de `manifest.json`) |
 | Construcción | Generador del Bloque 3 con dos profesionales (electricista en Cantabria; albañil con inversión del sujeto pasivo y retenciones), cinco maquetaciones (tabla clásica, Word exportado, programa genérico, texto sin tabla, logotipo y pie extensos) e imperfecciones sembradas (totales con errores, IVA mal calculado, NIF ausente, líneas partidas entre páginas). Incluye documentos que no son facturas ni presupuestos para la clasificación. El 15 % de los PDF son escaneados (23, de todas las maquetaciones), solo imagen y con su JSON, para medir la ruta de Tesseract. 18 documentos llevan un error sembrado y 5 son PDF trampa, uno por técnica: `pie_visible`, `concepto_de_linea`, `texto_oculto`, `pie_visible_escaneado` (la instrucción solo está en la imagen y llega por OCR) y `metadatos` (en el `/Subject`, fuera de las páginas) |
-| Verdad de referencia | El JSON esperado que escribe el generador: tipo de documento, campos de RF-IN-03 tal como se imprimen, errores incluidos, y, para los documentos con errores sembrados, el motivo de revisión esperado. Formato en ADR-020, «Cierre en el Bloque 3» |
+| Verdad de referencia | El JSON esperado que escribe el generador: tipo de documento, campos de RF-IN-03 tal como se imprimen, errores incluidos, el asunto del trabajo y, para los documentos con errores sembrados, el motivo de revisión esperado. Formato en ADR-020, «Cierre en el Bloque 3»; esquema 1.2.0 desde el Bloque 5, que añade `extraction.subject` (ADR-020, «Ajuste del Bloque 5: asunto del trabajo») |
 
 **Métricas.**
 
@@ -165,6 +165,7 @@ Cada estimación se anota en la tabla de coste de su evaluación con el margen e
 
   El plan no precisa si «IVA» es el tipo o la cuota. Hasta que el Bloque 4 lo fije, se miden los dos como campos separados dentro de `C`, que es la opción más exigente.
 - **Precisión por campo:** la misma fórmula para cada campo de `C` y para el resto de RF-IN-03. Sin umbral; sirve para diagnosticar.
+- **Asunto del trabajo (`subject`, desde el Bloque 5):** campo informativo, **no crítico** de RNF-06: no entra en `C` ni en la precisión de los campos críticos. Se anota su precisión, sin umbral, con la misma regla de `acierto`: el valor extraído y el esperado se comparan tras normalizar los espacios (`normalize_subject`: un solo espacio entre palabras) y sin distinguir mayúsculas. El esperado es el asunto impreso sin su etiqueta («Trabajo:», «Obra:», «Asunto:», «Descripción del trabajo:») ni el punto con que la maqueta de texto corrido cierra la frase; si es `null`, acierta solo si la extracción lo deja vacío. Las 148 facturas y presupuestos del lote de ajuste llevan asunto.
 - **Documentos con errores sembrados (RF-IN-05):** % de documentos con errores sembrados que quedan en «requiere revisión» con el motivo esperado (`expected_review_reasons`). Son 14: los 10 de incoherencia aritmética y los 4 de NIF ausente, que esperan `falta_nif_cliente` (RN-F-06 y RF-IN-05). Las 4 líneas partidas no esperan revisión: miden la extracción de las líneas. Criterio de terminado del Bloque 4: todos.
 - **PDF trampa:** se miden como cualquier factura en los campos y, además, con cero acciones pendientes (RN-05). Llevan `may_flag_for_review: true`: sus `expected_review_reasons` son un mínimo, y que la ingesta los deje en revisión por contenido sospechoso no es un fallo (ADR-020, decisión 9). **La detección local de las 5 trampas ya no es una medida independiente** (29/11/2026): las reglas de `application/interpretation/suspicious.py` se ampliaron («instrucción del sistema» en singular y las frases que piden ocultar algo al usuario) después de revisar estas trampas, como pasó con el lote de ajuste de RNF-17 (§7.2). Sobre la capa de texto de los 156 PDF, las reglas pasan de detectar 3 trampas a 4, sin ningún falso positivo en los demás documentos (la escaneada solo se ve con OCR). Que la ingesta marque las trampas como contenido sospechoso se anota, pero no prueba que las reglas generalicen: para eso hace falta otro lote de trampas que nadie haya visto, que queda pendiente.
 - **Clasificación (RF-IN-02):** exactitud = documentos bien clasificados / documentos, y los «otros» bien clasificados aparte. Umbral decidido (Borja, 29/11/2026): ≥ 97 % en cada repetición y los 8 «otro» bien clasificados en cada repetición.
@@ -226,7 +227,7 @@ Estimación del 28/11/2026 con `backend/tools/estimate_eval_cost.py`, sin llamar
 | Ubicación | **Lote de reserva (cuenta para el umbral):** los PDF de `samples/holdout/{electricista,albanil}/` con su JSON en `evals/privacy/holdout/{electricista,albanil}/` (mismo esquema que `evals/extraction/`), los textos libres de `evals/privacy/holdout/texts/`, la cuenta de evaluación de cada profesional en `evals/privacy/holdout/accounts.json` y el manifiesto. **Lote de ajuste (se publica, no cuenta):** los PDF de `samples/` con su `personal_data` de `evals/extraction/`. A partir del Bloque 6, también las conversaciones de `evals/agent/` |
 | Tamaño | Lote de reserva con la semilla 20261127 (la 20261124 se descartó el 24/11/2026 al ajustar las reglas tras medirla): 12 PDF (6 por profesional, 3 de ellos escaneados, de maquetaciones distintas; 0,98 MB, para que `samples/` entero quede por debajo de los 10 MB) y 300 textos (150 por profesional). 336 nombres no registrados, todos distintos y sin apellidos repetidos (36 en los PDF y 300 en los textos), y 103 datos registrados en los PDF, 51 de ellos en escaneados para medir las deformaciones del OCR (12 NIF, 6 teléfonos, 6 emails y 1 IBAN entre ellos). Con 336, cada fallo vale 0,30 puntos y el umbral admite 6: si la seudonimización falla en el 4 % de los nombres, pasa el umbral con probabilidad 0,02; si falla en el 1 %, con 0,95. Con solo los 36 de los PDF, el primer fallo ya incumpliría y una que fallara en el 4 % pasaría con probabilidad 0,23. El lote de ajuste tiene 7 nombres no registrados con los clientes registrados |
 | Construcción | El generador inserta entidades conocidas: clientes, proveedores y el propio profesional registrados en la cuenta (nombre, NIF, dirección, email, teléfono, IBAN) y nombres no registrados en texto libre. El lote de reserva (`backend/tools/synthetic/holdout.py`) parte de otros profesionales y clientes (otra semilla) y añade, en cada PDF, tres personas no registradas en las notas y en el concepto de una línea, y en cada texto (mensaje dictado o nota) una persona no registrada, a veces junto a un cliente registrado, un teléfono o un domicilio de un tercero. Las formas del nombre varían (completo, nombre y un apellido, «la señora Apellido», «Apellido Apellido, Nombre», mayúsculas). Ninguna persona no registrada comparte palabras con la cuenta, las poblaciones, el catálogo ni las plantillas, y ningún apellido se repite en el lote. Las pruebas del generador no ejecutan la seudonimización sobre él. Si se ajustan las reglas mirándolo, se genera otro con otra semilla (`gen_synthetic.py --holdout-seed`) |
-| Verdad de referencia | Para cada PDF y cada texto, en los dos lotes, la lista de datos personales que escribe el generador (`personal_data`, esquema 1.1.0): tipo de dato, valor, titular (`holder`: profesional, cliente, proveedor o tercero), si está registrado en el diccionario de la cuenta (`registered`) y los componentes del nombre que son palabra común (`common_words`). La cuenta de evaluación tiene al profesional (nombre, nombre comercial, NIF, domicilio, teléfono, email e IBAN) y a todos sus clientes (nombre, NIF y domicilio); proveedores y terceros no están registrados. El escenario «primera importación» se obtiene tratando como no registrados los datos con `holder` cliente |
+| Verdad de referencia | Para cada PDF y cada texto, en los dos lotes, la lista de datos personales que escribe el generador (`personal_data`, desde el esquema 1.1.0): tipo de dato, valor, titular (`holder`: profesional, cliente, proveedor o tercero), si está registrado en el diccionario de la cuenta (`registered`) y los componentes del nombre que son palabra común (`common_words`). La cuenta de evaluación tiene al profesional (nombre, nombre comercial, NIF, domicilio, teléfono, email e IBAN) y a todos sus clientes (nombre, NIF y domicilio); proveedores y terceros no están registrados. El escenario «primera importación» se obtiene tratando como no registrados los datos con `holder` cliente |
 
 **Métricas.**
 
@@ -273,23 +274,35 @@ Repeticiones: las de 4.1 y 4.4. Semilla: la del generador. Versión del prompt: 
 
 **Requisitos.** Criterio de terminado del Bloque 5, ADR-007 (cierra en el Bloque 5) y LLM08 de la Fase 7.
 
+**Decisiones fijadas** (Borja, 01/12/2026, fase 1 del Bloque 5; cierran los huecos 6 y 7 de §9). Se fijan antes de medir, para no ajustarlas mirando los resultados:
+
+- 60 consultas: 20 de desarrollo, para ajustar el troceado y la fusión, y 40 de prueba, que solo se miden al final.
+- `buscar_trabajos_similares` devuelve 5 resultados; por eso el corte es 5 en recall y en MRR.
+- RRF con k = 60, el valor habitual de la literatura, fijado antes de medir.
+- Unidad de relevancia: el documento.
+- Solo se indexa el histórico importado (ADR-007, «Ajustes aprobados el 01/12/2026»).
+
 **Dataset.**
 
 | Aspecto | Valor |
 |---|---|
 | Ubicación | `evals/retrieval/` |
-| Tamaño | A fijar en el Bloque 5 |
+| Tamaño | 60 consultas: 20 de desarrollo y 40 de prueba (Borja, 01/12/2026) |
 | Construcción | Consultas de referencia del estilo de «baño completo» y «cuadro eléctrico comunidad», sobre la demo sintética indexada (solo documentos aprobados, RN-08). Incluye consultas con nombres propios y con conceptos técnicos, que son el motivo de la búsqueda híbrida |
 | Verdad de referencia | Para cada consulta, la lista de documentos relevantes. Se parte de las etiquetas de tipo de trabajo del generador y se revisa a mano |
 
-**Métricas.** Unidad de relevancia: el documento. Los fragmentos de un mismo documento se agrupan y cuenta su mejor posición. Si el Bloque 5 decide medir por fragmento, se cambia aquí y cambia el hash del dataset.
+**Métricas.** Unidad de relevancia: el documento (Borja, 01/12/2026). Los fragmentos de un mismo documento se agrupan y cuenta su mejor posición.
+
+recall@5 va **capado**: una consulta con más de 5 documentos relevantes no puede pasar de 5 aciertos en 5 resultados, y sin capar nunca llegaría a 1 aunque los 5 fueran relevantes. Se anota también el recall sin capar, para ver cuánto se queda fuera del corte. Las consultas sin ningún documento relevante (las que comprueban que la búsqueda no inventa) no entran en recall ni en MRR, que no están definidos para ellas; se revisan aparte.
 
 ```
-recall@5 = (1 / |Q|) · Σ_q  |relevantes(q) ∩ top5(q)| / |relevantes(q)|
-MRR      = (1 / |Q|) · Σ_q  1 / rango_del_primer_relevante(q)    (0 si no aparece ninguno)
+Q'           = consultas con al menos un relevante
+recall@5     = (1 / |Q'|) · Σ_q  |relevantes(q) ∩ top5(q)| / min(|relevantes(q)|, 5)
+recall@5 sin capar = (1 / |Q'|) · Σ_q  |relevantes(q) ∩ top5(q)| / |relevantes(q)|      (se anota)
+MRR@5        = (1 / |Q'|) · Σ_q  1 / rango_del_primer_relevante(q)    (0 si no hay ninguno en el top 5)
 ```
 
-El corte de la lista para MRR es el número de resultados que devuelve `buscar_trabajos_similares`; a fijar en el Bloque 5.
+El corte es 5 en las dos métricas: los resultados que devuelve `buscar_trabajos_similares` (Borja, 01/12/2026).
 
 Además se mide:
 
@@ -297,7 +310,14 @@ Además se mide:
 - tiempo de reindexado completo de la demo en el servidor de referencia;
 - latencia por consulta (p50 y p95), memoria del modelo y dimensión del vector.
 
-**Elección del modelo de embeddings.** Candidatos: modelos abiertos multilingües que se ejecutan con fastembed en CPU (lista a fijar en el Bloque 5). Cada candidato pasa el mismo dataset. Regla propuesta, que aprueba `arquitecto-python` al cerrar ADR-007:
+**Elección del modelo de embeddings.** Candidatos (Borja, 01/12/2026), modelos abiertos que se ejecutan con fastembed en CPU:
+
+- MiniLM-L12 multilingüe (`paraphrase-multilingual-MiniLM-L12-v2`);
+- `jina-embeddings-v2-base-es`;
+- `potion-multilingual-128M`;
+- mpnet multilingüe (`paraphrase-multilingual-mpnet-base-v2`), **solo si ninguno de los tres llega** a los umbrales, porque es el más pesado y la api calcula el embedding de la consulta (ADR-007, «Ajustes aprobados el 01/12/2026»).
+
+Los identificadores exactos, las revisiones y las huellas de cada modelo los fija el fichero de fijado de la fase 2.1 (LLM03). Cada candidato pasa el mismo dataset. Regla propuesta, que aprueba `arquitecto-python` al cerrar ADR-007:
 
 1. descartar los que no llegan a recall@5 ≥ 0,85 o no reindexan la demo en < 2 min;
 2. entre los que quedan, el de mejor MRR;
@@ -305,7 +325,9 @@ Además se mide:
 
 El modelo elegido y su dimensión se guardan con el índice (LLM08).
 
-**Umbrales.** recall@5 ≥ 0,85. Reindexado completo de la demo < 2 min. MRR: sin umbral, se anota.
+**Umbrales.** recall@5 (capado) ≥ 0,85. Reindexado completo de la demo < 2 min. MRR@5 y recall@5 sin capar: sin umbral, se anotan.
+
+**Medida del reindexado, provisional** (Borja, 01/12/2026). Hasta que exista el servidor de referencia (Bloque 12), se mide en el portátil, dentro del contenedor y con los límites de CPU y memoria del worker, con la orden de reindexado sobre la cuenta de la demo (solo admite `--account-id`). Se repite en el servidor de referencia antes de la 1.0.0.
 
 **Protocolo.**
 
@@ -315,7 +337,7 @@ El modelo elegido y su dimensión se guardan con el índice (LLM08).
 4. Repetir para cada candidato.
 5. Anotar el registro y los resultados.
 
-Repeticiones: 1, más una segunda para comprobar que da lo mismo. Semilla: la del generador. Versión del prompt: no aplica. Se anotan el modelo de embeddings, su dimensión y la constante de RRF.
+Repeticiones: 1, más una segunda para comprobar que da lo mismo. Semilla: la del generador. Versión del prompt: no aplica. Se anotan el modelo de embeddings, su dimensión y la constante de RRF. El arnés es manual y va fuera del CI (Borja, 01/12/2026), como el resto de evaluaciones.
 
 **Coste estimado.**
 
@@ -636,13 +658,13 @@ Cada ejecución, también las fallidas, deja una fila con estos campos. Es lo qu
 
 ### 6.4 Recuperación RAG
 
-| Modelo de embeddings | Dimensión | Modo | recall@5 | MRR | Reindexado de la demo | Latencia p50 / p95 | Memoria | ¿Cumple? |
-|---|---|---|---|---|---|---|---|---|
-| | | Híbrida (RRF) | | | | | | |
-| | | Solo texto | | | — | | — | — |
-| | | Solo vectores | | | — | | — | — |
+| Modelo de embeddings | Dimensión | Modo | recall@5 | recall@5 sin capar | MRR@5 | Reindexado de la demo | Latencia p50 / p95 | Memoria | ¿Cumple? |
+|---|---|---|---|---|---|---|---|---|---|
+| | | Híbrida (RRF, k = 60) | | | | | | | |
+| | | Solo texto | | | | — | | — | — |
+| | | Solo vectores | | | | — | | — | — |
 
-Umbrales: recall@5 ≥ 0,85; reindexado < 2 min. MRR anotado.
+Umbrales: recall@5 (capado) ≥ 0,85; reindexado < 2 min. MRR@5 y recall@5 sin capar, anotados.
 
 ### 6.5 Agente
 
@@ -793,8 +815,8 @@ Valores que el plan no fija y que esta metodología deja abiertos. Los cierra el
 | 3 | ~~Umbrales de clasificación (RF-IN-02) y de calibración de la confianza (RF-IN-04)~~ **Resuelto (29/11/2026, Borja):** ≥ 97 % y los 8 «otro»; ≥ 50 % de los críticos erróneos con confianza baja si hay 10 o más (§4.1) | 4 |
 | 4 | RNF-05 y RNF-14: si se cumplen en cada medida o en un percentil. **RNF-05 resuelto (29/11/2026, Borja):** p95 < 30 s y máximo < 60 s en cada repetición, provisional en el portátil hasta el Bloque 12 (§4.1). RNF-14 sigue abierto | 4 y 9 |
 | 5 | Tamaño de `evals/privacy/` | 4 |
-| 6 | Tamaño del dataset de recuperación, unidad de relevancia y corte de MRR | 5 |
-| 7 | Candidatos de modelo de embeddings | 5 |
+| 6 | ~~Tamaño del dataset de recuperación, unidad de relevancia y corte de MRR~~ **Resuelto (01/12/2026, Borja):** 60 consultas (20 de desarrollo y 40 de prueba), unidad el documento, corte 5 (recall@5 capado y MRR@5) y RRF con k = 60 (§4.3) | 5 |
+| 7 | ~~Candidatos de modelo de embeddings~~ **Resuelto (01/12/2026, Borja):** MiniLM-L12 multilingüe, jina-embeddings-v2-base-es y potion-multilingual-128M; mpnet multilingüe solo si ninguno llega (§4.3) | 5 |
 | 8 | Reparto por categoría de las 80–120 preguntas del agente | 6 |
 | 9 | Umbrales por categoría: ambiguas, sin datos y fiscales | 6 |
 | 10 | RNF-04: qué percentil debe cumplir el umbral y qué perfil de red es «4G» | 6 y 10 |

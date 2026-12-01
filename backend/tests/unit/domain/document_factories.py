@@ -122,7 +122,9 @@ def extraction(
     guarantee: tuple[str | None, str | None] = (None, None),
     number: str | None = "2025-0042",
     issue_date: date | None = date(2025, 3, 14),
+    subject: Extracted[str] | None = None,
 ) -> Extraction:
+    """``subject`` None por defecto: «sin leer», como el extractor del modelo de hoy."""
     if amount_due == SAME_AS_TOTAL:
         amount_due = total
     return Extraction(
@@ -145,6 +147,7 @@ def extraction(
         guarantee_amount=ok(None if guarantee[1] is None else money(guarantee[1])),
         total=ok(None if total is None else money(total)),
         amount_due=ok(None if amount_due is None else money(amount_due)),
+        subject=subject,
     )
 
 

@@ -13,9 +13,12 @@ queda en revisión o listo para aprobar.
   impreso ese dato, y eso no cambia porque se corrija lo que se leyó. Una
   línea añadida no tiene caja.
 - **Normalización de lo que escribe el usuario:** textos sin espacios en los
-  bordes (uno vacío es que no está) y NIF con ``normalize_printed_tax_id``
+  bordes (uno vacío es que no está), el asunto con ``normalize_subject`` (un
+  solo espacio entre palabras) y NIF con ``normalize_printed_tax_id``
   (mayúsculas, sin espacios en blanco, puntos, guiones ni barras), que es
   como el dominio compara NIF impresos.
+- **Asunto:** la corrección siempre lo fija, aunque la extracción vigente no
+  lo leyera (``Extraction.subject`` None): el usuario ha visto el documento.
 - La clase del documento (factura o presupuesto) no se cambia aquí.
 """
 
@@ -36,6 +39,7 @@ from kapataz.domain.clock import Clock
 from kapataz.domain.customers.tax_id import normalize_printed_tax_id
 from kapataz.domain.documents.errors import InvalidDocumentTransitionError
 from kapataz.domain.documents.extraction import (
+    SUBJECT_PATH,
     Confidence,
     Extracted,
     ExtractedLine,
@@ -44,6 +48,7 @@ from kapataz.domain.documents.extraction import (
     Extraction,
     ExtractionOrigin,
     FieldLocation,
+    normalize_subject,
 )
 from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
 from kapataz.domain.documents.source_document import SourceDocument
@@ -99,6 +104,12 @@ class ExtractionCorrection:
     guarantee_amount: Money | None = None
     total: Money | None = None
     amount_due: Money | None = None
+    subject: str | None = None
+
+    def __repr__(self) -> str:
+        # El asunto puede llevar el domicilio de la obra: como en ``Extraction``.
+        # Las partes ya se ocultan en ``PartyCorrection``.
+        return masked_repr(self, subject=name_repr)
 
 
 class CorrectExtraction:
@@ -166,6 +177,7 @@ class _Builder:
             guarantee_amount=self._field("guarantee_amount", correction.guarantee_amount),
             total=self._field("total", correction.total),
             amount_due=self._field("amount_due", correction.amount_due),
+            subject=self._field(SUBJECT_PATH, _subject(correction.subject)),
         )
 
     def _field[T](self, path: str, value: T | None) -> Extracted[T]:
@@ -204,6 +216,10 @@ def _text(value: str | None) -> str | None:
     if value is None:
         return None
     return value.strip() or None
+
+
+def _subject(value: str | None) -> str | None:
+    return None if value is None else normalize_subject(value)
 
 
 def _tax_id(value: str | None) -> str | None:

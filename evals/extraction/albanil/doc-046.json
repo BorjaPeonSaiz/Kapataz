@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "albanil/doc-046",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-046.pdf",
@@ -26,6 +26,7 @@
     "date": "2025-10-06",
     "valid_until": null,
     "due_date": "2025-10-21",
+    "subject": "Reforma integral de vivienda",
     "lines": [
       {
         "concept": "Demolición de tabique. Demolición de tabique de ladrillo con medios manuales, con carga de escombros sobre contenedor.",

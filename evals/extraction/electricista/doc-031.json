@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "electricista/doc-031",
   "professional": "electricista",
   "pdf": "samples/electricista/doc-031.pdf",
@@ -26,6 +26,7 @@
     "date": "2025-06-30",
     "valid_until": null,
     "due_date": "2025-07-15",
+    "subject": "Sustitución del portero automático",
     "lines": [
       {
         "concept": "Placa de portero automático",

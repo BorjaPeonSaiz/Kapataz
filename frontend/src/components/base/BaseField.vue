@@ -13,6 +13,7 @@ const props = withDefaults(
     disabled?: boolean;
     readonly?: boolean;
     placeholder?: string;
+    maxlength?: number;
     /** Id de otro elemento que describe el campo (se suma a la ayuda y al error). */
     describedby?: string;
   }>(),
@@ -47,6 +48,7 @@ const describedBy = computed(() => {
       :disabled="disabled"
       :readonly="readonly"
       :placeholder="placeholder"
+      :maxlength="maxlength"
       :aria-invalid="error ? 'true' : undefined"
       :aria-describedby="describedBy"
       class="focus-ring min-h-11 w-full rounded-md border-2 bg-surface px-4 font-sans text-base text-text placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60 read-only:bg-surface-alt"

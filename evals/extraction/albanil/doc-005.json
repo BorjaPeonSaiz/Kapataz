@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "albanil/doc-005",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-005.pdf",
@@ -26,6 +26,7 @@
     "date": "2025-03-20",
     "valid_until": null,
     "due_date": "2025-04-04",
+    "subject": "Reparación de humedades y enfoscado",
     "lines": [
       {
         "concept": "Enfoscado de mortero",

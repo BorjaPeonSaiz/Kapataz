@@ -11,6 +11,7 @@ esos requisitos, que se prueban contra la app cuando exista la ingesta.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
@@ -23,10 +24,17 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from kapataz.domain.customers.tax_id import TaxId
-from synthetic.schema import SCHEMA_FILENAME, extraction_schema
+from kapataz.domain.documents.extraction import (
+    MAX_SUBJECT_LENGTH,
+    is_subject_text,
+    normalize_subject,
+)
+from synthetic.schema import MAX_SUBJECT_LENGTH as SCHEMA_MAX_SUBJECT_LENGTH
+from synthetic.schema import SCHEMA_FILENAME, SCHEMA_VERSION, extraction_schema
 from tests.unit.tools.synthetic_support import (
     ACTIVE,
     EVALS,
+    HOLDOUT_EVALS,
     HOLDOUT_SAMPLES,
     REPO_ROOT,
     SAMPLES,
@@ -281,6 +289,99 @@ def test_los_pdf_vectoriales_imprimen_lo_que_dice_su_json(truths: Truths) -> Non
             assert extraction["issuer"]["tax_id"] in text
             total = extraction["total"].replace(".", ",")
             assert total in text.replace(".", ""), truth["id"]
+
+
+# ------------------------------------------------------------------ asunto (esquema 1.2.0)
+
+# Cómo imprime cada maqueta el asunto: etiqueta delante y, en el texto corrido, el
+# punto con que cierra la frase, que no es del asunto (synthetic.layouts).
+SUBJECT_PRINTED = {
+    "tabla_clasica": ("Trabajo: ", ""),
+    "word_exportado": ("Descripción del trabajo: ", ""),
+    "programa_generico": ("Obra: ", ""),
+    "texto_sin_tabla": ("Asunto: ", "."),
+    "logotipo_pie_extenso": ("Obra: ", ""),
+}
+
+
+def _holdout_truths() -> Truths:
+    found: Truths = {}
+    for path in sorted(HOLDOUT_EVALS.glob("*/doc-*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        found[data["id"]] = data
+    return found
+
+
+def test_el_asunto_tiene_la_forma_que_admite_el_dominio(truths: Truths) -> None:
+    holdout = _holdout_truths()
+    assert holdout
+    both = {**truths, **holdout}
+    subjects = [t["extraction"]["subject"] for t in both.values() if t["extraction"] is not None]
+    assert len(subjects) == sum(t["document_type"] != "otro" for t in both.values())
+    # Las facturas y los presupuestos del generador siempre llevan asunto.
+    assert all(subject is not None for subject in subjects)
+    for subject in subjects:
+        assert is_subject_text(subject), subject
+        assert normalize_subject(subject) == subject
+        # El punto de «Asunto: … .» es de la maqueta, no del asunto.
+        assert not subject.endswith(".")
+    assert len(set(subjects)) > 20
+
+
+def test_el_asunto_es_lo_que_imprime_el_pdf_tras_su_etiqueta(truths: Truths) -> None:
+    both = {**truths, **_holdout_truths()}
+    checked = set()
+    for truth in both.values():
+        extraction = truth["extraction"]
+        if extraction is None or truth["scanned"]:
+            continue
+        label, end = SUBJECT_PRINTED[truth["layout"]]
+        text = " ".join(pdf_pages_text(REPO_ROOT / truth["pdf"]))
+        printed = f"{label}{extraction['subject']}{end}"
+        assert printed in text, (truth["id"], printed)
+        checked.add(truth["layout"])
+    assert checked == set(SUBJECT_PRINTED)
+
+
+def test_el_esquema_admite_el_asunto_normalizado_o_null_y_nada_mas(truths: Truths) -> None:
+    schema = extraction_schema()
+    # 1.2.0: el asunto es un cambio que solo añade (ADR-020, «Ajuste del Bloque 5»).
+    assert SCHEMA_VERSION == "1.2.0"
+    assert {t["schema_version"] for t in truths.values()} == {SCHEMA_VERSION}
+    for manifest in (EVALS / "manifest.json", HOLDOUT_EVALS / "manifest.json"):
+        assert json.loads(manifest.read_text(encoding="utf-8"))["schema_version"] == SCHEMA_VERSION
+    assert SCHEMA_MAX_SUBJECT_LENGTH == MAX_SUBJECT_LENGTH
+    validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
+    base = next(t for t in truths.values() if t["extraction"] is not None)
+
+    def valid(subject: object) -> bool:
+        candidate = copy.deepcopy(base)
+        candidate["extraction"]["subject"] = subject
+        return validator.is_valid(candidate)
+
+    assert valid(base["extraction"]["subject"])
+    assert valid(None)
+    assert valid("Reforma de baño")
+    assert valid("x" * MAX_SUBJECT_LENGTH)
+    rejected = [
+        "",
+        " Reforma de baño",
+        "Reforma de baño ",
+        "Reforma  de baño",
+        "Reforma\nde baño",
+        "Reforma\tde baño",
+        "x" * (MAX_SUBJECT_LENGTH + 1),
+        7,
+    ]
+    for subject in rejected:
+        assert not valid(subject), subject
+        if isinstance(subject, str):
+            # Lo que rechaza el esquema tampoco cabe en el dominio.
+            assert not is_subject_text(subject), subject
+    # La clave es obligatoria: «sin asunto» es null, no la clave ausente.
+    missing = copy.deepcopy(base)
+    del missing["extraction"]["subject"]
+    assert not validator.is_valid(missing)
 
 
 def test_los_escaneados_son_solo_imagen_y_son_el_15_por_ciento(truths: Truths) -> None:

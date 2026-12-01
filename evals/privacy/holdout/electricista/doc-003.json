@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "holdout/electricista/doc-003",
   "professional": "electricista",
   "pdf": "samples/holdout/electricista/doc-003.pdf",
@@ -26,6 +26,7 @@
     "date": "2025-07-18",
     "valid_until": "2025-08-17",
     "due_date": null,
+    "subject": "Ampliación de enchufes y puntos de luz",
     "lines": [
       {
         "concept": "Punto de luz sencillo",

@@ -2140,7 +2140,8 @@
               "$ref": "#/components/schemas/FieldOut"
             },
             "type": "array",
-            "title": "Fields"
+            "title": "Fields",
+            "description": "Confianza y posición de cada campo. `subject` falta si la extracción no leyó el asunto (las anteriores a que existiera); no es lo mismo que leído y sin valor."
           }
         },
         "type": "object",
@@ -2310,6 +2311,19 @@
               }
             ],
             "title": "Amount Due"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject",
+            "description": "Asunto del trabajo tal como se imprime («Trabajo:», «Obra:», «Asunto:»). Al corregir se guarda con un solo espacio entre palabras."
           }
         },
         "additionalProperties": false,

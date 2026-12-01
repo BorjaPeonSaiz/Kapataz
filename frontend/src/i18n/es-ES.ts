@@ -364,6 +364,8 @@ export default {
       issueDate: "Fecha",
       validUntil: "Válido hasta",
       dueDate: "Vencimiento",
+      subject: "Asunto",
+      subjectHelp: "Lo que el documento dice del trabajo u obra, si consta",
       lines: "Líneas",
       concept: "Concepto",
       quantity: "Cantidad",

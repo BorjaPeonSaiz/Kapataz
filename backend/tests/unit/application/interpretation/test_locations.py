@@ -310,3 +310,46 @@ def test_un_importe_que_no_esta_en_la_fila_de_su_linea_no_se_toma_de_otra():
     assert located.lines[0].concept.location is not None
     assert located.lines[0].amount.location is None
     assert isinstance(located.lines[0].amount.value, Money)
+
+
+# ------------------------------------------------------------ asunto del trabajo
+
+
+@pytest.mark.req("RF-IN-03")
+def test_el_asunto_se_situa_detras_de_su_etiqueta_sin_incluirla():
+    rows = (*INVOICE_ROWS[:5], "Asunto: Reforma eléctrica de cocina.", *INVOICE_ROWS[5:])
+    original = extraction(subject=ok("Reforma eléctrica de cocina"))
+
+    located = locate_fields(original, _text(rows))
+
+    box = located.subject.location if located.subject else None
+    assert box is not None
+    assert _row(box) == 5
+    # La etiqueta «Asunto:» y su espacio quedan fuera de la caja.
+    assert box.x0 == 10 + CHAR_WIDTH * (len("Asunto:") + 1)
+
+
+@pytest.mark.req("RF-IN-03")
+def test_el_asunto_en_dos_renglones_se_situa_por_su_principio():
+    rows = (
+        *INVOICE_ROWS[:5],
+        "Descripción del trabajo: Renovación completa de la instalación",
+        "eléctrica de la vivienda",
+        *INVOICE_ROWS[5:],
+    )
+    subject = "Renovación completa de la instalación eléctrica de la vivienda"
+    original = extraction(subject=ok(subject))
+
+    located = locate_fields(original, _text(rows))
+
+    assert located.subject is not None
+    assert _row(located.subject.location) == 5
+
+
+@pytest.mark.req("RF-IN-03")
+def test_el_asunto_sin_leer_o_vacio_no_tiene_caja():
+    unread = locate_fields(extraction(), _text(INVOICE_ROWS))
+    absent = locate_fields(extraction(subject=ok(None)), _text(INVOICE_ROWS))
+
+    assert unread.subject is None
+    assert absent.subject == ok(None)

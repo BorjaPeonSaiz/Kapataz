@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "albanil/doc-023",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-023.pdf",
@@ -26,6 +26,7 @@
     "date": "2025-07-04",
     "valid_until": null,
     "due_date": "2025-07-19",
+    "subject": "Reforma de baño",
     "lines": [
       {
         "concept": "Demolición de tabique",

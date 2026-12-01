@@ -194,6 +194,8 @@ def truth_extraction_output(extraction: Mapping[str, Any]) -> dict[str, Any]:
         "fecha": _field(extraction["date"]),
         "valido_hasta": _field(extraction["valid_until"]),
         "vencimiento": _field(extraction["due_date"]),
+        # Sin la clave (verdad anterior al asunto), como si no estuviera impreso.
+        "asunto": _field(extraction.get("subject")),
         "lineas": lines,
         "desglose_iva": rows,
         "inversion_sujeto_pasivo": _field("si" if extraction["reverse_charge"] else "no"),

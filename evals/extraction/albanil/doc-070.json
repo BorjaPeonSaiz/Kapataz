@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "albanil/doc-070",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-070.pdf",
@@ -36,6 +36,7 @@
     "date": "2026-04-30",
     "valid_until": "2026-05-30",
     "due_date": null,
+    "subject": "Tabiquería y enfoscados",
     "lines": [
       {
         "concept": "Tabique de ladrillo hueco doble",

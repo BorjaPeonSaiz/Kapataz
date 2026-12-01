@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "albanil/doc-076",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-076.pdf",
@@ -26,6 +26,7 @@
     "date": "2026-06-25",
     "valid_until": null,
     "due_date": "2026-08-24",
+    "subject": "Certificación n.º 2 de la obra «Tabiquería y enfoscados»",
     "lines": [
       {
         "concept": "Tabique de ladrillo hueco doble",

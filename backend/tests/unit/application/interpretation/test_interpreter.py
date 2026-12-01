@@ -127,6 +127,25 @@ def test_clasifica_extrae_y_restituye_los_datos_reales():
 
 
 @pytest.mark.req("RN-11")
+@pytest.mark.req("RF-IN-03")
+def test_el_asunto_sale_seudonimizado_y_vuelve_restituido():
+    subject = f"Reforma del local de {CUSTOMER_NAME} en {CUSTOMER_ADDRESS}"
+    page = INVOICE_PAGE.replace("Fecha:", f"Obra: {subject}\nFecha:")
+    answer = extraction_output(asunto=f("Reforma del local de [CLIENTE_1] en [DIRECCION_1]"))
+    setup = Setup({CLASSIFY: [classification_output()], EXTRACT: [answer]})
+
+    result = setup.run(text=_text(page))
+
+    for sent in setup.llm.sent:
+        assert CUSTOMER_NAME not in sent.text
+        assert CUSTOMER_ADDRESS not in sent.text
+        assert "Obra: Reforma del local de [CLIENTE_1] en [DIRECCION_1]" in sent.text
+    assert isinstance(result, ExtractedDocument)
+    assert result.extraction.subject is not None
+    assert result.extraction.subject.value == subject
+
+
+@pytest.mark.req("RN-11")
 @pytest.mark.req("RNF-17")
 @pytest.mark.owasp("LLM02")
 def test_llm02_payload_sin_datos_personales():

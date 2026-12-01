@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "albanil/doc-013",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-013.pdf",
@@ -26,6 +26,7 @@
     "date": "2025-05-19",
     "valid_until": "2025-06-18",
     "due_date": null,
+    "subject": "Trabajos de albañilería por administración",
     "lines": [
       {
         "concept": "Oficial de primera albañil",
