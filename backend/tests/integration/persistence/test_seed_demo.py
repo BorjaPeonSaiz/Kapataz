@@ -53,7 +53,7 @@ from kapataz.domain.documents.source_document import (
 )
 from kapataz.domain.settings.professional import Professional
 from kapataz.infrastructure.clock import FrozenClock
-from kapataz.infrastructure.queue.sql_queue import tenant_lock
+from kapataz.infrastructure.queue.sql_queue import INDEXING_QUEUE, tenant_lock
 from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage
 from synthetic.build import DEFAULT_SEED, build_dataset
 from synthetic.model import SyntheticDataset, Trade
@@ -568,14 +568,16 @@ def test_el_historico_entra_en_su_estado_con_sus_pdf_sin_tocar_la_serie(
         ("discarded", discarded, True),
         ("needs_review", in_review, True),
     ]
-    # Nada encolado en la ingesta: la carga no llama a ninguna IA.
+    # Nada encolado en la ingesta: la carga no llama a ninguna IA. Sí el
+    # indexado de cada aprobado para la búsqueda (ADR-007), como toda aprobación.
     jobs = run_sql(
         database,
         OWNER_ROLE,
-        "SELECT count(*) FROM procrastinate.procrastinate_jobs WHERE lock = :lock",
+        "SELECT queue_name, count(*) FROM procrastinate.procrastinate_jobs WHERE lock = :lock "
+        "GROUP BY queue_name",
         {"lock": tenant_lock(demo)},
     )
-    assert jobs == [(0,)]
+    assert jobs == [(INDEXING_QUEUE, approved)]
     # El total impreso de cada aprobada es el de su PDF (en céntimos, ADR-009).
     printed = run_sql(
         database, APP_ROLE, "SELECT printed_total FROM historical_invoices", tenant_id=demo

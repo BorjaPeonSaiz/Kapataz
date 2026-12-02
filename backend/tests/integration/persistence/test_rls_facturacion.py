@@ -41,6 +41,7 @@ from tests.billing_support import (
 from tests.documents_support import add_approved
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import issue_new, issue_use_case, run_sql
+from tests.search_support import MODEL_A, add_chunk
 
 # Lista cerrada de tablas globales sin RLS, tal como la fijan la arquitectura
 # (§5.4) y ADR-024. Se escribe aquí y no se importa: si alguien amplía la
@@ -87,6 +88,9 @@ KNOWN_BUSINESS_TABLES = frozenset(
         "historical_lines",
         # Uso de IA (migración 0008).
         "ai_usage",
+        # Búsqueda híbrida (migración 0015).
+        "chunks",
+        "chunk_embeddings",
     }
 )
 
@@ -144,9 +148,10 @@ class SeededAccount:
     extraction_id: UUID
     historical_invoice_id: UUID
     historical_quote_id: UUID
+    chunk_id: UUID
 
 
-def _seed_every_table(factory) -> SeededAccount:
+def _seed_every_table(factory, database) -> SeededAccount:
     tenant_id = asyncio.run(create_account(factory))  # tenants y professional
     customer_id = asyncio.run(add_customer(factory, tenant_id))
     quote_line = QuoteLine(
@@ -220,6 +225,11 @@ def _seed_every_table(factory) -> SeededAccount:
     # ai_usage: una petición de la ingesta del documento, por el decorador real.
     metered = meter(factory).bind(CountingLlm(), tenant_id, document_id=invoice_document.id)
     asyncio.run(metered.generate(classification_request()))
+    # chunks y chunk_embeddings: un fragmento de cada histórico, uno con su vector.
+    chunk_id = add_chunk(
+        database, historical_invoice, "Reforma del baño", embeddings={MODEL_A: [1.0, 0.0, 0.0]}
+    )
+    add_chunk(database, historical_quote, "Alicatado de la cocina")
     return SeededAccount(
         tenant_id=tenant_id,
         customer_id=customer_id,
@@ -235,6 +245,7 @@ def _seed_every_table(factory) -> SeededAccount:
         extraction_id=invoice_document.extraction.id,
         historical_invoice_id=historical_invoice.id,
         historical_quote_id=historical_quote.id,
+        chunk_id=chunk_id,
     )
 
 
@@ -304,17 +315,37 @@ def _row_as_json(database, table, tenant_id) -> str:
     return rows[0][0]
 
 
-def _copy_row(table: str, where: str, changes: str) -> str:
+def _insertable_columns(database, table) -> list[str]:
+    """Columnas que admite un INSERT: todas menos las generadas (``chunks.search_vector``)."""
+    rows = run_sql(
+        database,
+        OWNER_ROLE,
+        "SELECT attname FROM pg_attribute WHERE attrelid = CAST(:t AS regclass) "
+        "AND attnum > 0 AND NOT attisdropped AND attgenerated = '' ORDER BY attnum",
+        {"t": f"public.{table}"},
+    )
+    return [name for (name,) in rows]
+
+
+def _insert_from(table: str, columns: list[str], source: str) -> str:
+    listed = ", ".join(f'"{column}"' for column in columns)
+    selected = ", ".join(f'r."{column}"' for column in columns)
+    return f"INSERT INTO {table} ({listed}) SELECT {selected} FROM {source} r"
+
+
+def _copy_row(table: str, columns: list[str], where: str, changes: str) -> str:
     """INSERT que copia una fila visible de ``table`` con los cambios de ``changes``."""
-    return (
-        f"INSERT INTO {table} SELECT (jsonb_populate_record(NULL::{table}, "
-        f"to_jsonb(t) || jsonb_build_object({changes}))).* FROM {table} t WHERE {where}"
+    return _insert_from(
+        table,
+        columns,
+        f"(SELECT (jsonb_populate_record(NULL::{table}, "
+        f"to_jsonb(t) || jsonb_build_object({changes}))).* FROM {table} t WHERE {where})",
     )
 
 
-def _insert_json(table: str) -> str:
-    return (
-        f"INSERT INTO {table} SELECT (jsonb_populate_record(NULL::{table}, CAST(:row AS jsonb))).*"
+def _insert_json(table: str, columns: list[str]) -> str:
+    return _insert_from(
+        table, columns, f"jsonb_populate_record(NULL::{table}, CAST(:row AS jsonb))"
     )
 
 
@@ -425,7 +456,7 @@ def test_toda_clave_foranea_entre_tablas_de_negocio_lleva_la_cuenta(database):
 def test_a01_sin_cuenta_fijada_ninguna_tabla_de_negocio_da_ni_toca_filas(
     app_factory, database, setting
 ):
-    seeded = _seed_every_table(app_factory)
+    seeded = _seed_every_table(app_factory, database)
     tables = _business_tables(database)
     privileges = _privileges(database, tables)
 
@@ -439,7 +470,9 @@ def test_a01_sin_cuenta_fijada_ninguna_tabla_de_negocio_da_ni_toca_filas(
             statements.append((f"UPDATE {table} SET {column} = {column}", {}))
         if can_delete:
             statements.append((f"DELETE FROM {table}", {}))
-        statements.append((_insert_json(table), {"row": own_row}))
+        statements.append(
+            (_insert_json(table, _insertable_columns(database, table)), {"row": own_row})
+        )
 
         *reads_and_writes, insert = _as_app(database, setting, statements)
 
@@ -455,8 +488,8 @@ def test_a01_sin_cuenta_fijada_ninguna_tabla_de_negocio_da_ni_toca_filas(
 @pytest.mark.req("RNF-13")
 @pytest.mark.owasp("A01")
 def test_a01_una_cuenta_no_lee_ni_escribe_filas_de_otra_en_ninguna_tabla(app_factory, database):
-    mine = _seed_every_table(app_factory)
-    other = _seed_every_table(app_factory)
+    mine = _seed_every_table(app_factory, database)
+    other = _seed_every_table(app_factory, database)
     tables = _business_tables(database)
     privileges = _privileges(database, tables)
 
@@ -480,7 +513,10 @@ def test_a01_una_cuenta_no_lee_ni_escribe_filas_de_otra_en_ninguna_tabla(app_fac
             expected.append(("filas", 0))
         # Escribir en la otra cuenta: su propia fila, copiada tal cual…
         statements.append(
-            (_insert_json(table), {"row": _row_as_json(database, table, other.tenant_id)})
+            (
+                _insert_json(table, _insertable_columns(database, table)),
+                {"row": _row_as_json(database, table, other.tenant_id)},
+            )
         )
         expected.append(("error", "row-level security"))
         # …o pasar una fila propia a la otra cuenta.
@@ -590,8 +626,8 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
     # La cuenta fijada es la propia y la fila sigue siendo de ella, así que RLS
     # la deja pasar. Lo que la para es la clave foránea (tenant_id, …): el id
     # existe, pero en otra cuenta.
-    a = _seed_every_table(app_factory)
-    b = _seed_every_table(app_factory)
+    a = _seed_every_table(app_factory, database)
+    b = _seed_every_table(app_factory, database)
     ids = {
         "a_draft": a.draft_invoice_id,
         "a_quote": a.quote_id,
@@ -613,7 +649,10 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
         "b_extraction": b.extraction_id,
         "b_historical_invoice": b.historical_invoice_id,
         "b_historical_quote": b.historical_quote_id,
+        "a_chunk": a.chunk_id,
+        "b_chunk": b.chunk_id,
     }
+    columns = {table: _insertable_columns(database, table) for table in _business_tables(database)}
     first_line = "invoice_id = :a_draft AND position = 1"
     cases = {
         "fk_invoices_customer": "UPDATE invoices SET customer_id = :b_customer WHERE id = :a_draft",
@@ -642,11 +681,13 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
         # Sin UPDATE en estas dos: se copia una fila propia cambiando el enlace.
         "fk_payments_invoice": _copy_row(
             "payments",
+            columns["payments"],
             "id = :a_payment",
             "'id', gen_random_uuid(), 'invoice_id', CAST(:b_issued AS uuid)",
         ),
         "fk_invoice_corrections_rectified": _copy_row(
             "invoice_corrections",
+            columns["invoice_corrections"],
             "corrective_invoice_id = :a_corrective",
             "'rectified_invoice_id', CAST(:b_issued AS uuid), 'position', 2",
         ),
@@ -665,34 +706,55 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
         ),
         "fk_extractions_source_document": _copy_row(
             "extractions",
+            columns["extractions"],
             "id = :a_extraction",
             "'id', gen_random_uuid(), 'source_document_id', CAST(:b_document AS uuid)",
         ),
         "fk_extraction_fields_extraction": _copy_row(
             "extraction_fields",
+            columns["extraction_fields"],
             "extraction_id = :a_extraction AND path = 'number'",
             "'extraction_id', CAST(:b_extraction AS uuid)",
         ),
         "fk_historical_invoices_source_document": _copy_row(
             "historical_invoices",
+            columns["historical_invoices"],
             "id = :a_historical_invoice",
             "'id', gen_random_uuid(), 'source_document_id', CAST(:b_document AS uuid)",
         ),
         "fk_historical_vat_rows_invoice": _copy_row(
             "historical_vat_rows",
+            columns["historical_vat_rows"],
             "historical_invoice_id = :a_historical_invoice",
             "'id', gen_random_uuid(), 'historical_invoice_id', CAST(:b_historical_invoice AS uuid)",
         ),
         # Uso de IA (0008): una petición no se apunta al documento de otra cuenta.
         "fk_ai_usage_source_document": _copy_row(
             "ai_usage",
+            columns["ai_usage"],
             "source_document_id = :a_document",
             "'id', gen_random_uuid(), 'source_document_id', CAST(:b_document AS uuid)",
         ),
         "fk_historical_lines_quote": _copy_row(
             "historical_lines",
+            columns["historical_lines"],
             "historical_quote_id = :a_historical_quote AND position = 0",
             "'id', gen_random_uuid(), 'historical_quote_id', CAST(:b_historical_quote AS uuid)",
+        ),
+        # Búsqueda (0015): un fragmento no sale del histórico de otra cuenta ni
+        # un vector se cuelga de un fragmento ajeno.
+        "fk_chunks_historical_invoice": _copy_row(
+            "chunks",
+            columns["chunks"],
+            "id = :a_chunk",
+            "'id', gen_random_uuid(), 'historical_invoice_id', CAST(:b_historical_invoice AS uuid)",
+        ),
+        "fk_chunk_embeddings_chunk": _copy_row(
+            "chunk_embeddings",
+            columns["chunk_embeddings"],
+            "chunk_id = :a_chunk",
+            # Con otro modelo: con el mismo chocaría antes con la clave primaria.
+            "'chunk_id', CAST(:b_chunk AS uuid), 'model', 'otro/modelo'",
         ),
     }
 

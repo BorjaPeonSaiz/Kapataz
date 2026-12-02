@@ -40,3 +40,8 @@ frontend/coverage/
 
 # Certificados del HTTPS local (deploy/local-up.sh --https): nunca en el repositorio
 .local-tls/
+
+# Modelos de embeddings descargados en local para medir y probar (ADR-007,
+# LLM03): nunca en el repositorio. Su huella está en
+# backend/src/kapataz/infrastructure/embeddings/pinned_models.toml.
+/models/

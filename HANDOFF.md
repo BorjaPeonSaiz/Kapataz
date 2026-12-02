@@ -21,9 +21,30 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-Fase 2.1 del Bloque 5: migración de `chunks` (`arquitecto-python`) y, a la vez, puertos, `FakeEmbeddings`, troceado, RRF, `LocalEmbeddings` y fichero de fijado (`ingeniero-ia`).
+Fase 3 del Bloque 5 (`ingeniero-ia`): el dataset `evals/retrieval/` (60 consultas: 20 de desarrollo y 40 de prueba) y `tools/measure_retrieval.py`; después, medir los tres candidatos. Hay que decidir cómo mide el arnés «solo vectores».
 
-**Fase 2.0 hecha (01/12/2026, sin commit).** El asunto del trabajo (`subject`, hasta 200 caracteres) está en la extracción, en el histórico (migración 0014), en la API, en el prompt de extracción (versión 2), en la verdad de referencia (esquema 1.2.0, PDF sin cambios) y en la pantalla de revisión. ADR-017, ADR-020, ADR-007, `docs/02`, `docs/04` y `docs/05` están al día. Verificado: ruff, format, mypy (src, strict y pruebas), 12 contratos, trazabilidad, `gen_synthetic.py --check` y 2438 pruebas del backend sin PostgreSQL (2745 con PostgreSQL, según `arquitecto-python`); en el frontend, type-check, eslint, Prettier de los ficheros tocados, 166 pruebas de vitest y build. RF-IN-03 incluye ya «asunto u obra si consta» en el plan y en `docs/01` (Borja, 01/12/2026).
+**Fase 2.3 hecha (02/12/2026).**
+
+- Pruebas LLM08: fragmentos sin NIF, logs sin datos, la cuenta fuera de la consulta y `tests/integration/search/test_llm08_busqueda.py`.
+- Guarda de ADR-017 ampliada a las escrituras con SQL de texto.
+- Contrato de import-linter: `pgvector` solo en `infrastructure.persistence`.
+- Semgrep sin hallazgos: `_DETAILS` se escribe como un literal entero.
+- Corregidos:
+  - el troceado dejaba en el índice algunos NIF con separadores;
+  - si el vector de la consulta no tiene la dimensión del modelo, la búsqueda sigue solo por texto.
+- Precisiones aprobadas por Borja el 02/12/2026: ADR-001 admite transacciones cortas en las tareas lentas del worker y en las órdenes de administración, y ADR-017 dice que fuera de su repositorio nadie escribe en las tablas del histórico.
+
+**Fases 2.1 y 2.2 hechas (02/12/2026; las fases 2.1 a 2.3 van en un solo commit).** Detalle en Engram: `bloque-5/persistencia-chunks`, `bloque-5/ia-fase-2-1`, `bloque-5/ia-fase-2-2` y `bloque-5/plataforma-modelos`.
+
+- Migración 0015: `chunks` y `chunk_embeddings`.
+- Puertos, troceado, RRF, `FakeEmbeddings` y `LocalEmbeddings`, con `pinned_models.toml`.
+- `HybridPostgresSearch`, la cola «indexado», la orden `kapataz-admin reindex --account-id` y `seed_demo` indexado.
+- Una etapa del Dockerfile por modelo (`deploy/embeddings_dockerfile.py`), el modo sin red, `ORT_DISABLE_TELEMETRY` y `deploy/measure-reindex.sh`.
+- Documentación al día: `docs/02`, ADR-007 («Implementación, fase 2»), `docs/04` §4.3 y `docs/operacion/despliegue.md` §12.
+- Los tres modelos candidatos están en local, en `models/embeddings/` (ignorado por git, huellas comprobadas).
+- Decisiones de Borja del 02/12/2026: límite de la api en 1536m, y en la fase 3 se descarta el modelo que no quepa en la memoria de la api.
+
+**Fase 2.0 hecha (01/12/2026, commit `30b1515`).** El asunto del trabajo (`subject`, hasta 200 caracteres) está en la extracción, en el histórico (migración 0014), en la API, en el prompt de extracción (versión 2), en la verdad de referencia (esquema 1.2.0, PDF sin cambios) y en la pantalla de revisión. ADR-017, ADR-020, ADR-007, `docs/02`, `docs/04` y `docs/05` están al día. Verificado: ruff, format, mypy (src, strict y pruebas), 12 contratos, trazabilidad, `gen_synthetic.py --check` y 2438 pruebas del backend sin PostgreSQL (2745 con PostgreSQL, según `arquitecto-python`); en el frontend, type-check, eslint, Prettier de los ficheros tocados, 166 pruebas de vitest y build. RF-IN-03 incluye ya «asunto u obra si consta» en el plan y en `docs/01` (Borja, 01/12/2026).
 
 **Fase 1 hecha (01/12/2026).** `ingeniero-ia` hizo la propuesta; el detalle está en Engram, `bloque-5/busqueda`. Borja aprobó ese día las diez recomendaciones (Engram `bloque-5/decisiones-fase-1`):
 
@@ -51,7 +72,12 @@ Fase 2.1 del Bloque 5: migración de `chunks` (`arquitecto-python`) y, a la vez,
 
 Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
 
-- Nada todavía.
+- **Fallo de la seudonimización, pendiente de que Borja decida cuándo se arregla** (`qa-testing`, 02/12/2026). En `infrastructure/privacy/rules.py`, `LOOSE_TAX_ID_PATTERN` prueba un solo largo en cada posición:
+  - «NIF B-12.345.674 y domicilio» solo da el candidato «B-12.345.674 y», que no valida;
+  - un NIF con separadores que no sea de una parte registrada no se sustituye y llega a Claude.
+  - Afecta a LLM02 y RNF-17.
+  - Es el mismo fallo que se corrigió en el troceado (`application/search/chunking.py`: lookahead con un patrón por largo y espacios normalizados).
+- **Fase 3:** decidir cómo mide el arnés «solo vectores». `SearchPort` no tiene ese modo.
 
 ## Trampas del entorno
 

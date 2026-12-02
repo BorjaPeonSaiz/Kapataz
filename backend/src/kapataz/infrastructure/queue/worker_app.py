@@ -9,6 +9,10 @@ La tarea de ingesta recibe solo identificadores (``tenant_id`` y
 abre cada transacción con ``set_tenant``, así que la tarea no ve nada de otra
 cuenta, y una tarea sin cuenta válida se rechaza sin tocar datos de negocio.
 
+La tarea de indexado (cola «indexado», ADR-007) trocea y vectoriza un
+documento aprobado (``IndexHistoricalDocument``), con los mismos argumentos y
+las mismas reglas de cuenta.
+
 Los logs llevan la cuenta, el documento, el intento, el resultado y la
 duración; nunca el nombre del fichero ni nada del contenido (ADR-015). De un
 error inesperado se registra solo su tipo: su mensaje podría llevar datos.
@@ -31,18 +35,36 @@ from kapataz.application.use_cases.ingest_document import (
     IngestionResult,
     RetryIngestionError,
 )
+from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import FailureReason
 from kapataz.infrastructure.queue.sql_queue import (
+    INDEX_DOCUMENT_TASK,
+    INDEXING_QUEUE,
     INGEST_DOCUMENT_TASK,
     INGESTION_QUEUE,
     PROCRASTINATE_SCHEMA,
 )
 
 MAINTENANCE_QUEUE = "mantenimiento"
-WORKER_QUEUES = (INGESTION_QUEUE, MAINTENANCE_QUEUE)
+WORKER_QUEUES = (INGESTION_QUEUE, INDEXING_QUEUE, MAINTENANCE_QUEUE)
 INGEST_CONTEXT_KEY = "ingest_document"
+INDEX_CONTEXT_KEY = "index_document"
+
+
+class IndexingFailedError(Exception):
+    """El indexado ha fallado. Solo lleva el tipo del error: el mensaje podría llevar datos."""
+
+
+# Indexado: un reintento, a los 5 s, ante un fallo inesperado (la base de
+# datos, por ejemplo). Un modelo de embeddings caído no es un fallo: se indexa
+# solo el texto. Tiempo máximo de una tarea: 50 fragmentos con jina en una CPU
+# tardan unos segundos; 5 minutos solo se agotan si algo se ha colgado.
+INDEXING_RETRY = procrastinate.RetryStrategy(
+    max_attempts=1, wait=5, retry_exceptions={IndexingFailedError}
+)
+INDEXING_TIMEOUT_SECONDS = 300.0
 
 # Reintentos de la ingesta: 4 después del primero, con espera exponencial
 # (5 s, 25 s, 125 s y 625 s; unos 13 minutos en total). Cubre una caída breve
@@ -109,6 +131,12 @@ def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> p
         pass_context=True,
         retry=INGESTION_RETRY,
     )(ingest_document_task)
+    app.task(
+        name=INDEX_DOCUMENT_TASK,
+        queue=INDEXING_QUEUE,
+        pass_context=True,
+        retry=INDEXING_RETRY,
+    )(index_document_task)
     app.periodic(cron="* * * * *", periodic_id="reencolar-atascadas")(
         app.task(
             name="kapataz.retry_stalled_jobs",
@@ -172,6 +200,47 @@ async def ingest_document_task(
     _log_result(log, result, elapsed_ms())
 
 
+async def index_document_task(
+    context: procrastinate.JobContext,
+    tenant_id: str | None = None,
+    document_id: str | None = None,
+) -> None:
+    job = context.job
+    log = _log.bind(use_case="IndexHistoricalDocument", job_id=job.id, attempt=job.attempts + 1)
+    try:
+        tenant = TenantId(UUID(str(tenant_id)))
+        document = SourceDocumentId(UUID(str(document_id)))
+    except ValueError:
+        log.error("tarea_rechazada", motivo="sin cuenta o sin documento")  # noqa: TRY400 - sin traza: los argumentos no se registran
+        msg = "La tarea de indexado no trae una cuenta y un documento válidos."
+        raise InvalidJobError(msg) from None
+    index: IndexHistoricalDocument | None = context.additional_context.get(INDEX_CONTEXT_KEY)
+    if index is None:
+        msg = "El worker no tiene el indexado configurado."
+        raise IndexingFailedError(msg)
+    log = log.bind(tenant_id=str(tenant), document_id=str(document))
+    started = time.perf_counter()
+    try:
+        async with asyncio.timeout(INDEXING_TIMEOUT_SECONDS):
+            result = await index.execute(tenant, document)
+    except Exception as error:  # noqa: BLE001 - solo el tipo; se reintenta una vez
+        log.error(  # noqa: TRY400 - sin traza: podría llevar el texto de un fragmento
+            "indexado_error_inesperado",
+            error_type=type(error).__name__,
+            duracion_ms=round((time.perf_counter() - started) * 1000),
+        )
+        raise IndexingFailedError(type(error).__name__) from None
+    if result.vector_failure is not None:
+        log.warning("indexado_sin_vectores", motivo=result.vector_failure)
+    log.info(
+        "indexado_terminado",
+        estado=result.status.value,
+        fragmentos=result.chunks,
+        con_vectores=result.with_vectors,
+        duracion_ms=round((time.perf_counter() - started) * 1000),
+    )
+
+
 def _log_result(log: Any, result: IngestionResult, duration_ms: int) -> None:  # noqa: ANN401 - logger de structlog
     log.info(
         "ingesta_terminada",
@@ -230,8 +299,13 @@ async def run_worker(
     heartbeat_path: Path = HEARTBEAT_FILE,
     wait: bool = True,
     install_signal_handlers: bool = True,
+    index: IndexHistoricalDocument | None = None,
 ) -> None:
-    """Procesa la cola hasta SIGTERM (o, con ``wait=False``, hasta vaciarla)."""
+    """Procesa la cola hasta SIGTERM (o, con ``wait=False``, hasta vaciarla).
+
+    Sin ``index``, las tareas de indexado fallan: solo lo omiten las pruebas
+    que no aprueban documentos.
+    """
     async with app.open_async():
         beating = asyncio.create_task(heartbeat(probe, heartbeat_path))
         _log.info("worker_iniciado", colas=list(WORKER_QUEUES))
@@ -244,7 +318,7 @@ async def run_worker(
                 # prioridad de cada tarea (sql_queue.py).
                 concurrency=1,
                 wait=wait,
-                additional_context={INGEST_CONTEXT_KEY: ingest},
+                additional_context={INGEST_CONTEXT_KEY: ingest, INDEX_CONTEXT_KEY: index},
                 install_signal_handlers=install_signal_handlers,
                 delete_jobs="successful",
             )

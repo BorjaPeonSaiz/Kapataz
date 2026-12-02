@@ -40,6 +40,14 @@ dependencies = [
     # puede no traerla: sin tzdata, ZoneInfo falla. Hoy también llega con
     # procrastinate, pero la app no depende de eso.
     "tzdata>=2026.6",
+    # Embeddings en nuestro servidor (ADR-007), fijados: los vectores cambian
+    # con la versión de fastembed y de ONNX Runtime, y un vector solo se compara
+    # con otros del mismo modelo. Los modelos no son paquetes: se fijan con su
+    # huella en infrastructure/embeddings/pinned_models.toml (LLM03) y nunca se
+    # descargan en tiempo de ejecución. Solo lo importa infrastructure.embeddings.
+    "fastembed==0.9.1",
+    # Tipo «vector» de pgvector para SQLAlchemy (tablas chunk_embeddings, ADR-007).
+    "pgvector==0.5.1",
 ]
 
 [project.scripts]
@@ -296,6 +304,24 @@ name = "Solo infrastructure.llm usa el SDK de Anthropic (ADR-005, ADR-030)"
 type = "protected"
 protected_modules = ["anthropic"]
 allowed_importers = ["kapataz.infrastructure.llm"]
+
+# ADR-007: los modelos de embeddings se cargan solo en el adaptador, que
+# comprueba su huella antes (LLM03) y no usa la red.
+[[tool.importlinter.contracts]]
+name = "Solo infrastructure.embeddings usa fastembed (ADR-007, LLM03)"
+type = "protected"
+protected_modules = ["fastembed"]
+allowed_importers = ["kapataz.infrastructure.embeddings"]
+
+# ADR-007: el tipo «vector» de pgvector es de la persistencia (tablas y
+# repositorio del índice). La búsqueda y los embeddings pasan los vectores como
+# tuplas de float (application.ports.embeddings). Las migraciones de alembic/
+# no son de kapataz y quedan fuera.
+[[tool.importlinter.contracts]]
+name = "Solo infrastructure.persistence usa pgvector (ADR-007)"
+type = "protected"
+protected_modules = ["pgvector"]
+allowed_importers = ["kapataz.infrastructure.persistence"]
 
 [[tool.importlinter.contracts]]
 name = "Solo infrastructure.privacy usa Presidio y spaCy (ADR-030)"

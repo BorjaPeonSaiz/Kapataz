@@ -1,0 +1,258 @@
+"""SearchPort: búsqueda híbrida de trabajos parecidos en el histórico (RF-CO-04, ADR-007).
+
+La búsqueda combina dos listas sobre los fragmentos (``chunks``) de los
+documentos aprobados del histórico (RN-08):
+
+- **texto**, en español con ``unaccent``: encuentra nombres propios y
+  términos exactos («magnetotérmico», el nombre de un cliente);
+- **vectores** del modelo en uso (``EmbeddingPort``): encuentra paráfrasis
+  («baño completo» y «reforma integral de aseo»).
+
+Las dos se agrupan por documento y se fusionan con RRF, k = 60
+(``application.search.fusion``). Cada resultado es un **documento**, la unidad
+de relevancia de la evaluación (``docs/04-evaluacion-ia.md`` §4.3), con los
+fragmentos que lo han traído.
+
+- **Cuenta:** la que recibe ``SearchPort.search``, que es siempre la del
+  usuario autenticado o la de la tarea, nunca un dato de la consulta: no puede
+  llegar del modelo ni del cliente (RN-10). La búsqueda la fija en su propia
+  transacción, de solo lectura, y RLS la vuelve a aplicar.
+- **Sin vectores, solo texto:** si el modelo de embeddings no carga o falla,
+  la búsqueda sigue solo por texto y lo dice en ``SearchResult.mode``
+  (ADR-007, ajuste 1). El adaptador lo registra sin el texto de la consulta.
+- **Sin datos en logs:** el texto de la consulta y el de los fragmentos no
+  salen en el ``repr``.
+
+El indexado escribe con ``SearchIndexRepository`` (en la unidad de trabajo) y
+se encola con ``IndexingQueue`` en la misma transacción que aprueba el
+documento (ADR-026).
+"""
+
+__all__ = [
+    "DEFAULT_RESULTS",
+    "MAX_QUERY_LENGTH",
+    "MAX_RESULTS",
+    "Chunk",
+    "ChunkKind",
+    "IndexingQueue",
+    "MatchedChunk",
+    "SearchFilters",
+    "SearchHit",
+    "SearchIndexRepository",
+    "SearchMode",
+    "SearchPort",
+    "SearchQuery",
+    "SearchResult",
+]
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import date
+from enum import StrEnum
+from typing import Final, Protocol
+
+from kapataz.application.ports.embeddings import EmbeddingModel, Vector
+from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.billing.money import Money
+from kapataz.domain.customers.model import CustomerId
+from kapataz.domain.documents.extraction import DocumentKind
+from kapataz.domain.documents.ids import HistoricalInvoiceId, HistoricalQuoteId, SourceDocumentId
+
+# ``buscar_trabajos_similares`` devuelve 5 resultados: es también el corte de
+# recall@5 y MRR@5 (Borja, 01/12/2026; docs/04 §4.3).
+DEFAULT_RESULTS: Final = 5
+MAX_RESULTS: Final = 20
+MAX_QUERY_LENGTH: Final = 500
+
+
+class ChunkKind(StrEnum):
+    """De qué parte del documento sale un fragmento. El valor es el de ``chunks.chunk_kind``."""
+
+    # El documento entero: tipo, asunto, cliente y conceptos.
+    DOCUMENT = "document"
+    # Una línea significativa: su concepto.
+    LINE = "line"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Chunk:
+    """Un fragmento listo para indexar: texto y metadatos para filtrar en SQL.
+
+    Lo produce ``application.search.chunking.chunk_historical``. ``amount`` es
+    la base imponible: la del documento (suma del desglose) en el fragmento
+    del documento y la de la línea en el de cada línea. Es lo que se aprobó,
+    nunca un cálculo del modelo (RN-02).
+
+    ``historical_id`` es la factura o el presupuesto del histórico del que
+    sale (``chunks`` se borra en cascada con él, RN-08) y ``line_position``,
+    la posición de su línea (``historical_lines.position``, desde 0), o None
+    en el fragmento del documento.
+    """
+
+    tenant_id: TenantId
+    source_document_id: SourceDocumentId
+    historical_id: HistoricalInvoiceId | HistoricalQuoteId
+    line_position: int | None
+    kind: ChunkKind
+    text: str = field(repr=False)
+    document_kind: DocumentKind
+    customer_id: CustomerId
+    issue_date: date
+    amount: Money
+
+
+class SearchMode(StrEnum):
+    """Cómo se ha resuelto la búsqueda."""
+
+    HYBRID = "hybrid"
+    # El modelo de embeddings no estaba disponible: solo texto (ADR-007, ajuste 1).
+    TEXT_ONLY = "text_only"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SearchFilters:
+    """Filtros que se aplican en SQL, antes de ordenar. Todos opcionales.
+
+    Las fechas son de emisión del documento y los dos extremos se incluyen.
+    """
+
+    customer_id: CustomerId | None = None
+    kind: DocumentKind | None = None
+    issued_from: date | None = None
+    issued_to: date | None = None
+
+    def __post_init__(self) -> None:
+        if self.kind is DocumentKind.OTHER:
+            raise ValueError("El histórico solo tiene facturas y presupuestos.")
+        if (
+            self.issued_from is not None
+            and self.issued_to is not None
+            and self.issued_from > self.issued_to
+        ):
+            raise ValueError("La fecha inicial no puede ser posterior a la final.")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SearchQuery:
+    """Texto que se busca, filtros y número de documentos que se devuelven."""
+
+    text: str = field(repr=False)
+    filters: SearchFilters = field(default_factory=SearchFilters)
+    limit: int = DEFAULT_RESULTS
+
+    def __post_init__(self) -> None:
+        if not self.text.strip():
+            raise ValueError("La consulta no puede estar vacía.")
+        if len(self.text) > MAX_QUERY_LENGTH:
+            msg = f"La consulta admite {MAX_QUERY_LENGTH} caracteres."
+            raise ValueError(msg)
+        if not 1 <= self.limit <= MAX_RESULTS:
+            msg = f"Se piden entre 1 y {MAX_RESULTS} resultados."
+            raise ValueError(msg)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MatchedChunk:
+    """Un fragmento que ha traído el documento, con su posición en cada lista.
+
+    ``line_position`` identifica el fragmento dentro de su documento: None en
+    el del documento y, en el de una línea, su posición en el histórico (desde
+    0, como ``historical_lines.position``). ``text_rank`` y ``vector_rank`` son su
+    posición (desde 1) en la lista de texto y en la de vectores; None si esa
+    lista no lo trae. ``amount`` es la base imponible del documento o de la
+    línea, tal como se aprobó: nunca la calcula el modelo (RN-02).
+    """
+
+    line_position: int | None
+    kind: ChunkKind
+    text: str = field(repr=False)
+    amount: Money
+    text_rank: int | None
+    vector_rank: int | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SearchHit:
+    """Un documento del histórico encontrado, con su puntuación RRF.
+
+    ``text_rank`` y ``vector_rank`` son la posición del documento (desde 1)
+    en cada lista ya agrupada por documento; None si esa lista no lo trae.
+    ``chunks`` va del fragmento mejor colocado al peor.
+    """
+
+    source_document_id: SourceDocumentId
+    kind: DocumentKind
+    customer_id: CustomerId
+    issue_date: date
+    score: float
+    text_rank: int | None
+    vector_rank: int | None
+    chunks: tuple[MatchedChunk, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SearchResult:
+    """Los documentos encontrados, del más relevante al menos, y cómo se buscó."""
+
+    hits: tuple[SearchHit, ...]
+    mode: SearchMode
+
+
+class SearchPort(Protocol):
+    async def search(self, tenant_id: TenantId, query: SearchQuery) -> SearchResult:
+        """Busca en el histórico aprobado de la cuenta ``tenant_id``.
+
+        Devuelve como mucho ``query.limit`` documentos, nunca uno de otra cuenta
+        (RN-10) ni uno sin aprobar o excluido (RN-08). Si el modelo de
+        embeddings falla, busca solo por texto (``SearchMode.TEXT_ONLY``); no
+        lanza por eso.
+        """
+        ...
+
+
+class SearchIndexRepository(Protocol):
+    """Fragmentos y vectores de la cuenta fijada en la unidad de trabajo (ADR-007)."""
+
+    async def lock_historical(
+        self, document_id: SourceDocumentId
+    ) -> HistoricalInvoiceId | HistoricalQuoteId | None:
+        """El id del histórico del documento, bloqueado con ``FOR SHARE`` hasta el final.
+
+        El indexado lo pide antes de escribir los fragmentos. La exclusión borra
+        el histórico, y ese borrado espera a que el indexado confirme (y se
+        lleva sus fragmentos en cascada) o, si llegó antes, el indexado ya no lo
+        encuentra: nunca quedan fragmentos de un documento excluido (RN-08).
+        None si el documento no tiene histórico. Solo lee: el histórico no
+        cambia (ADR-017).
+        """
+        ...
+
+    async def indexable_documents(self) -> tuple[SourceDocumentId, ...]:
+        """Los documentos de la cuenta con histórico (los aprobados), para reindexarlos."""
+        ...
+
+    async def replace_document(
+        self,
+        historical_id: HistoricalInvoiceId | HistoricalQuoteId,
+        chunks: Sequence[Chunk],
+        *,
+        vectors: Sequence[Vector] | None,
+        model: EmbeddingModel | None,
+    ) -> None:
+        """Sustituye los fragmentos del documento del histórico por ``chunks``.
+
+        Borra los anteriores (y, en cascada, sus vectores de cualquier
+        modelo) e inserta los nuevos con un vector de ``model`` por fragmento,
+        en el mismo orden. Sin ``vectors`` (modelo no disponible), solo el
+        texto. Todos los fragmentos son de ``historical_id``.
+        """
+        ...
+
+
+class IndexingQueue(Protocol):
+    async def enqueue(self, tenant_id: TenantId, document_id: SourceDocumentId) -> None:
+        """Encola el indexado del documento en la transacción en curso (ADR-026).
+
+        Como la ingesta: solo identificadores y el reparto justo entre cuentas.
+        """
+        ...

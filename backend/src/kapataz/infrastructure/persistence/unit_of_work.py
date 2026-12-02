@@ -27,6 +27,7 @@ from kapataz.application.ports.repositories import (
     QuoteRepository,
     SeriesCounterRepository,
 )
+from kapataz.application.ports.search import IndexingQueue, SearchIndexRepository
 from kapataz.domain.accounts.model import TenantId
 from kapataz.infrastructure.persistence.account_repository import SqlAccountRepository
 from kapataz.infrastructure.persistence.ai_usage_repository import SqlAiUsageRepository
@@ -46,9 +47,10 @@ from kapataz.infrastructure.persistence.master_data_repositories import (
     SqlProfessionalRepository,
 )
 from kapataz.infrastructure.persistence.quote_repository import SqlQuoteRepository
+from kapataz.infrastructure.persistence.search_index_repository import SqlSearchIndexRepository
 from kapataz.infrastructure.persistence.sql_errors import database_rule_error
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
-from kapataz.infrastructure.queue.sql_queue import SqlIngestionQueue
+from kapataz.infrastructure.queue.sql_queue import SqlIndexingQueue, SqlIngestionQueue
 
 # set_config(..., true) es SET LOCAL con parámetros: el valor vive solo hasta el
 # final de la transacción, así que una conexión reutilizada del pool no arrastra
@@ -74,6 +76,8 @@ class SqlAlchemyUnitOfWork:
         self._documents = SqlSourceDocumentRepository(session, self._scope)
         self._historical = SqlHistoricalRepository(session, self._scope)
         self._ingestion_queue = SqlIngestionQueue(session, self._scope)
+        self._search_index = SqlSearchIndexRepository(session, self._scope)
+        self._indexing_queue = SqlIndexingQueue(session, self._scope)
         self._ai_usage = SqlAiUsageRepository(session, self._scope)
 
     @property
@@ -123,6 +127,14 @@ class SqlAlchemyUnitOfWork:
     @property
     def ingestion_queue(self) -> IngestionQueue:
         return self._ingestion_queue
+
+    @property
+    def search_index(self) -> SearchIndexRepository:
+        return self._search_index
+
+    @property
+    def indexing_queue(self) -> IndexingQueue:
+        return self._indexing_queue
 
     @property
     def ai_usage(self) -> AiUsageRepository:

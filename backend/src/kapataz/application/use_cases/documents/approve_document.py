@@ -17,6 +17,8 @@ Una transacción, con el documento bloqueado:
 3. Se guardan el documento aprobado, el cliente nuevo si lo hay y el
    histórico. La base de datos comprueba al confirmar que un aprobado tiene
    su histórico y que el histórico es de un documento aprobado (KZF08).
+4. Se encola su indexado para la búsqueda (ADR-007), en la misma
+   transacción: si la aprobación no se confirma, no queda tarea.
 
 Aprobar cambia los datos de la cuenta: hace falta la suscripción activa (RN-12).
 """
@@ -89,6 +91,7 @@ class ApproveDocument:
                 historical = replace(historical, customer_id=linked.id)
             await uow.documents.save(approved)
             await uow.historical.add(historical)
+            await uow.indexing_queue.enqueue(tenant_id, document_id)
             await uow.commit()
         return approved
 

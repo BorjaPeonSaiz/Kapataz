@@ -3,16 +3,26 @@
 ``kapataz-admin create-user --email ana@example.com`` crea una cuenta de
 cortesía ya verificada (RN-13) y pide la contraseña por la entrada estándar.
 Sirve para probar en producción sin SMTP.
+
+``kapataz-admin reindex --account-id <uuid>`` reindexa la búsqueda de una
+cuenta (ADR-007) con el modelo de ``EMBEDDINGS_MODEL`` y muestra el tiempo
+total: es la medida de reindexado de ``docs/04-evaluacion-ia.md`` §4.3. Solo
+por id (decisión 9 de la fase 1 del Bloque 5), para no dejar un email en el
+historial de la consola. Solo muestra ids y conteos.
 """
 
 import argparse
 import asyncio
 import getpass
 import sys
+import time
 from collections.abc import Sequence
 from typing import TextIO
+from uuid import UUID
 
+from kapataz.application.use_cases.admin.reindex_account import ReindexReport
 from kapataz.bootstrap import build_admin_container
+from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.errors import DomainError
 from kapataz.infrastructure.logging.setup import configure_logging
 from kapataz.infrastructure.settings import Settings
@@ -42,6 +52,32 @@ async def _create_user(settings: Settings, email: str, password: str) -> str:
     return str(user_id)
 
 
+async def _reindex(settings: Settings, tenant_id: TenantId) -> ReindexReport:
+    container = build_admin_container(settings)
+    try:
+        return await container.reindex_account.execute(tenant_id)
+    finally:
+        await container.aclose()
+
+
+def _run_reindex(tenant_id: TenantId) -> int:
+    started = time.perf_counter()
+    try:
+        settings = Settings()
+        report = asyncio.run(_reindex(settings, tenant_id))
+    except (DomainError, ValueError) as error:
+        sys.stderr.write(f"No se ha reindexado la cuenta: {error}\n")
+        return EXIT_ERROR
+    seconds = time.perf_counter() - started
+    sys.stdout.write(
+        f"Cuenta reindexada. tenant_id={tenant_id} modelo={settings.embeddings_model or '-'} "
+        f"documentos={report.documents} indexados={report.indexed} "
+        f"fragmentos={report.chunks} sin_vectores={report.without_vectors} "
+        f"tiempo_s={seconds:.1f}\n"
+    )
+    return EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kapataz-admin", description="Administración de Kapataz")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -49,9 +85,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         "create-user", help="Crea una cuenta de cortesía ya verificada (RN-13)."
     )
     create.add_argument("--email", required=True)
+    reindex = commands.add_parser(
+        "reindex", help="Reindexa la búsqueda de una cuenta con el modelo en uso (ADR-007)."
+    )
+    reindex.add_argument("--account-id", required=True, type=UUID)
     args = parser.parse_args(argv)
 
     configure_logging()
+    if args.command == "reindex":
+        return _run_reindex(TenantId(args.account_id))
     try:
         password = _read_password(sys.stdin)
         settings = Settings()

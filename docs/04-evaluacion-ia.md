@@ -319,7 +319,7 @@ Además se mide:
 
 Los identificadores exactos, las revisiones y las huellas de cada modelo los fija el fichero de fijado de la fase 2.1 (LLM03). Cada candidato pasa el mismo dataset. Regla propuesta, que aprueba `arquitecto-python` al cerrar ADR-007:
 
-1. descartar los que no llegan a recall@5 ≥ 0,85 o no reindexan la demo en < 2 min;
+1. descartar los que no llegan a recall@5 ≥ 0,85, los que no reindexan la demo en < 2 min y los que no caben en el límite de memoria de la api (1,5 GiB) con el resto de lo que carga: los 130 MiB en reposo, los tmpfs y spaCy del Bloque 6, según `docs/operacion/despliegue.md` §12.5 (Borja, 02/12/2026);
 2. entre los que quedan, el de mejor MRR;
 3. a igualdad, el de menos memoria y latencia.
 
@@ -338,6 +338,12 @@ El modelo elegido y su dimensión se guardan con el índice (LLM08).
 5. Anotar el registro y los resultados.
 
 Repeticiones: 1, más una segunda para comprobar que da lo mismo. Semilla: la del generador. Versión del prompt: no aplica. Se anotan el modelo de embeddings, su dimensión y la constante de RRF. El arnés es manual y va fuera del CI (Borja, 01/12/2026), como el resto de evaluaciones.
+
+**Cómo encaja con lo construido** (fase 2 del Bloque 5; no cambia las decisiones fijadas):
+
+- **Un candidato detrás de otro.** Cada imagen lleva un solo modelo (`EMBEDDINGS_MODEL_KEY`, `docs/operacion/despliegue.md` §12.3), y reindexar borra en cascada los vectores de cualquier otro modelo (ADR-007, «Implementación, fase 2», punto 5). Para cada candidato: construir su imagen, reindexar la demo con `deploy/measure-reindex.sh` (tiempo, con la carga del modelo incluida, y memoria máxima del contenedor; despliegue §12.4) y lanzar las consultas. Volver a un candidato ya medido exige reindexar otra vez.
+- **Solo texto** es lo que devuelve `SearchPort` sin modelo (`EMBEDDINGS_MODEL` vacío): `SearchMode.TEXT_ONLY`, con la misma lista de texto que usa la híbrida.
+- **Solo vectores** no es un modo de `SearchPort`. Cómo lo obtiene el arnés se decide en la fase 3.
 
 **Coste estimado.**
 

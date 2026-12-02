@@ -12,6 +12,14 @@ Reglas (ADR-024):
 - Ningún otro servicio (kapataz, kapataz-worker, kapataz-tools, el proxy
   local...) lleva credenciales del propietario ni del superusuario.
 
+Y para los embeddings (ADR-007, LLM03), en kapataz, kapataz-worker y
+kapataz-tools:
+- HF_HUB_OFFLINE=1, TOKENIZERS_PARALLELISM=false y ORT_DISABLE_TELEMETRY=1:
+  nada se descarga y onnxruntime no envía telemetría.
+- EMBEDDINGS_MODEL lo fija la imagen, que solo lleva ese modelo. Si Compose o
+  el .env lo cambiaran, la app buscaría un modelo que no tiene. Solo se admite
+  vacío: sin embeddings, la búsqueda va solo por texto.
+
 Solo biblioteca estándar y Python 3.9 o posterior: corre en el CI con el
 python3 del sistema y en el servidor dentro de la imagen de Kapataz
 (KAPATAZ_CHECK_IMAGE), sin instalar nada.
@@ -28,6 +36,14 @@ OWNER_URL_HOST = "@kapataz-db:"
 MIGRATION_URL = "DATABASE_MIGRATION_URL"
 # Solo pueden tener valor en kapataz-db (y la URL, en kapataz-migrate).
 PRIVILEGED_KEYS = (MIGRATION_URL, "KAPATAZ_OWNER_DB_PASSWORD", "POSTGRES_PASSWORD")
+# Contenedores de la app, con la imagen y su modelo de embeddings.
+APP_SERVICES = ("kapataz", "kapataz-worker", "kapataz-tools")
+OFFLINE = (
+    ("HF_HUB_OFFLINE", "1"),
+    ("TOKENIZERS_PARALLELISM", "false"),
+    ("ORT_DISABLE_TELEMETRY", "1"),
+)
+IMAGE_MODEL = "EMBEDDINGS_MODEL"
 
 
 def _environment(service: object) -> dict[str, str]:
@@ -37,6 +53,23 @@ def _environment(service: object) -> dict[str, str]:
     if not isinstance(environment, dict):
         return {}
     return {str(key): "" if value is None else str(value) for key, value in environment.items()}
+
+
+def _embedding_problems(services: dict[str, object]) -> list[str]:
+    """Embeddings sin red y con el modelo de la imagen en los contenedores de la app."""
+    found: list[str] = []
+    for name in APP_SERVICES:
+        if name not in services:
+            continue
+        environment = _environment(services[name])
+        for key, expected in OFFLINE:
+            if environment.get(key) != expected:
+                found.append(f"{name}: {key} debe valer {expected} (embeddings sin red)")
+        if environment.get(IMAGE_MODEL, "") != "":
+            found.append(
+                f"{name}: {IMAGE_MODEL} lo fija la imagen; en Compose o en el .env, solo vacío"
+            )
+    return found
 
 
 def problems(config: dict[str, object]) -> list[str]:
@@ -65,6 +98,8 @@ def problems(config: dict[str, object]) -> list[str]:
             privileged = key in PRIVILEGED_KEYS and value != ""
             if privileged or leaks_owner(value) or leaks_superuser(value):
                 found.append(f"{name}: {key} lleva credenciales del propietario o del superusuario")
+
+    found += _embedding_problems(services)
 
     if MIGRATE not in services:
         found.append(f"falta el servicio {MIGRATE}")

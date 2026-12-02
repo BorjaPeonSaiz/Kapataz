@@ -20,15 +20,18 @@ from kapataz.application.interpretation.account_dictionary import UnitOfWorkAcco
 from kapataz.application.interpretation.interpreter import LlmDocumentInterpreter
 from kapataz.application.ports.document_changes import DocumentChangeFeed
 from kapataz.application.ports.email import EmailPort
+from kapataz.application.ports.embeddings import EmbeddingPort
 from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.ingestion import DocumentInterpreterPort
 from kapataz.application.ports.llm import LlmPort
 from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
+from kapataz.application.ports.search import SearchPort
 from kapataz.application.ports.security import PasswordHasher
 from kapataz.application.ports.structured_llm import StructuredLlmPort
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.services import AppServices
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
+from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
 from kapataz.application.use_cases.check_health import CheckHealth
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
@@ -51,6 +54,7 @@ from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.application.use_cases.register_account import RegisterAccount
+from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
 from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
 from kapataz.application.use_cases.verification_links import VerificationLinkBuilder
 from kapataz.application.use_cases.verify_email import VerifyEmail
@@ -59,6 +63,7 @@ from kapataz.domain.clock import Clock
 from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.email.smtp_email import SmtpEmail
+from kapataz.infrastructure.embeddings.local_embeddings import LocalEmbeddings
 from kapataz.infrastructure.llm.claude_structured import ClaudeStructuredLlm
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
 from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
@@ -77,6 +82,7 @@ from kapataz.infrastructure.queue.worker_app import (
     procrastinate_conninfo,
     run_worker,
 )
+from kapataz.infrastructure.search.hybrid_postgres_search import HybridPostgresSearch
 from kapataz.infrastructure.security.argon2_hasher import Argon2PasswordHasher
 from kapataz.infrastructure.settings import Settings
 from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage
@@ -91,6 +97,9 @@ class Container:
     services: AppServices
     engine: AsyncEngine
     document_changes: PostgresDocumentChangeFeed | None = None
+    # Búsqueda de trabajos parecidos (ADR-007). La usará la herramienta del
+    # agente (Bloque 6); el modelo de la consulta se carga en la primera búsqueda.
+    search: SearchPort | None = None
 
     async def aclose(self) -> None:
         if self.document_changes is not None:
@@ -169,6 +178,17 @@ def build_email(settings: Settings) -> EmailPort:
             )
 
 
+def build_embeddings(settings: Settings) -> EmbeddingPort | None:
+    """El modelo de embeddings en uso (ADR-007), sin cargarlo: se carga en el primer cálculo.
+
+    Sin ``EMBEDDINGS_MODEL``, ninguno: la búsqueda va solo por texto y el
+    indexado guarda solo el texto.
+    """
+    if settings.embeddings_model is None:
+        return None
+    return LocalEmbeddings.from_pinned(settings.embeddings_model, settings.embeddings_model_dir)
+
+
 def build_container(settings: Settings) -> Container:
     engine = create_engine(settings.database_url)
     document_changes = PostgresDocumentChangeFeed(engine)
@@ -186,7 +206,11 @@ def build_container(settings: Settings) -> Container:
         document_changes=document_changes,
     )
     return Container(
-        settings=settings, services=services, engine=engine, document_changes=document_changes
+        settings=settings,
+        services=services,
+        engine=engine,
+        document_changes=document_changes,
+        search=HybridPostgresSearch(engine, build_embeddings(settings)),
     )
 
 
@@ -195,6 +219,7 @@ class AdminContainer:
     """Casos de uso de ``kapataz-admin``, fuera de ``AppServices``: la API no los ve (S3-09)."""
 
     create_courtesy_account: CreateCourtesyAccount
+    reindex_account: ReindexAccount
     engine: AsyncEngine
 
     async def aclose(self) -> None:
@@ -203,9 +228,13 @@ class AdminContainer:
 
 def build_admin_container(settings: Settings) -> AdminContainer:
     engine = create_engine(settings.database_url)
+    uow_factory = SqlAlchemyUnitOfWorkFactory(engine)
     return AdminContainer(
         create_courtesy_account=CreateCourtesyAccount(
-            SqlAlchemyUnitOfWorkFactory(engine), Argon2PasswordHasher(), SystemClock()
+            uow_factory, Argon2PasswordHasher(), SystemClock()
+        ),
+        reindex_account=ReindexAccount(
+            uow_factory, IndexHistoricalDocument(uow_factory, build_embeddings(settings))
         ),
         engine=engine,
     )
@@ -283,6 +312,9 @@ async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEART
             build_ingest_document(settings, engine, build_file_storage(settings)),
             SqlDatabaseProbe(engine),
             heartbeat_path=heartbeat_path,
+            index=IndexHistoricalDocument(
+                SqlAlchemyUnitOfWorkFactory(engine), build_embeddings(settings)
+            ),
         )
     finally:
         await engine.dispose()

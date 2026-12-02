@@ -26,6 +26,9 @@ KAPATAZ_PRODUCTION_ENV_FILE=.env
 # la base en marcha, así que deploy.sh se saltaría la copia.
 KAPATAZ_COMPOSE_PROJECT=kapataz
 
+# El .env del entorno local (deploy/local-up.sh y deploy/measure-reindex.sh).
+KAPATAZ_LOCAL_ENV_FILE=${KAPATAZ_LOCAL_ENV_FILE:-$KAPATAZ_ROOT/.env.local}
+
 kapataz_log() {
     printf '%s [kapataz] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >&2
 }
@@ -56,6 +59,20 @@ kapataz_compose() {
         --project-directory "$KAPATAZ_ROOT" \
         --env-file "$KAPATAZ_ROOT/$KAPATAZ_PRODUCTION_ENV_FILE" \
         --file "$KAPATAZ_ROOT/docker-compose.yml" \
+        "$@"
+}
+
+# docker compose del entorno local: docker-compose.yml más
+# docker-compose.local.yml, con KAPATAZ_LOCAL_ENV_FILE. Proyecto fijo, como en
+# producción (KAPATAZ_COMPOSE_PROJECT, SL2-02): un COMPOSE_PROJECT_NAME en la
+# terminal o en .env.local no crea una segunda pila sobre los mismos volúmenes.
+kapataz_local_compose() {
+    docker compose \
+        --project-name "$KAPATAZ_COMPOSE_PROJECT" \
+        --project-directory "$KAPATAZ_ROOT" \
+        --env-file "$KAPATAZ_LOCAL_ENV_FILE" \
+        --file "$KAPATAZ_ROOT/docker-compose.yml" \
+        --file "$KAPATAZ_ROOT/docker-compose.local.yml" \
         "$@"
 }
 

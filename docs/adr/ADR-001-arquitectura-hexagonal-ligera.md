@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-02. Borja aprueba precisar «un caso de uso, una transacción» para las tareas lentas del worker y las órdenes de administración (Bloque 5).
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-01, RN-02, RN-04, RN-11, RN-F-01, RN-F-02, RN-F-07, RNF-08
 
@@ -33,7 +34,7 @@ Fuerzas:
 Opción 1, según §4.1 del plan:
 
 - **`domain/`**: entidades, objetos de valor, reglas RN y puertos. Python puro: no importa FastAPI, SQLAlchemy, el SDK `anthropic` ni nada de `infrastructure`. El tiempo entra por el puerto `Clock`, nunca con `datetime.now()`.
-- **`application/`**: casos de uso (un caso de uso, una transacción), orquestador del agente y DTO. Depende solo de `domain`.
+- **`application/`**: casos de uso (un caso de uso, una transacción), orquestador del agente y DTO. Depende solo de `domain`. Excepción (Borja, 02/12/2026): las tareas lentas del worker (la ingesta y el indexado) y las órdenes de administración (el reindexado) pueden partirse en transacciones cortas, para no tener una transacción abierta mientras trabaja la CPU, si cada una deja un estado coherente y la que escribe vuelve a comprobar, con bloqueo, lo que leyó la anterior.
 - **`infrastructure/`**: adaptadores que implementan los puertos del dominio y de la aplicación (§4.3).
 - **`api/`**: routers FastAPI, contexto de cuenta, esquemas propios de la API, errores RFC 9457 y SSE. No expone entidades del dominio.
 - **`bootstrap.py`** compone las dependencias: es el único sitio que decide qué adaptador va detrás de cada puerto.

@@ -24,12 +24,20 @@ Lo que el histórico permite, y por qué:
   el trigger cuando llegue. Mientras tanto la lista de quién puede llamarlo
   está vacía y añadir un caso de uso es una decisión explícita.
 
+Además de los métodos del puerto y de las tablas de SQLAlchemy, la guarda
+recorre los literales de texto de ``src/`` (SQL con ``text(...)``): fuera del
+repositorio, ninguno escribe en una tabla ``historical_*`` (``INSERT``,
+``UPDATE``, ``DELETE``, ``TRUNCATE`` o ``MERGE``). Leer con SQL de texto sí
+se puede, como hace el índice de búsqueda (``search_index_repository.py``,
+``FOR SHARE`` y la lista de documentos indexables; Bloque 5, fase 2.3).
+
 Si una prueba falla con un cambio legítimo, el cambio se discute (y ADR-017 se
 modifica) antes de tocar estas listas.
 """
 
 import ast
 import inspect
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import get_type_hints
@@ -70,6 +78,16 @@ ALLOWED_CALLERS: dict[str, frozenset[str]] = {
 HISTORICAL_ROWS = frozenset(
     {"HistoricalInvoiceRow", "HistoricalQuoteRow", "HistoricalLineRow", "HistoricalVatRowRow"}
 )
+# Una sentencia SQL que escribe en una tabla del histórico, con o sin esquema y
+# comillas. TRUNCATE admite varias tablas: basta con que una sea del histórico.
+_TABLE = r"""(?:"?public"?\s*\.\s*)?"?historical_\w+"""
+HISTORICAL_SQL_WRITE = re.compile(
+    rf"\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|MERGE\s+INTO)\s+(?:ONLY\s+)?{_TABLE}"
+    rf"|\bTRUNCATE\b[^;]*?{_TABLE}",
+    re.IGNORECASE,
+)
+# Lo que sí lee el histórico con SQL de texto (para comprobar que la guarda lo ve).
+SQL_READERS = frozenset({"infrastructure/persistence/search_index_repository.py"})
 
 
 def _python_files(root: Path) -> Iterator[Path]:
@@ -131,6 +149,49 @@ def _name(node: ast.AST) -> str:
         # El nombre importado, no el alias: «import HistoricalLineRow as H» cuenta.
         return node.name
     return ""
+
+
+def string_literals(tree: ast.AST) -> list[tuple[int, str]]:
+    """Los textos literales del módulo, con la línea en que empiezan.
+
+    Las cadenas adyacentes ya llegan unidas en el árbol. De un f-string y de
+    una suma de cadenas sale también el texto entero, con cada parte variable
+    como un espacio: así se ve «UPDATE historical_invoices» aunque esté
+    partido entre trozos.
+    """
+    found: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            found.append((node.lineno, node.value))
+        elif isinstance(node, ast.JoinedStr | ast.BinOp):
+            joined = _joined_text(node)
+            if joined is not None:
+                found.append((node.lineno, joined))
+    return sorted(found)
+
+
+def _joined_text(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        return "".join(_joined_text(part) or " " for part in node.values)
+    if isinstance(node, ast.FormattedValue):
+        return " "
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _joined_text(node.left), _joined_text(node.right)
+        if left is None and right is None:
+            return None
+        return (left or " ") + (right or " ")
+    return None
+
+
+def historical_sql_writes(tree: ast.AST) -> list[tuple[int, str]]:
+    """Cada escritura SQL sobre una tabla del histórico que aparece en un literal."""
+    return [
+        (line, match.group())
+        for line, literal in string_literals(tree)
+        for match in HISTORICAL_SQL_WRITE.finditer(literal)
+    ]
 
 
 def _callers() -> Iterator[tuple[str, ast.Module]]:
@@ -215,6 +276,28 @@ def test_fuera_del_repositorio_nadie_usa_las_tablas_del_historico():
     assert offenders == {}, offenders
 
 
+def test_fuera_del_repositorio_ningun_sql_de_texto_escribe_en_el_historico():
+    offenders = {
+        rel: writes
+        for path in _python_files(SRC)
+        if (rel := path.relative_to(SRC).as_posix()) != REPOSITORY_MODULE
+        if (writes := historical_sql_writes(_parse(path)))
+    }
+    assert offenders == {}, (
+        "Solo el repositorio del histórico lo crea, lo retira y le cambia el cliente; "
+        f"los demás solo lo leen (ADR-017, RF-IN-09): {offenders}"
+    )
+
+
+def test_la_guarda_de_sql_ve_quien_lee_el_historico_con_sql_de_texto():
+    # Si el índice de búsqueda dejara de leer el histórico con SQL de texto (o se
+    # moviera), la prueba anterior pasaría sin mirar ese camino.
+    for rel in SQL_READERS:
+        literals = [text for _, text in string_literals(_parse(SRC / rel))]
+        assert any(re.search(r"\bFROM\s+historical_\w+", text) for text in literals), rel
+        assert historical_sql_writes(_parse(SRC / rel)) == [], rel
+
+
 def test_la_lista_de_permitidos_sigue_viva():
     # Si approve_document o exclude_document cambian de forma, la prueba de los
     # casos de uso pasaría sin comprobar nada: cada permitido tiene que usar su método.
@@ -240,3 +323,36 @@ def test_el_detector_ve_las_tablas():
     source = "from x import HistoricalInvoiceRow as H\nupdate(tables.HistoricalLineRow)"
     found = {name for _, name in row_names(ast.parse(source))}
     assert found == {"HistoricalInvoiceRow", "HistoricalLineRow"}
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'text("INSERT INTO historical_lines (id) VALUES (:id)")',
+        'text("UPDATE historical_invoices SET subject = :s")',
+        'text("update public.historical_quotes set total = 0")',
+        "text('DELETE FROM \"historical_vat_rows\" WHERE id = :id')",
+        'text("TRUNCATE chunks, historical_invoices")',
+        'text("MERGE INTO historical_quotes q USING x ON true WHEN MATCHED THEN DELETE")',
+        'text("WITH gone AS (DELETE FROM ONLY historical_invoices RETURNING id) SELECT 1")',
+        'text("UPDATE " "historical_invoices SET subject = :s")',
+        'text(f"UPDATE historical_invoices SET {column} = :v")',
+        'text("DELETE FROM " + "historical_lines")',
+    ],
+)
+def test_el_detector_ve_cada_escritura_sql(source: str):
+    assert historical_sql_writes(ast.parse(source)), source
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'text("SELECT id FROM historical_invoices WHERE tenant_id = :t FOR SHARE")',
+        'text("SELECT id FROM historical_quotes FOR UPDATE")',
+        'text("DELETE FROM chunks WHERE historical_invoice_id = :h")',
+        'text("UPDATE chunks SET customer_id = :c")',
+        '"""La exclusión hace un DELETE y el histórico cae en cascada."""',
+    ],
+)
+def test_el_detector_no_confunde_una_lectura_con_una_escritura(source: str):
+    assert historical_sql_writes(ast.parse(source)) == [], source
