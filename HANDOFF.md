@@ -32,6 +32,8 @@ Fase 3 del Bloque 5 (`ingeniero-ia`): el dataset `evals/retrieval/` (60 consulta
 - Corregidos:
   - el troceado dejaba en el índice algunos NIF con separadores;
   - si el vector de la consulta no tiene la dimensión del modelo, la búsqueda sigue solo por texto.
+- Seudonimización: los NIF con separadores que se escapaban ya se tapan (`LOOSE_TAX_ID_PATTERNS`, un patrón por forma, de 1 a 4 espacios y solapes juntos), con `tests/security/test_llm02_nif_con_separadores.py`. Lo encontró `qa-testing` y Borja aprobó arreglarlo en este PR. Sigue sin taparse, como ya decidía S4-14, un grupo de cuatro cifras que parece un año.
+- PR #10 abierto en borrador el 02/12/2026; el CI de `80fad66` sale entero en verde.
 - Precisiones aprobadas por Borja el 02/12/2026: ADR-001 admite transacciones cortas en las tareas lentas del worker y en las órdenes de administración, y ADR-017 dice que fuera de su repositorio nadie escribe en las tablas del histórico.
 
 **Fases 2.1 y 2.2 hechas (02/12/2026; las fases 2.1 a 2.3 van en un solo commit).** Detalle en Engram: `bloque-5/persistencia-chunks`, `bloque-5/ia-fase-2-1`, `bloque-5/ia-fase-2-2` y `bloque-5/plataforma-modelos`.
@@ -72,11 +74,6 @@ Fase 3 del Bloque 5 (`ingeniero-ia`): el dataset `evals/retrieval/` (60 consulta
 
 Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
 
-- **Fallo de la seudonimización, pendiente de que Borja decida cuándo se arregla** (`qa-testing`, 02/12/2026). En `infrastructure/privacy/rules.py`, `LOOSE_TAX_ID_PATTERN` prueba un solo largo en cada posición:
-  - «NIF B-12.345.674 y domicilio» solo da el candidato «B-12.345.674 y», que no valida;
-  - un NIF con separadores que no sea de una parte registrada no se sustituye y llega a Claude.
-  - Afecta a LLM02 y RNF-17.
-  - Es el mismo fallo que se corrigió en el troceado (`application/search/chunking.py`: lookahead con un patrón por largo y espacios normalizados).
 - **Fase 3:** decidir cómo mide el arnés «solo vectores». `SearchPort` no tiene ese modo.
 
 ## Trampas del entorno
@@ -91,6 +88,7 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 - **Finales de línea:** `.gitattributes` fuerza LF en `*.sh`, `Dockerfile` y `*.yml`. Con CRLF fallan el init de PostgreSQL y los scripts de despliegue.
 - **vitest en Windows:** desde Git Bash con `cd /d/...`, todas las suites fallan con `Cannot read properties of undefined (reading 'config')`, porque el módulo `vitest` se resuelve dos veces. Hay que lanzarlo desde una ruta con la unidad en mayúscula (`cd 'D:\Trabajo\...'`). En el CI de Linux no pasa.
 - **Prettier en Windows:** con `core.autocrlf=true`, `npm run lint` falla en local en 9 ficheros de configuración de `frontend/` (CRLF en la copia de trabajo y LF en el índice). En el CI de Linux pasa; no es un error del código.
+- **Escapes Unicode con Write y Edit:** las herramientas convierten ` `, ` ` y otros escapes del contenido en el carácter literal. En un fichero con expresiones regulares, escribe esas partes con un script de Python y comprueba después que no han entrado caracteres invisibles.
 - **ShellCheck en PowerShell:** no expande `deploy/*.sh`; hay que lanzarlo desde Bash.
 - `docs/consultas/` está en `.gitignore`: las consultas a profesionales son privadas y solo existen en local.
 - `docs/01-especificacion.md` se genera desde §1 y §3 del plan: si cambia un RF, RN o RNF, se cambia en el plan y se regenera, o se editan los dos a la vez.

@@ -422,19 +422,32 @@ STRICT_TAX_ID_PATTERN = re.compile(
 # NIF con separadores («12.345.678-Z», «B-39.145.198», «12.345.678/Z»): solo
 # si el control cuadra, validado con el objeto de valor del dominio (TaxId).
 # Admite los separadores del dominio (``normalize_printed_tax_id``), uno como
-# mucho entre dos caracteres y sin cruzar de línea: cualquier espacio de la
-# línea (también el duro y el fino de un PDF), punto, guion y barra. Entre dos
-# cifras no admite guion, que es lo que separa las partes de un número de
-# documento («F-2025-0002» tiene la forma de un CIF). Se busca desde cada
-# posición (la búsqueda va dentro de un «lookahead»): un candidato que no
-# valida («X 12345678») no tapa al NIF que empieza dentro («12345678Z»).
+# mucho entre dos caracteres y sin cruzar de línea: de uno a cuatro espacios de
+# la línea (también el duro y el fino de un PDF; más es el hueco de una
+# columna), punto, guion o barra. Entre dos cifras no admite guion, que es lo
+# que separa las partes de un número de documento («F-2025-0002» tiene la
+# forma de un CIF).
+#
+# Se busca desde cada posición (dentro de un «lookahead») y con cada forma por
+# separado, letra y 7 cifras u 8 cifras, más el control: así un candidato que
+# no valida no tapa ni al NIF que empieza dentro («3 12.345.678», de «Pedido 3
+# 12.345.678-Z») ni al que empieza en el mismo sitio y es más corto
+# («B-12.345.674 y», de «B-12.345.674 y domicilio»; hallazgo de ``qa-testing``
+# del 02/12/2026). Los tramos válidos que se solapan se juntan en uno
+# (``_merge_overlapping``). Es la misma técnica que la del troceado de la
+# búsqueda (``application/search/chunking.py``), pero aquí sin normalizar el
+# texto: se sustituyen tramos del original y las posiciones tienen que valer.
 _INLINE_SPACE = r"[^\S\n\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]"
-_TAX_ID_EDGE = rf"(?:{_INLINE_SPACE}|[./\-])"
-_TAX_ID_MIDDLE = rf"(?:{_INLINE_SPACE}|[./])"
-LOOSE_TAX_ID_PATTERN = re.compile(
-    rf"(?<![A-Za-z0-9])(?=(?P<nif>(?:[A-Z]{_TAX_ID_EDGE}?)?\d(?:{_TAX_ID_MIDDLE}?\d){{6,7}}"
-    rf"{_TAX_ID_EDGE}?[A-Z0-9])(?![A-Za-z0-9])(?!,\d))",
-    re.IGNORECASE,
+_INLINE_SPACES = rf"{_INLINE_SPACE}{{1,4}}"
+_TAX_ID_EDGE = rf"(?:{_INLINE_SPACES}|[./\-])"
+_TAX_ID_MIDDLE = rf"(?:{_INLINE_SPACES}|[./])"
+LOOSE_TAX_ID_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
+    re.compile(
+        rf"(?<![A-Za-z0-9])(?=(?P<nif>{head}\d(?:{_TAX_ID_MIDDLE}?\d){{{digits - 1}}}"
+        rf"{_TAX_ID_EDGE}?[A-Z0-9])(?![A-Za-z0-9])(?!,\d))",
+        re.IGNORECASE,
+    )
+    for head, digits in ((rf"[A-Z]{_TAX_ID_EDGE}?", 7), ("", 8))
 )
 # Un grupo de cuatro cifras que parece un año (separado del resto) no es de un
 # NIF, que se imprime de corrido o de tres en tres: es una fecha («a
@@ -528,11 +541,16 @@ def _iban_like(value: str) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class _Rule:
-    pattern: re.Pattern[str]
+    # Una expresión, o varias que se buscan todas (las del NIF con separadores).
+    pattern: re.Pattern[str] | tuple[re.Pattern[str], ...]
     kind: AliasKind
     key: Callable[[str], str]
     accept: Callable[[str], bool] | None = None
     group: str | int = 0
+
+    @property
+    def patterns(self) -> tuple[re.Pattern[str], ...]:
+        return self.pattern if isinstance(self.pattern, tuple) else (self.pattern,)
 
 
 # Orden de prioridad dentro de la capa de patrones: el primero gana si se solapan.
@@ -542,7 +560,7 @@ _RULES: tuple[_Rule, ...] = (
     _Rule(IBAN_PATTERN, AliasKind.IBAN, iban_key, _iban_like),
     _Rule(ACCOUNT_PATTERN, AliasKind.IBAN, iban_key),
     _Rule(STRICT_TAX_ID_PATTERN, AliasKind.TAX_ID, tax_id_key),
-    _Rule(LOOSE_TAX_ID_PATTERN, AliasKind.TAX_ID, tax_id_key, _printed_tax_id, group="nif"),
+    _Rule(LOOSE_TAX_ID_PATTERNS, AliasKind.TAX_ID, tax_id_key, _printed_tax_id, group="nif"),
     _Rule(PHONE_PATTERN, AliasKind.PHONE, phone_key),
     _Rule(INTERNATIONAL_PHONE_PATTERN, AliasKind.PHONE, phone_key),
     _Rule(ADDRESS_PATTERN, AliasKind.ADDRESS, text_key),
@@ -559,24 +577,45 @@ _RULES: tuple[_Rule, ...] = (
 def pattern_spans(text: str) -> list[Span]:
     spans: list[Span] = []
     for priority, rule in enumerate(_RULES):
-        for match in rule.pattern.finditer(text):
+        for start, end in _merge_overlapping(_rule_matches(text, rule)):
+            spans.append(
+                Span(start, end, rule.kind, Layer.PATTERN, rule.key(text[start:end]), rank=priority)
+            )
+    return spans
+
+
+def _rule_matches(text: str, rule: _Rule) -> Iterator[tuple[int, int]]:
+    """Posiciones de lo que encuentra cada expresión de ``rule`` y acepta su filtro."""
+    for pattern in rule.patterns:
+        for match in pattern.finditer(text):
             # El punto final es parte de «S.L.»; en lo demás, puntuación de la frase.
             trailing = " \t," if rule.kind is AliasKind.ORGANIZATION else " \t.,"
             value = match.group(rule.group).rstrip(trailing)
             if not value or (rule.accept is not None and not rule.accept(value)):
                 continue
             start = match.start(rule.group)
-            spans.append(
-                Span(
-                    start,
-                    start + len(value),
-                    rule.kind,
-                    Layer.PATTERN,
-                    rule.key(value),
-                    rank=priority,
-                )
-            )
-    return spans
+            yield start, start + len(value)
+
+
+def _merge_overlapping(ranges: Iterable[tuple[int, int]]) -> Iterator[tuple[int, int]]:
+    """Junta los tramos de una regla que se solapan.
+
+    Solo pasa con las que buscan dentro de un «lookahead» (el NIF con
+    separadores): en «a 00000000 T», «a 00000000» es un CIF válido y
+    «00000000 T», un DNI válido. Se tapan juntos, con un solo seudónimo, en vez
+    de dejar el resto de uno como un tramo suelto. En las demás reglas los
+    tramos no se solapan y salen igual que entran.
+    """
+    current: tuple[int, int] | None = None
+    for start, end in sorted(ranges):
+        if current is not None and start < current[1]:
+            current = (current[0], max(current[1], end))
+            continue
+        if current is not None:
+            yield current
+        current = (start, end)
+    if current is not None:
+        yield current
 
 
 # ----------------------------------------------------------------- resolución
@@ -751,7 +790,11 @@ def _verify(output: str, entries: Iterable[_DictionaryEntry]) -> None:
             raise PseudonymizationError("Queda un identificador sin seudonimizar.")
     # Un NIF válido con separadores («12.345.678/Z»): el modelo lo leería y la
     # extracción lo convertiría en un NIF del dominio.
-    if any(_printed_tax_id(match.group("nif")) for match in LOOSE_TAX_ID_PATTERN.finditer(output)):
+    if any(
+        _printed_tax_id(match.group("nif"))
+        for pattern in LOOSE_TAX_ID_PATTERNS
+        for match in pattern.finditer(output)
+    ):
         raise PseudonymizationError("Queda un identificador sin seudonimizar.")
     for entry in entries:
         if entry.pattern.search(output):
