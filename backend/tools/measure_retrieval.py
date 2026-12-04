@@ -509,7 +509,8 @@ async def measure(options: Options) -> dict[str, Any]:
     embeddings = (
         None
         if options.model is None
-        else LocalEmbeddings.from_pinned(options.model, options.models_dir)
+        # Sin el tiempo máximo de la api (S5-04): medir no puede caer a solo texto.
+        else LocalEmbeddings.from_pinned(options.model, options.models_dir, query_timeout=60.0)
     )
     options.database.check_disposable()
     await reset_schema(options.database)

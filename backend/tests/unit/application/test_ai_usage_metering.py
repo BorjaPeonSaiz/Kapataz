@@ -274,7 +274,8 @@ def test_la_reserva_cuenta_la_entrada_estimada_ademas_del_tope_de_salida():
     estimated = estimated_input_tokens(request)
 
     assert estimated == math.ceil(chars / RESERVATION_CHARS_PER_TOKEN) + REQUEST_OVERHEAD_TOKENS
-    assert reserved_tokens(request) == estimated + MAX_OUTPUT_TOKENS
+    # Ponderada (Bloque 6): la salida cuesta 5 veces la entrada (CostWeights).
+    assert reserved_tokens(request) == estimated + 5 * MAX_OUTPUT_TOKENS
     # El factor es prudente: más tokens que el escenario pesimista de docs/04 (1,7).
     assert RESERVATION_CHARS_PER_TOKEN < 1.7
 

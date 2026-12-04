@@ -595,7 +595,7 @@ def test_los_logs_solo_llevan_metadatos(captured_logs):
     assert {event["event"] for event in events} >= {"llm_peticion", "llm_error"}
     request_log = next(event for event in events if event["event"] == "llm_peticion")
     assert request_log["tokens_cache_lectura"] == 900
-    assert request_log["prompt"] == "chat/1"
+    assert request_log["prompt"] == "chat/2"
     assert request_log["request_id"] == "req_prueba"
     for forbidden in (
         "[CLIENTE_1]",

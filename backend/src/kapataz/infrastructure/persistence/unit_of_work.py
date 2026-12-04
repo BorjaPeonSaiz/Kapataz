@@ -14,6 +14,8 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from kapataz.application.ports.ai_usage import AiUsageRepository
+from kapataz.application.ports.billing_queries import BillingQueries
+from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import HistoricalRepository, SourceDocumentRepository
 from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.persistence import AccountRepository, UnitOfWork
@@ -35,6 +37,8 @@ from kapataz.infrastructure.persistence.billing_chain_repository import (
     SqlBillingChainRepository,
     SqlSeriesCounterRepository,
 )
+from kapataz.infrastructure.persistence.billing_queries import SqlBillingQueries
+from kapataz.infrastructure.persistence.conversation_retention import SqlConversationRetention
 from kapataz.infrastructure.persistence.document_repository import (
     SqlHistoricalRepository,
     SqlSourceDocumentRepository,
@@ -79,6 +83,8 @@ class SqlAlchemyUnitOfWork:
         self._search_index = SqlSearchIndexRepository(session, self._scope)
         self._indexing_queue = SqlIndexingQueue(session, self._scope)
         self._ai_usage = SqlAiUsageRepository(session, self._scope)
+        self._billing_queries = SqlBillingQueries(session, self._scope)
+        self._conversation_retention = SqlConversationRetention(session, self._scope)
 
     @property
     def accounts(self) -> AccountRepository:
@@ -139,6 +145,14 @@ class SqlAlchemyUnitOfWork:
     @property
     def ai_usage(self) -> AiUsageRepository:
         return self._ai_usage
+
+    @property
+    def billing_queries(self) -> BillingQueries:
+        return self._billing_queries
+
+    @property
+    def conversation_retention(self) -> ConversationRetention:
+        return self._conversation_retention
 
     async def set_tenant(self, tenant_id: TenantId) -> None:
         await self._session.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})

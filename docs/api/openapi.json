@@ -320,11 +320,76 @@
         },
         "responses": {
           "200": {
-            "description": "Stream `text/event-stream` con los eventos `token` (`{\"text\": str}`), `done` (`{}`) al terminar y `error` (`{\"detail\": str}`) si el asistente falla.",
+            "description": "Stream `text/event-stream`. Primero `conversation` (`{\"conversation_id\": uuid}`); después, en el orden en que ocurren, `tool` (`{\"tool\": str}`) cada vez que el asistente consulta los datos y `token` (`{\"text\": str}`) con el texto; al final, `done` (`{}`) o `error` (`{\"detail\": str}`) si el asistente falla.",
             "content": {
               "text/event-stream": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "properties": {
+                        "event": {
+                          "const": "conversation"
+                        },
+                        "data": {
+                          "type": "string",
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "properties": {
+                              "conversation_id": {
+                                "type": "string",
+                                "format": "uuid"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "conversation_id"
+                            ]
+                          }
+                        },
+                        "retry": {
+                          "type": "integer",
+                          "minimum": 0.0
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "event",
+                        "data"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "event": {
+                          "const": "tool"
+                        },
+                        "data": {
+                          "type": "string",
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "properties": {
+                              "tool": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "tool"
+                            ]
+                          }
+                        },
+                        "retry": {
+                          "type": "integer",
+                          "minimum": 0.0
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "event",
+                        "data"
+                      ]
+                    },
                     {
                       "properties": {
                         "event": {
@@ -440,6 +505,16 @@
           },
           "403": {
             "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1621,6 +1696,18 @@
             "maxLength": 4000,
             "minLength": 1,
             "title": "Message"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
           }
         },
         "additionalProperties": false,

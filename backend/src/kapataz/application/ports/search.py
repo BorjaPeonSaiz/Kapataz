@@ -180,6 +180,13 @@ class SearchHit:
     ``vector_rank`` son la posición del documento (desde 1) en cada lista ya
     agrupada por documento; None si esa lista no lo trae. ``chunks`` va del
     fragmento mejor colocado al peor.
+
+    ``vector_similarity`` es la similitud coseno (1 − distancia) del mejor
+    fragmento del documento en la lista de vectores; None si no la trae.
+    Sirve para decidir cuándo no hay ningún trabajo parecido (hueco 22).
+    ``suspicious`` dice si el documento de origen tiene marcado contenido
+    sospechoso en la ingesta (S5-07, LLM01): el agente lo trata con más
+    cautela y el turno ya no admite escrituras (ADR-019).
     """
 
     source_document_id: SourceDocumentId
@@ -190,6 +197,8 @@ class SearchHit:
     text_rank: int | None
     vector_rank: int | None
     chunks: tuple[MatchedChunk, ...]
+    vector_similarity: float | None = None
+    suspicious: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -42,6 +42,7 @@ def _details(content: str, line: int | None) -> _Details:
         issue_date=date(2026, 3, 1),
         amount_cents=12_000,
         content=content,
+        suspicious=False,
     )
 
 
@@ -53,7 +54,7 @@ def test_se_omite_el_fragmento_que_falta_y_sigue_el_resto():
         ChunkRef(document.source_document_id, 2): present,
     }
 
-    hit = _hit(document, chunk_ids, {present: _details("Cuadro eléctrico", 2)})
+    hit = _hit(document, chunk_ids, {present: _details("Cuadro eléctrico", 2)}, {})
 
     assert hit is not None
     assert [(chunk.line_position, chunk.text) for chunk in hit.chunks] == [(2, "Cuadro eléctrico")]
@@ -63,4 +64,4 @@ def test_un_documento_sin_ningun_fragmento_no_sale():
     document = _document(None)
     chunk_ids = {ChunkRef(document.source_document_id, None): uuid4()}
 
-    assert _hit(document, chunk_ids, {}) is None
+    assert _hit(document, chunk_ids, {}, {}) is None

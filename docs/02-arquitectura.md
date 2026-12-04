@@ -263,7 +263,7 @@ Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 - **`pending_action.py`, `PendingAction` (ADR-018):** la propuesta de una herramienta de escritura. Estados `pending` → `confirmed` → `executed`, y `pending` → `discarded` o `expired`; caduca a los 30 minutos y se ejecuta una sola vez. El contenido es JSON canónico (claves ordenadas, sin `float` ni `Decimal`: los importes van como texto) con su huella SHA-256. `confirm` comprueba la cuenta y el usuario, la firma, el estado y la caducidad; la cuenta, el usuario y la firma dan el mismo error, y una excepción al verificar es un rechazo (fallo cerrado).
 - **`trace.py`:** `AgentRunOutcome`, cómo acaba un turno (`ok`, `max_iteraciones`, `limite`, `no_disponible`, `seudonimizacion`, `refusal`, `cortada`).
 
-**Firma de las propuestas.** El puerto `PendingActionSigner` está en el dominio, como `Clock`, y no en `application/ports`: la regla «solo se confirma con la firma válida, y cualquier fallo es un rechazo» es del agregado, y el dominio decide qué se firma (`signing_message`: versión del formato, propuesta, cuenta, usuario, conversación, herramienta, huella y las dos horas, una por línea). Así ningún cambio en la aplicación puede dejar fuera de la firma al usuario o la caducidad sin tocar el dominio y sus pruebas. El secreto y el HMAC-SHA256 son de la infraestructura: `HmacPendingActionSigner` (`infrastructure/security/pending_action_signer.py`) exige un secreto propio de al menos 32 bytes, no lo enseña en el `repr` y compara con `hmac.compare_digest`. Falta conectarlo a la configuración en `bootstrap.py`, con el secreto en los secretos del servidor.
+**Firma de las propuestas.** El puerto `PendingActionSigner` está en el dominio, como `Clock`, y no en `application/ports`: la regla «solo se confirma con la firma válida, y cualquier fallo es un rechazo» es del agregado, y el dominio decide qué se firma (`signing_message`: versión del formato, propuesta, cuenta, usuario, conversación, herramienta, huella y las dos horas, una por línea). Así ningún cambio en la aplicación puede dejar fuera de la firma al usuario o la caducidad sin tocar el dominio y sus pruebas. El secreto y el HMAC-SHA256 son de la infraestructura: `HmacPendingActionSigner` (`infrastructure/security/pending_action_signer.py`) exige un secreto propio de al menos 32 bytes, no lo enseña en el `repr` y compara con `hmac.compare_digest`. `bootstrap.py` lo crea con `PENDING_ACTION_SECRET`, que en producción es obligatorio; fuera de producción, sin él se usa uno aleatorio por proceso. Una regla de Semgrep prohíbe comparar firmas con `==`.
 
 ### 4.2 Puertos y adaptadores
 
@@ -271,7 +271,11 @@ Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 
 | Puerto | Adaptador v1 | Adaptador futuro | Carpeta en `infrastructure/` |
 |---|---|---|---|
-| `LlmPort` (chat con herramientas y salida estructurada; solo acepta `SanitizedPrompt`) | `ClaudeLlm`, `FakeLlm` | Otro proveedor | `llm` |
+| `LlmPort` (chat con herramientas; solo acepta `SanitizedPrompt`) | `ClaudeLlm`, `FakeLlm`; el uso lo cuenta `MeteredLlm` | Otro proveedor | `llm` |
+| `StructuredLlmPort` (extracción y clasificación de la ingesta; solo acepta `SanitizedPrompt`) | `ClaudeStructuredLlm`, `FakeStructuredLlm`; el uso lo cuenta `MeteredStructuredLlm` | Otro proveedor | `llm` |
+| `ConversationStore` y `AgentTraceStore` (`AgentStore`): conversaciones con su texto y trazas del agente sin texto | `PostgresAgentStore`; en las pruebas unitarias, `InMemoryAgentStore` | | `persistence` |
+| `BillingQueries` (consultas de lectura de las herramientas: emitidas e histórico) | `SqlBillingQueries`; en las pruebas unitarias, `ScriptedBillingQueries` | | `persistence` |
+| `ConversationRetention` (tarea periódica del worker que borra los mensajes y las conversaciones del chat con más de 90 días) | `SqlConversationRetention`; en las pruebas unitarias, `ScriptedConversationRetention` | | `persistence` |
 | `PseudonymizerPort` | `PresidioPseudonymizer`, `FakePseudonymizer` | | `privacy` |
 | `EmbeddingPort` | `LocalEmbeddings` (fastembed, modelos fijados con su huella), `FakeEmbeddings` | | `embeddings` |
 | `TranscriptionPort` | `FasterWhisper`, `FakeTranscription` | | `speech` |

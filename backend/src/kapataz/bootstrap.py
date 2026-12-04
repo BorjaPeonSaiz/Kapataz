@@ -4,13 +4,19 @@ Queda fuera del contrato de capas: es el único sitio que conoce a la vez la
 configuración, los adaptadores concretos y los casos de uso.
 """
 
+import secrets
 from dataclasses import dataclass
 from pathlib import Path
 
+import structlog
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kapataz.api.app import create_app
+from kapataz.application.agent.executors import ToolExecutor, ToolRegistry
+from kapataz.application.agent.orchestrator import AgentOrchestrator, LlmBinder, UnmeteredBinder
+from kapataz.application.agent.query_tools import query_executors
+from kapataz.application.agent.similar_work import SimilarWorkExecutor
 from kapataz.application.ai_usage.metering import (
     AiUsageMeter,
     AiUsagePolicy,
@@ -18,6 +24,7 @@ from kapataz.application.ai_usage.metering import (
 )
 from kapataz.application.interpretation.account_dictionary import UnitOfWorkAccountDictionary
 from kapataz.application.interpretation.interpreter import LlmDocumentInterpreter
+from kapataz.application.ports.agent import AgentStore
 from kapataz.application.ports.document_changes import DocumentChangeFeed
 from kapataz.application.ports.email import EmailPort
 from kapataz.application.ports.embeddings import EmbeddingPort
@@ -53,6 +60,7 @@ from kapataz.application.use_cases.import_document import ImportDocument
 from kapataz.application.use_cases.ingest_document import IngestDocument
 from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
+from kapataz.application.use_cases.purge_expired_conversations import PurgeExpiredConversations
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.application.use_cases.register_account import RegisterAccount
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
@@ -60,6 +68,8 @@ from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
 from kapataz.application.use_cases.verification_links import VerificationLinkBuilder
 from kapataz.application.use_cases.verify_email import VerifyEmail
 from kapataz.domain.ai_usage.model import MonthlyTokenLimit
+from kapataz.domain.assistant.pending_action import PendingActionSigner
+from kapataz.domain.assistant.tools import ToolName
 from kapataz.domain.clock import Clock
 from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.email.fake_email import FakeEmail
@@ -73,6 +83,7 @@ from kapataz.infrastructure.logging.setup import configure_logging
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader
 from kapataz.infrastructure.pdf.tesseract_ocr import TesseractOcr
+from kapataz.infrastructure.persistence.agent_store import PostgresAgentStore
 from kapataz.infrastructure.persistence.database import SqlDatabaseProbe, create_engine
 from kapataz.infrastructure.persistence.document_changes import PostgresDocumentChangeFeed
 from kapataz.infrastructure.persistence.platform_settings import SqlAiSettings
@@ -87,11 +98,17 @@ from kapataz.infrastructure.queue.worker_app import (
 )
 from kapataz.infrastructure.search.hybrid_postgres_search import HybridPostgresSearch
 from kapataz.infrastructure.security.argon2_hasher import Argon2PasswordHasher
+from kapataz.infrastructure.security.pending_action_signer import (
+    MIN_SECRET_BYTES,
+    HmacPendingActionSigner,
+)
 from kapataz.infrastructure.settings import Settings
 from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage
 
 # Pausa entre trozos del FakeLlm fuera de las pruebas, para que el streaming se vea.
 FAKE_LLM_CHUNK_DELAY_SECONDS = 0.04
+
+_log = structlog.get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,8 +117,8 @@ class Container:
     services: AppServices
     engine: AsyncEngine
     document_changes: PostgresDocumentChangeFeed | None = None
-    # Búsqueda de trabajos parecidos (ADR-007). La usará la herramienta del
-    # agente (Bloque 6); el modelo de la consulta se carga en la primera búsqueda.
+    # Búsqueda de trabajos parecidos (ADR-007), la de ``buscar_trabajos_similares``;
+    # el modelo de la consulta se carga en la primera búsqueda.
     search: SearchPort | None = None
 
     async def aclose(self) -> None:
@@ -122,8 +139,20 @@ def build_services(
     hasher: PasswordHasher,
     storage: FileStoragePort,
     document_changes: DocumentChangeFeed,
+    agent_store: AgentStore,
+    llm_binder: LlmBinder,
+    search: SearchPort | None = None,
     pseudonymizer: PseudonymizerPort | None = None,
 ) -> AppServices:
+    orchestrator = build_agent(
+        llm=llm,
+        llm_binder=llm_binder,
+        pseudonymizer=pseudonymizer or build_chat_pseudonymizer(settings),
+        uow_factory=uow_factory,
+        agent_store=agent_store,
+        search=search,
+        clock=clock,
+    )
     return AppServices(
         clock=clock,
         register_account=RegisterAccount(
@@ -138,12 +167,7 @@ def build_services(
         log_in=LogIn(uow_factory, hasher, clock),
         log_out=LogOut(uow_factory, clock),
         authenticate_session=AuthenticateSession(uow_factory, clock),
-        stream_chat_reply=StreamChatReply(
-            llm,
-            pseudonymizer or build_chat_pseudonymizer(settings),
-            UnitOfWorkAccountDictionary(uow_factory),
-            subscriptions,
-        ),
+        stream_chat_reply=StreamChatReply(orchestrator, subscriptions),
         check_health=CheckHealth(database_probe, llm, settings.git_commit),
         import_documents=ImportDocuments(
             ImportDocument(uow_factory, storage, clock), subscriptions
@@ -162,12 +186,60 @@ def build_services(
     )
 
 
+def build_agent(
+    *,
+    llm: LlmPort,
+    llm_binder: LlmBinder,
+    pseudonymizer: PseudonymizerPort,
+    uow_factory: UnitOfWorkFactory,
+    agent_store: AgentStore,
+    search: SearchPort | None,
+    clock: Clock,
+) -> AgentOrchestrator:
+    """El bucle del agente del chat con las herramientas de lectura (ADR-006, §4.6).
+
+    Sin ``search`` (sin base de datos de búsqueda), ``buscar_trabajos_similares``
+    no tiene ejecutor y el modelo recibe «no disponible».
+    """
+    executors: dict[ToolName, ToolExecutor] = dict(query_executors(uow_factory, clock))
+    if search is not None:
+        executors[ToolName.SEARCH_SIMILAR_WORK] = SimilarWorkExecutor(search, agent_store)
+    return AgentOrchestrator(
+        llm=llm,
+        binder=llm_binder,
+        pseudonymizer=pseudonymizer,
+        dictionaries=UnitOfWorkAccountDictionary(uow_factory),
+        conversations=agent_store,
+        traces=agent_store,
+        registry=ToolRegistry(executors),
+        clock=clock,
+    )
+
+
+def build_chat_binder(
+    settings: Settings, uow_factory: UnitOfWorkFactory, ai_settings: AiSettingsPort, clock: Clock
+) -> LlmBinder:
+    """Con Claude, cada petición del chat se cuenta en la cuenta y en su turno (ADR-028).
+
+    El límite se comprueba antes de enviar nada. Con ``FakeLlm`` no sale nada
+    del servidor y no se cuenta.
+    """
+    match settings.llm_backend:
+        case "fake":
+            return UnmeteredBinder()
+        case "claude":
+            return AiUsageMeter(
+                uow_factory,
+                clock,
+                AiUsagePolicy(limit=MonthlyTokenLimit(settings.ai_monthly_token_limit)),
+                ai_settings,
+            )
+
+
 def build_llm(settings: Settings, ai_settings: AiSettingsPort) -> LlmPort:
     """El motor del chat. Con ``claude``, el modelo y el ``effort`` salen de ``platform_settings``.
 
-    Fase 2.0 del Bloque 6: el chat con Claude aún no cuenta el uso ni respeta el
-    límite de la cuenta (ADR-028); llega con el bucle del agente (fase 2.1).
-    Hasta entonces, ``LLM_BACKEND=claude`` es solo para pruebas en local.
+    El uso lo cuenta ``build_chat_binder`` en cada turno.
     """
     match settings.llm_backend:
         case "fake":
@@ -190,6 +262,20 @@ def build_chat_pseudonymizer(settings: Settings) -> PseudonymizerPort:
             return FakePseudonymizer()
         case "claude":
             return PresidioPseudonymizer()
+
+
+def build_pending_action_signer(settings: Settings) -> PendingActionSigner:
+    """Firma de las propuestas del agente con su secreto propio (ADR-018).
+
+    En producción el secreto es obligatorio (``Settings``). En local, sin él,
+    se genera uno aleatorio para este proceso: las propuestas pendientes dejan
+    de valer al reiniciar, que en desarrollo es lo esperable. Nunca se deriva
+    de ``SECRET_KEY``.
+    """
+    if settings.pending_action_secret is None:
+        _log.warning("secreto_de_propuestas_efimero")
+        return HmacPendingActionSigner(secrets.token_bytes(MIN_SECRET_BYTES))
+    return HmacPendingActionSigner(settings.pending_action_secret.get_secret_value().encode())
 
 
 def build_email(settings: Settings) -> EmailPort:
@@ -225,25 +311,32 @@ def build_embeddings(settings: Settings) -> EmbeddingPort | None:
 def build_container(settings: Settings) -> Container:
     engine = create_engine(settings.database_url)
     document_changes = PostgresDocumentChangeFeed(engine)
+    uow_factory = SqlAlchemyUnitOfWorkFactory(engine)
+    clock = SystemClock()
+    ai_settings = SqlAiSettings(engine)
+    search = HybridPostgresSearch(engine, build_embeddings(settings))
     services = build_services(
         settings,
-        uow_factory=SqlAlchemyUnitOfWorkFactory(engine),
+        uow_factory=uow_factory,
         database_probe=SqlDatabaseProbe(engine),
-        clock=SystemClock(),
-        llm=build_llm(settings, SqlAiSettings(engine)),
+        clock=clock,
+        llm=build_llm(settings, ai_settings),
         email=build_email(settings),
         # Hasta el Bloque 10 (Stripe) toda cuenta tiene la suscripción activa.
         subscriptions=FakeSubscriptions(),
         hasher=Argon2PasswordHasher(),
         storage=build_file_storage(settings),
         document_changes=document_changes,
+        agent_store=PostgresAgentStore(engine),
+        llm_binder=build_chat_binder(settings, uow_factory, ai_settings, clock),
+        search=search,
     )
     return Container(
         settings=settings,
         services=services,
         engine=engine,
         document_changes=document_changes,
-        search=HybridPostgresSearch(engine, build_embeddings(settings)),
+        search=search,
     )
 
 
@@ -348,6 +441,7 @@ async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEART
             index=IndexHistoricalDocument(
                 SqlAlchemyUnitOfWorkFactory(engine), build_embeddings(settings)
             ),
+            purge=PurgeExpiredConversations(SqlAlchemyUnitOfWorkFactory(engine), SystemClock()),
         )
     finally:
         await engine.dispose()

@@ -369,6 +369,13 @@ def test_ninguna_secuencia_de_pasos_ejecuta_dos_veces_ni_sin_confirmar_a_tiempo(
         {"payload": "[]", "fingerprint": PayloadFingerprint.of("[]")},
         {"payload": "no es json"},
         {"status": PendingActionStatus.EXPIRED, "resolved_at": START + timedelta(minutes=1)},
+        {"fingerprint": PayloadFingerprint.of("{}")},
+        {"status": PendingActionStatus.DISCARDED, "resolved_at": START - timedelta(seconds=1)},
+        {
+            "status": PendingActionStatus.EXECUTED,
+            "resolved_at": START + timedelta(minutes=2),
+            "executed_at": START + timedelta(minutes=1),
+        },
     ],
     ids=[
         "confirmada-sin-hora",
@@ -381,8 +388,28 @@ def test_ninguna_secuencia_de_pasos_ejecuta_dos_veces_ni_sin_confirmar_a_tiempo(
         "no-objeto",
         "no-json",
         "caducada-a-tiempo",
+        "huella-de-otro-contenido",
+        "resuelta-antes-de-crearse",
+        "ejecutada-antes-de-confirmarse",
     ],
 )
 def test_no_se_representa_un_estado_imposible(change):
     with pytest.raises(InvalidPendingActionError):
         replace(_propose(), **change)
+
+
+@pytest.mark.parametrize("kind", [PayloadFingerprint, PendingActionSignature])
+@pytest.mark.parametrize(
+    "value",
+    ["", "A" * 64, "a" * 63, "a" * 65, "g" * 64, " " + "a" * 63],
+    ids=["vacia", "mayusculas", "corta", "larga", "no-hex", "con-espacio"],
+)
+def test_huella_y_firma_solo_admiten_sha256_en_hexadecimal(kind, value):
+    with pytest.raises(InvalidPendingActionError):
+        kind(value)
+
+
+def test_huella_y_firma_se_escriben_como_su_valor():
+    action = _propose()
+    assert str(action.fingerprint) == action.fingerprint.value
+    assert str(action.signature) == action.signature.value

@@ -1,36 +1,25 @@
-"""Respuesta del asistente en streaming (RF-CO-01, RN-11, ADR-030).
+"""Respuesta del asistente en streaming (RF-CO-01, RNF-04, RN-11, ADR-006).
 
-Fase 2.0 del Bloque 6: un solo mensaje, sin historial ni herramientas. El
-mensaje se seudonimiza con el diccionario de la cuenta antes de llegar a
-``LlmPort`` (si falla, no se envía nada) y la respuesta se restituye mientras
-llega, también con un seudónimo partido entre dos trozos. El bucle del agente
-(fase 2.1) sustituye este caso de uso y añade el historial, las herramientas,
-las trazas y la contabilidad del uso (ADR-028).
+Fase 2.1 del Bloque 6: el turno lo hace el bucle del agente
+(``AgentOrchestrator``), con historial, herramientas de lectura, trazas y la
+contabilidad del uso (ADR-028). Este caso de uso comprueba antes todo lo que
+puede fallar sin abrir el flujo (mensaje, suscripción y conversación), para
+que llegue como respuesta HTTP normal y no como un evento a mitad.
 """
 
 from collections.abc import AsyncIterator
 from typing import Final
 
-from kapataz.application.agent.prompts import chat_prompt
+from kapataz.application.agent.events import AgentEvent
+from kapataz.application.agent.orchestrator import AgentOrchestrator
 from kapataz.application.errors import ApplicationError
-from kapataz.application.interpretation.account_dictionary import AccountDictionarySource
-from kapataz.application.ports.llm import (
-    ChatFinished,
-    ChatRequest,
-    LlmPort,
-    TextDelta,
-    ToolCallRequested,
-)
-from kapataz.application.ports.pseudonymizer import AliasTable, PseudonymizerPort, StreamRestorer
-from kapataz.application.ports.structured_llm import LlmInvalidOutputError, LlmRoute
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.domain.accounts.errors import SubscriptionInactiveError
-from kapataz.domain.accounts.model import AuthenticatedUser, TenantId
+from kapataz.domain.accounts.model import AuthenticatedUser
+from kapataz.domain.assistant.ids import ConversationId
 
-MAX_CHAT_MESSAGE_LENGTH = 4000
-# Tope de salida de una respuesta, con el pensamiento adaptativo incluido.
-# Provisional: la fase 3 del Bloque 6 lo fija con la evaluación (ADR-005).
-CHAT_MAX_OUTPUT_TOKENS: Final = 4000
+# El CHECK de ``conversation_messages`` admite 4000 caracteres del usuario (0017).
+MAX_CHAT_MESSAGE_LENGTH: Final = 4000
 
 
 class InvalidChatMessageError(ApplicationError):
@@ -38,57 +27,26 @@ class InvalidChatMessageError(ApplicationError):
 
 
 class StreamChatReply:
-    def __init__(
-        self,
-        llm: LlmPort,
-        pseudonymizer: PseudonymizerPort,
-        dictionaries: AccountDictionarySource,
-        subscriptions: SubscriptionPort,
-    ) -> None:
-        self._llm = llm
-        self._pseudonymizer = pseudonymizer
-        self._dictionaries = dictionaries
+    def __init__(self, orchestrator: AgentOrchestrator, subscriptions: SubscriptionPort) -> None:
+        self._orchestrator = orchestrator
         self._subscriptions = subscriptions
 
-    async def start(self, user: AuthenticatedUser, message: str) -> AsyncIterator[str]:
-        """Comprueba todo lo que puede fallar antes de abrir el stream.
+    async def start(
+        self,
+        user: AuthenticatedUser,
+        message: str,
+        conversation_id: ConversationId | None = None,
+    ) -> AsyncIterator[AgentEvent]:
+        """Comprueba el mensaje, la suscripción y la conversación; después, el flujo del turno.
 
-        Así un error de permisos llega como respuesta HTTP normal y no como un
-        evento a mitad de la conversación. La seudonimización va ya dentro del
-        stream: si falla, llega como evento de error y no se envía nada.
+        ``ConversationNotFoundError`` si la conversación no es del usuario. La
+        seudonimización va ya dentro del flujo: si falla, llega como evento
+        de error y no se envía nada.
         """
         if not 1 <= len(message) <= MAX_CHAT_MESSAGE_LENGTH or not message.strip():
             msg = f"El mensaje debe tener entre 1 y {MAX_CHAT_MESSAGE_LENGTH} caracteres."
             raise InvalidChatMessageError(msg)
         if not await self._subscriptions.is_active(user.tenant_id):
             raise SubscriptionInactiveError("Suscripción inactiva.")
-        return self._reply(user.tenant_id, message)
-
-    async def _reply(self, tenant_id: TenantId, message: str) -> AsyncIterator[str]:
-        # La tabla de equivalencias es de esta petición y nunca se guarda (ADR-030).
-        aliases = AliasTable()
-        dictionary = await self._dictionaries.for_tenant(tenant_id)
-        sanitized = await self._pseudonymizer.pseudonymize(
-            message, dictionary=dictionary, aliases=aliases
-        )
-        request = ChatRequest(
-            route=LlmRoute.CHAT,
-            system=chat_prompt(),
-            tools=(),
-            history=(),
-            message=sanitized,
-            max_output_tokens=CHAT_MAX_OUTPUT_TOKENS,
-        )
-        restorer = StreamRestorer(aliases)
-        async for event in self._llm.stream_chat(request):
-            match event:
-                case TextDelta(text=text):
-                    if chunk := restorer.feed(text):
-                        yield chunk
-                case ToolCallRequested():
-                    # No se ofrece ninguna herramienta: una llamada no cuadra.
-                    msg = "El modelo ha pedido una herramienta que no se le ofreció."
-                    raise LlmInvalidOutputError(msg)
-                case ChatFinished():
-                    if tail := restorer.flush():
-                        yield tail
+        prepared = await self._orchestrator.prepare(user, message, conversation_id)
+        return self._orchestrator.run(prepared)

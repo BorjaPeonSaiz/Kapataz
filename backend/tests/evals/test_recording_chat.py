@@ -10,6 +10,7 @@ from uuid import UUID
 
 import pytest
 
+from kapataz.application.agent.events import AnswerText
 from kapataz.application.ports.llm import (
     AgentStep,
     ChatEvent,
@@ -23,6 +24,7 @@ from kapataz.domain.accounts.model import AuthenticatedUser, SessionId, TenantId
 from kapataz.infrastructure.llm.fake_llm import FakeFailure, FakeLlm, FakeReply, FakeToolCall
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
+from tests.agent_support import agent
 from tests.chat_support import (
     SEARCH_TOOL,
     chat_request,
@@ -54,12 +56,16 @@ USER = AuthenticatedUser(
 def test_la_captura_del_chat_no_lleva_datos_registrados():
     recording = RecordingChatLlm(FakeLlm(script=[FakeReply(text="Vale, [CLIENTE_1].")]))
     use_case = StreamChatReply(
-        recording, FakePseudonymizer(), StaticDictionary(), FakeSubscriptions()
+        agent(
+            recording, pseudonymizer=FakePseudonymizer(), dictionaries=StaticDictionary()
+        ).orchestrator,
+        FakeSubscriptions(),
     )
     message = f"Presupuesto para {CUSTOMER_NAME} ({CUSTOMER_NIF}), obra en {CUSTOMER_ADDRESS}"
 
     async def run() -> str:
-        return "".join([chunk async for chunk in await use_case.start(USER, message)])
+        events = await use_case.start(USER, message)
+        return "".join([event.text async for event in events if isinstance(event, AnswerText)])
 
     shown = asyncio.run(run())
 

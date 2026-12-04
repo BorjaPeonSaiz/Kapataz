@@ -513,3 +513,52 @@ def test_la_0017_se_deshace_y_se_rehace(create_database):
 
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
     assert asyncio.run(_owner_sql(db, (_AGENT_STATE, {}))) == complete
+
+
+_TURN_USAGE_STATE = """
+SELECT
+    (SELECT is_nullable FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'ai_usage'
+         AND column_name = 'agent_run_id'),
+    (SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'fk_ai_usage_agent_run'),
+    (SELECT string_agg(indexname, ',' ORDER BY indexname) FROM pg_indexes
+       WHERE schemaname = 'public' AND indexname IN (
+         'ix_ai_usage_tenant_id_agent_run_id',
+         'ix_invoices_tenant_id_issue_date',
+         'ix_historical_invoices_tenant_id_issue_date',
+         'ix_historical_quotes_tenant_id_issue_date',
+         'ix_quotes_tenant_id_created_at',
+         'ix_invoice_lines_description_search',
+         'ix_historical_lines_description_search'))
+"""
+
+
+@pytest.mark.req("RF-CO-03")
+@pytest.mark.req("RNF-04")
+@pytest.mark.req("RNF-13")
+def test_la_0018_se_deshace_y_se_rehace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    complete = [
+        (
+            "YES",
+            # Borrar el turno suelta el enlace sin tocar la cuenta del consumo.
+            (
+                "FOREIGN KEY (tenant_id, agent_run_id) REFERENCES agent_runs(tenant_id, id) "
+                "ON DELETE SET NULL (agent_run_id)"
+            ),
+            (
+                "ix_ai_usage_tenant_id_agent_run_id,ix_historical_invoices_tenant_id_issue_date,"
+                "ix_historical_lines_description_search,ix_historical_quotes_tenant_id_issue_date,"
+                "ix_invoice_lines_description_search,ix_invoices_tenant_id_issue_date,"
+                "ix_quotes_tenant_id_created_at"
+            ),
+        )
+    ]
+    assert asyncio.run(_owner_sql(db, (_TURN_USAGE_STATE, {}))) == complete
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0017_agente")))
+    assert asyncio.run(_owner_sql(db, (_TURN_USAGE_STATE, {}))) == [(None, None, None)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_TURN_USAGE_STATE, {}))) == complete

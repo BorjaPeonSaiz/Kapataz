@@ -77,6 +77,7 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "no-autenticado": (401, "Tienes que iniciar sesión."),
     "suscripcion-inactiva": (403, "La suscripción no está activa."),
     "mensaje-no-valido": (422, "El mensaje no es válido."),
+    "conversacion-no-encontrada": (404, "La conversación no existe."),
     "email-ya-registrado": (409, "Ese email ya tiene cuenta."),
     # Ingesta de documentos (Bloque 4).
     "documento-no-encontrado": (404, "El documento no existe."),

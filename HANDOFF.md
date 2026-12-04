@@ -45,21 +45,17 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - el tope global solo admite meses completos.
 - **Verificación:** 3339 pruebas con PostgreSQL y cobertura de `domain/` del 99 %.
 
-**Siguiente: fase 2.1.**
+**Fase 2.1 del Bloque 6: hecha, sin commit (04/12/2026).** La sesión de los agentes se cortó sin registrarla; el hilo principal la verificó y la cerró después.
 
-- `backend-fastapi`: puerto y adaptador de consultas (emitidas + histórico), casos de uso de lectura y las pruebas de ADR-017.
-- `ingeniero-ia`, a la vez: orquestador, prompt v2 con herramientas, seudonimización y restitución del chat, marcadores de cifras, lista blanca, trazas, S5-04, S5-07 y la búsqueda con las puntuaciones del hueco 22.
-- Además, en la 2.1:
-  - el secreto de las propuestas en `settings.py`, `bootstrap.py` y `.env.example`;
-  - `ai_usage.agent_run_id`;
-  - la contabilidad del chat (`MeteredLlm`): hoy, con `LLM_BACKEND=claude`, el chat no cuenta el uso;
-  - la tarea de retención de 90 días;
-  - la regla de Semgrep contra comparar firmas con `==` (ADR-018);
-  - cubrir las 7 líneas de `pending_action.py`;
-  - quitar de `docs/pendientes.md` el punto de `LlmPort`, ya resuelto;
-  - poner al día la tabla de puertos de `docs/02`.
+- **`backend-fastapi`:** puerto `BillingQueries` y `SqlBillingQueries` (emitidas + histórico), casos de uso de lectura en `application/use_cases/queries/`, migración 0018 (`ai_usage.agent_run_id` e índices de las consultas) y pruebas de ADR-017.
+- **`ingeniero-ia`:** orquestador (`application/agent/`), prompt v2 con herramientas, seudonimización y restitución del chat, marcadores de cifras, lista blanca, trazas (`PostgresAgentStore`), S5-04, S5-07 y la búsqueda de trabajos parecidos.
+- **Además:** secreto de las propuestas en la configuración, `MeteredLlm` en el chat, tarea periódica de retención de 90 días, regla de Semgrep contra `==` en firmas, `pending_action.py` al 100 %, `docs/pendientes.md` y tabla de puertos de `docs/02`.
+- **Cierre del hilo principal:** fuera un fichero de depuración de un agente (`test_zz_tmp_explain.py`, borraba índices para ver planes); 7 errores de ruff; la prueba de columnas de `ai_usage` sin `agent_run_id`; mensaje de la SPA para `conversacion-no-encontrada`.
+- **Verificación:** 3547 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract), cobertura de `domain/` del 99 %, ruff, mypy, contratos de importación y trazabilidad en verde; frontend: type-check, 166 pruebas y `schema.d.ts` al día.
 
-Después, las fases 2.1 a 2.3, la revisión de seguridad intermedia, la fase 3 (la única de pago) y la fase 4 (cierre de ADR y PR). Propuesta completa en Engram, `bloque-6/propuesta-fase-1`.
+**Siguiente: commit de la fase 2.1 (con el visto bueno de Borja) y fase 2.2:** `backend-fastapi` (endpoints de `PendingAction` para confirmar y descartar, eventos SSE del agente) a la vez que `ui-ux` → `arquitecto-vue` (el chat en la SPA con los eventos nuevos). La tarjeta de confirmación es del Bloque 7.
+
+Después, las fases 2.2 y 2.3, la revisión de seguridad intermedia, la fase 3 (la única de pago) y la fase 4 (cierre de ADR y PR). Propuesta completa en Engram, `bloque-6/propuesta-fase-1`.
 
 **Decisiones de Borja (04/12/2026; Engram `bloque-6/decisiones-fase-1`):**
 
@@ -80,7 +76,7 @@ Después, las fases 2.1 a 2.3, la revisión de seguridad intermedia, la fase 3 (
 
 Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
 
-- CI, job `imagen`: el paso «Logs de Compose si algo falla» usa `--env-file .env.local`, que no existe en el CI, y falla sin mostrar los logs (visto el 04/12/2026).
+- CI, job `imagen`: arreglado sin commit (04/12/2026) el paso «Logs de Compose si algo falla», que fallaba si el job caía antes del arranque y aún no existía `.env.local`. Comprobarlo en el próximo CI.
 
 ## Trampas del entorno
 

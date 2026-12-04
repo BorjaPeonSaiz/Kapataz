@@ -40,6 +40,13 @@ Es el único sitio que importa ``fastembed`` y lo que usa por debajo
   fragmento más largo (el tokenizador lo corta en 512 tokens) y, sin la
   arena, esa memoria se devuelve al terminar. La consulta es un solo texto:
   ni el lote ni la arena le cambian la latencia (medido).
+- **La consulta, en su propio hilo y con tiempo máximo** (S5-04):
+  ``embed_query`` usa un ejecutor de un solo hilo, solo suyo, y espera como
+  mucho ``query_timeout`` (1,5 s; más la primera vez, que carga el modelo).
+  Si se agota, lanza ``EmbeddingTimeoutError`` y la búsqueda sigue solo por
+  texto. El hilo no se puede parar: una consulta colgada ocupa ese hilo, no
+  uno del ejecutor por defecto de ``asyncio``, y las siguientes esperan su
+  turno con el mismo tiempo máximo.
 - **Sin datos en logs:** ni los textos ni los mensajes de fastembed, que
   podrían citarlos; solo el modelo y el tipo de error.
 """
@@ -49,8 +56,9 @@ import math
 import os
 import threading
 from collections.abc import Iterable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import structlog
 
@@ -69,25 +77,51 @@ from kapataz.infrastructure.embeddings.pinning import (
 
 _log = structlog.get_logger(__name__)
 
+# S5-04: lo que espera la búsqueda al vector de la consulta. La primera vez
+# también carga el modelo (comprobar la huella y abrir ONNX lleva segundos).
+QUERY_TIMEOUT_SECONDS: Final = 1.5
+FIRST_QUERY_TIMEOUT_SECONDS: Final = 60.0
+
+
+class EmbeddingTimeoutError(EmbeddingError):
+    """El vector de la consulta no ha llegado a tiempo: la búsqueda sigue solo por texto."""
+
 
 class LocalEmbeddings:
     """``EmbeddingPort`` con un modelo fijado, cargado desde ``models_dir/<directory>``."""
 
-    def __init__(self, pinned: PinnedModel, models_dir: Path) -> None:
+    def __init__(
+        self,
+        pinned: PinnedModel,
+        models_dir: Path,
+        *,
+        query_timeout: float = QUERY_TIMEOUT_SECONDS,
+        first_query_timeout: float = FIRST_QUERY_TIMEOUT_SECONDS,
+    ) -> None:
+        if query_timeout <= 0 or first_query_timeout <= 0:
+            msg = "Los tiempos máximos de la consulta son positivos."
+            raise ValueError(msg)
         self._pinned = pinned
         self._models_dir = models_dir
         self._engine: Any = None
         self._failure: EmbeddingModelUnavailableError | None = None
         self._lock = threading.Lock()
+        self._query_timeout = query_timeout
+        self._first_query_timeout = first_query_timeout
+        # Un hilo solo para las consultas (S5-04); se crea al usarlo.
+        self._query_executor: ThreadPoolExecutor | None = None
+        self._executor_lock = threading.Lock()
 
     @classmethod
-    def from_pinned(cls, name: str, models_dir: Path) -> "LocalEmbeddings":
+    def from_pinned(
+        cls, name: str, models_dir: Path, *, query_timeout: float = QUERY_TIMEOUT_SECONDS
+    ) -> "LocalEmbeddings":
         """El modelo ``name`` de ``pinned_models.toml``. ``ValueError`` si no está fijado."""
         pinned = load_pinned_models().get(name)
         if pinned is None:
             msg = f"El modelo de embeddings {name} no está en el fichero de fijado."
             raise ValueError(msg)
-        return cls(pinned, models_dir)
+        return cls(pinned, models_dir, query_timeout=query_timeout)
 
     @property
     def model(self) -> EmbeddingModel:
@@ -114,7 +148,27 @@ class LocalEmbeddings:
         return tuple(vectors)
 
     async def embed_query(self, text: str) -> Vector:
-        (vector,) = await asyncio.to_thread(self._embed, [text], query=True)
+        timeout = self._query_timeout if self._engine is not None else self._first_query_timeout
+        loop = asyncio.get_running_loop()
+        future = loop.run_in_executor(self._executor(), self._embed_one_query, text)
+        try:
+            return await asyncio.wait_for(future, timeout)
+        except TimeoutError:
+            # El hilo sigue hasta terminar; la búsqueda no lo espera.
+            _log.warning("embeddings_consulta_sin_tiempo", modelo=self._pinned.name)
+            msg = "El vector de la consulta no ha llegado a tiempo."
+            raise EmbeddingTimeoutError(msg) from None
+
+    def _executor(self) -> ThreadPoolExecutor:
+        with self._executor_lock:
+            if self._query_executor is None:
+                self._query_executor = ThreadPoolExecutor(
+                    max_workers=1, thread_name_prefix="embeddings-consulta"
+                )
+            return self._query_executor
+
+    def _embed_one_query(self, text: str) -> Vector:
+        (vector,) = self._embed([text], query=True)
         return vector
 
     def _load_locked(self) -> None:

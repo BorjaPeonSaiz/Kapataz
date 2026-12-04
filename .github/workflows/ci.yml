@@ -501,11 +501,17 @@ jobs:
           done
           exit "$status"
       - name: Logs de Compose si algo falla
+        # Si el job cae antes del arranque (Trivy, por ejemplo), .env.local
+        # aún no existe y Compose no llegó a levantar nada.
         if: failure()
-        run: >-
-          docker compose --env-file .env.local
-          -f docker-compose.yml -f docker-compose.local.yml
-          logs --no-color --tail=200
+        run: |
+          if [ ! -f .env.local ]; then
+            echo "Compose no llegó a arrancar: no hay logs."
+            exit 0
+          fi
+          docker compose --env-file .env.local \
+            -f docker-compose.yml -f docker-compose.local.yml \
+            logs --no-color --tail=200
       - name: Parar Compose
         if: always()
         run: >-

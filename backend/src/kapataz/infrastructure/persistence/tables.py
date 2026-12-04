@@ -144,6 +144,12 @@ class EmailVerificationRow(Base):
 # emitidas se conservan (RN-12) y su borrado no puede ser un efecto secundario.
 
 _RECIPIENT_TYPES = "('private', 'community', 'business')"
+# Concepto de las líneas en español sin acentos, para ``precio_habitual``
+# (migración 0018). Las consultas usan ``billing_queries.description_vector``,
+# con ``public.kapataz_es``: es la misma configuración (el mismo OID). Aquí va
+# tal como la muestra PostgreSQL con ``public`` en la ruta, como la columna de
+# ``chunks``, para que Alembic compare el índice sin falsos avisos.
+_LINE_SEARCH_VECTOR = "to_tsvector('kapataz_es'::regconfig, description::text)"
 _QUANTITY = Numeric(9, 3)
 _PERCENTAGE = Numeric(5, 2)
 
@@ -248,6 +254,8 @@ class QuoteRow(Base):
             name="fk_quotes_customer",
         ),
         Index("ix_quotes_tenant_id_customer_id", "tenant_id", "customer_id"),
+        # Listado de presupuestos por fecha (migración 0018).
+        Index("ix_quotes_tenant_id_created_at", "tenant_id", "created_at"),
         CheckConstraint(
             "status IN ('draft', 'sent', 'accepted', 'rejected', 'expired', "
             "'partially_invoiced', 'invoiced')",
@@ -351,6 +359,8 @@ class InvoiceRow(Base):
         ),
         Index("ix_invoices_tenant_id_customer_id", "tenant_id", "customer_id"),
         Index("ix_invoices_tenant_id_quote_version_id", "tenant_id", "quote_version_id"),
+        # Consultas del agente por fecha de emisión (migración 0018).
+        Index("ix_invoices_tenant_id_issue_date", "tenant_id", "issue_date"),
         CheckConstraint("status IN ('draft', 'issued')", name="status"),
         CheckConstraint(
             "invoice_type IN ('F1', 'F2', 'F3', 'R1', 'R2', 'R3', 'R4', 'R5')", name="invoice_type"
@@ -474,6 +484,11 @@ class InvoiceLineRow(Base):
         ),
         Index("ix_invoice_lines_tenant_id_quote_line_id", "tenant_id", "quote_line_id"),
         Index("ix_invoice_lines_tenant_id_prior_invoice_id", "tenant_id", "prior_invoice_id"),
+        Index(
+            "ix_invoice_lines_description_search",
+            text(_LINE_SEARCH_VECTOR),
+            postgresql_using="gin",
+        ),
         CheckConstraint("quantity > 0", name="quantity_positive"),
         CheckConstraint("NOT (is_material AND outside_works)", name="material_in_works"),
         CheckConstraint(
@@ -833,6 +848,8 @@ def _historical_header_args(
             name=f"fk_{table}_customer",
         ),
         Index(f"ix_{table}_tenant_id_customer_id", "tenant_id", "customer_id"),
+        # Consultas del agente por fecha de emisión (migración 0018).
+        Index(f"ix_{table}_tenant_id_issue_date", "tenant_id", "issue_date"),
     )
 
 
@@ -943,7 +960,14 @@ class HistoricalVatRowRow(_HistoricalChildColumns, Base):
 
 class HistoricalLineRow(_HistoricalChildColumns, Base):
     __tablename__ = "historical_lines"
-    __table_args__ = _historical_child_args("historical_lines")
+    __table_args__ = (
+        *_historical_child_args("historical_lines"),
+        Index(
+            "ix_historical_lines_description_search",
+            text(_LINE_SEARCH_VECTOR),
+            postgresql_using="gin",
+        ),
+    )
 
     description: Mapped[str] = mapped_column(_PRINTED_TEXT)
     quantity: Mapped[Decimal | None] = mapped_column(_QUANTITY)
@@ -1143,6 +1167,16 @@ class AiUsageRow(Base):
         # El límite suma el uso de la cuenta desde el inicio del mes.
         Index("ix_ai_usage_tenant_id_started_at", "tenant_id", "started_at"),
         Index("ix_ai_usage_tenant_id_source_document_id", "tenant_id", "source_document_id"),
+        # Migración 0018: el turno del agente que hizo la petición (coste por
+        # consulta). Si se borra la traza, el uso se queda sin ella y sigue
+        # contando para el límite.
+        ForeignKeyConstraint(
+            ["tenant_id", "agent_run_id"],
+            ["agent_runs.tenant_id", "agent_runs.id"],
+            name="fk_ai_usage_agent_run",
+            ondelete="SET NULL (agent_run_id)",
+        ),
+        Index("ix_ai_usage_tenant_id_agent_run_id", "tenant_id", "agent_run_id"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -1158,6 +1192,7 @@ class AiUsageRow(Base):
     cache_read_input_tokens: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    agent_run_id: Mapped[UUID | None]
 
 
 # ------------------------------------------------------------------ agente

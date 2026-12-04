@@ -40,6 +40,8 @@ from kapataz.application.ports.ai_usage import (
     AiUsageStatus,
     AiUsageTotals,
 )
+from kapataz.application.ports.billing_queries import BillingQueries
+from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import (
     DocumentCursor,
     DocumentProgress,
@@ -106,6 +108,8 @@ from kapataz.domain.documents.ids import (
 )
 from kapataz.domain.documents.source_document import DocumentStatus, SourceDocument
 from kapataz.domain.settings.professional import Professional
+from tests.fakes.billing_queries import ScriptedBillingQueries
+from tests.fakes.conversation_retention import ScriptedConversationRetention
 
 type CounterKey = tuple[TenantId, str, int]
 
@@ -318,6 +322,9 @@ class MemoryAccounts:
         for session_id, (session, token_hash) in list(self._s.sessions.items()):
             if session.user_id == user_id and session.revoked_at is None:
                 self._s.sessions[session_id] = (replace(session, revoked_at=at), token_hash)
+
+    async def tenant_ids_with_users(self) -> tuple[TenantId, ...]:
+        return tuple(sorted({user.tenant_id for user in self._s.users.values()}))
 
 
 class MemoryProfessional(_Scoped):
@@ -856,6 +863,18 @@ class MemoryUnitOfWork:
     def ai_usage(self) -> AiUsageRepository:
         return self._ai_usage
 
+    @property
+    def conversation_retention(self) -> ConversationRetention:
+        # Guionizado en la fábrica: el borrado de verdad se prueba contra PostgreSQL.
+        self._store.conversation_retention.bind(self.tenant_id)
+        return self._store.conversation_retention
+
+    @property
+    def billing_queries(self) -> BillingQueries:
+        # Guionizado en la fábrica: las consultas agregadas se prueban contra PostgreSQL.
+        self._store.billing_queries.bind(self.tenant_id)
+        return self._store.billing_queries
+
     async def set_tenant(self, tenant_id: TenantId) -> None:
         self.tenant_id = tenant_id
 
@@ -868,6 +887,8 @@ class MemoryUnitOfWorkFactory:
         self.state = MemoryState()
         # Orden de los bloqueos pedidos por todas las unidades de trabajo.
         self.lock_log: list[str] = []
+        self.billing_queries = ScriptedBillingQueries()
+        self.conversation_retention = ScriptedConversationRetention()
 
     @asynccontextmanager
     async def __call__(self) -> AsyncIterator[UnitOfWork]:
