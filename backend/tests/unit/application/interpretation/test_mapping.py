@@ -12,8 +12,10 @@ from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.documents.extraction import (
     MAX_LINES,
+    MAX_SUBJECT_LENGTH,
     Confidence,
     DocumentKind,
+    Extracted,
     ExtractionOrigin,
 )
 from kapataz.domain.documents.ids import ExtractionId
@@ -221,3 +223,87 @@ def test_los_textos_partidos_en_lineas_se_unen_con_espacios():
     )
 
     assert _map(output).lines[0].concept.value == "Cuadro eléctrico con diferencial"
+
+
+# ------------------------------------------------------------ asunto del trabajo
+
+
+@pytest.mark.req("RF-IN-03")
+@pytest.mark.req("RF-IN-04")
+def test_el_asunto_impreso_se_lee_con_su_confianza():
+    extraction = _map(extraction_output(asunto=f("Reforma eléctrica de cocina", "media")))
+
+    assert extraction.subject is not None
+    assert extraction.subject.value == "Reforma eléctrica de cocina"
+    assert extraction.subject.confidence is Confidence.MEDIUM
+
+
+@pytest.mark.req("RF-IN-03")
+@pytest.mark.req("RF-IN-04")
+def test_el_asunto_no_impreso_queda_leido_y_vacio_con_su_confianza():
+    # Leído y vacío no es «sin leer» (``subject`` None): el modelo ya lo buscó.
+    absent = _map(extraction_output(asunto=f()))
+    unsure = _map(extraction_output(asunto=f("", "baja")))
+
+    assert absent.subject == Extracted(None, Confidence.HIGH)
+    assert unsure.subject == Extracted(None, Confidence.LOW)
+
+
+@pytest.mark.req("RF-IN-03")
+def test_el_asunto_en_dos_renglones_llega_normalizado():
+    output = extraction_output(asunto=f("  Reforma integral\n  de local\tcomercial "))
+
+    assert _map(output).subject == Extracted("Reforma integral de local comercial", Confidence.HIGH)
+
+
+@pytest.mark.req("RF-IN-03")
+@pytest.mark.req("RF-IN-04")
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "Reforma " + "muy " * MAX_SUBJECT_LENGTH,
+        "Reforma de baño\x00",
+        "Reforma \x1b[31mde baño",
+    ],
+    ids=["demasiado_largo", "nul", "escape_de_terminal"],
+)
+def test_un_asunto_que_no_cabe_en_el_dominio_no_hace_fallar_la_extraccion(printed):
+    extraction = _map(extraction_output(asunto=f(printed)))
+
+    # Ni se recorta ni se limpia: vacío y con confianza baja, para que lo mire el usuario.
+    assert extraction.subject == Extracted(None, Confidence.LOW)
+    assert extraction.total.value == Money(Decimal("1210.00"))
+    low = {r.field for r in review_reasons(extraction) if r.code is ReviewReasonCode.LOW_CONFIDENCE}
+    assert low == {"subject"}
+
+
+@pytest.mark.req("RN-11")
+@pytest.mark.req("RF-IN-03")
+def test_los_seudonimos_del_asunto_se_restituyen():
+    output = extraction_output(asunto=f("Reforma del local de [CLIENTE_1] en [DIRECCION_1]"))
+
+    extraction = _map(output)
+
+    assert extraction.subject == Extracted(
+        f"Reforma del local de {CUSTOMER_NAME} en {CUSTOMER_ADDRESS}", Confidence.HIGH
+    )
+
+
+@pytest.mark.req("RN-11")
+@pytest.mark.owasp("LLM05")
+def test_llm05_seudonimo_desconocido_en_el_asunto():
+    extraction = _map(extraction_output(asunto=f("Obra de [PERSONA_4]")))
+
+    assert extraction.subject == Extracted("Obra de [PERSONA_4]", Confidence.LOW)
+
+
+@pytest.mark.req("RF-IN-03")
+def test_el_asunto_restituido_que_pasa_del_limite_queda_para_revisar():
+    # El seudónimo es corto; el dato real puede alargarlo por encima de 200.
+    aliases = _aliases()
+    long_address = "Calle " + "Larga " * 40
+    label = aliases.alias_for(AliasKind.ADDRESS, long_address.strip())
+    output = extraction_output(asunto=f(f"Reforma en {label}"))
+
+    assert len(f"Reforma en {label}") < MAX_SUBJECT_LENGTH
+    assert _map(output, aliases=aliases).subject == Extracted(None, Confidence.LOW)

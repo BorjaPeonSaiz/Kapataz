@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "electricista/doc-033",
   "professional": "electricista",
   "pdf": "samples/electricista/doc-033.pdf",
@@ -26,6 +26,7 @@
     "date": "2025-07-21",
     "valid_until": null,
     "due_date": "2025-08-05",
+    "subject": "Revisión de la instalación de la comunidad",
     "lines": [
       {
         "concept": "Revisión de la instalación de la comunidad",

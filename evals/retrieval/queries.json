@@ -1,0 +1,1365 @@
+{
+  "schema_version": 1,
+  "seed": 20251120,
+  "extraction_dataset_sha256": "2d3c9c5f1ab5d3e4b5af4e7b26b4202161730a2560cf978a7b6e3152d4a739b4",
+  "queries": [
+    {
+      "id": "r01",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "parafrasis",
+      "text": "baño completo",
+      "rule": {
+        "jobs": [
+          "Reforma de baño"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "La reforma integral de vivienda no dice que incluya un baño y no cuenta."
+      },
+      "relevant": [
+        "albanil/doc-023",
+        "albanil/doc-032",
+        "albanil/doc-060",
+        "albanil/doc-067"
+      ]
+    },
+    {
+      "id": "r02",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "parafrasis",
+      "text": "cambiar los azulejos y el suelo del aseo",
+      "rule": {
+        "jobs": [
+          "Reforma de baño"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-023",
+        "albanil/doc-032",
+        "albanil/doc-060",
+        "albanil/doc-067"
+      ]
+    },
+    {
+      "id": "r03",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "parafrasis",
+      "text": "manchas de humedad en la pared de casa",
+      "rule": {
+        "jobs": [
+          "Reparación de humedades y enfoscado"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-004",
+        "albanil/doc-005"
+      ]
+    },
+    {
+      "id": "r04",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "parafrasis",
+      "text": "arreglar la fachada del edificio con andamios",
+      "rule": {
+        "jobs": [
+          "Reparación de fachada"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-054"
+      ]
+    },
+    {
+      "id": "r05",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "parafrasis",
+      "text": "obra nueva de un bloque de pisos",
+      "rule": {
+        "jobs": [
+          "Obra de albañilería de edificio de viviendas"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-033",
+        "albanil/doc-042",
+        "albanil/doc-043",
+        "albanil/doc-049",
+        "albanil/doc-052"
+      ]
+    },
+    {
+      "id": "r06",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "parafrasis",
+      "text": "acondicionar un local para abrir un negocio",
+      "rule": {
+        "jobs": [
+          "Reforma del local"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-014",
+        "albanil/doc-040",
+        "albanil/doc-061",
+        "albanil/doc-064",
+        "albanil/doc-066"
+      ]
+    },
+    {
+      "id": "r07",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "parafrasis",
+      "text": "aceras y bordillos de la urbanización",
+      "rule": {
+        "jobs": [
+          "Urbanización exterior"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-017",
+        "albanil/doc-050"
+      ]
+    },
+    {
+      "id": "r08",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "parafrasis",
+      "text": "horas de oficial y peón facturadas por administración",
+      "rule": {
+        "jobs": [
+          "Trabajos de albañilería por administración"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-020",
+        "albanil/doc-026",
+        "albanil/doc-031",
+        "albanil/doc-062"
+      ]
+    },
+    {
+      "id": "r09",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "parafrasis",
+      "text": "reformar un piso entero",
+      "rule": {
+        "jobs": [
+          "Reforma integral de vivienda"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-046"
+      ]
+    },
+    {
+      "id": "r10",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "parafrasis",
+      "text": "salta el diferencial y se queda todo sin luz",
+      "rule": {
+        "jobs": [
+          "Reparación de avería eléctrica"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "Cuentan las averías de particulares y de comunidades: es el mismo trabajo. Los cuadros también llevan diferencial, pero son otro trabajo."
+      },
+      "relevant": [
+        "electricista/doc-001",
+        "electricista/doc-025",
+        "electricista/doc-036",
+        "electricista/doc-049",
+        "electricista/doc-056",
+        "electricista/doc-067",
+        "electricista/doc-072",
+        "electricista/doc-075"
+      ]
+    },
+    {
+      "id": "r11",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "parafrasis",
+      "text": "telefonillo del portal",
+      "rule": {
+        "jobs": [
+          "Sustitución del portero automático"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-024",
+        "electricista/doc-031",
+        "electricista/doc-035"
+      ]
+    },
+    {
+      "id": "r12",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "parafrasis",
+      "text": "añadir tomas de corriente nuevas",
+      "rule": {
+        "jobs": [
+          "Ampliación de enchufes y puntos de luz"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "La cocina y la renovación completa también llevan bases de enchufe, pero son otro trabajo."
+      },
+      "relevant": [
+        "electricista/doc-005",
+        "electricista/doc-014",
+        "electricista/doc-030",
+        "electricista/doc-040",
+        "electricista/doc-058",
+        "electricista/doc-062"
+      ]
+    },
+    {
+      "id": "r13",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "parafrasis",
+      "text": "instalación eléctrica de la cocina nueva",
+      "rule": {
+        "jobs": [
+          "Reforma eléctrica de cocina"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-013",
+        "electricista/doc-037",
+        "electricista/doc-077"
+      ]
+    },
+    {
+      "id": "r14",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "parafrasis",
+      "text": "rehacer toda la instalación de un piso antiguo",
+      "rule": {
+        "jobs": [
+          "Renovación completa de la instalación eléctrica de la vivienda"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-028",
+        "electricista/doc-042"
+      ]
+    },
+    {
+      "id": "r15",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "parafrasis",
+      "text": "inspección periódica de la electricidad de un edificio",
+      "rule": {
+        "jobs": [
+          "Revisión de la instalación de la comunidad"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-009",
+        "electricista/doc-033",
+        "electricista/doc-038",
+        "electricista/doc-051",
+        "electricista/doc-073"
+      ]
+    },
+    {
+      "id": "r16",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "parafrasis",
+      "text": "cambiar los fluorescentes de una tienda por pantallas LED",
+      "rule": {
+        "jobs": [
+          "Iluminación LED del local"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-043",
+        "electricista/doc-066"
+      ]
+    },
+    {
+      "id": "r17",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "parafrasis",
+      "text": "montar toda la electricidad de un bar",
+      "rule": {
+        "jobs": [
+          "Instalación eléctrica de local comercial"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-008"
+      ]
+    },
+    {
+      "id": "r18",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "parafrasis",
+      "text": "renovar el cuadro de protección",
+      "rule": {
+        "jobs": [
+          "Adecuación del cuadro eléctrico"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "La renovación completa y el local comercial también ponen cuadro nuevo, pero son otro trabajo."
+      },
+      "relevant": [
+        "electricista/doc-003",
+        "electricista/doc-018",
+        "electricista/doc-021",
+        "electricista/doc-023",
+        "electricista/doc-027",
+        "electricista/doc-029",
+        "electricista/doc-032",
+        "electricista/doc-034",
+        "electricista/doc-060",
+        "electricista/doc-063",
+        "electricista/doc-064",
+        "electricista/doc-065",
+        "electricista/doc-076",
+        "electricista/doc-078",
+        "electricista/doc-079"
+      ]
+    },
+    {
+      "id": "r19",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "trabajo_y_cliente",
+      "text": "cuadro eléctrico comunidad",
+      "rule": {
+        "jobs": [
+          "Adecuación del cuadro eléctrico"
+        ],
+        "recipient_types": [
+          "community"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "Las revisiones de la instalación de la comunidad no son trabajos de cuadro."
+      },
+      "relevant": [
+        "electricista/doc-032",
+        "electricista/doc-065"
+      ]
+    },
+    {
+      "id": "r20",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "trabajo_y_cliente",
+      "text": "avería eléctrica en una comunidad de vecinos",
+      "rule": {
+        "jobs": [
+          "Reparación de avería eléctrica"
+        ],
+        "recipient_types": [
+          "community"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-001",
+        "electricista/doc-025",
+        "electricista/doc-036",
+        "electricista/doc-049",
+        "electricista/doc-072"
+      ]
+    },
+    {
+      "id": "r21",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "trabajo_y_cliente",
+      "text": "cuadro eléctrico de un taller o un negocio",
+      "rule": {
+        "jobs": [
+          "Adecuación del cuadro eléctrico"
+        ],
+        "recipient_types": [
+          "business"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "La instalación del local comercial (doc-008) pone cuadro, pero es otro trabajo."
+      },
+      "relevant": [
+        "electricista/doc-034",
+        "electricista/doc-060",
+        "electricista/doc-078"
+      ]
+    },
+    {
+      "id": "r22",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "trabajo_y_cliente",
+      "text": "solados y alicatados para una constructora",
+      "rule": {
+        "jobs": [
+          "Solados y alicatados"
+        ],
+        "contractor": true
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "Las certificaciones de la obra de edificio de viviendas llevan solado y alicatado, pero son otro trabajo (la obra entera)."
+      },
+      "relevant": [
+        "albanil/doc-010",
+        "albanil/doc-015",
+        "albanil/doc-057",
+        "albanil/doc-059",
+        "albanil/doc-063"
+      ]
+    },
+    {
+      "id": "r23",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "trabajo_y_cliente",
+      "text": "trasdosados y ayudas para una constructora",
+      "rule": {
+        "jobs": [
+          "Trasdosados y ayudas a instalaciones"
+        ],
+        "contractor": true
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "Las certificaciones de la obra de edificio de viviendas llevan trasdosado, pero son otro trabajo (la obra entera)."
+      },
+      "relevant": [
+        "albanil/doc-002",
+        "albanil/doc-019",
+        "albanil/doc-027",
+        "albanil/doc-035",
+        "albanil/doc-044"
+      ]
+    },
+    {
+      "id": "r24",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "trabajo_y_cliente",
+      "text": "tabiques y enfoscados para una constructora",
+      "rule": {
+        "jobs": [
+          "Tabiquería y enfoscados"
+        ],
+        "contractor": true
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "Las certificaciones de la obra de edificio de viviendas llevan tabique y enfoscado, pero son otro trabajo (la obra entera)."
+      },
+      "relevant": [
+        "albanil/doc-047",
+        "albanil/doc-048",
+        "albanil/doc-071",
+        "albanil/doc-073",
+        "albanil/doc-076"
+      ]
+    },
+    {
+      "id": "r25",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "nombre_propio",
+      "text": "Gestoría Saez",
+      "rule": {
+        "customers": [
+          "electricista-c18"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-005",
+        "electricista/doc-066"
+      ]
+    },
+    {
+      "id": "r26",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "nombre_propio",
+      "text": "Talleres Pizarro",
+      "rule": {
+        "customers": [
+          "electricista-c16"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-034",
+        "electricista/doc-060"
+      ]
+    },
+    {
+      "id": "r27",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "nombre_propio",
+      "text": "Panadería Neira",
+      "rule": {
+        "customers": [
+          "electricista-c17"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-043",
+        "electricista/doc-078"
+      ]
+    },
+    {
+      "id": "r28",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "nombre_propio",
+      "text": "Emelina Belda Bejarano",
+      "rule": {
+        "customers": [
+          "electricista-c01",
+          "electricista-c10"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "Dos clientes con el mismo nombre y distinto NIF (RF-CO-05): por el nombre no se distinguen y cuentan los dos."
+      },
+      "relevant": [
+        "electricista/doc-013",
+        "electricista/doc-021",
+        "electricista/doc-023",
+        "electricista/doc-058",
+        "electricista/doc-076"
+      ]
+    },
+    {
+      "id": "r29",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "nombre_propio",
+      "text": "comunidad Acceso de Evita Sastre 13",
+      "rule": {
+        "customers": [
+          "electricista-c11"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "La comunidad del número 31 de la misma calle (RF-CO-05) no cuenta."
+      },
+      "relevant": [
+        "electricista/doc-035",
+        "electricista/doc-038",
+        "electricista/doc-049",
+        "electricista/doc-065"
+      ]
+    },
+    {
+      "id": "r30",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "nombre_propio",
+      "text": "Glorieta de José Antonio Solera",
+      "rule": {
+        "customers": [
+          "electricista-c14"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-009",
+        "electricista/doc-025",
+        "electricista/doc-032",
+        "electricista/doc-036"
+      ]
+    },
+    {
+      "id": "r31",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "nombre_propio",
+      "text": "cocina de Tiburcio Garrido",
+      "rule": {
+        "customers": [
+          "electricista-c04"
+        ],
+        "jobs": [
+          "Reforma eléctrica de cocina"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-077"
+      ]
+    },
+    {
+      "id": "r32",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "nombre_propio",
+      "text": "Melisa Llabrés",
+      "rule": {
+        "customers": [
+          "electricista-c09"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-027",
+        "electricista/doc-037",
+        "electricista/doc-067",
+        "electricista/doc-079"
+      ]
+    },
+    {
+      "id": "r33",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "nombre_propio",
+      "text": "Construcciones y Reformas Borrás",
+      "rule": {
+        "customers": [
+          "albanil-c05"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-047"
+      ]
+    },
+    {
+      "id": "r34",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "nombre_propio",
+      "text": "Construcciones Borrás",
+      "rule": {
+        "customers": [
+          "albanil-c01"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "Construcciones y Reformas Borrás (albanil-c05) es otra empresa de nombre parecido (RF-CO-05) y no cuenta."
+      },
+      "relevant": [
+        "albanil/doc-033",
+        "albanil/doc-035",
+        "albanil/doc-042",
+        "albanil/doc-043",
+        "albanil/doc-044",
+        "albanil/doc-049",
+        "albanil/doc-052",
+        "albanil/doc-057",
+        "albanil/doc-059",
+        "albanil/doc-073",
+        "albanil/doc-076"
+      ]
+    },
+    {
+      "id": "r35",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "nombre_propio",
+      "text": "Clínica Dental Arévalo",
+      "rule": {
+        "customers": [
+          "albanil-c11"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-014",
+        "albanil/doc-040",
+        "albanil/doc-061",
+        "albanil/doc-064",
+        "albanil/doc-066"
+      ]
+    },
+    {
+      "id": "r36",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "nombre_propio",
+      "text": "baño de Prudencia Franch",
+      "rule": {
+        "customers": [
+          "albanil-c06",
+          "albanil-c09"
+        ],
+        "jobs": [
+          "Reforma de baño"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "Dos clientes con el mismo nombre y distinto NIF (RF-CO-05): cuentan los dos."
+      },
+      "relevant": [
+        "albanil/doc-023",
+        "albanil/doc-060",
+        "albanil/doc-067"
+      ]
+    },
+    {
+      "id": "r37",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "nombre_propio",
+      "text": "urbanización para Edificaciones Cuadrado",
+      "rule": {
+        "customers": [
+          "albanil-c03"
+        ],
+        "jobs": [
+          "Urbanización exterior"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-050"
+      ]
+    },
+    {
+      "id": "r38",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "nombre_propio",
+      "text": "segunda certificación de solados de Promociones Montserrat",
+      "rule": {
+        "customers": [
+          "albanil-c02"
+        ],
+        "jobs": [
+          "Solados y alicatados"
+        ],
+        "certification": [
+          2
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-015"
+      ]
+    },
+    {
+      "id": "r39",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "nombre_propio",
+      "text": "comunidad Paseo Paloma Miguel",
+      "rule": {
+        "customers": [
+          "albanil-c10"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-054"
+      ]
+    },
+    {
+      "id": "r40",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "concepto_tecnico",
+      "text": "boletín eléctrico",
+      "rule": {
+        "catalog_any": [
+          "cie"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-003",
+        "electricista/doc-008",
+        "electricista/doc-018",
+        "electricista/doc-021",
+        "electricista/doc-023",
+        "electricista/doc-028",
+        "electricista/doc-029",
+        "electricista/doc-032",
+        "electricista/doc-042",
+        "electricista/doc-060",
+        "electricista/doc-063",
+        "electricista/doc-078",
+        "electricista/doc-079"
+      ]
+    },
+    {
+      "id": "r41",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "concepto_tecnico",
+      "text": "detector de presencia para la escalera",
+      "rule": {
+        "catalog_any": [
+          "detector"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-008",
+        "electricista/doc-051",
+        "electricista/doc-073"
+      ]
+    },
+    {
+      "id": "r42",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "concepto_tecnico",
+      "text": "pica de toma de tierra",
+      "rule": {
+        "catalog_any": [
+          "toma_tierra"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-008",
+        "electricista/doc-018",
+        "electricista/doc-023",
+        "electricista/doc-028",
+        "electricista/doc-029",
+        "electricista/doc-032",
+        "electricista/doc-042",
+        "electricista/doc-060",
+        "electricista/doc-064",
+        "electricista/doc-079"
+      ]
+    },
+    {
+      "id": "r43",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "concepto_tecnico",
+      "text": "cable de 6 mm² para la placa de cocina",
+      "rule": {
+        "catalog_any": [
+          "cable_6"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-008",
+        "electricista/doc-013",
+        "electricista/doc-028",
+        "electricista/doc-037",
+        "electricista/doc-042",
+        "electricista/doc-077"
+      ]
+    },
+    {
+      "id": "r44",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "concepto_tecnico",
+      "text": "punto de luz conmutado",
+      "rule": {
+        "catalog_any": [
+          "punto_conmutado"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-028",
+        "electricista/doc-042"
+      ]
+    },
+    {
+      "id": "r45",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "concepto_tecnico",
+      "text": "panel LED 60x60 para falso techo",
+      "rule": {
+        "catalog_any": [
+          "panel_led"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-008",
+        "electricista/doc-043",
+        "electricista/doc-066"
+      ]
+    },
+    {
+      "id": "r46",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "concepto_tecnico",
+      "text": "lámpara de techo sin instalar",
+      "rule": {
+        "catalog_any": [
+          "lampara"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "electricista/doc-030",
+        "electricista/doc-040",
+        "electricista/doc-062"
+      ]
+    },
+    {
+      "id": "r47",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "concepto_tecnico",
+      "text": "pladur",
+      "rule": {
+        "catalog_any": [
+          "trasdosado"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-002",
+        "albanil/doc-014",
+        "albanil/doc-019",
+        "albanil/doc-027",
+        "albanil/doc-033",
+        "albanil/doc-035",
+        "albanil/doc-040",
+        "albanil/doc-042",
+        "albanil/doc-043",
+        "albanil/doc-044",
+        "albanil/doc-046",
+        "albanil/doc-049",
+        "albanil/doc-052",
+        "albanil/doc-061",
+        "albanil/doc-064",
+        "albanil/doc-066"
+      ]
+    },
+    {
+      "id": "r48",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "concepto_tecnico",
+      "text": "mortero autonivelante",
+      "rule": {
+        "catalog_any": [
+          "recrecido"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-033",
+        "albanil/doc-042",
+        "albanil/doc-043",
+        "albanil/doc-046",
+        "albanil/doc-049",
+        "albanil/doc-052",
+        "albanil/doc-057",
+        "albanil/doc-059",
+        "albanil/doc-063"
+      ]
+    },
+    {
+      "id": "r49",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "concepto_tecnico",
+      "text": "lámina asfáltica para impermeabilizar",
+      "rule": {
+        "catalog_any": [
+          "impermeabilizacion"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-033",
+        "albanil/doc-042",
+        "albanil/doc-043",
+        "albanil/doc-049",
+        "albanil/doc-052"
+      ]
+    },
+    {
+      "id": "r50",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "concepto_tecnico",
+      "text": "solera de hormigón con mallazo",
+      "rule": {
+        "catalog_any": [
+          "solera"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-017",
+        "albanil/doc-033",
+        "albanil/doc-042",
+        "albanil/doc-043",
+        "albanil/doc-049",
+        "albanil/doc-050",
+        "albanil/doc-052"
+      ]
+    },
+    {
+      "id": "r51",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "concepto_tecnico",
+      "text": "contenedor de escombros",
+      "rule": {
+        "catalog_any": [
+          "escombros"
+        ]
+      },
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": [
+        "albanil/doc-014",
+        "albanil/doc-023",
+        "albanil/doc-032",
+        "albanil/doc-040",
+        "albanil/doc-042",
+        "albanil/doc-046",
+        "albanil/doc-052",
+        "albanil/doc-060",
+        "albanil/doc-061",
+        "albanil/doc-064",
+        "albanil/doc-066",
+        "albanil/doc-067"
+      ]
+    },
+    {
+      "id": "r52",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "sin_relevantes",
+      "text": "instalación de placas solares fotovoltaicas",
+      "rule": null,
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": []
+    },
+    {
+      "id": "r53",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "sin_relevantes",
+      "text": "punto de recarga para coche eléctrico",
+      "rule": null,
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": []
+    },
+    {
+      "id": "r54",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "sin_relevantes",
+      "text": "antena de televisión comunitaria",
+      "rule": null,
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": []
+    },
+    {
+      "id": "r55",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "sin_relevantes",
+      "text": "baño completo",
+      "rule": null,
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "Trabajo de albañil en la cuenta del electricista."
+      },
+      "relevant": []
+    },
+    {
+      "id": "r56",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "sin_relevantes",
+      "text": "Clínica Dental Arévalo",
+      "rule": null,
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "Cliente de la otra cuenta (la del albañil)."
+      },
+      "relevant": []
+    },
+    {
+      "id": "r57",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "sin_relevantes",
+      "text": "Albina Carmona",
+      "rule": null,
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "Cliente de la cuenta sin ninguna factura aprobada en el histórico."
+      },
+      "relevant": []
+    },
+    {
+      "id": "r58",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "sin_relevantes",
+      "text": "arreglar el tejado y cambiar las tejas",
+      "rule": null,
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": []
+    },
+    {
+      "id": "r59",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "sin_relevantes",
+      "text": "cambiar la caldera de gas",
+      "rule": null,
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": ""
+      },
+      "relevant": []
+    },
+    {
+      "id": "r60",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "sin_relevantes",
+      "text": "cuadro eléctrico comunidad",
+      "rule": null,
+      "review": {
+        "add": [],
+        "remove": [],
+        "note": "Trabajo de electricista en la cuenta del albañil."
+      },
+      "relevant": []
+    }
+  ]
+}

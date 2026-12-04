@@ -38,22 +38,14 @@ KAPATAZ_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 # shellcheck source=deploy/lib.sh
 . "$KAPATAZ_ROOT/deploy/lib.sh"
 
-local_env_file=${KAPATAZ_LOCAL_ENV_FILE:-$KAPATAZ_ROOT/.env.local}
+local_env_file=$KAPATAZ_LOCAL_ENV_FILE
 tls_dir=$KAPATAZ_ROOT/.local-tls
 tls_port=8443
 tls_container=kapataz-local-tls
 
-# Proyecto fijo, como en producción (KAPATAZ_COMPOSE_PROJECT en lib.sh,
-# SL2-02): un COMPOSE_PROJECT_NAME en la terminal o en .env.local no crea
-# una segunda pila sobre los mismos volúmenes.
+# kapataz_local_compose (lib.sh): proyecto fijo, como en producción.
 local_compose() {
-    docker compose \
-        --project-name "$KAPATAZ_COMPOSE_PROJECT" \
-        --project-directory "$KAPATAZ_ROOT" \
-        --env-file "$local_env_file" \
-        --file "$KAPATAZ_ROOT/docker-compose.yml" \
-        --file "$KAPATAZ_ROOT/docker-compose.local.yml" \
-        "$@"
+    kapataz_local_compose "$@"
 }
 
 usage() {

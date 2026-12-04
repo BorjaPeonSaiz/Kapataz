@@ -15,6 +15,12 @@ Pasos para cada campo:
    juntar dos filas del desglose con el mismo tipo, que el dominio no admite
    repetidas; se suman con ``Decimal`` y la fila resultante queda en
    confianza baja.
+
+El asunto del trabajo se lee siempre (el prompt lo pide desde la versión 2):
+vacío es «no está impreso», con la confianza que dé el modelo. Un asunto que
+no cabe en el dominio (más de ``MAX_SUBJECT_LENGTH`` caracteres o con
+caracteres de control) no hace fallar la extracción: se queda vacío y con
+confianza baja, para que lo mire el usuario.
 """
 
 from collections.abc import Callable, Iterable
@@ -52,6 +58,8 @@ from kapataz.domain.documents.extraction import (
     ExtractionOrigin,
     is_printed_tax_id,
     is_printed_text,
+    is_subject_text,
+    normalize_subject,
 )
 from kapataz.domain.documents.ids import ExtractionId
 
@@ -100,6 +108,7 @@ def to_extraction(
         issue_date=read.date(output.issue_date),
         valid_until=valid_until,
         due_date=due_date,
+        subject=read.subject(output.subject),
         lines=tuple(read.line(line) for line in lines),
         vat_breakdown=vat_rows,
         reverse_charge=read.yes_no(output.reverse_charge),
@@ -150,6 +159,20 @@ class _Reader:
             return Extracted(None, confidence)
         if not is_printed_text(value):
             # Ya va sin bordes ni vacío: solo puede ser demasiado largo.
+            return Extracted(None, Confidence.LOW)
+        return Extracted(value, confidence)
+
+    def subject(self, field: TextField) -> Extracted[str]:
+        confidence = _CONFIDENCE[field.confidence]
+        restored, confidence = self._restored(field.value, confidence)
+        # ``_restored`` ya junta los espacios; ``normalize_subject`` es la forma
+        # canónica del dominio y se aplica igual para no depender de ello.
+        value = normalize_subject(restored)
+        if value is None:
+            return Extracted(None, confidence)
+        if not is_subject_text(value):
+            # Demasiado largo o con caracteres de control: no se guarda a
+            # medias ni se recorta; lo revisa el usuario.
             return Extracted(None, Confidence.LOW)
         return Extracted(value, confidence)
 

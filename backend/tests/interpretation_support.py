@@ -96,6 +96,8 @@ def extraction_data(**overrides: Any) -> dict[str, Any]:
         "fecha": f("2026-03-12"),
         "valido_hasta": f(),
         "vencimiento": f(),
+        # La factura del escenario no imprime asunto.
+        "asunto": f(),
         "lineas": [
             line("Cuadro eléctrico", "1", "ud", "800.00", "800.00"),
             line("Cableado", "20", "m", "10.00", "200.00"),

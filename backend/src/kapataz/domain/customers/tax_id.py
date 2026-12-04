@@ -6,9 +6,10 @@ extranjeros quedan preparados en la base de datos (``tax_id_type`` y
 """
 
 import re
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Self
+from typing import Final, Self
 
 from kapataz.domain.aeat_limits import TAX_ID_LENGTH
 from kapataz.domain.customers.errors import InvalidTaxIdError
@@ -41,7 +42,29 @@ _CIF_PATTERN = re.compile(r"^[A-Z]\d{7}[A-Z0-9]$")
 # el espacio duro de un PDF), puntos, guiones y barras («B-39/145198»). Es el
 # único criterio de la app: el NIF enlaza clientes (RF-IN-08), y si el modelo y
 # la corrección del usuario lo limpiaran distinto, el mismo NIF no casaría.
-_SEPARATORS = re.compile(r"[\s./\-]")
+#
+# Un guion puede ser también uno tipográfico: Word y LibreOffice cambian « - »
+# por « – » al escribir, y NFKC no lo convierte en «-» (hallazgo S5-02). Valen
+# como «-» el guion, el guion sin salto, el de cifra, la semirraya, la raya, la
+# barra horizontal y el signo menos.
+PRINTED_DASHES = (
+    "\N{HYPHEN}\N{NON-BREAKING HYPHEN}\N{FIGURE DASH}\N{EN DASH}\N{EM DASH}"
+    "\N{HORIZONTAL BAR}\N{MINUS SIGN}"
+)
+_SEPARATORS = re.compile(rf"[\s./\-{PRINTED_DASHES}]")
+
+# Un NIF escrito de corrido con su forma exacta (DNI, NIE, K/L/M y CIF), aunque
+# el control no cuadre: uno mal escrito o mal leído por el OCR sigue
+# identificando a alguien. Es lo que la seudonimización sustituye y el troceado
+# de la búsqueda quita sin validar. Se construye con las mismas letras que la
+# validación para que las dos no puedan divergir.
+TAX_ID_SHAPE: Final = re.compile(
+    r"(?<![A-Za-z0-9])"
+    rf"(?:\d{{8}}[A-Z]|[{''.join(_NIE_PREFIX)}{_PERSON_SPECIAL_PREFIXES}]\d{{7}}[A-Z]"
+    rf"|[{_CIF_ENTITY_LETTERS}]\d{{7}}[0-9{_CIF_CONTROL_LETTERS}])"
+    r"(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
 
 
 class TaxIdKind(StrEnum):
@@ -147,3 +170,113 @@ def _cif_control_matches(value: str) -> bool:
     if entity in _CIF_DIGIT_CONTROL:
         return control == as_digit
     return control in {as_digit, as_letter}
+
+
+# ----------------------------------------------------------------- NIF impresos en un texto
+#
+# Un NIF impreso con separadores («12.345.678-Z», «B-39.145.198», «B – 12345674»)
+# solo cuenta si el control cuadra: así no se confunde con un número de pedido o
+# una referencia que se le parezca. Lo buscan la seudonimización (lo que llega
+# a Claude, RN-11), el troceado de la búsqueda (lo que se indexa, LLM08) y el
+# log, y tienen que ver los mismos: por eso la búsqueda vive aquí y no en cada
+# uno (hallazgo R5-01 de la revisión del Bloque 5: los dos fallos de la rama
+# hubo que arreglarlos en dos copias).
+#
+# Entre dos caracteres va como mucho un separador. Junto a una letra (tras la
+# inicial de un NIE, K/L/M o CIF, o antes del control): espacios, o un signo
+# (``PRINTED_SIGN``) con espacios a cada lado o sin ellos («12.345.678 - Z»;
+# hallazgo S5-02). Entre dos cifras: espacios, punto o barra, nunca un guion,
+# que es lo que separa las partes de un número de documento («F-2025-0002»
+# tiene la forma de un CIF). Los espacios son de uno a cuatro y de la misma
+# línea (también el duro y el fino de un PDF): más es el hueco de una columna,
+# y un salto de línea separa datos distintos. En un texto que ya tiene un solo
+# espacio entre palabras, como el del troceado, es lo mismo que un espacio.
+#
+# El hueco lo fija el dominio y no quien llama (hallazgo S5-10): la búsqueda no
+# recibe expresiones de fuera, y todas sus repeticiones están acotadas. El
+# texto viene de PDF no confiables y no puede provocar un retroceso
+# catastrófico (ReDoS); las alternativas de cada separador no se solapan (la
+# primera exige el signo).
+#
+# Se busca desde cada posición (dentro de un «lookahead») y con cada forma por
+# separado, letra y 7 cifras u 8 cifras, más el control: un candidato que no
+# valida no tapa al NIF que empieza dentro («3 12.345.678», de «Pedido 3
+# 12.345.678-Z») ni al que empieza en el mismo sitio y es más corto
+# («B-12.345.674 y», de «B-12.345.674 y otros»).
+
+# Un signo que puede separar los caracteres de un NIF impreso: punto, barra o
+# cualquier guion. Es una clase de expresión regular; la usan también el
+# troceado y el diccionario de la seudonimización (``registered_tax_id_pattern``).
+PRINTED_SIGN: Final = rf"[./\-{PRINTED_DASHES}]"
+# Lo que corta una línea: el hueco de un NIF no cruza de una a otra.
+_LINE_BREAKS = (
+    "\N{LINE FEED}\N{CARRIAGE RETURN}\N{LINE TABULATION}\N{FORM FEED}"
+    "\N{INFORMATION SEPARATOR FOUR}\N{INFORMATION SEPARATOR THREE}"
+    "\N{INFORMATION SEPARATOR TWO}\N{NEXT LINE}\N{LINE SEPARATOR}\N{PARAGRAPH SEPARATOR}"
+)
+_GAP = rf"[^\S{_LINE_BREAKS}]{{1,4}}"
+_EDGE = rf"(?:(?:{_GAP})?{PRINTED_SIGN}(?:{_GAP})?|{_GAP})"
+_MIDDLE = rf"(?:{_GAP}|[./])"
+# Letra y 7 cifras (NIE, K/L/M y CIF) u 8 cifras (DNI); detrás, el control.
+_PRINTED_TAX_ID_PATTERNS: Final = tuple(
+    re.compile(
+        rf"(?<![A-Za-z0-9])(?=({head}\d(?:{_MIDDLE}?\d){{{digits - 1}}}{_EDGE}?[A-Z0-9])"
+        r"(?![A-Za-z0-9]))",
+        re.IGNORECASE,
+    )
+    for head, digits in ((rf"[A-Z]{_EDGE}?", 7), ("", 8))
+)
+
+type TaxIdSpanFilter = Callable[[str, int, int], bool]
+
+
+def printed_tax_id_spans(
+    text: str, *, accept: TaxIdSpanFilter | None = None
+) -> list[tuple[int, int]]:
+    """Tramos ``(inicio, fin)`` de ``text`` con un NIF impreso válido, ordenados y sin solapes.
+
+    ``accept(text, inicio, fin)`` descarta candidatos válidos que quien llama
+    sabe que no son un NIF (la seudonimización: una fecha o la parte entera de
+    un importe). Solo se le pregunta por los que validan.
+
+    Los tramos válidos que se solapan se devuelven juntos: en «a 10000008 E»,
+    «a 10000008» es un CIF válido y «10000008 E» un DNI válido, y se tapan con
+    un solo tramo en vez de dejar el resto de uno suelto.
+    """
+    return merge_spans(
+        match.span(1)
+        for pattern in _PRINTED_TAX_ID_PATTERNS
+        for match in pattern.finditer(text)
+        if TaxId.from_printed(match.group(1)) is not None
+        and (accept is None or accept(text, *match.span(1)))
+    )
+
+
+# Entre dos caracteres de un NIF ya conocido: un espacio, o un signo con un
+# espacio a cada lado o sin él.
+_REGISTERED_SEPARATOR = rf"(?:\s?{PRINTED_SIGN}\s?|\s)?"
+
+
+def registered_tax_id_pattern(value: str) -> str:
+    """Expresión que encuentra ``value``, un NIF ya conocido, impreso con cualquier separador.
+
+    Para el NIF registrado de una parte (el diccionario de la seudonimización)
+    o el impreso en el propio documento (el troceado). A diferencia de
+    ``printed_tax_id_spans``, admite un guion entre cifras y cruza de línea: se
+    busca un valor concreto, así que no hay falsos positivos, y uno partido
+    entre dos líneas también se encuentra. Solo cuentan sus letras y cifras.
+    Se compila con ``re.IGNORECASE``.
+    """
+    body = _REGISTERED_SEPARATOR.join(re.escape(char) for char in value if char.isalnum())
+    return rf"(?<![A-Za-z0-9]){body}(?![A-Za-z0-9])"
+
+
+def merge_spans(spans: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Los tramos ordenados; los que se solapan, juntos, y los que solo se tocan, separados."""
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted(spans):
+        if merged and start < merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged

@@ -4,7 +4,8 @@
 # a RLS; ADR-024) y las del superusuario solo llegan a kapataz-db y, la URL del
 # propietario, a kapataz-migrate, que no recibe nada más. kapataz,
 # kapataz-worker, kapataz-tools y cualquier otro servicio no deben recibirlas,
-# ni en producción ni en local.
+# ni en producción ni en local. Comprueba también que esos tres contenedores
+# cargan los embeddings sin red y con el modelo que fija la imagen (ADR-007).
 #
 #   sh deploy/check-compose-env.sh                        # plantillas, los dos modos (CI)
 #   sh deploy/check-compose-env.sh local .env.local       # un fichero real, modo local
@@ -103,7 +104,7 @@ check_mode() {
         || kapataz_die "$check_mode_name: docker compose config ha fallado"
 
     if check_errors=$(printf '%s\n' "$check_config" | run_rules); then
-        kapataz_log "$check_mode_name: kapataz_owner solo llega a kapataz-db y kapataz-migrate ($check_env_file)"
+        kapataz_log "$check_mode_name: kapataz_owner solo llega a kapataz-db y kapataz-migrate, y los embeddings van sin red ($check_env_file)"
         return 0
     else
         check_status=$?

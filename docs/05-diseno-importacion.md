@@ -131,7 +131,7 @@ Texto por código (claves en 9.4). Importes y diferencia vienen del servidor; el
 
 ### 5.2 Campos
 
-Orden: tipo y número; fechas; **emisor**; **cliente** (con NIF y dirección); **líneas**; desglose de IVA; retención; garantía; totales. Campos de la API: `number`, `issue_date`, `valid_until` (solo presupuestos), `due_date` (solo facturas), `issuer`, `customer`, `lines[]` (concepto, cantidad, unidad, precio unitario, descuento, importe, IVA), `vat_breakdown[]`, `reverse_charge`, `withholding_rate/amount`, `guarantee_rate/amount`, `total`, `amount_due`.
+Orden: tipo y número; fechas; **emisor**; **cliente** (con NIF y dirección); **líneas**; desglose de IVA; retención; garantía; totales. Campos de la API: `number`, `issue_date`, `valid_until` (solo presupuestos), `due_date` (solo facturas), `subject` (asunto: lo que el documento dice del trabajo u obra; texto libre, máx. 200; sin indicador de confianza si la IA no lo leyó), `issuer`, `customer`, `lines[]` (concepto, cantidad, unidad, precio unitario, descuento, importe, IVA), `vat_breakdown[]`, `reverse_charge`, `withholding_rate/amount`, `guarantee_rate/amount`, `total`, `amount_due`.
 
 - Cada campo es un `BaseField` con su etiqueta visible. Importes: `inputmode="decimal"`, sufijo «€», acepta coma o punto y se envía como cadena con punto (`"1210.00"`, patrones del esquema). Porcentajes con sufijo «%». Fechas con `type="date"` (selector nativo del móvil).
 - Un campo con confianza `low` o nombrado por un motivo lleva encima `BaseBadge tone="warning"` «Revisa este dato» y un borde izquierdo grueso `warning`; si además está pendiente su error de formato, manda el error (`danger`). Confianza `medium`: sin marca; el campo no se resalta para no habituar al usuario a ignorar las marcas. Confianza `high`: nada.
@@ -409,6 +409,8 @@ Convención: `documents.*`. Plurales con la sintaxis de `vue-i18n` (`|`). Parám
 | `documents.field.issueDate` | Fecha |
 | `documents.field.validUntil` | Válido hasta |
 | `documents.field.dueDate` | Vencimiento |
+| `documents.field.subject` | Asunto |
+| `documents.field.subjectHelp` | Lo que el documento dice del trabajo u obra, si consta |
 | `documents.field.lines` | Líneas |
 | `documents.field.concept` | Concepto |
 | `documents.field.quantity` | Cantidad |

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "albanil/doc-052",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-052.pdf",
@@ -38,6 +38,7 @@
     "date": "2025-11-24",
     "valid_until": null,
     "due_date": "2026-01-23",
+    "subject": "Certificación n.º 3 de la obra «Obra de albañilería de edificio de viviendas»",
     "lines": [
       {
         "concept": "Demolición de tabique. Demolición de tabique de ladrillo con medios manuales, con carga de escombros sobre contenedor.",

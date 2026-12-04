@@ -121,6 +121,12 @@ jobs:
         run: python3 --version && sh deploy/check-compose-env.sh
       - name: actionlint
         run: docker run --rm -v "$PWD:/repo" -w /repo "$ACTIONLINT_IMAGE" -color
+      - name: Modelos de embeddings del Dockerfile = fichero de fijado (LLM03, ADR-007)
+        # Las etapas embeddings-* del Dockerfile (URL de la revisión fijada y
+        # SHA-256 de cada fichero) se generan desde pinned_models.toml; aquí
+        # se comprueba que nadie las ha cambiado a mano ni ha olvidado
+        # regenerarlas: python3 deploy/embeddings_dockerfile.py --write.
+        run: python3 --version && python3 deploy/embeddings_dockerfile.py --check
       - name: Imágenes y acciones fijadas (ADR-022)
         run: |
           status=0
@@ -132,11 +138,14 @@ jobs:
             status=1
           fi
           # Todo FROM del Dockerfile, por digest, salvo los que parten de una
-          # etapa anterior del propio Dockerfile («FROM runtime AS ocr-test»).
+          # etapa anterior del propio Dockerfile («FROM runtime AS ocr-test»)
+          # y el que elige la etapa del modelo de embeddings, que
+          # embeddings_dockerfile.py --check exige que sea una de ellas.
           stages=$(sed -nE 's/^[[:space:]]*FROM[[:space:]].*[[:space:]][Aa][Ss][[:space:]]+([A-Za-z0-9_.-]+)[[:space:]]*$/\1/p' Dockerfile | paste -sd '|' -)
           if grep -nE '^[[:space:]]*FROM[[:space:]]' Dockerfile \
               | grep -vE '@sha256:[0-9a-f]{64}' \
-              | grep -vE "FROM[[:space:]]+(${stages:-.^})([[:space:]]|\$)"; then
+              | grep -vE "FROM[[:space:]]+(${stages:-.^})([[:space:]]|\$)" \
+              | grep -vE 'FROM[[:space:]]+embeddings-\$\{EMBEDDINGS_MODEL_KEY\}[[:space:]]+AS[[:space:]]+runtime[[:space:]]*$'; then
             echo "::error::Hay imágenes base sin digest en el Dockerfile"
             status=1
           fi
@@ -334,6 +343,14 @@ jobs:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Construir kapataz:${{ env.IMAGE_TAG }}
+        # Sin build-arg de EMBEDDINGS_MODEL_KEY: se construye y se prueba el
+        # modelo por defecto del Dockerfile, que es el de producción (jina).
+        # Caché: el ONNX de jina (641 MB) es una capa propia, de unos 360 MB
+        # comprimida. En la caché gha las capas se guardan por su digest, así
+        # que se guarda una sola vez para este paso y para ocr-test, y no
+        # cambia entre commits mientras no cambie el modelo. Si GitHub la
+        # expulsa (10 GB por repositorio), el ADD vuelve a descargarla de
+        # Hugging Face con la misma huella SHA-256.
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -386,6 +403,66 @@ jobs:
           tests/security/test_seudonimizacion_muestras.py
           tests/security/test_ingesta_sin_pdf_hacia_llm.py
           tests/security/test_worker_no_volcable.py'
+      - name: Modelo de embeddings sin red dentro de la imagen (LLM03, ADR-007)
+        # La imagen que se despliega carga su modelo (EMBEDDINGS_MODEL, en
+        # EMBEDDINGS_MODEL_DIR) sin red, con el uid 10001, de solo lectura y
+        # con la memoria que le toca en la api: LocalEmbeddings comprueba la
+        # huella contra pinned_models.toml antes de abrirlo, y el vector de
+        # prueba tiene la dimensión fijada (768 con jina, el modelo por
+        # defecto), con la telemetría de onnxruntime apagada. Además de
+        # --network none, la resolución de nombres falla a propósito: si algo
+        # intentara descargar, el error lo dice.
+        #
+        # --cpus 1.5 es el de la api. --memory 1g es menos que su límite
+        # (1536m) a propósito: es lo que le toca al modelo dentro del
+        # presupuesto de la api, que también carga spaCy y los tmpfs de
+        # subida (docs/operacion/despliegue.md §12.5). Un modelo que no cabe
+        # en 1 GiB solo, tampoco cabe en la api. Con jina, la prueba deja el
+        # contenedor en 855 MiB (memory.peak, con la caché de página del
+        # ONNX) sin tocar el límite (medido en local, 02/12/2026).
+        run: |
+          docker run --rm --network none --read-only \
+            --cap-drop ALL --security-opt no-new-privileges:true \
+            --cpus 1.5 --memory 1g --tmpfs /tmp:size=64m,mode=1777 \
+            --entrypoint python "kapataz:$IMAGE_TAG" -c '
+          import asyncio, os, socket, sys
+          from pathlib import Path
+
+          def no_network(*_args, **_kwargs):
+              sys.exit("el modelo de embeddings ha intentado usar la red")
+
+          socket.getaddrinfo = no_network
+          socket.create_connection = no_network
+
+          from kapataz.infrastructure.embeddings.local_embeddings import LocalEmbeddings
+          from kapataz.infrastructure.embeddings.pinning import load_pinned_models
+
+          if os.environ.get("ORT_DISABLE_TELEMETRY") != "1":
+              sys.exit("la imagen debe fijar ORT_DISABLE_TELEMETRY=1 (telemetría de onnxruntime)")
+          if os.environ.get("HF_HUB_DISABLE_TELEMETRY") != "1":
+              sys.exit("la imagen debe fijar HF_HUB_DISABLE_TELEMETRY=1 (telemetría de huggingface_hub)")
+          name = os.environ["EMBEDDINGS_MODEL"]
+          pinned = load_pinned_models()[name]
+          embeddings = LocalEmbeddings.from_pinned(name, Path(os.environ["EMBEDDINGS_MODEL_DIR"]))
+          vector = asyncio.run(embeddings.embed_query("reforma de baño completo"))
+          if len(vector) != pinned.dimension:
+              sys.exit(f"dimensión {len(vector)}; se esperaba {pinned.dimension}")
+          print(f"{embeddings.model.id}: vector de {len(vector)} sin red")
+          '
+      - name: Pruebas LLM03 de embeddings con el modelo de la imagen
+        # Las mismas de pytest que en local, apuntando al directorio de
+        # modelos de la imagen: test_modelo_real_cargado_sin_red corre con el
+        # modelo que lleva y se salta con los otros candidatos (-rs los lista).
+        run: >-
+          docker run --rm --network none --read-only
+          --cap-drop ALL --security-opt no-new-privileges:true
+          --tmpfs /tmp:size=512m,mode=1777
+          --env HYPOTHESIS_STORAGE_DIRECTORY=/tmp/hypothesis
+          --volume "$PWD:/repo:ro" --workdir /repo/backend
+          --entrypoint sh "kapataz-ocr-test:$IMAGE_TAG" -c
+          'KAPATAZ_EMBEDDINGS_DIR="$EMBEDDINGS_MODEL_DIR" exec python -m pytest
+          -p no:cacheprovider -m "not llm" -rs
+          tests/security/test_llm03_huella_modelos_embeddings.py'
       - name: Trivy sobre la imagen
         # --ignore-unfixed: un CVE sin arreglo publicado no se puede corregir
         # en la imagen; se revisa en la Parte II (Fase 7).

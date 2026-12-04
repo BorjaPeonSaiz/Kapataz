@@ -1,0 +1,1185 @@
+{
+  "evaluation": "4.3",
+  "date": "2026-12-02T09:09:17+00:00",
+  "commit": "c6d5992-dirty",
+  "environment": "Windows 11, Python 3.12.13",
+  "dataset": {
+    "path": "evals/retrieval/queries.json",
+    "sha256": "54b6e8a0052e09e5b306ca0872747111ec3a5d7aa998692fba7c32d1b7f754f2",
+    "seed": 20251120,
+    "extraction_dataset_sha256": "2d3c9c5f1ab5d3e4b5af4e7b26b4202161730a2560cf978a7b6e3152d4a739b4",
+    "split": "desarrollo",
+    "queries": 20,
+    "with_relevant": 17
+  },
+  "model": {
+    "id": "jinaai/jina-embeddings-v2-base-es@8e2d780d8fd38f81ca9123ee28e4c5a968aaf21e",
+    "dimension": 768
+  },
+  "rrf_k": 60,
+  "cutoff": 5,
+  "repetitions": 2,
+  "index": {
+    "electricista": {
+      "documents": 45,
+      "chunks": 271,
+      "vectors": 271,
+      "host_index_seconds": 77.21
+    },
+    "albanil": {
+      "documents": 39,
+      "chunks": 256,
+      "vectors": 256,
+      "host_index_seconds": 97.68
+    }
+  },
+  "metrics": {
+    "hibrida": {
+      "queries": 17,
+      "recall_at_5": 0.898,
+      "recall_at_5_uncapped": 0.8098,
+      "mrr_at_5": 0.8088
+    },
+    "solo_texto": {
+      "queries": 17,
+      "recall_at_5": 0.7137,
+      "recall_at_5_uncapped": 0.6588,
+      "mrr_at_5": 0.5951
+    },
+    "solo_vectores": {
+      "queries": 17,
+      "recall_at_5": 0.8392,
+      "recall_at_5_uncapped": 0.751,
+      "mrr_at_5": 0.7843
+    }
+  },
+  "metrics_by_kind": {
+    "parafrasis": {
+      "hibrida": {
+        "queries": 6,
+        "recall_at_5": 1.0,
+        "recall_at_5_uncapped": 0.8611,
+        "mrr_at_5": 0.9167
+      },
+      "solo_texto": {
+        "queries": 6,
+        "recall_at_5": 0.5667,
+        "recall_at_5_uncapped": 0.5222,
+        "mrr_at_5": 0.3472
+      },
+      "solo_vectores": {
+        "queries": 6,
+        "recall_at_5": 1.0,
+        "recall_at_5_uncapped": 0.8611,
+        "mrr_at_5": 1.0
+      }
+    },
+    "trabajo_y_cliente": {
+      "hibrida": {
+        "queries": 2,
+        "recall_at_5": 0.6333,
+        "recall_at_5_uncapped": 0.6333,
+        "mrr_at_5": 0.625
+      },
+      "solo_texto": {
+        "queries": 2,
+        "recall_at_5": 0.3667,
+        "recall_at_5_uncapped": 0.3667,
+        "mrr_at_5": 0.2667
+      },
+      "solo_vectores": {
+        "queries": 2,
+        "recall_at_5": 0.6333,
+        "recall_at_5_uncapped": 0.6333,
+        "mrr_at_5": 0.4167
+      }
+    },
+    "nombre_propio": {
+      "hibrida": {
+        "queries": 5,
+        "recall_at_5": 1.0,
+        "recall_at_5_uncapped": 1.0,
+        "mrr_at_5": 0.8
+      },
+      "solo_texto": {
+        "queries": 5,
+        "recall_at_5": 1.0,
+        "recall_at_5_uncapped": 1.0,
+        "mrr_at_5": 0.9
+      },
+      "solo_vectores": {
+        "queries": 5,
+        "recall_at_5": 0.8,
+        "recall_at_5_uncapped": 0.8,
+        "mrr_at_5": 0.7
+      }
+    },
+    "concepto_tecnico": {
+      "hibrida": {
+        "queries": 4,
+        "recall_at_5": 0.75,
+        "recall_at_5_uncapped": 0.5833,
+        "mrr_at_5": 0.75
+      },
+      "solo_texto": {
+        "queries": 4,
+        "recall_at_5": 0.75,
+        "recall_at_5_uncapped": 0.5833,
+        "mrr_at_5": 0.75
+      },
+      "solo_vectores": {
+        "queries": 4,
+        "recall_at_5": 0.75,
+        "recall_at_5_uncapped": 0.5833,
+        "mrr_at_5": 0.75
+      }
+    }
+  },
+  "latency_ms": {
+    "hybrid_search": {
+      "samples": 40,
+      "p50": 49.9,
+      "p95": 59.7,
+      "max": 74.3
+    },
+    "text_search": {
+      "samples": 40,
+      "p50": 8.9,
+      "p95": 11.6,
+      "max": 27.3
+    },
+    "query_embedding": {
+      "samples": 40,
+      "p50": 24.6,
+      "p95": 32.1,
+      "max": 40.6
+    }
+  },
+  "no_relevant_review": [
+    {
+      "id": "r54",
+      "trade": "electricista",
+      "text": "antena de televisión comunitaria",
+      "returned": {
+        "hibrida": 5,
+        "solo_texto": 0,
+        "solo_vectores": 5
+      },
+      "hybrid_vector_only_hits": 5
+    },
+    {
+      "id": "r56",
+      "trade": "electricista",
+      "text": "Clínica Dental Arévalo",
+      "returned": {
+        "hibrida": 5,
+        "solo_texto": 0,
+        "solo_vectores": 5
+      },
+      "hybrid_vector_only_hits": 5
+    },
+    {
+      "id": "r58",
+      "trade": "albanil",
+      "text": "arreglar el tejado y cambiar las tejas",
+      "returned": {
+        "hibrida": 5,
+        "solo_texto": 0,
+        "solo_vectores": 5
+      },
+      "hybrid_vector_only_hits": 5
+    }
+  ],
+  "queries": [
+    {
+      "id": "r01",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "parafrasis",
+      "text": "baño completo",
+      "relevant": [
+        "albanil/doc-023",
+        "albanil/doc-032",
+        "albanil/doc-060",
+        "albanil/doc-067"
+      ],
+      "ranked": {
+        "hibrida": [
+          "albanil/doc-067",
+          "albanil/doc-060",
+          "albanil/doc-023",
+          "albanil/doc-032",
+          "albanil/doc-046"
+        ],
+        "solo_texto": [
+          "albanil/doc-067",
+          "albanil/doc-060",
+          "albanil/doc-032",
+          "albanil/doc-023"
+        ],
+        "solo_vectores": [
+          "albanil/doc-067",
+          "albanil/doc-023",
+          "albanil/doc-032",
+          "albanil/doc-060",
+          "albanil/doc-046"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "solo_texto": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "solo_vectores": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        }
+      }
+    },
+    {
+      "id": "r02",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "parafrasis",
+      "text": "cambiar los azulejos y el suelo del aseo",
+      "relevant": [
+        "albanil/doc-023",
+        "albanil/doc-032",
+        "albanil/doc-060",
+        "albanil/doc-067"
+      ],
+      "ranked": {
+        "hibrida": [
+          "albanil/doc-067",
+          "albanil/doc-023",
+          "albanil/doc-032",
+          "albanil/doc-060",
+          "albanil/doc-061"
+        ],
+        "solo_texto": [
+          "albanil/doc-052",
+          "albanil/doc-049",
+          "albanil/doc-046",
+          "albanil/doc-043",
+          "albanil/doc-042"
+        ],
+        "solo_vectores": [
+          "albanil/doc-067",
+          "albanil/doc-023",
+          "albanil/doc-032",
+          "albanil/doc-060",
+          "albanil/doc-061"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "solo_texto": {
+          "recall_at_5": 0.0,
+          "recall_at_5_uncapped": 0.0,
+          "reciprocal_rank": 0.0
+        },
+        "solo_vectores": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        }
+      }
+    },
+    {
+      "id": "r04",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "parafrasis",
+      "text": "arreglar la fachada del edificio con andamios",
+      "relevant": [
+        "albanil/doc-054"
+      ],
+      "ranked": {
+        "hibrida": [
+          "albanil/doc-052",
+          "albanil/doc-054",
+          "albanil/doc-042",
+          "albanil/doc-049",
+          "albanil/doc-043"
+        ],
+        "solo_texto": [
+          "albanil/doc-052",
+          "albanil/doc-042",
+          "albanil/doc-054",
+          "albanil/doc-049",
+          "albanil/doc-043"
+        ],
+        "solo_vectores": [
+          "albanil/doc-054",
+          "albanil/doc-042",
+          "albanil/doc-052",
+          "albanil/doc-049",
+          "albanil/doc-043"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "solo_texto": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 0.3333
+        },
+        "solo_vectores": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        }
+      }
+    },
+    {
+      "id": "r12",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "parafrasis",
+      "text": "añadir tomas de corriente nuevas",
+      "relevant": [
+        "electricista/doc-005",
+        "electricista/doc-014",
+        "electricista/doc-030",
+        "electricista/doc-040",
+        "electricista/doc-058",
+        "electricista/doc-062"
+      ],
+      "ranked": {
+        "hibrida": [
+          "electricista/doc-030",
+          "electricista/doc-014",
+          "electricista/doc-062",
+          "electricista/doc-058",
+          "electricista/doc-040"
+        ],
+        "solo_texto": [
+          "electricista/doc-042",
+          "electricista/doc-028",
+          "electricista/doc-008",
+          "electricista/doc-079",
+          "electricista/doc-077"
+        ],
+        "solo_vectores": [
+          "electricista/doc-030",
+          "electricista/doc-014",
+          "electricista/doc-062",
+          "electricista/doc-058",
+          "electricista/doc-040"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 0.8333,
+          "reciprocal_rank": 1.0
+        },
+        "solo_texto": {
+          "recall_at_5": 0.0,
+          "recall_at_5_uncapped": 0.0,
+          "reciprocal_rank": 0.0
+        },
+        "solo_vectores": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 0.8333,
+          "reciprocal_rank": 1.0
+        }
+      }
+    },
+    {
+      "id": "r16",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "parafrasis",
+      "text": "cambiar los fluorescentes de una tienda por pantallas LED",
+      "relevant": [
+        "electricista/doc-043",
+        "electricista/doc-066"
+      ],
+      "ranked": {
+        "hibrida": [
+          "electricista/doc-066",
+          "electricista/doc-043",
+          "electricista/doc-008",
+          "electricista/doc-077",
+          "electricista/doc-073"
+        ],
+        "solo_texto": [
+          "electricista/doc-008",
+          "electricista/doc-066",
+          "electricista/doc-043",
+          "electricista/doc-042",
+          "electricista/doc-028"
+        ],
+        "solo_vectores": [
+          "electricista/doc-066",
+          "electricista/doc-043",
+          "electricista/doc-008",
+          "electricista/doc-077",
+          "electricista/doc-073"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "solo_texto": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "solo_vectores": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        }
+      }
+    },
+    {
+      "id": "r18",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "parafrasis",
+      "text": "renovar el cuadro de protección",
+      "relevant": [
+        "electricista/doc-003",
+        "electricista/doc-018",
+        "electricista/doc-021",
+        "electricista/doc-023",
+        "electricista/doc-027",
+        "electricista/doc-029",
+        "electricista/doc-032",
+        "electricista/doc-034",
+        "electricista/doc-060",
+        "electricista/doc-063",
+        "electricista/doc-064",
+        "electricista/doc-065",
+        "electricista/doc-076",
+        "electricista/doc-078",
+        "electricista/doc-079"
+      ],
+      "ranked": {
+        "hibrida": [
+          "electricista/doc-079",
+          "electricista/doc-078",
+          "electricista/doc-076",
+          "electricista/doc-065",
+          "electricista/doc-064"
+        ],
+        "solo_texto": [
+          "electricista/doc-042",
+          "electricista/doc-028",
+          "electricista/doc-008",
+          "electricista/doc-079",
+          "electricista/doc-078"
+        ],
+        "solo_vectores": [
+          "electricista/doc-079",
+          "electricista/doc-078",
+          "electricista/doc-076",
+          "electricista/doc-065",
+          "electricista/doc-064"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 0.3333,
+          "reciprocal_rank": 1.0
+        },
+        "solo_texto": {
+          "recall_at_5": 0.4,
+          "recall_at_5_uncapped": 0.1333,
+          "reciprocal_rank": 0.25
+        },
+        "solo_vectores": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 0.3333,
+          "reciprocal_rank": 1.0
+        }
+      }
+    },
+    {
+      "id": "r21",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "trabajo_y_cliente",
+      "text": "cuadro eléctrico de un taller o un negocio",
+      "relevant": [
+        "electricista/doc-034",
+        "electricista/doc-060",
+        "electricista/doc-078"
+      ],
+      "ranked": {
+        "hibrida": [
+          "electricista/doc-008",
+          "electricista/doc-042",
+          "electricista/doc-028",
+          "electricista/doc-060",
+          "electricista/doc-078"
+        ],
+        "solo_texto": [
+          "electricista/doc-042",
+          "electricista/doc-028",
+          "electricista/doc-008",
+          "electricista/doc-079",
+          "electricista/doc-078"
+        ],
+        "solo_vectores": [
+          "electricista/doc-008",
+          "electricista/doc-034",
+          "electricista/doc-060",
+          "electricista/doc-042",
+          "electricista/doc-028"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 0.6667,
+          "recall_at_5_uncapped": 0.6667,
+          "reciprocal_rank": 0.25
+        },
+        "solo_texto": {
+          "recall_at_5": 0.3333,
+          "recall_at_5_uncapped": 0.3333,
+          "reciprocal_rank": 0.2
+        },
+        "solo_vectores": {
+          "recall_at_5": 0.6667,
+          "recall_at_5_uncapped": 0.6667,
+          "reciprocal_rank": 0.5
+        }
+      }
+    },
+    {
+      "id": "r23",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "trabajo_y_cliente",
+      "text": "trasdosados y ayudas para una constructora",
+      "relevant": [
+        "albanil/doc-002",
+        "albanil/doc-019",
+        "albanil/doc-027",
+        "albanil/doc-035",
+        "albanil/doc-044"
+      ],
+      "ranked": {
+        "hibrida": [
+          "albanil/doc-044",
+          "albanil/doc-052",
+          "albanil/doc-046",
+          "albanil/doc-027",
+          "albanil/doc-002"
+        ],
+        "solo_texto": [
+          "albanil/doc-052",
+          "albanil/doc-046",
+          "albanil/doc-044",
+          "albanil/doc-042",
+          "albanil/doc-027"
+        ],
+        "solo_vectores": [
+          "albanil/doc-048",
+          "albanil/doc-047",
+          "albanil/doc-044",
+          "albanil/doc-027",
+          "albanil/doc-002"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 0.6,
+          "recall_at_5_uncapped": 0.6,
+          "reciprocal_rank": 1.0
+        },
+        "solo_texto": {
+          "recall_at_5": 0.4,
+          "recall_at_5_uncapped": 0.4,
+          "reciprocal_rank": 0.3333
+        },
+        "solo_vectores": {
+          "recall_at_5": 0.6,
+          "recall_at_5_uncapped": 0.6,
+          "reciprocal_rank": 0.3333
+        }
+      }
+    },
+    {
+      "id": "r26",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "nombre_propio",
+      "text": "Talleres Pizarro",
+      "relevant": [
+        "electricista/doc-034",
+        "electricista/doc-060"
+      ],
+      "ranked": {
+        "hibrida": [
+          "electricista/doc-060",
+          "electricista/doc-034",
+          "electricista/doc-008",
+          "electricista/doc-042",
+          "electricista/doc-028"
+        ],
+        "solo_texto": [
+          "electricista/doc-060",
+          "electricista/doc-034"
+        ],
+        "solo_vectores": [
+          "electricista/doc-060",
+          "electricista/doc-034",
+          "electricista/doc-008",
+          "electricista/doc-042",
+          "electricista/doc-028"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "solo_texto": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "solo_vectores": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        }
+      }
+    },
+    {
+      "id": "r27",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "nombre_propio",
+      "text": "Panadería Neira",
+      "relevant": [
+        "electricista/doc-043",
+        "electricista/doc-078"
+      ],
+      "ranked": {
+        "hibrida": [
+          "electricista/doc-078",
+          "electricista/doc-043",
+          "electricista/doc-075",
+          "electricista/doc-056",
+          "electricista/doc-009"
+        ],
+        "solo_texto": [
+          "electricista/doc-078",
+          "electricista/doc-043"
+        ],
+        "solo_vectores": [
+          "electricista/doc-043",
+          "electricista/doc-078",
+          "electricista/doc-075",
+          "electricista/doc-056",
+          "electricista/doc-009"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "solo_texto": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "solo_vectores": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        }
+      }
+    },
+    {
+      "id": "r31",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "nombre_propio",
+      "text": "cocina de Tiburcio Garrido",
+      "relevant": [
+        "electricista/doc-077"
+      ],
+      "ranked": {
+        "hibrida": [
+          "electricista/doc-028",
+          "electricista/doc-077",
+          "electricista/doc-013",
+          "electricista/doc-037",
+          "electricista/doc-042"
+        ],
+        "solo_texto": [
+          "electricista/doc-028",
+          "electricista/doc-077",
+          "electricista/doc-042",
+          "electricista/doc-037",
+          "electricista/doc-013"
+        ],
+        "solo_vectores": [
+          "electricista/doc-028",
+          "electricista/doc-077",
+          "electricista/doc-013",
+          "electricista/doc-037",
+          "electricista/doc-042"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "solo_texto": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "solo_vectores": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 0.5
+        }
+      }
+    },
+    {
+      "id": "r33",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "nombre_propio",
+      "text": "Construcciones y Reformas Borrás",
+      "relevant": [
+        "albanil/doc-047"
+      ],
+      "ranked": {
+        "hibrida": [
+          "albanil/doc-052",
+          "albanil/doc-047",
+          "albanil/doc-044",
+          "albanil/doc-042",
+          "albanil/doc-043"
+        ],
+        "solo_texto": [
+          "albanil/doc-047",
+          "albanil/doc-076",
+          "albanil/doc-073",
+          "albanil/doc-059",
+          "albanil/doc-057"
+        ],
+        "solo_vectores": [
+          "albanil/doc-052",
+          "albanil/doc-042",
+          "albanil/doc-044",
+          "albanil/doc-043",
+          "albanil/doc-033"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 0.5
+        },
+        "solo_texto": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "solo_vectores": {
+          "recall_at_5": 0.0,
+          "recall_at_5_uncapped": 0.0,
+          "reciprocal_rank": 0.0
+        }
+      }
+    },
+    {
+      "id": "r39",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "nombre_propio",
+      "text": "comunidad Paseo Paloma Miguel",
+      "relevant": [
+        "albanil/doc-054"
+      ],
+      "ranked": {
+        "hibrida": [
+          "albanil/doc-054",
+          "albanil/doc-052",
+          "albanil/doc-049",
+          "albanil/doc-043",
+          "albanil/doc-042"
+        ],
+        "solo_texto": [
+          "albanil/doc-054"
+        ],
+        "solo_vectores": [
+          "albanil/doc-054",
+          "albanil/doc-052",
+          "albanil/doc-049",
+          "albanil/doc-043",
+          "albanil/doc-042"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "solo_texto": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "solo_vectores": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        }
+      }
+    },
+    {
+      "id": "r42",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "concepto_tecnico",
+      "text": "pica de toma de tierra",
+      "relevant": [
+        "electricista/doc-008",
+        "electricista/doc-018",
+        "electricista/doc-023",
+        "electricista/doc-028",
+        "electricista/doc-029",
+        "electricista/doc-032",
+        "electricista/doc-042",
+        "electricista/doc-060",
+        "electricista/doc-064",
+        "electricista/doc-079"
+      ],
+      "ranked": {
+        "hibrida": [
+          "electricista/doc-079",
+          "electricista/doc-064",
+          "electricista/doc-042",
+          "electricista/doc-060",
+          "electricista/doc-028"
+        ],
+        "solo_texto": [
+          "electricista/doc-042",
+          "electricista/doc-028",
+          "electricista/doc-008",
+          "electricista/doc-079",
+          "electricista/doc-064"
+        ],
+        "solo_vectores": [
+          "electricista/doc-079",
+          "electricista/doc-064",
+          "electricista/doc-060",
+          "electricista/doc-032",
+          "electricista/doc-029"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 0.5,
+          "reciprocal_rank": 1.0
+        },
+        "solo_texto": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 0.5,
+          "reciprocal_rank": 1.0
+        },
+        "solo_vectores": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 0.5,
+          "reciprocal_rank": 1.0
+        }
+      }
+    },
+    {
+      "id": "r43",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "concepto_tecnico",
+      "text": "cable de 6 mm² para la placa de cocina",
+      "relevant": [
+        "electricista/doc-008",
+        "electricista/doc-013",
+        "electricista/doc-028",
+        "electricista/doc-037",
+        "electricista/doc-042",
+        "electricista/doc-077"
+      ],
+      "ranked": {
+        "hibrida": [
+          "electricista/doc-042",
+          "electricista/doc-028",
+          "electricista/doc-008",
+          "electricista/doc-077",
+          "electricista/doc-037"
+        ],
+        "solo_texto": [
+          "electricista/doc-042",
+          "electricista/doc-028",
+          "electricista/doc-008",
+          "electricista/doc-077",
+          "electricista/doc-037"
+        ],
+        "solo_vectores": [
+          "electricista/doc-042",
+          "electricista/doc-028",
+          "electricista/doc-008",
+          "electricista/doc-077",
+          "electricista/doc-037"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 0.8333,
+          "reciprocal_rank": 1.0
+        },
+        "solo_texto": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 0.8333,
+          "reciprocal_rank": 1.0
+        },
+        "solo_vectores": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 0.8333,
+          "reciprocal_rank": 1.0
+        }
+      }
+    },
+    {
+      "id": "r47",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "concepto_tecnico",
+      "text": "pladur",
+      "relevant": [
+        "albanil/doc-002",
+        "albanil/doc-014",
+        "albanil/doc-019",
+        "albanil/doc-027",
+        "albanil/doc-033",
+        "albanil/doc-035",
+        "albanil/doc-040",
+        "albanil/doc-042",
+        "albanil/doc-043",
+        "albanil/doc-044",
+        "albanil/doc-046",
+        "albanil/doc-049",
+        "albanil/doc-052",
+        "albanil/doc-061",
+        "albanil/doc-064",
+        "albanil/doc-066"
+      ],
+      "ranked": {
+        "hibrida": [
+          "albanil/doc-067",
+          "albanil/doc-062",
+          "albanil/doc-060",
+          "albanil/doc-054",
+          "albanil/doc-050"
+        ],
+        "solo_texto": [],
+        "solo_vectores": [
+          "albanil/doc-067",
+          "albanil/doc-062",
+          "albanil/doc-060",
+          "albanil/doc-054",
+          "albanil/doc-050"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 0.0,
+          "recall_at_5_uncapped": 0.0,
+          "reciprocal_rank": 0.0
+        },
+        "solo_texto": {
+          "recall_at_5": 0.0,
+          "recall_at_5_uncapped": 0.0,
+          "reciprocal_rank": 0.0
+        },
+        "solo_vectores": {
+          "recall_at_5": 0.0,
+          "recall_at_5_uncapped": 0.0,
+          "reciprocal_rank": 0.0
+        }
+      }
+    },
+    {
+      "id": "r49",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "concepto_tecnico",
+      "text": "lámina asfáltica para impermeabilizar",
+      "relevant": [
+        "albanil/doc-033",
+        "albanil/doc-042",
+        "albanil/doc-043",
+        "albanil/doc-049",
+        "albanil/doc-052"
+      ],
+      "ranked": {
+        "hibrida": [
+          "albanil/doc-052",
+          "albanil/doc-049",
+          "albanil/doc-043",
+          "albanil/doc-042",
+          "albanil/doc-033"
+        ],
+        "solo_texto": [
+          "albanil/doc-052",
+          "albanil/doc-049",
+          "albanil/doc-043",
+          "albanil/doc-042",
+          "albanil/doc-033"
+        ],
+        "solo_vectores": [
+          "albanil/doc-052",
+          "albanil/doc-049",
+          "albanil/doc-043",
+          "albanil/doc-042",
+          "albanil/doc-033"
+        ]
+      },
+      "scores": {
+        "hibrida": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "solo_texto": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "solo_vectores": {
+          "recall_at_5": 1.0,
+          "recall_at_5_uncapped": 1.0,
+          "reciprocal_rank": 1.0
+        }
+      }
+    },
+    {
+      "id": "r54",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "sin_relevantes",
+      "text": "antena de televisión comunitaria",
+      "relevant": [],
+      "ranked": {
+        "hibrida": [
+          "electricista/doc-073",
+          "electricista/doc-051",
+          "electricista/doc-038",
+          "electricista/doc-033",
+          "electricista/doc-009"
+        ],
+        "solo_texto": [],
+        "solo_vectores": [
+          "electricista/doc-073",
+          "electricista/doc-051",
+          "electricista/doc-038",
+          "electricista/doc-033",
+          "electricista/doc-009"
+        ]
+      },
+      "scores": {
+        "hibrida": null,
+        "solo_texto": null,
+        "solo_vectores": null
+      }
+    },
+    {
+      "id": "r56",
+      "split": "desarrollo",
+      "trade": "electricista",
+      "kind": "sin_relevantes",
+      "text": "Clínica Dental Arévalo",
+      "relevant": [],
+      "ranked": {
+        "hibrida": [
+          "electricista/doc-075",
+          "electricista/doc-072",
+          "electricista/doc-067",
+          "electricista/doc-056",
+          "electricista/doc-049"
+        ],
+        "solo_texto": [],
+        "solo_vectores": [
+          "electricista/doc-075",
+          "electricista/doc-072",
+          "electricista/doc-067",
+          "electricista/doc-056",
+          "electricista/doc-049"
+        ]
+      },
+      "scores": {
+        "hibrida": null,
+        "solo_texto": null,
+        "solo_vectores": null
+      }
+    },
+    {
+      "id": "r58",
+      "split": "desarrollo",
+      "trade": "albanil",
+      "kind": "sin_relevantes",
+      "text": "arreglar el tejado y cambiar las tejas",
+      "relevant": [],
+      "ranked": {
+        "hibrida": [
+          "albanil/doc-052",
+          "albanil/doc-046",
+          "albanil/doc-042",
+          "albanil/doc-054",
+          "albanil/doc-049"
+        ],
+        "solo_texto": [],
+        "solo_vectores": [
+          "albanil/doc-052",
+          "albanil/doc-046",
+          "albanil/doc-042",
+          "albanil/doc-054",
+          "albanil/doc-049"
+        ]
+      },
+      "scores": {
+        "hibrida": null,
+        "solo_texto": null,
+        "solo_vectores": null
+      }
+    }
+  ]
+}

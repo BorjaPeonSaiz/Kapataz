@@ -18,6 +18,7 @@ from kapataz.application.ports.repositories import (
     QuoteRepository,
     SeriesCounterRepository,
 )
+from kapataz.application.ports.search import IndexingQueue, SearchIndexRepository
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import (
     EmailVerification,
@@ -153,6 +154,16 @@ class UnitOfWork(Protocol):
     @property
     def ingestion_queue(self) -> IngestionQueue:
         """Encola en esta transacción (ADR-026)."""
+        ...
+
+    @property
+    def search_index(self) -> SearchIndexRepository:
+        """Fragmentos y vectores de la cuenta fijada (ADR-007)."""
+        ...
+
+    @property
+    def indexing_queue(self) -> IndexingQueue:
+        """Encola el indexado en esta transacción (ADR-007, ADR-026)."""
         ...
 
     @property

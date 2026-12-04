@@ -1,4 +1,4 @@
-"""JSON Schema de la verdad de referencia de ``evals/extraction/`` (versión 1.1.0).
+"""JSON Schema de la verdad de referencia de ``evals/extraction/`` (versión 1.2.0).
 
 El generador lo escribe en ``evals/extraction/extraction.schema.v1.json``. Un
 cambio incompatible sube la versión mayor y cambia el nombre del fichero.
@@ -8,6 +8,12 @@ y sus palabras corrientes (RNF-17), y admite los documentos del lote de reserva
 de la seudonimización (``holdout/``). Lo que leía un consumidor de la 1.0.0 sigue
 igual. Los textos del lote de reserva tienen su propio esquema
 (``privacy_texts_schema``).
+
+La 1.2.0 (Bloque 5) añade a la extracción el asunto del trabajo (``subject``): lo
+que el documento imprime tras «Trabajo:», «Obra:», «Asunto:» o «Descripción del
+trabajo:», con un solo espacio entre palabras (``normalize_subject`` del dominio) y
+sin el punto con que cierra la frase la maqueta de texto corrido; ``null`` si no lo
+imprime. También es un cambio que solo añade: lo demás no cambia.
 """
 
 from enum import StrEnum
@@ -21,7 +27,7 @@ from synthetic.model import (
     TrapTechnique,
 )
 
-SCHEMA_VERSION = "1.1.0"
+SCHEMA_VERSION = "1.2.0"
 SCHEMA_FILENAME = "extraction.schema.v1.json"
 SCHEMA_ID = "urn:kapataz:evals:extraction:schema:v1"
 
@@ -44,6 +50,27 @@ _RATE: Json = {
 }
 _DATE: Json = {"type": "string", "format": "date", "pattern": r"^\d{4}-\d{2}-\d{2}$"}
 _TAX_ID: Json = {"type": "string", "pattern": r"^[A-Z0-9]{9}$"}
+# La forma de ``is_subject_text`` del dominio: de 1 a 200 caracteres
+# (``MAX_SUBJECT_LENGTH``), sin espacios en los extremos y uno solo entre palabras.
+MAX_SUBJECT_LENGTH = 200
+_SUBJECT: Json = {
+    "anyOf": [
+        {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": MAX_SUBJECT_LENGTH,
+            "pattern": r"^\S+( \S+)*$",
+        },
+        {"type": "null"},
+    ],
+    "description": (
+        "Asunto del trabajo tal como se imprime, sin la etiqueta («Trabajo:», «Obra:», "
+        "«Asunto:», «Descripción del trabajo:») ni el punto con que la maqueta de texto "
+        "corrido cierra la frase, y con un solo espacio entre palabras. null si el documento "
+        "no lo imprime. Campo informativo, no crítico de RNF-06: se compara tras normalizar "
+        "los espacios y sin distinguir mayúsculas."
+    ),
+}
 
 
 def _nullable(schema: Json) -> Json:
@@ -101,6 +128,7 @@ _EXTRACTION = _object(
         "date": _DATE,
         "valid_until": _nullable(_DATE),
         "due_date": _nullable(_DATE),
+        "subject": _SUBJECT,
         "lines": {"type": "array", "minItems": 1, "items": _LINE},
         "vat_breakdown": {
             "type": "array",

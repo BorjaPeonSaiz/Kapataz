@@ -19,8 +19,8 @@ dominio lo lleva al estado que pide el contenido. Uno aprobado registra su
 extracción, se aprueba (el dominio recalcula los motivos de revisión) y guarda
 su histórico; uno pendiente de revisión registra su extracción y el dominio
 decide sus motivos; uno descartado queda como «otro» con su clase. No pasa por
-la cola de ingesta: no se llama a ninguna IA, y nada queda pendiente de
-procesar.
+la cola de ingesta: no se llama a ninguna IA. Cada aprobado encola su indexado
+para la búsqueda (ADR-007), como al aprobar uno importado.
 
 Una sola transacción, que confirma este núcleo: si algo falla, no queda nada,
 y los PDF ya guardados se borran. Si la cuenta ya tiene espacio, falla sin
@@ -169,6 +169,7 @@ async def _load_history(
         await uow.documents.save(loaded)
         if historical is not None:
             await uow.historical.add(historical)
+            await uow.indexing_queue.enqueue(demo_id, document.id)
         statuses.append(loaded.status)
     return statuses
 

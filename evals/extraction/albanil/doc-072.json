@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "albanil/doc-072",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-072.pdf",
@@ -26,6 +26,7 @@
     "date": "2026-05-25",
     "valid_until": "2026-06-24",
     "due_date": null,
+    "subject": "Urbanización exterior",
     "lines": [
       {
         "concept": "Solera de hormigón",

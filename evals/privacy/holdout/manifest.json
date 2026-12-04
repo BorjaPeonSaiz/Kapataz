@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "texts_schema_version": "1.0.0",
   "purpose": "Lote de reserva para medir RNF-17 (docs/04-evaluacion-ia.md §4.2): otra semilla y no se usa para ajustar las reglas de la seudonimización.",
   "lot": "reserva",
@@ -19,7 +19,7 @@
     "content_sha256": "SHA-256 del PDF completo en forma canónica: flujos Flate descomprimidos, datos de las imágenes JPEG sustituidos por un marcador, sin /Length ni desplazamientos de la tabla de referencias. No depende de zlib ni de libjpeg; los píxeles de los escaneados se comparan aparte.",
     "dataset_sha256": "SHA-256 de las líneas «sha256  ruta» de todos los ficheros, en orden."
   },
-  "dataset_sha256": "742eb7fff3d4e82bd22a66b38ea010be14b50620f9fcfcc463a90dfb27de5757",
+  "dataset_sha256": "4a14fb8b5126613369f01785b1981f6d93dd5190d7b55fa8be4955738b5169ef",
   "summary": {
     "professionals": {
       "electricista": {
@@ -100,8 +100,8 @@
   "files": [
     {
       "path": "evals/extraction/extraction.schema.v1.json",
-      "sha256": "3f2483fddbf52b5b5bb1ff95986dd411b84681d8036a5b5a452b6598fbccd318",
-      "bytes": 19361
+      "sha256": "24701ffe6228ca54e6919f32cc18d0e995b3d7ad2dea5d46ce27c1d795505fef",
+      "bytes": 20132
     },
     {
       "path": "evals/privacy/holdout/accounts.json",
@@ -110,63 +110,63 @@
     },
     {
       "path": "evals/privacy/holdout/albanil/doc-001.json",
-      "sha256": "a9e7aaf46effe8f489c627ff102c77782d6179f2dc98db09d4d4929afdf14bbf",
-      "bytes": 4022
+      "sha256": "0bdcf9ac0b165db543838386a2336bd5537fe170e2a4089a0190d0e84278d6f5",
+      "bytes": 4086
     },
     {
       "path": "evals/privacy/holdout/albanil/doc-002.json",
-      "sha256": "78a05df29bd0d70ce85c77a94acb0311f17a6c9d295a38e0a041c020d74fb34c",
-      "bytes": 3892
+      "sha256": "4cf72a145d92f693b52a95903526ad73236a84f1131f67fb86da625fbad6e360",
+      "bytes": 3931
     },
     {
       "path": "evals/privacy/holdout/albanil/doc-003.json",
-      "sha256": "76a3266e12a60a7c50f54085f23d9ccc8c42933fdec3c6580a8980dc901c0a4c",
-      "bytes": 4055
+      "sha256": "e111a1b9ab7fe3fd680d66ca66c7aeb4c18093010e4e7236d86345979a73a1d8",
+      "bytes": 4098
     },
     {
       "path": "evals/privacy/holdout/albanil/doc-004.json",
-      "sha256": "579ee37a8ef7ca1b01cb2baffa0b799418008529a0fb10a0e5c53b6635cd49b0",
-      "bytes": 3862
+      "sha256": "238a02a3fbbda14fd809424916e658c9ffb066618d37b21ff17f6e3da99bb84a",
+      "bytes": 3905
     },
     {
       "path": "evals/privacy/holdout/albanil/doc-005.json",
-      "sha256": "9165918c38000d021423e41002c9b302bce226496780b5affdb97523c0f0a8a1",
-      "bytes": 4176
+      "sha256": "0d66683a3dd853965e8405fa6671b14ec55975067ebcdcd2572438035c79f025",
+      "bytes": 4219
     },
     {
       "path": "evals/privacy/holdout/albanil/doc-006.json",
-      "sha256": "e5b801520ed31ee3a6699df34e506f50e6747ca9c17f624a4bdf099d1e69d646",
-      "bytes": 4477
+      "sha256": "4d6bbf8d5caf422fae23116699cf05d59e64b5bed013dacc39f3ad2ba2db1478",
+      "bytes": 4532
     },
     {
       "path": "evals/privacy/holdout/electricista/doc-001.json",
-      "sha256": "10597a1e82db415efa4ac2e26da952277db2b02200dd4977aeb76b531b670a7c",
-      "bytes": 4278
+      "sha256": "afcceee67171fbb78bc8644759af9c9e63500d7fbfef04862c79128e58872f8c",
+      "bytes": 4336
     },
     {
       "path": "evals/privacy/holdout/electricista/doc-002.json",
-      "sha256": "f25a9b22b6aafb8c4e47297eebd12ca8b6bf2feb5e50e39dc6823b24d614d4b1",
-      "bytes": 3870
+      "sha256": "b713141d546c8cb2262a95dc5ad2573ea0f33f7aae70a489272ce6a771e754a0",
+      "bytes": 3922
     },
     {
       "path": "evals/privacy/holdout/electricista/doc-003.json",
-      "sha256": "61944e5051e7bd8e739b4116b31e2c8bc1ef07960767bd369fbfec7603f695be",
-      "bytes": 3973
+      "sha256": "c222495481b61a090a080c12151c60172b12763a7d9df9a781935396c82380d6",
+      "bytes": 4031
     },
     {
       "path": "evals/privacy/holdout/electricista/doc-004.json",
-      "sha256": "0a46586fe6243431ac83e07a8531d41c3e03d56a5938e9f47533d1deccf095fc",
-      "bytes": 3876
+      "sha256": "1b024a5c36935f9e94e812abca2ce0e60d96a0415a59444b6a73c92d02b50931",
+      "bytes": 3939
     },
     {
       "path": "evals/privacy/holdout/electricista/doc-005.json",
-      "sha256": "82930dced43f2b06590c2ba2e4176c1d5a2d0aaa838694c22a0cdc50924fd661",
-      "bytes": 3965
+      "sha256": "44f70e646d40d31585edb6b5eef394cadd179b3048b276c279a3794bca5f2a83",
+      "bytes": 4023
     },
     {
       "path": "evals/privacy/holdout/electricista/doc-006.json",
-      "sha256": "7778f529e3431b6b2d273108fa35868144296040ceba0903163ec98f7aa9a302",
-      "bytes": 3724
+      "sha256": "463fac7f45b2e2b44756b7bc0f985586aa1ae5b51800179513014345f2c2607e",
+      "bytes": 3776
     },
     {
       "path": "evals/privacy/holdout/texts.schema.v1.json",

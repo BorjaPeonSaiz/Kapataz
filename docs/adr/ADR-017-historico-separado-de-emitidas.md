@@ -5,6 +5,8 @@
 - **Modificado:** 2026-11-19. Borja aprueba que el cierre pase al Bloque 4, que es el que crea el histórico; el Bloque 2 verifica el lado de las facturas emitidas.
 - **Modificado:** 2026-11-23. Cierre de diseño en el Bloque 4 (arquitecto-python): modelo del dominio, traducción del total impreso y requisitos de la migración. Las propuestas A y B de «Cierre de diseño en el Bloque 4» esperan la aprobación de Borja.
 - **Modificado:** 2026-11-29. Borja aprueba que `test_total_facturado_dos_fuentes.py` y `test_exclusion_recalcula.py` pasen al Bloque 6, que construye las herramientas de lectura que suman y excluyen (`total_facturado`, precio habitual) sobre la búsqueda del Bloque 5. `test_historico_solo_lectura.py` es estructural y no necesita base de datos: va en `tests/unit/application/`.
+- **Modificado:** 2026-12-01. Borja aprueba, en el Bloque 5, que el histórico guarde el asunto del trabajo (`subject`), que la búsqueda de trabajos parecidos necesita (ver «Ajuste del Bloque 5: asunto del trabajo»).
+- **Modificado:** 2026-12-02. Borja aprueba que la guarda proteja la escritura y no la lectura: fuera de su repositorio nadie escribe en las tablas del histórico (ver «Verificación»).
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-IN-06, RF-IN-08, RF-IN-09, RF-CO-02, RF-CO-03, RF-CO-04, RN-07, RN-08, RN-F-01, RN-F-02, RN-F-07, RN-F-08, RN-F-13
 - **Se cierra en:** Bloque 4. Diseño cerrado el 23/11/2026; falta la verificación de base de datos, que llega con la migración de la fase 2 del bloque.
@@ -67,7 +69,7 @@ El Bloque 2 fija el lado de las facturas emitidas: la serie y la cadena no se en
 
 - `tests/integration/documents/test_historico_no_toca_serie.py`: aprobar una factura histórica numerada «F-2025-0099» no cambia `series_counters` ni el siguiente número de la serie F. `@pytest.mark.req("RN-F-08")`.
 - `tests/integration/documents/test_historico_sin_registro.py`: aprobar una factura histórica no genera ningún `BillingRecord`. `@pytest.mark.req("RN-F-08")`.
-- `tests/unit/application/test_historico_solo_lectura.py` (estructural, con `ast` e `inspect`): el puerto `HistoricalRepository` solo crea, lee, retira al excluir y reasigna el cliente; sus implementaciones no añaden métodos; el adaptador solo hace `UPDATE` de `customer_id` y solo al reasignar; ningún caso de uso ni endpoint lo modifica (crear, solo al aprobar y en la demo; retirar, solo al excluir; reasignar, nadie hasta que exista la fusión de clientes ya existentes), y fuera del repositorio nadie usa sus tablas. `reassign_customer` se queda: es la modificación que admite la decisión 2 del cierre y el trigger. `@pytest.mark.req("RF-IN-09")`, `@pytest.mark.req("RN-F-08")`.
+- `tests/unit/application/test_historico_solo_lectura.py` (estructural, con `ast` e `inspect`): el puerto `HistoricalRepository` solo crea, lee, retira al excluir y reasigna el cliente; sus implementaciones no añaden métodos; el adaptador solo hace `UPDATE` de `customer_id` y solo al reasignar; ningún caso de uso ni endpoint lo modifica (crear, solo al aprobar y en la demo; retirar, solo al excluir; reasignar, nadie hasta que exista la fusión de clientes ya existentes), y fuera del repositorio nadie escribe en sus tablas, ni con el ORM ni con SQL de texto (leerlas, sí: la búsqueda las lee para indexar, ADR-007). `reassign_customer` se queda: es la modificación que admite la decisión 2 del cierre y el trigger. `@pytest.mark.req("RF-IN-09")`, `@pytest.mark.req("RN-F-08")`.
 
 **Bloque 6** (con las herramientas de lectura que suman las dos fuentes; aprobado por Borja el 29/11/2026):
 
@@ -141,3 +143,28 @@ Pendientes, con la migración de la fase 2 (`backend/tests/integration/documents
 - `test_documento_duplicado_sql.py`: el mismo `content_hash` en la misma cuenta falla y en otra cuenta pasa. `req("RF-IN-07")`.
 - `test_extracciones_solo_insercion.py`: una extracción y sus campos no se modifican. `req("RF-IN-06")`.
 - La prueba de RLS de la arquitectura (§5.4) incluye las tablas nuevas, y `test_historico_separado.py` sigue en verde con ellas creadas.
+
+## Ajuste del Bloque 5: asunto del trabajo
+
+Aprobado por Borja el 01/12/2026 (decisión 1 de la fase 1 del Bloque 5).
+
+**Motivo.** Los PDF imprimen el tipo de trabajo con una etiqueta («Trabajo:», «Obra:», «Asunto:» o «Descripción del trabajo:»; por ejemplo, «Reforma de baño»), pero ni la extracción ni el histórico lo guardaban. Es lo que mejor resume un documento para la búsqueda de trabajos parecidos (ADR-007, RF-CO-04, RF-PR-02): las líneas dicen los materiales y las partidas, y el asunto dice qué obra era.
+
+**Decisión.**
+
+- `Extraction.subject` (`domain/documents/extraction.py`) es un campo extraído más, opcional, con la ruta `subject` en `extraction_fields`. Un `subject` `None` (el campo, no su valor) significa «sin leer»: las extracciones guardadas antes y las de un extractor que aún no lo pide. No es lo mismo que un asunto ausente con confianza alta, y no se rellena con una confianza que nadie ha dado. Corregir la extracción (RF-IN-06) siempre lo fija.
+- `HistoricalInvoice.subject` y `HistoricalQuote.subject`: el asunto aprobado, o `None`. Al aprobar se copia el valor de la extracción vigente; el histórico no guarda confianzas.
+- Forma: un solo espacio entre palabras (`normalize_subject`; un asunto impreso en dos renglones es la misma frase), de 1 a 200 caracteres y sin caracteres de control (`is_subject_text`, que comparten la extracción y el histórico). 200 caracteres caben de sobra en una frase como «Certificación n.º 3 de la obra «…»»; más es un párrafo mal leído.
+- El asunto puede llevar el domicilio de la obra o el nombre del cliente: su `repr` deja ver solo la inicial, como un domicilio (`domain.redaction`, SL-03).
+- Migración 0014: columna `subject varchar(200)` con NULL en `historical_invoices` y `historical_quotes`, y un `CHECK` con la misma forma que el dominio. Los históricos aprobados antes quedan sin asunto: no se rellenan, porque ninguna extracción anterior lo leyó. `extraction_fields` no cambia: las extracciones solo se insertan y guardan cuántos campos tienen, así que a las antiguas no se les añade la fila; sin fila, el asunto es «sin leer».
+- El trigger de solo lectura (`KZF08`) compara la fila entera salvo `customer_id`, así que también protege el asunto. Los permisos de `kapataz_app` no cambian.
+
+**Resto del ajuste (01/12/2026).** El modelo ya lee el asunto: prompt de extracción versión 2, con el campo `asunto` en el esquema de salida (`ingeniero-ia`). La verdad de referencia también lo lleva, con el esquema 1.2.0 (ADR-020, `qa-testing`). Falta enseñarlo en la pantalla de revisión (`arquitecto-vue`); mientras tanto, la API ya lo devuelve y lo admite al corregir.
+
+**Verificación.**
+
+- `backend/tests/unit/domain/test_asunto_del_trabajo.py`: forma, normalización (con hypothesis), «sin leer» frente a «ausente» y copia al histórico. `req("RF-IN-03")`, `req("RF-IN-09")`.
+- `backend/tests/unit/infrastructure/test_extraction_codec.py`: ida y vuelta del asunto y extracciones sin su fila.
+- `backend/tests/unit/domain/test_repr_datos_personales.py`: el asunto no sale en claro en ningún `repr`. `req("RNF-01")`.
+- `backend/tests/e2e_api/test_documents_api.py`: corregir normaliza el asunto y aprobar lo copia al histórico. `req("RF-IN-06")`, `req("RF-IN-09")`.
+- `backend/tests/integration/documents/test_asunto_del_historico.py`: ida y vuelta en PostgreSQL y `CHECK` de la 0014. `req("RF-IN-09")`.

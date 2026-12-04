@@ -40,6 +40,14 @@ dependencies = [
     # puede no traerla: sin tzdata, ZoneInfo falla. Hoy también llega con
     # procrastinate, pero la app no depende de eso.
     "tzdata>=2026.6",
+    # Embeddings en nuestro servidor (ADR-007), fijados: los vectores cambian
+    # con la versión de fastembed y de ONNX Runtime, y un vector solo se compara
+    # con otros del mismo modelo. Los modelos no son paquetes: se fijan con su
+    # huella en infrastructure/embeddings/pinned_models.toml (LLM03) y nunca se
+    # descargan en tiempo de ejecución. Solo lo importa infrastructure.embeddings.
+    "fastembed==0.9.1",
+    # Tipo «vector» de pgvector para SQLAlchemy (tablas chunk_embeddings, ADR-007).
+    "pgvector==0.5.1",
 ]
 
 [project.scripts]
@@ -297,6 +305,43 @@ type = "protected"
 protected_modules = ["anthropic"]
 allowed_importers = ["kapataz.infrastructure.llm"]
 
+# ADR-007: los modelos de embeddings se cargan solo en el adaptador, que
+# comprueba su huella antes (LLM03) y no usa la red.
+[[tool.importlinter.contracts]]
+name = "Solo infrastructure.embeddings usa fastembed (ADR-007, LLM03)"
+type = "protected"
+protected_modules = ["fastembed"]
+allowed_importers = ["kapataz.infrastructure.embeddings"]
+
+# Lo mismo con lo que fastembed usa por debajo: onnxruntime (el modelo),
+# huggingface_hub (la descarga, que no se usa) y tokenizers. Hoy ningún módulo
+# de kapataz los importa, y un contrato «protected» falla con un módulo que no
+# está en el grafo (import-linter 2.16): por eso es «forbidden», que se los
+# salta mientras no estén. Solo cuentan las importaciones directas: las que
+# pasan por el adaptador (la api y el worker lo usan) son las permitidas.
+[[tool.importlinter.contracts]]
+name = "Solo infrastructure.embeddings usa onnxruntime, huggingface_hub y tokenizers (ADR-007, LLM03)"
+type = "forbidden"
+source_modules = ["kapataz"]
+forbidden_modules = ["onnxruntime", "huggingface_hub", "tokenizers"]
+allow_indirect_imports = true
+ignore_imports = [
+    "kapataz.infrastructure.embeddings.** -> onnxruntime",
+    "kapataz.infrastructure.embeddings.** -> huggingface_hub",
+    "kapataz.infrastructure.embeddings.** -> tokenizers",
+]
+unmatched_ignore_imports_alerting = "none"
+
+# ADR-007: el tipo «vector» de pgvector es de la persistencia (tablas y
+# repositorio del índice). La búsqueda y los embeddings pasan los vectores como
+# tuplas de float (application.ports.embeddings). Las migraciones de alembic/
+# no son de kapataz y quedan fuera.
+[[tool.importlinter.contracts]]
+name = "Solo infrastructure.persistence usa pgvector (ADR-007)"
+type = "protected"
+protected_modules = ["pgvector"]
+allowed_importers = ["kapataz.infrastructure.persistence"]
+
 [[tool.importlinter.contracts]]
 name = "Solo infrastructure.privacy usa Presidio y spaCy (ADR-030)"
 type = "protected"
@@ -354,7 +399,7 @@ forbidden_modules = ["synthetic", "gen_synthetic", "seed_demo", "demo_history", 
 name = "La app no importa las pruebas ni el harness de evaluación (docs/04 §3.3)"
 type = "forbidden"
 source_modules = ["kapataz"]
-forbidden_modules = ["tests", "measure_ingestion"]
+forbidden_modules = ["tests", "measure_ingestion", "measure_retrieval", "retrieval_dataset"]
 
 # ---------------------------------------------------------------- bandit
 

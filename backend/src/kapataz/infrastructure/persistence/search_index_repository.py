@@ -1,0 +1,146 @@
+"""Índice de búsqueda: los fragmentos y vectores de un documento (ADR-007, migración 0015).
+
+Reindexar un documento es borrar sus fragmentos (sus vectores se van en
+cascada) e insertar los nuevos: el rol de la app no tiene ``UPDATE`` sobre
+``chunks`` ni ``chunk_embeddings``.
+
+El vector se pasa como texto («[0.1,0.2]») y se convierte en SQL: asyncpg no
+tiene codificador para el tipo ``vector`` de pgvector sin registrarlo, y el
+texto es su entrada estándar. Los componentes se escriben con ``repr`` de
+``float``, que conserva el valor exacto.
+"""
+
+from collections.abc import Sequence
+from typing import Any
+from uuid import uuid4
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from kapataz.application.ports.embeddings import EmbeddingModel, Vector
+from kapataz.application.ports.search import Chunk
+from kapataz.domain.documents.extraction import DocumentKind
+from kapataz.domain.documents.ids import HistoricalInvoiceId, HistoricalQuoteId, SourceDocumentId
+from kapataz.infrastructure.persistence.money import money_to_cents
+from kapataz.infrastructure.persistence.tenant_scope import TenantScope
+
+# Solo lectura del histórico (ADR-017: no cambia): su id bloqueado con FOR
+# SHARE, frente al FOR UPDATE del documento y el DELETE de la exclusión, y la
+# lista de documentos que tienen histórico.
+_LOCK_INVOICE = text(
+    "SELECT id FROM historical_invoices "
+    "WHERE tenant_id = :tenant_id AND source_document_id = :document_id FOR SHARE"
+)
+_LOCK_QUOTE = text(
+    "SELECT id FROM historical_quotes "
+    "WHERE tenant_id = :tenant_id AND source_document_id = :document_id FOR SHARE"
+)
+_INDEXABLE_DOCUMENTS = text(
+    "SELECT source_document_id FROM historical_invoices WHERE tenant_id = :tenant_id "
+    "UNION ALL "
+    "SELECT source_document_id FROM historical_quotes WHERE tenant_id = :tenant_id "
+    "ORDER BY 1"
+)
+_DELETE_CHUNKS = text(
+    "DELETE FROM chunks WHERE tenant_id = :tenant_id "
+    "AND (historical_invoice_id = :historical_id OR historical_quote_id = :historical_id)"
+)
+_INSERT_CHUNK = text(
+    "INSERT INTO chunks (id, tenant_id, historical_invoice_id, historical_quote_id, "
+    "document_kind, chunk_kind, line_position, customer_id, issue_date, amount, content) "
+    "VALUES (:id, :tenant_id, :historical_invoice_id, :historical_quote_id, :document_kind, "
+    ":chunk_kind, :line_position, :customer_id, :issue_date, :amount, :content)"
+)
+_INSERT_EMBEDDING = text(
+    "INSERT INTO chunk_embeddings (tenant_id, chunk_id, model, embedding) "
+    "VALUES (:tenant_id, :chunk_id, :model, CAST(CAST(:embedding AS text) AS vector))"
+)
+
+
+def vector_literal(vector: Vector) -> str:
+    """El vector en la sintaxis de entrada de pgvector."""
+    return "[" + ",".join(repr(float(value)) for value in vector) + "]"
+
+
+class SqlSearchIndexRepository:
+    def __init__(self, session: AsyncSession, scope: TenantScope) -> None:
+        self._session = session
+        self._scope = scope
+
+    async def lock_historical(
+        self, document_id: SourceDocumentId
+    ) -> HistoricalInvoiceId | HistoricalQuoteId | None:
+        params = {"tenant_id": self._scope.tenant_id, "document_id": document_id}
+        invoice = await self._session.scalar(_LOCK_INVOICE, params)
+        if invoice is not None:
+            return HistoricalInvoiceId(invoice)
+        quote = await self._session.scalar(_LOCK_QUOTE, params)
+        return None if quote is None else HistoricalQuoteId(quote)
+
+    async def indexable_documents(self) -> tuple[SourceDocumentId, ...]:
+        rows = await self._session.scalars(
+            _INDEXABLE_DOCUMENTS, {"tenant_id": self._scope.tenant_id}
+        )
+        return tuple(SourceDocumentId(row) for row in rows)
+
+    async def replace_document(
+        self,
+        historical_id: HistoricalInvoiceId | HistoricalQuoteId,
+        chunks: Sequence[Chunk],
+        *,
+        vectors: Sequence[Vector] | None,
+        model: EmbeddingModel | None,
+    ) -> None:
+        tenant_id = self._scope.tenant_id
+        for chunk in chunks:
+            self._scope.check(chunk.tenant_id)
+            if chunk.historical_id != historical_id:
+                msg = "Todos los fragmentos son del mismo documento del histórico."
+                raise ValueError(msg)
+        if (vectors is None) != (model is None):
+            raise ValueError("Los vectores van con su modelo, y el modelo con sus vectores.")
+        if vectors is not None and len(vectors) != len(chunks):
+            raise ValueError("Un vector por fragmento.")
+        if (
+            vectors is not None
+            and model is not None
+            and any(len(vector) != model.dimension for vector in vectors)
+        ):
+            raise ValueError("El vector no tiene la dimensión de su modelo.")
+        await self._session.execute(
+            _DELETE_CHUNKS, {"tenant_id": tenant_id, "historical_id": historical_id}
+        )
+        if not chunks:
+            return
+        rows = [_chunk_values(chunk) for chunk in chunks]
+        await self._session.execute(_INSERT_CHUNK, rows)
+        if vectors is not None and model is not None:
+            await self._session.execute(
+                _INSERT_EMBEDDING,
+                [
+                    {
+                        "tenant_id": tenant_id,
+                        "chunk_id": row["id"],
+                        "model": model.id,
+                        "embedding": vector_literal(vector),
+                    }
+                    for row, vector in zip(rows, vectors, strict=True)
+                ],
+            )
+
+
+def _chunk_values(chunk: Chunk) -> dict[str, Any]:
+    is_invoice = chunk.document_kind is DocumentKind.INVOICE
+    return {
+        "id": uuid4(),
+        "tenant_id": chunk.tenant_id,
+        "historical_invoice_id": chunk.historical_id if is_invoice else None,
+        "historical_quote_id": None if is_invoice else chunk.historical_id,
+        "document_kind": chunk.document_kind.value,
+        "chunk_kind": chunk.kind.value,
+        "line_position": chunk.line_position,
+        "customer_id": chunk.customer_id,
+        "issue_date": chunk.issue_date,
+        "amount": money_to_cents(chunk.amount),
+        "content": chunk.text,
+    }

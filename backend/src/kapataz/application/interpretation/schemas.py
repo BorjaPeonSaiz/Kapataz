@@ -109,6 +109,9 @@ class ExtractionOutput(_Strict):
     issue_date: DateField = Field(alias="fecha")
     valid_until: DateField = Field(alias="valido_hasta")
     due_date: DateField = Field(alias="vencimiento")
+    # El asunto del trabajo (decisión 1 del Bloque 5). Obligatorio como todo lo
+    # demás: si no está impreso, la cadena vacía.
+    subject: TextField = Field(alias="asunto")
     lines: list[LineOutput] = Field(alias="lineas")
     vat_breakdown: list[VatRowOutput] = Field(alias="desglose_iva")
     reverse_charge: YesNoField = Field(alias="inversion_sujeto_pasivo")

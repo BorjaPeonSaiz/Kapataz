@@ -102,7 +102,7 @@ flowchart TB
 |---|---|---|
 | Proxy del proveedor (fuera de nuestro Compose) | Única entrada desde internet. Termina TLS, redirige HTTP a HTTPS y enruta al puerto 8000 de la api. La BD y los servicios internos no se exponen (RNF-12). Las condiciones que debe cumplir están en ADR-014. | ADR-014 |
 | api | FastAPI con uvicorn en el puerto 8000. Sirve la API, el SSE del chat y el build de Vue en el mismo origen: sin CORS y con cookies sencillas. Pone HSTS y las cabeceras de seguridad. Ejecuta el agente. | ADR-002, ADR-013, ADR-014 |
-| worker | Proceso aparte con procrastinate. Ingesta, embeddings y transcripción. Cada tarea lleva su `tenant_id`. Concurrencia limitada para Whisper. | ADR-026, ADR-011 |
+| worker | Proceso aparte con procrastinate. Ingesta, embeddings y transcripción. Cada tarea lleva su `tenant_id`. Concurrencia limitada para Whisper. Colas en §8, «Colas del worker». | ADR-026, ADR-011, ADR-007 |
 | PostgreSQL | Datos de negocio con RLS, búsqueda de texto, pgvector y la cola de tareas. Sin Redis. | ADR-004, ADR-007, ADR-024 |
 | Almacenamiento de ficheros | PDFs separados por cuenta, detrás de `FileStoragePort`. Disco del servidor en v1; S3 compatible en la UE después. | — |
 
@@ -126,11 +126,12 @@ flowchart TB
             casos["Casos de uso<br/>uno por transacción"]
             orquestador["Orquestador del agente<br/>bucle propio con tool use"]
             dto["DTO"]
+            puertos["Puertos en application/ports<br/>LlmPort, PseudonymizerPort, SearchPort,<br/>EmbeddingPort, BillingRecordSubmissionPort..."]
         end
 
         subgraph capa_dom["domain/"]
             modulos["Módulos: billing, customers, catalog,<br/>documents, assistant, settings, accounts"]
-            puertos["Puertos<br/>LlmPort, PseudonymizerPort, SearchPort,<br/>BillingRecordSubmissionPort, Clock..."]
+            reloj["Puerto Clock"]
         end
 
         subgraph capa_inf["infrastructure/"]
@@ -156,6 +157,7 @@ flowchart TB
     casos --> puertos
     orquestador --> puertos
     casos --> dto
+    casos --> reloj
     persistencia -.->|"implementa"| puertos
     llm -.->|"implementa"| puertos
     privacidad -.->|"implementa"| puertos
@@ -173,7 +175,8 @@ flowchart TB
 | Autenticación y contexto de cuenta | Resuelve la sesión de la cookie y entrega al caso de uso la cuenta y el usuario. |
 | Casos de uso | Uno por fichero y una transacción por caso de uso. Las herramientas de lectura del agente son casos de uso que devuelven DTO. |
 | Orquestador del agente | Construye el contexto, seudonimiza, llama a `LlmPort`, ejecuta herramientas, crea `PendingAction` y emite por SSE (§6). |
-| Dominio | Entidades, objetos de valor, reglas RN y RN-F, y puertos. Python puro. |
+| Puertos | Los de los adaptadores, en `application/ports` (§4.2). |
+| Dominio | Entidades, objetos de valor, reglas RN y RN-F, y el puerto `Clock`. Python puro. |
 | Adaptadores | Implementan los puertos. `bootstrap.py` los conecta. |
 
 ---
@@ -193,15 +196,15 @@ flowchart LR
 
 | Capa | Contiene | Puede importar | No puede importar |
 |---|---|---|---|
-| `domain/` | Entidades, objetos de valor, reglas RN, puertos | Biblioteca estándar | `application`, `infrastructure`, `api`, FastAPI, SQLAlchemy, SDK `anthropic`, librerías de E/S |
-| `application/` | Casos de uso, orquestador del agente, DTO | `domain` | `infrastructure`, `api` |
-| `infrastructure/` | PostgreSQL y SQLAlchemy, Claude, seudonimización, embeddings, Whisper, pdfplumber, Tesseract, ReportLab, ficheros, email, pagos, cola de tareas, Verifactu | `domain`, `application` (puertos) | `api` |
+| `domain/` | Entidades, objetos de valor, reglas RN, el puerto `Clock` | Biblioteca estándar | `application`, `infrastructure`, `api`, FastAPI, SQLAlchemy, SDK `anthropic`, librerías de E/S |
+| `application/` | Casos de uso, orquestador del agente, DTO, puertos de los adaptadores (`application/ports`) y funciones puras que no son reglas de negocio, como el troceado y la fusión RRF de la búsqueda (`application/search`) | `domain` | `infrastructure`, `api` |
+| `infrastructure/` | PostgreSQL y SQLAlchemy, búsqueda (texto de PostgreSQL y pgvector), Claude, seudonimización, embeddings (fastembed), Whisper, pdfplumber, Tesseract, ReportLab, ficheros, email, pagos, cola de tareas, Verifactu | `domain`, `application` (puertos) | `api` |
 | `api/` | Routers, autenticación y contexto de cuenta, esquemas, errores RFC 9457, SSE | `application`, `infrastructure` | — |
 
 Reglas fijas:
 
 - El dominio no lee la hora del sistema. El tiempo entra por el puerto `Clock`; nunca `datetime.now()`.
-- Un caso de uso es una transacción.
+- Un caso de uso es una transacción. Excepción (Borja, 02/12/2026): las tareas lentas del worker (la ingesta y el indexado) y las órdenes de administración (el reindexado) pueden partirse en transacciones cortas, para no tener una transacción abierta mientras trabaja la CPU, si cada una deja un estado coherente y la que escribe vuelve a comprobar, con bloqueo, lo que leyó la anterior. Hoy son `IngestDocument`, `IndexHistoricalDocument` y `ReindexAccount` (ADR-001).
 - El dinero es `Decimal` en el dominio y céntimos enteros en BD. El LLM nunca calcula importes (RN-01, RN-02, ADR-009).
 - `bootstrap.py` y `main.py` son la raíz de composición: quedan fuera del contrato y conectan cada adaptador con su puerto.
 
@@ -214,6 +217,15 @@ import-linter hace cumplir estas fronteras en CI. La configuración está en `ba
 3. **La API no usa los casos de uso de administración:** `kapataz.api` no importa `kapataz.application.use_cases.admin`. Esos casos de uso actúan sobre una cuenta elegida por quien administra; en la API la cuenta es siempre la de la sesión (ADR-024).
 4. **La API carga el espacio de demostración solo de la cuenta de la sesión** (S3-R-03): `kapataz.api` no importa directamente `kapataz.application.use_cases.demo_space_loader`, el núcleo que crea el espacio de la cuenta que recibe. La API llega a él solo a través de `LoadDemoSpace`, que toma la cuenta del `AuthenticatedUser`; por eso el contrato lleva `allow_indirect_imports = true` (ADR-024).
 5. **La app no importa el generador sintético:** `kapataz` no importa `synthetic`, `gen_synthetic`, `seed_demo` ni `tools`, que viven en `backend/tools/` y usan dependencias solo de desarrollo (ADR-020).
+6. **La app no importa las pruebas ni el arnés de evaluación:** `kapataz` no importa `tests` ni `measure_ingestion` (`docs/04-evaluacion-ia.md` §3.3).
+7. **La API no conoce la persistencia** (R4-08, S4-12): `kapataz.api` no importa `kapataz.infrastructure.persistence`, `sqlalchemy`, `asyncpg` ni `psycopg`.
+8. **Cada librería sensible, solo en su adaptador** (contratos `protected`, que valen para todo `kapataz`, también para otros adaptadores):
+   - `pdfplumber`, `pdfminer` y `pypdfium2`, solo en `kapataz.infrastructure.pdf` (ADR-010, T-42);
+   - `anthropic`, solo en `kapataz.infrastructure.llm` (ADR-005, ADR-030);
+   - `fastembed`, y lo que trae (`onnxruntime`, `huggingface_hub` y `tokenizers`, con un contrato `forbidden` aparte), solo en `kapataz.infrastructure.embeddings` (ADR-007, LLM03): el adaptador comprueba la huella del modelo antes de cargarlo y no usa la red;
+   - `pgvector`, solo en `kapataz.infrastructure.persistence` (ADR-007), que declara la columna `vector` en `tables.py`. Los vectores viajan como texto en SQL (`vector_literal`), así que ni `HybridPostgresSearch` ni el repositorio del índice necesitan la librería. El contrato lo añade la fase 2.3 del Bloque 5;
+   - `presidio_analyzer` y `spacy`, solo en `kapataz.infrastructure.privacy` (ADR-030);
+   - `kapataz.application.ports.sanitized_prompt`, solo desde `application.ports.pseudonymizer` y `infrastructure.privacy`: un `SanitizedPrompt` solo lo acuña el seudonimizador (RN-11, ADR-030).
 
 import-linter no detecta las reexportaciones: `from modulo_permitido import nombre_prohibido` pasa aunque `allow_indirect_imports` sea `false`. Por eso hay dos reglas:
 
@@ -244,31 +256,57 @@ Las reglas RN-01 a RN-06 y RN-F-01 a RN-F-13 viven en el dominio, no en la API.
 
 ### 4.2 Puertos y adaptadores
 
-Los puertos se definen en `domain/` y `application/`. Cada uno tiene un adaptador real y, si lo indica la tabla, uno falso para pruebas. CI usa siempre el LLM falso determinista (ADR-008).
+`Clock` se define en `domain/`; el resto de puertos, en `application/ports/`. Cada uno tiene un adaptador real y, si lo indica la tabla, uno falso para pruebas. CI usa siempre el LLM falso determinista (ADR-008).
 
 | Puerto | Adaptador v1 | Adaptador futuro | Carpeta en `infrastructure/` |
 |---|---|---|---|
 | `LlmPort` (chat con herramientas y salida estructurada; solo acepta `SanitizedPrompt`) | `ClaudeLlm`, `FakeLlm` | Otro proveedor | `llm` |
 | `PseudonymizerPort` | `PresidioPseudonymizer`, `FakePseudonymizer` | | `privacy` |
-| `EmbeddingPort` | `LocalEmbeddings` (fastembed), `FakeEmbeddings` | | `embeddings` |
+| `EmbeddingPort` | `LocalEmbeddings` (fastembed, modelos fijados con su huella), `FakeEmbeddings` | | `embeddings` |
 | `TranscriptionPort` | `FasterWhisper`, `FakeTranscription` | | `speech` |
 | `PdfTextPort` | `PdfPlumberReader`, `FakePdfText` | | `pdf` |
 | `OcrPort` | `TesseractOcr`, `FakeOcr` | Fotos de tiques | `pdf` |
 | `PdfRenderPort` | `ReportLabRenderer`, `FakePdfRender` | | `pdf` |
-| `SearchPort` | `HybridPostgresSearch` (texto, pgvector y RRF) | | `search` |
+| `SearchPort` | `HybridPostgresSearch` (texto, pgvector y RRF); en las pruebas, el mismo adaptador sobre PostgreSQL con `FakeEmbeddings` | | `search` |
 | `BillingRecordSubmissionPort` | `NullBillingRecordSubmission` hasta el Bloque 12; después `VerifactuProviderSubmission` | `VerifactuAeatSubmission` (envío directo como colaborador social) | `fiscal` |
 | `SubscriptionPort` | `StripeSubscriptions`, `FakeSubscriptions` | Otra pasarela | `payments` |
 | `FileStoragePort` | `LocalFileStorage` | Almacenamiento S3 compatible en la UE | `storage` |
 | `EmailPort` | `SmtpEmail`, `FakeEmail` | | `email` |
 | `Clock` | `SystemClock`, `FrozenClock` | | — |
 
-Además de los puertos, `infrastructure/` tiene `persistence` (repositorios SQLAlchemy y unidad de trabajo), `jobs` (cola de procrastinate) y `logging` (structlog JSON, ADR-015).
+Además de los puertos, `infrastructure/` tiene `persistence` (repositorios SQLAlchemy y unidad de trabajo), `queue` (cola de procrastinate y worker) y `logging` (structlog JSON, ADR-015).
 
 Puntos de diseño:
 
 - `LlmPort` solo acepta `SanitizedPrompt`. Un texto sin seudonimizar no compila contra el puerto, y si la seudonimización falla no se envía nada (ADR-030).
 - `BillingRecordSubmissionPort` existe desde el Bloque 2. La emisión ya lo llama; el adaptador nulo no hace nada hasta el Bloque 12 (ADR-012).
 - Cambiar de proveedor de IA, de pasarela o de envío a la AEAT es cambiar un adaptador, no el dominio.
+- `SearchPort` y `EmbeddingPort` (ADR-007, Bloque 5) se describen a continuación.
+
+#### `SearchPort` y `EmbeddingPort` (Bloque 5)
+
+Firmas (`application/ports/search.py` y `application/ports/embeddings.py`):
+
+```python
+class SearchPort(Protocol):
+    async def search(self, tenant_id: TenantId, query: SearchQuery) -> SearchResult: ...
+
+class EmbeddingPort(Protocol):
+    @property
+    def model(self) -> EmbeddingModel: ...  # id «<nombre>@<revisión>» y dimensión; no carga el modelo
+    async def embed_documents(self, texts: Sequence[str]) -> tuple[Vector, ...]: ...
+    async def embed_query(self, text: str) -> Vector: ...
+```
+
+- **La cuenta es explícita.** `search` recibe la cuenta como argumento, y es siempre la del usuario autenticado o la de la tarea: nunca sale de la consulta, del modelo ni del cliente (RN-10). Es un puerto de lectura sin unidad de trabajo: el adaptador abre su propia transacción.
+- **`SearchQuery`:** texto de 1 a 500 caracteres, filtros opcionales (`SearchFilters`: cliente, factura o presupuesto, y fechas de emisión con los dos extremos incluidos) y `limit`, 5 por defecto y como mucho 20. El texto no sale en el `repr`, para que no llegue a un log.
+- **`SearchResult`:** los documentos del histórico (`SearchHit`), del más relevante al menos, con su puntuación RRF, su posición en cada lista y los fragmentos que los han traído (`MatchedChunk`, con el importe aprobado en `Money`, nunca calculado por el modelo, RN-02). `mode` dice cómo se ha buscado: `HYBRID` o `TEXT_ONLY`.
+- **No lanza porque falle el modelo.** Si el embedding de la consulta falla, o no hay modelo configurado, busca solo por texto y lo dice en `mode` (ADR-007, ajuste 1).
+- **`EmbeddingPort` trata aparte documentos y consultas**, porque algunos modelos usan prefijos distintos; lo decide el adaptador. `embed_documents` devuelve un vector por texto, en orden, o lanza `EmbeddingError`: nunca una lista parcial. Ningún error lleva el texto de entrada. `EmbeddingModelUnavailableError` es el modelo que falta o cuya huella no coincide (LLM03).
+- **El indexado** usa dos puertos más dentro de la unidad de trabajo: `SearchIndexRepository` (`uow.search_index`: bloquear el histórico, listar los documentos indexables y sustituir los fragmentos de uno) e `IndexingQueue` (`uow.indexing_queue`: encolar el indexado en la transacción en curso).
+- **Funciones puras** en `application/search`: `chunk_historical` (troceado del histórico, sin NIF ni importes en el texto; cada línea, con el asunto del trabajo delante, ADR-007, «Cierre en el Bloque 5») y `fuse` (RRF con k = 60, agrupado por documento, con `Fraction` para que los empates sean exactos y el orden, total).
+- **`LocalEmbeddings`** carga el modelo fijado en `pinned_models.toml` desde `EMBEDDINGS_MODEL_DIR`, después de comprobar el tamaño y el SHA-256 de cada fichero, sin red, con 1 hilo de ONNX y un cálculo a la vez, fuera del bucle de eventos. Carga perezosa: en el primer cálculo. Si no carga, recuerda el fallo hasta reiniciar el proceso, en vez de volver a comprobar cientos de MB en cada búsqueda. Detalle de la imagen y del modo sin red en `docs/operacion/despliegue.md` §12.
+- **`bootstrap.py`** (`build_embeddings`) construye un `LocalEmbeddings` con el modelo de `EMBEDDINGS_MODEL`, o ninguno si está vacío, en cada proceso que lo usa: `HybridPostgresSearch` en la api, `IndexHistoricalDocument` en el worker y `ReindexAccount` en `kapataz-admin`. Con el mismo valor, los tres usan el mismo modelo, que es lo que permite comparar los vectores. La api tiene `SearchPort` conectado en el contenedor desde el Bloque 5; lo usará la herramienta `buscar_trabajos_similares` en el Bloque 6.
 
 ---
 
@@ -488,7 +526,10 @@ erDiagram
     source_documents ||--o| historical_invoices : "aprobado como"
     historical_invoices ||--|{ historical_lines : "contiene"
     historical_invoices ||--|{ historical_vat_rows : "desglosa"
-    source_documents ||--o{ chunks : "se trocea en"
+    source_documents ||--o| historical_quotes : "aprobado como"
+    historical_invoices ||--o{ chunks : "se trocea en"
+    historical_quotes ||--o{ chunks : "se trocea en"
+    chunks ||--o{ chunk_embeddings : "se vectoriza en"
     agent_runs ||--|{ agent_steps : "contiene"
 
     source_documents {
@@ -520,10 +561,23 @@ erDiagram
         fk tenant_id FK
         fk historical_invoice_id FK
     }
-    chunks {
+    historical_quotes {
         id id PK
         fk tenant_id FK
         fk source_document_id FK
+    }
+    chunks {
+        id id PK
+        fk tenant_id FK
+        fk historical_invoice_id FK
+        fk historical_quote_id FK
+        tsvector search_vector
+    }
+    chunk_embeddings {
+        fk chunk_id PK, FK
+        text model PK
+        fk tenant_id FK
+        vector embedding
     }
     agent_runs {
         id id PK
@@ -537,7 +591,7 @@ erDiagram
 ```
 
 - `source_documents` guarda el hash del fichero, único por cuenta (RF-IN-07), la clase del documento y su estado. `extractions` solo se insertan: la del modelo y cada corrección de la revisión son filas nuevas (RF-IN-06). `extraction_fields` guarda cada campo con su ruta, su valor, su confianza (`high`, `medium`, `low`, RF-IN-04) y su posición opcional en el PDF.
-- `historical_invoices`, `historical_lines` y `historical_vat_rows` son el histórico importado y aprobado, con lo impreso: el desglose por tipos, las retenciones y el total impreso. Están separados de `invoices` y no se mezclan con la serie emitida (RN-F-08, ADR-017). Un trigger impide modificarlos; solo cambia `customer_id` al fusionar clientes (RF-IN-08), y excluir el documento los borra (RN-08). Columnas, restricciones y triggers, en «Cierre de diseño en el Bloque 4» de ADR-017.
+- `historical_invoices`, `historical_lines` y `historical_vat_rows` son el histórico importado y aprobado, con lo impreso: el desglose por tipos, las retenciones, el total impreso y el asunto del trabajo (`subject`, migración 0014; ADR-017, «Ajuste del Bloque 5»). Están separados de `invoices` y no se mezclan con la serie emitida (RN-F-08, ADR-017). Un trigger impide modificarlos; solo cambia `customer_id` al fusionar clientes (RF-IN-08), y excluir el documento los borra (RN-08). Columnas, restricciones y triggers, en «Cierre de diseño en el Bloque 4» de ADR-017.
 - Los presupuestos importados van en `historical_quotes`, con las mismas reglas (ADR-017, propuesta A aprobada por Borja el 23/11/2026).
 
 Estados de un documento importado (`SourceDocument`, `domain/documents`):
@@ -574,7 +628,29 @@ stateDiagram-v2
 - Solo `approved` cuenta para consultas, precios y búsquedas (RN-08). Aprobar crea el histórico en la misma transacción.
 - `needs_review` y `ready` esperan los dos al usuario: todo documento se revisa antes de contar, cuadre o no (RF-IN-06).
 - Un motivo de revisión puede bloquear (falta un dato que el histórico necesita), pedir que se acepte expresamente si no se corrige (una cuenta que no cuadra, el NIF del cliente ausente o no válido, contenido sospechoso) o ser informativo (confianza baja). La validación aritmética es una función pura del dominio (RN-02).
-- `chunks` tiene una columna `tsvector` y otra `vector` (pgvector) para la búsqueda híbrida (ADR-007).
+- Búsqueda híbrida (ADR-007, «Ajustes aprobados el 01/12/2026»; migración 0015, fase 2.1 del Bloque 5):
+  - `chunks`: cada fragmento de un documento aprobado del **histórico**, no de `source_documents`: es de una factura (`historical_invoice_id`) o de un presupuesto (`historical_quote_id`), nunca de los dos. Es el documento entero (`chunk_kind = 'document'`) o una de sus líneas (`'line'`, con `line_position`); `UNIQUE` con `NULLS NOT DISTINCT` deja un fragmento por documento y uno por línea. Lleva el texto (`content`, hasta 8.000 caracteres y no en blanco), los metadatos para filtrar en SQL (`customer_id`, `issue_date`, `document_kind` —`factura` o `presupuesto`, coherente con su histórico— y `amount`, la base imponible del documento o la de la línea, según el troceado, en céntimos `INTEGER` como todo importe, ADR-009) y `search_vector`, una columna `tsvector` generada con la configuración `kapataz_es`, con índice GIN. Ninguna columna guarda un NIF.
+  - `kapataz_es` es `spanish` con el diccionario `unaccent` delante de `spanish_stem`: «baño» y «bano», o «tuberías» y «tuberia», dan el mismo lexema. Como `unaccent` entra como diccionario y no como función, `to_tsvector(regconfig, text)` sigue siendo `IMMUTABLE` y vale en la columna generada sin marcar nada a mano. Limitación conocida: Snowball reconoce algunos sufijos solo con tilde (`-ción`), así que «instalación» queda en `instalacion` y «instalaciones» en `instal`; lo compensa la parte vectorial. Medido en la fase 3: `docs/04-evaluacion-ia.md` §7.3 a §7.5.
+  - Claves de `chunks` hacia el histórico: `(tenant_id, historical_*_id, customer_id)` contra un `UNIQUE (tenant_id, id, customer_id)` del histórico, con `ON DELETE CASCADE` y `ON UPDATE CASCADE`. Excluir el documento borra su histórico (RN-08) y, en la misma transacción, sus fragmentos y vectores; borrar el documento también. La fusión de clientes (RF-IN-08) reasigna el histórico y la cascada cambia el cliente de sus fragmentos. Fecha e importe no necesitan cascada: el histórico no cambia.
+  - `chunk_embeddings`: el vector de un fragmento con un modelo, con `tenant_id` y RLS, y clave `(tenant_id, chunk_id)` hacia `chunks` con `ON DELETE CASCADE`. La columna es `vector` de pgvector **sin dimensión fija** y cada fila guarda el **modelo** que la calculó: cambiar de modelo es reindexar, no migrar, y la búsqueda filtra por el modelo en uso (LLM08). La clave primaria `(chunk_id, model)` deja un vector por modelo y fragmento; un `CHECK` rechaza el vector nulo, que daría `NaN` con la distancia coseno.
+  - Las dos tablas llevan la política `tenant_isolation`, como todas las de negocio (sin `FORCE`). `kapataz_app` solo tiene `SELECT`, `INSERT` y `DELETE`: reindexar es borrar e insertar.
+  - pgvector no es una extensión de confianza: la crea el superusuario (`deploy/postgres-init/10-roles.sh` y, en la base de pruebas local, `tests/integration/conftest.py`) y la migración solo comprueba que existe.
+  - Búsqueda exacta, sin índice HNSW: se revisa si una cuenta pasa de 20.000 fragmentos o la búsqueda de 200 ms en p95.
+  - **Cómo busca `HybridPostgresSearch`** (fase 2.2 del Bloque 5):
+    1. Calcula el vector de la consulta **antes** de abrir la transacción, para no tener una conexión ocupada mientras trabaja la CPU. Si falla, o no hay modelo, sigue solo por texto (`TEXT_ONLY`) y lo registra con la cuenta, el modelo y el tipo de error, nunca con el texto.
+    2. Abre una transacción `REPEATABLE READ, READ ONLY` (S5-03): las dos listas y el detalle de los fragmentos son tres consultas y tienen que ver una sola instantánea; en `READ COMMITTED`, un reindexado confirmado entre medias (borra e inserta los fragmentos con ids nuevos) dejaba en las listas ids que el detalle ya no encontraba. Al ser de solo lectura, no hay conflictos de serialización que reintentar. Fija la cuenta (`app.tenant_id`, como la unidad de trabajo) y, además de RLS, filtra cada consulta por `tenant_id` (defensa en profundidad, RN-10). Los filtros de `SearchFilters` van en SQL, como parámetros, antes de ordenar.
+    3. **Texto:** `search_vector @@` la consulta en «O», que es la de `plainto_tsquery('public.kapataz_es', …)` con sus `&` cambiados por `|`, ordenada por `ts_rank`. Con «Y» (`plainto_tsquery` o `websearch_to_tsquery` tal cual), una consulta de cuatro palabras dejaría fuera casi todo. Una consulta hecha solo de palabras vacías no trae nada por texto.
+    4. **Vectores:** distancia coseno exacta (`<=>`) contra los vectores de `chunk_embeddings` del **modelo en uso** y de su dimensión (`model = …` y `vector_dims(embedding) = …`, LLM08). Los de otro modelo no se comparan nunca.
+    5. Cada lista trae como mucho 3 fragmentos por documento y 100 en total, para que un documento de muchas líneas parecidas no tape a los demás. A igual puntuación, va primero el trabajo más reciente (fecha y, el mismo día, número) y después la posición del fragmento: así la misma búsqueda da el mismo orden después de reindexar (fase 3 del Bloque 5).
+    6. `fuse` agrupa cada lista por documento y aplica RRF con k = 60; el detalle de los fragmentos elegidos se lee en la misma transacción.
+  - **Cómo se indexa** (`IndexHistoricalDocument`): dos transacciones con el cálculo de los vectores en medio, para no tener una transacción abierta mientras trabaja la CPU.
+    1. Lee el histórico del documento; sin histórico (no aprobado o excluido), no hay nada que hacer.
+    2. Lo trocea y calcula los vectores, fuera de toda transacción. Si el modelo no está o falla, indexa solo el texto y el resultado lo dice; la búsqueda de texto ya lo encuentra, y el reindexado le pone los vectores cuando el modelo vuelva.
+    3. Bloquea el histórico con `FOR SHARE` y sustituye sus fragmentos (borra los anteriores, con sus vectores en cascada, e inserta los nuevos). Si el histórico ya no existe o es otro (se excluyó, o se excluyó y se volvió a aprobar, que encola su propio indexado), no escribe nada.
+  - **Indexado frente a exclusión:** la exclusión borra el histórico con el documento bloqueado `FOR UPDATE`: su `DELETE` espera al `FOR SHARE` del paso 3 y se lleva los fragmentos en cascada, o llega antes y el paso 3 ya no encuentra el histórico. En ningún orden quedan fragmentos de un documento excluido (RN-08).
+  - **Quién indexa:** `ApproveDocument` encola el indexado (cola «indexado», §8) en su misma transacción, igual que la carga del espacio de demostración por cada aprobado; si la aprobación no se confirma, no queda tarea. Entre la aprobación y el indexado el documento ya cuenta, pero la búsqueda aún no lo encuentra. `seed_demo` indexa además en el momento, con `ReindexAccount`, para dejar la demo lista; si el worker procesa después las tareas encoladas, escribe lo mismo.
+  - **Reindexar** (`ReindexAccount`, `kapataz-admin reindex --account-id <uuid>`) indexa uno detrás de otro, con el modelo en uso, todos los documentos de la cuenta que tienen histórico, cada uno en sus transacciones: lo que se aprueba o se excluye mientras tanto queda bien. Sustituir los fragmentos borra en cascada los vectores **de cualquier modelo**, así que tras reindexar solo quedan los del modelo en uso: la tabla admite vectores de dos modelos, pero el reindexado no los deja convivir (ADR-007, «Implementación, fase 2»).
+  - **El histórico se lee con SQL de texto** fuera de su repositorio, solo para leer: `SqlSearchIndexRepository` lo bloquea con `FOR SHARE` y lista los documentos indexables, y `HybridPostgresSearch` lo une con `chunks` para obtener el documento de origen. Nunca lo escriben (ADR-017; la guarda estructural rechaza escrituras de texto sobre `historical_*` fuera de su repositorio).
 - `agent_runs` y `agent_steps` guardan herramienta, parámetros y duración, sin contenido de documentos.
 
 ### 5.4 RLS, rol de aplicación e inmutabilidad
@@ -745,6 +821,18 @@ Notas:
 **Cuenta en cada transacción.** El router obtiene la sesión de la cookie y, con ella, el usuario y la cuenta. El caso de uso abre la transacción y fija la cuenta antes de la primera consulta. Las políticas RLS filtran por `tenant_id`. La aplicación usa un rol sin `BYPASSRLS`: si alguien olvida fijar la cuenta, la consulta no devuelve filas. Las únicas tablas sin RLS son las globales de la lista cerrada de §5.4, que solo consulta el repositorio de cuentas. La forma concreta de fijarla (un parámetro local a la transacción que leen las políticas) se cierra en el Bloque 2 con ADR-024.
 
 **Cuenta en el worker.** Cada tarea de procrastinate lleva su `tenant_id` (ADR-026). El worker fija la cuenta en cada transacción, igual que la api. Una cuenta no acapara la cola y un PDF que falla no detiene los demás.
+
+**Colas del worker** (`infrastructure/queue`). Un solo proceso, con concurrencia 1, atiende tres colas:
+
+| Cola | Tarea | Quién la encola | Reintentos y límite |
+|---|---|---|---|
+| «ingesta» | `kapataz.ingest_document`: lectura, OCR, clasificación y extracción de un PDF subido (Bloque 4) | La subida, el reintento y la reclasificación, en su transacción | 4 después del primero, con espera exponencial (unos 13 min en total); como mucho 15 min por tarea |
+| «indexado» | `kapataz.index_document`: fragmentos y vectores de un documento aprobado (ADR-007, Bloque 5) | `ApproveDocument` y la carga del espacio de demostración, en su transacción | 1, a los 5 s, solo ante un fallo inesperado; como mucho 300 s por tarea |
+| «mantenimiento» | Reencolar las tareas atascadas (periódica, cada minuto), como mucho 2 veces cada una; a la tercera, la tarea pasa a fallida y, si es una ingesta, su documento también, con motivo interno (S5-01; contador en `procrastinate.kapataz_stalled_jobs`, migración 0016) | procrastinate | — |
+
+- Las tareas de documento llevan solo identificadores (`tenant_id` y `document_id`): procrastinate escribe sus argumentos en el log (ADR-015). Una tarea sin cuenta o sin documento válidos se rechaza sin tocar datos de negocio.
+- La ingesta y el indexado **comparten el cerrojo de la cuenta** (`cuenta:<tenant_id>`, modo `mutex`) y el reparto justo de prioridad: como mucho una tarea de cada cuenta en curso a la vez, de cualquiera de las dos colas. Así tampoco corren a la vez dos indexados del mismo documento.
+- Un modelo de embeddings caído no es un fallo del indexado: se indexa solo el texto y se registra `indexado_sin_vectores` con el tipo del error. El límite de 300 s solo se agota si algo se ha colgado.
 
 **Agente.** Las herramientas son casos de uso y heredan el mismo contexto. El agente de una cuenta no encuentra datos de otra (RN-10).
 

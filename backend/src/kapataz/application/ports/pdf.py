@@ -99,8 +99,9 @@ class PdfLimits:
     render_timeout_seconds: float = 60.0
     # Memoria virtual del proceso aislado que abre el PDF (solo en Linux). Las
     # muestras se leen y se rasterizan con 128 MiB; 512 dejan margen para una
-    # página de 40 megapíxeles sin comprometer el worker, que tiene 1536 MiB
-    # (docker-compose.yml) y unos 350 ocupados por spaCy.
+    # página de 40 megapíxeles sin comprometer el worker, que tiene 2048 MiB
+    # (docker-compose.yml), unos 350 ocupados por spaCy y, desde el Bloque 5,
+    # el modelo de embeddings (docs/operacion/despliegue.md §12.5).
     max_memory_bytes: int = 512 * MIB
     # Rasterización para el OCR: 300 ppp, bajando hasta 150 si la página es
     # grande, y nunca más de 40 megapíxeles (un A4 a 300 ppp son 8,7).

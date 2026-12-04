@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "albanil/doc-044",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-044.pdf",
@@ -26,6 +26,7 @@
     "date": "2025-09-25",
     "valid_until": null,
     "due_date": "2025-11-24",
+    "subject": "Certificación n.º 3 de la obra «Trasdosados y ayudas a instalaciones»",
     "lines": [
       {
         "concept": "Trasdosado de placa de yeso laminado",

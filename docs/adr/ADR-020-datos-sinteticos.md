@@ -5,6 +5,7 @@
 - **Modificado:** 2026-11-20. Al cerrar el Bloque 3, Borja aprueba que los PDF vayan solo en `samples/`, que `seed_demo.py` no emita facturas y que la marca de RN-F-09 no se aplique a los PDF del histórico sintético. Con las correcciones de las revisiones de cierre, aprueba además que la app no use Faker, los datos de contacto no atribuibles, `may_flag_for_review` y la carga de los presupuestos facturados (decisiones 7 a 10 de «Cierre en el Bloque 3»).
 - **Modificado:** 2026-11-21. Borja aprueba las correcciones de la segunda revisión de seguridad: teléfonos en el segmento 4 del plan de numeración (S3-R-02, decisión 8) y `content_sha256` sobre el PDF entero con la estructura validada (S3-R-01, «Alcance del determinismo»).
 - **Modificado:** 2026-11-24. Borja aprueba, en el Bloque 4, el esquema 1.1.0 de la verdad de referencia, el lote de reserva de RNF-17 y que los nombres de pila sueltos no cuenten (secciones «Esquema 1.1.0» y «Lote de reserva de RNF-17»).
+- **Modificado:** 2026-12-01. Borja aprueba, en el Bloque 5, que la verdad de referencia de `evals/extraction` lleve el asunto del trabajo (`subject`). Lo implementa `qa-testing` (ver «Ajuste del Bloque 5: asunto del trabajo»).
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-CF-04, RN-F-09, RN-13, RN-05, RNF-06, RNF-07, RNF-17, RF-IN-05; al cerrar, también RF-IN-02, RF-IN-03, RF-IN-09 y RN-F-06
 - **Se cierra en:** Bloque 3. Cerrado el 20/11/2026 (ver «Cierre en el Bloque 3»).
@@ -130,6 +131,20 @@ Cada JSON recoge **lo que pone el documento**, errores incluidos. Campos princip
 El esquema sigue en 1.0.0 aunque ha cambiado durante el cierre (`may_flag_for_review`, técnicas de trampa nuevas), porque nunca se ha publicado.
 
 **Esquema 1.1.0 (Bloque 4, aprobado por Borja el 24/11/2026).** Cambio que solo añade campos; el fichero sigue siendo `extraction.schema.v1.json`. Cada dato de `personal_data` lleva `holder` (profesional, cliente, proveedor o tercero), `registered` (si está en el diccionario de la cuenta de evaluación: el profesional con nombre, nombre comercial, NIF, domicilio, teléfono, email e IBAN, y todos sus clientes con nombre, NIF y domicilio) y `common_words` (componentes del nombre que también son palabra corriente).
+
+### Ajuste del Bloque 5: asunto del trabajo (aprobado por Borja el 01/12/2026)
+
+Decisión 1 de la fase 1 del Bloque 5. El generador ya imprime el asunto (`doc.subject`, con «Trabajo:», «Obra:», «Asunto:» o «Descripción del trabajo:» según la maqueta), pero la verdad de referencia no lo recoge. Desde el Bloque 5 la extracción y el histórico lo guardan (ADR-017, «Ajuste del Bloque 5: asunto del trabajo») y la búsqueda de trabajos parecidos lo indexa (ADR-007).
+
+- **Decisión:** `extraction.subject` en cada JSON con extracción: el asunto tal como se imprime, sin la etiqueta, o `null` si el documento no lo trae. Es un cambio que solo añade un campo, como el 1.1.0.
+- **Lo implementa `qa-testing`** en el generador, con la regeneración y `--check`. Quedan para esa fase, sin decidir aquí: la versión del esquema, si el punto final que añade alguna maqueta («Asunto: … .») forma parte de lo impreso y cómo se compara el asunto en la evaluación de la extracción (`docs/04` §4.1), que no es un campo crítico de RNF-06.
+- El dominio admite asuntos de hasta 200 caracteres, con un solo espacio entre palabras y sin caracteres de control (`is_subject_text`); la verdad de referencia tiene que caber en esa forma.
+- **Implementado (01/12/2026, `qa-testing`), con lo que quedaba abierto:**
+  - Esquema **1.2.0**; el fichero sigue siendo `extraction.schema.v1.json`. `subject` es obligatorio dentro de `extraction` y vale una cadena de 1 a 200 caracteres sin espacios en los extremos ni dobles, o `null`. Cambian los dos manifiestos (`schema_version` y `dataset_sha256`) y los JSON de los dos lotes; ningún PDF.
+  - El punto de «Asunto: … .» (maqueta de texto corrido) es de la maqueta y no del asunto: la verdad no lo lleva. El valor sale de `doc.subject` con un solo espacio entre palabras, no del texto de la página.
+  - En la evaluación de la extracción, el asunto es un campo informativo, fuera de los críticos de RNF-06: se compara tras normalizar los espacios y sin distinguir mayúsculas (`docs/04` §4.1).
+  - Todas las facturas y presupuestos del generador llevan asunto: 148 en el lote de ajuste y 12 en el de reserva; `null` no aparece hoy, pero el esquema lo admite.
+  - Pruebas: `tests/unit/tools/test_synthetic_truth.py` (forma del dominio, lo impreso en el PDF tras su etiqueta en las cinco maquetas y lo que admite y rechaza el esquema).
 
 ### Lote de reserva de RNF-17 (Bloque 4, aprobado por Borja el 24/11/2026)
 

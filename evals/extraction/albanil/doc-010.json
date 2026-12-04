@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "albanil/doc-010",
   "professional": "albanil",
   "pdf": "samples/albanil/doc-010.pdf",
@@ -26,6 +26,7 @@
     "date": "2025-04-21",
     "valid_until": null,
     "due_date": "2025-06-20",
+    "subject": "Certificación n.º 1 de la obra «Solados y alicatados»",
     "lines": [
       {
         "concept": "Solado de gres porcelánico",

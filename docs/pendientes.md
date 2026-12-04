@@ -7,30 +7,25 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Lo que aparezca y no sea del bloque en curso se añade aquí, en la sección del bloque que lo resuelve, con su origen (hallazgo, fecha, agente).
 - Lo que depende de terceros (asesor, abogado, Anthropic, proveedor de envío) está al final y en el plan maestro, §1.5.
 
-## PR de limpieza (rama propia, después de integrar el Bloque 4)
-
-Aprobado por Borja el 24/11/2026: no arrastrar deuda que ya se puede cerrar. Lleva la revisión de seguridad de cierre y, si las correcciones tocan seguridad, la segunda pasada.
-
-### Seguridad de la autenticación (adelantada del Bloque 10; Borja, 24/11/2026)
-
-Hallazgos de la revisión de cierre del Bloque 1 (`seguridad-ia`, 17/11/2026). F-02, F-04, F-07, F-08 y la revocación de sesiones, hechos el 30/11/2026 (migración 0012). Decisiones de Borja de ese día: el prefijo `__Host-` solo con `COOKIE_SECURE=true` (el modo HTTP local sigue con `kapataz_*`) y, para el riesgo residual de F-02 (quien se registra después con el mismo email), un aviso en el texto del email. Probado por Borja en un navegador real el 01/12/2026, por HTTPS local con `COOKIE_SECURE=true`. Las cookies `__Host-kapataz_session` y `__Host-kapataz_csrf` tienen `Secure`, `Path=/` y no llevan `Domain`; la de sesión, además, `HttpOnly`. El CSRF se renueva al iniciar sesión, y el chat responde. En el registro, dos veces con el mismo email, la cuenta se queda con la contraseña del enlace que se abre y el otro enlace deja de valer. El texto del email no se ve en local (`EMAIL_BACKEND=fake`); lo cubre `test_smtp_email.py` (Bloque 12).
-
-- **Restos de F-01:** `kapataz-migrate` separado y `deploy.sh` con `check-compose-env.sh` (sin jq: Python de la imagen), hechos el 30/11/2026 (`plataforma-entrega`). La línea antigua `DATABASE_MIGRATION_URL` del `.env.local` del portátil, borrada por Borja el 01/12/2026.
-
-F-03 sigue en el Bloque 10.
-
-### Revisiones de código pendientes (`revisor-codigo`)
-
-- **Bloque 4 (revisiones de cierre del 28/11/2026; Borja, 29/11/2026):**
-  - Seudonimización (riesgo residual de S4-14, aceptado): un NIF no registrado partido entre dos líneas, con guion entre cifras o impreso en grupos 4+4 con un grupo que parece un año («2019 1234 Z») no se reconoce. El diccionario sigue tapando los registrados.
-
-### Restos pequeños
-
-- npm: quedan 5 vulnerabilidades moderadas en herramientas de desarrollo (`@vue/test-utils` → `js-beautify` → `editorconfig`/`glob`/`minimatch`), que solo se arreglan con `npm audit fix --force` (30/11/2026; eran 14). Borja, 30/11/2026: sin `--force`; se espera a una versión nueva de `@vue/test-utils` y se revisa en cada bloque.
-
 ## Bloque 6 (agente y chat)
 
+- Búsqueda (Bloque 5; Borja, 01/12/2026): `buscar_trabajos_similares` restituye en el servidor los seudónimos de la `descripcion` que manda Claude antes de buscar; el resultado es un DTO estructurado que pasa por `PseudonymizerPort` y va delimitado como dato.
+  - S5-07 (revisión de seguridad del cierre del Bloque 5, `seguridad-ia`, 02/12/2026): los fragmentos se seudonimizan antes de llegar a Claude (lo de arriba). Además, llevar a `SearchHit` la marca de contenido sospechoso del documento de origen (LLM01), para que el agente lo trate con más cautela, y una prueba que pase los fragmentos de las trampas del generador por el seudonimizador con fallo cerrado.
+- **S5-04: límites de la búsqueda** (revisión de seguridad del cierre del Bloque 5, `seguridad-ia`, 02/12/2026), antes de exponerla en el chat:
+  - `statement_timeout` en la transacción de `HybridPostgresSearch`;
+  - un tope de lexemas en la consulta de texto;
+  - un ejecutor propio de un hilo y con tiempo máximo para `embed_query`: hoy usa el ejecutor por defecto de `asyncio.to_thread`, y una consulta colgada ocupa un hilo para siempre;
+  - un límite por cuenta de llamadas a `buscar_trabajos_similares`.
+  - Relacionado (S5-01): el tiempo máximo del indexado en el worker cancela la espera, no el hilo de ONNX. Desde el cierre del Bloque 5 se vectoriza un fragmento por llamada, así que tras el corte solo sigue uno; pero una llamada nativa colgada para siempre dejaría el modelo bloqueado hasta reiniciar el worker (`infrastructure/queue/worker_app.py`, `INDEXING_TIMEOUT_SECONDS`). Cortarla de verdad exige el modelo en otro proceso; valorarlo con este punto o si se ve en la operación.
+- **Recuperación de extremo a extremo, con umbral** (excepción del Bloque 5, Borja, 02/12/2026; ADR-007, «Cierre en el Bloque 5»; `docs/04-evaluacion-ia.md` §4.3). recall@5 ≥ 0,85 sobre `evals/retrieval/`, con las consultas tal como las escribe el usuario y reformuladas por el agente con palabras de oficio antes de llamar a `buscar_trabajos_similares`.
+  - Es criterio de terminado del Bloque 6.
+  - Usa la API de pago, con el presupuesto que apruebe Borja.
+  - Antes, fijar qué consultas cuentan como prueba, porque las 40 de `queries-test.json` ya se han visto (hueco 21 de `docs/04` §9).
+  - Si no llega, ADR-007 se reconsidera con Borja. Datos ya vistos en la búsqueda sola (`docs/04` §7.5): en las paráfrasis, la lista de texto resta a la de vectores.
+- **Consultas sin relevantes** (Bloque 5, 02/12/2026; hueco 22 de `docs/04` §9). La híbrida devuelve siempre 5 resultados, también cuando no hay ningún trabajo parecido, y casi todos llegan solo por vectores. Decidir cuándo `buscar_trabajos_similares` responde «no hay datos» (RF-CO-06): con un umbral de similitud o calibrando con las consultas sin relevantes de `evals/retrieval/`, sin perder las paráfrasis buenas, que también llegan solo por vectores.
+- **Memoria de la api con jina y spaCy juntos** (Borja, 02/12/2026; ADR-007, «Cierre en el Bloque 5»). La api se queda en 1,5 GiB. Con jina (714 MiB, pico 859), spaCy (256 MiB), los tmpfs y el reposo, el peor caso estimado deja 35 MiB de margen. Medirlo de verdad cuando la api cargue spaCy para el chat, con el método de `docs/operacion/despliegue.md` §12.5, y llevar a Borja el resultado si no cabe.
 - `LlmPort` del chat aún no exige `SanitizedPrompt` (ADR-030). La ingesta ya usa `StructuredLlmPort`, que sí lo exige.
+- Al cerrar ADR-030, anotar en `docs/03` el riesgo residual de S4-14, aceptado por Borja el 29/11/2026. No se reconoce un NIF no registrado que está partido entre dos líneas, que lleva un guion entre cifras o que está impreso en grupos de 4+4 con un grupo que parece un año («2019 1234 Z»). Los NIF registrados los sigue tapando el diccionario. Viene de la sección «PR de limpieza», ya cerrada.
 - RF-CO-01: las herramientas del agente.
 - **schemathesis, caminos felices** (`qa-testing`, 30/11/2026): la prueba de contrato genera identificadores al azar, así que las operaciones de `/api/documents/{document_id}/…` solo llegan al 404 y al 422, y `/api/documents/events` queda fuera porque el flujo no termina. Propuesta: enlaces OpenAPI o pruebas con estado de schemathesis con las operaciones nuevas del bloque.
 - ADR-028 (registro de uso y límite mensual por cuenta hechos en el Bloque 4, con valores provisionales): unidad y valores definitivos, ponderar el caché por su precio, límite de cortesía y de demostración (que el espacio comparta el de su cuenta padre), tope global con una función `SECURITY DEFINER` (RLS impide sumar entre cuentas), RN-12 (sin IA en solo lectura) y aviso con el consumo. El límite pasa de la variable `AI_MONTHLY_TOKEN_LIMIT` a `platform_settings` en el Bloque 10.
@@ -47,6 +42,7 @@ F-03 sigue en el Bloque 10.
 
 ## Bloques 7 y 8 (presupuestos y facturación)
 
+- Búsqueda (Bloque 5; Borja, 01/12/2026, decisión 7): indexar las facturas y presupuestos que emite la app. Hasta entonces solo se indexa el histórico importado, y en la demo RF-PR-02 no ve los presupuestos, que son de la app. Los fragmentos no pueden enlazar el núcleo fiscal por clave foránea (`test_historico_separado`).
 - No hay contador de presupuestos, y los cargados por `seed_demo` ocupan `P-2026-00NN`; el caso de uso que cree presupuestos chocaría con ellos (M-5 del Bloque 3).
 - Conectar `IssueInvoice` a `bootstrap` con `SystemInfo` configurable (NIF de KodigoLab y número de instalación).
 - Actualizar el estado del presupuesto al emitir.
@@ -72,8 +68,13 @@ F-03 sigue en el Bloque 10.
 - `seed_demo` lanzado en el host guarda los PDF del histórico en el `UPLOADS_DIR` del host, no en el volumen `kapataz-uploads`; para que la app los vea hay que ejecutarlo en `kapataz-tools` con `samples/` y `evals/` montados en solo lectura (`plataforma-entrega`).
 - Cuentas de cortesía: hoy se crean como cuenta normal (`tenants.kind = 'standard'`; el CHECK de la migración 0001 solo admite `standard` y `demo`). El glosario (30/11/2026) recoge ese estado. Propuesta de `arquitecto-python`: añadir `courtesy` a `TenantKind` y al CHECK cuando llegue el paso al espacio de demostración (RN-13, RF-CF-04), con su migración, el trigger `tenants_check_hierarchy` (hoy el padre de un `demo` tiene que ser `standard`) y el glosario a la vez.
 
+## Bloque 9 (voz)
+
+- Memoria del worker con Whisper (`arquitecto-python`, cierre de ADR-007, 02/12/2026). Desde el Bloque 5, el worker carga jina (unos 0,7 GiB), spaCy y Tesseract, con un límite de 2 GiB. Hay que medir si Whisper cabe junto a ellos o si la transcripción va en un worker o una cola aparte (ADR-011, ADR-026).
+
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
+- Reindexado de la búsqueda para todas las cuentas (`--all`; Bloque 5, decisión 9): necesita enumerar cuentas bajo RLS con una función `SECURITY DEFINER` de metadatos; confirmar que cabe en ADR-024.
 - **F-03** (Borja, 23/11/2026): el registro enumera cuentas por el tiempo de respuesta, porque el SMTP es síncrono y solo se envía si el email es nuevo; con el registro cerrado, el 403 revela la lista de emails habilitados. Con la cola de procrastinate ya se puede enviar el email desde ella.
 - Límite de intentos de login y bloqueo creciente (ADR-025).
 - Cambio y recuperación de contraseña (RF-AC-03): deben pasar por `application/use_cases/password_change.py::replace_password`, que revoca todas las sesiones (limpieza, 30/11/2026).
@@ -86,6 +87,9 @@ F-03 sigue en el Bloque 10.
 - Alerta de cola atascada (ADR-026), con el resto de la monitorización; umbral por fijar (Borja, 24/11/2026). Hasta entonces, el worker lo vigila solo el healthcheck de Compose.
 - RNF-10: contrastes automáticos.
 - S4-10: sin tope de flujos SSE por cuenta; cada aviso relee la base de datos por cada suscripción y la sesión solo se comprueba al conectar. Tope por cuenta y sesión, y cortar los flujos al cerrar sesión.
+- S5-09 (RGPD, revisión de seguridad del cierre del Bloque 5, `seguridad-ia`, 02/12/2026), con el borrado de cuenta (RF-AC-06):
+  - `chunks` y `chunk_embeddings` son datos derivados del histórico con nombres de clientes (en el texto del fragmento): deben entrar en el RAT, en la EIPD y en los plazos de conservación, como el histórico del que salen;
+  - su clave foránea a `tenants` no tiene cascada, así que el borrado de cuenta tiene que borrarlos antes (o llegar a ellos por la cascada del histórico) y comprobar que no queda ninguno.
 - S4-11 (RGPD, con RF-AC-06): no se pueden borrar los documentos descartados o excluidos ni su PDF; borrarlos si no tienen histórico, y que el cierre de cuenta elimine `<UPLOADS_DIR>/<tenant>/`. Los plazos de conservación, con la asesoría.
 - RN-12 en la revisión: la sesión no dice si la suscripción está activa, así que la pantalla solo pasa a solo lectura tras el primer `suscripcion-inactiva`. Llevar el estado de la suscripción en la sesión.
 - Consumo de IA visible para el usuario: cuántos tokens lleva gastados y cuándo se renueva el límite mensual (P4 de `docs/05-diseno-importacion.md` §11; Borja, 25/11/2026). Hasta entonces, el aviso del límite solo sale cuando falla el primer documento.
@@ -102,10 +106,14 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 
 ### Despliegue en el VPS (respuestas del administrador del 12/11/2026, recogidas en ADR-014)
 
+- Servidor de referencia (Bloque 5, 01/12/2026): ningún documento lo define, aunque lo usan el criterio de terminado del Bloque 5, RNF-14 y RNF-16 (hueco 23 de `docs/04` §9). Fijarlo (el VPS compartido con KronoQR) y repetir allí la medida del reindexado completo de la demo, hecha de forma provisional en el portátil con los límites del worker.
+  - **Con jina** (modelo de producción desde el 02/12/2026), el reindexado tarda en el portátil 28-30 s y 32 s (electricista y albañil) desde la fase 4, con los fragmentos de uno en uno; antes, 86 s y 109 s (`docs/operacion/despliegue.md` §12.5). En el servidor tiene que bajar de 2 min; si no, ADR-007 se reconsidera.
+  - **Memoria:** dimensionar el servidor para un worker y un `kapataz-tools` de 2 GiB y una api de 1,5 GiB, además de PostgreSQL y lo que ya corre en el VPS.
 - Respondido: el proxy es el nginx de KronoQR; la red compartida es `kronoqr-app` (172.18.0.0/16 de confianza); los secretos van en `/opt/kapataz/.env`; `kapataz.kodigolab.es` es producción y no habrá staging (Borja, 12/11/2026); volúmenes `kapataz-db-data` y `kapataz-uploads`; despliegue manual por imagen etiquetada y vuelta atrás a la etiqueta anterior.
 - Al desplegar la primera versión, el administrador añade al nginx el bloque de `kapataz.kodigolab.es`, apuntando a `kapataz:8000`, con redirección a HTTPS, cabeceras `X-Forwarded-*`, `proxy_buffering off` y tiempos de espera de 300 s para el SSE, y `client_max_body_size 50m`. La subida de PDF de la app admite 41 MiB por petición (2 PDF de 20 MiB; ADR-010, S4-01), por debajo de esos 50 MiB; comprobarlo con la fila «Tamaño de subida» de `docs/operacion/despliegue.md` §8.
 - Con el SMTP de producción, abrir un email de verificación real: comprobar el aviso de F-02 («si no reconoces este registro, no abras el enlace»), que el enlace apunta a `https://kapataz.kodigolab.es/verificar-email` y que caduca a las 24 horas. En local no se puede ver, porque `EMAIL_BACKEND=fake` no guarda nada (01/12/2026).
 - Pedir al administrador (S4-13): un `limit_req` y un `limit_conn` por IP para `location = /api/documents` en el bloque de `kapataz.kodigolab.es`, según la propuesta comentada de `docs/operacion/despliegue.md` §10 (2 subidas a la vez y unas 10 por minuto por IP). La api ya exige sesión antes de leer el cuerpo y limita a 2 las subidas de una cuenta (ADR-010), pero no puede frenar a varias cuentas o muchas conexiones desde una misma IP antes de que lleguen. Las zonas `limit_req_zone`/`limit_conn_zone` van en el contexto `http` del nginx compartido, así que las decide él; anotarlo en ADR-014 cuando conteste.
+- S5-05 (revisión de seguridad del cierre del Bloque 5, `seguridad-ia`, 02/12/2026): la api y el worker tienen salida a internet. Comprobar una vez, con red y con `tcpdump` o `strace`, que onnxruntime 1.32 (con `ORT_DISABLE_TELEMETRY=1`) y huggingface_hub (con `HF_HUB_OFFLINE=1` y `HF_HUB_DISABLE_TELEMETRY=1`) no abren ninguna conexión al cargar el modelo y calcular. Después, restringir la salida de la red `kapataz-egress` a la API de Anthropic y al SMTP.
 - Requisitos del servidor (`docs/operacion/despliegue.md`): Docker con Compose v2 2.24 o posterior, git, age y un usuario de despliegue en el grupo `docker`; `.env` con permisos 600; la clave pública de age en `.deploy/backup-recipients.txt`; confirmar la subred real de `kronoqr-app`.
 - Corregido en su propuesta: la clave es `ANTHROPIC_API_KEY`, no `OPENAI_API_KEY`; hasta la 1.0.0 las imágenes se etiquetan por commit (ADR-032); solo el servicio `kapataz` entra en `kronoqr-app` y la base de datos queda en una red interna.
 - Pedir al administrador que la base de datos de KronoQR no esté en `kronoqr-app`, y anotarlo en ADR-014.
@@ -136,6 +144,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - 19 propuestas de seguridad abiertas (`docs/03-modelo-amenazas.md` §8; P-14 ya resuelta).
 - Umbrales de evaluación sin fijar (`docs/04-evaluacion-ia.md`).
 - 13 preguntas de diseño abiertas (`docs/02-arquitectura.md`, §Diseño).
+- npm: quedan 5 vulnerabilidades moderadas en herramientas de desarrollo (`@vue/test-utils` → `js-beautify` → `editorconfig`/`glob`/`minimatch`), que solo se arreglan con `npm audit fix --force` (30/11/2026; eran 14). Borja, 30/11/2026: sin `--force`. Se espera a una versión nueva de `@vue/test-utils` y se revisa en cada bloque.
 
 ## Excepción aprobada: prueba del Bloque 1 con un móvil real
 
@@ -147,7 +156,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 
 Borja, 30/11/2026: aplazada por presupuesto, hasta que él avise de que se puede lanzar. Debe hacerse antes de la 1.0.0. Se junta con las evaluaciones de pago del Bloque 6 si para entonces ya existen.
 
-- Tramo 1 (prueba corta de 5 documentos y barrido low/medium/high) y tramo 2 (confirmación ×2 y variante sin seudónimos), según `docs/04-evaluacion-ia.md` §4.1. Guía para Borja en `docs/pruebas_IA_coste/README.md`; arnés en `backend/tests/evals/`. Antes de lanzarlo, rehacer la estimación con los precios del día.
+- Tramo 1 (prueba corta de 5 documentos y barrido low/medium/high) y tramo 2 (confirmación ×2 y variante sin seudónimos), según `docs/04-evaluacion-ia.md` §4.1. Guía para Borja en `docs/pruebas_IA_coste/README.md`; arnés en `backend/tests/evals/`. Antes de lanzarlo, rehacer la estimación con los precios del día y con el prompt de extracción versión 2 (asunto del trabajo, Bloque 5, 01/12/2026): pide un campo más y cambia su huella.
 - Queda sin medir: RNF-06 (precisión en campos críticos), RNF-05 (tiempo por documento), la clasificación, la confianza de los campos erróneos y el coste real por documento. El criterio de terminado del Bloque 4 se cumple a medias hasta entonces.
 - Queda sin decidir: modelo y `effort` en `platform_settings` (sin ellos, la app responde «IA no disponible»), y una llamada frente a dos.
 - Queda abierta la condición de S4-07: si el modelo marca `texto_oculto` en las trampas.

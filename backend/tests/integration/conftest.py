@@ -9,7 +9,8 @@ Dos formas de configurarlo:
    base``) y se migra a la última versión.
 2. **Solo un superusuario** (local, con un contenedor temporal):
    ``TEST_DATABASE_URL`` con el superusuario. Se crea una base de datos nueva
-   por ejecución, los roles si faltan, y las conexiones adoptan cada rol con
+   por ejecución, con la extensión ``vector``, los roles si faltan, y las
+   conexiones adoptan cada rol con
    ``SET ROLE`` al conectar: RLS y permisos se evalúan contra ese rol igual que
    si iniciara sesión con él. Las bases creadas se borran al terminar.
 
@@ -50,6 +51,7 @@ BEGIN
 END
 $$;
 """
+_CREATE_VECTOR = "CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public"
 
 
 @dataclass(frozen=True)
@@ -123,6 +125,10 @@ def create_database() -> Iterator[Callable[[], TestDatabase]]:
         asyncio.run(_admin(server_url, _CREATE_ROLES, f"CREATE DATABASE {name} OWNER {OWNER_ROLE}"))
         created.append(name)
         url = server_url.set(database=name)
+        # pgvector no es de confianza: la crea el superusuario, como
+        # deploy/postgres-init/10-roles.sh, y la migración 0015 solo comprueba
+        # que existe.
+        asyncio.run(_admin(url, _CREATE_VECTOR))
         return TestDatabase(urls={APP_ROLE: url, OWNER_ROLE: url}, set_role=True)
 
     yield create

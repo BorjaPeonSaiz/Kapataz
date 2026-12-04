@@ -2,6 +2,9 @@
 // se normalizan y se envía el objeto completo (PUT .../extraction). No se calcula ningún importe.
 import type { ExtractionValues } from "./api";
 
+/** Máximo de caracteres del asunto (`maxLength` del contrato). */
+export const SUBJECT_MAX_LENGTH = 200;
+
 export interface PartyForm {
   name: string;
   tax_id: string;
@@ -26,6 +29,7 @@ export interface ExtractionForm {
   issue_date: string;
   valid_until: string;
   due_date: string;
+  subject: string;
   issuer: PartyForm;
   customer: PartyForm;
   lines: LineForm[];
@@ -66,6 +70,7 @@ export function fromValues(v: ExtractionValues): ExtractionForm {
     issue_date: s(v.issue_date),
     valid_until: s(v.valid_until),
     due_date: s(v.due_date),
+    subject: s(v.subject),
     issuer: party(v.issuer),
     customer: party(v.customer),
     lines: (v.lines ?? []).map((l) => ({
@@ -120,6 +125,7 @@ export function toValues(f: ExtractionForm): ExtractionValues {
     issue_date: text(f.issue_date),
     valid_until: text(f.valid_until),
     due_date: text(f.due_date),
+    subject: text(f.subject),
     issuer: party(f.issuer),
     customer: party(f.customer),
     lines: f.lines.map((l) => ({

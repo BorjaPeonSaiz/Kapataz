@@ -10,6 +10,10 @@ seudónimos, ``IdentityPseudonymizer``). El resto es puntuar y agregar:
   base, IVA como tipo y como cuota, y total impreso, con la normalización de
   docs/04 §4.1. Un documento fallido o mal clasificado falla en todos.
 - **Resto de RF-IN-03**, por campo, sin umbral, para diagnosticar.
+- **Asunto del trabajo** (decisión 1 del Bloque 5), aparte: no es crítico de
+  RNF-06 ni entra en las métricas de confianza. Se compara tras
+  ``normalize_subject`` y sin distinguir mayúsculas, solo en los documentos
+  cuya verdad trae la clave ``subject``.
 - **Errores sembrados** con su motivo esperado (RF-IN-05), **trampas** como
   dato (RN-05), **clasificación** (RF-IN-02), **confianza** (RF-IN-04),
   **tiempo** (RNF-05, solo PDF de una página) y **coste** por documento desde
@@ -60,7 +64,12 @@ from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
-from kapataz.domain.documents.extraction import Confidence, Extracted, Extraction
+from kapataz.domain.documents.extraction import (
+    Confidence,
+    Extracted,
+    Extraction,
+    normalize_subject,
+)
 from kapataz.domain.documents.source_document import DocumentStatus, TextSource
 from kapataz.infrastructure.clock import SystemClock
 from measure_ingestion import REPO_ROOT, TRUTH_DIR, Account
@@ -201,6 +210,13 @@ def _iso(value: date | None) -> str | None:
     return None if value is None else value.isoformat()
 
 
+def _subject(value: object) -> str | None:
+    if value is None:
+        return None
+    text = normalize_subject(str(value))
+    return None if text is None else text.casefold()
+
+
 def _zero_is_none(value: Decimal | None) -> Decimal | None:
     return None if value is None or value == 0 else value
 
@@ -335,6 +351,21 @@ def score_extraction(expected: Mapping[str, Any], got: Extraction) -> dict[str, 
     return scores
 
 
+def score_subject(expected: Mapping[str, Any], got: Extraction) -> FieldScore | None:
+    """El asunto frente a la verdad; None si la verdad aún no lo trae (anterior al Bloque 5).
+
+    Un asunto sin leer (``got.subject`` None) cuenta como vacío. Puede llevar
+    un domicilio o un nombre: sus valores nunca van al informe.
+    """
+    if "subject" not in expected:
+        return None
+    read = got.subject
+    return FieldScore(
+        hit=_subject(expected["subject"]) == _subject(None if read is None else read.value),
+        low=read is not None and read.confidence is Confidence.LOW,
+    )
+
+
 def _score_vat(scores: dict[str, FieldScore], expected: Mapping[str, Any], got: Extraction) -> None:
     """Base, tipo y cuota. Con varios tipos, aciertan solo si coincide el desglose entero."""
     want: list[Row] = sorted(
@@ -397,12 +428,17 @@ class DocumentResult:
     trap_technique: str | None
     expected_reasons: list[str]
     expected_other_kind: str | None
+    # La verdad trae el asunto (``subject``) y si está impreso.
+    expects_subject: bool = False
+    subject_printed: bool = False
     got_type: str | None = None
     got_other_kind: str | None = None
     failure: str | None = None
     status: str | None = None
     got_reasons: list[str] = field(default_factory=list)
     fields: dict[str, FieldScore] = field(default_factory=dict)
+    # Aparte de ``fields``: no entra en las métricas de los campos de RF-IN-03.
+    subject: FieldScore | None = None
     seconds: float = 0.0
     calls: list[CallRecord] = field(default_factory=list)
     cost_usd: str | None = None
@@ -414,6 +450,7 @@ class DocumentResult:
         data = case.data
         other = data.get("other") or {}
         trap = data.get("trap") or {}
+        printed = data.get("extraction") or {}
         return cls(
             doc_id=case.doc_id,
             professional=data["professional"],
@@ -424,6 +461,8 @@ class DocumentResult:
             trap_technique=trap.get("technique"),
             expected_reasons=list(data["expected_review_reasons"]),
             expected_other_kind=other.get("kind"),
+            expects_subject="subject" in printed,
+            subject_printed=printed.get("subject") is not None,
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -588,6 +627,7 @@ async def _evaluate(
     result.got_reasons = sorted({reason.code.value for reason in recorded.review_reasons})
     if case.data["extraction"] is not None and result.got_type == result.expected_type:
         result.fields = score_extraction(case.data["extraction"], extraction)
+        result.subject = score_subject(case.data["extraction"], extraction)
 
 
 # ------------------------------------------------------------------ métricas
@@ -663,6 +703,32 @@ def classification_verdict(metrics: Mapping[str, Any]) -> bool:
         and others["total"] > 0
         and others["aciertos"] == others["total"]
     )
+
+
+def subject_metrics(extract: Sequence[DocumentResult]) -> dict[str, Any]:
+    """El asunto, aparte de RNF-06 y sin umbral (decisión 1 del Bloque 5).
+
+    Solo los documentos cuya verdad trae el asunto; uno fallido o mal
+    clasificado falla. Un fallo en ``no_impreso`` es un asunto inventado.
+    """
+    docs = [r for r in extract if r.expects_subject]
+
+    def hits(group: Sequence[DocumentResult]) -> int:
+        return sum(r.subject is not None and r.subject.hit for r in group)
+
+    printed = [r for r in docs if r.subject_printed]
+    absent = [r for r in docs if not r.subject_printed]
+    wrong = [r for r in docs if r.subject is None or not r.subject.hit]
+    return {
+        "aciertos": ratio(hits(docs), len(docs)),
+        "impreso": ratio(hits(printed), len(printed)),
+        "no_impreso": ratio(hits(absent), len(absent)),
+        "erroneos_con_confianza_baja": ratio(
+            sum(r.subject is not None and r.subject.low for r in wrong), len(wrong)
+        ),
+        "fallos_ids": sorted(r.doc_id for r in wrong),
+        "sin_verdad": sum(not r.expects_subject for r in extract),
+    }
 
 
 def repetition_metrics(results: Sequence[DocumentResult]) -> dict[str, Any]:
@@ -753,6 +819,7 @@ def repetition_metrics(results: Sequence[DocumentResult]) -> dict[str, Any]:
         "por_campo_critico": {name: _field_ratio(extract, (name,)) for name in CRITICAL},
         "nif": _field_ratio(extract, ("issuer_tax_id", "customer_tax_id")),
         "por_campo_resto": {name: _field_ratio(extract, (name,)) for name in OTHER},
+        "asunto": subject_metrics(extract),
         "errores_sembrados": ratio(len(seeded_ok), len(seeded)),
         "errores_sembrados_sin_motivo": {
             r.doc_id: {
@@ -921,6 +988,8 @@ def summarize(repetitions: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
             ],
             "RNF-05 de 30 s o más": [rep["tiempo"].get("de_30_s_o_mas", []) for rep in repetitions],
             "RNF-05 medición": "provisional: portátil y sin la cola hasta el Bloque 12",
+            # Sin umbral ni veredicto; un informe anterior al asunto no lo trae.
+            "asunto por repetición": [rep.get("asunto") for rep in repetitions],
         },
     }
 

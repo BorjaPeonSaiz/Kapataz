@@ -5,7 +5,9 @@ cerrada. La cola vive en su propio esquema (migración 0006) y sus tablas no
 llevan RLS: el worker reparte las tareas de todas las cuentas. Esta prueba
 fija que ese esquema solo tiene las tablas de procrastinate y que no aparece
 ningún otro esquema con tablas, para que nadie esquive RLS creando una tabla de
-negocio fuera de ``public``.
+negocio fuera de ``public``. La única tabla propia de Kapataz en ese esquema es
+el contador de reencolados de las tareas atascadas (migración 0016, S5-01):
+el id de la tarea y un número, sin datos de ninguna cuenta.
 """
 
 import asyncio
@@ -22,6 +24,7 @@ QUEUE_TABLES = frozenset(
         "procrastinate_events",
         "procrastinate_periodic_defers",
         "procrastinate_workers",
+        "kapataz_stalled_jobs",
     }
 )
 

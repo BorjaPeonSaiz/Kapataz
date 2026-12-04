@@ -9,7 +9,7 @@ Procedimiento de despliegue en producción (`https://kapataz.kodigolab.es`) y en
 | `kapataz` | api (FastAPI + build de Vue), `uvicorn` en `0.0.0.0:8000` | `kapataz-internal`, `kapataz-egress`, `kronoqr-app` | ninguno |
 | `kapataz-worker` | `python -m kapataz.worker` | `kapataz-internal`, `kapataz-egress` | ninguno |
 | `kapataz-db` | `pgvector/pgvector:pg16`, fijada por digest | `kapataz-internal` | ninguno |
-| `kapataz-tools` | misma imagen; solo con `run --rm`: `kapataz-admin`, con el rol de la app | `kapataz-internal` | ninguno |
+| `kapataz-tools` | misma imagen; solo con `run --rm`: `kapataz-admin`, con el rol de la app y los límites del worker | `kapataz-internal` | ninguno |
 | `kapataz-migrate` | misma imagen; solo con `run --rm` desde `deploy.sh` y `local-up.sh`: `alembic upgrade head` con el rol propietario | `kapataz-internal` | ninguno |
 
 - **Redes:**
@@ -17,7 +17,7 @@ Procedimiento de despliegue en producción (`https://kapataz.kodigolab.es`) y en
   - `kapataz-egress` da salida a internet a la api y al worker (API de Claude, SMTP).
   - `kronoqr-app` es la red del nginx de KronoQR. Es externa: la crea KronoQR, y solo se une `kapataz`.
 - **Volúmenes:** `kapataz-db-data` (PostgreSQL) y `kapataz-uploads` (ficheros, en `/data/uploads`). Tienen nombre fijo y no dependen del nombre del proyecto.
-- **Imagen:** `kapataz:<commit>` hasta la 1.0.0 y `kapataz:<versión>` después (ADR-032). Se construye en el propio servidor y nunca se descarga de un registro (`pull_policy: never`). Nunca se usa `latest`.
+- **Imagen:** `kapataz:<commit>` hasta la 1.0.0 y `kapataz:<versión>` después (ADR-032). Se construye en el propio servidor y nunca se descarga de un registro (`pull_policy: never`). Nunca se usa `latest`. Lleva dentro un modelo de embeddings, de solo lectura, que se carga sin red (sección 12).
 - **Roles de PostgreSQL** (`deploy/postgres-init/10-roles.sh`, se ejecuta al crear el volumen):
   - `kapataz_owner` es propietario de la base de datos y del esquema; ejecuta las migraciones.
   - `kapataz_app` es el rol de la aplicación, sin `BYPASSRLS`, sin propiedad de tablas y sin permiso para crear objetos.
@@ -62,6 +62,7 @@ Ese modo usa el perfil `https` de Compose: para pararlo todo, añade `--profile 
 - Docker Engine con el plugin Compose v2 (2.24 o posterior), `git` y `age` (`apt install age`), para las copias cifradas.
 - Un usuario de despliegue con acceso por clave SSH y en el grupo `docker`. No se despliega como root.
 - Cortafuegos con solo 22, 80 y 443 abiertos. Kapataz no publica ningún puerto.
+- Disco para las imágenes: cada una ocupa unos 1,3 GB sin comprimir, de los que unos 250 MB son el modelo de embeddings, compartido entre versiones con el mismo modelo (sección 12.5). Se conservan al menos dos (sección 5). La construcción descarga el modelo de `huggingface.co` una sola vez: después sale de la caché de BuildKit.
 
 ## 4. Primer despliegue
 
@@ -264,6 +265,8 @@ El resultado de estas comprobaciones se anota en el PR del bloque.
 - **`Falta KAPATAZ_IMAGE_TAG`:** se ha llamado a `docker compose` directamente. En el servidor se usa `sh deploy/compose.sh`, y en local, `sh deploy/local-up.sh` o `--env-file .env.local`.
 - **`network kronoqr-app declared as external, but could not be found`:** en local, ejecuta `sh deploy/local-up.sh`, que la crea. En el servidor, KronoQR no está en marcha.
 - **`502` en nginx:** `kapataz` no está sano o no está en `kronoqr-app`. Revisa `sh deploy/compose.sh ps` y `docker network inspect kronoqr-app`.
+- **La búsqueda va solo por texto** (log `embeddings_modelo_no_disponible`, con el modelo y el tipo de error): el modelo de la imagen no carga. Si el motivo es `EmbeddingModelUnavailableError`, falta un fichero o su huella no es la del fijado; la imagen está dañada o `EMBEDDINGS_MODEL_DIR` apunta a otro sitio, y se reconstruye. Si es otro, suele ser memoria: compara `docker stats` con el límite (sección 12.5). El fallo se recuerda hasta reiniciar el contenedor.
+- **`deploy/check-compose-env.sh`: «EMBEDDINGS_MODEL lo fija la imagen»:** el `.env` tiene una línea `EMBEDDINGS_MODEL=`. Bórrala: el modelo se elige al construir la imagen (sección 12).
 - **La IP de todos los clientes es `172.18.x.x`:** `FORWARDED_ALLOW_IPS` no coincide con la subred de `kronoqr-app`, o nginx no envía `X-Forwarded-For`. uvicorn 0.54.0, fijado en `backend/pyproject.toml`, admite rangos CIDR en esa opción.
 
 ## 11. Prueba del bloque de nginx en local
@@ -392,3 +395,150 @@ Notas:
 - **Cuándo recargar:** tras añadir el bloque, ejecuta `docker exec kronoqr-nginx-1 nginx -t` y después `docker exec kronoqr-nginx-1 nginx -s reload`.
 - **Comprobación:** `curl -sI https://kapataz.kodigolab.es/api/health` debe devolver `200` con `strict-transport-security`.
 - **Copia local (para el equipo de Kapataz):** `deploy/local-tls/kapataz.conf` reproduce este bloque para el HTTPS local ([https-local.md](https-local.md)). Los dos se cambian a la vez.
+
+## 12. Modelo de embeddings
+
+La búsqueda híbrida (ADR-007) calcula embeddings con un modelo abierto en nuestro servidor (fastembed, ONNX en CPU). El worker vectoriza los documentos, en la cola «indexado», y la api, la consulta, con 1 hilo, con carga perezosa en la primera búsqueda y, si el modelo falla, con búsqueda solo por texto.
+
+### 12.1 El modelo va dentro de la imagen
+
+- **Un solo modelo por imagen.** El fichero de fijado (`backend/src/kapataz/infrastructure/embeddings/pinned_models.toml`) fija cada candidato con su repositorio de Hugging Face, la revisión (un commit), los ficheros, su tamaño y su SHA-256. El Dockerfile tiene una etapa `embeddings-<clave>` por candidato, que descarga cada fichero con `ADD --checksum=sha256:…`: si la huella no coincide, el build falla. El argumento de construcción `EMBEDDINGS_MODEL_KEY` elige la etapa, y BuildKit solo construye, y solo descarga, esa.
+- **Las etapas no se escriben a mano.** Las genera `deploy/embeddings_dockerfile.py` desde el fichero de fijado. Si cambia el fijado, `python3 deploy/embeddings_dockerfile.py --write` (en Windows, `uv run --no-project --python 3.12 python deploy/embeddings_dockerfile.py --write`). El job `lint · plataforma` del CI lo comprueba con `--check`.
+- **Dónde queda.** En `/opt/kapataz/models/embeddings/<directorio>/` (`EMBEDDINGS_MODEL_DIR`), de root, con ficheros `0644` y directorios `0755`: el usuario 10001 lo lee y no lo puede cambiar. El build lo comprueba como el usuario 10001: el modelo que anuncia la imagen está en el fichero de fijado y su huella coincide.
+- **Sin red.** La imagen fija `HF_HUB_OFFLINE=1`, `HF_HUB_DISABLE_TELEMETRY=1`, `TOKENIZERS_PARALLELISM=false` y `ORT_DISABLE_TELEMETRY=1` (onnxruntime 1.32 trae telemetría hacia Microsoft, huggingface_hub también tiene la suya, y la api y el worker tienen salida a internet; RNF-01), y `docker-compose.yml` los repite para la api, el worker y `kapataz-tools`. Nada se descarga al arrancar. `LocalEmbeddings` vuelve a comprobar la huella antes de cargar el modelo.
+- **`EMBEDDINGS_MODEL` lo fija la imagen**, en la etapa del modelo que lleva, y no se pone en Compose ni en el `.env`: así la imagen nunca anuncia un modelo que no tiene. Solo se admite `EMBEDDINGS_MODEL=` vacío en el `.env`, que apaga los embeddings: la búsqueda va solo por texto. `deploy/check-compose-env.sh` lo comprueba en el CI y en cada despliegue y vuelta atrás, junto con el modo sin red.
+- **Capas.** Las del modelo van debajo de las de la app: una versión nueva de Kapataz con el mismo modelo no repite sus cientos de MB en el disco del servidor.
+
+Claves (la tabla completa, con tamaño y licencia, está en el bloque generado del Dockerfile):
+
+| `EMBEDDINGS_MODEL_KEY` | `EMBEDDINGS_MODEL` | Dimensión | Ficheros |
+|---|---|---|---|
+| `paraphrase-multilingual-minilm-l12-v2` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | 384 | 252 MB |
+| `jina-embeddings-v2-base-es` (por defecto, el de producción) | `jinaai/jina-embeddings-v2-base-es` | 768 | 644 MB |
+| `potion-multilingual-128m` | `minishlab/potion-multilingual-128M` | 256 | 531 MB |
+
+El modelo por defecto es jina, elegido en la fase 3 del Bloque 5 midiendo los tres (`docs/04-evaluacion-ia.md` §4.3; Borja, 02/12/2026). El de producción es siempre el valor por defecto del Dockerfile (`ARG EMBEDDINGS_MODEL_KEY`): `deploy.sh` no pasa otro, el job `imagen` del CI construye y prueba ese, y se cambia en un PR.
+
+### 12.2 Cambiar de modelo
+
+Cambiar de modelo, o de revisión, es reindexar, no migrar: cada vector guarda el modelo que lo calculó (`<nombre>@<revisión>`), y la búsqueda solo usa los del modelo en uso. Hasta reindexar, la búsqueda de una cuenta sigue solo por texto.
+
+1. PR que cambia `ARG EMBEDDINGS_MODEL_KEY` en el Dockerfile.
+2. Despliegue normal (sección 5).
+3. Reindexado de cada cuenta con `kapataz-admin`, desde `kapataz-tools` (que tiene los mismos límites que el worker): `sh deploy/compose.sh run --rm kapataz-tools kapataz-admin reindex --account-id <uuid>`.
+
+Una vuelta atrás a una imagen con otro modelo deja la búsqueda solo por texto hasta reindexar con ese modelo.
+
+### 12.3 Construir con otro candidato en local
+
+```sh
+EMBEDDINGS_MODEL_KEY=paraphrase-multilingual-minilm-l12-v2 KAPATAZ_IMAGE_TAG=medir-minilm sh deploy/local-up.sh
+# o solo la imagen:
+docker build --build-arg EMBEDDINGS_MODEL_KEY=paraphrase-multilingual-minilm-l12-v2 -t kapataz:medir-minilm .
+```
+
+`docker-compose.local.yml` pasa `EMBEDDINGS_MODEL_KEY` al build solo si tiene valor (en `.env.local` o en la terminal); si no, vale el del Dockerfile. Borra las imágenes de medida al terminar (`docker image rm kapataz:medir-…`).
+
+### 12.4 Medir el reindexado con los límites del worker
+
+Decisión 9 del Bloque 5 (provisional hasta tener el servidor de referencia, Bloque 12): el reindexado completo de la demo se mide en el portátil, dentro del contenedor y con los límites de CPU y memoria del worker.
+
+```sh
+sh deploy/local-up.sh                       # imagen, base de datos, migraciones; después, la demo
+sh deploy/measure-reindex.sh -- kapataz-admin reindex --account-id <uuid de la cuenta de la demo>
+# con otro candidato, cada uno con su imagen:
+KAPATAZ_IMAGE_TAG=medir-minilm sh deploy/measure-reindex.sh -- kapataz-admin reindex --account-id <uuid>
+```
+
+`measure-reindex.sh` ejecuta la orden en `kapataz-tools` con `run --rm`. Ese servicio tiene en `docker-compose.yml` los mismos límites que `kapataz-worker` (`x-kapataz-worker-resources`: 1 CPU, 2048 MiB y 256 procesos; reserva de 256 MiB), la misma imagen y el rol de la app, sujeto a RLS. Dentro del contenedor:
+
+- lee los límites del cgroup (`cpu.max` y `memory.max`) y se niega a medir si no están;
+- escribe el modelo de embeddings de la imagen;
+- mide el tiempo de la orden, con la carga del modelo incluida, como en un reindexado desde cero;
+- escribe la memoria máxima del contenedor (`memory.peak` del cgroup v2).
+
+No usa una imagen que no exista: si falta, pide `local-up.sh`, para no medir una construida con otro modelo. El resultado se anota en la tabla de `docs/04-evaluacion-ia.md` (fase 3) y se repite en el servidor de referencia antes de la 1.0.0 (`docs/pendientes.md`).
+
+### 12.5 Tamaño y memoria
+
+Medido en local el 02/12/2026 con Docker Desktop 29.7 (WSL2): con MiniLM en la fase 2 y con jina, el modelo de producción, en la fase 4 del Bloque 5.
+
+**Imagen** (suma de capas sin comprimir; entre paréntesis, comprimida):
+
+| Imagen | Tamaño | Diferencia |
+|---|---|---|
+| `main` tras el Bloque 4, sin embeddings | 0,92 GB (302 MB) | |
+| Con MiniLM (fase 2, provisional) | 1,29 GB (565 MB) | +252 MB del modelo, en capas propias y compartidas entre versiones; +122 MB de dependencias (fastembed, onnxruntime, tokenizers) en la capa de la app |
+| **Con jina (la de producción)** | **1,68 GB (730 MB)** | +392 MB frente a MiniLM: el ONNX de jina pesa 641 MB (unos 360 MB comprimido) y el de MiniLM, 252 MB. Va en sus propias capas, debajo de la app |
+| Etapa `ocr-test` con jina (solo CI) | 1,99 GB (825 MB) | las dependencias de desarrollo |
+
+Docker Desktop con el almacén de containerd muestra «2,41 GB» en `docker image ls` porque suma la imagen comprimida y la descomprimida.
+
+En el servidor la imagen se construye allí mismo (sección 1): el primer build con jina descarga de Hugging Face sus 644 MB, con la huella comprobada, y los siguientes reutilizan esas capas mientras no cambie el modelo. Hay que contar con unos 0,4 GB más de disco por la imagen y otro tanto por la caché de BuildKit.
+
+**Memoria de jina cargado** (`LocalEmbeddings` en la imagen, sin red y de solo lectura; `load()`, 20 consultas y 64 fragmentos cortos, y VmRSS/VmHWM de `/proc/self/status`):
+
+| Medida | Con los límites de la api (1,5 CPU, 1536 MiB) | Con los del worker (1 CPU, 2048 MiB) |
+|---|---|---|
+| RSS de Python antes de cargar | 32 MiB | 32 MiB |
+| RSS con el modelo cargado | 746 MiB | 836 MiB |
+| Pico (VmHWM) tras calcular | 890 MiB | 890 MiB |
+| Pico del contenedor (`memory.peak`) | 854 MiB | 854 MiB |
+| Carga (huella + ONNX) | 3,1 s | 3,2 s |
+| Consulta, p50 y máximo de 20 | 31 y 41 ms | 31 y 38 ms |
+| 64 fragmentos cortos | 2,2 s | 2,7 s |
+| Veces en el límite del cgroup | 0 | 0 |
+
+La RSS con el modelo cargado cambia de una ejecución a otra; el pico, no. jina añade al proceso unos 715 MiB cargado y unos 860 MiB de pico; MiniLM añadía 630 y 660. Para comparar:
+
+- la api en reposo usa unos 130 MiB (`docker stats`);
+- el modelo de spaCy de la seudonimización (`es_core_news_md`) añade unos 256 MiB;
+- los tmpfs de subida de la api (`/tmp` 64 MiB y `/var/tmp` 192 MiB) cuentan en su límite cuando se llenan.
+
+**Presupuesto de la api (límite: 1536 MiB; Borja, 02/12/2026).**
+
+- **Hoy, con jina:** 130 MiB en reposo, más 715 del modelo, más hasta 256 de tmpfs: unos 1.100 MiB, con pico de 1.245.
+- **Desde el Bloque 6,** cuando la api seudonimice el chat con spaCy, 256 MiB más: unos 1.356 MiB, con pico de 1.500. Quedan 36 MiB en el peor caso: cuatro subidas a la vez que llenan los tmpfs mientras se calcula una consulta. Hay que medirlo de nuevo con spaCy cargado en la api (Bloque 6).
+- El job `imagen` del CI carga el modelo con `--memory 1g`, la parte del presupuesto de la api que le toca al modelo: un modelo que no cabe en 1 GiB solo, tampoco cabe en la api. Con jina, el contenedor llega a 855 MiB, sin tocar el límite.
+
+**Presupuesto del worker (límite: 2048 MiB desde el 02/12/2026; antes, 1536).** El worker procesa una tarea cada vez (`concurrency=1`), pero lo que carga se queda: jina, desde el primer indexado, y spaCy, desde la primera importación.
+
+- **Indexar** (medido, sin spaCy, con los fragmentos de uno en uno y sin la arena de onnxruntime): el proceso llega a 994 MiB (VmHWM) y el contenedor, a 956 MiB. Es el pico de la carga del modelo: el cálculo no lo supera.
+- **Lo que se queda tras indexar,** con el modelo aún cargado: 872-895 MiB de RSS (816-837 anónimos), casi lo mismo que jina recién cargado. En el worker, que no se reinicia entre tareas, esa es la base desde el primer indexado. Antes de la fase 4 eran 1.423-1.452 MiB (1.367-1.395 anónimos): onnxruntime se quedaba en su arena la memoria del lote más grande.
+- **Importar con OCR después de indexar** (estimado, no medido): esos 895 MiB, más spaCy (256 MiB), más el proceso aislado que abre el PDF (128 MiB con las muestras; su límite es de 512 MiB de memoria virtual) y Tesseract: unos 1,3 GB con las muestras. Con un PDF que agote el límite del proceso aislado, unos 1,7 GB: cabe, con unos 380 MiB de margen. Antes eran 1,85 y 2,2 GB: con ese PDF, OOM.
+- **Se revisa** con la medida en el servidor de referencia (sección 12.4) y con Whisper (Bloque 9). Si entonces no cabe, el indexado puede ir a un proceso hijo, como el PDF: devolvería también los 836 MiB del modelo, a cambio de cargarlo (unos 2-3 s) en cada tarea.
+
+**Por qué el indexado retenía memoria y cómo se corrigió** (Borja, 02/12/2026: lotes más pequeños y sin la arena; el proceso hijo, solo si no bastaba). Medido con la imagen de jina y el método de la sección 12.4, en una base propia con la demo cargada (`measure_retrieval.py --model none`), dentro del mismo proceso que reindexa y con el modelo aún cargado, como en el worker. Demo del electricista, 1 CPU y 2048 MiB:
+
+| `LocalEmbeddings` | Reindexado | Pico del proceso (VmHWM) | RSS tras indexar (anónima) | Pico del contenedor |
+|---|---|---|---|---|
+| Lotes de 32, con arena (antes) | 81,7 s | 1.436 MiB | 1.436 (1.379) MiB | 1.405 MiB |
+| Lotes de 32, sin arena | 112,3 s | 1.318 MiB | 889 (832) MiB | 1.276 MiB |
+| De uno en uno, con arena | 23,7 s | 994 MiB | 914 (857) MiB | 956 MiB |
+| **De uno en uno, sin arena (ahora)** | **22,3-26,2 s** | **994 MiB** | **872-873 (816) MiB** | **956 MiB** |
+
+- **El lote era el problema.** Cada documento manda junto su fragmento de documento (hasta 471 tokens en la demo) y sus líneas (18 tokens de mediana). En un lote, ONNX rellena cada texto hasta el más largo, y la atención crece con el cuadrado de esa longitud: casi todo el cálculo y la memoria eran relleno. De uno en uno, el reindexado es casi 4 veces más rápido, y el pico lo marca el fragmento más largo, que el tokenizador de jina corta en 512 tokens.
+- **La arena retenía el pico.** Con los lotes de 32, `malloc_trim` solo devolvía 19 MiB (de 1.436 a 1.417): no era el `malloc` de glibc, sino la arena de onnxruntime. Sin ella, la memoria vuelve al terminar cada cálculo.
+- **Los vectores no cambian:** los 271 fragmentos del electricista dan exactamente los mismos vectores en lotes de 32 y de uno en uno (diferencia máxima 0), y las métricas de las 60 consultas de desarrollo son las mismas (híbrida 0,8497).
+- **Peor caso del troceado** (un fragmento de documento de 2.000 caracteres y 50 líneas de 1.000, sin palabras reconocibles, todos cortados a 512 tokens): de uno en uno y sin arena, el proceso no pasa del pico de la carga (888 MiB) y se queda en 778; con arena, en 946. Con los lotes de 32 de antes, vectorizar seguidos los fragmentos de la demo llevó el contenedor a 1.981 MiB, a 67 del límite.
+- **La consulta no cambia:** es un solo texto. Con los límites de la api, el embedding de la consulta tarda lo mismo con la arena y sin ella (p50 de 30,7-31,5 ms frente a 30,6-32,6 ms, en 35 medidas tras 5 de calentamiento), así que la api usa el mismo ajuste.
+- **No hace falta el proceso hijo:** tras indexar, el worker retiene 37-59 MiB por encima de jina recién cargado (836 MiB), y con el peor PDF del OCR quedan unos 380 MiB de margen. Un proceso hijo solo devolvería además el propio modelo.
+
+**Reindexado con jina y los límites del worker** (2048 MiB, 1 CPU; base de datos propia, desechable; demo con el troceado con contexto; tiempo de `kapataz-admin reindex` con la carga del modelo). Desde la fase 4, con los fragmentos de uno en uno y sin la arena de onnxruntime:
+
+| Demo | Documentos | Fragmentos | Tiempo de la orden | Pico del contenedor | Pico del proceso (VmHWM) | Veces en el límite | Antes (lotes de 32, con arena) |
+|---|---|---|---|---|---|---|---|
+| Electricista | 45 | 271 | 28,4-30,1 s (tres ejecuciones) | 955-956 MiB | 994 MiB | 0 | 85,4-88,5 s; 1.410-1.452 MiB |
+| Albañil | 39 | 256 | 32,0-32,2 s (tres ejecuciones) | 956 MiB | 994 MiB | 0 | 108,8-125,2 s; 1.417-1.422 MiB |
+
+Las dos demos quedan muy por debajo de 2 min en el portátil; el umbral cuenta en el servidor de referencia (Bloque 12). El tiempo lo marca la CPU: antes, con 1536 MiB, el reindexado tardaba lo mismo que con 2048 y el contenedor tocaba el límite 704 veces, liberando caché, sin OOM (`evals/retrieval/results/contenedor-reindexado-troceado-con-contexto-20261202.json`).
+
+**Fase 3: los tres candidatos** (02/12/2026; `docs/04-evaluacion-ia.md` §7.3), con los límites de entonces (api y worker en 1536 MiB):
+
+| Modelo | Lo que añade cargado | Pico (VmHWM) | Presupuesto de la api con spaCy |
+|---|---|---|---|
+| MiniLM | 630 MiB | 660 MiB | 1.272 MiB (pico 1.302) |
+| jina | 714 MiB | 859 MiB | 1.356 MiB (pico 1.501), con 35 MiB de margen |
+| potion | 1.092 MiB | 1.250 MiB | 1.734 MiB: no cabe |
+
+El pico (`memory.peak`) del reindexado con 1536 MiB fue de 0,86-0,92 GB con MiniLM, 1,42-1,43 GB con potion y 1,50-1,51 GB con jina, con la caché de página del fichero del modelo incluida.

@@ -205,6 +205,11 @@ def extraction_from_truth(
     Es lo que daría un extractor perfecto. Lanza ``DemoHistoryError`` si un
     campo no tiene la forma esperada, y los errores del dominio si un valor no
     es válido.
+
+    El asunto (``extraction.subject``, ADR-020) es opcional en el JSON: sin la
+    clave, la extracción queda «sin leer», como una verdad anterior al asunto;
+    con ``null``, «seguro que no está impreso». El texto ya viene normalizado
+    y no se toca: si no lo está, lo rechaza el dominio.
     """
     printed = _object(truth.get("extraction"), "extraction")
     withholding = _object_or_empty(printed.get("withholding"), "withholding")
@@ -220,6 +225,7 @@ def extraction_from_truth(
         issue_date=_ok(_date(printed.get("date"), "date")),
         valid_until=_ok(_date(printed.get("valid_until"), "valid_until")),
         due_date=_ok(_date(printed.get("due_date"), "due_date")),
+        subject=_subject(printed),
         lines=tuple(_line(line) for line in _list(printed.get("lines"), "lines")),
         vat_breakdown=tuple(
             ExtractedVatRow(
@@ -240,6 +246,12 @@ def extraction_from_truth(
         total=_ok(_money(printed.get("total"), "total")),
         amount_due=_ok(_money(printed.get("amount_due"), "amount_due")),
     )
+
+
+def _subject(printed: Json) -> Extracted[str] | None:
+    if "subject" not in printed:
+        return None
+    return _ok(_optional_text(printed["subject"], "subject"))
 
 
 def _ok[T](value: T | None) -> Extracted[T]:

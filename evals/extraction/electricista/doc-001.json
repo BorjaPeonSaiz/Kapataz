@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "electricista/doc-001",
   "professional": "electricista",
   "pdf": "samples/electricista/doc-001.pdf",
@@ -26,6 +26,7 @@
     "date": "2025-01-13",
     "valid_until": null,
     "due_date": "2025-01-28",
+    "subject": "Reparación de avería eléctrica",
     "lines": [
       {
         "concept": "Desplazamiento a domicilio",

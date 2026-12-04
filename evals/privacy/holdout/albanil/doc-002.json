@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "holdout/albanil/doc-002",
   "professional": "albanil",
   "pdf": "samples/holdout/albanil/doc-002.pdf",
@@ -26,6 +26,7 @@
     "date": "2025-06-04",
     "valid_until": "2025-07-04",
     "due_date": null,
+    "subject": "Solados y alicatados",
     "lines": [
       {
         "concept": "Solado de gres porcelánico",

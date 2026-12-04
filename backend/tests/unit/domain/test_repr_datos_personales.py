@@ -32,7 +32,10 @@ from kapataz.application.ports.pdf import DocumentPage, PdfPageText
 from kapataz.application.ports.pseudonymizer import KnownParty, PartyRole
 from kapataz.application.ports.structured_llm import SystemPrompt
 from kapataz.application.use_cases.demo_space import DemoDiscarded, DemoImportedDocument
-from kapataz.application.use_cases.documents.correct_extraction import PartyCorrection
+from kapataz.application.use_cases.documents.correct_extraction import (
+    ExtractionCorrection,
+    PartyCorrection,
+)
 from kapataz.application.use_cases.documents.get_document_file import DocumentFile
 from kapataz.application.use_cases.documents.import_documents import (
     AlreadyImported,
@@ -59,11 +62,12 @@ from kapataz.domain.documents.content_hash import ContentHash
 from kapataz.domain.documents.errors import DuplicateDocumentError
 from kapataz.domain.documents.extraction import (
     Confidence,
+    DocumentKind,
     Extracted,
     ExtractedParty,
     ExtractionField,
 )
-from kapataz.domain.documents.historical import HistoricalParty
+from kapataz.domain.documents.historical import HistoricalParty, historical_from
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import (
     DocumentStatus,
@@ -75,6 +79,7 @@ from kapataz.domain.redaction import ELLIPSIS, masked_repr, redacted
 from kapataz.domain.settings.iban import Iban
 from kapataz.domain.settings.phone_number import PhoneNumber
 from kapataz.domain.settings.professional import Professional
+from tests.unit.domain.document_factories import extraction
 
 NOW = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
 # IBAN de ejemplo publicado (ISO 13616), no una cuenta de nadie.
@@ -85,9 +90,10 @@ IBAN = "ES9121000418450200051332"
 # Campos que, por su nombre, llevan datos personales o secretos: personas,
 # razones sociales, contactos, domicilios, NIF, nombres de fichero (suelen
 # llevar el del cliente), el PDF, el hash de la contraseña, el token de sesión
-# y el contenido canónico del registro (que lleva nombres y NIF). Los textos
-# libres (conceptos, descripciones, motivos) no están: son del oficio, no de
-# personas.
+# y el contenido canónico del registro (que lleva nombres y NIF). El asunto
+# de un documento importado sí está: suele decir dónde es la obra o de quién
+# («Reforma del local de Ruiz en la calle Mayor»). Los demás textos libres
+# (conceptos, descripciones, motivos) no están: son del oficio, no de personas.
 SENSITIVE_FIELDS = frozenset(
     {
         "name",
@@ -111,6 +117,7 @@ SENSITIVE_FIELDS = frozenset(
         "tax_id",
         "password_hash",
         "canonical_json",
+        "subject",
     }
 )
 # Objetos de valor que se ocultan en su propio ``repr``: un campo de estos
@@ -136,6 +143,7 @@ USER = UserId(UUID(int=2))
 FILENAME = "Factura-Quiroga-Peñalver.pdf"
 PDF = b"%PDF-1.7 Marta Quiroga Penalver, Calle Wenceslao Yague 17"
 SESSION_TOKEN = "sesion-de-prueba-sesion-de-prueba"
+SUBJECT = "Reforma del baño en Calle Wenceslao Yagüe 17"
 
 
 def _customer() -> Customer:
@@ -146,6 +154,17 @@ def _customer() -> Customer:
         tax_id=TaxId(NIF),
         address=ADDRESS,
         created_at=NOW,
+    )
+
+
+def _historical(kind: DocumentKind) -> object:
+    return historical_from(
+        extraction(kind=kind, subject=Extracted(SUBJECT, Confidence.HIGH)),
+        historical_id=UUID(int=7),
+        tenant_id=TENANT,
+        source_document_id=SourceDocumentId(UUID(int=6)),
+        customer_id=CustomerId(UUID(int=3)),
+        approved_at=NOW,
     )
 
 
@@ -201,6 +220,10 @@ SAMPLES: tuple[object, ...] = (
     ExtractionField("customer.name", "el nombre del cliente", Extracted(NAME, Confidence.HIGH)),
     ExtractionField("issuer.tax_id", "el NIF del emisor", Extracted(PRINTED_NIF, Confidence.HIGH)),
     ExtractionField("customer.address", "el domicilio", Extracted(ADDRESS, Confidence.HIGH)),
+    ExtractionField("subject", "el asunto", Extracted(SUBJECT, Confidence.MEDIUM)),
+    extraction(subject=Extracted(SUBJECT, Confidence.HIGH)),
+    _historical(DocumentKind.INVOICE),
+    _historical(DocumentKind.QUOTE),
     SystemInfo(
         producer_name=NAME,
         producer_tax_id=TaxId("A58818501"),
@@ -235,6 +258,7 @@ SAMPLES: tuple[object, ...] = (
     AlreadyImported(FILENAME, DuplicateDocumentError(SourceDocumentId(UUID(int=6)), NOW)),
     Rejected(FILENAME, ApplicationError("El fichero no es un PDF.")),
     PartyCorrection(name=NAME, tax_id=PRINTED_NIF, address=ADDRESS),
+    ExtractionCorrection(issuer=PartyCorrection(), customer=PartyCorrection(), subject=SUBJECT),
     IssuedSession(token=SESSION_TOKEN, expires_at=NOW),
     KnownParty(
         role=PartyRole.CUSTOMER,
@@ -385,10 +409,13 @@ def test_el_barrido_encuentra_las_dataclasses_del_dominio_y_la_aplicacion() -> N
 @pytest.mark.req("RNF-01")
 def test_toda_dataclass_con_datos_personales_tiene_muestra() -> None:
     sampled = {type(sample) for sample in SAMPLES}
+    # Una base que no se instancia (la de factura y presupuesto del histórico)
+    # queda cubierta por las muestras de sus subclases, que heredan su repr.
     missing = {
         cls.__qualname__: exposed
         for cls in SWEPT_DATACLASSES
-        if (exposed := _exposed_sensitive_fields(cls)) and cls not in sampled
+        if (exposed := _exposed_sensitive_fields(cls))
+        and not any(issubclass(kind, cls) for kind in sampled)
     }
     assert not missing, (
         "Estas dataclasses enseñarían datos personales en su repr: ocúltalos con "
@@ -462,6 +489,22 @@ def test_los_nombres_y_domicilios_dejan_ver_la_inicial() -> None:
     assert "email='m...@...es'" in repr(
         AuthenticatedUser(user_id=USER, tenant_id=TENANT, email=EMAIL, session_id=SessionId(USER))
     )
+
+
+@pytest.mark.req("RNF-01")
+@pytest.mark.req("RF-IN-03")
+def test_el_asunto_deja_ver_solo_la_inicial() -> None:
+    subject = Extracted(SUBJECT, Confidence.HIGH)
+    read = extraction(subject=subject)
+    invoice = _historical(DocumentKind.INVOICE)
+
+    assert "subject=Extracted(value='R...', confidence=<Confidence.HIGH: 'high'>" in repr(read)
+    assert "subject='R...'" in repr(invoice)
+    assert repr(invoice).startswith("HistoricalInvoice(")
+    assert "subject='R...'" in repr(_historical(DocumentKind.QUOTE))
+    assert "value='R...'" in repr(ExtractionField("subject", "el asunto", subject))
+    # Sin leer, no hay nada que ocultar.
+    assert "subject=None" in repr(extraction())
 
 
 @pytest.mark.req("RNF-01")

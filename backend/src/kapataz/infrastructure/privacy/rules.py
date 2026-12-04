@@ -26,7 +26,13 @@ from kapataz.application.ports.pseudonymizer import (
     KnownParty,
     PseudonymizationError,
 )
-from kapataz.domain.customers.tax_id import TaxId, normalize_printed_tax_id
+from kapataz.domain.compatible_text import compatible_view, original_span
+from kapataz.domain.customers.tax_id import (
+    TAX_ID_SHAPE,
+    normalize_printed_tax_id,
+    printed_tax_id_spans,
+    registered_tax_id_pattern,
+)
 
 
 class Layer(IntEnum):
@@ -141,11 +147,12 @@ def _loose_identifier_pattern(value: str, *, separators: str) -> str:
 
 
 def _tax_id_pattern(value: str) -> str:
-    # Los separadores del dominio (``normalize_printed_tax_id``), uno como mucho
-    # entre dos caracteres. Aquí sí cruzan de línea: el valor es el registrado,
-    # así que no hay falsos positivos, y un NIF registrado partido entre dos
-    # líneas también se tapa.
-    return _loose_identifier_pattern(value, separators=r"(?:\s|[./\-])?")
+    # El mismo criterio que el troceado de la búsqueda para un NIF ya conocido
+    # (``registered_tax_id_pattern``): un separador como mucho entre dos
+    # caracteres, también un guion tipográfico (S5-02, S5-10). Cruza de línea:
+    # el valor es el registrado, así que no hay falsos positivos, y un NIF
+    # registrado partido entre dos líneas también se tapa.
+    return registered_tax_id_pattern(value)
 
 
 def _phone_pattern(value: str) -> str | None:
@@ -411,35 +418,22 @@ IBAN_PATTERN = re.compile(
     r"(?![A-Za-z0-9])"
 )
 ACCOUNT_PATTERN = re.compile(r"(?<![\d\w])\d{4}[ \-]?\d{4}[ \-]?\d{2}[ \-]?\d{10}(?![\d\w])")
-# NIF con su forma exacta (DNI, NIE, K/L/M y CIF): se sustituye aunque el
-# control no cuadre, porque un NIF mal escrito o mal leído por el OCR sigue
-# identificando a alguien.
-STRICT_TAX_ID_PATTERN = re.compile(
-    r"(?<![A-Za-z0-9])(?:\d{8}[A-Z]|[XYZKLM]\d{7}[A-Z]|[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J])"
-    r"(?![A-Za-z0-9])",
-    re.IGNORECASE,
-)
+# NIF escrito de corrido con su forma exacta (DNI, NIE, K/L/M y CIF): se
+# sustituye aunque el control no cuadre, porque un NIF mal escrito o mal leído
+# por el OCR sigue identificando a alguien. La forma es la del dominio.
+STRICT_TAX_ID_PATTERN = TAX_ID_SHAPE
 # NIF con separadores («12.345.678-Z», «B-39.145.198», «12.345.678/Z»): solo
-# si el control cuadra, validado con el objeto de valor del dominio (TaxId).
-# Admite los separadores del dominio (``normalize_printed_tax_id``), uno como
-# mucho entre dos caracteres y sin cruzar de línea: cualquier espacio de la
-# línea (también el duro y el fino de un PDF), punto, guion y barra. Entre dos
-# cifras no admite guion, que es lo que separa las partes de un número de
-# documento («F-2025-0002» tiene la forma de un CIF). Se busca desde cada
-# posición (la búsqueda va dentro de un «lookahead»): un candidato que no
-# valida («X 12345678») no tapa al NIF que empieza dentro («12345678Z»).
-_INLINE_SPACE = r"[^\S\n\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]"
-_TAX_ID_EDGE = rf"(?:{_INLINE_SPACE}|[./\-])"
-_TAX_ID_MIDDLE = rf"(?:{_INLINE_SPACE}|[./])"
-LOOSE_TAX_ID_PATTERN = re.compile(
-    rf"(?<![A-Za-z0-9])(?=(?P<nif>(?:[A-Z]{_TAX_ID_EDGE}?)?\d(?:{_TAX_ID_MIDDLE}?\d){{6,7}}"
-    rf"{_TAX_ID_EDGE}?[A-Z0-9])(?![A-Za-z0-9])(?!,\d))",
-    re.IGNORECASE,
-)
+# si el control cuadra. Los busca ``printed_tax_id_spans`` del dominio, la
+# misma función que usan el troceado de la búsqueda y el log, para que lo que
+# llega a Claude y lo que se indexa no puedan divergir (hallazgo R5-01). El
+# hueco entre dos caracteres lo fija el dominio (de uno a cuatro espacios de la
+# línea; hallazgo S5-10).
 # Un grupo de cuatro cifras que parece un año (separado del resto) no es de un
 # NIF, que se imprime de corrido o de tres en tres: es una fecha («a
-# 28/02/2025») o un número de documento («F/2025/0002»).
+# 28/02/2025») o un número de documento («F/2025/0002»; hallazgo S4-14).
 _YEAR_GROUP = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
+# Lo que sigue a la parte entera de un importe: «B 12.345.674,90» no es un NIF.
+_DECIMAL_TAIL = re.compile(r",\d")
 # Teléfono español de 9 cifras, con o sin prefijo, en cualquier agrupación. Se
 # admite el segmento 4, sin atribuir, que usan los datos sintéticos (ADR-020).
 # No se confunde con un importe: un importe lleva coma decimal.
@@ -511,13 +505,21 @@ NAME_AFTER_TITLE_PATTERN = re.compile(
 )
 
 
-def _valid_tax_id(value: str) -> bool:
-    return TaxId.from_printed(value) is not None
+def _printed_tax_id_in(text: str, start: int, end: int) -> bool:
+    """Si el NIF válido de ``text[start:end]`` no es una fecha, un número con año ni un importe.
+
+    Solo puede ser la parte entera de un importe si acaba en cifra: con el
+    control en letra, «12.345.678-Z,600123456» es un NIF seguido de un
+    teléfono (hallazgo S5-12).
+    """
+    if _YEAR_GROUP.search(text[start:end]) is not None:
+        return False
+    return not (text[end - 1].isdigit() and _DECIMAL_TAIL.match(text, end))
 
 
-def _printed_tax_id(value: str) -> bool:
-    """Un NIF impreso con separadores, válido, que no es una fecha ni un número con año."""
-    return _valid_tax_id(value) and _YEAR_GROUP.search(value) is None
+def _printed_tax_ids(text: str) -> list[tuple[int, int]]:
+    """Tramos de los NIF impresos con separadores que se sustituyen."""
+    return printed_tax_id_spans(text, accept=_printed_tax_id_in)
 
 
 def _iban_like(value: str) -> bool:
@@ -528,53 +530,71 @@ def _iban_like(value: str) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class _Rule:
-    pattern: re.Pattern[str]
+    """Una regla de expresiones regulares: sus tramos son lo que encuentran y acepta ``accept``."""
+
+    # Casi siempre una sola. Si fueran varias y sus tramos se solaparan, los
+    # resuelve ``resolve`` como los de dos reglas.
+    patterns: tuple[re.Pattern[str], ...]
     kind: AliasKind
     key: Callable[[str], str]
     accept: Callable[[str], bool] | None = None
     group: str | int = 0
 
+    def spans(self, text: str) -> Iterator[tuple[int, int]]:
+        for pattern in self.patterns:
+            for match in pattern.finditer(text):
+                # El punto final es parte de «S.L.»; en lo demás, puntuación de la frase.
+                trailing = " \t," if self.kind is AliasKind.ORGANIZATION else " \t.,"
+                value = match.group(self.group).rstrip(trailing)
+                if not value or (self.accept is not None and not self.accept(value)):
+                    continue
+                start = match.start(self.group)
+                yield start, start + len(value)
+
+
+@dataclass(frozen=True, slots=True)
+class _PrintedTaxIdRule:
+    """El NIF impreso con separadores: lo busca el dominio (``printed_tax_id_spans``).
+
+    Los tramos válidos que se solapan llegan ya juntos: en «a 00000000 T»,
+    «a 00000000» es un CIF válido y «00000000 T», un DNI válido, y se tapan con
+    un solo seudónimo.
+    """
+
+    kind: AliasKind
+    key: Callable[[str], str]
+
+    def spans(self, text: str) -> list[tuple[int, int]]:
+        return _printed_tax_ids(text)
+
 
 # Orden de prioridad dentro de la capa de patrones: el primero gana si se solapan.
-_RULES: tuple[_Rule, ...] = (
-    _Rule(EMAIL_PATTERN, AliasKind.EMAIL, email_key),
-    _Rule(OCR_EMAIL_PATTERN, AliasKind.EMAIL, email_key),
-    _Rule(IBAN_PATTERN, AliasKind.IBAN, iban_key, _iban_like),
-    _Rule(ACCOUNT_PATTERN, AliasKind.IBAN, iban_key),
-    _Rule(STRICT_TAX_ID_PATTERN, AliasKind.TAX_ID, tax_id_key),
-    _Rule(LOOSE_TAX_ID_PATTERN, AliasKind.TAX_ID, tax_id_key, _printed_tax_id, group="nif"),
-    _Rule(PHONE_PATTERN, AliasKind.PHONE, phone_key),
-    _Rule(INTERNATIONAL_PHONE_PATTERN, AliasKind.PHONE, phone_key),
-    _Rule(ADDRESS_PATTERN, AliasKind.ADDRESS, text_key),
-    _Rule(POSTAL_TOWN_PATTERN, AliasKind.ADDRESS, text_key),
-    _Rule(COMPANY_PATTERN, AliasKind.ORGANIZATION, text_key),
-    _Rule(COMMUNITY_PATTERN, AliasKind.ORGANIZATION, text_key),
-    _Rule(NAME_AFTER_LABEL_LINE_PATTERN, AliasKind.PERSON, text_key, group="name"),
-    _Rule(NAME_AFTER_LABEL_PATTERN, AliasKind.PERSON, text_key, group="name"),
-    _Rule(NAME_BEFORE_TAX_ID_PATTERN, AliasKind.PERSON, text_key, group="name"),
-    _Rule(NAME_AFTER_TITLE_PATTERN, AliasKind.PERSON, text_key, group="name"),
+_RULES: tuple[_Rule | _PrintedTaxIdRule, ...] = (
+    _Rule((EMAIL_PATTERN,), AliasKind.EMAIL, email_key),
+    _Rule((OCR_EMAIL_PATTERN,), AliasKind.EMAIL, email_key),
+    _Rule((IBAN_PATTERN,), AliasKind.IBAN, iban_key, _iban_like),
+    _Rule((ACCOUNT_PATTERN,), AliasKind.IBAN, iban_key),
+    _Rule((STRICT_TAX_ID_PATTERN,), AliasKind.TAX_ID, tax_id_key),
+    _PrintedTaxIdRule(AliasKind.TAX_ID, tax_id_key),
+    _Rule((PHONE_PATTERN,), AliasKind.PHONE, phone_key),
+    _Rule((INTERNATIONAL_PHONE_PATTERN,), AliasKind.PHONE, phone_key),
+    _Rule((ADDRESS_PATTERN,), AliasKind.ADDRESS, text_key),
+    _Rule((POSTAL_TOWN_PATTERN,), AliasKind.ADDRESS, text_key),
+    _Rule((COMPANY_PATTERN,), AliasKind.ORGANIZATION, text_key),
+    _Rule((COMMUNITY_PATTERN,), AliasKind.ORGANIZATION, text_key),
+    _Rule((NAME_AFTER_LABEL_LINE_PATTERN,), AliasKind.PERSON, text_key, group="name"),
+    _Rule((NAME_AFTER_LABEL_PATTERN,), AliasKind.PERSON, text_key, group="name"),
+    _Rule((NAME_BEFORE_TAX_ID_PATTERN,), AliasKind.PERSON, text_key, group="name"),
+    _Rule((NAME_AFTER_TITLE_PATTERN,), AliasKind.PERSON, text_key, group="name"),
 )
 
 
 def pattern_spans(text: str) -> list[Span]:
     spans: list[Span] = []
     for priority, rule in enumerate(_RULES):
-        for match in rule.pattern.finditer(text):
-            # El punto final es parte de «S.L.»; en lo demás, puntuación de la frase.
-            trailing = " \t," if rule.kind is AliasKind.ORGANIZATION else " \t.,"
-            value = match.group(rule.group).rstrip(trailing)
-            if not value or (rule.accept is not None and not rule.accept(value)):
-                continue
-            start = match.start(rule.group)
+        for start, end in rule.spans(text):
             spans.append(
-                Span(
-                    start,
-                    start + len(value),
-                    rule.kind,
-                    Layer.PATTERN,
-                    rule.key(value),
-                    rank=priority,
-                )
+                Span(start, end, rule.kind, Layer.PATTERN, rule.key(text[start:end]), rank=priority)
             )
     return spans
 
@@ -685,47 +705,18 @@ def apply(text: str, spans: Iterable[Span], table: AliasTable) -> str:
 
 # ----------------------------------------------------------------- forma compatible (NFKC)
 #
-# Un dato con caracteres de compatibilidad («１２.３４５.６７８-Z», con cifras de
-# ancho completo; «Ｚ»; un espacio duro) se ve y lo lee el modelo igual que el
-# normal, pero los patrones y ``TaxId`` (que solo admite ASCII) no lo
-# reconocen. El diccionario y los patrones se pasan también sobre la forma
-# NFKC del texto, carácter a carácter, y sus tramos se llevan a las posiciones
-# del original. Lo que se envía es el texto original con los tramos
-# sustituidos: la normalización solo sirve para encontrar, nunca cambia lo que
-# no se tapa (ni «m²» ni «1.º»).
-#
-# NFKC no quita los caracteres de formato (Cf: guion blando U+00AD, anchura
-# cero U+200B-U+200D, U+2060, U+FEFF...). Dentro de un identificador
-# («12345678\u200bZ») no se ven y el modelo los lee como si no estuvieran,
-# pero rompen los patrones. En la vista se quitan, con el mismo criterio que
-# ``application/interpretation/suspicious.py``.
-
-
-def _format_char(char: str) -> bool:
-    return unicodedata.category(char) == "Cf"
-
-
-def compatible_view(text: str) -> tuple[str, list[int]]:
-    """El texto en NFKC carácter a carácter, con la posición en ``text`` de cada carácter.
-
-    Carácter a carácter para que cada uno de la vista venga de uno solo del
-    original (un «①» da «1»; un «㎡», «m2», y las dos letras apuntan a él). Los
-    caracteres de formato (Cf) no dan nada: un tramo de la vista que los
-    rodea abarca en el original también el invisible.
-    """
-    chars: list[str] = []
-    positions: list[int] = []
-    for index, char in enumerate(text):
-        normal = "" if _format_char(char) else unicodedata.normalize("NFKC", char)
-        chars.append(normal)
-        positions.extend([index] * len(normal))
-    return "".join(chars), positions
+# El diccionario y los patrones se pasan también sobre la vista compatible del
+# texto (``compatible_view``, del dominio: NFKC carácter a carácter, sin
+# caracteres de formato y con los guiones tipográficos como «-»), y sus tramos
+# se llevan a las posiciones del original. Lo que se envía es el texto original
+# con los tramos sustituidos: la vista solo sirve para encontrar.
 
 
 def _to_original(spans: Iterable[Span], positions: list[int]) -> Iterator[Span]:
     for span in spans:
         if span.end > span.start:
-            yield replace(span, start=positions[span.start], end=positions[span.end - 1] + 1)
+            start, end = original_span(positions, span.start, span.end)
+            yield replace(span, start=start, end=end)
 
 
 _LEAK_PATTERNS = (EMAIL_PATTERN, STRICT_TAX_ID_PATTERN, PHONE_PATTERN)
@@ -751,7 +742,7 @@ def _verify(output: str, entries: Iterable[_DictionaryEntry]) -> None:
             raise PseudonymizationError("Queda un identificador sin seudonimizar.")
     # Un NIF válido con separadores («12.345.678/Z»): el modelo lo leería y la
     # extracción lo convertiría en un NIF del dominio.
-    if any(_printed_tax_id(match.group("nif")) for match in LOOSE_TAX_ID_PATTERN.finditer(output)):
+    if _printed_tax_ids(output):
         raise PseudonymizationError("Queda un identificador sin seudonimizar.")
     for entry in entries:
         if entry.pattern.search(output):

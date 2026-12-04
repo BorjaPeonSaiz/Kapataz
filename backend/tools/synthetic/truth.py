@@ -21,7 +21,7 @@ from synthetic.model import (
 from synthetic.names import common_words
 from synthetic.pdfkit import RenderInfo
 from synthetic.printed import PrintedDocument, PrintedLine
-from synthetic.schema import SCHEMA_VERSION
+from synthetic.schema import MAX_SUBJECT_LENGTH, SCHEMA_VERSION
 
 type Json = dict[str, object]
 
@@ -119,6 +119,23 @@ def _share(rate: Decimal | None, amount: Decimal | None) -> Json | None:
     return {"rate": _rate(rate), "amount": _money(amount)}
 
 
+def _subject(doc: PrintedDocument) -> str | None:
+    """El asunto impreso, en la forma de ``normalize_subject`` del dominio.
+
+    Las cinco maquetas de facturas y presupuestos lo imprimen tras su etiqueta;
+    la de texto corrido cierra la frase con un punto («Asunto: … .») que no es
+    del asunto, sino de la maqueta: por eso la verdad sale de ``doc.subject`` y
+    no del texto de la página. Sin asunto, ``None``.
+    """
+    if doc.subject is None:
+        return None
+    subject = " ".join(doc.subject.split()) or None
+    if subject is not None and len(subject) > MAX_SUBJECT_LENGTH:
+        msg = f"Asunto de {len(subject)} caracteres: el dominio admite {MAX_SUBJECT_LENGTH}."
+        raise AssertionError(msg)
+    return subject
+
+
 def _extraction(doc: PrintedDocument) -> Json | None:
     if doc.spec.document_type is DocumentType.OTHER:
         return None
@@ -132,6 +149,7 @@ def _extraction(doc: PrintedDocument) -> Json | None:
         "date": doc.issue_date.isoformat(),
         "valid_until": doc.valid_until.isoformat() if doc.valid_until else None,
         "due_date": doc.due_date.isoformat() if doc.due_date else None,
+        "subject": _subject(doc),
         "lines": [_line(line) for line in doc.lines],
         "vat_breakdown": [
             {"rate": _rate(b.rate), "base": _money(b.base), "amount": _money(b.amount)}
@@ -229,7 +247,7 @@ def _personal_data(doc: PrintedDocument, account: AccountRegistry) -> list[Json]
 
 
 def personal_item(kind: str, value: str, holder: Holder, *, registered: bool) -> Json:
-    """Un dato personal de la verdad de referencia (esquema 1.1.0, ``_PERSONAL_ITEM``)."""
+    """Un dato personal de la verdad de referencia (desde el esquema 1.1.0, ``_PERSONAL_ITEM``)."""
     return {
         "kind": kind,
         "value": value,

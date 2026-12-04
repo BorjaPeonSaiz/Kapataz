@@ -173,6 +173,23 @@ def test_la_tarea_solo_admite_la_clase_de_una_lista_cerrada():
 
 
 @pytest.mark.req("RF-IN-03")
+def test_la_extraccion_pide_el_asunto_como_texto_y_sin_inventarlo():
+    schema = output_json_schema(ExtractionOutput)
+
+    subject = schema["properties"]["asunto"]
+    assert set(subject["properties"]) == {"valor", "confianza"}
+    assert subject["properties"]["valor"]["type"] == "string"
+    # Detrás de las fechas y antes de las líneas, como se lee el papel.
+    keys = list(schema["properties"])
+    assert keys.index("vencimiento") < keys.index("asunto") < keys.index("lineas")
+    prompt = extraction_prompt().system
+    # El asunto llegó en la versión 2 del prompt de extracción.
+    assert int(prompt.version) >= 2
+    assert '"asunto"' in prompt.text
+    assert "No lo inventes, no lo resumas" in prompt.text
+
+
+@pytest.mark.req("RF-IN-03")
 def test_la_huella_cambia_con_el_prompt_y_con_el_esquema():
     assert classification_prompt().system.fingerprint != extraction_prompt().system.fingerprint
     assert extraction_prompt().system.fingerprint == extraction_prompt().system.fingerprint

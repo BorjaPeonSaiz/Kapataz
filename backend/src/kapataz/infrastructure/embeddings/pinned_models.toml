@@ -1,0 +1,112 @@
+# Modelos de embeddings fijados (ADR-007, LLM03, ADR-022).
+#
+# Candidatos del Bloque 5 (Borja, 01/12/2026; docs/04-evaluacion-ia.md §4.3).
+# Para cada modelo: su nombre en fastembed 0.9.1, la dimensión, la licencia, el
+# repositorio de Hugging Face del que lo descarga fastembed con la revisión
+# exacta (un commit, nunca una rama) y los ficheros que fastembed lee, con su
+# tamaño en bytes y su SHA-256.
+#
+# - LocalEmbeddings comprueba estas huellas antes de cargar el modelo y se
+#   niega si falta un fichero o no coincide. Nunca descarga nada.
+# - La etapa «models» del Dockerfile (fase 2.2) descarga cada fichero de
+#   https://huggingface.co/<repository>/resolve/<revision>/<path> con
+#   ADD --checksum=sha256:<sha256>.
+# - Los modelos no se suben al repositorio: en local van en
+#   models/embeddings/<directory>/, que git ignora.
+#
+# Cambiar una revisión o un fichero es cambiar de modelo: el identificador que
+# se guarda con cada vector es «<name>@<revision>», y hay que reindexar.
+#
+# Ficheros que lee fastembed 0.9.1 (common/preprocessor_utils.py y
+# text/static_embedding.py): en los modelos ONNX, el modelo, tokenizer.json y
+# tokenizer_config.json, y config.json y special_tokens_map.json si están; en
+# los estáticos (model2vec), model.safetensors y tokenizer.json.
+
+schema_version = 1
+
+[[models]]
+name = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+dimension = 384
+license = "Apache-2.0"
+runtime = "onnx"
+repository = "Qdrant/paraphrase-multilingual-MiniLM-L12-v2-onnx-Q"
+revision = "faf4aa4225822f3bc6376869cb1164e8e3feedd0"
+directory = "paraphrase-multilingual-MiniLM-L12-v2"
+
+[[models.files]]
+path = "model_optimized.onnx"
+size = 235052644
+sha256 = "634d0f66c29dc934c8fa72b8a4fe91dd4d420a22f1d82a241058d4316e659a99"
+
+[[models.files]]
+path = "tokenizer.json"
+size = 17083009
+sha256 = "fa685fc160bbdbab64058d4fc91b60e62d207e8dc60b9af5c002c5ab946ded00"
+
+[[models.files]]
+path = "tokenizer_config.json"
+size = 1416
+sha256 = "0666eebf692422757e1dddf3c9fb1ded73ba3dc726c5828671fc89e45bf3609f"
+
+[[models.files]]
+path = "special_tokens_map.json"
+size = 964
+sha256 = "8c785abebea9ae3257b61681b4e6fd8365ceafde980c21970d001e834cf10835"
+
+[[models.files]]
+path = "config.json"
+size = 673
+sha256 = "c8ec081fdad2df991bf5abbf18418fec7a5cdaa421f60ffb060a30040b8c376f"
+
+[[models]]
+name = "jinaai/jina-embeddings-v2-base-es"
+dimension = 768
+license = "Apache-2.0"
+runtime = "onnx"
+repository = "jinaai/jina-embeddings-v2-base-es"
+revision = "8e2d780d8fd38f81ca9123ee28e4c5a968aaf21e"
+directory = "jina-embeddings-v2-base-es"
+
+[[models.files]]
+path = "onnx/model.onnx"
+size = 641419238
+sha256 = "91ee34079986442ab722cbbf362f4de59431185eef8b291a4f9eb13a935f2e06"
+
+[[models.files]]
+path = "tokenizer.json"
+size = 2637974
+sha256 = "5cd8fa360a99a895a4afce83d98131bb74ec2e957ed238f6cdd6107358ca25dc"
+
+[[models.files]]
+path = "tokenizer_config.json"
+size = 1211
+sha256 = "99c5e1cf31def1533447759dca2f1c22853d499c0c73e13d9667ae2b5ff1fa0b"
+
+[[models.files]]
+path = "special_tokens_map.json"
+size = 958
+sha256 = "f23c8e6099631c233c16d9bf8dab198f610826cdd1b358f270f6d55c1863e857"
+
+[[models.files]]
+path = "config.json"
+size = 1503
+sha256 = "1b01dc4ac97fcc8d2fa9ee5d7661a4a70394ac7b8f355f1f0871bbc0f23af009"
+
+[[models]]
+name = "minishlab/potion-multilingual-128M"
+dimension = 256
+license = "MIT"
+runtime = "static"
+repository = "minishlab/potion-multilingual-128M"
+revision = "73908c3438cf03b6a01bcb9611d62b23d0726f08"
+directory = "potion-multilingual-128M"
+
+[[models.files]]
+path = "model.safetensors"
+size = 512361560
+sha256 = "14b5eb39cb4ce5666da8ad1f3dc6be4346e9b2d601c073302fa0a31bf7943397"
+
+[[models.files]]
+path = "tokenizer.json"
+size = 18616131
+sha256 = "19f1909063da3cfe3bd83a782381f040dccea475f4816de11116444a73e1b6a1"

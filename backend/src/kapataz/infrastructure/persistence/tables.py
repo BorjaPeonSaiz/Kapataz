@@ -8,10 +8,12 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
+from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import (
     CHAR,
     Boolean,
     CheckConstraint,
+    Computed,
     Date,
     DateTime,
     ForeignKey,
@@ -27,7 +29,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from kapataz.domain.billing.money import Money
@@ -679,10 +681,12 @@ class PaymentRow(Base):
 # invariantes de SourceDocument y los triggers de solo lectura (KZF08) están en
 # la migración, que es la que los crea; aquí van las columnas, las claves y los
 # índices que compara test_migrations.py. Los textos impresos admiten
-# MAX_TEXT_LENGTH (1000) del dominio de documentos, y el NIF impreso, 20.
+# MAX_TEXT_LENGTH (1000) del dominio de documentos, y el NIF impreso, 20. El
+# asunto del histórico (migración 0014), MAX_SUBJECT_LENGTH (200).
 
 _PRINTED_TEXT = String(1000)
 _PRINTED_TAX_ID = String(20)
+_SUBJECT = String(200)
 
 
 class SourceDocumentRow(Base):
@@ -805,6 +809,11 @@ def _historical_header_args(
 ) -> tuple[UniqueConstraint | ForeignKeyConstraint | Index, ...]:
     return (
         UniqueConstraint("tenant_id", "id", name=f"uq_{table}_tenant_id_id"),
+        # Destino de la clave de ``chunks`` (migración 0015): con el cliente en
+        # la clave, una fusión de clientes lo actualiza también en sus fragmentos.
+        UniqueConstraint(
+            "tenant_id", "id", "customer_id", name=f"uq_{table}_tenant_id_id_customer_id"
+        ),
         # ADR-017: un histórico por documento.
         UniqueConstraint("tenant_id", "source_document_id", name=f"uq_{table}_source_document"),
         ForeignKeyConstraint(
@@ -848,6 +857,8 @@ class _HistoricalHeaderColumns:
     guarantee_amount: Mapped[Money | None] = mapped_column(Cents())
     printed_total: Mapped[Money] = mapped_column(Cents())
     printed_amount_due: Mapped[Money | None] = mapped_column(Cents())
+    # Asunto del trabajo (ADR-017, 01/12/2026); lo indexa la búsqueda (ADR-007).
+    subject: Mapped[str | None] = mapped_column(_SUBJECT)
     # El trigger comprueba al confirmar que no hay ni más ni menos filas.
     line_count: Mapped[int] = mapped_column(Integer)
     vat_row_count: Mapped[int] = mapped_column(Integer)
@@ -936,6 +947,127 @@ class HistoricalLineRow(_HistoricalChildColumns, Base):
     discount: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)
     amount: Mapped[Money] = mapped_column(Cents())
     vat_rate: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)
+
+
+# ------------------------------------------------------------------ búsqueda
+#
+# Búsqueda híbrida (migración 0015, ADR-007 con los ajustes del 01/12/2026).
+# Solo se indexa el histórico aprobado; excluir el documento borra su histórico
+# y, en cascada, sus fragmentos y vectores en la misma transacción (RN-08).
+
+# Configuración de búsqueda de texto: ``spanish`` con ``unaccent`` delante de
+# ``spanish_stem``. Tal como la muestra PostgreSQL con ``public`` en la ruta,
+# para que Alembic compare la columna generada sin falsos avisos.
+_SEARCH_VECTOR = "to_tsvector('kapataz_es'::regconfig, content)"
+
+
+class ChunkRow(Base):
+    """Fragmento de un documento del histórico: el documento entero o una línea.
+
+    De una factura o de un presupuesto del histórico, nunca de los dos. Cliente,
+    fecha, clase e importe se copian para filtrar en SQL; el cliente lo mantiene
+    la clave ``ON UPDATE CASCADE`` si una fusión reasigna el histórico, y lo
+    demás no cambia porque el histórico no cambia. Sin NIF en ninguna columna.
+    """
+
+    __tablename__ = "chunks"
+    __table_args__ = (
+        CheckConstraint(
+            "num_nonnulls(historical_invoice_id, historical_quote_id) = 1", name="one_document"
+        ),
+        CheckConstraint(
+            "document_kind IN ('factura', 'presupuesto') "
+            "AND (document_kind = 'factura') = (historical_invoice_id IS NOT NULL)",
+            name="document_kind",
+        ),
+        CheckConstraint("chunk_kind IN ('document', 'line')", name="chunk_kind"),
+        CheckConstraint(
+            "(chunk_kind = 'line') = (line_position IS NOT NULL) "
+            "AND (line_position IS NULL OR line_position >= 0)",
+            name="line_position",
+        ),
+        CheckConstraint(
+            "char_length(content) <= 8000 AND content ~ '[^[:space:]]'", name="content"
+        ),
+        UniqueConstraint("tenant_id", "id", name="uq_chunks_tenant_id_id"),
+        UniqueConstraint(
+            "tenant_id",
+            "historical_invoice_id",
+            "historical_quote_id",
+            "line_position",
+            name="uq_chunks_position",
+            postgresql_nulls_not_distinct=True,
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "historical_invoice_id", "customer_id"],
+            [
+                "historical_invoices.tenant_id",
+                "historical_invoices.id",
+                "historical_invoices.customer_id",
+            ],
+            name="fk_chunks_historical_invoice",
+            ondelete="CASCADE",
+            onupdate="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "historical_quote_id", "customer_id"],
+            [
+                "historical_quotes.tenant_id",
+                "historical_quotes.id",
+                "historical_quotes.customer_id",
+            ],
+            name="fk_chunks_historical_quote",
+            ondelete="CASCADE",
+            onupdate="CASCADE",
+        ),
+        Index("ix_chunks_tenant_id_historical_quote_id", "tenant_id", "historical_quote_id"),
+        Index("ix_chunks_search_vector", "search_vector", postgresql_using="gin"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    historical_invoice_id: Mapped[UUID | None]
+    historical_quote_id: Mapped[UUID | None]
+    document_kind: Mapped[str] = mapped_column(String(16))
+    chunk_kind: Mapped[str] = mapped_column(String(16))
+    line_position: Mapped[int | None] = mapped_column(Integer)
+    customer_id: Mapped[UUID]
+    issue_date: Mapped[date] = mapped_column(Date)
+    # Base imponible del documento o de la línea (la fija el troceado), en
+    # céntimos como todo importe (ADR-009).
+    amount: Mapped[Money] = mapped_column(Cents())
+    content: Mapped[str] = mapped_column(Text)
+    search_vector: Mapped[str] = mapped_column(
+        TSVECTOR, Computed(_SEARCH_VECTOR, persisted=True), nullable=False
+    )
+
+
+class ChunkEmbeddingRow(Base):
+    """Vector de un fragmento con un modelo.
+
+    ``vector`` sin dimensión fija y el modelo en cada fila: cambiar de modelo
+    es reindexar, y la búsqueda filtra por el modelo en uso (LLM08). Sin índice
+    aproximado: la búsqueda es exacta (ADR-007, decisión 6). Los componentes son
+    ``float`` porque un vector no es un importe.
+    """
+
+    __tablename__ = "chunk_embeddings"
+    __table_args__ = (
+        CheckConstraint("model ~ '^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$'", name="model"),
+        CheckConstraint("public.vector_norm(embedding) > 0", name="not_zero"),
+        ForeignKeyConstraint(
+            ["tenant_id", "chunk_id"],
+            ["chunks.tenant_id", "chunks.id"],
+            name="fk_chunk_embeddings_chunk",
+            ondelete="CASCADE",
+        ),
+        Index("ix_chunk_embeddings_tenant_id_model", "tenant_id", "model"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    chunk_id: Mapped[UUID] = mapped_column(primary_key=True)
+    model: Mapped[str] = mapped_column(String(200), primary_key=True)
+    embedding: Mapped[list[float]] = mapped_column(VECTOR())
 
 
 class PlatformSettingsRow(Base):

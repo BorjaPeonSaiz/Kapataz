@@ -6,6 +6,10 @@ dominio; ningún texto se interpreta. La conversión es la de
 ``demo_history.extraction_from_truth``, la misma que carga el espacio de
 demostración: cada campo con confianza alta, que es lo que daría un extractor
 perfecto, así que la prueba mide solo la validación.
+
+El asunto (``extraction.subject``) llega por la misma conversión: sin la clave
+en el JSON, la extracción queda «sin leer» (``subject`` None), y con ``null``,
+leída y sin asunto impreso.
 """
 
 import json

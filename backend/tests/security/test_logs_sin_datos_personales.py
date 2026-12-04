@@ -63,6 +63,13 @@ def test_log_de_peticion_lleva_la_cuenta_tras_autenticar(captured_logs):
         ("NIF L7654321B", "[NIF]"),
         ("nif m1234567z", "[NIF]"),
         ("CIF B12345678", "[NIF]"),
+        # S5-13: el CIF en minúsculas, los NIF impresos con separadores y uno
+        # detrás de un guion.
+        ("cif b12345674", "[NIF]"),
+        ("NIF 12.345.678-Z del cliente", "[NIF]"),
+        ("CIF B-39.145.198", "[NIF]"),
+        ("NIE x 1234567 l", "[NIF]"),
+        ("ref-12345678Z", "[NIF]"),
         ("IBAN ES9121000418450200051332", "[IBAN]"),
         ("llama al 612 345 678", "[TELEFONO]"),
         ("llama al +34 912345678", "[TELEFONO]"),
@@ -162,3 +169,32 @@ def test_claves_sensibles_se_redactan():
         "token": REDACTED,
         "status": 200,
     }
+
+
+@pytest.mark.req("RNF-01")
+@pytest.mark.parametrize(
+    ("text", "secret"),
+    [
+        ("cif b12345674 y otros", "b12345674"),
+        ("NIF 12.345.678-Z del cliente", "345"),
+        ("CIF B-39.145.198.", "145"),
+        ("NIE x 1234567 l", "1234567"),
+        ("ref-12345678Z", "12345678"),
+        ("cliente 12 345 678 z", "345"),
+    ],
+)
+def test_s5_13_ningun_nif_impreso_queda_en_el_log(text: str, secret: str):
+    # Hallazgo S5-13 de la revisión de seguridad: el log no tapaba el CIF en
+    # minúsculas ni los NIF con separadores; ahora usa también la detección
+    # del dominio (``TAX_ID_SHAPE`` y ``printed_tax_id_spans``).
+    masked = mask_text(text)
+
+    assert secret not in masked
+    assert "[NIF]" in masked
+
+
+@pytest.mark.req("RNF-01")
+def test_s5_13_el_log_no_tapa_importes_fechas_ni_numeros_de_documento():
+    text = "Factura F-2025-0002 del 01/10/2025, total 12.345.678,90 y pedido 12.345.678-A"
+
+    assert mask_text(text) == text

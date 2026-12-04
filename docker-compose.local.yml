@@ -16,6 +16,12 @@
 # kapataz-local-tls, y las variables KAPATAZ_LOCAL_* de abajo, que fija
 # deploy/local-up.sh. Sin ellas, los valores por defecto son los del modo
 # HTTP en localhost.
+#
+# Embeddings (ADR-007): igual que en producción. EMBEDDINGS_MODEL_DIR,
+# HF_HUB_OFFLINE=1 y TOKENIZERS_PARALLELISM=false vienen de
+# docker-compose.yml, y EMBEDDINGS_MODEL, de la imagen. Para construir la
+# imagen con otro candidato, EMBEDDINGS_MODEL_KEY=<clave> en .env.local o en
+# la terminal (claves en el Dockerfile; docs/operacion/despliegue.md §12.3).
 
 services:
   kapataz:
@@ -24,6 +30,10 @@ services:
       dockerfile: Dockerfile
       args:
         GIT_COMMIT: ${GIT_COMMIT:-local}
+        # Modelo de embeddings de la imagen (claves en el Dockerfile). Sin
+        # valor en .env.local ni en la terminal, no se pasa y vale el del
+        # Dockerfile; así el valor por defecto está en un solo sitio.
+        EMBEDDINGS_MODEL_KEY:
     # Solo en local y solo en el bucle local del portátil, en los dos modos.
     ports:
       - "127.0.0.1:8000:8000"

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "electricista/doc-043",
   "professional": "electricista",
   "pdf": "samples/electricista/doc-043.pdf",
@@ -26,6 +26,7 @@
     "date": "2025-09-26",
     "valid_until": null,
     "due_date": "2025-11-25",
+    "subject": "Iluminación LED del local",
     "lines": [
       {
         "concept": "Luminaria LED de panel 60x60",

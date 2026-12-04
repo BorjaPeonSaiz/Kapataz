@@ -54,12 +54,55 @@ x-kapataz-app: &kapataz-app
 #
 # APP_ENV es obligatoria y la app no tiene valor por defecto (F-08): sin ella
 # en el .env, Compose no arranca nada en vez de arrancar en modo local.
+#
+# Embeddings (ADR-007, LLM03): el modelo va dentro de la imagen, en
+# EMBEDDINGS_MODEL_DIR, de solo lectura, y nada se descarga al arrancar
+# (HF_HUB_OFFLINE=1), ni sale telemetría de huggingface_hub
+# (HF_HUB_DISABLE_TELEMETRY=1). La imagen ya fija estas variables; aquí se
+# repiten para que ningún .env las cambie (environment manda sobre env_file).
+# EMBEDDINGS_MODEL no se fija aquí ni en el .env: lo fija la imagen, en la
+# etapa del modelo que lleva (EMBEDDINGS_MODEL_KEY al construirla), y así
+# nunca anuncia un modelo que no tiene. Solo se admite vacío en el .env, para
+# apagar los embeddings (búsqueda solo por texto). Lo comprueba
+# deploy/check-compose-env.sh.
 x-kapataz-app-environment: &kapataz-app-environment
   APP_ENV: "${APP_ENV:?Falta APP_ENV (local o production)}"
   POSTGRES_PASSWORD: ""
   KAPATAZ_OWNER_DB_PASSWORD: ""
   KAPATAZ_APP_DB_PASSWORD: ""
   DATABASE_MIGRATION_URL: ""
+  EMBEDDINGS_MODEL_DIR: /opt/kapataz/models/embeddings
+  HF_HUB_OFFLINE: "1"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  TOKENIZERS_PARALLELISM: "false"
+  # onnxruntime trae telemetría hacia Microsoft; apagada (Dockerfile, RNF-01).
+  ORT_DISABLE_TELEMETRY: "1"
+
+# Límites del worker (OCR, embeddings y, desde el Bloque 9, Whisper). También
+# los tiene kapataz-tools: el reindexado de una cuenta (kapataz-admin) calcula
+# los mismos embeddings que el worker y no puede quedarse con la CPU de
+# KronoQR. Así, además, la medida del reindexado en local
+# (deploy/measure-reindex.sh, decisión 9 del Bloque 5) usa los límites del
+# worker.
+#
+# Memoria: 2048m desde que el modelo de embeddings es jina (Borja,
+# 02/12/2026). Con 1536m y los lotes de 32 de entonces, el reindexado de la
+# demo con jina tocaba el límite cientos de veces (sin OOM). Desde la fase 4,
+# con los fragmentos de uno en uno y sin la arena de onnxruntime, el
+# reindexado no pasa de unos 994 MiB y el proceso se queda con unos 872-895
+# MiB tras indexar (jina cargado). spaCy (256 MiB) y el OCR van encima: unos
+# 1,3 GB con las muestras y 1,7 GB con un PDF que agote el límite del proceso
+# aislado, con unos 380 MiB de margen (docs/operacion/despliegue.md §12.5).
+# La reserva se queda en 256m: es un mínimo blando (memory.low), no
+# el tamaño del worker, y subirla protegería su memoria frente a KronoQR
+# cuando el VPS vaya justo.
+x-kapataz-worker-resources: &kapataz-worker-resources
+  limits:
+    cpus: "1.0"
+    memory: 2048m
+    pids: 256
+  reservations:
+    memory: 256m
 
 services:
   kapataz:
@@ -93,11 +136,16 @@ services:
       retries: 3
       start_period: 30s
     stop_grace_period: 30s
+    # Memoria: unos 130 MiB en reposo, más unos 715 MiB del modelo de
+    # embeddings cargado (jina, en la primera búsqueda; pico de 860 MiB), más
+    # los tmpfs de arriba (256 MiB), y spaCy (256 MiB) desde el Bloque 6:
+    # unos 1.360 MiB, pico de 1.500. docs/operacion/despliegue.md §12.5.
+    # 1536m (Borja, 02/12/2026); el worker, 2048m.
     deploy:
       resources:
         limits:
           cpus: "1.5"
-          memory: 1g
+          memory: 1536m
           pids: 256
 
   kapataz-worker:
@@ -140,13 +188,7 @@ services:
     # Bloque 9, Whisper) no puede quedarse con toda la CPU ni la memoria.
     # Se revisan con las mediciones de RNF-14 y RNF-16.
     deploy:
-      resources:
-        limits:
-          cpus: "1.0"
-          memory: 1536m
-          pids: 256
-        reservations:
-          memory: 256m
+      resources: *kapataz-worker-resources
 
   # Herramientas de operador con la misma imagen (kapataz-admin). No arranca
   # con «up»; se usa con «run --rm». Solo ve la base de datos, con el rol de
@@ -167,6 +209,8 @@ services:
       - kapataz-internal
     healthcheck:
       disable: true
+    deploy:
+      resources: *kapataz-worker-resources
 
   # Migraciones (alembic upgrade head). Es el único contenedor con la URL del
   # rol propietario (kapataz_owner, no sujeto a RLS; ADR-024), que

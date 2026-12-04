@@ -1,4 +1,4 @@
-"""Encolado transaccional de la ingesta: una tarea de procrastinate en la transacción de la app.
+"""Encolado transaccional de la ingesta y del indexado en la transacción de la app (procrastinate).
 
 La app habla con PostgreSQL con asyncpg (SQLAlchemy) y procrastinate con
 psycopg: el cliente de procrastinate no puede usar la conexión de la unidad
@@ -38,6 +38,11 @@ from kapataz.infrastructure.persistence.tenant_scope import TenantScope
 PROCRASTINATE_SCHEMA = "procrastinate"
 INGESTION_QUEUE = "ingesta"
 INGEST_DOCUMENT_TASK = "kapataz.ingest_document"
+# Indexado de la búsqueda (ADR-007): trocea y vectoriza un documento aprobado.
+# Comparte el cerrojo de la cuenta con la ingesta: dos tareas de una cuenta no
+# corren a la vez, así que dos indexados del mismo documento tampoco.
+INDEXING_QUEUE = "indexado"
+INDEX_DOCUMENT_TASK = "kapataz.index_document"
 
 _DEFER = text(
     """
@@ -66,8 +71,11 @@ def ingestion_args(tenant_id: TenantId, document_id: SourceDocumentId) -> dict[s
     return {"tenant_id": str(tenant_id), "document_id": str(document_id)}
 
 
-class SqlIngestionQueue:
-    """``IngestionQueue`` sobre la sesión de la unidad de trabajo."""
+class _SqlDocumentQueue:
+    """Encola una tarea de un documento sobre la sesión de la unidad de trabajo."""
+
+    queue: str
+    task: str
 
     def __init__(self, session: AsyncSession, scope: TenantScope) -> None:
         self._session = session
@@ -79,9 +87,23 @@ class SqlIngestionQueue:
         await self._session.execute(
             _DEFER,
             {
-                "queue": INGESTION_QUEUE,
-                "task": INGEST_DOCUMENT_TASK,
+                "queue": self.queue,
+                "task": self.task,
                 "lock": tenant_lock(tenant_id),
                 "args": json.dumps(ingestion_args(tenant_id, document_id)),
             },
         )
+
+
+class SqlIngestionQueue(_SqlDocumentQueue):
+    """``IngestionQueue``: lectura, clasificación y extracción de un PDF subido."""
+
+    queue = INGESTION_QUEUE
+    task = INGEST_DOCUMENT_TASK
+
+
+class SqlIndexingQueue(_SqlDocumentQueue):
+    """``IndexingQueue``: fragmentos y vectores de un documento aprobado (ADR-007)."""
+
+    queue = INDEXING_QUEUE
+    task = INDEX_DOCUMENT_TASK

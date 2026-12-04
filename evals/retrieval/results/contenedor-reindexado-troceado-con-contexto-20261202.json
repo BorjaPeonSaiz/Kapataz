@@ -1,0 +1,33 @@
+{
+  "evaluation": "4.3",
+  "date": "2026-12-02",
+  "commit": "c6d5992 con los cambios de la fase 3 sin confirmar: troceado con contexto (asunto delante de cada línea), desempate estable, sin el ajuste de cobertura",
+  "environment": "Portátil de desarrollo, Docker Desktop (WSL2). PostgreSQL desechable kapataz-medir-db (pgvector/pgvector:pg16, roles de deploy/postgres-init/10-roles.sh) en la red kapataz-medir-net",
+  "method": "Como contenedor-reindexado-y-memoria-20261202.json: docker run --rm con los límites y el endurecimiento de kapataz-tools (--cpus=1.0 --memory=1536m --pids-limit=256 --read-only --tmpfs /tmp:size=64m --cap-drop ALL --security-opt no-new-privileges:true) y el guion interno de deploy/measure-reindex.sh. Además, process_vmhwm_mib: VmHWM del propio proceso de kapataz-admin reindex en la demo del albañil, y max_events: cuántas veces el cgroup tocó memory.max (memory.events), sin OOM en ningún caso. Imágenes reconstruidas con el código del troceado nuevo; la de potion, sobre la de MiniLM con los ficheros locales fijados. La memoria del modelo cargado no cambia con el troceado: se mantiene la de contenedor-reindexado-y-memoria-20261202.json",
+  "results": {
+    "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2": {
+      "reindex": {
+        "electricista": {"documents": 45, "chunks": 271, "command_ms": 16106, "reindex_s": 12.6, "memory_peak_bytes": 1312178176},
+        "albanil": {"documents": 39, "chunks": 256, "command_ms": 14981, "reindex_s": 12.6, "memory_peak_bytes": 867397632}
+      },
+      "process_vmhwm_mib": 858,
+      "max_events": 0
+    },
+    "jinaai/jina-embeddings-v2-base-es": {
+      "reindex": {
+        "electricista": {"documents": 45, "chunks": 271, "command_ms": 86060, "reindex_s": 80.7, "memory_peak_bytes": 1610612736},
+        "albanil": {"documents": 39, "chunks": 256, "command_ms": 109004, "reindex_s": 105.7, "memory_peak_bytes": 1610612736}
+      },
+      "process_vmhwm_mib": 1427,
+      "max_events": 704
+    },
+    "minishlab/potion-multilingual-128M": {
+      "reindex": {
+        "electricista": {"documents": 45, "chunks": 271, "command_ms": 7554, "reindex_s": 5.1, "memory_peak_bytes": 1424654336},
+        "albanil": {"documents": 39, "chunks": 256, "command_ms": 6713, "reindex_s": 4.2, "memory_peak_bytes": 1421688832}
+      },
+      "process_vmhwm_mib": 1386,
+      "max_events": 0
+    }
+  }
+}

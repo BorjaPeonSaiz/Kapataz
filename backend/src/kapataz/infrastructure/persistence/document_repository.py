@@ -564,6 +564,7 @@ def _historical_values(historical: Historical) -> dict[str, Any]:
         "guarantee_amount": None if guarantee is None else guarantee.amount,
         "printed_total": historical.printed_total,
         "printed_amount_due": historical.printed_amount_due,
+        "subject": historical.subject,
         "line_count": len(historical.lines),
         "vat_row_count": len(historical.vat_breakdown),
         "approved_at": historical.approved_at,
@@ -622,4 +623,5 @@ def _historical_fields(
         "printed_total": row.printed_total,
         "printed_amount_due": row.printed_amount_due,
         "approved_at": row.approved_at,
+        "subject": row.subject,
     }

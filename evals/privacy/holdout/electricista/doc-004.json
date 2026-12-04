@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "id": "holdout/electricista/doc-004",
   "professional": "electricista",
   "pdf": "samples/holdout/electricista/doc-004.pdf",
@@ -26,6 +26,7 @@
     "date": "2025-08-27",
     "valid_until": "2025-09-26",
     "due_date": null,
+    "subject": "Revisión de la instalación de la comunidad",
     "lines": [
       {
         "concept": "Revisión de la instalación de la comunidad",

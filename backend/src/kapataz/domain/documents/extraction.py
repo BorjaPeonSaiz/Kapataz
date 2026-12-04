@@ -19,9 +19,15 @@ tipos son más laxos que los de una factura emitida:
 Una extracción no cambia: corregirla (RF-IN-06) es crear otra con origen
 ``REVIEW``. Así la del modelo se conserva para medir la extracción (RNF-06) y
 la confianza (RF-IN-04) contra lo que corrigió el usuario.
+
+El **asunto** del trabajo («Trabajo:», «Obra:», «Asunto:» o «Descripción del
+trabajo:» en el papel; decisión 1 del Bloque 5, aprobada por Borja el
+01/12/2026) es lo que dice qué se hizo, y la búsqueda de trabajos parecidos
+(ADR-007) lo necesita. Es opcional: muchos documentos no lo imprimen.
 """
 
 import re
+import unicodedata
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -43,6 +49,12 @@ MAX_TAX_ID_LENGTH = 20
 MAX_LINES = 500
 # Los tipos de IVA que han existido en España caben de sobra.
 MAX_VAT_ROWS = 10
+# El asunto es una frase: el tipo de trabajo y, a veces, dónde («Certificación
+# n.º 3 de la obra «Reforma integral de local en planta baja»»). 200 caracteres
+# caben de sobra; más es un párrafo mal leído, que además ensuciaría la búsqueda.
+MAX_SUBJECT_LENGTH = 200
+# Ruta del asunto en ``Extraction.fields`` y en ``extraction_fields``.
+SUBJECT_PATH: Final = "subject"
 # Lo que queda de un NIF tras ``normalize_printed_tax_id``: solo letras y cifras
 # ASCII. Cualquier otro carácter es que no se normalizó o que no es un NIF.
 _PRINTED_TAX_ID = re.compile(r"[A-Z0-9]+")
@@ -60,6 +72,33 @@ def is_printed_tax_id(value: str) -> bool:
 def is_printed_text(text: str) -> bool:
     """Si ``text`` vale como texto impreso: no vacío, sin espacios en los bordes y acotado."""
     return bool(text.strip()) and text == text.strip() and len(text) <= MAX_TEXT_LENGTH
+
+
+def normalize_subject(text: str) -> str | None:
+    """El asunto en su forma canónica: cada tramo de espacios en blanco, uno solo.
+
+    Un asunto impreso en dos renglones llega con un salto de línea, y para
+    enseñarlo y para buscarlo es la misma frase. Vacío es que no está. No
+    recorta lo que sobra de largo ni quita otros caracteres de control: eso no
+    es una forma de escribir el asunto, sino un error de lectura que rechaza
+    ``is_subject_text`` y que decide quien construye la extracción.
+    """
+    return " ".join(text.split()) or None
+
+
+def is_subject_text(text: str) -> bool:
+    """Si ``text`` vale como asunto: normalizado, acotado y sin caracteres de control.
+
+    Lo comparten la extracción y el histórico, como ``is_printed_text``: un
+    asunto que se pudo aprobar siempre cabe en el histórico.
+    """
+    return (
+        normalize_subject(text) == text
+        and len(text) <= MAX_SUBJECT_LENGTH
+        # Un carácter de control (un NUL, un escape de terminal) no se imprime
+        # en un papel: es basura de la lectura o un intento de colarlo.
+        and not any(unicodedata.category(char) == "Cc" for char in text)
+    )
 
 
 class DocumentKind(StrEnum):
@@ -215,10 +254,14 @@ class ExtractionField:
     extracted: Extracted[object]
 
     def __repr__(self) -> str:
-        # Los datos de una parte se ocultan igual que en ``ExtractedParty``;
-        # el resto (importes, fechas, conceptos) no son datos personales.
+        # Los datos de una parte se ocultan igual que en ``ExtractedParty``, y
+        # el asunto como en ``Extraction``; el resto (importes, fechas,
+        # conceptos) no son datos personales.
         party, _, leaf = self.path.partition(".")
-        mask = _PARTY_VALUE_MASKS.get(leaf) if party in _PARTY_PATHS else None
+        if self.path == SUBJECT_PATH:
+            mask: Callable[[str], str] | None = _SUBJECT_MASK
+        else:
+            mask = _PARTY_VALUE_MASKS.get(leaf) if party in _PARTY_PATHS else None
         if mask is None:
             return masked_repr(self)
         return masked_repr(self, extracted=_extracted_repr(mask))
@@ -231,6 +274,13 @@ class Extraction:
     Las retenciones van como tipo e importe impresos. ``total`` es el **total
     impreso**: base + cuota − retención de IRPF; la garantía no lo cambia y
     ``amount_due`` es el total menos la garantía (ADR-020, decisión 4).
+
+    ``subject`` es el asunto del trabajo. None (el campo, no su valor) es que
+    nadie lo ha leído: las extracciones guardadas antes de existir el asunto y
+    las de un extractor que aún no lo pide. No es lo mismo que un asunto
+    ausente con confianza alta («seguro que no está impreso»), y por eso no se
+    rellena con una confianza que nadie ha dado. Corregir la extracción
+    siempre lo fija, porque el usuario ya lo ha visto.
     """
 
     id: ExtractionId
@@ -252,6 +302,13 @@ class Extraction:
     guarantee_amount: Extracted[Money]
     total: Extracted[Money]
     amount_due: Extracted[Money]
+    subject: Extracted[str] | None = None
+
+    def __repr__(self) -> str:
+        # El asunto puede llevar el domicilio de la obra o el nombre del
+        # cliente («Reforma del local de Ruiz en la calle Mayor»): se oculta
+        # como un domicilio. Las partes ya se ocultan en su propio repr.
+        return masked_repr(self, subject=_extracted_repr(_SUBJECT_MASK))
 
     def __post_init__(self) -> None:
         if self.created_at.tzinfo is None:
@@ -264,6 +321,7 @@ class Extraction:
         if self.kind is DocumentKind.QUOTE and self.due_date.is_present:
             raise InvalidExtractionError("Un presupuesto no tiene vencimiento de cobro.")
         _check_text(self.number)
+        _check_subject(self.subject)
         if len(self.lines) > MAX_LINES:
             msg = f"Un documento admite como mucho {MAX_LINES} líneas."
             raise InvalidExtractionError(msg)
@@ -296,6 +354,9 @@ class Extraction:
         yield ExtractionField("issue_date", "la fecha", self.issue_date)
         yield ExtractionField("valid_until", "la validez", self.valid_until)
         yield ExtractionField("due_date", "el vencimiento", self.due_date)
+        if self.subject is not None:
+            # Sin leer no hay campo: ni valor ni confianza que enseñar o guardar.
+            yield ExtractionField(SUBJECT_PATH, "el asunto", self.subject)
         for index, line in enumerate(self.lines):
             yield from _line_fields(index, line)
         single_row = len(self.vat_breakdown) == 1
@@ -330,6 +391,8 @@ _PARTY_VALUE_MASKS: Final[Mapping[str, Callable[[str], str]]] = {
 }
 # Prefijos de ruta de las partes en ``Extraction.fields``.
 _PARTY_PATHS: Final = frozenset({"issuer", "customer"})
+# El asunto, como un domicilio: solo la inicial.
+_SUBJECT_MASK: Final[Callable[[str], str]] = name_repr
 
 
 def _extracted_repr(mask: Callable[[str], str]) -> Callable[[Extracted[Any]], str]:
@@ -363,5 +426,14 @@ def _check_text(field: Extracted[str]) -> None:
         msg = (
             "Un texto extraído no puede estar vacío ni tener espacios en los bordes, "
             f"y admite {MAX_TEXT_LENGTH} caracteres."
+        )
+        raise InvalidExtractionError(msg)
+
+
+def _check_subject(field: Extracted[str] | None) -> None:
+    if field is not None and field.value is not None and not is_subject_text(field.value):
+        msg = (
+            "El asunto va con los espacios normalizados, sin caracteres de control, "
+            f"y admite {MAX_SUBJECT_LENGTH} caracteres."
         )
         raise InvalidExtractionError(msg)

@@ -1,0 +1,47 @@
+{
+  "evaluation": "4.3",
+  "date": "2026-12-02",
+  "commit": "c6d5992 con los cambios de la fase 3 sin confirmar (las imágenes se construyeron sobre 80fad66 con el árbol de trabajo de entonces; el indexado no cambia entre los dos)",
+  "environment": "Portátil de desarrollo, Docker Desktop (WSL2). PostgreSQL desechable kapataz-medir-db (pgvector/pgvector:pg16, roles de deploy/postgres-init/10-roles.sh) en la red kapataz-medir-net",
+  "method": {
+    "reindex": "docker run --rm con los límites y el endurecimiento de kapataz-tools en docker-compose.yml (--cpus=1.0 --memory=1536m --pids-limit=256 --read-only --tmpfs /tmp:size=64m --cap-drop ALL --security-opt no-new-privileges:true) y el mismo guion interno que deploy/measure-reindex.sh: kapataz-admin reindex --account-id <demo>. El tiempo incluye la carga del modelo y la comprobación de su huella; la memoria es memory.peak del cgroup, que incluye la caché de página del fichero del modelo",
+    "memory": "LocalEmbeddings.load() dentro de la imagen, de solo lectura, y VmRSS/VmHWM de /proc/self/status tras 20 consultas y 64 fragmentos cortos (método de docs/operacion/despliegue.md §12.5), con los límites de la api (1,5 CPU, 1536 MiB) y del worker (1 CPU, 1536 MiB)",
+    "images": {
+      "kapataz:medir-minilm": "docker build --build-arg EMBEDDINGS_MODEL_KEY=paraphrase-multilingual-minilm-l12-v2",
+      "kapataz:medir-jina": "docker build --build-arg EMBEDDINGS_MODEL_KEY=jina-embeddings-v2-base-es",
+      "kapataz:medir-potion-local": "FROM kapataz:medir-minilm con los dos ficheros de models/embeddings/potion-multilingual-128M copiados como root y 0644 y EMBEDDINGS_MODEL=minishlab/potion-multilingual-128M. La descarga de Hugging Face de la etapa del Dockerfile se quedó parada; los ficheros son los fijados (el build y LocalEmbeddings comprueban tamaño y SHA-256)"
+    }
+  },
+  "results": {
+    "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2": {
+      "dimension": 384,
+      "reindex": {
+        "electricista": {"documents": 45, "chunks": 271, "command_ms": 15944, "reindex_s": 12.3, "memory_peak_bytes": 924647424},
+        "albanil": {"documents": 39, "chunks": 256, "command_ms": 15287, "reindex_s": 12.9, "memory_peak_bytes": 860213248}
+      },
+      "memory_mib": {"rss_before": 32, "rss_loaded": 662, "vmhwm_after": 692, "load_s_api": 2.3, "load_s_worker": 1.7},
+      "query_embedding_ms": {"api": {"p50": 7, "max": 10}, "worker": {"p50": 7, "max": 9}},
+      "batch_64_short_s": 0.5
+    },
+    "jinaai/jina-embeddings-v2-base-es": {
+      "dimension": 768,
+      "reindex": {
+        "electricista": {"documents": 45, "chunks": 271, "command_ms": 87511, "reindex_s": 84.1, "memory_peak_bytes": 1500045312},
+        "albanil": {"documents": 39, "chunks": 256, "command_ms": 110997, "reindex_s": 108.4, "memory_peak_bytes": 1505873920}
+      },
+      "memory_mib": {"rss_before": 32, "rss_loaded": 746, "vmhwm_after": 891, "load_s_api": 2.6, "load_s_worker": 2.1},
+      "query_embedding_ms": {"api": {"p50": 26, "max": 30}, "worker": {"p50": 27, "max": 32}},
+      "batch_64_short_s": 2.1
+    },
+    "minishlab/potion-multilingual-128M": {
+      "dimension": 256,
+      "reindex": {
+        "electricista": {"documents": 45, "chunks": 271, "command_ms": 7184, "reindex_s": 4.5, "memory_peak_bytes": 1430192128},
+        "albanil": {"documents": 39, "chunks": 256, "command_ms": 6871, "reindex_s": 4.2, "memory_peak_bytes": 1419988992}
+      },
+      "memory_mib": {"rss_before": 32, "rss_loaded": 1124, "vmhwm_after": 1282, "load_s_api": 5.9, "load_s_worker": 3.8},
+      "query_embedding_ms": {"api": {"p50": 0, "max": 1}, "worker": {"p50": 0, "max": 2}},
+      "batch_64_short_s": 0.0
+    }
+  }
+}

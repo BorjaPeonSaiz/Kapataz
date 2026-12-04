@@ -14,6 +14,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.registration_policy import RegistrationPolicy
+from kapataz.infrastructure.embeddings.pinning import load_pinned_models
 
 MIN_SECRET_KEY_LENGTH = 32
 
@@ -59,6 +60,28 @@ class Settings(BaseSettings):
     # Ficheros subidos (FileStoragePort): el volumen kapataz-uploads se monta
     # aquí en la api y en el worker (docker-compose.yml, ADR-014).
     uploads_dir: Path = Path("/data/uploads")
+    # Búsqueda híbrida (ADR-007): el modelo de embeddings en uso, por su nombre en
+    # pinned_models.toml, y la carpeta con un subdirectorio por modelo. Va en la
+    # configuración del despliegue y no en platform_settings: cambiarlo obliga a
+    # reindexar. Sin modelo, la búsqueda va solo por texto.
+    embeddings_model: str | None = None
+    embeddings_model_dir: Path = Path("/opt/kapataz/models/embeddings")
+
+    @field_validator("embeddings_model")
+    @classmethod
+    def _embeddings_model_is_pinned(cls, value: str | None) -> str | None:
+        if value is not None and value not in load_pinned_models():
+            msg = "EMBEDDINGS_MODEL no es ningún modelo de pinned_models.toml."
+            raise ValueError(msg)
+        return value
+
+    @field_validator("embeddings_model_dir")
+    @classmethod
+    def _embeddings_model_dir_is_absolute(cls, value: Path) -> Path:
+        if not value.anchor:
+            msg = "EMBEDDINGS_MODEL_DIR debe ser una ruta absoluta."
+            raise ValueError(msg)
+        return value
 
     @field_validator("registration_allowlist", mode="before")
     @classmethod

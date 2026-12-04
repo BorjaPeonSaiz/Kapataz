@@ -428,3 +428,51 @@ def test_la_0012_borra_los_enlaces_pendientes_sin_contrasena_y_se_deshace(create
     assert asyncio.run(_owner_sql(db, (_PASSWORD_HASH_COLUMN, {}))) == [(0,)]
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
     assert asyncio.run(_owner_sql(db, (_LINKS, {}))) == [(used, True)]
+
+
+_SEARCH_STATE = """
+SELECT
+    (SELECT string_agg(tablename, ',' ORDER BY tablename) FROM pg_tables
+       WHERE schemaname = 'public' AND tablename IN ('chunks', 'chunk_embeddings')),
+    (SELECT count(*) FROM pg_ts_config WHERE cfgname = 'kapataz_es'),
+    (SELECT count(*) FROM pg_constraint WHERE conname IN (
+        'uq_historical_invoices_tenant_id_id_customer_id',
+        'uq_historical_quotes_tenant_id_id_customer_id')),
+    (SELECT count(*) FROM pg_extension WHERE extname = 'vector')
+"""
+
+
+@pytest.mark.req("RF-CO-04")
+def test_la_0015_se_deshace_y_se_rehace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    complete = [("chunk_embeddings,chunks", 1, 2, 1)]
+    assert asyncio.run(_owner_sql(db, (_SEARCH_STATE, {}))) == complete
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0014_asunto_del_historico")))
+    # pgvector se queda: la crea el superusuario, no la migración.
+    assert asyncio.run(_owner_sql(db, (_SEARCH_STATE, {}))) == [(None, 0, 0, 1)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_SEARCH_STATE, {}))) == complete
+
+
+_STALLED_JOBS_STATE = """
+SELECT
+    to_regclass('procrastinate.kapataz_stalled_jobs') IS NOT NULL,
+    coalesce(has_table_privilege(
+        'kapataz_app', to_regclass('procrastinate.kapataz_stalled_jobs'), 'UPDATE'), false)
+"""
+
+
+@pytest.mark.req("RNF-08")
+def test_la_0016_se_deshace_y_se_rehace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_STALLED_JOBS_STATE, {}))) == [(True, True)]
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0015_fragmentos_de_busqueda")))
+    assert asyncio.run(_owner_sql(db, (_STALLED_JOBS_STATE, {}))) == [(False, False)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_STALLED_JOBS_STATE, {}))) == [(True, True)]

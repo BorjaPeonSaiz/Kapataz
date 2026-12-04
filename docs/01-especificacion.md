@@ -138,7 +138,7 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 |---|---|
 | RF-IN-01 | El usuario puede importar uno o varios PDF arrastrándolos a la app en el portátil o seleccionándolos desde el móvil. |
 | RF-IN-02 | El sistema clasifica cada documento como factura emitida, presupuesto u otro, y descarta los que no lo son con un motivo visible. |
-| RF-IN-03 | El sistema extrae de cada documento: emisor, cliente (nombre, NIF, dirección), número, fecha, líneas (concepto, cantidad, unidad, precio unitario, descuento), base, tipo y cuota de IVA, retención si existe y total. |
+| RF-IN-03 | El sistema extrae de cada documento: emisor, cliente (nombre, NIF, dirección), número, fecha, asunto u obra si consta, líneas (concepto, cantidad, unidad, precio unitario, descuento), base, tipo y cuota de IVA, retención si existe y total. |
 | RF-IN-04 | Cada campo extraído lleva un nivel de confianza; los de baja confianza se marcan para revisión. |
 | RF-IN-05 | El sistema valida la coherencia aritmética (suma de líneas, IVA, total) y marca para revisión, con un motivo legible, todo documento que no cuadre, toda factura sin el NIF del cliente (RN-F-06) y todo documento con contenido sospechoso (instrucciones dirigidas al sistema). |
 | RF-IN-06 | El usuario revisa y corrige la extracción en una pantalla con el PDF original al lado antes de que el documento cuente para consultas. |
@@ -361,6 +361,11 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 | Presupuesto histórico | Presupuesto importado y aprobado; de solo lectura, separado de los presupuestos que emite la app (ADR-017) | `HistoricalQuote` |
 | Línea histórica | Línea de una factura o un presupuesto históricos, con su importe impreso | `HistoricalLine` |
 | Total impreso | Total que figura en un documento importado: base + cuota − retención de IRPF | `printed_total` |
+| Asunto | Trabajo al que se refiere un documento del histórico, tal como figura en el papel («Reforma de baño»); encabeza sus fragmentos de búsqueda | `subject` |
+| Fragmento | Trozo de un documento aprobado del histórico que se indexa para buscar: el del documento entero o el de una de sus líneas, siempre sin NIF | `Chunk` (`ChunkKind`: `document` o `line`) |
+| Resultado de búsqueda | Documento del histórico que encuentra una búsqueda, con los fragmentos que lo hicieron salir | `SearchHit` (con `MatchedChunk`) |
+| Modelo de embeddings | Modelo que convierte un fragmento o una consulta en un vector para buscar por significado; cambiarlo es reindexar | `EmbeddingModel` |
+| Indexar / Reindexar | Trocear un documento aprobado del histórico y guardar sus fragmentos y vectores / volver a hacerlo con todos los de una cuenta | `IndexHistoricalDocument` / `ReindexAccount` |
 | Borrador | Documento aún editable, sin número definitivo | estado `draft` |
 | Emisión | Paso de borrador a factura numerada e inmutable | `issue()` |
 | Registro de facturación | Registro encadenado de cada emisión, según Verifactu | `BillingRecord` |

@@ -209,8 +209,9 @@ CI_COVERAGE: Final[Sequence[CiCoverage]] = (
         "A06",
         "lint-backend",
         "contratos de import-linter: capas, el SDK de Anthropic solo en "
-        "infrastructure.llm, SanitizedPrompt solo desde el seudonimizador y la API "
-        "sin persistencia",
+        "infrastructure.llm, SanitizedPrompt solo desde el seudonimizador, la API "
+        "sin persistencia, fastembed solo en infrastructure.embeddings y pgvector "
+        "solo en infrastructure.persistence",
         "los escenarios Gherkin del plan de verificación (Parte II)",
     ),
     CiCoverage(

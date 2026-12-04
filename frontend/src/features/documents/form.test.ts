@@ -57,6 +57,15 @@ describe("formulario de extracción", () => {
     expect(out.reverse_charge).toBe(false);
   });
 
+  it("el asunto se envía recortado y vacío es null req('RF-IN-06')", () => {
+    expect(toValues(fromValues({ subject: "  Reforma del baño " })).subject).toBe(
+      "Reforma del baño",
+    );
+    expect(toValues(fromValues({ subject: "" })).subject).toBeNull();
+    expect(toValues(fromValues({ subject: "   " })).subject).toBeNull();
+    expect(toValues(fromValues({})).subject).toBeNull();
+  });
+
   it("convierte la ubicación de un error 422 en la ruta del campo req('RF-IN-06')", () => {
     expect(locToPath(["body", "lines", 2, "amount"])).toBe("lines[2].amount");
     expect(locToPath(["body", "customer", "tax_id"])).toBe("customer.tax_id");

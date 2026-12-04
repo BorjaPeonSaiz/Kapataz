@@ -20,8 +20,14 @@ ADR-017), con sus PDF de ``samples/`` guardados en ``UPLOADS_DIR`` y lo
 impreso de la verdad de referencia de ``evals/extraction`` (``demo_history``).
 Las facturas que cuadran entran aprobadas; las de errores sembrados, en
 revisión con los motivos que calcula el dominio, y los «otros», descartados.
-No se llama a ninguna IA ni se encola nada. Los PDF son de la semilla de
-``manifest.json``: con otra semilla, ``--without-history``.
+No se llama a ninguna IA. Los PDF son de la semilla de ``manifest.json``: con
+otra semilla, ``--without-history``.
+
+Después de cargar, la orden deja la demo **indexada** para la búsqueda
+(ADR-007): indexa los aprobados aquí mismo, con el modelo de
+``EMBEDDINGS_MODEL`` (sin él, solo el texto), como ``kapataz-admin reindex``.
+La carga también encola su indexado, como toda aprobación; si el worker lo
+procesa después, vuelve a escribir lo mismo.
 
 - Se conecta con ``DATABASE_URL``, que tiene que ser el rol de la app
   (``kapataz_app``): cada escritura pasa por RLS con la cuenta fijada en la
@@ -78,6 +84,7 @@ from kapataz.application.use_cases.admin.load_demo_space_for_account import (
 from kapataz.application.use_cases.admin.load_demo_space_for_account_id import (
     LoadDemoSpaceForAccountId,
 )
+from kapataz.application.use_cases.admin.reindex_account import ReindexAccount, ReindexReport
 from kapataz.application.use_cases.demo_space import (
     DemoApproved,
     DemoContent,
@@ -88,6 +95,8 @@ from kapataz.application.use_cases.demo_space import (
     DemoPendingReview,
     LoadedDemoSpace,
 )
+from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
+from kapataz.bootstrap import build_embeddings
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.ids import QuoteId, QuoteLineId, QuoteVersionId
@@ -416,6 +425,13 @@ def open_storage(settings: Settings) -> FileStoragePort:
     return LocalFileStorage(settings.uploads_dir)
 
 
+def open_index(settings: Settings, uow_factory: UnitOfWorkFactory) -> ReindexAccount:
+    """El reindexado de una cuenta con el modelo en uso. Las pruebas lo sustituyen."""
+    return ReindexAccount(
+        uow_factory, IndexHistoricalDocument(uow_factory, build_embeddings(settings))
+    )
+
+
 def open_database(settings: Settings) -> Database:
     """Motor con ``DATABASE_URL`` y su unidad de trabajo.
 
@@ -437,14 +453,14 @@ async def check_role(database: Database) -> None:
 
 async def _run(
     settings: Settings, account: str | TenantId, trade: Trade, seed: int, *, with_history: bool
-) -> LoadedDemoSpace:
+) -> tuple[LoadedDemoSpace, ReindexReport]:
     clock = SystemClock()
     # Antes de conectar: si falta el histórico, no se escribe nada.
     history = demo_history(trade, seed, clock) if with_history else ()
     database = open_database(settings)
     try:
         await check_role(database)
-        return await seed_demo(
+        loaded = await seed_demo(
             database.uow_factory,
             clock,
             account=account,
@@ -453,6 +469,8 @@ async def _run(
             history=history,
             storage=open_storage(settings) if history else None,
         )
+        indexed = await open_index(settings, database.uow_factory).execute(loaded.demo_tenant_id)
+        return loaded, indexed
     finally:
         await database.dispose()
 
@@ -489,7 +507,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     account: str | TenantId = args.account if args.account_id is None else TenantId(args.account_id)
     started = time.perf_counter()
     try:
-        loaded = asyncio.run(
+        loaded, indexed = asyncio.run(
             _run(Settings(), account, trade, args.seed, with_history=not args.without_history)
         )
     except _DATABASE_ERRORS as error:
@@ -519,13 +537,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         historical_documents=loaded.historical_documents,
         documents_in_review=loaded.documents_in_review,
         discarded_documents=loaded.discarded_documents,
+        indexed_documents=indexed.indexed,
+        indexed_chunks=indexed.chunks,
+        documents_without_vectors=indexed.without_vectors,
         duration_ms=duration_ms,
     )
     sys.stdout.write(
         f"Espacio de demostración creado. demo_tenant_id={loaded.demo_tenant_id} "
         f"profesional=1 clientes={loaded.customers} catalogo={loaded.catalog_items} "
         f"presupuestos={loaded.quotes} historico={loaded.historical_documents} "
-        f"en_revision={loaded.documents_in_review} descartados={loaded.discarded_documents}\n"
+        f"en_revision={loaded.documents_in_review} descartados={loaded.discarded_documents} "
+        f"indexados={indexed.indexed} fragmentos={indexed.chunks} "
+        f"sin_vectores={indexed.without_vectors}\n"
     )
     return EXIT_OK
 

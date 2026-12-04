@@ -34,16 +34,23 @@ from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.documents.source_document import DocumentStatus, FailureReason
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
-from kapataz.infrastructure.queue.sql_queue import INGEST_DOCUMENT_TASK, INGESTION_QUEUE
+from kapataz.infrastructure.queue.sql_queue import (
+    INDEX_DOCUMENT_TASK,
+    INDEXING_QUEUE,
+    INGEST_DOCUMENT_TASK,
+    INGESTION_QUEUE,
+)
 from kapataz.infrastructure.queue.worker_app import (
+    INGEST_CONTEXT_KEY,
+    MAX_STALLED_REQUEUES,
     build_procrastinate_app,
     procrastinate_conninfo,
     retry_stalled_jobs,
     run_worker,
 )
 from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage
-from tests.billing_support import SEED_AT, create_account
-from tests.documents_support import add_document, new_document
+from tests.billing_support import SEED_AT, add_customer, create_account
+from tests.documents_support import add_approved, add_document, new_document
 from tests.integration import conftest as integration
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import run_sql
@@ -108,18 +115,20 @@ class Queue:
         data = content if content is not None else f"%PDF-1.7 {uuid4()}".encode()
         return asyncio.run(self.importer.execute(tenant_id, "Factura.pdf", data))
 
-    def run_worker(self) -> None:
-        """Procesa la cola hasta vaciarla, con un worker real de procrastinate."""
-        ingest = IngestDocument(
+    def ingest(self) -> IngestDocument:
+        return IngestDocument(
             self.factory,
             self.storage,
             ReadDocumentText(_RejectsEncrypted(), FakeOcr()),
             self.interpreter,
         )
+
+    def run_worker(self) -> None:
+        """Procesa la cola hasta vaciarla, con un worker real de procrastinate."""
         _run(
             run_worker(
                 self.app(),
-                ingest,
+                self.ingest(),
                 _AliveProbe(),
                 heartbeat_path=self.heartbeat,
                 wait=False,
@@ -318,12 +327,8 @@ def test_lo_encolado_con_el_worker_parado_se_procesa_al_volver(queue, app_factor
     assert [queue.status(tenant_id, d.id) for d in documents] == [("read", None)] * 3
 
 
-def test_la_tarea_de_un_worker_muerto_a_mitad_se_vuelve_a_encolar(queue, app_factory):
-    tenant_id = asyncio.run(create_account(app_factory))
-    document = queue.import_pdf(tenant_id)
-    lock = f"cuenta:{tenant_id}"
-    # Un worker coge la tarea y muere: la tarea se queda en «doing» y su
-    # latido envejece.
+def _die_holding(queue: Queue, lock: str) -> None:
+    """Un worker coge la tarea y muere: se queda en «doing» y su latido envejece."""
     [(worker_id,)] = run_sql(
         queue.database, OWNER_ROLE, "SELECT procrastinate.procrastinate_register_worker_v1()"
     )
@@ -342,14 +347,136 @@ def test_la_tarea_de_un_worker_muerto_a_mitad_se_vuelve_a_encolar(queue, app_fac
         {"w": worker_id},
     )
 
-    async def maintenance() -> None:
+
+def _maintenance(queue: Queue, ingest: object | None = None) -> None:
+    """Una vuelta de la tarea periódica que revisa las atascadas."""
+
+    async def run() -> None:
         app = queue.app()
         async with app.open_async():
-            await retry_stalled_jobs(SimpleNamespace(app=app), 0)  # type: ignore[arg-type]
+            context = SimpleNamespace(
+                app=app,
+                additional_context={INGEST_CONTEXT_KEY: ingest or queue.ingest()},
+            )
+            await retry_stalled_jobs(context, 0)  # type: ignore[arg-type]
 
-    _run(maintenance())
+    _run(run())
+
+
+def _stalls(queue: Queue, lock: str) -> list[tuple[Any, ...]]:
+    return [
+        tuple(row)
+        for row in run_sql(
+            queue.database,
+            OWNER_ROLE,
+            "SELECT s.stalls FROM procrastinate.kapataz_stalled_jobs s "
+            "JOIN procrastinate.procrastinate_jobs j ON j.id = s.job_id WHERE j.lock = :lock",
+            {"lock": lock},
+        )
+    ]
+
+
+def test_la_tarea_de_un_worker_muerto_a_mitad_se_vuelve_a_encolar(queue, app_factory):
+    tenant_id = asyncio.run(create_account(app_factory))
+    document = queue.import_pdf(tenant_id)
+    lock = f"cuenta:{tenant_id}"
+    _die_holding(queue, lock)
+
+    _maintenance(queue)
     assert [job[-1] for job in queue.jobs(tenant_id)] == ["todo"]
+    assert _stalls(queue, lock) == [(1,)]
 
     queue.run_worker()
 
     assert queue.status(tenant_id, document.id) == ("read", None)
+    # La tarea terminó bien y se borró, y su contador con ella.
+    assert _stalls(queue, lock) == []
+
+
+@pytest.mark.req("RNF-08")
+def test_una_tarea_que_siempre_tumba_al_worker_deja_de_reencolarse(
+    queue, app_factory, captured_logs
+):
+    # S5-01: sin tope, una tarea que siempre mata al worker (por falta de
+    # memoria, por ejemplo) volvería a la cola sin fin y pararía la de todas
+    # las cuentas.
+    tenant_id = asyncio.run(create_account(app_factory))
+    document = queue.import_pdf(tenant_id)
+    lock = f"cuenta:{tenant_id}"
+
+    for stalls in range(1, MAX_STALLED_REQUEUES + 1):
+        _die_holding(queue, lock)
+        _maintenance(queue)
+        assert [job[-1] for job in queue.jobs(tenant_id)] == ["todo"]
+        assert _stalls(queue, lock) == [(stalls,)]
+
+    _die_holding(queue, lock)
+    _maintenance(queue)
+
+    assert [job[-1] for job in queue.jobs(tenant_id)] == ["failed"]
+    # El documento queda fallido, visible para el usuario, como cualquier
+    # fallo de la ingesta; puede reintentarlo a mano.
+    assert queue.status(tenant_id, document.id) == ("failed", FailureReason.INTERNAL.value)
+    # Una vuelta más no lo toca: ya no está atascada.
+    _maintenance(queue)
+    assert [job[-1] for job in queue.jobs(tenant_id)] == ["failed"]
+    events = [json.loads(line) for line in captured_logs.getvalue().splitlines()]
+    [abandoned] = [event for event in events if event["event"] == "tarea_atascada_abandonada"]
+    assert abandoned["motivo"] == "tope_de_reencolados"
+    assert abandoned["reencolados"] == MAX_STALLED_REQUEUES
+    assert "Factura.pdf" not in captured_logs.getvalue()
+
+
+class _RecordsFailures:
+    """La ingesta del contexto, para ver si se le pide marcar un documento como fallido."""
+
+    def __init__(self) -> None:
+        self.failures: list[tuple[object, object, object]] = []
+
+    async def record_failure(self, tenant_id, document_id, reason):
+        self.failures.append((tenant_id, document_id, reason))
+        raise AssertionError("un indexado abandonado no marca el documento")
+
+
+@pytest.mark.req("RNF-08")
+@pytest.mark.req("RF-CO-04")
+def test_un_indexado_que_siempre_tumba_al_worker_falla_sin_tocar_el_documento(
+    queue, app_factory, captured_logs
+):
+    # S5-01 con la otra cola que comparte el cerrojo de la cuenta: el indexado
+    # también tiene tope, y al abandonarlo la tarea queda fallida sin
+    # record_failure. El documento ya estaba aprobado: sigue aprobado, y la
+    # orden de reindexado lo completa.
+    tenant_id = asyncio.run(create_account(app_factory))
+    customer_id = asyncio.run(add_customer(app_factory, tenant_id))
+    document, _ = asyncio.run(add_approved(app_factory, tenant_id, customer_id))
+
+    async def enqueue() -> None:
+        async with app_factory() as uow:
+            await uow.set_tenant(tenant_id)
+            await uow.indexing_queue.enqueue(tenant_id, document.id)
+            await uow.commit()
+
+    asyncio.run(enqueue())
+    lock = f"cuenta:{tenant_id}"
+    [(queue_name, task_name, *_)] = queue.jobs(tenant_id)
+    assert (queue_name, task_name) == (INDEXING_QUEUE, INDEX_DOCUMENT_TASK)
+    ingest = _RecordsFailures()
+
+    for stalls in range(1, MAX_STALLED_REQUEUES + 1):
+        _die_holding(queue, lock)
+        _maintenance(queue, ingest)
+        assert [job[-1] for job in queue.jobs(tenant_id)] == ["todo"]
+        assert _stalls(queue, lock) == [(stalls,)]
+
+    _die_holding(queue, lock)
+    _maintenance(queue, ingest)
+
+    assert [job[-1] for job in queue.jobs(tenant_id)] == ["failed"]
+    assert ingest.failures == []
+    assert queue.status(tenant_id, document.id) == ("approved", None)
+    events = [json.loads(line) for line in captured_logs.getvalue().splitlines()]
+    [abandoned] = [event for event in events if event["event"] == "tarea_atascada_abandonada"]
+    assert (abandoned["task"], abandoned["motivo"]) == (INDEX_DOCUMENT_TASK, "tope_de_reencolados")
+    assert not [event for event in events if event["event"] == "ingesta_abandonada"]
+    assert not [event for event in events if event["event"] == "tarea_atascada_sin_resolver"]

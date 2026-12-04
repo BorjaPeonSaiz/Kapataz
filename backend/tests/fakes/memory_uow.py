@@ -27,7 +27,7 @@ Las pruebas de integración repiten los flujos contra PostgreSQL real.
 """
 
 import difflib
-from collections.abc import AsyncIterator, Collection
+from collections.abc import AsyncIterator, Collection, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
@@ -48,6 +48,7 @@ from kapataz.application.ports.documents import (
     HistoricalRepository,
     SourceDocumentRepository,
 )
+from kapataz.application.ports.embeddings import EmbeddingModel, Vector
 from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.persistence import AccountRepository, UnitOfWork
 from kapataz.application.ports.repositories import (
@@ -63,6 +64,7 @@ from kapataz.application.ports.repositories import (
     TenantMismatchError,
     TenantNotSetError,
 )
+from kapataz.application.ports.search import Chunk, IndexingQueue, SearchIndexRepository
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import EmailAlreadyRegisteredError, TenantAlreadyExistsError
 from kapataz.domain.accounts.model import (
@@ -96,7 +98,12 @@ from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.content_hash import ContentHash
 from kapataz.domain.documents.errors import DuplicateDocumentError
 from kapataz.domain.documents.extraction import Extraction
-from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
+from kapataz.domain.documents.ids import (
+    ExtractionId,
+    HistoricalInvoiceId,
+    HistoricalQuoteId,
+    SourceDocumentId,
+)
 from kapataz.domain.documents.source_document import DocumentStatus, SourceDocument
 from kapataz.domain.settings.professional import Professional
 
@@ -128,12 +135,26 @@ class MemoryState:
     # Tareas de ingesta encoladas, en orden: (cuenta, documento).
     queued: dict[int, tuple[TenantId, SourceDocumentId]] = field(default_factory=dict)
     ai_usage: dict[UUID, "AiUsageRecord"] = field(default_factory=dict)
+    # Índice de búsqueda: fragmentos de cada histórico, con sus vectores y su modelo.
+    search_index: dict[UUID, "IndexedDocument"] = field(default_factory=dict)
+    # Tareas de indexado encoladas, en orden: (cuenta, documento).
+    queued_indexing: dict[int, tuple[TenantId, SourceDocumentId]] = field(default_factory=dict)
 
     def copy(self) -> "MemoryState":
         # Las entidades son inmutables: basta con copiar los diccionarios.
         return MemoryState(
             **{name: dict(value) for name, value in vars(self).items()},
         )
+
+
+@dataclass(frozen=True)
+class IndexedDocument:
+    """Lo que guardan ``chunks`` y ``chunk_embeddings`` de un documento del histórico."""
+
+    tenant_id: TenantId
+    chunks: tuple[Chunk, ...]
+    vectors: tuple[Vector, ...] | None
+    model: EmbeddingModel | None
 
 
 @dataclass(frozen=True)
@@ -438,8 +459,11 @@ class MemoryHistorical(_Scoped):
         return historical
 
     async def delete_for_document(self, document_id: SourceDocumentId) -> None:
-        if self._visible(self._s.historical.get(document_id)) is not None:
+        historical = self._s.historical.get(document_id)
+        if historical is not None and self._visible(historical) is not None:
             del self._s.historical[document_id]
+            # ON DELETE CASCADE: los fragmentos y sus vectores se van con él (RN-08).
+            self._s.search_index.pop(historical.id, None)
 
     async def reassign_customer(self, from_customer: CustomerId, to_customer: CustomerId) -> int:
         changed = [
@@ -458,6 +482,61 @@ class MemoryIngestionQueue(_Scoped):
     async def enqueue(self, tenant_id: TenantId, document_id: SourceDocumentId) -> None:
         self._check(tenant_id)
         self._s.queued[len(self._s.queued)] = (tenant_id, document_id)
+
+
+class MemorySearchIndex(_Scoped):
+    async def lock_historical(
+        self, document_id: SourceDocumentId
+    ) -> HistoricalInvoiceId | HistoricalQuoteId | None:
+        historical = self._s.historical.get(document_id)
+        if historical is None or self._visible(historical) is None:
+            return None
+        self._uow.lock_log.append(f"historical-share:{historical.id}")
+        return historical.id
+
+    async def indexable_documents(self) -> tuple[SourceDocumentId, ...]:
+        return tuple(
+            sorted(
+                (
+                    h.source_document_id
+                    for h in self._s.historical.values()
+                    if h.tenant_id == self._tenant
+                ),
+                key=str,
+            )
+        )
+
+    async def replace_document(
+        self,
+        historical_id: HistoricalInvoiceId | HistoricalQuoteId,
+        chunks: Sequence[Chunk],
+        *,
+        vectors: Sequence[Vector] | None,
+        model: EmbeddingModel | None,
+    ) -> None:
+        for chunk in chunks:
+            self._check(chunk.tenant_id)
+            assert chunk.historical_id == historical_id
+        assert (vectors is None) == (model is None)
+        assert vectors is None or len(vectors) == len(chunks)
+        # La clave foránea: el histórico tiene que existir en la cuenta.
+        if not any(
+            h.id == historical_id and h.tenant_id == self._tenant
+            for h in self._s.historical.values()
+        ):
+            raise MemoryIntegrityError("fk_chunks_historical")
+        self._s.search_index[historical_id] = IndexedDocument(
+            tenant_id=self._tenant,
+            chunks=tuple(chunks),
+            vectors=None if vectors is None else tuple(vectors),
+            model=model,
+        )
+
+
+class MemoryIndexingQueue(_Scoped):
+    async def enqueue(self, tenant_id: TenantId, document_id: SourceDocumentId) -> None:
+        self._check(tenant_id)
+        self._s.queued_indexing[len(self._s.queued_indexing)] = (tenant_id, document_id)
 
 
 class MemoryAiUsage(_Scoped):
@@ -713,6 +792,8 @@ class MemoryUnitOfWork:
         self._documents = MemoryDocuments(self._working, self)
         self._historical = MemoryHistorical(self._working, self)
         self._ingestion_queue = MemoryIngestionQueue(self._working, self)
+        self._search_index = MemorySearchIndex(self._working, self)
+        self._indexing_queue = MemoryIndexingQueue(self._working, self)
         self._ai_usage = MemoryAiUsage(self._working, self)
 
     @property
@@ -762,6 +843,14 @@ class MemoryUnitOfWork:
     @property
     def ingestion_queue(self) -> IngestionQueue:
         return self._ingestion_queue
+
+    @property
+    def search_index(self) -> SearchIndexRepository:
+        return self._search_index
+
+    @property
+    def indexing_queue(self) -> IndexingQueue:
+        return self._indexing_queue
 
     @property
     def ai_usage(self) -> AiUsageRepository:

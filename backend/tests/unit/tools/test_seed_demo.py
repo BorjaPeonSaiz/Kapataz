@@ -179,11 +179,20 @@ def test_la_orden_carga_y_solo_muestra_ids_y_conteos(
     in_review = sum(bool(document.review_reasons) for document in history)
     approved = len(history) - discarded - in_review
     out = capsys.readouterr().out
+    # La demo queda indexada (ADR-007); sin EMBEDDINGS_MODEL, solo el texto.
+    indexed = fake_db.factory.state.search_index
+    assert len(indexed) == approved
+    assert all(document.tenant_id == demo_id for document in indexed.values())
+    assert all(document.vectors is None for document in indexed.values())
+    chunks = sum(len(document.chunks) for document in indexed.values())
+    # Y su indexado queda también encolado, como toda aprobación.
+    assert len(fake_db.factory.state.queued_indexing) == approved
     assert out == (
         f"Espacio de demostración creado. demo_tenant_id={demo_id} profesional=1 "
         f"clientes={len(data.customers)} catalogo={len(data.catalog)} "
         f"presupuestos={len(data.quotes)} historico={approved} "
-        f"en_revision={in_review} descartados={discarded}\n"
+        f"en_revision={in_review} descartados={discarded} "
+        f"indexados={approved} fragmentos={chunks} sin_vectores={approved}\n"
     )
     [event] = [json.loads(line) for line in captured_logs.getvalue().splitlines()]
     assert event["event"] == "demo_space_loaded"
