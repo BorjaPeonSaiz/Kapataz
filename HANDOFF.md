@@ -23,8 +23,8 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 Cierre del Bloque 5 (fase 4): todo hecho y verificado en local el 04/12/2026, sin commit. Falta:
 
-1. Commit y push (visto bueno de Borja, 04/12/2026).
-2. CI en verde.
+1. Commit y push (visto bueno de Borja, 04/12/2026): `bedc189`.
+2. CI en verde. En `bedc189` falló solo Trivy sobre la imagen: dos CVE altas de OpenSSL ya arregladas en Debian, que no entraban porque el CI reutiliza de su caché la capa de `apt-get upgrade`. Arreglo sin commit: `ARG DEBIAN_SECURITY_REFRESH` en `runtime-base` del Dockerfile, que se cambia de fecha para rehacer esa capa.
 3. Sacar el PR #10 de borrador.
 4. Después, el README reestructurado para reclutadores (04/12/2026), en su propia rama y su propio PR desde `main` (Borja, 04/12/2026). Está en la copia de trabajo, fuera del commit del bloque.
 
@@ -100,6 +100,7 @@ Cierre del Bloque 5 (fase 4): todo hecho y verificado en local el 04/12/2026, si
 
 Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
 
+- CI, job `imagen`: el paso «Logs de Compose si algo falla» usa `--env-file .env.local`, que no existe en el CI, y falla sin mostrar los logs (visto el 04/12/2026).
 
 ## Trampas del entorno
 

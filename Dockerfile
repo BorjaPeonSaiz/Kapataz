@@ -80,7 +80,14 @@ ARG TESSERACT_SPA_SHA256=6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a
 # Parches de seguridad de Debian publicados después del digest fijado (Trivy
 # falla con CVE altos o críticos que ya tienen arreglo). pip sobra: la app
 # corre desde /app/.venv, instalado por uv.
-RUN apt-get update \
+# El CI reutiliza esta capa de su caché mientras la orden no cambie, y con
+# ella los paquetes de entonces. Cuando Trivy marque un CVE ya arreglado en
+# Debian, se cambia esta fecha y la capa se rehace (y las que van detrás). No
+# se invalida en cada ejecución: obligaría a descargar los modelos cada vez.
+# 04/12/2026: OpenSSL 3.5.10-1~deb13u1 (CVE-2026-107494 y CVE-2026-124709).
+ARG DEBIAN_SECURITY_REFRESH=2026-12-04
+RUN echo "parches de Debian a ${DEBIAN_SECURITY_REFRESH}" \
+    && apt-get update \
     && apt-get upgrade --yes --no-install-recommends \
     && apt-get install --yes --no-install-recommends \
        "tesseract-ocr=${TESSERACT_VERSION}" \
