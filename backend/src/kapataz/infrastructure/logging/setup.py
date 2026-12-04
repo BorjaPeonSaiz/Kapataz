@@ -13,6 +13,7 @@ from typing import Any
 import structlog
 from structlog.types import EventDict, Processor
 
+from kapataz.domain.customers.tax_id import TAX_ID_SHAPE, printed_tax_id_spans
 from kapataz.infrastructure.logging.safe_traceback import format_exception_safely
 
 REDACTED = "[redactado]"
@@ -45,7 +46,7 @@ _PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(r"(?<![\w-])(?:[XYZ]?\d{7,8}|[KLM]\d{7})[A-Z](?![\w-])", re.IGNORECASE),
         "[NIF]",
     ),
-    (re.compile(r"(?<![\w-])[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J](?![\w-])"), "[NIF]"),
+    (re.compile(r"(?<![\w-])[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J](?![\w-])", re.IGNORECASE), "[NIF]"),
     (re.compile(r"(?<![\w-])(?:\+34\s?)?[6789]\d{2}\s?\d{3}\s?\d{3}(?![\w-])"), "[TELEFONO]"),
 )
 
@@ -56,7 +57,23 @@ _UNMASKED_KEYS = frozenset({"event", "level", "timestamp", "logger", "request_id
 def mask_text(value: str) -> str:
     for pattern, replacement in _PATTERNS:
         value = pattern.sub(replacement, value)
-    return value
+    # Después, la detección del NIF del dominio, la misma que la seudonimización
+    # y el troceado (hallazgo S5-13): los impresos con separadores que validan
+    # («12.345.678-Z») y cualquiera de corrido con forma de NIF, también tras un
+    # guion («ref-12345678Z»), que los patrones de arriba no ven. En el log no
+    # se filtran fechas ni importes: tapar de más no cuesta nada.
+    value = _replaced(value, printed_tax_id_spans(value), "[NIF]")
+    return TAX_ID_SHAPE.sub("[NIF]", value)
+
+
+def _replaced(value: str, spans: list[tuple[int, int]], replacement: str) -> str:
+    parts: list[str] = []
+    position = 0
+    for start, end in spans:
+        parts.extend((value[position:start], replacement))
+        position = end
+    parts.append(value[position:])
+    return "".join(parts)
 
 
 def mask_personal_data(

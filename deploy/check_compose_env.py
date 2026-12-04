@@ -14,8 +14,9 @@ Reglas (ADR-024):
 
 Y para los embeddings (ADR-007, LLM03), en kapataz, kapataz-worker y
 kapataz-tools:
-- HF_HUB_OFFLINE=1, TOKENIZERS_PARALLELISM=false y ORT_DISABLE_TELEMETRY=1:
-  nada se descarga y onnxruntime no envía telemetría.
+- HF_HUB_OFFLINE=1, HF_HUB_DISABLE_TELEMETRY=1, TOKENIZERS_PARALLELISM=false y
+  ORT_DISABLE_TELEMETRY=1: nada se descarga, y ni huggingface_hub ni
+  onnxruntime envían telemetría.
 - EMBEDDINGS_MODEL lo fija la imagen, que solo lleva ese modelo. Si Compose o
   el .env lo cambiaran, la app buscaría un modelo que no tiene. Solo se admite
   vacío: sin embeddings, la búsqueda va solo por texto.
@@ -40,6 +41,7 @@ PRIVILEGED_KEYS = (MIGRATION_URL, "KAPATAZ_OWNER_DB_PASSWORD", "POSTGRES_PASSWOR
 APP_SERVICES = ("kapataz", "kapataz-worker", "kapataz-tools")
 OFFLINE = (
     ("HF_HUB_OFFLINE", "1"),
+    ("HF_HUB_DISABLE_TELEMETRY", "1"),
     ("TOKENIZERS_PARALLELISM", "false"),
     ("ORT_DISABLE_TELEMETRY", "1"),
 )

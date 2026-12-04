@@ -18,6 +18,7 @@ from kapataz.application.ports.pseudonymizer import (
     PartyRole,
     PseudonymizationError,
 )
+from kapataz.domain.compatible_text import compatible_view
 from kapataz.domain.customers.tax_id import normalize_printed_tax_id
 from kapataz.infrastructure.privacy import rules
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
@@ -487,7 +488,7 @@ def test_verificacion_final_quita_los_caracteres_de_formato(printed, char):
 
 
 def test_la_vista_compatible_quita_los_de_formato_y_conserva_las_posiciones():
-    view, positions = rules.compatible_view("a\u200b１\u00adb")
+    view, positions = compatible_view("a\u200b１\u00adb")
 
     assert view == "a1b"
     assert positions == [0, 2, 4]

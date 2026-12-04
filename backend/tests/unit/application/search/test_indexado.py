@@ -46,10 +46,12 @@ class _HookedEmbeddings(FakeEmbeddings):
 
     def __init__(self, hook: Callable[[], Awaitable[object]]) -> None:
         super().__init__()
-        self._hook = hook
+        self._hook: Callable[[], Awaitable[object]] | None = hook
 
     async def embed_documents(self, texts: Sequence[str]) -> tuple[Vector, ...]:
-        await self._hook()
+        hook, self._hook = self._hook, None
+        if hook is not None:
+            await hook()
         return await super().embed_documents(texts)
 
 

@@ -225,8 +225,7 @@ class _Engine:
     def query_embed(self, texts):
         return self._run("query", texts)
 
-    def passage_embed(self, texts, batch_size: int):
-        assert batch_size == local_embeddings.DOCUMENT_BATCH_SIZE
+    def passage_embed(self, texts):
         return self._run("passage", texts)
 
     def _run(self, kind: str, texts):
@@ -250,7 +249,8 @@ def test_consulta_y_documentos_por_su_camino(
     assert asyncio.run(embeddings.embed_query("baño")) == (0.6, 0.8, 0.0)
     assert asyncio.run(embeddings.embed_documents(["a", "b"])) == ((0.6, 0.8, 0.0),) * 2
     assert asyncio.run(embeddings.embed_documents([])) == ()
-    assert engine.calls == [("query", 1), ("passage", 2)]
+    # Los documentos, de uno en uno (test_local_embeddings_memoria.py).
+    assert engine.calls == [("query", 1), ("passage", 1), ("passage", 1)]
 
 
 @pytest.mark.parametrize("vector", [(1.0, 0.0), (float("nan"), 0.0, 0.0)])
@@ -305,6 +305,7 @@ def test_fastembed_se_abre_sin_red_con_un_hilo_y_el_directorio_fijado(
     received: list[dict[str, object]] = []
     monkeypatch.setattr(fastembed, "TextEmbedding", lambda **options: received.append(options))
     monkeypatch.setenv("HF_HUB_OFFLINE", "0")
+    monkeypatch.setenv("HF_HUB_DISABLE_TELEMETRY", "0")
     monkeypatch.setenv("TOKENIZERS_PARALLELISM", "true")
     monkeypatch.setenv("ORT_DISABLE_TELEMETRY", "0")
     onnx = _model_in(tmp_path)
@@ -323,6 +324,7 @@ def test_fastembed_se_abre_sin_red_con_un_hilo_y_el_directorio_fijado(
     local_embeddings._open(static, tmp_path / "estatico")
 
     assert os.environ["HF_HUB_OFFLINE"] == "1"
+    assert os.environ["HF_HUB_DISABLE_TELEMETRY"] == "1"
     assert os.environ["TOKENIZERS_PARALLELISM"] == "false"
     assert os.environ["ORT_DISABLE_TELEMETRY"] == "1"
     assert received[0] == {
@@ -331,9 +333,12 @@ def test_fastembed_se_abre_sin_red_con_un_hilo_y_el_directorio_fijado(
         "specific_model_path": str(tmp_path / "modelo"),
         "local_files_only": True,
         "threads": 1,
+        "enable_cpu_mem_arena": False,
     }
-    # Un modelo estático no usa ONNX: sin «threads», que fastembed rechaza con un aviso.
+    # Un modelo estático no usa ONNX: sin «threads» ni la arena, que fastembed
+    # rechaza con un aviso.
     assert "threads" not in received[1]
+    assert "enable_cpu_mem_arena" not in received[1]
     assert received[1]["specific_model_path"] == str(tmp_path / "estatico")
 
 
@@ -370,7 +375,12 @@ def test_modelo_real_cargado_sin_red(name: str, monkeypatch: pytest.MonkeyPatch)
     # el bucle de asyncio en Windows lo usa para su par de sockets interno.
     monkeypatch.setattr(socket, "getaddrinfo", no_network)
     monkeypatch.setattr(socket, "create_connection", no_network)
-    for variable in ("HF_HUB_OFFLINE", "TOKENIZERS_PARALLELISM", "ORT_DISABLE_TELEMETRY"):
+    for variable in (
+        "HF_HUB_OFFLINE",
+        "HF_HUB_DISABLE_TELEMETRY",
+        "TOKENIZERS_PARALLELISM",
+        "ORT_DISABLE_TELEMETRY",
+    ):
         monkeypatch.setenv(variable, os.environ.get(variable, ""))
     embeddings = LocalEmbeddings.from_pinned(name, MODELS_DIR)
 

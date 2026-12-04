@@ -64,6 +64,22 @@ def test_from_printed_da_none_si_no_es_un_nif_espanol_valido(printed: str) -> No
     assert TaxId.from_printed(printed) is None
 
 
+# Guiones tipográficos que Word y LibreOffice ponen en lugar de «-» (S5-02):
+# guion, guion sin salto, guion de cifra, semirraya, raya, barra horizontal y
+# signo menos. NFKC no los convierte en «-».
+_TYPOGRAPHIC_DASHES = tuple(map(chr, (0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212)))
+
+
+@pytest.mark.req("RF-IN-08")
+@pytest.mark.req("RN-F-06")
+@pytest.mark.parametrize("dash", _TYPOGRAPHIC_DASHES)
+def test_un_guion_tipografico_es_un_separador(dash: str) -> None:
+    assert normalize_printed_tax_id(f"B {dash} 12.345.674") == "B12345674"
+    assert normalize_printed_tax_id(f"12345678{dash}z") == "12345678Z"
+    assert TaxId.from_printed(f"X{dash}1234567{dash}L") == TaxId("X1234567L")
+    assert is_printed_tax_id(normalize_printed_tax_id(f"12.345.678 {dash} Z"))
+
+
 def _dni(number: int) -> str:
     return f"{number:08d}{_DNI_LETTERS[number % 23]}"
 

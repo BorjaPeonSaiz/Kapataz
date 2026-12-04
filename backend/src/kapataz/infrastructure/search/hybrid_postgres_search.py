@@ -3,6 +3,15 @@
 Una transacción de solo lectura con la cuenta fijada (``app.tenant_id``, como
 la unidad de trabajo): RLS filtra ``chunks`` y ``chunk_embeddings``, y las
 consultas filtran además por ``tenant_id`` (defensa en profundidad, RN-10).
+
+- **Una sola instantánea** (S5-03): la transacción es ``REPEATABLE READ``. Las
+  dos listas y el detalle de los fragmentos son tres consultas; en ``READ
+  COMMITTED``, un reindexado que se confirmara entre medias (borra e inserta
+  los fragmentos del documento, con ids nuevos) dejaba en las listas ids que
+  el detalle ya no encontraba. Siendo de solo lectura, no hay conflictos de
+  serialización que reintentar. Si aun así falta un fragmento, se omite, y
+  el documento que se queda sin ninguno no sale.
+
 Los filtros de la consulta (cliente, clase y fechas) van en SQL, antes de
 ordenar.
 
@@ -18,6 +27,12 @@ ordenar.
   un mismo documento y ``CANDIDATES`` en total, para que un documento de 50
   líneas parecidas no tape a los demás. La fusión agrupa por documento y
   aplica RRF con k = 60 (``application.search.fusion``).
+- **Empates, siempre en el mismo orden:** a igual puntuación (dos líneas con
+  el mismo texto dan el mismo vector y el mismo ``ts_rank``), primero el
+  trabajo más reciente (fecha de emisión y, el mismo día, número) y después
+  la posición del fragmento. Antes desempataba el UUID del fragmento, que
+  cambia en cada carga: la misma búsqueda sobre los mismos documentos daba
+  otro orden tras reindexar (fase 3 del Bloque 5).
 - **Sin modelo, solo texto:** si el embedding de la consulta falla (o no hay
   modelo configurado), se busca solo por texto y el resultado lo dice
   (``SearchMode.TEXT_ONLY``). El fallo se registra con la cuenta, el modelo y
@@ -25,9 +40,15 @@ ordenar.
 
 El vector de la consulta se calcula antes de abrir la transacción: no hay una
 conexión ocupada mientras trabaja la CPU.
+
+``candidate_lists`` da las dos listas sin fusionar, con la misma transacción y
+las mismas consultas que ``search``. No está en ``SearchPort``, que no tiene un
+modo «solo vectores» (docs/04 §4.3, fase 3): lo usa el arnés de medida
+(``tools/measure_retrieval.py``) para medir la lista de vectores sola.
 """
 
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Final
@@ -63,7 +84,8 @@ TEXT_SEARCH_CONFIG: Final = "public.kapataz_es"
 _log = structlog.get_logger(__name__)
 
 _SET_TENANT = text("SELECT set_config('app.tenant_id', :tenant_id, true)")
-_READ_ONLY = text("SET TRANSACTION READ ONLY")
+# Primera sentencia de la transacción: después ya no se puede cambiar.
+_SNAPSHOT = text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
 
 # El documento de origen de cada fragmento, por su factura o su presupuesto.
 _FROM_CHUNKS = """
@@ -74,6 +96,10 @@ _FROM_CHUNKS = """
         ON hq.tenant_id = c.tenant_id AND hq.id = c.historical_quote_id
 """
 _DOCUMENT_ID = "COALESCE(hi.source_document_id, hq.source_document_id)"
+# Para desempatar: el trabajo más reciente primero (fecha y, el mismo día, número).
+_RECENCY = "c.issue_date, COALESCE(hi.number, hq.number) AS number"
+_PER_DOCUMENT_TIES = "line_position NULLS FIRST, id"
+_TIES = "issue_date DESC, number DESC, document_id, line_position NULLS FIRST, id"
 
 # La consulta en «O»: la de plainto_tsquery (que ya escapa cada lexema) con
 # sus «&» cambiados por «|». Sin lexemas (solo palabras vacías), numnode = 0.
@@ -84,7 +110,7 @@ WITH q AS (
     )::tsquery AS query
 ),
 ranked AS (
-    SELECT c.id, {_DOCUMENT_ID} AS document_id, c.line_position,
+    SELECT c.id, {_DOCUMENT_ID} AS document_id, c.line_position, {_RECENCY},
            ts_rank(c.search_vector, q.query) AS score
     {_FROM_CHUNKS}
     CROSS JOIN q
@@ -92,18 +118,20 @@ ranked AS (
       AND c.tenant_id = :tenant_id {{filters}}
 ),
 per_document AS (
-    SELECT *, row_number() OVER (PARTITION BY document_id ORDER BY score DESC, id) AS n
+    SELECT *, row_number() OVER (
+        PARTITION BY document_id ORDER BY score DESC, {_PER_DOCUMENT_TIES}
+    ) AS n
     FROM ranked
 )
 SELECT id, document_id, line_position FROM per_document
 WHERE n <= :per_document
-ORDER BY score DESC, id
+ORDER BY score DESC, {_TIES}
 LIMIT :candidates
 """  # noqa: S608 - solo constantes del módulo; los valores van como parámetros
 
 _VECTOR_QUERY = f"""
 WITH ranked AS (
-    SELECT c.id, {_DOCUMENT_ID} AS document_id, c.line_position,
+    SELECT c.id, {_DOCUMENT_ID} AS document_id, c.line_position, {_RECENCY},
            e.embedding <=> CAST(CAST(:vector AS text) AS vector) AS distance
     {_FROM_CHUNKS}
     JOIN chunk_embeddings e ON e.tenant_id = c.tenant_id AND e.chunk_id = c.id
@@ -111,12 +139,14 @@ WITH ranked AS (
       AND vector_dims(e.embedding) = :dimension {{filters}}
 ),
 per_document AS (
-    SELECT *, row_number() OVER (PARTITION BY document_id ORDER BY distance, id) AS n
+    SELECT *, row_number() OVER (
+        PARTITION BY document_id ORDER BY distance, {_PER_DOCUMENT_TIES}
+    ) AS n
     FROM ranked
 )
 SELECT id, document_id, line_position FROM per_document
 WHERE n <= :per_document
-ORDER BY distance, id
+ORDER BY distance, {_TIES}
 LIMIT :candidates
 """  # noqa: S608 - solo constantes del módulo; los valores van como parámetros
 
@@ -133,6 +163,21 @@ SELECT c.id, COALESCE(hi.source_document_id, hq.source_document_id) AS document_
         ON hq.tenant_id = c.tenant_id AND hq.id = c.historical_quote_id
 WHERE c.tenant_id = :tenant_id AND c.id = ANY(:ids)
 """
+
+
+@dataclass(frozen=True, slots=True)
+class CandidateLists:
+    """Las listas de texto y de vectores de una búsqueda, en su orden y sin fusionar.
+
+    ``vector`` va vacía si no hay vector de la consulta o no hay modelo.
+    """
+
+    text: tuple[ChunkRef, ...]
+    vector: tuple[ChunkRef, ...]
+
+
+# Cada lista: el id del fragmento (para leer su detalle) y su referencia.
+type _Ranking = list[tuple[UUID, ChunkRef]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,31 +200,8 @@ class HybridPostgresSearch:
 
     async def search(self, tenant_id: TenantId, query: SearchQuery) -> SearchResult:
         vector = await self._query_vector(tenant_id, query)
-        async with self._engine.connect() as conn, conn.begin():
-            await conn.execute(_READ_ONLY)
-            await conn.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})
-            filters, params = _filters(query.filters)
-            params |= {
-                "tenant_id": tenant_id,
-                "per_document": PER_DOCUMENT,
-                "candidates": CANDIDATES,
-            }
-            text_ranking = await _ranking(
-                conn, _TEXT_QUERY.format(filters=filters), params | {"query": query.text}
-            )
-            vector_ranking: list[tuple[UUID, ChunkRef]] = []
-            if vector is not None and self._embeddings is not None:
-                model = self._embeddings.model
-                vector_ranking = await _ranking(
-                    conn,
-                    _VECTOR_QUERY.format(filters=filters),
-                    params
-                    | {
-                        "vector": vector_literal(vector),
-                        "model": model.id,
-                        "dimension": model.dimension,
-                    },
-                )
+        async with self._snapshot(tenant_id) as conn:
+            text_ranking, vector_ranking = await self._rankings(conn, tenant_id, query, vector)
             fused = fuse(
                 [ref for _, ref in text_ranking],
                 [ref for _, ref in vector_ranking],
@@ -188,7 +210,66 @@ class HybridPostgresSearch:
             chunk_ids = {ref: chunk_id for chunk_id, ref in (*text_ranking, *vector_ranking)}
             details = await _details(conn, tenant_id, _selected_ids(fused, chunk_ids))
         mode = SearchMode.TEXT_ONLY if vector is None else SearchMode.HYBRID
-        return SearchResult(tuple(_hit(document, chunk_ids, details) for document in fused), mode)
+        hits = (_hit(document, chunk_ids, details) for document in fused)
+        return SearchResult(tuple(hit for hit in hits if hit is not None), mode)
+
+    async def candidate_lists(
+        self, tenant_id: TenantId, query: SearchQuery, vector: Vector | None
+    ) -> CandidateLists:
+        """Las dos listas de ``search`` para ``query`` y el vector ``vector``, sin fusionar.
+
+        La misma transacción de solo lectura con la cuenta fijada y RLS, las
+        mismas consultas y los mismos topes. El vector lo da quien llama (el
+        de ``embed_query`` del modelo de este adaptador); sin él, o sin
+        modelo, la lista de vectores va vacía. ``query.limit`` no cuenta: se
+        aplica al fusionar.
+        """
+        async with self._snapshot(tenant_id) as conn:
+            text_ranking, vector_ranking = await self._rankings(conn, tenant_id, query, vector)
+        return CandidateLists(
+            text=tuple(ref for _, ref in text_ranking),
+            vector=tuple(ref for _, ref in vector_ranking),
+        )
+
+    @asynccontextmanager
+    async def _snapshot(self, tenant_id: TenantId) -> AsyncIterator[AsyncConnection]:
+        """Una transacción de solo lectura, en una sola instantánea, con la cuenta fijada."""
+        async with self._engine.connect() as conn, conn.begin():
+            await conn.execute(_SNAPSHOT)
+            await conn.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})
+            yield conn
+
+    async def _rankings(
+        self,
+        conn: AsyncConnection,
+        tenant_id: TenantId,
+        query: SearchQuery,
+        vector: Vector | None,
+    ) -> tuple[_Ranking, _Ranking]:
+        """Las listas de texto y de vectores, en la transacción de ``conn``."""
+        filters, params = _filters(query.filters)
+        params |= {
+            "tenant_id": tenant_id,
+            "per_document": PER_DOCUMENT,
+            "candidates": CANDIDATES,
+        }
+        vector_ranking: _Ranking = []
+        if vector is not None and self._embeddings is not None:
+            model = self._embeddings.model
+            vector_ranking = await _ranking(
+                conn,
+                _VECTOR_QUERY.format(filters=filters),
+                params
+                | {
+                    "vector": vector_literal(vector),
+                    "model": model.id,
+                    "dimension": model.dimension,
+                },
+            )
+        text_ranking = await _ranking(
+            conn, _TEXT_QUERY.format(filters=filters), params | {"query": query.text}
+        )
+        return text_ranking, vector_ranking
 
     async def _query_vector(self, tenant_id: TenantId, query: SearchQuery) -> Vector | None:
         if self._embeddings is None:
@@ -237,9 +318,7 @@ def _filters(filters: SearchFilters) -> tuple[str, dict[str, Any]]:
     return " ".join(clauses), params
 
 
-async def _ranking(
-    conn: AsyncConnection, statement: str, params: dict[str, Any]
-) -> list[tuple[UUID, ChunkRef]]:
+async def _ranking(conn: AsyncConnection, statement: str, params: dict[str, Any]) -> _Ranking:
     rows = await conn.execute(text(statement), params)
     return [
         (row.id, ChunkRef(SourceDocumentId(row.document_id), row.line_position)) for row in rows
@@ -276,15 +355,19 @@ async def _details(
 
 def _hit(
     document: FusedDocument, chunk_ids: dict[ChunkRef, UUID], details: dict[UUID, _Details]
-) -> SearchHit:
-    chunks = [
-        (chunk, details[chunk_ids[ChunkRef(document.source_document_id, chunk.line_position)]])
+) -> SearchHit | None:
+    """El documento con los fragmentos que siguen existiendo; None si no queda ninguno."""
+    found = (
+        (chunk, details.get(chunk_ids[ChunkRef(document.source_document_id, chunk.line_position)]))
         for chunk in document.chunks
-    ]
+    )
+    chunks = [(chunk, detail) for chunk, detail in found if detail is not None]
+    if not chunks:
+        return None
     first = chunks[0][1]
     return SearchHit(
         source_document_id=document.source_document_id,
-        kind=first.document_kind,
+        document_kind=first.document_kind,
         customer_id=first.customer_id,
         issue_date=first.issue_date,
         score=float(document.score),

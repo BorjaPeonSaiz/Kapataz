@@ -94,7 +94,7 @@ def test_el_resultado_trae_el_documento_y_sus_fragmentos(database, approve):
 
     [hit] = result.hits
     assert hit.source_document_id == document.id
-    assert (hit.kind, hit.customer_id, hit.issue_date) == (
+    assert (hit.document_kind, hit.customer_id, hit.issue_date) == (
         DocumentKind.INVOICE,
         historical.customer_id,
         historical.issue_date,

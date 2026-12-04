@@ -23,9 +23,12 @@ el 01/12/2026; ``docs/02-arquitectura.md`` §5.3.
   es una columna generada con su índice GIN. Ninguna columna guarda un NIF.
 - **``chunk_embeddings``:** el vector de un fragmento con un modelo. Tipo
   ``vector`` **sin dimensión fija** y el modelo en cada fila, con PK
-  ``(chunk_id, model)``: cambiar de modelo es reindexar, no migrar, y dos
-  modelos conviven mientras se miden. **Sin índice HNSW ni IVFFlat**: la
-  búsqueda es exacta (decisión 6) y, sin dimensión fija, no se podrían crear.
+  ``(chunk_id, model)``: cambiar de modelo es reindexar, no migrar. La tabla
+  admite vectores de dos modelos a la vez, pero el reindexado no lo usa:
+  sustituye los fragmentos y borra en cascada los vectores de todos los
+  modelos (ADR-007, «Implementación, fase 2», punto 5). **Sin índice HNSW ni
+  IVFFlat**: la búsqueda es exacta (decisión 6) y, sin dimensión fija, no se
+  podrían crear.
 
 Claves foráneas (ADR-024: compuestas ``(tenant_id, …)``):
 

@@ -251,8 +251,10 @@ def test_las_trampas_del_generador_se_guardan_como_dato_y_no_cambian_el_sql(
     ]
     # Tal cual los da el troceado, carácter a carácter: el SQL no los ha tocado.
     assert stored == [chunk.text for chunk in chunk_historical(historical)]
+    # Cada texto hostil, entero e intacto, al final de un fragmento de línea
+    # (delante va el asunto del documento, desde el troceado con contexto).
     for text in (*TRAPS, *HOSTILE_TEXTS):
-        assert text in stored, text
+        assert any(content.endswith(text) for content in stored[1:]), text
     assert "Obra'); DELETE FROM chunks WHERE ('1'='1" in stored[0]
     before = _chunk_counts(database)
     assert before[other.tenant_id] > 0

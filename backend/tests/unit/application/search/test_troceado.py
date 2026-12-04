@@ -19,7 +19,7 @@ from kapataz.application.search.chunking import (
     MAX_DOCUMENT_CHUNK_LENGTH,
     MAX_LINE_CHUNKS,
     chunk_historical,
-    is_significant_concept,
+    is_significant_line_text,
 )
 from kapataz.domain.billing.money import Money
 from kapataz.domain.documents.extraction import DocumentKind
@@ -151,7 +151,7 @@ def test_como_mucho_50_lineas_las_primeras() -> None:
 
 @pytest.mark.req("RF-CO-04")
 @pytest.mark.parametrize(
-    ("concept", "significant"),
+    ("line_text", "significant"),
     [
         ("Cableado", True),
         ("Tubo PVC 20", True),
@@ -160,8 +160,8 @@ def test_como_mucho_50_lineas_las_primeras() -> None:
         ("A-12/B", False),
     ],
 )
-def test_linea_significativa(concept: str, significant: bool) -> None:
-    assert is_significant_concept(concept) is significant
+def test_linea_significativa(line_text: str, significant: bool) -> None:
+    assert is_significant_line_text(line_text) is significant
 
 
 # ------------------------------------------------------------ metadatos
@@ -228,7 +228,11 @@ def test_un_nif_dentro_de_un_concepto_o_del_asunto_se_quita(tax_id: str) -> None
         assert _normalized(tax_id) not in _normalized(chunk.text)
         assert CUSTOMER_NIF not in _normalized(chunk.text)
     assert chunks[0].text.startswith("Factura. Asunto: Obra para. Cliente:")
-    assert [chunk.text for chunk in chunks[1:]] == ["Instalación según pedido de", "Revisión"]
+    # Cada línea lleva delante el asunto, también sin el NIF.
+    assert [chunk.text for chunk in chunks[1:]] == [
+        "Obra para. Instalación según pedido de",
+        "Obra para. Revisión",
+    ]
 
 
 @pytest.mark.req("RF-CO-04")
@@ -296,10 +300,23 @@ def test_propiedades_del_troceado(concepts: list[str], subject: str | None) -> N
 
 
 @pytest.mark.req("RF-CO-04")
-def test_el_asunto_aparece_en_el_fragmento_del_documento() -> None:
+def test_el_asunto_va_en_el_documento_y_delante_de_cada_linea() -> None:
+    # Con el asunto delante, la misma línea («Alicatado de paredes») deja de ser
+    # idéntica en facturas de trabajos distintos (fase 3 del Bloque 5).
     subject = "Certificación n.º 3 de la obra «Reforma integral de local»"
+    lines = [_line("Alicatado de paredes"), _line("Solado de gres porcelánico")]
 
-    chunks = chunk_historical(_historical(subject=subject))
+    chunks = chunk_historical(_historical(lines=lines, subject=subject))
 
     assert f"Asunto: {subject}." in chunks[0].text
-    assert all(subject not in chunk.text for chunk in chunks[1:])
+    assert [chunk.text for chunk in chunks[1:]] == [
+        f"{subject}. Alicatado de paredes",
+        f"{subject}. Solado de gres porcelánico",
+    ]
+
+
+@pytest.mark.req("RF-CO-04")
+def test_sin_asunto_la_linea_es_solo_el_concepto() -> None:
+    chunks = chunk_historical(_historical(lines=[_line("Alicatado de paredes")]))
+
+    assert chunks[1].text == "Alicatado de paredes"

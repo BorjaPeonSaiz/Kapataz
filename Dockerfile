@@ -12,10 +12,12 @@
 #   «modelos de embeddings», más abajo). Para otro candidato:
 #   docker build --build-arg EMBEDDINGS_MODEL_KEY=<clave> -t kapataz:<etiqueta> .
 
-# Modelo de embeddings de la imagen. Provisional hasta la fase 3 del Bloque 5,
-# que elige uno midiendo los tres candidatos (docs/04-evaluacion-ia.md §4.3).
-# Cambiarlo es cambiar el modelo de producción y obliga a reindexar.
-ARG EMBEDDINGS_MODEL_KEY=paraphrase-multilingual-minilm-l12-v2
+# Modelo de embeddings de la imagen: jina-embeddings-v2-base-es (768
+# dimensiones), elegido en la fase 3 del Bloque 5 midiendo los tres candidatos
+# (docs/04-evaluacion-ia.md §4.3; Borja, 02/12/2026). Es el de producción:
+# deploy.sh no pasa otro. Cambiarlo se hace en un PR y obliga a reindexar
+# (docs/operacion/despliegue.md §12.2).
+ARG EMBEDDINGS_MODEL_KEY=jina-embeddings-v2-base-es
 
 # ---------------------------------------------------------------- frontend
 FROM node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0 AS frontend
@@ -104,8 +106,10 @@ RUN groupadd --system --gid 10001 kapataz \
 # huella antes de cargarlo. onnxruntime (1.32) trae telemetría 1DS hacia
 # mobile.events.data.microsoft.com, y la api y el worker tienen salida a
 # internet: ORT_DISABLE_TELEMETRY=1 no la deja arrancar (RNF-01).
+# HF_HUB_DISABLE_TELEMETRY=1 hace lo mismo con huggingface_hub (S5-05).
 ENV EMBEDDINGS_MODEL_DIR=/opt/kapataz/models/embeddings \
     HF_HUB_OFFLINE=1 \
+    HF_HUB_DISABLE_TELEMETRY=1 \
     TOKENIZERS_PARALLELISM=false \
     ORT_DISABLE_TELEMETRY=1
 

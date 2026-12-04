@@ -1,7 +1,7 @@
 """Un NIF con separadores que no está registrado no llega a Claude (LLM02, RN-11, RNF-17, ADR-030).
 
 La seudonimización busca los NIF impresos con separadores («12.345.678-Z»,
-«B-12.345.674») con ``LOOSE_TAX_ID_PATTERNS`` y los sustituye si el control
+«B-12.345.674») con ``printed_tax_id_spans`` del dominio y los sustituye si el control
 cuadra. Hasta el 02/12/2026 (hallazgo de ``qa-testing``) probaba un solo largo
 en cada posición: un candidato que no validaba y empezaba en el mismo sitio
 tapaba al NIF de verdad, y «NIF B-12.345.674 y domicilio» llegaba tal cual,
@@ -17,11 +17,16 @@ restituir sale el texto original, carácter a carácter.
 
 El oráculo no usa las expresiones de la seudonimización: recorre la salida
 desde cada posición, junta letras y cifras admitiendo un separador entre dos
-(un punto, una barra, un guion junto a la letra, o de uno a cuatro espacios de
-la línea) y valida cada candidato de 9 caracteres con ``TaxId``. Deja fuera,
+(un punto, una barra o de uno a cuatro espacios de la línea; junto a la letra,
+además, un signo con hasta cuatro espacios a cada lado, guiones tipográficos
+incluidos, hallazgo S5-02 de la revisión de seguridad) y valida cada
+candidato de 9 caracteres con ``TaxId``. Deja fuera,
 como la seudonimización (hallazgo S4-14), el que tiene un grupo de cuatro
 cifras que parece un año («B-1/2019/567-4»): es la forma de una fecha o de un
-número de documento, no la de un NIF impreso.
+número de documento, no la de un NIF impreso. Y, si el control es una cifra,
+el que va seguido de coma y cifra («B 12.345.674,90»): es la parte entera de
+un importe. Con el control en letra, «12.345.678-Z,600123456» sí es un NIF
+(hallazgo S5-12).
 """
 
 import asyncio
@@ -47,6 +52,13 @@ _TAX_ID_LENGTH = 9
 _MAX_SPACES = 4
 _LINE_BREAKS = frozenset("\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
 _YEAR_GROUP = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
+_DECIMAL_TAIL = re.compile(r",\d")
+# El guion y los tipográficos que Word y LibreOffice ponen en su lugar («‐», «–»,
+# «—») y el signo menos («−»). NFKC no los convierte en «-».
+_HYPHEN, _EN_DASH, _EM_DASH, _MINUS = chr(0x2010), chr(0x2013), chr(0x2014), chr(0x2212)
+_DASHES = "-" + _HYPHEN + _EN_DASH + _EM_DASH + _MINUS
+_SIGNS = "./" + _DASHES
+_NBSP = chr(0xA0)
 
 
 def _run(text: str) -> tuple[str, AliasTable]:
@@ -68,18 +80,30 @@ def _inline_space(char: str) -> bool:
     return char.isspace() and char not in _LINE_BREAKS
 
 
-def _separator_at(text: str, position: int, compact: str) -> int:
-    """Largo del separador que empieza en ``position`` (0 si no hay ninguno admitido)."""
-    char = text[position]
-    if char in "./":
-        return 1
-    if char == "-":
-        # El guion solo junto a la letra: tras la primera o antes de la última.
-        return 1 if len(compact) in (1, _TAX_ID_LENGTH - 1) else 0
+def _space_run(text: str, position: int) -> int:
     run = 0
     while position + run < len(text) and _inline_space(text[position + run]):
         run += 1
-    return run if run <= _MAX_SPACES else 0
+    return run
+
+
+def _separator_at(text: str, position: int, compact: str) -> int:
+    """Largo del separador que empieza en ``position`` (0 si no hay ninguno admitido).
+
+    Junto a la letra (tras la inicial de un NIE, K/L/M o CIF, o antes del
+    control): espacios, o un signo (punto, barra o cualquier guion) con hasta
+    cuatro espacios a cada lado. Entre dos cifras: espacios, un punto o una
+    barra, sin guion (el de un número de documento, «F-2025-0002»).
+    """
+    edge = len(compact) == _TAX_ID_LENGTH - 1 or (len(compact) == 1 and compact.isalpha())
+    lead = _space_run(text, position)
+    sign = text[position + lead : position + lead + 1]
+    if edge and sign and sign in _SIGNS:
+        trail = _space_run(text, position + lead + 1)
+        return lead + 1 + trail if max(lead, trail) <= _MAX_SPACES else 0
+    if lead == 0:
+        return 1 if sign and sign in "./" else 0
+    return lead if lead <= _MAX_SPACES else 0
 
 
 def tax_ids_in(text: str) -> list[str]:
@@ -105,6 +129,7 @@ def tax_ids_in(text: str) -> list[str]:
             len(compact) == _TAX_ID_LENGTH
             and not _alnum(following)
             and _YEAR_GROUP.search(text[start:position]) is None
+            and not (compact[-1].isdigit() and _DECIMAL_TAIL.match(text, position))
             and TaxId.from_printed(compact) is not None
         ):
             found.append(compact.upper())
@@ -116,7 +141,34 @@ def tax_ids_in(text: str) -> list[str]:
 _MIDDLE = st.sampled_from(
     ("", "", "", " ", " ", "  ", "   ", ".", "/", "\u00a0", "\u00a0\u00a0", "\u2009", " \u00a0")
 )
-_EDGE = st.sampled_from(("", "", " ", "  ", ".", "-", "/", "\u00a0", "\t", "\u202f"))
+_EDGE = st.sampled_from(
+    (
+        "",
+        "",
+        " ",
+        "  ",
+        ".",
+        "-",
+        "/",
+        "\u00a0",
+        "\t",
+        "\u202f",
+        # Un signo con espacios a uno o a los dos lados, y los guiones tipográficos.
+        " - ",
+        " -",
+        "- ",
+        "  -  ",
+        " . ",
+        _EN_DASH,
+        _HYPHEN,
+        _MINUS,
+        _EM_DASH,
+        f" {_EN_DASH} ",
+        f" {_EM_DASH}",
+        f"\u00a0{_EN_DASH}\u00a0",
+        f"{_MINUS} ",
+    )
+)
 
 
 @st.composite
@@ -141,7 +193,7 @@ _WORD = st.one_of(
 )
 _CONTEXT = st.lists(_WORD, max_size=4).map(" ".join)
 _BEFORE = st.sampled_from((" ", "  ", ": ", " (", ", ", " nº ", "\u00a0", "\n"))
-_AFTER = st.sampled_from((" ", "  ", ".", ")", ", ", ". ", " - ", "\u00a0", "\n"))
+_AFTER = st.sampled_from((",5", ",60 €", " ", "  ", ".", ")", ", ", ". ", " - ", "\u00a0", "\n"))
 
 
 @st.composite
@@ -161,6 +213,10 @@ def test_el_oraculo_encuentra_lo_que_debe():
     # cifras, ni uno con más de cuatro espacios seguidos, ni un guion entre cifras.
     assert tax_ids_in("Pedido 12.345.678-A, A12345678Z y 012345678Z") == []
     assert tax_ids_in("12     345 678 Z y 12345-678Z") == []
+    # Un signo con espacios junto a la letra, también un guion tipográfico.
+    assert tax_ids_in("DNI 12.345.678 - Z") == ["12345678Z"]
+    assert tax_ids_in(f"B {_EN_DASH} 12345674 y") == ["B12345674"]
+    assert tax_ids_in(f"12345{_EN_DASH}678Z y 12345678 -     Z") == []
     # Ni una fecha o un número de documento con la forma de un NIF (S4-14).
     assert tax_ids_in("del 01/10/2025 a 01/06/2025, F/2025/0007") == []
 
@@ -202,6 +258,69 @@ def test_casos_que_se_escapaban(text: str, expected: str):
     assert table.restore(output) == text
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("DNI 12.345.678 - Z", "DNI [NIF_1]"),
+        ("DNI 12345678 -Z fin", "DNI [NIF_1] fin"),
+        ("DNI 12345678- Z fin", "DNI [NIF_1] fin"),
+        (f"CIF B {_EN_DASH} 12345674", "CIF [NIF_1]"),
+        (f"CIF B{_EN_DASH}12.345.674 y domicilio", "CIF [NIF_1] y domicilio"),
+        (f"NIE X{_HYPHEN}1234567{_HYPHEN}L", "NIE [NIF_1]"),
+        (f"NIE X {_MINUS} 1234567 {_EM_DASH} L", "NIE [NIF_1]"),
+        (f"DNI 12.345.678{_NBSP}{_EN_DASH}{_NBSP}Z.", "DNI [NIF_1]."),
+    ],
+)
+def test_s5_02_signo_con_espacios_y_guiones_tipograficos(text: str, expected: str):
+    # Hallazgo S5-02 de la revisión de seguridad: el separador junto a la letra
+    # admitía espacios o un signo, no los dos, ni los guiones tipográficos.
+    output, table = _run(text)
+
+    assert output == expected
+    assert table.restore(output) == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Un guion entre cifras separa las partes de un número de documento.
+        "Factura F - 2025 - 0002 y F-2025-0002",
+        f"Pedido 12345{_EN_DASH}678Z y 1234 {_EN_DASH} 5678 Z",
+        # Fechas y años (S4-14), también con guiones tipográficos.
+        f"Del 01{_EN_DASH}10{_EN_DASH}2025 a 01 {_EN_DASH} 06 {_EN_DASH} 2025",
+        # Un importe y una resta.
+        "Total 12.345.678,90 - 3",
+        f"Saldo 1.234,56 {_MINUS} 7",
+    ],
+)
+def test_s5_02_no_se_tapan_numeros_de_documento_fechas_ni_importes(text: str):
+    output, table = _run(text)
+
+    assert output == text
+    assert len(table) == 0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Juan Pérez,12.345.678-Z,600123456",
+        "DNI 12.345.678-Z,5 y sigue",
+        "NIE X-1234567-L,40 €",
+        "CIF Q-2826000-H,1",
+    ],
+)
+def test_s5_12_con_el_control_en_letra_una_coma_y_una_cifra_no_son_un_importe(text: str):
+    # Hallazgo S5-12 de la revisión de seguridad: el filtro de importes
+    # descartaba el NIF aunque su control fuera una letra, y llegaba a Claude.
+    output, table = _run(text)
+
+    assert tax_ids_in(output) == [], output
+    assert "[NIF_1]" in output
+    assert table.restore(output) == text
+    with pytest.raises(PseudonymizationError):
+        rules.verify(text, ())
+
+
 def test_dos_nif_que_se_solapan_se_tapan_juntos():
     # «a 10000008 E»: «a 10000008» es un CIF válido (A10000008) y «10000008 E»,
     # un DNI válido. Los dos se tapan con un solo seudónimo y se restituye el
@@ -221,6 +340,9 @@ def test_dos_nif_que_se_solapan_se_tapan_juntos():
         "12  345 678 Z",
         "12\u00a0\u00a0345\u00a0678\u00a0Z",
         "X 1234567 L",
+        "12.345.678 - Z",
+        f"B {_EN_DASH} 12345674",
+        f"12345678{_MINUS}Z",
     ],
 )
 def test_la_verificacion_final_tambien_los_ve(printed_tax_id: str):

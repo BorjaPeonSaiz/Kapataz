@@ -11,13 +11,22 @@ alrededor (cifras sueltas y palabras de una letra incluidas), en un concepto,
 en el asunto y en el nombre del cliente.
 
 El oráculo no usa las expresiones del troceado: recorre el texto desde cada
-posición, junta letras y cifras admitiendo un separador entre dos, y valida
-cada candidato de 9 caracteres con ``TaxId``.
+posición, junta letras y cifras admitiendo un separador entre dos (un
+espacio, o un signo con un espacio a cada lado o sin él; también los guiones
+tipográficos, hallazgo S5-02), y valida cada candidato de 9 caracteres con
+``TaxId``.
 
 Dos casos que encontró esta prueba y que el troceado no quitaba (corregidos en
 la fase 2.3 del Bloque 5) quedan fijos al final: un número delante del NIF
 («Pedido 3 12.345.678-Z») y un CIF seguido de una palabra de una letra
 («B-12.345.674 y otros»).
+
+El troceado busca también en la vista compatible del texto (NFKC, sin
+caracteres de formato), como la seudonimización: un guion blando, un
+espacio de anchura cero o unas cifras de ancho completo no esconden un NIF
+(hallazgo S5-11). Y una propiedad fija la invariante de R5-01: en un texto
+con un solo espacio, lo que quita el troceado incluye lo que tapa la
+seudonimización.
 """
 
 import re
@@ -27,11 +36,13 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from kapataz.application.search.chunking import chunk_historical
+from kapataz.application.ports.pseudonymizer import AliasKind
+from kapataz.application.search.chunking import chunk_historical, tax_id_spans
 from kapataz.domain.customers.tax_id import TaxId, cif_control_digit, dni_letter
 from kapataz.domain.documents.extraction import MAX_SUBJECT_LENGTH, normalize_subject
 from kapataz.domain.documents.historical import historical_from
 from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.infrastructure.privacy import rules
 from tests.unit.domain.document_factories import (
     CUSTOMER_ID,
     LATER,
@@ -45,7 +56,11 @@ from tests.unit.domain.document_factories import (
 pytestmark = [pytest.mark.req("RF-CO-04"), pytest.mark.owasp("LLM08")]
 
 _TAX_ID_LENGTH = 9
-_SEPARATOR = re.compile(r"[\s./\-]")
+# El guion y los tipográficos que Word y LibreOffice ponen en su lugar («‐», «–»,
+# «—») y el signo menos («−»). NFKC no los convierte en «-».
+_HYPHEN, _EN_DASH, _EM_DASH, _MINUS = chr(0x2010), chr(0x2013), chr(0x2014), chr(0x2212)
+_DASHES = "-" + _HYPHEN + _EN_DASH + _EM_DASH + _MINUS
+_SEPARATOR = re.compile(rf"\s?[./{re.escape(_DASHES)}]\s?|\s")
 _CIF_ENTITIES = "ABCDEFGHJNPQRSUVW"
 _CIF_CONTROL_LETTERS = "JABCDEFGHI"
 _SEVEN_DIGITS = st.integers(0, 9_999_999).map(lambda n: f"{n:07d}")
@@ -93,7 +108,28 @@ TAX_IDS = st.one_of(_dni(), _nie(), _person_without_dni(), _cif())
 # Separadores con los que se imprime un NIF: entre dos cifras, espacio (también
 # el duro de un PDF), punto o barra; junto a la letra, además, guion.
 _MIDDLE = st.sampled_from(("", "", "", " ", ".", "/", " "))
-_EDGE = st.sampled_from(("", "", " ", ".", "-", "/", " "))
+_EDGE = st.sampled_from(
+    (
+        "",
+        "",
+        " ",
+        ".",
+        "-",
+        "/",
+        "\u00a0",
+        # Un signo con espacios a uno o a los dos lados y los guiones tipográficos (S5-02).
+        " - ",
+        " -",
+        "- ",
+        " . ",
+        _EN_DASH,
+        _HYPHEN,
+        _MINUS,
+        _EM_DASH,
+        f" {_EN_DASH} ",
+        f"{_EM_DASH} ",
+    )
+)
 
 
 @st.composite
@@ -138,17 +174,18 @@ def tax_ids_in(text: str) -> list[str]:
             continue
         if start and text[start - 1].isascii() and text[start - 1].isalnum():
             continue
-        compact, position, separators = "", start, 0
+        compact, position = "", start
         while position < len(text) and len(compact) < _TAX_ID_LENGTH:
             current = text[position]
             if current.isascii() and current.isalnum():
                 compact += current
-                separators = 0
-            elif _SEPARATOR.fullmatch(current) and separators == 0 and compact:
-                separators = 1
-            else:
+                position += 1
+                continue
+            separator = _SEPARATOR.match(text, position) if compact else None
+            after = text[separator.end() : separator.end() + 1] if separator else ""
+            if not (after.isascii() and after.isalnum()):
                 break
-            position += 1
+            position = separator.end() if separator else position
         following = text[position : position + 1]
         if (
             len(compact) == _TAX_ID_LENGTH
@@ -188,6 +225,7 @@ def _historical(
 def test_el_oraculo_encuentra_lo_que_debe():
     assert tax_ids_in("Pedido 3 12.345.678-Z y B-12.345.674 y") == ["12345678Z", "B12345674"]
     assert tax_ids_in("x1234567l") == ["X1234567L"]
+    assert tax_ids_in(f"48.291.537 - R y B {_EN_DASH} 63927180") == ["48291537R", "B63927180"]
     # Ni una referencia que no valida ni un NIF pegado a otras letras o cifras.
     assert tax_ids_in("Pedido 12.345.678-A, A12345678Z y 012345678Z") == []
 
@@ -222,8 +260,16 @@ def test_ningun_fragmento_guarda_un_nif_en_ninguna_forma(data: st.DataObject, ta
         ("Material de B-63.927.180 y otros", "Material de y otros"),
         ("Revisión Y-7364019-P a domicilio", "Revisión a domicilio"),
         ("Obra 48  291 537 R fin", "Obra fin"),
+        # S5-02: un signo con espacios junto a la letra y los guiones tipográficos.
+        ("Obra 48.291.537 - R fin", "Obra fin"),
+        ("Obra 48291537 -R fin", "Obra fin"),
+        (f"Material de B {_EN_DASH} 63927180 y otros", "Material de y otros"),
+        (f"Revisión Y{_HYPHEN}7364019{_MINUS}P a domicilio", "Revisión a domicilio"),
+        (f"Obra X {_EM_DASH} 1234567 {_EN_DASH} L fin", "Obra fin"),
         # Una referencia que no valida se queda: no es un dato personal.
         ("Pedido 12.345.678-A de material", "Pedido 12.345.678-A de material"),
+        # Un guion entre cifras es de un número de documento, no de un NIF.
+        (f"Pedido 4829{_EN_DASH}1537 R", f"Pedido 4829{_EN_DASH}1537 R"),
     ],
 )
 def test_casos_que_se_escapaban(concept: str, kept: str):
@@ -234,3 +280,55 @@ def test_casos_que_se_escapaban(concept: str, kept: str):
     )
 
     assert chunks[1].text == kept
+
+
+# ------------------------------------------------------------ S5-11: vista compatible
+
+_SOFT_HYPHEN, _ZERO_WIDTH_SPACE = chr(0xAD), chr(0x200B)
+_FULLWIDTH = str.maketrans({str(digit): chr(0xFF10 + digit) for digit in range(10)})
+_HIDDEN_TAX_IDS = [
+    f"48291537{_SOFT_HYPHEN}R",
+    f"48291537{_ZERO_WIDTH_SPACE}R",
+    "48.291.537-R".translate(_FULLWIDTH),
+    f"B-63.927{_SOFT_HYPHEN}.180",
+]
+
+
+@pytest.mark.parametrize("hidden", _HIDDEN_TAX_IDS)
+def test_s5_11_un_nif_con_caracteres_de_compatibilidad_no_entra_en_el_fragmento(hidden: str):
+    # Hallazgo S5-11 de la revisión de seguridad: el troceado no miraba la
+    # vista compatible y guardaba estos NIF en ``chunks``.
+    chunks = chunk_historical(
+        _historical(
+            concept=f"Obra {hidden} fin",
+            subject=f"Reforma de baño {hidden}",
+            customer_name="Comunidad Sol",
+            customer_tax_id=None,
+        )
+    )
+
+    assert chunks[1].text == "Reforma de baño. Obra fin"
+    assert "Asunto: Reforma de baño." in chunks[0].text
+    for chunk in chunks:
+        assert hidden not in chunk.text
+
+
+# ------------------------------------------------------------ R5-01: misma detección
+
+
+@given(data=st.data(), tax_id=TAX_IDS)
+@settings(max_examples=300, deadline=None)
+def test_el_troceado_quita_al_menos_lo_que_tapa_la_seudonimizacion(
+    data: st.DataObject, tax_id: str
+):
+    text = " ".join(data.draw(_sentence(tax_id), label="texto").split())
+
+    dropped = tax_id_spans(text)
+    tapped = [
+        (span.start, span.end)
+        for span in rules.pattern_spans(text)
+        if span.kind is AliasKind.TAX_ID
+    ]
+
+    for start, end in tapped:
+        assert any(s <= start and end <= e for s, e in dropped), (text, start, end)

@@ -27,6 +27,7 @@ from uuid import UUID
 
 import procrastinate
 import structlog
+from procrastinate.jobs import Job, Status
 from sqlalchemy.engine import make_url
 
 from kapataz.application.ports.persistence import DatabaseProbe
@@ -61,6 +62,17 @@ class IndexingFailedError(Exception):
 # datos, por ejemplo). Un modelo de embeddings caído no es un fallo: se indexa
 # solo el texto. Tiempo máximo de una tarea: 50 fragmentos con jina en una CPU
 # tardan unos segundos; 5 minutos solo se agotan si algo se ha colgado.
+#
+# Límite (S5-01): el tiempo máximo cancela la espera, no el hilo de
+# ``asyncio.to_thread`` donde calcula ONNX; Python no puede parar ese hilo.
+# Por eso LocalEmbeddings calcula cada fragmento en su propio hilo: tras el
+# corte solo sigue calculando uno, con el modelo bloqueado, y la tarea
+# siguiente espera a que acabe. Si una llamada nativa se colgara para
+# siempre, el modelo quedaría bloqueado: cada indexado siguiente agotaría su
+# tiempo y dejaría otro hilo del ejecutor esperando, y con el ejecutor lleno
+# se pararían también la ingesta y el latido (el healthcheck daría el worker
+# por caído) hasta reiniciarlo. Cortarla de verdad exige llevar el modelo a
+# otro proceso; queda anotado en docs/pendientes.md (Bloque 6, S5-04).
 INDEXING_RETRY = procrastinate.RetryStrategy(
     max_attempts=1, wait=5, retry_exceptions={IndexingFailedError}
 )
@@ -97,6 +109,22 @@ HEARTBEAT_MAX_AGE_SECONDS = 60.0
 # Una tarea en curso de un worker sin latido durante este tiempo se da por
 # atascada (el worker murió a mitad) y se vuelve a encolar.
 STALLED_AFTER_SECONDS = 120.0
+# Tope de reencolados de una misma tarea atascada (S5-01). Una tarea que
+# siempre tumba al worker (por ejemplo, por falta de memoria) volvería a la
+# cola sin fin y pararía la de todas las cuentas. Con 2, una caída suelta (un
+# reinicio, la memoria de otro proceso) se recupera dos veces; a la tercera,
+# la tarea pasa a «failed» y, si es una ingesta, el documento queda fallido
+# con motivo interno, como cualquier otro fallo, y el usuario puede
+# reintentarlo. Un indexado fallido lo completa la orden de reindexado. Las
+# veces se cuentan en ``procrastinate.kapataz_stalled_jobs`` (migración 0016):
+# ``attempts`` suma también los reintentos normales.
+MAX_STALLED_REQUEUES = 2
+_COUNT_STALL = """
+INSERT INTO procrastinate.kapataz_stalled_jobs AS s (job_id, stalls)
+VALUES (%(job_id)s, 1)
+ON CONFLICT (job_id) DO UPDATE SET stalls = s.stalls + 1
+RETURNING stalls
+"""
 
 _log = structlog.get_logger("kapataz.worker")
 
@@ -251,13 +279,68 @@ def _log_result(log: Any, result: IngestionResult, duration_ms: int) -> None:  #
 
 
 async def retry_stalled_jobs(context: procrastinate.JobContext, timestamp: int) -> None:
-    """Vuelve a encolar las tareas de un worker que murió a mitad (prueba de caos, ADR-026)."""
+    """Vuelve a encolar las tareas de un worker que murió a mitad, con tope (ADR-026, S5-01).
+
+    Cada vez que una tarea aparece atascada se suma a su contador, antes de
+    tocarla: si el worker muere entre medias, la vuelta siguiente cuenta de
+    más, nunca de menos. Hasta ``MAX_STALLED_REQUEUES`` se vuelve a encolar;
+    después se da por fallida. Un fallo con una tarea no deja sin revisar las
+    demás.
+    """
     del timestamp
     manager = context.app.job_manager
     stalled = await manager.get_stalled_jobs(seconds_since_heartbeat=STALLED_AFTER_SECONDS)
     for job in stalled:
-        await manager.retry_job(job)
-        _log.warning("tarea_atascada_reencolada", job_id=job.id, task=job.task_name)
+        log = _log.bind(job_id=job.id, task=job.task_name)
+        try:
+            row = await context.app.connector.execute_query_one_async(_COUNT_STALL, job_id=job.id)
+            stalls = int(row["stalls"])
+            if stalls <= MAX_STALLED_REQUEUES:
+                await manager.retry_job(job)
+                log.warning("tarea_atascada_reencolada", reencolados=stalls)
+            else:
+                await _give_up(context, job, log)
+        except Exception as error:  # noqa: BLE001 - solo el tipo; la vuelta siguiente lo reintenta
+            log.error("tarea_atascada_sin_resolver", error_type=type(error).__name__)  # noqa: TRY400
+
+
+async def _give_up(context: procrastinate.JobContext, job: Job, log: Any) -> None:  # noqa: ANN401 - logger de structlog
+    """La tarea ha llegado al tope: fallida, y su documento, si es una ingesta, también.
+
+    El documento va antes que la tarea: si algo falla entre medias, la tarea
+    sigue atascada y la vuelta siguiente lo repite (``record_failure`` solo
+    cambia un documento pendiente).
+    """
+    log.error(
+        "tarea_atascada_abandonada",
+        motivo="tope_de_reencolados",
+        reencolados=MAX_STALLED_REQUEUES,
+    )
+    if job.task_name == INGEST_DOCUMENT_TASK:
+        await _fail_document(context, job, log)
+    await context.app.job_manager.finish_job(job, Status.FAILED, delete_job=False)
+
+
+async def _fail_document(context: procrastinate.JobContext, job: Job, log: Any) -> None:  # noqa: ANN401
+    """El documento de una ingesta abandonada queda en ``failed`` con motivo interno."""
+    try:
+        tenant = TenantId(UUID(str(job.task_kwargs.get("tenant_id"))))
+        document = SourceDocumentId(UUID(str(job.task_kwargs.get("document_id"))))
+    except ValueError:
+        # Una tarea sin cuenta no toca datos de negocio (ADR-026).
+        return
+    ingest: IngestDocument | None = context.additional_context.get(INGEST_CONTEXT_KEY)
+    if ingest is None:
+        msg = "El worker no tiene la ingesta configurada."
+        raise InvalidJobError(msg)
+    result = await ingest.record_failure(tenant, document, FailureReason.INTERNAL)
+    log.info(
+        "ingesta_abandonada",
+        tenant_id=str(tenant),
+        document_id=str(document),
+        estado=None if result.status is None else result.status.value,
+        motivo=None if result.failure is None else result.failure.value,
+    )
 
 
 async def beat(probe: DatabaseProbe, path: Path) -> bool:

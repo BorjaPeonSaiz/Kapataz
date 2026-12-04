@@ -42,6 +42,8 @@ from kapataz.application.ports.search import DEFAULT_RESULTS
 from kapataz.domain.documents.ids import SourceDocumentId
 
 RRF_K: Final = 60
+# El rango de texto de un documento que no está en esa lista: detrás de cualquiera.
+_NO_RANK: Final = 2**31
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +165,3 @@ def _order(document: FusedDocument) -> tuple[Fraction, int, int, str]:
     # Sin rango de texto va detrás de cualquiera que lo tenga: el mayor posible.
     text_rank = document.text_rank if document.text_rank is not None else _NO_RANK
     return (-document.score, min(ranks), text_rank, str(document.source_document_id))
-
-
-_NO_RANK: Final = 2**31

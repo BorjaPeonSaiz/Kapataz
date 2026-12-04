@@ -16,12 +16,38 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **Demo de portafolio sin despliegue hasta el Bloque 12** (Borja, 17/11/2026; plan maestro §1.5, ADR-014): todo se construye y se prueba en local. La 1.0.0 es la demo que supera la Parte II, y publicarla no abre el registro mientras quede algún pendiente legal (RN-13).
 - **Trabajo en curso: Bloque 5, búsqueda híbrida (RAG).** Rama `bloque-05-busqueda`, desde el 01/12/2026.
   - Alcance: plan maestro, «Bloque 5»; ADR-007 (se cierra en este bloque); `docs/04-evaluacion-ia.md` §4.3; huecos 6 y 7 de `docs/04` §9.
-  - Criterio de terminado: recall@5 ≥ 0,85 en el dataset y reindexado completo de la demo en menos de 2 min en el servidor de referencia.
+  - Criterio de terminado: recall@5 ≥ 0,85 en el dataset y reindexado completo de la demo en menos de 2 min en el servidor de referencia. **Excepción aprobada por Borja (02/12/2026):** la búsqueda sola queda en 0,793 con jina y el umbral de 0,85 se exige de extremo a extremo en el Bloque 6 (ADR-007, «Cierre en el Bloque 5»).
   - No gasta API de pago: los embeddings son locales (fastembed, ONNX en CPU).
 
 ## Siguiente acción
 
-Fase 3 del Bloque 5 (`ingeniero-ia`): el dataset `evals/retrieval/` (60 consultas: 20 de desarrollo y 40 de prueba) y `tools/measure_retrieval.py`; después, medir los tres candidatos. Hay que decidir cómo mide el arnés «solo vectores».
+Cierre del Bloque 5 (fase 4): todo hecho y verificado en local el 04/12/2026, sin commit. Falta:
+
+1. Commit y push (visto bueno de Borja, 04/12/2026).
+2. CI en verde.
+3. Sacar el PR #10 de borrador.
+4. Después, el README reestructurado para reclutadores (04/12/2026), en su propia rama y su propio PR desde `main` (Borja, 04/12/2026). Está en la copia de trabajo, fuera del commit del bloque.
+
+**Verificación del 04/12/2026:** ruff, format, mypy (src y pruebas), 15 contratos de import-linter, trazabilidad, `gen_synthetic.py --check`, `retrieval_dataset.py --check` y `embeddings_dockerfile.py --check`. Backend con PostgreSQL (la imagen del CI con sus roles): 3153 pruebas en verde, 14 saltadas (solo Linux o Tesseract) y cobertura de `domain/` del 100 %. Frontend: type-check, eslint, 166 pruebas de vitest y build.
+
+**Revisiones de la fase 4, cerradas.** R5-01 a R5-12 corregidos. Pasada de `seguridad-ia` sobre R5-01: S5-10 a S5-13 corregidos (el hueco del NIF lo fija el dominio, el troceado usa la vista compatible, el filtro de importe solo tras una cifra y el log tapa los NIF con separadores). Dos pruebas que seguían con la firma anterior se adaptaron el 04/12/2026 (Engram `bloque-5/revision-seguridad-r501`).
+
+**Fase 4 hecha hasta ahora (02/12/2026, sin commit).**
+
+- **jina en la imagen** (`EMBEDDINGS_MODEL_KEY` por defecto), **worker y tools a 2 GiB**, imagen de 1,68 GB.
+- **Memoria del worker:** fragmentos de uno en uno y sin la arena de onnxruntime. Tras indexar retiene 872 MiB, antes 1.436, y el reindexado de la demo tarda 22-32 s, antes 82-121 s.
+- **Revisión de seguridad** (Engram `bloque-5/revision-seguridad`), sin bloqueantes:
+  - S5-02 arreglado: NIF con signo entre espacios y guiones tipográficos;
+  - S5-01 arreglado: tope de 2 reencolados de tareas atascadas, con su contador en el esquema `procrastinate` (migración 0016, aprobado por Borja);
+  - S5-03, S5-05, S5-06, S5-08 y S5-09 arreglados;
+  - S5-04 y S5-07, en pendientes del Bloque 6.
+- **Revisión de código** (Engram `bloque-5/revision-codigo`), sin bloqueantes; corregida (ver arriba).
+
+**Fase 3 cerrada (02/12/2026).**
+
+- Medida final a ciegas, recall@5 en híbrida: jina 0,793, MiniLM 0,732 y potion 0,715. Ninguno llega a 0,85.
+- Borja decidió pasar el 0,85 al Bloque 6, de extremo a extremo, y jina como modelo.
+- ADR-007 está cerrado. Engram: `bloque-5/medicion-final` y `bloque-5/cierre-decisiones`.
 
 **Fase 2.3 hecha (02/12/2026).**
 
@@ -32,7 +58,7 @@ Fase 3 del Bloque 5 (`ingeniero-ia`): el dataset `evals/retrieval/` (60 consulta
 - Corregidos:
   - el troceado dejaba en el índice algunos NIF con separadores;
   - si el vector de la consulta no tiene la dimensión del modelo, la búsqueda sigue solo por texto.
-- Seudonimización: los NIF con separadores que se escapaban ya se tapan (`LOOSE_TAX_ID_PATTERNS`, un patrón por forma, de 1 a 4 espacios y solapes juntos), con `tests/security/test_llm02_nif_con_separadores.py`. Lo encontró `qa-testing` y Borja aprobó arreglarlo en este PR. Sigue sin taparse, como ya decidía S4-14, un grupo de cuatro cifras que parece un año.
+- Seudonimización: los NIF con separadores que se escapaban ya se tapan (un patrón por forma, de 1 a 4 espacios y solapes juntos; desde R5-01, en `printed_tax_id_spans` de `domain/customers/tax_id.py`), con `tests/security/test_llm02_nif_con_separadores.py`. Lo encontró `qa-testing` y Borja aprobó arreglarlo en este PR. Sigue sin taparse, como ya decidía S4-14, un grupo de cuatro cifras que parece un año.
 - PR #10 abierto en borrador el 02/12/2026; el CI de `80fad66` sale entero en verde.
 - Precisiones aprobadas por Borja el 02/12/2026: ADR-001 admite transacciones cortas en las tareas lentas del worker y en las órdenes de administración, y ADR-017 dice que fuera de su repositorio nadie escribe en las tablas del histórico.
 
@@ -74,7 +100,6 @@ Fase 3 del Bloque 5 (`ingeniero-ia`): el dataset `evals/retrieval/` (60 consulta
 
 Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
 
-- **Fase 3:** decidir cómo mide el arnés «solo vectores». `SearchPort` no tiene ese modo.
 
 ## Trampas del entorno
 
@@ -88,7 +113,8 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 - **Finales de línea:** `.gitattributes` fuerza LF en `*.sh`, `Dockerfile` y `*.yml`. Con CRLF fallan el init de PostgreSQL y los scripts de despliegue.
 - **vitest en Windows:** desde Git Bash con `cd /d/...`, todas las suites fallan con `Cannot read properties of undefined (reading 'config')`, porque el módulo `vitest` se resuelve dos veces. Hay que lanzarlo desde una ruta con la unidad en mayúscula (`cd 'D:\Trabajo\...'`). En el CI de Linux no pasa.
 - **Prettier en Windows:** con `core.autocrlf=true`, `npm run lint` falla en local en 9 ficheros de configuración de `frontend/` (CRLF en la copia de trabajo y LF en el índice). En el CI de Linux pasa; no es un error del código.
-- **Escapes Unicode con Write y Edit:** las herramientas convierten ` `, ` ` y otros escapes del contenido en el carácter literal. En un fichero con expresiones regulares, escribe esas partes con un script de Python y comprueba después que no han entrado caracteres invisibles.
+- **Escapes Unicode con Write y Edit:** las herramientas convierten `\u00a0`, `\u2028` y otros escapes del contenido en el carácter literal (también en Markdown). En ficheros con expresiones regulares, usa `\N{NO-BREAK SPACE}` o escribe esas partes con un script de Python, y comprueba después que no han entrado caracteres invisibles.
+- **Puertos reservados en Windows:** los rangos 55458-55657 están reservados por el sistema; un contenedor publicado en, por ejemplo, el 55471 no arranca. Usa puertos fuera de ese rango (55440 o 56481, por ejemplo).
 - **ShellCheck en PowerShell:** no expande `deploy/*.sh`; hay que lanzarlo desde Bash.
 - `docs/consultas/` está en `.gitignore`: las consultas a profesionales son privadas y solo existen en local.
 - `docs/01-especificacion.md` se genera desde §1 y §3 del plan: si cambia un RF, RN o RNF, se cambia en el plan y se regenera, o se editan los dos a la vez.

@@ -9,7 +9,21 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 ## Bloque 6 (agente y chat)
 
-- Búsqueda (Bloque 5; Borja, 01/12/2026): `buscar_trabajos_similares` restituye en el servidor los seudónimos de la `descripcion` que manda Claude antes de buscar; el resultado es un DTO estructurado que pasa por `PseudonymizerPort` y va delimitado como dato. Calibrar con las consultas sin resultado de `evals/retrieval/` el mínimo para responder «no hay datos» (RF-CO-06).
+- Búsqueda (Bloque 5; Borja, 01/12/2026): `buscar_trabajos_similares` restituye en el servidor los seudónimos de la `descripcion` que manda Claude antes de buscar; el resultado es un DTO estructurado que pasa por `PseudonymizerPort` y va delimitado como dato.
+  - S5-07 (revisión de seguridad del cierre del Bloque 5, `seguridad-ia`, 02/12/2026): los fragmentos se seudonimizan antes de llegar a Claude (lo de arriba). Además, llevar a `SearchHit` la marca de contenido sospechoso del documento de origen (LLM01), para que el agente lo trate con más cautela, y una prueba que pase los fragmentos de las trampas del generador por el seudonimizador con fallo cerrado.
+- **S5-04: límites de la búsqueda** (revisión de seguridad del cierre del Bloque 5, `seguridad-ia`, 02/12/2026), antes de exponerla en el chat:
+  - `statement_timeout` en la transacción de `HybridPostgresSearch`;
+  - un tope de lexemas en la consulta de texto;
+  - un ejecutor propio de un hilo y con tiempo máximo para `embed_query`: hoy usa el ejecutor por defecto de `asyncio.to_thread`, y una consulta colgada ocupa un hilo para siempre;
+  - un límite por cuenta de llamadas a `buscar_trabajos_similares`.
+  - Relacionado (S5-01): el tiempo máximo del indexado en el worker cancela la espera, no el hilo de ONNX. Desde el cierre del Bloque 5 se vectoriza un fragmento por llamada, así que tras el corte solo sigue uno; pero una llamada nativa colgada para siempre dejaría el modelo bloqueado hasta reiniciar el worker (`infrastructure/queue/worker_app.py`, `INDEXING_TIMEOUT_SECONDS`). Cortarla de verdad exige el modelo en otro proceso; valorarlo con este punto o si se ve en la operación.
+- **Recuperación de extremo a extremo, con umbral** (excepción del Bloque 5, Borja, 02/12/2026; ADR-007, «Cierre en el Bloque 5»; `docs/04-evaluacion-ia.md` §4.3). recall@5 ≥ 0,85 sobre `evals/retrieval/`, con las consultas tal como las escribe el usuario y reformuladas por el agente con palabras de oficio antes de llamar a `buscar_trabajos_similares`.
+  - Es criterio de terminado del Bloque 6.
+  - Usa la API de pago, con el presupuesto que apruebe Borja.
+  - Antes, fijar qué consultas cuentan como prueba, porque las 40 de `queries-test.json` ya se han visto (hueco 21 de `docs/04` §9).
+  - Si no llega, ADR-007 se reconsidera con Borja. Datos ya vistos en la búsqueda sola (`docs/04` §7.5): en las paráfrasis, la lista de texto resta a la de vectores.
+- **Consultas sin relevantes** (Bloque 5, 02/12/2026; hueco 22 de `docs/04` §9). La híbrida devuelve siempre 5 resultados, también cuando no hay ningún trabajo parecido, y casi todos llegan solo por vectores. Decidir cuándo `buscar_trabajos_similares` responde «no hay datos» (RF-CO-06): con un umbral de similitud o calibrando con las consultas sin relevantes de `evals/retrieval/`, sin perder las paráfrasis buenas, que también llegan solo por vectores.
+- **Memoria de la api con jina y spaCy juntos** (Borja, 02/12/2026; ADR-007, «Cierre en el Bloque 5»). La api se queda en 1,5 GiB. Con jina (714 MiB, pico 859), spaCy (256 MiB), los tmpfs y el reposo, el peor caso estimado deja 35 MiB de margen. Medirlo de verdad cuando la api cargue spaCy para el chat, con el método de `docs/operacion/despliegue.md` §12.5, y llevar a Borja el resultado si no cabe.
 - `LlmPort` del chat aún no exige `SanitizedPrompt` (ADR-030). La ingesta ya usa `StructuredLlmPort`, que sí lo exige.
 - Al cerrar ADR-030, anotar en `docs/03` el riesgo residual de S4-14, aceptado por Borja el 29/11/2026. No se reconoce un NIF no registrado que está partido entre dos líneas, que lleva un guion entre cifras o que está impreso en grupos de 4+4 con un grupo que parece un año («2019 1234 Z»). Los NIF registrados los sigue tapando el diccionario. Viene de la sección «PR de limpieza», ya cerrada.
 - RF-CO-01: las herramientas del agente.
@@ -54,6 +68,10 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - `seed_demo` lanzado en el host guarda los PDF del histórico en el `UPLOADS_DIR` del host, no en el volumen `kapataz-uploads`; para que la app los vea hay que ejecutarlo en `kapataz-tools` con `samples/` y `evals/` montados en solo lectura (`plataforma-entrega`).
 - Cuentas de cortesía: hoy se crean como cuenta normal (`tenants.kind = 'standard'`; el CHECK de la migración 0001 solo admite `standard` y `demo`). El glosario (30/11/2026) recoge ese estado. Propuesta de `arquitecto-python`: añadir `courtesy` a `TenantKind` y al CHECK cuando llegue el paso al espacio de demostración (RN-13, RF-CF-04), con su migración, el trigger `tenants_check_hierarchy` (hoy el padre de un `demo` tiene que ser `standard`) y el glosario a la vez.
 
+## Bloque 9 (voz)
+
+- Memoria del worker con Whisper (`arquitecto-python`, cierre de ADR-007, 02/12/2026). Desde el Bloque 5, el worker carga jina (unos 0,7 GiB), spaCy y Tesseract, con un límite de 2 GiB. Hay que medir si Whisper cabe junto a ellos o si la transcripción va en un worker o una cola aparte (ADR-011, ADR-026).
+
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
 - Reindexado de la búsqueda para todas las cuentas (`--all`; Bloque 5, decisión 9): necesita enumerar cuentas bajo RLS con una función `SECURITY DEFINER` de metadatos; confirmar que cabe en ADR-024.
@@ -69,6 +87,9 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Alerta de cola atascada (ADR-026), con el resto de la monitorización; umbral por fijar (Borja, 24/11/2026). Hasta entonces, el worker lo vigila solo el healthcheck de Compose.
 - RNF-10: contrastes automáticos.
 - S4-10: sin tope de flujos SSE por cuenta; cada aviso relee la base de datos por cada suscripción y la sesión solo se comprueba al conectar. Tope por cuenta y sesión, y cortar los flujos al cerrar sesión.
+- S5-09 (RGPD, revisión de seguridad del cierre del Bloque 5, `seguridad-ia`, 02/12/2026), con el borrado de cuenta (RF-AC-06):
+  - `chunks` y `chunk_embeddings` son datos derivados del histórico con nombres de clientes (en el texto del fragmento): deben entrar en el RAT, en la EIPD y en los plazos de conservación, como el histórico del que salen;
+  - su clave foránea a `tenants` no tiene cascada, así que el borrado de cuenta tiene que borrarlos antes (o llegar a ellos por la cascada del histórico) y comprobar que no queda ninguno.
 - S4-11 (RGPD, con RF-AC-06): no se pueden borrar los documentos descartados o excluidos ni su PDF; borrarlos si no tienen histórico, y que el cierre de cuenta elimine `<UPLOADS_DIR>/<tenant>/`. Los plazos de conservación, con la asesoría.
 - RN-12 en la revisión: la sesión no dice si la suscripción está activa, así que la pantalla solo pasa a solo lectura tras el primer `suscripcion-inactiva`. Llevar el estado de la suscripción en la sesión.
 - Consumo de IA visible para el usuario: cuántos tokens lleva gastados y cuándo se renueva el límite mensual (P4 de `docs/05-diseno-importacion.md` §11; Borja, 25/11/2026). Hasta entonces, el aviso del límite solo sale cuando falla el primer documento.
@@ -85,11 +106,14 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 
 ### Despliegue en el VPS (respuestas del administrador del 12/11/2026, recogidas en ADR-014)
 
-- Servidor de referencia (Bloque 5, 01/12/2026): ningún documento lo define, aunque lo usan el criterio de terminado del Bloque 5, RNF-14 y RNF-16. Fijarlo (el VPS compartido con KronoQR) y repetir allí la medida del reindexado completo de la demo (< 2 min), hecha de forma provisional en el portátil con los límites del worker.
+- Servidor de referencia (Bloque 5, 01/12/2026): ningún documento lo define, aunque lo usan el criterio de terminado del Bloque 5, RNF-14 y RNF-16 (hueco 23 de `docs/04` §9). Fijarlo (el VPS compartido con KronoQR) y repetir allí la medida del reindexado completo de la demo, hecha de forma provisional en el portátil con los límites del worker.
+  - **Con jina** (modelo de producción desde el 02/12/2026), el reindexado tarda en el portátil 28-30 s y 32 s (electricista y albañil) desde la fase 4, con los fragmentos de uno en uno; antes, 86 s y 109 s (`docs/operacion/despliegue.md` §12.5). En el servidor tiene que bajar de 2 min; si no, ADR-007 se reconsidera.
+  - **Memoria:** dimensionar el servidor para un worker y un `kapataz-tools` de 2 GiB y una api de 1,5 GiB, además de PostgreSQL y lo que ya corre en el VPS.
 - Respondido: el proxy es el nginx de KronoQR; la red compartida es `kronoqr-app` (172.18.0.0/16 de confianza); los secretos van en `/opt/kapataz/.env`; `kapataz.kodigolab.es` es producción y no habrá staging (Borja, 12/11/2026); volúmenes `kapataz-db-data` y `kapataz-uploads`; despliegue manual por imagen etiquetada y vuelta atrás a la etiqueta anterior.
 - Al desplegar la primera versión, el administrador añade al nginx el bloque de `kapataz.kodigolab.es`, apuntando a `kapataz:8000`, con redirección a HTTPS, cabeceras `X-Forwarded-*`, `proxy_buffering off` y tiempos de espera de 300 s para el SSE, y `client_max_body_size 50m`. La subida de PDF de la app admite 41 MiB por petición (2 PDF de 20 MiB; ADR-010, S4-01), por debajo de esos 50 MiB; comprobarlo con la fila «Tamaño de subida» de `docs/operacion/despliegue.md` §8.
 - Con el SMTP de producción, abrir un email de verificación real: comprobar el aviso de F-02 («si no reconoces este registro, no abras el enlace»), que el enlace apunta a `https://kapataz.kodigolab.es/verificar-email` y que caduca a las 24 horas. En local no se puede ver, porque `EMAIL_BACKEND=fake` no guarda nada (01/12/2026).
 - Pedir al administrador (S4-13): un `limit_req` y un `limit_conn` por IP para `location = /api/documents` en el bloque de `kapataz.kodigolab.es`, según la propuesta comentada de `docs/operacion/despliegue.md` §10 (2 subidas a la vez y unas 10 por minuto por IP). La api ya exige sesión antes de leer el cuerpo y limita a 2 las subidas de una cuenta (ADR-010), pero no puede frenar a varias cuentas o muchas conexiones desde una misma IP antes de que lleguen. Las zonas `limit_req_zone`/`limit_conn_zone` van en el contexto `http` del nginx compartido, así que las decide él; anotarlo en ADR-014 cuando conteste.
+- S5-05 (revisión de seguridad del cierre del Bloque 5, `seguridad-ia`, 02/12/2026): la api y el worker tienen salida a internet. Comprobar una vez, con red y con `tcpdump` o `strace`, que onnxruntime 1.32 (con `ORT_DISABLE_TELEMETRY=1`) y huggingface_hub (con `HF_HUB_OFFLINE=1` y `HF_HUB_DISABLE_TELEMETRY=1`) no abren ninguna conexión al cargar el modelo y calcular. Después, restringir la salida de la red `kapataz-egress` a la API de Anthropic y al SMTP.
 - Requisitos del servidor (`docs/operacion/despliegue.md`): Docker con Compose v2 2.24 o posterior, git, age y un usuario de despliegue en el grupo `docker`; `.env` con permisos 600; la clave pública de age en `.deploy/backup-recipients.txt`; confirmar la subred real de `kronoqr-app`.
 - Corregido en su propuesta: la clave es `ANTHROPIC_API_KEY`, no `OPENAI_API_KEY`; hasta la 1.0.0 las imágenes se etiquetan por commit (ADR-032); solo el servicio `kapataz` entra en `kronoqr-app` y la base de datos queda en una red interna.
 - Pedir al administrador que la base de datos de KronoQR no esté en `kronoqr-app`, y anotarlo en ADR-014.

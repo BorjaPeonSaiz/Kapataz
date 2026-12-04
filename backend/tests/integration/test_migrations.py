@@ -455,3 +455,24 @@ def test_la_0015_se_deshace_y_se_rehace(create_database):
 
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
     assert asyncio.run(_owner_sql(db, (_SEARCH_STATE, {}))) == complete
+
+
+_STALLED_JOBS_STATE = """
+SELECT
+    to_regclass('procrastinate.kapataz_stalled_jobs') IS NOT NULL,
+    coalesce(has_table_privilege(
+        'kapataz_app', to_regclass('procrastinate.kapataz_stalled_jobs'), 'UPDATE'), false)
+"""
+
+
+@pytest.mark.req("RNF-08")
+def test_la_0016_se_deshace_y_se_rehace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_STALLED_JOBS_STATE, {}))) == [(True, True)]
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0015_fragmentos_de_busqueda")))
+    assert asyncio.run(_owner_sql(db, (_STALLED_JOBS_STATE, {}))) == [(False, False)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_STALLED_JOBS_STATE, {}))) == [(True, True)]

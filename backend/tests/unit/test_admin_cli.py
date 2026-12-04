@@ -5,7 +5,9 @@ import io
 from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
+import asyncpg
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from kapataz import admin_cli
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
@@ -22,6 +24,10 @@ from tests.support import START, STRONG_PASSWORD, fast_hasher, harness, make_set
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncEngine
+
+# Datos inventados que no deben salir en la consola.
+LEAKED_NAME = "Ana Ficticia Pruebas"
+LEAKED_TAX_ID = "12345678Z"
 
 
 class _NoEngine:
@@ -116,3 +122,52 @@ def test_reindex_solo_admite_el_id_de_la_cuenta(memory, capsys, argv):
         admin_cli.main(argv)
 
     assert raised.value.code == 2
+
+
+def _database_error() -> Exception:
+    """Un error de asyncpg envuelto por SQLAlchemy, con una fila de un cliente en ``DETAIL``."""
+    orig = asyncpg.exceptions.UniqueViolationError(
+        'duplicate key value violates unique constraint "uq_customers_tenant_id_tax_id"'
+    )
+    orig.detail = f"Key (tenant_id, tax_id)=({uuid4()}, {LEAKED_TAX_ID}) {LEAKED_NAME}"
+    return IntegrityError("INSERT INTO customers ...", {}, orig)
+
+
+@pytest.mark.req("RF-CO-04")
+@pytest.mark.owasp("A09")
+def test_un_error_de_la_base_de_datos_sale_sin_su_detalle(memory, monkeypatch, capsys):
+    # S5-08: antes solo se capturaban DomainError y ValueError, y un error de
+    # asyncpg salía entero, con el DETAIL de PostgreSQL.
+    async def fails(_settings, _tenant_id):
+        raise _database_error()
+
+    monkeypatch.setattr(admin_cli, "_reindex", fails)
+
+    code = admin_cli.main(["reindex", "--account-id", str(uuid4())])
+
+    assert code == 1
+    err = capsys.readouterr().err
+    assert "No se ha reindexado la cuenta: error inesperado." in err
+    assert "sqlstate=23505" in err
+    assert LEAKED_NAME not in err
+    assert LEAKED_TAX_ID not in err
+
+
+@pytest.mark.req("RF-SA-04")
+@pytest.mark.owasp("A09")
+def test_crear_cuenta_con_un_error_de_la_base_de_datos_sale_sin_su_detalle(
+    memory, monkeypatch, capsys
+):
+    async def fails(_settings, _email, _password):
+        raise _database_error()
+
+    monkeypatch.setattr(admin_cli, "_create_user", fails)
+    monkeypatch.setattr("sys.stdin", io.StringIO(STRONG_PASSWORD + "\n"))
+
+    code = admin_cli.main(["create-user", "--email", "ana@example.com"])
+
+    assert code == 1
+    err = capsys.readouterr().err
+    assert "No se ha creado la cuenta: error inesperado." in err
+    assert LEAKED_NAME not in err
+    assert LEAKED_TAX_ID not in err

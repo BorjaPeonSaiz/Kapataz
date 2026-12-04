@@ -89,12 +89,18 @@ class IndexHistoricalDocument:
         )
 
     async def _vectors(self, texts: list[str]) -> tuple[tuple[Vector, ...] | None, str | None]:
-        """Los vectores, o None y el tipo del error si el modelo falla."""
+        """Los vectores, o None y el tipo del error si el modelo falla.
+
+        Todo el documento en una llamada: el adaptador decide cómo calcularlo
+        (``LocalEmbeddings`` lo hace texto a texto, para que el tiempo máximo
+        de la tarea pueda cortar entre uno y otro, S5-01).
+        """
         if self._embeddings is None:
             return None, None
         try:
-            return await self._embeddings.embed_documents(texts), None
+            vectors = await self._embeddings.embed_documents(texts)
         except EmbeddingError as error:
             # Solo el tipo: el mensaje no lleva el texto, pero así no depende
             # de que el adaptador lo cumpla.
             return None, type(error).__name__
+        return vectors, None

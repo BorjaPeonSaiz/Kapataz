@@ -70,7 +70,7 @@ class ChunkKind(StrEnum):
 
     # El documento entero: tipo, asunto, cliente y conceptos.
     DOCUMENT = "document"
-    # Una línea significativa: su concepto.
+    # Una línea significativa: el asunto del trabajo, si consta, y el texto de la línea.
     LINE = "line"
 
 
@@ -175,13 +175,15 @@ class MatchedChunk:
 class SearchHit:
     """Un documento del histórico encontrado, con su puntuación RRF.
 
-    ``text_rank`` y ``vector_rank`` son la posición del documento (desde 1)
-    en cada lista ya agrupada por documento; None si esa lista no lo trae.
-    ``chunks`` va del fragmento mejor colocado al peor.
+    ``document_kind`` es la clase del documento (factura o presupuesto); de
+    qué parte sale cada fragmento lo dice ``MatchedChunk.kind``. ``text_rank`` y
+    ``vector_rank`` son la posición del documento (desde 1) en cada lista ya
+    agrupada por documento; None si esa lista no lo trae. ``chunks`` va del
+    fragmento mejor colocado al peor.
     """
 
     source_document_id: SourceDocumentId
-    kind: DocumentKind
+    document_kind: DocumentKind
     customer_id: CustomerId
     issue_date: date
     score: float

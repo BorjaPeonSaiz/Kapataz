@@ -417,6 +417,11 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | Presupuesto histórico | Presupuesto importado y aprobado; de solo lectura, separado de los presupuestos que emite la app (ADR-017) | `HistoricalQuote` |
 | Línea histórica | Línea de una factura o un presupuesto históricos, con su importe impreso | `HistoricalLine` |
 | Total impreso | Total que figura en un documento importado: base + cuota − retención de IRPF | `printed_total` |
+| Asunto | Trabajo al que se refiere un documento del histórico, tal como figura en el papel («Reforma de baño»); encabeza sus fragmentos de búsqueda | `subject` |
+| Fragmento | Trozo de un documento aprobado del histórico que se indexa para buscar: el del documento entero o el de una de sus líneas, siempre sin NIF | `Chunk` (`ChunkKind`: `document` o `line`) |
+| Resultado de búsqueda | Documento del histórico que encuentra una búsqueda, con los fragmentos que lo hicieron salir | `SearchHit` (con `MatchedChunk`) |
+| Modelo de embeddings | Modelo que convierte un fragmento o una consulta en un vector para buscar por significado; cambiarlo es reindexar | `EmbeddingModel` |
+| Indexar / Reindexar | Trocear un documento aprobado del histórico y guardar sus fragmentos y vectores / volver a hacerlo con todos los de una cuenta | `IndexHistoricalDocument` / `ReindexAccount` |
 | Borrador | Documento aún editable, sin número definitivo | estado `draft` |
 | Emisión | Paso de borrador a factura numerada e inmutable | `issue()` |
 | Registro de facturación | Registro encadenado de cada emisión, según Verifactu | `BillingRecord` |
@@ -1367,18 +1372,25 @@ Excepción aprobada por Borja el 30/11/2026: la evaluación con Claude real (y c
 
 ### Bloque 5 — Búsqueda híbrida (RAG)
 
-- [ ] **Troceado** por documento y por línea significativa, con metadatos (cliente, fecha, tipo, importe).
+- [x] **Troceado** por documento y por línea significativa, con metadatos (cliente, fecha, tipo, importe).
+  - Hecho: cada línea lleva delante el asunto del trabajo (troceado con contexto), sin NIF ni importes en el texto (ADR-007, «Cierre en el Bloque 5»).
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Embeddings** con `EmbeddingPort` (puerto nuevo de este bloque, con `FakeEmbeddings`) y un modelo abierto multilingüe elegido por evaluación; indexación incremental al aprobar documentos.
+- [x] **Embeddings** con `EmbeddingPort` (puerto nuevo de este bloque, con `FakeEmbeddings`) y un modelo abierto multilingüe elegido por evaluación; indexación incremental al aprobar documentos.
+  - Hecho: `LocalEmbeddings` con los modelos fijados por huella y la cola «indexado». Modelo de producción: `jina-embeddings-v2-base-es`, dimensión 768, elegido por Borja el 02/12/2026 porque la regla de evaluación no dejó ninguno.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Búsqueda de texto** de PostgreSQL con configuración en español y `unaccent`, y **pgvector**; fusión con RRF; filtros por cuenta y metadatos en SQL. Detrás del puerto nuevo `SearchPort`.
+- [x] **Búsqueda de texto** de PostgreSQL con configuración en español y `unaccent`, y **pgvector**; fusión con RRF; filtros por cuenta y metadatos en SQL. Detrás del puerto nuevo `SearchPort`.
+  - Hecho: `HybridPostgresSearch`, con búsqueda exacta y desempate estable.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Evaluación de recuperación:** recall@5 y MRR sobre consultas de referencia («baño completo», «cuadro eléctrico comunidad»).
+- [x] **Evaluación de recuperación:** recall@5 y MRR sobre consultas de referencia («baño completo», «cuadro eléctrico comunidad»).
+  - Hecho: `evals/retrieval/` (60 consultas de desarrollo y 40 de prueba escritas a ciegas) y `tools/measure_retrieval.py`. Resultados en `docs/04-evaluacion-ia.md` §7.3 a §7.5.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Cerrar ADR-007** con los resultados.
+- [x] **Cerrar ADR-007** con los resultados.
+  - Cerrado el 02/12/2026 («Cierre en el Bloque 5»).
   - 🤖 `arquitecto-python` · Opus 5.5
 
 **Criterio de terminado:** recall@5 ≥ 0,85 en el dataset; reindexado completo de la demo < 2 min en el servidor de referencia.
+
+Excepción aprobada por Borja el 02/12/2026: la búsqueda sola no llega a recall@5 ≥ 0,85 con ningún modelo (la mejor, jina, da 0,793 en las 40 de prueba). Sus cifras quedan documentadas y el umbral se exige de extremo a extremo en el Bloque 6, con la consulta reformulada por el agente: lo que falla son las paráfrasis coloquiales, y en el producto la búsqueda nunca recibe la consulta del usuario tal cual. El reindexado se ha medido de forma provisional en el portátil con los límites del worker (decisión del 01/12/2026): 109 s con jina. Se repite en el servidor de referencia en el Bloque 12 (`docs/pendientes.md`).
 
 ---
 
@@ -1402,6 +1414,8 @@ Excepción aprobada por Borja el 30/11/2026: la evaluación con Claude real (y c
   - 🤖 `qa-testing` · Opus 5.5
 - [ ] **Evaluación de `claude-opus-5-5`** por ruta (precisión de herramienta, exactitud de parámetros, latencia y coste por pregunta) para fijar el `effort`, con el coste de la evaluación aprobado antes, y **cierre del ADR-005**.
   - 🤖 `ingeniero-ia` · Opus 5.5 → escalado a Fable 5.2 solo si se estanca bajo el umbral tras dos iteraciones
+- [ ] **Evaluación de recuperación de extremo a extremo:** recall@5 ≥ 0,85 sobre `evals/retrieval/`, con las consultas tal como las escribe el usuario y reformuladas por el agente con palabras de oficio antes de llamar a `buscar_trabajos_similares`. Usa la API de pago, con el presupuesto que apruebe Borja. Viene de la excepción del Bloque 5 (Borja, 02/12/2026; ADR-007, «Cierre en el Bloque 5»; `docs/04-evaluacion-ia.md` §4.3).
+  - 🤖 `ingeniero-ia` · Opus 5.5
 - [ ] **Seudonimización en el chat:** mensajes, resultados de herramientas y fragmentos recuperados; los nombres reales se restituyen también durante el streaming. **Cerrar ADR-030.**
   - 🤖 `ingeniero-ia` · Opus 5.5
 - [ ] **Contabilidad y límites de uso:** tokens y coste por petición, límite mensual por cuenta, tope global y aviso en la interfaz (RF-UC, ADR-028).
@@ -1411,7 +1425,7 @@ Excepción aprobada por Borja el 30/11/2026: la evaluación con Claude real (y c
 - [ ] **Revisión de seguridad intermedia** del agente.
   - 🤖 `seguridad-ia` · Opus 5.5 → corrige: `ingeniero-ia`
 
-**Criterio de terminado:** RNF-04, RNF-07 y RNF-17 cumplidos; coste medio por consulta medido; escenario de inyección en verde; ADR-005, 018, 019, 028 y 030 cerrados.
+**Criterio de terminado:** RNF-04, RNF-07 y RNF-17 cumplidos; recall@5 ≥ 0,85 de extremo a extremo en la búsqueda de trabajos parecidos (Borja, 02/12/2026); coste medio por consulta medido; escenario de inyección en verde; ADR-005, 018, 019, 028 y 030 cerrados.
 
 ---
 

@@ -1,24 +1,45 @@
 """LocalEmbeddings: embeddings con fastembed (ONNX en CPU) en nuestro servidor (ADR-007).
 
-Es el único sitio que importa ``fastembed`` (import-linter). Reglas de carga
+Es el único sitio que importa ``fastembed`` y lo que usa por debajo
+(onnxruntime, huggingface_hub y tokenizers; import-linter). Reglas de carga
 (ADR-007, «Ajustes aprobados el 01/12/2026»; LLM03):
 
 - **Perezosa:** el modelo se carga en el primer cálculo, no al arrancar, también
-  en el worker (en la primera tarea de indexado). ``load`` lo adelanta; hoy solo
-  lo usa la medida de memoria (``docs/operacion/despliegue.md`` §12).
+  en el worker (en la primera tarea de indexado). ``load`` lo adelanta sin
+  calcular nada: lo usan las pruebas de LLM03 y, a mano, la medida de memoria
+  (``docs/operacion/despliegue.md`` §12.5).
 - **Huella antes de cargar:** ``verify_model_files`` comprueba cada fichero
   contra ``pinned_models.toml``. Si falta uno o no coincide, no se carga.
 - **Sin red:** fastembed recibe el directorio del modelo
   (``specific_model_path``) y ``local_files_only``, y el proceso corre con
   ``HF_HUB_OFFLINE=1``. Nunca se descarga nada en tiempo de ejecución, y la
-  telemetría de onnxruntime va apagada (``ORT_DISABLE_TELEMETRY=1``).
+  telemetría de onnxruntime y la de huggingface_hub van apagadas
+  (``ORT_DISABLE_TELEMETRY=1`` y ``HF_HUB_DISABLE_TELEMETRY=1``).
 - **Un hilo:** ONNX con 1 hilo (``threads=1``) y el tokenizador sin
   paralelismo, para no competir con el resto de la api. Los cálculos se
   hacen de uno en uno, fuera del bucle de eventos (``asyncio.to_thread``).
+- **Un texto por hilo** (S5-01): ``embed_documents`` lanza un
+  ``asyncio.to_thread`` por texto, no uno para toda la lista. El tiempo
+  máximo de la tarea del worker (``asyncio.timeout``) cancela la espera, no
+  el hilo, que no se puede parar: con todo el documento en un hilo, seguiría
+  calculando el resto, con el modelo bloqueado, después de agotarse el
+  tiempo. Así, entre un texto y el siguiente la tarea se puede cancelar, lo
+  que sigue tras el corte es un solo texto y nunca se devuelve una lista a
+  medias.
 - **Fallo recordado:** si el modelo no carga, el error se guarda y se repite
   sin volver a intentarlo hasta reiniciar: comprobar otra vez la huella de
   cientos de MB en cada búsqueda la haría lenta sin arreglar nada. La
   búsqueda sigue solo por texto (``SearchMode.TEXT_ONLY``).
+- **Memoria acotada** (``docs/operacion/despliegue.md`` §12.5): los
+  fragmentos se vectorizan de uno en uno (el hilo por texto de arriba) y
+  ONNX va sin su arena de memoria (``enable_cpu_mem_arena=False``). En un
+  lote, ONNX rellena cada texto hasta el más largo y la atención crece con el cuadrado
+  de esa longitud; con la arena, onnxruntime se queda después la memoria del
+  lote más grande, y el worker, que no se reinicia entre tareas, la arrastra
+  a la importación siguiente (spaCy, OCR). De uno en uno, el pico lo marca el
+  fragmento más largo (el tokenizador lo corta en 512 tokens) y, sin la
+  arena, esa memoria se devuelve al terminar. La consulta es un solo texto:
+  ni el lote ni la arena le cambian la latencia (medido).
 - **Sin datos en logs:** ni los textos ni los mensajes de fastembed, que
   podrían citarlos; solo el modelo y el tipo de error.
 """
@@ -29,7 +50,7 @@ import os
 import threading
 from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Any, Final
+from typing import Any
 
 import structlog
 
@@ -47,8 +68,6 @@ from kapataz.infrastructure.embeddings.pinning import (
 )
 
 _log = structlog.get_logger(__name__)
-
-DOCUMENT_BATCH_SIZE: Final = 32
 
 
 class LocalEmbeddings:
@@ -84,9 +103,15 @@ class LocalEmbeddings:
             self._load_locked()
 
     async def embed_documents(self, texts: Sequence[str]) -> tuple[Vector, ...]:
-        if not texts:
-            return ()
-        return await asyncio.to_thread(self._embed, list(texts), query=False)
+        # Un hilo por texto: puntos de cancelación y un solo texto en ONNX
+        # cada vez, sin relleno hasta el más largo de un lote. Con jina y 1
+        # CPU, el reindexado de la demo baja de unos 85 s a unos 25 s y el
+        # pico del proceso, de 1.436 a 994 MiB (§12.5); los vectores salen
+        # iguales.
+        vectors: list[Vector] = []
+        for text in texts:
+            vectors.extend(await asyncio.to_thread(self._embed, [text], query=False))
+        return tuple(vectors)
 
     async def embed_query(self, text: str) -> Vector:
         (vector,) = await asyncio.to_thread(self._embed, [text], query=True)
@@ -119,9 +144,7 @@ class LocalEmbeddings:
             self._load_locked()
             try:
                 raw: Iterable[Any] = (
-                    self._engine.query_embed(texts)
-                    if query
-                    else self._engine.passage_embed(texts, batch_size=DOCUMENT_BATCH_SIZE)
+                    self._engine.query_embed(texts) if query else self._engine.passage_embed(texts)
                 )
                 vectors = tuple(tuple(float(value) for value in vector) for vector in raw)
             except Exception as error:  # noqa: BLE001 - nunca el mensaje, que puede citar el texto
@@ -147,6 +170,7 @@ class LocalEmbeddings:
 def _open(pinned: PinnedModel, directory: Path) -> Any:  # noqa: ANN401 - fastembed sin tipos completos
     # Antes de importar fastembed y huggingface_hub, que leen el entorno al cargarse.
     os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
     # onnxruntime 1.32 trae telemetría hacia Microsoft; apagada también fuera de Docker (RNF-01).
     os.environ["ORT_DISABLE_TELEMETRY"] = "1"
@@ -161,4 +185,7 @@ def _open(pinned: PinnedModel, directory: Path) -> Any:  # noqa: ANN401 - fastem
     if pinned.runtime is ModelRuntime.ONNX:
         # Los modelos estáticos no usan ONNX y avisan si se les pasa.
         options["threads"] = 1
+        # Sin la arena, onnxruntime devuelve la memoria de cada cálculo en vez
+        # de quedarse la del más grande (fastembed 0.9.1 la expone así).
+        options["enable_cpu_mem_arena"] = False
     return TextEmbedding(**options)

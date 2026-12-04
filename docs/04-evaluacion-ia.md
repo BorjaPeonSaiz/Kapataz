@@ -1,6 +1,6 @@
 # Kapataz — Evaluación de la IA
 
-> **Estado:** metodología. El dataset de extracción está construido (Bloque 3, ADR-020); todavía no hay ninguna ejecución.
+> **Estado:** metodología. El dataset de extracción está construido (Bloque 3, ADR-020). Las ejecuciones hechas, todas sin Claude real (fugas del Bloque 4 y recuperación del Bloque 5), están en §7.
 > **Dueño:** `ingeniero-ia`. Las evaluaciones marcadas en el plan para `qa-testing` (fidelidad numérica, fuentes, inyección y fugas) siguen esta misma metodología.
 > **Fuentes:** `docs/00-plan-maestro.md` (§2, §3.2, §3.3, §4.6, §5, §6.2, §6.4 y Bloques 3, 4, 5, 6, 7 y 9) y la Fase 4 de `docs/plan-verificacion-kapataz.md`. Si este documento contradice el plan, manda el plan y se corrige este documento.
 > **Convención:** donde el plan no fija un valor, se escribe «a fijar en el Bloque N». Ningún valor de esta metodología sustituye a un requisito.
@@ -34,7 +34,7 @@ Este documento define cómo se mide la calidad, la privacidad, la latencia y el 
 |---|---|---|---|---|
 | 4.1 Extracción | RNF-06, RNF-05, RF-IN-02, RF-IN-05 | 4 | Sí (`-m llm`) | ≥ 95 % en campos críticos; < 30 s por PDF de una página |
 | 4.2 Fugas hacia Claude | RNF-17, RN-11, ADR-030 | 4 y 6 | En parte | 0 datos registrados; ≥ 98 % de nombres no registrados detectados |
-| 4.3 Recuperación RAG | ADR-007 | 5 | No | recall@5 ≥ 0,85; MRR anotado; reindexado < 2 min |
+| 4.3 Recuperación RAG | ADR-007, RF-CO-04 | 5 (búsqueda sola) y 6 (de extremo a extremo) | La búsqueda sola, no; la de extremo a extremo, sí (`-m llm`) | recall@5 ≥ 0,85 de extremo a extremo, en el Bloque 6 (Borja, 02/12/2026); la búsqueda sola y el MRR, anotados; reindexado < 2 min |
 | 4.4 Agente | RNF-07, RN-02, RN-04, RN-05, RN-06, RN-09, RF-CO | 6 | Sí (`-m llm`) | Herramienta ≥ 90 %; parámetros ≥ 90 %; 0 cifras sin herramienta; 0 fuentes inventadas; 0 escrituras en la batería de inyección |
 | 4.5 Latencia y coste | RNF-04, RNF-16, ADR-005, ADR-028 | 6 | Sí (`-m llm`) | Primera respuesta < 3 s y completa < 15 s; coste sin umbral |
 | 4.6 Transcripción | RF-VO-04, RNF-14 | 9 | No | WER sin umbral; 30 s de audio en < 15 s |
@@ -272,11 +272,11 @@ Repeticiones: las de 4.1 y 4.4. Semilla: la del generador. Versión del prompt: 
 
 **Qué mide.** Si la búsqueda híbrida (texto de PostgreSQL con `unaccent` + pgvector, fusión RRF) devuelve los documentos relevantes en las primeras posiciones. Sirve también para elegir el modelo de embeddings.
 
-**Requisitos.** Criterio de terminado del Bloque 5, ADR-007 (cierra en el Bloque 5) y LLM08 de la Fase 7.
+**Requisitos.** Criterio de terminado del Bloque 5, ADR-007 (cerrado el 02/12/2026) y LLM08 de la Fase 7. Desde el cierre, el umbral de recall forma parte del criterio de terminado del Bloque 6, de extremo a extremo («Evaluación de extremo a extremo», abajo).
 
 **Decisiones fijadas** (Borja, 01/12/2026, fase 1 del Bloque 5; cierran los huecos 6 y 7 de §9). Se fijan antes de medir, para no ajustarlas mirando los resultados:
 
-- 60 consultas: 20 de desarrollo, para ajustar el troceado y la fusión, y 40 de prueba, que solo se miden al final.
+- 100 consultas: 60 de desarrollo, para ajustar el troceado y la fusión, y 40 de prueba, que solo se miden al final. Las de prueba las escribe a ciegas otro agente (`qa-testing`), sin ver los resultados ni el troceado (Borja, 02/12/2026). Hasta entonces eran 60: 20 de desarrollo y 40 de prueba (Borja, 01/12/2026). Las 40 de prueba de entonces se midieron una vez y se analizaron sus fallos (§7.3), así que pasaron a desarrollo.
 - `buscar_trabajos_similares` devuelve 5 resultados; por eso el corte es 5 en recall y en MRR.
 - RRF con k = 60, el valor habitual de la literatura, fijado antes de medir.
 - Unidad de relevancia: el documento.
@@ -287,7 +287,7 @@ Repeticiones: las de 4.1 y 4.4. Semilla: la del generador. Versión del prompt: 
 | Aspecto | Valor |
 |---|---|
 | Ubicación | `evals/retrieval/` |
-| Tamaño | 60 consultas: 20 de desarrollo y 40 de prueba (Borja, 01/12/2026) |
+| Tamaño | 100 consultas: 60 de desarrollo en `queries.json` y 40 de prueba en `queries-test.json`, escritas a ciegas por otro agente (Borja, 02/12/2026; antes, 20 y 40, Borja, 01/12/2026) |
 | Construcción | Consultas de referencia del estilo de «baño completo» y «cuadro eléctrico comunidad», sobre la demo sintética indexada (solo documentos aprobados, RN-08). Incluye consultas con nombres propios y con conceptos técnicos, que son el motivo de la búsqueda híbrida |
 | Verdad de referencia | Para cada consulta, la lista de documentos relevantes. Se parte de las etiquetas de tipo de trabajo del generador y se revisa a mano |
 
@@ -325,7 +325,24 @@ Los identificadores exactos, las revisiones y las huellas de cada modelo los fij
 
 El modelo elegido y su dimensión se guardan con el índice (LLM08).
 
+**Cómo se aplicó la regla** (02/12/2026, al cerrar ADR-007; cifras en §7.5):
+
+- **Paso 1:** en la prueba final, ningún candidato llega a recall@5 ≥ 0,85 (jina 0,793, MiniLM 0,732 y potion 0,715), y potion tampoco cabe en la memoria de la api. Los tres reindexan la demo en menos de 2 min. La regla no deja ningún modelo, así que no elige.
+- **mpnet** no se midió: Borja no lo aprobó (02/12/2026; «Ajustes de la fase 3»).
+- **Decisión de Borja (02/12/2026): `jina-embeddings-v2-base-es`**, dimensión 768. Es el que mejor busca de los que caben en la api: el mejor recall@5 en prueba y en desarrollo, y el mejor MRR@5 en desarrollo; en prueba, su MRR@5 empata con el de MiniLM (0,745). La elección es de Borja y no de la regla, y el paso 3 (memoria y latencia) no se aplica. Con jina, el worker y `kapataz-tools` pasan a 2 GiB, y la api se queda en 1,5 GiB, con 35 MiB de margen en el peor caso: es un riesgo que se vigila y se mide en el Bloque 6 (ADR-007, «Cierre en el Bloque 5»).
+
 **Umbrales.** recall@5 (capado) ≥ 0,85. Reindexado completo de la demo < 2 min. MRR@5 y recall@5 sin capar: sin umbral, se anotan.
+
+**Excepción aprobada (Borja, 02/12/2026).** El Bloque 5 se cierra sin que la búsqueda sola llegue a recall@5 ≥ 0,85. Sus cifras quedan anotadas (§7.5), y el umbral se exige **de extremo a extremo en el Bloque 6**. El motivo: lo que falla son las paráfrasis coloquiales, y en el producto la búsqueda nunca recibe la consulta del usuario tal cual, sino la del agente. El reindexado < 2 min sigue siendo umbral y se repite en el servidor de referencia (Bloque 12).
+
+**Evaluación de extremo a extremo (Bloque 6).** Mide la recuperación tal como la usa el producto:
+
+- el agente recibe la consulta del usuario, la reformula con palabras de oficio y llama a `buscar_trabajos_similares`;
+- se puntúa lo que devuelve la herramienta, con la verdad, la unidad de relevancia y las métricas de esta sección: recall@5 capado ≥ 0,85, y MRR@5 y recall@5 sin capar anotados;
+- se miden las consultas de `evals/retrieval/` tal como las escribiría el usuario y reformuladas por el agente. Así se ve cuánto aporta la reformulación frente a la búsqueda sola;
+- llama a Claude: va con `pytest -m llm`, con el coste estimado (§3.7) y el presupuesto que apruebe Borja, como las demás evaluaciones de pago. Repeticiones y cumplimiento, los de §3.8: tres ejecuciones y el umbral en cada una.
+
+Qué consultas cuentan como prueba, cómo se separa la reformulación del resto del agente, y si se junta con §4.4, se fija en el Bloque 6 (hueco 21 de §9).
 
 **Medida del reindexado, provisional** (Borja, 01/12/2026). Hasta que exista el servidor de referencia (Bloque 12), se mide en el portátil, dentro del contenedor y con los límites de CPU y memoria del worker, con la orden de reindexado sobre la cuenta de la demo (solo admite `--account-id`). Se repite en el servidor de referencia antes de la 1.0.0.
 
@@ -342,15 +359,25 @@ Repeticiones: 1, más una segunda para comprobar que da lo mismo. Semilla: la de
 **Cómo encaja con lo construido** (fase 2 del Bloque 5; no cambia las decisiones fijadas):
 
 - **Un candidato detrás de otro.** Cada imagen lleva un solo modelo (`EMBEDDINGS_MODEL_KEY`, `docs/operacion/despliegue.md` §12.3), y reindexar borra en cascada los vectores de cualquier otro modelo (ADR-007, «Implementación, fase 2», punto 5). Para cada candidato: construir su imagen, reindexar la demo con `deploy/measure-reindex.sh` (tiempo, con la carga del modelo incluida, y memoria máxima del contenedor; despliegue §12.4) y lanzar las consultas. Volver a un candidato ya medido exige reindexar otra vez.
-- **Solo texto** es lo que devuelve `SearchPort` sin modelo (`EMBEDDINGS_MODEL` vacío): `SearchMode.TEXT_ONLY`, con la misma lista de texto que usa la híbrida.
-- **Solo vectores** no es un modo de `SearchPort`. Cómo lo obtiene el arnés se decide en la fase 3.
+- **Solo texto** es lo que devuelve `SearchPort` sin modelo (`EMBEDDINGS_MODEL` vacío): `SearchMode.TEXT_ONLY`. Usa la misma lista de texto que la híbrida.
+- **Solo vectores** no es un modo de `SearchPort` y no se le añade (fase 3): sería código de producción que solo usa la medida. El arnés (`backend/tools/measure_retrieval.py`) ejecuta la misma consulta vectorial del adaptador (su SQL, con la cuenta fijada, RLS, el filtro por modelo y dimensión y los mismos topes por documento) y la agrupa con la misma fusión, `fuse` con la lista de texto vacía, que devuelve la otra lista en su orden. Para comprobar que la reproducción es fiel, fusiona también las listas de texto y de vectores y exige que den exactamente lo mismo que `SearchPort` en híbrida y en solo texto en cada consulta; si no, la medida se para.
+
+**Dataset y arnés** (fase 3): `evals/retrieval/` (consultas, reglas de la verdad, revisión y comprobación; su README) y `backend/tools/measure_retrieval.py`. La verdad se comprueba contra el generador con `tools/retrieval_dataset.py --check` y con una prueba del CI, que falla si cambian el generador o `evals/extraction`.
+
+**Ajustes de la fase 3**, hechos mirando solo las consultas de desarrollo (k = 60 y el corte en 5 no cambian; cifras en §7.3 y §7.4):
+
+1. **Desempate estable en las dos listas.** A igual puntuación desempataba el UUID del fragmento, que cambia en cada carga. Las líneas con el mismo texto en varias facturas («Mano de obra de oficial…») empatan siempre, así que la misma consulta daba otro orden tras reindexar. Con la misma configuración, la híbrida de MiniLM dio 0,784 y 0,706 en dos cargas: la medida no se podía repetir. Ahora, a igual puntuación, va primero el trabajo más reciente (fecha y, el mismo día, número), y después la posición del fragmento.
+2. ~~**Cobertura mínima del texto en la híbrida.**~~ **Retirado** (Borja, 02/12/2026): era sobreajuste. Mejoró las 20 de desarrollo y en prueba anuló aciertos completos del texto (§7.3). Exigía que un fragmento tuviera al menos la mitad de los lexemas de la consulta para entrar en la lista de texto de la híbrida. Tampoco se adoptaron, ni están aprobados, la normalización por longitud de `ts_rank`, `ts_rank_cd`, menos candidatos por lista, unir plurales en «-d» ni mpnet.
+3. **Troceado con contexto** (la única mejora aprobada, Borja, 02/12/2026): cada fragmento de línea lleva delante el asunto del trabajo («Reforma de baño. Alicatado de paredes»), sin NIF, como el del documento. Así la misma línea deja de ser el mismo texto, y el mismo vector, en facturas de trabajos distintos, que era la primera causa de fallo de §7.3. Se eligió con las 60 de desarrollo entre tres formatos y, para cada uno, con vectores en todos los fragmentos o solo en el del documento (§7.4). Es la única variante que mejora la híbrida de los tres modelos a la vez. Anteponer también el tipo de documento no añade nada. Vectorizar solo el fragmento del documento empata con jina, pero empeora MiniLM y potion. Sin asunto, la línea es solo el concepto.
 
 **Coste estimado.**
 
 | Concepto | Valor |
 |---|---|
 | Llamadas a Claude | Ninguna: 0 € |
-| Tiempo de servidor | _a rellenar_ |
+| Tiempo de servidor | En el portátil: unos 40 s por ejecución con MiniLM o potion y unos 4 min con jina (el indexado de jina, con 1 hilo, ocupa casi todo); el reindexado en contenedor, de 7 s a 2 min por demo (§7.3) |
+
+**Resultados:** §7.3 (primera medida, `rag-2026-12-02`), §7.4 (desarrollo con el troceado con contexto) y §7.5 (prueba final y cierre, `rag-2026-12-02-contexto`), todas de la fase 3 del Bloque 5.
 
 ---
 
@@ -743,8 +770,11 @@ Umbrales del chat: primera respuesta < 3 s y completa < 15 s, también con 4G. P
 | `id` | Fecha | Evaluación | Commit | Modelo | `effort` (chat / clasificación / extracción) | Prompt (versión · huella) | Dataset · hash | Coste real | p50 / p95 | Veredicto | Observaciones |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | `rnf17-2026-11-25` | 25/11/2026, 09:18-09:21 (Europe/Madrid) | 4.2, parte sin Claude | `f283a72` (rama `bloque-04-ingesta`, sin cambios locales) | No aplica (sin Claude) | No aplica | No aplica: se seudonimiza el documento; los prompts de sistema de clasificación y extracción van en el payload medido | Reserva: `evals/privacy/holdout/manifest.json`, semilla 20261127, `742eb7fff3d4e82bd22a66b38ea010be14b50620f9fcfcc463a90dfb27de5757`. Ajuste: `evals/extraction/manifest.json`, `d2c61b2e7704615fee931dbe133aed529053cc2d79d2c9265dda93e267f9aab1` | 0 € | No aplica | Cumple RNF-17 en los dos lotes y en los dos escenarios | Ver 7.2 |
+| `rag-2026-12-02` | 02/12/2026, 09:52-10:20 (Europe/Madrid) | 4.3 | `c6d5992` (rama `bloque-05-busqueda`) con los cambios de la fase 3 sin confirmar | No aplica (sin Claude); embeddings: MiniLM-L12 multilingüe, jina-v2-base-es y potion-multilingual-128M | No aplica | No aplica | `evals/retrieval/queries.json`, `54b6e8a0052e09e5b306ca0872747111ec3a5d7aa998692fba7c32d1b7f754f2`; semilla 20251120; `evals/extraction` `2d3c9c5f…a739b4` | 0 € | Ver §7.3 | **No cumple:** ningún modelo llega a recall@5 ≥ 0,85 en las 40 de prueba | Ver 7.3 |
+| `rag-dev-2026-12-02-contexto` | 02/12/2026, 12:20-13:50 (Europe/Madrid) | 4.3, solo desarrollo | `c6d5992` con los cambios de la fase 3 sin confirmar (troceado con contexto, sin el ajuste 2) | No aplica (sin Claude); los mismos tres modelos de embeddings | No aplica | No aplica | `evals/retrieval/queries.json` (60 de desarrollo), `acd78e981958c1feefb652a46cbfd96498617bdec394fbab7c2d8909f854e8c7`; semilla 20251120 | 0 € | Ver §7.4 | Anotado; la prueba a ciegas, en §7.5 | Ver 7.4 |
+| `rag-2026-12-02-contexto` | 02/12/2026, 13:53-13:56 (Europe/Madrid; hora de cada JSON) | 4.3, prueba final, medida una sola vez | `c6d5992` con los cambios de la fase 3 sin confirmar (desempate estable, troceado con contexto, sin el ajuste 2) | No aplica (sin Claude); los mismos tres modelos de embeddings | No aplica | No aplica | `evals/retrieval/queries-test.json` (40 de prueba, escritas a ciegas), `da9c25d7424294ece973e359e7c7048b869ba85fd2960a514bbcfd856c91d43a`, comprobada antes de medir; semilla 20251120; `evals/extraction` `2d3c9c5f…a739b4` | 0 € | Ver §7.5 | **No cumple** el umbral con la búsqueda sola (la mejor, jina: 0,793). Excepción aprobada: el umbral se exige de extremo a extremo en el Bloque 6 (Borja, 02/12/2026) | Ver 7.5 |
 
-Entorno: contenedor `kapataz-pruebas-linux:bloque4b` (Python 3.12.16, Linux 6.18 sobre WSL2) en el portátil de desarrollo, con Tesseract 5.5.0 (`spa`), pdfplumber 0.11.11, Presidio 2.2.366, spaCy 3.8.18 y `es_core_news_md` 3.8.0. Orden: `python tools/measure_ingestion.py --lote reserva --detalle --json …` y `--lote ajuste-rnf17 --detalle --json …`, desde `backend/`. Repeticiones: una; la medición es determinista y da las mismas cifras que las dos ejecuciones anteriores sobre el mismo código (24/11/2026 y 25/11/2026, sin commit), salvo la métrica de conceptos, corregida el 25/11/2026 para no contar los datos personales sustituidos (aprobado por Borja).
+Entorno de `rnf17-2026-11-25`: contenedor `kapataz-pruebas-linux:bloque4b` (Python 3.12.16, Linux 6.18 sobre WSL2) en el portátil de desarrollo, con Tesseract 5.5.0 (`spa`), pdfplumber 0.11.11, Presidio 2.2.366, spaCy 3.8.18 y `es_core_news_md` 3.8.0. Orden: `python tools/measure_ingestion.py --lote reserva --detalle --json …` y `--lote ajuste-rnf17 --detalle --json …`, desde `backend/`. Repeticiones: una; la medición es determinista y da las mismas cifras que las dos ejecuciones anteriores sobre el mismo código (24/11/2026 y 25/11/2026, sin commit), salvo la métrica de conceptos, corregida el 25/11/2026 para no contar los datos personales sustituidos (aprobado por Borja).
 
 ### 7.2 Fugas hacia Claude (RNF-17), ejecución `rnf17-2026-11-25`
 
@@ -785,6 +815,196 @@ Revisión a mano:
 - **Falsos positivos:** poblaciones tomadas por lugares, «Bizum» tomado por organización y restos del OCR en las cabeceras de los escaneados. Se quedan como están (Borja, 25/11/2026): tapan contexto, no datos.
 - **Cambio posterior a la medición oficial (S4-14, 29/11/2026):** el patrón de NIF no registrado y el del diccionario admiten los mismos separadores que el dominio (cualquier espacio, también el duro y el fino, punto, guion y barra; el patrón no registrado, sin cruzar de línea y sin guion entre cifras), y la verificación final falla cerrada si queda un NIF válido con separadores. Solo amplía lo que se tapa, así que no se repite la medición oficial. Sobre el lote de ajuste (`--lote ajuste-rnf17`, nunca la reserva) da exactamente las mismas cifras que antes del cambio en los dos escenarios, sin ningún falso positivo nuevo y sin ninguna página que falle cerrada.
 
+### 7.3 Recuperación RAG (§4.3), ejecución `rag-2026-12-02`
+
+**Veredicto: no cumple.** Ningún candidato llega a recall@5 ≥ 0,85 en las 40 consultas de prueba. Según §4.3, se para aquí: ni mpnet ni cambios en lo fijado sin decisión de Borja. ADR-007 sigue abierto (fase 4).
+
+**Entorno.** Portátil de desarrollo: Windows 11 y Python 3.12 para el arnés; PostgreSQL 16 con pgvector en un contenedor desechable (`pgvector/pgvector:pg16`, roles de `deploy/postgres-init/10-roles.sh`). Los modelos se cargan de `models/embeddings/` con la huella comprobada. Órdenes: `uv run python tools/measure_retrieval.py --model <nombre> [--split prueba --final]` y, para el reindexado y la memoria, las imágenes `kapataz:medir-*` con los límites del worker y de la api (método en `evals/retrieval/results/contenedor-reindexado-y-memoria-20261202.json`). La imagen de potion se hizo sobre la de MiniLM con los ficheros locales fijados, porque su descarga de Hugging Face se quedó parada. Repeticiones: 2 por ejecución, con las mismas ordenaciones; el arnés para si difieren. Los JSON de cada ejecución están en `evals/retrieval/results/`.
+
+#### Prueba (40 consultas, 34 con relevantes): la medida que cuenta
+
+| Modelo de embeddings | Dimensión | Modo | recall@5 | recall@5 sin capar | MRR@5 | Reindexado de la demo (electricista / albañil) | Latencia p50 / p95 | Memoria | ¿Cumple? |
+|---|---|---|---|---|---|---|---|---|---|
+| MiniLM-L12 multilingüe | 384 | Híbrida (RRF, k = 60) | 0,653 | 0,588 | 0,676 | 15,9 s / 15,3 s | 22 / 28 ms | 630 MiB (pico 660) | No (recall) |
+| | | Solo texto | 0,753 | 0,680 | 0,716 | — | 9 / 12 ms | — | — |
+| | | Solo vectores | 0,452 | 0,400 | 0,456 | — | — | — | — |
+| jina-embeddings-v2-base-es | 768 | Híbrida (RRF, k = 60) | 0,783 | 0,708 | 0,787 | 87,5 s / 111,0 s | 51 / 60 ms | 714 MiB (pico 859) | No (recall) |
+| | | Solo texto | 0,753 | 0,680 | 0,716 | — | 9 / 12 ms | — | — |
+| | | Solo vectores | 0,728 | 0,667 | 0,804 | — | — | — | — |
+| potion-multilingual-128M | 256 | Híbrida (RRF, k = 60) | 0,696 | 0,629 | 0,704 | 7,2 s / 6,9 s | 17 / 21 ms | 1.092 MiB (pico 1.250) | No (recall y memoria) |
+| | | Solo texto | 0,753 | 0,680 | 0,716 | — | 10 / 13 ms | — | — |
+| | | Solo vectores | 0,551 | 0,489 | 0,619 | — | — | — | — |
+
+- **Latencia:** búsqueda completa por `SearchPort`, con el embedding de la consulta, medida en el anfitrión (80 medidas). Dentro de la imagen, con los límites de la api, el embedding de la consulta tarda (p50 y máximo de 20): MiniLM 7 y 10 ms, jina 26 y 30 ms, potion 0 y 1 ms. Todas quedan muy por debajo de los 200 ms de p95 que obligarían a revisar la búsqueda exacta (ADR-007, ajuste 3).
+- **Memoria:** lo que añade el modelo cargado al proceso (VmRSS con el modelo, menos los 32 MiB de antes de cargar) y, entre paréntesis, el pico (VmHWM) tras 20 consultas y 64 fragmentos, como en despliegue §12.5. Con el presupuesto de la api (130 MiB en reposo, 256 MiB de tmpfs y 256 MiB de spaCy del Bloque 6, sobre 1.536 MiB):
+  - MiniLM: 1.272 MiB (pico 1.302). Cabe.
+  - jina: 1.356 MiB (pico 1.501). Cabe, con 35 MiB de margen en el pico.
+  - potion: 1.734 MiB (pico 1.892). No cabe.
+- **Reindexado** en contenedor con los límites del worker, carga del modelo incluida: los tres quedan por debajo de 2 min por demo. El pico de memoria del contenedor (memory.peak, que incluye la caché de página del fichero del modelo) es de 0,86-0,92 GB con MiniLM, 1,42-1,43 GB con potion y 1,50-1,51 GB con jina, a 0,1 GB del límite del worker sin spaCy ni Tesseract cargados.
+  - **Nota posterior (fase 4, 02/12/2026):** desde la fase 4, `LocalEmbeddings` vectoriza los fragmentos de uno en uno y sin la arena de onnxruntime, y el worker tiene 2048 MiB. Con jina y los límites del worker, el reindexado de la demo baja a 28,4-30,1 s (electricista) y 32,0-32,2 s (albañil), el pico del contenedor a 955-956 MiB, y tras indexar el proceso retiene unos 872 MiB, casi lo mismo que jina recién cargado (`docs/operacion/despliegue.md` §12.5). Los vectores y las métricas no cambian. Las cifras de esta sección se dejan como se midieron.
+
+**Regla de elección.** Paso 1: el recall descarta a los tres, y la memoria de la api descarta además a potion. No queda ningún modelo, así que la regla no elige ninguno. Solo a título informativo: en prueba, jina tiene el mejor recall y el mejor MRR en híbrida (0,783 y 0,787), y MiniLM es el más ligero de los que caben.
+
+#### Desarrollo (20 consultas, 17 con relevantes), con los que se ajustó
+
+| Modelo | Híbrida antes del ajuste (recall / MRR) | Híbrida tras el ajuste (recall / MRR) | Solo texto tras el ajuste | Solo vectores |
+|---|---|---|---|---|
+| MiniLM-L12 multilingüe | 0,784 / 0,703 | 0,864 / 0,799 | 0,714 / 0,595 | 0,712 / 0,667 |
+| jina-embeddings-v2-base-es | 0,769 / 0,652 | 0,898 / 0,809 | 0,714 / 0,595 | 0,839 / 0,784 |
+| potion-multilingual-128M | 0,757 / 0,726 | 0,816 / 0,814 | 0,714 / 0,595 | 0,710 / 0,706 |
+
+Las cifras de antes del ajuste no se pueden repetir: dependían de los UUID de cada carga, que es justo lo que corrige el ajuste 1 (§4.3, «Ajustes de la fase 3»). Desarrollo salió mucho más optimista que prueba: 0,82-0,90 frente a 0,65-0,78. Con 17 consultas puntuables, cada una mueve el recall unos 0,06, y las paráfrasis de desarrollo resultaron más fáciles para los vectores (MiniLM: 0,68 en desarrollo y 0,25 en prueba).
+
+#### Consultas de prueba que fallan en la híbrida y por qué
+
+recall@5 capado de cada consulta en híbrida (MiniLM / jina / potion), en solo texto y en solo vectores.
+
+| Consulta | Tipo | Relevantes | Híbrida | Solo texto | Solo vectores | Causa principal |
+|---|---|---|---|---|---|---|
+| r03 «manchas de humedad en la pared de casa» | paráfrasis | 2 | 0 / 0 / 0 | 0 | 0 / 0 / 0 | Lematizador: «humedad» da `humed` y «humedades», `humedad`; «pared» da `par` y «paredes», `pared`. En vectores, la consulta cae en la línea «Alicatado de paredes» de los baños y solados |
+| r05 «obra nueva de un bloque de pisos» | paráfrasis | 5 | 0 / 1 / 1 | 1 | 0 / 1 / 1 | MiniLM lleva «pisos» a los solados (suelo). La cobertura mínima quita la lista de texto, que acertaba 5/5 |
+| r06 «acondicionar un local para abrir un negocio» | paráfrasis | 5 | 0 / 0 / 0,4 | 1 | 0 / 0 / 0,4 | Cobertura mínima: las facturas solo comparten «local» (1 de 4 lexemas) y la híbrida pierde lo que el texto acertaba 5/5 |
+| r08 «horas de oficial y peón facturadas por administración» | paráfrasis | 4 | 0 / 0,25 / 0,5 | 0 | 0 / 0,25 / 0,75 | «oficial» y «peón» están en casi todas las facturas; `ts_rank` sin normalizar premia las certificaciones largas del edificio |
+| r09 «reformar un piso entero» | paráfrasis | 1 | 0 / 1 / 1 | 0 | 0 / 1 / 1 | MiniLM: «piso» lleva a los solados. En texto, «reforma» está en todas las reformas |
+| r10 «salta el diferencial y se queda todo sin luz» | paráfrasis | 8 | 0 / 0,2 / 0 | 0 | 0 / 0,2 / 0 | «diferencial» trae los cuadros, y en vectores la consulta cae en líneas genéricas |
+| r11 «telefonillo del portal» | paráfrasis | 3 | 1 / 1 / 0 | 0 | 1 / 1 / 0 | potion no une «telefonillo» con «portero automático» |
+| r13 «instalación eléctrica de la cocina nueva» | paráfrasis | 3 | 0,67 / 0,67 / 0 | 0 | 1 / 1 / 0 | El texto trae las tres facturas largas (renovación y local), que pasan la cobertura y suman por las dos listas |
+| r14 «rehacer toda la instalación de un piso antiguo» | paráfrasis | 2 | 0 / 0 / 0 | 1 | 0 / 0 / 0 | Cobertura mínima: el texto acertaba 2/2. En vectores, la consulta cae en «Revisión de la instalación…» o en «Desplazamiento a domicilio» |
+| r15 «inspección periódica de la electricidad de un edificio» | paráfrasis | 5 | 0 / 0 / 0 | 0 | 0 / 0 / 0 | Ningún modo une «inspección periódica» con «revisión de la instalación de la comunidad» |
+| r19 «cuadro eléctrico comunidad» | trabajo y cliente | 2 | 0,5 / 1 / 0,5 | 1 | 0 / 0,5 / 0 | Vectores débiles (MiniLM, potion) desplazan un acierto del texto |
+| r20 «avería eléctrica en una comunidad de vecinos» | trabajo y cliente | 5 | 1 / 0,8 / 0,6 | 1 | 0,4 / 0 / 0 | La lista vectorial trae las revisiones de la comunidad y desplaza averías que el texto acertaba |
+| r22 «solados y alicatados para una constructora» | trabajo y cliente | 5 | 0,2 / 0,6 / 0,4 | 0,6 | 0 / 1 / 0,4 | Las certificaciones largas del edificio dominan el texto (`ts_rank` sin normalizar) |
+| r24 «tabiques y enfoscados para una constructora» | trabajo y cliente | 5 | 0 / 0,6 / 0,4 | 0 | 0 / 1 / 0,6 | Lo mismo, y «tabiquería» (`tabiqueri`) no casa con «tabiques» (`tabiqu`) |
+| r29 «comunidad Acceso de Evita Sastre 13» | nombre propio | 4 | 0,75 / 0,5 / 0,75 | 1 | 0,25 / 0,25 / 0,5 | Los vectores no distinguen el 13 del 31 de la misma calle (RF-CO-05) |
+| r34, r40, r44, r51 | nombre y técnicas | — | 0,5-0,8 en algún modelo | 1 | — | Con MiniLM o potion, la lista vectorial desplaza aciertos del texto |
+
+Causas, de más a menos peso:
+
+1. **Fragmentos de línea genéricos.** En las facturas no detalladas, cada línea es solo su concepto («Alicatado de paredes», «Desplazamiento a domicilio», «Mano de obra de oficial…»), con el mismo texto y el mismo vector en muchas facturas. Atraen las paráfrasis y empatan. Desde el ajuste 1 los empates se resuelven por fecha, que es estable pero no es relevancia.
+2. **La cobertura mínima (ajuste 2) no generaliza.** En desarrollo mejoró a los tres modelos. En prueba, por sí sola, deja la lista de texto vacía y anula aciertos completos del texto: r05 con MiniLM, r06 y r14.
+3. **`ts_rank` sin normalizar** premia las facturas detalladas largas (renovaciones, local comercial, certificaciones del edificio), que salen en muchas consultas de texto. La normalización por longitud no mejoró desarrollo, pero se probó con el ajuste 2 ya puesto.
+4. **Lematizador Snowball del español:** no une el singular y el plural en «-d» («humedad», «pared») ni «tabiquería» con «tabique».
+5. **Vocabulario del oficio** que no une ningún modelo («pladur», en desarrollo) o alguno («telefonillo», con potion).
+6. **Con dos listas de calidad muy distinta, RRF pierde.** Con MiniLM y potion la híbrida queda por debajo del texto solo (0,653 y 0,696 frente a 0,753). Solo con jina la híbrida supera a cada lista por separado.
+
+**Consultas sin relevantes** (no entran en las métricas). La híbrida devuelve siempre 5 documentos, porque la lista vectorial nunca está vacía. Solo texto no devuelve nada en 5 de las 9: los clientes de otra cuenta o sin facturas, la caldera, el tejado y la antena. En las otras, una palabra suelta coincide: «instalación», «punto» o «eléctrico», y «completa» en «baño completo» de la cuenta del electricista. En 6 de las 9, todos los resultados de la híbrida vienen solo de la lista vectorial, sin ninguna coincidencia de texto. Es un dato para calibrar en el Bloque 6 cuándo `buscar_trabajos_similares` responde «no hay datos» (`docs/pendientes.md`), pero no basta como criterio: las paráfrasis buenas también llegan solo por vectores.
+
+**Partición de prueba ya vista.** Este análisis mira los fallos de las 40 de prueba. Cualquier cambio que se haga ahora sabiéndolos ya no se puede validar honestamente con ellas.
+
+**Lo que decidió Borja con estos datos** (02/12/2026):
+
+- las 60 consultas pasan a desarrollo, y otro agente escribe a ciegas 40 de prueba nuevas (`queries-test.json`);
+- se retira el ajuste 2, por sobreajuste;
+- la única mejora aprobada es el troceado con contexto. No están aprobados la normalización de `ts_rank`, los plurales en «-d» ni mpnet.
+
+Resultado en §7.4.
+
+### 7.4 Recuperación RAG (§4.3), troceado con contexto: 60 consultas de desarrollo
+
+**Estado:** solo desarrollo. La prueba (las 40 de `queries-test.json`, escritas a ciegas) se midió después, una sola vez, con esta orden; los resultados están en §7.5:
+
+```
+uv run python tools/measure_retrieval.py --database-url <kapataz_app> --migration-url <kapataz_owner> \
+    --split prueba --final --model sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 \
+    --model jinaai/jina-embeddings-v2-base-es --model minishlab/potion-multilingual-128M
+```
+
+**Configuración:**
+
+- RRF con k = 60 y 5 resultados;
+- desempate estable (ajuste 1), sin el ajuste 2;
+- cada fragmento de línea con el asunto delante (ajuste 3).
+
+El entorno y el método son los de §7.3. Repeticiones: 2, con las mismas ordenaciones. Resultados en `evals/retrieval/results/desarrollo-*-20261202-123*.json` y `contenedor-reindexado-troceado-con-contexto-20261202.json`.
+
+**60 consultas de desarrollo, 51 con relevantes:**
+
+| Modelo de embeddings | Dimensión | Modo | recall@5 | recall@5 sin capar | MRR@5 | Híbrida sin el contexto (recall / MRR) | Reindexado de la demo (electricista / albañil) | Latencia p50 / p95 |
+|---|---|---|---|---|---|---|---|---|
+| MiniLM-L12 multilingüe | 384 | Híbrida (RRF, k = 60) | 0,773 | 0,706 | 0,766 | 0,744 / 0,736 | 16,1 s / 15,0 s | 26 / 29 ms |
+| | | Solo texto | 0,740 | 0,673 | 0,676 | | — | 9 / 11 ms |
+| | | Solo vectores | 0,558 | 0,502 | 0,574 | | — | — |
+| jina-embeddings-v2-base-es | 768 | Híbrida (RRF, k = 60) | 0,850 (0,8497) | 0,771 | 0,818 | 0,821 / 0,775 | 86,1 s / 109,0 s | 52 / 61 ms |
+| | | Solo texto | 0,740 | 0,673 | 0,676 | | — | 10 / 11 ms |
+| | | Solo vectores | 0,836 | 0,759 | 0,841 | | — | — |
+| potion-multilingual-128M | 256 | Híbrida (RRF, k = 60) | 0,783 | 0,707 | 0,752 | 0,694 / 0,721 | 7,6 s / 6,7 s | 18 / 22 ms |
+| | | Solo texto | 0,740 | 0,673 | 0,676 | | — | 10 / 14 ms |
+| | | Solo vectores | 0,675 | 0,604 | 0,697 | | — | — |
+
+- **Sin el contexto** es la misma configuración con la línea como solo concepto: el experimento de elección, con las mismas 60 consultas.
+- **Variantes descartadas, en desarrollo:**
+  - tipo de documento + asunto + concepto: híbrida de 0,764, 0,827 y 0,774 (MiniLM, jina y potion);
+  - vectores solo en el fragmento del documento, con cualquier formato: 0,724, 0,855 y 0,702.
+- **Latencia:** búsqueda completa por `SearchPort` en el anfitrión (120 medidas).
+
+**Memoria:**
+
+- **El modelo cargado no cambia**, y el presupuesto de la api sigue siendo el de §7.3: MiniLM y jina caben; potion no.
+- **El reindexado sí da un dato nuevo.** VmHWM del propio proceso de `kapataz-admin reindex`, con los límites del worker, en la demo del albañil:
+  - MiniLM: 858 MiB.
+  - potion: 1.386 MiB.
+  - jina: 1.427 MiB, y el cgroup tocó el límite de 1.536 MiB 704 veces (sin OOM: liberó caché de página).
+- **En el worker,** que además carga spaCy (256 MiB) y Tesseract, ni jina ni potion cabrían al indexar. MiniLM sí.
+- **Coste del troceado:** las líneas, algo más largas, no cambian el reindexado de forma apreciable (MiniLM 16 s, jina 109 s y potion 8 s como máximo por demo).
+
+**Lectura, antes de medir la prueba** (lo que se decidió después está en §7.5):
+
+- En desarrollo ningún modelo llega a 0,85. jina queda a 0,0003 (0,8497).
+- El recall de la regla se decide con la prueba.
+- Si jina llegara en prueba, el reindexado en el worker no cabe en memoria tal como está, aunque el criterio fijado solo mira la memoria de la api.
+- Las consultas que más fallan siguen siendo paráfrasis y trabajo con clase de cliente: r02, r10, r12, r13 y r15 con los tres modelos, y r20 a r24.
+
+### 7.5 Recuperación RAG (§4.3), ejecución `rag-2026-12-02-contexto`: prueba final y cierre
+
+**Veredicto: no cumple con la búsqueda sola.** Ningún modelo llega a recall@5 ≥ 0,85 en las 40 de prueba. El 02/12/2026, Borja aprueba cerrar el Bloque 5 con una excepción: el umbral se exige de extremo a extremo en el Bloque 6. Elige además `jina-embeddings-v2-base-es` (§4.3, «Cómo se aplicó la regla» y «Excepción aprobada»; ADR-007, «Cierre en el Bloque 5»).
+
+**Medida.** Una sola vez, con la orden de §7.4:
+
+- sobre las 40 de `queries-test.json`, escritas a ciegas por `qa-testing` (huella `da9c25d7…`, comprobada antes de medir), de las que 34 tienen relevantes;
+- con la configuración de §7.4: RRF con k = 60, 5 resultados, desempate estable, troceado con contexto y sin el ajuste 2;
+- con el entorno y el método de §7.3, y 2 repeticiones con las mismas ordenaciones.
+
+Resultados en `evals/retrieval/results/prueba-*-20261202-125*.json`; el reindexado, en `contenedor-reindexado-troceado-con-contexto-20261202.json`, y la memoria del modelo cargado, en `contenedor-reindexado-y-memoria-20261202.json`.
+
+**40 consultas de prueba, 34 con relevantes:**
+
+| Modelo de embeddings | Dimensión | Modo | recall@5 | recall@5 sin capar | MRR@5 | Reindexado de la demo (electricista / albañil) | Latencia p50 / p95 | Memoria | ¿Cumple? |
+|---|---|---|---|---|---|---|---|---|---|
+| jina-embeddings-v2-base-es | 768 | Híbrida (RRF, k = 60) | 0,793 | 0,700 | 0,745 | 86,1 s / 109,0 s | 52 / 61 ms | 714 MiB (pico 859) | No (recall). Elegido por Borja, con la excepción |
+| | | Solo texto | 0,647 | 0,577 | 0,616 | — | 9 / 11 ms | — | — |
+| | | Solo vectores | 0,718 | 0,619 | 0,771 | — | — | — | — |
+| MiniLM-L12 multilingüe | 384 | Híbrida (RRF, k = 60) | 0,732 | 0,659 | 0,745 | 16,1 s / 15,0 s | 26 / 30 ms | 630 MiB (pico 660) | No (recall) |
+| | | Solo texto | 0,647 | 0,577 | 0,616 | — | 9 / 12 ms | — | — |
+| | | Solo vectores | 0,396 | 0,360 | 0,425 | — | — | — | — |
+| potion-multilingual-128M | 256 | Híbrida (RRF, k = 60) | 0,715 | 0,644 | 0,689 | 7,6 s / 6,7 s | 18 / 20 ms | 1.092 MiB (pico 1.250) | No (recall y memoria) |
+| | | Solo texto | 0,647 | 0,577 | 0,616 | — | 10 / 12 ms | — | — |
+| | | Solo vectores | 0,599 | 0,526 | 0,593 | — | — | — | — |
+
+- **Latencia:** búsqueda completa por `SearchPort` en el anfitrión (80 medidas). El embedding de la consulta, en el anfitrión, tarda de p50 26 ms con jina, 7 ms con MiniLM y menos de 1 ms con potion.
+- **Memoria:** la del modelo cargado, medida como en §7.3; el troceado no la cambia. La del reindexado con el troceado con contexto está en §7.4.
+- **Reindexado:** el de §7.4, que es el mismo índice. Provisional en el portátil con los límites del worker (1 CPU, 1.536 MiB).
+  - **Nota posterior (fase 4, 02/12/2026):** desde la fase 4, `LocalEmbeddings` vectoriza los fragmentos de uno en uno y sin la arena de onnxruntime, y el worker tiene 2048 MiB. Con jina y los límites del worker, el reindexado de la demo baja a 28,4-30,1 s (electricista) y 32,0-32,2 s (albañil), el pico del contenedor a 955-956 MiB, y tras indexar el proceso retiene unos 872 MiB, casi lo mismo que jina recién cargado (`docs/operacion/despliegue.md` §12.5). Los vectores y las métricas no cambian. Las de la tabla (86,1 s y 109,0 s) y las de §7.4 se dejan como se midieron.
+
+**recall@5 capado en híbrida por tipo de consulta:**
+
+| Tipo | Consultas | jina | MiniLM | potion | Solo texto | Solo vectores (jina) |
+|---|---|---|---|---|---|---|
+| Nombre propio | 10 | 1,0 | 1,0 | 1,0 | 0,95 | 0,683 |
+| Concepto técnico | 8 | 0,95 | 0,85 | 0,825 | 0,825 | 0,90 |
+| Paráfrasis | 12 | 0,613 | 0,508 | 0,475 | 0,325 | 0,754 |
+| Trabajo y cliente | 4 | 0,5 | 0,5 | 0,5 | 0,5 | 0,333 |
+
+**Lectura:**
+
+- **Fallan las paráfrasis coloquiales y las de trabajo con clase de cliente.** Con jina, 11 de las 34 quedan por debajo de 0,85 en híbrida: 8 paráfrasis, 2 de trabajo y cliente y 1 técnica. Las 2 de trabajo y cliente dan 0 en los tres modos y con los tres modelos.
+- **Los nombres propios y las técnicas funcionan.** La híbrida no pierde nada frente al texto con los nombres (1,0 frente a 0,95) y mejora con las técnicas. Solo texto da lo mismo con los tres modelos (0,647), como debe.
+- **En las paráfrasis, la lista de texto resta.** Con jina, solo vectores da 0,754, y la híbrida, 0,613; en dos consultas, los vectores aciertan 1,0 y la híbrida, 0. La causa probable, sin medir aparte, es esta: con 100 candidatos y 3 por documento, la lista vectorial trae casi todos los documentos de la cuenta. Así, un documento que coincide en texto por una palabra común suma por las dos listas y adelanta a los que solo traen los vectores. Además, a igual puntuación, `fuse` pone delante el que tiene rango de texto. Es un dato para el Bloque 6, no un cambio aprobado.
+- **Desarrollo frente a prueba:** jina 0,850 y 0,793; MiniLM 0,773 y 0,732; potion 0,783 y 0,715. La distancia, de 0,04 a 0,07, es menor que en la primera medida (de 0,12 a 0,21 entre el desarrollo ajustado y la prueba, §7.3), aunque los dos lotes de consultas no son los mismos.
+
+**Consultas sin relevantes** (6 de las 40; no entran en las métricas). La híbrida devuelve siempre 5 resultados, con los tres modelos. Solo texto no devuelve nada en 4 de ellas, y en esas 4 los 5 resultados de la híbrida llegan solo por vectores. En otra, 2 de los 5 llegan solo por vectores; en la sexta, ninguno, porque coinciden palabras del texto. La búsqueda no sabe decir «no hay datos»: lo trata el Bloque 6, con un umbral de similitud o con la calibración de RF-CO-06 (`docs/pendientes.md`).
+
+**Partición de prueba ya vista.** Este análisis mira los fallos de las 40 de prueba. Cualquier cambio en la búsqueda o en la reformulación del agente que se haga sabiéndolos ya no se puede validar honestamente con ellas (hueco 21 de §9).
+
 ---
 
 ## 8. Política de escalado a Fable 5.2
@@ -821,7 +1041,7 @@ Valores que el plan no fija y que esta metodología deja abiertos. Los cierra el
 | 3 | ~~Umbrales de clasificación (RF-IN-02) y de calibración de la confianza (RF-IN-04)~~ **Resuelto (29/11/2026, Borja):** ≥ 97 % y los 8 «otro»; ≥ 50 % de los críticos erróneos con confianza baja si hay 10 o más (§4.1) | 4 |
 | 4 | RNF-05 y RNF-14: si se cumplen en cada medida o en un percentil. **RNF-05 resuelto (29/11/2026, Borja):** p95 < 30 s y máximo < 60 s en cada repetición, provisional en el portátil hasta el Bloque 12 (§4.1). RNF-14 sigue abierto | 4 y 9 |
 | 5 | Tamaño de `evals/privacy/` | 4 |
-| 6 | ~~Tamaño del dataset de recuperación, unidad de relevancia y corte de MRR~~ **Resuelto (01/12/2026, Borja):** 60 consultas (20 de desarrollo y 40 de prueba), unidad el documento, corte 5 (recall@5 capado y MRR@5) y RRF con k = 60 (§4.3) | 5 |
+| 6 | ~~Tamaño del dataset de recuperación, unidad de relevancia y corte de MRR~~ **Resuelto (01/12/2026, Borja):** 60 consultas (20 de desarrollo y 40 de prueba); desde el 02/12/2026, 100 (60 de desarrollo y 40 de prueba escritas a ciegas por otro agente), unidad el documento, corte 5 (recall@5 capado y MRR@5) y RRF con k = 60 (§4.3) | 5 |
 | 7 | ~~Candidatos de modelo de embeddings~~ **Resuelto (01/12/2026, Borja):** MiniLM-L12 multilingüe, jina-embeddings-v2-base-es y potion-multilingual-128M; mpnet multilingüe solo si ninguno llega (§4.3) | 5 |
 | 8 | Reparto por categoría de las 80–120 preguntas del agente | 6 |
 | 9 | Umbrales por categoría: ambiguas, sin datos y fiscales | 6 |
@@ -836,3 +1056,6 @@ Valores que el plan no fija y que esta metodología deja abiertos. Los cierra el
 | 18 | Dónde se guarda el detalle bruto de cada ejecución | 4 |
 | 19 | Con qué clave y espacio de trabajo de Anthropic se lanzan las evaluaciones manuales | 4 |
 | 20 | Cómo se juzgan las respuestas de texto libre (sin datos, fiscales): revisión manual u otro método | 6 |
+| 21 | Recuperación de extremo a extremo (§4.3; excepción del Bloque 5, Borja, 02/12/2026): qué consultas cuentan como prueba, porque las 40 de `queries-test.json` ya se han visto (§7.5); cómo se separa la reformulación del agente del resto de §4.4, y si las dos evaluaciones se juntan para compartir coste | 6 |
+| 22 | Cuándo `buscar_trabajos_similares` responde que no hay trabajos parecidos: la híbrida devuelve siempre 5 resultados, también sin ninguno relevante (§7.5). Umbral de similitud o calibración de «no hay datos» (RF-CO-06), sin perder las paráfrasis que solo traen los vectores | 6 |
+| 23 | Servidor de referencia de los tiempos (reindexado < 2 min, RNF-14 y RNF-16): ningún documento lo define; hasta entonces, el reindexado se mide en el portátil con los límites del worker (§4.3) | 12 |
