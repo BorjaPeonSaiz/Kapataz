@@ -45,7 +45,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - el tope global solo admite meses completos.
 - **Verificación:** 3339 pruebas con PostgreSQL y cobertura de `domain/` del 99 %.
 
-**Fase 2.1 del Bloque 6: hecha, sin commit (04/12/2026).** La sesión de los agentes se cortó sin registrarla; el hilo principal la verificó y la cerró después.
+**Fase 2.1 del Bloque 6: hecha (commit `dcc424d`, 05/12/2026; sin push).** La sesión de los agentes se cortó sin registrarla; el hilo principal la verificó y la cerró después.
 
 - **`backend-fastapi`:** puerto `BillingQueries` y `SqlBillingQueries` (emitidas + histórico), casos de uso de lectura en `application/use_cases/queries/`, migración 0018 (`ai_usage.agent_run_id` e índices de las consultas) y pruebas de ADR-017.
 - **`ingeniero-ia`:** orquestador (`application/agent/`), prompt v2 con herramientas, seudonimización y restitución del chat, marcadores de cifras, lista blanca, trazas (`PostgresAgentStore`), S5-04, S5-07 y la búsqueda de trabajos parecidos.
@@ -53,7 +53,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **Cierre del hilo principal:** fuera un fichero de depuración de un agente (`test_zz_tmp_explain.py`, borraba índices para ver planes); 7 errores de ruff; la prueba de columnas de `ai_usage` sin `agent_run_id`; mensaje de la SPA para `conversacion-no-encontrada`.
 - **Verificación:** 3547 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract), cobertura de `domain/` del 99 %, ruff, mypy, contratos de importación y trazabilidad en verde; frontend: type-check, 166 pruebas y `schema.d.ts` al día.
 
-**Siguiente: commit de la fase 2.1 (con el visto bueno de Borja) y fase 2.2:** `backend-fastapi` (endpoints de `PendingAction` para confirmar y descartar, eventos SSE del agente) a la vez que `ui-ux` → `arquitecto-vue` (el chat en la SPA con los eventos nuevos). La tarjeta de confirmación es del Bloque 7.
+**Siguiente: fase 2.2:** `backend-fastapi` (endpoints de `PendingAction` para confirmar y descartar, eventos SSE del agente) a la vez que `ui-ux` → `arquitecto-vue` (el chat en la SPA con los eventos nuevos). La tarjeta de confirmación es del Bloque 7.
 
 Después, las fases 2.2 y 2.3, la revisión de seguridad intermedia, la fase 3 (la única de pago) y la fase 4 (cierre de ADR y PR). Propuesta completa en Engram, `bloque-6/propuesta-fase-1`.
 
