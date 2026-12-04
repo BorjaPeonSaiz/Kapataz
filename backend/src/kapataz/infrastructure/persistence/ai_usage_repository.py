@@ -74,6 +74,7 @@ class SqlAiUsageRepository:
                 id=entry.id,
                 tenant_id=entry.tenant_id,
                 source_document_id=entry.source_document_id,
+                agent_run_id=entry.agent_run_id,
                 route=entry.route.value,
                 status=AiUsageStatus.PENDING.value,
                 model=None,

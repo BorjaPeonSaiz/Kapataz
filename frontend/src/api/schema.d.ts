@@ -404,6 +404,8 @@ export interface components {
         ChatRequest: {
             /** Message */
             message: string;
+            /** Conversation Id */
+            conversation_id?: string | null;
         };
         /**
          * CustomerCandidatesOut
@@ -1258,13 +1260,23 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Stream `text/event-stream` con los eventos `token` (`{"text": str}`), `done` (`{}`) al terminar y `error` (`{"detail": str}`) si el asistente falla. */
+            /** @description Stream `text/event-stream`. Primero `conversation` (`{"conversation_id": uuid}`); después, en el orden en que ocurren, `tool` (`{"tool": str}`) cada vez que el asistente consulta los datos y `token` (`{"text": str}`) con el texto; al final, `done` (`{}`) o `error` (`{"detail": str}`) si el asistente falla. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "text/event-stream": {
+                        /** @constant */
+                        event: "conversation";
+                        data: string;
+                        retry?: number;
+                    } | {
+                        /** @constant */
+                        event: "tool";
+                        data: string;
+                        retry?: number;
+                    } | {
                         /** @constant */
                         event: "token";
                         data: string;
@@ -1302,6 +1314,15 @@ export interface operations {
             };
             /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

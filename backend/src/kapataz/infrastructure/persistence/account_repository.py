@@ -202,6 +202,13 @@ class SqlAccountRepository:
             .values(revoked_at=at)
         )
 
+    async def tenant_ids_with_users(self) -> tuple[TenantId, ...]:
+        # ix_users_tenant_id; users no tiene RLS (tabla global, ADR-024).
+        rows = await self._session.scalars(
+            select(UserRow.tenant_id).distinct().order_by(UserRow.tenant_id)
+        )
+        return tuple(TenantId(tenant_id) for tenant_id in rows)
+
 
 def _to_email_verification(row: EmailVerificationRow) -> EmailVerification:
     return EmailVerification(

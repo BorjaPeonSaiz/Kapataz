@@ -17,6 +17,8 @@ from kapataz.domain.accounts.registration_policy import RegistrationPolicy
 from kapataz.infrastructure.embeddings.pinning import load_pinned_models
 
 MIN_SECRET_KEY_LENGTH = 32
+# El de HmacPendingActionSigner (MIN_SECRET_BYTES): 256 bits, en bytes UTF-8.
+MIN_PENDING_ACTION_SECRET_BYTES = 32
 
 
 class Settings(BaseSettings):
@@ -38,10 +40,16 @@ class Settings(BaseSettings):
     # Rol propietario (kapataz_owner): solo lo usa Alembic.
     database_migration_url: str | None = None
     secret_key: SecretStr
+    # Firma de las propuestas del agente (PendingAction, ADR-018). Propio: no se comparte con
+    # SECRET_KEY ni con ninguna otra firma. Obligatorio en producción; en local, sin él, cada
+    # proceso usa uno aleatorio y las propuestas no sobreviven a un reinicio (bootstrap).
+    pending_action_secret: SecretStr | None = None
     public_base_url: str = "http://localhost:8000"
-    llm_backend: Literal["fake"] = "fake"
-    # La usa el worker para la ingesta (Bloque 4, ClaudeStructuredLlm); el chat, desde
-    # el Bloque 6. Sin ella no se llama a ninguna IA. Nunca se registra en logs.
+    # Motor del chat: «fake» (FakeLlm, sin red, ADR-008) o «claude» (ClaudeLlm, Bloque 6),
+    # que necesita ANTHROPIC_API_KEY. El modelo no va aquí: sale de platform_settings.
+    llm_backend: Literal["fake", "claude"] = "fake"
+    # La usa el worker para la ingesta (Bloque 4, ClaudeStructuredLlm) y la api para el
+    # chat con LLM_BACKEND=claude. Sin ella no se llama a ninguna IA. Nunca se registra.
     anthropic_api_key: SecretStr | None = None
     # Límite mensual de uso de IA de cada cuenta, en tokens (ADR-028, RF-UC-01). Provisional:
     # ADR-028 deja la unidad y los valores para el Bloque 6, y el Bloque 10 los pasa a
@@ -98,6 +106,19 @@ class Settings(BaseSettings):
             raise ValueError(msg)
         return value
 
+    @field_validator("pending_action_secret")
+    @classmethod
+    def _pending_action_secret_is_long(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None:
+            size = len(value.get_secret_value().encode())
+            if size < MIN_PENDING_ACTION_SECRET_BYTES:
+                msg = (
+                    f"PENDING_ACTION_SECRET debe tener al menos "
+                    f"{MIN_PENDING_ACTION_SECRET_BYTES} bytes."
+                )
+                raise ValueError(msg)
+        return value
+
     @field_validator("public_base_url")
     @classmethod
     def _public_base_url_is_http(cls, value: str) -> str:
@@ -124,6 +145,18 @@ class Settings(BaseSettings):
             if not self.public_base_url.startswith("https://"):
                 msg = "En producción PUBLIC_BASE_URL debe ser https (RNF-12)."
                 raise ValueError(msg)
+            if self.pending_action_secret is None:
+                msg = "En producción PENDING_ACTION_SECRET es obligatorio (ADR-018)."
+                raise ValueError(msg)
+        if (
+            self.pending_action_secret is not None
+            and self.pending_action_secret.get_secret_value() == self.secret_key.get_secret_value()
+        ):
+            msg = "PENDING_ACTION_SECRET no puede ser el mismo que SECRET_KEY (ADR-018)."
+            raise ValueError(msg)
+        if self.llm_backend == "claude" and self.anthropic_api_key is None:
+            msg = "LLM_BACKEND=claude necesita ANTHROPIC_API_KEY."
+            raise ValueError(msg)
         if self.email_backend == "smtp" and not (self.smtp_host and self.smtp_from):
             msg = "EMAIL_BACKEND=smtp necesita SMTP_HOST y SMTP_FROM."
             raise ValueError(msg)

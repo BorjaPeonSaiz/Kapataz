@@ -31,6 +31,11 @@ repositorio, ninguno escribe en una tabla ``historical_*`` (``INSERT``,
 se puede, como hace el índice de búsqueda (``search_index_repository.py``,
 ``FOR SHARE`` y la lista de documentos indexables; Bloque 5, fase 2.3).
 
+Las consultas del agente (``BillingQueries``, ADR-017: el total suma emitidas e
+histórico) leen las tablas del histórico con SQLAlchemy Core desde su propio
+adaptador. Ese módulo solo puede leer: la guarda comprueba que no construye ni
+ejecuta ninguna escritura (Bloque 6, fase 2.1).
+
 Si una prueba falla con un cambio legítimo, el cambio se discute (y ADR-017 se
 modifica) antes de tocar estas listas.
 """
@@ -86,6 +91,24 @@ HISTORICAL_SQL_WRITE = re.compile(
     rf"|\bTRUNCATE\b[^;]*?{_TABLE}",
     re.IGNORECASE,
 )
+# Lo que lee las tablas del histórico con SQLAlchemy, sin escribir nada.
+ORM_READERS = frozenset({"infrastructure/persistence/billing_queries.py"})
+# Llamadas que escriben con SQLAlchemy (Core o sesión). Un lector no hace ninguna.
+WRITE_CALLS = frozenset(
+    {
+        "insert",
+        "update",
+        "delete",
+        "merge",
+        "add",
+        "add_all",
+        "flush",
+        "with_for_update",
+        "bulk_save_objects",
+        "bulk_insert_mappings",
+        "bulk_update_mappings",
+    }
+)
 # Lo que sí lee el histórico con SQL de texto (para comprobar que la guarda lo ve).
 SQL_READERS = frozenset({"infrastructure/persistence/search_index_repository.py"})
 
@@ -137,6 +160,17 @@ def row_names(tree: ast.AST) -> list[tuple[int, str]]:
         for node in ast.walk(tree)
         for name in (_name(node),)
         if name in HISTORICAL_ROWS
+    )
+
+
+def write_calls(tree: ast.AST) -> list[tuple[int, str]]:
+    """Cada llamada que escribe con SQLAlchemy: un lector del histórico no tiene ninguna."""
+    return sorted(
+        (node.lineno, name)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        for name in (_name(node.func),)
+        if name in WRITE_CALLS
     )
 
 
@@ -270,10 +304,19 @@ def test_fuera_del_repositorio_nadie_usa_las_tablas_del_historico():
         rel: names
         for path in _python_files(SRC)
         if (rel := path.relative_to(SRC).as_posix())
-        not in {REPOSITORY_MODULE, "infrastructure/persistence/tables.py"}
+        not in {REPOSITORY_MODULE, "infrastructure/persistence/tables.py", *ORM_READERS}
         if (names := row_names(_parse(path)))
     }
     assert offenders == {}, offenders
+
+
+def test_quien_lee_las_tablas_del_historico_no_escribe_nada():
+    for rel in ORM_READERS:
+        tree = _parse(SRC / rel)
+        # Sigue leyéndolas (si no, la excepción sobra) y no escribe en ninguna tabla.
+        assert row_names(tree), rel
+        assert write_calls(tree) == [], rel
+        assert historical_sql_writes(tree) == [], rel
 
 
 def test_fuera_del_repositorio_ningun_sql_de_texto_escribe_en_el_historico():
@@ -323,6 +366,24 @@ def test_el_detector_ve_las_tablas():
     source = "from x import HistoricalInvoiceRow as H\nupdate(tables.HistoricalLineRow)"
     found = {name for _, name in row_names(ast.parse(source))}
     assert found == {"HistoricalInvoiceRow", "HistoricalLineRow"}
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "update(HistoricalInvoiceRow).values(subject='x')",
+        "insert(tables.HistoricalLineRow)",
+        "session.add(row)",
+        "select(HistoricalQuoteRow).with_for_update()",
+    ],
+)
+def test_el_detector_ve_cada_escritura_con_sqlalchemy(source: str):
+    assert write_calls(ast.parse(source)), source
+
+
+def test_el_detector_deja_pasar_una_lectura_con_sqlalchemy():
+    source = "await session.execute(select(HistoricalInvoiceRow.id).where(x).limit(5))"
+    assert write_calls(ast.parse(source)) == []
 
 
 @pytest.mark.parametrize(

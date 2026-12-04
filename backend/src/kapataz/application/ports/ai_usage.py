@@ -18,6 +18,7 @@ from uuid import UUID
 from kapataz.application.ports.structured_llm import LlmRoute
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.ai_usage.model import TokenCount
+from kapataz.domain.assistant.ids import AgentRunId
 from kapataz.domain.documents.ids import SourceDocumentId
 
 
@@ -37,6 +38,8 @@ class AiUsageEntry:
     source_document_id: SourceDocumentId | None
     reserved_tokens: int
     started_at: datetime
+    # El turno del agente que hace la petición (chat); None en la ingesta (migración 0018).
+    agent_run_id: AgentRunId | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,8 +47,8 @@ class AiUsageTotals:
     """Uso de la cuenta desde el inicio del periodo.
 
     ``consumed``: la suma de los tokens de las peticiones cerradas (cuánto
-    cuenta contra el límite lo decide el dominio, ``TokenCount.counted``).
-    ``reserved``: los tokens reservados por las que siguen en curso.
+    cuenta contra el límite lo decide el dominio, ``TokenCount.weighted``).
+    ``reserved``: lo reservado por las que siguen en curso, ya ponderado.
     """
 
     consumed: TokenCount

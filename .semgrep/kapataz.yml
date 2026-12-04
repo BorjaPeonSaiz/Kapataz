@@ -99,3 +99,67 @@ rules:
           - metavariable-regex:
               metavariable: $B
               regex: ^(?:(?:len|int)\((?:[^()]|\([^()]*\))*\)|round\([^(),]*\)|[\w.]+\.(?:numerator|denominator))$
+
+  - id: kapataz-firma-sin-comparacion-en-tiempo-constante
+    # ADR-018: la firma de una propuesta (PendingAction) se comprueba en
+    # tiempo constante. «==» o «!=» sobre una firma o un HMAC corta en el
+    # primer carácter distinto y filtra por tiempos cuánto acierta quien la
+    # falsifica. La comprobación va en el adaptador del firmante
+    # (infrastructure/security/pending_action_signer.py), con
+    # hmac.compare_digest, y el dominio solo llama a signer.verify(...).
+    #
+    # Marca la comparación con «==» o «!=» (también encadenada o con «in»
+    # contra una lista) de:
+    # - un HMAC calculado: hmac.new(...).digest()/.hexdigest(), hmac.digest(...);
+    # - lo que devuelve un firmante: $S.sign(...);
+    # - un PendingActionSignature(...) o un nombre o atributo que se llama
+    #   como una firma (signature, firma, hmac, mac, sig, con prefijo o sufijo).
+    # La huella del contenido (PayloadFingerprint, SHA-256 sin clave) no es
+    # secreta y puede compararse con «==».
+    message: >-
+      Firma comparada con «==» o «!=»: compara en tiempo constante con
+      hmac.compare_digest dentro del firmante y usa signer.verify(...)
+      (ADR-018).
+    severity: ERROR
+    languages: [python]
+    metadata:
+      adr: ADR-018
+      category: security
+      cwe: "CWE-208: Observable Timing Discrepancy"
+    paths:
+      include:
+        - "/backend/src/"
+    # Sin anclas de YAML: cada rama repite la comparación, para cada lado.
+    pattern-either:
+      - patterns:
+          - pattern-either: [{pattern: $A == $B}, {pattern: $A != $B}]
+          - metavariable-pattern:
+              metavariable: $A
+              pattern-either:
+                - pattern: hmac.new(...).digest()
+                - pattern: hmac.new(...).hexdigest()
+                - pattern: hmac.digest(...)
+                - pattern: $SIGNER.sign(...)
+                - pattern: $SIGNER.sign(...).value
+                - pattern: PendingActionSignature(...)
+      - patterns:
+          - pattern-either: [{pattern: $A == $B}, {pattern: $A != $B}]
+          - metavariable-pattern:
+              metavariable: $B
+              pattern-either:
+                - pattern: hmac.new(...).digest()
+                - pattern: hmac.new(...).hexdigest()
+                - pattern: hmac.digest(...)
+                - pattern: $SIGNER.sign(...)
+                - pattern: $SIGNER.sign(...).value
+                - pattern: PendingActionSignature(...)
+      - patterns:
+          - pattern-either: [{pattern: $A == $B}, {pattern: $A != $B}]
+          - metavariable-regex:
+              metavariable: $A
+              regex: (?i)^(?:[\w.]*[._])?(?:signature|firma|hmac|mac|sig)(?:_[a-z]+)?(?:\.value)?$
+      - patterns:
+          - pattern-either: [{pattern: $A == $B}, {pattern: $A != $B}]
+          - metavariable-regex:
+              metavariable: $B
+              regex: (?i)^(?:[\w.]*[._])?(?:signature|firma|hmac|mac|sig)(?:_[a-z]+)?(?:\.value)?$

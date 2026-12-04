@@ -30,6 +30,7 @@ from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItem
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.infrastructure.persistence.tables import GLOBAL_TABLES_WITHOUT_RLS
 from tests.ai_usage_support import CountingLlm, classification_request, meter
+from tests.assistant_support import add_agent_rows
 from tests.billing_support import (
     SEED_AT,
     add_corrective_draft,
@@ -91,6 +92,12 @@ KNOWN_BUSINESS_TABLES = frozenset(
         # Búsqueda híbrida (migración 0015).
         "chunks",
         "chunk_embeddings",
+        # Agente (migración 0017).
+        "conversations",
+        "conversation_messages",
+        "agent_runs",
+        "agent_steps",
+        "pending_actions",
     }
 )
 
@@ -98,6 +105,13 @@ KNOWN_BUSINESS_TABLES = frozenset(
 # demostración apunta a la cuenta de la que depende (RN-13). Es la tabla de
 # cuentas, no un dato de negocio de una cuenta que pueda verse desde otra.
 ACCOUNT_LINKS = frozenset({"fk_tenants_parent_tenant_id_tenants"})
+
+# Única excepción a «nunca hacia una tabla global»: el usuario de una
+# conversación o de una traza del agente (migración 0017). Va con la cuenta,
+# (tenant_id, user_id) contra UNIQUE (tenant_id, id) de users, así que el
+# usuario es de la misma cuenta; con la cuenta de la fila fijada por RLS, la
+# clave no dice nada de los usuarios de otra.
+USER_LINKS = frozenset({"fk_conversations_user", "fk_agent_runs_user"})
 
 _CURRENT_TENANT = "(NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid"
 # demo_space_from_parent (0004): solo INSERT, sin USING (no filtra lecturas), y
@@ -149,6 +163,12 @@ class SeededAccount:
     historical_invoice_id: UUID
     historical_quote_id: UUID
     chunk_id: UUID
+    user_id: UUID
+    conversation_id: UUID
+    agent_run_id: UUID
+    assistant_message_id: UUID
+    agent_step_id: UUID
+    pending_action_id: UUID
 
 
 def _seed_every_table(factory, database) -> SeededAccount:
@@ -230,6 +250,8 @@ def _seed_every_table(factory, database) -> SeededAccount:
         database, historical_invoice, "Reforma del baño", embeddings={MODEL_A: [1.0, 0.0, 0.0]}
     )
     add_chunk(database, historical_quote, "Alicatado de la cocina")
+    # conversations, conversation_messages, agent_runs, agent_steps y pending_actions.
+    agent = add_agent_rows(database, tenant_id)
     return SeededAccount(
         tenant_id=tenant_id,
         customer_id=customer_id,
@@ -246,6 +268,12 @@ def _seed_every_table(factory, database) -> SeededAccount:
         historical_invoice_id=historical_invoice.id,
         historical_quote_id=historical_quote.id,
         chunk_id=chunk_id,
+        user_id=agent.user_id,
+        conversation_id=agent.conversation_id,
+        agent_run_id=agent.agent_run_id,
+        assistant_message_id=agent.assistant_message_id,
+        agent_step_id=agent.agent_step_id,
+        pending_action_id=agent.pending_action_id,
     )
 
 
@@ -432,6 +460,11 @@ def test_toda_clave_foranea_entre_tablas_de_negocio_lleva_la_cuenta(database):
             continue  # La propia cuenta.
         if name in ACCOUNT_LINKS:
             continue
+        if name in USER_LINKS:
+            composite += 1
+            if (parent, size, child_first, parent_first) != ("users", 2, "tenant_id", "tenant_id"):
+                problems.append((name, child, parent, child_first, parent_first, size))
+            continue
         composite += 1
         # Entre tablas de negocio: (tenant_id, …) contra (tenant_id, …), y nunca
         # hacia una tabla global, que no tiene RLS.
@@ -443,8 +476,8 @@ def test_toda_clave_foranea_entre_tablas_de_negocio_lleva_la_cuenta(database):
         ):
             problems.append((name, child, parent, child_first, parent_first, size))
     assert problems == []
-    # Las catorce de la migración 0003 y las once de la 0005.
-    assert composite >= 25
+    # Las catorce de la migración 0003, las once de la 0005 y las ocho de la 0017.
+    assert composite >= 33
 
 
 # --------------------------------------------------------- sin cuenta fijada
@@ -651,6 +684,14 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
         "b_historical_quote": b.historical_quote_id,
         "a_chunk": a.chunk_id,
         "b_chunk": b.chunk_id,
+        "a_conversation": a.conversation_id,
+        "a_run": a.agent_run_id,
+        "a_answer": a.assistant_message_id,
+        "a_step": a.agent_step_id,
+        "a_pending": a.pending_action_id,
+        "b_user": b.user_id,
+        "b_conversation": b.conversation_id,
+        "b_run": b.agent_run_id,
     }
     columns = {table: _insertable_columns(database, table) for table in _business_tables(database)}
     first_line = "invoice_id = :a_draft AND position = 1"
@@ -755,6 +796,57 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
             "chunk_id = :a_chunk",
             # Con otro modelo: con el mismo chocaría antes con la clave primaria.
             "'chunk_id', CAST(:b_chunk AS uuid), 'model', 'otro/modelo'",
+        ),
+        # Agente (0017): ni el usuario, ni la conversación, ni el turno de otra
+        # cuenta. Sin UPDATE de esas columnas: se copian filas propias.
+        "fk_conversations_user": _copy_row(
+            "conversations",
+            columns["conversations"],
+            "id = :a_conversation",
+            "'id', gen_random_uuid(), 'user_id', CAST(:b_user AS uuid)",
+        ),
+        "fk_conversation_messages_conversation": _copy_row(
+            "conversation_messages",
+            columns["conversation_messages"],
+            "id = :a_answer",
+            "'id', gen_random_uuid(), 'conversation_id', CAST(:b_conversation AS uuid), "
+            "'agent_run_id', NULL",
+        ),
+        "fk_conversation_messages_agent_run": _copy_row(
+            "conversation_messages",
+            columns["conversation_messages"],
+            "id = :a_answer",
+            "'id', gen_random_uuid(), 'position', 99, 'agent_run_id', CAST(:b_run AS uuid)",
+        ),
+        "fk_agent_runs_conversation": _copy_row(
+            "agent_runs",
+            columns["agent_runs"],
+            "id = :a_run",
+            "'id', gen_random_uuid(), 'conversation_id', CAST(:b_conversation AS uuid)",
+        ),
+        "fk_agent_runs_user": _copy_row(
+            "agent_runs",
+            columns["agent_runs"],
+            "id = :a_run",
+            "'id', gen_random_uuid(), 'conversation_id', NULL, 'user_id', CAST(:b_user AS uuid)",
+        ),
+        "fk_agent_steps_agent_run": _copy_row(
+            "agent_steps",
+            columns["agent_steps"],
+            "id = :a_step",
+            "'id', gen_random_uuid(), 'agent_run_id', CAST(:b_run AS uuid)",
+        ),
+        "fk_pending_actions_conversation": _copy_row(
+            "pending_actions",
+            columns["pending_actions"],
+            "id = :a_pending",
+            "'id', gen_random_uuid(), 'conversation_id', CAST(:b_conversation AS uuid)",
+        ),
+        "fk_pending_actions_agent_run": _copy_row(
+            "pending_actions",
+            columns["pending_actions"],
+            "id = :a_pending",
+            "'id', gen_random_uuid(), 'agent_run_id', CAST(:b_run AS uuid)",
         ),
     }
 

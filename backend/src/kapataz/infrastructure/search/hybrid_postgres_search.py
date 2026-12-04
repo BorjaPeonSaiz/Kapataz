@@ -41,12 +41,23 @@ ordenar.
 El vector de la consulta se calcula antes de abrir la transacción: no hay una
 conexión ocupada mientras trabaja la CPU.
 
+Límites (S5-04, Bloque 6): la transacción lleva ``statement_timeout`` de 2 s
+(``STATEMENT_TIMEOUT``) y la consulta de texto, como mucho 24 palabras
+(``MAX_TEXT_QUERY_WORDS``): una consulta larga en «O» recorre casi todos los
+fragmentos. El vector de la consulta tiene su propio tiempo máximo
+(``LocalEmbeddings``).
+
+Cada resultado dice además la similitud coseno de su mejor fragmento en la
+lista de vectores y si su documento de origen tiene contenido sospechoso
+(S5-07).
+
 ``candidate_lists`` da las dos listas sin fusionar, con la misma transacción y
 las mismas consultas que ``search``. No está en ``SearchPort``, que no tiene un
 modo «solo vectores» (docs/04 §4.3, fase 3): lo usa el arnés de medida
 (``tools/measure_retrieval.py``) para medir la lista de vectores sola.
 """
 
+import re
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -80,12 +91,19 @@ from kapataz.infrastructure.persistence.search_index_repository import vector_li
 CANDIDATES: Final = 100
 PER_DOCUMENT: Final = 3
 TEXT_SEARCH_CONFIG: Final = "public.kapataz_es"
+# S5-04. Cada palabra da como mucho un lexema, o unos pocos si es compuesta
+# con guion: así se acotan los lexemas de la consulta en «O».
+MAX_TEXT_QUERY_WORDS: Final = 24
+STATEMENT_TIMEOUT: Final = "2s"
 
 _log = structlog.get_logger(__name__)
 
 _SET_TENANT = text("SELECT set_config('app.tenant_id', :tenant_id, true)")
 # Primera sentencia de la transacción: después ya no se puede cambiar.
 _SNAPSHOT = text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+# Literal: SET no admite parámetros.
+_TIMEOUT = text("SET LOCAL statement_timeout = '2s'")
+_WORD = re.compile(r"\w+(?:-\w+)*")
 
 # El documento de origen de cada fragmento, por su factura o su presupuesto.
 _FROM_CHUNKS = """
@@ -144,7 +162,7 @@ per_document AS (
     ) AS n
     FROM ranked
 )
-SELECT id, document_id, line_position FROM per_document
+SELECT id, document_id, line_position, distance FROM per_document
 WHERE n <= :per_document
 ORDER BY distance, {_TIES}
 LIMIT :candidates
@@ -155,12 +173,16 @@ LIMIT :candidates
 _DETAILS = """
 SELECT c.id, COALESCE(hi.source_document_id, hq.source_document_id) AS document_id,
        c.document_kind, c.chunk_kind, c.line_position,
-       c.customer_id, c.issue_date, c.amount, c.content
+       c.customer_id, c.issue_date, c.amount, c.content,
+       COALESCE(jsonb_array_length(sd.suspicious_content) > 0, false) AS suspicious
     FROM chunks c
     LEFT JOIN historical_invoices hi
         ON hi.tenant_id = c.tenant_id AND hi.id = c.historical_invoice_id
     LEFT JOIN historical_quotes hq
         ON hq.tenant_id = c.tenant_id AND hq.id = c.historical_quote_id
+    LEFT JOIN source_documents sd
+        ON sd.tenant_id = c.tenant_id
+       AND sd.id = COALESCE(hi.source_document_id, hq.source_document_id)
 WHERE c.tenant_id = :tenant_id AND c.id = ANY(:ids)
 """
 
@@ -176,8 +198,9 @@ class CandidateLists:
     vector: tuple[ChunkRef, ...]
 
 
-# Cada lista: el id del fragmento (para leer su detalle) y su referencia.
-type _Ranking = list[tuple[UUID, ChunkRef]]
+# Cada lista: el id del fragmento (para leer su detalle), su referencia y,
+# en la de vectores, su distancia coseno (None en la de texto).
+type _Ranking = list[tuple[UUID, ChunkRef, float | None]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,6 +212,7 @@ class _Details:
     issue_date: date
     amount_cents: int
     content: str
+    suspicious: bool
 
 
 class HybridPostgresSearch:
@@ -203,14 +227,15 @@ class HybridPostgresSearch:
         async with self._snapshot(tenant_id) as conn:
             text_ranking, vector_ranking = await self._rankings(conn, tenant_id, query, vector)
             fused = fuse(
-                [ref for _, ref in text_ranking],
-                [ref for _, ref in vector_ranking],
+                [ref for _, ref, _ in text_ranking],
+                [ref for _, ref, _ in vector_ranking],
                 limit=query.limit,
             )
-            chunk_ids = {ref: chunk_id for chunk_id, ref in (*text_ranking, *vector_ranking)}
+            chunk_ids = {ref: chunk_id for chunk_id, ref, _ in (*text_ranking, *vector_ranking)}
             details = await _details(conn, tenant_id, _selected_ids(fused, chunk_ids))
         mode = SearchMode.TEXT_ONLY if vector is None else SearchMode.HYBRID
-        hits = (_hit(document, chunk_ids, details) for document in fused)
+        similarity = _best_similarity(vector_ranking)
+        hits = (_hit(document, chunk_ids, details, similarity) for document in fused)
         return SearchResult(tuple(hit for hit in hits if hit is not None), mode)
 
     async def candidate_lists(
@@ -227,8 +252,8 @@ class HybridPostgresSearch:
         async with self._snapshot(tenant_id) as conn:
             text_ranking, vector_ranking = await self._rankings(conn, tenant_id, query, vector)
         return CandidateLists(
-            text=tuple(ref for _, ref in text_ranking),
-            vector=tuple(ref for _, ref in vector_ranking),
+            text=tuple(ref for _, ref, _ in text_ranking),
+            vector=tuple(ref for _, ref, _ in vector_ranking),
         )
 
     @asynccontextmanager
@@ -236,6 +261,7 @@ class HybridPostgresSearch:
         """Una transacción de solo lectura, en una sola instantánea, con la cuenta fijada."""
         async with self._engine.connect() as conn, conn.begin():
             await conn.execute(_SNAPSHOT)
+            await conn.execute(_TIMEOUT)
             await conn.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})
             yield conn
 
@@ -267,7 +293,9 @@ class HybridPostgresSearch:
                 },
             )
         text_ranking = await _ranking(
-            conn, _TEXT_QUERY.format(filters=filters), params | {"query": query.text}
+            conn,
+            _TEXT_QUERY.format(filters=filters),
+            params | {"query": capped_text_query(query.text)},
         )
         return text_ranking, vector_ranking
 
@@ -321,8 +349,34 @@ def _filters(filters: SearchFilters) -> tuple[str, dict[str, Any]]:
 async def _ranking(conn: AsyncConnection, statement: str, params: dict[str, Any]) -> _Ranking:
     rows = await conn.execute(text(statement), params)
     return [
-        (row.id, ChunkRef(SourceDocumentId(row.document_id), row.line_position)) for row in rows
+        (
+            row.id,
+            ChunkRef(SourceDocumentId(row.document_id), row.line_position),
+            float(row.distance) if "distance" in row._fields else None,
+        )
+        for row in rows
     ]
+
+
+def capped_text_query(query: str) -> str:
+    """La consulta de texto con sus 24 primeras palabras como mucho (S5-04).
+
+    Si tiene 24 o menos, va tal cual: el orden de la búsqueda no cambia.
+    """
+    words = _WORD.findall(query)
+    if len(words) <= MAX_TEXT_QUERY_WORDS:
+        return query
+    return " ".join(words[:MAX_TEXT_QUERY_WORDS])
+
+
+def _best_similarity(vector_ranking: _Ranking) -> dict[SourceDocumentId, float]:
+    """La similitud coseno (1 − distancia) del mejor fragmento de cada documento."""
+    best: dict[SourceDocumentId, float] = {}
+    for _, ref, distance in vector_ranking:
+        if distance is not None:
+            similarity = 1.0 - distance
+            best[ref.source_document_id] = max(best.get(ref.source_document_id, -1.0), similarity)
+    return best
 
 
 def _selected_ids(fused: Sequence[FusedDocument], chunk_ids: dict[ChunkRef, UUID]) -> list[UUID]:
@@ -348,13 +402,17 @@ async def _details(
             issue_date=row.issue_date,
             amount_cents=row.amount,
             content=row.content,
+            suspicious=bool(row.suspicious),
         )
         for row in rows
     }
 
 
 def _hit(
-    document: FusedDocument, chunk_ids: dict[ChunkRef, UUID], details: dict[UUID, _Details]
+    document: FusedDocument,
+    chunk_ids: dict[ChunkRef, UUID],
+    details: dict[UUID, _Details],
+    similarity: dict[SourceDocumentId, float],
 ) -> SearchHit | None:
     """El documento con los fragmentos que siguen existiendo; None si no queda ninguno."""
     found = (
@@ -384,4 +442,6 @@ def _hit(
             )
             for chunk, detail in chunks
         ),
+        vector_similarity=similarity.get(document.source_document_id),
+        suspicious=any(detail.suspicious for _, detail in chunks),
     )

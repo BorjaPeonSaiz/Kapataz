@@ -27,6 +27,7 @@ AI_USAGE_COLUMNS = {
     "id",
     "tenant_id",
     "source_document_id",
+    "agent_run_id",
     "route",
     "status",
     "model",

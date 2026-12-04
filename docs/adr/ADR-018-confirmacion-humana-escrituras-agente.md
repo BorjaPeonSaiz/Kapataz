@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-04. Borja aprueba, en la fase 1 del Bloque 6, la caducidad de 30 minutos, la firma con un secreto propio y el alcance del bloque. Ver «Precisiones del Bloque 6 (Borja, 04/12/2026)». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-04, RN-05, RF-PR-03, RF-FA-01, RF-FA-08, RN-F-10, RN-F-11
 - **Se cierra en:** Bloque 6
@@ -64,3 +65,12 @@ Se elige la opción 4.
 - Escenario «Presupuesto por voz con precios del histórico»: el presupuesto no se guarda hasta pulsar Confirmar (`req("RF-PR-03")`).
 - Regla Semgrep `comparacion-de-firma-con-==` en CI.
 - Prueba de caos: cierre del navegador con una `PendingAction` abierta.
+
+## Precisiones del Bloque 6 (Borja, 04/12/2026)
+
+Aprobadas en la fase 1 del Bloque 6. Concretan la decisión sin cambiarla.
+
+- **Caducidad:** una `PendingAction` caduca a los **30 minutos** de crearse, contados con el `Clock`. Confirmarla o descartarla después es un rechazo; queda como caducada.
+- **Firma:** HMAC-SHA256 con un **secreto propio**, que no se comparte con ninguna otra firma ni clave del servidor. La firma se compara en tiempo constante (`hmac.compare_digest`).
+- **Una sola ejecución:** los estados solo avanzan de pendiente a confirmada y de confirmada a ejecutada, o de pendiente a descartada o a caducada. Una `PendingAction` ejecutada no se vuelve a ejecutar.
+- **Alcance del Bloque 6:** solo la infraestructura (dominio, firma, tabla y transiciones). Las herramientas de escritura y sus ejecutores llegan en los Bloques 7 y 8, y la tarjeta de confirmación de la interfaz, en el 7.

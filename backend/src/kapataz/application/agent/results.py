@@ -1,0 +1,159 @@
+"""Resultado de una herramienta: datos estructurados, delimitados y marcados como dato (ADR-019).
+
+Una herramienta de lectura devuelve un ``ToolOutput``: un árbol de valores
+simples (texto, números, fechas, sí o no), importes (``Money``), referencias a
+entidades (``EntityRef``) y texto de terceros (``UntrustedText``: lo que salió
+de un documento importado o lo escribió alguien que no es el autónomo).
+
+``render_result`` lo convierte en lo que ve el modelo:
+
+- cada importe, en su **marcador** (``FigureBook``, RN-02) con el valor al
+  lado, para que el modelo lo entienda sin poder escribirlo a mano;
+- cada entidad, en su **referencia corta** (``RefTable``);
+- todo dentro de ``<resultado_herramienta …>`` y en JSON, que ya escapa las
+  comillas; además se neutralizan las etiquetas que imitan las nuestras, como
+  en los documentos (``render_document``), para que un texto de un PDF no
+  pueda cerrar el bloque de datos ni abrir otro.
+
+El texto que sale de aquí aún tiene los datos reales: se seudonimiza entero
+antes de llegar al modelo (``ChatPrivacy.tool_result``). Nada de esto va a los
+logs ni a la traza.
+"""
+
+import json
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Final
+
+from kapataz.application.agent.figures import FigureBook, format_euros
+from kapataz.application.agent.references import EntityRef, RefTable
+from kapataz.domain.billing.money import Money
+
+RESULT_TAG: Final = "resultado_herramienta"
+# Las etiquetas de datos que usa el prompt: ninguna puede aparecer dentro de un resultado.
+_DATA_TAGS: Final = (RESULT_TAG, "documento_importado", "pagina", "fecha_de_hoy", "fragmento")
+_TAG_LOOKALIKE = re.compile(rf"<(\s*/?\s*)({'|'.join(_DATA_TAGS)})", re.IGNORECASE)
+
+
+@dataclass(frozen=True, slots=True)
+class UntrustedText:
+    """Texto que no escribió el autónomo ni la aplicación: un fragmento de un PDF, un concepto.
+
+    Es dato, nunca instrucción (RN-05). Va como cualquier texto, dentro del
+    bloque de datos; el tipo solo lo deja dicho en el código y en las pruebas.
+    """
+
+    text: str = field(repr=False)
+
+
+type ToolValue = (
+    bool
+    | int
+    | str
+    | date
+    | Decimal
+    | Money
+    | EntityRef
+    | UntrustedText
+    | Sequence[ToolValue]
+    | Mapping[str, ToolValue]
+    | None
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ToolOutput:
+    """Lo que devuelve una herramienta de lectura.
+
+    ``row_count`` son las filas o documentos devueltos (para la traza, sin
+    contenido). ``suspicious`` dice si algún documento de origen está marcado
+    con contenido sospechoso (S5-07): el resto del turno no admite escrituras
+    (ADR-019). Un resultado sin datos lo dice en ``data`` y el modelo responde
+    que no hay datos (RF-CO-06).
+    """
+
+    data: Mapping[str, ToolValue] = field(repr=False)
+    row_count: int = 0
+    suspicious: bool = False
+
+
+class ToolExecutionError(Exception):
+    """La herramienta no ha podido responder, por un motivo que se le puede decir al modelo.
+
+    ``public_message`` va al modelo como resultado con error. No lleva datos
+    de la cuenta ni del texto de la llamada: solo qué ha pasado.
+    """
+
+    def __init__(self, public_message: str) -> None:
+        self.public_message = public_message
+        super().__init__(public_message)
+
+
+def neutralize_tags(text: str) -> str:
+    """Un texto de terceros no puede cerrar el bloque de datos ni abrir otro: «<» pasa a «‹»."""
+    return _TAG_LOOKALIKE.sub(r"‹\1\2", text)
+
+
+def render_result(
+    tool: str,
+    result_ref: str,
+    output: ToolOutput,
+    *,
+    refs: RefTable,
+    figures: FigureBook,
+) -> str:
+    """El resultado delimitado y marcado como dato, con marcadores y referencias."""
+    payload = _value(output.data, (), result_ref, refs, figures)
+    body = neutralize_tags(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+    suspicious = ' contenido_sospechoso="si"' if output.suspicious else ""
+    return (
+        f'<{RESULT_TAG} herramienta="{tool}" ref="{result_ref}"{suspicious}>\n'
+        f"{body}\n</{RESULT_TAG}>"
+    )
+
+
+def render_error(tool: str, message: str) -> str:
+    """Un error de la herramienta, delimitado igual. ``message`` es nuestro, nunca del modelo."""
+    body = json.dumps({"error": message}, ensure_ascii=False)
+    return f'<{RESULT_TAG} herramienta="{tool}" error="si">\n{body}\n</{RESULT_TAG}>'
+
+
+def _value(  # noqa: PLR0911 - un caso por tipo de valor
+    value: ToolValue,
+    path: tuple[str | int, ...],
+    result_ref: str,
+    refs: RefTable,
+    figures: FigureBook,
+) -> object:
+    match value:
+        case None | bool() | int() | str():
+            return value
+        case Money():
+            marker = figures.register(result_ref, path, value)
+            return f"{marker} ({format_euros(value)})"
+        case Decimal():
+            return format(value, "f")
+        case EntityRef():
+            return refs.ref_for(value)
+        case UntrustedText(text=text):
+            return text
+        case datetime():
+            msg = "Un resultado no lleva horas: solo fechas."
+            raise TypeError(msg)
+        case date():
+            return value.isoformat()
+        case Mapping():
+            return {
+                key: _value(item, (*path, key), result_ref, refs, figures)
+                for key, item in value.items()
+            }
+        case Sequence():
+            return [
+                _value(item, (*path, index), result_ref, refs, figures)
+                for index, item in enumerate(value)
+            ]
+    msg = f"Un resultado no admite {type(value).__name__}."  # type: ignore[unreachable]
+    raise TypeError(msg)

@@ -687,8 +687,20 @@ def neutralize_aliases(text: str) -> str:
     convierta en el nombre de un cliente. Se cambian sus corchetes por los de
     ancho completo: se lee igual y nunca se restituye. La longitud no cambia,
     así que las posiciones de los tramos siguen valiendo.
+
+    Se busca también en la vista compatible (P-06, segunda pasada del PR #9):
+    «[CLIENTE\u200b_1]» con un invisible dentro o con letras de ancho completo se
+    lee como un seudónimo, y el modelo puede devolverlo limpio. De lo que se
+    encuentra en la vista solo se cambian, en el original, el primer y el
+    último carácter del tramo; la longitud tampoco cambia.
     """
-    return ALIAS_PATTERN.sub(lambda match: match.group().translate(_FULLWIDTH), text)
+    chars = list(ALIAS_PATTERN.sub(lambda match: match.group().translate(_FULLWIDTH), text))
+    view, positions = compatible_view("".join(chars))
+    for match in ALIAS_PATTERN.finditer(view):
+        start, end = original_span(positions, match.start(), match.end())
+        chars[start] = "［"
+        chars[end - 1] = "］"
+    return "".join(chars)
 
 
 def apply(text: str, spans: Iterable[Span], table: AliasTable) -> str:

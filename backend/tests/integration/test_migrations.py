@@ -476,3 +476,89 @@ def test_la_0016_se_deshace_y_se_rehace(create_database):
 
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
     assert asyncio.run(_owner_sql(db, (_STALLED_JOBS_STATE, {}))) == [(True, True)]
+
+
+_AGENT_STATE = """
+SELECT
+    (SELECT string_agg(tablename, ',' ORDER BY tablename) FROM pg_tables
+       WHERE schemaname = 'public' AND tablename IN ('conversations', 'conversation_messages',
+             'agent_runs', 'agent_steps', 'pending_actions')),
+    (SELECT count(*) FROM pg_policies WHERE schemaname = 'public'
+       AND policyname = 'tenant_isolation' AND tablename IN ('conversations',
+           'conversation_messages', 'agent_runs', 'agent_steps', 'pending_actions')),
+    (SELECT string_agg(proname, ',' ORDER BY proname) FROM pg_proc
+       WHERE pronamespace = 'public'::regnamespace
+         AND proname IN ('global_ai_usage', 'pending_actions_check_update')),
+    (SELECT count(*) FROM pg_constraint WHERE conname = 'uq_users_tenant_id_id')
+"""
+
+
+@pytest.mark.req("RN-04")
+@pytest.mark.req("RNF-13")
+def test_la_0017_se_deshace_y_se_rehace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    complete = [
+        (
+            "agent_runs,agent_steps,conversation_messages,conversations,pending_actions",
+            5,
+            "global_ai_usage,pending_actions_check_update",
+            1,
+        )
+    ]
+    assert asyncio.run(_owner_sql(db, (_AGENT_STATE, {}))) == complete
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0016_tareas_atascadas")))
+    assert asyncio.run(_owner_sql(db, (_AGENT_STATE, {}))) == [(None, 0, None, 0)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_AGENT_STATE, {}))) == complete
+
+
+_TURN_USAGE_STATE = """
+SELECT
+    (SELECT is_nullable FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'ai_usage'
+         AND column_name = 'agent_run_id'),
+    (SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'fk_ai_usage_agent_run'),
+    (SELECT string_agg(indexname, ',' ORDER BY indexname) FROM pg_indexes
+       WHERE schemaname = 'public' AND indexname IN (
+         'ix_ai_usage_tenant_id_agent_run_id',
+         'ix_invoices_tenant_id_issue_date',
+         'ix_historical_invoices_tenant_id_issue_date',
+         'ix_historical_quotes_tenant_id_issue_date',
+         'ix_quotes_tenant_id_created_at',
+         'ix_invoice_lines_description_search',
+         'ix_historical_lines_description_search'))
+"""
+
+
+@pytest.mark.req("RF-CO-03")
+@pytest.mark.req("RNF-04")
+@pytest.mark.req("RNF-13")
+def test_la_0018_se_deshace_y_se_rehace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    complete = [
+        (
+            "YES",
+            # Borrar el turno suelta el enlace sin tocar la cuenta del consumo.
+            (
+                "FOREIGN KEY (tenant_id, agent_run_id) REFERENCES agent_runs(tenant_id, id) "
+                "ON DELETE SET NULL (agent_run_id)"
+            ),
+            (
+                "ix_ai_usage_tenant_id_agent_run_id,ix_historical_invoices_tenant_id_issue_date,"
+                "ix_historical_lines_description_search,ix_historical_quotes_tenant_id_issue_date,"
+                "ix_invoice_lines_description_search,ix_invoices_tenant_id_issue_date,"
+                "ix_quotes_tenant_id_created_at"
+            ),
+        )
+    ]
+    assert asyncio.run(_owner_sql(db, (_TURN_USAGE_STATE, {}))) == complete
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0017_agente")))
+    assert asyncio.run(_owner_sql(db, (_TURN_USAGE_STATE, {}))) == [(None, None, None)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_TURN_USAGE_STATE, {}))) == complete

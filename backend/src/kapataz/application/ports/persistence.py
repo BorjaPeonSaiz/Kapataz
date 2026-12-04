@@ -6,6 +6,8 @@ from typing import Protocol
 from uuid import UUID
 
 from kapataz.application.ports.ai_usage import AiUsageRepository
+from kapataz.application.ports.billing_queries import BillingQueries
+from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import HistoricalRepository, SourceDocumentRepository
 from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.repositories import (
@@ -106,6 +108,15 @@ class AccountRepository(Protocol):
         """Revoca todas las sesiones activas del usuario."""
         ...
 
+    async def tenant_ids_with_users(self) -> tuple[TenantId, ...]:
+        """Las cuentas que tienen algún usuario, por id; solo identificadores.
+
+        Las tareas que recorren las cuentas una a una (la retención de las
+        conversaciones) parten de aquí y fijan cada cuenta en su transacción.
+        Una conversación siempre es de un usuario de su cuenta (migración 0017).
+        """
+        ...
+
 
 class UnitOfWork(Protocol):
     """Una transacción. Sin ``commit()`` explícito, todo se deshace al salir.
@@ -169,6 +180,16 @@ class UnitOfWork(Protocol):
     @property
     def ai_usage(self) -> AiUsageRepository:
         """Uso de IA de la cuenta fijada (ADR-028)."""
+        ...
+
+    @property
+    def billing_queries(self) -> BillingQueries:
+        """Consultas de lectura sobre emitidas e histórico de la cuenta fijada (ADR-017)."""
+        ...
+
+    @property
+    def conversation_retention(self) -> ConversationRetention:
+        """Borrado de lo que pasa del plazo de las conversaciones de la cuenta fijada."""
         ...
 
     async def set_tenant(self, tenant_id: TenantId) -> None:

@@ -15,10 +15,13 @@ from fastapi.testclient import TestClient
 from kapataz.api.app import create_app
 from kapataz.api.cookies import AuthCookies
 from kapataz.api.csrf import CSRF_HEADER
+from kapataz.application.agent.orchestrator import UnmeteredBinder
+from kapataz.application.ports.agent import AgentStore
 from kapataz.application.ports.document_changes import DocumentChangeFeed
 from kapataz.application.ports.email import EmailPort
 from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
+from kapataz.application.ports.pseudonymizer import PseudonymizerPort
 from kapataz.application.ports.security import PasswordHasher
 from kapataz.bootstrap import build_services
 from kapataz.infrastructure.clock import FrozenClock
@@ -26,12 +29,14 @@ from kapataz.infrastructure.llm.fake_llm import FakeLlm
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.security.argon2_hasher import Argon2PasswordHasher
 from kapataz.infrastructure.settings import Settings
+from tests.fakes.agent_store import InMemoryAgentStore
 from tests.fakes.document_changes import MemoryDocumentChangeFeed
 from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.fakes.recording import RecordingEmail, RecordingLlm
 
 TEST_SECRET_KEY = "clave-de-pruebas-que-no-es-secreta-0123456789"  # gitleaks:allow (solo pruebas)
+TEST_PENDING_ACTION_SECRET = "firma-de-propuestas-de-pruebas-0123456789"  # gitleaks:allow
 STRONG_PASSWORD = "caballo-grapa-bateria-correcta"
 NO_STATIC_DIR = Path(__file__).parent / "_sin_build_de_vue"
 START = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
@@ -42,6 +47,7 @@ def make_settings(**overrides: Any) -> Settings:
         "app_env": "local",
         "database_url": "postgresql://kapataz_app:x@localhost:5432/kapataz",
         "secret_key": TEST_SECRET_KEY,
+        "pending_action_secret": TEST_PENDING_ACTION_SECRET,
         "public_base_url": "https://kapataz.test",
         "llm_backend": "fake",
         "registration_open": True,
@@ -81,6 +87,7 @@ class Harness:
     storage: FileStoragePort
     document_changes: DocumentChangeFeed
     subscriptions: FakeSubscriptions
+    agent_store: AgentStore
 
     @property
     def app(self) -> FastAPI:
@@ -162,6 +169,8 @@ def harness(
     document_changes: DocumentChangeFeed | None = None,
     on_shutdown: Callable[[], Awaitable[None]] | None = None,
     hasher: PasswordHasher | None = None,
+    pseudonymizer: PseudonymizerPort | None = None,
+    agent_store: AgentStore | None = None,
 ) -> Iterator[Harness]:
     resolved = settings or make_settings()
     clock = FrozenClock(START)
@@ -171,6 +180,7 @@ def harness(
     file_storage = storage or MemoryFileStorage()
     changes = document_changes or MemoryDocumentChangeFeed()
     fake_subscriptions = subscriptions or FakeSubscriptions()
+    store = agent_store or InMemoryAgentStore()
     services = build_services(
         resolved,
         uow_factory=factory,
@@ -182,6 +192,9 @@ def harness(
         hasher=hasher or fast_hasher(),
         storage=file_storage,
         document_changes=changes,
+        pseudonymizer=pseudonymizer,
+        agent_store=store,
+        llm_binder=UnmeteredBinder(),
     )
     if on_shutdown is None:
         app = create_app(resolved, services, static_dir=static_dir)
@@ -198,6 +211,7 @@ def harness(
             storage=file_storage,
             document_changes=changes,
             subscriptions=fake_subscriptions,
+            agent_store=store,
         )
 
 

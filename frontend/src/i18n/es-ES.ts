@@ -40,6 +40,8 @@ export default {
       internal:
         "Algo ha ido mal por nuestra parte y no se ha guardado. Inténtalo de nuevo; si sigue igual, escríbenos.",
       messageInvalid: "El mensaje no es válido. Revisa que no esté vacío ni sea demasiado largo.",
+      conversationNotFound:
+        "No encontramos esa conversación. Las conversaciones se borran a los 90 días; empieza una nueva.",
       emailTaken: "Ese correo ya tiene una cuenta. Entra con él o usa otro.",
       documentNotFound: "No encontramos ese documento.",
       documentInvalid: "El documento no es válido.",
