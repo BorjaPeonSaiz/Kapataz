@@ -83,7 +83,12 @@ class TenantRow(Base):
 
 class UserRow(Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("email = lower(btrim(email))", name="email_normalized"),)
+    __table_args__ = (
+        CheckConstraint("email = lower(btrim(email))", name="email_normalized"),
+        # Migración 0017: las conversaciones y las trazas del agente apuntan al
+        # usuario con la cuenta, (tenant_id, user_id), para que sea de la misma.
+        UniqueConstraint("tenant_id", "id", name="uq_users_tenant_id_id"),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     tenant_id: Mapped[UUID] = mapped_column(
@@ -1153,3 +1158,231 @@ class AiUsageRow(Base):
     cache_read_input_tokens: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# ------------------------------------------------------------------ agente
+#
+# Migración 0017 (Bloque 6, ADR-018, ADR-019, ADR-030). Las conversaciones
+# guardan el texto real, con RLS y 90 días; las trazas, solo metadatos; las
+# propuestas, el contenido canónico firmado. La tabla de equivalencias de la
+# seudonimización no se guarda en ninguna (ADR-030).
+
+_AGENT_EFFORTS = "('low', 'medium', 'high', 'xhigh', 'max')"
+_AGENT_OUTCOMES = (
+    "('ok', 'max_iteraciones', 'limite', 'no_disponible', 'seudonimizacion', 'refusal', 'cortada')"
+)
+_WRITE_TOOLS = (
+    "'proponer_presupuesto', 'proponer_factura', 'proponer_cobro', 'proponer_rectificativa'"
+)
+_READ_TOOLS = (
+    "'buscar_clientes', 'total_facturado', 'ranking_clientes', 'precio_habitual', "
+    "'listar_facturas', 'listar_presupuestos', 'pendientes_de_cobro', 'buscar_trabajos_similares'"
+)
+
+
+class ConversationRow(Base):
+    """Conversación del chat de un usuario (migración 0017)."""
+
+    __tablename__ = "conversations"
+    __table_args__ = (
+        CheckConstraint("last_message_at >= created_at", name="last_message_at"),
+        UniqueConstraint("tenant_id", "id", name="uq_conversations_tenant_id_id"),
+        UniqueConstraint(
+            "tenant_id", "id", "user_id", name="uq_conversations_tenant_id_id_user_id"
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "user_id"],
+            ["users.tenant_id", "users.id"],
+            name="fk_conversations_user",
+            ondelete="CASCADE",
+        ),
+        Index(
+            "ix_conversations_tenant_id_user_id_last_message_at",
+            "tenant_id",
+            "user_id",
+            "last_message_at",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    user_id: Mapped[UUID]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_message_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AgentRunRow(Base):
+    """Traza de un turno del agente: metadatos, nunca texto (migración 0017)."""
+
+    __tablename__ = "agent_runs"
+    __table_args__ = (
+        CheckConstraint("route IN ('chat')", name="route"),
+        CheckConstraint("prompt_version ~ '^[a-z0-9][a-z0-9._-]{0,63}$'", name="prompt_version"),
+        CheckConstraint("prompt_hash ~ '^[0-9a-f]{64}$'", name="prompt_hash"),
+        CheckConstraint("model ~ '^[a-z0-9][a-z0-9.-]{0,99}$'", name="model"),
+        CheckConstraint(f"effort IN {_AGENT_EFFORTS}", name="effort"),
+        CheckConstraint("iterations BETWEEN 0 AND 50", name="iterations"),
+        CheckConstraint(f"outcome IN {_AGENT_OUTCOMES}", name="outcome"),
+        CheckConstraint(
+            "(outcome IS NULL) = (finished_at IS NULL) "
+            "AND (finished_at IS NULL OR finished_at >= started_at)",
+            name="finished",
+        ),
+        UniqueConstraint("tenant_id", "id", name="uq_agent_runs_tenant_id_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "conversation_id", "user_id"],
+            ["conversations.tenant_id", "conversations.id", "conversations.user_id"],
+            name="fk_agent_runs_conversation",
+            ondelete="SET NULL (conversation_id)",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "user_id"],
+            ["users.tenant_id", "users.id"],
+            name="fk_agent_runs_user",
+            ondelete="SET NULL (user_id)",
+        ),
+        Index("ix_agent_runs_tenant_id_started_at", "tenant_id", "started_at"),
+        Index("ix_agent_runs_tenant_id_conversation_id", "tenant_id", "conversation_id", "user_id"),
+        Index("ix_agent_runs_tenant_id_user_id", "tenant_id", "user_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    user_id: Mapped[UUID | None]
+    conversation_id: Mapped[UUID | None]
+    route: Mapped[str] = mapped_column(String(16))
+    prompt_version: Mapped[str] = mapped_column(String(64))
+    prompt_hash: Mapped[str] = mapped_column(String(64))
+    model: Mapped[str | None] = mapped_column(String(100))
+    effort: Mapped[str | None] = mapped_column(String(16))
+    iterations: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    outcome: Mapped[str | None] = mapped_column(String(24))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ConversationMessageRow(Base):
+    """Mensaje de una conversación, con su texto real (migración 0017, retención de 90 días)."""
+
+    __tablename__ = "conversation_messages"
+    __table_args__ = (
+        CheckConstraint("position >= 0", name="position"),
+        CheckConstraint("role IN ('user', 'assistant')", name="role"),
+        CheckConstraint(
+            "char_length(content) <= 20000 AND content ~ '[^[:space:]]' "
+            "AND (role = 'assistant' OR char_length(content) <= 4000)",
+            name="content",
+        ),
+        CheckConstraint("role = 'assistant' OR agent_run_id IS NULL", name="agent_run"),
+        UniqueConstraint(
+            "tenant_id", "conversation_id", "position", name="uq_conversation_messages_position"
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "conversation_id"],
+            ["conversations.tenant_id", "conversations.id"],
+            name="fk_conversation_messages_conversation",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "agent_run_id"],
+            ["agent_runs.tenant_id", "agent_runs.id"],
+            name="fk_conversation_messages_agent_run",
+            ondelete="SET NULL (agent_run_id)",
+        ),
+        Index("ix_conversation_messages_tenant_id_created_at", "tenant_id", "created_at"),
+        Index("ix_conversation_messages_tenant_id_agent_run_id", "tenant_id", "agent_run_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    conversation_id: Mapped[UUID]
+    position: Mapped[int] = mapped_column(Integer)
+    role: Mapped[str] = mapped_column(String(16))
+    # Texto real del chat: nombres y domicilios de clientes. Solo aquí, con RLS.
+    content: Mapped[str] = mapped_column(Text)
+    agent_run_id: Mapped[UUID | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AgentStepRow(Base):
+    """Llamada del modelo a una herramienta: sin texto, sin resultado (migración 0017)."""
+
+    __tablename__ = "agent_steps"
+    __table_args__ = (
+        CheckConstraint("position >= 0", name="position"),
+        CheckConstraint("iteration BETWEEN 1 AND 50", name="iteration"),
+        CheckConstraint(f"tool IN ({_READ_TOOLS}, {_WRITE_TOOLS}, 'desconocida')", name="tool"),
+        UniqueConstraint("tenant_id", "agent_run_id", "position", name="uq_agent_steps_position"),
+        ForeignKeyConstraint(
+            ["tenant_id", "agent_run_id"],
+            ["agent_runs.tenant_id", "agent_runs.id"],
+            name="fk_agent_steps_agent_run",
+            ondelete="CASCADE",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    agent_run_id: Mapped[UUID]
+    position: Mapped[int] = mapped_column(SmallInteger)
+    iteration: Mapped[int] = mapped_column(SmallInteger)
+    tool: Mapped[str] = mapped_column(String(64))
+    allowed: Mapped[bool] = mapped_column(Boolean)
+    valid: Mapped[bool | None] = mapped_column(Boolean)
+    suspicious: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # Solo escalares sin texto libre (traced_arguments); los CHECK de la 0017 lo vigilan.
+    parameters: Mapped[dict[str, object]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    row_count: Mapped[int | None] = mapped_column(Integer)
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PendingActionRow(Base):
+    """Propuesta de escritura del agente, firmada y con caducidad (migración 0017, ADR-018).
+
+    ``payload`` es el JSON canónico que firma el dominio, en texto para que no
+    cambie ni un byte. El trigger ``pending_actions_check_update`` lo deja
+    inmutable y solo permite las transiciones de ``PendingAction``.
+    """
+
+    __tablename__ = "pending_actions"
+    __table_args__ = (
+        CheckConstraint(f"tool IN ({_WRITE_TOOLS})", name="tool"),
+        CheckConstraint(
+            "status IN ('pending', 'confirmed', 'executed', 'discarded', 'expired')", name="status"
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "conversation_id", "user_id"],
+            ["conversations.tenant_id", "conversations.id", "conversations.user_id"],
+            name="fk_pending_actions_conversation",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "agent_run_id"],
+            ["agent_runs.tenant_id", "agent_runs.id"],
+            name="fk_pending_actions_agent_run",
+            ondelete="SET NULL (agent_run_id)",
+        ),
+        Index(
+            "ix_pending_actions_tenant_id_conversation_id",
+            "tenant_id",
+            "conversation_id",
+            "user_id",
+        ),
+        Index("ix_pending_actions_tenant_id_agent_run_id", "tenant_id", "agent_run_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    user_id: Mapped[UUID]
+    conversation_id: Mapped[UUID]
+    agent_run_id: Mapped[UUID | None]
+    tool: Mapped[str] = mapped_column(String(64))
+    payload: Mapped[str] = mapped_column(Text)
+    content_hash: Mapped[str] = mapped_column(String(64))
+    signature: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

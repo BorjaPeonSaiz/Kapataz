@@ -24,7 +24,57 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-Fase 1 del Bloque 6: propuesta de diseño de `ingeniero-ia` (bucle del agente, herramientas de lectura, `PendingAction`, seudonimización en el chat, límites de uso, datasets y presupuesto de las evaluaciones, orden de las fases), para que Borja apruebe las decisiones antes de implementar, como en el Bloque 5.
+**Fase 2.0 del Bloque 6: hecha (04/12/2026).** Engram: `bloque-6/dominio-fase-2-0`, `bloque-6/ia-fase-2-0` y `bloque-6/decisiones-fase-2-0`.
+
+- **`arquitecto-python`:**
+  - precisiones en ADR-018, 019 y 030;
+  - `domain/assistant`: catálogo, lista blanca por turno, `PendingAction` y el puerto `PendingActionSigner`;
+  - firma HMAC en `infrastructure/security/`;
+  - migración 0017: conversaciones, `agent_runs`, `agent_steps` y `pending_actions` con RLS, y la función `global_ai_usage`;
+  - glosario y `docs/02` al día.
+- **`ingeniero-ia`:**
+  - `LlmPort` nuevo, que solo acepta `SanitizedPrompt`, más `ModelTurn` opaco;
+  - `ClaudeLlm` (`infrastructure/llm/claude_chat.py`, comprobado contra el SDK 2.13.0);
+  - `FakeLlm` guionizable y `RecordingChatLlm`;
+  - `/api/chat` seudonimiza y restituye.
+- **Aprobado por Borja (04/12/2026):**
+  - el puerto de firma va en el dominio;
+  - clave foránea compuesta hacia `users`;
+  - el prompt de sistema no pasa por el seudonimizador;
+  - el modelo y el `effort` salen de `platform_settings`;
+  - el tope global solo admite meses completos.
+- **Verificación:** 3339 pruebas con PostgreSQL y cobertura de `domain/` del 99 %.
+
+**Siguiente: fase 2.1.**
+
+- `backend-fastapi`: puerto y adaptador de consultas (emitidas + histórico), casos de uso de lectura y las pruebas de ADR-017.
+- `ingeniero-ia`, a la vez: orquestador, prompt v2 con herramientas, seudonimización y restitución del chat, marcadores de cifras, lista blanca, trazas, S5-04, S5-07 y la búsqueda con las puntuaciones del hueco 22.
+- Además, en la 2.1:
+  - el secreto de las propuestas en `settings.py`, `bootstrap.py` y `.env.example`;
+  - `ai_usage.agent_run_id`;
+  - la contabilidad del chat (`MeteredLlm`): hoy, con `LLM_BACKEND=claude`, el chat no cuenta el uso;
+  - la tarea de retención de 90 días;
+  - la regla de Semgrep contra comparar firmas con `==` (ADR-018);
+  - cubrir las 7 líneas de `pending_action.py`;
+  - quitar de `docs/pendientes.md` el punto de `LlmPort`, ya resuelto;
+  - poner al día la tabla de puertos de `docs/02`.
+
+Después, las fases 2.1 a 2.3, la revisión de seguridad intermedia, la fase 3 (la única de pago) y la fase 4 (cierre de ADR y PR). Propuesta completa en Engram, `bloque-6/propuesta-fase-1`.
+
+**Decisiones de Borja (04/12/2026; Engram `bloque-6/decisiones-fase-1`):**
+
+1. Presupuesto de las evaluaciones de pago del agente: 45 $, con un tope duro de 70 $ en el espacio de trabajo de evaluación.
+2. ADR-005, 028 y 030 se cierran a medias con los datos del chat. La extracción y la clasificación esperan a la evaluación del Bloque 4 (fase 6), antes de la 1.0.0.
+3. Cuota de referencia para el hueco 11: 29 €/mes, con 150 consultas y 20 documentos al mes por cuenta.
+4. Aprobadas las demás recomendaciones de la propuesta:
+   - **Alcance:** solo herramientas de lectura y la infraestructura de `PendingAction`. La tarjeta de confirmación va en el Bloque 7.
+   - **Conversaciones:** guardadas 90 días. La tabla de equivalencias es por petición y nunca se guarda.
+   - **Cifras:** con marcadores que sustituye el servidor, más una comprobación posterior.
+   - **`PendingAction`:** caduca a los 30 min.
+   - **Límite de uso:** por coste ponderado, y la ingesta cuenta contra el mismo límite.
+   - **Memoria:** la api sube a 2 GiB si no cabe en 1,5.
+   - **Dataset del agente:** 100 preguntas, 84 en este bloque.
+   - **Recuperación de extremo a extremo:** el umbral se mide con 40 consultas nuevas escritas a ciegas.
 
 ## Pendiente
 

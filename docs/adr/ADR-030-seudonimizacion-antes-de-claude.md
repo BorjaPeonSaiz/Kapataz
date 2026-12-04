@@ -2,6 +2,7 @@
 
 - **Estado:** Propuesto
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-04. Borja aprueba, en la fase 1 del Bloque 6, la excepción de los bloques del propio modelo dentro del turno y la tabla de equivalencias del chat por petición. Ver «Precisiones del Bloque 6 (Borja, 04/12/2026)».
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-11, RNF-01, RNF-17, RNF-06, RF-AC-05, RF-VO-03, RF-IN-03
 - **Se cierra en:** Bloque 6
@@ -83,3 +84,10 @@ Se mide por primera vez en el Bloque 4, con la evaluación de extracción con Cl
 - Prueba de que la tabla de equivalencias no aparece en logs ni en `agent_runs`.
 - Regla de import-linter: solo `infrastructure/llm` importa el SDK `anthropic`; `domain` y `application` no lo importan.
 - Evaluación de fugas de la Fase 4 (`pytest -m llm`, fuera de CI).
+
+## Precisiones del Bloque 6 (Borja, 04/12/2026)
+
+Aprobadas en la fase 1 del Bloque 6. Concretan la propuesta para el chat sin cambiar las tres capas, la puerta única ni el fallo cerrado.
+
+- **Excepción explícita a «solo `SanitizedPrompt`»:** los bloques que produjo el propio modelo dentro del mismo turno, el pensamiento firmado y los `tool_use`, se le devuelven tal cual en las iteraciones siguientes del bucle, porque la API lo exige. No son texto nuestro: salieron de Claude, que ya ve solo seudónimos. Solo los construye el adaptador (`infrastructure/llm`) a partir de la respuesta que recibió; el resto del código no puede crearlos ni meterles texto. Todo lo demás que va a Claude, incluidos los resultados de herramientas, sigue pasando por `SanitizedPrompt`.
+- **Tabla de equivalencias del chat, por petición:** se reconstruye en cada turno desde la conversación guardada y el diccionario de la cuenta, y **nunca se guarda**: ni en la base de datos, ni en `agent_runs` o `agent_steps`, ni en logs. Lo que se guarda de la conversación es el texto real, en la base de datos, con RLS y durante 90 días.

@@ -17,8 +17,8 @@ sirve para volver a puntuar una ejecución de pago (docs/04 §4.1) o para
 reproducir un fallo sin gastar. Una petición que no está grabada lanza
 ``ReplayMissError``: nunca se inventa una respuesta ni se cae a la API.
 
-Las rutas de extracción y clasificación no usan herramientas; las llamadas a
-herramientas del chat (``LlmPort``) se graban cuando llegue el Bloque 6.
+Las rutas de extracción y clasificación no usan herramientas; el chat con
+herramientas (``LlmPort``) se graba con ``RecordingChatLlm`` (``recording_chat.py``).
 
 **Solo existe en el harness** (``backend/tests/evals/``): ``bootstrap.py`` no
 lo conecta y ningún módulo de ``kapataz`` lo importa (contrato de

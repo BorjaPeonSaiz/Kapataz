@@ -1,7 +1,9 @@
 """StructuredLlmPort: el modelo de lenguaje con salida estructurada (ADR-005, ADR-019, ADR-030).
 
 Es la puerta de la clasificación (RF-IN-02) y de la extracción (RF-IN-03,
-RF-IN-04) hacia Claude. El chat sigue en ``LlmPort`` hasta el Bloque 6.
+RF-IN-04) hacia Claude. El chat va por ``LlmPort`` (``application.ports.llm``),
+que reutiliza de aquí las rutas, el ``effort``, el prompt de sistema, los
+tokens y los errores.
 
 - **Solo texto seudonimizado (RN-11, ADR-030):** el documento llega como
   páginas de ``SanitizedPrompt``, que solo acuña el seudonimizador. El
@@ -28,7 +30,6 @@ from typing import Final, Protocol
 
 from pydantic import BaseModel
 
-from kapataz.application.ports.llm import LlmUnavailableError
 from kapataz.application.ports.pseudonymizer import SanitizedPrompt
 from kapataz.domain.documents.source_document import TextSource
 
@@ -144,6 +145,13 @@ class StructuredReply[T: BaseModel]:
     # El de la API; una respuesta válida siempre termina en «end_turn». Lo
     # guarda la captura de la evaluación (docs/04 §3.3).
     stop_reason: str = "end_turn"
+
+
+class LlmUnavailableError(Exception):
+    """El modelo no responde o devuelve un error. Lo demás sigue funcionando (RNF-08).
+
+    Se importa también desde ``application.ports.llm``, donde estuvo hasta el Bloque 6.
+    """
 
 
 class LlmLimitReachedError(LlmUnavailableError):

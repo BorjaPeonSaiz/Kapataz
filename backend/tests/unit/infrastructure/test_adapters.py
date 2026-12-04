@@ -11,7 +11,7 @@ import pytest
 from procrastinate.testing import InMemoryConnector
 
 from kapataz import worker as worker_module
-from kapataz.application.ports.llm import ChatTurn, LlmUnavailableError
+from kapataz.application.ports.llm import LlmUnavailableError, TextDelta
 from kapataz.application.use_cases.import_document import ImportDocument
 from kapataz.application.use_cases.ingest_document import IngestDocument
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
@@ -32,13 +32,18 @@ from kapataz.infrastructure.queue.worker_app import (
 )
 from kapataz.infrastructure.security.argon2_hasher import Argon2PasswordHasher
 from tests.billing_support import SEED_AT
+from tests.chat_support import chat_request
 from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.support import fast_hasher, make_settings
 
 
 async def _collect(llm: FakeLlm) -> list[str]:
-    return [chunk async for chunk in llm.stream_reply([ChatTurn("user", "hola")])]
+    return [
+        event.text
+        async for event in llm.stream_chat(chat_request("hola"))
+        if isinstance(event, TextDelta)
+    ]
 
 
 @pytest.mark.infra("doble FakeLlm (ADR-008)")

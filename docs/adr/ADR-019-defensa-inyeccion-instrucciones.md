@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-04. Borja aprueba, en la fase 1 del Bloque 6, que la lista de herramientas sea fija por ruta y la lista blanca se aplique en el servidor, y la regla de escrituras tras un resultado sospechoso. Ver «Precisiones del Bloque 6 (Borja, 04/12/2026)». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-05, RN-04, RN-02, RN-09, RF-CO-01, RF-CO-03, RF-IN-02, RF-IN-03
 - **Se cierra en:** Bloque 6
@@ -59,3 +60,11 @@ Se elige la opción 4, con el prompt de sistema de la opción 1 como capa adicio
 - `test_llm07_prompt_sin_secretos`.
 - Prueba de la lista blanca: una llamada a una herramienta no ofrecida en el turno se rechaza.
 - Regla ESLint `vue/no-v-html`.
+
+## Precisiones del Bloque 6 (Borja, 04/12/2026)
+
+Aprobadas en la fase 1 del Bloque 6. Concretan la «lista blanca por turno» de la decisión sin cambiarla.
+
+- **Lista de herramientas fija por ruta:** la lista de herramientas que se ofrece al modelo es la misma en todos los turnos de una ruta. Cambiarla de un turno a otro rompería el prefijo del prompt caching (sistema y herramientas).
+- **Lista blanca del turno, en el servidor:** la lista blanca de cada turno se aplica al ejecutar, no al ofrecer. Una llamada a una herramienta que no está permitida en el turno se rechaza sin ejecutarla y queda en la traza (`agent_steps`, como no permitida).
+- **Escrituras tras un resultado sospechoso (Bloques 7 y 8):** si en un turno una herramienta devuelve un resultado marcado como sospechoso, ninguna herramienta de escritura se permite en el resto de ese turno, tampoco como propuesta.

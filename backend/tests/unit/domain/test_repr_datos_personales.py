@@ -27,9 +27,16 @@ import kapataz.application
 import kapataz.domain
 from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.documents import DocumentSummary
-from kapataz.application.ports.llm import ChatTurn
+from kapataz.application.ports.llm import (
+    ChatTurn,
+    TextDelta,
+    ToolCallRequested,
+    ToolDefinition,
+    ToolResult,
+)
 from kapataz.application.ports.pdf import DocumentPage, PdfPageText
 from kapataz.application.ports.pseudonymizer import KnownParty, PartyRole
+from kapataz.application.ports.sanitized_prompt import mint_sanitized_prompt
 from kapataz.application.ports.structured_llm import SystemPrompt
 from kapataz.application.use_cases.demo_space import DemoDiscarded, DemoImportedDocument
 from kapataz.application.use_cases.documents.correct_extraction import (
@@ -54,6 +61,7 @@ from kapataz.domain.accounts.model import (
     User,
     UserId,
 )
+from kapataz.domain.assistant.tools import ToolSpec
 from kapataz.domain.billing.billing_record import SystemInfo
 from kapataz.domain.billing.party import Party
 from kapataz.domain.customers.model import Customer, CustomerId
@@ -127,6 +135,9 @@ SELF_REDACTED_TYPES = (TaxId, EmailAddress, PhoneNumber, Iban)
 # uno aquí es una decisión de revisión, no un atajo para que pase la prueba.
 NOT_PERSONAL: dict[tuple[type, str], str] = {
     (SystemPrompt, "name"): "nombre del prompt versionado (ADR-019), no de una persona",
+    (ToolDefinition, "name"): "nombre de una herramienta del catálogo, no de una persona",
+    (ToolCallRequested, "name"): "nombre de la herramienta que pide el modelo, no de una persona",
+    (ToolSpec, "name"): "nombre de una herramienta del catálogo del dominio (ToolName)",
 }
 
 # Muestras inventadas, con valores que no se confunden con el resto del repr.
@@ -459,10 +470,18 @@ def test_el_texto_de_las_paginas_no_sale_en_el_repr() -> None:
 
 @pytest.mark.req("RNF-01")
 def test_el_texto_del_chat_no_sale_en_el_repr() -> None:
-    turn = ChatTurn(role="user", text=f"Presupuesto para {NAME}, {ADDRESS}")
+    # En el puerto el texto ya está seudonimizado; aun así no se muestra.
+    text = mint_sanitized_prompt(f"Presupuesto para {NAME}, {ADDRESS}")
+    shown = (
+        ChatTurn(role="user", text=text),
+        ToolResult(call_id="toolu_1", content=text),
+        TextDelta(f"Presupuesto para {NAME}"),
+        ToolCallRequested(call_id="toolu_1", name="buscar_clientes", arguments={"texto": NAME}),
+    )
 
-    for hidden in (NAME, ADDRESS):
-        assert hidden not in repr(turn)
+    for item in shown:
+        for hidden in (NAME, ADDRESS):
+            assert hidden not in repr(item)
 
 
 @pytest.mark.req("RNF-01")

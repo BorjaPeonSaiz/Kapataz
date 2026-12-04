@@ -476,3 +476,40 @@ def test_la_0016_se_deshace_y_se_rehace(create_database):
 
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
     assert asyncio.run(_owner_sql(db, (_STALLED_JOBS_STATE, {}))) == [(True, True)]
+
+
+_AGENT_STATE = """
+SELECT
+    (SELECT string_agg(tablename, ',' ORDER BY tablename) FROM pg_tables
+       WHERE schemaname = 'public' AND tablename IN ('conversations', 'conversation_messages',
+             'agent_runs', 'agent_steps', 'pending_actions')),
+    (SELECT count(*) FROM pg_policies WHERE schemaname = 'public'
+       AND policyname = 'tenant_isolation' AND tablename IN ('conversations',
+           'conversation_messages', 'agent_runs', 'agent_steps', 'pending_actions')),
+    (SELECT string_agg(proname, ',' ORDER BY proname) FROM pg_proc
+       WHERE pronamespace = 'public'::regnamespace
+         AND proname IN ('global_ai_usage', 'pending_actions_check_update')),
+    (SELECT count(*) FROM pg_constraint WHERE conname = 'uq_users_tenant_id_id')
+"""
+
+
+@pytest.mark.req("RN-04")
+@pytest.mark.req("RNF-13")
+def test_la_0017_se_deshace_y_se_rehace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    complete = [
+        (
+            "agent_runs,agent_steps,conversation_messages,conversations,pending_actions",
+            5,
+            "global_ai_usage,pending_actions_check_update",
+            1,
+        )
+    ]
+    assert asyncio.run(_owner_sql(db, (_AGENT_STATE, {}))) == complete
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0016_tareas_atascadas")))
+    assert asyncio.run(_owner_sql(db, (_AGENT_STATE, {}))) == [(None, 0, None, 0)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_AGENT_STATE, {}))) == complete

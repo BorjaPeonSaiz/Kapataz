@@ -14,6 +14,8 @@ import structlog
 from kapataz.api.schemas.document_mapping import progress_out
 from kapataz.application.ports.documents import DocumentProgress
 from kapataz.application.ports.llm import LlmUnavailableError
+from kapataz.application.ports.pseudonymizer import PseudonymizationError
+from kapataz.application.ports.structured_llm import LlmAnsweredError, LlmRequestError
 from kapataz.application.use_cases.documents.watch_document_progress import (
     ProgressEvent,
     ProgressHeartbeat,
@@ -30,6 +32,12 @@ PROGRESS_RETRY_MS = 3000
 HEARTBEAT_COMMENT = ": ping\n\n"
 
 _log = structlog.get_logger(__name__)
+
+# Lo que puede fallar en el chat sin ser un error nuestro: el modelo no responde,
+# rehúsa, corta la respuesta o rechaza la petición, o la seudonimización falla
+# (y no se envía nada, RN-11). Los eventos SSE propios de cada caso llegan en la
+# fase 2.2 del Bloque 6.
+_ASSISTANT_ERRORS = (LlmUnavailableError, LlmAnsweredError, LlmRequestError, PseudonymizationError)
 
 
 EMPTY_EVENT_DATA: dict[str, Any] = {"type": "object", "maxProperties": 0}
@@ -98,8 +106,9 @@ async def chat_events(chunks: AsyncIterator[str]) -> AsyncIterator[str]:
     try:
         async for text in chunks:
             yield format_event("token", {"text": text})
-    except LlmUnavailableError:
-        _log.warning("llm_no_disponible")
+    except _ASSISTANT_ERRORS as error:
+        # Errores tipados: sus mensajes no llevan contenido, pero tampoco se registran.
+        _log.warning("llm_no_disponible", tipo=type(error).__name__)
         yield format_event("error", {"detail": ASSISTANT_UNAVAILABLE})
         return
     except Exception:  # noqa: BLE001 - se registra y se avisa con un evento error

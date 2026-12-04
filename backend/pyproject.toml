@@ -360,6 +360,19 @@ allowed_importers = [
     "kapataz.infrastructure.privacy",
 ]
 
+# ADR-030, excepción del Bloque 6: los bloques del propio modelo dentro del
+# turno (ModelTurn) solo los crea y los lee el adaptador del modelo. El resto
+# del código usa el tipo a través de application.ports.llm, que no reexporta
+# las funciones de acuñado ni de lectura.
+[[tool.importlinter.contracts]]
+name = "Solo el adaptador del modelo construye y lee ModelTurn (ADR-030)"
+type = "protected"
+protected_modules = ["kapataz.application.ports.model_turn"]
+allowed_importers = [
+    "kapataz.application.ports.llm",
+    "kapataz.infrastructure.llm",
+]
+
 # R4-08 y S4-12: las reglas de la base de datos llegan a la API como errores
 # de la aplicación (la unidad de trabajo traduce los SQLSTATE). La API no sabe
 # qué base de datos hay detrás.

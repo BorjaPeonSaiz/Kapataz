@@ -25,9 +25,10 @@ from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.ingestion import DocumentInterpreterPort
 from kapataz.application.ports.llm import LlmPort
 from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
+from kapataz.application.ports.pseudonymizer import PseudonymizerPort
 from kapataz.application.ports.search import SearchPort
 from kapataz.application.ports.security import PasswordHasher
-from kapataz.application.ports.structured_llm import StructuredLlmPort
+from kapataz.application.ports.structured_llm import AiSettingsPort, StructuredLlmPort
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.services import AppServices
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
@@ -64,6 +65,7 @@ from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.email.smtp_email import SmtpEmail
 from kapataz.infrastructure.embeddings.local_embeddings import LocalEmbeddings
+from kapataz.infrastructure.llm.claude_chat import ClaudeLlm
 from kapataz.infrastructure.llm.claude_structured import ClaudeStructuredLlm
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
 from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
@@ -75,6 +77,7 @@ from kapataz.infrastructure.persistence.database import SqlDatabaseProbe, create
 from kapataz.infrastructure.persistence.document_changes import PostgresDocumentChangeFeed
 from kapataz.infrastructure.persistence.platform_settings import SqlAiSettings
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
+from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
 from kapataz.infrastructure.privacy.presidio_pseudonymizer import PresidioPseudonymizer
 from kapataz.infrastructure.queue.worker_app import (
     HEARTBEAT_FILE,
@@ -119,6 +122,7 @@ def build_services(
     hasher: PasswordHasher,
     storage: FileStoragePort,
     document_changes: DocumentChangeFeed,
+    pseudonymizer: PseudonymizerPort | None = None,
 ) -> AppServices:
     return AppServices(
         clock=clock,
@@ -134,7 +138,12 @@ def build_services(
         log_in=LogIn(uow_factory, hasher, clock),
         log_out=LogOut(uow_factory, clock),
         authenticate_session=AuthenticateSession(uow_factory, clock),
-        stream_chat_reply=StreamChatReply(llm, subscriptions),
+        stream_chat_reply=StreamChatReply(
+            llm,
+            pseudonymizer or build_chat_pseudonymizer(settings),
+            UnitOfWorkAccountDictionary(uow_factory),
+            subscriptions,
+        ),
         check_health=CheckHealth(database_probe, llm, settings.git_commit),
         import_documents=ImportDocuments(
             ImportDocument(uow_factory, storage, clock), subscriptions
@@ -153,10 +162,34 @@ def build_services(
     )
 
 
-def build_llm(settings: Settings) -> LlmPort:
+def build_llm(settings: Settings, ai_settings: AiSettingsPort) -> LlmPort:
+    """El motor del chat. Con ``claude``, el modelo y el ``effort`` salen de ``platform_settings``.
+
+    Fase 2.0 del Bloque 6: el chat con Claude aún no cuenta el uso ni respeta el
+    límite de la cuenta (ADR-028); llega con el bucle del agente (fase 2.1).
+    Hasta entonces, ``LLM_BACKEND=claude`` es solo para pruebas en local.
+    """
     match settings.llm_backend:
         case "fake":
             return FakeLlm(delay_seconds=FAKE_LLM_CHUNK_DELAY_SECONDS)
+        case "claude":
+            if settings.anthropic_api_key is None:
+                msg = "LLM_BACKEND=claude necesita ANTHROPIC_API_KEY."
+                raise ValueError(msg)
+            return ClaudeLlm(settings.anthropic_api_key, ai_settings)
+
+
+def build_chat_pseudonymizer(settings: Settings) -> PseudonymizerPort:
+    """Con Claude, las tres capas de ADR-030 (spaCy se carga en el primer mensaje).
+
+    Con ``FakeLlm`` nada sale del servidor: basta el seudonimizador determinista
+    (diccionario y patrones), que no carga spaCy en la api.
+    """
+    match settings.llm_backend:
+        case "fake":
+            return FakePseudonymizer()
+        case "claude":
+            return PresidioPseudonymizer()
 
 
 def build_email(settings: Settings) -> EmailPort:
@@ -197,7 +230,7 @@ def build_container(settings: Settings) -> Container:
         uow_factory=SqlAlchemyUnitOfWorkFactory(engine),
         database_probe=SqlDatabaseProbe(engine),
         clock=SystemClock(),
-        llm=build_llm(settings),
+        llm=build_llm(settings, SqlAiSettings(engine)),
         email=build_email(settings),
         # Hasta el Bloque 10 (Stripe) toda cuenta tiene la suscripción activa.
         subscriptions=FakeSubscriptions(),

@@ -19,6 +19,7 @@ from kapataz.application.ports.document_changes import DocumentChangeFeed
 from kapataz.application.ports.email import EmailPort
 from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
+from kapataz.application.ports.pseudonymizer import PseudonymizerPort
 from kapataz.application.ports.security import PasswordHasher
 from kapataz.bootstrap import build_services
 from kapataz.infrastructure.clock import FrozenClock
@@ -162,6 +163,7 @@ def harness(
     document_changes: DocumentChangeFeed | None = None,
     on_shutdown: Callable[[], Awaitable[None]] | None = None,
     hasher: PasswordHasher | None = None,
+    pseudonymizer: PseudonymizerPort | None = None,
 ) -> Iterator[Harness]:
     resolved = settings or make_settings()
     clock = FrozenClock(START)
@@ -182,6 +184,7 @@ def harness(
         hasher=hasher or fast_hasher(),
         storage=file_storage,
         document_changes=changes,
+        pseudonymizer=pseudonymizer,
     )
     if on_shutdown is None:
         app = create_app(resolved, services, static_dir=static_dir)

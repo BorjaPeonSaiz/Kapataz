@@ -5,9 +5,11 @@ from uuid import UUID
 
 import pytest
 
+from kapataz.application.ports.structured_llm import LlmRoute
 from kapataz.domain.accounts.model import TenantId
-from kapataz.infrastructure.llm.fake_llm import FakeLlm
+from kapataz.infrastructure.llm.fake_llm import FakeFailure, FakeLlm, FakeReply
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
+from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
 from tests.fakes.recording import RecordingLlm
 from tests.support import harness, parse_sse
 
@@ -47,8 +49,65 @@ def test_chat_entrega_el_mensaje_al_llm():
         _logged_in(h)
         h.post("/api/chat", {"message": "hola"})
 
-    [[turn]] = llm.received
-    assert (turn.role, turn.text) == ("user", "hola")
+    [request] = llm.received
+    assert request.route is LlmRoute.CHAT
+    assert request.message.text == "hola"
+    assert (request.history, request.tools, request.steps) == ((), (), ())
+    assert request.system.name == "chat"
+
+
+@pytest.mark.req("RN-11")
+@pytest.mark.req("RNF-17")
+@pytest.mark.owasp("LLM02")
+def test_chat_seudonimiza_el_mensaje_y_restituye_la_respuesta():
+    """El LLM ve [EMAIL_1]; el usuario lee su email, aunque el seudónimo llegue partido."""
+    llm = RecordingLlm(script=[FakeReply(text="Le escribo a [EMAIL_1] hoy.")])
+    with harness(llm=llm) as h:
+        _logged_in(h)
+        response = h.post("/api/chat", {"message": "Escribe a obra@reformas.example mañana"})
+
+    [request] = llm.received
+    assert "obra@reformas.example" not in request.message.text
+    assert "[EMAIL_1]" in request.message.text
+    events = parse_sse(response.text)
+    assert events[-1][0] == "done"
+    text = "".join(json.loads(data)["text"] for name, data in events if name == "token")
+    assert text == "Le escribo a obra@reformas.example hoy."
+
+
+@pytest.mark.req("RN-11")
+@pytest.mark.owasp("A10")
+def test_si_la_seudonimizacion_falla_no_se_envia_nada():
+    llm = RecordingLlm()
+    with harness(llm=llm, pseudonymizer=FakePseudonymizer(fail=True)) as h:
+        _logged_in(h)
+        response = h.post("/api/chat", {"message": "hola"})
+
+    assert llm.received == []
+    events = parse_sse(response.text)
+    assert [name for name, _ in events] == ["error"]
+
+
+@pytest.mark.req("RNF-08")
+@pytest.mark.parametrize(
+    "reply",
+    [
+        FakeReply(failure=FakeFailure.RATE_LIMITED),
+        FakeReply(failure=FakeFailure.SERVER_ERROR),
+        FakeReply(failure=FakeFailure.NOT_CONFIGURED),
+        FakeReply(text="uno dos tres", failure=FakeFailure.REFUSAL, fail_after_chunks=1),
+        FakeReply(text="uno dos tres", failure=FakeFailure.MAX_TOKENS),
+    ],
+)
+def test_los_errores_del_modelo_llegan_como_evento_error(reply):
+    with harness(llm=FakeLlm(script=[reply])) as h:
+        _logged_in(h)
+        response = h.post("/api/chat", {"message": "hola"})
+
+    assert response.status_code == 200
+    events = parse_sse(response.text)
+    assert events[-1][0] == "error"
+    assert "done" not in [name for name, _ in events]
 
 
 @pytest.mark.req("RNF-08")

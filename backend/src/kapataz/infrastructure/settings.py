@@ -39,9 +39,11 @@ class Settings(BaseSettings):
     database_migration_url: str | None = None
     secret_key: SecretStr
     public_base_url: str = "http://localhost:8000"
-    llm_backend: Literal["fake"] = "fake"
-    # La usa el worker para la ingesta (Bloque 4, ClaudeStructuredLlm); el chat, desde
-    # el Bloque 6. Sin ella no se llama a ninguna IA. Nunca se registra en logs.
+    # Motor del chat: «fake» (FakeLlm, sin red, ADR-008) o «claude» (ClaudeLlm, Bloque 6),
+    # que necesita ANTHROPIC_API_KEY. El modelo no va aquí: sale de platform_settings.
+    llm_backend: Literal["fake", "claude"] = "fake"
+    # La usa el worker para la ingesta (Bloque 4, ClaudeStructuredLlm) y la api para el
+    # chat con LLM_BACKEND=claude. Sin ella no se llama a ninguna IA. Nunca se registra.
     anthropic_api_key: SecretStr | None = None
     # Límite mensual de uso de IA de cada cuenta, en tokens (ADR-028, RF-UC-01). Provisional:
     # ADR-028 deja la unidad y los valores para el Bloque 6, y el Bloque 10 los pasa a
@@ -124,6 +126,9 @@ class Settings(BaseSettings):
             if not self.public_base_url.startswith("https://"):
                 msg = "En producción PUBLIC_BASE_URL debe ser https (RNF-12)."
                 raise ValueError(msg)
+        if self.llm_backend == "claude" and self.anthropic_api_key is None:
+            msg = "LLM_BACKEND=claude necesita ANTHROPIC_API_KEY."
+            raise ValueError(msg)
         if self.email_backend == "smtp" and not (self.smtp_host and self.smtp_from):
             msg = "EMAIL_BACKEND=smtp necesita SMTP_HOST y SMTP_FROM."
             raise ValueError(msg)
