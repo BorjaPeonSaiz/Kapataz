@@ -1,12 +1,169 @@
 # Kapataz
 
-Asistente con IA para autónomos de oficio, disponible como servicio web multiusuario y PWA. Permite consultar datos, preparar presupuestos y facturas, y hacerlo por voz o por texto. Es un proyecto de portafolio de KodigoLab.
+**Asistente con IA para autónomos de oficio** (electricistas, fontaneros, albañiles, pintores…), disponible como servicio web multiusuario y PWA. Permite consultar sus propios datos, preparar presupuestos y facturas, y hacerlo por voz o por texto, apoyándose en el histórico del profesional.
 
-La documentación vive en [`docs/`](docs/): el plan maestro (`00-plan-maestro.md`), la especificación (`01-especificacion.md`), la arquitectura (`02-arquitectura.md`), la evaluación de la IA (`04-evaluacion-ia.md`) y las decisiones de arquitectura en [`docs/adr/`](docs/adr/).
+Proyecto de portafolio de **KodigoLab**, de Borja Peón Saiz. Fullstack: Python 3.12 + FastAPI + PostgreSQL/pgvector en el backend, Vue 3 + TypeScript en el frontend y la API de Claude como motor de IA.
+
+> **Estado (diciembre de 2026):** en construcción. Bloques 0 a 5 de 12 integrados en `main`; el Bloque 6 (agente y consultas) está en curso. Es una demo de portafolio: todo se construye y se prueba en local, solo con datos sintéticos, hasta el primer despliegue del Bloque 12. Detalle en [Estado del proyecto](#estado-del-proyecto).
+
+## Contenido
+
+- [Qué problema resuelve](#qué-problema-resuelve)
+- [Qué demuestra técnicamente](#qué-demuestra-técnicamente)
+- [Estado del proyecto](#estado-del-proyecto)
+- [Stack](#stack)
+- [Arquitectura](#arquitectura)
+- [Cómo se ha construido](#cómo-se-ha-construido)
+- [Arrancarlo en local](#arrancarlo-en-local)
+- [Documentación](#documentación)
+- [Datos y documentos sintéticos](#datos-y-documentos-sintéticos)
+
+---
+
+## Qué problema resuelve
+
+Un autónomo de oficio hace presupuestos y facturas por la noche, en el móvil o con plantillas de Word, y no tiene a mano sus propios datos: cuánto cobra habitualmente por un punto de luz, cuánto le facturó a un cliente el año pasado, qué le presupuestó a alguien en una obra parecida. Tiene esa información en PDF dispersos.
+
+Kapataz es un asistente en el portátil y en el móvil al que se le habla como a un ayudante:
+
+- *«¿Cuánto le he facturado a Construcciones Ruiz este año?»*
+- *«¿Qué suelo cobrar por cambiar un cuadro eléctrico?»*
+- *«Hazme un presupuesto para Marta López: tres puntos de luz y un enchufe en la cocina, como el que hice en la calle Alta.»*
+- *«Convierte el presupuesto 2026-0014 en factura.»*
+- *«¿Qué facturas tengo pendientes de cobro?»*
+
+Alcance de la versión 1 ([plan maestro](docs/00-plan-maestro.md), §1.3): importar PDF históricos con extracción por IA y revisión manual; consultas en lenguaje natural con las cifras calculadas por código y citando las fuentes; presupuestos y facturas legales (series, numeración correlativa, rectificativas, facturación por fases, VERI\*FACTU); dictado por voz; registro con email y contraseña; suscripción mensual; zona de superadministración, y una demo con dos profesionales ficticios.
+
+## Qué demuestra técnicamente
+
+- **IA aplicada con control humano.** Ya construido: clasificación y extracción estructurada de documentos con Claude, con validación aritmética por código y revisión manual. El LLM nunca calcula importes: las cifras salen del código (ADR-009). Diseñado para el Bloque 6: un bucle de agente propio sobre la Messages API, sin LangChain (ADR-006), en el que las herramientas de lectura se ejecutan y las de escritura solo producen una propuesta (`PendingAction`) que el usuario confirma o descarta en la interfaz (ADR-018).
+- **Privacidad ante el proveedor de IA.** A Claude solo llega texto seudonimizado: diccionario de la cuenta, patrones (NIF, IBAN, email, teléfono) y Presidio con spaCy. Claude ve `[CLIENTE_1]`, no el nombre, y los datos reales se restituyen en el servidor (ADR-030). Nunca sale un PDF, una imagen ni un audio: la lectura de PDF, el OCR (Tesseract) y los embeddings corren en nuestro servidor, y también lo hará la transcripción de voz (faster-whisper, Bloque 9).
+- **Defensa frente a inyección de instrucciones.** El contenido de un documento importado es dato, nunca instrucción (ADR-019). El dataset incluye PDF trampa con instrucciones inyectadas por cuatro técnicas distintas para comprobarlo.
+- **RAG híbrido local.** Búsqueda de texto de PostgreSQL en español más vectores con pgvector, fusionados con RRF; embeddings con un modelo abierto multilingüe en CPU (fastembed, ONNX), sin otro proveedor que trate datos (ADR-007). Evaluado con recall@5 y MRR sobre 100 consultas de referencia, 40 de ellas de prueba escritas a ciegas.
+- **Dominio fiscal riguroso.** Arquitectura hexagonal ligera con fronteras comprobadas por import-linter en el CI (ADR-001). Dinero en `Decimal`, nunca `float`. Numeración correlativa sin huecos con bloqueo de fila, factura inmutable una vez emitida (trigger en la base de datos) y registros de facturación encadenados según los esquemas de la AEAT.
+- **Multitenencia segura.** `tenant_id` en toda tabla de negocio y Row Level Security de PostgreSQL: el aislamiento entre cuentas no depende solo del código (ADR-024). La aplicación usa un rol sin `BYPASSRLS` y sin propiedad de tablas.
+- **Seguridad y calidad automatizadas.** Cada PR pasa ruff, mypy `--strict`, import-linter, bandit, pip-audit, npm audit, Semgrep, gitleaks y Trivy, con pruebas sobre PostgreSQL real. Pruebas de propiedades (hypothesis), de mutación (mutmut), de contrato de la API (schemathesis), de concurrencia y de aislamiento entre cuentas. El CI usa un LLM falso determinista: sin clave, sin coste y reproducible (ADR-008).
+- **Trazabilidad.** Toda prueba lleva el marcador del requisito que cubre, y `tools/traceability.py` lo comprueba contra la especificación. Las decisiones estructurales están en 33 ADR.
+- **Datos sintéticos deterministas.** Un generador propio con semilla produce 156 PDF realistas (cinco maquetaciones, escaneados, errores sembrados y trampas) con su verdad de referencia en JSON. En el repositorio no hay ningún dato real.
+
+## Estado del proyecto
+
+El proyecto avanza en 13 bloques (0 a 12). Cada uno va en su rama y su PR contra `main`, y solo se integra con el CI, las comprobaciones de seguridad y la revisión en verde. `main` está protegida.
+
+| Bloque | Contenido | Estado |
+|---|---|---|
+| 0 | Fundaciones y documentación: especificación, arquitectura, modelo de amenazas, metodología de evaluación de IA y 33 ADR | Integrado |
+| 1 | Esqueleto ejecutable: registro e inicio de sesión, chat por SSE con LLM falso, PWA mínima, Docker, CI y protección de `main` | Integrado (queda la prueba con un móvil real) |
+| 2 | Dominio y persistencia: cálculo de importes, emisión con numeración sin huecos, inmutabilidad, RLS | Integrado |
+| 3 | Datos sintéticos y carga de la demo | Integrado |
+| 4 | Ingesta de documentos: lectura de PDF y OCR, seudonimización, clasificación y extracción con Claude, validación aritmética, cola de tareas y pantalla de revisión | Integrado (la evaluación con Claude real está aplazada por presupuesto, antes de la 1.0.0) |
+| 5 | Búsqueda híbrida (RAG): troceado, embeddings locales, búsqueda de texto y vectorial con RRF, evaluación de la recuperación | Integrado (el umbral de recall@5 se exige de extremo a extremo en el Bloque 6) |
+| 6 | Agente y consultas | En curso |
+| 7 | Presupuestos | Pendiente |
+| 8 | Facturas | Pendiente |
+| 9 | Voz | Pendiente |
+| 10 | Frontend completo, PWA y preparación de producción | Pendiente |
+| 11 | Pulido y documentación de portafolio | Pendiente |
+| 12 | Módulo Verifactu y primer despliegue | Pendiente |
+
+Algunas cifras:
+
+- Recuento del 04/12/2026: 3153 pruebas del backend con PostgreSQL y 166 pruebas del frontend con Vitest; cobertura de `domain/` del 100 %.
+- Búsqueda del Bloque 5, medida a ciegas sobre 40 consultas de prueba: recall@5 de 0,793 con `jina-embeddings-v2-base-es`, el modelo elegido. El umbral de 0,85 se exige de extremo a extremo en el Bloque 6, con la consulta reformulada por el agente (excepción aprobada; ADR-007, «Cierre en el Bloque 5»).
+
+Hasta el Bloque 12 no se despliega nada. La 1.0.0 será la demo que supere la verificación previa a la release ([plan de verificación](docs/plan-verificacion-kapataz.md)). Publicarla no abre el registro ni hace reales las facturas mientras quede algún pendiente legal (validación de un asesor fiscal, declaración responsable de Verifactu, revisión legal de las condiciones). Pendientes abiertos: [`docs/pendientes.md`](docs/pendientes.md).
+
+## Stack
+
+| Capa | Tecnología |
+|---|---|
+| Backend | Python 3.12, uv, FastAPI, Pydantic v2 |
+| Persistencia | PostgreSQL 16, SQLAlchemy 2, Alembic, Row Level Security |
+| Búsqueda | Búsqueda de texto de PostgreSQL + pgvector, fusión RRF; embeddings con fastembed (ONNX en CPU) |
+| IA | API de Claude con el SDK oficial `anthropic` (`claude-opus-5-5`); bucle de agente propio con tool use |
+| Privacidad | Presidio con spaCy `es_core_news_md` y patrones propios |
+| Documentos | pdfplumber y Tesseract (entrada), ReportLab (salida) |
+| Voz | faster-whisper en el servidor |
+| Tareas en segundo plano | Cola en PostgreSQL con procrastinate y un proceso worker |
+| Frontend | Vue 3, Vite, TypeScript, Tailwind CSS, Pinia, Vue Router, vue-i18n, pdf.js; cliente generado desde OpenAPI |
+| Móvil | PWA instalable (`vite-plugin-pwa`) |
+| Autenticación | Sesión en cookie `HttpOnly`, Argon2id, TOTP |
+| Pagos | Stripe Checkout y Billing (tarjeta y PayPal) |
+| Facturación legal | VERI\*FACTU mediante un proveedor externo por API |
+| Infraestructura | Docker Compose en un VPS de la UE, logs JSON con structlog |
+| Calidad | ruff, mypy `--strict`, import-linter, pytest, hypothesis, mutmut, schemathesis, freezegun; vue-tsc, ESLint, Prettier, Vitest, Playwright, axe-core; k6 (carga) |
+| Seguridad en CI | bandit, pip-audit, npm audit, Semgrep, gitleaks, Trivy, ShellCheck |
+| CI | GitHub Actions con PostgreSQL real y LLM falso determinista |
+
+Es el stack de la versión 1: cada pieza entra con el bloque que la usa, así que la voz, los pagos, Verifactu y parte de las pruebas del frontend llegan en bloques posteriores (ver [Estado del proyecto](#estado-del-proyecto)). El porqué de cada elección está en el [plan maestro](docs/00-plan-maestro.md), §2, y en [`docs/adr/`](docs/adr/).
+
+## Arquitectura
+
+Hexagonal ligera, en cuatro capas (ADR-001):
+
+```text
+api/  ──►  application/  ──►  domain/
+ │              │                ▲
+ └──────►  infrastructure/  ─────┘   (implementa los puertos del dominio y de la aplicación)
+```
+
+- **`domain/`**: entidades, objetos de valor, reglas de negocio y puertos. Python puro; el tiempo entra por `Clock`.
+- **`application/`**: casos de uso y orquestador del agente.
+- **`infrastructure/`**: PostgreSQL, API de Claude, seudonimización, embeddings, PDF, OCR, voz, ficheros, email, pagos, cola y Verifactu, detrás de puertos con su versión falsa para las pruebas.
+- **`api/`**: routers FastAPI, contexto de cuenta, errores RFC 9457 y SSE para el chat.
+
+En ejecución son tres contenedores: la api (FastAPI, que también sirve el build de Vue en el mismo origen), el worker y PostgreSQL con pgvector. La base de datos está solo en una red interna sin salida a internet. Diagramas C4, modelo de datos y flujos en [`docs/02-arquitectura.md`](docs/02-arquitectura.md).
+
+## Cómo se ha construido
+
+El desarrollo lo orquesta un hilo principal de Claude Code que delega en un equipo de diez agentes especializados (arquitectura Python y Vue, backend, IA, QA, plataforma, UI/UX, documentación, seguridad y revisión de código), definidos en [`.claude/agents/`](.claude/agents/). Los de seguridad y revisión son de solo lectura: registran hallazgos, no corrigen. Al cerrar cada bloque hay una revisión de seguridad (STRIDE, OWASP Top 10 y OWASP Top 10 para LLM) y una revisión de código. Ninguna regla de negocio, requisito ni ADR aceptado cambia sin propuesta explícita y aprobación del autor. Método completo en el [plan maestro](docs/00-plan-maestro.md), §6 y §7.
+
+## Arrancarlo en local
+
+Requisitos: Docker Desktop (o Docker Engine con Compose v2) y, en Windows, Git Bash.
+
+```sh
+cp .env.local.example .env.local   # la primera vez; solo datos sintéticos
+sh deploy/local-up.sh              # construye, migra y arranca; espera a los health checks
+```
+
+La app queda en `http://localhost:8000`. Para probar desde un móvil por HTTPS en la red local, `sh deploy/local-up.sh --https <IP del portátil>`. Guía completa en [`docs/operacion/despliegue.md`](docs/operacion/despliegue.md) y [`docs/operacion/https-local.md`](docs/operacion/https-local.md).
+
+Comprobaciones de calidad:
+
+```sh
+# Backend
+cd backend
+uv run pytest -m "not llm"
+uv run ruff check
+uv run mypy src
+uv run lint-imports
+uv run python tools/traceability.py --check
+
+# Frontend
+cd frontend
+npm run type-check && npm run lint && npm run test:unit && npm run build
+```
+
+Las evaluaciones con Claude real (`uv run pytest -m llm`) usan la API de pago y nunca corren en el CI.
+
+## Documentación
+
+La documentación vive en [`docs/`](docs/):
+
+| Documento | Contenido |
+|---|---|
+| [`00-plan-maestro.md`](docs/00-plan-maestro.md) | Visión, alcance, stack, plan de construcción por bloques |
+| [`01-especificacion.md`](docs/01-especificacion.md) | Requisitos funcionales y no funcionales, reglas de negocio y glosario |
+| [`02-arquitectura.md`](docs/02-arquitectura.md) | Arquitectura, modelo de datos, flujos y Definición de Terminado |
+| [`03-modelo-amenazas.md`](docs/03-modelo-amenazas.md) | Modelo de amenazas: STRIDE y OWASP Top 10 para LLM |
+| [`04-evaluacion-ia.md`](docs/04-evaluacion-ia.md) | Evaluación de la IA: métricas, datasets y resultados |
+| [`adr/`](docs/adr/) | Las 33 decisiones de arquitectura |
+| [`operacion/`](docs/operacion/) | Despliegue, HTTPS local, copias de seguridad |
 
 > Este README es provisional. El del portafolio completo (caso de estudio, capturas, demo y arquitectura) llega en el Bloque 11. La sección de datos sintéticos, en cambio, es definitiva: describe lo que cerró el Bloque 3.
 
-## Contenido
+### Índice de la sección de datos sintéticos
 
 - [Datos y documentos sintéticos](#datos-y-documentos-sintéticos)
   - [Por qué son sintéticos](#por-qué-son-sintéticos)
