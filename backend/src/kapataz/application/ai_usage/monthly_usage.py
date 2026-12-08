@@ -5,16 +5,25 @@ mensual (Borja, 08/12/2026) y dice cuándo se renueva. Es una lectura: no
 reserva ni cambia nada. La unidad es la del límite (tokens de entrada
 equivalentes, ``CostWeights``), pero hacia fuera solo sale el porcentaje.
 
-Lo que hay: el límite de la propia cuenta (``AiUsagePolicy``). Lo que aún no
-(ADR-028, «Pendiente para cerrar»): que el espacio de demostración cuente
-contra el de su cuenta padre y el tope global; tampoco los comprueba hoy
-``AiUsageMeter``.
+Cuenta como ``AiUsageMeter`` (fase 2.3 del Bloque 6):
+
+- **El espacio de demostración comparte el límite de su cuenta padre:** el
+  porcentaje es el de las dos juntas, lo pida la cuenta o su espacio.
+- **El tope global no entra:** ``limit_reached`` es solo el límite de la
+  cuenta. Con el tope de la plataforma alcanzado, el usuario no ha gastado
+  el suyo, y el chat se lo dice como «el asistente no está disponible»
+  (error ``unavailable``; Borja, 08/12/2026), no como límite alcanzado. El
+  uso de las demás cuentas tampoco se enseña.
 """
 
 from dataclasses import dataclass
 from datetime import datetime
 
-from kapataz.application.ai_usage.metering import AiUsagePolicy
+from kapataz.application.ai_usage.metering import (
+    AiUsagePolicy,
+    group_totals,
+    usage_group,
+)
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.ai_usage.model import usage_month_end, usage_month_start
@@ -42,14 +51,13 @@ class MonthlyUsageReader:
         self._policy = policy
 
     async def status(self, tenant_id: TenantId) -> UsageStatus:
-        """Lo consumido en el mes por la cuenta, ponderado como el límite."""
+        """Lo consumido en el mes por la cuenta y su espacio, ponderado como el límite."""
         now = self._clock.now()
+        start = usage_month_start(now, self._policy.zone)
+        pending_since = now - self._policy.pending_ttl
         async with self._uow_factory() as uow:
-            await uow.set_tenant(tenant_id)
-            totals = await uow.ai_usage.totals_since(
-                usage_month_start(now, self._policy.zone),
-                pending_since=now - self._policy.pending_ttl,
-            )
+            group = await usage_group(uow, tenant_id)
+            totals = await group_totals(uow, group, start, pending_since=pending_since)
         consumed = totals.consumed.weighted(self._policy.weights)
         limit = self._policy.limit
         return UsageStatus(

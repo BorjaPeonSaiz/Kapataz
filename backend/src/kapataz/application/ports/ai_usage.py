@@ -69,6 +69,18 @@ class AiUsageRepository(Protocol):
         ``pending_since`` ya no reserva: su proceso murió sin cerrarla."""
         ...
 
+    async def global_totals_since(
+        self, start: datetime, *, pending_since: datetime
+    ) -> AiUsageTotals:
+        """Uso de **todas** las cuentas desde ``start``, para el tope global (ADR-028).
+
+        RLS no deja sumar entre cuentas: lo hace la función ``global_ai_usage``
+        (``SECURITY DEFINER``, migración 0017), que solo devuelve las sumas, sin
+        cuentas ni filas, y solo desde el inicio de un mes natural en la hora
+        de España. No necesita la cuenta fijada.
+        """
+        ...
+
     async def add(self, entry: AiUsageEntry) -> None:
         """Da de alta la petición en curso (``pending``)."""
         ...

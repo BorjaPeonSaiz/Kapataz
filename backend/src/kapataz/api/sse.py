@@ -50,6 +50,7 @@ from kapataz.application.ports.documents import DocumentProgress
 from kapataz.application.ports.llm import LlmUnavailableError
 from kapataz.application.ports.pseudonymizer import PseudonymizationError
 from kapataz.application.ports.structured_llm import (
+    GlobalLimitReachedError,
     LlmAnsweredError,
     LlmLimitReachedError,
     LlmRequestError,
@@ -78,7 +79,7 @@ _log = structlog.get_logger(__name__)
 # Lo que puede fallar en el chat sin ser un error nuestro: el modelo no responde,
 # rehúsa, corta la respuesta o rechaza la petición, o la seudonimización falla
 # (y no se envía nada, RN-11). El límite de uso de la cuenta tiene su propio
-# mensaje (ADR-028).
+# mensaje (ADR-028); el tope global de la plataforma, no: es ``unavailable``.
 _ASSISTANT_ERRORS = (LlmUnavailableError, LlmAnsweredError, LlmRequestError, PseudonymizationError)
 
 
@@ -184,6 +185,12 @@ async def chat_events(events: AsyncIterator[AgentEvent]) -> AsyncIterator[str]:
         async for event in events:
             if (formatted := _chat_event(event)) is not None:
                 yield formatted
+    except GlobalLimitReachedError:
+        # El usuario no ha gastado su límite: para él, el asistente no está
+        # disponible (ADR-028; Borja, 08/12/2026). Sin cuenta ni cifras.
+        _log.warning("llm_tope_global")
+        yield _error_event("unavailable", ASSISTANT_UNAVAILABLE)
+        return
     except LlmLimitReachedError as error:
         _log.info("llm_limite_de_la_cuenta")
         yield _error_event("limit_reached", ASSISTANT_LIMIT_REACHED, error)

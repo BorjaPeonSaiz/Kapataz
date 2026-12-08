@@ -14,6 +14,7 @@ import pytest
 
 from retrieval_dataset import (
     DEV_QUERIES,
+    E2E_TEST_QUERIES_FILE,
     EXTRACTION_MANIFEST,
     TEST_QUERIES,
     TEST_QUERIES_FILE,
@@ -21,6 +22,7 @@ from retrieval_dataset import (
     Rule,
     Split,
     check,
+    check_blind_set,
     check_test_set,
     corpus,
     derive,
@@ -157,3 +159,75 @@ def test_una_consulta_de_desarrollo_en_la_prueba_se_detecta(test_set, dataset):
     problems = check_test_set(replace(test_set, queries=(moved, *test_set.queries[1:])), dataset)
 
     assert any("solo lleva consultas de prueba" in problem for problem in problems)
+
+
+# ------------------------------------------------------- prueba a ciegas de extremo a extremo
+
+# Huella con la que se cerró el fichero antes de medir nada (docs/04 §9, hueco 21).
+E2E_TEST_SHA256 = "1b93280015b567ff0c82d4b0a1776b75e5d63c574a2cfe99ebccb5e4861c3ecb"
+
+
+@pytest.fixture(scope="module")
+def e2e_set():
+    return load_dataset(E2E_TEST_QUERIES_FILE)
+
+
+def _earlier(dataset, test_set):
+    return {"queries.json": dataset, "queries-test.json": test_set}
+
+
+def test_la_prueba_de_extremo_a_extremo_casa_y_no_repite_las_anteriores(e2e_set, test_set, dataset):
+    problems = check_blind_set(
+        e2e_set, _earlier(dataset, test_set), name=E2E_TEST_QUERIES_FILE.name
+    )
+
+    assert problems == []
+
+
+def test_la_prueba_de_extremo_a_extremo_no_ha_cambiado_desde_que_se_cerro(e2e_set):
+    assert e2e_set.sha256 == E2E_TEST_SHA256
+
+
+def test_la_prueba_de_extremo_a_extremo_son_cuarenta_mitad_de_cada_oficio(e2e_set):
+    trades = [q.trade.value for q in e2e_set.queries]
+
+    assert len(e2e_set.queries) == TEST_QUERIES
+    assert e2e_set.split(Split.TEST) == e2e_set.queries
+    assert trades.count("electricista") == trades.count("albanil") == TEST_QUERIES // 2
+    assert {(q.trade.value, q.kind) for q in e2e_set.queries} == {
+        (trade, kind) for trade in ("electricista", "albanil") for kind in QueryKind
+    }
+
+
+def test_un_texto_de_la_prueba_anterior_en_la_de_extremo_a_extremo_se_detecta(
+    e2e_set, test_set, dataset
+):
+    original = test_set.queries[0]
+    query = next(q for q in e2e_set.queries if q.trade is original.trade)
+    copied = replace(query, text=original.text.upper())
+    queries = tuple(copied if q is query else q for q in e2e_set.queries)
+
+    problems = check_blind_set(
+        replace(e2e_set, queries=queries),
+        _earlier(dataset, test_set),
+        name=E2E_TEST_QUERIES_FILE.name,
+    )
+
+    assert any(
+        query.id in problem and "repite una consulta de queries-test.json" in problem
+        for problem in problems
+    )
+
+
+def test_un_id_de_la_prueba_anterior_en_la_de_extremo_a_extremo_se_detecta(
+    e2e_set, test_set, dataset
+):
+    taken = replace(e2e_set.queries[0], id=test_set.queries[0].id)
+
+    problems = check_blind_set(
+        replace(e2e_set, queries=(taken, *e2e_set.queries[1:])),
+        _earlier(dataset, test_set),
+        name=E2E_TEST_QUERIES_FILE.name,
+    )
+
+    assert any("el id ya es de una consulta de queries-test.json" in p for p in problems)

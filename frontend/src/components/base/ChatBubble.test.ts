@@ -48,6 +48,15 @@ describe("ChatBubble", () => {
     expect(w.get("[data-testid='activity-idle']").classes()).not.toContain("animate-spin");
   });
 
+  it("CA-CH-38: un mensaje largo sin espacios se parte dentro de la burbuja req('RNF-10')", () => {
+    const w = mount(ChatBubble, {
+      props: { role: "assistant" },
+      slots: { default: "x".repeat(400) },
+    });
+    const bubble = w.get("[data-role]").classes();
+    expect(bubble).toEqual(expect.arrayContaining(["break-words", "max-w-[85%]"]));
+  });
+
   it("la ranura footer va bajo el texto y no con la actividad ni los puntos req('RF-CO-03')", () => {
     const withText = mount(ChatBubble, {
       props: { role: "assistant" },

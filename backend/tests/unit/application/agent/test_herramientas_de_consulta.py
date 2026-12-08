@@ -13,7 +13,7 @@ from uuid import UUID
 
 import pytest
 
-from kapataz.application.agent.executors import ToolContext
+from kapataz.application.agent.executors import ToolContext, ToolExecutor
 from kapataz.application.agent.figures import FigureBook
 from kapataz.application.agent.query_tools import (
     CUSTOMER_NOT_FOUND,
@@ -81,7 +81,7 @@ def _context(**resolved: UUID) -> ToolContext:
     )
 
 
-def _setup(queries: ScriptedBillingQueries) -> dict:
+def _setup(queries: ScriptedBillingQueries) -> dict[ToolName, ToolExecutor]:
     factory = MemoryUnitOfWorkFactory()
     factory.billing_queries = queries
     return query_executors(factory, FrozenClock(NOW))

@@ -15,13 +15,22 @@ Crea el espacio de demostración de la cuenta (``tenants.kind = 'demo'``, con
 repositorios de la app, el profesional, sus clientes, su catálogo y sus
 presupuestos, tal como los produce ``synthetic.build.build_dataset(seed)``.
 
-No emite facturas: el histórico llega como documentos importados (RF-IN-09,
-ADR-017), con sus PDF de ``samples/`` guardados en ``UPLOADS_DIR`` y lo
-impreso de la verdad de referencia de ``evals/extraction`` (``demo_history``).
-Las facturas que cuadran entran aprobadas; las de errores sembrados, en
-revisión con los motivos que calcula el dominio, y los «otros», descartados.
-No se llama a ninguna IA. Los PDF son de la semilla de ``manifest.json``: con
-otra semilla, ``--without-history``.
+El histórico llega como documentos importados (RF-IN-09, ADR-017), con sus
+PDF de ``samples/`` guardados en ``UPLOADS_DIR`` y lo impreso de la verdad de
+referencia de ``evals/extraction`` (``demo_history``). Las facturas que
+cuadran entran aprobadas; las de errores sembrados, en revisión con los
+motivos que calcula el dominio, y los «otros», descartados. No se llama a
+ninguna IA. Los PDF son de la semilla de ``manifest.json``: con otra semilla,
+``--without-history``.
+
+Además, la facturación de ejemplo de ``demo_billing`` (Borja, 08/12/2026):
+dos presupuestos enviados sin respuesta, que entran con el resto (``Quote.send``),
+y, después de cargar, cuatro facturas emitidas con ``IssueInvoice``, cada una
+en su transacción y con su registro de facturación encadenado, y sus cobros
+(``check_payment``, RN-F-10). Cada emisión usa un reloj fijo en la fecha que
+le da ``demo_billing``, no la hora del sistema: así la demo es la misma se
+cargue cuando se cargue. Los registros no se envían a ningún sitio
+(``NullBillingRecordSubmission``).
 
 Después de cargar, la orden deja la demo **indexada** para la búsqueda
 (ADR-007): indexa los aprobados aquí mismo, con el modelo de
@@ -38,7 +47,11 @@ procesa después, vuelve a escribir lo mismo.
   que entra y hace ``SET ROLE kapataz_app`` antes la pasa. Se acepta: es una
   herramienta de operador, y quien tiene un superusuario no necesita
   engañarla para saltarse RLS.
-- Una sola transacción: o se carga todo o nada.
+- La carga, en una sola transacción: o se carga todo o nada. La emisión va
+  después, una transacción por factura, como en la app (una sola emisión por
+  transacción, ``docs/pendientes.md``). Si falla, el espacio queda cargado
+  sin toda su facturación y la orden sale con error; vaciarlo será tarea de
+  la función de mantenimiento, que aún no existe.
 - Si la cuenta ya tiene espacio de demostración, falla sin escribir nada.
 - Los ficheros del histórico se guardan antes de confirmar y se borran si la
   carga falla.
@@ -52,7 +65,8 @@ Códigos de salida:
 - 1: la cuenta no existe, ya tiene espacio, el email no es válido, el rol
   conectado no es seguro (superusuario, BYPASSRLS o propietario), la
   configuración no es válida, falta el histórico de ejemplo o no es el de
-  ``manifest.json``, o ha fallado la base de datos o la conexión;
+  ``manifest.json``, la facturación de ejemplo no se ha emitido como se
+  esperaba, o ha fallado la base de datos o la conexión;
 - 2: los argumentos no son válidos (los rechaza ``argparse``).
 """
 
@@ -61,7 +75,7 @@ import asyncio
 import sys
 import time
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from datetime import time as day_time
 from functools import partial
@@ -75,6 +89,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from demo_billing import DemoBilling, IssuedInvoiceData, demo_billing, draft_invoice
 from demo_history import DemoHistoryError, HistoryDocument, load_history, manifest_seed
 from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.persistence import UnitOfWorkFactory
@@ -95,13 +110,16 @@ from kapataz.application.use_cases.demo_space import (
     DemoPendingReview,
     LoadedDemoSpace,
 )
+from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
 from kapataz.bootstrap import build_embeddings
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId
-from kapataz.domain.billing.ids import QuoteId, QuoteLineId, QuoteVersionId
+from kapataz.domain.billing.billing_record import SystemInfo
+from kapataz.domain.billing.ids import InvoiceId, PaymentId, QuoteId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import DocumentNumber
+from kapataz.domain.billing.payment import Payment, check_payment
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.quote import (
     PriceSource,
@@ -119,7 +137,8 @@ from kapataz.domain.errors import DomainError
 from kapataz.domain.settings.iban import Iban
 from kapataz.domain.settings.phone_number import PhoneNumber
 from kapataz.domain.settings.professional import Professional
-from kapataz.infrastructure.clock import SystemClock
+from kapataz.infrastructure.clock import FrozenClock, SystemClock
+from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
 from kapataz.infrastructure.logging.setup import configure_logging
 from kapataz.infrastructure.persistence.database import create_engine
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
@@ -228,6 +247,22 @@ def _quote(
     )
 
 
+def sent_quotes(data: ProfessionalDataset) -> tuple[QuoteData, ...]:
+    """Los presupuestos enviados sin respuesta de la facturación de ejemplo."""
+    return demo_billing(data).sent_quotes
+
+
+def _sent_quote(
+    data: QuoteData,
+    tenant_id: TenantId,
+    customers: dict[str, Customer],
+    catalog: dict[str, CatalogItem],
+) -> Quote:
+    """Se prepara como borrador y se envía con el dominio (``Quote.send``)."""
+    draft = _quote(replace(data, status=QuoteStatus.DRAFT), tenant_id, customers, catalog)
+    return draft.send()
+
+
 def demo_content(
     data: ProfessionalDataset,
     tenant_id: TenantId,
@@ -268,7 +303,10 @@ def demo_content(
         for customer in data.customers
     }
     catalog = {entry.key: _catalog_item(entry, tenant_id, started) for entry in data.catalog}
-    quotes = tuple(_quote(quote, tenant_id, customers, catalog) for quote in data.quotes)
+    quotes = (
+        *(_quote(quote, tenant_id, customers, catalog) for quote in data.quotes),
+        *(_sent_quote(quote, tenant_id, customers, catalog) for quote in sent_quotes(data)),
+    )
     return DemoContent(
         professional=professional,
         customers=tuple(customers.values()),
@@ -334,15 +372,111 @@ async def seed_demo(
     ``storage``) se preparan antes de abrir la transacción, para que dure poco.
     """
     dataset = build_dataset(seed)
-    build = content_builder(
-        dataset.professional(trade), since=dataset.period_start, history=history
-    )
+    data = dataset.professional(trade)
+    build = content_builder(data, since=dataset.period_start, history=history)
     if isinstance(account, UUID):
         use_case = LoadDemoSpaceForAccountId(uow_factory, clock, storage=storage)
-        return await use_case.execute(account, build)
-    return await LoadDemoSpaceForAccount(uow_factory, clock, storage=storage).execute(
-        account, build
+        loaded = await use_case.execute(account, build)
+    else:
+        loaded = await LoadDemoSpaceForAccount(uow_factory, clock, storage=storage).execute(
+            account, build
+        )
+    await issue_demo_billing(uow_factory, loaded.demo_tenant_id, data, demo_billing(data))
+    return loaded
+
+
+# ------------------------------------------------------------ facturación de ejemplo
+
+# El bloque SistemaInformatico de los registros de la demo (ADR-012). La app
+# aún no lo compone (Bloques 7 y 8, con el NIF de KodigoLab y el número de
+# instalación configurables): aquí va uno de la demo, con un NIF sintético, y
+# sus registros nunca se envían (``NullBillingRecordSubmission``, P-07).
+DEMO_SYSTEM = SystemInfo(
+    producer_name="KodigoLab",
+    producer_tax_id=TaxId("B39000005"),
+    system_name="Kapataz",
+    system_id="KZ",
+    version="demo",
+    installation_number="demo",
+    only_verifactu=True,
+    multi_taxpayer=True,
+    has_multiple_taxpayers=True,
+)
+
+
+class DemoBillingError(Exception):
+    """La emisión de la demo no ha dado lo que espera ``demo_billing``."""
+
+
+async def issue_demo_billing(
+    uow_factory: UnitOfWorkFactory,
+    tenant_id: TenantId,
+    data: ProfessionalDataset,
+    billing: DemoBilling,
+) -> None:
+    """Emite las facturas de ``billing`` en el espacio y registra sus cobros.
+
+    Cada factura nace como borrador y se emite con ``IssueInvoice``, con un
+    reloj fijo en su fecha de expedición: número del contador, registro de
+    alta encadenado y comprobaciones del dominio (RN-F-01, RN-F-04, RN-F-06,
+    RN-F-07, RN-F-13). Los cobros pasan por ``check_payment`` (RN-F-10).
+    """
+    for item in sorted(billing.invoices, key=lambda i: i.invoice.issue_date):
+        await _issue(uow_factory, tenant_id, data, item)
+
+
+async def _issue(
+    uow_factory: UnitOfWorkFactory,
+    tenant_id: TenantId,
+    data: ProfessionalDataset,
+    item: IssuedInvoiceData,
+) -> None:
+    planned = item.invoice
+    issued_at = _at(planned.issue_date)
+    async with uow_factory() as uow:
+        await uow.set_tenant(tenant_id)
+        customer = await uow.customers.get_by_tax_id(
+            TaxId(data.customer(planned.customer_key).tax_id)
+        )
+        if customer is None:
+            msg = "El cliente de una factura de ejemplo no está en el espacio."
+            raise DemoBillingError(msg)
+        draft = draft_invoice(
+            planned,
+            invoice_id=InvoiceId(uuid4()),
+            tenant_id=tenant_id,
+            customer_id=customer.id,
+            created_at=issued_at,
+        )
+        await uow.invoices.add_draft(draft)
+        await uow.commit()
+    issue = IssueInvoice(
+        uow_factory, FrozenClock(issued_at), NullBillingRecordSubmission(), DEMO_SYSTEM
     )
+    issued = (await issue.execute(tenant_id, draft.id)).invoice
+    if str(issued.number) != planned.number:
+        msg = f"La factura de ejemplo salió con el número {issued.number}, no {planned.number}."
+        raise DemoBillingError(msg)
+    if not item.payments:
+        return
+    async with uow_factory() as uow:
+        await uow.set_tenant(tenant_id)
+        payments = list(await uow.payments.list_for_invoice(issued.id))
+        for planned_payment in item.payments:
+            amount = Money(planned_payment.amount)
+            check_payment(issued.totals.collectible, payments, amount)
+            payment = Payment(
+                id=PaymentId(uuid4()),
+                tenant_id=tenant_id,
+                invoice_id=issued.id,
+                amount=amount,
+                paid_at=planned_payment.paid_at,
+                method=planned_payment.method,
+                created_at=_at(planned_payment.paid_at),
+            )
+            await uow.payments.add(payment)
+            payments.append(payment)
+        await uow.commit()
 
 
 def demo_history(trade: Trade, seed: int, clock: Clock) -> tuple[HistoryDocument, ...]:
@@ -518,12 +652,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         sys.stderr.write(DATABASE_FAILED)
         return EXIT_ERROR
-    except (DomainError, ValueError, UnsafeRoleError, DemoHistoryError) as error:
+    except (
+        DomainError,
+        ValueError,
+        UnsafeRoleError,
+        DemoHistoryError,
+        DemoBillingError,
+    ) as error:
         # Ni los errores del dominio, ni los de configuración (hide_input_in_errors),
         # ni el del rol llevan en el mensaje el email u otros datos.
         sys.stderr.write(f"{FAILED}: {error}\n")
         return EXIT_ERROR
     duration_ms = round((time.perf_counter() - started) * 1000)
+    billing = demo_billing(build_dataset(args.seed).professional(trade))
     _log.info(
         "demo_space_loaded",
         use_case="load_demo_space",
@@ -540,6 +681,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         indexed_documents=indexed.indexed,
         indexed_chunks=indexed.chunks,
         documents_without_vectors=indexed.without_vectors,
+        issued_invoices=len(billing.invoices),
+        payments=billing.payment_count,
         duration_ms=duration_ms,
     )
     sys.stdout.write(
@@ -548,7 +691,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"presupuestos={loaded.quotes} historico={loaded.historical_documents} "
         f"en_revision={loaded.documents_in_review} descartados={loaded.discarded_documents} "
         f"indexados={indexed.indexed} fragmentos={indexed.chunks} "
-        f"sin_vectores={indexed.without_vectors}\n"
+        f"sin_vectores={indexed.without_vectors} emitidas={len(billing.invoices)} "
+        f"cobros={billing.payment_count}\n"
     )
     return EXIT_OK
 

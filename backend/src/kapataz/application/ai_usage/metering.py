@@ -17,6 +17,24 @@ cuentan contra el mismo límite (Borja, 04/12/2026). Cada petición:
    reserva es la entrada estimada más el tope de salida de la petición, con
    sus pesos (``reserved_tokens``): dos tareas de la misma cuenta cerca del
    límite no pasan las dos.
+
+   - **Espacio de demostración** (RF-CF-04, RN-13; fase 2.3 del Bloque 6): la
+     cuenta y su espacio comparten **un solo** límite, el de la cuenta. Se
+     suman los dos usos y se bloquea la fila de la cuenta padre, así que las
+     peticiones de la cuenta y las de su espacio se esperan entre sí. El
+     espacio no tiene límite propio: si lo tuviera, la demostración duplicaría
+     lo que incluye la cuota.
+   - **Tope global** (``AiUsagePolicy.global_limit``): lo consumido y lo
+     reservado por todas las cuentas en el mes, con los mismos pesos, tiene
+     que quedar por debajo del tope. Lo suma ``global_ai_usage`` (migración
+     0017), porque RLS no deja sumar entre cuentas. No se bloquea entre
+     cuentas, a propósito: sería poner en fila todas las peticiones de la
+     plataforma. Dos cuentas a la vez cerca del tope pueden pasar las dos; el
+     exceso es como mucho lo que reservan las peticiones simultáneas, y la
+     segunda barrera es el límite de gasto de la consola de Anthropic (Borja,
+     08/12/2026). Alcanzado, lanza ``GlobalLimitReachedError``: el chat dice
+     «el asistente no está disponible» (``unavailable``) y no «has llegado a
+     tu límite», porque la cuenta no lo ha gastado.
 2. **Llama al modelo** con la transacción ya cerrada: la respuesta tarda.
 3. **Registra lo gastado** en otra transacción: los tokens que informa la
    API, también cuando la respuesta no sirve (``LlmAnsweredError``). Si la
@@ -37,10 +55,11 @@ documento, la ruta, el modelo, los tokens y las horas (``ai_usage``).
 
 import asyncio
 import json
+import logging
 import math
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
-from datetime import timedelta, tzinfo
+from datetime import datetime, timedelta, tzinfo
 from typing import Final
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
@@ -48,7 +67,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel
 
 from kapataz.application.interpretation.schemas import output_json_schema
-from kapataz.application.ports.ai_usage import AiUsageEntry, AiUsageStatus
+from kapataz.application.ports.ai_usage import AiUsageEntry, AiUsageStatus, AiUsageTotals
 from kapataz.application.ports.ingestion import DocumentInterpreterPort, Interpretation
 from kapataz.application.ports.llm import (
     ChatEvent,
@@ -57,9 +76,10 @@ from kapataz.application.ports.llm import (
     UsageReported,
 )
 from kapataz.application.ports.pdf import DocumentText
-from kapataz.application.ports.persistence import UnitOfWorkFactory
+from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
 from kapataz.application.ports.structured_llm import (
     AiSettingsPort,
+    GlobalLimitReachedError,
     LlmAnsweredError,
     LlmLimitReachedError,
     LlmNotConfiguredError,
@@ -70,7 +90,7 @@ from kapataz.application.ports.structured_llm import (
     StructuredRequest,
     render_document,
 )
-from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.accounts.model import TenantId, TenantKind, demo_tenant_id
 from kapataz.domain.ai_usage.model import (
     CostWeights,
     MonthlyTokenLimit,
@@ -90,7 +110,10 @@ USAGE_TIMEZONE: Final = ZoneInfo("Europe/Madrid")
 # proceso que murió sin cerrarla.
 PENDING_TTL: Final = timedelta(minutes=10)
 
+_log = logging.getLogger(__name__)
+
 LIMIT_REACHED_MESSAGE: Final = "La cuenta ha agotado su límite mensual de uso de IA."
+GLOBAL_LIMIT_REACHED_MESSAGE: Final = "Se ha alcanzado el tope global de uso de IA de este mes."
 NOT_CONFIGURED_MESSAGE: Final = "El superadministrador no ha fijado el modelo de esta ruta."
 
 # Entrada estimada de la reserva (LLM10): caracteres / RESERVATION_CHARS_PER_TOKEN,
@@ -164,12 +187,70 @@ def estimated_chat_input_tokens(request: ChatRequest, previous_outputs: int = 0)
 
 @dataclass(frozen=True, slots=True)
 class AiUsagePolicy:
-    """Límite mensual de cada cuenta y cómo se cuenta (el valor sale de la configuración)."""
+    """Límite mensual de cada cuenta, tope global y cómo se cuentan (valores de la configuración).
+
+    ``global_limit`` es el tope de toda la plataforma en el mes, en la misma
+    unidad que el de cada cuenta (ADR-028). None solo en pruebas y en el
+    arnés de evaluación: la app siempre lo fija.
+    """
 
     limit: MonthlyTokenLimit
     zone: tzinfo = field(default=USAGE_TIMEZONE)
     pending_ttl: timedelta = PENDING_TTL
     weights: CostWeights = field(default_factory=CostWeights)
+    global_limit: MonthlyTokenLimit | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class UsageGroup:
+    """Las cuentas que comparten un límite: la cuenta y su espacio de demostración.
+
+    ``root`` es la cuenta cuyo límite cuenta (y cuya fila se bloquea);
+    ``members``, la cuenta y su espacio, exista o no (sin espacio, suma 0).
+    """
+
+    root: TenantId
+    members: tuple[TenantId, ...]
+
+
+async def usage_group(uow: UnitOfWork, tenant_id: TenantId) -> UsageGroup:
+    """El grupo de ``tenant_id``. Deja fijada la cuenta ``tenant_id``.
+
+    La fila de la cuenta se ve con ella fijada (RLS). Un espacio de
+    demostración la lleva a su cuenta padre; el id del espacio de una cuenta se
+    deriva del suyo (``demo_tenant_id``), sin leer nada más.
+    """
+    await uow.set_tenant(tenant_id)
+    tenant = await uow.accounts.get_tenant(tenant_id)
+    root = tenant_id
+    if tenant is not None and tenant.kind is TenantKind.DEMO and tenant.parent_tenant_id:
+        root = tenant.parent_tenant_id
+    return UsageGroup(root=root, members=(root, demo_tenant_id(root)))
+
+
+async def group_totals(
+    uow: UnitOfWork, group: UsageGroup, start: datetime, *, pending_since: datetime
+) -> AiUsageTotals:
+    """El uso del grupo desde ``start``: cada cuenta con la suya fijada, como exige RLS.
+
+    Deja fijada la última del grupo: quien escriba después fija la suya.
+    """
+    consumed = TokenCount()
+    reserved = 0
+    for member in group.members:
+        await uow.set_tenant(member)
+        totals = await uow.ai_usage.totals_since(start, pending_since=pending_since)
+        consumed += totals.consumed
+        reserved += totals.reserved
+    return AiUsageTotals(consumed=consumed, reserved=reserved)
+
+
+def global_limit_reached(policy: AiUsagePolicy, totals: AiUsageTotals) -> bool:
+    """Si el tope global ya no admite otra petición: lo consumido más lo reservado llega a él."""
+    if policy.global_limit is None:
+        return False
+    consumed = totals.consumed.weighted(policy.weights)
+    return not policy.global_limit.admits(consumed=consumed, reserved=totals.reserved)
 
 
 class AiUsageMeter:
@@ -228,19 +309,30 @@ class AiUsageMeter:
         if await self._settings.for_route(route) is None:
             raise LlmNotConfiguredError(NOT_CONFIGURED_MESSAGE)
         now = self._clock.now()
+        start = usage_month_start(now, self._policy.zone)
+        pending_since = now - self._policy.pending_ttl
+        period_end = usage_month_end(now, self._policy.zone)
         async with self._uow_factory() as uow:
-            await uow.set_tenant(tenant_id)
+            group = await usage_group(uow, tenant_id)
+            # La fila de la cuenta padre: la cuenta y su espacio se esperan entre sí.
+            await uow.set_tenant(group.root)
             await uow.ai_usage.lock_account()
-            totals = await uow.ai_usage.totals_since(
-                usage_month_start(now, self._policy.zone),
-                pending_since=now - self._policy.pending_ttl,
-            )
+            totals = await group_totals(uow, group, start, pending_since=pending_since)
             if not self._policy.limit.admits(
                 consumed=totals.consumed.weighted(self._policy.weights), reserved=totals.reserved
             ):
-                raise LlmLimitReachedError(
-                    LIMIT_REACHED_MESSAGE, period_end=usage_month_end(now, self._policy.zone)
+                raise LlmLimitReachedError(LIMIT_REACHED_MESSAGE, period_end=period_end)
+            if self._policy.global_limit is not None:
+                platform = await uow.ai_usage.global_totals_since(
+                    start, pending_since=pending_since
                 )
+                if global_limit_reached(self._policy, platform):
+                    # Sin la cuenta ni cifras: es una alerta de la plataforma (ADR-028).
+                    _log.warning("uso_de_ia_tope_global_alcanzado ruta=%s", route.value)
+                    raise GlobalLimitReachedError(
+                        GLOBAL_LIMIT_REACHED_MESSAGE, period_end=period_end
+                    )
+            await uow.set_tenant(tenant_id)
             entry = AiUsageEntry(
                 id=self._new_id(),
                 tenant_id=tenant_id,

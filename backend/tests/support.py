@@ -16,7 +16,7 @@ from kapataz.api.app import create_app
 from kapataz.api.cookies import AuthCookies
 from kapataz.api.csrf import CSRF_HEADER
 from kapataz.application.agent.action_executors import PendingActionExecutors
-from kapataz.application.agent.orchestrator import UnmeteredBinder
+from kapataz.application.agent.orchestrator import LlmBinder, UnmeteredBinder
 from kapataz.application.ports.agent import AgentStore
 from kapataz.application.ports.document_changes import DocumentChangeFeed
 from kapataz.application.ports.email import EmailPort
@@ -173,6 +173,7 @@ def harness(
     pseudonymizer: PseudonymizerPort | None = None,
     agent_store: AgentStore | None = None,
     action_executors: PendingActionExecutors | None = None,
+    llm_binder: LlmBinder | None = None,
 ) -> Iterator[Harness]:
     resolved = settings or make_settings()
     clock = FrozenClock(START)
@@ -196,7 +197,7 @@ def harness(
         document_changes=changes,
         pseudonymizer=pseudonymizer,
         agent_store=store,
-        llm_binder=UnmeteredBinder(),
+        llm_binder=llm_binder or UnmeteredBinder(),
         action_executors=action_executors,
     )
     if on_shutdown is None:

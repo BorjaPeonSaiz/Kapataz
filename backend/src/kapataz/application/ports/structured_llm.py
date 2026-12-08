@@ -170,6 +170,17 @@ class LlmLimitReachedError(LlmUnavailableError):
         self.period_end = period_end
 
 
+class GlobalLimitReachedError(LlmLimitReachedError):
+    """La plataforma ha alcanzado su tope global del mes; la cuenta puede tener margen (ADR-028).
+
+    Es un límite como el de la cuenta para quien cuenta el uso (no se llama al
+    modelo, el interruptor no lo toma por un fallo y la traza queda en
+    ``limite``), pero el chat no le dice al usuario que ha agotado su límite,
+    porque no lo ha hecho: le dice que el asistente no está disponible (Borja,
+    08/12/2026; error ``unavailable``, sin ``period_end``).
+    """
+
+
 class LlmNotConfiguredError(LlmUnavailableError):
     """El superadministrador no ha fijado el modelo o el ``effort`` de la ruta."""
 

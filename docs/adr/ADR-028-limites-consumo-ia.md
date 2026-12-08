@@ -3,6 +3,7 @@
 - **Estado:** Propuesto
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-11-29. Reserva con la entrada estimada y topes de entrada y de tiempo de la ingesta (S4-02).
+- **Modificado:** 2026-12-08. Borja aprueba, en la fase 2.3 del Bloque 6, el valor provisional del tope global, el mensaje del chat al alcanzarlo, que el tope no bloquee entre cuentas y el límite compartido de la cuenta de demostración. Ver «Precisiones del Bloque 6 (Borja, 08/12/2026)». Sigue propuesto: se cierra en la fase 4 del Bloque 6, con los datos de la evaluación de pago.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-UC-01, RF-UC-02, RF-SA-03, RNF-08, RN-12
 - **Se cierra en:** Bloque 6
@@ -76,3 +77,12 @@ Se decide en el Bloque 6 con el coste medido en la evaluación de `claude-opus-5
 - Prueba de contabilidad: `ai_usage` coincide con los tokens que informa la API (con `FakeLlm` en CI y comprobado en la Fase 4).
 - Escenario «Claude no responde» (`req("RNF-08")`).
 - Alerta de gasto disparada al menos una vez a propósito (Fase 6).
+
+## Precisiones del Bloque 6 (Borja, 08/12/2026)
+
+Aprobadas en la fase 2.3 del Bloque 6. Concretan la decisión sin cerrarla: los valores definitivos se fijan en la fase 4, con el coste medido en la evaluación de pago.
+
+- **Tope global, valor provisional:** 25 millones de tokens de entrada equivalentes al mes (la unidad ponderada del límite de cada cuenta), unos 100 $ al precio de entrada de `claude-opus-5-5`. Vive en la configuración (`AI_GLOBAL_MONTHLY_TOKEN_LIMIT`) hasta que pase a `platform_settings` en el Bloque 10, con el límite de cada cuenta (RF-SA-03).
+- **Qué ve el usuario con el tope global alcanzado:** el chat responde con el error `unavailable` («El asistente no está disponible ahora. Inténtalo más tarde.»), no con `limit_reached`, porque el usuario no ha gastado su límite. El evento `usage` tampoco lo da por alcanzado: `limit_reached` es solo el de la cuenta. No cambian el contrato SSE ni el OpenAPI. Por dentro es `GlobalLimitReachedError`, una clase de límite alcanzado: no se llama al modelo, el interruptor no lo cuenta como fallo y la traza del turno queda en `limite`. Se registra como alerta de la plataforma, sin la cuenta ni cifras.
+- **El tope global no bloquea entre cuentas:** cada petición suma lo consumido y lo reservado por todas las cuentas, pero no espera a las demás, porque eso pondría en fila todas las peticiones de la plataforma. Dos cuentas a la vez cerca del tope pueden pasar las dos; el exceso queda acotado por lo que reservan las peticiones simultáneas. La segunda barrera es el límite de gasto del espacio de trabajo en la consola de Anthropic, que se fija antes del despliegue (Bloque 12).
+- **Cuenta de demostración:** comparte el límite de su cuenta padre en los dos sentidos. Lo que gasta el espacio cuenta contra la cuenta y lo que gasta la cuenta, contra el espacio; los dos ven el mismo porcentaje y se bloquea la fila de la cuenta padre, así que sus peticiones se esperan entre sí. El espacio no tiene límite propio: si lo tuviera, la demostración duplicaría lo que incluye la cuota (RF-CF-04, RN-13).

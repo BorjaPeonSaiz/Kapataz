@@ -51,8 +51,16 @@ MAX_DOCUMENTS: Final = 5
 MAX_FRAGMENTS: Final = 3
 SEARCHES_PER_TURN: Final = 3
 SEARCHES_PER_HOUR: Final = 60
-# Provisional hasta calibrarlo con las consultas de desarrollo (hueco 22).
-DEFAULT_MIN_VECTOR_SIMILARITY: Final[float | None] = None
+# Calibrado con las 60 consultas de desarrollo y jina-embeddings-v2-base-es (hueco 22,
+# fase 2.3 del Bloque 6; docs/04 §7.6): la paráfrasis buena más floja que solo llega
+# por vectores tiene 0,1575 de similitud, y la regla, fijada antes de medir, deja el
+# umbral 0,02 por debajo, a la centésima. No pierde ningún relevante, pero tampoco
+# vacía ninguna de las consultas sin relevantes (su similitud máxima va de 0,15 a
+# 0,50): con este modelo, ningún umbral fijo separa las dos cosas. Solo quita lo muy
+# lejano; «no hay ningún trabajo parecido» lo decide sobre todo el modelo, que ve
+# los fragmentos. Depende del modelo de embeddings: al cambiarlo, se recalibra.
+# Aprobado por Borja (08/12/2026).
+DEFAULT_MIN_VECTOR_SIMILARITY: Final[float | None] = 0.13
 
 TOO_MANY_IN_TURN: Final = "Ya se ha buscado {limit} veces en este turno: responde con lo que hay."
 TOO_MANY_IN_HOUR: Final = (

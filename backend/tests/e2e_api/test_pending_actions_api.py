@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.assistant.pending_action import PENDING_ACTION_TTL
 from tests.pending_action_support import (
     OTHER_SIGNER,
@@ -198,7 +199,7 @@ def test_confirmar_sin_suscripcion_activa_responde_403():
     with harness(action_executors=executors_with(RecordingExecutor())) as h:
         tenant_id, user_id = _logged_in(h)
         action = _proposed(h, tenant_id, user_id)
-        h.subscriptions.deactivate(tenant_id)
+        h.subscriptions.deactivate(TenantId(tenant_id))
         response = h.post(f"/api/pending-actions/{action.id}/confirm")
 
     assert response.status_code == 403

@@ -75,9 +75,24 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - 44 ficheros de `frontend/src` aparecen modificados solo por finales de línea (un `prettier --write` del agente). `git diff` está vacío y no entran en un commit.
 - **ADR-018 y `audit_events`:** el registro de la confirmación pasa a los Bloques 7 y 8, con el primer ejecutor (Borja, 08/12/2026). Está anotado en el ADR y en `docs/pendientes.md`.
 
-**Siguiente: fase 2.3:** `ingeniero-ia` a la vez que `qa-testing` (`evals/agent/` y las 40 consultas nuevas a ciegas). Pendiente para `qa-testing`: CA-CH-35 y CA-CH-38 con Playwright.
+**Fase 2.3: hecha (08/12/2026; commit en la rama, sin push).** Engram: `bloque-6/decisiones-fase-2-3`, `bloque-6/qa-fase-2-3`, `bloque-6/qa-demo-facturacion`, `bloque-6/ia-fase-2-3` y `bloque-6/ia-tope-global-y-trampas`.
 
-Después, la fase 2.3, la revisión de seguridad intermedia, la fase 3 (la única de pago) y la fase 4 (cierre de ADR y PR). Propuesta completa en Engram, `bloque-6/propuesta-fase-1`.
+- **`qa-testing`:**
+  - `evals/agent/` con 84 preguntas (reparto 20/12/12/10/10/10/10) y `tools/agent_dataset.py`; sus cifras se comprueban contra PostgreSQL;
+  - 40 consultas de recuperación de extremo a extremo, escritas a ciegas (`queries-e2e-test.json`);
+  - la demo emite 4 facturas en la serie `FK` y registra sus cobros, y envía 2 presupuestos por profesional (`tools/demo_billing.py`).
+- **`ingeniero-ia`:**
+  - `tools/measure_agent.py`, con piloto de 5 $ como máximo; la ejecución completa exige un piloto real antes. El modo de pago nunca corre en CI y tiene un tope de 70 $;
+  - umbral 0,13, interruptor tras 5 fallos, la demo comparte el límite con su cuenta padre y tope global de 25 M (al alcanzarlo, `unavailable`);
+  - las trampas pasan por la detección de la ingesta;
+  - precisiones en ADR-028.
+- **Decisiones de Borja (08/12/2026):** aprobadas las once recomendaciones. Playwright de CA-CH-35 y 38, al Bloque 11; límite de gasto en la consola de Anthropic, al Bloque 12 (`docs/pendientes.md`).
+- **Hilo principal:** 11 errores de `mypy tests` corregidos, tres de ellos en ficheros del commit de la fase 2.2.
+- **Verificación del hilo principal:**
+  - backend: ruff, format, mypy (código y pruebas), contratos de importación, trazabilidad y `--check` de los datasets en verde; 3827 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract);
+  - frontend: type-check y 276 pruebas.
+
+**Siguiente:** revisión de seguridad intermedia (`seguridad-ia`), la fase 3 (la única de pago: piloto y después la ejecución completa, unos 12 $ de los 45 aprobados) y la fase 4 (memoria de la api, cierre de ADR y PR). Propuesta completa en Engram, `bloque-6/propuesta-fase-1`.
 
 **Decisiones de Borja (04/12/2026; Engram `bloque-6/decisiones-fase-1`):**
 
@@ -98,7 +113,12 @@ Después, la fase 2.3, la revisión de seguridad intermedia, la fase 3 (la únic
 
 Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
 
-- ADR-028, para cerrarlo en este bloque: el lector de uso del chat (`application/ai_usage/monthly_usage.py`) no hace que la cuenta de demostración comparta el límite de su cuenta padre ni tiene en cuenta el tope global (fase 2.2, `backend-fastapi`).
+- Por confirmar con Borja (fase 2.3, 08/12/2026):
+  - la serie `FK` de las facturas de la demo y los datos de su sistema de facturación (`DEMO_SYSTEM`, NIF sintético);
+  - en la ingesta, con el tope global alcanzado el documento queda en `ai_limit_reached` con el texto «límite de la cuenta», la misma incoherencia que se corrigió en el chat;
+  - el piloto cuesta unos 1,2 $ en el escenario central, frente al tope de 5 $;
+  - la trampa escaneada `albanil/doc-053` necesita Tesseract en la máquina que prepara la medida.
+- Memoria de la api con jina y spaCy (D10): sin medir. Hay que reconstruir la imagen con jina (unos 644 MB). Se hace en la fase 4, antes del PR.
 - Para la revisión de seguridad intermedia: `chat_fallido` (`api/sse.py`) registra la excepción completa con `_log.exception`; comprobar que no puede llevar contenido a los logs.
 - CI, job `imagen`: arreglado sin commit (04/12/2026) el paso «Logs de Compose si algo falla», que fallaba si el job caía antes del arranque y aún no existía `.env.local`. Comprobarlo en el próximo CI.
 
@@ -116,6 +136,7 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 - **Prettier en Windows:** con `core.autocrlf=true`, `npm run lint` falla en local en 9 ficheros de configuración de `frontend/` (CRLF en la copia de trabajo y LF en el índice). En el CI de Linux pasa; no es un error del código.
 - **Escapes Unicode con Write y Edit:** las herramientas convierten `\u00a0`, `\u2028` y otros escapes del contenido en el carácter literal (también en Markdown). En ficheros con expresiones regulares, usa `\N{NO-BREAK SPACE}` o escribe esas partes con un script de Python, y comprueba después que no han entrado caracteres invisibles.
 - **Puertos reservados en Windows:** los rangos 55458-55657 están reservados por el sistema; un contenedor publicado en, por ejemplo, el 55471 no arranca. Usa puertos fuera de ese rango (55440 o 56481, por ejemplo).
+- **mypy de las pruebas:** el CI pasa `uv run mypy --strict` y además `uv run mypy tests`, con la configuración propia de `pyproject.toml`. La orden de `CLAUDE.md` (`mypy src`) no cubre las pruebas, así que hay que pedir las dos en cada encargo.
 - **ShellCheck en PowerShell:** no expande `deploy/*.sh`; hay que lanzarlo desde Bash.
 - `docs/consultas/` está en `.gitignore`: las consultas a profesionales son privadas y solo existen en local.
 - `docs/01-especificacion.md` se genera desde §1 y §3 del plan: si cambia un RF, RN o RNF, se cambia en el plan y se regenera, o se editan los dos a la vez.

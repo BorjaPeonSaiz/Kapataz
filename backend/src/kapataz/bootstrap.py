@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kapataz.api.app import create_app
 from kapataz.application.agent.action_executors import PendingActionExecutors
+from kapataz.application.agent.circuit_breaker import GuardedBinder, LlmCircuitBreaker
 from kapataz.application.agent.executors import ToolExecutor, ToolRegistry
 from kapataz.application.agent.orchestrator import AgentOrchestrator, LlmBinder, UnmeteredBinder
 from kapataz.application.agent.query_tools import query_executors
@@ -244,18 +245,27 @@ def build_chat_binder(
     """Con Claude, cada petición del chat se cuenta en la cuenta y en su turno (ADR-028).
 
     El límite se comprueba antes de enviar nada. Con ``FakeLlm`` no sale nada
-    del servidor y no se cuenta.
+    del servidor y no se cuenta. Por fuera de la contabilidad va el interruptor
+    (RNF-08): tras 5 fallos seguidos, 60 s sin llamar al modelo y sin reservar.
     """
+    breaker = LlmCircuitBreaker(clock)
     match settings.llm_backend:
         case "fake":
-            return UnmeteredBinder()
+            return GuardedBinder(UnmeteredBinder(), breaker)
         case "claude":
-            return AiUsageMeter(uow_factory, clock, build_ai_usage_policy(settings), ai_settings)
+            meter = AiUsageMeter(uow_factory, clock, build_ai_usage_policy(settings), ai_settings)
+            return GuardedBinder(meter, breaker)
 
 
 def build_ai_usage_policy(settings: Settings) -> AiUsagePolicy:
-    """El límite mensual de IA de cada cuenta (ADR-028): el mismo para contar y para avisar."""
-    return AiUsagePolicy(limit=MonthlyTokenLimit(settings.ai_monthly_token_limit))
+    """El límite mensual de IA de cada cuenta y el tope global (ADR-028).
+
+    El mismo para contar y para avisar, en el chat y en la ingesta.
+    """
+    return AiUsagePolicy(
+        limit=MonthlyTokenLimit(settings.ai_monthly_token_limit),
+        global_limit=MonthlyTokenLimit(settings.ai_global_monthly_token_limit),
+    )
 
 
 def build_llm(settings: Settings, ai_settings: AiSettingsPort) -> LlmPort:
@@ -426,12 +436,7 @@ def build_interpreter(
     # límite mensual, comprobado antes de enviarla (ADR-028). Si la ruta no
     # tiene modelo, no se reserva nada.
     ai_settings = SqlAiSettings(engine)
-    meter = AiUsageMeter(
-        uow_factory,
-        clock,
-        AiUsagePolicy(limit=MonthlyTokenLimit(settings.ai_monthly_token_limit)),
-        ai_settings,
-    )
+    meter = AiUsageMeter(uow_factory, clock, build_ai_usage_policy(settings), ai_settings)
     return MeteredInterpreter(
         ClaudeStructuredLlm(settings.anthropic_api_key, ai_settings),
         meter,

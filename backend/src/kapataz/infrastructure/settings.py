@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     # ADR-028 deja la unidad y los valores para el Bloque 6, y el Bloque 10 los pasa a
     # platform_settings para que los fije el superadministrador (RF-SA-03).
     ai_monthly_token_limit: int = Field(default=2_000_000, gt=0)
+    # Tope global de toda la plataforma en el mes, en la misma unidad (tokens de entrada
+    # equivalentes, ADR-028). 25 millones, unos 100 $ al precio de entrada de
+    # claude-opus-5-5: provisional aprobado por Borja (08/12/2026) hasta que pase a
+    # platform_settings en el Bloque 10, con el de cada cuenta (RF-SA-03).
+    ai_global_monthly_token_limit: int = Field(default=25_000_000, gt=0)
     registration_open: bool = False
     registration_allowlist: Annotated[tuple[EmailAddress, ...], NoDecode] = ()
     email_backend: Literal["fake", "smtp"] = "fake"

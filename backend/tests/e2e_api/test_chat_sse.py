@@ -3,6 +3,7 @@
 import asyncio
 import json
 from datetime import date, datetime
+from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
@@ -11,12 +12,15 @@ import pytest
 from kapataz.api.schemas.chat import ChatErrorOut, ChatSourcesOut, ChatStepOut, ChatUsageOut
 from kapataz.api.sse import (
     ASSISTANT_LIMIT_REACHED,
+    ASSISTANT_UNAVAILABLE,
     CHAT_EVENT_SCHEMA,
     chat_events,
     inline_schema,
 )
 from kapataz.application.agent.events import TurnStarted
 from kapataz.application.agent.tool_specs import tool_definitions
+from kapataz.application.ai_usage.metering import AiUsageMeter
+from kapataz.application.ai_usage.monthly_usage import MonthlyUsageReader
 from kapataz.application.ports.ai_usage import AiUsageEntry, AiUsageStatus
 from kapataz.application.ports.billing_queries import (
     CustomerMatch,
@@ -26,19 +30,32 @@ from kapataz.application.ports.billing_queries import (
 )
 from kapataz.application.ports.llm import LlmUnavailableError
 from kapataz.application.ports.pseudonymizer import PseudonymizationError
-from kapataz.application.ports.structured_llm import LlmLimitReachedError, LlmRoute
+from kapataz.application.ports.structured_llm import (
+    AiRouteSettings,
+    Effort,
+    GlobalLimitReachedError,
+    LlmLimitReachedError,
+    LlmRoute,
+)
+from kapataz.bootstrap import build_ai_usage_policy
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.ai_usage.model import TokenCount
 from kapataz.domain.assistant.ids import AgentRunId, ConversationId
 from kapataz.domain.assistant.policy import AgentRoute
 from kapataz.domain.billing.money import Money
 from kapataz.domain.customers.model import CustomerId
+from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.llm.fake_llm import FakeFailure, FakeLlm, FakeReply, FakeToolCall
+from kapataz.infrastructure.llm.static_ai_settings import StaticAiSettings
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
 from tests.billing_support import add_customer
+from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.fakes.recording import RecordingLlm
-from tests.support import harness, make_settings, parse_sse
+from tests.support import START, harness, make_settings, parse_sse
+
+if TYPE_CHECKING:
+    from pydantic import BaseModel
 
 EMAIL = "ana@example.com"
 
@@ -301,7 +318,7 @@ def _scripted_billing(h) -> CustomerId:
     return marta
 
 
-def _events(response) -> list[tuple[str, dict]]:
+def _events(response) -> list[tuple[str, dict[str, Any]]]:
     return [(name, json.loads(data)) for name, data in parse_sse(response.text)]
 
 
@@ -390,7 +407,7 @@ def test_una_consulta_que_falla_manda_su_paso_como_fallida():
     with harness(llm=llm) as h:
         _logged_in(h)
         _scripted_billing(h)
-        h.memory_uow.billing_queries.invoiced_documents = _failing_query
+        h.memory_uow.billing_queries.invoiced_documents = _failing_query  # type: ignore[method-assign]
         response = h.post("/api/chat", {"message": "¿Cuánto le facturé a Marta?"})
 
     steps = [data for name, data in _events(response) if name == "step"]
@@ -492,6 +509,53 @@ def test_el_limite_alcanzado_lleva_su_codigo_y_la_fecha_de_renovacion():
     }
 
 
+@pytest.mark.req("RF-UC-02")
+@pytest.mark.req("RNF-08")
+def test_el_tope_global_llega_como_no_disponible_y_sin_fecha_de_renovacion():
+    # ADR-028 (Borja, 08/12/2026): el usuario no ha gastado su límite.
+    renewal = datetime(2026, 12, 1, tzinfo=ZoneInfo("Europe/Madrid"))
+
+    async def platform_paused():
+        yield TurnStarted(ConversationId(UUID(int=1)), AgentRunId(UUID(int=2)))
+        raise GlobalLimitReachedError("tope global", period_end=renewal)
+
+    async def drain() -> list[str]:
+        return [chunk async for chunk in chat_events(platform_paused())]
+
+    [_, (name, data)] = parse_sse("".join(asyncio.run(drain())))
+
+    assert name == "error"
+    assert json.loads(data) == {"code": "unavailable", "detail": ASSISTANT_UNAVAILABLE}
+
+
+@pytest.mark.req("RF-UC-02")
+@pytest.mark.req("RNF-08")
+def test_con_el_tope_global_alcanzado_el_chat_no_llama_al_modelo_y_dice_no_disponible():
+    llm = RecordingLlm(script=[FakeReply(text="Hola.")])
+    settings = make_settings(ai_global_monthly_token_limit=1_000)
+    factory = MemoryUnitOfWorkFactory()
+    # El chat contado como con Claude (``build_chat_binder``), con el doble del modelo.
+    meter = AiUsageMeter(
+        factory,
+        FrozenClock(START),
+        build_ai_usage_policy(settings),
+        StaticAiSettings({LlmRoute.CHAT: AiRouteSettings(model="fake-llm", effort=Effort.LOW)}),
+    )
+    with harness(settings, llm=llm, uow_factory=factory, llm_binder=meter) as h:
+        tenant_id, _ = _logged_in_ids(h)
+        # Lo gasta otra cuenta: la de la sesión no ha consumido nada.
+        asyncio.run(_consume(h, TenantId(uuid4()), input_tokens=1_000))
+        events = _events(h.post("/api/chat", {"message": "hola"}))
+        reader = MonthlyUsageReader(h.uow_factory, h.clock, build_ai_usage_policy(settings))
+        status = asyncio.run(reader.status(tenant_id))
+
+    assert llm.received == []
+    assert events[-1] == ("error", {"code": "unavailable", "detail": ASSISTANT_UNAVAILABLE})
+    assert "usage" not in [name for name, _ in events]
+    # El uso del mes de la cuenta no dice «límite alcanzado».
+    assert (status.percent_used, status.limit_reached) == (0, False)
+
+
 @pytest.mark.req("RNF-08")
 @pytest.mark.parametrize(
     ("failure", "code"),
@@ -533,7 +597,7 @@ def test_todos_los_eventos_del_turno_cumplen_su_esquema_publicado():
         _scripted_billing(h)
         response = h.post("/api/chat", {"message": "¿Quién es Marta?"})
 
-    models = {
+    models: dict[str, type[BaseModel]] = {
         "step": ChatStepOut,
         "sources": ChatSourcesOut,
         "usage": ChatUsageOut,

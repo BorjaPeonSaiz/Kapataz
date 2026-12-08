@@ -555,27 +555,17 @@ class MemoryAiUsage(_Scoped):
         self._uow.lock_log.append(f"ai_usage:{self._tenant}")
 
     async def totals_since(self, start: datetime, *, pending_since: datetime) -> AiUsageTotals:
-        rows = [
-            row
-            for row in self._s.ai_usage.values()
-            if row.tenant_id == self._tenant and row.entry.started_at >= start
-        ]
-        reserved = sum(
-            row.entry.reserved_tokens
-            for row in rows
-            if row.status is AiUsageStatus.PENDING and row.entry.started_at >= pending_since
+        return _usage_totals(
+            [row for row in self._s.ai_usage.values() if row.tenant_id == self._tenant],
+            start,
+            pending_since,
         )
-        return AiUsageTotals(
-            consumed=TokenCount(
-                input_tokens=sum(row.tokens.input_tokens for row in rows),
-                output_tokens=sum(row.tokens.output_tokens for row in rows),
-                cache_creation_input_tokens=sum(
-                    row.tokens.cache_creation_input_tokens for row in rows
-                ),
-                cache_read_input_tokens=sum(row.tokens.cache_read_input_tokens for row in rows),
-            ),
-            reserved=reserved,
-        )
+
+    async def global_totals_since(
+        self, start: datetime, *, pending_since: datetime
+    ) -> AiUsageTotals:
+        # Como global_ai_usage (0017): todas las cuentas, sin necesitar la fijada.
+        return _usage_totals(list(self._s.ai_usage.values()), start, pending_since)
 
     async def add(self, entry: AiUsageEntry) -> None:
         self._check(entry.tenant_id)
@@ -596,6 +586,26 @@ class MemoryAiUsage(_Scoped):
         self._s.ai_usage[entry_id] = replace(
             row, status=status, model=model, tokens=tokens, finished_at=finished_at
         )
+
+
+def _usage_totals(
+    all_rows: list["AiUsageRecord"], start: datetime, pending_since: datetime
+) -> AiUsageTotals:
+    rows = [row for row in all_rows if row.entry.started_at >= start]
+    reserved = sum(
+        row.entry.reserved_tokens
+        for row in rows
+        if row.status is AiUsageStatus.PENDING and row.entry.started_at >= pending_since
+    )
+    return AiUsageTotals(
+        consumed=TokenCount(
+            input_tokens=sum(row.tokens.input_tokens for row in rows),
+            output_tokens=sum(row.tokens.output_tokens for row in rows),
+            cache_creation_input_tokens=sum(row.tokens.cache_creation_input_tokens for row in rows),
+            cache_read_input_tokens=sum(row.tokens.cache_read_input_tokens for row in rows),
+        ),
+        reserved=reserved,
+    )
 
 
 class MemoryPendingActions(_Scoped):

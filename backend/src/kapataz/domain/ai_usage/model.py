@@ -54,6 +54,17 @@ class TokenCount:
         ):
             raise InvalidAiUsageError("Los tokens de una petición no pueden ser negativos.")
 
+    def __add__(self, other: "TokenCount") -> "TokenCount":
+        """La suma partida a partida: el uso de varias peticiones o de varias cuentas."""
+        return TokenCount(
+            input_tokens=self.input_tokens + other.input_tokens,
+            output_tokens=self.output_tokens + other.output_tokens,
+            cache_creation_input_tokens=(
+                self.cache_creation_input_tokens + other.cache_creation_input_tokens
+            ),
+            cache_read_input_tokens=self.cache_read_input_tokens + other.cache_read_input_tokens,
+        )
+
     @property
     def counted(self) -> int:
         """Todo lo procesado, caché incluido, sin ponderar: el volumen de la petición."""

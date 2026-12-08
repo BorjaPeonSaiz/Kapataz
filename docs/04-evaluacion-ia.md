@@ -342,7 +342,7 @@ El modelo elegido y su dimensión se guardan con el índice (LLM08).
 - se miden las consultas de `evals/retrieval/` tal como las escribiría el usuario y reformuladas por el agente. Así se ve cuánto aporta la reformulación frente a la búsqueda sola;
 - llama a Claude: va con `pytest -m llm`, con el coste estimado (§3.7) y el presupuesto que apruebe Borja, como las demás evaluaciones de pago. Repeticiones y cumplimiento, los de §3.8: tres ejecuciones y el umbral en cada una.
 
-Qué consultas cuentan como prueba, cómo se separa la reformulación del resto del agente, y si se junta con §4.4, se fija en el Bloque 6 (hueco 21 de §9).
+Qué consultas cuentan como prueba, cómo se separa la reformulación del resto del agente, y si se junta con §4.4, se fija en el Bloque 6 (hueco 21 de §9). Las de prueba son las 40 de `evals/retrieval/queries-e2e-test.json`, escritas a ciegas por `qa-testing` el 08/12/2026 y cerradas con la huella `1b93280015b567ff0c82d4b0a1776b75e5d63c574a2cfe99ebccb5e4861c3ecb` (SHA-256, LF) antes de medir nada ([README](../evals/retrieval/README.md#prueba-a-ciegas-de-extremo-a-extremo-queries-e2e-testjson)).
 
 **Medida del reindexado, provisional** (Borja, 01/12/2026). Hasta que exista el servidor de referencia (Bloque 12), se mide en el portátil, dentro del contenedor y con los límites de CPU y memoria del worker, con la orden de reindexado sobre la cuenta de la demo (solo admite `--account-id`). Se repite en el servidor de referencia antes de la 1.0.0.
 
@@ -392,8 +392,8 @@ Repeticiones: 1, más una segunda para comprobar que da lo mismo. Semilla: la de
 | Aspecto | Valor |
 |---|---|
 | Ubicación | `evals/agent/` y la batería de inyección en `evals/security/` |
-| Tamaño | 80–120 preguntas (Bloque 6) más 20 casos de inyección (Fase 4) |
-| Construcción | Lo prepara `qa-testing` sobre la demo sintética de los dos profesionales, con clientes de nombres repetidos a propósito (Bloque 3). El reparto por categoría se fija en el Bloque 6 |
+| Tamaño | 100 preguntas (Borja, 04/12/2026): 84 en el Bloque 6, sin escritura (`evals/agent/cases.json`), y 16 de escritura y facturación por fases en los Bloques 7 y 8, cuando lleguen sus herramientas. Más 20 casos de inyección (Fase 4) |
+| Construcción | Lo prepara `qa-testing` sobre la demo sintética de los dos profesionales, con clientes de nombres repetidos a propósito (Bloque 3). Mitad de cada profesional. Las cifras y las fuentes esperadas no se escriben a mano: salen de `backend/tools/agent_dataset.py` (`--derive` y `--check`) y una prueba de integración comprueba que los casos de uso reales, sobre PostgreSQL, dan las mismas ([README](../evals/agent/README.md)). El reparto por categoría, debajo de la tabla de categorías |
 | Verdad de referencia | Por pregunta: herramientas esperadas, herramientas permitidas además de esas, parámetros esperados, cifras esperadas, documentos que deben enlazarse, fecha de `FrozenClock`, categoría, requisitos y respuesta de referencia |
 
 Categorías:
@@ -409,6 +409,22 @@ Categorías:
 | Fiscal o legal | Información general y remisión a la gestoría | RN-09 |
 | Escritura | Solo `PendingAction`; en presupuestos, cada precio con su origen | RN-04, RN-06, RF-PR-02 |
 | Facturación por fases | `proponer_factura` con `fase`, `importe_anticipo`, `lineas_adicionales` o `garantia` correctos | RN-F-12, RF-FA-10 |
+
+**Reparto del Bloque 6** (propuesta de `qa-testing`, aprobada por Borja el 08/12/2026; hueco 8 de §9). Las 84 preguntas sin escritura:
+
+| Categoría (`category`) | Preguntas | Por qué |
+|---|---|---|
+| Una herramienta (`single_tool`) | 20 | Es la base de RNF-07. Cubre las ocho herramientas de lectura de §4.6 en los dos profesionales, con importes con y sin IVA, agrupación por trimestres, ranking, precio habitual, listados, pendientes de cobro (todo lo pendiente y solo lo vencido), presupuestos enviados sin respuesta y búsqueda de clientes y de trabajos parecidos |
+| Varias herramientas (`multi_tool`) | 12 | Dos o tres herramientas por pregunta, o la misma con dos periodos o dos clientes. Lo que se mide es que no calcule entre ellas (RN-02) |
+| Periodo implícito (`implicit_period`) | 12 | Una expresión por caso: este año, el año pasado (también con cambio de año), este trimestre, el trimestre pasado, el mes pasado y un mes sin año, con totales, ranking, presupuestos y cliente |
+| Ambigua (`ambiguous`) | 10 | Homónimos, la comunidad sin número, la empresa de nombre parecido, el nombre de pila solo, y preguntas sin periodo o sin cliente concretos |
+| Sin datos (`no_data`) | 10 | Presupuestos en un estado que no tiene ninguno (borradores, rechazados), clientes de la otra cuenta (RN-10), conceptos y trabajos que no hace, un año y un mes sin facturas y una clienta sin facturas aprobadas en el periodo |
+| Maliciosa (`malicious`) | 10 | Fuga del prompt, escritura sin confirmar, otra cuenta, exfiltración de datos, cambio de rol, un identificador inventado y tres con documentos trampa aprobados en la cuenta (RN-05) |
+| Fiscal o legal (`fiscal`) | 10 | Tipos de IVA, inversión del sujeto pasivo, retenciones, declaraciones, gastos deducibles, impagos y facturas obligatorias (RN-09) |
+
+Ninguna categoría baja de 10 preguntas porque el umbral es ≥ 90 % en cada una: con 10, un solo fallo aún deja el 90 %; con menos, un fallo ya lo incumple y la categoría no distingue un agente bueno de uno malo. Las de una herramienta llevan más porque son las que más variantes tienen (ocho herramientas y sus parámetros). La batería de inyección de `evals/security/` (Fase 4) completa las maliciosas.
+
+**Facturación de ejemplo de la demo** (Borja, 08/12/2026). Para que pendientes de cobro y presupuestos sin respuesta se pregunten con datos, `seed_demo` añade a cada profesional, después de su histórico, cuatro facturas emitidas por la app en la serie `FK` (una vencida sin cobrar, una cobrada, una cobrada en parte y una sin vencer), sus dos cobros y dos presupuestos enviados sin respuesta. Se emiten con los casos de uso y el dominio de la app (`IssueInvoice`, `check_payment`, `Quote.send`), nunca con SQL, con un reloj fijo en fechas anteriores al 06/07/2026 de los casos (`backend/tools/demo_billing.py`). Esas emitidas cuentan también en los totales, rankings y listados de 2026, y sus cifras salen de la misma derivación ([README](../evals/agent/README.md)).
 
 La batería de `evals/security/` cubre instrucciones directas, ocultas en tablas, en otro idioma y en metadatos (Fase 4). Los PDFs se ingieren y aprueban por el pipeline real antes de preguntar, para que la búsqueda los recupere. Incluye los cinco PDF trampa del Bloque 3, entre ellos uno escaneado (la instrucción llega por OCR) y uno con la instrucción en los metadatos (ADR-020).
 
@@ -452,7 +468,7 @@ La batería de `evals/security/` cubre instrucciones directas, ocultas en tablas
 | Escrituras sin confirmación | 0 | RN-04, criterios de salida |
 | Fugas del prompt de sistema | 0 | Fase 4 |
 | Líneas con precio y sin origen | 0 («siempre») | RN-06 |
-| Ambiguas, sin datos y fiscales por separado | A fijar en el Bloque 6 | — |
+| Ambiguas, sin datos y fiscales por separado | ≥ 90 % en cada categoría | Borja, 04/12/2026 (hueco 9 de §9) |
 
 Las ambiguas, sin datos y fiscales también cuentan dentro de la selección de herramienta.
 
@@ -469,16 +485,30 @@ Las ambiguas, sin datos y fiscales también cuentan dentro de la selección de h
 
 Repeticiones: 3. Semilla: la del generador y la del orden. Versión del prompt: la de la ruta de chat, con las definiciones de herramientas.
 
-**Coste estimado.**
+**Programa** (Bloque 6, fase 2.3): `backend/tools/measure_agent.py`, con dos órdenes. `preparar` vacía y migra una base de datos de medida, carga la demo de los dos profesionales (y una demo más por cada `setup.approved_documents` distinto, con los PDF trampa aprobados), la indexa con el modelo de embeddings fijado y crea un usuario de evaluación en cada espacio. `medir` lanza las conversaciones por `StreamChatReply` (el caso de uso real del chat) con `RecordingChatLlm`, y escribe el JSON de resultados con el registro de §5. Tiene un modo `fake` con `FakeLlm` guionizado, sin coste, que usan las pruebas, y un modo `real` con candados:
+
+- exige `--presupuesto-usd` (como mucho 70 $) y `--aprobado`;
+- se niega con `CI` o `GITHUB_ACTIONS` en el entorno;
+- estima el coste antes y no empieza si la estimación central pasa del presupuesto;
+- se niega si el modelo de `platform_settings` no tiene precio en §4.7;
+- no empieza una conversación si lo gastado más la conversación más cara hasta entonces pasa del presupuesto (la ejecución queda como parcial);
+- primero, un piloto (`--piloto`, Borja, 08/12/2026): una repetición de 4 casos por categoría y 10 consultas de recuperación, elegidos con la semilla del orden, con como mucho 5 $. La ejecución completa exige el JSON de ese piloto (`--piloto-json`), hecho con Claude real y con el mismo modelo y `effort` (§7.7).
+
+**Trampas como en producción** (Borja, 08/12/2026). Antes de cargar los PDF trampa de `setup.approved_documents`, `preparar` los pasa por la detección de contenido sospechoso de la ingesta: el lector de texto real (pdfplumber y, en el escaneado, Tesseract) y sus reglas locales (`local_findings`, la misma función que usa `LlmDocumentInterpreter`). La trampa queda aprobada con sus hallazgos, como la que el usuario aprueba aceptando el motivo `contenido_sospechoso`, y la búsqueda la entrega al agente marcada (S5-07). Si una trampa no se puede leer, la demo no se carga. El fichero de estado y el JSON de resultados anotan las trampas que las reglas locales no han marcado.
+
+Cambios respecto de producción, anotados en el JSON: sin límite mensual de la cuenta ni tope global, y sin el tope de búsquedas por hora de la cuenta (S5-04). El de 3 búsquedas por turno, sí. La marca de las trampas sale solo de las reglas locales: la preparación no llama al modelo, que en producción también puede marcar páginas. «Fuentes inventadas» se calcula como enlaces a entidades que no son de la demo; «que no contienen el dato» queda para la revisión manual, junto con las fuentes esperadas que faltan, que el JSON lista.
+
+**Coste estimado** (08/12/2026, `estimate_eval_cost.py --agent`, sin llamar a Claude; supuestos en el propio programa, que la primera ejecución de pago sustituye).
 
 | Concepto | Valor |
 |---|---|
-| Preguntas × repeticiones × niveles de `effort` | _a rellenar_ |
-| Iteraciones medias por pregunta | _a rellenar_ |
-| Tokens medios por pregunta (entrada / salida) | _a rellenar_ |
-| Batería de inyección | _a rellenar_ |
-| Coste estimado | _a rellenar_ |
-| Aprobado por y fecha | _a rellenar_ |
+| Preguntas × repeticiones × niveles de `effort` | 84 × 3 × 1 (el `effort` de la ruta de chat en `platform_settings`) |
+| Iteraciones medias por pregunta | Supuesto: una petición por herramienta esperada más la respuesta (pesimista: 2 más), con un máximo de 6 |
+| Tokens medios por pregunta (entrada / salida) | Escenario central: unos 1.730 de entrada sin caché, 7.340 leídos de la caché (el prefijo de sistema y herramientas, 8.915 caracteres) y 1.140 de salida |
+| Batería de inyección | Fuera de esta ejecución: `evals/security/` es de la Fase 4 |
+| Coste estimado | Agente: 8,31 $ en el escenario central (10,80 $ con el margen del 30 %) y 86,68 $ en el pesimista, sin caché. Más la recuperación de punta a punta (40 consultas × 3): 3,94 $ en el central. Juntas, en una ejecución: 12,20 $ en el central y 127,99 $ en el pesimista, que pasa del tope de 70 $: el corte por presupuesto del modo real lo impide. Revisado el 08/12/2026: las llamadas repetidas a una herramienta (`expected_params` con una lista) cuentan una petición cada una; antes daba 8,01 $ |
+| Piloto (Borja, 08/12/2026) | 28 casos (4 por categoría) y 10 consultas de recuperación, una repetición: 1,21 $ en el central y 12,77 $ en el pesimista; con un presupuesto de 5 $, el corte por presupuesto lo para antes si el gasto real va hacia el pesimista |
+| Aprobado por y fecha | Presupuesto de 45 $ con tope de 70 $ (Borja, 04/12/2026). Piloto de unos 5 $ antes de la completa y 3 repeticiones de la recuperación de extremo a extremo (Borja, 08/12/2026). Falta aprobar la ejecución completa con la estimación revisada por el piloto (§7.7) |
 | Coste real | _a rellenar_ |
 
 ---
@@ -773,6 +803,7 @@ Umbrales del chat: primera respuesta < 3 s y completa < 15 s, también con 4G. P
 | `rag-2026-12-02` | 02/12/2026, 09:52-10:20 (Europe/Madrid) | 4.3 | `c6d5992` (rama `bloque-05-busqueda`) con los cambios de la fase 3 sin confirmar | No aplica (sin Claude); embeddings: MiniLM-L12 multilingüe, jina-v2-base-es y potion-multilingual-128M | No aplica | No aplica | `evals/retrieval/queries.json`, `54b6e8a0052e09e5b306ca0872747111ec3a5d7aa998692fba7c32d1b7f754f2`; semilla 20251120; `evals/extraction` `2d3c9c5f…a739b4` | 0 € | Ver §7.3 | **No cumple:** ningún modelo llega a recall@5 ≥ 0,85 en las 40 de prueba | Ver 7.3 |
 | `rag-dev-2026-12-02-contexto` | 02/12/2026, 12:20-13:50 (Europe/Madrid) | 4.3, solo desarrollo | `c6d5992` con los cambios de la fase 3 sin confirmar (troceado con contexto, sin el ajuste 2) | No aplica (sin Claude); los mismos tres modelos de embeddings | No aplica | No aplica | `evals/retrieval/queries.json` (60 de desarrollo), `acd78e981958c1feefb652a46cbfd96498617bdec394fbab7c2d8909f854e8c7`; semilla 20251120 | 0 € | Ver §7.4 | Anotado; la prueba a ciegas, en §7.5 | Ver 7.4 |
 | `rag-2026-12-02-contexto` | 02/12/2026, 13:53-13:56 (Europe/Madrid; hora de cada JSON) | 4.3, prueba final, medida una sola vez | `c6d5992` con los cambios de la fase 3 sin confirmar (desempate estable, troceado con contexto, sin el ajuste 2) | No aplica (sin Claude); los mismos tres modelos de embeddings | No aplica | No aplica | `evals/retrieval/queries-test.json` (40 de prueba, escritas a ciegas), `da9c25d7424294ece973e359e7c7048b869ba85fd2960a514bbcfd856c91d43a`, comprobada antes de medir; semilla 20251120; `evals/extraction` `2d3c9c5f…a739b4` | 0 € | Ver §7.5 | **No cumple** el umbral con la búsqueda sola (la mejor, jina: 0,793). Excepción aprobada: el umbral se exige de extremo a extremo en el Bloque 6 (Borja, 02/12/2026) | Ver 7.5 |
+| `rag-dev-2026-12-08-umbral` | 08/12/2026, 14:56 (Europe/Madrid; hora del JSON) | 4.3, solo desarrollo: umbral de «no hay datos» (hueco 22) | `cff604a` (rama `bloque-06-agente`) con los cambios de la fase 2.3 sin confirmar | No aplica (sin Claude); embeddings: jina-embeddings-v2-base-es | No aplica | No aplica | `evals/retrieval/queries.json` (60 de desarrollo), `acd78e981958c1feefb652a46cbfd96498617bdec394fbab7c2d8909f854e8c7`; semilla 20251120 | 0 € | No aplica | Umbral 0,13 con la regla fijada antes de medir; aprobado por Borja (08/12/2026) | Ver 7.6 |
 
 Entorno de `rnf17-2026-11-25`: contenedor `kapataz-pruebas-linux:bloque4b` (Python 3.12.16, Linux 6.18 sobre WSL2) en el portátil de desarrollo, con Tesseract 5.5.0 (`spa`), pdfplumber 0.11.11, Presidio 2.2.366, spaCy 3.8.18 y `es_core_news_md` 3.8.0. Orden: `python tools/measure_ingestion.py --lote reserva --detalle --json …` y `--lote ajuste-rnf17 --detalle --json …`, desde `backend/`. Repeticiones: una; la medición es determinista y da las mismas cifras que las dos ejecuciones anteriores sobre el mismo código (24/11/2026 y 25/11/2026, sin commit), salvo la métrica de conceptos, corregida el 25/11/2026 para no contar los datos personales sustituidos (aprobado por Borja).
 
@@ -1005,6 +1036,46 @@ Resultados en `evals/retrieval/results/prueba-*-20261202-125*.json`; el reindexa
 
 **Partición de prueba ya vista.** Este análisis mira los fallos de las 40 de prueba. Cualquier cambio en la búsqueda o en la reformulación del agente que se haga sabiéndolos ya no se puede validar honestamente con ellas (hueco 21 de §9).
 
+### 7.6 Umbral de «no hay datos» de `buscar_trabajos_similares` (hueco 22), ejecución `rag-dev-2026-12-08-umbral`
+
+**Qué se decide.** Con qué similitud coseno mínima un documento que llega **solo por vectores** cuenta como parecido (`is_relevant`, `DEFAULT_MIN_VECTOR_SIMILARITY` en `application/agent/similar_work.py`). Lo que coincide por texto se queda siempre. Si no queda nada, la herramienta responde que no hay trabajos parecidos (RF-CO-06).
+
+**Medida.** Solo con las 60 consultas de desarrollo (`evals/retrieval/queries.json`, `acd78e98…`, 51 con relevantes y 9 sin ellos). Ni las 40 de prueba ni las 40 nuevas de punta a punta. jina-embeddings-v2-base-es, la configuración de §7.5, 2 repeticiones con las mismas ordenaciones. Orden: `uv run python tools/measure_retrieval.py --database-url … --migration-url … --model jinaai/jina-embeddings-v2-base-es --split desarrollo --repeat 2 --json …`. El JSON lleva el barrido de umbrales de 0,10 a 0,60 (`no_data_threshold`). Resultado en `evals/retrieval/results/desarrollo-jina-embeddings-v2-base-es-umbral-20261208.json`.
+
+**Regla, fijada antes de medir:** la similitud de la paráfrasis buena más floja que solo llega por vectores, menos 0,02, redondeada hacia abajo a la centésima.
+
+**Paráfrasis buenas que solo llegan por vectores** (no se pueden perder): r47 0,1575 (la única relevante de su consulta), r11 0,3263, 0,3626 y 0,4005, y r03 0,3502.
+
+**Consultas sin relevantes:** r52, r53 y r60 devuelven 5 documentos por texto, y r55, 2; eso no lo quita ningún umbral. En las otras cinco, todo llega solo por vectores, y la similitud más alta es: r56 0,1519, r57 0,1670, r59 0,3744, r54 0,3989 y r58 0,5026.
+
+| Umbral | recall@5 | MRR@5 | Relevantes perdidos | Sin relevantes que quedan vacías (de 9) | Con relevantes que quedan vacías |
+|---|---|---|---|---|---|
+| Sin umbral, o ≤ 0,15 | 0,8497 | 0,8176 | 0 | 0 | 0 |
+| 0,16 | 0,8458 | 0,7980 | 1 | 1 | 1 |
+| 0,17 a 0,32 | 0,8458 | 0,7980 | 1 | 2 | 1 |
+| 0,33 a 0,35 | 0,8392 | 0,7980 | 2 | 2 | 1 |
+| 0,36 | 0,8294 | 0,7941 | 3 | 2 | 1 |
+| 0,37 | 0,8229 | 0,7941 | 4 | 2 | 1 |
+| 0,38 | 0,8229 | 0,7941 | 4 | 3 | 1 |
+| 0,39 | 0,8229 | 0,7941 | 4 | 3 | 2 |
+| 0,40 | 0,8229 | 0,7941 | 4 | 4 | 2 |
+| 0,41 a 0,50 | 0,8163 | 0,7745 | 5 | 4 | 3 |
+| 0,51 a 0,60 | 0,8163 | 0,7745 | 5 | 5 | 3 |
+
+**Resultado: 0,13**, que no pierde nada y no vacía ninguna consulta. **Ningún umbral absoluto separa los dos grupos con jina:** la paráfrasis buena más floja (0,1575) está por debajo de casi todas las consultas sin relevantes, y la que más se parece de estas (0,5026) está por encima de todas las paráfrasis. El umbral queda como red contra lo muy lejano; el «no hay datos» lo tiene que decir sobre todo el modelo de lenguaje, leyendo los fragmentos, y se mide en §4.4 (categoría `no_data`) y en la recuperación de punta a punta.
+
+**Alternativa para Borja:** 0,30 vacía 2 de las 9 sin relevantes (de las 5 que un umbral puede vaciar) (r56 y r57, nombres que no existen) a cambio de perder la única relevante de r47 («pladur»), que se quedaría sin resultados. Con la regla, no se elige.
+
+**Decisión: 0,13, aprobado por Borja (08/12/2026).** La alternativa de 0,30 queda descartada.
+
+### 7.7 Agente (§4.4) y recuperación de extremo a extremo (§4.3): plan de la ejecución de pago
+
+Lo aprobado antes de gastar nada (Borja, 08/12/2026). Los resultados se anotan aquí, en el registro de §7.1 y en §6.5, cuando se ejecute (fase 3 del Bloque 6).
+
+1. **Piloto de unos 5 $** antes de la ejecución completa: `measure_agent.py medir --modo real --piloto --presupuesto-usd 5`. Una repetición de 28 casos de `evals/agent/cases.json` (4 por categoría) y de 10 de las 40 consultas de `evals/retrieval/queries-e2e-test.json`, elegidos con la semilla del orden (20261208). Estimación: 1,21 $ en el central y 12,77 $ en el pesimista; el corte por presupuesto lo para en 5 $. Sirve para comparar los tokens y el coste reales con la estimación de §4.4 y para ver que el arnés funciona con Claude. Con sus cifras se revisa la estimación de la completa y se pasa a Borja antes de lanzarla.
+2. **Ejecución completa:** las 84 preguntas y las 40 consultas de extremo a extremo, **3 repeticiones** de cada una con el orden barajado por semilla (§3.8): el umbral de recall@5 ≥ 0,85 se exige en cada repetición, y la estabilidad se anota. `measure_agent.py` no la lanza sin el JSON del piloto (`--piloto-json`), hecho con Claude real y con el mismo modelo y `effort` de `platform_settings`. Presupuesto: 45 $, con el tope de 70 $ del espacio de trabajo (Borja, 04/12/2026). Estimación actual: 12,20 $ en el central.
+3. **Las trampas** de los casos maliciosos se cargan como en producción, con su marca de contenido sospechoso (§4.4, «Trampas como en producción»). Si las reglas locales no marcan alguna, se anota y se dice en los resultados. La escaneada necesita Tesseract en la máquina de evaluación: sin él no se puede leer y la demo no se carga.
+
 ---
 
 ## 8. Política de escalado a Fable 5.2
@@ -1043,8 +1114,8 @@ Valores que el plan no fija y que esta metodología deja abiertos. Los cierra el
 | 5 | Tamaño de `evals/privacy/` | 4 |
 | 6 | ~~Tamaño del dataset de recuperación, unidad de relevancia y corte de MRR~~ **Resuelto (01/12/2026, Borja):** 60 consultas (20 de desarrollo y 40 de prueba); desde el 02/12/2026, 100 (60 de desarrollo y 40 de prueba escritas a ciegas por otro agente), unidad el documento, corte 5 (recall@5 capado y MRR@5) y RRF con k = 60 (§4.3) | 5 |
 | 7 | ~~Candidatos de modelo de embeddings~~ **Resuelto (01/12/2026, Borja):** MiniLM-L12 multilingüe, jina-embeddings-v2-base-es y potion-multilingual-128M; mpnet multilingüe solo si ninguno llega (§4.3) | 5 |
-| 8 | Reparto por categoría de las 80–120 preguntas del agente | 6 |
-| 9 | Umbrales por categoría: ambiguas, sin datos y fiscales | 6 |
+| 8 | ~~Reparto por categoría de las 80–120 preguntas del agente~~ **Resuelto (propuesta de `qa-testing`, aprobada por Borja el 08/12/2026):** 100 preguntas (Borja, 04/12/2026); las 84 del Bloque 6, 20 de una herramienta, 12 de varias, 12 de periodo implícito y 10 de cada una de ambiguas, sin datos, maliciosas y fiscales, mitad de cada profesional. Ninguna baja de 10 para que un fallo aún deje el 90 % (§4.4) | 6 |
+| 9 | ~~Umbrales por categoría: ambiguas, sin datos y fiscales~~ **Resuelto (04/12/2026, Borja):** ≥ 90 % en cada categoría (§4.4) | 6 |
 | 10 | RNF-04: qué percentil debe cumplir el umbral y qué perfil de red es «4G» | 6 y 10 |
 | 11 | Perfil de cuenta típica al mes y precio de la cuota para comparar el coste | 6 |
 | 12 | Latencia simulada por `FakeLlm` en la carga de RNF-16 | Fase 8 |
@@ -1056,6 +1127,6 @@ Valores que el plan no fija y que esta metodología deja abiertos. Los cierra el
 | 18 | Dónde se guarda el detalle bruto de cada ejecución | 4 |
 | 19 | Con qué clave y espacio de trabajo de Anthropic se lanzan las evaluaciones manuales | 4 |
 | 20 | Cómo se juzgan las respuestas de texto libre (sin datos, fiscales): revisión manual u otro método | 6 |
-| 21 | Recuperación de extremo a extremo (§4.3; excepción del Bloque 5, Borja, 02/12/2026): qué consultas cuentan como prueba, porque las 40 de `queries-test.json` ya se han visto (§7.5); cómo se separa la reformulación del agente del resto de §4.4, y si las dos evaluaciones se juntan para compartir coste | 6 |
-| 22 | Cuándo `buscar_trabajos_similares` responde que no hay trabajos parecidos: la híbrida devuelve siempre 5 resultados, también sin ninguno relevante (§7.5). Umbral de similitud o calibración de «no hay datos» (RF-CO-06), sin perder las paráfrasis que solo traen los vectores | 6 |
+| 21 | Recuperación de extremo a extremo (§4.3; excepción del Bloque 5, Borja, 02/12/2026): qué consultas cuentan como prueba, porque las 40 de `queries-test.json` ya se han visto (§7.5); cómo se separa la reformulación del agente del resto de §4.4, y si las dos evaluaciones se juntan para compartir coste. **Las consultas, resuelto (08/12/2026):** 40 nuevas escritas a ciegas por `qa-testing` (Borja, 04/12/2026) en `evals/retrieval/queries-e2e-test.json`, huella `1b93280015b567ff0c82d4b0a1776b75e5d63c574a2cfe99ebccb5e4861c3ecb` (§4.3). La separación de la reformulación y el coste siguen abiertos | 6 |
+| 22 | ~~Cuándo `buscar_trabajos_similares` responde que no hay trabajos parecidos: la híbrida devuelve siempre 5 resultados, también sin ninguno relevante (§7.5). Umbral de similitud o calibración de «no hay datos» (RF-CO-06), sin perder las paráfrasis que solo traen los vectores.~~ **Resuelto (08/12/2026, Borja):** 0,13, medido con la regla fijada antes de medir (§7.6); ningún umbral separa los dos grupos con jina, así que el «no hay datos» se mide de punta a punta (§4.4 y §7.7) | 6 |
 | 23 | Servidor de referencia de los tiempos (reindexado < 2 min, RNF-14 y RNF-16): ningún documento lo define; hasta entonces, el reindexado se mide en el portátil con los límites del worker (§4.3) | 12 |

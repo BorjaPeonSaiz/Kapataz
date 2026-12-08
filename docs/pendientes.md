@@ -23,6 +23,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
   - Antes, fijar qué consultas cuentan como prueba, porque las 40 de `queries-test.json` ya se han visto (hueco 21 de `docs/04` §9).
   - Si no llega, ADR-007 se reconsidera con Borja. Datos ya vistos en la búsqueda sola (`docs/04` §7.5): en las paráfrasis, la lista de texto resta a la de vectores.
 - **Consultas sin relevantes** (Bloque 5, 02/12/2026; hueco 22 de `docs/04` §9). La híbrida devuelve siempre 5 resultados, también cuando no hay ningún trabajo parecido, y casi todos llegan solo por vectores. Decidir cuándo `buscar_trabajos_similares` responde «no hay datos» (RF-CO-06): con un umbral de similitud o calibrando con las consultas sin relevantes de `evals/retrieval/`, sin perder las paráfrasis buenas, que también llegan solo por vectores.
+  - Decidido (Borja, 08/12/2026): umbral 0,13, medido solo con las consultas de desarrollo (`docs/04` §9, hueco 22). Falta confirmarlo con la medida de pago de la fase 3.
 - **Memoria de la api con jina y spaCy juntos** (Borja, 02/12/2026; ADR-007, «Cierre en el Bloque 5»). La api se queda en 1,5 GiB. Con jina (714 MiB, pico 859), spaCy (256 MiB), los tmpfs y el reposo, el peor caso estimado deja 35 MiB de margen. Medirlo de verdad cuando la api cargue spaCy para el chat, con el método de `docs/operacion/despliegue.md` §12.5, y llevar a Borja el resultado si no cabe.
 - Al cerrar ADR-030, anotar en `docs/03` el riesgo residual de S4-14, aceptado por Borja el 29/11/2026. No se reconoce un NIF no registrado que está partido entre dos líneas, que lleva un guion entre cifras o que está impreso en grupos de 4+4 con un grupo que parece un año («2019 1234 Z»). Los NIF registrados los sigue tapando el diccionario. Viene de la sección «PR de limpieza», ya cerrada.
 - RF-CO-01: las herramientas del agente.
@@ -43,6 +44,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 - Búsqueda (Bloque 5; Borja, 01/12/2026, decisión 7): indexar las facturas y presupuestos que emite la app. Hasta entonces solo se indexa el histórico importado, y en la demo RF-PR-02 no ve los presupuestos, que son de la app. Los fragmentos no pueden enlazar el núcleo fiscal por clave foránea (`test_historico_separado`).
 - No hay contador de presupuestos, y los cargados por `seed_demo` ocupan `P-2026-00NN`; el caso de uso que cree presupuestos chocaría con ellos (M-5 del Bloque 3).
+- Facturación de la demo (fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026): `tools/seed_demo.py` emite con `IssueInvoice`, pero registra los cobros con `check_payment` y el repositorio, y envía los presupuestos con `Quote.send()`, porque aún no hay casos de uso de cobro ni de envío. Cuando existan, pasar `seed_demo` a ellos.
 - Conectar `IssueInvoice` a `bootstrap` con `SystemInfo` configurable (NIF de KodigoLab y número de instalación).
 - Actualizar el estado del presupuesto al emitir.
 - Traducir en la API los SQLSTATE de la migración 0003: `KZF00` (TRUNCATE), `KZF01` (numeración), `KZF02` (emitida inmutable), `KZF03` (rectificada no emitida), `KZF04` (fecha del contador que retrocede), `KZF07` (cadena) y `KZF12` (fase anterior no emitida).
@@ -64,7 +66,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 ## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)
 
 - `gen_synthetic` exporta el contenido de la demo a un JSON empaquetado con la app y un adaptador lo carga sin Faker (Borja, 20/11/2026).
-- El endpoint.
+- El endpoint. Además de `LoadDemoSpace`, tiene que llamar a `issue_demo_billing` (`tools/seed_demo.py`), que emite las facturas de la serie `FK` y registra sus cobros, cada factura en su propia transacción, porque el trigger admite una sola emisión por transacción. Si una emisión falla, el espacio queda cargado sin parte de la facturación; la función de vaciado tiene que poder borrar también las emitidas de una demo (RN-13). Origen: fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026.
 - La entrada de la sesión en el espacio: deriva siempre el id de la sesión, comprueba `parent_tenant_id` y nunca acepta un id del cliente (S3-09).
 - La función de vaciado: borra todo lo ligado al id (ficheros, `audit_events`, cola); `professional.tenant_id` no tiene `ON DELETE CASCADE`.
 - `seed_demo` lanzado en el host guarda los PDF del histórico en el `UPLOADS_DIR` del host, no en el volumen `kapataz-uploads`; para que la app los vea hay que ejecutarlo en `kapataz-tools` con `samples/` y `evals/` montados en solo lectura (`plataforma-entrega`).
@@ -106,7 +108,13 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - **P6:** número de documentos por estado en los filtros del listado.
 - **P7:** ver la extracción original junto a la corregida. No hace falta mientras nadie lo pida.
 
+## Bloque 11 (pulido y portafolio)
+
+- CA-CH-35 y CA-CH-38 del chat (`docs/06-diseno-chat.md`) con Playwright: elementos interactivos de al menos 44 × 44 px a 360 px de ancho, y sin desplazamiento horizontal a 320 px y zoom 200 % con un texto largo sin espacios. Se hacen junto con la automatización de los escenarios Gherkin con Playwright (plan maestro, Bloque 11). Aplazado por Borja el 08/12/2026, en la fase 2.3 del Bloque 6 (propuesta de `qa-testing`).
+
 ## Bloque 12 (despliegue y VERI*FACTU)
+
+- **Límite de gasto en la consola de Anthropic** (ADR-028; Borja, 08/12/2026): fijarlo en el espacio de trabajo de producción antes del primer despliegue. Es la segunda barrera del tope global de consumo, que no bloquea entre cuentas: si varias reservan a la vez, el exceso queda acotado por esas reservas.
 
 ### Despliegue en el VPS (respuestas del administrador del 12/11/2026, recogidas en ADR-014)
 

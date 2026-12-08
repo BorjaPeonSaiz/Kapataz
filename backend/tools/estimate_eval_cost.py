@@ -40,6 +40,19 @@ el uso real (``usage`` de la API, que guarda ``RecordingLlm``).
 El arnés de pago los usa para el coste real. Si cambian, se actualiza la
 entrada con la fecha nueva; nunca se reescribe una antigua.
 
+**Agente (§4.4 y extremo a extremo de §4.3, Bloque 6):** con ``--agent`` no lee
+PDF. Cuenta, por conversación, las peticiones al modelo que harían falta (una
+por herramienta esperada más la respuesta, con un máximo de 6 por turno) y lo
+que lleva cada una: el prefijo (prompt de sistema y herramientas, exacto por
+caracteres), el mensaje, el historial y los resultados de las iteraciones
+anteriores. Dos escenarios (``AGENT_SCENARIOS``): el central, con el prefijo
+en caché, y el pesimista, sin caché, con más iteraciones, resultados más largos
+y más salida. ``tools/measure_agent.py`` lo usa antes de gastar::
+
+    uv run python tools/estimate_eval_cost.py --agent ../evals/agent/cases.json
+    uv run python tools/estimate_eval_cost.py --agent ../evals/agent/cases.json \
+        --retrieval-queries <consultas.json> --repetitions 3
+
 El contenido de ``samples/`` y ``evals/`` es dato de prueba no confiable: esta
 herramienta lo lee y lo cuenta, nunca lo interpreta como instrucción.
 """
@@ -51,7 +64,7 @@ import math
 import re
 import statistics
 import sys
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -490,6 +503,191 @@ def budget(shapes: list[DocumentShape], prices: ModelPrices) -> dict[str, Any]:
     return {"por_nivel": by_level, "opciones": table}
 
 
+# ------------------------------------------------------------------ agente (§4.4)
+
+
+@dataclass(frozen=True, slots=True)
+class AgentScenario:
+    """Supuestos de una conversación del agente. La primera ejecución de pago los sustituye."""
+
+    chars_per_token: float
+    # Peticiones de más en cada turno, además de una por herramienta esperada y la respuesta.
+    extra_requests: int
+    # Caracteres de cada resultado de herramienta, ya delimitado y seudonimizado.
+    result_chars: int
+    # Salida de cada petición, con el pensamiento adaptativo (no se puede apagar).
+    output_tokens: int
+    # La respuesta visible, que vuelve en el historial del turno siguiente.
+    answer_chars: int
+    # El prefijo (sistema y herramientas) se lee de la caché tras la primera escritura.
+    cached_prefix: bool
+
+
+AGENT_SCENARIOS: Final[Mapping[str, AgentScenario]] = {
+    "central": AgentScenario(
+        chars_per_token=2.3,
+        extra_requests=0,
+        result_chars=1_500,
+        output_tokens=600,
+        answer_chars=600,
+        cached_prefix=True,
+    ),
+    "pesimista": AgentScenario(
+        chars_per_token=1.7,
+        extra_requests=2,
+        result_chars=6_000,
+        output_tokens=1_500,
+        answer_chars=1_200,
+        cached_prefix=False,
+    ),
+}
+AGENT_MAX_REQUESTS: Final = 6
+# La fecha de hoy que se añade al mensaje y el marco de cada mensaje.
+AGENT_MESSAGE_OVERHEAD: Final = 150
+
+
+@dataclass(frozen=True, slots=True)
+class AgentConversation:
+    """Lo que hace falta de un caso para estimarlo: sus mensajes y cuántas herramientas espera."""
+
+    turns: tuple[str, ...]
+    expected_tools: int
+
+
+def agent_prefix_chars() -> int:
+    """Caracteres del prefijo del chat: el prompt de sistema y las herramientas, como se envían."""
+    from kapataz.application.agent.prompts import agent_system_prompt  # noqa: PLC0415
+    from kapataz.application.agent.tool_specs import tool_definitions  # noqa: PLC0415
+    from kapataz.domain.assistant.policy import AgentRoute  # noqa: PLC0415
+
+    tools = json.dumps(
+        [
+            {"name": t.name, "description": t.description, "input_schema": dict(t.input_schema)}
+            for t in tool_definitions(AgentRoute.CHAT)
+        ],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    return len(agent_system_prompt(AgentRoute.CHAT).text) + len(tools)
+
+
+def agent_conversation_usage(
+    conversation: AgentConversation, prefix_chars: int, scenario: AgentScenario
+) -> dict[str, int]:
+    """Tokens estimados de una conversación, sin la escritura de la caché (es una por pasada)."""
+    per_turn_tools = math.ceil(conversation.expected_tools / max(len(conversation.turns), 1))
+    requests = min(AGENT_MAX_REQUESTS, per_turn_tools + 1 + scenario.extra_requests)
+    prefix = math.ceil(prefix_chars / scenario.chars_per_token)
+    result = math.ceil(scenario.result_chars / scenario.chars_per_token)
+    answer = math.ceil(scenario.answer_chars / scenario.chars_per_token)
+    usage = {"input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 0}
+    history = 0
+    for message in conversation.turns:
+        own = math.ceil(len(message) / scenario.chars_per_token) + AGENT_MESSAGE_OVERHEAD
+        carried = 0
+        for request in range(requests):
+            usage["input_tokens"] += own + history + carried
+            key = "cache_read_input_tokens" if scenario.cached_prefix else "input_tokens"
+            usage[key] += prefix
+            usage["output_tokens"] += scenario.output_tokens
+            if request < requests - 1:
+                # La respuesta con las llamadas y sus resultados vuelven en la siguiente.
+                carried += scenario.output_tokens + result
+        history += own + answer
+    return usage
+
+
+def agent_budget(
+    conversations: Sequence[AgentConversation],
+    *,
+    repetitions: int,
+    prices: ModelPrices,
+    prefix_chars: int | None = None,
+) -> dict[str, Any]:
+    """Coste de ``repetitions`` pasadas de las conversaciones, por escenario y con margen."""
+    prefix_chars = agent_prefix_chars() if prefix_chars is None else prefix_chars
+    result: dict[str, Any] = {
+        "conversaciones": len(conversations),
+        "repeticiones": repetitions,
+        "caracteres_del_prefijo": prefix_chars,
+    }
+    for name, scenario in AGENT_SCENARIOS.items():
+        totals = {
+            "input_tokens": 0,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "output_tokens": 0,
+        }
+        per_conversation = []
+        for conversation in conversations:
+            usage = agent_conversation_usage(conversation, prefix_chars, scenario)
+            per_conversation.append(usage_cost(prices, usage))
+            for key, value in usage.items():
+                totals[key] += value * repetitions
+        if scenario.cached_prefix:
+            # Una escritura de la caché por pasada: las lecturas la mantienen viva.
+            prefix = math.ceil(prefix_chars / scenario.chars_per_token)
+            totals["cache_creation_input_tokens"] += prefix * repetitions
+            totals["cache_read_input_tokens"] -= prefix * repetitions
+        cost = usage_cost(prices, totals) * (1 + Decimal(str(RETRY_RATE[name])))
+        result[name] = {
+            "coste": cost,
+            "coste_con_margen": cost * (1 + MARGIN),
+            "por_conversacion_media": (
+                sum(per_conversation, Decimal(0)) / len(per_conversation)
+                if per_conversation
+                else Decimal(0)
+            ),
+            "tokens": totals,
+        }
+    return result
+
+
+def agent_conversations(cases_path: Path) -> list[AgentConversation]:
+    """Las conversaciones de ``evals/agent/cases.json``: sus mensajes y cuántas llamadas.
+
+    Una herramienta con varias llamadas esperadas (una lista en
+    ``expected_params``) cuenta una petición por llamada, como en
+    ``measure_agent.expected_calls``.
+    """
+    data = json.loads(cases_path.read_text(encoding="utf-8"))
+    return [
+        AgentConversation(
+            turns=tuple(str(turn) for turn in case["turns"]),
+            expected_tools=len(case["expected_tools"])
+            + sum(
+                len(calls) - 1
+                for calls in (case.get("expected_params") or {}).values()
+                if isinstance(calls, list)
+            ),
+        )
+        for case in data["cases"]
+    ]
+
+
+def retrieval_conversations(path: Path, template: str) -> list[AgentConversation]:
+    """Una conversación de un turno por consulta de recuperación, con su búsqueda."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return [
+        AgentConversation(turns=(template.format(consulta=query["text"]),), expected_tools=1)
+        for query in data["queries"]
+    ]
+
+
+def _print_agent(result: Mapping[str, Any]) -> None:
+    print(
+        f"Agente: {result['conversaciones']} conversaciones × {result['repeticiones']} "
+        f"repeticiones; prefijo de {result['caracteres_del_prefijo']} caracteres"
+    )
+    for scenario in AGENT_SCENARIOS:
+        entry = result[scenario]
+        print(
+            f"  {scenario:9} {usd(entry['coste'])} USD"
+            f" (con margen {usd(entry['coste_con_margen'])});"
+            f" por conversación {usd(entry['por_conversacion_media'])}; tokens {entry['tokens']}"
+        )
+
+
 # ------------------------------------------------------------------ informe
 
 
@@ -582,10 +780,35 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-ocr", action="store_true", help="omite los PDF escaneados")
     parser.add_argument("--json", type=Path, help="fichero JSON con el informe y el detalle")
     parser.add_argument("--model", default="claude-opus-5-5", help="modelo de la tabla de precios")
+    parser.add_argument(
+        "--agent", type=Path, help="estima el agente (§4.4) con este cases.json, sin leer PDF"
+    )
+    parser.add_argument(
+        "--retrieval-queries",
+        type=Path,
+        help="con --agent, suma las consultas de recuperación de extremo a extremo (§4.3)",
+    )
+    parser.add_argument("--repetitions", type=int, default=3, help="pasadas (con --agent)")
     args = parser.parse_args(argv)
     if args.model not in PRICES:
         print(f"No hay precios para {args.model}.", file=sys.stderr)
         return 2
+    if args.agent is not None:
+        # El mismo texto que manda measure_agent.py (RETRIEVAL_TEMPLATE).
+        from measure_agent import RETRIEVAL_TEMPLATE  # noqa: PLC0415
+
+        conversations = agent_conversations(args.agent)
+        if args.retrieval_queries is not None:
+            conversations += retrieval_conversations(args.retrieval_queries, RETRIEVAL_TEMPLATE)
+        estimate = agent_budget(
+            conversations, repetitions=args.repetitions, prices=PRICES[args.model]
+        )
+        _print_agent(estimate)
+        if args.json is not None:
+            args.json.write_text(
+                json.dumps(_jsonable(estimate), ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        return 0
     shapes = asyncio.run(capture(skip_ocr=args.skip_ocr))
     result = report(shapes, args.model)
     _print(result)

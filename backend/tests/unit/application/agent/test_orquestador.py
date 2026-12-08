@@ -581,7 +581,7 @@ class _Refuses:
     async def stream_chat(self, request: ChatRequest):
         del request
         raise LlmLimitReachedError("La cuenta ha agotado su límite mensual de uso de IA.")
-        yield  # pragma: no cover
+        yield  # type: ignore[unreachable]  # pragma: no cover
 
 
 @pytest.mark.req("RF-UC-01")

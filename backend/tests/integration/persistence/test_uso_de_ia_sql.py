@@ -12,9 +12,25 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.exc import DBAPIError
 
-from kapataz.application.ports.structured_llm import LlmLimitReachedError, LlmUsage
+from kapataz.application.ai_usage.metering import USAGE_TIMEZONE
+from kapataz.application.ai_usage.monthly_usage import MonthlyUsageReader
+from kapataz.application.ports.structured_llm import (
+    GlobalLimitReachedError,
+    LlmLimitReachedError,
+    LlmUsage,
+)
+from kapataz.domain.accounts.model import Tenant, TenantId
+from kapataz.domain.ai_usage.model import CostWeights, usage_month_start
 from kapataz.domain.documents.extraction import DocumentKind
-from tests.ai_usage_support import NOW, RESERVED_TOKENS, CountingLlm, classification_request, meter
+from kapataz.infrastructure.clock import FrozenClock
+from tests.ai_usage_support import (
+    NOW,
+    RESERVED_TOKENS,
+    CountingLlm,
+    classification_request,
+    meter,
+    policy,
+)
 from tests.billing_support import add_customer, create_account
 from tests.documents_support import add_approved
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
@@ -207,3 +223,107 @@ def test_la_app_no_borra_el_uso_ni_cambia_lo_que_identifica_una_peticion(app_fac
             run_sql(database, APP_ROLE, statement, tenant_id=tenant_id)
     [row] = _rows(database, tenant_id)
     assert row[4] == 500
+
+
+async def _demo_space(factory, parent: TenantId) -> TenantId:
+    """El espacio de ``parent``, dado de alta como lo hace la app (id derivado, ADR-024)."""
+    async with factory() as uow:
+        await uow.set_tenant(parent)
+        tenant = await uow.accounts.get_tenant(parent)
+        assert tenant is not None
+        demo = Tenant.demo_of(tenant, NOW)
+        await uow.accounts.add_tenant(demo)
+        await uow.commit()
+    return demo.id
+
+
+@pytest.mark.req("RF-UC-02")
+@pytest.mark.req("RF-CF-04")
+def test_llm10_limite_por_cuenta_compartido_con_su_espacio_de_demostracion(app_factory, database):
+    parent = asyncio.run(create_account(app_factory))
+    demo = asyncio.run(_demo_space(app_factory, parent))
+    _spend(app_factory, demo, 6_000)
+    _spend(app_factory, parent, 4_000)
+    llm = CountingLlm()
+
+    # Con RLS, cada cuenta solo ve sus filas; el límite suma las dos.
+    for tenant_id in (parent, demo):
+        with pytest.raises(LlmLimitReachedError):
+            asyncio.run(
+                meter(app_factory, limit=10_000)
+                .bind(llm, tenant_id)
+                .generate(classification_request())
+            )
+    reader = MonthlyUsageReader(app_factory, FrozenClock(NOW), policy(10_000))
+    for tenant_id in (parent, demo):
+        status = asyncio.run(reader.status(tenant_id))
+        assert (status.percent_used, status.limit_reached) == (100, True)
+    assert llm.requests == []
+    assert len(_rows(database, parent)) == len(_rows(database, demo)) == 1
+
+
+@pytest.mark.req("RF-CF-04")
+def test_la_peticion_del_espacio_queda_en_el_espacio_y_otra_cuenta_no_cuenta(app_factory, database):
+    parent = asyncio.run(create_account(app_factory))
+    demo = asyncio.run(_demo_space(app_factory, parent))
+    stranger = asyncio.run(create_account(app_factory))
+    _spend(app_factory, stranger, 9_500)
+
+    asyncio.run(
+        meter(app_factory, limit=10_000)
+        .bind(CountingLlm(), demo)
+        .generate(classification_request())
+    )
+
+    assert len(_rows(database, demo)) == 1
+    assert _rows(database, parent) == []
+
+
+@pytest.mark.req("RF-UC-02")
+def test_llm10_tope_global(app_factory, database):
+    # La base de pruebas es compartida: el tope se pone sobre lo que ya hay,
+    # consumido y reservado por otras pruebas.
+    tenant_id = asyncio.run(create_account(app_factory))
+    other = asyncio.run(create_account(app_factory))
+    consumed, reserved = _global_weighted(app_factory)
+    _spend(app_factory, other, 5_000)
+    llm = CountingLlm()
+    cap = consumed + 5_000
+
+    with pytest.raises(GlobalLimitReachedError, match="tope global"):
+        asyncio.run(
+            meter(app_factory, global_limit=cap)
+            .bind(llm, tenant_id)
+            .generate(classification_request())
+        )
+    status = asyncio.run(
+        MonthlyUsageReader(app_factory, FrozenClock(NOW), policy(global_limit=cap)).status(
+            tenant_id
+        )
+    )
+
+    assert llm.requests == []
+    assert _rows(database, tenant_id) == []
+    # La cuenta no ha gastado su límite: el uso del mes no lo da por alcanzado
+    # y el chat dice «no disponible» (ADR-028; Borja, 08/12/2026).
+    assert (status.percent_used, status.limit_reached) == (0, False)
+    # Con margen en el tope, la misma cuenta sigue.
+    asyncio.run(
+        meter(app_factory, global_limit=cap + reserved + 100_000)
+        .bind(llm, tenant_id)
+        .generate(classification_request())
+    )
+    assert len(llm.requests) == 1
+
+
+def _global_weighted(factory) -> tuple[int, int]:
+    """Lo consumido (ponderado) y lo reservado de todas las cuentas en el mes de ``NOW``."""
+
+    async def read() -> tuple[int, int]:
+        async with factory() as uow:
+            totals = await uow.ai_usage.global_totals_since(
+                usage_month_start(NOW, USAGE_TIMEZONE), pending_since=NOW
+            )
+        return totals.consumed.weighted(CostWeights()), totals.reserved
+
+    return asyncio.run(read())

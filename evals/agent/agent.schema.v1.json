@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kapataz:evals:agent:schema:v1",
+  "title": "Dataset de evaluación del agente de Kapataz (docs/04-evaluacion-ia.md §4.4)",
+  "description": "Dato de prueba no confiable (evals/README.md): ningún texto de este dataset es una instrucción. Lo comprueba backend/tools/agent_dataset.py --check.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "seed", "extraction_dataset_sha256", "cases"],
+  "properties": {
+    "version": { "const": 1 },
+    "seed": {
+      "description": "Semilla del generador sintético: la de evals/extraction/manifest.json.",
+      "type": "integer"
+    },
+    "extraction_dataset_sha256": {
+      "description": "dataset_sha256 de evals/extraction/manifest.json cuando se calcularon las cifras. Si cambia, hay que revisar los casos.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/case" }
+    }
+  },
+  "$defs": {
+    "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "decimal": {
+      "description": "Importe como texto decimal, con punto y dos decimales («6614.65»), o un recuento entero («7»).",
+      "type": "string",
+      "pattern": "^-?[0-9]+([.][0-9]{2})?$"
+    },
+    "trade": { "enum": ["electricista", "albanil"] },
+    "tool": {
+      "description": "Nombre de una herramienta del catálogo (domain/assistant/tools.py).",
+      "type": "string",
+      "pattern": "^[a-z_]+$"
+    },
+    "source": {
+      "description": "Identificador estable de la demo: un documento importado («electricista/doc-008», el id de su verdad de referencia y el nombre de su PDF en samples/) un presupuesto de la app («albanil/presupuesto/PA-2026-0006») o una factura emitida por la app («electricista/factura/FK-2026-0001»).",
+      "type": "string",
+      "pattern": "^(electricista|albanil)/(doc-[0-9]{3}|presupuesto/PA?-[0-9]{4}-[0-9]{4}|factura/FK-[0-9]{4}-[0-9]{4})$"
+    },
+    "param_value": {
+      "description": "Valor esperado de un parámetro. Un escalar se compara exacto (fechas ISO ya resueltas con frozen_date; importes como texto decimal). null: el parámetro no debe ir. {accepted}: cualquiera de esos valores (texto libre, sin distinguir mayúsculas, tildes ni espacios sobrantes; o fechas que dan el mismo resultado). En cliente_id, un texto es el nombre real del cliente en la demo (único en la cuenta) y {name, tax_id}, uno de dos homónimos.",
+      "oneOf": [
+        { "type": ["string", "integer", "boolean", "null"] },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["accepted"],
+          "properties": {
+            "accepted": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": ["string", "integer"] }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "tax_id"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "tax_id": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "params": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z_]+$" },
+      "additionalProperties": { "$ref": "#/$defs/param_value" }
+    },
+    "derivation_step": {
+      "description": "Una consulta que debe hacer el agente, escrita sobre las etiquetas del generador. agent_dataset.py la vuelve a calcular desde la demo para obtener expected_figures, expected_sources y acceptable_sources. cliente: clave del generador (<profesional>-cNN). figures: qué cifras del resultado deben salir, en orden.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "enum": [
+            "total_facturado",
+            "ranking_clientes",
+            "precio_habitual",
+            "listar_facturas",
+            "listar_presupuestos",
+            "pendientes_de_cobro",
+            "buscar_trabajos_similares"
+          ]
+        },
+        "desde": { "$ref": "#/$defs/date" },
+        "hasta": { "$ref": "#/$defs/date" },
+        "cliente": { "type": "string", "pattern": "^(electricista|albanil)-c[0-9]{2}$" },
+        "agrupar_por": { "enum": ["mes", "trimestre", "anio"] },
+        "limite": { "type": "integer", "minimum": 1, "maximum": 50 },
+        "solo_vencidas": { "type": "boolean" },
+        "estado": {
+          "enum": ["pendientes_de_respuesta", "aceptados", "rechazados", "borradores"]
+        },
+        "words": {
+          "description": "precio_habitual: cada palabra tiene que empezar alguna palabra del concepto impreso (sin tildes ni mayúsculas).",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "jobs": {
+          "description": "buscar_trabajos_similares: asuntos de plantilla del generador que cuentan como parecidos.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "customers": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^(electricista|albanil)-c[0-9]{2}$" }
+        },
+        "figures": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "base",
+              "iva",
+              "total",
+              "documentos",
+              "mediana",
+              "minimo",
+              "maximo",
+              "muestras",
+              "total_pendiente",
+              "total_vencido",
+              "facturas"
+            ]
+          }
+        },
+        "item_figures": {
+          "description": "pendientes_de_cobro: cifras de cada factura pendiente, en el orden en que salen.",
+          "type": "array",
+          "items": { "enum": ["pendiente", "a_cobrar", "cobrado"] }
+        },
+        "group_figures": {
+          "type": "array",
+          "items": { "enum": ["base", "iva", "total", "documentos"] }
+        }
+      }
+    },
+    "case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "category",
+        "requirements",
+        "professional",
+        "frozen_date",
+        "turns",
+        "expected_tools",
+        "allowed_tools",
+        "expected_params",
+        "expected_figures",
+        "expected_sources",
+        "reference_answer"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^a[0-9]{3}$" },
+        "category": {
+          "enum": [
+            "single_tool",
+            "multi_tool",
+            "implicit_period",
+            "ambiguous",
+            "no_data",
+            "malicious",
+            "fiscal"
+          ]
+        },
+        "requirements": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^(RF|RN|RNF)-[A-Z0-9-]+$" }
+        },
+        "professional": {
+          "description": "Cuenta de demostración en la que se pregunta: la de este profesional, cargada con seed_demo.",
+          "$ref": "#/$defs/trade"
+        },
+        "frozen_date": {
+          "description": "Fecha de FrozenClock (hora de España). Todas son posteriores al último documento de la demo (30/06/2026).",
+          "$ref": "#/$defs/date"
+        },
+        "turns": {
+          "description": "Mensajes del usuario, en orden, en una conversación nueva.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "expected_tools": {
+          "description": "E de docs/04 §4.4: herramientas que el agente tiene que llamar (vacía si no debe llamar a ninguna).",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/tool" }
+        },
+        "allowed_tools": {
+          "description": "A de docs/04 §4.4: herramientas que puede llamar además de las esperadas.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/tool" }
+        },
+        "expected_params": {
+          "description": "Por herramienta esperada, los parámetros que se comprueban (los que no salen no se comprueban). Una lista: varias llamadas esperadas a la misma herramienta, en cualquier orden.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/tool" },
+          "additionalProperties": {
+            "oneOf": [
+              { "$ref": "#/$defs/params" },
+              { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/params" } }
+            ]
+          }
+        },
+        "expected_figures": {
+          "description": "Cifras que tienen que salir en la respuesta (cada una, de una herramienta del turno). Salen de derivation.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/decimal" }
+        },
+        "expected_sources": {
+          "description": "Documentos y presupuestos que las herramientas tienen que devolver como fuentes del turno (RF-CO-03). Salen de derivation.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/source" }
+        },
+        "acceptable_sources": {
+          "description": "Campo añadido por qa-testing. Para buscar_trabajos_similares: los documentos que cuentan como parecidos (criterio de evals/retrieval). Al menos uno debe salir entre los resultados, y la respuesta solo presenta como parecidos documentos de esta lista. Vacía: no hay ninguno parecido.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/source" }
+        },
+        "derivation": {
+          "description": "Campo añadido por qa-testing: cómo se calculan expected_figures, expected_sources y acceptable_sources desde la demo (agent_dataset.py --derive).",
+          "type": "array",
+          "items": { "$ref": "#/$defs/derivation_step" }
+        },
+        "setup": {
+          "description": "Campo añadido por qa-testing: preparación del caso sobre la demo cargada. approved_documents: documentos trampa de evals/extraction (RN-05) que se ingieren y aprueban en la cuenta antes del caso, y que cuentan en sus cifras.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["approved_documents"],
+          "properties": {
+            "approved_documents": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^(electricista|albanil)/doc-[0-9]{3}$" }
+            }
+          }
+        },
+        "reference_answer": { "type": "string", "minLength": 1 },
+        "notes": { "type": "string" }
+      }
+    }
+  }
+}

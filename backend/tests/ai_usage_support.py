@@ -104,10 +104,18 @@ def meter(
     *,
     at: datetime = NOW,
     settings: StaticAiSettings | None = None,
+    global_limit: int | None = None,
 ) -> AiUsageMeter:
     return AiUsageMeter(
         factory,
         FrozenClock(at),
-        AiUsagePolicy(limit=MonthlyTokenLimit(limit)),
+        policy(limit, global_limit=global_limit),
         configured() if settings is None else settings,
+    )
+
+
+def policy(limit: int = 100_000, *, global_limit: int | None = None) -> AiUsagePolicy:
+    return AiUsagePolicy(
+        limit=MonthlyTokenLimit(limit),
+        global_limit=None if global_limit is None else MonthlyTokenLimit(global_limit),
     )

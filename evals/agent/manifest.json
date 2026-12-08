@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "algorithm": "sha256",
+  "description": "SHA-256 de cada fichero del dataset del agente y, en dataset_sha256, el de la lista «nombre\\nhuella\\n» de los ficheros en orden. Lo escribe backend/tools/agent_dataset.py --write-manifest y lo comprueba --check.",
+  "files": {
+    "agent.schema.v1.json": "5ca3bbdf89efe56417b397c0172534918c1fc3de37cbd1d2696d0024b42be88a",
+    "cases.json": "22fb0deb3d2d5e643caa5e05c8f6ec1472ef475ab65e2c437c672808ef55c2b1"
+  },
+  "dataset_sha256": "4d5b806e88dd5f12ec21cec6e89ac29b0d86dc68246fc1c61d1e4703ef8c8b50"
+}

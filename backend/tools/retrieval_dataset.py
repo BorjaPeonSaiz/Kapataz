@@ -30,6 +30,12 @@ La metodología está en ``docs/04-evaluacion-ia.md`` §4.3 y el formato, en
   comprueba igual que ``queries.json`` y, además, que todas son de prueba y
   que ningún id ni ningún texto (en la misma cuenta) repite uno de
   ``queries.json``.
+- **Prueba a ciegas de extremo a extremo** (``queries-e2e-test.json``, hueco 21
+  de docs/04 §9): otras 40 consultas de prueba, escritas a ciegas en el
+  Bloque 6 para medir el agente con la búsqueda (recall@5 ≥ 0,85 de extremo a
+  extremo). ``check_blind_set`` la comprueba como la anterior y, además, que no
+  repite ningún id ni ningún texto de ``queries.json`` ni de
+  ``queries-test.json``.
 
 El contenido de ``evals/`` y ``samples/`` es dato de prueba no confiable: aquí
 solo se leen campos con forma conocida y ningún texto se interpreta.
@@ -58,6 +64,9 @@ QUERIES_FILE: Final = RETRIEVAL_DIR / "queries.json"
 # Las 40 de prueba, escritas a ciegas por otro agente (Borja, 02/12/2026). Solo
 # se abren al medir la prueba, una vez y al final.
 TEST_QUERIES_FILE: Final = RETRIEVAL_DIR / "queries-test.json"
+# Las 40 de prueba de extremo a extremo del Bloque 6, también a ciegas (hueco
+# 21 de docs/04 §9). Solo se abren al medir el agente con la búsqueda.
+E2E_TEST_QUERIES_FILE: Final = RETRIEVAL_DIR / "queries-e2e-test.json"
 EXTRACTION_DIR: Final = REPO_ROOT / "evals" / "extraction"
 EXTRACTION_MANIFEST: Final = EXTRACTION_DIR / "manifest.json"
 
@@ -401,16 +410,36 @@ def check_test_set(
     uno de ``queries.json`` y ningún texto repite, en la misma cuenta, uno de
     allí (sin distinguir mayúsculas, tildes ni espacios).
     """
-    problems = check(test_set, manifest=manifest)
-    if any(query.split is not Split.TEST for query in test_set.queries):
-        problems.append(f"{TEST_QUERIES_FILE.name} solo lleva consultas de prueba.")
-    dev_ids = {query.id for query in dev_set.queries}
-    dev_texts = {(query.trade, _normalized(query.text)) for query in dev_set.queries}
-    for query in test_set.queries:
-        if query.id in dev_ids:
-            problems.append(f"{query.id}: el id ya es de una consulta de {QUERIES_FILE.name}.")
-        if (query.trade, _normalized(query.text)) in dev_texts:
-            problems.append(f"{query.id}: el texto repite una consulta de {QUERIES_FILE.name}.")
+    return check_blind_set(
+        test_set, {QUERIES_FILE.name: dev_set}, name=TEST_QUERIES_FILE.name, manifest=manifest
+    )
+
+
+def check_blind_set(
+    blind_set: Dataset,
+    earlier: Mapping[str, Dataset],
+    *,
+    name: str,
+    manifest: Path = EXTRACTION_MANIFEST,
+) -> list[str]:
+    """Los problemas de un fichero de prueba a ciegas frente a los anteriores. Vacía si casa.
+
+    ``earlier`` va del nombre de cada fichero anterior a su dataset. Se
+    comprueba lo mismo que ``check`` y, además, que todas son de prueba y que
+    ningún id ni ningún texto (en la misma cuenta, sin distinguir mayúsculas,
+    tildes ni espacios) repite uno de los ficheros anteriores.
+    """
+    problems = check(blind_set, manifest=manifest)
+    if any(query.split is not Split.TEST for query in blind_set.queries):
+        problems.append(f"{name} solo lleva consultas de prueba.")
+    for earlier_name, earlier_set in earlier.items():
+        ids = {query.id for query in earlier_set.queries}
+        texts = {(query.trade, _normalized(query.text)) for query in earlier_set.queries}
+        for query in blind_set.queries:
+            if query.id in ids:
+                problems.append(f"{query.id}: el id ya es de una consulta de {earlier_name}.")
+            if (query.trade, _normalized(query.text)) in texts:
+                problems.append(f"{query.id}: el texto repite una consulta de {earlier_name}.")
     return problems
 
 
@@ -508,21 +537,34 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     dataset = load_dataset()
     test_set = load_dataset(TEST_QUERIES_FILE)
+    e2e_set = load_dataset(E2E_TEST_QUERIES_FILE)
     if args.derive:
         documents = corpus(dataset.seed)
-        for query in (*dataset.queries, *test_set.queries):
+        for query in (*dataset.queries, *test_set.queries, *e2e_set.queries):
             derived = sorted(derive(query, documents))
             sys.stdout.write(f"{query.id}\t{len(derived)}\t{json.dumps(derived)}\n")
         return EXIT_OK
     problems = [
         *(f"{QUERIES_FILE.name}: {problem}" for problem in check(dataset)),
         *(f"{TEST_QUERIES_FILE.name}: {problem}" for problem in check_test_set(test_set, dataset)),
+        *(
+            f"{E2E_TEST_QUERIES_FILE.name}: {problem}"
+            for problem in check_blind_set(
+                e2e_set,
+                {QUERIES_FILE.name: dataset, TEST_QUERIES_FILE.name: test_set},
+                name=E2E_TEST_QUERIES_FILE.name,
+            )
+        ),
     ]
     for problem in problems:
         sys.stdout.write(f"{problem}\n")
     if problems:
         return EXIT_MISMATCH
-    for path, checked in ((QUERIES_FILE, dataset), (TEST_QUERIES_FILE, test_set)):
+    for path, checked in (
+        (QUERIES_FILE, dataset),
+        (TEST_QUERIES_FILE, test_set),
+        (E2E_TEST_QUERIES_FILE, e2e_set),
+    ):
         sys.stdout.write(
             f"{path.name} casa con el generador: {len(checked.queries)} consultas, "
             f"sha256 {checked.sha256}.\n"
