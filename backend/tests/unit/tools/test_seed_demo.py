@@ -23,7 +23,9 @@ from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId, demo_tenant_id
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quote import PriceSourceKind, QuoteStatus
+from kapataz.domain.customers.tax_id import TaxId
 from synthetic.model import Trade
+from synthetic.people import SYSTEM_PRODUCER_TAX_ID
 from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.support import make_settings
@@ -82,6 +84,12 @@ def test_el_contenido_sale_del_dataset_en_la_cuenta_dada(dataset: SyntheticDatas
             else:
                 assert source.price_source.kind is PriceSourceKind.CATALOG
                 assert source.price_source.reference_id in catalog_ids
+
+
+@pytest.mark.req("RF-CF-04")
+def test_el_nif_del_sistema_de_la_demo_sale_del_generador_sintetico():
+    """Ni escrito a mano ni de nadie del dataset (ADR-020; Borja, 08/12/2026)."""
+    assert seed_demo.DEMO_SYSTEM.producer_tax_id == TaxId(SYSTEM_PRODUCER_TAX_ID)
 
 
 @pytest.mark.req("RF-CF-04")

@@ -177,7 +177,8 @@ class GlobalLimitReachedError(LlmLimitReachedError):
     modelo, el interruptor no lo toma por un fallo y la traza queda en
     ``limite``), pero el chat no le dice al usuario que ha agotado su límite,
     porque no lo ha hecho: le dice que el asistente no está disponible (Borja,
-    08/12/2026; error ``unavailable``, sin ``period_end``).
+    08/12/2026; error ``unavailable``, sin ``period_end``). La ingesta, igual:
+    el documento queda en ``ai_unavailable``, no en ``ai_limit_reached``.
     """
 
 

@@ -63,6 +63,7 @@ from kapataz.infrastructure.queue.sql_queue import INDEXING_QUEUE, tenant_lock
 from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage
 from synthetic.build import DEFAULT_SEED, build_dataset
 from synthetic.model import SyntheticDataset, Trade
+from synthetic.people import SYSTEM_PRODUCER_TAX_ID
 from tests.billing_support import ISSUER_TAX_ID, SEED_AT
 from tests.fakes.file_storage import MemoryFileStorage
 from tests.integration import conftest as integration
@@ -754,6 +755,8 @@ def test_la_facturacion_de_ejemplo_se_emite_y_se_cobra_como_en_la_app(app_factor
         assert record.previous is not None
         assert record.previous.hash == previous.hash
     assert {record.system for record in records} == {seed_demo.DEMO_SYSTEM}
+    # El NIF del productor vuelve de la base de datos tal como lo da el generador.
+    assert {str(record.system.producer_tax_id) for record in records} == {SYSTEM_PRODUCER_TAX_ID}
     for (invoice, payments), planned in zip(issued, billing.invoices, strict=True):
         assert invoice.is_issued
         assert str(invoice.number) == planned.invoice.number

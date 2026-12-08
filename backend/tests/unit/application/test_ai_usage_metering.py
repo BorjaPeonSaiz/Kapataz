@@ -37,7 +37,7 @@ from kapataz.application.ports.structured_llm import (
     render_document,
 )
 from kapataz.application.use_cases.import_document import ImportDocument
-from kapataz.application.use_cases.ingest_document import IngestDocument
+from kapataz.application.use_cases.ingest_document import IngestDocument, RetryIngestionError
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.ai_usage.model import TokenCount
@@ -352,7 +352,7 @@ def test_el_limite_es_de_cada_cuenta():
 class Ingestion:
     """Ingesta real (IngestDocument) con el intérprete medido como lo monta bootstrap."""
 
-    def __init__(self, limit: int) -> None:
+    def __init__(self, limit: int, *, global_limit: int | None = None) -> None:
         self.factory = MemoryUnitOfWorkFactory()
         storage = MemoryFileStorage()
         self.llm = CountingLlm()
@@ -368,7 +368,11 @@ class Ingestion:
             self.factory,
             storage,
             ReadDocumentText(FakePdfText([INVOICE_PAGE]), FakeOcr()),
-            MeteredInterpreter(self.llm, meter(self.factory, limit=limit), interpreter_with),
+            MeteredInterpreter(
+                self.llm,
+                meter(self.factory, limit=limit, global_limit=global_limit),
+                interpreter_with,
+            ),
         )
 
     def run(self, *, final_attempt: bool):
@@ -384,6 +388,42 @@ def test_en_la_ingesta_el_limite_agotado_deja_el_documento_fallido_sin_llamar():
     _spend(ingestion.factory, 10_000)
 
     # Sin reintento de la cola: un límite mensual no se recupera en minutos (Borja, 24/11/2026).
+    result = ingestion.run(final_attempt=False)
+
+    assert result.status is DocumentStatus.FAILED
+    assert result.failure is FailureReason.AI_LIMIT_REACHED
+    assert ingestion.llm.requests == []
+
+
+@pytest.mark.req("RF-UC-02")
+@pytest.mark.req("RF-IN-01")
+@pytest.mark.req("RNF-08")
+def test_en_la_ingesta_el_tope_global_deja_la_ia_no_disponible_sin_llamar_ni_contar():
+    # La cuenta no ha gastado su límite: el documento no lo dice (Borja,
+    # 08/12/2026). Se trata como una caída del modelo: la cola lo repite, sin
+    # llamar a Claude ni contar uso, y en el último intento queda reintentable.
+    ingestion = Ingestion(limit=100_000, global_limit=50_000)
+    _spend(ingestion.factory, 50_000, tenant_id=OTHER)
+
+    with pytest.raises(RetryIngestionError) as raised:
+        ingestion.run(final_attempt=False)
+    assert raised.value.reason is FailureReason.AI_UNAVAILABLE
+
+    result = ingestion.run(final_attempt=True)
+
+    assert result.status is DocumentStatus.FAILED
+    assert result.failure is FailureReason.AI_UNAVAILABLE
+    assert result.failure.is_retriable
+    assert ingestion.llm.requests == []
+    assert _rows(ingestion.factory) == []
+
+
+@pytest.mark.req("RF-UC-02")
+@pytest.mark.req("RF-IN-01")
+def test_en_la_ingesta_con_los_dos_limites_alcanzados_manda_el_de_la_cuenta():
+    ingestion = Ingestion(limit=10_000, global_limit=10_000)
+    _spend(ingestion.factory, 10_000)
+
     result = ingestion.run(final_attempt=False)
 
     assert result.status is DocumentStatus.FAILED

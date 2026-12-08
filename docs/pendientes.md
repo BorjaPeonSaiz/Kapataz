@@ -149,6 +149,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 ## Antes de la 1.0.0
 
 - Segmento 4 de la numeración de teléfonos sintéticos: contrastar con las atribuciones vigentes de la CNMC que sigue sin atribuir (`tools/synthetic/people.py`, ADR-020, decisión 8).
+- NIF de productor escritos a mano en las pruebas (`A58818501` en `tests/billing_support.py`, `tests/unit/domain/billing_factories.py`, `test_billing_record.py` y `test_repr_datos_personales.py`): pueden coincidir con una empresa real. Sacarlos del generador sintético, como el de la demo (`SYSTEM_PRODUCER_TAX_ID`; `qa-testing`, 08/12/2026).
 - DNI sintéticos: no hay rango reservado y casi todos los números están expedidos. Documentar el riesgo residual en docs/03 y consultarlo con el abogado. Sube la prioridad de P-07.
 
 ## En el bloque al que afecte cada una

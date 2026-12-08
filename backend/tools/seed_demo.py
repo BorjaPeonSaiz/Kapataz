@@ -146,6 +146,7 @@ from kapataz.infrastructure.settings import Settings
 from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage
 from synthetic.build import DEFAULT_SEED, build_dataset
 from synthetic.model import CatalogEntryData, LineData, ProfessionalDataset, QuoteData, Trade
+from synthetic.people import SYSTEM_PRODUCER_TAX_ID
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -389,11 +390,13 @@ async def seed_demo(
 
 # El bloque SistemaInformatico de los registros de la demo (ADR-012). La app
 # aún no lo compone (Bloques 7 y 8, con el NIF de KodigoLab y el número de
-# instalación configurables): aquí va uno de la demo, con un NIF sintético, y
-# sus registros nunca se envían (``NullBillingRecordSubmission``, P-07).
+# instalación configurables): aquí va uno de la demo, con el NIF sintético que da
+# el generador (``SYSTEM_PRODUCER_TAX_ID``: estable, con control correcto y que
+# no lleva ningún cliente del dataset; Borja, 08/12/2026), y sus registros nunca
+# se envían (``NullBillingRecordSubmission``, P-07).
 DEMO_SYSTEM = SystemInfo(
     producer_name="KodigoLab",
-    producer_tax_id=TaxId("B39000005"),
+    producer_tax_id=TaxId(SYSTEM_PRODUCER_TAX_ID),
     system_name="Kapataz",
     system_id="KZ",
     version="demo",

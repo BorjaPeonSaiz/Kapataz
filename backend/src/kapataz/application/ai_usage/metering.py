@@ -34,7 +34,8 @@ cuentan contra el mismo límite (Borja, 04/12/2026). Cada petición:
      segunda barrera es el límite de gasto de la consola de Anthropic (Borja,
      08/12/2026). Alcanzado, lanza ``GlobalLimitReachedError``: el chat dice
      «el asistente no está disponible» (``unavailable``) y no «has llegado a
-     tu límite», porque la cuenta no lo ha gastado.
+     tu límite», porque la cuenta no lo ha gastado; la ingesta deja el
+     documento en ``ai_unavailable`` y no en ``ai_limit_reached``.
 2. **Llama al modelo** con la transacción ya cerrada: la respuesta tarda.
 3. **Registra lo gastado** en otra transacción: los tokens que informa la
    API, también cuando la respuesta no sirve (``LlmAnsweredError``). Si la

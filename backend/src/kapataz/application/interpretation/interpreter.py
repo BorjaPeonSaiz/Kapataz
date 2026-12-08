@@ -65,6 +65,7 @@ from kapataz.application.ports.pseudonymizer import (
 )
 from kapataz.application.ports.structured_llm import (
     DocumentPagePrompt,
+    GlobalLimitReachedError,
     LlmInvalidOutputError,
     LlmLimitReachedError,
     LlmRefusalError,
@@ -202,6 +203,12 @@ class LlmDocumentInterpreter:
                     max_tokens *= 2
             except LlmRefusalError as error:
                 raise InterpretationFailedError(FailureReason.INVALID_EXTRACTION) from error
+            except GlobalLimitReachedError as error:
+                # El tope global de la plataforma no es el límite de la cuenta,
+                # que no lo ha gastado: «la IA no está disponible», como en el
+                # chat (Borja, 08/12/2026). La cola lo repite unas pocas veces
+                # sin llamar a Claude ni contar uso; después, se reintenta a mano.
+                raise InterpretationFailedError(FailureReason.AI_UNAVAILABLE) from error
             except LlmLimitReachedError as error:
                 raise InterpretationFailedError(FailureReason.AI_LIMIT_REACHED) from error
             except LlmUnavailableError as error:

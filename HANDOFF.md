@@ -113,11 +113,12 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
 
-- Por confirmar con Borja (fase 2.3, 08/12/2026):
-  - la serie `FK` de las facturas de la demo y los datos de su sistema de facturación (`DEMO_SYSTEM`, NIF sintético);
-  - en la ingesta, con el tope global alcanzado el documento queda en `ai_limit_reached` con el texto «límite de la cuenta», la misma incoherencia que se corrigió en el chat;
-  - el piloto cuesta unos 1,2 $ en el escenario central, frente al tope de 5 $;
-  - la trampa escaneada `albanil/doc-053` necesita Tesseract en la máquina que prepara la medida.
+- Confirmado por Borja (08/12/2026), tras el commit de la fase 2.3:
+  - serie `FK` para la demo; el NIF de su sistema de facturación sale del generador sintético (`SYSTEM_PRODUCER_TAX_ID`);
+  - con el tope global alcanzado, la ingesta deja el documento en `ai_unavailable`, como el chat;
+  - el piloto se queda en unos 1,2 $;
+  - la medida de pago se prepara en `kapataz-tools`, que trae Tesseract (lo necesita la trampa escaneada `albanil/doc-053`).
+  - Hecho y verificado por el hilo principal: estáticas en verde y 3833 pruebas con PostgreSQL (14 saltadas).
 - Memoria de la api con jina y spaCy (D10): sin medir. Hay que reconstruir la imagen con jina (unos 644 MB). Se hace en la fase 4, antes del PR.
 - Para la revisión de seguridad intermedia: `chat_fallido` (`api/sse.py`) registra la excepción completa con `_log.exception`; comprobar que no puede llevar contenido a los logs.
 - CI, job `imagen`: arreglado sin commit (04/12/2026) el paso «Logs de Compose si algo falla», que fallaba si el job caía antes del arranque y aún no existía `.env.local`. Comprobarlo en el próximo CI.
