@@ -53,9 +53,31 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **Cierre del hilo principal:** fuera un fichero de depuración de un agente (`test_zz_tmp_explain.py`, borraba índices para ver planes); 7 errores de ruff; la prueba de columnas de `ai_usage` sin `agent_run_id`; mensaje de la SPA para `conversacion-no-encontrada`.
 - **Verificación:** 3547 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract), cobertura de `domain/` del 99 %, ruff, mypy, contratos de importación y trazabilidad en verde; frontend: type-check, 166 pruebas y `schema.d.ts` al día.
 
-**Siguiente: fase 2.2:** `backend-fastapi` (endpoints de `PendingAction` para confirmar y descartar, eventos SSE del agente) a la vez que `ui-ux` → `arquitecto-vue` (el chat en la SPA con los eventos nuevos). La tarjeta de confirmación es del Bloque 7.
+**Fase 2.2: hecha (08/12/2026; commit en la rama, sin push).** Engram: `bloque-6/decisiones-fase-2-2`, `bloque-6/diseno-chat`, `bloque-6/backend-fase-2-2` y `bloque-6/frontend-fase-2-2`.
 
-Después, las fases 2.2 y 2.3, la revisión de seguridad intermedia, la fase 3 (la única de pago) y la fase 4 (cierre de ADR y PR). Propuesta completa en Engram, `bloque-6/propuesta-fase-1`.
+- **`backend-fastapi`:**
+  - `PendingAction` de punta a punta sin escrituras: `POST /api/pending-actions/{id}/confirm|discard` y registro de ejecutores vacío.
+  - Eventos SSE `step`, `sources` y `usage`, y `error` con `code`.
+  - `docs/api/openapi.json` y `schema.d.ts` regenerados.
+- **`ui-ux`:** `docs/06-diseno-chat.md`, con 41 criterios CA-CH y las decisiones D1 a D5 de Borja en su §15.
+- **`arquitecto-vue`:** el chat de la SPA, con conversación continua, estados, avisos, fuentes y el panel «Cómo lo he calculado».
+- **Decisiones de Borja:**
+  - sin `GET` de la traza;
+  - conversación en `sessionStorage` y sin listado;
+  - solo los documentos enlazan como fuentes;
+  - `GET /api/usage` y el botón «Parar» pasan al Bloque 10.
+
+  Lo aplazado está en `docs/pendientes.md`.
+- **Verificación del hilo principal:**
+  - backend: ruff, mypy, contratos de importación y trazabilidad en verde; 3617 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract);
+  - frontend: type-check, 275 pruebas y build;
+  - Prettier solo falla en los 9 ficheros de configuración de la trampa conocida.
+- 44 ficheros de `frontend/src` aparecen modificados solo por finales de línea (un `prettier --write` del agente). `git diff` está vacío y no entran en un commit.
+- **ADR-018 y `audit_events`:** el registro de la confirmación pasa a los Bloques 7 y 8, con el primer ejecutor (Borja, 08/12/2026). Está anotado en el ADR y en `docs/pendientes.md`.
+
+**Siguiente: fase 2.3:** `ingeniero-ia` a la vez que `qa-testing` (`evals/agent/` y las 40 consultas nuevas a ciegas). Pendiente para `qa-testing`: CA-CH-35 y CA-CH-38 con Playwright.
+
+Después, la fase 2.3, la revisión de seguridad intermedia, la fase 3 (la única de pago) y la fase 4 (cierre de ADR y PR). Propuesta completa en Engram, `bloque-6/propuesta-fase-1`.
 
 **Decisiones de Borja (04/12/2026; Engram `bloque-6/decisiones-fase-1`):**
 
@@ -76,6 +98,8 @@ Después, las fases 2.2 y 2.3, la revisión de seguridad intermedia, la fase 3 (
 
 Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
 
+- ADR-028, para cerrarlo en este bloque: el lector de uso del chat (`application/ai_usage/monthly_usage.py`) no hace que la cuenta de demostración comparta el límite de su cuenta padre ni tiene en cuenta el tope global (fase 2.2, `backend-fastapi`).
+- Para la revisión de seguridad intermedia: `chat_fallido` (`api/sse.py`) registra la excepción completa con `_log.exception`; comprobar que no puede llevar contenido a los logs.
 - CI, job `imagen`: arreglado sin commit (04/12/2026) el paso «Logs de Compose si algo falla», que fallaba si el job caía antes del arranque y aún no existía `.env.local`. Comprobarlo en el próximo CI.
 
 ## Trampas del entorno

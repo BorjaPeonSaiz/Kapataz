@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import io
 import json
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import text
@@ -20,7 +20,10 @@ from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.persistence.database import SqlDatabaseProbe
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
+from tests.assistant_support import INSERT_CONVERSATION
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
+from tests.integration.persistence.sql_support import run_transaction
+from tests.pending_action_support import RecordingExecutor, executors_with, proposal, store
 from tests.support import STRONG_PASSWORD, fast_hasher, harness, make_settings, parse_sse
 
 
@@ -269,3 +272,50 @@ def test_error_de_base_de_datos_no_deja_datos_personales_en_logs(database, captu
     assert any(line["event"] == "peticion_fallida" for line in lines)
     assert email not in output
     assert STRONG_PASSWORD not in output
+
+
+@pytest.mark.req("RN-04")
+@pytest.mark.req("RN-10")
+@pytest.mark.owasp("A01")
+def test_confirmar_una_propuesta_con_postgres_y_otra_cuenta_no_la_ve(database):
+    executor = RecordingExecutor()
+    with _app_harness(database, action_executors=executors_with(executor)) as h:
+        h.register_and_verify("propuesta-ana@example.com")
+        assert h.log_in("propuesta-ana@example.com").status_code == 204
+        me = h.client.get("/api/auth/me").json()
+        tenant_id, user_id = UUID(me["tenant_id"]), UUID(me["user_id"])
+        conversation_id = uuid4()
+        run_transaction(
+            database,
+            APP_ROLE,
+            [
+                (
+                    INSERT_CONVERSATION,
+                    {
+                        "id": conversation_id,
+                        "tenant": tenant_id,
+                        "user": user_id,
+                        "at": h.clock.now(),
+                    },
+                )
+            ],
+            tenant_id=tenant_id,
+        )
+        action = proposal(tenant_id, user_id, at=h.clock.now(), conversation_id=conversation_id)
+        asyncio.run(store(h.uow_factory, action))
+
+        h.post("/api/auth/logout")
+        h.register_and_verify("propuesta-luis@example.com")
+        assert h.log_in("propuesta-luis@example.com").status_code == 204
+        foreign = h.post(f"/api/pending-actions/{action.id}/confirm")
+        h.post("/api/auth/logout")
+        assert h.log_in("propuesta-ana@example.com").status_code == 204
+        confirmed = h.post(f"/api/pending-actions/{action.id}/confirm")
+        again = h.post(f"/api/pending-actions/{action.id}/confirm")
+
+    assert foreign.status_code == 404
+    assert foreign.json()["type"] == "/problemas/accion-pendiente-no-encontrada"
+    assert confirmed.status_code == 200
+    assert confirmed.json()["status"] == "executed"
+    assert again.json() == confirmed.json()
+    assert executor.executed == [action.id]

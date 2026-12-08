@@ -26,7 +26,8 @@ from kapataz.api.middleware import (
     SecurityHeadersMiddleware,
     UploadSlotsMiddleware,
 )
-from kapataz.api.routers import auth, chat, documents, health
+from kapataz.api.routers import auth, chat, documents, health, pending_actions
+from kapataz.api.schemas.chat import ChatErrorOut, ChatSourcesOut, ChatStepOut, ChatUsageOut
 from kapataz.api.schemas.documents import DocumentProgressOut
 from kapataz.api.spa import DEFAULT_STATIC_DIR, install_spa
 from kapataz.application.services import AppServices
@@ -79,6 +80,7 @@ def create_app(
     api.include_router(auth.router)
     api.include_router(chat.router)
     api.include_router(documents.router)
+    api.include_router(pending_actions.router)
     app.include_router(api)
 
     install_spa(app, static_dir, reserved_paths=frozenset(p.lstrip("/") for p in _DOCS_PATHS))
@@ -115,7 +117,15 @@ def create_app(
             # Datos del evento `document` del SSE de la ingesta: no es la
             # respuesta de ninguna ruta, pero el frontend lo tipa.
             schemas["DocumentProgressOut"] = DocumentProgressOut.model_json_schema()
-            for model in (Problem, ApprovalBlockedProblem):
+            # Datos de los eventos del chat (`sources`, `step`, `usage`, `error`).
+            for model in (
+                Problem,
+                ApprovalBlockedProblem,
+                ChatSourcesOut,
+                ChatStepOut,
+                ChatUsageOut,
+                ChatErrorOut,
+            ):
                 problem = model.model_json_schema(ref_template="#/components/schemas/{model}")
                 for name, nested in problem.pop("$defs", {}).items():
                     schemas.setdefault(name, nested)

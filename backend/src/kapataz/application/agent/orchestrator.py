@@ -33,7 +33,7 @@ que se registra lleva texto del usuario, del modelo ni de los resultados.
 import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator, Callable, Coroutine, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Coroutine, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Final, Protocol
@@ -45,6 +45,8 @@ from pydantic import ValidationError
 from kapataz.application.agent.events import (
     AgentEvent,
     AnswerText,
+    StepValue,
+    ToolStepDone,
     ToolUsed,
     TurnFinished,
     TurnStarted,
@@ -200,6 +202,7 @@ class _Turn:
     requested_calls: int = 0
     invalid_calls: int = 0
     results: int = 0
+    sources_truncated: bool = False
     answer: list[str] = field(default_factory=list)
 
 
@@ -263,7 +266,7 @@ class AgentOrchestrator:
             history=history,
         )
 
-    async def run(self, prepared: PreparedTurn) -> AsyncIterator[AgentEvent]:
+    async def run(self, prepared: PreparedTurn) -> AsyncGenerator[AgentEvent]:
         """El turno en streaming. Si algo falla, cierra la traza y deja pasar el error."""
         user = prepared.user
         now = self._clock.now()
@@ -328,7 +331,9 @@ class AgentOrchestrator:
                     agent_run_id=run_id,
                     at=self._clock.now(),
                 )
-            yield TurnFinished(turn.outcome, turn.refs.entities(), guard.report)
+            yield TurnFinished(
+                turn.outcome, turn.refs.entities(), guard.report, turn.sources_truncated
+            )
         except BaseException as error:
             if not completed:
                 turn.outcome = _outcome(error)
@@ -392,7 +397,7 @@ class AgentOrchestrator:
         calls: list[ToolCallRequested],
         iteration: int,
         results: list[ToolResult],
-    ) -> AsyncIterator[ToolUsed]:
+    ) -> AsyncIterator[ToolUsed | ToolStepDone]:
         """Responde las llamadas de una respuesta, en su orden: un resultado por llamada."""
         for index, call in enumerate(calls):
             async for item in self._call(turn, call, iteration, index):
@@ -403,10 +408,11 @@ class AgentOrchestrator:
 
     async def _call(
         self, turn: _Turn, call: ToolCallRequested, iteration: int, index: int
-    ) -> AsyncIterator[ToolUsed | ToolResult]:
+    ) -> AsyncIterator[ToolUsed | ToolStepDone | ToolResult]:
         """Una llamada del modelo: comprueba, ejecuta si procede y deja su traza.
 
-        Emite ``ToolUsed`` justo antes de ejecutar y, al final, el ``ToolResult``.
+        Emite ``ToolUsed`` justo antes de ejecutar, ``ToolStepDone`` al terminar
+        (también si falla) y, al final, el ``ToolResult``.
         """
         started = self._timer()
         turn.requested_calls += 1
@@ -416,8 +422,13 @@ class AgentOrchestrator:
         )
         try:
             executor, arguments = self._admitted(turn, call, index, step)
+            shown = _shown_arguments(turn.refs, executor.tool, arguments)
             yield ToolUsed(executor.tool)
-            output = await self._execute(turn, executor, arguments)
+            try:
+                output = await self._execute(turn, executor, arguments)
+            except _RejectedCallError:
+                yield ToolStepDone(executor.tool, shown, row_count=None, failed=True)
+                raise
             turn.results += 1
             rendered = render_result(
                 executor.tool.value,
@@ -429,7 +440,9 @@ class AgentOrchestrator:
             content = await turn.privacy.tool_result(rendered)
             step.row_count = output.row_count
             step.suspicious = output.suspicious
+            turn.sources_truncated = turn.sources_truncated or output.sources_truncated
             turn.policy = turn.policy.after_result(suspicious=output.suspicious)
+            yield ToolStepDone(executor.tool, shown, row_count=output.row_count, failed=False)
             yield ToolResult(call_id=call.call_id, content=content)
         except _RejectedCallError as rejection:
             label = traced_tool_name(call.name)
@@ -635,6 +648,24 @@ class _StepDraft:
             duration_ms=max(duration_ms, 0),
             started_at=self.started_at,
         )
+
+
+def _shown_arguments(
+    refs: RefTable, tool: ToolName, arguments: ToolArguments
+) -> dict[str, StepValue]:
+    """Los parámetros de una llamada como se enseñan en el panel (RF-CO-07).
+
+    Ya validados y con los seudónimos restituidos según su campo: son los que
+    recibe la herramienta. Cada referencia corta se cambia por su entidad, con
+    lo que se sabe de ella en el turno (el nombre del cliente); los vacíos no
+    salen. Nada de esto se registra.
+    """
+    references = TOOL_SCHEMAS[tool].references
+    shown: dict[str, StepValue] = {}
+    for name, value in arguments.model_dump(mode="json", exclude_none=True).items():
+        entity = refs.entity(value) if name in references and isinstance(value, str) else None
+        shown[name] = value if entity is None else entity
+    return shown
 
 
 def _validation_message(error: ValidationError) -> str:

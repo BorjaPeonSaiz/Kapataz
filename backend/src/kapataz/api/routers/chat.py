@@ -13,9 +13,15 @@ router = APIRouter(tags=["chat"])
 
 _SSE_DESCRIPTION = (
     'Stream `text/event-stream`. Primero `conversation` (`{"conversation_id": uuid}`); '
-    'después, en el orden en que ocurren, `tool` (`{"tool": str}`) cada vez que el '
-    'asistente consulta los datos y `token` (`{"text": str}`) con el texto; al final, '
-    '`done` (`{}`) o `error` (`{"detail": str}`) si el asistente falla.'
+    'después, en el orden en que ocurren, `tool` (`{"tool": str}`) al empezar cada '
+    "consulta del asistente (la primera respuesta visible), `step` (`ChatStepOut`: "
+    "parámetros restituidos, con el cliente como entidad y nunca `c1`, filas y si falló) "
+    'al terminarla, y `token` (`{"text": str}`) con el texto. Al terminar el turno, '
+    "`sources` (`ChatSourcesOut`: las entidades citadas, en orden y sin repetir; RF-CO-03), "
+    "`usage` (`ChatUsageOut`: porcentaje del límite mensual de IA, aviso al 80 % y "
+    "renovación; puede faltar) y `done` (`{}`). Si el asistente falla, `error` "
+    "(`ChatErrorOut`, con `code` `limit_reached`, `unavailable` u `other`) en lugar de "
+    "`done`. Sin panel de pasos al recargar: no hay ruta que lo reconstruya."
 )
 
 

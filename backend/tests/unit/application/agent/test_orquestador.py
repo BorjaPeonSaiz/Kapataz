@@ -5,7 +5,13 @@ from uuid import UUID
 
 import pytest
 
-from kapataz.application.agent.events import AnswerText, ToolUsed, TurnFinished, TurnStarted
+from kapataz.application.agent.events import (
+    AnswerText,
+    ToolStepDone,
+    ToolUsed,
+    TurnFinished,
+    TurnStarted,
+)
 from kapataz.application.agent.figures import CLOSE, OPEN
 from kapataz.application.agent.orchestrator import (
     MAX_ITERATIONS_REPLY,
@@ -14,7 +20,7 @@ from kapataz.application.agent.orchestrator import (
     AgentLimits,
 )
 from kapataz.application.agent.prompts import agent_system_prompt
-from kapataz.application.agent.references import EntityRef, RefKind
+from kapataz.application.agent.references import DocumentType, EntityInfo, EntityRef, RefKind
 from kapataz.application.agent.results import ToolOutput, UntrustedText
 from kapataz.application.agent.tool_specs import TotalInvoicedArgs
 from kapataz.application.ports.agent import ConversationNotFoundError, MessageRole
@@ -627,3 +633,102 @@ def test_la_fecha_de_hoy_es_la_de_espana():
     assert llm.received[0].message.text.startswith(
         f"<fecha_de_hoy>{date(2027, 1, 1).isoformat()} (viernes)</fecha_de_hoy>"
     )
+
+
+# --- Pasos y fuentes para la interfaz (fase 2.2) ----------------------------
+
+MARTA_INFO = EntityInfo(customer_name=CUSTOMER_NAME)
+INVOICE = UUID(int=88)
+LISTED = ToolOutput(
+    {
+        "facturas": [
+            {
+                "ref": EntityRef(
+                    RefKind.DOCUMENT,
+                    INVOICE,
+                    EntityInfo(
+                        number="2025-014",
+                        issue_date=date(2025, 3, 14),
+                        document_type=DocumentType.INVOICE,
+                        customer_id=CUSTOMER,
+                    ),
+                ),
+                "cliente": EntityRef(RefKind.CUSTOMER, CUSTOMER),
+            }
+        ]
+    },
+    row_count=1,
+    sources_truncated=True,
+)
+
+
+@pytest.mark.req("RF-CO-07")
+@pytest.mark.req("RF-CO-03")
+def test_cada_llamada_ejecutada_deja_su_paso_con_el_cliente_por_su_nombre():
+    found = ToolOutput(
+        {"clientes": [{"cliente": EntityRef(RefKind.CUSTOMER, CUSTOMER, MARTA_INFO)}]},
+        row_count=1,
+    )
+    llm = RecordingLlm(
+        script=[
+            _calls(_call("buscar_clientes", texto="[CLIENTE_1]")),
+            _calls(_call("listar_facturas", cliente_id="c1", desde="2025-01-01")),
+            FakeReply(text="Una factura."),
+        ]
+    )
+    setup = agent(
+        llm,
+        executors={
+            ToolName.SEARCH_CUSTOMERS: ScriptedExecutor(found),
+            ToolName.LIST_INVOICES: ScriptedExecutor(LISTED),
+        },
+    )
+
+    turn = run_turn(setup.orchestrator, f"¿Qué le facturé a {CUSTOMER_NAME}?")
+
+    steps = [event for event in turn.events if isinstance(event, ToolStepDone)]
+    kinds = [type(event) for event in turn.events]
+    assert kinds.index(ToolUsed) < kinds.index(ToolStepDone)
+    search, listing = steps
+    # El seudónimo que manda el modelo llega restituido; la referencia, como entidad.
+    assert dict(search.arguments) == {"texto": CUSTOMER_NAME}
+    assert (search.row_count, search.failed) == (1, False)
+    customer = listing.arguments["cliente_id"]
+    assert isinstance(customer, EntityRef)
+    assert (customer.kind, customer.id) == (RefKind.CUSTOMER, CUSTOMER)
+    assert customer.info == MARTA_INFO
+    assert listing.arguments["desde"] == "2025-01-01"
+    assert listing.arguments["limite"] == 20
+    assert "hasta" not in listing.arguments
+    # Los datos del paso no salen en su repr (logs).
+    assert CUSTOMER_NAME not in repr(search)
+    assert isinstance(turn.last, TurnFinished)
+    assert turn.last.sources_truncated is True
+    customer_source, document = turn.last.sources
+    assert customer_source.info == MARTA_INFO
+    assert document.info is not None
+    assert (document.info.number, document.info.customer_name) == ("2025-014", CUSTOMER_NAME)
+    # Nada de esto llega al modelo: solo la referencia corta.
+    assert "2025-014" not in "".join(
+        result.content.text for step in llm.received[-1].steps for result in step.results
+    )
+
+
+@pytest.mark.req("RF-CO-07")
+def test_una_llamada_que_falla_deja_su_paso_fallido_y_una_rechazada_ninguno():
+    llm = RecordingLlm(
+        script=[
+            _calls(
+                _call("total_facturado", desde="2026-01-01", hasta="2026-01-31"),
+                _call("total_facturado", cliente_id="c9", desde="2026-01-01", hasta="2026-01-31"),
+            ),
+            FakeReply(text="No ha salido."),
+        ]
+    )
+    setup = agent(llm, executors={ToolName.TOTAL_INVOICED: failing("Ese cliente ya no existe.")})
+
+    turn = run_turn(setup.orchestrator, "¿Cuánto facturé en enero?")
+
+    [step] = [event for event in turn.events if isinstance(event, ToolStepDone)]
+    assert (step.tool, step.row_count, step.failed) == (ToolName.TOTAL_INVOICED, None, True)
+    assert dict(step.arguments) == {"desde": "2026-01-01", "hasta": "2026-01-31"}

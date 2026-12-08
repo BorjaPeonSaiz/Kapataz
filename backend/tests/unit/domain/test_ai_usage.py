@@ -9,6 +9,7 @@ from kapataz.domain.ai_usage.model import (
     InvalidAiUsageError,
     MonthlyTokenLimit,
     TokenCount,
+    usage_month_end,
     usage_month_start,
 )
 
@@ -71,3 +72,43 @@ def test_el_periodo_es_el_mes_natural_en_la_hora_de_espana(now, start):
 def test_el_periodo_exige_zona_horaria():
     with pytest.raises(InvalidAiUsageError, match="zona horaria"):
         usage_month_start(datetime(2026, 11, 24), MADRID)  # noqa: DTZ001 - el caso que se rechaza
+
+
+@pytest.mark.req("RF-UC-02")
+@pytest.mark.parametrize(
+    ("consumed", "percent", "near", "reached"),
+    [
+        (0, 0, False, False),
+        (-5, 0, False, False),
+        (7_999, 79, False, False),
+        (8_000, 80, True, False),
+        (9_999, 99, True, False),
+        (10_000, 100, True, True),
+        # La petición que entra con margen puede acabar por encima del límite.
+        (10_350, 103, True, True),
+    ],
+)
+def test_porcentaje_del_limite_aviso_al_80_y_limite_alcanzado(consumed, percent, near, reached):
+    limit = MonthlyTokenLimit(10_000)
+
+    assert limit.percent_used(consumed) == percent
+    assert limit.near(consumed) is near
+    assert limit.reached(consumed) is reached
+
+
+@pytest.mark.parametrize(
+    ("now", "end"),
+    [
+        (datetime(2026, 12, 8, 10, 0, tzinfo=UTC), datetime(2027, 1, 1, tzinfo=MADRID)),
+        # 31/10 a las 23:30 UTC ya es noviembre en Madrid.
+        (datetime(2026, 10, 31, 23, 30, tzinfo=UTC), datetime(2026, 12, 1, tzinfo=MADRID)),
+        # Marzo acaba en horario de verano (CEST).
+        (datetime(2026, 3, 15, 12, 0, tzinfo=UTC), datetime(2026, 4, 1, tzinfo=MADRID)),
+    ],
+)
+def test_el_periodo_se_renueva_el_dia_1_del_mes_siguiente_en_espana(now, end):
+    renewal = usage_month_end(now, MADRID)
+
+    assert renewal == end
+    assert renewal.utcoffset() == end.utcoffset()
+    assert usage_month_start(renewal, MADRID) == renewal

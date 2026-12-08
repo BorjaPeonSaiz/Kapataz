@@ -10,6 +10,7 @@ from kapataz.application.ports.billing_queries import BillingQueries
 from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import HistoricalRepository, SourceDocumentRepository
 from kapataz.application.ports.ingestion import IngestionQueue
+from kapataz.application.ports.pending_actions import PendingActionRepository
 from kapataz.application.ports.repositories import (
     BillingChainRepository,
     CatalogRepository,
@@ -190,6 +191,11 @@ class UnitOfWork(Protocol):
     @property
     def conversation_retention(self) -> ConversationRetention:
         """Borrado de lo que pasa del plazo de las conversaciones de la cuenta fijada."""
+        ...
+
+    @property
+    def pending_actions(self) -> PendingActionRepository:
+        """Propuestas del agente de la cuenta fijada (ADR-018)."""
         ...
 
     async def set_tenant(self, tenant_id: TenantId) -> None:

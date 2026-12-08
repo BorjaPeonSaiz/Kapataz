@@ -72,12 +72,14 @@ class ToolOutput:
     contenido). ``suspicious`` dice si algún documento de origen está marcado
     con contenido sospechoso (S5-07): el resto del turno no admite escrituras
     (ADR-019). Un resultado sin datos lo dice en ``data`` y el modelo responde
-    que no hay datos (RF-CO-06).
+    que no hay datos (RF-CO-06). ``sources_truncated`` dice si hay más
+    documentos de los que devuelve (las fuentes de la interfaz lo avisan).
     """
 
     data: Mapping[str, ToolValue] = field(repr=False)
     row_count: int = 0
     suspicious: bool = False
+    sources_truncated: bool = False
 
 
 class ToolExecutionError(Exception):

@@ -48,7 +48,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Traducir en la API los SQLSTATE de la migración 0003: `KZF00` (TRUNCATE), `KZF01` (numeración), `KZF02` (emitida inmutable), `KZF03` (rectificada no emitida), `KZF04` (fecha del contador que retrocede), `KZF07` (cadena) y `KZF12` (fase anterior no emitida).
 - Una sola emisión por transacción: el trigger diferido exige `contador = número`. Si un caso de uso emite dos facturas de la misma serie juntas (reparto 10 %/21 % de RN-F-13), habrá que pasar a `last_number >= number` (igual de seguro, porque el contador ya liga cada número a su factura); requiere aprobación.
 - Decidir si `payments.invoice_id` solo admite facturas emitidas (¿se cobra un anticipo antes de emitir?) y cómo se corrige un cobro mal apuntado (hoy `payments` no admite UPDATE ni DELETE).
-- RF-FA-08: la emisión aún no escribe en `audit_events`.
+- RF-FA-08: la emisión aún no escribe en `audit_events`. Tampoco la confirmación de una `PendingAction`, que ADR-018 exige registrar con el actor «agente con confirmación»; va con el primer ejecutor (Borja, 08/12/2026). La tabla `audit_events` aún no existe.
 - Lectura de lo emitido: los objetos de valor se siguen validando al leer (`TaxRate`, longitudes de líneas, partes, número y `SystemInfo`, dígito de control del NIF; `BillingRecord` se reconstruye con su constructor); endurecerlos rompería la lectura. Si cambia el cálculo de importes (ADR-009), las emitidas dejarán de cargarse: antes hará falta un ADR que haga de los importes guardados la fuente de verdad. Un borrador que incumpla una regla endurecida no se puede abrir: leerlo e informar de qué incumple. Revisar si `quote_repository.py` tiene el mismo patrón con las versiones enviadas.
 - S2-05: se puede construir a mano una `Invoice` «emitida» sin pasar por `issue`.
 - El doble en memoria (`tests/fakes/memory_uow.py`) no imita los triggers de S2-02 que atan la emisión al contador y al alta en la misma transacción; esas reglas solo se prueban contra PostgreSQL. Si los casos de uso de los Bloques 7 y 8 emiten de otra forma, añadir el caso a `tests/integration/persistence/test_doble_en_memoria.py`, que exige lo mismo al doble y a PostgreSQL (M-08, `qa-testing`, 30/11/2026).
@@ -57,6 +57,9 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Una rectificativa sin presupuesto toma el destinatario de quien la crea; atarla al de la factura rectificada.
 - Vivienda alquilada en `recipient_type`, según el RDL 29/2026 (depende del asesor).
 - Espacio de demostración (RN-13): los triggers impiden borrar sus facturas emitidas; la función de mantenimiento necesitará una excepción controlada.
+- RF-CO-03 completo: en el Bloque 6 solo enlazan las fuentes que son documentos del histórico; las facturas, los presupuestos y los clientes que cita el chat se muestran sin enlace hasta que tengan vista en la SPA (Borja, 08/12/2026).
+- Tarjeta de confirmación de `PendingAction` en el chat y primeros ejecutores del registro (el Bloque 6 deja los endpoints y el registro vacío).
+- Guardar el resultado del ejecutor de una `PendingAction` (por ejemplo, el id de lo creado), con su migración: hoy una segunda confirmación devuelve solo el estado y las horas, no el resultado de la primera (`backend-fastapi`, 08/12/2026).
 
 ## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)
 
@@ -91,7 +94,9 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
   - su clave foránea a `tenants` no tiene cascada, así que el borrado de cuenta tiene que borrarlos antes (o llegar a ellos por la cascada del histórico) y comprobar que no queda ninguno.
 - S4-11 (RGPD, con RF-AC-06): no se pueden borrar los documentos descartados o excluidos ni su PDF; borrarlos si no tienen histórico, y que el cierre de cuenta elimine `<UPLOADS_DIR>/<tenant>/`. Los plazos de conservación, con la asesoría.
 - RN-12 en la revisión: la sesión no dice si la suscripción está activa, así que la pantalla solo pasa a solo lectura tras el primer `suscripcion-inactiva`. Llevar el estado de la suscripción en la sesión.
-- Consumo de IA visible para el usuario: cuántos tokens lleva gastados y cuándo se renueva el límite mensual (P4 de `docs/05-diseno-importacion.md` §11; Borja, 25/11/2026). Hasta entonces, el aviso del límite solo sale cuando falla el primer documento.
+- Consumo de IA visible para el usuario: cuántos tokens lleva gastados y cuándo se renueva el límite mensual (P4 de `docs/05-diseno-importacion.md` §11; Borja, 25/11/2026). Hasta entonces, el aviso del límite solo sale cuando falla el primer documento. Incluye `GET /api/usage` para RF-UC-01 («puede ver su consumo»), junto al paso del límite a `platform_settings`. Desde el Bloque 6, el chat avisa al 80 % dentro del flujo de cada turno (Borja, 08/12/2026).
+- Botón «Parar» en el chat para cortar una respuesta en curso, pensado para respuestas largas con mala cobertura (D4 de `docs/06-diseno-chat.md`; Borja, 08/12/2026).
+- Listar y reabrir conversaciones del chat (`GET /api/conversations` y sus mensajes). En el Bloque 6, la SPA solo mantiene la conversación en curso (`sessionStorage`) y el panel «cómo lo he calculado» no se reconstruye al recargar, porque la tabla de equivalencias no se guarda (Borja, 08/12/2026).
 
 ## Mejoras de la importación, sin bloque asignado (Borja, 25/11/2026)
 

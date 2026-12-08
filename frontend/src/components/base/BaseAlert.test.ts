@@ -42,4 +42,24 @@ describe("BaseAlert", () => {
   it("el tono por defecto es informativo req('RNF-10')", () => {
     expect(mount(BaseAlert, { props: { title: "x" } }).classes()).toContain("bg-info-bg");
   });
+
+  it("descartable: botón de 44 px con nombre accesible que emite close req('RF-UC-01')", async () => {
+    const w = mount(BaseAlert, {
+      props: { title: "Aviso", dismissible: true, dismissLabel: "Cerrar el aviso de uso" },
+    });
+    const button = w.get("button");
+    expect(button.attributes("aria-label")).toBe("Cerrar el aviso de uso");
+    expect(button.classes()).toEqual(expect.arrayContaining(["min-h-11", "min-w-11"]));
+    expect(button.get("svg").attributes("aria-hidden")).toBe("true");
+    await button.trigger("click");
+    expect(w.emitted("close")).toHaveLength(1);
+  });
+
+  it("sin dismissible no hay botón de cerrar req('RNF-10')", () => {
+    expect(
+      mount(BaseAlert, { props: { title: "x" } })
+        .find("button")
+        .exists(),
+    ).toBe(false);
+  });
 });

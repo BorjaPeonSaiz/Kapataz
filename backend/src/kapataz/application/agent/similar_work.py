@@ -30,7 +30,7 @@ from datetime import timedelta
 from typing import Final
 
 from kapataz.application.agent.executors import ToolContext
-from kapataz.application.agent.references import EntityRef, RefKind
+from kapataz.application.agent.references import DocumentType, EntityInfo, EntityRef, RefKind
 from kapataz.application.agent.results import (
     ToolExecutionError,
     ToolOutput,
@@ -62,6 +62,7 @@ TOO_MANY_IN_HOUR: Final = (
 NO_RESULTS: Final = "No hay ningún trabajo parecido en el histórico importado."
 
 _KINDS: Final = {"factura": "factura", "presupuesto": "presupuesto"}
+_DOCUMENT_TYPES: Final = {"factura": DocumentType.INVOICE, "presupuesto": DocumentType.QUOTE}
 _PARTS: Final = {ChunkKind.DOCUMENT: "documento", ChunkKind.LINE: "linea"}
 
 
@@ -141,7 +142,17 @@ def _document(hit: SearchHit) -> Mapping[str, ToolValue]:
     else:
         match = "significado"
     return {
-        "documento": EntityRef(RefKind.DOCUMENT, hit.source_document_id),
+        # Sin número: la búsqueda no lo trae. El nombre del cliente sale del
+        # turno si otra herramienta lo devolvió (``RefTable.entities``).
+        "documento": EntityRef(
+            RefKind.DOCUMENT,
+            hit.source_document_id,
+            EntityInfo(
+                issue_date=hit.issue_date,
+                document_type=_DOCUMENT_TYPES.get(hit.document_kind.value),
+                customer_id=hit.customer_id,
+            ),
+        ),
         "tipo": _KINDS.get(hit.document_kind.value, "otro"),
         "cliente": EntityRef(RefKind.CUSTOMER, hit.customer_id),
         "fecha": hit.issue_date,

@@ -20,8 +20,13 @@ fácil de cambiar:
 
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
+from typing import Final
 
 from kapataz.domain.errors import DomainError
+
+# Aviso previo al límite (ADR-028, «Avisos previos»; Borja, 08/12/2026): el
+# chat avisa cuando lo consumido en el mes llega a este porcentaje del límite.
+USAGE_WARNING_PERCENT: Final = 80
 
 
 class InvalidAiUsageError(DomainError):
@@ -129,6 +134,22 @@ class MonthlyTokenLimit:
         """
         return consumed + reserved < self.tokens
 
+    def percent_used(self, consumed: int) -> int:
+        """Porcentaje del límite consumido, redondeado hacia abajo.
+
+        Puede pasar de 100: la petición que entra con margen puede acabar por
+        encima del límite (``admits``).
+        """
+        return max(consumed, 0) * 100 // self.tokens
+
+    def near(self, consumed: int) -> bool:
+        """Si lo consumido llega al aviso previo (``USAGE_WARNING_PERCENT``), alcanzado o no."""
+        return max(consumed, 0) * 100 >= self.tokens * USAGE_WARNING_PERCENT
+
+    def reached(self, consumed: int) -> bool:
+        """Si lo consumido ya no deja margen: sin peticiones en curso, no cabría otra."""
+        return not self.admits(consumed=consumed, reserved=0)
+
 
 def usage_month_start(now: datetime, zone: tzinfo) -> datetime:
     """Inicio del mes natural de ``now`` en la zona ``zone``: el día 1 a las 00:00."""
@@ -136,3 +157,14 @@ def usage_month_start(now: datetime, zone: tzinfo) -> datetime:
         raise InvalidAiUsageError("La hora del uso de IA debe llevar zona horaria.")
     local = now.astimezone(zone)
     return local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def usage_month_end(now: datetime, zone: tzinfo) -> datetime:
+    """Final del mes natural de ``now`` en ``zone``, excluido: el día 1 siguiente a las 00:00.
+
+    Es cuando se renueva el límite (``usage_month_start`` del mes siguiente).
+    """
+    start = usage_month_start(now, zone)
+    if start.month == 12:  # noqa: PLR2004 - diciembre
+        return start.replace(year=start.year + 1, month=1)
+    return start.replace(month=start.month + 1)

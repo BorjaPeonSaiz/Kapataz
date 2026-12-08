@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kapataz.api.app import create_app
+from kapataz.application.agent.action_executors import PendingActionExecutors
 from kapataz.application.agent.executors import ToolExecutor, ToolRegistry
 from kapataz.application.agent.orchestrator import AgentOrchestrator, LlmBinder, UnmeteredBinder
 from kapataz.application.agent.query_tools import query_executors
@@ -22,6 +23,7 @@ from kapataz.application.ai_usage.metering import (
     AiUsagePolicy,
     MeteredInterpreter,
 )
+from kapataz.application.ai_usage.monthly_usage import MonthlyUsageReader
 from kapataz.application.interpretation.account_dictionary import UnitOfWorkAccountDictionary
 from kapataz.application.interpretation.interpreter import LlmDocumentInterpreter
 from kapataz.application.ports.agent import AgentStore
@@ -60,6 +62,12 @@ from kapataz.application.use_cases.import_document import ImportDocument
 from kapataz.application.use_cases.ingest_document import IngestDocument
 from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
+from kapataz.application.use_cases.pending_actions.confirm_pending_action import (
+    ConfirmPendingAction,
+)
+from kapataz.application.use_cases.pending_actions.discard_pending_action import (
+    DiscardPendingAction,
+)
 from kapataz.application.use_cases.purge_expired_conversations import PurgeExpiredConversations
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.application.use_cases.register_account import RegisterAccount
@@ -143,6 +151,7 @@ def build_services(
     llm_binder: LlmBinder,
     search: SearchPort | None = None,
     pseudonymizer: PseudonymizerPort | None = None,
+    action_executors: PendingActionExecutors | None = None,
 ) -> AppServices:
     orchestrator = build_agent(
         llm=llm,
@@ -167,7 +176,11 @@ def build_services(
         log_in=LogIn(uow_factory, hasher, clock),
         log_out=LogOut(uow_factory, clock),
         authenticate_session=AuthenticateSession(uow_factory, clock),
-        stream_chat_reply=StreamChatReply(orchestrator, subscriptions),
+        stream_chat_reply=StreamChatReply(
+            orchestrator,
+            subscriptions,
+            MonthlyUsageReader(uow_factory, clock, build_ai_usage_policy(settings)),
+        ),
         check_health=CheckHealth(database_probe, llm, settings.git_commit),
         import_documents=ImportDocuments(
             ImportDocument(uow_factory, storage, clock), subscriptions
@@ -183,6 +196,15 @@ def build_services(
         reclassify_document=ReclassifyDocument(uow_factory, subscriptions),
         propose_customers=ProposeCustomers(uow_factory),
         watch_document_progress=WatchDocumentProgress(uow_factory, document_changes),
+        # Sin ejecutores en el Bloque 6: confirmar responde «sin ejecutor» (ADR-018).
+        confirm_pending_action=ConfirmPendingAction(
+            uow_factory,
+            clock,
+            build_pending_action_signer(settings),
+            action_executors or PendingActionExecutors(),
+            subscriptions,
+        ),
+        discard_pending_action=DiscardPendingAction(uow_factory, clock),
     )
 
 
@@ -228,12 +250,12 @@ def build_chat_binder(
         case "fake":
             return UnmeteredBinder()
         case "claude":
-            return AiUsageMeter(
-                uow_factory,
-                clock,
-                AiUsagePolicy(limit=MonthlyTokenLimit(settings.ai_monthly_token_limit)),
-                ai_settings,
-            )
+            return AiUsageMeter(uow_factory, clock, build_ai_usage_policy(settings), ai_settings)
+
+
+def build_ai_usage_policy(settings: Settings) -> AiUsagePolicy:
+    """El límite mensual de IA de cada cuenta (ADR-028): el mismo para contar y para avisar."""
+    return AiUsagePolicy(limit=MonthlyTokenLimit(settings.ai_monthly_token_limit))
 
 
 def build_llm(settings: Settings, ai_settings: AiSettingsPort) -> LlmPort:

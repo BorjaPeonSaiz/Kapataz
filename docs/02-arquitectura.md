@@ -275,6 +275,7 @@ Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 | `StructuredLlmPort` (extracción y clasificación de la ingesta; solo acepta `SanitizedPrompt`) | `ClaudeStructuredLlm`, `FakeStructuredLlm`; el uso lo cuenta `MeteredStructuredLlm` | Otro proveedor | `llm` |
 | `ConversationStore` y `AgentTraceStore` (`AgentStore`): conversaciones con su texto y trazas del agente sin texto | `PostgresAgentStore`; en las pruebas unitarias, `InMemoryAgentStore` | | `persistence` |
 | `BillingQueries` (consultas de lectura de las herramientas: emitidas e histórico) | `SqlBillingQueries`; en las pruebas unitarias, `ScriptedBillingQueries` | | `persistence` |
+| `PendingActionRepository` (propuestas del agente pendientes de confirmar; en la unidad de trabajo, con la cuenta fijada) | `SqlPendingActionRepository`; en las pruebas unitarias, el doble en memoria de `tests/fakes/memory_uow.py` | | `persistence` |
 | `ConversationRetention` (tarea periódica del worker que borra los mensajes y las conversaciones del chat con más de 90 días) | `SqlConversationRetention`; en las pruebas unitarias, `ScriptedConversationRetention` | | `persistence` |
 | `PseudonymizerPort` | `PresidioPseudonymizer`, `FakePseudonymizer` | | `privacy` |
 | `EmbeddingPort` | `LocalEmbeddings` (fastembed, modelos fijados con su huella), `FakeEmbeddings` | | `embeddings` |
@@ -1406,6 +1407,15 @@ El diseño completo (pantallas Documentos y Revisión, estados, resaltado de cam
 - Tokens nuevos `--color-mark`, `--color-mark-bg` y `--color-mark-active` para marcar campos sobre el PDF: iguales en claro y oscuro porque la página del PDF es siempre blanca (contraste 7,48:1 y 5,30:1 contra blanco; el texto del PDF bajo la marca conserva ≥ 10:1).
 - Aprobar un documento importado no es un acto fiscal: botón primario normal, sin candado ni hoja de confirmación. Lo importado se marca «Del histórico», sin candado, para no confundirlo con una factura emitida.
 - En móvil, la revisión usa pestañas «Datos» y «Documento» (no apilado); ver §1 del documento enlazado.
+
+#### Chat con el agente (Bloque 6)
+
+El diseño completo (estados del turno, textos de «Consultando…» por herramienta, aviso de uso al 80 %, límite alcanzado, conversación continua y «Nueva conversación», fuentes, panel «Cómo lo he calculado», accesibilidad, microcopias y criterios de aceptación) está en [`06-diseno-chat.md`](./06-diseno-chat.md). Decisiones que afectan al sistema de diseño:
+
+- Sin componentes ni tokens nuevos obligatorios: `ChatBubble` gana la prop `activity` y `BaseAlert` la opción `dismissible`; `BaseDisclosure` es opcional.
+- Las fuentes enlazan solo si hay vista (documentos del histórico); facturas, presupuestos y clientes se muestran como texto plano, sin aspecto de enlace, hasta los Bloques 7-8.
+- «Cómo lo he calculado» es un desplegable bajo cada respuesta, no un panel lateral, y solo existe en vivo: tras recargar la pestaña no se reconstruye.
+- El límite de IA alcanzado se dibuja como aviso (`warning`), no como error, y deshabilita el campo con su motivo; un fallo temporal del asistente no lo deshabilita.
 
 ### Microcopias clave
 

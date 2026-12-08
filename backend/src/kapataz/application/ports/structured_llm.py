@@ -25,6 +25,7 @@ tokens y los errores.
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Final, Protocol
 
@@ -159,7 +160,14 @@ class LlmLimitReachedError(LlmUnavailableError):
 
     El límite de gasto de la consola de Anthropic no es esto: para el usuario
     es «la IA no está disponible» (``LlmUnavailableError``).
+
+    ``period_end`` es cuándo se renueva el límite de la cuenta (el inicio del
+    mes siguiente), si lo sabe quien lo lanza; la interfaz lo enseña.
     """
+
+    def __init__(self, message: str, *, period_end: datetime | None = None) -> None:
+        super().__init__(message)
+        self.period_end = period_end
 
 
 class LlmNotConfiguredError(LlmUnavailableError):

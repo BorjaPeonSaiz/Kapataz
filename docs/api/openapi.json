@@ -320,7 +320,7 @@
         },
         "responses": {
           "200": {
-            "description": "Stream `text/event-stream`. Primero `conversation` (`{\"conversation_id\": uuid}`); después, en el orden en que ocurren, `tool` (`{\"tool\": str}`) cada vez que el asistente consulta los datos y `token` (`{\"text\": str}`) con el texto; al final, `done` (`{}`) o `error` (`{\"detail\": str}`) si el asistente falla.",
+            "description": "Stream `text/event-stream`. Primero `conversation` (`{\"conversation_id\": uuid}`); después, en el orden en que ocurren, `tool` (`{\"tool\": str}`) al empezar cada consulta del asistente (la primera respuesta visible), `step` (`ChatStepOut`: parámetros restituidos, con el cliente como entidad y nunca `c1`, filas y si falló) al terminarla, y `token` (`{\"text\": str}`) con el texto. Al terminar el turno, `sources` (`ChatSourcesOut`: las entidades citadas, en orden y sin repetir; RF-CO-03), `usage` (`ChatUsageOut`: porcentaje del límite mensual de IA, aviso al 80 % y renovación; puede faltar) y `done` (`{}`). Si el asistente falla, `error` (`ChatErrorOut`, con `code` `limit_reached`, `unavailable` u `other`) en lugar de `done`. Sin panel de pasos al recargar: no hay ruta que lo reconstruya.",
             "content": {
               "text/event-stream": {
                 "schema": {
@@ -393,6 +393,191 @@
                     {
                       "properties": {
                         "event": {
+                          "const": "step"
+                        },
+                        "data": {
+                          "type": "string",
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "properties": {
+                              "tool": {
+                                "type": "string",
+                                "title": "Tool",
+                                "description": "Nombre del catálogo, el mismo del evento `tool`."
+                              },
+                              "arguments": {
+                                "additionalProperties": {
+                                  "anyOf": [
+                                    {
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "customer",
+                                            "document",
+                                            "invoice",
+                                            "quote"
+                                          ],
+                                          "title": "Kind",
+                                          "description": "`document`: documento importado del histórico (el único que se enlaza, a /documentos/{id}); `invoice`: factura emitida con la app; `quote`: presupuesto de la app; `customer`: cliente."
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "title": "Id"
+                                        },
+                                        "imported": {
+                                          "type": "boolean",
+                                          "title": "Imported",
+                                          "description": "Si es un documento importado del histórico."
+                                        },
+                                        "document_type": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "invoice",
+                                                "quote"
+                                              ]
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "title": "Document Type",
+                                          "description": "De un documento: factura o presupuesto. Null en un cliente."
+                                        },
+                                        "number": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "title": "Number",
+                                          "description": "Número tal como consta en el documento."
+                                        },
+                                        "issue_date": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "title": "Issue Date"
+                                        },
+                                        "customer_name": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "title": "Customer Name",
+                                          "description": "De un cliente, su nombre; de un documento, el de su cliente."
+                                        },
+                                        "quote_status": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "draft",
+                                                "sent",
+                                                "accepted",
+                                                "rejected",
+                                                "expired",
+                                                "partially_invoiced",
+                                                "invoiced"
+                                              ]
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "title": "Quote Status",
+                                          "description": "Estado del presupuesto de la app, si lo devolvió una herramienta."
+                                        }
+                                      },
+                                      "additionalProperties": false,
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "id",
+                                        "imported",
+                                        "document_type",
+                                        "number",
+                                        "issue_date",
+                                        "customer_name",
+                                        "quote_status"
+                                      ],
+                                      "title": "ChatEntityOut",
+                                      "description": "Una entidad de la cuenta que ha usado el turno, con lo que ya se sabe de ella.\n\nTodo sale de lo que devolvieron las herramientas en el turno, sin otra\nconsulta: lo que ninguna dijo va a null."
+                                    },
+                                    {
+                                      "type": "boolean"
+                                    },
+                                    {
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "string"
+                                    }
+                                  ]
+                                },
+                                "type": "object",
+                                "title": "Arguments"
+                              },
+                              "row_count": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0.0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "title": "Row Count",
+                                "description": "Filas devueltas; null si falló."
+                              },
+                              "failed": {
+                                "type": "boolean",
+                                "title": "Failed"
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "tool",
+                              "arguments",
+                              "row_count",
+                              "failed"
+                            ],
+                            "title": "ChatStepOut",
+                            "description": "Evento `step`: una consulta terminada, para «cómo lo he calculado» (RF-CO-07).\n\nLos parámetros son los que recibió la herramienta, con los datos reales:\nfechas ISO, valores de lista por su código, textos como los escribió el\nusuario y cada referencia a un cliente como su entidad (nunca `c1`). Los\nvacíos no salen."
+                          }
+                        },
+                        "retry": {
+                          "type": "integer",
+                          "minimum": 0.0
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "event",
+                        "data"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "event": {
                           "const": "token"
                         },
                         "data": {
@@ -409,6 +594,214 @@
                             "required": [
                               "text"
                             ]
+                          }
+                        },
+                        "retry": {
+                          "type": "integer",
+                          "minimum": 0.0
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "event",
+                        "data"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "event": {
+                          "const": "sources"
+                        },
+                        "data": {
+                          "type": "string",
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "properties": {
+                              "sources": {
+                                "items": {
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "customer",
+                                        "document",
+                                        "invoice",
+                                        "quote"
+                                      ],
+                                      "title": "Kind",
+                                      "description": "`document`: documento importado del histórico (el único que se enlaza, a /documentos/{id}); `invoice`: factura emitida con la app; `quote`: presupuesto de la app; `customer`: cliente."
+                                    },
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "title": "Id"
+                                    },
+                                    "imported": {
+                                      "type": "boolean",
+                                      "title": "Imported",
+                                      "description": "Si es un documento importado del histórico."
+                                    },
+                                    "document_type": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "invoice",
+                                            "quote"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "title": "Document Type",
+                                      "description": "De un documento: factura o presupuesto. Null en un cliente."
+                                    },
+                                    "number": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "title": "Number",
+                                      "description": "Número tal como consta en el documento."
+                                    },
+                                    "issue_date": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "title": "Issue Date"
+                                    },
+                                    "customer_name": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "title": "Customer Name",
+                                      "description": "De un cliente, su nombre; de un documento, el de su cliente."
+                                    },
+                                    "quote_status": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "draft",
+                                            "sent",
+                                            "accepted",
+                                            "rejected",
+                                            "expired",
+                                            "partially_invoiced",
+                                            "invoiced"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "title": "Quote Status",
+                                      "description": "Estado del presupuesto de la app, si lo devolvió una herramienta."
+                                    }
+                                  },
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "id",
+                                    "imported",
+                                    "document_type",
+                                    "number",
+                                    "issue_date",
+                                    "customer_name",
+                                    "quote_status"
+                                  ],
+                                  "title": "ChatEntityOut",
+                                  "description": "Una entidad de la cuenta que ha usado el turno, con lo que ya se sabe de ella.\n\nTodo sale de lo que devolvieron las herramientas en el turno, sin otra\nconsulta: lo que ninguna dijo va a null."
+                                },
+                                "type": "array",
+                                "title": "Sources"
+                              },
+                              "truncated": {
+                                "type": "boolean",
+                                "title": "Truncated",
+                                "description": "Alguna herramienta tenía más documentos de los que devolvió."
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "sources",
+                              "truncated"
+                            ],
+                            "title": "ChatSourcesOut",
+                            "description": "Evento `sources`: las entidades citadas en el turno, en orden y sin repetir (RF-CO-03)."
+                          }
+                        },
+                        "retry": {
+                          "type": "integer",
+                          "minimum": 0.0
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "event",
+                        "data"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "event": {
+                          "const": "usage"
+                        },
+                        "data": {
+                          "type": "string",
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "properties": {
+                              "percent_used": {
+                                "type": "integer",
+                                "minimum": 0.0,
+                                "title": "Percent Used",
+                                "description": "Porcentaje del límite, redondeado hacia abajo; puede pasar de 100."
+                              },
+                              "near_limit": {
+                                "type": "boolean",
+                                "title": "Near Limit",
+                                "description": "Llega al 80 % del límite (alcanzado o no)."
+                              },
+                              "limit_reached": {
+                                "type": "boolean",
+                                "title": "Limit Reached"
+                              },
+                              "period_end": {
+                                "type": "string",
+                                "format": "date-time",
+                                "title": "Period End",
+                                "description": "Cuándo se renueva el límite (excluido)."
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "percent_used",
+                              "near_limit",
+                              "limit_reached",
+                              "period_end"
+                            ],
+                            "title": "ChatUsageOut",
+                            "description": "Evento `usage`: el uso de IA de la cuenta en el periodo, tras el turno (ADR-028)."
                           }
                         },
                         "retry": {
@@ -456,15 +849,42 @@
                           "contentMediaType": "application/json",
                           "contentSchema": {
                             "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "limit_reached",
+                                  "unavailable",
+                                  "other"
+                                ],
+                                "title": "Code",
+                                "description": "`limit_reached`: límite mensual de IA alcanzado (RF-UC-02); `unavailable`: el asistente no responde o no puede seguir; `other`: fallo nuestro."
+                              },
                               "detail": {
-                                "type": "string"
+                                "type": "string",
+                                "title": "Detail"
+                              },
+                              "period_end": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "title": "Period End",
+                                "description": "Con `limit_reached`, cuándo se renueva el límite."
                               }
                             },
                             "additionalProperties": false,
                             "type": "object",
                             "required": [
+                              "code",
                               "detail"
-                            ]
+                            ],
+                            "title": "ChatErrorOut",
+                            "description": "Evento `error`: el turno no ha terminado. La SPA elige el texto por `code`."
                           }
                         },
                         "retry": {
@@ -1535,6 +1955,174 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pending-actions/{pending_action_id}/confirm": {
+      "post": {
+        "tags": [
+          "propuestas"
+        ],
+        "summary": "Confirma una propuesta del agente: la ejecuta una sola vez",
+        "description": "Comprueba la firma, la caducidad, la cuenta y el usuario, y ejecuta la operación en la misma transacción. Un segundo Confirmar (o un doble clic) devuelve el resultado del primero sin repetir nada. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio. 409 `/problemas/accion-pendiente-rechazada`: la firma no cuadra. 409 `/problemas/accion-pendiente-sin-ejecutor`: la herramienta aún no se puede ejecutar (todas en esta versión); sigue pendiente. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "confirm_pending_action_api_pending_actions__pending_action_id__confirm_post",
+        "parameters": [
+          {
+            "name": "pending_action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Pending Action Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingActionOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pending-actions/{pending_action_id}/discard": {
+      "post": {
+        "tags": [
+          "propuestas"
+        ],
+        "summary": "Descarta una propuesta del agente",
+        "description": "No escribe nada más que el estado de la propuesta. Descartar dos veces devuelve lo mismo. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio.",
+        "operationId": "discard_pending_action_api_pending_actions__pending_action_id__discard_post",
+        "parameters": [
+          {
+            "name": "pending_action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Pending Action Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingActionOut"
                 }
               }
             }
@@ -2749,6 +3337,91 @@
         "type": "object",
         "title": "PartyValues"
       },
+      "PendingActionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Conversation Id"
+          },
+          "tool": {
+            "type": "string",
+            "enum": [
+              "proponer_presupuesto",
+              "proponer_factura",
+              "proponer_cobro",
+              "proponer_rectificativa"
+            ],
+            "title": "Tool"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "confirmed",
+              "executed",
+              "discarded",
+              "expired"
+            ],
+            "title": "Status",
+            "description": "Tras confirmar, `executed`; tras descartar, `discarded`. Un segundo Confirmar o Descartar devuelve lo mismo que el primero."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At",
+            "description": "Cuándo se confirmó, descartó o caducó."
+          },
+          "executed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executed At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "conversation_id",
+          "tool",
+          "status",
+          "created_at",
+          "expires_at",
+          "resolved_at",
+          "executed_at"
+        ],
+        "title": "PendingActionOut",
+        "description": "Una propuesta del agente tras confirmarla o descartarla."
+      },
       "ReclassifyRequest": {
         "properties": {
           "kind": {
@@ -3322,6 +3995,276 @@
           "pending_reasons"
         ],
         "title": "ApprovalBlockedProblem",
+        "type": "object"
+      },
+      "ChatEntityOut": {
+        "additionalProperties": false,
+        "description": "Una entidad de la cuenta que ha usado el turno, con lo que ya se sabe de ella.\n\nTodo sale de lo que devolvieron las herramientas en el turno, sin otra\nconsulta: lo que ninguna dijo va a null.",
+        "properties": {
+          "kind": {
+            "description": "`document`: documento importado del histórico (el único que se enlaza, a /documentos/{id}); `invoice`: factura emitida con la app; `quote`: presupuesto de la app; `customer`: cliente.",
+            "enum": [
+              "customer",
+              "document",
+              "invoice",
+              "quote"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "imported": {
+            "description": "Si es un documento importado del histórico.",
+            "title": "Imported",
+            "type": "boolean"
+          },
+          "document_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "invoice",
+                  "quote"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "De un documento: factura o presupuesto. Null en un cliente.",
+            "title": "Document Type"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Número tal como consta en el documento.",
+            "title": "Number"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "De un cliente, su nombre; de un documento, el de su cliente.",
+            "title": "Customer Name"
+          },
+          "quote_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "draft",
+                  "sent",
+                  "accepted",
+                  "rejected",
+                  "expired",
+                  "partially_invoiced",
+                  "invoiced"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Estado del presupuesto de la app, si lo devolvió una herramienta.",
+            "title": "Quote Status"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "imported",
+          "document_type",
+          "number",
+          "issue_date",
+          "customer_name",
+          "quote_status"
+        ],
+        "title": "ChatEntityOut",
+        "type": "object"
+      },
+      "ChatSourcesOut": {
+        "additionalProperties": false,
+        "description": "Evento `sources`: las entidades citadas en el turno, en orden y sin repetir (RF-CO-03).",
+        "properties": {
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ChatEntityOut"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "truncated": {
+            "description": "Alguna herramienta tenía más documentos de los que devolvió.",
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sources",
+          "truncated"
+        ],
+        "title": "ChatSourcesOut",
+        "type": "object"
+      },
+      "StepArgumentOut": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ChatEntityOut"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "string"
+          }
+        ]
+      },
+      "ChatStepOut": {
+        "additionalProperties": false,
+        "description": "Evento `step`: una consulta terminada, para «cómo lo he calculado» (RF-CO-07).\n\nLos parámetros son los que recibió la herramienta, con los datos reales:\nfechas ISO, valores de lista por su código, textos como los escribió el\nusuario y cada referencia a un cliente como su entidad (nunca `c1`). Los\nvacíos no salen.",
+        "properties": {
+          "tool": {
+            "description": "Nombre del catálogo, el mismo del evento `tool`.",
+            "title": "Tool",
+            "type": "string"
+          },
+          "arguments": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StepArgumentOut"
+            },
+            "title": "Arguments",
+            "type": "object"
+          },
+          "row_count": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filas devueltas; null si falló.",
+            "title": "Row Count"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "tool",
+          "arguments",
+          "row_count",
+          "failed"
+        ],
+        "title": "ChatStepOut",
+        "type": "object"
+      },
+      "ChatUsageOut": {
+        "additionalProperties": false,
+        "description": "Evento `usage`: el uso de IA de la cuenta en el periodo, tras el turno (ADR-028).",
+        "properties": {
+          "percent_used": {
+            "description": "Porcentaje del límite, redondeado hacia abajo; puede pasar de 100.",
+            "minimum": 0,
+            "title": "Percent Used",
+            "type": "integer"
+          },
+          "near_limit": {
+            "description": "Llega al 80 % del límite (alcanzado o no).",
+            "title": "Near Limit",
+            "type": "boolean"
+          },
+          "limit_reached": {
+            "title": "Limit Reached",
+            "type": "boolean"
+          },
+          "period_end": {
+            "description": "Cuándo se renueva el límite (excluido).",
+            "format": "date-time",
+            "title": "Period End",
+            "type": "string"
+          }
+        },
+        "required": [
+          "percent_used",
+          "near_limit",
+          "limit_reached",
+          "period_end"
+        ],
+        "title": "ChatUsageOut",
+        "type": "object"
+      },
+      "ChatErrorOut": {
+        "additionalProperties": false,
+        "description": "Evento `error`: el turno no ha terminado. La SPA elige el texto por `code`.",
+        "properties": {
+          "code": {
+            "description": "`limit_reached`: límite mensual de IA alcanzado (RF-UC-02); `unavailable`: el asistente no responde o no puede seguir; `other`: fallo nuestro.",
+            "enum": [
+              "limit_reached",
+              "unavailable",
+              "other"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Con `limit_reached`, cuándo se renueva el límite.",
+            "title": "Period End"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ],
+        "title": "ChatErrorOut",
         "type": "object"
       }
     }

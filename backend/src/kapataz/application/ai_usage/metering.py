@@ -75,6 +75,7 @@ from kapataz.domain.ai_usage.model import (
     CostWeights,
     MonthlyTokenLimit,
     TokenCount,
+    usage_month_end,
     usage_month_start,
 )
 from kapataz.domain.assistant.ids import AgentRunId
@@ -237,7 +238,9 @@ class AiUsageMeter:
             if not self._policy.limit.admits(
                 consumed=totals.consumed.weighted(self._policy.weights), reserved=totals.reserved
             ):
-                raise LlmLimitReachedError(LIMIT_REACHED_MESSAGE)
+                raise LlmLimitReachedError(
+                    LIMIT_REACHED_MESSAGE, period_end=usage_month_end(now, self._policy.zone)
+                )
             entry = AiUsageEntry(
                 id=self._new_id(),
                 tenant_id=tenant_id,

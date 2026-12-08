@@ -56,6 +56,12 @@ _DOCUMENT_ROUTES = {
 }
 
 
+_PENDING_ACTION_ROUTES = {
+    ("post", "/api/pending-actions/{pending_action_id}/confirm"),
+    ("post", "/api/pending-actions/{pending_action_id}/discard"),
+}
+
+
 def _schema():
     return json.loads(_tool().OPENAPI_PATH.read_text(encoding="utf-8"))
 
@@ -77,9 +83,11 @@ def test_contrato_publica_las_rutas_de_la_ingesta():
     schema = _schema()
     paths = schema["paths"]
     published = {(method, path) for path, operations in paths.items() for method in operations}
-    assert published == {(m, p) for m, p in _DOCUMENT_ROUTES} | {
-        (m, p) for p in _BLOCK_1_PATHS for m in paths[p]
-    }
+    assert published == (
+        {(m, p) for m, p in _DOCUMENT_ROUTES}
+        | {(m, p) for p in _BLOCK_1_PATHS for m in paths[p]}
+        | _PENDING_ACTION_ROUTES
+    )
     content_of = {
         (method, path): {
             status: set(response.get("content", {}))
@@ -201,3 +209,63 @@ def test_el_409_de_aprobar_publica_los_motivos_pendientes_como_extension():
     assert other["content"]["application/problem+json"]["schema"] == {
         "$ref": "#/components/schemas/Problem"
     }
+
+
+@pytest.mark.req("RN-04")
+@pytest.mark.req("RN-10")
+def test_contrato_de_las_propuestas_del_agente():
+    schema = _schema()
+    for method, path in _PENDING_ACTION_ROUTES:
+        operation = schema["paths"][path][method]
+        responses = operation["responses"]
+        assert responses["200"]["content"]["application/json"]["schema"] == {
+            "$ref": "#/components/schemas/PendingActionOut"
+        }
+        # Sin sesión, CSRF o suscripción, inexistente o de otra cuenta, y conflicto de estado.
+        for status in ("401", "403", "404", "409", "422"):
+            assert set(responses[status]["content"]) == {"application/problem+json"}, status
+        assert "requestBody" not in operation
+    out = schema["components"]["schemas"]["PendingActionOut"]
+    assert "payload" not in out["properties"]
+    assert "signature" not in out["properties"]
+
+
+@pytest.mark.req("RF-CO-03")
+@pytest.mark.req("RF-CO-07")
+@pytest.mark.req("RF-UC-01")
+def test_el_flujo_del_chat_publica_sus_eventos_y_sus_datos():
+    schema = _schema()
+    stream = schema["paths"]["/api/chat"]["post"]["responses"]["200"]["content"][
+        "text/event-stream"
+    ]["schema"]
+    events = {
+        option["properties"]["event"]["const"]: option["properties"]["data"]["contentSchema"]
+        for option in stream["oneOf"]
+    }
+    assert set(events) == {
+        "conversation",
+        "tool",
+        "step",
+        "token",
+        "sources",
+        "usage",
+        "done",
+        "error",
+    }
+    components = schema["components"]["schemas"]
+    for event, model in {
+        "step": "ChatStepOut",
+        "sources": "ChatSourcesOut",
+        "usage": "ChatUsageOut",
+        "error": "ChatErrorOut",
+    }.items():
+        # En línea y sin $ref: schemathesis no lo resuelve dentro de contentSchema.
+        assert "$ref" not in json.dumps(events[event])
+        assert events[event]["title"] == model
+        assert set(events[event]["properties"]) == set(components[model]["properties"])
+    assert "ChatEntityOut" in components
+    assert components["ChatErrorOut"]["properties"]["code"]["enum"] == [
+        "limit_reached",
+        "unavailable",
+        "other",
+    ]

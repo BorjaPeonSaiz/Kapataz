@@ -2,81 +2,337 @@ import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import { api } from "@/api/client";
 import { PROBLEM, problemType } from "@/api/problem";
-import { toChatEvent } from "@/features/chat/sse";
+import { toChatEvent, type ChatStep, type ChatUsage } from "@/features/chat/sse";
+import {
+  clearChat,
+  dismissUsage,
+  isUsageDismissed,
+  loadChat,
+  saveChat,
+  type StoredMessage,
+} from "@/features/chat/storage";
+import { isProposalTool } from "@/features/chat/tools";
 import { readSse } from "@/lib/sse";
 import { useSessionStore } from "@/stores/session";
 
-export interface ChatMessage {
-  id: number;
-  role: "user" | "assistant";
-  text: string;
-  failed?: boolean;
+export interface ChatMessage extends StoredMessage {
+  /** Pasos del panel «Cómo lo he calculado»: solo en vivo, nunca se guardan. */
+  steps?: ChatStep[];
 }
 
-export type ChatProblem = "offline" | "unavailable" | "subscription" | "server" | null;
+/**
+ * Qué impide o avisa en el chat. `limit` y `subscription` bloquean el campo; `offline`,
+ * `unavailable` y `other` se reintentan; `gone` es informativo (la conversación caducó).
+ */
+export type ChatProblem =
+  "offline" | "unavailable" | "other" | "limit" | "subscription" | "gone" | null;
+
+// Sin ningún evento nuevo durante tanto tiempo, el turno se considera lento.
+const SLOW_AFTER_MS = 10_000;
 
 export const useChatStore = defineStore("chat", () => {
+  const session = useSessionStore();
+
   const messages = ref<ChatMessage[]>([]);
+  const conversationId = ref<string | null>(null);
   // Texto del asistente que está llegando. null = no hay respuesta en curso.
   const pending = ref<string | null>(null);
+  // Herramienta que se está consultando ahora (se retira al llegar el primer texto) y la
+  // primera del turno, que es la que se anuncia.
+  const activeTool = ref<string | null>(null);
+  const firstTool = ref<string | null>(null);
+  const slow = ref(false);
   const problem = ref<ChatProblem>(null);
-  const sending = computed(() => pending.value !== null);
-  let nextId = 1;
+  // Solo con un código de error que la SPA no conoce.
+  const problemDetail = ref("");
+  const limitEnd = ref<string | null>(null);
+  const usage = ref<ChatUsage | null>(null);
+  const dismissedPeriods = ref<string[]>([]);
+  // «fresh»: banda de «Conversación nueva» con «Deshacer»; «restored»: tras deshacer.
+  const newState = ref<"fresh" | "restored" | null>(null);
+  // Texto que vuelve al campo porque no llegó a enviarse (límite, conversación caducada).
+  const draftToRestore = ref<string | null>(null);
 
-  function finishPending(failed: boolean) {
-    const text = pending.value ?? "";
+  const sending = computed(() => pending.value !== null);
+  const blocked = computed(() => problem.value === "limit" || problem.value === "subscription");
+  const usageNotice = computed(() => {
+    const u = usage.value;
+    if (!u || !u.near_limit || u.limit_reached || u.percent_used >= 100) return null;
+    return dismissedPeriods.value.includes(u.period_end) || isUsageDismissed(u.period_end)
+      ? null
+      : u;
+  });
+  // El último mensaje es del usuario y nadie le ha respondido.
+  const unansweredId = computed(() => {
+    const last = messages.value[messages.value.length - 1];
+    return last && last.role === "user" && !sending.value ? last.id : null;
+  });
+
+  let nextId = 1;
+  let slowTimer: ReturnType<typeof setTimeout> | null = null;
+  let snapshot: { messages: ChatMessage[]; conversationId: string | null } | null = null;
+
+  function armSlow() {
+    if (slowTimer) clearTimeout(slowTimer);
+    slow.value = false;
+    slowTimer = setTimeout(() => {
+      slow.value = true;
+    }, SLOW_AFTER_MS);
+  }
+
+  function endTurn() {
+    if (slowTimer) clearTimeout(slowTimer);
+    slowTimer = null;
+    slow.value = false;
     pending.value = null;
-    if (text || failed) {
-      messages.value.push({ id: nextId++, role: "assistant", text, failed });
+    activeTool.value = null;
+    firstTool.value = null;
+  }
+
+  function persist() {
+    const accountId = session.user?.user_id;
+    if (!accountId) return;
+    if (messages.value.length === 0) clearChat();
+    else saveChat(accountId, { conversationId: conversationId.value, messages: messages.value });
+  }
+
+  /** Recupera la conversación guardada de esta cuenta, si la hay (al abrir la vista). */
+  function restore() {
+    const accountId = session.user?.user_id;
+    if (!accountId || sending.value || messages.value.length > 0) return;
+    const stored = loadChat(accountId);
+    if (!stored || stored.messages.length === 0) return;
+    messages.value = stored.messages;
+    conversationId.value = stored.conversationId;
+    nextId = Math.max(...stored.messages.map((m) => m.id)) + 1;
+  }
+
+  function removeLastUserMessage() {
+    const last = messages.value[messages.value.length - 1];
+    if (last?.role === "user") messages.value.pop();
+  }
+
+  function fail(kind: Exclude<ChatProblem, null>, detail = "") {
+    problem.value = kind;
+    problemDetail.value = detail;
+  }
+
+  function finishAnswer(steps: ChatStep[], sources: ChatMessage["sources"], truncated: boolean) {
+    const text = pending.value ?? "";
+    const shown = steps.filter((s) => !isProposalTool(s.tool));
+    if (text) {
+      messages.value.push({
+        id: nextId++,
+        role: "assistant",
+        text,
+        hadDetail: shown.length > 0 || undefined,
+        sources: sources?.length ? sources : undefined,
+        sourcesTruncated: sources?.length && truncated ? true : undefined,
+        steps: shown.length > 0 ? shown : undefined,
+      });
     }
   }
 
-  async function send(text: string) {
-    const message = text.trim();
-    if (!message || sending.value) return;
-    problem.value = null;
-    messages.value.push({ id: nextId++, role: "user", text: message });
+  function finishCut(text: string) {
+    // Un texto a medias queda como respuesta cortada; sin texto, el mensaje queda sin respuesta.
+    if (text) messages.value.push({ id: nextId++, role: "assistant", text, failed: true });
+  }
+
+  async function runTurn(message: string) {
+    const steps: ChatStep[] = [];
+    let sources: ChatMessage["sources"];
+    let truncated = false;
+    let turnUsage: ChatUsage | null = null;
+    let gotEvent = false;
+    let ended = false;
+
     pending.value = "";
+    activeTool.value = null;
+    firstTool.value = null;
+    armSlow();
 
     try {
       const { data, error, response } = await api.POST("/api/chat", {
-        body: { message },
+        body: {
+          message,
+          ...(conversationId.value ? { conversation_id: conversationId.value } : {}),
+        },
         parseAs: "stream",
       });
       if (response.status === 401) {
-        pending.value = null;
-        useSessionStore().clear();
+        endTurn();
+        reset();
+        session.clear();
         return;
       }
       if (!response.ok || !data) {
-        pending.value = null;
-        if (problemType(error) === PROBLEM.subscriptionInactive) problem.value = "subscription";
-        else problem.value = response.status >= 500 ? "unavailable" : "server";
+        endTurn();
+        const type = problemType(error);
+        if (type === PROBLEM.subscriptionInactive) fail("subscription");
+        else if (type === PROBLEM.conversationNotFound) {
+          // Caducó (90 días): se empieza una nueva y el texto vuelve al campo.
+          removeLastUserMessage();
+          conversationId.value = null;
+          fail("gone");
+          draftToRestore.value = message;
+        } else fail(response.status >= 500 ? "unavailable" : "other");
+        persist();
         return;
       }
+
       for await (const ev of readSse(data)) {
-        const chatEvent = toChatEvent(ev);
-        if (chatEvent.kind === "token") pending.value = (pending.value ?? "") + chatEvent.text;
-        else if (chatEvent.kind === "done") break;
-        else if (chatEvent.kind === "error") {
-          problem.value = "unavailable";
-          finishPending(true);
-          return;
+        const e = toChatEvent(ev);
+        if (e.kind === "unknown") continue;
+        gotEvent = true;
+        armSlow();
+        if (e.kind === "conversation") conversationId.value = e.conversationId;
+        else if (e.kind === "tool") {
+          if (pending.value === "") activeTool.value = e.tool;
+          firstTool.value ??= e.tool;
+        } else if (e.kind === "step") steps.push(e.step);
+        else if (e.kind === "token") {
+          activeTool.value = null;
+          pending.value = (pending.value ?? "") + e.text;
+        } else if (e.kind === "sources") {
+          sources = e.sources;
+          truncated = e.truncated;
+        } else if (e.kind === "usage") turnUsage = e.usage;
+        else if (e.kind === "done") {
+          ended = true;
+          finishAnswer(steps, sources, truncated);
+          if (turnUsage) {
+            usage.value = turnUsage;
+            if (turnUsage.limit_reached || turnUsage.percent_used >= 100) {
+              limitEnd.value = turnUsage.period_end || null;
+              fail("limit");
+            }
+          }
+          break;
+        } else if (e.kind === "error") {
+          ended = true;
+          const text = pending.value ?? "";
+          if (e.code === "limit_reached") {
+            limitEnd.value = e.periodEnd;
+            fail("limit");
+            if (text) finishCut(text);
+            else {
+              // No llegó a responder: el mensaje vuelve al campo para no perderlo.
+              removeLastUserMessage();
+              draftToRestore.value = message;
+            }
+          } else {
+            if (e.code === "unavailable") fail("unavailable");
+            else if (e.code === "other") fail("other");
+            else fail("other", e.detail);
+            finishCut(text);
+          }
+          break;
         }
       }
-      finishPending(false);
+      if (!ended) {
+        // El flujo se cerró sin `done` ni `error`: respuesta cortada.
+        fail("unavailable");
+        finishCut(pending.value ?? "");
+      }
     } catch {
-      // Sin red o corte a mitad de respuesta.
-      problem.value = "offline";
-      finishPending((pending.value ?? "") !== "");
+      // Sin red (nada llegó: no se envió) o corte a mitad de la respuesta.
+      fail(gotEvent ? "unavailable" : "offline");
+      finishCut(pending.value ?? "");
     }
+    endTurn();
+    persist();
   }
 
-  function reset() {
-    messages.value = [];
-    pending.value = null;
+  async function send(text: string, options: { retry?: boolean } = {}) {
+    const message = text.trim();
+    if (!message || sending.value || blocked.value) return;
     problem.value = null;
+    problemDetail.value = "";
+    newState.value = null;
+    snapshot = null;
+    if (!options.retry) messages.value.push({ id: nextId++, role: "user", text: message });
+    persist();
+    await runTurn(message);
   }
 
-  return { messages, pending, problem, sending, send, reset };
+  /** Reenvía el último mensaje del usuario sin duplicar su burbuja. */
+  async function retry() {
+    if (sending.value || blocked.value) return;
+    const last = messages.value[messages.value.length - 1];
+    if (last?.role === "assistant" && last.failed) messages.value.pop();
+    const user = messages.value[messages.value.length - 1];
+    if (user?.role !== "user") return;
+    await send(user.text, { retry: true });
+  }
+
+  /** Vacía la conversación (con copia para «Deshacer»); no borra nada del servidor. */
+  function startNew() {
+    if (sending.value || messages.value.length === 0) return;
+    snapshot = { messages: messages.value, conversationId: conversationId.value };
+    messages.value = [];
+    conversationId.value = null;
+    if (!blocked.value) {
+      problem.value = null;
+      problemDetail.value = "";
+    }
+    newState.value = "fresh";
+    clearChat();
+  }
+
+  function undoNew() {
+    if (!snapshot || sending.value) return;
+    messages.value = snapshot.messages;
+    conversationId.value = snapshot.conversationId;
+    snapshot = null;
+    newState.value = "restored";
+    persist();
+  }
+
+  function dismissUsageNotice() {
+    const u = usage.value;
+    if (!u) return;
+    dismissedPeriods.value.push(u.period_end);
+    dismissUsage(u.period_end);
+  }
+
+  /** Cierre de sesión, 401 o cambio de cuenta: no queda nada en memoria ni en el almacenamiento. */
+  function reset() {
+    endTurn();
+    messages.value = [];
+    conversationId.value = null;
+    problem.value = null;
+    problemDetail.value = "";
+    limitEnd.value = null;
+    usage.value = null;
+    newState.value = null;
+    draftToRestore.value = null;
+    snapshot = null;
+    clearChat();
+  }
+
+  return {
+    messages,
+    conversationId,
+    pending,
+    activeTool,
+    firstTool,
+    slow,
+    problem,
+    problemDetail,
+    limitEnd,
+    usage,
+    usageNotice,
+    newState,
+    draftToRestore,
+    sending,
+    blocked,
+    unansweredId,
+    restore,
+    send,
+    retry,
+    startNew,
+    undoNew,
+    dismissUsageNotice,
+    reset,
+  };
 });

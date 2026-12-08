@@ -352,6 +352,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pending-actions/{pending_action_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirma una propuesta del agente: la ejecuta una sola vez
+         * @description Comprueba la firma, la caducidad, la cuenta y el usuario, y ejecuta la operación en la misma transacción. Un segundo Confirmar (o un doble clic) devuelve el resultado del primero sin repetir nada. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio. 409 `/problemas/accion-pendiente-rechazada`: la firma no cuadra. 409 `/problemas/accion-pendiente-sin-ejecutor`: la herramienta aún no se puede ejecutar (todas en esta versión); sigue pendiente. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["confirm_pending_action_api_pending_actions__pending_action_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pending-actions/{pending_action_id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Descarta una propuesta del agente
+         * @description No escribe nada más que el estado de la propuesta. Descartar dos veces devuelve lo mismo. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio.
+         */
+        post: operations["discard_pending_action_api_pending_actions__pending_action_id__discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -752,6 +792,50 @@ export interface components {
             /** Address */
             address?: string | null;
         };
+        /**
+         * PendingActionOut
+         * @description Una propuesta del agente tras confirmarla o descartarla.
+         */
+        PendingActionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /**
+             * Tool
+             * @enum {string}
+             */
+            tool: "proponer_presupuesto" | "proponer_factura" | "proponer_cobro" | "proponer_rectificativa";
+            /**
+             * Status
+             * @description Tras confirmar, `executed`; tras descartar, `discarded`. Un segundo Confirmar o Descartar devuelve lo mismo que el primero.
+             * @enum {string}
+             */
+            status: "pending" | "confirmed" | "executed" | "discarded" | "expired";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Resolved At
+             * @description Cuándo se confirmó, descartó o caducó.
+             */
+            resolved_at: string | null;
+            /** Executed At */
+            executed_at: string | null;
+        };
         /** ReclassifyRequest */
         ReclassifyRequest: {
             /**
@@ -960,6 +1044,138 @@ export interface components {
             pending_reasons: components["schemas"]["PendingReasonOut"][];
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * ChatEntityOut
+         * @description Una entidad de la cuenta que ha usado el turno, con lo que ya se sabe de ella.
+         *
+         *     Todo sale de lo que devolvieron las herramientas en el turno, sin otra
+         *     consulta: lo que ninguna dijo va a null.
+         */
+        ChatEntityOut: {
+            /**
+             * Kind
+             * @description `document`: documento importado del histórico (el único que se enlaza, a /documentos/{id}); `invoice`: factura emitida con la app; `quote`: presupuesto de la app; `customer`: cliente.
+             * @enum {string}
+             */
+            kind: "customer" | "document" | "invoice" | "quote";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Imported
+             * @description Si es un documento importado del histórico.
+             */
+            imported: boolean;
+            /**
+             * Document Type
+             * @description De un documento: factura o presupuesto. Null en un cliente.
+             */
+            document_type: ("invoice" | "quote") | null;
+            /**
+             * Number
+             * @description Número tal como consta en el documento.
+             */
+            number: string | null;
+            /** Issue Date */
+            issue_date: string | null;
+            /**
+             * Customer Name
+             * @description De un cliente, su nombre; de un documento, el de su cliente.
+             */
+            customer_name: string | null;
+            /**
+             * Quote Status
+             * @description Estado del presupuesto de la app, si lo devolvió una herramienta.
+             */
+            quote_status: ("draft" | "sent" | "accepted" | "rejected" | "expired" | "partially_invoiced" | "invoiced") | null;
+        };
+        /**
+         * ChatSourcesOut
+         * @description Evento `sources`: las entidades citadas en el turno, en orden y sin repetir (RF-CO-03).
+         */
+        ChatSourcesOut: {
+            /** Sources */
+            sources: components["schemas"]["ChatEntityOut"][];
+            /**
+             * Truncated
+             * @description Alguna herramienta tenía más documentos de los que devolvió.
+             */
+            truncated: boolean;
+        };
+        StepArgumentOut: components["schemas"]["ChatEntityOut"] | boolean | number | string;
+        /**
+         * ChatStepOut
+         * @description Evento `step`: una consulta terminada, para «cómo lo he calculado» (RF-CO-07).
+         *
+         *     Los parámetros son los que recibió la herramienta, con los datos reales:
+         *     fechas ISO, valores de lista por su código, textos como los escribió el
+         *     usuario y cada referencia a un cliente como su entidad (nunca `c1`). Los
+         *     vacíos no salen.
+         */
+        ChatStepOut: {
+            /**
+             * Tool
+             * @description Nombre del catálogo, el mismo del evento `tool`.
+             */
+            tool: string;
+            /** Arguments */
+            arguments: {
+                [key: string]: components["schemas"]["StepArgumentOut"];
+            };
+            /**
+             * Row Count
+             * @description Filas devueltas; null si falló.
+             */
+            row_count: number | null;
+            /** Failed */
+            failed: boolean;
+        };
+        /**
+         * ChatUsageOut
+         * @description Evento `usage`: el uso de IA de la cuenta en el periodo, tras el turno (ADR-028).
+         */
+        ChatUsageOut: {
+            /**
+             * Percent Used
+             * @description Porcentaje del límite, redondeado hacia abajo; puede pasar de 100.
+             */
+            percent_used: number;
+            /**
+             * Near Limit
+             * @description Llega al 80 % del límite (alcanzado o no).
+             */
+            near_limit: boolean;
+            /** Limit Reached */
+            limit_reached: boolean;
+            /**
+             * Period End
+             * Format: date-time
+             * @description Cuándo se renueva el límite (excluido).
+             */
+            period_end: string;
+        };
+        /**
+         * ChatErrorOut
+         * @description Evento `error`: el turno no ha terminado. La SPA elige el texto por `code`.
+         */
+        ChatErrorOut: {
+            /**
+             * Code
+             * @description `limit_reached`: límite mensual de IA alcanzado (RF-UC-02); `unavailable`: el asistente no responde o no puede seguir; `other`: fallo nuestro.
+             * @enum {string}
+             */
+            code: "limit_reached" | "unavailable" | "other";
+            /** Detail */
+            detail: string;
+            /**
+             * Period End
+             * @description Con `limit_reached`, cuándo se renueva el límite.
+             * @default null
+             */
+            period_end: string | null;
         };
     };
     responses: never;
@@ -1260,7 +1476,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Stream `text/event-stream`. Primero `conversation` (`{"conversation_id": uuid}`); después, en el orden en que ocurren, `tool` (`{"tool": str}`) cada vez que el asistente consulta los datos y `token` (`{"text": str}`) con el texto; al final, `done` (`{}`) o `error` (`{"detail": str}`) si el asistente falla. */
+            /** @description Stream `text/event-stream`. Primero `conversation` (`{"conversation_id": uuid}`); después, en el orden en que ocurren, `tool` (`{"tool": str}`) al empezar cada consulta del asistente (la primera respuesta visible), `step` (`ChatStepOut`: parámetros restituidos, con el cliente como entidad y nunca `c1`, filas y si falló) al terminarla, y `token` (`{"text": str}`) con el texto. Al terminar el turno, `sources` (`ChatSourcesOut`: las entidades citadas, en orden y sin repetir; RF-CO-03), `usage` (`ChatUsageOut`: porcentaje del límite mensual de IA, aviso al 80 % y renovación; puede faltar) y `done` (`{}`). Si el asistente falla, `error` (`ChatErrorOut`, con `code` `limit_reached`, `unavailable` u `other`) en lugar de `done`. Sin panel de pasos al recargar: no hay ruta que lo reconstruya. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1278,7 +1494,22 @@ export interface operations {
                         retry?: number;
                     } | {
                         /** @constant */
+                        event: "step";
+                        data: string;
+                        retry?: number;
+                    } | {
+                        /** @constant */
                         event: "token";
+                        data: string;
+                        retry?: number;
+                    } | {
+                        /** @constant */
+                        event: "sources";
+                        data: string;
+                        retry?: number;
+                    } | {
+                        /** @constant */
+                        event: "usage";
                         data: string;
                         retry?: number;
                     } | {
@@ -2046,6 +2277,140 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirm_pending_action_api_pending_actions__pending_action_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pending_action_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingActionOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    discard_pending_action_api_pending_actions__pending_action_id__discard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pending_action_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingActionOut"];
                 };
             };
             /** @description Sin sesión o credenciales incorrectas */

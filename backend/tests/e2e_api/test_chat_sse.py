@@ -2,22 +2,43 @@
 
 import asyncio
 import json
-from uuid import UUID
+from datetime import date, datetime
+from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 
-from kapataz.api.sse import ASSISTANT_LIMIT_REACHED, chat_events
+from kapataz.api.schemas.chat import ChatErrorOut, ChatSourcesOut, ChatStepOut, ChatUsageOut
+from kapataz.api.sse import (
+    ASSISTANT_LIMIT_REACHED,
+    CHAT_EVENT_SCHEMA,
+    chat_events,
+    inline_schema,
+)
 from kapataz.application.agent.events import TurnStarted
 from kapataz.application.agent.tool_specs import tool_definitions
+from kapataz.application.ports.ai_usage import AiUsageEntry, AiUsageStatus
+from kapataz.application.ports.billing_queries import (
+    CustomerMatch,
+    InvoiceSummary,
+    SourceKind,
+    SourceRef,
+)
+from kapataz.application.ports.llm import LlmUnavailableError
+from kapataz.application.ports.pseudonymizer import PseudonymizationError
 from kapataz.application.ports.structured_llm import LlmLimitReachedError, LlmRoute
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.ai_usage.model import TokenCount
 from kapataz.domain.assistant.ids import AgentRunId, ConversationId
 from kapataz.domain.assistant.policy import AgentRoute
+from kapataz.domain.billing.money import Money
+from kapataz.domain.customers.model import CustomerId
 from kapataz.infrastructure.llm.fake_llm import FakeFailure, FakeLlm, FakeReply, FakeToolCall
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
+from tests.billing_support import add_customer
 from tests.fakes.recording import RecordingLlm
-from tests.support import harness, parse_sse
+from tests.support import harness, make_settings, parse_sse
 
 EMAIL = "ana@example.com"
 
@@ -41,7 +62,7 @@ def test_chat_emite_tokens_en_orden_y_termina_con_done():
 
     events = parse_sse(response.text)
     names = [name for name, _ in events]
-    assert names == ["conversation"] + ["token"] * len(llm.chunks) + ["done"]
+    assert names == ["conversation"] + ["token"] * len(llm.chunks) + ["sources", "usage", "done"]
     UUID(json.loads(events[0][1])["conversation_id"])
     texts = [json.loads(data)["text"] for name, data in events if name == "token"]
     assert texts == list(llm.chunks)
@@ -249,4 +270,286 @@ def test_el_limite_de_la_cuenta_llega_como_error_con_su_mensaje():
     events = parse_sse("".join(asyncio.run(drain())))
 
     assert [name for name, _ in events] == ["conversation", "error"]
-    assert json.loads(events[1][1]) == {"detail": ASSISTANT_LIMIT_REACHED}
+    assert json.loads(events[1][1]) == {"code": "limit_reached", "detail": ASSISTANT_LIMIT_REACHED}
+
+
+# --- Fase 2.2: pasos, fuentes, uso y códigos de error ----------------------
+
+OLD_INVOICE = UUID(int=601)
+
+
+def _scripted_billing(h) -> CustomerId:
+    """Marta, cliente de la cuenta de la sesión, con una factura importada."""
+    tenant_id = TenantId(UUID(h.client.get("/api/auth/me").json()["tenant_id"]))
+    marta = asyncio.run(add_customer(h.uow_factory, tenant_id))
+    queries = h.memory_uow.billing_queries
+    queries.customers = (CustomerMatch(id=marta, name="Marta López"),)
+    queries.invoices = (
+        InvoiceSummary(
+            ref=SourceRef(
+                kind=SourceKind.HISTORICAL_INVOICE,
+                id=OLD_INVOICE,
+                number="2025-014",
+                issue_date=date(2025, 3, 14),
+            ),
+            customer_id=marta,
+            customer_name="Marta López",
+            base=Money.of("100.00"),
+            tax=Money.of("21.00"),
+        ),
+    )
+    return marta
+
+
+def _events(response) -> list[tuple[str, dict]]:
+    return [(name, json.loads(data)) for name, data in parse_sse(response.text)]
+
+
+@pytest.mark.req("RF-CO-07")
+@pytest.mark.req("RF-CO-03")
+def test_cada_consulta_manda_su_paso_y_el_turno_sus_fuentes_antes_de_done():
+    llm = RecordingLlm(
+        script=[
+            FakeReply(tool_calls=(FakeToolCall("buscar_clientes", {"texto": "Marta"}),)),
+            FakeReply(
+                tool_calls=(
+                    FakeToolCall("listar_facturas", {"cliente_id": "c1", "origen": "historico"}),
+                )
+            ),
+            FakeReply(text="Tiene una factura importada."),
+        ]
+    )
+    with harness(llm=llm) as h:
+        _logged_in(h)
+        marta = _scripted_billing(h)
+        response = h.post("/api/chat", {"message": "¿Qué le facturé a Marta?"})
+
+    events = _events(response)
+    names = [name for name, _ in events]
+    assert names[:5] == ["conversation", "tool", "step", "tool", "step"]
+    assert names[-3:] == ["sources", "usage", "done"]
+    search, listing = (data for name, data in events if name == "step")
+    assert search == {
+        "tool": "buscar_clientes",
+        "arguments": {"texto": "Marta"},
+        "row_count": 1,
+        "failed": False,
+    }
+    customer = {
+        "kind": "customer",
+        "id": str(marta),
+        "imported": False,
+        "document_type": None,
+        "number": None,
+        "issue_date": None,
+        "customer_name": "Marta López",
+        "quote_status": None,
+    }
+    # El cliente va con su nombre restituido, nunca como «c1».
+    assert listing == {
+        "tool": "listar_facturas",
+        "arguments": {"cliente_id": customer, "origen": "historico", "limite": 20},
+        "row_count": 1,
+        "failed": False,
+    }
+    [sources] = [data for name, data in events if name == "sources"]
+    assert sources == {
+        "sources": [
+            customer,
+            {
+                "kind": "document",
+                "id": str(OLD_INVOICE),
+                "imported": True,
+                "document_type": "invoice",
+                "number": "2025-014",
+                "issue_date": "2025-03-14",
+                "customer_name": "Marta López",
+                "quote_status": None,
+            },
+        ],
+        "truncated": False,
+    }
+
+
+@pytest.mark.req("RF-CO-07")
+def test_una_consulta_que_falla_manda_su_paso_como_fallida():
+    llm = RecordingLlm(
+        script=[
+            FakeReply(tool_calls=(FakeToolCall("buscar_clientes", {"texto": "Marta"}),)),
+            FakeReply(
+                tool_calls=(
+                    FakeToolCall(
+                        "total_facturado",
+                        {"cliente_id": "c1", "desde": "2026-01-01", "hasta": "2026-11-30"},
+                    ),
+                )
+            ),
+            FakeReply(text="No he podido consultarlo."),
+        ]
+    )
+    with harness(llm=llm) as h:
+        _logged_in(h)
+        _scripted_billing(h)
+        h.memory_uow.billing_queries.invoiced_documents = _failing_query
+        response = h.post("/api/chat", {"message": "¿Cuánto le facturé a Marta?"})
+
+    steps = [data for name, data in _events(response) if name == "step"]
+    assert steps[1]["tool"] == "total_facturado"
+    assert (steps[1]["row_count"], steps[1]["failed"]) == (None, True)
+    assert steps[1]["arguments"]["cliente_id"]["customer_name"] == "Marta López"
+    assert _events(response)[-1][0] == "done"
+
+
+async def _failing_query(**_arguments):
+    raise RuntimeError
+
+
+@pytest.mark.req("RF-CO-03")
+def test_sin_consultas_las_fuentes_van_vacias():
+    with harness(llm=RecordingLlm(script=[FakeReply(text="Hola.")])) as h:
+        _logged_in(h)
+        response = h.post("/api/chat", {"message": "hola"})
+
+    [sources] = [data for name, data in _events(response) if name == "sources"]
+    assert sources == {"sources": [], "truncated": False}
+    assert "step" not in [name for name, _ in _events(response)]
+
+
+@pytest.mark.req("RF-UC-01")
+@pytest.mark.req("RF-UC-02")
+def test_el_uso_del_mes_llega_en_cada_turno_con_el_aviso_al_80():
+    settings = make_settings(ai_monthly_token_limit=1_000)
+    with harness(settings, llm=RecordingLlm(script=[FakeReply(text="Hola.")] * 2)) as h:
+        tenant_id, _ = _logged_in_ids(h)
+        first = _events(h.post("/api/chat", {"message": "hola"}))
+        asyncio.run(_consume(h, tenant_id, input_tokens=830))
+        second = _events(h.post("/api/chat", {"message": "hola"}))
+
+    [usage_before] = [data for name, data in first if name == "usage"]
+    [usage_after] = [data for name, data in second if name == "usage"]
+    # START es el 12/11/2026: el límite se renueva el 1/12 a las 00:00 en Madrid.
+    renewal = "2026-12-01T00:00:00+01:00"
+    assert usage_before == {
+        "percent_used": 0,
+        "near_limit": False,
+        "limit_reached": False,
+        "period_end": renewal,
+    }
+    assert usage_after == {
+        "percent_used": 83,
+        "near_limit": True,
+        "limit_reached": False,
+        "period_end": renewal,
+    }
+
+
+def _logged_in_ids(h) -> tuple[TenantId, UUID]:
+    _logged_in(h)
+    me = h.client.get("/api/auth/me").json()
+    return TenantId(UUID(me["tenant_id"])), UUID(me["user_id"])
+
+
+async def _consume(h, tenant_id: TenantId, *, input_tokens: int) -> None:
+    entry = AiUsageEntry(
+        id=uuid4(),
+        tenant_id=tenant_id,
+        route=LlmRoute.CHAT,
+        source_document_id=None,
+        reserved_tokens=input_tokens,
+        started_at=h.clock.now(),
+    )
+    async with h.uow_factory() as uow:
+        await uow.set_tenant(tenant_id)
+        await uow.ai_usage.add(entry)
+        await uow.ai_usage.settle(
+            entry.id,
+            status=AiUsageStatus.COMPLETED,
+            model="fake-llm",
+            tokens=TokenCount(input_tokens=input_tokens),
+            finished_at=h.clock.now(),
+        )
+        await uow.commit()
+
+
+@pytest.mark.req("RF-UC-02")
+def test_el_limite_alcanzado_lleva_su_codigo_y_la_fecha_de_renovacion():
+    renewal = datetime(2026, 12, 1, tzinfo=ZoneInfo("Europe/Madrid"))
+
+    async def over_limit():
+        yield TurnStarted(ConversationId(UUID(int=1)), AgentRunId(UUID(int=2)))
+        raise LlmLimitReachedError("límite", period_end=renewal)
+
+    async def drain() -> list[str]:
+        return [chunk async for chunk in chat_events(over_limit())]
+
+    [_, (name, data)] = parse_sse("".join(asyncio.run(drain())))
+
+    assert name == "error"
+    assert json.loads(data) == {
+        "code": "limit_reached",
+        "detail": ASSISTANT_LIMIT_REACHED,
+        "period_end": "2026-12-01T00:00:00+01:00",
+    }
+
+
+@pytest.mark.req("RNF-08")
+@pytest.mark.parametrize(
+    ("failure", "code"),
+    [
+        (LlmUnavailableError("caído"), "unavailable"),
+        (PseudonymizationError("falla"), "unavailable"),
+        (RuntimeError("fallo nuestro"), "other"),
+    ],
+)
+def test_cada_error_del_chat_lleva_su_codigo(failure, code):
+    async def failing():
+        yield TurnStarted(ConversationId(UUID(int=1)), AgentRunId(UUID(int=2)))
+        raise failure
+
+    async def drain() -> list[str]:
+        return [chunk async for chunk in chat_events(failing())]
+
+    [_, (name, data)] = parse_sse("".join(asyncio.run(drain())))
+
+    assert name == "error"
+    body = json.loads(data)
+    assert body["code"] == code
+    assert set(body) == {"code", "detail"}
+    assert "fallo nuestro" not in body["detail"]
+
+
+@pytest.mark.req("RF-CO-01")
+@pytest.mark.req("RF-CO-07")
+def test_todos_los_eventos_del_turno_cumplen_su_esquema_publicado():
+    """schemathesis solo valida los primeros eventos del flujo: aquí, todos, con sus modelos."""
+    llm = RecordingLlm(
+        script=[
+            FakeReply(tool_calls=(FakeToolCall("buscar_clientes", {"texto": "Marta"}),)),
+            FakeReply(text="Es Marta."),
+        ]
+    )
+    with harness(llm=llm) as h:
+        _logged_in(h)
+        _scripted_billing(h)
+        response = h.post("/api/chat", {"message": "¿Quién es Marta?"})
+
+    models = {
+        "step": ChatStepOut,
+        "sources": ChatSourcesOut,
+        "usage": ChatUsageOut,
+        "error": ChatErrorOut,
+    }
+    published = {
+        option["properties"]["event"]["const"]: option["properties"]["data"]["contentSchema"]
+        for option in CHAT_EVENT_SCHEMA["oneOf"]
+    }
+    events = parse_sse(response.text)
+    assert {name for name, _ in events} <= set(published)
+    for name, data in events:
+        if name in models:
+            model = models[name]
+            # Sin campos de más ni de menos: el modelo prohíbe los extra.
+            assert model.model_validate_json(data).model_dump(mode="json") == json.loads(data)
+            assert published[name] == inline_schema(model)
+        else:
+            assert set(json.loads(data)) == set(published[name].get("properties", {}))

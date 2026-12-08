@@ -21,7 +21,7 @@ from datetime import date
 from typing import Final
 
 from kapataz.application.agent.executors import ToolContext, ToolExecutor
-from kapataz.application.agent.references import EntityRef, RefKind
+from kapataz.application.agent.references import DocumentType, EntityInfo, EntityRef, RefKind
 from kapataz.application.agent.results import (
     ToolExecutionError,
     ToolOutput,
@@ -86,6 +86,12 @@ _REF_KINDS: Final = {
     SourceKind.HISTORICAL_QUOTE: RefKind.DOCUMENT,
 }
 _HISTORICAL: Final = frozenset({SourceKind.HISTORICAL_INVOICE, SourceKind.HISTORICAL_QUOTE})
+_DOCUMENT_TYPES: Final = {
+    SourceKind.ISSUED_INVOICE: DocumentType.INVOICE,
+    SourceKind.QUOTE: DocumentType.QUOTE,
+    SourceKind.HISTORICAL_INVOICE: DocumentType.INVOICE,
+    SourceKind.HISTORICAL_QUOTE: DocumentType.QUOTE,
+}
 _SOURCES: Final = {"emitidas": InvoiceSource.ISSUED, "historico": InvoiceSource.HISTORICAL}
 _QUOTE_STATES: Final[Mapping[str, frozenset[QuoteStatus]]] = {
     "pendientes_de_respuesta": PENDING_RESPONSE,
@@ -109,7 +115,10 @@ class SearchCustomersExecutor:
         return ToolOutput(
             {
                 "clientes": [
-                    {"cliente": _customer(match.id), "nombre": UntrustedText(match.name)}
+                    {
+                        "cliente": _customer(match.id, match.name),
+                        "nombre": UntrustedText(match.name),
+                    }
                     for match in result.matches
                 ]
             },
@@ -145,7 +154,7 @@ class TotalInvoicedExecutor:
                     **({"periodo": _period(group.period)} if group.period is not None else {}),
                     **(
                         {
-                            "cliente": _customer(group.customer_id),
+                            "cliente": _customer(group.customer_id, group.customer_name),
                             "nombre": UntrustedText(group.customer_name or ""),
                         }
                         if group.customer_id is not None
@@ -157,7 +166,9 @@ class TotalInvoicedExecutor:
             ]
         data["documentos"] = [_invoiced_source(source) for source in result.sources]
         data["hay_mas_documentos"] = result.sources_truncated
-        return ToolOutput(data, row_count=len(result.sources))
+        return ToolOutput(
+            data, row_count=len(result.sources), sources_truncated=result.sources_truncated
+        )
 
 
 class CustomerRankingExecutor:
@@ -176,16 +187,19 @@ class CustomerRankingExecutor:
                 "ranking": [
                     {
                         "posicion": item.position,
-                        "cliente": _customer(item.customer_id),
+                        "cliente": _customer(item.customer_id, item.customer_name),
                         "nombre": UntrustedText(item.customer_name),
                         "facturado": _breakdown(item.amounts),
-                        "documentos": [_invoiced_source(source) for source in item.sources],
+                        "documentos": [
+                            _invoiced_source(source, item.customer_name) for source in item.sources
+                        ],
                         "hay_mas_documentos": item.sources_truncated,
                     }
                     for item in result.ranking
                 ],
             },
             row_count=len(result.ranking),
+            sources_truncated=any(item.sources_truncated for item in result.ranking),
         )
 
 
@@ -221,7 +235,11 @@ class UsualPriceExecutor:
             for sample in result.samples
         ]
         data["hay_mas_muestras"] = result.samples_truncated or result.capped
-        return ToolOutput(data, row_count=len(result.samples))
+        return ToolOutput(
+            data,
+            row_count=len(result.samples),
+            sources_truncated=result.samples_truncated or result.capped,
+        )
 
 
 class ListInvoicesExecutor:
@@ -243,8 +261,12 @@ class ListInvoicesExecutor:
             {
                 "facturas": [
                     {
-                        **_source(item.ref),
-                        "cliente": _customer(item.customer_id),
+                        **_source(
+                            item.ref,
+                            customer_id=item.customer_id,
+                            customer_name=item.customer_name,
+                        ),
+                        "cliente": _customer(item.customer_id, item.customer_name),
                         "nombre_cliente": UntrustedText(item.customer_name),
                         "base_imponible": item.base,
                         "iva": item.tax,
@@ -259,6 +281,7 @@ class ListInvoicesExecutor:
                 "hay_mas": result.truncated,
             },
             row_count=len(result.items),
+            sources_truncated=result.truncated,
         )
 
 
@@ -281,8 +304,13 @@ class ListQuotesExecutor:
             {
                 "presupuestos": [
                     {
-                        **_source(item.ref),
-                        "cliente": _customer(item.customer_id),
+                        **_source(
+                            item.ref,
+                            customer_id=item.customer_id,
+                            customer_name=item.customer_name,
+                            quote_status=None if item.status is None else item.status.value,
+                        ),
+                        "cliente": _customer(item.customer_id, item.customer_name),
                         "nombre_cliente": UntrustedText(item.customer_name),
                         "estado": None if item.status is None else item.status.value,
                         "base_imponible": item.base,
@@ -294,6 +322,7 @@ class ListQuotesExecutor:
                 "hay_mas": result.truncated,
             },
             row_count=len(result.items),
+            sources_truncated=result.truncated,
         )
 
 
@@ -319,8 +348,12 @@ class OutstandingPaymentsExecutor:
                 "total_vencido": result.overdue_pending,
                 "facturas": [
                     {
-                        **_source(item.ref),
-                        "cliente": _customer(item.customer_id),
+                        **_source(
+                            item.ref,
+                            customer_id=item.customer_id,
+                            customer_name=item.customer_name,
+                        ),
+                        "cliente": _customer(item.customer_id, item.customer_name),
                         "nombre_cliente": UntrustedText(item.customer_name),
                         "a_cobrar": item.collectible,
                         "cobrado": item.paid,
@@ -335,6 +368,7 @@ class OutstandingPaymentsExecutor:
                 "hay_mas": result.truncated,
             },
             row_count=len(result.items),
+            sources_truncated=result.truncated,
         )
 
 
@@ -350,8 +384,9 @@ def _resolved_customer(context: ToolContext) -> CustomerId | None:
     return None if customer is None else CustomerId(customer)
 
 
-def _customer(customer_id: CustomerId) -> EntityRef:
-    return EntityRef(RefKind.CUSTOMER, customer_id)
+def _customer(customer_id: CustomerId, name: str | None = None) -> EntityRef:
+    info = None if not name else EntityInfo(customer_name=name)
+    return EntityRef(RefKind.CUSTOMER, customer_id, info)
 
 
 def _period(period: DateRange) -> Mapping[str, ToolValue]:
@@ -364,21 +399,41 @@ def _open_period(start: date | None, end: date | None) -> DateRange | None:
     return DateRange(start or OPEN_START, end or OPEN_END)
 
 
-def _source(ref: SourceRef) -> dict[str, ToolValue]:
-    """El documento citado: su referencia, su clase, su número y su fecha (RF-CO-03)."""
+def _source(
+    ref: SourceRef,
+    *,
+    customer_id: CustomerId | None = None,
+    customer_name: str | None = None,
+    quote_status: str | None = None,
+) -> dict[str, ToolValue]:
+    """El documento citado: su referencia, su clase, su número y su fecha (RF-CO-03).
+
+    La referencia lleva además, para enseñar la fuente sin otra consulta, su
+    número, su fecha, su cliente y el estado del presupuesto (``EntityInfo``).
+    """
     number: ToolValue = UntrustedText(ref.number) if ref.kind in _HISTORICAL else ref.number
+    info = EntityInfo(
+        number=ref.number,
+        issue_date=ref.issue_date,
+        document_type=_DOCUMENT_TYPES[ref.kind],
+        customer_id=customer_id,
+        customer_name=customer_name or None,
+        quote_status=quote_status,
+    )
     return {
-        "ref": EntityRef(_REF_KINDS[ref.kind], ref.id),
+        "ref": EntityRef(_REF_KINDS[ref.kind], ref.id, info),
         "clase": ref.kind.value,
         "numero": number,
         "fecha": ref.issue_date,
     }
 
 
-def _invoiced_source(source: InvoicedSource) -> Mapping[str, ToolValue]:
+def _invoiced_source(
+    source: InvoicedSource, customer_name: str | None = None
+) -> Mapping[str, ToolValue]:
     return {
-        **_source(source.ref),
-        "cliente": _customer(source.customer_id),
+        **_source(source.ref, customer_id=source.customer_id, customer_name=customer_name),
+        "cliente": _customer(source.customer_id, customer_name),
         "base_imponible": source.base,
         "iva": source.tax,
         "total": source.total,

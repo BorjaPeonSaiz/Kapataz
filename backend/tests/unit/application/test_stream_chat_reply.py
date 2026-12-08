@@ -1,21 +1,28 @@
 """StreamChatReply: lo que se comprueba antes de abrir el flujo y la restitución (RN-11)."""
 
 import asyncio
+from datetime import UTC, datetime
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from kapataz.application.agent.events import AgentEvent, AnswerText, TurnFinished, TurnStarted
+from kapataz.application.ai_usage.metering import AiUsagePolicy
+from kapataz.application.ai_usage.monthly_usage import MonthlyUsageReader, UsageStatus
 from kapataz.application.ports.agent import ConversationNotFoundError
 from kapataz.application.use_cases.stream_chat_reply import (
     InvalidChatMessageError,
     StreamChatReply,
 )
 from kapataz.domain.accounts.errors import SubscriptionInactiveError
+from kapataz.domain.ai_usage.model import MonthlyTokenLimit
 from kapataz.domain.assistant.ids import ConversationId
+from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.llm.fake_llm import FakeReply
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from tests.agent_support import TENANT, USER, agent
+from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.fakes.recording import RecordingLlm
 from tests.interpretation_support import CUSTOMER_NAME, CUSTOMER_NIF, StaticDictionary
 
@@ -98,3 +105,38 @@ def test_una_conversacion_ajena_o_inexistente_se_rechaza_antes_de_abrir_el_flujo
     with pytest.raises(ConversationNotFoundError):
         _events(_use_case(llm), "hola", ConversationId(UUID(int=404)))
     assert llm.received == []
+
+
+class _FailingUsage:
+    async def status(self, tenant_id):
+        raise RuntimeError(tenant_id)
+
+
+@pytest.mark.req("RF-UC-01")
+def test_tras_el_turno_llega_el_uso_del_mes_y_si_no_se_lee_el_turno_termina_igual(caplog):
+    clock = FrozenClock(datetime(2026, 12, 8, 10, 0, tzinfo=UTC))
+    factory = MemoryUnitOfWorkFactory()
+    reader = MonthlyUsageReader(factory, clock, AiUsagePolicy(limit=MonthlyTokenLimit(1_000)))
+    working = StreamChatReply(
+        agent(RecordingLlm(script=[FakeReply(text="Hola.")])).orchestrator,
+        FakeSubscriptions(),
+        reader,
+    )
+    broken = StreamChatReply(
+        agent(RecordingLlm(script=[FakeReply(text="Hola.")])).orchestrator,
+        FakeSubscriptions(),
+        _FailingUsage(),  # type: ignore[arg-type]
+    )
+
+    events = _events(working, "hola")
+    without_usage = _events(broken, "hola")
+
+    assert isinstance(events[-2], TurnFinished)
+    assert events[-1] == UsageStatus(
+        percent_used=0,
+        near_limit=False,
+        limit_reached=False,
+        period_end=datetime(2027, 1, 1, tzinfo=ZoneInfo("Europe/Madrid")),
+    )
+    assert isinstance(without_usage[-1], TurnFinished)
+    assert "uso_de_ia_no_leido tipo=RuntimeError" in caplog.text

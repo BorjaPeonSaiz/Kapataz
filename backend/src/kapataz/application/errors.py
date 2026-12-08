@@ -39,6 +39,16 @@ class HistoricalReadOnlyError(DatabaseRuleError):
     slug = "historico-no-modificable"
 
 
+class PendingActionRuleError(DatabaseRuleError):
+    """``KZR04``: el contenido de una propuesta no cambia y su estado solo avanza (RN-04).
+
+    Solo llega aquí si dos peticiones se cruzan sin el bloqueo de la fila o
+    un caso de uso se equivoca: el dominio ya lo comprueba antes.
+    """
+
+    slug = "cambio-de-estado-de-accion-pendiente-no-permitido"
+
+
 class ApprovalHistoricalMismatchError(DatabaseRuleError):
     """``KZF08`` de RN-08: aprobado sin su histórico, o histórico de uno no aprobado.
 
