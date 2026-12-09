@@ -4,6 +4,7 @@
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-12-01. Borja aprueba, en la fase 1 del Bloque 5, los ajustes de «Ajustes aprobados el 01/12/2026»: embedding de la consulta en la api, tablas `chunks` y `chunk_embeddings`, búsqueda exacta sin HNSW y alcance del índice. Sigue aceptado; se cierra con los resultados en la fase 4 del Bloque 5. 2026-12-02: «Implementación, fase 2» recoge cómo se ha construido, sin cambiar la decisión ni los ajustes.
 - **Modificado:** 2026-12-02 (cierre). Borja aprueba que el Bloque 5 se cierre con una excepción al umbral recall@5 ≥ 0,85: la búsqueda sola queda medida y anotada, y el umbral se exige de extremo a extremo en el Bloque 6, con la consulta reformulada por el agente. Elige `jina-embeddings-v2-base-es` como modelo de producción, con el límite de memoria del worker y de `kapataz-tools` en 2 GiB. Ver «Cierre en el Bloque 5».
+- **Modificado:** 2026-12-09. Medida del Bloque 6 (decisión D10): la api, con jina y spaCy cargados, no cabe en 1,5 GiB con margen y pasa a 2 GiB, como aprobó Borja el 04/12/2026 para ese caso (ver «Medida del Bloque 6»).
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-CO-03, RF-CO-04, RF-CO-06, RF-PR-02, RN-06, RN-08, RN-10, RNF-01, RNF-13
 - **Se cierra en:** Bloque 5. Cerrado el 02/12/2026 (ver «Cierre en el Bloque 5»).
@@ -163,16 +164,27 @@ Seis de las 40 de prueba no tienen ningún documento relevante (comprueban que l
 
 Sustituyen a los dos motivos de «Consecuencias»:
 
-- **No llegar a recall@5 ≥ 0,85 de extremo a extremo en el Bloque 6**, con las consultas reformuladas por el agente. Entonces se vuelve a abrir la decisión con Borja, empezando por la búsqueda: lo que no se aprobó en la fase 3 (normalizar `ts_rank`, los plurales en «-d», mpnet) o cambiar cómo se fusionan las listas.
+- **No llegar a recall@5 ≥ 0,85 de extremo a extremo** (medida aplazada del Bloque 6 a la campaña de evaluación de pago, 09/12/2026), con las consultas reformuladas por el agente. Entonces se vuelve a abrir la decisión con Borja, empezando por la búsqueda: lo que no se aprobó en la fase 3 (normalizar `ts_rank`, los plurales en «-d», mpnet) o cambiar cómo se fusionan las listas.
 - **Que el reindexado completo de la demo supere 2 min en el servidor de referencia** (Bloque 12). Con jina, en el portátil y con los límites del worker, tarda 28-32 s desde la fase 4 (antes, con los lotes de 32, 109 s; despliegue §12.5); si en el servidor no baja de 2 min, se vuelve a elegir modelo.
-- **La memoria:** que la api con jina y spaCy no quepa en 1,5 GiB en la prueba del Bloque 6; que el worker no quepa en 2 GiB con jina, spaCy, Tesseract y, desde el Bloque 9, Whisper; o que el servidor de referencia no tenga memoria para esos límites.
+- **La memoria:** que la api con jina y spaCy no quepa en 1,5 GiB en la prueba del Bloque 6 (no cupo con margen y pasó a 2 GiB; ver «Medida del Bloque 6»); que el worker no quepa en 2 GiB con jina, spaCy, Tesseract y, desde el Bloque 9, Whisper; o que el servidor de referencia no tenga memoria para esos límites.
 - Sigue en pie el ajuste 3: se revisa la búsqueda exacta si una cuenta pasa de 20.000 fragmentos o la búsqueda, de 200 ms en p95.
 
 ### Queda para otros bloques
 
-- **Bloque 6:** la evaluación de extremo a extremo con el umbral; qué hace `buscar_trabajos_similares` con las consultas sin relevantes; y la medida real de la memoria de la api con jina y spaCy cargados a la vez.
+- **Bloque 6:** qué hace `buscar_trabajos_similares` con las consultas sin relevantes (umbral 0,13) y la medida real de la memoria de la api con jina y spaCy cargados a la vez (hechas; ver «Medida del Bloque 6»). La evaluación de extremo a extremo con el umbral pasa a la campaña de evaluación de pago (Borja, 09/12/2026; `docs/pendientes.md`).
 - **Bloques 7 y 8:** indexar las facturas y los presupuestos que emite la app (ajuste 4).
 - **Bloque 10:** el reindexado de todas las cuentas (`--all`).
-- **Bloque 12:** repetir el reindexado con jina en el servidor de referencia, por debajo de 2 min, y dimensionarlo para un worker de 2 GiB y una api de 1,5 GiB.
+- **Bloque 12:** repetir el reindexado con jina en el servidor de referencia, por debajo de 2 min, y dimensionarlo para un worker de 2 GiB y una api de 2 GiB (1,5 GiB hasta la medida del Bloque 6).
 
 Todo está en `docs/pendientes.md`, en la sección de cada bloque.
+
+## Medida del Bloque 6
+
+Medido el 09/12/2026, en la fase 4 del Bloque 6 (decisión D10), en local y sin gasto: `LLM_BACKEND=fake` y nunca la API de Claude. Método y cifras completas en `docs/operacion/despliegue.md` §12.5, «Medida del Bloque 6».
+
+- **Cómo:** dentro del servicio `kapataz` de Compose, con sus límites, sus tmpfs y la imagen de producción (jina). Se construye la app real con `FakeLlm` guionizado, que en cada turno llama a `buscar_trabajos_similares` y `pendientes_de_cobro`, y con el seudonimizador de producción (spaCy). Los turnos van por `StreamChatReply`, sobre las demos del electricista y del albañil indexadas con jina en una base de datos desechable. Cinco ejecuciones; en tres, los tmpfs de subida (256 MiB) ya están llenos al cargar los modelos.
+- **Reposo:** 137 MiB la api real tras arrancar (`memory.current`; 132 MiB en `docker stats`).
+- **Con jina y spaCy cargados:** 1.157-1.245 MiB. Los dos modelos añaden 1.030-1.120 MiB, frente a los 970 estimados; la cifra cambia hasta 90 MiB de una ejecución a otra. La carga tarda 7,5-8,2 s en el primer turno y es el pico: los turnos, seguidos o cuatro a la vez, apenas suben 15 MiB.
+- **Pico:** con los tmpfs llenos, 1.428-1.518 MiB, a 18-108 MiB del límite de 1.536. Sin OOM y sin tocar el límite, pero en el peor caso el margen es menor que la variación entre ejecuciones.
+- **Decisión:** la api pasa a **2 GiB** (`docker-compose.yml`), como aprobó Borja el 04/12/2026 si no cabía en 1,5 GiB. Con 2048 MiB, las cifras no cambian y quedan unos 530 MiB de margen sobre el peor caso medido.
+- **Servidor:** los límites de Kapataz suman 5 GiB (api 2, worker 2 y PostgreSQL 1), y 2 más mientras corre `kapataz-tools`. El servidor de referencia aún no está fijado (`docs/pendientes.md`, Bloque 12): allí se comprueba que caben junto a KronoQR y se repite esta medida.

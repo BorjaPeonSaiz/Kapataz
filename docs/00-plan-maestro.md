@@ -430,6 +430,8 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | Turno del agente | Lo que hace el agente para responder un mensaje: llamadas al modelo y a herramientas, con su traza y su resultado | tabla `agent_runs` (`AgentRunId`, `AgentRunOutcome`); cada llamada a una herramienta, en `agent_steps` |
 | Lista blanca del turno | Herramientas que el servidor deja ejecutar en un turno, dentro de la lista fija que se ofrece en la ruta (ADR-019) | `TurnToolPolicy` |
 | Propuesta (acción pendiente) | Escritura que propone el agente y que solo se hace si el usuario la confirma en la interfaz; firmada y con caducidad (RN-04, ADR-018) | `PendingAction` |
+| Límite de uso de IA | Lo que una cuenta puede consumir de IA en un mes, contado en tokens de entrada equivalentes: cada partida pesa según su precio. El chat y la ingesta cuentan contra el mismo límite, y el usuario ve el porcentaje consumido (ADR-028) | `MonthlyTokenLimit`, con los pesos de `CostWeights`; el uso, en `ai_usage` |
+| Tope global de IA | Lo más que consume toda la plataforma en un mes, en la misma unidad. Alcanzado, el asistente deja de estar disponible para todas las cuentas (ADR-028) | `GlobalLimitReachedError`; la suma, `global_ai_usage` |
 
 > El código usa nombres en inglés para las clases y en español para los textos de usuario. El glosario es la fuente única de ambos. Excepción: las herramientas del agente (§4.6) se llaman en español, porque las lee el modelo en conversaciones en español.
 >

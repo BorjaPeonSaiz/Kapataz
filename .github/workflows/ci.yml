@@ -414,10 +414,11 @@ jobs:
         # intentara descargar, el error lo dice.
         #
         # --cpus 1.5 es el de la api. --memory 1g es menos que su límite
-        # (1536m) a propósito: es lo que le toca al modelo dentro del
-        # presupuesto de la api, que también carga spaCy y los tmpfs de
-        # subida (docs/operacion/despliegue.md §12.5). Un modelo que no cabe
-        # en 1 GiB solo, tampoco cabe en la api. Con jina, la prueba deja el
+        # (2048m desde el Bloque 6) a propósito: es lo que le toca al
+        # modelo dentro del presupuesto de la api, que también carga spaCy
+        # y los tmpfs de subida (docs/operacion/despliegue.md §12.5). Un
+        # modelo que no cabe en 1 GiB solo, tampoco cabe en la api. Con
+        # jina, la prueba deja el
         # contenedor en 855 MiB (memory.peak, con la caché de página del
         # ONNX) sin tocar el límite (medido en local, 02/12/2026).
         run: |

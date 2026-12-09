@@ -1,11 +1,13 @@
 # ADR-030 — Seudonimización antes de Claude
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-12-04. Borja aprueba, en la fase 1 del Bloque 6, la excepción de los bloques del propio modelo dentro del turno y la tabla de equivalencias del chat por petición. Ver «Precisiones del Bloque 6 (Borja, 04/12/2026)».
+- **Modificado:** 2026-12-09 (cierre parcial). La seudonimización del chat está construida y probada sin modelo. Las medidas con Claude real (RNF-17 en el chat y RNF-06 con y sin seudónimos) esperan a la campaña de evaluación de pago (Borja, 09/12/2026). Ver «Cierre en el Bloque 6».
+- **Modificado:** 2026-12-09 (aceptado). Borja lo acepta; la campaña de evaluación de pago lo confirma con datos (`docs/adr/README.md`). S4-05 pasa a la evaluación con Claude real del Bloque 4 y SL2-03 se arregla en el Bloque 6. Ver «Cierre en el Bloque 6».
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-11, RNF-01, RNF-17, RNF-06, RF-AC-05, RF-VO-03, RF-IN-03
-- **Se cierra en:** Bloque 6
+- **Se cierra en:** Bloque 6, en lo que no necesita Claude real (cierre parcial y aceptación el 09/12/2026, ver «Cierre en el Bloque 6»). Se confirma con datos en la campaña de evaluación de pago (fase 6 del Bloque 4 y fase 3 del Bloque 6), antes de la 1.0.0: RNF-17 en el chat y RNF-06 con y sin seudónimos.
 
 ## Contexto
 
@@ -35,7 +37,7 @@ Los datos seudonimizados siguen siendo datos personales (considerando 26 del RGP
 
 ## Decisión
 
-Propuesta: opción 4.
+Opción 4.
 
 - **Tres capas** en `PseudonymizerPort` (`PresidioPseudonymizer`):
   1. diccionario de la cuenta: clientes, proveedores y datos del profesional registrados;
@@ -64,7 +66,7 @@ Propuesta: opción 4.
 
 ## Pendiente para cerrar
 
-Se mide por primera vez en el Bloque 4, con la evaluación de extracción con Claude real sobre los datos sintéticos del Bloque 3. Se cierra en el Bloque 6, al cubrir también el chat:
+Se mide por primera vez en el Bloque 4, con la evaluación de extracción con Claude real sobre los datos sintéticos del Bloque 3. Se cierra en el Bloque 6, al cubrir también el chat (desde el 09/12/2026, las medidas con Claude real se confirman en la campaña de evaluación de pago; ver «Cierre en el Bloque 6»):
 
 - **RNF-17 medido:** fugas de NIF, emails, teléfonos, IBAN y nombres registrados, y porcentaje de nombres no registrados detectados, incluidos nombres en conceptos de línea, direcciones de obra y mensajes dictados.
 - **RNF-06 medido** sobre texto seudonimizado y diferencia frente al texto en claro (coste de la privacidad).
@@ -91,3 +93,40 @@ Aprobadas en la fase 1 del Bloque 6. Concretan la propuesta para el chat sin cam
 
 - **Excepción explícita a «solo `SanitizedPrompt`»:** los bloques que produjo el propio modelo dentro del mismo turno, el pensamiento firmado y los `tool_use`, se le devuelven tal cual en las iteraciones siguientes del bucle, porque la API lo exige. No son texto nuestro: salieron de Claude, que ya ve solo seudónimos. Solo los construye el adaptador (`infrastructure/llm`) a partir de la respuesta que recibió; el resto del código no puede crearlos ni meterles texto. Todo lo demás que va a Claude, incluidos los resultados de herramientas, sigue pasando por `SanitizedPrompt`.
 - **Tabla de equivalencias del chat, por petición:** se reconstruye en cada turno desde la conversación guardada y el diccionario de la cuenta, y **nunca se guarda**: ni en la base de datos, ni en `agent_runs` o `agent_steps`, ni en logs. Lo que se guarda de la conversación es el texto real, en la base de datos, con RLS y durante 90 días.
+
+## Cierre en el Bloque 6 (09/12/2026)
+
+**Decisión de Borja (09/12/2026): aceptado.** La campaña de evaluación de pago lo confirma con datos, como cualquier ADR aceptado con un bloque posterior (`docs/adr/README.md`).
+
+Cierre parcial en la fase 4 del Bloque 6. Borja decidió el 04/12/2026 cerrar este ADR a medias, con los datos del chat. La extracción y la clasificación esperan a la fase 6 del Bloque 4. El 09/12/2026 aplazó también la parte de pago del chat, así que lo que necesita Claude real queda para una sola campaña antes de la 1.0.0. Las tres capas, la puerta única y el fallo cerrado no cambian.
+
+### Decidido y hecho
+
+- **Seudonimización del chat** (`application/agent/privacy.py`, `ChatPrivacy`): una tabla de equivalencias por petición, que nace con el turno y no se guarda nunca. Se reconstruye desde la conversación guardada y el diccionario de la cuenta, en el mismo orden cada vez, así que el mismo cliente tiene el mismo seudónimo en todo el turno. Pasan por ella el historial (los 10 últimos mensajes), el mensaje con la fecha de hoy y cada resultado de herramienta; todo sale como `SanitizedPrompt`. El prompt de sistema no pasa (Borja, 04/12/2026): no lleva datos de la cuenta.
+- **Restitución** con dos caras (P-06):
+  - lo que lee el usuario, con todos los seudónimos de la tabla, mientras llega el texto y también cuando un seudónimo llega partido (`StreamRestorer`);
+  - lo que el modelo manda a una herramienta, solo con los tipos que admite cada campo (`application/agent/tool_specs.py`): en un campo de nombre, solo cliente, proveedor, profesional, persona u organización; en uno de lugar, solo lugar o dirección; en los demás, nada. Un `[NIF_1]` en un campo de nombre se queda como está.
+- **Seudónimos y etiquetas que trae el texto:** `neutralize_aliases` (`infrastructure/privacy/rules.py`) busca también en la vista compatible: un `[CLIENTE_1]` con un invisible dentro o con letras de ancho completo se lee como un seudónimo. Cambia solo el primer y el último carácter, y la longitud no varía. Las etiquetas de datos se neutralizan igual (`neutralize_tags`, ADR-019).
+- **Fallo cerrado con tiempo máximo** (S6-04): `PresidioPseudonymizer` calcula en un hilo propio y, en el chat, espera como mucho 10 s contando la cola (60 s la primera vez, que carga spaCy). Si se agota, `PseudonymizationError`: no se envía nada y el turno acaba en `unavailable`. La admisión del turno (ADR-028) va antes, así que una cuenta sin cupo no llega a seudonimizar.
+- **Bloques del propio modelo** (precisión del 04/12/2026): `ModelTurn` (`application/ports/model_turn.py`) solo lo acuña `infrastructure/llm`.
+- **Fragmentos y resultados:** el texto de terceros va como `UntrustedText`, seudonimizado y delimitado (ADR-019). Los fragmentos de las trampas del generador pasan por el seudonimizador con fallo cerrado (`tests/security/test_s5_07_trampas_en_resultados.py`).
+- **Custodia:** la tabla no está en la base de datos, ni en `agent_runs` o `agent_steps`, ni en los logs. Las conversaciones se borran a los 90 días con una tarea periódica del worker (`SqlConversationRetention`).
+
+### Puntos de «Pendiente para cerrar» que quedan resueltos
+
+- **Alcance de los seudónimos:** por documento en la ingesta (Borja, 24/11/2026) y por petición en el chat (04/12/2026). Nunca por cuenta. El prefijo que se cachea (herramientas y prompt de sistema) no lleva seudónimos ni datos de la cuenta, y la fecha va en el mensaje. Así el prefijo es el mismo para todas las cuentas y el caché no las mezcla.
+- **Modelo de spaCy:** `es_core_news_md` basta. En la parte sin Claude de RNF-17 (ejecución `rnf17-2026-11-25`, `docs/04-evaluacion-ia.md` §7.2) dio 0 fugas de datos registrados y un 98,51 % y un 98,74 % de nombres no registrados detectados, sobre un umbral del 98 %. Su memoria en la api, junto con jina, se está midiendo (`docs/pendientes.md`, «Memoria de la api con jina y spaCy juntos»).
+- **Seudonimización del chat:** hecha (arriba). Falta volver a medir RNF-17 con lo que capture la campaña (abajo).
+- **Riesgo residual de S4-14**, aceptado por Borja el 29/11/2026: anotado en `docs/03-modelo-amenazas.md` §7.1 (R-17).
+
+### Queda abierto, con la campaña de evaluación de pago
+
+- **RNF-17 en el chat,** con lo que capture `RecordingChatLlm` en la evaluación del agente (`docs/04-evaluacion-ia.md` §4.2, parte con Claude). **Criterio:** 0 NIF, emails, teléfonos, IBAN y nombres registrados en lo enviado, y al menos un 98 % de nombres no registrados detectados.
+- **RNF-06 con y sin seudónimos** (coste de la privacidad en la extracción), en el tramo 2 de la fase 6 del Bloque 4. **Criterio:** RNF-06 se cumple sobre texto seudonimizado. Si no, se aplica «Qué haría reconsiderarla».
+
+Decididos por Borja el 09/12/2026:
+
+- **S4-05** (identificadores de clientes no registrados deformados por el OCR): pasa a la «Excepción aprobada: evaluación con Claude real del Bloque 4 (fase 6)» de `docs/pendientes.md`, que es la que mide la extracción de las páginas de OCR.
+- **SL2-03** (invisibles que no son de formato en la vista compatible): se arregla en el Bloque 6 (`ingeniero-ia`).
+
+**Estado:** aceptado (Borja, 09/12/2026). Se confirma con datos en la campaña de evaluación de pago: RNF-17 en el chat y RNF-06 con y sin seudónimos.

@@ -82,7 +82,7 @@ class IndexingFailedError(Exception):
 # tiempo y dejaría otro hilo del ejecutor esperando, y con el ejecutor lleno
 # se pararían también la ingesta y el latido (el healthcheck daría el worker
 # por caído) hasta reiniciarlo. Cortarla de verdad exige llevar el modelo a
-# otro proceso; queda anotado en docs/pendientes.md (Bloque 6, S5-04).
+# otro proceso; queda anotado en docs/pendientes.md (Bloque 10, S5-01).
 INDEXING_RETRY = procrastinate.RetryStrategy(
     max_attempts=1, wait=5, retry_exceptions={IndexingFailedError}
 )

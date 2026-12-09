@@ -492,3 +492,127 @@ def test_la_vista_compatible_quita_los_de_formato_y_conserva_las_posiciones():
 
     assert view == "a1b"
     assert positions == [0, 2, 4]
+
+
+# Invisibles que no son Cf y que NFKC no quita (SL2-03): unidor de grafemas,
+# selectores de variante (también los suplementarios), rellenos de hangul y
+# selectores de variante mongoles. Por nombre o con chr(): nunca literales.
+NON_FORMAT_INVISIBLES = (
+    "\N{COMBINING GRAPHEME JOINER}",
+    "\N{VARIATION SELECTOR-1}",
+    "\N{VARIATION SELECTOR-16}",
+    chr(0xE0100),
+    chr(0xE01EF),
+    "\N{HANGUL CHOSEONG FILLER}",
+    "\N{HANGUL JUNGSEONG FILLER}",
+    "\N{HANGUL FILLER}",
+    "\N{HALFWIDTH HANGUL FILLER}",
+    "\N{MONGOLIAN FREE VARIATION SELECTOR ONE}",
+    "\N{MONGOLIAN FREE VARIATION SELECTOR THREE}",
+    "\N{MONGOLIAN FREE VARIATION SELECTOR FOUR}",
+)
+
+
+def _tagged(text: str) -> str:
+    """El texto escrito con caracteres de etiqueta (U+E0020-E007E): ASCII invisible."""
+    return "".join(chr(ord(char) + 0xE0000) for char in text)
+
+
+@pytest.mark.owasp("LLM02")
+@pytest.mark.parametrize("char", NON_FORMAT_INVISIBLES)
+@pytest.mark.parametrize(
+    ("printed", "alias"),
+    [
+        ("12345678Z", "[NIF_1]"),
+        ("12.345.678-Z", "[NIF_1]"),
+        ("ES91 2100 0418 4502 0005 1332", "[IBAN_1]"),
+        ("612 345 678", "[TELEFONO_1]"),
+        ("marta@obras.example", "[EMAIL_1]"),
+    ],
+)
+def test_un_identificador_con_invisibles_que_no_son_de_formato_se_sustituye(printed, alias, char):
+    hidden = _hidden(printed, char)
+    output, table = _run(f"Dato: {hidden}. Total 1.210,00 €", AccountDictionary())
+
+    assert output == f"Dato: {alias}. Total 1.210,00 €"
+    assert table.restore(alias) == hidden
+
+
+@pytest.mark.owasp("LLM02")
+@pytest.mark.parametrize("char", NON_FORMAT_INVISIBLES)
+def test_un_dato_registrado_con_un_invisible_que_no_es_de_formato_se_sustituye(char):
+    output, table = _run(
+        f"NIF 3957903{char}8V, cliente Edificaciones Cua{char}drado S.L. y nada más"
+    )
+
+    assert output == "NIF [NIF_1], cliente [CLIENTE_1] y nada más"
+    assert table.restore("[NIF_1]") == "39579038V"
+
+
+@pytest.mark.parametrize("char", NON_FORMAT_INVISIBLES)
+@pytest.mark.parametrize("printed", ["12345678Z", "B-12.345.674", "612 345 678"])
+def test_verificacion_final_quita_los_invisibles_que_no_son_de_formato(printed, char):
+    with pytest.raises(PseudonymizationError):
+        rules.verify(f"queda {_hidden(printed, char)}", ())
+    with pytest.raises(PseudonymizationError):
+        rules.verify(f"queda 3957903{char}8V", rules.dictionary_entries(DICTIONARY))
+
+
+def test_la_vista_quita_los_invisibles_que_no_son_de_formato_pero_no_las_tildes():
+    view, positions = compatible_view("a\N{COMBINING GRAPHEME JOINER}b\N{HANGUL FILLER}c")
+
+    assert view == "abc"
+    assert positions == [0, 2, 4]
+    # Una tilde que no se compone con su letra (Mn) se queda: no es un invisible.
+    decomposed = "Pe\N{COMBINING ACUTE ACCENT}rez y n\N{COMBINING TILDE}"
+    assert compatible_view(decomposed)[0] == decomposed
+
+
+def test_un_invisible_que_no_es_de_formato_fuera_de_un_dato_llega_como_esta():
+    text = "Insta\N{COMBINING GRAPHEME JOINER}lación de 3 enchufes \N{HANGUL FILLER} y caja"
+    output, table = _run(text, AccountDictionary())
+
+    assert output == text
+    assert len(table) == 0
+
+
+def test_la_vista_traduce_los_caracteres_de_etiqueta_a_ascii():
+    text = f"NIF {_tagged('12345678Z')}{chr(0xE0001)}{chr(0xE007F)}."
+    view, positions = compatible_view(text)
+
+    assert view == "NIF 12345678Z."
+    # Cada letra apunta a su carácter de etiqueta; LANGUAGE TAG y CANCEL TAG no dan nada.
+    assert positions == [0, 1, 2, 3, *range(4, 13), 15]
+
+
+@pytest.mark.owasp("LLM02")
+@pytest.mark.parametrize(
+    ("printed", "alias"),
+    [
+        ("12345678Z", "[NIF_1]"),
+        ("12.345.678-Z", "[NIF_1]"),
+        ("612 345 678", "[TELEFONO_1]"),
+        ("marta@obras.example", "[EMAIL_1]"),
+    ],
+)
+def test_un_identificador_escrito_con_caracteres_de_etiqueta_se_sustituye(printed, alias):
+    # No se ve, pero el modelo puede leerlo: se tapa como el normal.
+    tagged = _tagged(printed)
+    output, table = _run(f"Dato: {tagged}. Total 1.210,00 €", AccountDictionary())
+
+    assert output == f"Dato: {alias}. Total 1.210,00 €"
+    assert table.restore(alias) == tagged
+
+
+@pytest.mark.owasp("LLM02")
+def test_un_dato_registrado_escrito_con_caracteres_de_etiqueta_se_sustituye():
+    output, table = _run(f"Cliente con NIF {_tagged('B39145198')}.")
+
+    assert output == "Cliente con NIF [NIF_1]."
+    assert table.restore("[NIF_1]") == "B39145198"
+
+
+@pytest.mark.parametrize("printed", ["12345678Z", "B-12.345.674", "612 345 678", "39579038V"])
+def test_verificacion_final_lee_los_caracteres_de_etiqueta(printed):
+    with pytest.raises(PseudonymizationError):
+        rules.verify(f"queda {_tagged(printed)}", rules.dictionary_entries(DICTIONARY))

@@ -7,9 +7,10 @@
 - **Modificado:** 2026-11-29. Borja aprueba que `test_total_facturado_dos_fuentes.py` y `test_exclusion_recalcula.py` pasen al Bloque 6, que construye las herramientas de lectura que suman y excluyen (`total_facturado`, precio habitual) sobre la búsqueda del Bloque 5. `test_historico_solo_lectura.py` es estructural y no necesita base de datos: va en `tests/unit/application/`.
 - **Modificado:** 2026-12-01. Borja aprueba, en el Bloque 5, que el histórico guarde el asunto del trabajo (`subject`), que la búsqueda de trabajos parecidos necesita (ver «Ajuste del Bloque 5: asunto del trabajo»).
 - **Modificado:** 2026-12-02. Borja aprueba que la guarda proteja la escritura y no la lectura: fuera de su repositorio nadie escribe en las tablas del histórico (ver «Verificación»).
+- **Modificado:** 2026-12-09. Verificación completa: las dos pruebas del Bloque 6, `test_total_facturado_dos_fuentes.py` y `test_exclusion_recalcula.py` (`tests/integration/queries/`), están en verde, igual que las de base de datos del Bloque 4. Sin cambios en la decisión.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-IN-06, RF-IN-08, RF-IN-09, RF-CO-02, RF-CO-03, RF-CO-04, RN-07, RN-08, RN-F-01, RN-F-02, RN-F-07, RN-F-08, RN-F-13
-- **Se cierra en:** Bloque 4. Diseño cerrado el 23/11/2026; falta la verificación de base de datos, que llega con la migración de la fase 2 del bloque.
+- **Se cierra en:** Bloque 4. Diseño cerrado el 23/11/2026 y verificación de base de datos con las migraciones del Bloque 4; las dos pruebas de las consultas que suman y excluyen las dos fuentes, en el Bloque 6 (fase 2.1). Verificado por completo el 09/12/2026.
 
 ## Contexto
 
@@ -71,7 +72,7 @@ El Bloque 2 fija el lado de las facturas emitidas: la serie y la cadena no se en
 - `tests/integration/documents/test_historico_sin_registro.py`: aprobar una factura histórica no genera ningún `BillingRecord`. `@pytest.mark.req("RN-F-08")`.
 - `tests/unit/application/test_historico_solo_lectura.py` (estructural, con `ast` e `inspect`): el puerto `HistoricalRepository` solo crea, lee, retira al excluir y reasigna el cliente; sus implementaciones no añaden métodos; el adaptador solo hace `UPDATE` de `customer_id` y solo al reasignar; ningún caso de uso ni endpoint lo modifica (crear, solo al aprobar y en la demo; retirar, solo al excluir; reasignar, nadie hasta que exista la fusión de clientes ya existentes), y fuera del repositorio nadie escribe en sus tablas, ni con el ORM ni con SQL de texto (leerlas, sí: la búsqueda las lee para indexar, ADR-007). `reassign_customer` se queda: es la modificación que admite la decisión 2 del cierre y el trigger. `@pytest.mark.req("RF-IN-09")`, `@pytest.mark.req("RN-F-08")`.
 
-**Bloque 6** (con las herramientas de lectura que suman las dos fuentes; aprobado por Borja el 29/11/2026):
+**Bloque 6** (con las herramientas de lectura que suman las dos fuentes; aprobado por Borja el 29/11/2026; hechas en la fase 2.1):
 
 - `tests/integration/queries/test_total_facturado_dos_fuentes.py`: `total_facturado` suma emitidas e histórico, y cada fuente lleva su origen y su enlace. `@pytest.mark.req("RF-CO-03")`.
 - `tests/integration/queries/test_exclusion_recalcula.py`: excluir un documento lo retira de totales, precios y búsqueda en la misma transacción. `@pytest.mark.req("RN-08")`.
@@ -136,7 +137,7 @@ En verde, en el dominio (`backend/tests/unit/domain/`):
 - `test_historical.py`: traducción del total, varios tipos e inversión por filas, líneas impresas y calculadas, solo lectura (inmutable, sin métodos públicos, sin serie, estado ni registro) y datos obligatorios. `req("RF-IN-09")`, `req("RN-F-08")`.
 - `test_source_document.py`: estados, matriz de transiciones, aprobación bloqueada o con motivos aceptados, exclusión y reapertura. `req("RF-IN-06")`, `req("RN-08")`.
 
-Pendientes, con la migración de la fase 2 (`backend/tests/integration/documents/`), además de las tres pruebas del Bloque 4 de «Verificación»:
+Hechas con la migración de la fase 2 (`backend/tests/integration/documents/`), además de las tres pruebas del Bloque 4 de «Verificación»:
 
 - `test_historico_trigger_solo_lectura.py`: un `UPDATE` por SQL directo de cualquier columna del histórico salvo `customer_id`, o de una línea o una fila de IVA, falla con `KZF08`. `req("RF-IN-09")`, `req("RN-F-08")`.
 - `test_historico_alta_atada.py`: no se inserta un histórico de un documento sin aprobar, de otra cuenta o de otra clase. `req("RN-F-08")`.

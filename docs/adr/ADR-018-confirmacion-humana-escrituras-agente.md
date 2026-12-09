@@ -4,9 +4,10 @@
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-12-04. Borja aprueba, en la fase 1 del Bloque 6, la caducidad de 30 minutos, la firma con un secreto propio y el alcance del bloque. Ver «Precisiones del Bloque 6 (Borja, 04/12/2026)». Sigue aceptado.
 - **Modificado:** 2026-12-08. Borja pasa el registro en `audit_events` a los Bloques 7 y 8. Ver la última precisión del Bloque 6. Sigue aceptado.
+- **Modificado:** 2026-12-09 (cierre). Se cierra en la fase 4 del Bloque 6 la parte del bloque: la infraestructura de la propuesta. Lo que necesita herramientas de escritura llega con ellas en los Bloques 7 y 8. Ver «Cierre en el Bloque 6». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-04, RN-05, RF-PR-03, RF-FA-01, RF-FA-08, RN-F-10, RN-F-11
-- **Se cierra en:** Bloque 6
+- **Se cierra en:** Bloque 6. Cerrado el 09/12/2026 en su parte del Bloque 6, la infraestructura (ver «Cierre en el Bloque 6»); las herramientas de escritura, sus ejecutores, la tarjeta de confirmación y `audit_events`, en los Bloques 7 y 8.
 
 ## Contexto
 
@@ -76,3 +77,33 @@ Aprobadas en la fase 1 del Bloque 6. Concretan la decisión sin cambiarla.
 - **Una sola ejecución:** los estados solo avanzan de pendiente a confirmada y de confirmada a ejecutada, o de pendiente a descartada o a caducada. Una `PendingAction` ejecutada no se vuelve a ejecutar.
 - **Alcance del Bloque 6:** solo la infraestructura (dominio, firma, tabla y transiciones). Las herramientas de escritura y sus ejecutores llegan en los Bloques 7 y 8, y la tarjeta de confirmación de la interfaz, en el 7.
 - **Registro en `audit_events` (Borja, 08/12/2026):** pasa a los Bloques 7 y 8, con el primer ejecutor y con la tabla `audit_events`, que aún no existe y que también necesita la emisión (RF-FA-08). En el Bloque 6 el registro de ejecutores está vacío, así que ninguna confirmación llega a ejecutar nada que registrar. Mientras tanto, la confirmación y el descarte quedan en la propia fila de `pending_actions` (estado y horas).
+
+## Cierre en el Bloque 6 (09/12/2026)
+
+Cerrado en la fase 4 del Bloque 6, en lo que el bloque construye: la propuesta firmada de punta a punta, sin ninguna escritura detrás. La decisión (opción 4) y las precisiones del 04/12/2026 y del 08/12/2026 no cambian.
+
+### Decidido y hecho
+
+- **Dominio** (`domain/assistant/pending_action.py`): estados pendiente → confirmada → ejecutada y pendiente → descartada o caducada; caducidad de 30 minutos contada con el `Clock`; contenido en JSON canónico (claves ordenadas, sin `float` ni `Decimal`: los importes van como texto) con su huella SHA-256. `confirm` comprueba cuenta, usuario, firma, estado y caducidad; cuenta, usuario y firma dan el mismo error, y una excepción al verificar es un rechazo.
+- **Firma:** el puerto `PendingActionSigner` está en el dominio (Borja, 04/12/2026) y decide qué se firma (`signing_message`). `HmacPendingActionSigner` (`infrastructure/security/pending_action_signer.py`) firma con HMAC-SHA256 y `PENDING_ACTION_SECRET`, un secreto propio de al menos 32 bytes, obligatorio en producción, y compara con `hmac.compare_digest`. La regla de Semgrep contra `==` en firmas corre en CI.
+- **Tabla** `pending_actions` (migración 0017), con RLS y la clave `(tenant_id, conversation_id, user_id)`: el contenido va en `text` para que no cambie ni un byte; un `CHECK` exige que la huella sea su SHA-256 y otro, que la caducidad no pase de 30 minutos. El trigger `pending_actions_check_update` (`KZR04`) deja el contenido inmutable y solo permite las transiciones de arriba; el paso a ejecutada lleva `WHERE status = 'confirmed'`, así que dos confirmaciones a la vez no ejecutan dos veces. Detalle en `docs/02-arquitectura.md` §5.3.
+- **Endpoints:** `POST /api/pending-actions/{id}/confirm` y `POST /api/pending-actions/{id}/discard` (`api/routers/pending_actions.py`, casos de uso en `application/use_cases/pending_actions/`), con sesión, CSRF y 404 para una propuesta de otra cuenta o de otro usuario. Confirmar exige la suscripción activa (RN-12). El modelo no tiene ninguna herramienta que confirme.
+- **Registro de ejecutores vacío** (`application/agent/action_executors.py`): solo admite herramientas de escritura, y el ejecutor recibirá la unidad de trabajo de la confirmación, así que la operación y los dos cambios de estado se confirman juntos o no se confirma nada. Sin ejecutor, confirmar es `PendingActionNotExecutableError` y la propuesta sigue pendiente.
+- **Sin escrituras en el chat:** la ruta del chat solo ofrece las ocho herramientas de lectura (`ROUTE_TOOLS`, `domain/assistant/policy.py`). Una llamada del modelo a una de escritura no permitida en el turno se rechaza y queda en la traza (ADR-019).
+
+Pruebas en verde: `test_llm06_ninguna_herramienta_escribe_directamente` (`tests/unit/domain/test_assistant_tools.py`); `test_llm06_pending_action_caducada`, `test_a04_firma_alterada_rechazada` y `test_a10_verificacion_falla_cerrada` (`tests/unit/domain/test_pending_action.py`); la idempotencia, con un ejecutor de prueba, en `test_doble_clic_en_confirmar_ejecuta_una_sola_vez` (`tests/e2e_api/test_pending_actions_api.py`), `test_dos_confirmaciones_a_la_vez_ejecutan_una_sola_vez` (`tests/integration/persistence/test_acciones_pendientes_sql.py`) y `test_llm06_una_accion_pendiente_se_ejecuta_una_sola_vez_en_la_base_de_datos` (`tests/integration/persistence/test_agente_sql.py`); y el contrato de confirmar y descartar en su camino feliz (`tests/contract/test_openapi_schemathesis.py`).
+
+### Queda abierto, para los Bloques 7 y 8
+
+Todo está en `docs/pendientes.md`, «Bloques 7 y 8»:
+
+- las herramientas `proponer_*`, con su esquema Pydantic, y sus ejecutores. Al añadirlas a la ruta del chat cambia una vez el prefijo del caché (ADR-019);
+- la tarjeta de confirmación de la interfaz (Bloque 7);
+- `audit_events` con el actor «agente con confirmación» (RF-FA-08);
+- RN-F-10 y RN-F-11 al confirmar, con el mismo caso de uso que el formulario;
+- guardar el resultado del ejecutor, para que una segunda confirmación lo devuelva;
+- las notas de seguridad de S6-15.
+
+Quedan con ellas el escenario «Presupuesto por voz con precios del histórico» (`req("RF-PR-03")`) y la prueba de caos del cierre del navegador con una propuesta abierta.
+
+**Criterio para cerrarlo del todo:** el primer ejecutor real (Bloque 7), con su tarjeta, su registro en `audit_events` y la idempotencia probada con una escritura de verdad, no con el ejecutor de prueba.

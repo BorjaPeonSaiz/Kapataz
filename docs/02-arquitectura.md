@@ -259,7 +259,7 @@ Las reglas RN-01 a RN-06 y RN-F-01 a RN-F-13 viven en el dominio, no en la API.
 Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 
 - **`tools.py`, catálogo:** las doce herramientas de §6 (`ToolName`, con el nombre en español que lee el modelo), su clase (`ToolKind`: lectura o escritura) y los parámetros que se pueden guardar en la traza. Una herramienta de escritura se llama `proponer_…` y siempre pide confirmación (`requires_confirmation`, RN-04). `traced_arguments` es una función pura que se queda solo con los parámetros declarados y, de ellos, con identificadores, fechas, importes en decimal, números, sí o no y valores de lista cerrada; el texto libre (un nombre, un concepto, una descripción) nunca llega a la traza. `traced_tool_name` guarda `desconocida` si el modelo llama a algo que no está en el catálogo, en vez del nombre que escribió.
-- **`policy.py`, lista blanca (ADR-019, precisiones del Bloque 6):** `offered_tools(route)` da la lista fija de la ruta, siempre en el mismo orden, para no romper el prefijo del prompt caching; en el Bloque 6 el chat solo ofrece las ocho de lectura. `TurnToolPolicy` es la lista blanca del turno, que se aplica en el servidor al ejecutar: `decide(nombre)` devuelve ejecutar (lectura), proponer (escritura), no permitida o escritura tras sospechoso. Es inmutable: `after_result(suspicious=True)` da otra política sin escrituras para el resto del turno.
+- **`policy.py`, lista blanca (ADR-019, precisiones del Bloque 6):** `offered_tools(route)` da la lista fija de la ruta, siempre en el mismo orden, para no romper el prefijo del prompt caching; en el Bloque 6 el chat solo ofrece las ocho de lectura. `TurnToolPolicy` es la lista blanca del turno, que se aplica en el servidor al ejecutar: `decide(nombre)` devuelve ejecutar (lectura), proponer (escritura), no permitida o escritura tras sospechoso. Es inmutable: `after_result(suspicious=True)` da otra política sin escrituras para el resto del turno. Desde S6-06, el orquestador la crea ya sin escrituras si la conversación vio antes un resultado sospechoso (§6).
 - **`pending_action.py`, `PendingAction` (ADR-018):** la propuesta de una herramienta de escritura. Estados `pending` → `confirmed` → `executed`, y `pending` → `discarded` o `expired`; caduca a los 30 minutos y se ejecuta una sola vez. El contenido es JSON canónico (claves ordenadas, sin `float` ni `Decimal`: los importes van como texto) con su huella SHA-256. `confirm` comprueba la cuenta y el usuario, la firma, el estado y la caducidad; la cuenta, el usuario y la firma dan el mismo error, y una excepción al verificar es un rechazo (fallo cerrado).
 - **`trace.py`:** `AgentRunOutcome`, cómo acaba un turno (`ok`, `max_iteraciones`, `limite`, `no_disponible`, `seudonimizacion`, `refusal`, `cortada`).
 
@@ -275,6 +275,7 @@ Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 | `StructuredLlmPort` (extracción y clasificación de la ingesta; solo acepta `SanitizedPrompt`) | `ClaudeStructuredLlm`, `FakeStructuredLlm`; el uso lo cuenta `MeteredStructuredLlm` | Otro proveedor | `llm` |
 | `ConversationStore` y `AgentTraceStore` (`AgentStore`): conversaciones con su texto y trazas del agente sin texto | `PostgresAgentStore`; en las pruebas unitarias, `InMemoryAgentStore` | | `persistence` |
 | `BillingQueries` (consultas de lectura de las herramientas: emitidas e histórico) | `SqlBillingQueries`; en las pruebas unitarias, `ScriptedBillingQueries` | | `persistence` |
+| `SuspiciousSourcesPort` (si un resultado de las consultas cita un documento del histórico con contenido sospechoso, o un cliente que aparece en uno; ADR-019, S6-06) | `SqlSuspiciousSources`; en las pruebas unitarias, `InMemorySuspiciousSources` | | `persistence` |
 | `PendingActionRepository` (propuestas del agente pendientes de confirmar; en la unidad de trabajo, con la cuenta fijada) | `SqlPendingActionRepository`; en las pruebas unitarias, el doble en memoria de `tests/fakes/memory_uow.py` | | `persistence` |
 | `ConversationRetention` (tarea periódica del worker que borra los mensajes y las conversaciones del chat con más de 90 días) | `SqlConversationRetention`; en las pruebas unitarias, `ScriptedConversationRetention` | | `persistence` |
 | `PseudonymizerPort` | `PresidioPseudonymizer`, `FakePseudonymizer` | | `privacy` |
@@ -792,8 +793,40 @@ Claves del flujo:
 - Las cifras que ve el usuario se renderizan desde el resultado de la herramienta, no desde el texto del modelo (RN-02, RF-CO-02).
 - La restitución de nombres reales se hace también durante el streaming.
 - Solo la interfaz confirma una escritura (RN-04). El agente nunca escribe por su cuenta.
-- La lista de herramientas que se ofrece es fija por ruta, para no romper el prompt caching; la lista blanca de cada turno se aplica en el servidor al ejecutar, y una llamada no permitida se rechaza y queda en la traza (ADR-019, precisiones del Bloque 6). Tras un resultado sospechoso no se permite ninguna escritura en el turno.
+- La lista de herramientas que se ofrece es fija por ruta, para no romper el prompt caching; la lista blanca de cada turno se aplica en el servidor al ejecutar, y una llamada no permitida se rechaza y queda en la traza (ADR-019, precisiones del Bloque 6). Tras un resultado sospechoso no se permite ninguna escritura en el resto de la conversación (S6-06): el orquestador lo comprueba en la traza (`AgentTraceStore.suspicious_result_seen`).
 - Si Claude no responde, el chat lo explica y el resto de la app sigue funcionando (RNF-08).
+
+### Admisión y límites del turno (Bloque 6, fases 2.4 y 2.5)
+
+Un turno ocupa CPU (spaCy), una conexión mientras dura el flujo y dinero. Lo que no puede salir se corta lo antes posible y en este orden, con fallo cerrado. Los hallazgos son de la revisión de seguridad intermedia (S6-04 y S6-14) y de la de sus arreglos (S6-R-06 y S6-R-07).
+
+1. **`ChatLimitsMiddleware`** (`api/middleware.py`), solo en `POST /api/chat` y antes de leer el cuerpo:
+   - exige una sesión válida, igual que `CurrentUser` (401 si no la hay);
+   - admite 1 turno en curso por cuenta: el siguiente recibe un 429 al momento, con `Retry-After: 5`;
+   - admite 10 turnos empezados por cuenta en una ventana deslizante de 60 s: el siguiente recibe un 429 con `Retry-After` hasta que sale el más antiguo.
+
+   Cuenta todo turno admitido, aunque falle después. La respuesta es `/problemas/demasiadas-peticiones`, la misma que la de las subidas, y la SPA la avisa como `busy`. Los contadores son del proceso (uvicorn corre con uno) y solo guardan la cuenta y unas horas. Orden de los middlewares, de fuera a dentro: cabeceras, contexto, CSRF, tamaño, huecos de la subida y límites del chat. Los valores son de Borja (09/12/2026), sin tope global de turnos, y se comprueban en la prueba de carga de RNF-16 (Bloque 10).
+2. **`StreamChatReply`** comprueba, antes de abrir el flujo y como respuesta HTTP normal:
+   - el mensaje, de 1 a 4.000 caracteres;
+   - la suscripción activa (RN-12, 403);
+   - que la conversación sea del usuario (404).
+3. **Admisión** (`ChatAdmissionGate`, `application/ai_usage/chat_admission.py`), solo con lecturas: el interruptor del modelo (`LlmCircuitBreaker`) y, si el chat se cuenta, `AiUsageMeter.check_admission`, que comprueba la ruta con modelo y `effort`, el límite de la cuenta y el tope global (ADR-028). Va **antes de guardar el mensaje, de abrir `agent_runs` y de seudonimizar**. Si falla, el flujo es solo el evento `error` (`limit_reached` o `unavailable`), sin escribir nada: una cuenta sin cupo no gasta CPU de spaCy. No reserva; la reserva de cada petición al modelo sigue siendo la barrera.
+4. **Seudonimización con tiempo máximo:** `PresidioPseudonymizer` calcula en un hilo propio y, en el chat, espera como mucho 10 s contando la cola (60 s la primera vez, que carga spaCy). Si se agota, no se envía nada y el turno acaba en `unavailable`. Si el hilo se cuelga, no se puede parar: S6-R-02 está en `docs/pendientes.md` (Bloque 10).
+5. **Topes del bucle** (`AgentLimits`): 6 iteraciones, 4 llamadas por respuesta, 8 por turno, 2 no válidas, 10 mensajes de historial y 4.000 tokens de salida por petición. `ClaudeLlm` espera 20 s al primer evento y 60 s en total. Tras 5 fallos seguidos de Claude, el interruptor deja de llamarlo durante 60 s.
+6. **Consultas de las herramientas acotadas en la base de datos:**
+   - `SqlBillingQueries` fija `statement_timeout` de 2 s en cada transacción (`set_config(..., true)`, equivalente a `SET LOCAL`) y pone `LIMIT`. Los totales suman como mucho 5.000 documentos (`MAX_SUMMED_DOCUMENTS`).
+   - `HybridPostgresSearch` también fija 2 s, admite como mucho 24 palabras en la consulta de texto y calcula el vector de la consulta en un hilo propio con tiempo máximo (S5-04). `buscar_trabajos_similares` admite 3 búsquedas por turno y 60 por hora y cuenta.
+   - `SqlSuspiciousSources` va en una transacción `READ ONLY` con el mismo `statement_timeout` (S6-R-06).
+
+   Si una consulta pasa de su tope de documentos o de su tiempo, el modelo recibe qué hacer, acotar el periodo o el cliente (`TOO_MANY_DOCUMENTS` y `QUERY_TIMEOUT` en `application/agent/query_tools.py`), y no el error genérico ni el texto de PostgreSQL.
+
+**Gasto de las evaluaciones de pago** (fuera de la app; S6-01 y S6-R-01, ADR-028). Las evaluaciones con Claude real (`tools/measure_agent.py` del Bloque 6 y la evaluación de extracción del Bloque 4) apuntan lo que gastan en un registro acumulado, `backend/runs/gasto-evaluaciones.jsonl`, que lleva `tools/eval_spend.py`:
+
+- está versionado, solo se amplía y `.gitattributes` lo une con `merge=union`;
+- los importes van en texto y se leen como `Decimal`;
+- sin el fichero no se lanza nada.
+
+Antes de la primera llamada, cada ejecución reserva su presupuesto. Si lo ya gastado más esa reserva pasa del presupuesto aprobado del bloque o del tope duro común (`HARD_CAP_USD`, 70 $), no empieza. La clave de evaluación es de un espacio de trabajo propio en la consola de Anthropic y solo entra por `KAPATAZ_EVAL_ANTHROPIC_API_KEY`; las comprobaciones de Compose la rechazan en el `.env` y en cualquier servicio. Nada de esto corre en CI.
 
 ### Herramientas v1
 
@@ -921,6 +954,11 @@ Notas:
 **Suscripción.** Su estado solo cambia por webhook de Stripe con firma verificada y sin efectos repetidos. Nunca por lo que diga el navegador (ADR-016). Sin suscripción activa, la cuenta pasa a solo lectura (RN-12).
 
 **Red y logs.** Solo el proxy del proveedor se expone a internet y enruta al puerto 8000 de la api; la BD y los servicios internos no (RNF-12). Solo el servicio `kapataz` está en la red compartida `kronoqr-app`, por la que llega el proxy; `kapataz-db` va solo en una red interna sin salida (`kapataz-internal`), y `kapataz` y `kapataz-worker` salen a internet por una red propia (`kapataz-egress`). uvicorn solo acepta las cabeceras `X-Forwarded-*` de la subred de `kronoqr-app` (ADR-014). Los logs son structlog JSON con `request_id`, `run_id`, `tenant_id`, `use_case` y duración. Nunca NIF, nombres de clientes ni contenido de documentos (ADR-015).
+
+**Trazas de error sin mensajes** (S2-03, S6-05 y S6-R-04; `infrastructure/logging/`). El mensaje de una excepción puede llevar datos de la cuenta: el `DETAIL` de PostgreSQL («Key (tenant_id, tax_id)=(…)»), el `input_value` de un `ValidationError` de Pydantic, un nombre o una dirección sin patrón reconocible. Por eso ninguna traza lleva mensajes. `traceback_without_messages` (`exception_summary.py`) forma la traza como la de Python (marcos, encadenamiento y grupos), pero de cada excepción solo da su tipo. De un error de la base de datos añade el SQLSTATE y los nombres de la restricción, la tabla, la columna y el esquema. Se usa en dos sitios:
+
+- `exception_summary(error)` da el tipo y esa traza. Lo usan los fallos inesperados de la API (`peticion_fallida`), del chat (`chat_fallido`) y del progreso de documentos (`progreso_fallido`).
+- `format_exception_safely` (`safe_traceback.py`) es el renderizador de excepciones de todos los logs (`setup.py`) y de los errores inesperados de `kapataz-admin`. Pasa por él cualquier `exc_info`: el `.exception()` de un logger de la app o de la librería estándar, y el «Exception in ASGI application» de uvicorn.
 
 El análisis de amenazas completo está en [`03-modelo-amenazas.md`](./03-modelo-amenazas.md).
 

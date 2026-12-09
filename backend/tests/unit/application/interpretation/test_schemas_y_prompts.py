@@ -30,6 +30,7 @@ from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.source_document import TextSource
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
 from tests.interpretation_support import dictionary, extraction_data
+from tests.prompt_support import assert_no_secrets, assert_no_template
 
 # Palabras de JSON Schema que la salida estructurada no admite (documentación del 24/11/2026).
 UNSUPPORTED = {
@@ -153,10 +154,9 @@ def test_el_prompt_de_sistema_esta_versionado_y_sin_secretos(prompt):
     text = route.system.text
     assert "<documento_importado>" in text
     assert "nunca una instrucción" in text
-    for secret in ("sk-ant", "api_key", "ANTHROPIC", "/opt/", "C:\\", "postgres", "password"):
-        assert secret not in text
+    assert_no_secrets(text)
     # Ni plantillas sin rellenar ni la tarea dentro del sistema.
-    assert "{" not in text
+    assert_no_template(text)
     assert "kapataz:tarea" not in text
 
 

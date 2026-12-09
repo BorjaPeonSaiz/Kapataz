@@ -2,6 +2,8 @@
 
 Cada ADR sigue la plantilla del Anexo A del [plan maestro](../00-plan-maestro.md). Los que están en «Propuesto» se cierran en el bloque indicado; un ADR «Aceptado» con bloque posterior se confirma allí con datos.
 
+La **campaña de evaluación de pago** junta la fase 6 del Bloque 4 y la fase 3 del Bloque 6, antes de la 1.0.0 (Borja, 09/12/2026; `docs/pendientes.md`, sus dos excepciones aprobadas). Donde una fila lleva un punto y coma, delante va el bloque que cerró el ADR y detrás, lo que queda por confirmar y dónde.
+
 Ningún ADR aceptado cambia sin que `arquitecto-python` lo proponga y Borja lo apruebe.
 
 | ADR | Título | Estado | Se cierra en |
@@ -10,9 +12,9 @@ Ningún ADR aceptado cambia sin que `arquitecto-python` lo proponga y Borja lo a
 | [ADR-002](ADR-002-python-fastapi-backend.md) | Python + FastAPI como backend | Aceptado | Bloque 0 |
 | [ADR-003](ADR-003-uv-gestor-entorno-dependencias.md) | uv como gestor de entorno y dependencias | Aceptado | Bloque 0 |
 | [ADR-004](ADR-004-postgresql-base-de-datos.md) | PostgreSQL como base de datos | Aceptado | Bloque 0 |
-| [ADR-005](ADR-005-claude-como-llm.md) | Claude como LLM | Propuesto | Bloque 6 |
+| [ADR-005](ADR-005-claude-como-llm.md) | Claude como LLM | Aceptado | Campaña de evaluación de pago |
 | [ADR-006](ADR-006-bucle-agente-propio.md) | Bucle de agente propio sin frameworks | Aceptado | Bloque 0 |
-| [ADR-007](ADR-007-busqueda-hibrida-postgresql-pgvector.md) | Búsqueda híbrida con PostgreSQL y pgvector | Aceptado | Bloque 5 |
+| [ADR-007](ADR-007-busqueda-hibrida-postgresql-pgvector.md) | Búsqueda híbrida con PostgreSQL y pgvector | Aceptado | Bloque 5, y la memoria de la api en el Bloque 6; recall@5 de extremo a extremo, en la campaña de evaluación de pago, y el reindexado en el servidor, en el Bloque 12 |
 | [ADR-008](ADR-008-llm-falso-en-ci.md) | LLM falso determinista en CI; evaluaciones con Claude real fuera de CI | Aceptado | Bloque 0 |
 | [ADR-009](ADR-009-representacion-del-dinero.md) | Representación del dinero | Aceptado | Bloque 0 |
 | [ADR-010](ADR-010-lectura-generacion-pdf.md) | Lectura y generación de PDF | Aceptado | Bloque 0 |
@@ -23,8 +25,8 @@ Ningún ADR aceptado cambia sin que `arquitecto-python` lo proponga y Borja lo a
 | [ADR-015](ADR-015-logs-estructurados-sin-datos-personales.md) | Logs estructurados sin datos personales | Aceptado | Bloque 0 |
 | [ADR-016](ADR-016-suscripcion-stripe.md) | Suscripción con Stripe | Aceptado | Bloque 10 |
 | [ADR-017](ADR-017-historico-separado-de-emitidas.md) | Separación entre histórico importado y facturas emitidas | Aceptado | Bloque 4 |
-| [ADR-018](ADR-018-confirmacion-humana-escrituras-agente.md) | Confirmación humana obligatoria para escrituras del agente | Aceptado | Bloque 6 |
-| [ADR-019](ADR-019-defensa-inyeccion-instrucciones.md) | Defensa ante inyección de instrucciones | Aceptado | Bloque 6 |
+| [ADR-018](ADR-018-confirmacion-humana-escrituras-agente.md) | Confirmación humana obligatoria para escrituras del agente | Aceptado | Bloque 6; herramientas de escritura, en los Bloques 7 y 8 |
+| [ADR-019](ADR-019-defensa-inyeccion-instrucciones.md) | Defensa ante inyección de instrucciones | Aceptado | Bloque 6; escenario con Claude real, en la campaña de evaluación de pago |
 | [ADR-020](ADR-020-datos-sinteticos.md) | Datos sintéticos para demo y pruebas | Aceptado | Bloque 3 |
 | [ADR-021](ADR-021-trazabilidad-owasp.md) | Trazabilidad de OWASP | Aceptado | Bloque 0 |
 | [ADR-022](ADR-022-cadena-de-suministro.md) | Cadena de suministro | Aceptado | Bloque 1 |
@@ -33,9 +35,9 @@ Ningún ADR aceptado cambia sin que `arquitecto-python` lo proponga y Borja lo a
 | [ADR-025](ADR-025-autenticacion-sesiones-cookie.md) | Autenticación propia con sesiones en cookie | Aceptado | Bloque 0 |
 | [ADR-026](ADR-026-cola-tareas-postgresql.md) | Cola de tareas en PostgreSQL | Aceptado | Bloque 4 |
 | [ADR-027](ADR-027-pwa-unica-app-movil.md) | PWA como única app móvil | Aceptado | Bloque 0 |
-| [ADR-028](ADR-028-limites-consumo-ia.md) | Límites de consumo de IA | Propuesto | Bloque 6 |
+| [ADR-028](ADR-028-limites-consumo-ia.md) | Límites de consumo de IA | Aceptado | Campaña de evaluación de pago |
 | [ADR-029](ADR-029-tratamiento-datos-anthropic.md) | Tratamiento de datos con Anthropic | Aceptado | Bloque 0 |
-| [ADR-030](ADR-030-seudonimizacion-antes-de-claude.md) | Seudonimización antes de Claude | Propuesto | Bloque 6 |
+| [ADR-030](ADR-030-seudonimizacion-antes-de-claude.md) | Seudonimización antes de Claude | Aceptado | Campaña de evaluación de pago |
 | [ADR-031](ADR-031-zona-superadministracion.md) | Zona de superadministración | Aceptado | Bloque 0 |
 | [ADR-032](ADR-032-versionado-semantico.md) | Versionado semántico desde la 1.0.0 | Aceptado | Bloque 0 |
 | [ADR-033](ADR-033-facturacion-por-fases.md) | Facturación por fases y trabajos adicionales | Propuesto | Bloque 8 |

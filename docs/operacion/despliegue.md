@@ -63,6 +63,7 @@ Ese modo usa el perfil `https` de Compose: para pararlo todo, añade `--profile 
 - Docker Engine con el plugin Compose v2 (2.24 o posterior), `git` y `age` (`apt install age`), para las copias cifradas.
 - Un usuario de despliegue con acceso por clave SSH y en el grupo `docker`. No se despliega como root.
 - Cortafuegos con solo 22, 80 y 443 abiertos. Kapataz no publica ningún puerto.
+- Memoria para los límites de Kapataz, además de lo que ya usa KronoQR: 2 GiB la api (desde el Bloque 6), 2 GiB el worker y 1 GiB PostgreSQL, 5 GiB en total, y otros 2 GiB mientras corre `kapataz-tools` (un reindexado). Son límites, no reservas: en reposo, la api y el worker usan unos 130 MiB cada uno (sección 12.5).
 - Disco para las imágenes: cada una ocupa unos 1,3 GB sin comprimir, de los que unos 250 MB son el modelo de embeddings, compartido entre versiones con el mismo modelo (sección 12.5). Se conservan al menos dos (sección 5). La construcción descarga el modelo de `huggingface.co` una sola vez: después sale de la caché de BuildKit.
 
 ## 4. Primer despliegue
@@ -496,11 +497,43 @@ La RSS con el modelo cargado cambia de una ejecución a otra; el pico, no. jina 
 - el modelo de spaCy de la seudonimización (`es_core_news_md`) añade unos 256 MiB;
 - los tmpfs de subida de la api (`/tmp` 64 MiB y `/var/tmp` 192 MiB) cuentan en su límite cuando se llenan.
 
-**Presupuesto de la api (límite: 1536 MiB; Borja, 02/12/2026).**
+**Presupuesto de la api, estimado en el Bloque 5 (límite de entonces: 1536 MiB; Borja, 02/12/2026).** Lo sustituye la medida del Bloque 6, justo debajo: desde entonces, el límite es de 2048 MiB.
 
-- **Hoy, con jina:** 130 MiB en reposo, más 715 del modelo, más hasta 256 de tmpfs: unos 1.100 MiB, con pico de 1.245.
+- **Con jina:** 130 MiB en reposo, más 715 del modelo, más hasta 256 de tmpfs: unos 1.100 MiB, con pico de 1.245.
 - **Desde el Bloque 6,** cuando la api seudonimice el chat con spaCy, 256 MiB más: unos 1.356 MiB, con pico de 1.500. Quedan 36 MiB en el peor caso: cuatro subidas a la vez que llenan los tmpfs mientras se calcula una consulta. Hay que medirlo de nuevo con spaCy cargado en la api (Bloque 6).
 - El job `imagen` del CI carga el modelo con `--memory 1g`, la parte del presupuesto de la api que le toca al modelo: un modelo que no cabe en 1 GiB solo, tampoco cabe en la api. Con jina, el contenedor llega a 855 MiB, sin tocar el límite.
+
+**Medida del Bloque 6** (09/12/2026, fase 4; decisión D10). La api, con jina y spaCy cargados y turnos reales del chat, no cabe en 1536 MiB con margen: el peor caso medido llega a 1.518 MiB. **Pasa a 2048 MiB** (aprobado por Borja el 04/12/2026 para este caso), con unos 530 MiB de margen.
+
+Método, en local y sin gasto (`LLM_BACKEND=fake`, sin `ANTHROPIC_API_KEY`; nunca la API de Claude):
+
+1. Imagen de producción, con jina: `sh deploy/local-up.sh` (commit `39d3929`).
+2. Datos: una base de datos desechable (`pgvector/pgvector:pg16` con los roles de `deploy/postgres-init`, base `kapataz_medir`) preparada con `uv run python tools/measure_agent.py preparar --embeddings-model jinaai/jina-embeddings-v2-base-es --cases <fichero inexistente>`: las demos del electricista y del albañil, 527 fragmentos con su vector de jina y un usuario en cada espacio. El contenedor se une a `kapataz-internal` solo mientras se mide.
+3. Medida dentro del servicio `kapataz` de Compose, con sus límites, sus tmpfs y de solo lectura: `docker compose <las opciones de kapataz_local_compose> run --rm --no-deps -e DATABASE_URL=<la de kapataz_medir> -v <guion>:/measure:ro kapataz python /measure/<guion>.py`. El guion se niega a medir sin los límites del cgroup, sin `LLM_BACKEND=fake` o con una clave de Claude.
+4. El guion construye la app real (`kapataz.bootstrap.build_container`) con dos cambios: el LLM es `FakeLlm` guionizado (la primera llamada de cada turno pide `buscar_trabajos_similares` y `pendientes_de_cobro`; la segunda responde con texto) y el seudonimizador es el de producción (`PresidioPseudonymizer`, spaCy `es_core_news_md`), no el `FakePseudonymizer` de `LLM_BACKEND=fake`, que no carga spaCy. Los turnos van por `StreamChatReply`, el caso de uso de `POST /api/chat`.
+5. Fases: la app construida; el primer turno, que carga spaCy (primera seudonimización) y jina (primera búsqueda); 12 turnos seguidos, alternando las dos cuentas, con uno de cada tres de 3.990 caracteres con nombres, direcciones y teléfonos inventados; 4 turnos a la vez, tres veces; y otra vez 4 a la vez, tres veces, con los dos tmpfs llenos hasta `ENOSPC` (192 + 64 MiB): cuatro subidas a la vez. La ingesta, en la api, solo ocupa ese tmpfs (la lectura, el OCR y el indexado son del worker). En el peor caso en frío, los tmpfs se llenan antes del primer turno.
+6. Un hilo lee `memory.current` del cgroup cada 10 ms; en cada fase, `memory.peak`, `memory.stat` (`anon`, `shmem`) y VmRSS/VmHWM de `/proc/self/status`; al final, `memory.events`.
+7. Comprobación: `agent_steps` de `kapataz_medir`, que cada `buscar_trabajos_similares` se ejecutó con filas. Ojo con el límite de 60 búsquedas por cuenta y hora (`SEARCHES_PER_HOUR`): cada ejecución hace 37, repartidas entre las dos cuentas. Una quinta ejecución seguida tocó el límite, la búsqueda no llegó a cargar jina y se descartó; se repitió con las demos preparadas de nuevo.
+
+Cifras (MiB; del contenedor, salvo VmHWM, que es del proceso):
+
+| Medida | 1 | 2 | 3 (frío) | 4 (frío) | 5 (frío, con 2048 MiB) |
+|---|---|---|---|---|---|
+| App construida, sin modelos | 127 | 129 | 128 | 128 | 127 |
+| Carga de spaCy y jina en el primer turno | 8,2 s | 7,6 s | 8,0 s | 7,5 s | 7,7 s |
+| Base con los dos modelos cargados, sin tmpfs | 1.157 | 1.231 | 1.245 | 1.228 | 1.175 |
+| Pico de los turnos, sin tmpfs | 1.231 (al cargar) | 1.246 | — | — | — |
+| **Pico con los tmpfs llenos** | **1.428** | **1.504** | **1.518** | **1.504** | **1.487** |
+| Pico del proceso (VmHWM) | 1.287 | 1.289 | 1.304 | 1.288 | 1.283 |
+| Margen frente a 1536 MiB | 108 | 32 | 18 | 32 | 49 |
+| Veces en el límite (`memory.events`) | 0 | 0 | 0 | 0 | 0 |
+
+- **Reposo de la api real** (uvicorn, tras `local-up.sh`, sin ningún turno): 137 MiB de `memory.current`, 132 MiB en `docker stats` y 149 MiB de VmRSS.
+- **spaCy y jina juntos añaden 1.030-1.120 MiB** a la app en reposo; la estimación del Bloque 5 era de 970 (715 + 256). Como en el Bloque 5, la memoria con los modelos cargados cambia de una ejecución a otra, hasta 90 MiB.
+- **El pico es la carga de los modelos**, unos 75-100 MiB por encima de la base. Los turnos, seguidos o cuatro a la vez, apenas suben 15 MiB: la seudonimización y el embedding de la consulta van cada uno en su ejecutor de 1 hilo.
+- **El peor caso** son los tmpfs llenos mientras se cargan los modelos o se calculan turnos: 1.487-1.518 MiB, a 18-49 MiB de 1536. No hubo OOM, pero ese margen es menor que la variación entre ejecuciones.
+- **Con 2048 MiB** (ejecución 5): las mismas cifras, sin presión, y 530-620 MiB de margen sobre el peor caso medido.
+- El guion de medida no se versiona; el método es este. Se repite en el servidor de referencia (Bloque 12).
 
 **Presupuesto del worker (límite: 2048 MiB desde el 02/12/2026; antes, 1536).** El worker procesa una tarea cada vez (`concurrency=1`), pero lo que carga se queda: jina, desde el primer indexado, y spaCy, desde la primera importación.
 

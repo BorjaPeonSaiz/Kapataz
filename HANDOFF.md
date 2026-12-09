@@ -135,7 +135,19 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - backend: ruff, format, mypy (código, herramientas y pruebas), contratos de importación y trazabilidad en verde; 3992 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract) y cobertura de `domain/` del 99 %;
   - frontend: type-check, eslint, 290 pruebas y build.
 
-**Siguiente:** fase 4 (memoria de la api con jina y spaCy, cierre parcial de ADR, revisión de cierre y PR).
+**Fase 4: en curso (09/12/2026). La 4.1 tiene commit y está subida.**
+
+- 4.1, en paralelo:
+  - `plataforma-entrega`, hecho: D10 medido. El pico llega a 1.518 MiB con los tmpfs llenos, a 18 MiB del límite, así que la api sube a 2 GiB (`docker-compose.yml`, unos 530 MiB de margen). Recogido en ADR-007 («Medida del Bloque 6») y en `despliegue.md` §3 y §12.5;
+  - `arquitecto-python`, hecho: ADR-018 y 019 cerrados en su parte; ADR-005, 028 y 030 «Aceptado», con confirmación en la campaña de pago (Borja, 09/12/2026); tabla de `docs/adr/README.md` y cabecera de ADR-017 al día; `docs/02` al día; la sección «Bloque 6» de `docs/pendientes.md` desaparece (S4-05 a la excepción del Bloque 4, S3-04 y S3-R-09 a la de la fase 3, schemathesis a los Bloques 7 y 8, S5-01 al Bloque 10); `docs/03`: P-06, P-15, R-15 y el hueco 3 resueltos, y S4-14 como R-17;
+  - `ingeniero-ia`, hecho: SL2-03 (`domain/compatible_text.py`: lista explícita de invisibles que no son Cf y caracteres de etiqueta traducidos a ASCII; 141 casos nuevos) y la prueba de LLM07 del prompt del chat y de `tool_specs` (`tests/prompt_support.py`, criterio común);
+  - `documentacion-portafolio`, hecho: README con el Bloque 6 «en revisión»; pasa a «Integrado» al integrar la PR.
+- 4.2: revisión de cierre de `revisor-codigo`.
+- 4.3: arreglos, `kapataz-verificar` y la PR #12 fuera de borrador.
+- Skill nueva del proyecto: `.claude/skills/kapataz-verificar/` (Borja, 09/12/2026), la verificación completa del hilo principal.
+- **Verificación de la 4.1 (hilo principal):**
+  - backend: estáticas en verde; 4144 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract) y cobertura de `domain/` del 99 %; `check-compose-env.sh` en verde;
+  - frontend: type-check, eslint, 290 pruebas y build.
 
 **Decisiones de Borja (04/12/2026; Engram `bloque-6/decisiones-fase-1`):**
 
@@ -171,7 +183,6 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
     - las evaluaciones del Bloque 4 usan el mismo registro de gasto y la misma clave (`ingeniero-ia`).
   - Al preparar la campaña de pago queda por decidir el tope común: 70 $ frente a unos 132 $ de presupuestos aprobados (`docs/pendientes.md`).
   - **Verificación:** backend con ruff, format, mypy (código, herramientas y pruebas), contratos de importación y trazabilidad en verde, y 3377 pruebas sin PostgreSQL (este cambio no toca `src/`); `check-compose-env.sh` pasa en los dos modos; frontend con type-check, eslint, 285 pruebas y build.
-- Memoria de la api con jina y spaCy (D10): sin medir. Hay que reconstruir la imagen con jina (unos 644 MB). Se hace en la fase 4, antes del PR.
 - CI, job `imagen`: arreglado sin commit (04/12/2026) el paso «Logs de Compose si algo falla», que fallaba si el job caía antes del arranque y aún no existía `.env.local`. Comprobarlo en el próximo CI.
 
 ## Trampas del entorno
