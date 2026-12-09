@@ -45,7 +45,7 @@ Si cambian las versiones de Tesseract o el digest de la base en el `Dockerfile` 
 ## 0. Antes de gastar
 
 1. Confirma los cambios del arnés: con cambios sin confirmar, la evaluación falla antes de llamar a Claude (§5).
-2. Define qué ve el contenedor. Procesa PDF no confiables, así que solo recibe `backend\`, `samples\` y `evals\`, de solo lectura, y nunca la raíz del repositorio (donde está el `.env.local` de desarrollo). Si existe `backend\tests\evals\.env.eval` (§3), en su lugar ve un fichero vacío; `evaluar.sh`, además, no copia ningún `.env*` a `/work`.
+2. Define qué ve el contenedor. Procesa PDF no confiables, así que solo recibe `backend\`, `samples\` y `evals\`, de solo lectura, y nunca la raíz del repositorio (donde está el `.env.local` de desarrollo). Si existe `backend\tests\evals\.env.eval` (§3), en su lugar ve un fichero vacío; `evaluar.sh`, además, no copia ningún `.env*` a `/work`. Tampoco copia `backend\runs`: `Invoke-Evaluacion` (§4) la monta con escritura en `/work/backend/runs` para el registro de gasto, y sin el montaje la ejecución de pago no se lanza.
 
    ```powershell
    function Get-EvalMounts {
@@ -72,7 +72,10 @@ Si cambian las versiones de Tesseract o el digest de la base en el `Dockerfile` 
    ```
 
 4. Borja aprueba la cifra. La fecha de la aprobación va en `KAPATAZ_EVAL_APPROVED`.
-5. Recomendado: una clave de un espacio de trabajo de Anthropic **solo para evaluaciones**, con un límite de gasto en la consola igual al presupuesto aprobado. Es la segunda barrera, además de `KAPATAZ_EVAL_MAX_USD`, y la única para lo que el tope no ve: las peticiones que el SDK reintenta por su cuenta (408, 409, 429 y 5xx) no llegan con `usage`, así que si alguna se llegó a cobrar no suma. Una llamada de un modelo sin precio en `PRICES`, en cambio, agota el tope (fallo cerrado) y queda en `coste.llamadas_sin_precio` del registro.
+5. **Registro acumulado del gasto** (S6-01, `tools/eval_spend.py`, el mismo de `tools/measure_agent.py`). Antes de nada, la evaluación lee `backend/runs/gasto-evaluaciones.jsonl` y falla sin llamar a Claude si lo ya gastado en el Bloque 4 más `KAPATAZ_EVAL_MAX_USD` pasa del presupuesto aprobado del bloque (`extraction_eval.BLOCK_BUDGET_USD`, 86,92 $: opción A con el margen del 30 %, Borja, 29/11/2026), si lo ya gastado en todo el registro más `KAPATAZ_EVAL_MAX_USD` pasa del tope duro común con el Bloque 6 (`eval_spend.HARD_CAP_USD`, 70 $), o si el registro no se puede leer o su carpeta no existe. Antes de la primera llamada apunta `KAPATAZ_EVAL_MAX_USD` como reserva (la prueba corta, con `KAPATAZ_EVAL_LIMIT`, como piloto), después el coste sin redondear de cada documento y al final el total. Si no puede escribir, no empieza ningún documento más y falla. Una ejecución sin su apunte final cuenta su reserva entera hasta que se apunta el gasto real de la consola con `uv run python tools/measure_agent.py cerrar-ejecucion --ejecucion <id> --gastado-usd <importe> --aprobado "<quién, fecha>"`; el `<id>` está en `registro.coste.registro_de_gasto` del JSON y en `uv run python tools/measure_agent.py gasto`. El registro se versiona: tras cada sesión de pago se hace su commit. `git_state` y `KAPATAZ_EVAL_GIT_DIRTY` no lo cuentan como cambio sin confirmar. Las reproducciones (§6) y las combinaciones no lo tocan.
+
+   Con el tope duro de 70 $, el plan de §5 no cabe entero: tras los pasos 0 a 3 van unos 35,5 $ (cifras centrales) y el paso 4 reserva 46 $. Hay que decidirlo con Borja antes de la campaña (`docs/pruebas_IA_coste/README.md`, «Coste»).
+6. Obligatorio: la clave de un espacio de trabajo de Anthropic **solo para evaluaciones**, en `KAPATAZ_EVAL_ANTHROPIC_API_KEY` (§3), con un límite de gasto en la consola igual al tope duro. Es la segunda barrera, además de `KAPATAZ_EVAL_MAX_USD` y del registro, y la única para lo que el tope no ve: las peticiones que el SDK reintenta por su cuenta (408, 409, 429 y 5xx) no llegan con `usage`, así que si alguna se llegó a cobrar no suma. Una llamada de un modelo sin precio en `PRICES`, en cambio, agota el tope (fallo cerrado) y queda en `coste.llamadas_sin_precio` del registro.
 
 ## 1. Base de datos de evaluación desechable
 
@@ -111,7 +114,7 @@ function Set-EvalEffort([string]$effort) {
 
 ## 3. La clave de la API
 
-La clave no va en el chat, ni en una orden escrita, ni en ningún fichero del repositorio, ni en el historial de la terminal. Se pega cuando la terminal la pide sin mostrarla, y solo vive en la variable de entorno de esa sesión.
+Es la del espacio de trabajo de evaluación y va en `KAPATAZ_EVAL_ANTHROPIC_API_KEY`, la misma variable que `measure_agent`. Si coincide con `ANTHROPIC_API_KEY` (la de la app), la evaluación se niega. La clave no va en el chat, ni en una orden escrita, ni en ningún fichero del repositorio, ni en el historial de la terminal. Se pega cuando la terminal la pide sin mostrarla, y solo vive en la variable de entorno de esa sesión.
 
 - **Camino principal: solo en la variable de la terminal, sin escribirla en ningún fichero.**
 
@@ -119,22 +122,22 @@ La clave no va en el chat, ni en una orden escrita, ni en ningún fichero del re
 
   ```powershell
   # Windows PowerShell 5.1 (la que trae Windows) y posteriores:
-  $s = Read-Host "Clave de la API" -AsSecureString
-  $env:ANTHROPIC_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)); Remove-Variable s
+  $s = Read-Host "Clave de la API de evaluación" -AsSecureString
+  $env:KAPATAZ_EVAL_ANTHROPIC_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)); Remove-Variable s
   # En PowerShell 7.1 o posterior basta con:
-  # $env:ANTHROPIC_API_KEY = Read-Host "Clave de la API" -MaskInput
+  # $env:KAPATAZ_EVAL_ANTHROPIC_API_KEY = Read-Host "Clave de la API de evaluación" -MaskInput
   ```
 
   En Git Bash, `read -rs` la lee sin mostrarla; después se abre PowerShell desde esa misma terminal, que hereda la variable, y se sigue la guía en ella (las órdenes de `docker` de esta guía son de PowerShell; en Git Bash convertiría las rutas de `-v`):
 
   ```bash
-  read -rs -p "Clave de la API: " ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY && echo
+  read -rs -p "Clave de la API de evaluación: " KAPATAZ_EVAL_ANTHROPIC_API_KEY && export KAPATAZ_EVAL_ANTHROPIC_API_KEY && echo
   powershell        # o «pwsh» si tienes PowerShell 7
   ```
 
-  El historial guarda la orden, no lo que se teclea en `Read-Host` o en `read`. Al terminar, cierra la terminal o borra la variable (`Remove-Item Env:ANTHROPIC_API_KEY` en PowerShell, `unset ANTHROPIC_API_KEY` en Git Bash).
+  El historial guarda la orden, no lo que se teclea en `Read-Host` o en `read`. Al terminar, cierra la terminal o borra la variable (`Remove-Item Env:KAPATAZ_EVAL_ANTHROPIC_API_KEY` en PowerShell, `unset KAPATAZ_EVAL_ANTHROPIC_API_KEY` en Git Bash).
 
-- **Alternativa: un fichero fuera de git.** Guárdala en `backend\tests\evals\.env.eval` como `ANTHROPIC_API_KEY=...`, en una sola línea, con un editor (nunca con `echo` en la terminal, que la dejaría en el historial). Comprueba que git lo ignora con `git check-ignore -v backend/tests/evals/.env.eval`, que tiene que citar la regla de `backend/tests/evals/.gitignore`. Después cárgala en la sesión:
+- **Alternativa: un fichero fuera de git.** Guárdala en `backend\tests\evals\.env.eval` como `KAPATAZ_EVAL_ANTHROPIC_API_KEY=...`, en una sola línea, con un editor (nunca con `echo` en la terminal, que la dejaría en el historial). Comprueba que git lo ignora con `git check-ignore -v backend/tests/evals/.env.eval`, que tiene que citar la regla de `backend/tests/evals/.gitignore`. Después cárgala en la sesión:
 
   ```powershell
   Get-Content backend\tests\evals\.env.eval | ForEach-Object { $n, $v = $_ -split '=', 2; Set-Item "Env:$n" $v }
@@ -142,7 +145,7 @@ La clave no va en el chat, ni en una orden escrita, ni en ningún fichero del re
 
   El contenedor no ve el fichero: `Get-EvalMounts` (§0) pone uno vacío en su lugar. Bórralo cuando acabe la evaluación.
 
-`docker run -e ANTHROPIC_API_KEY` pasa la variable por su nombre, así que el valor no aparece en la orden. El arnés solo la entrega a `ClaudeStructuredLlm` (como `SecretStr`) y nunca la escribe. No lances pytest con `--showlocals`.
+`docker run -e KAPATAZ_EVAL_ANTHROPIC_API_KEY` pasa la variable por su nombre, así que el valor no aparece en la orden. El arnés solo la entrega a `ClaudeStructuredLlm` (como `SecretStr`) y nunca la escribe. No lances pytest con `--showlocals`.
 
 **Riesgo local aceptado:** mientras el contenedor corre, `docker inspect` (y cualquiera con acceso a Docker en el portátil) muestra la variable en claro, y también la ve cualquier proceso del contenedor. Es la misma máquina y la misma persona que tiene la clave; se acepta, y por eso se recomienda la clave de un espacio de trabajo solo para evaluaciones con su límite de gasto (§0) y borrarla de la consola al terminar.
 
@@ -155,7 +158,9 @@ $env:KAPATAZ_EVAL_ESTIMATE_USD = "87"            # la estimación aprobada, para
 # Dentro del contenedor no hay git: el commit y los cambios se toman de aquí (§5)
 $env:KAPATAZ_EVAL_GIT_COMMIT = git rev-parse HEAD
 $env:KAPATAZ_EVAL_GIT_BRANCH = git rev-parse --abbrev-ref HEAD
-$env:KAPATAZ_EVAL_GIT_DIRTY = (git status --porcelain | Measure-Object -Line).Lines
+# El registro de gasto (§0) cambia con cada ejecución de pago y no cuenta como cambio
+$env:KAPATAZ_EVAL_GIT_DIRTY = (git status --porcelain -- . ':(top,exclude)backend/runs/gasto-evaluaciones.jsonl' | Measure-Object -Line).Lines
+New-Item -ItemType Directory -Force backend\runs | Out-Null
 
 function Clear-EvalOptions {
   'KAPATAZ_EVAL_LIMIT', 'KAPATAZ_EVAL_FIRST_REPETITION', 'KAPATAZ_EVAL_VARIANT', 'KAPATAZ_EVAL_REPLAY', 'KAPATAZ_EVAL_COMBINE' |
@@ -164,17 +169,17 @@ function Clear-EvalOptions {
 function Invoke-Evaluacion {
   $mounts = Get-EvalMounts
   docker run --rm --network evaluacion-kapataz `
-    -e ANTHROPIC_API_KEY -e KAPATAZ_EVAL_DATABASE_URL -e KAPATAZ_EVAL_APPROVED -e KAPATAZ_EVAL_EFFORT `
+    -e KAPATAZ_EVAL_ANTHROPIC_API_KEY -e KAPATAZ_EVAL_DATABASE_URL -e KAPATAZ_EVAL_APPROVED -e KAPATAZ_EVAL_EFFORT `
     -e KAPATAZ_EVAL_MAX_USD -e KAPATAZ_EVAL_ESTIMATE_USD -e KAPATAZ_EVAL_OUTPUT -e KAPATAZ_EVAL_REPETITIONS `
     -e KAPATAZ_EVAL_FIRST_REPETITION -e KAPATAZ_EVAL_VARIANT -e KAPATAZ_EVAL_LIMIT `
     -e KAPATAZ_EVAL_REPLAY -e KAPATAZ_EVAL_COMBINE `
     -e KAPATAZ_EVAL_GIT_COMMIT -e KAPATAZ_EVAL_GIT_BRANCH -e KAPATAZ_EVAL_GIT_DIRTY `
-    @mounts -v "${PWD}\backend\tests\evals\runs:/out" `
+    @mounts -v "${PWD}\backend\tests\evals\runs:/out" -v "${PWD}\backend\runs:/work/backend/runs" `
     --entrypoint sh kapataz-pruebas-linux:bloque4b /repo/backend/tests/evals/evaluar.sh @args
 }
 ```
 
-`KAPATAZ_EVAL_MAX_USD` es el tope de cada ejecución. Al alcanzarlo, no empieza ningún documento más y la ejecución queda como parcial. Los topes de abajo son la estimación pesimista por pasada.
+`KAPATAZ_EVAL_MAX_USD` es el tope de cada ejecución y lo que reserva en el registro de gasto (§0). Al alcanzarlo, no empieza ningún documento más y la ejecución queda como parcial. Los topes de abajo son la estimación pesimista por pasada.
 
 ## 5. Barrido de `effort` y confirmación (opción A)
 
@@ -221,8 +226,9 @@ $env:KAPATAZ_EVAL_OUTPUT = "/out/02-medium-repuntuada.json"; Invoke-Evaluacion
 
 ```powershell
 docker stop evaluacion-kapataz-pg; docker network rm evaluacion-kapataz
-Remove-Item Env:ANTHROPIC_API_KEY
-Get-ChildItem Env:KAPATAZ_EVAL_* | Remove-Item
+Get-ChildItem Env:KAPATAZ_EVAL_* | Remove-Item   # también KAPATAZ_EVAL_ANTHROPIC_API_KEY
 ```
+
+Después, el commit de `backend/runs/gasto-evaluaciones.jsonl` (§0).
 
 Los resultados se pasan a `docs/04` (§6.1, §6.2 y la tabla de coste de §4.1, con el coste real). Los JSON y las grabaciones se quedan en `runs/`, fuera de git. Son sintéticos, pero la grabación de la variante sin seudónimos lleva los datos del generador en claro.

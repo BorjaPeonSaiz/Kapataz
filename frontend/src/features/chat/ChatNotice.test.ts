@@ -86,6 +86,23 @@ describe("avisos del chat", () => {
     expect(w.emitted("close")).toHaveLength(1);
   });
 
+  it("429: aviso warning sin acciones; «en N s» con Retry-After largo req('RNF-16')", async () => {
+    const w = await mountNotice("busy", { retryAfter: 42 });
+    expect(w.attributes("role")).toBe("status");
+    expect(w.classes()).toContain("bg-warning-bg");
+    expect(w.text()).toContain("Espera un momento antes de enviar otro mensaje");
+    expect(w.text()).toContain("Tu mensaje sigue en el campo: vuelve a enviarlo en 42 s.");
+    expect(w.find("button").exists()).toBe(false);
+    expect(w.find("a").exists()).toBe(false);
+  });
+
+  it("429: «en unos segundos» si el Retry-After es corto o falta req('RNF-16')", async () => {
+    for (const extra of [{ retryAfter: 3 }, { retryAfter: null }, {}]) {
+      const w = await mountNotice("busy", extra);
+      expect(w.text()).toContain("vuelve a enviarlo en unos segundos.");
+    }
+  });
+
   it("la conversación caducada es informativa y sin cuerpo req('RF-CO-01')", async () => {
     const w = await mountNotice("gone");
     expect(w.classes()).toContain("bg-info-bg");

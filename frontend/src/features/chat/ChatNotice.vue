@@ -9,13 +9,15 @@ import { formatDateLong } from "@/lib/format";
 // Un solo aviso a la vez sobre el campo (docs/06-diseno-chat.md §5). El texto se elige por el
 // tipo de aviso, no por lo que escribe el servidor; `detail` solo cubre un código desconocido.
 export type NoticeKind =
-  "subscription" | "limit" | "unavailable" | "offline" | "failure" | "gone" | "usage";
+  "subscription" | "limit" | "unavailable" | "offline" | "failure" | "gone" | "usage" | "busy";
 
 const props = defineProps<{
   kind: NoticeKind;
   /** Renovación del periodo (ISO), para el límite y el aviso de uso. */
   periodEnd?: string | null;
   percent?: number;
+  /** Segundos de `Retry-After` del 429 (aviso `busy`). */
+  retryAfter?: number | null;
   detail?: string;
 }>();
 
@@ -23,6 +25,14 @@ defineEmits<{ retry: []; close: [] }>();
 
 const { t } = useI18n();
 const date = computed(() => formatDateLong(props.periodEnd));
+
+// «En unos segundos» si no hay cifra o es corta; si no, «en N s». Sin cuentas atrás.
+const SHORT_WAIT_S = 5;
+const when = computed(() =>
+  props.retryAfter && props.retryAfter > SHORT_WAIT_S
+    ? t("chat.busy.inSeconds", { seconds: props.retryAfter })
+    : t("chat.busy.soon"),
+);
 
 const tone = computed(() => {
   if (props.kind === "failure") return "danger" as const;
@@ -49,6 +59,8 @@ const body = computed(() => {
       return date.value ? t("chat.limit.body", { date: date.value }) : t("chat.limit.bodyNoDate");
     case "usage":
       return date.value ? t("chat.usage.body", { date: date.value }) : t("chat.usage.bodyNoDate");
+    case "busy":
+      return t("chat.busy.body", { when: when.value });
     case "failure":
       return props.detail || t("chat.failure.body");
     default:

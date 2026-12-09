@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from estimate_eval_cost import MARGIN, PRICES, AgentConversation, agent_budget
-from eval_spend import SpendRecorder
+from eval_spend import EVAL_API_KEY_ENV, HARD_CAP_USD, SpendRecorder
 from kapataz.application.agent.figures import FigureReport
 from kapataz.application.agent.references import EntityRef, RefKind
 from kapataz.application.ports.pdf import DocumentText, OcrError
@@ -29,8 +29,6 @@ from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader
 from measure_agent import (
     BLOCK_BUDGET_USD,
     CATEGORIES,
-    EVAL_API_KEY_ENV,
-    HARD_CAP_USD,
     PILOT_CAP_USD,
     PILOT_CASES_PER_CATEGORY,
     PILOT_RETRIEVAL_QUERIES,

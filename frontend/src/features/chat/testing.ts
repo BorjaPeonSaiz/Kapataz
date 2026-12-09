@@ -43,9 +43,9 @@ export function chatStream(status = 200) {
   };
 }
 
-export function problem(status: number, slug: string) {
+export function problem(status: number, slug: string, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify({ type: `/problemas/${slug}`, title: slug, status }), {
     status,
-    headers: { "content-type": "application/problem+json" },
+    headers: { "content-type": "application/problem+json", ...headers },
   });
 }

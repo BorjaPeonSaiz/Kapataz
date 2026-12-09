@@ -113,7 +113,8 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - S6-10: `no-store`.
   - S6-14: `statement_timeout` de 2 s y tope de 5000 documentos sumados.
 - `arquitecto-vue`: S6-11, `session.onClear`.
-- PR #11 (README) integrada en `main` (`2e6781f`, 09/12/2026); combina con esta rama sin conflictos.
+- PR #11 (README) integrada en `main` (`2e6781f`, 09/12/2026).
+- PR #13 integrada en `main` (`827f0a5`, 09/12/2026): vue-i18n 11.4.27 y filelock 4.4.1 por CVE, `DEBIAN_SECURITY_REFRESH` a 2026-12-09 por glibc y `.gitleaksignore` con un falso positivo de `dcc424d`. `main` está combinada con esta rama (`7e91713`) y el CI de la PR #12 (borrador) pasa en verde.
 - **Verificación del hilo principal:**
   - backend: ruff, format, mypy (código, herramientas y pruebas), contratos de importación y trazabilidad en verde; 3934 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract) y cobertura de `domain/` del 99 %;
   - frontend: type-check y 280 pruebas.
@@ -145,11 +146,15 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
   - el piloto se queda en unos 1,2 $;
   - la medida de pago se prepara en `kapataz-tools`, que trae Tesseract (lo necesita la trampa escaneada `albanil/doc-053`).
   - Hecho y verificado por el hilo principal: estáticas en verde y 3833 pruebas con PostgreSQL (14 saltadas).
-- **Por decidir con Borja, tras la fase 2.4:**
-  - valores de los límites del chat (1 turno en curso, 10 por minuto, 10 s de seudonimización, 5000 documentos) frente a RNF-16, y si hace falta un tope global de turnos simultáneos;
-  - mensaje propio en la SPA para el 429 del chat, que hoy se trata como «other»;
-  - precisión en ADR-019: la restricción tras un resultado sospechoso dura toda la conversación, no el resto del turno;
-  - que `check-compose-env.sh` prohíba `KAPATAZ_EVAL_ANTHROPIC_API_KEY` en los `.env`, y llevar el registro de gasto a las evaluaciones del Bloque 4.
+- **Decidido por Borja (09/12/2026), tras la fase 2.4:**
+  - límites del chat sin cambios y sin tope global; se miden en la prueba de carga de RNF-16 (Bloque 10, `docs/pendientes.md`);
+  - precisión en ADR-019: hecha;
+  - hecho y verificado (commit en la rama):
+    - aviso propio para el 429 del chat en la SPA, `busy`, con `Retry-After` (`arquitecto-vue`);
+    - `check-compose-env.sh` y `check_compose_env.py` rechazan `KAPATAZ_EVAL_ANTHROPIC_API_KEY` en el `.env` y en cualquier servicio (`plataforma-entrega`); una línea en `docs/operacion/despliegue.md`;
+    - las evaluaciones del Bloque 4 usan el mismo registro de gasto y la misma clave (`ingeniero-ia`).
+  - Al preparar la campaña de pago queda por decidir el tope común: 70 $ frente a unos 132 $ de presupuestos aprobados (`docs/pendientes.md`).
+  - **Verificación:** backend con ruff, format, mypy (código, herramientas y pruebas), contratos de importación y trazabilidad en verde, y 3377 pruebas sin PostgreSQL (este cambio no toca `src/`); `check-compose-env.sh` pasa en los dos modos; frontend con type-check, eslint, 285 pruebas y build.
 - Memoria de la api con jina y spaCy (D10): sin medir. Hay que reconstruir la imagen con jina (unos 644 MB). Se hace en la fase 4, antes del PR.
 - Para la revisión de seguridad intermedia: `chat_fallido` (`api/sse.py`) registra la excepción completa con `_log.exception`; comprobar que no puede llevar contenido a los logs.
 - CI, job `imagen`: arreglado sin commit (04/12/2026) el paso «Logs de Compose si algo falla», que fallaba si el job caía antes del arranque y aún no existía `.env.local`. Comprobarlo en el próximo CI.
@@ -169,6 +174,7 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 - **Escapes Unicode con Write y Edit:** las herramientas convierten `\u00a0`, `\u2028` y otros escapes del contenido en el carácter literal (también en Markdown). En ficheros con expresiones regulares, usa `\N{NO-BREAK SPACE}` o escribe esas partes con un script de Python, y comprueba después que no han entrado caracteres invisibles.
 - **Puertos reservados en Windows:** los rangos 55458-55657 están reservados por el sistema; un contenedor publicado en, por ejemplo, el 55471 no arranca. Usa puertos fuera de ese rango (55440 o 56481, por ejemplo).
 - **mypy de las pruebas:** el CI pasa `uv run mypy --strict` y además `uv run mypy tests`, con la configuración propia de `pyproject.toml`. La orden de `CLAUDE.md` (`mypy src`) no cubre las pruebas, así que hay que pedir las dos en cada encargo.
+- **gitleaks en el CI:** el checkout trae todas las ramas y gitleaks las revisa todas. Un falso positivo en una rama de trabajo bloquea cualquier PR hasta que su huella esté en el `.gitleaksignore` de `main`.
 - **ShellCheck en PowerShell:** no expande `deploy/*.sh`; hay que lanzarlo desde Bash.
 - `docs/consultas/` está en `.gitignore`: las consultas a profesionales son privadas y solo existen en local.
 - `docs/01-especificacion.md` se genera desde §1 y §3 del plan: si cambia un RF, RN o RNF, se cambia en el plan y se regenera, o se editan los dos a la vez.

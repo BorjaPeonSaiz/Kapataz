@@ -16,22 +16,31 @@ lleva ``version``, ``tipo`` y ``ejecucion`` (un UUID):
 - ``inicio``: ``bloque``, ``reserva_usd`` (el presupuesto de la ejecución, lo
   más que puede gastar), ``aprobado``, ``piloto`` y ``fecha``. Se escribe
   antes de la primera llamada a Claude.
-- ``conversacion``: ``gasto_usd`` de una conversación, desde ``ai_usage``, en
-  cuanto termina; ``null`` si su modelo no tiene precio.
+- ``conversacion``: ``gasto_usd`` de una conversación del agente (Bloque 6),
+  desde ``ai_usage``, en cuanto termina; ``null`` si su modelo no tiene precio.
+- ``documento``: lo mismo para un documento de la evaluación de extracción
+  (Bloque 4, ``tests/evals``): ``gasto_usd`` de sus llamadas desde el
+  ``usage`` de la API; ``null`` si alguna no tiene precio.
 - ``fin``: ``gasto_usd`` total. La ejecución terminó sin romperse.
 - ``cierre``: ``gasto_usd`` real de una ejecución que se cortó (el que da la
   consola de Anthropic), ``aprobado`` y ``fecha``. Lo añade una persona con
-  ``measure_agent.py cerrar-ejecucion``.
+  ``measure_agent.py cerrar-ejecucion``, sea del bloque que sea.
 
 **Lo que cuenta cada ejecución** (fallo cerrado): terminada, la suma de sus
-conversaciones; abierta (se cortó o está en marcha) o con una conversación
+conversaciones o documentos; abierta (se cortó o está en marcha) o con uno
 sin precio, su reserva entera, salvo que la suma ya pase de ella; cerrada a
 mano, lo que diga el cierre o la suma, lo que sea mayor. Un registro que
 existe pero no se puede leer (una línea a medias, un importe raro, un apunte
 de una ejecución que no empezó) no deja lanzar nada.
 
-El registro no lleva datos de la demo ni de las conversaciones: solo
-importes, fechas, quién aprobó y si era el piloto.
+**Quién lo usa:** ``measure_agent`` (Bloque 6) y la evaluación de extracción
+(Bloque 4), con el mismo criterio (``ledger_refusal`` antes de empezar y
+``reserve_run`` antes de la primera llamada): cada bloque con su presupuesto
+aprobado y los dos contra el mismo tope duro (``HARD_CAP_USD``), que suma
+todo el registro.
+
+El registro no lleva datos de la demo, de los documentos ni de las
+conversaciones: solo importes, fechas, quién aprobó y si era el piloto.
 """
 
 import json
@@ -40,21 +49,35 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import ROUND_CEILING, Decimal
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any, Final, NoReturn
-from uuid import UUID
+from uuid import UUID, uuid4
 
 FORMAT_VERSION: Final = 1
+# El registro, el mismo para todos los bloques y sin opción para cambiarlo.
+# Dentro de un contenedor, ``backend/runs`` tiene que estar montado con escritura.
+LEDGER_PATH: Final = Path(__file__).resolve().parents[1] / "runs" / "gasto-evaluaciones.jsonl"
+# Tope duro de todo el registro, sumando los bloques: el límite de gasto del
+# espacio de trabajo de evaluación en la consola de Anthropic (Borja, 04/12/2026).
+HARD_CAP_USD: Final = Decimal(70)
+# La clave del espacio de trabajo de evaluación: solo por el entorno (S6-01).
+EVAL_API_KEY_ENV: Final = "KAPATAZ_EVAL_ANTHROPIC_API_KEY"
 # Seis decimales, redondeando hacia arriba: lo apuntado nunca es menos que lo gastado.
 _QUANTUM: Final = Decimal("0.000001")
 _AMOUNT: Final = re.compile(r"(?:0|[1-9][0-9]{0,6})(?:\.[0-9]{1,6})?")
 _BLOCK: Final = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
-_KINDS: Final = frozenset({"inicio", "conversacion", "fin", "cierre"})
+# Lo gastado en una unidad de la ejecución: una conversación o un documento.
+_UNITS: Final = frozenset({"conversacion", "documento"})
+_KINDS: Final = frozenset({"inicio", "fin", "cierre"}) | _UNITS
 
 
 class LedgerError(Exception):
     """El registro existe pero no se puede leer. El mensaje dice la línea, nunca su contenido."""
+
+
+class SpendRefusedError(Exception):
+    """La ejecución no se lanza: el registro no se puede escribir o leer, o pasaría de un tope."""
 
 
 @dataclass(slots=True)
@@ -150,6 +173,10 @@ class SpendRecorder:
     def conversation(self, cost: Decimal | None) -> None:
         self._append("conversacion", gasto_usd=None if cost is None else amount_text(cost))
 
+    def document(self, cost: Decimal | None) -> None:
+        """Lo que han costado las llamadas de un documento; ``None`` si alguna no tiene precio."""
+        self._append("documento", gasto_usd=None if cost is None else amount_text(cost))
+
     def finish(self, total: Decimal) -> None:
         self._append("fin", gasto_usd=amount_text(total))
 
@@ -169,6 +196,103 @@ class SpendRecorder:
             ledger.write(line)
             ledger.flush()
             os.fsync(ledger.fileno())
+
+
+def key_refusal(env: Mapping[str, str]) -> str | None:
+    """Por qué no vale la clave del entorno para una ejecución de pago; ``None`` si vale.
+
+    Nunca en CI, y solo la clave del espacio de trabajo de evaluación
+    (``EVAL_API_KEY_ENV``), distinta de la de la app.
+    """
+    if env.get("CI") or env.get("GITHUB_ACTIONS"):
+        return "Una evaluación de pago nunca corre en CI."
+    key = env.get(EVAL_API_KEY_ENV)
+    if not key:
+        return (
+            f"Falta {EVAL_API_KEY_ENV} en el entorno (con -e al lanzar el contenedor): la "
+            "clave nunca va como argumento ni en un fichero."
+        )
+    if key == env.get("ANTHROPIC_API_KEY"):
+        return (
+            "La clave de la evaluación es la de la app: tiene que ser la del espacio de "
+            "trabajo de evaluación."
+        )
+    return None
+
+
+def ledger_refusal(
+    ledger: Path, *, block: str, block_budget: Decimal, reserve: Decimal
+) -> str | None:
+    """Por qué no se puede lanzar una ejecución que puede gastar ``reserve``; ``None`` si se puede.
+
+    Lo ya gastado en el bloque más ``reserve`` no puede pasar de su presupuesto
+    aprobado, ni lo ya gastado en todo el registro más ``reserve`` del tope
+    duro. Un registro que existe y no se puede leer, o una carpeta que no
+    existe (en un contenedor, ``backend/runs`` sin montar), no dejan lanzar
+    nada.
+    """
+    if reserve <= 0 or reserve > HARD_CAP_USD:
+        return f"El presupuesto va de 0 a {HARD_CAP_USD} USD (tope duro)."
+    if not ledger.parent.is_dir():
+        return (
+            f"No existe la carpeta del registro de gasto ({ledger.parent}): créala en local "
+            "o móntala en el contenedor."
+        )
+    try:
+        totals = read_ledger(ledger)
+    except LedgerError as error:
+        return f"El registro de gasto no se puede leer ({error}): no se lanza nada."
+    spent = totals.block(block)
+    if spent + reserve > block_budget:
+        return (
+            f"Lo ya gastado en {block} ({_usd(spent)} USD) más esta ejecución "
+            f"({reserve} USD) pasa del presupuesto aprobado ({block_budget} USD)."
+        )
+    if totals.total + reserve > HARD_CAP_USD:
+        return (
+            f"Lo ya gastado ({_usd(totals.total)} USD) más esta ejecución ({reserve} USD) "
+            f"pasa del tope duro ({HARD_CAP_USD} USD)."
+        )
+    return None
+
+
+def reserve_run(
+    ledger: Path,
+    *,
+    block: str,
+    block_budget: Decimal,
+    reserve: Decimal,
+    approved: str,
+    pilot: bool,
+    at: datetime,
+) -> SpendRecorder:
+    """Apunta la reserva antes de la primera llamada y comprueba otra vez los topes.
+
+    Entre la comprobación de ``ledger_refusal`` y este apunte puede haber
+    empezado otra ejecución: con la reserva ya apuntada, se vuelve a leer, y
+    si ahora pasa de algún tope, se cierra sin gasto y ``SpendRefusedError``.
+    """
+    recorder = SpendRecorder(ledger, uuid4())
+    try:
+        recorder.start(block=block, reserved=reserve, approved=approved, pilot=pilot, at=at)
+    except OSError:
+        msg = "No se puede escribir el registro de gasto: no se lanza nada."
+        raise SpendRefusedError(msg) from None
+    try:
+        totals = read_ledger(ledger)
+    except LedgerError as error:
+        msg = f"El registro de gasto no se puede leer ({error})."
+        raise SpendRefusedError(msg) from None
+    if totals.block(block) > block_budget or totals.total > HARD_CAP_USD:
+        recorder.finish(Decimal(0))
+        msg = "Otra ejecución ha reservado antes: esta pasaría de los topes."
+        raise SpendRefusedError(msg)
+    return recorder
+
+
+def _usd(value: Decimal) -> str:
+    """Como ``estimate_eval_cost.usd``, sin importarlo: este módulo no depende de nada más."""
+    return str(value.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
 
 
 def _fail(reason: str, number: int | None = None) -> NoReturn:
@@ -236,9 +360,9 @@ def _apply(runs: dict[UUID, _Run], entry: Mapping[str, Any], number: int) -> Non
     run = runs.get(run_id)
     if run is None:
         _fail("apunte de una ejecución que no ha empezado", number)
-    if kind == "conversacion":
+    if kind in _UNITS:
         if not run.open:
-            _fail("conversación después del final", number)
+            _fail("gasto apuntado después del final", number)
         cost = _amount(entry, "gasto_usd", number, nullable=True)
         if cost < 0:
             run.unpriced = True

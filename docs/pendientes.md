@@ -99,6 +99,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - RN-12 en la revisión: la sesión no dice si la suscripción está activa, así que la pantalla solo pasa a solo lectura tras el primer `suscripcion-inactiva`. Llevar el estado de la suscripción en la sesión.
 - Consumo de IA visible para el usuario: cuántos tokens lleva gastados y cuándo se renueva el límite mensual (P4 de `docs/05-diseno-importacion.md` §11; Borja, 25/11/2026). Hasta entonces, el aviso del límite solo sale cuando falla el primer documento. Incluye `GET /api/usage` para RF-UC-01 («puede ver su consumo»), junto al paso del límite a `platform_settings`. Desde el Bloque 6, el chat avisa al 80 % dentro del flujo de cada turno (Borja, 08/12/2026).
 - Botón «Parar» en el chat para cortar una respuesta en curso, pensado para respuestas largas con mala cobertura (D4 de `docs/06-diseno-chat.md`; Borja, 08/12/2026).
+- Límites del chat en la prueba de carga con k6 (RNF-16; Borja, 09/12/2026). Se quedan sin tope global: 1 turno en curso y 10 por minuto por cuenta (`ChatLimitsMiddleware`), 10 s de seudonimización y 5000 documentos sumados. El riesgo está en el ejecutor de spaCy, de un solo hilo: con 100 cuentas a la vez, la cola podría pasar de los 10 s (`unavailable`) o incumplir RNF-04. Medirlo, y si no llega, valorar 2 hilos (con la memoria de la api) o un tope global de turnos.
 - S6-13 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026; Borja, 09/12/2026): aviso en el chat de que se habla con una IA (art. 50 del Reglamento de IA) y de qué datos se envían a Claude (RGPD, en coherencia con el RAT y la EIPD). Microcopia de `ui-ux` y SPA.
 - Listar y reabrir conversaciones del chat (`GET /api/conversations` y sus mensajes). En el Bloque 6, la SPA solo mantiene la conversación en curso (`sessionStorage`) y el panel «cómo lo he calculado» no se reconstruye al recargar, porque la tabla de equivalencias no se guarda (Borja, 08/12/2026).
 
@@ -184,7 +185,13 @@ Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta 
 
 - Antes de lanzar nada:
   - confirmar en la consola de Anthropic el espacio de trabajo de evaluación con un límite de gasto de 70 $ y su clave propia (S6-01);
-  - rehacer la estimación con los precios del día.
+  - rehacer la estimación con los precios del día;
+  - **decidir el tope común** (`ingeniero-ia`, 09/12/2026). Las dos campañas apuntan su gasto en el mismo registro (`backend/runs/gasto-evaluaciones.jsonl`, `tools/eval_spend.py`), que suma todo contra `HARD_CAP_USD` de 70 $. Los presupuestos aprobados suman unos 132 $ (86,92 $ del Bloque 4 y 45 $ del Bloque 6), así que la confirmación del Bloque 4 se rechazaría (unos 35,5 $ gastados más 46 $ reservados). Hay tres salidas:
+    - subir el tope y el límite del espacio de trabajo a la suma de los presupuestos;
+    - bajar el máximo de cada ejecución;
+    - recortar el plan del Bloque 4.
+
+    La guía del Bloque 4 hablaba de unos 90 $ de límite; está corregida a 70 $, con el aviso.
 - Piloto (unos 1,2 $) y ejecución completa de `tools/measure_agent.py` (unos 12 $ de los 45 aprobados), en `kapataz-tools`, que trae Tesseract.
 - Queda sin medir:
   - recall@5 ≥ 0,85 de extremo a extremo (`queries-e2e-test.json`); si no llega, ADR-007 se reconsidera con Borja;

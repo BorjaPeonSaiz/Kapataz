@@ -7,7 +7,10 @@ prepararla y lanzarla: ``backend/tests/evals/README.md``.
 Variables (sin las obligatorias, se salta; con un valor inválido, falla antes
 de gastar nada):
 
-- ``ANTHROPIC_API_KEY``: la clave, solo en la terminal de quien evalúa.
+- ``KAPATAZ_EVAL_ANTHROPIC_API_KEY``: la clave del espacio de trabajo de
+  evaluación, solo en la terminal de quien evalúa (la misma variable que
+  ``measure_agent``). Nunca la de la app: si coincide con
+  ``ANTHROPIC_API_KEY``, se niega.
 - ``KAPATAZ_EVAL_DATABASE_URL``: la base de datos de evaluación desechable
   (con «eval» en el nombre), con el modelo y el ``effort`` de cada ruta en
   ``platform_settings``, escritos como lo haría el superadministrador. El
@@ -17,7 +20,8 @@ de gastar nada):
 - ``KAPATAZ_EVAL_APPROVED``: la fecha de la aprobación del coste (AAAA-MM-DD).
 - ``KAPATAZ_EVAL_MAX_USD``: tope de gasto de la ejecución; al alcanzarlo no
   empieza ningún documento más y la ejecución queda como parcial. Una llamada
-  de un modelo sin precio en ``PRICES`` lo agota (fallo cerrado).
+  de un modelo sin precio en ``PRICES`` lo agota (fallo cerrado). Es también
+  lo que la ejecución reserva en el registro acumulado de gasto (abajo).
 - ``KAPATAZ_EVAL_OUTPUT``: el JSON de la ejecución, fuera del repositorio o
   en una carpeta que git ignore. Al lado quedan las grabaciones
   (``<nombre>.repN.calls.jsonl``) de ``RecordingLlm``.
@@ -31,6 +35,20 @@ de gastar nada):
 - ``KAPATAZ_EVAL_REPLAY``: el JSON de una ejecución anterior. Vuelve a
   puntuar sus grabaciones con ``ReplayingLlm``, sin clave, sin base de datos
   y sin coste. Solo necesita además ``KAPATAZ_EVAL_OUTPUT``.
+
+**Gasto acumulado** (S6-01; ``tools/eval_spend.py``): como ``measure_agent``,
+antes de nada se consulta ``backend/runs/gasto-evaluaciones.jsonl``. Si lo ya
+gastado en el Bloque 4 más ``KAPATAZ_EVAL_MAX_USD`` pasa de su presupuesto
+aprobado (``extraction_eval.BLOCK_BUDGET_USD``), o lo ya gastado en todo el
+registro más ``KAPATAZ_EVAL_MAX_USD`` pasa del tope duro común
+(``eval_spend.HARD_CAP_USD``), falla sin llamar. También si el registro no se
+puede leer o su carpeta no existe (en el contenedor, ``backend/runs`` sin
+montar con escritura). Antes de la primera llamada se apunta la reserva, en
+cuanto termina cada documento su coste, y al final el total. Si el registro
+no se puede escribir, no empieza ningún documento más y la ejecución falla;
+sin su apunte final, cuenta su reserva entera hasta que alguien apunta el
+gasto real con ``measure_agent.py cerrar-ejecucion``. Las reproducciones y
+las combinaciones no gastan ni tocan el registro.
 
 Recorre el camino de producción (lector, OCR, Presidio, Claude, restitución y
 validación del dominio) con la cuenta en su primera importación. Las métricas
@@ -52,6 +70,7 @@ import pytest
 from pydantic import SecretStr
 
 from estimate_eval_cost import PRICES, ModelPrices
+from eval_spend import EVAL_API_KEY_ENV, SpendRecorder, SpendRefusedError
 from kapataz.application.ports.pseudonymizer import PseudonymizerPort
 from kapataz.application.ports.structured_llm import (
     AiRouteSettings,
@@ -72,6 +91,7 @@ from tests.evals.extraction_eval import (
     RNF05_MAX_SECONDS,
     RNF05_SECONDS,
     RNF06_THRESHOLD,
+    SPEND_BLOCK,
     DocumentResult,
     EvalConfig,
     RunOptions,
@@ -84,10 +104,12 @@ from tests.evals.extraction_eval import (
     find_prices,
     git_state,
     load_cases,
+    paid_run_refusal,
     parse_config,
     repetition_metrics,
     run_record,
     run_repetition,
+    start_paid_run,
     write_report,
     write_report_json,
 )
@@ -218,7 +240,9 @@ async def _run(config: EvalConfig) -> Evaluation:
         pytest.fail("Falta Tesseract: los PDF escaneados no se pueden leer.")
     pseudonymizer = _pseudonymizer(config.variant)
     accounts = _build_accounts(_load_truths())
-    spend = Spend(config.max_usd)
+    # Hecho todo lo que se comprueba sin gastar: la reserva, antes de crear el cliente de la API.
+    ledger = None if previous is not None else _reserve(config)
+    spend = Spend(config.max_usd, ledger)
     options = _options(config, replay=previous is not None)
     recordings = (
         [config.recording(n).name for n in config.repetition_numbers]
@@ -234,6 +258,10 @@ async def _run(config: EvalConfig) -> Evaluation:
         value["coste"]["real_usd"] = str(spend.spent)
         # Llamadas cobradas sin precio conocido: real_usd se queda corto y el tope se agotó.
         value["coste"]["llamadas_sin_precio"] = spend.unpriced
+        # Para cerrarla a mano si se corta (measure_agent.py cerrar-ejecucion).
+        value["coste"]["registro_de_gasto"] = (
+            None if ledger is None else {"bloque": SPEND_BLOCK, "ejecucion": str(ledger.run_id)}
+        )
         value["tiempo_representativo"] = previous is None
         return value
 
@@ -252,7 +280,7 @@ async def _run(config: EvalConfig) -> Evaluation:
             else:
                 assert engine is not None
                 llm = ClaudeStructuredLlm(
-                    SecretStr(os.environ["ANTHROPIC_API_KEY"]), SqlAiSettings(engine)
+                    SecretStr(os.environ[EVAL_API_KEY_ENV]), SqlAiSettings(engine)
                 )
                 recording = config.recording(repetition)
             setup = RunSetup(
@@ -277,10 +305,25 @@ async def _run(config: EvalConfig) -> Evaluation:
             report = write_report(config.output, record(), done, partial=partial)
             if spend.exhausted:
                 break
+        # Sin romperse: el total al registro de gasto. Si algo se rompe antes,
+        # la ejecución queda abierta y cuenta su reserva entera.
+        spend.finish()
     finally:
         if engine is not None:
             await engine.dispose()
+    if spend.ledger_failed:
+        pytest.fail(
+            "No se puede apuntar el gasto en el registro: la ejecución se ha parado y cuenta "
+            "su reserva entera hasta que se cierre con measure_agent.py cerrar-ejecucion."
+        )
     return Evaluation(report=report, variant=config.variant, replay=previous is not None)
+
+
+def _reserve(config: EvalConfig) -> SpendRecorder:
+    try:
+        return start_paid_run(config, at=SystemClock().now())
+    except SpendRefusedError as error:
+        pytest.fail(f"No se lanza la evaluación de pago: {error}")
 
 
 @pytest.fixture(scope="module")
@@ -301,6 +344,9 @@ def evaluation() -> Evaluation:
             variant=report["registro"]["variante"],
             replay=not report["registro"]["tiempo_representativo"],
         )
+    # De pago: el registro acumulado de gasto, antes de cualquier otra comprobación (S6-01).
+    if config.replay is None and (reason := paid_run_refusal(os.environ, config)) is not None:
+        pytest.fail(f"No se lanza la evaluación de pago: {reason}")
     return asyncio.run(_run(config))
 
 

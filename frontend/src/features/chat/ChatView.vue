@@ -46,6 +46,8 @@ const notice = computed<{ kind: NoticeKind } | null>(() => {
       return { kind: "failure" };
     case "gone":
       return { kind: "gone" };
+    case "busy":
+      return { kind: "busy" };
     default:
       return chat.usageNotice && !shortViewport.value ? { kind: "usage" } : null;
   }
@@ -293,6 +295,7 @@ onMounted(() => {
         :kind="notice.kind"
         :period-end="chat.problem === 'limit' ? chat.limitEnd : chat.usage?.period_end"
         :percent="chat.usage?.percent_used"
+        :retry-after="chat.retryAfter"
         :detail="chat.problemDetail"
         @retry="retry"
         @close="closeUsage"

@@ -290,6 +290,34 @@ describe("errores del chat", () => {
     expect(JSON.parse(sessionStorage.getItem("kapataz.chat")!).conversationId).toBeNull();
   });
 
+  it("429: el texto vuelve al campo, sin bloquear, con el Retry-After req('RNF-16')", async () => {
+    fetchMock.mockResolvedValueOnce(problem(429, "demasiadas-peticiones", { "Retry-After": "12" }));
+    const chat = setup();
+    await chat.send("hola");
+    expect(chat.problem).toBe("busy");
+    expect(chat.retryAfter).toBe(12);
+    expect(chat.blocked).toBe(false);
+    expect(chat.draftToRestore).toBe("hola");
+    expect(chat.messages).toEqual([]);
+    // Pasado el tiempo se puede volver a enviar y el aviso se retira.
+    fetchMock.mockImplementationOnce(() => Promise.resolve(ok()));
+    await chat.send("hola");
+    expect(chat.problem).toBeNull();
+    expect(chat.retryAfter).toBeNull();
+    expect(chat.messages.map((m) => m.text)).toEqual(["hola", "Hola"]);
+  });
+
+  it("429 sin Retry-After válido: sin cifra, y un 429 de otro tipo sigue siendo «other» req('RNF-16')", async () => {
+    fetchMock.mockResolvedValueOnce(problem(429, "demasiadas-peticiones", { "Retry-After": "x" }));
+    const chat = setup();
+    await chat.send("uno");
+    expect(chat.problem).toBe("busy");
+    expect(chat.retryAfter).toBeNull();
+    fetchMock.mockResolvedValueOnce(problem(429, "otra-cosa"));
+    await chat.send("dos");
+    expect(chat.problem).toBe("other");
+  });
+
   it("CA-CH-13: la suscripción terminada bloquea el campo req('RF-UC-02')", async () => {
     fetchMock.mockResolvedValue(problem(403, "suscripcion-inactiva"));
     const chat = setup();

@@ -363,6 +363,19 @@ describe("chat: errores y límite", () => {
     expect(JSON.parse(sessionStorage.getItem("kapataz.chat")!).conversationId).toBeNull();
   });
 
+  it("429: avisa, devuelve el texto al campo y no lo bloquea req('RNF-16')", async () => {
+    fetchMock.mockResolvedValueOnce(problem(429, "demasiadas-peticiones", { "Retry-After": "30" }));
+    const w = await mountChat();
+    await say(w, "hola");
+    await vi.waitFor(() =>
+      expect(w.text()).toContain("Espera un momento antes de enviar otro mensaje"),
+    );
+    expect(w.text()).toContain("vuelve a enviarlo en 30 s.");
+    expect((input(w).element as HTMLInputElement).value).toBe("hola");
+    expect(input(w).attributes("disabled")).toBeUndefined();
+    expect(log(w).text()).not.toContain("hola");
+  });
+
   it("CA-CH-13: la suscripción terminada deshabilita el campo con su motivo req('RF-UC-02')", async () => {
     fetchMock.mockResolvedValue(problem(403, "suscripcion-inactiva"));
     const w = await mountChat();

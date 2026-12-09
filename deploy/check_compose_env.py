@@ -21,6 +21,13 @@ kapataz-tools:
   el .env lo cambiaran, la app buscaría un modelo que no tiene. Solo se admite
   vacío: sin embeddings, la búsqueda va solo por texto.
 
+Y para la clave de la API de Claude del espacio de trabajo de evaluación
+(KAPATAZ_EVAL_ANTHROPIC_API_KEY, backend/tools/measure_agent.py): ningún
+servicio la recibe, ni vacía. Solo entra con «docker compose run -e
+KAPATAZ_EVAL_ANTHROPIC_API_KEY», desde la terminal de quien lanza la medida,
+y eso no aparece en «docker compose config». check-compose-env.sh la busca
+además en el propio .env.
+
 Solo biblioteca estándar y Python 3.9 o posterior: corre en el CI con el
 python3 del sistema y en el servidor dentro de la imagen de Kapataz
 (KAPATAZ_CHECK_IMAGE), sin instalar nada.
@@ -46,6 +53,8 @@ OFFLINE = (
     ("ORT_DISABLE_TELEMETRY", "1"),
 )
 IMAGE_MODEL = "EMBEDDINGS_MODEL"
+# Clave del espacio de trabajo de evaluación: nunca en Compose ni en un .env.
+EVAL_API_KEY = "KAPATAZ_EVAL_ANTHROPIC_API_KEY"
 
 
 def _environment(service: object) -> dict[str, str]:
@@ -72,6 +81,16 @@ def _embedding_problems(services: dict[str, object]) -> list[str]:
                 f"{name}: {IMAGE_MODEL} lo fija la imagen; en Compose o en el .env, solo vacío"
             )
     return found
+
+
+def _eval_key_problems(services: dict[str, object]) -> list[str]:
+    """Ningún servicio recibe la clave de evaluación, ni vacía."""
+    return [
+        f"{name}: recibe {EVAL_API_KEY}; la clave de evaluación nunca va en Compose"
+        " ni en un .env, solo con -e al lanzar la medida"
+        for name in sorted(services)
+        if EVAL_API_KEY in _environment(services[name])
+    ]
 
 
 def problems(config: dict[str, object]) -> list[str]:
@@ -102,6 +121,7 @@ def problems(config: dict[str, object]) -> list[str]:
                 found.append(f"{name}: {key} lleva credenciales del propietario o del superusuario")
 
     found += _embedding_problems(services)
+    found += _eval_key_problems(services)
 
     if MIGRATE not in services:
         found.append(f"falta el servicio {MIGRATE}")

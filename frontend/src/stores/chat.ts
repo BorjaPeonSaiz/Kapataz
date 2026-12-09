@@ -22,10 +22,11 @@ export interface ChatMessage extends StoredMessage {
 
 /**
  * Qué impide o avisa en el chat. `limit` y `subscription` bloquean el campo; `offline`,
- * `unavailable` y `other` se reintentan; `gone` es informativo (la conversación caducó).
+ * `unavailable` y `other` se reintentan; `gone` es informativo (la conversación caducó);
+ * `busy` es el 429 del servidor (turno en curso o demasiados seguidos): el texto vuelve al campo.
  */
 export type ChatProblem =
-  "offline" | "unavailable" | "other" | "limit" | "subscription" | "gone" | null;
+  "offline" | "unavailable" | "other" | "limit" | "subscription" | "gone" | "busy" | null;
 
 // Sin ningún evento nuevo durante tanto tiempo, el turno se considera lento.
 const SLOW_AFTER_MS = 10_000;
@@ -46,6 +47,8 @@ export const useChatStore = defineStore("chat", () => {
   // Solo con un código de error que la SPA no conoce.
   const problemDetail = ref("");
   const limitEnd = ref<string | null>(null);
+  // Segundos de `Retry-After` del 429 (`busy`), si venían.
+  const retryAfter = ref<number | null>(null);
   const usage = ref<ChatUsage | null>(null);
   const dismissedPeriods = ref<string[]>([]);
   // «fresh»: banda de «Conversación nueva» con «Deshacer»; «restored»: tras deshacer.
@@ -175,6 +178,14 @@ export const useChatStore = defineStore("chat", () => {
           conversationId.value = null;
           fail("gone");
           draftToRestore.value = message;
+        } else if (response.status === 429 && type === PROBLEM.tooManyRequests) {
+          // El servidor no distingue «turno en curso» de «demasiados seguidos»: un solo aviso.
+          // No se envió nada: el texto vuelve al campo (D2).
+          removeLastUserMessage();
+          const wait = Number(response.headers.get("Retry-After"));
+          retryAfter.value = Number.isFinite(wait) && wait > 0 ? Math.ceil(wait) : null;
+          fail("busy");
+          draftToRestore.value = message;
         } else fail(response.status >= 500 ? "unavailable" : "other");
         persist();
         return;
@@ -248,6 +259,7 @@ export const useChatStore = defineStore("chat", () => {
     if (!message || sending.value || blocked.value) return;
     problem.value = null;
     problemDetail.value = "";
+    retryAfter.value = null;
     newState.value = null;
     snapshot = null;
     if (!options.retry) messages.value.push({ id: nextId++, role: "user", text: message });
@@ -303,6 +315,7 @@ export const useChatStore = defineStore("chat", () => {
     problem.value = null;
     problemDetail.value = "";
     limitEnd.value = null;
+    retryAfter.value = null;
     usage.value = null;
     newState.value = null;
     draftToRestore.value = null;
@@ -323,6 +336,7 @@ export const useChatStore = defineStore("chat", () => {
     problem,
     problemDetail,
     limitEnd,
+    retryAfter,
     usage,
     usageNotice,
     newState,

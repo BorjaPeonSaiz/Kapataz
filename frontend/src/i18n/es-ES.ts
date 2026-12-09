@@ -156,6 +156,13 @@ export default {
       title: "Tu suscripción ha terminado",
       body: "Puedes ver tus documentos, pero no usar el asistente.",
     },
+    // 429 del chat: turno en curso (otra pestaña) o demasiados seguidos; el servidor no los distingue.
+    busy: {
+      title: "Espera un momento antes de enviar otro mensaje",
+      body: "Tienes una respuesta en curso o has enviado varios mensajes seguidos. Tu mensaje sigue en el campo: vuelve a enviarlo {when}.",
+      soon: "en unos segundos",
+      inSeconds: "en {seconds} s",
+    },
     limit: {
       title: "Has llegado al límite de IA de este mes",
       body: "El asistente está en pausa hasta el {date}. Tus facturas, presupuestos y documentos siguen funcionando.",

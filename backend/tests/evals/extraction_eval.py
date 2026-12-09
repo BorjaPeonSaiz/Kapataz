@@ -50,6 +50,14 @@ from typing import Any, Final
 from uuid import uuid4
 
 from estimate_eval_cost import ModelPrices, usage_cost, usd
+from eval_spend import (
+    EVAL_API_KEY_ENV,
+    LEDGER_PATH,
+    SpendRecorder,
+    key_refusal,
+    ledger_refusal,
+    reserve_run,
+)
 from kapataz.application.interpretation.interpreter import LlmDocumentInterpreter
 from kapataz.application.interpretation.prompts import classification_prompt, extraction_prompt
 from kapataz.application.ports.ingestion import DiscardAsOther, InterpretationFailedError
@@ -481,6 +489,14 @@ def find_prices(table: Mapping[str, ModelPrices], model: str | None) -> ModelPri
     return matches[0] if len(matches) == 1 else None
 
 
+def exact_cost(call: RecordedCall, prices: Mapping[str, ModelPrices]) -> Decimal:
+    """El coste de una llamada sin redondear; 0 sin ``usage`` o sin precio (``Spend`` lo cuenta)."""
+    found = find_prices(prices, call.model)
+    if call.usage is None or found is None:
+        return Decimal(0)
+    return usage_cost(found, call.usage)
+
+
 def call_record(call: RecordedCall, prices: Mapping[str, ModelPrices]) -> CallRecord:
     found = find_prices(prices, call.model)
     if call.usage is None:
@@ -512,16 +528,23 @@ class Spend:
     modelo que no está en ``PRICES``) agota el tope, porque su coste no se
     puede sumar y el tope dejaría de funcionar. Se cuentan en ``unpriced``.
 
+    Con ``recorder`` (la ejecución de pago), cada documento se apunta en el
+    registro acumulado de gasto (``tools/eval_spend.py``) en cuanto termina, y
+    el total al final (``finish``). Si el registro no se puede escribir,
+    ``ledger_failed``: no empieza ningún documento más y la ejecución falla.
+
     Riesgo que el tope no cubre: lo que el SDK reintenta por su cuenta (408,
     409, 429 y 5xx, dos veces) no llega con ``usage``. Si una petición cortada
     se llegó a cobrar, aquí no suma. La segunda barrera es el límite de gasto
     del espacio de trabajo de la clave en la consola de Anthropic (README.md, §0).
     """
 
-    def __init__(self, limit: Decimal | None) -> None:
+    def __init__(self, limit: Decimal | None, recorder: SpendRecorder | None = None) -> None:
         self.limit = limit
+        self.recorder = recorder
         self.spent = Decimal(0)
         self.unpriced = 0
+        self.ledger_failed = False
 
     def add(self, amount: Decimal) -> None:
         self.spent += amount
@@ -530,8 +553,31 @@ class Spend:
         """Llamadas cobradas cuyo coste no se conoce: agotan el tope."""
         self.unpriced += calls
 
+    def document(self, cost: Decimal, *, unpriced: int = 0) -> None:
+        """Lo que han costado las llamadas de un documento, y cuántas no tienen precio."""
+        self.add(cost)
+        if unpriced:
+            self.add_unpriced(unpriced)
+        self._record(lambda recorder: recorder.document(None if unpriced else cost))
+
+    def finish(self) -> None:
+        """La ejecución ha terminado sin romperse: se apunta el total."""
+        if not self.ledger_failed:
+            self._record(lambda recorder: recorder.finish(self.spent))
+
+    def _record(self, write: Callable[[SpendRecorder], None]) -> None:
+        if self.recorder is None:
+            return
+        try:
+            write(self.recorder)
+        except OSError:
+            # Sin «fin», la ejecución cuenta su reserva entera hasta que se cierre a mano.
+            self.ledger_failed = True
+
     @property
     def exhausted(self) -> bool:
+        if self.ledger_failed:
+            return True
         return self.limit is not None and (self.unpriced > 0 or self.spent >= self.limit)
 
 
@@ -566,7 +612,9 @@ async def run_repetition(
         async with semaphore:
             result = DocumentResult.for_case(case)
             if setup.spend.exhausted:
-                result.skipped = "tope_de_gasto"
+                result.skipped = (
+                    "registro_de_gasto" if setup.spend.ledger_failed else "tope_de_gasto"
+                )
                 return result
             recorder = RecordingLlm(setup.llm, path=setup.recording)
             try:
@@ -578,9 +626,9 @@ async def run_repetition(
                 costs = [Decimal(call.cost_usd) for call in result.calls if call.cost_usd]
                 unpriced = sum(call.cost_usd is None for call in result.calls)
                 result.cost_usd = None if unpriced else usd(sum(costs, Decimal(0)))
-                setup.spend.add(sum(costs, Decimal(0)))
-                if unpriced:
-                    setup.spend.add_unpriced(unpriced)
+                # Al tope y al registro de gasto, sin redondear: nunca menos de lo gastado.
+                exact = sum((exact_cost(call, setup.prices) for call in recorder.calls), Decimal(0))
+                setup.spend.document(exact, unpriced=unpriced)
             return result
 
     results = await asyncio.gather(*(one(case) for case in shuffled(cases, order_seed, repetition)))
@@ -997,6 +1045,11 @@ def summarize(repetitions: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 # ------------------------------------------------------------------ registro (docs/04 §5)
 
 
+# El registro de gasto, fuera de los cambios sin confirmar (como en el script
+# de PowerShell de docs/pruebas_IA_coste, que calcula KAPATAZ_EVAL_GIT_DIRTY).
+LEDGER_EXCLUDE: Final = ":(top,exclude)backend/runs/gasto-evaluaciones.jsonl"
+
+
 def _run(*args: str) -> str | None:
     try:
         completed = subprocess.run(  # noqa: S603 - argumentos fijos, sin shell
@@ -1018,7 +1071,8 @@ def git_state(env: Mapping[str, str] | None = None) -> dict[str, Any]:
     git = shutil.which("git")
     commit = None if git is None else _run(git, "rev-parse", "HEAD")
     if git is not None and commit is not None:
-        status = _run(git, "status", "--porcelain")
+        # El registro de gasto cambia con cada ejecución de pago y no es código.
+        status = _run(git, "status", "--porcelain", "--", ".", LEDGER_EXCLUDE)
         return {
             "commit": commit,
             "rama": _run(git, "rev-parse", "--abbrev-ref", "HEAD"),
@@ -1181,7 +1235,7 @@ DEFAULT_REPETITIONS: Final = 3
 MAX_REPETITIONS: Final = 3
 DEFAULT_CONCURRENCY: Final = 4
 PAID_REQUIRED: Final = (
-    "ANTHROPIC_API_KEY",
+    EVAL_API_KEY_ENV,
     "KAPATAZ_EVAL_DATABASE_URL",
     "KAPATAZ_EVAL_APPROVED",
     "KAPATAZ_EVAL_EFFORT",
@@ -1341,6 +1395,60 @@ def parse_config(env: Mapping[str, str]) -> tuple[EvalConfig | None, list[str], 
         if config.recording(repetition).exists()
     )
     return config, [], problems
+
+
+# ------------------------------------------------------------------ gasto acumulado (S6-01)
+
+# Las ejecuciones de pago de esta evaluación se apuntan en el registro acumulado
+# de gasto (``tools/eval_spend.py``), el mismo de ``measure_agent``. Presupuesto
+# aprobado del bloque, sumando todas sus ejecuciones (Borja, 29/11/2026: opción
+# A, 66,86 $ estimados y 86,92 $ con el margen del 30 %; docs/04 §4.1). El tope
+# duro (``eval_spend.HARD_CAP_USD``) es común con el Bloque 6 y suma todo el registro.
+SPEND_BLOCK: Final = "bloque-4"
+BLOCK_BUDGET_USD: Final = Decimal("86.92")
+
+
+def paid_run_refusal(
+    env: Mapping[str, str], config: EvalConfig, *, ledger: Path = LEDGER_PATH
+) -> str | None:
+    """Por qué no se puede lanzar la ejecución de pago; ``None`` si se puede.
+
+    Va antes de cualquier otra comprobación y de gastar nada. Es el criterio
+    de ``measure_agent``: nunca en CI, solo la clave de evaluación, y lo ya
+    gastado más ``KAPATAZ_EVAL_MAX_USD`` (lo más que puede gastar esta) no
+    pasa del presupuesto del bloque ni del tope duro. Un registro ilegible o
+    sin carpeta (``backend/runs`` sin montar en el contenedor) no deja lanzar.
+    """
+    if (reason := key_refusal(env)) is not None:
+        return reason
+    if config.max_usd is None:
+        return "Falta KAPATAZ_EVAL_MAX_USD: es lo que la ejecución reserva en el registro de gasto."
+    return ledger_refusal(
+        ledger, block=SPEND_BLOCK, block_budget=BLOCK_BUDGET_USD, reserve=config.max_usd
+    )
+
+
+def start_paid_run(
+    config: EvalConfig, *, at: datetime, ledger: Path = LEDGER_PATH
+) -> SpendRecorder:
+    """Apunta la reserva (``KAPATAZ_EVAL_MAX_USD``) antes de la primera llamada.
+
+    ``SpendRefusedError`` si el registro no se puede escribir o si otra
+    ejecución reservó entre ``paid_run_refusal`` y este apunte. La prueba
+    corta (``KAPATAZ_EVAL_LIMIT``) se apunta como piloto.
+    """
+    if config.max_usd is None or config.approved_on is None:
+        msg = "Sin KAPATAZ_EVAL_MAX_USD o KAPATAZ_EVAL_APPROVED no se reserva nada."
+        raise ValueError(msg)
+    return reserve_run(
+        ledger,
+        block=SPEND_BLOCK,
+        block_budget=BLOCK_BUDGET_USD,
+        reserve=config.max_usd,
+        approved=config.approved_on,
+        pilot=config.limit is not None,
+        at=at,
+    )
 
 
 def write_report(

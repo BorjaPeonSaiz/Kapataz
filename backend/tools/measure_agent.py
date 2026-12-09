@@ -184,7 +184,18 @@ from estimate_eval_cost import (  # noqa: E402
     usage_cost,
     usd,
 )
-from eval_spend import LedgerError, SpendRecorder, read_ledger  # noqa: E402
+from eval_spend import (  # noqa: E402
+    EVAL_API_KEY_ENV,
+    HARD_CAP_USD,
+    LEDGER_PATH,
+    LedgerError,
+    SpendRecorder,
+    SpendRefusedError,
+    key_refusal,
+    ledger_refusal,
+    read_ledger,
+    reserve_run,
+)
 from kapataz.application.agent.events import (  # noqa: E402
     AnswerText,
     ToolUsed,
@@ -266,16 +277,14 @@ AGENT_DIR: Final = REPO_ROOT / "evals" / "agent"
 CASES_FILE: Final = AGENT_DIR / "cases.json"
 SPAIN: Final = ZoneInfo("Europe/Madrid")
 
-# Tope duro de una ejecución de pago (Borja, 04/12/2026: 45 $ de presupuesto y
-# 70 $ de tope en el espacio de trabajo de evaluación).
-HARD_CAP_USD: Final = Decimal(70)
-# Presupuesto aprobado de las evaluaciones de pago del bloque, sumando todas
-# sus ejecuciones (Borja, 04/12/2026), y el registro que las suma (S6-01).
+# Tope duro (``HARD_CAP_USD``, 70 $ en el espacio de trabajo de evaluación) y
+# clave de evaluación (``EVAL_API_KEY_ENV``): comunes a todos los bloques, en
+# ``eval_spend``. Presupuesto aprobado de las evaluaciones de pago del bloque,
+# sumando todas sus ejecuciones (Borja, 04/12/2026), y el registro que las
+# suma (S6-01).
 SPEND_BLOCK: Final = "bloque-6"
 BLOCK_BUDGET_USD: Final = Decimal(45)
-SPEND_LEDGER: Final = BACKEND_ROOT / "runs" / "gasto-evaluaciones.jsonl"
-# La clave del espacio de trabajo de evaluación: solo por el entorno (S6-01).
-EVAL_API_KEY_ENV: Final = "KAPATAZ_EVAL_ANTHROPIC_API_KEY"
+SPEND_LEDGER: Final = LEDGER_PATH
 # Piloto antes de la ejecución completa (Borja, 08/12/2026: unos 5 $): una
 # repetición de una muestra por categoría y de la recuperación, para comparar
 # el gasto real con la estimación y ver que todo funciona antes de gastar más.
@@ -1771,7 +1780,7 @@ def expected_calls(case: AgentCase) -> int:
     return len(case.expected_tools) + repeated
 
 
-def refuse_paid_run(  # noqa: PLR0911 - un motivo por candado
+def refuse_paid_run(
     env: Mapping[str, str],
     budget_usd: Decimal | None,
     approved: str | None,
@@ -1795,38 +1804,11 @@ def refuse_paid_run(  # noqa: PLR0911 - un motivo por candado
         return f"El presupuesto va de 0 a {HARD_CAP_USD} USD (tope duro)."
     if pilot and budget_usd > PILOT_CAP_USD:
         return f"El piloto tiene como mucho {PILOT_CAP_USD} USD."
-    key = env.get(EVAL_API_KEY_ENV)
-    if not key:
-        return (
-            f"Falta {EVAL_API_KEY_ENV} en el entorno (con -e al lanzar el contenedor): la "
-            "clave nunca va como argumento ni en un fichero."
-        )
-    if key == env.get("ANTHROPIC_API_KEY"):
-        return (
-            "La clave de la evaluación es la de la app: tiene que ser la del espacio de "
-            "trabajo de evaluación."
-        )
-    if not ledger.parent.is_dir():
-        return (
-            f"No existe la carpeta del registro de gasto ({ledger.parent}): créala en local "
-            "o móntala en el contenedor."
-        )
-    try:
-        totals = read_ledger(ledger)
-    except LedgerError as error:
-        return f"El registro de gasto no se puede leer ({error}): no se lanza nada."
-    spent = totals.block(SPEND_BLOCK)
-    if spent + budget_usd > BLOCK_BUDGET_USD:
-        return (
-            f"Lo ya gastado en {SPEND_BLOCK} ({usd(spent)} USD) más esta ejecución "
-            f"({budget_usd} USD) pasa del presupuesto aprobado ({BLOCK_BUDGET_USD} USD)."
-        )
-    if totals.total + budget_usd > HARD_CAP_USD:
-        return (
-            f"Lo ya gastado ({usd(totals.total)} USD) más esta ejecución ({budget_usd} USD) "
-            f"pasa del tope duro ({HARD_CAP_USD} USD)."
-        )
-    return None
+    if (reason := key_refusal(env)) is not None:
+        return reason
+    return ledger_refusal(
+        ledger, block=SPEND_BLOCK, block_budget=BLOCK_BUDGET_USD, reserve=budget_usd
+    )
 
 
 def first_conversation_ceiling(estimate: Mapping[str, Any]) -> Decimal:
@@ -1841,26 +1823,18 @@ def start_paid_run(path: Path, budget: Budget, *, pilot: bool) -> SpendRecorder:
     empezado otra ejecución: con la reserva ya apuntada, se vuelve a leer, y
     si ahora pasa de algún tope, se cierra sin gasto y no se lanza.
     """
-    recorder = SpendRecorder(path, uuid4())
     try:
-        recorder.start(
+        return reserve_run(
+            path,
             block=SPEND_BLOCK,
-            reserved=budget.limit_usd,
+            block_budget=BLOCK_BUDGET_USD,
+            reserve=budget.limit_usd,
             approved=budget.approved,
             pilot=pilot,
             at=SystemClock().now(),
         )
-    except OSError:
-        raise MeasureError("No se puede escribir el registro de gasto: no se lanza nada.") from None
-    try:
-        totals = read_ledger(path)
-    except LedgerError as error:
-        msg = f"El registro de gasto no se puede leer ({error})."
-        raise MeasureError(msg) from None
-    if totals.block(SPEND_BLOCK) > BLOCK_BUDGET_USD or totals.total > HARD_CAP_USD:
-        recorder.finish(Decimal(0))
-        raise MeasureError("Otra ejecución ha reservado antes: esta pasaría de los topes.")
-    return recorder
+    except SpendRefusedError as error:
+        raise MeasureError(str(error)) from None
 
 
 def check_pilot(record: Mapping[str, Any] | None, chat: AiRouteSettings) -> str | None:

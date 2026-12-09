@@ -6,6 +6,8 @@
 # kapataz-worker, kapataz-tools y cualquier otro servicio no deben recibirlas,
 # ni en producción ni en local. Comprueba también que esos tres contenedores
 # cargan los embeddings sin red y con el modelo que fija la imagen (ADR-007).
+# Y que la clave de evaluación (KAPATAZ_EVAL_ANTHROPIC_API_KEY) no está en el
+# .env ni la recibe ningún servicio: solo entra con «run -e» al medir.
 #
 #   sh deploy/check-compose-env.sh                        # plantillas, los dos modos (CI)
 #   sh deploy/check-compose-env.sh local .env.local       # un fichero real, modo local
@@ -76,6 +78,13 @@ run_rules() {
     fi
 }
 
+# Sale con 0 si el .env $1 tiene una línea con KAPATAZ_EVAL_ANTHROPIC_API_KEY,
+# con o sin valor, con «export» delante o con «:» en vez de «=» (los admite el
+# parser de Compose). grep -q: nunca imprime la línea, que llevaría la clave.
+eval_key_in_env_file() {
+    grep -Eq '^[[:space:]]*(export[[:space:]]+)?KAPATAZ_EVAL_ANTHROPIC_API_KEY([[:space:]]*[=:]|[[:space:]]*$)' "$1"
+}
+
 # check_mode <local|production> <fichero .env, relativo a la raíz del repositorio>
 # Relativo porque env_file se resuelve desde el directorio del proyecto y
 # Compose en Windows no entiende rutas /d/... en KAPATAZ_ENV_FILE.
@@ -84,6 +93,18 @@ check_mode() {
     check_env_file=$2
     [ -f "$KAPATAZ_ROOT/$check_env_file" ] && [ -r "$KAPATAZ_ROOT/$check_env_file" ] \
         || kapataz_die "no se puede leer $check_env_file"
+
+    # La clave de la API de Claude del espacio de trabajo de evaluación
+    # (backend/tools/measure_agent.py) no va en ningún .env: kapataz-tools lo
+    # recibe entero, viviría junto a la app y la app nunca la necesita. Se
+    # sigue con el resto para dar todos los errores de una vez.
+    check_failed=0
+    if eval_key_in_env_file "$KAPATAZ_ROOT/$check_env_file"; then
+        eval_key_why="la clave de evaluación nunca va en un .env, ni en local ni en producción"
+        eval_key_how="se exporta solo en la terminal de quien lanza la medida y se pasa con «docker compose run -e KAPATAZ_EVAL_ANTHROPIC_API_KEY» (backend/tools/measure_agent.py)"
+        kapataz_log "ERROR: $check_mode_name: $check_env_file lleva KAPATAZ_EVAL_ANTHROPIC_API_KEY. Borra la línea: $eval_key_why; $eval_key_how"
+        check_failed=1
+    fi
 
     # El mismo proyecto que kapataz_compose y local-up.sh (SL2-02).
     set -- --project-name "$KAPATAZ_COMPOSE_PROJECT" \
@@ -104,7 +125,8 @@ check_mode() {
         || kapataz_die "$check_mode_name: docker compose config ha fallado"
 
     if check_errors=$(printf '%s\n' "$check_config" | run_rules); then
-        kapataz_log "$check_mode_name: kapataz_owner solo llega a kapataz-db y kapataz-migrate, y los embeddings van sin red ($check_env_file)"
+        [ "$check_failed" -eq 0 ] || return 1
+        kapataz_log "$check_mode_name: kapataz_owner solo llega a kapataz-db y kapataz-migrate, los embeddings van sin red y no hay clave de evaluación ($check_env_file)"
         return 0
     else
         check_status=$?
