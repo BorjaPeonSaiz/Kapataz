@@ -2,6 +2,7 @@ import { ref } from "vue";
 import { defineStore } from "pinia";
 import { api } from "@/api/client";
 import type { paths } from "@/api/schema";
+import { clearChat } from "@/features/chat/storage";
 
 type Me = paths["/api/auth/me"]["get"]["responses"][200]["content"]["application/json"];
 
@@ -20,9 +21,21 @@ export const useSessionStore = defineStore("session", () => {
     return user.value !== null;
   }
 
+  // Cierres de sesión (logout, 401, sesión perdida): otros stores se suscriben aquí para vaciar
+  // su estado sin que este store los importe (evita la dependencia circular).
+  const clearListeners: Array<() => void> = [];
+
+  function onClear(listener: () => void) {
+    clearListeners.push(listener);
+  }
+
   function clear() {
     user.value = null;
     loaded.value = true;
+    // La conversación del chat vive en sessionStorage; se borra aunque el store del chat no
+    // se haya creado todavía (p. ej. tras una recarga) y sin esperar a que vuelva el mismo usuario.
+    clearChat();
+    for (const listener of clearListeners) listener();
   }
 
   async function logout() {
@@ -33,5 +46,5 @@ export const useSessionStore = defineStore("session", () => {
     }
   }
 
-  return { user, loaded, fetchMe, clear, logout };
+  return { user, loaded, fetchMe, clear, logout, onClear };
 });

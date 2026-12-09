@@ -30,6 +30,11 @@ TEXTS = (
     f"Total {TOTAL} y {OPEN}r9.inventado{CLOSE}.",
     "En 2025 hiciste 12 facturas por 45,10 EUR.",
     "Precio 1.000 €",
+    # Sin moneda (S6-08): con forma de importe, o cantidades, fechas e identificadores.
+    "Te debe 1.234,56 y además 1.210,00 de la otra.",
+    "Son 2,50 horas y 12,75 m2 el 08.12.2026, factura FK-2026-0001.",
+    "NIF 12.345.678-Z, pagado 1234.56 y 12.500 en total; IVA 21,00 %.",
+    "EUR 1.234,50 y 1234.5 euros y -45,10 de abono.",
 )
 
 
@@ -108,3 +113,79 @@ def test_el_resultado_no_depende_de_como_lleguen_los_trozos(text, cuts):
     chunks = [text[a:b] for a, b in zip([0, *positions], [*positions, len(text)], strict=True)]
 
     assert _guarded(chunks)[0] == _guarded([text])[0]
+
+
+# ------------------------------------------------------------------ cifras sin moneda (S6-08)
+
+
+@pytest.mark.owasp("LLM09")
+@pytest.mark.parametrize(
+    "amount",
+    ["1.234,56", "234,50", "1234.56", "12.500", "1.234,5", "-45,10"],
+)
+def test_una_cifra_con_forma_de_importe_sin_moneda_se_comprueba(amount):
+    shown, guard = _guarded([f"La media sale a {amount} por factura."])
+
+    assert shown == f"La media sale a {UNVERIFIED_FIGURE} por factura."
+    assert guard.report.unverified_amounts == 1
+
+
+@pytest.mark.owasp("LLM09")
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Te debe 1.234,56 € en total.",
+        "Te debe 1.234,56 EUR en total.",
+        "Te debe EUR 1.234,56 en total.",
+        "Te debe 1234.5 euros en total.",
+    ],
+)
+def test_la_moneda_detras_o_delante_tambien_se_comprueba(text):
+    shown, guard = _guarded([text])
+
+    assert UNVERIFIED_FIGURE in shown
+    assert guard.report.unverified_amounts == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "La factura FK-2026-0001 es del 08.12.2026 y la F-2026-0002, del 8/12/2026.",
+        "El NIF 12.345.678-Z y el B12345674 no son importes.",
+        "Son 2,50 horas, 12,75 m² y 3,20 metros lineales.",
+        "Un 21,00 % de IVA y 1.500 kg de mortero.",
+        "En 2025 hiciste 12 facturas y 40 horas, versión 2.13.0.",
+    ],
+)
+def test_fechas_identificadores_y_cantidades_con_unidad_no_se_tocan(text):
+    shown, guard = _guarded([text])
+
+    assert shown == text
+    assert guard.report.clean
+
+
+def test_un_importe_de_la_herramienta_escrito_sin_moneda_se_deja():
+    shown, guard = _guarded(["Facturaste 1.210,00 en total."])
+
+    assert shown == "Facturaste 1.210,00 en total."
+    assert guard.report.copied_amounts == 1
+
+
+def test_un_numero_de_la_herramienta_que_no_es_importe_se_deja_sin_moneda():
+    book = _book()
+    book.note_number(Decimal("2.5"))
+    guard = FigureGuard(book)
+
+    shown = guard.feed("Usaste 2,50 de media y 3,75 en otra.") + guard.flush()
+
+    assert shown == f"Usaste 2,50 de media y {UNVERIFIED_FIGURE} en otra."
+    # Con moneda, un número que no es importe no vale: solo los importes.
+    guard = FigureGuard(book)
+    assert UNVERIFIED_FIGURE in guard.feed("Son 2,50 €.") + guard.flush()
+
+
+def test_lo_que_va_delante_de_la_cifra_cuenta_aunque_llegue_en_otro_trozo():
+    shown, guard = _guarded(["Ref. A", "12,50 y B-", "1.234,56 sin más."])
+
+    assert shown == "Ref. A12,50 y B-1.234,56 sin más."
+    assert guard.report.clean

@@ -22,6 +22,7 @@ from kapataz.application.agent.orchestrator import UnmeteredBinder
 from kapataz.application.ports.structured_llm import (
     LlmLimitReachedError,
     LlmNotConfiguredError,
+    LlmStreamTimeoutError,
     LlmUnavailableError,
 )
 from kapataz.domain.accounts.model import TenantId
@@ -108,6 +109,21 @@ def test_un_corte_a_mitad_del_flujo_cuenta_como_fallo():
         _ask(breaker, llm)
 
     assert breaker.is_open
+
+
+def test_el_plazo_total_de_una_respuesta_que_ya_llegaba_no_cuenta_como_fallo():
+    """S6-07: la API respondía; una respuesta larga no dice que el proveedor esté caído."""
+    breaker = _breaker(FrozenClock(NOW))
+    slow = FakeReply(text="uno dos tres", failure=FakeFailure.TIMEOUT, fail_after_chunks=2)
+    llm = RecordingLlm(script=[*[DOWN] * 4, slow, DOWN, *[slow] * 5])
+
+    errors = [_ask(breaker, llm) for _ in range(11)]
+
+    assert all(isinstance(error, LlmUnavailableError) for error in errors)
+    assert isinstance(errors[4], LlmStreamTimeoutError)
+    assert breaker.failures == 0
+    assert not breaker.is_open
+    assert len(llm.received) == 11
 
 
 def test_pasado_el_minuto_vuelve_a_llamar_y_si_responde_se_cierra():

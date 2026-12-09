@@ -33,10 +33,14 @@ nombre (``preparar`` la vacía y la migra; nunca toca otra)::
     uv run python tools/estimate_eval_cost.py --agent ../evals/agent/cases.json \\
         --retrieval-queries <consultas.json>
 
-    # 4. Con Claude real: NUNCA en CI. El superadministrador fija antes el
-    #    modelo y el effort del chat en platform_settings de esa base de datos.
-    #    ANTHROPIC_API_KEY solo en la terminal de quien evalúa. Primero, el
-    #    piloto (unos 5 $; Borja, 08/12/2026): una repetición de una muestra.
+    # 4. Con Claude real: NUNCA en CI. Requisitos previos de la fase 3, antes
+    #    de gastar nada (ver «Modo real» más abajo): el espacio de trabajo de
+    #    evaluación existe en la consola de Anthropic con su límite de gasto
+    #    (70 $), la clave es de ese espacio y entra solo por el entorno, y
+    #    backend/runs/ es la carpeta del registro de gasto del repositorio. El
+    #    superadministrador fija antes el modelo y el effort del chat en
+    #    platform_settings de esa base de datos. Primero, el piloto (unos 5 $;
+    #    Borja, 08/12/2026): una repetición de una muestra.
     uv run python tools/measure_agent.py medir --modo real --piloto --presupuesto-usd 5 \\
         --aprobado "Borja, 2026-12-10" --database-url ... --state runs/agente.state.json \\
         --retrieval-queries ../evals/retrieval/queries-e2e-test.json \\
@@ -70,8 +74,44 @@ que en producción (S5-07). La de OCR necesita Tesseract.
 supera el presupuesto; lee el modelo y el ``effort`` de ``platform_settings``
 y se niega si el modelo no tiene precio en ``estimate_eval_cost.PRICES``
 (fallo cerrado). Durante la ejecución suma el coste real de ``ai_usage`` y no
-empieza ninguna conversación si lo gastado más la conversación más cara hasta
-entonces pasa del presupuesto: la ejecución queda como parcial.
+empieza ninguna conversación si lo gastado más la conversación más cara pasa
+del presupuesto: la ejecución queda como parcial. Antes de la primera, «la
+más cara» es la de la estimación pesimista (``Budget.ceiling_usd``): ninguna
+conversación empieza sin comprobar.
+
+**Gasto acumulado entre ejecuciones** (hallazgo S6-01; ``tools/eval_spend.py``):
+cada ejecución de pago apunta en ``backend/runs/gasto-evaluaciones.jsonl``
+(``SPEND_LEDGER``, sin opción para cambiarlo) su reserva antes de llamar a
+Claude, el gasto real de cada conversación y el final. Antes de lanzar, lo ya
+gastado más el presupuesto de la nueva no puede pasar del presupuesto
+aprobado del bloque (``BLOCK_BUDGET_USD``, 45 $) ni del tope duro
+(``HARD_CAP_USD``, 70 $). Una ejecución que se cortó cuenta su reserva entera
+hasta que alguien apunta su gasto real con ``cerrar-ejecucion``; un registro
+que existe pero no se puede leer no deja lanzar nada. ``gasto`` enseña lo
+apuntado. El registro se versiona: tras cada ejecución de pago se sube con
+sus resultados.
+
+**La clave de la API** solo entra por la variable de entorno
+``KAPATAZ_EVAL_ANTHROPIC_API_KEY`` (``EVAL_API_KEY_ENV``): ni como argumento
+ni en un fichero (ni ``.env`` ni ``.env.local``, que ``kapataz-tools`` recibe
+enteros). Es la del espacio de trabajo de evaluación, nunca la de la app: si
+coincide con ``ANTHROPIC_API_KEY``, se niega. En ``kapataz-tools``, se pasa
+con ``-e`` sin valor, para que no quede en el historial ni en ``ps``, y con
+``backend/runs`` montado con escritura (la imagen es de solo lectura: sin el
+montaje, el registro no se puede escribir y no se lanza nada)::
+
+    read -rs KAPATAZ_EVAL_ANTHROPIC_API_KEY && export KAPATAZ_EVAL_ANTHROPIC_API_KEY
+    docker compose <opciones de kapataz_local_compose> --profile tools run --rm \\
+        -e KAPATAZ_EVAL_ANTHROPIC_API_KEY -v "$PWD/backend/runs:/app/runs" \\
+        <tools, tests, evals y samples en solo lectura> kapataz-tools \\
+        python tools/measure_agent.py medir --modo real ...
+
+La orden exacta, con sus montajes, se fija al preparar la fase 3.
+
+**Requisito previo de la fase 3** (S6-01): antes del piloto, Borja confirma
+que el espacio de trabajo de evaluación existe en la consola de Anthropic con
+su límite de gasto, y la clave que se usa es de ese espacio. El registro de
+gasto es la segunda barrera, no la única.
 
 Cada caso es una conversación nueva con ``FrozenClock`` en su
 ``frozen_date``. Las tres repeticiones van con el orden barajado por una
@@ -136,6 +176,7 @@ from demo_history import (  # noqa: E402
     manifest_seed,
 )
 from estimate_eval_cost import (  # noqa: E402
+    MARGIN,
     PRICES,
     AgentConversation,
     ModelPrices,
@@ -143,6 +184,7 @@ from estimate_eval_cost import (  # noqa: E402
     usage_cost,
     usd,
 )
+from eval_spend import LedgerError, SpendRecorder, read_ledger  # noqa: E402
 from kapataz.application.agent.events import (  # noqa: E402
     AnswerText,
     ToolUsed,
@@ -203,11 +245,15 @@ from kapataz.infrastructure.clock import FrozenClock, SystemClock  # noqa: E402
 from kapataz.infrastructure.embeddings.local_embeddings import LocalEmbeddings  # noqa: E402
 from kapataz.infrastructure.llm.fake_llm import FakeFailure, FakeLlm, FakeReply, FakeToolCall  # noqa: E402
 from kapataz.infrastructure.llm.static_ai_settings import StaticAiSettings  # noqa: E402
+from kapataz.infrastructure.logging.setup import configure_logging  # noqa: E402
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions  # noqa: E402
 from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader  # noqa: E402
 from kapataz.infrastructure.pdf.tesseract_ocr import TesseractOcr  # noqa: E402
 from kapataz.infrastructure.persistence.agent_store import PostgresAgentStore  # noqa: E402
 from kapataz.infrastructure.persistence.database import create_engine  # noqa: E402
+from kapataz.infrastructure.persistence.suspicious_sources import (  # noqa: E402
+    SqlSuspiciousSources,
+)
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory  # noqa: E402
 from kapataz.infrastructure.search.hybrid_postgres_search import HybridPostgresSearch  # noqa: E402
 from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage  # noqa: E402
@@ -223,6 +269,13 @@ SPAIN: Final = ZoneInfo("Europe/Madrid")
 # Tope duro de una ejecución de pago (Borja, 04/12/2026: 45 $ de presupuesto y
 # 70 $ de tope en el espacio de trabajo de evaluación).
 HARD_CAP_USD: Final = Decimal(70)
+# Presupuesto aprobado de las evaluaciones de pago del bloque, sumando todas
+# sus ejecuciones (Borja, 04/12/2026), y el registro que las suma (S6-01).
+SPEND_BLOCK: Final = "bloque-6"
+BLOCK_BUDGET_USD: Final = Decimal(45)
+SPEND_LEDGER: Final = BACKEND_ROOT / "runs" / "gasto-evaluaciones.jsonl"
+# La clave del espacio de trabajo de evaluación: solo por el entorno (S6-01).
+EVAL_API_KEY_ENV: Final = "KAPATAZ_EVAL_ANTHROPIC_API_KEY"
 # Piloto antes de la ejecución completa (Borja, 08/12/2026: unos 5 $): una
 # repetición de una muestra por categoría y de la recuperación, para comparar
 # el gasto real con la estimación y ver que todo funciona antes de gastar más.
@@ -788,7 +841,9 @@ async def run_conversation(
     store = PostgresAgentStore(harness.engine)
     recording = RecordingChatLlm(harness.llm_for(key))
     executed: list[ExecutedCall] = []
-    executors: dict[ToolName, ToolExecutor] = dict(query_executors(factory, clock))
+    executors: dict[ToolName, ToolExecutor] = dict(
+        query_executors(factory, clock, SqlSuspiciousSources(harness.engine))
+    )
     executors[ToolName.SEARCH_SIMILAR_WORK] = SimilarWorkExecutor(
         HybridPostgresSearch(harness.engine, harness.embeddings),
         store,
@@ -1527,16 +1582,34 @@ async def direct_ranking(
 
 @dataclass(frozen=True, slots=True)
 class Budget:
+    """El presupuesto de una ejecución de pago.
+
+    ``ceiling_usd`` es lo más que puede costar una conversación según la
+    estimación pesimista, con margen: antes de la primera no hay ninguna real
+    con la que comparar, y sin él la primera pasaba sin comprobar (S6-01).
+    """
+
     limit_usd: Decimal
     approved: str
     estimate: Mapping[str, Any]
+    ceiling_usd: Decimal
+
+    def __post_init__(self) -> None:
+        if self.limit_usd <= 0 or self.ceiling_usd <= 0:
+            msg = "El presupuesto y lo más que cuesta una conversación son positivos."
+            raise ValueError(msg)
 
 
 @dataclass(slots=True)
 class Spend:
-    """Lo gastado hasta ahora y la conversación más cara, para no pasar del presupuesto."""
+    """Lo gastado hasta ahora y la conversación más cara, para no pasar del presupuesto.
+
+    Con ``recorder``, cada conversación se apunta en el registro de gasto en
+    cuanto termina (S6-01). Si no se puede apuntar, la ejecución se para.
+    """
 
     budget: Budget | None
+    recorder: SpendRecorder | None = None
     spent: Decimal = Decimal(0)
     most_expensive: Decimal = Decimal(0)
     stopped: bool = False
@@ -1544,19 +1617,36 @@ class Spend:
     def allows_next(self) -> bool:
         if self.budget is None:
             return True
-        if self.spent + self.most_expensive > self.budget.limit_usd:
+        next_one = max(self.most_expensive, self.budget.ceiling_usd)
+        if self.spent + next_one > self.budget.limit_usd:
             self.stopped = True
         return not self.stopped
 
     def add(self, run: ConversationRun) -> None:
         if self.budget is None:
             return
+        self._record(lambda recorder: recorder.conversation(run.cost_usd))
         if run.cost_usd is None:
             # Un modelo sin precio agota el presupuesto: fallo cerrado.
             self.stopped = True
             return
         self.spent += run.cost_usd
         self.most_expensive = max(self.most_expensive, run.cost_usd)
+
+    def finish(self) -> None:
+        """La ejecución ha terminado sin romperse: se apunta el final."""
+        if self.budget is not None:
+            self._record(lambda recorder: recorder.finish(self.spent))
+
+    def _record(self, write: Callable[[SpendRecorder], None]) -> None:
+        if self.recorder is None:
+            return
+        try:
+            write(self.recorder)
+        except OSError:
+            self.stopped = True
+            msg = "No se puede apuntar el gasto en el registro: la ejecución se para."
+            raise MeasureError(msg) from None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1640,6 +1730,7 @@ async def measure(
         )
         if spend.stopped:
             break
+    spend.finish()
     agent_reps = [rep["agente"] for rep in repetitions if rep["agente"] is not None]
     return {
         "fecha_consultas": retrieval_at.isoformat(timespec="seconds"),
@@ -1680,14 +1771,22 @@ def expected_calls(case: AgentCase) -> int:
     return len(case.expected_tools) + repeated
 
 
-def refuse_paid_run(
+def refuse_paid_run(  # noqa: PLR0911 - un motivo por candado
     env: Mapping[str, str],
     budget_usd: Decimal | None,
     approved: str | None,
     *,
+    ledger: Path,
     pilot: bool = False,
 ) -> str | None:
-    """Por qué no se puede lanzar el modo real; None si se puede."""
+    """Por qué no se puede lanzar el modo real; None si se puede.
+
+    Además de los candados de la ejecución, consulta el registro de gasto
+    (S6-01): lo ya gastado más ``budget_usd``, lo más que puede gastar esta,
+    no puede pasar del presupuesto del bloque ni del tope duro. Un registro
+    que existe y no se puede leer, o una carpeta que no existe (en el
+    contenedor, ``backend/runs`` sin montar), no dejan lanzar nada.
+    """
     if env.get("CI") or env.get("GITHUB_ACTIONS"):
         return "El modo real nunca corre en CI."
     if budget_usd is None or approved is None or not approved.strip():
@@ -1696,9 +1795,72 @@ def refuse_paid_run(
         return f"El presupuesto va de 0 a {HARD_CAP_USD} USD (tope duro)."
     if pilot and budget_usd > PILOT_CAP_USD:
         return f"El piloto tiene como mucho {PILOT_CAP_USD} USD."
-    if not env.get("ANTHROPIC_API_KEY"):
-        return "Falta ANTHROPIC_API_KEY en el entorno de esta terminal."
+    key = env.get(EVAL_API_KEY_ENV)
+    if not key:
+        return (
+            f"Falta {EVAL_API_KEY_ENV} en el entorno (con -e al lanzar el contenedor): la "
+            "clave nunca va como argumento ni en un fichero."
+        )
+    if key == env.get("ANTHROPIC_API_KEY"):
+        return (
+            "La clave de la evaluación es la de la app: tiene que ser la del espacio de "
+            "trabajo de evaluación."
+        )
+    if not ledger.parent.is_dir():
+        return (
+            f"No existe la carpeta del registro de gasto ({ledger.parent}): créala en local "
+            "o móntala en el contenedor."
+        )
+    try:
+        totals = read_ledger(ledger)
+    except LedgerError as error:
+        return f"El registro de gasto no se puede leer ({error}): no se lanza nada."
+    spent = totals.block(SPEND_BLOCK)
+    if spent + budget_usd > BLOCK_BUDGET_USD:
+        return (
+            f"Lo ya gastado en {SPEND_BLOCK} ({usd(spent)} USD) más esta ejecución "
+            f"({budget_usd} USD) pasa del presupuesto aprobado ({BLOCK_BUDGET_USD} USD)."
+        )
+    if totals.total + budget_usd > HARD_CAP_USD:
+        return (
+            f"Lo ya gastado ({usd(totals.total)} USD) más esta ejecución ({budget_usd} USD) "
+            f"pasa del tope duro ({HARD_CAP_USD} USD)."
+        )
     return None
+
+
+def first_conversation_ceiling(estimate: Mapping[str, Any]) -> Decimal:
+    """Lo más que puede costar una conversación: la pesimista más cara, con margen."""
+    return Decimal(estimate["pesimista"]["por_conversacion_maxima"]) * (1 + MARGIN)
+
+
+def start_paid_run(path: Path, budget: Budget, *, pilot: bool) -> SpendRecorder:
+    """Apunta la reserva antes de la primera llamada y comprueba otra vez los topes.
+
+    Entre la comprobación de ``refuse_paid_run`` y este apunte puede haber
+    empezado otra ejecución: con la reserva ya apuntada, se vuelve a leer, y
+    si ahora pasa de algún tope, se cierra sin gasto y no se lanza.
+    """
+    recorder = SpendRecorder(path, uuid4())
+    try:
+        recorder.start(
+            block=SPEND_BLOCK,
+            reserved=budget.limit_usd,
+            approved=budget.approved,
+            pilot=pilot,
+            at=SystemClock().now(),
+        )
+    except OSError:
+        raise MeasureError("No se puede escribir el registro de gasto: no se lanza nada.") from None
+    try:
+        totals = read_ledger(path)
+    except LedgerError as error:
+        msg = f"El registro de gasto no se puede leer ({error})."
+        raise MeasureError(msg) from None
+    if totals.block(SPEND_BLOCK) > BLOCK_BUDGET_USD or totals.total > HARD_CAP_USD:
+        recorder.finish(Decimal(0))
+        raise MeasureError("Otra ejecución ha reservado antes: esta pasaría de los topes.")
+    return recorder
 
 
 def check_pilot(record: Mapping[str, Any] | None, chat: AiRouteSettings) -> str | None:
@@ -1811,6 +1973,7 @@ class ModeParts:
     base_llm: LlmPort | None
     script: Mapping[str, list[FakeReply]] | None
     budget: Budget | None
+    recorder: SpendRecorder | None = None
 
 
 async def _real_parts(
@@ -1826,7 +1989,9 @@ async def _real_parts(
     except InvalidOperation:
         raise MeasureError("--presupuesto-usd no es un número.") from None
     if (
-        reason := refuse_paid_run(os.environ, budget_usd, args.aprobado, pilot=options.pilot)
+        reason := refuse_paid_run(
+            os.environ, budget_usd, args.aprobado, ledger=SPEND_LEDGER, pilot=options.pilot
+        )
     ) is not None:
         raise MeasureError(reason)
     if budget_usd is None:  # pragma: no cover - refuse_paid_run ya lo exige
@@ -1861,12 +2026,21 @@ async def _real_parts(
     )
     if (reason := check_estimate(estimate, budget_usd)) is not None:
         raise MeasureError(reason)
+    ceiling = first_conversation_ceiling(estimate)
+    if ceiling <= 0:
+        raise MeasureError("No hay ninguna conversación que medir.")
+    budget = Budget(
+        limit_usd=budget_usd, approved=args.aprobado, estimate=estimate, ceiling_usd=ceiling
+    )
+    # La reserva queda apuntada antes de crear el cliente de la API.
+    recorder = start_paid_run(SPEND_LEDGER, budget, pilot=options.pilot)
     return ModeParts(
         settings=settings,
         pseudonymizer=PresidioPseudonymizer(),
-        base_llm=ClaudeLlm(SecretStr(os.environ["ANTHROPIC_API_KEY"]), settings),
+        base_llm=ClaudeLlm(SecretStr(os.environ[EVAL_API_KEY_ENV]), settings),
         script=None,
-        budget=Budget(limit_usd=budget_usd, approved=args.aprobado, estimate=estimate),
+        budget=budget,
+        recorder=recorder,
     )
 
 
@@ -1924,7 +2098,9 @@ async def _measure_command(args: argparse.Namespace) -> int:
             base_llm=parts.base_llm,
             script=parts.script,
         )
-        result = await measure(harness, demos, dataset, queries, options, Spend(parts.budget))
+        result = await measure(
+            harness, demos, dataset, queries, options, Spend(parts.budget, parts.recorder)
+        )
         chat_settings = await parts.settings.for_route(LlmRoute.CHAT)
     finally:
         await engine.dispose()
@@ -2004,6 +2180,7 @@ def run_record(
         if budget is None
         else {
             "limite_usd": str(budget.limit_usd),
+            "maximo_por_conversacion_usd": usd(budget.ceiling_usd),
             "aprobado": budget.approved,
             "estimacion_central_usd": usd(budget.estimate["central"]["coste"]),
             "estimacion_pesimista_usd": usd(budget.estimate["pesimista"]["coste"]),
@@ -2055,11 +2232,32 @@ def _pct(value: float | None) -> str:
     return "—" if value is None else f"{value * 100:.1f} %"
 
 
+PAID_RUN_HELP: Final = (
+    f"Modo real (de pago): la clave del espacio de trabajo de evaluación solo por la "
+    f"variable de entorno {EVAL_API_KEY_ENV} (con -e en docker run o compose run), "
+    f"nunca como argumento ni en un fichero. Antes de la fase 3, el espacio de trabajo de "
+    f"evaluación tiene que existir en la consola de Anthropic con su límite de gasto. Cada "
+    f"ejecución se apunta en {SPEND_LEDGER.relative_to(BACKEND_ROOT).as_posix()}: no se "
+    f"lanza si lo ya gastado más su presupuesto pasa de {BLOCK_BUDGET_USD} USD del "
+    f"{SPEND_BLOCK} o de {HARD_CAP_USD} USD en total."
+)
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="measure_agent", description="Evalúa el agente sobre la demo (docs/04 §4.4)."
+        prog="measure_agent",
+        description="Evalúa el agente sobre la demo (docs/04 §4.4).",
+        epilog=PAID_RUN_HELP,
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("gasto", help="lo apuntado en el registro de gasto de pago (S6-01)")
+    close_cmd = commands.add_parser(
+        "cerrar-ejecucion",
+        help="apunta el gasto real (consola de Anthropic) de una ejecución de pago que se cortó",
+    )
+    close_cmd.add_argument("--ejecucion", type=UUID, required=True)
+    close_cmd.add_argument("--gastado-usd", required=True)
+    close_cmd.add_argument("--aprobado", required=True, help="quién lo apunta y cuándo")
     prepare_cmd = commands.add_parser("preparar", help="vacía, migra y carga la demo")
     prepare_cmd.add_argument("--database-url", required=True, help="rol de la app (kapataz_app)")
     prepare_cmd.add_argument("--migration-url", required=True, help="rol propietario")
@@ -2067,7 +2265,9 @@ def _parser() -> argparse.ArgumentParser:
     prepare_cmd.add_argument("--cases", type=Path, default=CASES_FILE)
     prepare_cmd.add_argument("--seed", type=int, default=manifest_seed())
     prepare_cmd.add_argument("--state", type=Path, required=True)
-    measure_cmd = commands.add_parser("medir", help="lanza las conversaciones y las puntúa")
+    measure_cmd = commands.add_parser(
+        "medir", help="lanza las conversaciones y las puntúa", epilog=PAID_RUN_HELP
+    )
     measure_cmd.add_argument("--database-url", required=True, help="rol de la app (kapataz_app)")
     measure_cmd.add_argument("--state", type=Path, required=True)
     measure_cmd.add_argument("--cases", type=Path, default=CASES_FILE)
@@ -2093,9 +2293,42 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+def _spend_command() -> int:
+    totals = read_ledger(SPEND_LEDGER)
+    for block, spent in sorted(totals.by_block.items()):
+        print(f"{block}: {usd(spent)} USD")
+    print(f"Total: {usd(totals.total)} USD (tope duro {HARD_CAP_USD} USD)")
+    for run_id in totals.open_runs:
+        print(f"Abierta (cuenta su reserva entera): {run_id}")
+    return EXIT_OK
+
+
+def _close_command(args: argparse.Namespace) -> int:
     try:
+        spent = Decimal(args.gastado_usd)
+    except InvalidOperation:
+        raise MeasureError("--gastado-usd no es un número.") from None
+    if not spent.is_finite() or spent < 0 or not args.aprobado.strip():
+        raise MeasureError("Hace falta un gasto no negativo y quién lo apunta.")
+    if args.ejecucion not in read_ledger(SPEND_LEDGER).open_runs:
+        raise MeasureError("Esa ejecución no está abierta en el registro de gasto.")
+    SpendRecorder(SPEND_LEDGER, args.ejecucion).close(
+        spent, approved=args.aprobado, at=SystemClock().now()
+    )
+    print(f"Ejecución {args.ejecucion} cerrada con {usd(spent)} USD.")
+    return EXIT_OK
+
+
+def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0911 - una salida por orden
+    args = _parser().parse_args(argv)
+    # Los logs de la app (y los de la medida) pasan por los mismos filtros de
+    # datos personales que en producción (S6-02).
+    configure_logging()
+    try:
+        if args.command == "gasto":
+            return _spend_command()
+        if args.command == "cerrar-ejecucion":
+            return _close_command(args)
         if args.command == "preparar":
             return asyncio.run(_prepare_command(args))
         if args.repeticiones < 1:
@@ -2104,6 +2337,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return asyncio.run(_measure_command(args))
     except (MeasureError, retrieval.MeasureError) as error:
         sys.stderr.write(f"No se ha medido: {error}\n")
+        return EXIT_ERROR
+    except LedgerError as error:
+        sys.stderr.write(f"El registro de gasto no se puede leer: {error}\n")
         return EXIT_ERROR
 
 

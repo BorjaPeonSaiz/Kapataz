@@ -23,12 +23,16 @@ Cada fila lleva su origen y el enlace que se cita (``SourceRef``, RF-CO-03).
 - **Sin datos personales en ``repr``:** el nombre del cliente y todo texto que
   venga de un documento (número impreso, concepto, unidad) va con
   ``repr=False``.
+- **Acotadas** (S6-14): cada consulta devuelve como mucho ``limit`` filas y
+  corre con un tiempo máximo en la base de datos. Si se agota, lanza
+  ``BillingQueryTimeoutError``: nunca devuelve un resultado a medias.
 """
 
 __all__ = [
     "MAX_CUSTOMER_SEARCH_LENGTH",
     "QUERY_TIMEZONE",
     "BillingQueries",
+    "BillingQueryTimeoutError",
     "CustomerMatch",
     "DateRange",
     "InvoiceSource",
@@ -48,6 +52,7 @@ from typing import Final, Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from kapataz.application.errors import ApplicationError
 from kapataz.domain.billing.codes import CorrectionType
 from kapataz.domain.billing.ids import QuoteVersionId
 from kapataz.domain.billing.money import Money
@@ -62,6 +67,15 @@ QUERY_TIMEZONE: Final = ZoneInfo("Europe/Madrid")
 # Texto con el que se busca un cliente o el concepto de un precio: lo escribe
 # el usuario o el modelo, y nunca necesita más.
 MAX_CUSTOMER_SEARCH_LENGTH: Final = 120
+
+
+class BillingQueryTimeoutError(ApplicationError):
+    """La consulta ha pasado de su tiempo máximo en la base de datos (S6-14).
+
+    No lleva nada de la consulta: solo que no ha terminado a tiempo.
+    """
+
+    slug = "consulta-sin-tiempo"
 
 
 class InvoiceSource(StrEnum):
@@ -239,11 +253,13 @@ class BillingQueries(Protocol):
         ...
 
     async def invoiced_documents(
-        self, *, period: DateRange, customer_id: CustomerId | None
+        self, *, period: DateRange, customer_id: CustomerId | None, limit: int
     ) -> tuple[InvoicedDocument, ...]:
         """Las facturas emitidas y las históricas aprobadas con fecha de emisión en el periodo.
 
-        Del más reciente al más antiguo (fecha y número).
+        Del más reciente al más antiguo (fecha y número), como mucho
+        ``limit``. Quien suma pide uno más de los que admite: si llegan
+        todos, el periodo tiene más documentos de los que se pueden sumar.
         """
         ...
 

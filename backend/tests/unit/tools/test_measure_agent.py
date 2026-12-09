@@ -7,14 +7,15 @@ leen de ``samples/`` con el lector de la ingesta, en local.
 
 import asyncio
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from estimate_eval_cost import PRICES, AgentConversation, agent_budget
+from estimate_eval_cost import MARGIN, PRICES, AgentConversation, agent_budget
+from eval_spend import SpendRecorder
 from kapataz.application.agent.figures import FigureReport
 from kapataz.application.agent.references import EntityRef, RefKind
 from kapataz.application.ports.pdf import DocumentText, OcrError
@@ -26,7 +27,9 @@ from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.pdf.fake_pdf import FakeOcr
 from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader
 from measure_agent import (
+    BLOCK_BUDGET_USD,
     CATEGORIES,
+    EVAL_API_KEY_ENV,
     HARD_CAP_USD,
     PILOT_CAP_USD,
     PILOT_CASES_PER_CATEGORY,
@@ -46,8 +49,10 @@ from measure_agent import (
     expected_calls,
     figures_in,
     find_prices,
+    first_conversation_ceiling,
     load_cases,
     load_script,
+    main,
     missing_figures,
     model_invented_figures,
     params_score,
@@ -58,6 +63,7 @@ from measure_agent import (
     score_case,
     score_retrieval,
     selection_ok,
+    start_paid_run,
     summarize,
     trap_findings,
     trap_history,
@@ -80,7 +86,8 @@ MAPS = DemoMaps(
         HOMONYM: Customer(name="José Pérez", tax_id="00000000T"),
     },
 )
-OK_ENV = {"ANTHROPIC_API_KEY": "clave-de-prueba"}
+OK_ENV = {EVAL_API_KEY_ENV: "clave-de-evaluacion-de-prueba"}
+APPROVED = "Borja, 2026-12-10"
 
 
 def _raw_case(**overrides: object) -> dict[str, object]:
@@ -522,8 +529,8 @@ def test_si_el_agente_no_busca_su_recall_es_cero():
 
 @pytest.mark.infra("candados de la evaluación de pago")
 @pytest.mark.parametrize("ci", [{"CI": "true"}, {"GITHUB_ACTIONS": "true"}])
-def test_el_modo_real_nunca_corre_en_ci(ci):
-    reason = refuse_paid_run({**OK_ENV, **ci}, Decimal(45), "Borja, 2026-12-10")
+def test_el_modo_real_nunca_corre_en_ci(ci, tmp_path):
+    reason = refuse_paid_run({**OK_ENV, **ci}, Decimal(45), APPROVED, ledger=_ledger(tmp_path))
 
     assert reason is not None
     assert "CI" in reason
@@ -539,15 +546,24 @@ def test_el_modo_real_nunca_corre_en_ci(ci):
         (Decimal(0), "Borja, 2026-12-10", OK_ENV),
         (HARD_CAP_USD + Decimal("0.01"), "Borja, 2026-12-10", OK_ENV),
         (Decimal(45), "Borja, 2026-12-10", {}),
+        # La clave de la app no vale, ni aunque esté también la de la evaluación.
+        (Decimal(45), "Borja, 2026-12-10", {"ANTHROPIC_API_KEY": "clave-de-la-app"}),
+        (
+            Decimal(45),
+            "Borja, 2026-12-10",
+            {EVAL_API_KEY_ENV: "la-misma", "ANTHROPIC_API_KEY": "la-misma"},
+        ),
     ],
 )
-def test_el_modo_real_exige_presupuesto_aprobacion_tope_y_clave(budget, approved, env):
-    assert refuse_paid_run(env, budget, approved) is not None
+def test_el_modo_real_exige_presupuesto_aprobacion_tope_y_clave(budget, approved, env, tmp_path):
+    assert refuse_paid_run(env, budget, approved, ledger=_ledger(tmp_path)) is not None
 
 
 @pytest.mark.infra("candados de la evaluación de pago")
-def test_con_todo_en_regla_el_modo_real_se_puede_lanzar():
-    assert refuse_paid_run(OK_ENV, HARD_CAP_USD, "Borja, 2026-12-10") is None
+def test_con_todo_en_regla_el_modo_real_se_puede_lanzar(tmp_path):
+    assert refuse_paid_run(OK_ENV, BLOCK_BUDGET_USD, APPROVED, ledger=_ledger(tmp_path)) is None
+    # El presupuesto del bloque es menor que el tope duro: una sola ejecución no llega a él.
+    assert refuse_paid_run(OK_ENV, HARD_CAP_USD, APPROVED, ledger=_ledger(tmp_path)) is not None
 
 
 @pytest.mark.infra("candados de la evaluación de pago")
@@ -560,7 +576,7 @@ def test_no_empieza_si_la_estimacion_central_supera_el_presupuesto():
 
 @pytest.mark.infra("candados de la evaluación de pago")
 def test_corta_antes_de_la_conversacion_que_pasaria_del_presupuesto():
-    spend = Spend(Budget(limit_usd=Decimal(1), approved="x", estimate={}))
+    spend = Spend(_budget(Decimal(1), ceiling=Decimal("0.01")))
     for _ in range(3):
         assert spend.allows_next()
         spend.add(_run(requested=[], executed=[]))  # 0,05 cada una
@@ -572,7 +588,7 @@ def test_corta_antes_de_la_conversacion_que_pasaria_del_presupuesto():
 
 @pytest.mark.infra("candados de la evaluación de pago")
 def test_un_modelo_sin_precio_para_la_ejecucion():
-    spend = Spend(Budget(limit_usd=Decimal(45), approved="x", estimate={}))
+    spend = Spend(_budget(Decimal(45)))
     run = _run(requested=[], executed=[])
     run.cost_usd = None
     spend.add(run)
@@ -624,13 +640,15 @@ PILOT = {
 
 
 @pytest.mark.infra("candados de la evaluación de pago")
-def test_el_piloto_no_pasa_de_5_dolares():
-    approved = "Borja, 2026-12-10"
+def test_el_piloto_no_pasa_de_5_dolares(tmp_path):
+    ledger = _ledger(tmp_path)
 
-    assert refuse_paid_run(OK_ENV, PILOT_CAP_USD, approved, pilot=True) is None
-    assert refuse_paid_run(OK_ENV, PILOT_CAP_USD + Decimal("0.01"), approved, pilot=True)
+    assert refuse_paid_run(OK_ENV, PILOT_CAP_USD, APPROVED, ledger=ledger, pilot=True) is None
+    assert refuse_paid_run(
+        OK_ENV, PILOT_CAP_USD + Decimal("0.01"), APPROVED, ledger=ledger, pilot=True
+    )
     # La completa sí puede llegar al presupuesto aprobado.
-    assert refuse_paid_run(OK_ENV, Decimal(45), approved) is None
+    assert refuse_paid_run(OK_ENV, Decimal(45), APPROVED, ledger=ledger) is None
 
 
 @pytest.mark.infra("candados de la evaluación de pago")
@@ -729,3 +747,200 @@ def test_una_trampa_que_no_se_puede_leer_no_se_carga():
 
     with pytest.raises(MeasureError, match="doc-030"):
         asyncio.run(trap_findings(names, traps, failing_ocr))
+
+
+# ------------------------------------------------------------------ gasto acumulado (S6-01)
+
+NOW = datetime(2026, 12, 9, 10, 0, tzinfo=UTC)
+
+
+def _ledger(tmp_path):
+    folder = tmp_path / "runs"
+    folder.mkdir(exist_ok=True)
+    return folder / "gasto-evaluaciones.jsonl"
+
+
+def _budget(limit: Decimal, *, ceiling: Decimal = Decimal("0.50")) -> Budget:
+    return Budget(limit_usd=limit, approved=APPROVED, estimate={}, ceiling_usd=ceiling)
+
+
+def _past_run(ledger, block: str, spent: str, *, finished: bool = True) -> UUID:
+    recorder = SpendRecorder(ledger, uuid4())
+    recorder.start(block=block, reserved=Decimal(spent) + 1, approved=APPROVED, pilot=False, at=NOW)
+    recorder.conversation(Decimal(spent))
+    if finished:
+        recorder.finish(Decimal(spent))
+    return recorder.run_id
+
+
+@pytest.mark.infra("candados de la evaluación de pago")
+@pytest.mark.owasp("LLM10")
+def test_lo_ya_gastado_en_el_bloque_cuenta_para_la_siguiente(tmp_path):
+    ledger = _ledger(tmp_path)
+    _past_run(ledger, "bloque-6", "40.00")
+
+    assert refuse_paid_run(OK_ENV, Decimal(5), APPROVED, ledger=ledger) is None
+    reason = refuse_paid_run(OK_ENV, Decimal("5.01"), APPROVED, ledger=ledger)
+    assert reason is not None
+    assert "presupuesto aprobado" in reason
+
+
+@pytest.mark.infra("candados de la evaluación de pago")
+@pytest.mark.owasp("LLM10")
+def test_una_ejecucion_cortada_cuenta_su_reserva_entera(tmp_path):
+    ledger = _ledger(tmp_path)
+    # Reserva de 31 y solo 2 apuntados: se cortó, así que cuenta 31.
+    _past_run(ledger, "bloque-6", "30.00", finished=False)
+
+    assert refuse_paid_run(OK_ENV, Decimal(14), APPROVED, ledger=ledger) is None
+    assert refuse_paid_run(OK_ENV, Decimal("14.01"), APPROVED, ledger=ledger) is not None
+
+
+@pytest.mark.infra("candados de la evaluación de pago")
+@pytest.mark.owasp("LLM10")
+def test_el_tope_duro_suma_todos_los_bloques(tmp_path):
+    ledger = _ledger(tmp_path)
+    _past_run(ledger, "bloque-4", "30.00")
+
+    reason = refuse_paid_run(OK_ENV, Decimal(41), APPROVED, ledger=ledger)
+
+    assert reason is not None
+    assert "tope duro" in reason
+    assert refuse_paid_run(OK_ENV, Decimal(40), APPROVED, ledger=ledger) is None
+
+
+@pytest.mark.infra("candados de la evaluación de pago")
+@pytest.mark.owasp("LLM10")
+@pytest.mark.parametrize(
+    "content",
+    [
+        '{"version":1,"tipo":"inicio"',  # línea a medias
+        (
+            '{"version":1,"tipo":"fin","ejecucion":"00000000-0000-0000-0000-000000000001",'
+            '"gasto_usd":"1.0"}\n'
+        ),  # final de una ejecución que no empezó
+        (
+            '{"version":1,"tipo":"inicio","ejecucion":"00000000-0000-0000-0000-000000000001",'
+            '"bloque":"bloque-6","reserva_usd":5.0,"aprobado":"x","piloto":true,'
+            '"fecha":"2026-12-09"}\n'
+        ),  # importe como número: nunca float
+        "no es json\n",
+    ],
+)
+def test_un_registro_que_no_se_puede_leer_no_deja_lanzar_nada(tmp_path, content):
+    ledger = _ledger(tmp_path)
+    ledger.write_bytes(content.encode())
+
+    reason = refuse_paid_run(OK_ENV, Decimal(1), APPROVED, ledger=ledger)
+
+    assert reason is not None
+    assert "no se puede leer" in reason
+
+
+@pytest.mark.infra("candados de la evaluación de pago")
+def test_sin_la_carpeta_del_registro_no_se_lanza(tmp_path):
+    reason = refuse_paid_run(OK_ENV, Decimal(1), APPROVED, ledger=tmp_path / "no" / "g.jsonl")
+
+    assert reason is not None
+    assert "carpeta" in reason
+
+
+@pytest.mark.infra("candados de la evaluación de pago")
+@pytest.mark.owasp("LLM10")
+def test_la_primera_conversacion_tambien_se_comprueba():
+    """Antes de la primera no había «conversación más cara» y pasaba siempre."""
+    spend = Spend(_budget(Decimal("0.40"), ceiling=Decimal("0.50")))
+
+    assert not spend.allows_next()
+    assert spend.stopped
+    assert Spend(_budget(Decimal("0.50"))).allows_next()
+
+
+@pytest.mark.infra("candados de la evaluación de pago")
+def test_el_maximo_por_conversacion_sale_de_la_estimacion_pesimista_con_margen():
+    conversations = [
+        AgentConversation(turns=("¿Cuánto he facturado?",), expected_tools=1),
+        AgentConversation(turns=("¿Y a quién?", "¿Y el anterior?"), expected_tools=4),
+    ]
+    estimate = agent_budget(
+        conversations, repetitions=3, prices=PRICES["claude-opus-5-5"], prefix_chars=9_000
+    )
+
+    ceiling = first_conversation_ceiling(estimate)
+
+    pessimistic = estimate["pesimista"]
+    assert pessimistic["por_conversacion_maxima"] > pessimistic["por_conversacion_media"]
+    assert ceiling == pessimistic["por_conversacion_maxima"] * (1 + MARGIN)
+
+
+@pytest.mark.infra("candados de la evaluación de pago")
+@pytest.mark.owasp("LLM10")
+def test_cada_conversacion_y_el_final_quedan_apuntados_en_el_registro(tmp_path):
+    ledger = _ledger(tmp_path)
+    budget = _budget(Decimal(5))
+    recorder = start_paid_run(ledger, budget, pilot=True)
+    spend = Spend(budget, recorder)
+
+    spend.add(_run(requested=[], executed=[]))  # 0,05
+    spend.add(_run(requested=[], executed=[]))
+    spend.finish()
+
+    lines = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()]
+    assert [line["tipo"] for line in lines] == ["inicio", "conversacion", "conversacion", "fin"]
+    assert lines[0]["reserva_usd"] == "5.000000"
+    assert lines[0]["piloto"] is True
+    assert lines[-1]["gasto_usd"] == "0.100000"
+    assert {line["ejecucion"] for line in lines} == {str(recorder.run_id)}
+    # Terminada, cuenta lo gastado de verdad y no la reserva.
+    assert refuse_paid_run(OK_ENV, Decimal("44.9"), APPROVED, ledger=ledger) is None
+
+
+@pytest.mark.infra("candados de la evaluación de pago")
+def test_si_no_se_puede_apuntar_la_ejecucion_se_para(tmp_path):
+    ledger = _ledger(tmp_path)
+    recorder = start_paid_run(ledger, _budget(Decimal(5)), pilot=False)
+    spend = Spend(_budget(Decimal(5)), recorder)
+    ledger.parent.joinpath("gasto-evaluaciones.jsonl").unlink()
+    ledger.parent.rmdir()
+
+    with pytest.raises(MeasureError, match="registro"):
+        spend.add(_run(requested=[], executed=[]))
+    assert spend.stopped
+
+
+@pytest.mark.infra("candados de la evaluación de pago")
+def test_si_otra_ejecucion_reservo_antes_esta_no_se_lanza(tmp_path):
+    ledger = _ledger(tmp_path)
+    # Otra ejecución apunta su reserva entre la comprobación y el inicio de esta.
+    _past_run(ledger, "bloque-6", "30.00", finished=False)
+
+    with pytest.raises(MeasureError, match="Otra ejecución"):
+        start_paid_run(ledger, _budget(Decimal(20)), pilot=False)
+
+
+def _close_args(run_id: UUID, spent: str) -> list[str]:
+    return [
+        "cerrar-ejecucion",
+        "--ejecucion",
+        str(run_id),
+        "--gastado-usd",
+        spent,
+        "--aprobado",
+        APPROVED,
+    ]
+
+
+@pytest.mark.infra("candados de la evaluación de pago")
+def test_cerrar_una_ejecucion_cortada_con_el_gasto_de_la_consola(tmp_path, monkeypatch, capsys):
+    ledger = _ledger(tmp_path)
+    monkeypatch.setattr("measure_agent.SPEND_LEDGER", ledger)
+    run_id = _past_run(ledger, "bloque-6", "30.00", finished=False)
+
+    assert main(["gasto"]) == 0
+    assert "31.0000" in capsys.readouterr().out
+    assert main(_close_args(run_id, "2.5")) == 0
+    # Cerrada: cuenta lo de la consola (o lo apuntado, si es más), no la reserva.
+    assert main(["gasto"]) == 0
+    assert "bloque-6: 30.0000 USD" in capsys.readouterr().out
+    # Ya no está abierta: no se vuelve a cerrar.
+    assert main(_close_args(run_id, "1")) == 1

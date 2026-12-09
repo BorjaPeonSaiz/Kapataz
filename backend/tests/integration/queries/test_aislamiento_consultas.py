@@ -89,7 +89,7 @@ def test_rls_basta_aunque_el_codigo_filtrara_por_otra_cuenta(app_factory, scenar
             session = uow._session
             queries = SqlBillingQueries(session, _OtherTenantScope(a))
             return (
-                await queries.invoiced_documents(period=_ALL, customer_id=None),
+                await queries.invoiced_documents(period=_ALL, customer_id=None, limit=50),
                 await queries.search_customers("ruiz", limit=5),
                 await queries.price_samples(CUADRO, limit=50),
                 await queries.list_invoices(period=None, customer_id=None, source=None, limit=50),

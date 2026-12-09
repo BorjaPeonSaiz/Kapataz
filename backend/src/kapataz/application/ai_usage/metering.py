@@ -45,6 +45,12 @@ cuentan contra el mismo límite (Borja, 04/12/2026). Cada petición:
 Si el proceso muere entre 1 y 3, la reserva deja de contar pasado
 ``pending_ttl``.
 
+**Admisión del turno del chat** (``check_admission``, S6-04): antes de
+guardar el mensaje y de seudonimizarlo, el chat comprueba lo mismo que el
+paso 1, sin reservar ni bloquear nada. Una cuenta sin cupo (o con el tope
+global alcanzado, o la ruta sin modelo) no gasta CPU de spaCy ni escribe.
+No sustituye a la reserva: cada petición al modelo reserva igual.
+
 **Unidad: tokens de entrada equivalentes** (``CostWeights``, límite por coste
 ponderado, Borja, 04/12/2026): lo consumido y lo reservado se cuentan con el
 precio de cada partida respecto a la entrada. La reserva no sabe qué parte
@@ -293,6 +299,45 @@ class AiUsageMeter:
     def weights(self) -> CostWeights:
         return self._policy.weights
 
+    async def check_admission(self, tenant_id: TenantId, route: LlmRoute) -> None:
+        """Lanza lo mismo que ``reserve`` si ahora no cabría una petición, sin reservar nada.
+
+        Sin bloquear la fila de la cuenta: es una lectura previa, para no
+        empezar un turno que no podrá llamar al modelo. La barrera sigue
+        siendo ``reserve``.
+        """
+        if await self._settings.for_route(route) is None:
+            raise LlmNotConfiguredError(NOT_CONFIGURED_MESSAGE)
+        now = self._clock.now()
+        start = usage_month_start(now, self._policy.zone)
+        pending_since = now - self._policy.pending_ttl
+        period_end = usage_month_end(now, self._policy.zone)
+        async with self._uow_factory() as uow:
+            group = await usage_group(uow, tenant_id)
+            await self._check_limits(uow, group, route, start, pending_since, period_end)
+
+    async def _check_limits(
+        self,
+        uow: UnitOfWork,
+        group: UsageGroup,
+        route: LlmRoute,
+        start: datetime,
+        pending_since: datetime,
+        period_end: datetime,
+    ) -> None:
+        """El límite de la cuenta y el tope global, en la transacción de ``uow``."""
+        totals = await group_totals(uow, group, start, pending_since=pending_since)
+        if not self._policy.limit.admits(
+            consumed=totals.consumed.weighted(self._policy.weights), reserved=totals.reserved
+        ):
+            raise LlmLimitReachedError(LIMIT_REACHED_MESSAGE, period_end=period_end)
+        if self._policy.global_limit is not None:
+            platform = await uow.ai_usage.global_totals_since(start, pending_since=pending_since)
+            if global_limit_reached(self._policy, platform):
+                # Sin la cuenta ni cifras: es una alerta de la plataforma (ADR-028).
+                _log.warning("uso_de_ia_tope_global_alcanzado ruta=%s", route.value)
+                raise GlobalLimitReachedError(GLOBAL_LIMIT_REACHED_MESSAGE, period_end=period_end)
+
     async def reserve(
         self,
         tenant_id: TenantId,
@@ -318,21 +363,7 @@ class AiUsageMeter:
             # La fila de la cuenta padre: la cuenta y su espacio se esperan entre sí.
             await uow.set_tenant(group.root)
             await uow.ai_usage.lock_account()
-            totals = await group_totals(uow, group, start, pending_since=pending_since)
-            if not self._policy.limit.admits(
-                consumed=totals.consumed.weighted(self._policy.weights), reserved=totals.reserved
-            ):
-                raise LlmLimitReachedError(LIMIT_REACHED_MESSAGE, period_end=period_end)
-            if self._policy.global_limit is not None:
-                platform = await uow.ai_usage.global_totals_since(
-                    start, pending_since=pending_since
-                )
-                if global_limit_reached(self._policy, platform):
-                    # Sin la cuenta ni cifras: es una alerta de la plataforma (ADR-028).
-                    _log.warning("uso_de_ia_tope_global_alcanzado ruta=%s", route.value)
-                    raise GlobalLimitReachedError(
-                        GLOBAL_LIMIT_REACHED_MESSAGE, period_end=period_end
-                    )
+            await self._check_limits(uow, group, route, start, pending_since, period_end)
             await uow.set_tenant(tenant_id)
             entry = AiUsageEntry(
                 id=self._new_id(),

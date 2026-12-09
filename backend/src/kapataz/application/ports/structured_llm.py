@@ -22,7 +22,6 @@ tokens y los errores.
   vuelve a validar cada valor antes de llevarlo al dominio.
 """
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -31,6 +30,7 @@ from typing import Final, Protocol
 
 from pydantic import BaseModel
 
+from kapataz.application.data_tags import neutralize_tags, tag_lookalike
 from kapataz.application.ports.pseudonymizer import SanitizedPrompt
 from kapataz.domain.documents.source_document import TextSource
 
@@ -186,6 +186,15 @@ class LlmNotConfiguredError(LlmUnavailableError):
     """El superadministrador no ha fijado el modelo o el ``effort`` de la ruta."""
 
 
+class LlmStreamTimeoutError(LlmUnavailableError):
+    """La respuesta ya estaba llegando y se ha cortado al pasar el tiempo total (RNF-08).
+
+    Para el usuario es como cualquier ``LlmUnavailableError``, pero no es un
+    fallo del proveedor: la API estaba respondiendo. El interruptor del chat
+    no lo cuenta como fallo (hallazgo S6-07).
+    """
+
+
 class LlmAnsweredError(Exception):
     """La API ha respondido, pero la respuesta no sirve: los tokens ya se han gastado.
 
@@ -250,13 +259,14 @@ DOCUMENT_TAG: Final = "documento_importado"
 PAGE_TAG: Final = "pagina"
 _SOURCE_LABELS: Final = {TextSource.PDF_TEXT: "texto", TextSource.OCR: "ocr"}
 # Cualquier cosa del documento que se parezca a nuestras etiquetas, abierta o
-# cerrada, con espacios o mayúsculas: «</documento_importado>», «< pagina».
-_TAG_LOOKALIKE = re.compile(rf"<(\s*/?\s*)({DOCUMENT_TAG}|{PAGE_TAG})", re.IGNORECASE)
+# cerrada, con espacios o mayúsculas: «</documento_importado>», «< pagina»;
+# también en la vista compatible (``data_tags``, S6-09).
+_TAG_LOOKALIKE = tag_lookalike((DOCUMENT_TAG, PAGE_TAG))
 
 
 def _neutralize(text: str) -> str:
     """Un documento no puede cerrar el bloque de datos ni abrir otro: sus «<» se cambian por «‹»."""
-    return _TAG_LOOKALIKE.sub(r"‹\1\2", text)
+    return neutralize_tags(text, _TAG_LOOKALIKE)
 
 
 def render_document(pages: Sequence[DocumentPagePrompt]) -> str:

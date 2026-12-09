@@ -19,7 +19,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **README para reclutadores** (04/12/2026): rama `readme-reclutadores`, PR aparte desde `main` (Borja, 04/12/2026). Su tabla de estado se actualiza al cerrar cada bloque.
 - **Trabajo en curso: Bloque 6, agente y consultas.** Rama `bloque-06-agente`, desde el 04/12/2026.
   - Alcance: plan maestro, «Bloque 6»; `docs/pendientes.md`, sección «Bloque 6»; ADR-005, 006, 018, 019, 028 y 030.
-  - Criterio de terminado: RNF-04, RNF-07 y RNF-17 cumplidos; recall@5 ≥ 0,85 de extremo a extremo en la búsqueda de trabajos parecidos; coste medio por consulta medido; escenario de inyección en verde; ADR-005, 018, 019, 028 y 030 cerrados.
+  - Criterio de terminado: RNF-04, RNF-07 y RNF-17 cumplidos; recall@5 ≥ 0,85 de extremo a extremo en la búsqueda de trabajos parecidos; coste medio por consulta medido; escenario de inyección en verde; ADR-005, 018, 019, 028 y 030 cerrados. Lo que necesita la API de pago pasa a la excepción aprobada del 09/12/2026 (`docs/pendientes.md`).
   - Las evaluaciones con Claude real usan la API de pago: cada una con el presupuesto aprobado antes por Borja.
 
 ## Siguiente acción
@@ -92,7 +92,33 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - backend: ruff, format, mypy (código y pruebas), contratos de importación, trazabilidad y `--check` de los datasets en verde; 3827 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract);
   - frontend: type-check y 276 pruebas.
 
-**Siguiente:** revisión de seguridad intermedia (`seguridad-ia`), la fase 3 (la única de pago: piloto y después la ejecución completa, unos 12 $ de los 45 aprobados) y la fase 4 (memoria de la api, cierre de ADR y PR). Propuesta completa en Engram, `bloque-6/propuesta-fase-1`.
+**Revisión de seguridad intermedia: hecha (08/12/2026, `seguridad-ia`, sobre `7c90eb7`).** Hallazgos S6-01 a S6-15 en Engram, `bloque-6/seguridad-intermedia`. Nada crítico.
+
+**Decisiones de Borja (09/12/2026):**
+
+- Aprobado el reparto de los arreglos: S6-01 a S6-11 y S6-14 en la fase 2.4; S6-12 al Bloque 12, S6-13 al Bloque 10 y S6-15 al Bloque 7 (`docs/pendientes.md`).
+- **Todo lo que gaste dinero queda aplazado.** La fase 3 sale del Bloque 6 como excepción aprobada y se junta con la fase 6 del Bloque 4, antes de la 1.0.0 (`docs/pendientes.md`). El bloque se cierra sin recall@5 de extremo a extremo, sin coste medido, sin el escenario de inyección con el modelo real y con ADR-005, 028 y 030 a medias en la parte del chat.
+
+**Fase 2.4: hecha (09/12/2026; commit y push de la rama).** Arreglos de la revisión, sin llamadas de pago. Engram: `bloque-6/ia-fase-2-4` y `bloque-6/backend-fase-2-4`.
+
+- `ingeniero-ia`:
+  - S6-01: `tools/eval_spend.py`, con el registro acumulado `backend/runs/gasto-evaluaciones.jsonl`, que se versiona. La clave de evaluación solo entra por `KAPATAZ_EVAL_ANTHROPIC_API_KEY`.
+  - S6-02, 03 y 07.
+  - S6-06: `SuspiciousSourcesPort`. La restricción dura toda la conversación.
+  - S6-08 y S6-09: `application/data_tags.py`.
+  - Las dos consultas acotadas llegan al agente como `TOO_MANY_DOCUMENTS` y `QUERY_TIMEOUT`.
+- `backend-fastapi`:
+  - S6-04: `ChatLimitsMiddleware` (1 turno en curso y 10 por minuto por cuenta), `ChatAdmissionGate` antes de escribir y seudonimizar, y seudonimización en su propio hilo (10 s).
+  - S6-05: `exception_summary`.
+  - S6-10: `no-store`.
+  - S6-14: `statement_timeout` de 2 s y tope de 5000 documentos sumados.
+- `arquitecto-vue`: S6-11, `session.onClear`.
+- PR #11 (README) integrada en `main` (`2e6781f`, 09/12/2026); combina con esta rama sin conflictos.
+- **Verificación del hilo principal:**
+  - backend: ruff, format, mypy (código, herramientas y pruebas), contratos de importación y trazabilidad en verde; 3934 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract) y cobertura de `domain/` del 99 %;
+  - frontend: type-check y 280 pruebas.
+
+**Siguiente:** las decisiones pendientes de Borja (abajo); `seguridad-ia` revisa solo los arreglos; fase 4 (memoria de la api con jina y spaCy, cierre parcial de ADR, revisión de cierre y PR).
 
 **Decisiones de Borja (04/12/2026; Engram `bloque-6/decisiones-fase-1`):**
 
@@ -119,6 +145,11 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
   - el piloto se queda en unos 1,2 $;
   - la medida de pago se prepara en `kapataz-tools`, que trae Tesseract (lo necesita la trampa escaneada `albanil/doc-053`).
   - Hecho y verificado por el hilo principal: estáticas en verde y 3833 pruebas con PostgreSQL (14 saltadas).
+- **Por decidir con Borja, tras la fase 2.4:**
+  - valores de los límites del chat (1 turno en curso, 10 por minuto, 10 s de seudonimización, 5000 documentos) frente a RNF-16, y si hace falta un tope global de turnos simultáneos;
+  - mensaje propio en la SPA para el 429 del chat, que hoy se trata como «other»;
+  - precisión en ADR-019: la restricción tras un resultado sospechoso dura toda la conversación, no el resto del turno;
+  - que `check-compose-env.sh` prohíba `KAPATAZ_EVAL_ANTHROPIC_API_KEY` en los `.env`, y llevar el registro de gasto a las evaluaciones del Bloque 4.
 - Memoria de la api con jina y spaCy (D10): sin medir. Hay que reconstruir la imagen con jina (unos 644 MB). Se hace en la fase 4, antes del PR.
 - Para la revisión de seguridad intermedia: `chat_fallido` (`api/sse.py`) registra la excepción completa con `_log.exception`; comprobar que no puede llevar contenido a los logs.
 - CI, job `imagen`: arreglado sin commit (04/12/2026) el paso «Logs de Compose si algo falla», que fallaba si el job caía antes del arranque y aún no existía `.env.local`. Comprobarlo en el próximo CI.

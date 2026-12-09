@@ -17,6 +17,7 @@ from kapataz.api.cookies import AuthCookies
 from kapataz.api.csrf import CSRF_HEADER
 from kapataz.application.agent.action_executors import PendingActionExecutors
 from kapataz.application.agent.orchestrator import LlmBinder, UnmeteredBinder
+from kapataz.application.ai_usage.chat_admission import ChatAdmission
 from kapataz.application.ports.agent import AgentStore
 from kapataz.application.ports.document_changes import DocumentChangeFeed
 from kapataz.application.ports.email import EmailPort
@@ -35,6 +36,7 @@ from tests.fakes.document_changes import MemoryDocumentChangeFeed
 from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.fakes.recording import RecordingEmail, RecordingLlm
+from tests.fakes.suspicious_sources import InMemorySuspiciousSources
 
 TEST_SECRET_KEY = "clave-de-pruebas-que-no-es-secreta-0123456789"  # gitleaks:allow (solo pruebas)
 TEST_PENDING_ACTION_SECRET = "firma-de-propuestas-de-pruebas-0123456789"  # gitleaks:allow
@@ -174,6 +176,7 @@ def harness(
     agent_store: AgentStore | None = None,
     action_executors: PendingActionExecutors | None = None,
     llm_binder: LlmBinder | None = None,
+    chat_admission: ChatAdmission | None = None,
 ) -> Iterator[Harness]:
     resolved = settings or make_settings()
     clock = FrozenClock(START)
@@ -198,7 +201,9 @@ def harness(
         pseudonymizer=pseudonymizer,
         agent_store=store,
         llm_binder=llm_binder or UnmeteredBinder(),
+        suspicious_sources=InMemorySuspiciousSources(),
         action_executors=action_executors,
+        chat_admission=chat_admission,
     )
     if on_shutdown is None:
         app = create_app(resolved, services, static_dir=static_dir)

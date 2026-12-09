@@ -51,10 +51,10 @@ class ScriptedBillingQueries:
         return self.customers[:limit]
 
     async def invoiced_documents(
-        self, *, period: DateRange, customer_id: CustomerId | None
+        self, *, period: DateRange, customer_id: CustomerId | None, limit: int
     ) -> tuple[InvoicedDocument, ...]:
-        self._call("invoiced_documents", period=period, customer_id=customer_id)
-        return self.invoiced
+        self._call("invoiced_documents", period=period, customer_id=customer_id, limit=limit)
+        return self.invoiced[:limit]
 
     async def price_samples(self, concept: str, *, limit: int) -> tuple[PriceSample, ...]:
         self._call("price_samples", concept=concept, limit=limit)

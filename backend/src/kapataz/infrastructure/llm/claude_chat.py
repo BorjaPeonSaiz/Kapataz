@@ -42,6 +42,8 @@ SDK reintenta (dos veces, con espera) los 408, 409, 429, 5xx y los fallos de
 conexión solo antes de abrir el flujo, dentro de esos 20 s; un corte a mitad
 no se reintenta. Errores: 429, 5xx, conexión, tiempo agotado, clave rechazada,
 un error a mitad del flujo o un flujo incompleto → ``LlmUnavailableError``;
+el plazo total con la respuesta ya llegando → ``LlmStreamTimeoutError`` (que
+lo es, pero el interruptor no lo cuenta como fallo; S6-07);
 400 → ``LlmRequestError``. Ningún mensaje ni log lleva nada de la petición ni
 de la respuesta: solo la ruta, el modelo, el prompt, los tokens, el tipo de
 error, el código HTTP, el ``request-id`` y los tiempos.
@@ -80,6 +82,7 @@ from kapataz.application.ports.structured_llm import (
     LlmRefusalError,
     LlmRequestError,
     LlmRoute,
+    LlmStreamTimeoutError,
     LlmUsage,
 )
 
@@ -428,4 +431,7 @@ def _translated(
         return error
     if isinstance(error, anthropic.BadRequestError):
         return LlmRequestError("La API ha rechazado la petición.")
+    if phase == "flujo" and isinstance(error, TimeoutError):
+        # El plazo total con la respuesta ya llegando: la API respondía (S6-07).
+        return LlmStreamTimeoutError("La respuesta de Claude ha pasado del tiempo total.")
     return LlmUnavailableError("La API de Claude no está disponible.")

@@ -638,6 +638,10 @@ def agent_budget(
                 if per_conversation
                 else Decimal(0)
             ),
+            # La más cara, con los reintentos: el corte por presupuesto la usa
+            # antes de que haya ninguna real con la que comparar (S6-01).
+            "por_conversacion_maxima": max(per_conversation, default=Decimal(0))
+            * (1 + Decimal(str(RETRY_RATE[name]))),
             "tokens": totals,
         }
     return result

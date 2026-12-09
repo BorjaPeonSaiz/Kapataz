@@ -74,7 +74,7 @@ def test_chat_emite_tokens_en_orden_y_termina_con_done():
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
-    assert response.headers["cache-control"] == "no-cache"
+    assert response.headers["cache-control"] == "no-store"
     assert response.headers["x-accel-buffering"] == "no"
 
     events = parse_sse(response.text)

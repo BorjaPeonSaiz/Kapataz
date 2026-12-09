@@ -17,6 +17,9 @@ Un turno del chat, de principio a fin:
    turno), la restitución de seudónimos por campo (P-06) y las referencias
    cortas (solo las que devolvió una herramienta). Solo entonces se ejecuta.
    Cada llamada queda en ``agent_steps`` con los parámetros sin texto libre.
+   Un resultado sospechoso quita las escrituras del resto de la
+   **conversación**, no solo del turno (S6-06): el turno siguiente lo sabe
+   por la traza y el historial puede llevar lo que el modelo copió de él.
 5. Los resultados vuelven al modelo delimitados como dato y seudonimizados;
    la respuesta del modelo con las llamadas vuelve tal cual (``ModelTurn``).
    Como mucho 6 peticiones al modelo por turno.
@@ -182,6 +185,8 @@ class PreparedTurn:
     conversation_id: ConversationId
     new_conversation: bool
     history: tuple[StoredMessage, ...] = field(repr=False)
+    # Algún turno anterior recibió un resultado sospechoso (ADR-019, S6-06).
+    suspicious_seen: bool = False
 
 
 @dataclass(slots=True)
@@ -264,6 +269,9 @@ class AgentOrchestrator:
             conversation_id=conversation_id,
             new_conversation=False,
             history=history,
+            suspicious_seen=await self._traces.suspicious_result_seen(
+                user.tenant_id, conversation_id
+            ),
         )
 
     async def run(self, prepared: PreparedTurn) -> AsyncGenerator[AgentEvent]:
@@ -303,7 +311,9 @@ class AgentOrchestrator:
         turn = _Turn(
             run_id=run_id,
             privacy=ChatPrivacy(self._pseudonymizer, dictionary),
-            policy=TurnToolPolicy.for_route(self._route),
+            policy=TurnToolPolicy.for_route(self._route).after_result(
+                suspicious=prepared.suspicious_seen
+            ),
             refs=RefTable(),
             book=FigureBook(allowed=allowed),
             context=ToolContext(

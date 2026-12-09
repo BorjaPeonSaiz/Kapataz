@@ -38,6 +38,7 @@ from kapataz.application.ports.structured_llm import (
     LlmRefusalError,
     LlmRequestError,
     LlmRoute,
+    LlmStreamTimeoutError,
     LlmUsage,
 )
 from kapataz.infrastructure.llm.claude_chat import ClaudeLlm
@@ -564,7 +565,9 @@ def test_tiempo_agotado_en_total_con_el_flujo_ya_abierto():
         Api(slow).llm(first_event_timeout=0.5, total_timeout=0.1).stream_chat(chat_request("h"))
     )
 
-    assert type(error) is LlmUnavailableError
+    # Sigue siendo «no disponible», pero el interruptor no lo cuenta como fallo (S6-07).
+    assert type(error) is LlmStreamTimeoutError
+    assert isinstance(error, LlmUnavailableError)
     assert isinstance(events[-1], UsageReported)
     assert events[-1].complete is False
 

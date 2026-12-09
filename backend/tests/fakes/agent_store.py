@@ -153,6 +153,16 @@ class InMemoryAgentStore:
             and step.started_at >= since
         )
 
+    async def suspicious_result_seen(
+        self, tenant_id: TenantId, conversation_id: ConversationId
+    ) -> bool:
+        return any(
+            step.suspicious
+            and step.tenant_id == tenant_id
+            and self.runs[step.agent_run_id].record.conversation_id == conversation_id
+            for step in self.steps
+        )
+
     # --- Para las pruebas ---------------------------------------------------
 
     def messages(self, conversation_id: ConversationId) -> list[StoredMessage]:

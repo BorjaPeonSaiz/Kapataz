@@ -144,7 +144,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Envía un mensaje al asistente y recibe la respuesta en streaming */
+        /**
+         * Envía un mensaje al asistente y recibe la respuesta en streaming
+         * @description Como mucho 1 turno en curso por cuenta y 10 cada 60 s: si no, 429 `/problemas/demasiadas-peticiones` con `Retry-After` (S6-04).
+         */
         post: operations["chat_api_chat_post"];
         delete?: never;
         options?: never;
@@ -1476,7 +1479,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Stream `text/event-stream`. Primero `conversation` (`{"conversation_id": uuid}`); después, en el orden en que ocurren, `tool` (`{"tool": str}`) al empezar cada consulta del asistente (la primera respuesta visible), `step` (`ChatStepOut`: parámetros restituidos, con el cliente como entidad y nunca `c1`, filas y si falló) al terminarla, y `token` (`{"text": str}`) con el texto. Al terminar el turno, `sources` (`ChatSourcesOut`: las entidades citadas, en orden y sin repetir; RF-CO-03), `usage` (`ChatUsageOut`: porcentaje del límite mensual de IA, aviso al 80 % y renovación; puede faltar) y `done` (`{}`). Si el asistente falla, `error` (`ChatErrorOut`, con `code` `limit_reached`, `unavailable` u `other`) en lugar de `done`. Sin panel de pasos al recargar: no hay ruta que lo reconstruya. */
+            /** @description Stream `text/event-stream`. Primero `conversation` (`{"conversation_id": uuid}`); después, en el orden en que ocurren, `tool` (`{"tool": str}`) al empezar cada consulta del asistente (la primera respuesta visible), `step` (`ChatStepOut`: parámetros restituidos, con el cliente como entidad y nunca `c1`, filas y si falló) al terminarla, y `token` (`{"text": str}`) con el texto. Al terminar el turno, `sources` (`ChatSourcesOut`: las entidades citadas, en orden y sin repetir; RF-CO-03), `usage` (`ChatUsageOut`: porcentaje del límite mensual de IA, aviso al 80 % y renovación; puede faltar) y `done` (`{}`). Si el asistente falla, `error` (`ChatErrorOut`, con `code` `limit_reached`, `unavailable` u `other`) en lugar de `done`. Sin panel de pasos al recargar: no hay ruta que lo reconstruya. Si la cuenta no tiene cupo o el asistente no está disponible, el flujo es solo ese `error`, sin `conversation`: el mensaje no se guarda. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1563,6 +1566,15 @@ export interface operations {
             };
             /** @description Datos no válidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

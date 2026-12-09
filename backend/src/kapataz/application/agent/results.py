@@ -21,7 +21,6 @@ logs ni a la traza.
 """
 
 import json
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -30,12 +29,15 @@ from typing import Final
 
 from kapataz.application.agent.figures import FigureBook, format_euros
 from kapataz.application.agent.references import EntityRef, RefTable
+from kapataz.application.data_tags import neutralize_tags as neutralize_data_tags
+from kapataz.application.data_tags import tag_lookalike
 from kapataz.domain.billing.money import Money
 
 RESULT_TAG: Final = "resultado_herramienta"
 # Las etiquetas de datos que usa el prompt: ninguna puede aparecer dentro de un resultado.
 _DATA_TAGS: Final = (RESULT_TAG, "documento_importado", "pagina", "fecha_de_hoy", "fragmento")
-_TAG_LOOKALIKE = re.compile(rf"<(\s*/?\s*)({'|'.join(_DATA_TAGS)})", re.IGNORECASE)
+# También en la vista compatible: ancho completo e invisibles dentro (S6-09).
+_TAG_LOOKALIKE: Final = tag_lookalike(_DATA_TAGS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,7 +98,7 @@ class ToolExecutionError(Exception):
 
 def neutralize_tags(text: str) -> str:
     """Un texto de terceros no puede cerrar el bloque de datos ni abrir otro: «<» pasa a «‹»."""
-    return _TAG_LOOKALIKE.sub(r"‹\1\2", text)
+    return neutralize_data_tags(text, _TAG_LOOKALIKE)
 
 
 def render_result(
@@ -131,12 +133,17 @@ def _value(  # noqa: PLR0911 - un caso por tipo de valor
     figures: FigureBook,
 ) -> object:
     match value:
-        case None | bool() | int() | str():
+        case None | bool() | str():
+            return value
+        case int():
+            # Un número que no es un importe: el modelo puede escribirlo (S6-08).
+            figures.note_number(Decimal(value))
             return value
         case Money():
             marker = figures.register(result_ref, path, value)
             return f"{marker} ({format_euros(value)})"
         case Decimal():
+            figures.note_number(value)
             return format(value, "f")
         case EntityRef():
             return refs.ref_for(value)

@@ -20,11 +20,14 @@ from kapataz.application.agent.query_tools import (
     FEW_SAMPLES,
     NO_CUSTOMERS,
     OPEN_END,
+    QUERY_TIMEOUT,
+    TOO_MANY_DOCUMENTS,
     query_executors,
 )
 from kapataz.application.agent.references import EntityRef, RefKind, RefTable
 from kapataz.application.agent.results import ToolExecutionError, UntrustedText, render_result
 from kapataz.application.agent.tool_specs import (
+    CustomerRankingArgs,
     ListInvoicesArgs,
     ListQuotesArgs,
     SearchCustomersArgs,
@@ -32,6 +35,7 @@ from kapataz.application.agent.tool_specs import (
     UsualPriceArgs,
 )
 from kapataz.application.ports.billing_queries import (
+    BillingQueryTimeoutError,
     CustomerMatch,
     DateRange,
     InvoicedDocument,
@@ -40,6 +44,7 @@ from kapataz.application.ports.billing_queries import (
     SourceKind,
     SourceRef,
 )
+from kapataz.application.use_cases.queries.common import MAX_SUMMED_DOCUMENTS
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.assistant.ids import AgentRunId
 from kapataz.domain.assistant.tools import ToolName
@@ -50,6 +55,7 @@ from kapataz.domain.customers.model import CustomerId
 from kapataz.infrastructure.clock import FrozenClock
 from tests.fakes.billing_queries import ScriptedBillingQueries
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
+from tests.fakes.suspicious_sources import InMemorySuspiciousSources
 
 pytestmark = pytest.mark.req("RF-CO-04")
 
@@ -81,10 +87,12 @@ def _context(**resolved: UUID) -> ToolContext:
     )
 
 
-def _setup(queries: ScriptedBillingQueries) -> dict[ToolName, ToolExecutor]:
+def _setup(
+    queries: ScriptedBillingQueries, suspicious: InMemorySuspiciousSources | None = None
+) -> dict[ToolName, ToolExecutor]:
     factory = MemoryUnitOfWorkFactory()
     factory.billing_queries = queries
-    return query_executors(factory, FrozenClock(NOW))
+    return query_executors(factory, FrozenClock(NOW), suspicious or InMemorySuspiciousSources())
 
 
 def _run(executors, tool: ToolName, arguments, context: ToolContext | None = None):
@@ -229,3 +237,143 @@ def test_precio_habitual_con_pocas_muestras_avisa_y_se_puede_presentar():
     [sample] = output.data["muestras"]
     assert sample["concepto"] == UntrustedText("Punto de luz")
     assert '"cantidad":"3"' in _rendered(output)
+
+
+# ------------------------------------------------------------------ contenido sospechoso (S6-06)
+
+
+def _price_sample(ref: SourceRef) -> PriceSample:
+    return PriceSample(
+        ref=ref,
+        description="Punto de luz",
+        unit_price=Money.of("45.00"),
+        quantity=None,
+        unit=None,
+    )
+
+
+@pytest.mark.req("RN-05")
+@pytest.mark.owasp("LLM01")
+def test_un_concepto_de_un_documento_sospechoso_marca_el_resultado():
+    suspicious = InMemorySuspiciousSources()
+    suspicious.mark_document(TENANT, IMPORTED.id)
+    queries = ScriptedBillingQueries(samples=(_price_sample(IMPORTED), _price_sample(ISSUED)))
+
+    output = _run(
+        _setup(queries, suspicious), ToolName.USUAL_PRICE, UsualPriceArgs(concepto="punto")
+    )
+
+    assert output.suspicious
+    assert 'contenido_sospechoso="si"' in _rendered(output)
+    [(tenant, documents, _)] = suspicious.queries
+    assert tenant == TENANT
+    assert IMPORTED.id in documents
+
+
+@pytest.mark.req("RN-05")
+@pytest.mark.owasp("LLM01")
+def test_un_cliente_que_sale_de_un_documento_sospechoso_marca_el_resultado():
+    suspicious = InMemorySuspiciousSources()
+    suspicious.mark_customer(TENANT, CUSTOMER)
+    queries = ScriptedBillingQueries(customers=(CustomerMatch(id=CUSTOMER, name="Marta Ejemplo"),))
+
+    output = _run(
+        _setup(queries, suspicious), ToolName.SEARCH_CUSTOMERS, SearchCustomersArgs(texto="Marta")
+    )
+
+    assert output.suspicious
+
+
+@pytest.mark.req("RN-05")
+def test_sin_origen_sospechoso_el_resultado_no_se_marca_y_no_cruza_cuentas():
+    suspicious = InMemorySuspiciousSources()
+    # El mismo documento, sospechoso en otra cuenta: aquí no cuenta.
+    suspicious.mark_document(TenantId(UUID(int=99)), IMPORTED.id)
+    queries = ScriptedBillingQueries(samples=(_price_sample(IMPORTED),))
+
+    output = _run(
+        _setup(queries, suspicious), ToolName.USUAL_PRICE, UsualPriceArgs(concepto="punto")
+    )
+
+    assert not output.suspicious
+    assert "contenido_sospechoso" not in _rendered(output)
+
+
+@pytest.mark.req("RF-CO-06")
+def test_un_resultado_sin_referencias_no_pregunta_nada():
+    suspicious = InMemorySuspiciousSources()
+
+    _run(
+        _setup(ScriptedBillingQueries(), suspicious),
+        ToolName.SEARCH_CUSTOMERS,
+        SearchCustomersArgs(texto="Zoe"),
+    )
+
+    assert suspicious.queries == []
+
+
+# ----------------------------------------------------------------- consultas acotadas (S6-14)
+
+
+class _SlowBillingQueries(ScriptedBillingQueries):
+    """La base de datos corta la consulta por ``statement_timeout``."""
+
+    async def invoiced_documents(self, **arguments):
+        raise BillingQueryTimeoutError("sin tiempo")
+
+    async def list_invoices(self, **arguments):
+        raise BillingQueryTimeoutError("sin tiempo")
+
+
+def _too_many_documents() -> ScriptedBillingQueries:
+    document = InvoicedDocument(
+        ref=ISSUED,
+        customer_id=CUSTOMER,
+        customer_name="Marta",
+        base=Money.of("1.00"),
+        tax=Money.of("0.21"),
+    )
+    return ScriptedBillingQueries(invoiced=(document,) * (MAX_SUMMED_DOCUMENTS + 1))
+
+
+@pytest.mark.req("RN-02")
+@pytest.mark.owasp("LLM10")
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        (
+            ToolName.TOTAL_INVOICED,
+            TotalInvoicedArgs(desde=date(2026, 11, 1), hasta=date(2026, 11, 30)),
+        ),
+        (
+            ToolName.CUSTOMER_RANKING,
+            CustomerRankingArgs(desde=date(2026, 11, 1), hasta=date(2026, 11, 30)),
+        ),
+    ],
+)
+def test_demasiados_documentos_piden_acotar_la_consulta_sin_sumar_a_medias(tool, arguments):
+    with pytest.raises(ToolExecutionError) as caught:
+        _run(_setup(_too_many_documents()), tool, arguments)
+
+    assert caught.value.public_message == TOO_MANY_DOCUMENTS
+    assert caught.value.__cause__ is None
+
+
+@pytest.mark.owasp("LLM10")
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        (
+            ToolName.TOTAL_INVOICED,
+            TotalInvoicedArgs(desde=date(2026, 11, 1), hasta=date(2026, 11, 30)),
+        ),
+        (ToolName.LIST_INVOICES, ListInvoicesArgs(desde=date(2026, 1, 1))),
+    ],
+)
+def test_una_consulta_sin_tiempo_pide_un_periodo_mas_corto(tool, arguments):
+    with pytest.raises(ToolExecutionError) as caught:
+        _run(_setup(_SlowBillingQueries()), tool, arguments)
+
+    assert caught.value.public_message == QUERY_TIMEOUT
+    assert caught.value.__cause__ is None
+    assert "sin tiempo" not in caught.value.public_message

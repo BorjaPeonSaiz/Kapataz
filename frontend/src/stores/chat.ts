@@ -310,6 +310,9 @@ export const useChatStore = defineStore("chat", () => {
     clearChat();
   }
 
+  // Cualquier cierre de sesión (logout, 401 de cualquier flujo) vacía también el store.
+  session.onClear(reset);
+
   return {
     messages,
     conversationId,

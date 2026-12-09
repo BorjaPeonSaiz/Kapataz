@@ -9,6 +9,14 @@ que llegue como respuesta HTTP normal y no como un evento a mitad.
 Fase 2.2: al terminar el turno, después de sus fuentes, añade el uso de IA de
 la cuenta en el mes (``UsageStatus``, ADR-028), para el aviso del 80 %. Si no
 se puede leer, el turno termina igual, sin ese evento: la respuesta ya está.
+
+Fase 2.4 (S6-04): antes de abrir el turno, la admisión (``ChatAdmission``)
+comprueba con lecturas que la primera petición al modelo podrá salir: el
+interruptor, la ruta con modelo, el límite de la cuenta y el tope global.
+Si no, el flujo es solo el error, sin guardar el mensaje, sin traza y sin
+seudonimizar nada: una cuenta sin cupo no gasta CPU ni escribe. El error
+llega como el evento ``error`` de siempre (``limit_reached`` o
+``unavailable``), y la SPA devuelve el mensaje al campo de texto.
 """
 
 import logging
@@ -18,8 +26,10 @@ from typing import Final
 
 from kapataz.application.agent.events import AgentEvent, TurnFinished
 from kapataz.application.agent.orchestrator import AgentOrchestrator
+from kapataz.application.ai_usage.chat_admission import ChatAdmission
 from kapataz.application.ai_usage.monthly_usage import MonthlyUsageReader
 from kapataz.application.errors import ApplicationError
+from kapataz.application.ports.llm import LlmUnavailableError
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.domain.accounts.errors import SubscriptionInactiveError
 from kapataz.domain.accounts.model import AuthenticatedUser, TenantId
@@ -41,10 +51,13 @@ class StreamChatReply:
         orchestrator: AgentOrchestrator,
         subscriptions: SubscriptionPort,
         usage: MonthlyUsageReader | None = None,
+        *,
+        admission: ChatAdmission | None = None,
     ) -> None:
         self._orchestrator = orchestrator
         self._subscriptions = subscriptions
         self._usage = usage
+        self._admission = admission
 
     async def start(
         self,
@@ -56,7 +69,8 @@ class StreamChatReply:
 
         ``ConversationNotFoundError`` si la conversación no es del usuario. La
         seudonimización va ya dentro del flujo: si falla, llega como evento
-        de error y no se envía nada.
+        de error y no se envía nada. Si la admisión no deja empezar el
+        turno, el flujo es solo su error (ver el docstring del módulo).
         """
         if not 1 <= len(message) <= MAX_CHAT_MESSAGE_LENGTH or not message.strip():
             msg = f"El mensaje debe tener entre 1 y {MAX_CHAT_MESSAGE_LENGTH} caracteres."
@@ -64,6 +78,11 @@ class StreamChatReply:
         if not await self._subscriptions.is_active(user.tenant_id):
             raise SubscriptionInactiveError("Suscripción inactiva.")
         prepared = await self._orchestrator.prepare(user, message, conversation_id)
+        if self._admission is not None:
+            try:
+                await self._admission.admit(user.tenant_id)
+            except LlmUnavailableError as error:
+                return _refused(error)
         return self._with_usage(user.tenant_id, self._orchestrator.run(prepared))
 
     async def _with_usage(
@@ -80,3 +99,11 @@ class StreamChatReply:
                         _log.warning("uso_de_ia_no_leido tipo=%s", type(error).__name__)
                         continue
                     yield status
+
+
+async def _refused(error: LlmUnavailableError) -> AsyncGenerator[AgentEvent]:
+    """Un turno que no empieza: su flujo no tiene eventos y lanza el error de la admisión."""
+    nothing: tuple[AgentEvent, ...] = ()
+    for event in nothing:
+        yield event
+    raise error

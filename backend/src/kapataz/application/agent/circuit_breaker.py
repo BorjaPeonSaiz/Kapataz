@@ -8,7 +8,10 @@ petición falla al momento con ``LlmUnavailableError``, que la API convierte en
 el evento ``error`` con ``code: unavailable``. Lo que no usa IA sigue igual.
 
 - **Qué es un fallo:** ``LlmUnavailableError`` que viene de la API (429, 5xx,
-  red, tiempo agotado, un corte a mitad). No lo son el límite de la cuenta
+  red, tiempo agotado hasta el primer evento, un corte a mitad). No lo es el
+  plazo total de 60 s de una respuesta que ya estaba llegando
+  (``LlmStreamTimeoutError``, S6-07): la API respondía, y una respuesta larga
+  no dice que el proveedor esté caído. Tampoco el límite de la cuenta
   (``LlmLimitReachedError``) ni la ruta sin modelo (``LlmNotConfiguredError``):
   Claude no ha llegado a recibir nada. Tampoco una respuesta que no sirve
   (``LlmAnsweredError``) ni una petición mal hecha (``LlmRequestError``):
@@ -38,6 +41,7 @@ from kapataz.application.ports.structured_llm import (
     LlmLimitReachedError,
     LlmNotConfiguredError,
     LlmRequestError,
+    LlmStreamTimeoutError,
     LlmUnavailableError,
 )
 from kapataz.domain.accounts.model import TenantId
@@ -133,6 +137,10 @@ class GuardedLlm:
                 yield event
         except (LlmLimitReachedError, LlmNotConfiguredError):
             # Claude no ha recibido nada: ni falla ni responde.
+            raise
+        except LlmStreamTimeoutError:
+            # La respuesta estaba llegando cuando se acabó el plazo total: la API responde.
+            self._breaker.record_success()
             raise
         except LlmUnavailableError:
             self._breaker.record_failure()

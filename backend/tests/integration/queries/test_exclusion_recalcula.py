@@ -103,7 +103,7 @@ def test_en_la_transaccion_que_excluye_ya_no_cuenta_y_si_se_deshace_vuelve(app_f
             await uow.historical.delete_for_document(h2_document.id)
             await uow.documents.save(document.exclude())
             invoiced = await uow.billing_queries.invoiced_documents(
-                period=_LAST_YEAR, customer_id=None
+                period=_LAST_YEAR, customer_id=None, limit=50
             )
             samples = await uow.billing_queries.price_samples(CUADRO, limit=50)
             # Sin commit: la unidad de trabajo deshace al salir.

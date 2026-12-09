@@ -14,11 +14,21 @@ el id real que resolvió el orquestador desde una referencia del turno
 
 - Un periodo con solo una fecha queda abierto por el otro lado.
 - Un cliente que ya no existe vuelve al modelo como error, sin más datos.
+- **Contenido sospechoso** (S6-06, ADR-019): cada resultado se marca como
+  sospechoso si cita un documento del histórico con contenido sospechoso o
+  un cliente que aparece en uno (``SuspiciousSourcesPort``), igual que los
+  de ``buscar_trabajos_similares`` (S5-07). El orquestador deja entonces la
+  conversación sin escrituras.
+- **Consultas acotadas** (S6-14): si el periodo tiene demasiados documentos
+  para sumarlos o la consulta pasa de su tiempo en la base de datos, el modelo
+  recibe qué hacer (acotar el periodo o el cliente), no el error genérico.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import date
 from typing import Final
+from uuid import UUID
 
 from kapataz.application.agent.executors import ToolContext, ToolExecutor
 from kapataz.application.agent.references import DocumentType, EntityInfo, EntityRef, RefKind
@@ -39,16 +49,19 @@ from kapataz.application.agent.tool_specs import (
     UsualPriceArgs,
 )
 from kapataz.application.ports.billing_queries import (
+    BillingQueryTimeoutError,
     DateRange,
     InvoiceSource,
     SourceKind,
     SourceRef,
 )
 from kapataz.application.ports.persistence import UnitOfWorkFactory
+from kapataz.application.ports.suspicious_sources import SuspiciousSourcesPort
 from kapataz.application.use_cases.queries.common import (
     CustomerNotFoundError,
     InvoicedAmounts,
     InvoicedGrouping,
+    TooManyDocumentsError,
 )
 from kapataz.application.use_cases.queries.list_invoices import InvoiceFilters, ListInvoices
 from kapataz.application.use_cases.queries.list_quotes import (
@@ -78,6 +91,11 @@ CUSTOMER_NOT_FOUND: Final = "Ese cliente ya no existe en la cuenta."
 NO_CUSTOMERS: Final = "Ningún cliente se llama así."
 NO_PRICE: Final = "No hay ninguna línea facturada de ese concepto."
 FEW_SAMPLES: Final = "Menos de 3 muestras: el precio es orientativo (RN-07)."
+TOO_MANY_DOCUMENTS: Final = (
+    "Hay demasiados documentos en ese periodo para sumarlos de una vez: "
+    "acota el periodo (por años) o el cliente."
+)
+QUERY_TIMEOUT: Final = "La consulta ha tardado demasiado; prueba con un periodo más corto."
 
 _REF_KINDS: Final = {
     SourceKind.ISSUED_INVOICE: RefKind.INVOICE,
@@ -457,9 +475,82 @@ def _breakdown(breakdown: InvoicedBreakdown) -> Mapping[str, ToolValue]:
     }
 
 
-def query_executors(uow_factory: UnitOfWorkFactory, clock: Clock) -> dict[ToolName, ToolExecutor]:
-    """Los ejecutores de las siete consultas sobre la facturación, con sus casos de uso."""
-    return {
+class BoundedQueryExecutor:
+    """Dice al modelo cómo acotar una consulta que no cabe o no termina a tiempo (S6-14).
+
+    ``TooManyDocumentsError`` y ``BillingQueryTimeoutError`` no llevan datos
+    de la cuenta: el modelo recibe un texto fijo con lo que puede hacer.
+    """
+
+    def __init__(self, inner: ToolExecutor) -> None:
+        self._inner = inner
+
+    async def execute(self, context: ToolContext, arguments: ToolArguments) -> ToolOutput:
+        try:
+            return await self._inner.execute(context, arguments)
+        except TooManyDocumentsError:
+            raise ToolExecutionError(TOO_MANY_DOCUMENTS) from None
+        except BillingQueryTimeoutError:
+            raise ToolExecutionError(QUERY_TIMEOUT) from None
+
+
+class SuspicionMarkingExecutor:
+    """Marca como sospechoso el resultado que cita un documento o un cliente sospechoso (S6-06).
+
+    Mira las referencias del resultado: los documentos del histórico
+    (``RefKind.DOCUMENT``) y los clientes (``RefKind.CUSTOMER`` y el cliente de
+    cada documento). Si la comprobación falla, la herramienta falla: el
+    resultado no llega al modelo sin saber si es sospechoso (fallo cerrado).
+    """
+
+    def __init__(self, inner: ToolExecutor, sources: SuspiciousSourcesPort) -> None:
+        self._inner = inner
+        self._sources = sources
+
+    async def execute(self, context: ToolContext, arguments: ToolArguments) -> ToolOutput:
+        output = await self._inner.execute(context, arguments)
+        if output.suspicious:
+            return output
+        documents: set[UUID] = set()
+        customers: set[UUID] = set()
+        _collect_origins(output.data, documents, customers)
+        if not documents and not customers:
+            return output
+        suspicious = await self._sources.any_suspicious(
+            context.tenant_id, documents=documents, customers=customers
+        )
+        return replace(output, suspicious=True) if suspicious else output
+
+
+def _collect_origins(value: ToolValue, documents: set[UUID], customers: set[UUID]) -> None:
+    """Los documentos del histórico y los clientes que cita un resultado, a cualquier nivel."""
+    match value:
+        case EntityRef(kind=kind, id=entity_id, info=info):
+            if kind is RefKind.DOCUMENT:
+                documents.add(entity_id)
+            elif kind is RefKind.CUSTOMER:
+                customers.add(entity_id)
+            if info is not None and info.customer_id is not None:
+                customers.add(info.customer_id)
+        case Mapping():
+            for item in value.values():
+                _collect_origins(item, documents, customers)
+        case Sequence() if not isinstance(value, str):
+            for item in value:
+                _collect_origins(item, documents, customers)
+        case _:
+            pass
+
+
+def query_executors(
+    uow_factory: UnitOfWorkFactory, clock: Clock, suspicious: SuspiciousSourcesPort
+) -> dict[ToolName, ToolExecutor]:
+    """Los ejecutores de las siete consultas sobre la facturación, con sus casos de uso.
+
+    Todos detrás de ``BoundedQueryExecutor`` (S6-14) y de
+    ``SuspicionMarkingExecutor`` (S6-06).
+    """
+    executors: dict[ToolName, ToolExecutor] = {
         ToolName.SEARCH_CUSTOMERS: SearchCustomersExecutor(SearchCustomers(uow_factory)),
         ToolName.TOTAL_INVOICED: TotalInvoicedExecutor(TotalInvoiced(uow_factory, clock)),
         ToolName.CUSTOMER_RANKING: CustomerRankingExecutor(RankCustomers(uow_factory, clock)),
@@ -469,4 +560,8 @@ def query_executors(uow_factory: UnitOfWorkFactory, clock: Clock) -> dict[ToolNa
         ToolName.OUTSTANDING_PAYMENTS: OutstandingPaymentsExecutor(
             ListOutstandingPayments(uow_factory, clock)
         ),
+    }
+    return {
+        name: SuspicionMarkingExecutor(BoundedQueryExecutor(executor), suspicious)
+        for name, executor in executors.items()
     }

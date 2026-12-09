@@ -61,10 +61,13 @@ from kapataz.application.use_cases.documents.watch_document_progress import (
     ProgressReady,
     ProgressResync,
 )
+from kapataz.infrastructure.logging.exception_summary import exception_summary
 
 SSE_MEDIA_TYPE = "text/event-stream"
-# no-cache y X-Accel-Buffering: no para que ningún proxy acumule el stream (ADR-014).
-SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+# no-store: los eventos llevan datos de la cuenta y no se guardan en ninguna caché,
+# ni la del navegador (S6-10). X-Accel-Buffering: no, para que ningún proxy
+# acumule el stream (ADR-014).
+SSE_HEADERS = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
 ASSISTANT_UNAVAILABLE = "El asistente no está disponible ahora. Inténtalo más tarde."
 ASSISTANT_LIMIT_REACHED = (
     "Has llegado al límite de uso del asistente de este mes. Lo que no usa IA sigue funcionando."
@@ -200,9 +203,10 @@ async def chat_events(events: AsyncIterator[AgentEvent]) -> AsyncIterator[str]:
         _log.warning("llm_no_disponible", tipo=type(error).__name__)
         yield _error_event("unavailable", ASSISTANT_UNAVAILABLE)
         return
-    except Exception:  # noqa: BLE001 - se registra y se avisa con un evento error
+    except Exception as error:  # noqa: BLE001 - se registra y se avisa con un evento error
         # El stream ya empezó con 200: el fallo solo puede llegar como evento.
-        _log.exception("chat_fallido")
+        # Sin el mensaje de la excepción, que puede citar el turno (S6-05).
+        _log.error("chat_fallido", **exception_summary(error))
         yield _error_event("other", ASSISTANT_FAILED)
         return
     yield format_event("done", {})
@@ -242,8 +246,8 @@ async def progress_events(events: AsyncIterator[ProgressEvent]) -> AsyncIterator
     try:
         async for event in events:
             yield _progress_event(event)
-    except Exception:  # noqa: BLE001 - el flujo ya empezó con 200
-        _log.exception("progreso_fallido")
+    except Exception as error:  # noqa: BLE001 - el flujo ya empezó con 200
+        _log.error("progreso_fallido", **exception_summary(error))
 
 
 def _progress_event(event: ProgressEvent) -> str:

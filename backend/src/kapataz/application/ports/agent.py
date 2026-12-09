@@ -156,6 +156,17 @@ class AgentTraceStore(Protocol):
         """Llamadas permitidas y válidas a ``tool`` en la cuenta desde ``since`` (S5-04)."""
         ...
 
+    async def suspicious_result_seen(
+        self, tenant_id: TenantId, conversation_id: ConversationId
+    ) -> bool:
+        """Si algún turno de la conversación recibió un resultado sospechoso (ADR-019, S6-06).
+
+        Lo dice la traza (``agent_steps.suspicious``), que se queda aunque se
+        borre el texto. Con eso, la restricción de escrituras dura toda la
+        conversación y no solo el turno del resultado.
+        """
+        ...
+
 
 class AgentStore(ConversationStore, AgentTraceStore, Protocol):
     """Los dos puertos con un mismo adaptador (``PostgresAgentStore``)."""

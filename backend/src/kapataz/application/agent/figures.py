@@ -10,15 +10,25 @@ Además, una **comprobación** sobre todo el texto del modelo, mientras llega:
 
 - un marcador que no existe (inventado, o de otro turno) no se sustituye por
   nada: se cambia por «(cifra no disponible)»;
-- un importe escrito a mano (una cifra con «€» o «euros») solo se deja si es
-  exactamente uno de los que han dado las herramientas en este turno o uno que
-  ya se mostró en la conversación; si no, se cambia por «(cifra no
-  verificada)». Es la red por si el modelo calcula: una suma, un IVA o una
-  media inventados no llegan al usuario.
+- un importe escrito a mano (una cifra con «€», «euros» o «EUR», delante o
+  detrás) solo se deja si es exactamente uno de los que han dado las
+  herramientas en este turno o uno que ya se mostró en la conversación; si no,
+  se cambia por «(cifra no verificada)». Es la red por si el modelo calcula:
+  una suma, un IVA o una media inventados no llegan al usuario;
+- una cifra **con forma de importe pero sin moneda** (S6-08): con decimales
+  («1.234,56», «234,50», «1234.56») o con separador de miles («12.500»). Pasa
+  lo mismo, salvo que además se deja si es un número que ha devuelto una
+  herramienta (una cantidad, un número de documentos).
 
-Solo se vigilan los importes en euros: un año, una cantidad de horas o un
-número de facturas no son importes. Los porcentajes de IVA o de retención los
+No se vigilan los números que no tienen forma de importe: un año, una fecha
+(«08.12.2026»), un NIF, un número de factura («FK-2026-0001»), un entero sin
+separador de miles («12 facturas») ni una cantidad con su unidad («2,50
+horas», «12,75 m²», «21,00 %»). Los porcentajes de IVA o de retención los
 prohíbe el prompt; esta comprobación no los toca.
+
+La comprobación mira el carácter anterior a cada cifra (que no sea parte de
+un identificador): el guardia recuerda el último carácter que ya comprobó,
+así que el resultado no depende de cómo lleguen los trozos.
 
 ``FigureReport`` cuenta lo que ha pasado, sin ninguna cifra: va a los logs y a
 la evaluación (docs/04).
@@ -45,21 +55,52 @@ _CURRENCY = r"(?:€|(?i:euros?|eur)\b)"
 _NUMBER = (
     rf"-?(?:[0-9]{{1,3}}(?:[.{_NBSP} ][0-9]{{3}})+(?:,[0-9]{{1,2}})?|[0-9]+(?:[.,][0-9]{{1,2}})?)"
 )
-# Un marcador (con el «€» que el modelo añada detrás, que sobra) o un importe en euros.
+# Con forma de importe y sin moneda (S6-08): con decimales o con separador de
+# miles, y que no sea parte de un identificador ni de una fecha (ni letra, ni
+# cifra, ni «.», «,», «/» o «-» pegados delante o detrás, ni una letra
+# detrás, como en un NIF con puntos).
+_BARE_NUMBER = (
+    r"(?<![\w.,/-])(?:-(?=[0-9]))?"
+    r"(?:[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?|[0-9]+,[0-9]{2}|[0-9]+\.[0-9]{2})"
+    r"(?![0-9])(?![.,/-][0-9])(?!-?[^\W\d_])"
+)
+# Una cantidad con su unidad no es un importe: «2,50 horas», «12,75 m²», «21,00 %».
+_UNIT_SYMBOLS = (
+    "%\N{PER MILLE SIGN}\N{DEGREE SIGN}"
+    "\N{MASCULINE ORDINAL INDICATOR}\N{FEMININE ORDINAL INDICATOR}"
+)
+_UNIT_WORDS = (
+    "m[23\N{SUPERSCRIPT TWO}\N{SUPERSCRIPT THREE}]?|cm|mm|km|ml|cl|l|kg|g|t|h|min|kw|kwh|w"
+    "|uds?|unidad(?:es)?|metros?|cent[ií]metros?|mil[ií]metros?|kil[oó]metros?|litros?"
+    "|kilos?|kilogramos?|gramos?|toneladas?|horas?|minutos?|segundos?|d[ií]as?|semanas?"
+    "|mes(?:es)?|a[ñn]os?|piezas?|rollos?|sacos?|cajas?|palets?|puntos?|veces"
+)
+_BARE_UNIT = rf"{_SPACE}?(?:[{_UNIT_SYMBOLS}]|(?i:{_UNIT_WORDS})(?![^\W\d_]))"
+# Un marcador (con el «€» que el modelo añada detrás, que sobra), un importe en
+# euros o una cifra con forma de importe sin moneda.
 _FIGURE = re.compile(
     rf"{OPEN}(?P<key>[^{CLOSE}\n]{{0,120}}){CLOSE}(?:{_SPACE}?{_CURRENCY})?"
     rf"|(?P<number>{_NUMBER}){_SPACE}?{_CURRENCY}"
-    rf"|€{_SPACE}?(?P<prefixed>{_NUMBER})"
+    rf"|(?:€|EUR\b){_SPACE}?(?P<prefixed>{_NUMBER})"
+    rf"|(?P<bare>{_BARE_NUMBER})(?!{_BARE_UNIT})"
 )
 _VALID_KEY = re.compile(_KEY)
-# Lo que puede ser el principio de un marcador o de un importe, al final de un trozo.
+# Lo que puede ser el principio de un marcador o de un importe, al final de un
+# trozo. Detrás de una cifra, cualquier palabra a medias: puede ser la moneda
+# («300 eu»), la unidad que dice que no es un importe («2,50 ho») o lo que
+# hace de la cifra parte de otra cosa («12.345.678-», «1.234,56/»). Delante,
+# la moneda a medias («E», «EUR ») o el signo («-»).
 _EURO_PREFIX = r"(?:[eE](?:[uU](?:[rR](?:[oO][sS]?)?)?)?)?"
 _PENDING_MARKER = re.compile(rf"{OPEN}[^{CLOSE}\n]{{0,120}}\Z")
 _PENDING_AMOUNT = re.compile(
-    rf"(?:€{_SPACE}?)?-?[0-9][0-9.,{_NBSP} ]*{_SPACE}?{_EURO_PREFIX}\Z"
+    rf"(?:€{_SPACE}?)?-?[0-9][0-9.,{_NBSP} ]*[/-]?[^\W\d_]{{0,16}}\Z"
     rf"|{OPEN}[^{CLOSE}\n]{{0,120}}{CLOSE}{_SPACE}?{_EURO_PREFIX}\Z"
     rf"|€{_SPACE}?\Z"
+    rf"|(?<![\w])E(?:U(?:R{_SPACE}?)?)?\Z"
+    rf"|(?<![\w.,/-])-\Z"
 )
+# Lo que, detrás de una cifra ya completa, aún puede alargarla o cambiarla.
+_PENDING_TAIL = re.compile(rf"[0-9.,{_NBSP} ]*[/-]?[^\W\d_]{{0,16}}\Z")
 _MAX_PENDING: Final = 160
 
 
@@ -93,11 +134,17 @@ def amounts_in(text: str) -> frozenset[Decimal]:
 
 
 class FigureBook:
-    """Los importes que han devuelto las herramientas en el turno, con su marcador."""
+    """Los importes que han devuelto las herramientas en el turno, con su marcador.
+
+    Guarda aparte los demás números de los resultados (cantidades, número de
+    documentos): una cifra sin moneda que es uno de ellos no es un importe
+    inventado.
+    """
 
     def __init__(self, *, allowed: Iterable[Decimal] = ()) -> None:
         self._by_key: dict[str, Money] = {}
         self._allowed: set[Decimal] = set(allowed)
+        self._numbers: set[Decimal] = set()
 
     def __repr__(self) -> str:
         return f"FigureBook(figures={len(self._by_key)})"
@@ -116,11 +163,18 @@ class FigureBook:
         self._allowed.add(money.amount)
         return f"{OPEN}{key}{CLOSE}"
 
+    def note_number(self, value: Decimal) -> None:
+        """Un número de un resultado que no es un importe (una cantidad, un recuento)."""
+        self._numbers.add(value)
+
     def value_of(self, key: str) -> Money | None:
         return self._by_key.get(key)
 
     def is_known(self, amount: Decimal) -> bool:
         return amount in self._allowed
+
+    def is_tool_number(self, value: Decimal) -> bool:
+        return value in self._allowed or value in self._numbers
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,11 +197,14 @@ class FigureGuard:
 
     Retiene el final de un trozo solo si puede ser el principio de un marcador
     o de un importe («1.23», «300 eu», «⟦r2.to»), igual que ``StreamRestorer``
-    con los seudónimos, y lo suelta en cuanto se sabe qué es.
+    con los seudónimos, y lo suelta en cuanto se sabe qué es. Recuerda el
+    último carácter que ya comprobó: una cifra sin moneda depende de lo que
+    lleva delante.
     """
 
     def __init__(self, book: FigureBook) -> None:
         self._book = book
+        self._before = ""
         self._pending = ""
         self._markers = 0
         self._unknown = 0
@@ -155,18 +212,18 @@ class FigureGuard:
         self._unverified = 0
 
     def feed(self, chunk: str) -> str:
-        text = self._pending + chunk
-        start = _hold_from(text)
-        if len(text) - start <= _MAX_PENDING:
-            self._pending = text[start:]
-            text = text[:start]
-        else:
-            self._pending = ""
-        return self._check(text)
+        text = self._before + self._pending + chunk
+        offset = len(self._before)
+        start = _hold_from(text, offset)
+        if len(text) - start > _MAX_PENDING:
+            start = len(text)
+        self._pending = text[start:]
+        return self._check(text, offset, start)
 
     def flush(self) -> str:
-        text, self._pending = self._pending, ""
-        return self._check(text)
+        text = self._before + self._pending
+        self._pending = ""
+        return self._check(text, len(self._before), len(text))
 
     @property
     def report(self) -> FigureReport:
@@ -177,8 +234,19 @@ class FigureGuard:
             unverified_amounts=self._unverified,
         )
 
-    def _check(self, text: str) -> str:
-        return _FIGURE.sub(self._replacement, text) if text else text
+    def _check(self, text: str, start: int, end: int) -> str:
+        """``text[start:end]`` comprobado; lo de antes de ``start`` solo es contexto."""
+        if end <= start:
+            return ""
+        shown: list[str] = []
+        position = start
+        for match in _FIGURE.finditer(text, start, end):
+            shown.append(text[position : match.start()])
+            shown.append(self._replacement(match))
+            position = match.end()
+        shown.append(text[position:end])
+        self._before = text[end - 1]
+        return "".join(shown)
 
     def _replacement(self, match: re.Match[str]) -> str:
         key = match.group("key")
@@ -189,40 +257,48 @@ class FigureGuard:
                 return UNAVAILABLE_FIGURE
             self._markers += 1
             return format_euros(money)
-        number = match.group("number") or match.group("prefixed")
-        value = parse_amount(number)
-        if value is not None and self._book.is_known(value):
+        bare = match.group("bare")
+        value = parse_amount(bare or match.group("number") or match.group("prefixed"))
+        known = value is not None and (
+            self._book.is_tool_number(value) if bare is not None else self._book.is_known(value)
+        )
+        if known:
             self._copied += 1
             return match.group()
         self._unverified += 1
         return UNVERIFIED_FIGURE
 
 
-def _hold_from(text: str) -> int:
+def _hold_from(text: str, offset: int = 0) -> int:
     """Desde dónde retener el final de ``text``; ``len(text)`` si no hay nada que retener.
+
+    Lo de antes de ``offset`` ya se comprobó y solo es contexto.
 
     Lo que puede empezar un marcador o un importe se retiene, pero nunca se
     corta una cifra ya completa: en «999,99 € » el «€ » del final también
     podría empezar «€ 300», y retenerlo solo dejaría pasar «999,99» sin su
     moneda, sin comprobar. Si la retención cae dentro de una cifra que ya
     termina antes del final, se sigue buscando detrás; si la cifra llega al
-    final (puede seguir: «300 eur» → «300 euros»), se retiene entera.
+    final (puede seguir: «300 eur» → «300 euros»), o solo la sigue algo que
+    aún puede alargarla («€ 1.234,» → «€ 1.234,50»), se retiene entera.
     """
-    position = 0
+    position = offset
     while True:
         held = _PENDING_MARKER.search(text, position) or _PENDING_AMOUNT.search(text, position)
         if held is None:
             return len(text)
         start = held.start()
         figure = next(
-            (match for match in _FIGURE.finditer(text) if match.end() > start),
+            (match for match in _FIGURE.finditer(text, offset) if match.end() > start),
             None,
         )
         if figure is None or figure.start() >= start:
             # La retención empieza antes de cualquier cifra o con ella: se retiene todo.
             return start
-        if figure.end() < len(text):
+        if figure.end() < len(text) and not _PENDING_TAIL.match(text, figure.end()):
             # Empieza dentro de una cifra ya terminada: se busca detrás de ella.
             position = figure.end()
             continue
+        # La cifra llega al final o lo que la sigue aún puede cambiarla
+        # («EUR 1.234,» → «EUR 1.234,50»): se retiene entera.
         return figure.start()

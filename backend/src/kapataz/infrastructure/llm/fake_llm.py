@@ -10,7 +10,7 @@ con su ``ModelTurn``, o el error tipado que daría el adaptador real.
 - **Guion** (pruebas): ``script`` es la lista de respuestas, una por llamada a
   ``stream_chat`` y en orden, con texto, llamadas a herramientas o un fallo
   (``FakeFailure``: 429, 5xx, 400, sin configurar, ``refusal``,
-  ``max_tokens`` o un corte a mitad del flujo). Si el guion se acaba, la
+  ``max_tokens``, un corte a mitad del flujo o el plazo total). Si el guion se acaba, la
   siguiente llamada falla con ``AssertionError``: nunca se inventa una
   respuesta.
 
@@ -46,6 +46,7 @@ from kapataz.application.ports.structured_llm import (
     LlmNotConfiguredError,
     LlmRefusalError,
     LlmRequestError,
+    LlmStreamTimeoutError,
     LlmUsage,
 )
 
@@ -72,6 +73,9 @@ class FakeFailure(StrEnum):
     NOT_CONFIGURED = "sin_configurar"
     # Con el flujo abierto: emite el texto (o ``fail_after_chunks`` trozos), los tokens y el error.
     CUT = "corte"
+    # El plazo total con la respuesta ya llegando (S6-07): como ``CUT``, pero
+    # con ``LlmStreamTimeoutError``, que el interruptor no cuenta como fallo.
+    TIMEOUT = "tiempo_total"
     REFUSAL = "refusal"
     MAX_TOKENS = "max_tokens"
 
@@ -147,7 +151,7 @@ class FakeLlm:
         usage = LlmUsage(input_tokens=_input_tokens(request), output_tokens=0)
         chunks = reply.chunks
         limit = reply.fail_after_chunks
-        if limit is None and reply.failure is FakeFailure.CUT:
+        if limit is None and reply.failure in {FakeFailure.CUT, FakeFailure.TIMEOUT}:
             limit = 0
         emitted = ""
         for index, chunk in enumerate(chunks):
@@ -166,6 +170,10 @@ class FakeLlm:
             yield UsageReported(usage, FAKE_MODEL, complete=False)
             msg = "FakeLlm: fallo simulado."
             raise LlmUnavailableError(msg)
+        if reply.failure is FakeFailure.TIMEOUT:
+            yield UsageReported(usage, FAKE_MODEL, complete=False)
+            msg = "FakeLlm: plazo total simulado."
+            raise LlmStreamTimeoutError(msg)
         if reply.failure is FakeFailure.REFUSAL:
             yield UsageReported(usage, FAKE_MODEL)
             msg = "FakeLlm: rechazo simulado."

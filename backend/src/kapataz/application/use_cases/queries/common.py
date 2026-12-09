@@ -17,14 +17,21 @@ interfaz y la traza enseñen las fechas exactas.
 
 La rectificativa cuenta en la fecha y el cliente de la rectificativa: es el
 documento que lo cambia.
+
+**Tope de lo que se suma (S6-14).** ``total_facturado`` y
+``ranking_clientes`` suman todos los documentos del periodo: una suma con
+una parte de ellos sería una cifra falsa (RN-02). Por eso no se trunca: si el
+periodo tiene más de ``MAX_SUMMED_DOCUMENTS``, lanza ``TooManyDocumentsError``
+y la herramienta le dice al modelo que acote el periodo o el cliente.
 """
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
-from typing import Self
+from typing import Final, Self
 
+from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.billing_queries import (
     QUERY_TIMEZONE,
     DateRange,
@@ -37,20 +44,35 @@ from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import CustomerId
 
 __all__ = [
+    "MAX_SUMMED_DOCUMENTS",
     "QUERY_TIMEZONE",
     "CustomerNotFoundError",
     "InvoicedAmounts",
     "InvoicedGrouping",
     "PeriodSpec",
     "RelativePeriod",
+    "TooManyDocumentsError",
     "add_up",
     "bucket_of",
     "check_limit",
+    "invoiced_to_add_up",
     "net_amounts",
     "require_customer",
     "resolve_period",
     "today_in",
 ]
+
+
+# Documentos que se suman como mucho en una consulta. Un autónomo de oficio
+# emite del orden de cientos de facturas al año: caben varios años enteros, y la
+# memoria y el tiempo de la consulta siguen acotados (S6-14).
+MAX_SUMMED_DOCUMENTS: Final = 5000
+
+
+class TooManyDocumentsError(ApplicationError):
+    """El periodo tiene más documentos de los que se suman de una vez: hay que acotarlo."""
+
+    slug = "consulta-demasiado-amplia"
 
 
 class RelativePeriod(StrEnum):
@@ -175,6 +197,19 @@ def check_limit(limit: int, maximum: int) -> None:
     if not 1 <= limit <= maximum:
         msg = f"Se piden de 1 a {maximum} resultados."
         raise ValueError(msg)
+
+
+async def invoiced_to_add_up(
+    uow: UnitOfWork, period: DateRange, customer_id: CustomerId | None
+) -> tuple[InvoicedDocument, ...]:
+    """Todos los documentos facturados del periodo, o ``TooManyDocumentsError`` si no caben."""
+    documents = await uow.billing_queries.invoiced_documents(
+        period=period, customer_id=customer_id, limit=MAX_SUMMED_DOCUMENTS + 1
+    )
+    if len(documents) > MAX_SUMMED_DOCUMENTS:
+        msg = f"El periodo tiene más de {MAX_SUMMED_DOCUMENTS} documentos."
+        raise TooManyDocumentsError(msg)
+    return documents
 
 
 async def require_customer(uow: UnitOfWork, customer_id: CustomerId | None) -> None:

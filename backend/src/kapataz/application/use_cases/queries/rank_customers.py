@@ -13,6 +13,7 @@ from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.use_cases.queries.common import (
     PeriodSpec,
     check_limit,
+    invoiced_to_add_up,
     resolve_period,
     today_in,
 )
@@ -64,7 +65,7 @@ class RankCustomers:
         dates = resolve_period(period, today_in(self._clock))
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
-            documents = await uow.billing_queries.invoiced_documents(period=dates, customer_id=None)
+            documents = await invoiced_to_add_up(uow, dates, None)
         candidates = [
             (members, amounts)
             for members in by_customer(documents).values()

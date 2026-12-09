@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import func, insert, select, text, update
+from sqlalchemy import exists, func, insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from kapataz.application.ports.agent import (
@@ -215,3 +215,20 @@ class PostgresAgentStore:
                 )
             )
         return int(count or 0)
+
+    async def suspicious_result_seen(
+        self, tenant_id: TenantId, conversation_id: ConversationId
+    ) -> bool:
+        async with self._tenant(tenant_id) as conn:
+            seen = await conn.scalar(
+                select(
+                    exists().where(
+                        AgentRunRow.tenant_id == tenant_id,
+                        AgentRunRow.conversation_id == conversation_id,
+                        AgentStepRow.tenant_id == AgentRunRow.tenant_id,
+                        AgentStepRow.agent_run_id == AgentRunRow.id,
+                        AgentStepRow.suspicious.is_(True),
+                    )
+                )
+            )
+        return bool(seen)

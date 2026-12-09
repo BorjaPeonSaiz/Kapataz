@@ -19,6 +19,7 @@ from kapataz.application.agent.executors import ToolExecutor, ToolRegistry
 from kapataz.application.agent.orchestrator import AgentOrchestrator, LlmBinder, UnmeteredBinder
 from kapataz.application.agent.query_tools import query_executors
 from kapataz.application.agent.similar_work import SimilarWorkExecutor
+from kapataz.application.ai_usage.chat_admission import ChatAdmission, ChatAdmissionGate
 from kapataz.application.ai_usage.metering import (
     AiUsageMeter,
     AiUsagePolicy,
@@ -40,6 +41,7 @@ from kapataz.application.ports.search import SearchPort
 from kapataz.application.ports.security import PasswordHasher
 from kapataz.application.ports.structured_llm import AiSettingsPort, StructuredLlmPort
 from kapataz.application.ports.subscriptions import SubscriptionPort
+from kapataz.application.ports.suspicious_sources import SuspiciousSourcesPort
 from kapataz.application.services import AppServices
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
@@ -96,9 +98,13 @@ from kapataz.infrastructure.persistence.agent_store import PostgresAgentStore
 from kapataz.infrastructure.persistence.database import SqlDatabaseProbe, create_engine
 from kapataz.infrastructure.persistence.document_changes import PostgresDocumentChangeFeed
 from kapataz.infrastructure.persistence.platform_settings import SqlAiSettings
+from kapataz.infrastructure.persistence.suspicious_sources import SqlSuspiciousSources
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
-from kapataz.infrastructure.privacy.presidio_pseudonymizer import PresidioPseudonymizer
+from kapataz.infrastructure.privacy.presidio_pseudonymizer import (
+    CHAT_PSEUDONYMIZATION_TIMEOUT_SECONDS,
+    PresidioPseudonymizer,
+)
 from kapataz.infrastructure.queue.worker_app import (
     HEARTBEAT_FILE,
     build_procrastinate_app,
@@ -150,9 +156,11 @@ def build_services(
     document_changes: DocumentChangeFeed,
     agent_store: AgentStore,
     llm_binder: LlmBinder,
+    suspicious_sources: SuspiciousSourcesPort,
     search: SearchPort | None = None,
     pseudonymizer: PseudonymizerPort | None = None,
     action_executors: PendingActionExecutors | None = None,
+    chat_admission: ChatAdmission | None = None,
 ) -> AppServices:
     orchestrator = build_agent(
         llm=llm,
@@ -160,6 +168,7 @@ def build_services(
         pseudonymizer=pseudonymizer or build_chat_pseudonymizer(settings),
         uow_factory=uow_factory,
         agent_store=agent_store,
+        suspicious_sources=suspicious_sources,
         search=search,
         clock=clock,
     )
@@ -181,6 +190,7 @@ def build_services(
             orchestrator,
             subscriptions,
             MonthlyUsageReader(uow_factory, clock, build_ai_usage_policy(settings)),
+            admission=chat_admission,
         ),
         check_health=CheckHealth(database_probe, llm, settings.git_commit),
         import_documents=ImportDocuments(
@@ -216,15 +226,20 @@ def build_agent(
     pseudonymizer: PseudonymizerPort,
     uow_factory: UnitOfWorkFactory,
     agent_store: AgentStore,
+    suspicious_sources: SuspiciousSourcesPort,
     search: SearchPort | None,
     clock: Clock,
 ) -> AgentOrchestrator:
     """El bucle del agente del chat con las herramientas de lectura (ADR-006, §4.6).
 
     Sin ``search`` (sin base de datos de búsqueda), ``buscar_trabajos_similares``
-    no tiene ejecutor y el modelo recibe «no disponible».
+    no tiene ejecutor y el modelo recibe «no disponible». ``suspicious_sources``
+    marca los resultados de las consultas que citan un documento sospechoso
+    (S6-06).
     """
-    executors: dict[ToolName, ToolExecutor] = dict(query_executors(uow_factory, clock))
+    executors: dict[ToolName, ToolExecutor] = dict(
+        query_executors(uow_factory, clock, suspicious_sources)
+    )
     if search is not None:
         executors[ToolName.SEARCH_SIMILAR_WORK] = SimilarWorkExecutor(search, agent_store)
     return AgentOrchestrator(
@@ -239,22 +254,36 @@ def build_agent(
     )
 
 
-def build_chat_binder(
+@dataclass(frozen=True, slots=True)
+class ChatMetering:
+    """El modelo del chat contado y vigilado, y la admisión de cada turno con lo mismo."""
+
+    binder: LlmBinder
+    admission: ChatAdmission
+
+
+def build_chat_metering(
     settings: Settings, uow_factory: UnitOfWorkFactory, ai_settings: AiSettingsPort, clock: Clock
-) -> LlmBinder:
+) -> ChatMetering:
     """Con Claude, cada petición del chat se cuenta en la cuenta y en su turno (ADR-028).
 
     El límite se comprueba antes de enviar nada. Con ``FakeLlm`` no sale nada
     del servidor y no se cuenta. Por fuera de la contabilidad va el interruptor
     (RNF-08): tras 5 fallos seguidos, 60 s sin llamar al modelo y sin reservar.
+    La admisión del turno (S6-04) mira el mismo interruptor y el mismo
+    contador antes de guardar ni seudonimizar nada.
     """
     breaker = LlmCircuitBreaker(clock)
     match settings.llm_backend:
         case "fake":
-            return GuardedBinder(UnmeteredBinder(), breaker)
+            return ChatMetering(
+                GuardedBinder(UnmeteredBinder(), breaker), ChatAdmissionGate(breaker=breaker)
+            )
         case "claude":
             meter = AiUsageMeter(uow_factory, clock, build_ai_usage_policy(settings), ai_settings)
-            return GuardedBinder(meter, breaker)
+            return ChatMetering(
+                GuardedBinder(meter, breaker), ChatAdmissionGate(breaker=breaker, meter=meter)
+            )
 
 
 def build_ai_usage_policy(settings: Settings) -> AiUsagePolicy:
@@ -271,7 +300,7 @@ def build_ai_usage_policy(settings: Settings) -> AiUsagePolicy:
 def build_llm(settings: Settings, ai_settings: AiSettingsPort) -> LlmPort:
     """El motor del chat. Con ``claude``, el modelo y el ``effort`` salen de ``platform_settings``.
 
-    El uso lo cuenta ``build_chat_binder`` en cada turno.
+    El uso lo cuenta ``build_chat_metering`` en cada turno.
     """
     match settings.llm_backend:
         case "fake":
@@ -293,7 +322,7 @@ def build_chat_pseudonymizer(settings: Settings) -> PseudonymizerPort:
         case "fake":
             return FakePseudonymizer()
         case "claude":
-            return PresidioPseudonymizer()
+            return PresidioPseudonymizer(timeout=CHAT_PSEUDONYMIZATION_TIMEOUT_SECONDS)
 
 
 def build_pending_action_signer(settings: Settings) -> PendingActionSigner:
@@ -347,6 +376,7 @@ def build_container(settings: Settings) -> Container:
     clock = SystemClock()
     ai_settings = SqlAiSettings(engine)
     search = HybridPostgresSearch(engine, build_embeddings(settings))
+    chat_metering = build_chat_metering(settings, uow_factory, ai_settings, clock)
     services = build_services(
         settings,
         uow_factory=uow_factory,
@@ -360,8 +390,10 @@ def build_container(settings: Settings) -> Container:
         storage=build_file_storage(settings),
         document_changes=document_changes,
         agent_store=PostgresAgentStore(engine),
-        llm_binder=build_chat_binder(settings, uow_factory, ai_settings, clock),
+        suspicious_sources=SqlSuspiciousSources(engine),
+        llm_binder=chat_metering.binder,
         search=search,
+        chat_admission=chat_metering.admission,
     )
     return Container(
         settings=settings,

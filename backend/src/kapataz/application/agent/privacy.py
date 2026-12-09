@@ -53,12 +53,17 @@ class ChatPrivacy:
         return f"ChatPrivacy(aliases={len(self._aliases)})"
 
     async def history(self, messages: Sequence[StoredMessage]) -> tuple[ChatTurn, ...]:
-        """El historial seudonimizado. Empieza siempre por un mensaje del usuario."""
+        """El historial seudonimizado. Empieza siempre por un mensaje del usuario.
+
+        Sus etiquetas que imitan las nuestras se neutralizan como en el mensaje
+        nuevo (S6-09): un mensaje guardado, o una respuesta del modelo que copió
+        algo de un documento, no puede abrir ni cerrar un bloque de datos.
+        """
         turns: list[ChatTurn] = []
         for message in messages:
             if not turns and message.role is not MessageRole.USER:
                 continue
-            text = await self._sanitize(message.content)
+            text = await self._sanitize(neutralize_tags(message.content))
             if message.role is MessageRole.USER:
                 turns.append(ChatTurn(role="user", text=text))
             else:

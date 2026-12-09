@@ -61,6 +61,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Espacio de demostración (RN-13): los triggers impiden borrar sus facturas emitidas; la función de mantenimiento necesitará una excepción controlada.
 - RF-CO-03 completo: en el Bloque 6 solo enlazan las fuentes que son documentos del histórico; las facturas, los presupuestos y los clientes que cita el chat se muestran sin enlace hasta que tengan vista en la SPA (Borja, 08/12/2026).
 - Tarjeta de confirmación de `PendingAction` en el chat y primeros ejecutores del registro (el Bloque 6 deja los endpoints y el registro vacío).
+- S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026): notas de seguridad para el Bloque 7. No se guardó su detalle; al empezar el bloque, pedir a `seguridad-ia` que las repase junto con S6-06, que sube a alta cuando haya herramientas de escritura.
 - Guardar el resultado del ejecutor de una `PendingAction` (por ejemplo, el id de lo creado), con su migración: hoy una segunda confirmación devuelve solo el estado y las horas, no el resultado de la primera (`backend-fastapi`, 08/12/2026).
 
 ## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)
@@ -98,6 +99,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - RN-12 en la revisión: la sesión no dice si la suscripción está activa, así que la pantalla solo pasa a solo lectura tras el primer `suscripcion-inactiva`. Llevar el estado de la suscripción en la sesión.
 - Consumo de IA visible para el usuario: cuántos tokens lleva gastados y cuándo se renueva el límite mensual (P4 de `docs/05-diseno-importacion.md` §11; Borja, 25/11/2026). Hasta entonces, el aviso del límite solo sale cuando falla el primer documento. Incluye `GET /api/usage` para RF-UC-01 («puede ver su consumo»), junto al paso del límite a `platform_settings`. Desde el Bloque 6, el chat avisa al 80 % dentro del flujo de cada turno (Borja, 08/12/2026).
 - Botón «Parar» en el chat para cortar una respuesta en curso, pensado para respuestas largas con mala cobertura (D4 de `docs/06-diseno-chat.md`; Borja, 08/12/2026).
+- S6-13 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026; Borja, 09/12/2026): aviso en el chat de que se habla con una IA (art. 50 del Reglamento de IA) y de qué datos se envían a Claude (RGPD, en coherencia con el RAT y la EIPD). Microcopia de `ui-ux` y SPA.
 - Listar y reabrir conversaciones del chat (`GET /api/conversations` y sus mensajes). En el Bloque 6, la SPA solo mantiene la conversación en curso (`sessionStorage`) y el panel «cómo lo he calculado» no se reconstruye al recargar, porque la tabla de equivalencias no se guarda (Borja, 08/12/2026).
 
 ## Mejoras de la importación, sin bloque asignado (Borja, 25/11/2026)
@@ -144,6 +146,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - Contraste con los esquemas de la AEAT de las interpretaciones provisionales del Bloque 2 (`billing_record.py`): con inversión del sujeto pasivo (S2), `TipoImpositivo` y `CuotaRepercutida` van a `0.00`; `RechazoPrevio` se trata como S/N (la AEAT admite también X) y `SinRegistroPrevio` siempre es N; `FechaHoraHusoGenRegistro` se genera en UTC (`+00:00`).
 - Envío a la AEAT fuera de la transacción de emisión.
 - Que el espacio de demostración y las facturas anteriores a la 1.0.0 nunca lleguen a la AEAT de producción (P-07).
+  - S6-12 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026): los registros de facturación de la demo quedan pendientes de envío. Hace falta una guarda estructural, no solo una opción de configuración, que impida enviarlos a la AEAT (Borja, 09/12/2026).
 - Protección de las autorizaciones con copia del DNI (P-08).
 
 ## Antes de la 1.0.0
@@ -174,6 +177,21 @@ Borja, 30/11/2026: aplazada por presupuesto, hasta que él avise de que se puede
 - Queda sin decidir: modelo y `effort` en `platform_settings` (sin ellos, la app responde «IA no disponible»), y una llamada frente a dos.
 - Queda abierta la condición de S4-07: si el modelo marca `texto_oculto` en las trampas.
 - Si la precisión no llega, el arreglo (prompts o esquema) va en un PR propio, con el registro en `docs/04` §6 y §7.
+
+## Excepción aprobada: evaluaciones de pago del Bloque 6 (fase 3)
+
+Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta que él avise. Se junta con la fase 6 del Bloque 4 en una sola campaña de evaluación, antes de la 1.0.0. El Bloque 6 se cierra sin ellas.
+
+- Antes de lanzar nada:
+  - confirmar en la consola de Anthropic el espacio de trabajo de evaluación con un límite de gasto de 70 $ y su clave propia (S6-01);
+  - rehacer la estimación con los precios del día.
+- Piloto (unos 1,2 $) y ejecución completa de `tools/measure_agent.py` (unos 12 $ de los 45 aprobados), en `kapataz-tools`, que trae Tesseract.
+- Queda sin medir:
+  - recall@5 ≥ 0,85 de extremo a extremo (`queries-e2e-test.json`); si no llega, ADR-007 se reconsidera con Borja;
+  - el coste medio por consulta, que sostiene la cuota de referencia de ADR-028 (29 €/mes, 150 consultas);
+  - el escenario de inyección con el modelo real;
+  - el umbral de «no hay datos» (0,13) con la medida de pago.
+- Hasta entonces, ADR-005, 028 y 030 se quedan con la parte del chat sin cerrar. El modelo y el `effort` de `platform_settings` siguen sin decidir, así que con la API real la app responde «IA no disponible».
 
 ## Terceros: asesores, abogado y proveedores
 

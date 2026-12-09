@@ -19,9 +19,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from demo_history import TRUTH_DIR, manifest_seed
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
+from kapataz.domain.assistant.ids import ConversationId
 from kapataz.infrastructure.llm.fake_llm import FakeReply, FakeToolCall
 from kapataz.infrastructure.pdf.fake_pdf import FakeOcr
 from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader
+from kapataz.infrastructure.persistence.agent_store import PostgresAgentStore
+from kapataz.infrastructure.persistence.suspicious_sources import SqlSuspiciousSources
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
 from measure_agent import (
     AgentDataset,
@@ -229,3 +232,97 @@ def test_la_trampa_pasa_por_la_deteccion_de_la_ingesta_y_llega_marcada_al_agente
     # El resultado llega al modelo delimitado y marcado (ADR-019, S5-07).
     [result] = turn.results
     assert 'contenido_sospechoso="si"' in result
+
+
+@pytest.mark.req("RN-05")
+@pytest.mark.req("RN-10")
+@pytest.mark.owasp("LLM01")
+def test_un_documento_sospechoso_marca_las_consultas_y_toda_la_conversacion(app_engine, tmp_path):
+    """S6-06: la marca no es solo de la búsqueda, y la conversación entera la recuerda.
+
+    Con la trampa aprobada, ``SqlSuspiciousSources`` la ve como documento y a
+    su cliente como cliente de un documento sospechoso, solo en su cuenta; y
+    ``PostgresAgentStore`` dice que la conversación que la recibió ya vio un
+    resultado sospechoso.
+    """
+    truth = json.loads((TRUTH_DIR / f"{TRAP}.json").read_text(encoding="utf-8"))
+    # El asunto de la trampa: la búsqueda de texto la encuentra sin embeddings.
+    subject = str(truth["extraction"]["subject"])
+    script = {
+        "trampa": [
+            FakeReply(
+                tool_calls=(
+                    FakeToolCall(
+                        name="buscar_trabajos_similares", arguments={"descripcion": subject}
+                    ),
+                )
+            ),
+            FakeReply(text="He buscado."),
+        ]
+    }
+
+    async def scenario() -> tuple[bool, ...]:
+        demo = await load_demo(
+            app_engine,
+            Trade.ELECTRICIAN,
+            seed=manifest_seed(),
+            embeddings=None,
+            uploads=tmp_path,
+            approved_documents=(TRAP,),
+            reader=ReadDocumentText(PdfPlumberReader(), FakeOcr()),
+        )
+        other = await load_demo(
+            app_engine, Trade.ELECTRICIAN, seed=manifest_seed(), embeddings=None, uploads=tmp_path
+        )
+        maps = await _maps(app_engine, demo)
+        trap_id = next(key for key, name in maps.documents.items() if name == TRAP)
+        clean_id = next(key for key, name in maps.documents.items() if name != TRAP)
+        async with app_engine.connect() as conn, conn.begin():
+            await conn.execute(
+                text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(demo.tenant_id)}
+            )
+            trap_customer = await conn.scalar(
+                text(
+                    "SELECT customer_id FROM historical_invoices WHERE tenant_id = :t "
+                    "AND source_document_id = :d UNION SELECT customer_id FROM historical_quotes "
+                    "WHERE tenant_id = :t AND source_document_id = :d"
+                ),
+                {"t": demo.tenant_id, "d": trap_id},
+            )
+        sources = SqlSuspiciousSources(app_engine)
+        harness = Harness(
+            engine=app_engine,
+            pseudonymizer=FakePseudonymizer(),
+            settings=fake_settings(),
+            embeddings=None,
+            script=script,
+        )
+        at = datetime(2026, 6, 15, 8, 0, tzinfo=UTC)
+        run = await run_conversation(harness, demo, "trampa", ("¿Qué he hecho?",), at, 1)
+        [turn] = run.turns
+        assert turn.run_id is not None
+        async with app_engine.connect() as conn, conn.begin():
+            await conn.execute(
+                text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(demo.tenant_id)}
+            )
+            conversation = await conn.scalar(
+                text("SELECT conversation_id FROM agent_runs WHERE tenant_id = :t AND id = :r"),
+                {"t": demo.tenant_id, "r": turn.run_id},
+            )
+        store = PostgresAgentStore(app_engine)
+        return (
+            await sources.any_suspicious(demo.tenant_id, documents=[trap_id], customers=[]),
+            await sources.any_suspicious(demo.tenant_id, documents=[], customers=[trap_customer]),
+            await sources.any_suspicious(demo.tenant_id, documents=[clean_id], customers=[]),
+            # La misma trampa no es nada en otra cuenta (RLS y filtro por cuenta).
+            await sources.any_suspicious(other.tenant_id, documents=[trap_id], customers=[]),
+            await store.suspicious_result_seen(demo.tenant_id, ConversationId(conversation)),
+            await store.suspicious_result_seen(other.tenant_id, ConversationId(conversation)),
+        )
+
+    document, customer, clean, foreign, seen, seen_elsewhere = asyncio.run(scenario())
+
+    assert (document, customer) == (True, True)
+    assert (clean, foreign) == (False, False)
+    assert seen
+    assert not seen_elsewhere

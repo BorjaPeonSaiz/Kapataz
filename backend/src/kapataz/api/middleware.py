@@ -2,7 +2,7 @@
 
 Son ASGI puros (no ``BaseHTTPMiddleware``) para no interferir con el streaming
 SSE del chat y del progreso de la ingesta. También el límite del cuerpo de las
-peticiones y los huecos de la subida de documentos.
+peticiones, los huecos de la subida de documentos y los límites del chat.
 """
 
 import asyncio
@@ -11,6 +11,7 @@ import math
 import re
 import time
 import uuid
+from collections import deque
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 
 import structlog
@@ -32,6 +33,7 @@ from kapataz.api.errors import (
 )
 from kapataz.domain.accounts.errors import NotAuthenticatedError
 from kapataz.domain.accounts.model import AuthenticatedUser, TenantId
+from kapataz.infrastructure.logging.exception_summary import exception_summary
 
 _log = structlog.get_logger("kapataz.http")
 
@@ -157,8 +159,10 @@ class RequestContextMiddleware:
 
         try:
             await self.app(scope, receive, send_with_id)
-        except Exception:  # noqa: BLE001 - se registra y se responde 500 en problem+json
-            _log.exception("peticion_fallida")
+        except Exception as error:  # noqa: BLE001 - se registra y se responde 500
+            # El tipo y los marcos, sin el mensaje de la excepción: puede llevar
+            # datos de la petición (un ValidationError cita el valor; S6-05).
+            _log.error("peticion_fallida", **exception_summary(error))
             if not response_started:
                 slug, title = INTERNAL_ERROR
                 await _send_problem(send_with_id, 500, slug, title)
@@ -331,6 +335,107 @@ class UploadSlotsMiddleware:
         slug, title = TOO_MANY_REQUESTS
         retry_after = str(max(1, math.ceil(self._wait_seconds))).encode("ascii")
         await _send_problem(send, 429, slug, title, headers=[(b"retry-after", retry_after)])
+
+
+class ChatLimitsMiddleware:
+    """Límites del chat por cuenta: turnos a la vez y ritmo (S6-04, RNF-16).
+
+    Solo para ``POST`` a ``path``. Un turno ocupa CPU (seudonimización con
+    spaCy) y una conexión mientras dura el flujo; sin límites, una cuenta
+    podría dejar sin chat a las demás. Antes de leer el cuerpo:
+
+    1. Sesión válida, con ``authenticate`` (lo mismo que ``CurrentUser``). Sin
+       ella, 401: sin cuenta no hay nada que contar. El CSRF ya lo ha
+       comprobado ``CsrfMiddleware``, que va por fuera.
+    2. Como mucho ``per_account`` turnos de la misma cuenta en curso: el
+       siguiente, 429 al momento, con ``Retry-After: busy_retry_seconds``.
+       El turno ocupa su hueco hasta que se cierra el flujo, también si el
+       cliente se va.
+    3. Como mucho ``rate`` turnos empezados por cuenta en ``window_seconds``
+       (ventana deslizante): el siguiente, 429 con ``Retry-After`` hasta que
+       salga de la ventana el más antiguo. Cuenta todo turno admitido aquí,
+       aunque después falle: un bucle de peticiones que fallan también gasta.
+
+    La respuesta es ``/problemas/demasiadas-peticiones``, la misma que la de
+    las subidas. Los contadores son del proceso (uvicorn corre con uno solo,
+    Dockerfile) y no guardan nada de la petición: la cuenta y unas horas.
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        path: str,
+        per_account: int,
+        rate: int,
+        window_seconds: float,
+        busy_retry_seconds: int,
+        authenticate: Authenticate,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if min(per_account, rate, busy_retry_seconds) < 1 or window_seconds <= 0:
+            msg = "Los límites del chat son positivos."
+            raise ValueError(msg)
+        self.app = app
+        self._path = path
+        self._per_account = per_account
+        self._rate = rate
+        self._window = window_seconds
+        self._busy_retry = busy_retry_seconds
+        self._authenticate = authenticate
+        self._monotonic = monotonic
+        self._in_flight: dict[TenantId, int] = {}
+        self._started: dict[TenantId, deque[float]] = {}
+        self._last_sweep = monotonic()
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] != self._path:
+            await self.app(scope, receive, send)
+            return
+        try:
+            user = await self._authenticate(Request(scope))
+        except NotAuthenticatedError as exc:
+            status, slug, title = domain_problem(exc)
+            await _send_problem(send, status, slug, title)
+            return
+        account = user.tenant_id
+        if self._in_flight.get(account, 0) >= self._per_account:
+            _log.warning("chat_de_la_cuenta_en_curso")
+            await _too_many(send, self._busy_retry)
+            return
+        now = self._monotonic()
+        self._sweep(now)
+        started = self._started.setdefault(account, deque())
+        while started and started[0] <= now - self._window:
+            started.popleft()
+        if len(started) >= self._rate:
+            _log.warning("chat_de_la_cuenta_al_ritmo_maximo")
+            await _too_many(send, math.ceil(started[0] + self._window - now))
+            return
+        started.append(now)
+        self._in_flight[account] = self._in_flight.get(account, 0) + 1
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            left = self._in_flight[account] - 1
+            if left:
+                self._in_flight[account] = left
+            else:
+                del self._in_flight[account]
+
+    def _sweep(self, now: float) -> None:
+        """Una vez por ventana, olvida las cuentas sin turnos recientes: memoria acotada."""
+        if now - self._last_sweep < self._window:
+            return
+        self._last_sweep = now
+        for account in [a for a, times in self._started.items() if times[-1] <= now - self._window]:
+            del self._started[account]
+
+
+async def _too_many(send: Send, retry_after: int) -> None:
+    slug, title = TOO_MANY_REQUESTS
+    header = str(max(1, retry_after)).encode("ascii")
+    await _send_problem(send, 429, slug, title, headers=[(b"retry-after", header)])
 
 
 async def _send_problem(

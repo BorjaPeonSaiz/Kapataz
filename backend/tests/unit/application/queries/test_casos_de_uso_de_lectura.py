@@ -19,6 +19,7 @@ from kapataz.application.ports.billing_queries import (
     SourceKind,
 )
 from kapataz.application.use_cases.queries.common import (
+    MAX_SUMMED_DOCUMENTS,
     CustomerNotFoundError,
     InvoicedGrouping,
     RelativePeriod,
@@ -71,7 +72,11 @@ def test_total_resuelve_el_periodo_con_el_reloj_y_suma_neto_por_origen():
 
     [(name, called_tenant, arguments)] = factory.billing_queries.calls
     assert (name, called_tenant) == ("invoiced_documents", tenant)
-    assert arguments == {"period": _DECEMBER, "customer_id": None}
+    assert arguments == {
+        "period": _DECEMBER,
+        "customer_id": None,
+        "limit": MAX_SUMMED_DOCUMENTS + 1,
+    }
     assert result.period == _DECEMBER
     # 1000 - 200 + (800 - 900) = 700 emitido; 500 importado.
     assert result.amounts.issued.base == money("700.00")

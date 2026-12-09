@@ -21,6 +21,7 @@ from kapataz.api.errors import (
 )
 from kapataz.api.middleware import (
     BodySizeLimitMiddleware,
+    ChatLimitsMiddleware,
     CsrfMiddleware,
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
@@ -89,7 +90,16 @@ def create_app(
         return await authenticate_request(request, services)
 
     # El último que se añade es el más externo:
-    # cabeceras > contexto > CSRF > tamaño > huecos de la subida.
+    # cabeceras > contexto > CSRF > tamaño > huecos de la subida > límites del chat.
+    app.add_middleware(
+        ChatLimitsMiddleware,
+        path=chat.CHAT_PATH,
+        per_account=chat.MAX_CONCURRENT_CHATS_PER_ACCOUNT,
+        rate=chat.MAX_CHATS_PER_WINDOW,
+        window_seconds=chat.CHAT_RATE_WINDOW_SECONDS,
+        busy_retry_seconds=chat.CHAT_BUSY_RETRY_SECONDS,
+        authenticate=authenticate,
+    )
     app.add_middleware(
         UploadSlotsMiddleware,
         path=documents.UPLOAD_PATH,

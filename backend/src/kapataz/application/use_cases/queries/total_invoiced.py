@@ -25,6 +25,7 @@ from kapataz.application.use_cases.queries.common import (
     PeriodSpec,
     add_up,
     bucket_of,
+    invoiced_to_add_up,
     net_amounts,
     require_customer,
     resolve_period,
@@ -108,9 +109,7 @@ class TotalInvoiced:
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
             await require_customer(uow, customer_id)
-            documents = await uow.billing_queries.invoiced_documents(
-                period=dates, customer_id=customer_id
-            )
+            documents = await invoiced_to_add_up(uow, dates, customer_id)
         return TotalInvoicedResult(
             period=dates,
             customer_id=customer_id,
