@@ -1,0 +1,3 @@
+# Falsos positivos de gitleaks, por huella (commit:fichero:regla:línea).
+# generic-api-key salta con «tokens=tokens» en una prueba del uso de IA del chat.
+dcc424d134d4f1ff73c727d1e3d76f5962503a0d:backend/tests/unit/application/test_uso_de_ia_del_chat.py:generic-api-key:57
