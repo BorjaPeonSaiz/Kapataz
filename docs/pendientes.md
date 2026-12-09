@@ -61,7 +61,15 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Espacio de demostración (RN-13): los triggers impiden borrar sus facturas emitidas; la función de mantenimiento necesitará una excepción controlada.
 - RF-CO-03 completo: en el Bloque 6 solo enlazan las fuentes que son documentos del histórico; las facturas, los presupuestos y los clientes que cita el chat se muestran sin enlace hasta que tengan vista en la SPA (Borja, 08/12/2026).
 - Tarjeta de confirmación de `PendingAction` en el chat y primeros ejecutores del registro (el Bloque 6 deja los endpoints y el registro vacío).
-- S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026): notas de seguridad para el Bloque 7. No se guardó su detalle; al empezar el bloque, pedir a `seguridad-ia` que las repase junto con S6-06, que sube a alta cuando haya herramientas de escritura.
+- S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026): notas de seguridad para el Bloque 7. El texto original se perdió. Lo que sigue lo reconstruyó `seguridad-ia` el 09/12/2026 a partir del código; repasarlo al empezar el bloque junto con S6-06, que sube a alta cuando haya herramientas de escritura.
+  - `WRITE_AFTER_SUSPICIOUS` (`domain/assistant/policy.py`) se rechaza sin crear `PendingAction` y queda en la traza.
+  - La tarjeta se pinta desde la carga útil firmada, nunca desde el texto del modelo. La restitución de seudónimos se hace por campo (P-06) antes de firmar.
+  - El ejecutor vuelve a validar contra el estado actual al confirmar.
+  - Los importes los calcula el dominio, nunca el modelo (RN-02).
+  - Límite de propuestas por turno y por conversación, y límite de ritmo en `/api/pending-actions/*/confirm`.
+  - `audit_events` de la confirmación, sin datos personales.
+  - La emisión de facturas lleva un paso explícito, distinto del del borrador (con S6-12; consultarlo con la asesoría).
+  - Rotación del secreto de firma sin que sigan valiendo las propuestas firmadas con el anterior.
 - Guardar el resultado del ejecutor de una `PendingAction` (por ejemplo, el id de lo creado), con su migración: hoy una segunda confirmación devuelve solo el estado y las horas, no el resultado de la primera (`backend-fastapi`, 08/12/2026).
 
 ## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)
@@ -100,6 +108,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Consumo de IA visible para el usuario: cuántos tokens lleva gastados y cuándo se renueva el límite mensual (P4 de `docs/05-diseno-importacion.md` §11; Borja, 25/11/2026). Hasta entonces, el aviso del límite solo sale cuando falla el primer documento. Incluye `GET /api/usage` para RF-UC-01 («puede ver su consumo»), junto al paso del límite a `platform_settings`. Desde el Bloque 6, el chat avisa al 80 % dentro del flujo de cada turno (Borja, 08/12/2026).
 - Botón «Parar» en el chat para cortar una respuesta en curso, pensado para respuestas largas con mala cobertura (D4 de `docs/06-diseno-chat.md`; Borja, 08/12/2026).
 - Límites del chat en la prueba de carga con k6 (RNF-16; Borja, 09/12/2026). Se quedan sin tope global: 1 turno en curso y 10 por minuto por cuenta (`ChatLimitsMiddleware`), 10 s de seudonimización y 5000 documentos sumados. El riesgo está en el ejecutor de spaCy, de un solo hilo: con 100 cuentas a la vez, la cola podría pasar de los 10 s (`unavailable`) o incumplir RNF-04. Medirlo, y si no llega, valorar 2 hilos (con la memoria de la api) o un tope global de turnos.
+  - S6-R-02 (revisión de los arreglos del Bloque 6, `seguridad-ia`, 09/12/2026, media): si una llamada se cuelga (spaCy, o una expresión regular con retroceso catastrófico ante un texto preparado), el hilo no se puede parar. El chat queda en `unavailable` para todas las cuentas hasta reiniciar, y nada lo detecta. Hay que detectarlo: apuntar «ocupado desde» y marcar la api como no lista para que Docker la reinicie, o usar un proceso hijo que se pueda matar. Con una prueba de dos llamadas seguidas, la primera colgada (`backend-fastapi`).
 - S6-13 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026; Borja, 09/12/2026): aviso en el chat de que se habla con una IA (art. 50 del Reglamento de IA) y de qué datos se envían a Claude (RGPD, en coherencia con el RAT y la EIPD). Microcopia de `ui-ux` y SPA.
 - Listar y reabrir conversaciones del chat (`GET /api/conversations` y sus mensajes). En el Bloque 6, la SPA solo mantiene la conversación en curso (`sessionStorage`) y el panel «cómo lo he calculado» no se reconstruye al recargar, porque la tabla de equivalencias no se guarda (Borja, 08/12/2026).
 
@@ -186,6 +195,7 @@ Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta 
 - Antes de lanzar nada:
   - confirmar en la consola de Anthropic el espacio de trabajo de evaluación con un límite de gasto de 70 $ y su clave propia (S6-01);
   - rehacer la estimación con los precios del día;
+  - S6-R-01, la parte que queda (revisión de los arreglos del Bloque 6, `seguridad-ia`, 09/12/2026): una segunda copia del registro de gasto fuera del repositorio (por ejemplo, en el perfil de usuario), con la unión de las dos copias por `ejecucion` y el máximo de cada una. Así el gasto no vuelve atrás con un checkout, un stash o un merge. Ya hecho: el registro vacío está versionado, falta → rechazo y `merge=union` (`ingeniero-ia`);
   - **decidir el tope común** (`ingeniero-ia`, 09/12/2026). Las dos campañas apuntan su gasto en el mismo registro (`backend/runs/gasto-evaluaciones.jsonl`, `tools/eval_spend.py`), que suma todo contra `HARD_CAP_USD` de 70 $. Los presupuestos aprobados suman unos 132 $ (86,92 $ del Bloque 4 y 45 $ del Bloque 6), así que la confirmación del Bloque 4 se rechazaría (unos 35,5 $ gastados más 46 $ reservados). Hay tres salidas:
     - subir el tope y el límite del espacio de trabajo a la suma de los presupuestos;
     - bajar el máximo de cada ejecución;

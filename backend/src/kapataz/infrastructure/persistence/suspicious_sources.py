@@ -7,6 +7,13 @@ de «sospechoso» es el de la búsqueda (S5-07): ``suspicious_content`` no vací
 
 No lee ni devuelve contenido: solo si existe alguna fila.
 
+Acotada como las consultas de la facturación (S6-R-06, el patrón de S6-14):
+la transacción es ``READ ONLY`` y fija ``statement_timeout``
+(``STATEMENT_TIMEOUT``, con ``set_config(..., true)``, que es ``SET LOCAL``).
+Si el tiempo se agota o falla cualquier otra cosa, el error sube y la
+herramienta falla: su resultado no llega al modelo sin saber si es
+sospechoso (fallo cerrado, ``SuspicionMarkingExecutor``).
+
 El histórico se lee con SQL de texto de solo lectura, como el índice de
 búsqueda: las tablas ``Historical*Row`` solo las usan su repositorio y
 ``billing_queries.py`` (guarda de ADR-017 en
@@ -20,8 +27,12 @@ from sqlalchemy import ColumnElement, bindparam, exists, func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kapataz.domain.accounts.model import TenantId
+from kapataz.infrastructure.persistence.billing_queries import STATEMENT_TIMEOUT
 from kapataz.infrastructure.persistence.tables import SourceDocumentRow
 
+# Primera sentencia de la transacción: después ya no se puede cambiar.
+_READ_ONLY = text("SET TRANSACTION READ ONLY")
+_SET_TIMEOUT = text("SELECT set_config('statement_timeout', :timeout, true)")
 _SET_TENANT = text("SELECT set_config('app.tenant_id', :tenant_id, true)")
 # Algún histórico de esos clientes viene de un documento sospechoso.
 _SUSPICIOUS_CUSTOMER = text(
@@ -57,6 +68,8 @@ class SqlSuspiciousSources:
         if not documents and not customers:
             return False
         async with self._engine.connect() as conn, conn.begin():
+            await conn.execute(_READ_ONLY)
+            await conn.execute(_SET_TIMEOUT, {"timeout": STATEMENT_TIMEOUT})
             await conn.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})
             if documents:
                 found = await conn.scalar(

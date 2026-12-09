@@ -41,10 +41,11 @@ antes de nada se consulta ``backend/runs/gasto-evaluaciones.jsonl``. Si lo ya
 gastado en el Bloque 4 más ``KAPATAZ_EVAL_MAX_USD`` pasa de su presupuesto
 aprobado (``extraction_eval.BLOCK_BUDGET_USD``), o lo ya gastado en todo el
 registro más ``KAPATAZ_EVAL_MAX_USD`` pasa del tope duro común
-(``eval_spend.HARD_CAP_USD``), falla sin llamar. También si el registro no se
-puede leer o su carpeta no existe (en el contenedor, ``backend/runs`` sin
-montar con escritura). Antes de la primera llamada se apunta la reserva, en
-cuanto termina cada documento su coste, y al final el total. Si el registro
+(``eval_spend.HARD_CAP_USD``), falla sin llamar. También si el registro falta
+(se recupera de git, nunca se crea vacío), no se puede leer o su carpeta no
+existe (en el contenedor, ``backend/runs`` sin montar con escritura). Antes
+de la primera llamada se apunta la reserva, en cuanto termina cada documento
+su coste, y al final el total. Si el registro
 no se puede escribir, no empieza ningún documento más y la ejecución falla;
 sin su apunte final, cuenta su reserva entera hasta que alguien apunta el
 gasto real con ``measure_agent.py cerrar-ejecucion``. Las reproducciones y

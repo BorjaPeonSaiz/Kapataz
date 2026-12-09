@@ -26,11 +26,18 @@ lleva ``version``, ``tipo`` y ``ejecucion`` (un UUID):
   consola de Anthropic), ``aprobado`` y ``fecha``. Lo añade una persona con
   ``measure_agent.py cerrar-ejecucion``, sea del bloque que sea.
 
+**Sin el fichero no se lanza nada** (S6-R-01, fallo cerrado): un registro
+que falta no es un registro vacío, porque lo ya gastado contaría 0. Ni
+``read_ledger`` ni ``SpendRecorder`` lo crean nunca: se recupera del
+historial de git (``MISSING_LEDGER_HELP``). El vacío inicial está versionado
+desde el 09/12/2026, y ``.gitattributes`` lo une con ``merge=union`` para
+que dos ramas con apuntes no choquen.
+
 **Lo que cuenta cada ejecución** (fallo cerrado): terminada, la suma de sus
 conversaciones o documentos; abierta (se cortó o está en marcha) o con uno
 sin precio, su reserva entera, salvo que la suma ya pase de ella; cerrada a
 mano, lo que diga el cierre o la suma, lo que sea mayor. Un registro que
-existe pero no se puede leer (una línea a medias, un importe raro, un apunte
+falta o que no se puede leer (una línea a medias, un importe raro, un apunte
 de una ejecución que no empezó) no deja lanzar nada.
 
 **Quién lo usa:** ``measure_agent`` (Bloque 6) y la evaluación de extracción
@@ -63,6 +70,14 @@ LEDGER_PATH: Final = Path(__file__).resolve().parents[1] / "runs" / "gasto-evalu
 HARD_CAP_USD: Final = Decimal(70)
 # La clave del espacio de trabajo de evaluación: solo por el entorno (S6-01).
 EVAL_API_KEY_ENV: Final = "KAPATAZ_EVAL_ANTHROPIC_API_KEY"
+# Cómo se recupera el registro si falta (S6-R-01): de git, nunca creándolo vacío.
+MISSING_LEDGER_HELP: Final = (
+    "recupéralo del historial de git (git restore --source=HEAD -- "
+    "backend/runs/gasto-evaluaciones.jsonl; si se borró en un commit, "
+    "git log --diff-filter=D -- backend/runs/gasto-evaluaciones.jsonl dice en cuál) "
+    "y, en un contenedor, monta backend/runs del repositorio. No lo crees vacío: "
+    "lo ya gastado volvería a contar 0"
+)
 # Seis decimales, redondeando hacia arriba: lo apuntado nunca es menos que lo gastado.
 _QUANTUM: Final = Decimal("0.000001")
 _AMOUNT: Final = re.compile(r"(?:0|[1-9][0-9]{0,6})(?:\.[0-9]{1,6})?")
@@ -73,7 +88,7 @@ _KINDS: Final = frozenset({"inicio", "fin", "cierre"}) | _UNITS
 
 
 class LedgerError(Exception):
-    """El registro existe pero no se puede leer. El mensaje dice la línea, nunca su contenido."""
+    """El registro falta o no se puede leer. El mensaje dice la línea, nunca su contenido."""
 
 
 class SpendRefusedError(Exception):
@@ -114,9 +129,6 @@ class LedgerTotals:
         return self.by_block.get(name, Decimal(0))
 
 
-EMPTY: Final = LedgerTotals(by_block={}, total=Decimal(0))
-
-
 def amount_text(value: Decimal) -> str:
     """El importe como se apunta: seis decimales, hacia arriba."""
     if value < 0:
@@ -125,12 +137,17 @@ def amount_text(value: Decimal) -> str:
     return format(value.quantize(_QUANTUM, rounding=ROUND_CEILING), "f")
 
 
+def missing_ledger_message(path: Path) -> str:
+    """Qué hacer si falta el registro: el mismo texto para quien lee y para quien apunta."""
+    return f"falta el registro de gasto ({path}): {MISSING_LEDGER_HELP}."
+
+
 def read_ledger(path: Path) -> LedgerTotals:
-    """Lo que cuenta como gastado; ``LedgerError`` si el registro existe y no se puede leer."""
-    if not path.exists():
-        return EMPTY
+    """Lo que cuenta como gastado; ``LedgerError`` si el registro falta o no se puede leer."""
     try:
         raw = path.read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        _fail(missing_ledger_message(path))
     except (OSError, UnicodeDecodeError):
         _fail("el fichero no se puede leer como UTF-8")
     if raw and not raw.endswith("\n"):
@@ -149,7 +166,11 @@ def read_ledger(path: Path) -> LedgerTotals:
 
 
 class SpendRecorder:
-    """Los apuntes de una ejecución de pago. Si no se puede escribir, ``OSError``: se para."""
+    """Los apuntes de una ejecución de pago. Si no se puede escribir, ``OSError``: se para.
+
+    Solo añade a un registro que ya existe: si falta, ``FileNotFoundError`` y
+    nunca lo crea (S6-R-01), porque uno nuevo dejaría el gasto anterior en 0.
+    """
 
     def __init__(self, path: Path, run_id: UUID) -> None:
         self._path = path
@@ -192,7 +213,11 @@ class SpendRecorder:
     def _append(self, kind: str, **fields: object) -> None:
         entry = {"version": FORMAT_VERSION, "tipo": kind, "ejecucion": str(self.run_id), **fields}
         line = json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n"
-        with self._path.open("a", encoding="utf-8", newline="\n") as ledger:
+        # Sin O_CREAT: si falta, FileNotFoundError. O_BINARY (solo Windows) para que
+        # el CRT no cambie los LF por CRLF.
+        flags = os.O_WRONLY | os.O_APPEND | getattr(os, "O_BINARY", 0)
+        descriptor = os.open(self._path, flags)
+        with os.fdopen(descriptor, "a", encoding="utf-8", newline="\n") as ledger:
             ledger.write(line)
             ledger.flush()
             os.fsync(ledger.fileno())
@@ -227,17 +252,14 @@ def ledger_refusal(
 
     Lo ya gastado en el bloque más ``reserve`` no puede pasar de su presupuesto
     aprobado, ni lo ya gastado en todo el registro más ``reserve`` del tope
-    duro. Un registro que existe y no se puede leer, o una carpeta que no
-    existe (en un contenedor, ``backend/runs`` sin montar), no dejan lanzar
-    nada.
+    duro. Una carpeta que no existe (en un contenedor, ``backend/runs`` sin
+    montar), un registro que falta (S6-R-01) o uno que no se puede leer no
+    dejan lanzar nada.
     """
     if reserve <= 0 or reserve > HARD_CAP_USD:
         return f"El presupuesto va de 0 a {HARD_CAP_USD} USD (tope duro)."
-    if not ledger.parent.is_dir():
-        return (
-            f"No existe la carpeta del registro de gasto ({ledger.parent}): créala en local "
-            "o móntala en el contenedor."
-        )
+    if (missing := _missing_refusal(ledger)) is not None:
+        return missing
     try:
         totals = read_ledger(ledger)
     except LedgerError as error:
@@ -275,8 +297,11 @@ def reserve_run(
     recorder = SpendRecorder(ledger, uuid4())
     try:
         recorder.start(block=block, reserved=reserve, approved=approved, pilot=pilot, at=at)
-    except OSError:
-        msg = "No se puede escribir el registro de gasto: no se lanza nada."
+    except OSError as error:
+        if isinstance(error, FileNotFoundError) and ledger.parent.is_dir():
+            msg = f"No se lanza nada: {missing_ledger_message(ledger)}"
+        else:
+            msg = "No se puede escribir el registro de gasto: no se lanza nada."
         raise SpendRefusedError(msg) from None
     try:
         totals = read_ledger(ledger)
@@ -288,6 +313,18 @@ def reserve_run(
         msg = "Otra ejecución ha reservado antes: esta pasaría de los topes."
         raise SpendRefusedError(msg)
     return recorder
+
+
+def _missing_refusal(ledger: Path) -> str | None:
+    """Sin carpeta (``backend/runs`` sin montar) o sin el fichero (S6-R-01), no se lanza."""
+    if not ledger.parent.is_dir():
+        return (
+            f"No existe la carpeta del registro de gasto ({ledger.parent}): en local, "
+            "recupérala de git con el registro; en un contenedor, móntala."
+        )
+    if not ledger.is_file():
+        return f"No se lanza nada: {missing_ledger_message(ledger)}"
+    return None
 
 
 def _usd(value: Decimal) -> str:

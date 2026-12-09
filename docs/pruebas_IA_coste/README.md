@@ -41,7 +41,7 @@ Desde el 09/12/2026, estas evaluaciones apuntan lo que gastan en el mismo regist
 - **Antes de empezar**, cada ejecución lee el registro y no se lanza si:
   - lo ya gastado en el Bloque 4 más su tope (`KAPATAZ_EVAL_MAX_USD`) pasa del presupuesto aprobado del bloque, **86,92 $** (Borja, 29/11/2026, opción A con el margen del 30 %);
   - lo ya gastado entre todos los bloques más su tope pasa del **tope duro de 70 $**, común con el Bloque 6 (es el límite del espacio de trabajo de evaluación);
-  - el registro existe pero no se puede leer, o su carpeta no llega al contenedor.
+  - el registro falta o no se puede leer, o su carpeta no llega al contenedor. Si falta, se recupera del historial de git; nunca se crea vacío, porque lo ya gastado volvería a contar 0.
 - **Durante la ejecución**, antes de la primera llamada a Claude apunta su tope como reserva. Después apunta lo que cuesta cada documento en cuanto termina, y el total al acabar. Si no puede escribir en el registro, se para.
 - **Si una ejecución se corta**, sigue contando su tope entero hasta que se apunte el gasto real que da la consola de Anthropic (ver «Si algo falla»).
 - Las reproducciones y las combinaciones no gastan y no tocan el registro.
@@ -150,7 +150,7 @@ El script se para con un mensaje en cuanto algo va mal y no gasta nada en esas c
 | Se ha cerrado la ventana a medias | Vuelve a lanzar el script: borra los restos del intento anterior y empieza de nuevo. Antes, cierra en el registro la ejecución cortada (fila siguiente). |
 | La ejecución termina como «parcial» | Ha llegado a su tope de gasto. Díselo a Claude antes de seguir. |
 | «No se lanza la evaluación de pago: … presupuesto aprobado» o «… tope duro» | Lo ya gastado más el tope de esta ejecución no cabe. No subas el tope ni toques el registro: díselo a Claude, que te propondrá opciones. |
-| «… registro de gasto no se puede leer» o «No existe la carpeta del registro de gasto» | No se ha gastado nada. Copia el mensaje y pégaselo a Claude. |
+| «… registro de gasto no se puede leer», «falta el registro de gasto» o «No existe la carpeta del registro de gasto» | No se ha gastado nada. No crees el fichero a mano: copia el mensaje y pégaselo a Claude, que lo recupera del historial de git. |
 | Una ejecución se cortó (ventana cerrada, error, corte de red) | Sigue contando su tope entero. Mira su gasto real en la consola de Anthropic y apúntalo en `backend\`: `uv run python tools/measure_agent.py cerrar-ejecucion --ejecucion <id> --gastado-usd <importe> --aprobado "Borja, AAAA-MM-DD"`. El `<id>` está en el JSON de la ejecución (`registro.coste.registro_de_gasto.ejecucion`) y en `uv run python tools/measure_agent.py gasto`. |
 | «No se puede apuntar el gasto en el registro» | La ejecución se ha parado. Ciérrala como en la fila anterior y díselo a Claude. |
 

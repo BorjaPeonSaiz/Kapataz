@@ -30,6 +30,7 @@ from kapataz.domain.accounts.model import AuthenticatedUser, SessionId, TenantId
 from kapataz.domain.ai_usage.model import TokenCount
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.llm.static_ai_settings import StaticAiSettings
+from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
 from tests.fakes.agent_store import InMemoryAgentStore
 from tests.fakes.memory_uow import AiUsageRecord, MemoryUnitOfWorkFactory
 from tests.fakes.recording import RecordingLlm
@@ -327,6 +328,7 @@ def test_la_cuenta_sin_cupo_no_empieza_el_turno_y_la_otra_cuenta_sigue():
     )
     gate = ChatAdmissionGate(meter=meter)
     store = InMemoryAgentStore()
+    pseudonymizer = FakePseudonymizer()
     with harness(
         settings,
         llm=llm,
@@ -334,6 +336,7 @@ def test_la_cuenta_sin_cupo_no_empieza_el_turno_y_la_otra_cuenta_sigue():
         llm_binder=meter,
         chat_admission=gate,
         agent_store=store,
+        pseudonymizer=pseudonymizer,
     ) as h:
         _logged_in(h, "ana@example.com")
         exhausted = _tenant(h)
@@ -343,6 +346,9 @@ def test_la_cuenta_sin_cupo_no_empieza_el_turno_y_la_otra_cuenta_sigue():
             for name, data in parse_sse(h.post("/api/chat", {"message": "hola"}).text)
         ]
         stored_after_refusal = dict(store.conversations)
+        runs_after_refusal = dict(store.runs)
+        steps_after_refusal = list(store.steps)
+        pseudonymized_after_refusal = pseudonymizer.calls
         h.post("/api/auth/logout")
         _logged_in(h, "luis@example.com")
         answered = [name for name, _ in parse_sse(h.post("/api/chat", {"message": "hola"}).text)]
@@ -353,6 +359,13 @@ def test_la_cuenta_sin_cupo_no_empieza_el_turno_y_la_otra_cuenta_sigue():
     assert data["code"] == "limit_reached"
     assert data["detail"] == ASSISTANT_LIMIT_REACHED
     assert stored_after_refusal == {}
+    # S6-R-07: ni turno del agente ni pasos en la traza, y el seudonimizador no
+    # ha llegado a correr (la admisión va antes que él).
+    assert runs_after_refusal == {}
+    assert steps_after_refusal == []
+    assert pseudonymized_after_refusal == 0
     assert len(llm.received) == 1
+    # El doble está conectado: el turno de la otra cuenta sí ha seudonimizado.
+    assert pseudonymizer.calls > 0
     assert answered[0] == "conversation"
     assert answered[-1] == "done"

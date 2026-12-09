@@ -23,6 +23,12 @@ if ($LASTEXITCODE -ne 0) { throw 'Docker no responde. Arranca Docker Desktop, es
 docker image inspect kapataz-pruebas-linux:bloque4b *> $null
 if ($LASTEXITCODE -ne 0) { throw 'No existe la imagen kapataz-pruebas-linux:bloque4b. Reconstrúyela con backend/tests/evals/README.md, «Reconstruir la imagen de pruebas».' }
 
+# Sin el registro de gasto versionado no se lanza nada (S6-R-01): se recupera de git, nunca
+# se crea vacío. La comprobación de cambios de abajo no lo ve, porque lo excluye.
+if (-not (Test-Path -PathType Leaf backend\runs\gasto-evaluaciones.jsonl)) {
+  throw 'Falta backend\runs\gasto-evaluaciones.jsonl. No lo crees a mano: pide a Claude que lo recupere del historial de git.'
+}
+
 # El registro de gasto cambia con cada ejecución y no es código: no cuenta como cambio.
 $ledgerExclude = ':(top,exclude)backend/runs/gasto-evaluaciones.jsonl'
 if ((git status --porcelain -- . $ledgerExclude | Measure-Object -Line).Lines -ne 0) {

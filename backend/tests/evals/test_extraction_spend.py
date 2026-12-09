@@ -66,7 +66,9 @@ FAKE_PRICES = {
 def _ledger(tmp_path: Path) -> Path:
     folder = tmp_path / "runs"
     folder.mkdir(exist_ok=True)
-    return folder / "gasto-evaluaciones.jsonl"
+    ledger = folder / "gasto-evaluaciones.jsonl"
+    ledger.touch()  # como el versionado: sin el fichero no se lanza nada (S6-R-01)
+    return ledger
 
 
 def _config(tmp_path: Path, max_usd: str = "2", *, limit: int | None = None) -> EvalConfig:
@@ -223,6 +225,20 @@ def test_sin_la_carpeta_del_registro_no_se_lanza(tmp_path):
 
     assert reason is not None
     assert "carpeta" in reason
+
+
+def test_sin_el_fichero_del_registro_no_se_lanza(tmp_path):
+    # S6-R-01: un registro que falta no cuenta 0 gastado, ni se crea al reservar.
+    ledger = _ledger(tmp_path)
+    ledger.unlink()
+
+    reason = paid_run_refusal(OK_ENV, _config(tmp_path), ledger=ledger)
+
+    assert reason is not None
+    assert "historial de git" in reason
+    with pytest.raises(SpendRefusedError, match="historial de git"):
+        start_paid_run(_config(tmp_path), at=NOW, ledger=ledger)
+    assert not ledger.exists()
 
 
 def test_evaluar_sh_no_copia_el_registro_al_contenedor():

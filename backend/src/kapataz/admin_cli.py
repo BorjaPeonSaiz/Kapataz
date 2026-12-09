@@ -11,8 +11,9 @@ por id (decisión 9 de la fase 1 del Bloque 5), para no dejar un email en el
 historial de la consola. Solo muestra ids y conteos.
 
 Un error inesperado (de la base de datos, por ejemplo) se escribe como en los
-logs (S5-08): la traza sin el texto de PostgreSQL, cuyo ``DETAIL`` puede citar
-una fila con datos de un cliente, y con los datos personales enmascarados.
+logs (S5-08, S6-R-04): la traza sin el mensaje de ninguna excepción (el
+``DETAIL`` de PostgreSQL puede citar una fila con datos de un cliente), con
+el SQLSTATE si es de la base de datos y con los datos personales enmascarados.
 """
 
 import argparse
@@ -37,7 +38,7 @@ EXIT_ERROR = 1
 
 
 def _write_unexpected(action: str, error: Exception) -> None:
-    """Un error que no es de las reglas: su traza segura, nunca el mensaje de la base de datos."""
+    """Un error que no es de las reglas: su traza segura, sin el mensaje de ninguna excepción."""
     trace = format_exception_safely((type(error), error, error.__traceback__))
     sys.stderr.write(f"{action}: error inesperado.\n{mask_text(trace)}\n")
 

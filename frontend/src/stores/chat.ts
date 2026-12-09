@@ -73,6 +73,9 @@ export const useChatStore = defineStore("chat", () => {
 
   let nextId = 1;
   let slowTimer: ReturnType<typeof setTimeout> | null = null;
+  // Época de sesión (sube con cada reset) y controlador del turno en curso.
+  let epoch = 0;
+  let turnController: AbortController | null = null;
   let snapshot: { messages: ChatMessage[]; conversationId: string | null } | null = null;
 
   function armSlow() {
@@ -149,6 +152,13 @@ export const useChatStore = defineStore("chat", () => {
     let gotEvent = false;
     let ended = false;
 
+    // Un reset() (logout, 401, cambio de cuenta) aborta el turno y sube la época: lo que llegue
+    // después de eso ya no pertenece a esta sesión y se descarta sin tocar nada.
+    const controller = new AbortController();
+    turnController = controller;
+    const myEpoch = epoch;
+    const stale = () => epoch !== myEpoch;
+
     pending.value = "";
     activeTool.value = null;
     firstTool.value = null;
@@ -161,7 +171,9 @@ export const useChatStore = defineStore("chat", () => {
           ...(conversationId.value ? { conversation_id: conversationId.value } : {}),
         },
         parseAs: "stream",
+        signal: controller.signal,
       });
+      if (stale()) return;
       if (response.status === 401) {
         endTurn();
         reset();
@@ -191,7 +203,8 @@ export const useChatStore = defineStore("chat", () => {
         return;
       }
 
-      for await (const ev of readSse(data)) {
+      for await (const ev of readSse(data, controller.signal)) {
+        if (stale()) return;
         const e = toChatEvent(ev);
         if (e.kind === "unknown") continue;
         gotEvent = true;
@@ -240,16 +253,20 @@ export const useChatStore = defineStore("chat", () => {
           break;
         }
       }
+      if (stale()) return;
       if (!ended) {
         // El flujo se cerró sin `done` ni `error`: respuesta cortada.
         fail("unavailable");
         finishCut(pending.value ?? "");
       }
     } catch {
+      // Turno abortado por un reset(): sin error ni escritura alguna.
+      if (stale()) return;
       // Sin red (nada llegó: no se envió) o corte a mitad de la respuesta.
       fail(gotEvent ? "unavailable" : "offline");
       finishCut(pending.value ?? "");
     }
+    if (turnController === controller) turnController = null;
     endTurn();
     persist();
   }
@@ -309,6 +326,9 @@ export const useChatStore = defineStore("chat", () => {
 
   /** Cierre de sesión, 401 o cambio de cuenta: no queda nada en memoria ni en el almacenamiento. */
   function reset() {
+    epoch++;
+    turnController?.abort();
+    turnController = null;
     endTurn();
     messages.value = [];
     conversationId.value = null;

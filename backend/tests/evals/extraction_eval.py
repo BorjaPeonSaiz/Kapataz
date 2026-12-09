@@ -1416,8 +1416,9 @@ def paid_run_refusal(
     Va antes de cualquier otra comprobación y de gastar nada. Es el criterio
     de ``measure_agent``: nunca en CI, solo la clave de evaluación, y lo ya
     gastado más ``KAPATAZ_EVAL_MAX_USD`` (lo más que puede gastar esta) no
-    pasa del presupuesto del bloque ni del tope duro. Un registro ilegible o
-    sin carpeta (``backend/runs`` sin montar en el contenedor) no deja lanzar.
+    pasa del presupuesto del bloque ni del tope duro. Un registro que falta
+    (S6-R-01), ilegible o sin carpeta (``backend/runs`` sin montar en el
+    contenedor) no deja lanzar.
     """
     if (reason := key_refusal(env)) is not None:
         return reason

@@ -1,17 +1,17 @@
 """Un fallo inesperado en el log, sin el mensaje de ninguna excepción (S6-05, ADR-015).
 
-``safe_traceback`` quita el texto de los errores de la base de datos, pero el
-de las demás excepciones lo escribe entero y después solo se enmascaran los
-patrones conocidos (NIF, email, teléfono, IBAN). Donde la excepción puede ser
-cualquiera y llevar datos de la cuenta en el mensaje (el chat, el progreso de
-la ingesta y el error 500 de la API), eso no basta: un ``ValidationError`` de
-Pydantic cita ``input_value``, y un nombre o una dirección no tienen patrón.
+Enmascarar los patrones conocidos (NIF, email, teléfono, IBAN) no basta
+cuando la excepción puede ser cualquiera y llevar datos de la cuenta en el
+mensaje (el chat, el progreso de la ingesta y el error 500 de la API): un
+``ValidationError`` de Pydantic cita ``input_value``, y un nombre o una
+dirección no tienen patrón.
 
 ``exception_summary`` da el tipo y la traza como la de Python (marcos,
 encadenamiento y grupos), pero de cada excepción solo su tipo, sin mensaje
 ni notas, sea cual sea. De un error de la base de datos añade lo que lo
-identifica sin datos, como ``safe_traceback``: el SQLSTATE y los nombres de
-la restricción, la tabla, la columna y el esquema.
+identifica sin datos: el SQLSTATE y los nombres de la restricción, la
+tabla, la columna y el esquema. ``safe_traceback``, el renderizador de
+excepciones de todos los logs, usa la misma traza (S6-R-04).
 
 No importa SQLAlchemy ni el driver (los reconoce por sus atributos): la API lo
 usa y no conoce la persistencia (contrato de import-linter, R4-08).
@@ -24,7 +24,7 @@ from typing import Final
 _CAUSE: Final = "\nThe above exception was the direct cause of the following exception:\n\n"
 _CONTEXT: Final = "\nDuring handling of the above exception, another exception occurred:\n\n"
 # Atributos de diagnóstico de asyncpg (en la excepción) y de psycopg (en ``diag``)
-# que solo nombran objetos del esquema; los mismos que ``safe_traceback``.
+# que solo nombran objetos del esquema.
 _DIAGNOSTICS: Final = (
     ("constraint_name", "restriccion"),
     ("table_name", "tabla"),

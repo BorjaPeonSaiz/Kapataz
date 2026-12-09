@@ -9,21 +9,103 @@ from uuid import uuid4
 
 import pytest
 
-from eval_spend import EMPTY, LedgerError, SpendRecorder, amount_text, read_ledger
+from eval_spend import (
+    HARD_CAP_USD,
+    LEDGER_PATH,
+    LedgerError,
+    SpendRecorder,
+    SpendRefusedError,
+    amount_text,
+    ledger_refusal,
+    read_ledger,
+    reserve_run,
+)
 
 pytestmark = [pytest.mark.infra("candados de la evaluación de pago"), pytest.mark.owasp("LLM10")]
 
 NOW = datetime(2026, 12, 9, 10, 0, tzinfo=UTC)
+REPO_ROOT = LEDGER_PATH.parents[2]
 
 
 def _started(tmp_path, *, reserved: str = "5", block: str = "bloque-6") -> SpendRecorder:
-    recorder = SpendRecorder(tmp_path / "gasto.jsonl", uuid4())
+    ledger = tmp_path / "gasto.jsonl"
+    ledger.touch()
+    recorder = SpendRecorder(ledger, uuid4())
     recorder.start(block=block, reserved=Decimal(reserved), approved="Borja", pilot=True, at=NOW)
     return recorder
 
 
-def test_sin_registro_no_hay_nada_gastado(tmp_path):
-    assert read_ledger(tmp_path / "no-existe.jsonl") == EMPTY
+# ------------------------------------------------------------------ registro ausente (S6-R-01)
+
+
+def test_un_registro_ausente_no_es_un_registro_vacio(tmp_path):
+    """Antes contaba 0 gastado (fallo abierto): ahora no se puede leer."""
+    with pytest.raises(LedgerError, match="historial de git"):
+        read_ledger(tmp_path / "no-existe.jsonl")
+
+
+def test_sin_el_fichero_del_registro_no_se_lanza_y_se_dice_como_recuperarlo(tmp_path):
+    ledger = tmp_path / "gasto-evaluaciones.jsonl"
+
+    reason = ledger_refusal(ledger, block="bloque-6", block_budget=Decimal(45), reserve=Decimal(1))
+
+    assert reason is not None
+    assert "git restore" in reason
+    assert "No lo crees vacío" in reason
+    assert not ledger.exists()
+
+
+def test_la_reserva_no_crea_el_registro_si_falta(tmp_path):
+    # Entre la comprobación y la reserva alguien lo borra: no se crea uno nuevo en 0.
+    ledger = tmp_path / "gasto-evaluaciones.jsonl"
+
+    with pytest.raises(SpendRefusedError, match="historial de git"):
+        reserve_run(
+            ledger,
+            block="bloque-6",
+            block_budget=Decimal(45),
+            reserve=Decimal(1),
+            approved="Borja",
+            pilot=True,
+            at=NOW,
+        )
+    assert not ledger.exists()
+
+
+def test_los_apuntes_nunca_crean_el_registro(tmp_path):
+    recorder = SpendRecorder(tmp_path / "gasto-evaluaciones.jsonl", uuid4())
+
+    with pytest.raises(FileNotFoundError):
+        recorder.start(block="bloque-6", reserved=Decimal(1), approved="x", pilot=True, at=NOW)
+    with pytest.raises(FileNotFoundError):
+        recorder.conversation(Decimal(1))
+    assert not (tmp_path / "gasto-evaluaciones.jsonl").exists()
+
+
+def test_los_apuntes_van_con_lf_tambien_en_windows(tmp_path):
+    recorder = _started(tmp_path)
+    recorder.finish(Decimal(0))
+
+    raw = (tmp_path / "gasto.jsonl").read_bytes()
+    assert b"\r" not in raw
+    assert raw.count(b"\n") == 2
+
+
+def test_el_registro_del_repositorio_esta_versionado_y_se_puede_leer():
+    # En CI llega con el checkout: si falta o está roto, esta prueba lo dice antes que una campaña.
+    assert LEDGER_PATH.is_file()
+    assert read_ledger(LEDGER_PATH).total <= HARD_CAP_USD
+    ignored = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "!backend/runs/gasto-evaluaciones.jsonl" in ignored
+
+
+def test_dos_ramas_con_apuntes_se_unen_sin_conflicto():
+    attributes = (REPO_ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
+
+    assert "backend/runs/gasto-evaluaciones.jsonl merge=union eol=lf" in attributes
+
+
+# ------------------------------------------------------------------ lectura
 
 
 def test_los_importes_se_apuntan_en_texto_redondeando_hacia_arriba():

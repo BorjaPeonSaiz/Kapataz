@@ -18,7 +18,10 @@ from kapataz.application.ports.pseudonymizer import (
     PartyRole,
     PseudonymizationError,
 )
-from kapataz.infrastructure.privacy.presidio_pseudonymizer import PresidioPseudonymizer
+from kapataz.infrastructure.privacy.presidio_pseudonymizer import (
+    CHAT_PSEUDONYMIZATION_TIMEOUT_SECONDS,
+    PresidioPseudonymizer,
+)
 from kapataz.infrastructure.privacy.rules import Span
 
 pytestmark = [pytest.mark.req("RN-11"), pytest.mark.req("RNF-16"), pytest.mark.owasp("LLM10")]
@@ -119,6 +122,62 @@ def test_sin_tiempo_maximo_espera_lo_que_haga_falta():
             timer.cancel()
 
     assert asyncio.run(scenario()) == "hola"
+
+
+class _HungAnalyzer:
+    """Doble del analizador de Presidio: la primera llamada se cuelga hasta ``release``."""
+
+    def __init__(self) -> None:
+        self.release = threading.Event()
+        self.calls = 0
+
+    def analyze(self, **_kwargs: object) -> list[object]:
+        self.calls += 1
+        if self.calls == 1:
+            # Como mucho 5 s, para no dejar un hilo vivo si la prueba falla.
+            self.release.wait(5)
+        return []
+
+
+def test_s6_r_02_con_el_hilo_colgado_la_siguiente_llamada_espera_y_falla_por_tiempo():
+    # Documenta el comportamiento de hoy (S6-R-02, arreglo aplazado al Bloque
+    # 10): el hilo propio no se puede parar, así que si una llamada se cuelga
+    # dentro de spaCy, la siguiente se queda en cola detrás de ella, agota su
+    # tiempo (10 s en el chat) y falla cerrada con ``PseudonymizationError``.
+    # Lo mismo todas las que vengan después, hasta que el hilo termine. Aquí,
+    # con 0,1 s en vez de 10.
+    assert CHAT_PSEUDONYMIZATION_TIMEOUT_SECONDS == 10.0
+    timeout = 0.1
+    adapter = PresidioPseudonymizer(timeout=timeout)
+    analyzer = _HungAnalyzer()
+    adapter._analyzer = analyzer  # ya cargado: cada llamada tiene ``timeout``
+
+    async def call() -> tuple[PseudonymizationError | None, float]:
+        started = time.perf_counter()
+        try:
+            await _pseudonymize(adapter, f"Factura para {NAME}")
+        except PseudonymizationError as error:
+            return error, time.perf_counter() - started
+        return None, time.perf_counter() - started
+
+    async def scenario() -> list[tuple[PseudonymizationError | None, float]]:
+        try:
+            return [await call(), await call()]
+        finally:
+            analyzer.release.set()
+
+    (first, _), (second, waited) = asyncio.run(scenario())
+    # Suelto el hilo: termina la primera y la segunda, ya cancelada, se descarta.
+    assert adapter._executor is not None
+    adapter._executor.shutdown(wait=True)
+
+    assert first is not None
+    assert second is not None
+    assert "a tiempo" in str(second)
+    assert NAME not in str(second)
+    # La segunda ha esperado su tiempo entero en la cola y no ha llegado a spaCy.
+    assert waited >= timeout * 0.9
+    assert analyzer.calls == 1
 
 
 @pytest.mark.parametrize("kwargs", [{"timeout": 0.0}, {"timeout": 1.0, "first_timeout": -1.0}])

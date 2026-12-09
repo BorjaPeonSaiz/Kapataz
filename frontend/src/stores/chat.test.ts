@@ -556,3 +556,138 @@ describe("nueva conversación", () => {
     expect(chat.problem).toBe("limit");
   });
 });
+
+describe("cierre de sesión con un turno en curso", () => {
+  const STORAGE_KEY = "kapataz.chat";
+
+  /** Un fetch que queda esperando y solo termina si se aborta su señal. */
+  function hangingFetch() {
+    fetchMock.mockImplementation(
+      (req: Request) =>
+        new Promise((_resolve, reject) => {
+          req.signal.addEventListener("abort", () =>
+            reject(new DOMException("Aborted", "AbortError")),
+          );
+        }),
+    );
+  }
+
+  function expectEmpty(chat: ReturnType<typeof useChatStore>) {
+    expect(chat.messages).toEqual([]);
+    expect(chat.conversationId).toBeNull();
+    expect(chat.pending).toBeNull();
+    expect(chat.problem).toBeNull();
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+  }
+
+  it("S6-R-03: logout antes del primer token aborta el fetch y no deja nada ni error req('RNF-08')", async () => {
+    hangingFetch();
+    const chat = setup();
+    const sent = chat.send("hola");
+    await vi.waitFor(() => expect(chat.sending).toBe(true));
+    const signal = (fetchMock.mock.calls[0]![0] as Request).signal;
+
+    useSessionStore().clear();
+    await sent;
+
+    expect(signal.aborted).toBe(true);
+    expectEmpty(chat);
+    expect(chat.sending).toBe(false);
+  });
+
+  it("S6-R-03: si la respuesta llega después del logout se descarta req('RNF-08')", async () => {
+    let release!: (r: Response) => void;
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => (release = resolve)));
+    const chat = setup();
+    const sent = chat.send("hola");
+    await vi.waitFor(() => expect(chat.sending).toBe(true));
+
+    useSessionStore().clear();
+    release(ok());
+    await sent;
+
+    expectEmpty(chat);
+  });
+
+  it("S6-R-03: logout entre tokens corta el flujo aunque lleguen más eventos req('RNF-08')", async () => {
+    const stream = chatStream();
+    fetchMock.mockResolvedValue(stream.response());
+    const chat = setup();
+    const sent = chat.send("hola");
+    stream.send("conversation", { conversation_id: CONV_ID });
+    stream.send("token", { text: "Hola " });
+    await vi.waitFor(() => expect(chat.pending).toBe("Hola "));
+
+    useSessionStore().clear();
+    expectEmpty(chat);
+    // El servidor sigue enviando: nada de eso puede volver al store.
+    try {
+      stream.send("token", { text: "mundo" });
+      stream.send("conversation", { conversation_id: CONV_ID });
+    } catch {
+      // El flujo ya está cancelado: también vale.
+    }
+    await sent;
+    await settle();
+
+    expectEmpty(chat);
+    expect(chat.sending).toBe(false);
+  });
+
+  it("S6-R-03: logout justo antes de done no mete la respuesta ni guarda nada req('RNF-08')", async () => {
+    const stream = chatStream();
+    fetchMock.mockResolvedValue(stream.response());
+    const chat = setup();
+    const sent = chat.send("hola");
+    stream.send("conversation", { conversation_id: CONV_ID });
+    stream.send("token", { text: "Respuesta" });
+    await vi.waitFor(() => expect(chat.pending).toBe("Respuesta"));
+
+    useSessionStore().clear();
+    try {
+      stream.send("usage", usage(100));
+      stream.send("done");
+      stream.close();
+    } catch {
+      // Flujo cancelado.
+    }
+    await sent;
+    await settle();
+
+    expectEmpty(chat);
+    expect(chat.usage).toBeNull();
+    expect(chat.limitEnd).toBeNull();
+  });
+
+  it("S6-R-03: el usuario que entra después en la misma pestaña no ve nada del anterior req('RNF-08')", async () => {
+    const stream = chatStream();
+    fetchMock.mockResolvedValue(stream.response());
+    const chat = setup();
+    const sent = chat.send("secreto");
+    stream.send("conversation", { conversation_id: CONV_ID });
+    stream.send("token", { text: "Dato del anterior" });
+    await vi.waitFor(() => expect(chat.pending).toBe("Dato del anterior"));
+
+    const session = useSessionStore();
+    session.clear();
+    session.user = { ...USER, user_id: "u2" };
+    try {
+      stream.send("token", { text: " más" });
+      stream.send("done");
+      stream.close();
+    } catch {
+      // Flujo cancelado.
+    }
+    await sent;
+    await settle();
+
+    chat.restore();
+    expectEmpty(chat);
+    // Ni siquiera tras otro persist() de la nueva cuenta aparece algo del anterior.
+    fetchMock.mockImplementation(() => Promise.resolve(ok("Hola nuevo")));
+    await chat.send("mi pregunta");
+    expect(chat.messages.map((m) => m.text)).toEqual(["mi pregunta", "Hola nuevo"]);
+    expect(sessionStorage.getItem(STORAGE_KEY)).not.toContain("secreto");
+    expect(sessionStorage.getItem(STORAGE_KEY)).not.toContain("Dato del anterior");
+  });
+});

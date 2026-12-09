@@ -119,7 +119,23 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - backend: ruff, format, mypy (código, herramientas y pruebas), contratos de importación y trazabilidad en verde; 3934 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract) y cobertura de `domain/` del 99 %;
   - frontend: type-check y 280 pruebas.
 
-**Siguiente:** las decisiones pendientes de Borja (abajo); `seguridad-ia` revisa solo los arreglos; fase 4 (memoria de la api con jina y spaCy, cierre parcial de ADR, revisión de cierre y PR).
+**Revisión de los arreglos: hecha (09/12/2026, `seguridad-ia`, sobre `57a60ff`).** S6-01 a S6-11 y S6-14 están arreglados; S6-11, a medias. Hallazgos nuevos S6-R-01 a S6-R-07, ninguno alto (Engram `bloque-6/seguridad-arreglos`). S6-R-02 va al Bloque 10 y S6-15 está reconstruido en `docs/pendientes.md`. **Fase 2.5: hecha (09/12/2026; commit en la rama; aprobada por Borja).**
+
+- `arquitecto-vue`: S6-R-03. Época y `AbortController` en `runTurn`, y `readSse` con señal. El hilo principal comprobó que las 5 pruebas fallan sin el arreglo.
+- `ingeniero-ia`:
+  - S6-R-01 en su parte barata: `backend/runs/gasto-evaluaciones.jsonl` vacío y versionado; si falta, rechazo con instrucciones de recuperación; `merge=union eol=lf` en `.gitattributes`.
+  - S6-R-05: importes en formato inglés y con un decimal, sin moneda.
+  - S6-R-06: `READ ONLY` y `statement_timeout` en `suspicious_sources`.
+  - S6-R-07: cruce entre cuentas en la rama de clientes.
+- `backend-fastapi`:
+  - S6-R-04: el renderizador global usa `traceback_without_messages` para cualquier excepción, también la de uvicorn.
+  - S6-R-07: admisión sin seudonimizar ni `agent_runs`, y documentado el hilo de spaCy colgado.
+- La copia del registro fuera del repositorio se hace al preparar la campaña de pago (`docs/pendientes.md`).
+- **Verificación del hilo principal:**
+  - backend: ruff, format, mypy (código, herramientas y pruebas), contratos de importación y trazabilidad en verde; 3992 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract) y cobertura de `domain/` del 99 %;
+  - frontend: type-check, eslint, 290 pruebas y build.
+
+**Siguiente:** fase 4 (memoria de la api con jina y spaCy, cierre parcial de ADR, revisión de cierre y PR).
 
 **Decisiones de Borja (04/12/2026; Engram `bloque-6/decisiones-fase-1`):**
 
@@ -156,7 +172,6 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
   - Al preparar la campaña de pago queda por decidir el tope común: 70 $ frente a unos 132 $ de presupuestos aprobados (`docs/pendientes.md`).
   - **Verificación:** backend con ruff, format, mypy (código, herramientas y pruebas), contratos de importación y trazabilidad en verde, y 3377 pruebas sin PostgreSQL (este cambio no toca `src/`); `check-compose-env.sh` pasa en los dos modos; frontend con type-check, eslint, 285 pruebas y build.
 - Memoria de la api con jina y spaCy (D10): sin medir. Hay que reconstruir la imagen con jina (unos 644 MB). Se hace en la fase 4, antes del PR.
-- Para la revisión de seguridad intermedia: `chat_fallido` (`api/sse.py`) registra la excepción completa con `_log.exception`; comprobar que no puede llevar contenido a los logs.
 - CI, job `imagen`: arreglado sin commit (04/12/2026) el paso «Logs de Compose si algo falla», que fallaba si el job caía antes del arranque y aún no existía `.env.local`. Comprobarlo en el próximo CI.
 
 ## Trampas del entorno

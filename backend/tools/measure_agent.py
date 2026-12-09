@@ -87,7 +87,8 @@ gastado más el presupuesto de la nueva no puede pasar del presupuesto
 aprobado del bloque (``BLOCK_BUDGET_USD``, 45 $) ni del tope duro
 (``HARD_CAP_USD``, 70 $). Una ejecución que se cortó cuenta su reserva entera
 hasta que alguien apunta su gasto real con ``cerrar-ejecucion``; un registro
-que existe pero no se puede leer no deja lanzar nada. ``gasto`` enseña lo
+que falta (se recupera de git, nunca se crea vacío; S6-R-01) o que no se puede
+leer no deja lanzar nada. ``gasto`` enseña lo
 apuntado. El registro se versiona: tras cada ejecución de pago se sube con
 sus resultados.
 
@@ -1793,7 +1794,7 @@ def refuse_paid_run(
     Además de los candados de la ejecución, consulta el registro de gasto
     (S6-01): lo ya gastado más ``budget_usd``, lo más que puede gastar esta,
     no puede pasar del presupuesto del bloque ni del tope duro. Un registro
-    que existe y no se puede leer, o una carpeta que no existe (en el
+    que falta o que no se puede leer, o una carpeta que no existe (en el
     contenedor, ``backend/runs`` sin montar), no dejan lanzar nada.
     """
     if env.get("CI") or env.get("GITHUB_ACTIONS"):

@@ -16,7 +16,9 @@
 # Registro acumulado del gasto (tools/eval_spend.py): backend/runs del
 # anfitrión se monta con escritura en /work/backend/runs. Aquí no se copia:
 # una copia de solo lectura dejaría el gasto en el contenedor y se perdería.
-# Sin el montaje, la carpeta no existe y la ejecución de pago no se lanza.
+# El montaje trae el registro versionado (backend/runs/gasto-evaluaciones.jsonl).
+# Sin el montaje, la carpeta no existe, y sin el fichero (S6-R-01) tampoco se
+# lanza: se recupera de git en el anfitrión, nunca se crea vacío.
 #
 # Uso:
 #   evaluar.sh migrar   aplica las migraciones con DATABASE_MIGRATION_URL (kapataz_owner)

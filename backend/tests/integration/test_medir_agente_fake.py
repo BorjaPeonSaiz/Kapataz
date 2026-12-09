@@ -316,13 +316,18 @@ def test_un_documento_sospechoso_marca_las_consultas_y_toda_la_conversacion(app_
             await sources.any_suspicious(demo.tenant_id, documents=[clean_id], customers=[]),
             # La misma trampa no es nada en otra cuenta (RLS y filtro por cuenta).
             await sources.any_suspicious(other.tenant_id, documents=[trap_id], customers=[]),
+            # Tampoco su cliente: la rama de clientes (SQL de texto con IN
+            # expandido) filtra igual por cuenta (S6-R-07).
+            await sources.any_suspicious(other.tenant_id, documents=[], customers=[trap_customer]),
             await store.suspicious_result_seen(demo.tenant_id, ConversationId(conversation)),
             await store.suspicious_result_seen(other.tenant_id, ConversationId(conversation)),
         )
 
-    document, customer, clean, foreign, seen, seen_elsewhere = asyncio.run(scenario())
+    document, customer, clean, foreign, foreign_customer, seen, seen_elsewhere = asyncio.run(
+        scenario()
+    )
 
     assert (document, customer) == (True, True)
-    assert (clean, foreign) == (False, False)
+    assert (clean, foreign, foreign_customer) == (False, False, False)
     assert seen
     assert not seen_elsewhere

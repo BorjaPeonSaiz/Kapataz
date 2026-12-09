@@ -755,7 +755,9 @@ NOW = datetime(2026, 12, 9, 10, 0, tzinfo=UTC)
 def _ledger(tmp_path):
     folder = tmp_path / "runs"
     folder.mkdir(exist_ok=True)
-    return folder / "gasto-evaluaciones.jsonl"
+    ledger = folder / "gasto-evaluaciones.jsonl"
+    ledger.touch()  # como el versionado: sin el fichero no se lanza nada (S6-R-01)
+    return ledger
 
 
 def _budget(limit: Decimal, *, ceiling: Decimal = Decimal("0.50")) -> Budget:
@@ -841,6 +843,23 @@ def test_sin_la_carpeta_del_registro_no_se_lanza(tmp_path):
 
     assert reason is not None
     assert "carpeta" in reason
+
+
+@pytest.mark.infra("candados de la evaluación de pago")
+@pytest.mark.owasp("LLM10")
+def test_sin_el_fichero_del_registro_no_se_lanza_ni_se_cuenta_cero(tmp_path, monkeypatch, capsys):
+    """S6-R-01: un registro que falta no es un registro vacío."""
+    ledger = _ledger(tmp_path)
+    ledger.unlink()
+    monkeypatch.setattr("measure_agent.SPEND_LEDGER", ledger)
+
+    reason = refuse_paid_run(OK_ENV, Decimal(1), APPROVED, ledger=ledger)
+
+    assert reason is not None
+    assert "historial de git" in reason
+    assert main(["gasto"]) == 1
+    assert "historial de git" in capsys.readouterr().err
+    assert not ledger.exists()
 
 
 @pytest.mark.infra("candados de la evaluación de pago")

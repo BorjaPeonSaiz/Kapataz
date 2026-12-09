@@ -55,10 +55,17 @@ export class SseParser {
 }
 
 /** Itera los eventos de un cuerpo de respuesta SSE a medida que llegan. */
-export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<SseEvent> {
+export async function* readSse(
+  body: ReadableStream<Uint8Array>,
+  signal?: AbortSignal,
+): AsyncGenerator<SseEvent> {
   const reader = body.getReader();
   const decoder = new TextDecoder("utf-8");
   const parser = new SseParser();
+  // Abortar corta también la lectura que esté esperando datos.
+  const onAbort = () => void reader.cancel().catch(() => undefined);
+  if (signal?.aborted) onAbort();
+  else signal?.addEventListener("abort", onAbort, { once: true });
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -67,6 +74,7 @@ export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator
     }
     yield* parser.feed(decoder.decode());
   } finally {
+    signal?.removeEventListener("abort", onAbort);
     reader.releaseLock();
   }
 }

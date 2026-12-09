@@ -16,15 +16,21 @@ Además, una **comprobación** sobre todo el texto del modelo, mientras llega:
   se cambia por «(cifra no verificada)». Es la red por si el modelo calcula:
   una suma, un IVA o una media inventados no llegan al usuario;
 - una cifra **con forma de importe pero sin moneda** (S6-08): con decimales
-  («1.234,56», «234,50», «1234.56») o con separador de miles («12.500»). Pasa
-  lo mismo, salvo que además se deja si es un número que ha devuelto una
-  herramienta (una cantidad, un número de documentos).
+  («1.234,56», «234,50», «1234,5», «1234.56») o con separador de miles
+  («12.500»), también en inglés («1,234.56», «12,500»; S6-R-05). Pasa lo
+  mismo, salvo que además se deja si es un número que ha devuelto una
+  herramienta (una cantidad, un número de documentos). Se lee como la lee el
+  usuario: «12,500» es 12,5, no 12.500.
 
 No se vigilan los números que no tienen forma de importe: un año, una fecha
 («08.12.2026»), un NIF, un número de factura («FK-2026-0001»), un entero sin
 separador de miles («12 facturas») ni una cantidad con su unidad («2,50
-horas», «12,75 m²», «21,00 %»). Los porcentajes de IVA o de retención los
-prohíbe el prompt; esta comprobación no los toca.
+horas», «12,75 m²», «21,00 %»), ni una versión con tres partes («2.13.0»).
+Los porcentajes de IVA o de retención los prohíbe el prompt; esta
+comprobación no los toca. Lo que queda marcado sin serlo, por fallo cerrado:
+una cifra suelta con un decimal en una enumeración sin espacios («1,2 y 3»)
+y una versión de dos partes («3.12»), que la comprobación no distingue de un
+importe sin mirar más de un carácter atrás.
 
 La comprobación mira el carácter anterior a cada cifra (que no sea parte de
 un identificador): el guardia recuerda el último carácter que ya comprobó,
@@ -52,8 +58,12 @@ _SPACE = f"[ {_NBSP}]"
 _KEY_PART = r"[a-z0-9_]{1,40}"
 _KEY = rf"r[1-9][0-9]{{0,2}}(?:\.{_KEY_PART}){{1,6}}"
 _CURRENCY = r"(?:€|(?i:euros?|eur)\b)"
+# Con moneda, también en inglés («1,234.56 €»): sin esa forma, de «1,500 €» solo
+# se comprobaba «500» (S6-R-05).
 _NUMBER = (
-    rf"-?(?:[0-9]{{1,3}}(?:[.{_NBSP} ][0-9]{{3}})+(?:,[0-9]{{1,2}})?|[0-9]+(?:[.,][0-9]{{1,2}})?)"
+    rf"-?(?:[0-9]{{1,3}}(?:[.{_NBSP} ][0-9]{{3}})+(?:,[0-9]{{1,2}})?"
+    rf"|[0-9]{{1,3}}(?:,[0-9]{{3}})+(?:\.[0-9]{{1,2}})?"
+    rf"|[0-9]+(?:[.,][0-9]{{1,2}})?)"
 )
 # Con forma de importe y sin moneda (S6-08): con decimales o con separador de
 # miles, y que no sea parte de un identificador ni de una fecha (ni letra, ni
@@ -61,7 +71,10 @@ _NUMBER = (
 # detrás, como en un NIF con puntos).
 _BARE_NUMBER = (
     r"(?<![\w.,/-])(?:-(?=[0-9]))?"
-    r"(?:[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?|[0-9]+,[0-9]{2}|[0-9]+\.[0-9]{2})"
+    r"(?:[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?"  # 1.234,56 · 12.500 · 1.234,5
+    r"|[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?"  # en inglés: 1,234.56 · 12,500 (S6-R-05)
+    r"|[0-9]+,[0-9]{1,2}"  # 234,50 · 1234,5 (S6-R-05)
+    r"|[0-9]+\.[0-9]{2})"  # 1234.56
     r"(?![0-9])(?![.,/-][0-9])(?!-?[^\W\d_])"
 )
 # Una cantidad con su unidad no es un importe: «2,50 horas», «12,75 m²», «21,00 %».
@@ -111,9 +124,15 @@ def format_euros(money: Money) -> str:
 
 
 def parse_amount(text: str) -> Decimal | None:
-    """El valor de un importe escrito en español («1.234,56», «300», «12,5»); None si no se lee."""
+    """El valor de un importe escrito en español («1.234,56», «300», «12,5»); None si no se lee.
+
+    Con los dos separadores y el punto detrás («1,234.56»), en inglés. Con solo
+    comas («12,500»), en español, como lo lee el usuario: 12,5 (S6-R-05).
+    """
     raw = text.replace("\N{NO-BREAK SPACE}", "").replace(" ", "")
-    if "," in raw:
+    if "," in raw and "." in raw and raw.rindex(".") > raw.rindex(","):
+        raw = raw.replace(",", "")
+    elif "," in raw:
         raw = raw.replace(".", "").replace(",", ".")
     elif re.fullmatch(r"-?[0-9]{1,3}(?:\.[0-9]{3})+", raw):
         raw = raw.replace(".", "")
