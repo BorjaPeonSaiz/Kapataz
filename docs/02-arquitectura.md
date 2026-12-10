@@ -216,8 +216,8 @@ import-linter hace cumplir estas fronteras en CI. La configuración está en `ba
 2. **Contrato de prohibición** (`forbidden`) sobre `kapataz.domain` y `kapataz.application`: no importan FastAPI, SQLAlchemy, `anthropic` ni las librerías de los adaptadores. Requiere analizar paquetes externos.
 3. **La API no usa los casos de uso de administración:** `kapataz.api` no importa `kapataz.application.use_cases.admin`. Esos casos de uso actúan sobre una cuenta elegida por quien administra; en la API la cuenta es siempre la de la sesión (ADR-024).
 4. **La API carga el espacio de demostración solo de la cuenta de la sesión** (S3-R-03): `kapataz.api` no importa directamente `kapataz.application.use_cases.demo_space_loader`, el núcleo que crea el espacio de la cuenta que recibe. La API llega a él solo a través de `LoadDemoSpace`, que toma la cuenta del `AuthenticatedUser`; por eso el contrato lleva `allow_indirect_imports = true` (ADR-024).
-5. **La app no importa el generador sintético:** `kapataz` no importa `synthetic`, `gen_synthetic`, `seed_demo` ni `tools`, que viven en `backend/tools/` y usan dependencias solo de desarrollo (ADR-020).
-6. **La app no importa las pruebas ni el arnés de evaluación:** `kapataz` no importa `tests` ni `measure_ingestion` (`docs/04-evaluacion-ia.md` §3.3).
+5. **La app no importa el generador sintético:** `kapataz` no importa `synthetic`, `gen_synthetic`, `seed_demo`, `demo_history`, `demo_billing`, `agent_dataset` ni `tools`, que viven en `backend/tools/` y usan dependencias solo de desarrollo (ADR-020).
+6. **La app no importa las pruebas ni el arnés de evaluación:** `kapataz` no importa `tests` (también `tests/evals`), `measure_ingestion`, `measure_retrieval`, `retrieval_dataset`, `measure_agent`, `eval_spend` ni `estimate_eval_cost` (`docs/04-evaluacion-ia.md` §3.3). Las herramientas de desarrollo (`export_openapi` y `traceability`) tienen su propio contrato. `tools/` no es un paquete de `kapataz`: import-linter ve sus módulos como externos y solo vigila los que nombra un contrato, así que `tests/unit/tools/test_contratos_de_tools.py` falla si un módulo de `tools/` no está en ninguno (R6-15).
 7. **La API no conoce la persistencia** (R4-08, S4-12): `kapataz.api` no importa `kapataz.infrastructure.persistence`, `sqlalchemy`, `asyncpg` ni `psycopg`.
 8. **Cada librería sensible, solo en su adaptador** (contratos `protected`, que valen para todo `kapataz`, también para otros adaptadores):
    - `pdfplumber`, `pdfminer` y `pypdfium2`, solo en `kapataz.infrastructure.pdf` (ADR-010, T-42);
@@ -254,13 +254,30 @@ Cada módulo es una carpeta en `src/kapataz/domain/`. Los nombres siguen el glos
 
 Las reglas RN-01 a RN-06 y RN-F-01 a RN-F-13 viven en el dominio, no en la API.
 
+#### Módulo `assistant` (Bloque 6, fase 2.0)
+
+Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
+
+- **`tools.py`, catálogo:** las doce herramientas de §6 (`ToolName`, con el nombre en español que lee el modelo), su clase (`ToolKind`: lectura o escritura) y los parámetros que se pueden guardar en la traza. Una herramienta de escritura se llama `proponer_…` y siempre pide confirmación (`requires_confirmation`, RN-04). `traced_arguments` es una función pura que se queda solo con los parámetros declarados y, de ellos, con identificadores, fechas, importes en decimal, números, sí o no y valores de lista cerrada; el texto libre (un nombre, un concepto, una descripción) nunca llega a la traza. `traced_tool_name` guarda `desconocida` si el modelo llama a algo que no está en el catálogo, en vez del nombre que escribió.
+- **`policy.py`, lista blanca (ADR-019, precisiones del Bloque 6):** `offered_tools(route)` da la lista fija de la ruta, siempre en el mismo orden, para no romper el prefijo del prompt caching; en el Bloque 6 el chat solo ofrece las ocho de lectura. `TurnToolPolicy` es la lista blanca del turno, que se aplica en el servidor al ejecutar: `decide(nombre)` devuelve ejecutar (lectura), proponer (escritura), no permitida o escritura tras sospechoso. Es inmutable: `after_result(suspicious=True)` da otra política sin escrituras para el resto del turno. Desde S6-06, el orquestador la crea ya sin escrituras si la conversación vio antes un resultado sospechoso (§6).
+- **`pending_action.py`, `PendingAction` (ADR-018):** la propuesta de una herramienta de escritura. Estados `pending` → `confirmed` → `executed`, y `pending` → `discarded` o `expired`; caduca a los 30 minutos y se ejecuta una sola vez. El contenido es JSON canónico (claves ordenadas, sin `float` ni `Decimal`: los importes van como texto) con su huella SHA-256. `confirm` comprueba la cuenta y el usuario, la firma, el estado y la caducidad; la cuenta, el usuario y la firma dan el mismo error, y una excepción al verificar es un rechazo (fallo cerrado).
+- **`trace.py`:** `AgentRunOutcome`, cómo acaba un turno (`ok`, `max_iteraciones`, `limite`, `no_disponible`, `seudonimizacion`, `refusal`, `cortada`).
+
+**Firma de las propuestas.** El puerto `PendingActionSigner` está en el dominio, como `Clock`, y no en `application/ports`: la regla «solo se confirma con la firma válida, y cualquier fallo es un rechazo» es del agregado, y el dominio decide qué se firma (`signing_message`: versión del formato, propuesta, cuenta, usuario, conversación, herramienta, huella y las dos horas, una por línea). Así ningún cambio en la aplicación puede dejar fuera de la firma al usuario o la caducidad sin tocar el dominio y sus pruebas. El secreto y el HMAC-SHA256 son de la infraestructura: `HmacPendingActionSigner` (`infrastructure/security/pending_action_signer.py`) exige un secreto propio de al menos 32 bytes, no lo enseña en el `repr` y compara con `hmac.compare_digest`. `bootstrap.py` lo crea con `PENDING_ACTION_SECRET`, que en producción es obligatorio; fuera de producción, sin él se usa uno aleatorio por proceso. Una regla de Semgrep prohíbe comparar firmas con `==`.
+
 ### 4.2 Puertos y adaptadores
 
 `Clock` se define en `domain/`; el resto de puertos, en `application/ports/`. Cada uno tiene un adaptador real y, si lo indica la tabla, uno falso para pruebas. CI usa siempre el LLM falso determinista (ADR-008).
 
 | Puerto | Adaptador v1 | Adaptador futuro | Carpeta en `infrastructure/` |
 |---|---|---|---|
-| `LlmPort` (chat con herramientas y salida estructurada; solo acepta `SanitizedPrompt`) | `ClaudeLlm`, `FakeLlm` | Otro proveedor | `llm` |
+| `LlmPort` (chat con herramientas; solo acepta `SanitizedPrompt`) | `ClaudeLlm`, `FakeLlm`; el uso lo cuenta `MeteredLlm` | Otro proveedor | `llm` |
+| `StructuredLlmPort` (extracción y clasificación de la ingesta; solo acepta `SanitizedPrompt`) | `ClaudeStructuredLlm`, `FakeStructuredLlm`; el uso lo cuenta `MeteredStructuredLlm` | Otro proveedor | `llm` |
+| `ConversationStore` y `AgentTraceStore` (`AgentStore`): conversaciones con su texto y trazas del agente sin texto | `PostgresAgentStore`; en las pruebas unitarias, `InMemoryAgentStore` | | `persistence` |
+| `BillingQueries` (consultas de lectura de las herramientas: emitidas e histórico) | `SqlBillingQueries`; en las pruebas unitarias, `ScriptedBillingQueries` | | `persistence` |
+| `SuspiciousSourcesPort` (si un resultado de las consultas cita un documento del histórico con contenido sospechoso, o un cliente que aparece en uno; ADR-019, S6-06) | `SqlSuspiciousSources`; en las pruebas unitarias, `InMemorySuspiciousSources` | | `persistence` |
+| `PendingActionRepository` (propuestas del agente pendientes de confirmar; en la unidad de trabajo, con la cuenta fijada) | `SqlPendingActionRepository`; en las pruebas unitarias, el doble en memoria de `tests/fakes/memory_uow.py` | | `persistence` |
+| `ConversationRetention` (tarea periódica del worker que borra los mensajes y las conversaciones del chat con más de 90 días) | `SqlConversationRetention`; en las pruebas unitarias, `ScriptedConversationRetention` | | `persistence` |
 | `PseudonymizerPort` | `PresidioPseudonymizer`, `FakePseudonymizer` | | `privacy` |
 | `EmbeddingPort` | `LocalEmbeddings` (fastembed, modelos fijados con su huella), `FakeEmbeddings` | | `embeddings` |
 | `TranscriptionPort` | `FasterWhisper`, `FakeTranscription` | | `speech` |
@@ -530,7 +547,13 @@ erDiagram
     historical_invoices ||--o{ chunks : "se trocea en"
     historical_quotes ||--o{ chunks : "se trocea en"
     chunks ||--o{ chunk_embeddings : "se vectoriza en"
-    agent_runs ||--|{ agent_steps : "contiene"
+    users ||--o{ conversations : "tiene"
+    conversations ||--o{ conversation_messages : "contiene"
+    conversations ||--o{ agent_runs : "se responde en"
+    agent_runs ||--o{ agent_steps : "contiene"
+    agent_runs ||--o{ conversation_messages : "produce"
+    conversations ||--o{ pending_actions : "propone"
+    agent_runs ||--o{ pending_actions : "propone"
 
     source_documents {
         id id PK
@@ -579,14 +602,48 @@ erDiagram
         fk tenant_id FK
         vector embedding
     }
+    conversations {
+        id id PK
+        fk tenant_id FK
+        fk user_id FK
+        timestamptz last_message_at
+    }
+    conversation_messages {
+        id id PK
+        fk tenant_id FK
+        fk conversation_id FK
+        fk agent_run_id FK
+        enum role
+        text content
+        timestamptz created_at
+    }
     agent_runs {
         id id PK
         fk tenant_id FK
+        fk user_id FK
+        fk conversation_id FK
+        text prompt_version
+        enum outcome
     }
     agent_steps {
         id id PK
         fk tenant_id FK
         fk agent_run_id FK
+        enum tool
+        bool allowed
+        jsonb parameters
+    }
+    pending_actions {
+        id id PK
+        fk tenant_id FK
+        fk user_id FK
+        fk conversation_id FK
+        fk agent_run_id FK
+        enum status
+        text payload
+        hex content_hash
+        hex signature
+        timestamptz expires_at
     }
 ```
 
@@ -651,7 +708,12 @@ stateDiagram-v2
   - **Quién indexa:** `ApproveDocument` encola el indexado (cola «indexado», §8) en su misma transacción, igual que la carga del espacio de demostración por cada aprobado; si la aprobación no se confirma, no queda tarea. Entre la aprobación y el indexado el documento ya cuenta, pero la búsqueda aún no lo encuentra. `seed_demo` indexa además en el momento, con `ReindexAccount`, para dejar la demo lista; si el worker procesa después las tareas encoladas, escribe lo mismo.
   - **Reindexar** (`ReindexAccount`, `kapataz-admin reindex --account-id <uuid>`) indexa uno detrás de otro, con el modelo en uso, todos los documentos de la cuenta que tienen histórico, cada uno en sus transacciones: lo que se aprueba o se excluye mientras tanto queda bien. Sustituir los fragmentos borra en cascada los vectores **de cualquier modelo**, así que tras reindexar solo quedan los del modelo en uso: la tabla admite vectores de dos modelos, pero el reindexado no los deja convivir (ADR-007, «Implementación, fase 2»).
   - **El histórico se lee con SQL de texto** fuera de su repositorio, solo para leer: `SqlSearchIndexRepository` lo bloquea con `FOR SHARE` y lista los documentos indexables, y `HybridPostgresSearch` lo une con `chunks` para obtener el documento de origen. Nunca lo escriben (ADR-017; la guarda estructural rechaza escrituras de texto sobre `historical_*` fuera de su repositorio).
-- `agent_runs` y `agent_steps` guardan herramienta, parámetros y duración, sin contenido de documentos.
+- Agente (migración 0017, Bloque 6; ADR-018, ADR-019, ADR-028 y ADR-030 con sus precisiones del 04/12/2026):
+  - `conversations` y `conversation_messages`: el **texto real** de la conversación, con RLS, para enseñarla y para reconstruir en cada turno la tabla de equivalencias de la seudonimización, que nunca se guarda (ADR-030). Una conversación es de un usuario: clave `(tenant_id, user_id)` hacia `users`, que gana un `UNIQUE (tenant_id, id)`, con `ON DELETE CASCADE`. Es la única clave de una tabla de negocio hacia una tabla global, y lleva la cuenta: el usuario es de la misma cuenta, y con la cuenta de la fila fijada por RLS no dice nada de las demás. Cada mensaje tiene `position`, `role` (`user` o `assistant`), `content` (hasta 4.000 caracteres el del usuario, el tope de la API del chat, y 20.000 el del asistente) y `created_at`, con índice `(tenant_id, created_at)` para la **retención de 90 días**. La respuesta del asistente apunta a la traza de su turno (`agent_run_id`, para el panel «cómo lo he calculado», RF-CO-07).
+  - `agent_runs`: un turno del agente. Cuenta, usuario, conversación, ruta, horas, versión y huella SHA-256 del prompt de sistema, modelo, `effort`, iteraciones (hasta 50 en la tabla; 6 por defecto en el bucle) y resultado (`AgentRunOutcome`; nulo mientras el turno sigue). **Ningún texto.** La traza sobrevive a la conversación y al usuario: si se borran, se sueltan (`SET NULL` solo de esa columna) y sigue sirviendo para medir coste y calidad.
+  - `agent_steps`: cada llamada a una herramienta, con posición e iteración, la herramienta (una del catálogo o `desconocida`), si se permitió (lista blanca del turno), si los parámetros eran válidos, si el resultado fue sospechoso, los parámetros sin texto libre (`traced_arguments`), las filas y la duración. **Ningún texto, ningún resultado y ninguna tabla de equivalencias.** Tres `CHECK` lo vigilan en la base de datos: la herramienta es del catálogo, los parámetros son un objeto plano de escalares con claves en minúsculas, y sus cadenas solo pueden ser un UUID, una fecha, un número decimal o un valor de lista cerrada en minúsculas (el mismo patrón que `TRACEABLE_STRING` del dominio; una prueba de integración comprueba que coinciden). Una llamada no permitida o no válida no guarda parámetros.
+  - `pending_actions`: la propuesta de una de las cuatro herramientas de escritura (ADR-018), ligada a la conversación y a su usuario con la clave `(tenant_id, conversation_id, user_id)`. El contenido es el JSON canónico que firma el dominio, en `text` y no en `jsonb` para que no cambie ni un byte; un `CHECK` exige que `content_hash` sea su SHA-256 y otro, que la caducidad no pase de 30 minutos. Estados y horas se atan con `CHECK` (pendiente sin resolución; caducada si y solo si se resolvió a partir de la caducidad; ejecutada con hora de ejecución), y el trigger `pending_actions_check_update` (`KZR04`, también para el propietario) deja el contenido inmutable y solo permite pendiente → confirmada → ejecutada y pendiente → descartada o caducada. El ejecutor pasa a ejecutada con `WHERE status = 'confirmed'`: dos ejecutores a la vez no ejecutan dos veces.
+  - Permisos de `kapataz_app`: `conversations`, `SELECT`, `INSERT`, `DELETE` y `UPDATE (last_message_at)`; `conversation_messages`, `SELECT`, `INSERT` y `DELETE` (retención); `agent_runs`, `SELECT`, `INSERT` y `UPDATE` de las columnas que cierran el turno; `agent_steps`, `SELECT` e `INSERT`; `pending_actions`, `SELECT`, `INSERT` y `UPDATE (status, resolved_at, executed_at)`. Sin `DELETE` en trazas ni propuestas: se van en cascada con su conversación.
 
 ### 5.4 RLS, rol de aplicación e inmutabilidad
 
@@ -661,10 +723,11 @@ stateDiagram-v2
 - Algunas tablas se leen antes de saber de qué cuenta se trata: al iniciar sesión, al validar la cookie o al recibir un webhook de Stripe. Esas tablas globales no llevan RLS y forman una lista cerrada: `users`, `sessions`, `email_verifications`, `subscriptions`, `payment_events` y las de plataforma (`platform_settings`, `platform_admins`, `platform_audit_events`). Solo las consulta un repositorio de cuentas acotado.
 - Una prueba comprueba que toda tabla de negocio tiene política RLS, y falla si aparece una tabla sin RLS que no esté en esa lista.
 - Los agregados que ve el superadministrador, como el coste por cuenta, salen de funciones `SECURITY DEFINER` que solo devuelven metadatos y agregados (RF-SA-05). Así el rol de la aplicación no necesita `BYPASSRLS`.
+- **Tope global de uso de IA** (migración 0017, ADR-028): `global_ai_usage(period_start, pending_since)` es la primera función `SECURITY DEFINER`. Suma el uso de todas las cuentas desde el inicio del mes, que RLS impide sumar al rol de la aplicación, con las mismas cinco sumas que el límite por cuenta (entrada, salida, las dos partidas del caché y lo reservado por peticiones en curso desde `pending_since`). Es de `kapataz_owner`, fija `search_path = pg_catalog, pg_temp`, nombra `public.ai_usage` con su esquema, tiene `EXECUTE` retirado a `PUBLIC` y dado solo a `kapataz_app`, y devuelve una fila de sumas: ni cuentas, ni filas, ni un parámetro con el que elegir una cuenta. `period_start` tiene que ser el inicio de un mes natural en la hora de España o falla con `KZU28`, así que no sirve para mirar ventanas cortas. Las horas las pasa la aplicación desde su `Clock`, como en el límite por cuenta. Lo que queda es inherente a cualquier total global: pidiéndolo muchas veces se ve cuánto gasta la plataforma, nunca quién.
 - El trigger de inmutabilidad actúa en la BD: un `UPDATE` por SQL directo sobre una factura emitida falla, aunque no pase por el código.
 - El borrado de un espacio de demostración lo hace una función de mantenimiento que solo actúa sobre ese tipo de cuenta.
 - **Alta del espacio de demostración** (migración 0004, ADR-024): la cuenta padre fijada inserta su espacio por la política solo de `INSERT` `demo_space_from_parent`; el trigger `tenants_check_hierarchy` (`SECURITY INVOKER`) exige un padre visible y `standard` y deja inmutables `id`, `kind` y `parent_tenant_id`; el rol de la aplicación solo tiene `UPDATE (name)` en `tenants`. Antes de crear el índice único y el trigger, la migración bloquea `tenants` y falla con `KZF14` si alguna fila existente ya los incumple (S3-R-05).
-- **Códigos de error de los triggers** (SQLSTATE de clase `KZ`): `KZF00` es `TRUNCATE` y `KZFnn` sigue el número de la regla `RN-F-nn` (migración 0003). `KZF14` es el de `tenants_check_hierarchy` (migración 0004), el primero libre fuera del tramo de RN-F-01 a RN-F-13: una futura RN-F-14 tendrá que tomar otro código. `KZF08` (migración 0005) lleva dos reglas, RN-F-08 (el histórico y las extracciones no se modifican) y RN-08 (aprobado si y solo si tiene histórico); el mensaje de cada trigger empieza por la etiqueta de su regla (`RN-08:`, `RN-F-08:`).
+- **Códigos de error de los triggers** (SQLSTATE de clase `KZ`): `KZF00` es `TRUNCATE` y `KZFnn` sigue el número de la regla `RN-F-nn` (migración 0003). `KZF14` es el de `tenants_check_hierarchy` (migración 0004), el primero libre fuera del tramo de RN-F-01 a RN-F-13: una futura RN-F-14 tendrá que tomar otro código. `KZF08` (migración 0005) lleva dos reglas, RN-F-08 (el histórico y las extracciones no se modifican) y RN-08 (aprobado si y solo si tiene histórico); el mensaje de cada trigger empieza por la etiqueta de su regla (`RN-08:`, `RN-F-08:`). `KZR04` es el de `pending_actions_check_update` (RN-04, migración 0017) y `KZU28`, el de un periodo que no es el inicio de un mes en `global_ai_usage` (ADR-028).
 - **Traducción de los códigos:** la unidad de trabajo (`infrastructure/persistence/sql_errors.py`) convierte `KZF02` y `KZF08` en errores de la aplicación con su slug (`DatabaseRuleError` en `application/errors.py`): `factura-emitida-inmutable`, `historico-no-modificable` o, para RN-08, `cambio-de-estado-de-documento-no-permitido`. Del mensaje solo lee esa etiqueta, nunca el resto. Los demás códigos siguen como error interno. La API no importa la persistencia (contrato de import-linter; R4-08, S4-12).
 
 ---
@@ -730,8 +793,40 @@ Claves del flujo:
 - Las cifras que ve el usuario se renderizan desde el resultado de la herramienta, no desde el texto del modelo (RN-02, RF-CO-02).
 - La restitución de nombres reales se hace también durante el streaming.
 - Solo la interfaz confirma una escritura (RN-04). El agente nunca escribe por su cuenta.
-- Las herramientas disponibles van en lista blanca por turno (ADR-019).
+- La lista de herramientas que se ofrece es fija por ruta, para no romper el prompt caching; la lista blanca de cada turno se aplica en el servidor al ejecutar, y una llamada no permitida se rechaza y queda en la traza (ADR-019, precisiones del Bloque 6). Tras un resultado sospechoso no se permite ninguna escritura en el resto de la conversación (S6-06): el orquestador lo comprueba en la traza (`AgentTraceStore.suspicious_result_seen`).
 - Si Claude no responde, el chat lo explica y el resto de la app sigue funcionando (RNF-08).
+
+### Admisión y límites del turno (Bloque 6, fases 2.4 y 2.5)
+
+Un turno ocupa CPU (spaCy), una conexión mientras dura el flujo y dinero. Lo que no puede salir se corta lo antes posible y en este orden, con fallo cerrado. Los hallazgos son de la revisión de seguridad intermedia (S6-04 y S6-14) y de la de sus arreglos (S6-R-06 y S6-R-07).
+
+1. **`ChatLimitsMiddleware`** (`api/middleware.py`), solo en `POST /api/chat` y antes de leer el cuerpo:
+   - exige una sesión válida, igual que `CurrentUser` (401 si no la hay);
+   - admite 1 turno en curso por cuenta: el siguiente recibe un 429 al momento, con `Retry-After: 5`;
+   - admite 10 turnos empezados por cuenta en una ventana deslizante de 60 s: el siguiente recibe un 429 con `Retry-After` hasta que sale el más antiguo.
+
+   Cuenta todo turno admitido, aunque falle después. La respuesta es `/problemas/demasiadas-peticiones`, la misma que la de las subidas, y la SPA la avisa como `busy`. Los contadores son del proceso (uvicorn corre con uno) y solo guardan la cuenta y unas horas. Orden de los middlewares, de fuera a dentro: cabeceras, contexto, CSRF, tamaño, huecos de la subida y límites del chat. Los valores son de Borja (09/12/2026), sin tope global de turnos, y se comprueban en la prueba de carga de RNF-16 (Bloque 10).
+2. **`StreamChatReply`** comprueba, antes de abrir el flujo y como respuesta HTTP normal:
+   - el mensaje, de 1 a 4.000 caracteres;
+   - la suscripción activa (RN-12, 403);
+   - que la conversación sea del usuario (404).
+3. **Admisión** (`ChatAdmissionGate`, `application/ai_usage/chat_admission.py`), solo con lecturas: el interruptor del modelo (`LlmCircuitBreaker`) y, si el chat se cuenta, `AiUsageMeter.check_admission`, que comprueba la ruta con modelo y `effort`, el límite de la cuenta y el tope global (ADR-028). Va **antes de guardar el mensaje, de abrir `agent_runs` y de seudonimizar**. Si falla, el flujo es solo el evento `error` (`limit_reached` o `unavailable`), sin escribir nada: una cuenta sin cupo no gasta CPU de spaCy. No reserva; la reserva de cada petición al modelo sigue siendo la barrera.
+4. **Seudonimización con tiempo máximo:** `PresidioPseudonymizer` calcula en un hilo propio y, en el chat, espera como mucho 10 s contando la cola (60 s la primera vez, que carga spaCy). Si se agota, no se envía nada y el turno acaba en `unavailable`. Si el hilo se cuelga, no se puede parar: S6-R-02 está en `docs/pendientes.md` (Bloque 10).
+5. **Topes del bucle** (`AgentLimits`): 6 iteraciones, 4 llamadas por respuesta, 8 por turno, 2 no válidas, 10 mensajes de historial y 4.000 tokens de salida por petición. `ClaudeLlm` espera 20 s al primer evento y 60 s en total. Tras 5 fallos seguidos de Claude, el interruptor deja de llamarlo durante 60 s.
+6. **Consultas de las herramientas acotadas en la base de datos:**
+   - `SqlBillingQueries` fija `statement_timeout` de 2 s en cada transacción (`set_config(..., true)`, equivalente a `SET LOCAL`) y pone `LIMIT`. Los totales suman como mucho 5.000 documentos (`MAX_SUMMED_DOCUMENTS`).
+   - `HybridPostgresSearch` también fija 2 s, admite como mucho 24 palabras en la consulta de texto y calcula el vector de la consulta en un hilo propio con tiempo máximo (S5-04). `buscar_trabajos_similares` admite 3 búsquedas por turno y 60 por hora y cuenta.
+   - `SqlSuspiciousSources` va en una transacción `READ ONLY` con el mismo `statement_timeout` (S6-R-06).
+
+   Si una consulta pasa de su tope de documentos o de su tiempo, el modelo recibe qué hacer, acotar el periodo o el cliente (`TOO_MANY_DOCUMENTS` y `QUERY_TIMEOUT` en `application/agent/query_tools.py`), y no el error genérico ni el texto de PostgreSQL.
+
+**Gasto de las evaluaciones de pago** (fuera de la app; S6-01 y S6-R-01, ADR-028). Las evaluaciones con Claude real (`tools/measure_agent.py` del Bloque 6 y la evaluación de extracción del Bloque 4) apuntan lo que gastan en un registro acumulado, `backend/runs/gasto-evaluaciones.jsonl`, que lleva `tools/eval_spend.py`:
+
+- está versionado, solo se amplía y `.gitattributes` lo une con `merge=union`;
+- los importes van en texto y se leen como `Decimal`;
+- sin el fichero no se lanza nada.
+
+Antes de la primera llamada, cada ejecución reserva su presupuesto. Si lo ya gastado más esa reserva pasa del presupuesto aprobado del bloque o del tope duro común (`HARD_CAP_USD`, 70 $), no empieza. La clave de evaluación es de un espacio de trabajo propio en la consola de Anthropic y solo entra por `KAPATAZ_EVAL_ANTHROPIC_API_KEY`; las comprobaciones de Compose la rechazan en el `.env` y en cualquier servicio. Nada de esto corre en CI.
 
 ### Herramientas v1
 
@@ -859,6 +954,11 @@ Notas:
 **Suscripción.** Su estado solo cambia por webhook de Stripe con firma verificada y sin efectos repetidos. Nunca por lo que diga el navegador (ADR-016). Sin suscripción activa, la cuenta pasa a solo lectura (RN-12).
 
 **Red y logs.** Solo el proxy del proveedor se expone a internet y enruta al puerto 8000 de la api; la BD y los servicios internos no (RNF-12). Solo el servicio `kapataz` está en la red compartida `kronoqr-app`, por la que llega el proxy; `kapataz-db` va solo en una red interna sin salida (`kapataz-internal`), y `kapataz` y `kapataz-worker` salen a internet por una red propia (`kapataz-egress`). uvicorn solo acepta las cabeceras `X-Forwarded-*` de la subred de `kronoqr-app` (ADR-014). Los logs son structlog JSON con `request_id`, `run_id`, `tenant_id`, `use_case` y duración. Nunca NIF, nombres de clientes ni contenido de documentos (ADR-015).
+
+**Trazas de error sin mensajes** (S2-03, S6-05 y S6-R-04; `infrastructure/logging/`). El mensaje de una excepción puede llevar datos de la cuenta: el `DETAIL` de PostgreSQL («Key (tenant_id, tax_id)=(…)»), el `input_value` de un `ValidationError` de Pydantic, un nombre o una dirección sin patrón reconocible. Por eso ninguna traza lleva mensajes. `traceback_without_messages` (`exception_summary.py`) forma la traza como la de Python (marcos, encadenamiento y grupos), pero de cada excepción solo da su tipo. De un error de la base de datos añade el SQLSTATE y los nombres de la restricción, la tabla, la columna y el esquema. Se usa en dos sitios:
+
+- `exception_summary(error)` da el tipo y esa traza. Lo usan los fallos inesperados de la API (`peticion_fallida`), del chat (`chat_fallido`) y del progreso de documentos (`progreso_fallido`).
+- `format_exception_safely` (`safe_traceback.py`) es el renderizador de excepciones de todos los logs (`setup.py`) y de los errores inesperados de `kapataz-admin`. Pasa por él cualquier `exc_info`: el `.exception()` de un logger de la app o de la librería estándar, y el «Exception in ASGI application» de uvicorn.
 
 El análisis de amenazas completo está en [`03-modelo-amenazas.md`](./03-modelo-amenazas.md).
 
@@ -1345,6 +1445,15 @@ El diseño completo (pantallas Documentos y Revisión, estados, resaltado de cam
 - Tokens nuevos `--color-mark`, `--color-mark-bg` y `--color-mark-active` para marcar campos sobre el PDF: iguales en claro y oscuro porque la página del PDF es siempre blanca (contraste 7,48:1 y 5,30:1 contra blanco; el texto del PDF bajo la marca conserva ≥ 10:1).
 - Aprobar un documento importado no es un acto fiscal: botón primario normal, sin candado ni hoja de confirmación. Lo importado se marca «Del histórico», sin candado, para no confundirlo con una factura emitida.
 - En móvil, la revisión usa pestañas «Datos» y «Documento» (no apilado); ver §1 del documento enlazado.
+
+#### Chat con el agente (Bloque 6)
+
+El diseño completo (estados del turno, textos de «Consultando…» por herramienta, aviso de uso al 80 %, límite alcanzado, conversación continua y «Nueva conversación», fuentes, panel «Cómo lo he calculado», accesibilidad, microcopias y criterios de aceptación) está en [`06-diseno-chat.md`](./06-diseno-chat.md). Decisiones que afectan al sistema de diseño:
+
+- Sin componentes ni tokens nuevos obligatorios: `ChatBubble` gana la prop `activity` y `BaseAlert` la opción `dismissible`; `BaseDisclosure` es opcional.
+- Las fuentes enlazan solo si hay vista (documentos del histórico); facturas, presupuestos y clientes se muestran como texto plano, sin aspecto de enlace, hasta los Bloques 7-8.
+- «Cómo lo he calculado» es un desplegable bajo cada respuesta, no un panel lateral, y solo existe en vivo: tras recargar la pestaña no se reconstruye.
+- El límite de IA alcanzado se dibuja como aviso (`warning`), no como error, y deshabilita el campo con su motivo; un fallo temporal del asistente no lo deshabilita.
 
 ### Microcopias clave
 

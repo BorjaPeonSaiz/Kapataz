@@ -1,5 +1,6 @@
 """Los logs no llevan emails, contraseñas ni tokens (ADR-015, RNF-01)."""
 
+import asyncio
 import json
 import logging
 
@@ -135,11 +136,14 @@ def test_la_traza_de_un_error_de_base_de_datos_no_lleva_su_texto(captured_logs):
         assert secret not in output
 
 
-@pytest.mark.infra("fuera de la base de datos, la traza de un error es la de siempre")
-def test_la_traza_de_otros_errores_no_cambia(captured_logs):
-    # Fuera de la base de datos, la traza es la de siempre (después se enmascara).
+@pytest.mark.infra("fuera de la base de datos, la traza conserva el tipo y los marcos")
+def test_la_traza_de_otros_errores_conserva_el_tipo_y_los_marcos(captured_logs):
+    # S6-R-04: el mensaje ya no sale (ver la prueba siguiente), pero la traza
+    # sigue sirviendo para diagnosticar: la cabecera, cada marco y el tipo.
+    message = "importe no válido"
+
     def fails() -> None:
-        raise ValueError("importe no válido")
+        raise ValueError(message)
 
     try:
         fails()
@@ -147,7 +151,77 @@ def test_la_traza_de_otros_errores_no_cambia(captured_logs):
         structlog.get_logger("prueba").exception("fallo")
 
     [line] = [json.loads(line) for line in captured_logs.getvalue().splitlines() if line]
-    assert line["exception"].endswith("ValueError: importe no válido")
+    assert line["exception"].startswith("Traceback (most recent call last)")
+    assert ", in fails\n" in line["exception"]
+    assert line["exception"].endswith("builtins.ValueError")
+    assert message not in line["exception"]
+
+
+# Datos personales sintéticos que ningún patrón del enmascarado reconoce. Llegan
+# a las excepciones por variables: una línea de código con el literal saldría
+# en el marco de la traza, y eso es código, no un dato de la cuenta.
+_NAME = "Nuria Salcedo Brea"
+_ADDRESS = "Travesía del Olmo 7, Potes"
+
+
+@pytest.mark.req("RNF-01")
+def test_s6_r_04_ninguna_excepcion_escribe_su_mensaje_por_el_renderizador_global(captured_logs):
+    # S6-R-04: antes, el renderizador global solo quitaba el texto de los
+    # errores de la base de datos; el de cualquier otra excepción salía entero
+    # y solo se enmascaraban los patrones conocidos.
+    assert mask_text(f"{_NAME} {_ADDRESS}") == f"{_NAME} {_ADDRESS}"
+    customer = {"name": _NAME}
+
+    def lookup() -> None:
+        raise LookupError(customer["name"])
+
+    def fails() -> None:
+        try:
+            lookup()
+        except LookupError as cause:
+            error = ValueError(f"no se puede facturar a {_NAME}, {_ADDRESS}")
+            error.add_note(f"domicilio: {_ADDRESS}")
+            raise error from cause
+
+    try:
+        fails()
+    except ValueError:
+        structlog.get_logger("prueba").exception("fallo")
+        logging.getLogger("prueba.stdlib").exception("fallo")
+
+    output = captured_logs.getvalue()
+    lines = [json.loads(line) for line in output.splitlines() if line.strip()]
+    assert len(lines) == 2
+    for line in lines:
+        assert "builtins.LookupError" in line["exception"]
+        assert line["exception"].endswith("builtins.ValueError")
+    for secret in (_NAME, _ADDRESS, "Nuria", "Olmo"):
+        assert secret not in output
+
+
+@pytest.mark.req("RNF-01")
+def test_s6_r_04_el_error_de_la_aplicacion_asgi_en_uvicorn_no_lleva_el_mensaje(captured_logs):
+    # Lo que hace uvicorn cuando la app lanza una excepción que nadie trata
+    # (``RequestResponseCycle.run_asgi`` de h11_impl y httptools_impl):
+    # ``logger.error("Exception in ASGI application\n", exc_info=exc)`` con el
+    # logger «uvicorn.error», que ``configure_logging`` manda a la raíz.
+    async def app() -> None:
+        message = f"cliente {_NAME}, {_ADDRESS}"
+        raise RuntimeError(message)
+
+    try:
+        asyncio.run(app())
+    except RuntimeError as exc:
+        msg = "Exception in ASGI application\n"
+        logging.getLogger("uvicorn.error").error(msg, exc_info=exc)  # noqa: TRY400 - como uvicorn
+
+    output = captured_logs.getvalue()
+    [line] = [json.loads(line) for line in output.splitlines() if line.strip()]
+    assert line["logger"] == "uvicorn.error"
+    assert line["event"] == "Exception in ASGI application\n"
+    assert line["exception"].endswith("builtins.RuntimeError")
+    for secret in (_NAME, _ADDRESS):
+        assert secret not in output
 
 
 @pytest.mark.infra("el enmascarado de los logs respeta los identificadores técnicos")

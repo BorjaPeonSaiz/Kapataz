@@ -419,6 +419,7 @@ Las transferencias de Stripe también necesitan garantías (Fase 7, «Transferen
 | R-06 | La huella SHA-256 no lleva clave: quien pueda escribir en la base de datos puede recalcular la cadena entera. | Desde el Bloque 12 los registros están en la AEAT y la conciliación detecta la diferencia. Antes no hay facturas reales (RN-13). | `verify-billing-chain` periódico; conciliación por `external_ref`. |
 | R-07 | Fuga del prompt de sistema. | No contiene secretos ni datos (LLM07). | `test_llm07_prompt_sin_secretos`. |
 | R-08 | Un solo VPS: no hay redundancia frente a una caída del proveedor. | Objetivo del 99,5 % (RNF-03) y RTO ≤ 4 h (RNF-15). | Monitor externo y simulacro de restauración. |
+| R-17 | La seudonimización no reconoce algunos NIF **no registrados** (residuo de S4-14): partidos entre dos líneas, con un guion entre cifras o impresos en dos grupos de 4 cifras con uno que parece un año («2019 1234 Z»). Llegan a Claude en claro. Los NIF registrados los sigue tapando el diccionario de la cuenta. | Aceptado por Borja el 29/11/2026. El patrón del NIF no registrado no cruza de línea ni admite guion entre cifras para no tapar fechas ni números de documento con forma de NIF («F-2025-0007», «01/10/2025 a»). Taparlos dañaría campos críticos de la extracción. RNF-17 no cuenta los identificadores no registrados (Borja, 25/11/2026). | `rules.verify` falla cerrado si queda un NIF válido con separadores en una línea. Se revisa al repetir la medida de RNF-17 (`docs/04-evaluacion-ia.md` §4.2) y al confirmar ADR-030 con la campaña de pago. |
 
 ### 7.2 Abiertos
 
@@ -430,7 +431,7 @@ Las transferencias de Stripe también necesitan garantías (Fase 7, «Transferen
 | R-12 | Autorizaciones con copia del DNI sin protección específica. | P-08. | Bloque 12 |
 | R-13 | Cuestiones fiscales abiertas: RDL 29/2026, convenio doble de colaboración social, aplazamiento para productores, modificación técnica de la AEAT, validación final. | Asesor fiscal ⚖️. | Antes del Bloque 8 (RDL 29/2026); el resto, antes de lanzar |
 | R-14 | Cuestiones de protección de datos y de IA: textos legales, contrato de encargo, art. 50, registro de actividades, posible evaluación de impacto. | Abogado ⚖️. | Antes de lanzar |
-| R-15 | Ámbito y custodia de la tabla de equivalencias y conservación de las conversaciones. | P-06 y P-15. | Bloques 4 y 6 |
+| R-15 | ~~Ámbito y custodia de la tabla de equivalencias y conservación de las conversaciones.~~ **Resuelto (09/12/2026, cierre parcial de ADR-030):** P-06 y P-15 decididas y construidas. | — | Bloques 4 y 6 |
 | R-16 | DNI sintéticos que pueden ser de alguien. No hay un rango de DNI reservado para pruebas y casi todos los números están expedidos, así que un DNI del generador, con su letra de control correcta, puede coincidir con el de una persona real. Teléfonos (segmento 4 del plan de numeración, sin atribuir), IBAN y correos sí son inatribuibles (ADR-020, decisión 8). Mitigación: el DNI va siempre con nombre, dirección y contacto inventados; todo PDF lo declara sintético en sus metadatos; y solo vive en `samples/`, `evals/` y el espacio de demostración, del que nada debe salir hacia la AEAT (P-07). | Consultar con el abogado ⚖️ si basta o hace falta otra medida. | Antes de lanzar |
 
 ### 7.3 Cuándo se revisa este documento
@@ -458,7 +459,7 @@ Controles que **no están en el plan**. Ninguno cambia una decisión aceptada. C
 | P-03 | Secreto TOTP cifrado en la base de datos y códigos de recuperación de un solo uso. La recuperación de contraseña por email no desactiva el TOTP. | T-13, T-22 | `backend-fastapi` | 10 |
 | P-04 | Subida del logotipo: solo PNG o JPEG (sin SVG), tamaño y dimensiones máximos, y recodificación en el servidor antes de guardarlo. | T-29 | `backend-fastapi` | 10 |
 | P-05 | Decodificar el audio en el worker con límites de tiempo, memoria y duración, igual que los PDFs. | T-44 | `ingeniero-ia` | 9 |
-| P-06 | Fijar el ámbito de la tabla de equivalencias de seudónimos (por cuenta y por conversación o petición), dónde se guarda y cuánto dura. La restitución solo usa la tabla de esa cuenta y esa conversación. | T-37, LLM02 | `ingeniero-ia` | 4, 6 |
+| P-06 | ~~Fijar el ámbito de la tabla de equivalencias de seudónimos (por cuenta y por conversación o petición), dónde se guarda y cuánto dura. La restitución solo usa la tabla de esa cuenta y esa conversación.~~ **Resuelta:** una tabla por documento en la ingesta (Borja, 24/11/2026) y por petición en el chat (Borja, 04/12/2026), solo en memoria y nunca guardada. En el chat, la restitución hacia las herramientas va por tipo de campo (ADR-030, «Cierre en el Bloque 6»). | T-37, LLM02 | `ingeniero-ia` | 4, 6 |
 | P-07 | **Prioritaria (20/11/2026).** El espacio de demostración y las cuentas anteriores a la 1.0.0 nunca envían registros a la AEAT de producción: usan `NullBillingRecordSubmission` o el entorno de pruebas. Sube de prioridad porque los NIF de la demo pueden ser de personas reales (R-16): un envío atribuiría una factura falsa a alguien. | T-58, R-16 | `arquitecto-python` | 12 |
 | P-08 | Autorizaciones firmadas: guardarlas cifradas y aparte del resto de ficheros, con acceso restringido y registrado, y borrarlas al vencer el plazo de RF-VF-07. | T-53, R-12 | `backend-fastapi` + `plataforma-entrega` | 12 |
 | P-09 | Copias: la clave de cifrado se custodia fuera del VPS, y el destino tiene retención inmutable o el servidor solo tiene credenciales de escritura. | T-61, T-62 | `plataforma-entrega` | 10 |
@@ -467,7 +468,7 @@ Controles que **no están en el plan**. Ninguno cambia una decisión aceptada. C
 | P-12 | Sincronización horaria (NTP) vigilada en el VPS, con alerta si la desviación se acerca al minuto de margen de `generated_at`. | T-59 | `plataforma-entrega` | 10 |
 | P-13 | Los argumentos de las tareas de la cola solo llevan identificadores, nunca datos personales, porque la tabla de procrastinate no tiene RLS. | T-41 | `backend-fastapi` | 4 |
 | P-14 | ~~Las lecturas agregadas de la zona de superadministración pasan por vistas o funciones dedicadas con un rol propio, sin `BYPASSRLS` general.~~ **Resuelta:** los agregados salen de funciones `SECURITY DEFINER` que solo devuelven metadatos y agregados, y el rol de la aplicación sigue sin `BYPASSRLS` (§4.5 del plan, RF-SA-05). | T-19 | `backend-fastapi` | 10 |
-| P-15 | Decidir si se guardan los turnos del chat, dónde y cuánto tiempo, porque tras la restitución contienen datos reales. | LLM02, R-15 | `ingeniero-ia` | 6 |
+| P-15 | ~~Decidir si se guardan los turnos del chat, dónde y cuánto tiempo, porque tras la restitución contienen datos reales.~~ **Resuelta:** el texto real de la conversación se guarda en la base de datos, con RLS, 90 días, y lo borra una tarea periódica del worker (Borja, 04/12/2026). Las trazas (`agent_runs`, `agent_steps`) no llevan texto. | LLM02, R-15 | `ingeniero-ia` | 6 |
 | P-16 | Fijar plazos de retención de logs, `agent_runs`, copias y ficheros de exportación; la exportación caduca y solo se descarga con sesión. | T-32 | `plataforma-entrega` + `backend-fastapi` | 10 |
 | P-17 | Procedimiento y runbook de brecha de seguridad, con aviso al responsable sin dilación (art. 33.2 RGPD) ⚖️. | §6.1 | `plataforma-entrega` | 10 |
 | P-18 | Registro de actividades de tratamiento como encargado (art. 30.2 RGPD) y valorar con el abogado si procede una evaluación de impacto ⚖️. | §6.1 | 👤 + abogado | Antes de lanzar |
@@ -480,7 +481,7 @@ Controles que **no están en el plan**. Ninguno cambia una decisión aceptada. C
 
 1. **Módulo 3 de Anthropic:** ADR-029 lo da por confirmado y el plan de verificación («Antes de empezar», 1.c) lo da por pendiente.
 2. **Facturas de demostración y la AEAT:** nada dice que el espacio de demostración no envíe registros a la AEAT de producción (P-07, prioritaria por R-16).
-3. **Tabla de equivalencias y conversaciones:** no se fija dónde viven, su ámbito ni su plazo (P-06, P-15).
+3. ~~**Tabla de equivalencias y conversaciones:** no se fija dónde viven, su ámbito ni su plazo (P-06, P-15).~~ **Resuelto en el Bloque 6** (P-06 y P-15).
 4. **Autorizaciones con copia del DNI:** hay plazo de conservación, pero no protección específica (P-08).
 5. **Subida del logotipo:** RF-CF-01 la incluye y no hay validación prevista (P-04).
 6. **Recuperación del TOTP:** no se trata (P-03).

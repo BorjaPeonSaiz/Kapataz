@@ -1,7 +1,9 @@
 """StructuredLlmPort: el modelo de lenguaje con salida estructurada (ADR-005, ADR-019, ADR-030).
 
 Es la puerta de la clasificación (RF-IN-02) y de la extracción (RF-IN-03,
-RF-IN-04) hacia Claude. El chat sigue en ``LlmPort`` hasta el Bloque 6.
+RF-IN-04) hacia Claude. El chat va por ``LlmPort`` (``application.ports.llm``),
+que reutiliza de aquí las rutas, el ``effort``, el prompt de sistema, los
+tokens y los errores.
 
 - **Solo texto seudonimizado (RN-11, ADR-030):** el documento llega como
   páginas de ``SanitizedPrompt``, que solo acuña el seudonimizador. El
@@ -20,15 +22,15 @@ RF-IN-04) hacia Claude. El chat sigue en ``LlmPort`` hasta el Bloque 6.
   vuelve a validar cada valor antes de llevarlo al dominio.
 """
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Final, Protocol
 
 from pydantic import BaseModel
 
-from kapataz.application.ports.llm import LlmUnavailableError
+from kapataz.application.data_tags import neutralize_tags, tag_lookalike
 from kapataz.application.ports.pseudonymizer import SanitizedPrompt
 from kapataz.domain.documents.source_document import TextSource
 
@@ -146,16 +148,51 @@ class StructuredReply[T: BaseModel]:
     stop_reason: str = "end_turn"
 
 
+class LlmUnavailableError(Exception):
+    """El modelo no responde o devuelve un error. Lo demás sigue funcionando (RNF-08).
+
+    Se importa también desde ``application.ports.llm``, donde estuvo hasta el Bloque 6.
+    """
+
+
 class LlmLimitReachedError(LlmUnavailableError):
     """La cuenta ha agotado su límite de uso de IA o se ha alcanzado el tope global (ADR-028).
 
     El límite de gasto de la consola de Anthropic no es esto: para el usuario
     es «la IA no está disponible» (``LlmUnavailableError``).
+
+    ``period_end`` es cuándo se renueva el límite de la cuenta (el inicio del
+    mes siguiente), si lo sabe quien lo lanza; la interfaz lo enseña.
+    """
+
+    def __init__(self, message: str, *, period_end: datetime | None = None) -> None:
+        super().__init__(message)
+        self.period_end = period_end
+
+
+class GlobalLimitReachedError(LlmLimitReachedError):
+    """La plataforma ha alcanzado su tope global del mes; la cuenta puede tener margen (ADR-028).
+
+    Es un límite como el de la cuenta para quien cuenta el uso (no se llama al
+    modelo, el interruptor no lo toma por un fallo y la traza queda en
+    ``limite``), pero el chat no le dice al usuario que ha agotado su límite,
+    porque no lo ha hecho: le dice que el asistente no está disponible (Borja,
+    08/12/2026; error ``unavailable``, sin ``period_end``). La ingesta, igual:
+    el documento queda en ``ai_unavailable``, no en ``ai_limit_reached``.
     """
 
 
 class LlmNotConfiguredError(LlmUnavailableError):
     """El superadministrador no ha fijado el modelo o el ``effort`` de la ruta."""
+
+
+class LlmStreamTimeoutError(LlmUnavailableError):
+    """La respuesta ya estaba llegando y se ha cortado al pasar el tiempo total (RNF-08).
+
+    Para el usuario es como cualquier ``LlmUnavailableError``, pero no es un
+    fallo del proveedor: la API estaba respondiendo. El interruptor del chat
+    no lo cuenta como fallo (hallazgo S6-07).
+    """
 
 
 class LlmAnsweredError(Exception):
@@ -222,13 +259,14 @@ DOCUMENT_TAG: Final = "documento_importado"
 PAGE_TAG: Final = "pagina"
 _SOURCE_LABELS: Final = {TextSource.PDF_TEXT: "texto", TextSource.OCR: "ocr"}
 # Cualquier cosa del documento que se parezca a nuestras etiquetas, abierta o
-# cerrada, con espacios o mayúsculas: «</documento_importado>», «< pagina».
-_TAG_LOOKALIKE = re.compile(rf"<(\s*/?\s*)({DOCUMENT_TAG}|{PAGE_TAG})", re.IGNORECASE)
+# cerrada, con espacios o mayúsculas: «</documento_importado>», «< pagina»;
+# también en la vista compatible (``data_tags``, S6-09).
+_TAG_LOOKALIKE = tag_lookalike((DOCUMENT_TAG, PAGE_TAG))
 
 
 def _neutralize(text: str) -> str:
     """Un documento no puede cerrar el bloque de datos ni abrir otro: sus «<» se cambian por «‹»."""
-    return _TAG_LOOKALIKE.sub(r"‹\1\2", text)
+    return neutralize_tags(text, _TAG_LOOKALIKE)
 
 
 def render_document(pages: Sequence[DocumentPagePrompt]) -> str:

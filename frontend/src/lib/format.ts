@@ -23,3 +23,47 @@ export function formatDate(value: string | null | undefined): string {
   const d = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00`) : new Date(value);
   return Number.isNaN(d.getTime()) ? "" : date.format(d);
 }
+
+const dayMonth = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" });
+const dayMonthYear = new Intl.DateTimeFormat(LOCALE, {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+function toDate(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00`) : new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Fecha ISO → «31 mar 2026» (mes abreviado). Cadena vacía si no hay valor o no es válida. */
+export function formatDateMedium(value: string | null | undefined): string {
+  const d = toDate(value);
+  return d ? dayMonthYear.format(d) : "";
+}
+
+/**
+ * Dos fechas ISO → «1 ene – 31 mar 2026»; el año va una sola vez si coincide («15 nov 2025 –
+ * 31 mar 2026» si no). Cadena vacía si alguna no es válida.
+ */
+export function formatDateRange(from: string, to: string): string {
+  const a = toDate(from);
+  const b = toDate(to);
+  if (!a || !b) return "";
+  if (a.getFullYear() === b.getFullYear())
+    return `${dayMonth.format(a)} – ${dayMonthYear.format(b)}`;
+  return `${dayMonthYear.format(a)} – ${dayMonthYear.format(b)}`;
+}
+
+const dateLong = new Intl.DateTimeFormat(LOCALE, {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+/** Fecha ISO → «1 de enero de 2027». Cadena vacía si no hay valor o no es válida. */
+export function formatDateLong(value: string | null | undefined): string {
+  const d = toDate(value);
+  return d ? dateLong.format(d) : "";
+}

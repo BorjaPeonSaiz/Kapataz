@@ -16,7 +16,9 @@ congelado (FrozenClock), así que dos ejecuciones generan las mismas peticiones.
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 import pytest
 import schemathesis
@@ -32,7 +34,8 @@ from schemathesis.specs.openapi.checks import (
 )
 
 from kapataz.api.csrf import CSRF_HEADER
-from tests.support import STRONG_PASSWORD, harness, make_settings
+from tests.pending_action_support import RecordingExecutor, executors_with, proposal, store
+from tests.support import STRONG_PASSWORD, Harness, harness, make_settings
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -81,16 +84,27 @@ class _Session:
 
 
 @pytest.fixture(scope="module")
-def app_session() -> Iterator[tuple[Any, _Session]]:
-    # Cookies sin Secure: el cliente de schemathesis habla HTTP con la app.
-    with harness(make_settings(cookie_secure=False), base_url=BASE_URL) as h:
+def app_harness() -> Iterator[tuple[Any, _Session, Harness]]:
+    # Cookies sin Secure: el cliente de schemathesis habla HTTP con la app. Con un
+    # ejecutor falso de propuestas, para el camino feliz de confirmar.
+    with harness(
+        make_settings(cookie_secure=False),
+        base_url=BASE_URL,
+        action_executors=executors_with(RecordingExecutor()),
+    ) as h:
         h.register_and_verify(EMAIL)
         app = h.app
         asgi_app: Any = app  # FastAPI es una app ASGI; schemathesis la tipa más estrecha.
         with ASGIClient(asgi_app, base_url=BASE_URL) as client:
             session = _Session(client, (h.cookies.session_name, h.cookies.csrf_name))
             session.ensure_logged_in()
-            yield app, session
+            yield app, session, h
+
+
+@pytest.fixture(scope="module")
+def app_session(app_harness: tuple[Any, _Session, Harness]) -> tuple[Any, _Session]:
+    app, session, _ = app_harness
+    return app, session
 
 
 @pytest.fixture(scope="module")
@@ -117,3 +131,25 @@ def test_la_api_cumple_su_contrato_openapi(case: Any, app_session: tuple[Any, _S
     session.ensure_logged_in()
     headers = {CSRF_HEADER: session.csrf_token()}
     case.call_and_validate(session=session.client, headers=headers, checks=CHECKS)
+
+
+@pytest.mark.req("RN-04")
+@pytest.mark.parametrize("verb", ["confirm", "discard"])
+def test_confirmar_y_descartar_cumplen_el_contrato_en_su_camino_feliz(
+    verb: str, api_schema: Any, app_harness: tuple[Any, _Session, Harness]
+) -> None:
+    """Con ids al azar solo se llega al 404: aquí, una propuesta real del usuario."""
+    _, session, h = app_harness
+    session.ensure_logged_in()
+    me = session.client.get("/api/auth/me").json()
+    action = proposal(UUID(me["tenant_id"]), UUID(me["user_id"]), at=h.clock.now())
+    asyncio.run(store(h.uow_factory, action))
+    operation = api_schema[f"/api/pending-actions/{{pending_action_id}}/{verb}"]["POST"]
+    case = operation.Case(path_parameters={"pending_action_id": str(action.id)})
+
+    response = case.call_and_validate(
+        session=session.client, headers={CSRF_HEADER: session.csrf_token()}, checks=CHECKS
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == ("executed" if verb == "confirm" else "discarded")

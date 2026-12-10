@@ -9,7 +9,13 @@ const props = defineProps<{
   title: string;
   /** Mensaje persistente que no debe interrumpir (p. ej. la marca de demostración). */
   quiet?: boolean;
+  /** Muestra un botón para cerrar el aviso (emite `close`). */
+  dismissible?: boolean;
+  /** Nombre accesible del botón de cerrar; obligatorio si `dismissible`. */
+  dismissLabel?: string;
 }>();
+
+defineEmits<{ close: [] }>();
 
 const tone = computed<Tone>(() => props.tone ?? "info");
 
@@ -59,5 +65,18 @@ const icons: Record<Tone, string> = {
       <div v-if="$slots.default" class="text-sm"><slot /></div>
       <div v-if="$slots.actions" class="flex flex-wrap gap-2"><slot name="actions" /></div>
     </div>
+    <button
+      v-if="dismissible"
+      type="button"
+      class="focus-ring -my-2 -mr-2 inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-text hover-hover:hover:bg-surface-alt"
+      :aria-label="dismissLabel"
+      @click="$emit('close')"
+    >
+      <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+        <path
+          d="M5.3 5.3a1 1 0 0 1 1.4 0L10 8.6l3.3-3.3a1 1 0 1 1 1.4 1.4L11.4 10l3.3 3.3a1 1 0 0 1-1.4 1.4L10 11.4l-3.3 3.3a1 1 0 0 1-1.4-1.4L8.6 10 5.3 6.7a1 1 0 0 1 0-1.4Z"
+        />
+      </svg>
+    </button>
   </div>
 </template>

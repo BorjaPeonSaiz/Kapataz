@@ -34,6 +34,12 @@ node_modules/
 frontend/dist/
 frontend/coverage/
 
+# Estado y resultados de las medidas (tools/measure_agent.py y compañía): nunca
+# en el repositorio (S6-03). Sí se versiona el registro acumulado del gasto de
+# las evaluaciones de pago, para que no vuelva a cero en otra copia (S6-01).
+backend/runs/*
+!backend/runs/gasto-evaluaciones.jsonl
+
 # Copias de la base de datos: nunca en el repositorio
 *.dump
 *.dump.age

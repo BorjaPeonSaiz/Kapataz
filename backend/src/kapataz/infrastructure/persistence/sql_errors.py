@@ -21,6 +21,7 @@ from kapataz.application.errors import (
     DatabaseRuleError,
     HistoricalReadOnlyError,
     IssuedInvoiceImmutableError,
+    PendingActionRuleError,
 )
 
 # Migración 0003: factura emitida inmutable (RN-F-02).
@@ -28,6 +29,8 @@ ISSUED_INVOICE_IMMUTABLE: Final = "KZF02"
 # Migración 0005: histórico de solo lectura y alta atada a un documento
 # aprobado (RN-F-08), y aprobado si y solo si tiene histórico (RN-08).
 HISTORICAL_RULES: Final = "KZF08"
+# Migración 0017: contenido inmutable y transiciones de las propuestas (RN-04).
+PENDING_ACTION_RULES: Final = "KZR04"
 # KZF08 lleva dos reglas: la etiqueta del mensaje dice cuál.
 _APPROVAL_RULE: Final = "RN-08"
 
@@ -73,6 +76,8 @@ def database_rule_error(error: BaseException) -> DatabaseRuleError | None:
     sqlstate = sqlstate_of(error)
     if sqlstate == ISSUED_INVOICE_IMMUTABLE:
         return IssuedInvoiceImmutableError(sqlstate)
+    if sqlstate == PENDING_ACTION_RULES:
+        return PendingActionRuleError(sqlstate)
     if sqlstate == HISTORICAL_RULES:
         if rule_of(error) == _APPROVAL_RULE:
             return ApprovalHistoricalMismatchError(sqlstate)

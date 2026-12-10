@@ -369,7 +369,13 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 | Borrador | Documento aún editable, sin número definitivo | estado `draft` |
 | Emisión | Paso de borrador a factura numerada e inmutable | `issue()` |
 | Registro de facturación | Registro encadenado de cada emisión, según Verifactu | `BillingRecord` |
-| Herramienta | Función que el agente puede invocar | `Tool` |
+| Herramienta | Función que el agente puede invocar, de lectura o de escritura (§4.6) | `ToolSpec`, con su nombre `ToolName`, en el catálogo `TOOL_CATALOG` |
+| Conversación | Mensajes entre un usuario y el agente, con su texto real; se guardan 90 días | tabla `conversations` y `conversation_messages` (`ConversationId`) |
+| Turno del agente | Lo que hace el agente para responder un mensaje: llamadas al modelo y a herramientas, con su traza y su resultado | tabla `agent_runs` (`AgentRunId`, `AgentRunOutcome`); cada llamada a una herramienta, en `agent_steps` |
+| Lista blanca del turno | Herramientas que el servidor deja ejecutar en un turno, dentro de la lista fija que se ofrece en la ruta (ADR-019) | `TurnToolPolicy` |
+| Propuesta (acción pendiente) | Escritura que propone el agente y que solo se hace si el usuario la confirma en la interfaz; firmada y con caducidad (RN-04, ADR-018) | `PendingAction` |
+| Límite de uso de IA | Lo que una cuenta puede consumir de IA en un mes, contado en tokens de entrada equivalentes: cada partida pesa según su precio. El chat y la ingesta cuentan contra el mismo límite, y el usuario ve el porcentaje consumido (ADR-028) | `MonthlyTokenLimit`, con los pesos de `CostWeights`; el uso, en `ai_usage` |
+| Tope global de IA | Lo más que consume toda la plataforma en un mes, en la misma unidad. Alcanzado, el asistente deja de estar disponible para todas las cuentas (ADR-028) | `GlobalLimitReachedError`; la suma, `global_ai_usage` |
 
 > El código usa nombres en inglés para las clases y en español para los textos de usuario. El glosario es la fuente única de ambos. Excepción: las herramientas del agente (§4.6) se llaman en español, porque las lee el modelo en conversaciones en español.
 >

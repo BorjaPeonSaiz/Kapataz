@@ -16,3 +16,8 @@ Dockerfile text eol=lf
 # verdad de referencia van siempre con LF porque el manifiesto guarda su SHA-256.
 *.pdf binary
 evals/**/*.json text eol=lf
+
+# Registro acumulado del gasto de las evaluaciones de pago (S6-01, S6-R-01):
+# solo se le añaden líneas, así que dos ramas con apuntes se unen sin conflicto.
+# Con LF, como lo escribe tools/eval_spend.py.
+backend/runs/gasto-evaluaciones.jsonl merge=union eol=lf

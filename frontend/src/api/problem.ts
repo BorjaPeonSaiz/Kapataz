@@ -19,6 +19,7 @@ export const PROBLEM = {
   tooManyRequests: `${BASE}demasiadas-peticiones`,
   internal: `${BASE}error-interno`,
   messageInvalid: `${BASE}mensaje-no-valido`,
+  conversationNotFound: `${BASE}conversacion-no-encontrada`,
   emailTaken: `${BASE}email-ya-registrado`,
   documentNotFound: `${BASE}documento-no-encontrado`,
   documentInvalid: `${BASE}documento-no-valido`,
@@ -40,6 +41,11 @@ export const PROBLEM = {
   forbidden: `${BASE}prohibido`,
   methodNotAllowed: `${BASE}metodo-no-permitido`,
   tooLarge: `${BASE}demasiado-grande`,
+  pendingActionNotFound: `${BASE}accion-pendiente-no-encontrada`,
+  pendingActionExpired: `${BASE}accion-pendiente-caducada`,
+  pendingActionRejected: `${BASE}accion-pendiente-rechazada`,
+  pendingActionNoExecutor: `${BASE}accion-pendiente-sin-ejecutor`,
+  pendingActionStateChange: `${BASE}cambio-de-estado-de-accion-pendiente-no-permitido`,
 } as const;
 
 // type → clave de i18n (errors.problem.*).
@@ -60,6 +66,7 @@ const MESSAGE_KEYS: Record<string, string> = {
   [PROBLEM.tooManyRequests]: "errors.problem.tooManyRequests",
   [PROBLEM.internal]: "errors.problem.internal",
   [PROBLEM.messageInvalid]: "errors.problem.messageInvalid",
+  [PROBLEM.conversationNotFound]: "errors.problem.conversationNotFound",
   [PROBLEM.emailTaken]: "errors.problem.emailTaken",
   [PROBLEM.documentNotFound]: "errors.problem.documentNotFound",
   [PROBLEM.documentInvalid]: "errors.problem.documentInvalid",
@@ -81,6 +88,11 @@ const MESSAGE_KEYS: Record<string, string> = {
   [PROBLEM.forbidden]: "errors.problem.forbidden",
   [PROBLEM.methodNotAllowed]: "errors.problem.methodNotAllowed",
   [PROBLEM.tooLarge]: "errors.problem.tooLarge",
+  [PROBLEM.pendingActionNotFound]: "errors.problem.pendingActionNotFound",
+  [PROBLEM.pendingActionExpired]: "errors.problem.pendingActionExpired",
+  [PROBLEM.pendingActionRejected]: "errors.problem.pendingActionRejected",
+  [PROBLEM.pendingActionNoExecutor]: "errors.problem.pendingActionNoExecutor",
+  [PROBLEM.pendingActionStateChange]: "errors.problem.pendingActionStateChange",
 };
 
 export function problemType(error: unknown): string | undefined {

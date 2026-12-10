@@ -4,18 +4,30 @@ Como el resto de repositorios de negocio, filtra por la cuenta de la unidad de
 trabajo y RLS lo vuelve a hacer. Las reglas (qué cuenta, el periodo y si cabe
 otra petición) son del dominio y de ``AiUsageMeter``: aquí solo se leen y se
 escriben filas.
+
+El tope global (ADR-028) es la excepción: suma todas las cuentas, y RLS no lo
+deja hacer con una consulta. Lo hace la función ``global_ai_usage`` de la
+migración 0017, que solo devuelve las sumas.
 """
 
 from datetime import datetime
+from typing import Final
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kapataz.application.ports.ai_usage import AiUsageEntry, AiUsageStatus, AiUsageTotals
 from kapataz.domain.ai_usage.model import TokenCount
 from kapataz.infrastructure.persistence.tables import AiUsageRow, TenantRow
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
+
+# Una consulta literal: ningún trozo del SQL se construye en tiempo de ejecución.
+_GLOBAL_USAGE: Final = text(
+    "SELECT input_tokens, output_tokens, cache_creation_input_tokens, "
+    "cache_read_input_tokens, reserved_tokens "
+    "FROM public.global_ai_usage(:period_start, :pending_since)"
+)
 
 
 class SqlAiUsageRepository:
@@ -67,6 +79,24 @@ class SqlAiUsageRepository:
             reserved=int(reserved),
         )
 
+    async def global_totals_since(
+        self, start: datetime, *, pending_since: datetime
+    ) -> AiUsageTotals:
+        row = (
+            await self._session.execute(
+                _GLOBAL_USAGE, {"period_start": start, "pending_since": pending_since}
+            )
+        ).one()
+        return AiUsageTotals(
+            consumed=TokenCount(
+                input_tokens=int(row.input_tokens),
+                output_tokens=int(row.output_tokens),
+                cache_creation_input_tokens=int(row.cache_creation_input_tokens),
+                cache_read_input_tokens=int(row.cache_read_input_tokens),
+            ),
+            reserved=int(row.reserved_tokens),
+        )
+
     async def add(self, entry: AiUsageEntry) -> None:
         self._scope.check(entry.tenant_id)
         self._session.add(
@@ -74,6 +104,7 @@ class SqlAiUsageRepository:
                 id=entry.id,
                 tenant_id=entry.tenant_id,
                 source_document_id=entry.source_document_id,
+                agent_run_id=entry.agent_run_id,
                 route=entry.route.value,
                 status=AiUsageStatus.PENDING.value,
                 model=None,

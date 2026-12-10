@@ -14,6 +14,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 import pytest
+from faker import Faker
 
 from kapataz.domain.billing.calculation import totals_from_lines
 from kapataz.domain.billing.codes import RecipientType
@@ -34,7 +35,15 @@ from synthetic.model import (
     TrapTechnique,
 )
 from synthetic.output import render_all
-from synthetic.people import FAKE_BANK_CODE, email, iban, phone
+from synthetic.people import (
+    FAKE_BANK_CODE,
+    SYSTEM_PRODUCER_TAX_ID,
+    Identities,
+    email,
+    iban,
+    phone,
+    system_producer_tax_id,
+)
 from synthetic.planning import SCANNED_PERCENT
 from tests.unit.tools.synthetic_support import assert_unreachable_phones
 
@@ -262,6 +271,35 @@ def test_los_nif_pasan_el_dominio_con_el_tipo_de_entidad_correcto(
                     assert tax_id.kind is TaxIdKind.CIF
                     assert customer.tax_id.startswith("B")
         assert len(set(seen)) == len(seen)
+
+
+@pytest.mark.req("RF-CF-04")
+def test_el_nif_del_productor_del_sistema_es_un_cif_estable_y_de_nadie_del_dataset(
+    dataset: SyntheticDataset,
+) -> None:
+    """El de ``seed_demo.DEMO_SYSTEM``: el mismo siempre, válido y de ningún cliente."""
+    tax_id = TaxId(SYSTEM_PRODUCER_TAX_ID)
+    assert tax_id.kind is TaxIdKind.CIF
+    assert SYSTEM_PRODUCER_TAX_ID.startswith("B39")
+    assert system_producer_tax_id() == SYSTEM_PRODUCER_TAX_ID
+    used = {
+        tax_id
+        for data in dataset.professionals
+        for tax_id in (data.professional.tax_id, *(c.tax_id for c in data.customers))
+    }
+    assert SYSTEM_PRODUCER_TAX_ID not in used
+
+
+@pytest.mark.req("RF-CF-04")
+def test_ninguna_persona_ni_empresa_recibe_el_nif_del_productor_con_ninguna_semilla() -> None:
+    """Aunque el azar lo saque, ``Identities`` lo tiene reservado y saca otro."""
+    rng = random.Random("kapataz-synthetic:system-producer")
+    ids = Identities(rng, Faker("es_ES"))
+
+    company = ids.cif("B")
+
+    assert company != SYSTEM_PRODUCER_TAX_ID
+    assert TaxId(company).kind is TaxIdKind.CIF
 
 
 @pytest.mark.req("RF-CF-04")

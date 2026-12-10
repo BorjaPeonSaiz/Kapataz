@@ -80,9 +80,11 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_en
 from sqlalchemy.pool import NullPool
 
 import seed_demo
+from kapataz.application.agent.similar_work import is_relevant
 from kapataz.application.ports.embeddings import EmbeddingPort, Vector
 from kapataz.application.ports.search import (
     DEFAULT_RESULTS,
+    SearchHit,
     SearchMode,
     SearchQuery,
 )
@@ -403,6 +405,9 @@ class QueryRun:
     hybrid_ms: float | None
     text_ms: float
     embed_ms: float | None
+    # Lo que decide el umbral de «no hay datos» (hueco 22): de cada documento
+    # de la híbrida, si coincide por texto y su similitud coseno.
+    hybrid_evidence: tuple["HitEvidence", ...] = ()
 
 
 async def run_query(
@@ -430,6 +435,7 @@ async def run_query(
     vector: Vector | None = None
     hybrid_ms = embed_ms = None
     vector_only_hits = 0
+    evidence: tuple[HitEvidence, ...] = ()
     if embeddings is not None:
         started = time.perf_counter()
         hybrid = await HybridPostgresSearch(engine, embeddings).search(demo.tenant_id, search_query)
@@ -438,6 +444,7 @@ async def run_query(
             raise MeasureError("la búsqueda híbrida ha caído a solo texto: el modelo ha fallado.")
         ranked[Mode.HYBRID] = tuple(stable(hit.source_document_id) for hit in hybrid.hits)
         vector_only_hits = sum(hit.text_rank is None for hit in hybrid.hits)
+        evidence = tuple(HitEvidence.of(stable(hit.source_document_id), hit) for hit in hybrid.hits)
         started = time.perf_counter()
         vector = await embeddings.embed_query(query.text)
         embed_ms = (time.perf_counter() - started) * 1000
@@ -462,6 +469,7 @@ async def run_query(
         hybrid_ms=hybrid_ms,
         text_ms=text_ms,
         embed_ms=embed_ms,
+        hybrid_evidence=evidence,
     )
 
 
@@ -475,6 +483,132 @@ def _same(
     if got != tuple(expected):
         msg = f"el arnés no reproduce la búsqueda {mode} de SearchPort: la medida no es fiable."
         raise MeasureError(msg)
+
+
+# ------------------------------------------------------------------ umbral de «no hay datos»
+
+# Umbrales que se barren (hueco 22): de 0,10 a 0,60 de similitud coseno, de 0,01 en
+# 0,01. Con jina, por encima de 0,51 ya no cambia nada en desarrollo (§7.6 de docs/04).
+SWEEP_THRESHOLDS: Final = tuple(round(0.10 + step / 100, 2) for step in range(51))
+# Margen bajo la paráfrasis buena más floja que solo llega por vectores: el
+# umbral no se pone justo en ella, que sería ajustarlo a estas consultas.
+THRESHOLD_MARGIN: Final = 0.02
+
+
+@dataclass(frozen=True, slots=True)
+class HitEvidence:
+    """Un documento de la híbrida con lo que mira ``is_relevant``, sin texto de la demo."""
+
+    document: str
+    hit: SearchHit
+
+    @classmethod
+    def of(cls, document: str, hit: SearchHit) -> "HitEvidence":
+        return cls(document=document, hit=hit)
+
+    @property
+    def by_text(self) -> bool:
+        return self.hit.text_rank is not None
+
+    @property
+    def similarity(self) -> float | None:
+        return self.hit.vector_similarity
+
+
+def kept_documents(evidence: Sequence[HitEvidence], threshold: float | None) -> tuple[str, ...]:
+    """Los documentos que devolvería ``buscar_trabajos_similares`` con ese umbral, en su orden."""
+    return tuple(item.document for item in evidence if is_relevant(item.hit, threshold))
+
+
+def threshold_sweep(
+    queries: Sequence[Query], runs: Sequence[QueryRun], thresholds: Iterable[float | None]
+) -> list[dict[str, Any]]:
+    """Para cada umbral: recall@5, relevantes perdidos y consultas que quedan sin resultados.
+
+    Filtrar no rellena el top 5 con otros documentos (la herramienta tampoco):
+    el recall solo puede bajar. ``sin_relevantes_vacias`` son las consultas sin
+    relevantes a las que la herramienta respondería «no hay ninguno parecido»,
+    que es lo correcto (RF-CO-06); ``con_relevantes_vacias``, las que se
+    quedarían sin nada teniendo relevantes.
+    """
+    rows = []
+    for threshold in thresholds:
+        scores = []
+        lost = empty_ok = empty_bad = 0
+        for query, run in zip(queries, runs, strict=True):
+            kept = kept_documents(run.hybrid_evidence, threshold)
+            if not query.relevant:
+                empty_ok += not kept
+                continue
+            empty_bad += not kept
+            before = set(run.ranked[Mode.HYBRID][:CUTOFF]) & query.relevant
+            lost += len(before - set(kept))
+            scores.append(score_query(query.relevant, kept))
+        metrics = aggregate(scores)
+        rows.append(
+            {
+                "umbral": threshold,
+                "recall_at_5": round(metrics.recall, 4),
+                "mrr_at_5": round(metrics.mrr, 4),
+                "relevantes_perdidos": lost,
+                "sin_relevantes_vacias": empty_ok,
+                "con_relevantes_vacias": empty_bad,
+            }
+        )
+    return rows
+
+
+def threshold_evidence(queries: Sequence[Query], runs: Sequence[QueryRun]) -> dict[str, Any]:
+    """Lo que acota el umbral, consulta a consulta, y el umbral que sale de la regla.
+
+    - **Paráfrasis que no se pueden perder:** cada relevante del top 5 que solo
+      llega por vectores, con su similitud. El umbral tiene que quedar por debajo
+      de la más floja.
+    - **Consultas sin relevantes:** la similitud más alta de lo que llega solo
+      por vectores y si algo coincide por texto (eso no lo quita ningún umbral).
+
+    Regla, fijada antes de medir: la similitud de la paráfrasis buena más floja
+    menos ``THRESHOLD_MARGIN``, redondeada hacia abajo a la centésima.
+    """
+    floor_hits: list[dict[str, Any]] = []
+    no_relevant = []
+    for query, run in zip(queries, runs, strict=True):
+        if query.relevant:
+            floor_hits.extend(
+                {"consulta": query.id, "documento": item.document, "similitud": item.similarity}
+                for item in run.hybrid_evidence
+                if item.document in query.relevant
+                and not item.by_text
+                and item.similarity is not None
+            )
+            continue
+        vector_only = [
+            item.similarity
+            for item in run.hybrid_evidence
+            if not item.by_text and item.similarity is not None
+        ]
+        no_relevant.append(
+            {
+                "consulta": query.id,
+                "documentos": len(run.hybrid_evidence),
+                "por_texto": sum(item.by_text for item in run.hybrid_evidence),
+                "similitud_maxima_solo_vectores": (
+                    round(max(vector_only), 4) if vector_only else None
+                ),
+            }
+        )
+    floor = min((hit["similitud"] for hit in floor_hits), default=None)
+    proposed = None if floor is None else math.floor((floor - THRESHOLD_MARGIN) * 100 + 1e-9) / 100
+    return {
+        "regla": f"similitud de la paráfrasis buena más floja − {THRESHOLD_MARGIN}, hacia abajo",
+        "parafrasis_solo_vectores": sorted(
+            ({**hit, "similitud": round(hit["similitud"], 4)} for hit in floor_hits),
+            key=lambda hit: hit["similitud"],
+        ),
+        "similitud_minima_relevante_solo_vectores": None if floor is None else round(floor, 4),
+        "umbral_propuesto": proposed,
+        "sin_relevantes": no_relevant,
+    }
 
 
 # ------------------------------------------------------------------ la medida
@@ -509,7 +643,8 @@ async def measure(options: Options) -> dict[str, Any]:
     embeddings = (
         None
         if options.model is None
-        else LocalEmbeddings.from_pinned(options.model, options.models_dir)
+        # Sin el tiempo máximo de la api (S5-04): medir no puede caer a solo texto.
+        else LocalEmbeddings.from_pinned(options.model, options.models_dir, query_timeout=60.0)
     )
     options.database.check_disposable()
     await reset_schema(options.database)
@@ -605,6 +740,15 @@ def _report(
         "metrics": metrics,
         "metrics_by_kind": by_kind,
         "latency_ms": _latencies(repetitions),
+        # El umbral de «no hay datos» solo se calibra con las de desarrollo (hueco 22).
+        "no_data_threshold": (
+            {
+                **threshold_evidence(queries, runs),
+                "barrido": threshold_sweep(queries, runs, (None, *SWEEP_THRESHOLDS)),
+            }
+            if embeddings is not None and options.split is Split.DEV
+            else None
+        ),
         "no_relevant_review": [
             {
                 "id": q.id,
@@ -748,6 +892,20 @@ def print_report(report: dict[str, Any]) -> None:
             f"  {item['id']} {item['trade']}: {item['returned']}, "
             f"solo por vectores en la híbrida: {item['hybrid_vector_only_hits']} · {item['text']}"
         )
+    threshold = report.get("no_data_threshold")
+    if threshold is not None:
+        print(
+            "Umbral de «no hay datos» (hueco 22): paráfrasis buena más floja solo por vectores "
+            f"{threshold['similitud_minima_relevante_solo_vectores']}, "
+            f"umbral propuesto {threshold['umbral_propuesto']}"
+        )
+        print(f"  {'umbral':>7} {'recall@5':>9} {'perdidos':>9} {'sin rel. vacías':>16}")
+        for row in threshold["barrido"]:
+            label = "ninguno" if row["umbral"] is None else f"{row['umbral']:.2f}"
+            print(
+                f"  {label:>7} {row['recall_at_5']:>9.4f} {row['relevantes_perdidos']:>9} "
+                f"{row['sin_relevantes_vacias']:>16}"
+            )
 
 
 def _output_path(report: dict[str, Any], output: Path | None) -> Path:

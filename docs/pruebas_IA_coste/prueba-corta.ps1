@@ -8,6 +8,10 @@
 #
 # No cierres la ventana hasta terminar: la base de datos de evaluación vive en memoria,
 # y su contraseña y la clave de la API solo existen en esta sesión.
+#
+# La clave es la del espacio de trabajo de evaluación y va en KAPATAZ_EVAL_ANTHROPIC_API_KEY.
+# Cada ejecución apunta su gasto en backend\runs\gasto-evaluaciones.jsonl (registro acumulado,
+# común con el Bloque 6), montado con escritura en el contenedor.
 
 Set-Location 'D:\Trabajo\Trabajos\Kapataz'
 function Assert-Ok([string]$what) { if ($LASTEXITCODE -ne 0) { throw "Ha fallado: $what. Mira la sección «Si algo falla» de la guía." } }
@@ -19,7 +23,15 @@ if ($LASTEXITCODE -ne 0) { throw 'Docker no responde. Arranca Docker Desktop, es
 docker image inspect kapataz-pruebas-linux:bloque4b *> $null
 if ($LASTEXITCODE -ne 0) { throw 'No existe la imagen kapataz-pruebas-linux:bloque4b. Reconstrúyela con backend/tests/evals/README.md, «Reconstruir la imagen de pruebas».' }
 
-if ((git status --porcelain | Measure-Object -Line).Lines -ne 0) {
+# Sin el registro de gasto versionado no se lanza nada (S6-R-01): se recupera de git, nunca
+# se crea vacío. La comprobación de cambios de abajo no lo ve, porque lo excluye.
+if (-not (Test-Path -PathType Leaf backend\runs\gasto-evaluaciones.jsonl)) {
+  throw 'Falta backend\runs\gasto-evaluaciones.jsonl. No lo crees a mano: pide a Claude que lo recupere del historial de git.'
+}
+
+# El registro de gasto cambia con cada ejecución y no es código: no cuenta como cambio.
+$ledgerExclude = ':(top,exclude)backend/runs/gasto-evaluaciones.jsonl'
+if ((git status --porcelain -- . $ledgerExclude | Measure-Object -Line).Lines -ne 0) {
   throw 'El repositorio tiene cambios sin confirmar y la evaluación los rechaza. Haz commit (o pide a Claude que lo haga) y vuelve a lanzar el script.'
 }
 
@@ -72,10 +84,10 @@ function Set-EvalEffort([string]$effort) {
 }
 
 # --- La clave, sin mostrarla ni guardarla en ningún fichero -----------------------------
-Write-Host '3/5 Pega la clave de la API (no se verá al escribir) y pulsa Intro.'
-$s = Read-Host 'Clave de la API' -AsSecureString
-$env:ANTHROPIC_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)); Remove-Variable s
-if (-not $env:ANTHROPIC_API_KEY) { throw 'No se ha recibido la clave.' }
+Write-Host '3/5 Pega la clave del espacio de trabajo de evaluación (no se verá al escribir) y pulsa Intro.'
+$s = Read-Host 'Clave de la API de evaluación' -AsSecureString
+$env:KAPATAZ_EVAL_ANTHROPIC_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)); Remove-Variable s
+if (-not $env:KAPATAZ_EVAL_ANTHROPIC_API_KEY) { throw 'No se ha recibido la clave.' }
 
 # --- Variables comunes ------------------------------------------------------------------
 $env:KAPATAZ_EVAL_DATABASE_URL = "postgresql+asyncpg://kapataz_app:$app@evaluacion-kapataz-pg:5432/kapataz_eval"
@@ -83,8 +95,9 @@ $env:KAPATAZ_EVAL_APPROVED = '2026-11-29'      # aprobación del presupuesto (op
 $env:KAPATAZ_EVAL_ESTIMATE_USD = '87'          # estimación aprobada, con el margen del 30 %
 $env:KAPATAZ_EVAL_GIT_COMMIT = git rev-parse HEAD
 $env:KAPATAZ_EVAL_GIT_BRANCH = git rev-parse --abbrev-ref HEAD
-$env:KAPATAZ_EVAL_GIT_DIRTY = (git status --porcelain | Measure-Object -Line).Lines
+$env:KAPATAZ_EVAL_GIT_DIRTY = (git status --porcelain -- . $ledgerExclude | Measure-Object -Line).Lines
 New-Item -ItemType Directory -Force backend\tests\evals\runs | Out-Null
+New-Item -ItemType Directory -Force backend\runs | Out-Null
 
 function Clear-EvalOptions {
   'KAPATAZ_EVAL_LIMIT', 'KAPATAZ_EVAL_FIRST_REPETITION', 'KAPATAZ_EVAL_VARIANT', 'KAPATAZ_EVAL_REPLAY', 'KAPATAZ_EVAL_COMBINE' |
@@ -93,12 +106,12 @@ function Clear-EvalOptions {
 function Invoke-Evaluacion {
   $mounts = Get-EvalMounts
   docker run --rm --network evaluacion-kapataz `
-    -e ANTHROPIC_API_KEY -e KAPATAZ_EVAL_DATABASE_URL -e KAPATAZ_EVAL_APPROVED -e KAPATAZ_EVAL_EFFORT `
+    -e KAPATAZ_EVAL_ANTHROPIC_API_KEY -e KAPATAZ_EVAL_DATABASE_URL -e KAPATAZ_EVAL_APPROVED -e KAPATAZ_EVAL_EFFORT `
     -e KAPATAZ_EVAL_MAX_USD -e KAPATAZ_EVAL_ESTIMATE_USD -e KAPATAZ_EVAL_OUTPUT -e KAPATAZ_EVAL_REPETITIONS `
     -e KAPATAZ_EVAL_FIRST_REPETITION -e KAPATAZ_EVAL_VARIANT -e KAPATAZ_EVAL_LIMIT `
     -e KAPATAZ_EVAL_REPLAY -e KAPATAZ_EVAL_COMBINE `
     -e KAPATAZ_EVAL_GIT_COMMIT -e KAPATAZ_EVAL_GIT_BRANCH -e KAPATAZ_EVAL_GIT_DIRTY `
-    @mounts -v "${PWD}\backend\tests\evals\runs:/out" `
+    @mounts -v "${PWD}\backend\tests\evals\runs:/out" -v "${PWD}\backend\runs:/work/backend/runs" `
     --entrypoint sh kapataz-pruebas-linux:bloque4b /repo/backend/tests/evals/evaluar.sh @args
 }
 

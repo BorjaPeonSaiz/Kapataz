@@ -24,6 +24,7 @@ from kapataz.application.ports.llm import LlmUnavailableError
 from kapataz.application.ports.pdf import DocumentPage, DocumentText, PdfMetadata, TextWord
 from kapataz.application.ports.pseudonymizer import SanitizedPrompt
 from kapataz.application.ports.structured_llm import (
+    GlobalLimitReachedError,
     LlmInvalidOutputError,
     LlmLimitReachedError,
     LlmNotConfiguredError,
@@ -342,6 +343,8 @@ def test_a10_seudonimizacion_falla_cerrada():
         (LlmUnavailableError("caída"), FailureReason.AI_UNAVAILABLE),
         (LlmNotConfiguredError("sin modelo"), FailureReason.AI_UNAVAILABLE),
         (LlmLimitReachedError("límite"), FailureReason.AI_LIMIT_REACHED),
+        # El tope global de la plataforma no es el límite de la cuenta (Borja, 08/12/2026).
+        (GlobalLimitReachedError("tope global"), FailureReason.AI_UNAVAILABLE),
         (LlmRefusalError("rehúsa"), FailureReason.INVALID_EXTRACTION),
         (LlmRequestError("400"), FailureReason.INVALID_EXTRACTION),
     ],

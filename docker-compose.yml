@@ -136,16 +136,17 @@ services:
       retries: 3
       start_period: 30s
     stop_grace_period: 30s
-    # Memoria: unos 130 MiB en reposo, más unos 715 MiB del modelo de
-    # embeddings cargado (jina, en la primera búsqueda; pico de 860 MiB), más
-    # los tmpfs de arriba (256 MiB), y spaCy (256 MiB) desde el Bloque 6:
-    # unos 1.360 MiB, pico de 1.500. docs/operacion/despliegue.md §12.5.
-    # 1536m (Borja, 02/12/2026); el worker, 2048m.
+    # Memoria: 2048m desde el Bloque 6 (decisión D10; Borja, 04/12/2026: si
+    # no cabía en 1536m, a 2 GiB). Medido con jina y spaCy cargados y turnos
+    # reales del chat (docs/operacion/despliegue.md §12.5, «Medida del Bloque
+    # 6»): unos 130 MiB en reposo; 1.160-1.250 MiB con los dos modelos
+    # cargados; con los tmpfs de arriba llenos (256 MiB), pico de hasta 1.518
+    # MiB. Con 1536m quedaban 18-108 MiB de margen; con 2048m, unos 530.
     deploy:
       resources:
         limits:
           cpus: "1.5"
-          memory: 1536m
+          memory: 2048m
           pids: 256
 
   kapataz-worker:

@@ -414,10 +414,11 @@ jobs:
         # intentara descargar, el error lo dice.
         #
         # --cpus 1.5 es el de la api. --memory 1g es menos que su límite
-        # (1536m) a propósito: es lo que le toca al modelo dentro del
-        # presupuesto de la api, que también carga spaCy y los tmpfs de
-        # subida (docs/operacion/despliegue.md §12.5). Un modelo que no cabe
-        # en 1 GiB solo, tampoco cabe en la api. Con jina, la prueba deja el
+        # (2048m desde el Bloque 6) a propósito: es lo que le toca al
+        # modelo dentro del presupuesto de la api, que también carga spaCy
+        # y los tmpfs de subida (docs/operacion/despliegue.md §12.5). Un
+        # modelo que no cabe en 1 GiB solo, tampoco cabe en la api. Con
+        # jina, la prueba deja el
         # contenedor en 855 MiB (memory.peak, con la caché de página del
         # ONNX) sin tocar el límite (medido en local, 02/12/2026).
         run: |
@@ -501,11 +502,17 @@ jobs:
           done
           exit "$status"
       - name: Logs de Compose si algo falla
+        # Si el job cae antes del arranque (Trivy, por ejemplo), .env.local
+        # aún no existe y Compose no llegó a levantar nada.
         if: failure()
-        run: >-
-          docker compose --env-file .env.local
-          -f docker-compose.yml -f docker-compose.local.yml
-          logs --no-color --tail=200
+        run: |
+          if [ ! -f .env.local ]; then
+            echo "Compose no llegó a arrancar: no hay logs."
+            exit 0
+          fi
+          docker compose --env-file .env.local \
+            -f docker-compose.yml -f docker-compose.local.yml \
+            logs --no-color --tail=200
       - name: Parar Compose
         if: always()
         run: >-

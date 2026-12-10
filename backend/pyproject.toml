@@ -360,6 +360,19 @@ allowed_importers = [
     "kapataz.infrastructure.privacy",
 ]
 
+# ADR-030, excepción del Bloque 6: los bloques del propio modelo dentro del
+# turno (ModelTurn) solo los crea y los lee el adaptador del modelo. El resto
+# del código usa el tipo a través de application.ports.llm, que no reexporta
+# las funciones de acuñado ni de lectura.
+[[tool.importlinter.contracts]]
+name = "Solo el adaptador del modelo construye y lee ModelTurn (ADR-030)"
+type = "protected"
+protected_modules = ["kapataz.application.ports.model_turn"]
+allowed_importers = [
+    "kapataz.application.ports.llm",
+    "kapataz.infrastructure.llm",
+]
+
 # R4-08 y S4-12: las reglas de la base de datos llegan a la API como errores
 # de la aplicación (la unidad de trabajo traduce los SQLSTATE). La API no sabe
 # qué base de datos hay detrás.
@@ -386,20 +399,49 @@ forbidden_modules = ["kapataz.application.use_cases.demo_space_loader"]
 allow_indirect_imports = true
 
 # tools/ no es un paquete de kapataz: sus módulos se ven como externos
-# (include_external_packages), con el nombre con el que se importarían.
+# (include_external_packages), con el nombre con el que se importarían
+# (pytest y mypy ponen tools/ en la ruta). Un módulo nuevo de tools/ entra en
+# uno de los tres contratos siguientes;
+# tests/unit/tools/test_contratos_de_tools.py falla si falta alguno.
 [[tool.importlinter.contracts]]
 name = "La app no importa el generador sintético de tools/ (ADR-020)"
 type = "forbidden"
 source_modules = ["kapataz"]
-forbidden_modules = ["synthetic", "gen_synthetic", "seed_demo", "demo_history", "tools"]
+forbidden_modules = [
+    "synthetic",
+    "gen_synthetic",
+    "seed_demo",
+    "demo_history",
+    "demo_billing",
+    "agent_dataset",
+    "tools",
+]
 
 # RecordingLlm graba lo que va a Claude; solo existe en el harness de
-# evaluación y bootstrap.py no lo conecta (docs/04 §3.3).
+# evaluación y bootstrap.py no lo conecta (docs/04 §3.3). «tests» cubre
+# también tests/evals. eval_spend lleva la clave de evaluación y el registro
+# de gasto: la app no puede llegar a ellos.
 [[tool.importlinter.contracts]]
 name = "La app no importa las pruebas ni el harness de evaluación (docs/04 §3.3)"
 type = "forbidden"
 source_modules = ["kapataz"]
-forbidden_modules = ["tests", "measure_ingestion", "measure_retrieval", "retrieval_dataset"]
+forbidden_modules = [
+    "tests",
+    "measure_ingestion",
+    "measure_retrieval",
+    "retrieval_dataset",
+    "measure_agent",
+    "eval_spend",
+    "estimate_eval_cost",
+]
+
+# Las herramientas de desarrollo (OpenAPI y trazabilidad) leen la app; la app
+# no las usa.
+[[tool.importlinter.contracts]]
+name = "La app no importa las herramientas de desarrollo de tools/"
+type = "forbidden"
+source_modules = ["kapataz"]
+forbidden_modules = ["export_openapi", "traceability"]
 
 # ---------------------------------------------------------------- bandit
 

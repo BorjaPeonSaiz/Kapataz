@@ -142,7 +142,7 @@ _COMPACT_RULES: Final = tuple(
 )
 
 # Rellenos de hangul: letras (categoría Lo) que se pintan en blanco. El de
-# media anchura, U+FFA0, llega como U+3164 tras la normalización NFKD.
+# media anchura, U+FFA0, llega como U+1160 tras la normalización NFKD.
 _HANGUL_FILLERS: Final = frozenset("\u115f\u1160\u3164")
 
 

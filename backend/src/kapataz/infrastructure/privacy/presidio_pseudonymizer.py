@@ -38,13 +38,29 @@ Vecinos de una entidad
     nombre (mayúscula inicial, del mismo estilo de mayúsculas, sin cifras, sin
     dos puntos detrás y que no son vocabulario de factura), hasta tres
     palabras.
+
+Fuera del bucle de eventos y con tiempo máximo (S6-04)
+    Todo el cálculo (spaCy, el diccionario y los patrones) va en un hilo
+    solo de este seudonimizador (``ThreadPoolExecutor`` de 1 hilo): spaCy ya
+    va de uno en uno (``_lock``), así que más hilos solo esperarían, y así
+    no ocupa los del ejecutor por defecto de ``asyncio``, que usan otras
+    partes de la api. Con ``timeout`` (el chat), cada llamada espera como
+    mucho ese tiempo, contando la cola; la primera, que carga el modelo,
+    ``first_timeout``. Si se agota, ``PseudonymizationError`` (fallo
+    cerrado: no se envía nada) y el turno acaba en «no disponible». El hilo
+    no se puede parar: termina el texto que tenía y, si la llamada aún no
+    había empezado, se descarta. La tabla de equivalencias de ese turno ya
+    no se usa. Sin ``timeout`` (la ingesta del worker), espera lo que haga
+    falta: la tarea tiene su propio tiempo máximo.
 """
 
 import asyncio
 import re
 import threading
 from collections.abc import Iterator
-from typing import Any
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+from typing import Any, Final
 
 import structlog
 
@@ -61,6 +77,12 @@ from kapataz.infrastructure.privacy.rules import Layer, Span, pseudonymize_text,
 _log = structlog.get_logger(__name__)
 
 SPACY_MODEL = "es_core_news_md"
+# Tiempo máximo de cada seudonimización del chat, con la espera de su turno
+# (S6-04). Un mensaje de 4.000 caracteres tarda décimas de segundo, y una
+# respuesta guardada del historial (hasta 20.000), unos pocos segundos con 1
+# CPU. La primera llamada carga el modelo (unos segundos más).
+CHAT_PSEUDONYMIZATION_TIMEOUT_SECONDS: Final = 10.0
+FIRST_PSEUDONYMIZATION_TIMEOUT_SECONDS: Final = 60.0
 # Solo hace falta el reconocimiento de entidades: sin el analizador
 # sintáctico, el lematizador y el morfologizador, el resultado de «ner» es el
 # mismo y tarda menos.
@@ -322,12 +344,30 @@ def _entity_pieces(text: str, start: int, end: int) -> Iterator[tuple[int, int]]
 
 
 class PresidioPseudonymizer:
-    """Carga perezosa del modelo (unos segundos) la primera vez; ``load`` la adelanta."""
+    """Carga perezosa del modelo (unos segundos) la primera vez; ``load`` la adelanta.
 
-    def __init__(self, *, score_threshold: float = 0.5) -> None:
+    ``timeout`` y ``first_timeout``: ver «Fuera del bucle de eventos y con
+    tiempo máximo» en el docstring del módulo.
+    """
+
+    def __init__(
+        self,
+        *,
+        score_threshold: float = 0.5,
+        timeout: float | None = None,
+        first_timeout: float = FIRST_PSEUDONYMIZATION_TIMEOUT_SECONDS,
+    ) -> None:
+        if (timeout is not None and timeout <= 0) or first_timeout <= 0:
+            msg = "Los tiempos máximos de la seudonimización son positivos."
+            raise ValueError(msg)
         self._score_threshold = score_threshold
         self._analyzer: Any = None
         self._lock = threading.Lock()
+        self._timeout = timeout
+        self._first_timeout = max(first_timeout, timeout or 0.0)
+        # Un hilo solo para este seudonimizador; se crea al usarlo.
+        self._executor: ThreadPoolExecutor | None = None
+        self._executor_lock = threading.Lock()
 
     def load(self) -> None:
         """Carga spaCy y Presidio. Lanza ``PseudonymizationError`` si el modelo no está."""
@@ -344,15 +384,7 @@ class PresidioPseudonymizer:
         ocr: bool = False,
     ) -> SanitizedPrompt:
         try:
-            spans = await asyncio.to_thread(self._ner_spans, text)
-            output = pseudonymize_text(
-                text,
-                dictionary,
-                aliases,
-                extra_spans=lambda _neutral: spans,
-                accept_piece=accept_entity_piece,
-                ocr_tolerant=ocr,
-            )
+            output = await self._off_loop(text, dictionary, aliases, ocr=ocr)
         except PseudonymizationError as error:
             _log.error("seudonimizacion_fallida", motivo=str(error))
             raise
@@ -362,6 +394,44 @@ class PresidioPseudonymizer:
             _log.error("seudonimizacion_fallida", motivo=type(error).__name__)
             raise PseudonymizationError("La seudonimización ha fallado.") from None
         return mint_sanitized_prompt(output)
+
+    async def _off_loop(
+        self, text: str, dictionary: AccountDictionary, aliases: AliasTable, *, ocr: bool
+    ) -> str:
+        """``_pseudonymize`` en el hilo propio, con el tiempo máximo si lo hay."""
+        timeout = self._timeout if self._analyzer is not None else self._first_timeout
+        loop = asyncio.get_running_loop()
+        future = loop.run_in_executor(
+            self._pool(), partial(self._pseudonymize, text, dictionary, aliases, ocr=ocr)
+        )
+        if self._timeout is None:
+            return await future
+        try:
+            return await asyncio.wait_for(future, timeout)
+        except TimeoutError:
+            # Lo registra ``pseudonymize`` con este motivo: ni el texto ni su longitud.
+            raise PseudonymizationError("La seudonimización no ha terminado a tiempo.") from None
+
+    def _pool(self) -> ThreadPoolExecutor:
+        with self._executor_lock:
+            if self._executor is None:
+                self._executor = ThreadPoolExecutor(
+                    max_workers=1, thread_name_prefix="seudonimizacion"
+                )
+            return self._executor
+
+    def _pseudonymize(
+        self, text: str, dictionary: AccountDictionary, aliases: AliasTable, *, ocr: bool
+    ) -> str:
+        spans = self._ner_spans(text)
+        return pseudonymize_text(
+            text,
+            dictionary,
+            aliases,
+            extra_spans=lambda _neutral: spans,
+            accept_piece=accept_entity_piece,
+            ocr_tolerant=ocr,
+        )
 
     def _ner_spans(self, text: str) -> list[Span]:
         """Entidades de spaCy filtradas. Sus posiciones valen también para el texto

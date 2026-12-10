@@ -1,0 +1,71 @@
+"""/api/pending-actions: confirmar o descartar una propuesta del agente (ADR-018, RN-04).
+
+Solo la interfaz confirma: el modelo no tiene ninguna herramienta para ello.
+Toda ruta trabaja con la cuenta y el usuario de la sesión: una propuesta de
+otra cuenta, de otro usuario o que no existe responde 404, sin decir cuál
+(RN-10). Las dos rutas exigen la cabecera CSRF (middleware). Las reglas están
+en el dominio y en los casos de uso.
+"""
+
+from uuid import UUID
+
+import structlog
+from fastapi import APIRouter
+
+from kapataz.api.dependencies import CurrentUser, Services
+from kapataz.api.errors import problem_openapi_responses
+from kapataz.api.schemas.pending_actions import PendingActionOut, pending_action_out
+from kapataz.domain.assistant.ids import PendingActionId
+
+router = APIRouter(prefix="/pending-actions", tags=["propuestas"])
+
+_ERRORS = (
+    "404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro "
+    "usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda "
+    "caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no "
+    "admite ese cambio."
+)
+
+
+def _bind(use_case: str) -> None:
+    structlog.contextvars.bind_contextvars(use_case=use_case)
+
+
+@router.post(
+    "/{pending_action_id}/confirm",
+    response_model=PendingActionOut,
+    summary="Confirma una propuesta del agente: la ejecuta una sola vez",
+    description=(
+        "Comprueba la firma, la caducidad, la cuenta y el usuario, y ejecuta la operación en la "
+        "misma transacción. Un segundo Confirmar (o un doble clic) devuelve el resultado del "
+        f"primero sin repetir nada. {_ERRORS} 409 `/problemas/accion-pendiente-rechazada`: la "
+        "firma no cuadra. 409 `/problemas/accion-pendiente-sin-ejecutor`: la herramienta aún no "
+        "se puede ejecutar (todas en esta versión); sigue pendiente. 403 "
+        "`/problemas/suscripcion-inactiva` sin suscripción activa (RN-12)."
+    ),
+    responses=problem_openapi_responses(401, 403, 404, 409, 422),
+)
+async def confirm_pending_action(
+    pending_action_id: UUID, user: CurrentUser, services: Services
+) -> PendingActionOut:
+    _bind("confirm_pending_action")
+    action = await services.confirm_pending_action.execute(user, PendingActionId(pending_action_id))
+    return pending_action_out(action)
+
+
+@router.post(
+    "/{pending_action_id}/discard",
+    response_model=PendingActionOut,
+    summary="Descarta una propuesta del agente",
+    description=(
+        "No escribe nada más que el estado de la propuesta. Descartar dos veces devuelve lo "
+        f"mismo. {_ERRORS}"
+    ),
+    responses=problem_openapi_responses(401, 403, 404, 409, 422),
+)
+async def discard_pending_action(
+    pending_action_id: UUID, user: CurrentUser, services: Services
+) -> PendingActionOut:
+    _bind("discard_pending_action")
+    action = await services.discard_pending_action.execute(user, PendingActionId(pending_action_id))
+    return pending_action_out(action)

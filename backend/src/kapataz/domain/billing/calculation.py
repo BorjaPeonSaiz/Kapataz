@@ -107,11 +107,21 @@ class InvoiceTotals:
 
     @property
     def collectible(self) -> Money:
-        return self.total_amount - self.withholding
+        return collectible_amount(self.total_amount, self.withholding)
 
     @property
     def amount_due(self) -> Money:
         return self.collectible - self.guarantee
+
+
+def collectible_amount(total_amount: Money, withholding: Money) -> Money:
+    """Lo cobrable de una factura: total menos la retención de IRPF, garantía incluida.
+
+    Función suelta, y no solo ``InvoiceTotals.collectible``, para que las
+    consultas que leen los importes ya guardados de una emitida (sin
+    reconstruir la factura) apliquen la misma regla (RF-FA-06).
+    """
+    return total_amount - withholding
 
 
 def invoice_totals(

@@ -10,6 +10,7 @@ Dataset de la evaluación de recuperación (búsqueda híbrida, ADR-007). La met
 |---|---|
 | `queries.json` | Las 60 consultas de desarrollo, con su regla, la revisión a mano y los relevantes |
 | `queries-test.json` | Las 40 consultas de prueba, escritas a ciegas; mismo formato ([abajo](#prueba-a-ciegas-queries-testjson)) |
+| `queries-e2e-test.json` | Las 40 consultas de prueba de extremo a extremo del Bloque 6, escritas a ciegas; mismo formato ([abajo](#prueba-a-ciegas-de-extremo-a-extremo-queries-e2e-testjson)) |
 | `results/` | Un JSON por ejecución de `backend/tools/measure_retrieval.py` |
 
 ## Cómo se construyó
@@ -32,6 +33,15 @@ Dataset de la evaluación de recuperación (búsqueda híbrida, ADR-007). La met
 - **Se mide una sola vez.** Después de medirla no se corrige ni se ajusta nada mirando su resultado. Si hubiera que cambiarla, se anota el motivo y se escribe otra partición a ciegas.
 - **Huella** (SHA-256 del fichero, con finales de línea LF, como lo fija `.gitattributes`): `da9c25d7424294ece973e359e7c7048b869ba85fd2960a514bbcfd856c91d43a`. `retrieval_dataset.py --check` la escribe; si no coincide con esta, el fichero ha cambiado después de cerrarse.
 
+## Prueba a ciegas de extremo a extremo (`queries-e2e-test.json`)
+
+- **Por qué:** con la búsqueda sola, ningún modelo llegó a recall@5 ≥ 0,85 sobre `queries-test.json`, y Borja aprobó el 02/12/2026 exigir el umbral de extremo a extremo en el Bloque 6, con el agente reformulando la consulta. `queries-test.json` ya se midió, así que esa evaluación necesita consultas nuevas (docs/04 §9, hueco 21).
+- **Quién y cómo:** las escribió el 08/12/2026 el agente de calidad (`qa-testing`), a ciegas: sin abrir `results/`, `queries.json` ni `queries-test.json`, sin ver el troceado, el índice ni ningún resultado de la búsqueda, y sin ejecutar `measure_retrieval.py`. Leyó las etiquetas del generador y de la demo (trabajos, clientes y conceptos del catálogo), este README y el código de `retrieval_dataset.py`. Están escritas como las diría el profesional al asistente («ir a mirar por qué le salta el automático a un cliente», «contenedor para sacar el escombro»).
+- **Textos que repetían:** la comprobación encontró cuatro textos iguales a uno de los ficheros anteriores (sin que se viera cuál). Se reescribieron antes de cerrar el fichero, con la misma regla.
+- **Qué hay:** 40 consultas (`e01` a `e40`), 20 de cada oficio, con la misma mezcla: 12 `parafrasis`, 4 `trabajo_y_cliente`, 10 `nombre_propio`, 8 `concepto_tecnico` y 6 `sin_relevantes`. Los `nombre_propio` cubren los casos de RF-CO-05: dos homónimas por oficio, una comunidad con otra en la misma calle y una empresa con otra de nombre parecido. Entre las `sin_relevantes` hay, en cada oficio, un trabajo que no hace, un trabajo del otro oficio y un cliente de la otra cuenta. La verdad sigue el criterio de la revisión (abajo), con su regla y su nota en cada consulta.
+- **Se mide una sola vez**, con el agente, en la evaluación de extremo a extremo del Bloque 6. Lo mismo que en `queries-test.json`: después no se corrige nada mirando el resultado.
+- **Huella** (SHA-256 del fichero, con finales de línea LF): `1b93280015b567ff0c82d4b0a1776b75e5d63c574a2cfe99ebccb5e4861c3ecb`. `tests/unit/tools/test_retrieval_dataset.py` la fija: si el fichero cambia, falla.
+
 ## Cómo se revisó la verdad
 
 1. Cada consulta lleva una **regla** sobre las etiquetas del generador (`backend/tools/synthetic/`), no sobre el texto del PDF.
@@ -49,7 +59,7 @@ Dataset de la evaluación de recuperación (búsqueda híbrida, ADR-007). La met
 | `schema_version` | 1 |
 | `seed` | Semilla del generador; la de `evals/extraction/manifest.json` |
 | `extraction_dataset_sha256` | `dataset_sha256` de `evals/extraction/manifest.json` cuando se revisó la verdad |
-| `queries[].id` | `r01` a `r60` en `queries.json`; `t01` a `t40` en `queries-test.json` |
+| `queries[].id` | `r01` a `r60` en `queries.json`; `t01` a `t40` en `queries-test.json`; `e01` a `e40` en `queries-e2e-test.json` |
 | `queries[].split` | `desarrollo` o `prueba` |
 | `queries[].trade` | `electricista` o `albanil`: la cuenta de demostración en la que se busca |
 | `queries[].kind` | Tipo de consulta (arriba) |
@@ -65,6 +75,7 @@ Dataset de la evaluación de recuperación (búsqueda híbrida, ADR-007). La met
 - `extraction_dataset_sha256` sigue siendo el de `evals/extraction/manifest.json`;
 - cada regla cita trabajos, clientes y conceptos que existen;
 - cada lista `relevant` sale exactamente de su regla y su revisión con el generador de hoy;
-- en `queries-test.json`, además, todas son de `prueba`, ningún documento citado falta del corpus y ningún `id` ni ningún texto (en la misma cuenta, sin distinguir mayúsculas, tildes ni espacios) repite uno de `queries.json`.
+- en `queries-test.json`, además, todas son de `prueba`, ningún documento citado falta del corpus y ningún `id` ni ningún texto (en la misma cuenta, sin distinguir mayúsculas, tildes ni espacios) repite uno de `queries.json`;
+- en `queries-e2e-test.json`, lo mismo, frente a `queries.json` y `queries-test.json`.
 
 Si algo no casa, falla. La verdad hay que volver a revisarla a mano, como la primera vez, y solo entonces se actualizan `relevant` y `extraction_dataset_sha256`. No se corrige para que la comprobación pase sin revisar.

@@ -16,13 +16,16 @@ import pytest
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 import seed_demo
+from demo_billing import demo_billing
 from demo_history import load_history
 from kapataz.application.use_cases.account_creation import add_account
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId, demo_tenant_id
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quote import PriceSourceKind, QuoteStatus
+from kapataz.domain.customers.tax_id import TaxId
 from synthetic.model import Trade
+from synthetic.people import SYSTEM_PRODUCER_TAX_ID
 from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.support import make_settings
@@ -53,7 +56,9 @@ def test_el_contenido_sale_del_dataset_en_la_cuenta_dada(dataset: SyntheticDatas
     assert str(content.professional.iban) == data.professional.iban.replace(" ", "")
     assert len(content.customers) == len(data.customers)
     assert len(content.catalog) == len(data.catalog)
-    assert len(content.quotes) == len(data.quotes)
+    # Los del dataset y, detrás, los enviados de la facturación de ejemplo.
+    quotes = (*data.quotes, *demo_billing(data).sent_quotes)
+    assert len(content.quotes) == len(quotes)
     entities = [
         *((c.tenant_id, c.created_at) for c in content.customers),
         *((c.tenant_id, c.created_at) for c in content.catalog),
@@ -63,7 +68,7 @@ def test_el_contenido_sale_del_dataset_en_la_cuenta_dada(dataset: SyntheticDatas
     assert all(created_at.tzinfo is not None for _, created_at in entities)
     catalog_ids = {item.id for item in content.catalog}
     customer_ids = {customer.id for customer in content.customers}
-    for expected, quote in zip(data.quotes, content.quotes, strict=True):
+    for expected, quote in zip(quotes, content.quotes, strict=True):
         assert str(quote.number) == expected.number
         assert quote.status is seed_demo.demo_status(expected.status)
         assert quote.customer_id in customer_ids
@@ -79,6 +84,12 @@ def test_el_contenido_sale_del_dataset_en_la_cuenta_dada(dataset: SyntheticDatas
             else:
                 assert source.price_source.kind is PriceSourceKind.CATALOG
                 assert source.price_source.reference_id in catalog_ids
+
+
+@pytest.mark.req("RF-CF-04")
+def test_el_nif_del_sistema_de_la_demo_sale_del_generador_sintetico():
+    """Ni escrito a mano ni de nadie del dataset (ADR-020; Borja, 08/12/2026)."""
+    assert seed_demo.DEMO_SYSTEM.producer_tax_id == TaxId(SYSTEM_PRODUCER_TAX_ID)
 
 
 @pytest.mark.req("RF-CF-04")
@@ -178,6 +189,8 @@ def test_la_orden_carga_y_solo_muestra_ids_y_conteos(
     discarded = sum(document.other is not None for document in history)
     in_review = sum(bool(document.review_reasons) for document in history)
     approved = len(history) - discarded - in_review
+    billing = demo_billing(data)
+    quotes = len(data.quotes) + len(billing.sent_quotes)
     out = capsys.readouterr().out
     # La demo queda indexada (ADR-007); sin EMBEDDINGS_MODEL, solo el texto.
     indexed = fake_db.factory.state.search_index
@@ -190,14 +203,21 @@ def test_la_orden_carga_y_solo_muestra_ids_y_conteos(
     assert out == (
         f"Espacio de demostración creado. demo_tenant_id={demo_id} profesional=1 "
         f"clientes={len(data.customers)} catalogo={len(data.catalog)} "
-        f"presupuestos={len(data.quotes)} historico={approved} "
+        f"presupuestos={quotes} historico={approved} "
         f"en_revision={in_review} descartados={discarded} "
-        f"indexados={approved} fragmentos={chunks} sin_vectores={approved}\n"
+        f"indexados={approved} fragmentos={chunks} sin_vectores={approved} "
+        f"emitidas={len(billing.invoices)} cobros={billing.payment_count}\n"
     )
+    # Las emitidas, de verdad en el espacio, con sus cobros y su cadena (RN-F-07).
+    state = fake_db.factory.state
+    issued = [i for i in state.invoices.values() if i.tenant_id == demo_id and i.is_issued]
+    assert sorted(str(i.number) for i in issued) == [i.invoice.number for i in billing.invoices]
+    assert len([p for p in state.payments.values() if p.tenant_id == demo_id]) == 2
     [event] = [json.loads(line) for line in captured_logs.getvalue().splitlines()]
     assert event["event"] == "demo_space_loaded"
     assert (event["tenant_id"], event["demo_tenant_id"]) == (str(parent), str(demo_id))
-    assert event["quotes"] == len(data.quotes)
+    assert event["quotes"] == quotes
+    assert (event["issued_invoices"], event["payments"]) == (4, 2)
     assert (
         event["historical_documents"],
         event["documents_in_review"],

@@ -7,9 +7,10 @@ que la app no vería.
 """
 
 import asyncio
+import itertools
 import json
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -18,6 +19,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 import seed_demo
+from demo_billing import APP_INVOICE_SERIES, amounts, demo_billing
 from demo_history import TRUTH_DIR, load_history
 from kapataz.application.ports.file_storage import FileKey, FileNamespace
 from kapataz.application.use_cases.account_creation import add_account
@@ -25,6 +27,7 @@ from kapataz.application.use_cases.admin.load_demo_space_for_account import (
     LoadDemoSpaceForAccount,
 )
 from kapataz.application.use_cases.load_demo_space import LoadDemoSpace
+from kapataz.application.use_cases.queries.outstanding_payments import ListOutstandingPayments
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import (
     DemoSpaceAlreadyExistsError,
@@ -38,9 +41,12 @@ from kapataz.domain.accounts.model import (
     TenantId,
     demo_tenant_id,
 )
+from kapataz.domain.billing.billing_record import BillingRecord
 from kapataz.domain.billing.ids import QuoteId
+from kapataz.domain.billing.invoice import Invoice
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import DocumentNumber, Series
+from kapataz.domain.billing.payment import Payment
 from kapataz.domain.customers.errors import DuplicateCustomerTaxIdError
 from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.documents.errors import DuplicateDocumentError
@@ -57,6 +63,7 @@ from kapataz.infrastructure.queue.sql_queue import INDEXING_QUEUE, tenant_lock
 from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage
 from synthetic.build import DEFAULT_SEED, build_dataset
 from synthetic.model import SyntheticDataset, Trade
+from synthetic.people import SYSTEM_PRODUCER_TAX_ID
 from tests.billing_support import ISSUER_TAX_ID, SEED_AT
 from tests.fakes.file_storage import MemoryFileStorage
 from tests.integration import conftest as integration
@@ -68,7 +75,8 @@ NOW = datetime(2026, 11, 20, 10, 0, tzinfo=UTC)
 DATASET: SyntheticDataset = build_dataset(DEFAULT_SEED)
 
 
-# Tablas que llena la carga, con su columna de cuenta.
+# Tablas que llena la carga, con su columna de cuenta. Las de facturación, con
+# la emisión de ejemplo que hace ``seed_demo`` después de cargar.
 LOADED_TABLES = {
     "tenants": "id",
     "professional": "tenant_id",
@@ -77,7 +85,13 @@ LOADED_TABLES = {
     "quotes": "tenant_id",
     "quote_versions": "tenant_id",
     "quote_lines": "tenant_id",
+    "invoices": "tenant_id",
+    "invoice_lines": "tenant_id",
+    "series_counters": "tenant_id",
+    "billing_records": "tenant_id",
+    "payments": "tenant_id",
 }
+BILLING_TABLES = ("invoices", "invoice_lines", "series_counters", "billing_records", "payments")
 
 
 def _new_account(factory, *, with_professional: bool = True) -> tuple[str, TenantId]:
@@ -134,17 +148,27 @@ def _all_rows(database) -> dict[str, int]:
     }
 
 
-def _expected_counts(trade: Trade) -> dict[str, int]:
+def _expected_counts(trade: Trade, *, issued: bool = True) -> dict[str, int]:
+    """Lo que deja la carga; con ``issued``, también la emisión de ``seed_demo``."""
     data = DATASET.professional(trade)
-    return {
+    billing = demo_billing(data)
+    quotes = (*data.quotes, *billing.sent_quotes)
+    counts = {
         "tenants": 1,
         "professional": 1,
         "customers": len(data.customers),
         "catalog_items": len(data.catalog),
-        "quotes": len(data.quotes),
-        "quote_versions": len(data.quotes),
-        "quote_lines": sum(len(quote.lines) for quote in data.quotes),
+        "quotes": len(quotes),
+        "quote_versions": len(quotes),
+        "quote_lines": sum(len(quote.lines) for quote in quotes),
+        "invoices": len(billing.invoices),
+        "invoice_lines": sum(len(item.invoice.lines) for item in billing.invoices),
+        # Una serie (FK) en un año: el histórico no toca ninguna (RN-F-08).
+        "series_counters": 1,
+        "billing_records": len(billing.invoices),
+        "payments": billing.payment_count,
     }
+    return counts if issued else {**counts, **dict.fromkeys(BILLING_TABLES, 0)}
 
 
 @pytest.mark.req("RF-CF-04")
@@ -171,7 +195,7 @@ def test_crea_el_espacio_con_su_padre_y_carga_todo_el_dataset(app_factory, datab
     assert (loaded.customers, loaded.catalog_items, loaded.quotes) == (
         len(data.customers),
         len(data.catalog),
-        len(data.quotes),
+        len(data.quotes) + len(demo_billing(data).sent_quotes),
     )
 
 
@@ -189,7 +213,8 @@ def test_la_base_de_cada_presupuesto_guardado_es_la_del_dataset(app_factory, dat
         for quote_id, series, year, number in stored
     }
     data = DATASET.professional(Trade.BRICKLAYER)
-    assert set(numbers) == {quote.number for quote in data.quotes}
+    quotes = (*data.quotes, *demo_billing(data).sent_quotes)
+    assert set(numbers) == {quote.number for quote in quotes}
 
     async def bases() -> dict[str, Money]:
         async with app_factory() as uow:
@@ -203,7 +228,7 @@ def test_la_base_de_cada_presupuesto_guardado_es_la_del_dataset(app_factory, dat
             return found
 
     stored_bases = asyncio.run(bases())
-    for quote in data.quotes:
+    for quote in quotes:
         expected = sum((line.amount for line in quote.lines), Decimal("0.00"))
         assert stored_bases[quote.number] == Money(expected), quote.number
 
@@ -380,8 +405,9 @@ def test_desde_la_sesion_carga_el_espacio_de_la_cuenta_del_usuario(app_factory, 
     loaded = asyncio.run(use_case.execute(_session_user(app_factory, email), build))
 
     assert (loaded.parent_tenant_id, loaded.demo_tenant_id) == (parent, demo_tenant_id(parent))
+    # El núcleo de la carga no emite: eso lo hace seed_demo después.
     assert _counts(database, OWNER_ROLE, loaded.demo_tenant_id) == _expected_counts(
-        Trade.ELECTRICIAN
+        Trade.ELECTRICIAN, issued=False
     )
     assert _counts(database, OWNER_ROLE, demo_tenant_id(other)) == other_before
 
@@ -400,10 +426,10 @@ def test_los_presupuestos_facturados_entran_como_aceptados(app_factory, database
         for series, year, number, status in rows
     }
 
-    expected = {
-        quote.number: seed_demo.demo_status(quote.status).value
-        for quote in DATASET.professional(Trade.ELECTRICIAN).quotes
-    }
+    data = DATASET.professional(Trade.ELECTRICIAN)
+    expected = {quote.number: seed_demo.demo_status(quote.status).value for quote in data.quotes}
+    # Y los de la facturación de ejemplo, enviados y sin respuesta.
+    expected |= {quote.number: "sent" for quote in demo_billing(data).sent_quotes}
     assert stored == expected
     assert not {"invoiced", "partially_invoiced"} & set(stored.values())
 
@@ -545,17 +571,23 @@ def test_el_historico_entra_en_su_estado_con_sus_pdf_sin_tocar_la_serie(
             "ai_usage",
         )
     }
+    issued = len(demo_billing(DATASET.professional(trade)).invoices)
     assert counts == {
         "source_documents": len(history),
         # Los descartados no tienen extracción: el clasificador no la pide.
         "extractions": approved + in_review,
         "historical_invoices": approved,
         "historical_quotes": 0,
-        "series_counters": 0,
-        "billing_records": 0,
-        "invoices": 0,
+        # Solo las emitidas de la facturación de ejemplo, en su serie: el
+        # histórico no consume números ni registros (RN-F-08).
+        "series_counters": 1,
+        "billing_records": issued,
+        "invoices": issued,
         "ai_usage": 0,
     }
+    assert run_sql(
+        database, APP_ROLE, "SELECT series, year, last_number FROM series_counters", tenant_id=demo
+    ) == [(APP_INVOICE_SERIES, 2026, issued)]
     statuses = run_sql(
         database,
         APP_ROLE,
@@ -672,3 +704,117 @@ def test_si_falla_el_historico_no_queda_nada_ni_los_pdf(app_factory, database, t
         {"t": demo_tenant_id(parent)},
     ) == [(0,)]
     assert [path for path in tmp_path.rglob("*") if path.is_file()] == []
+
+
+# ------------------------------------------------- facturación de ejemplo (Borja, 08/12/2026)
+
+# La fecha de los casos del dataset del agente (evals/agent).
+CASES_DAY = datetime(2026, 7, 6, 10, 0, tzinfo=UTC)
+
+
+def _issued(factory, demo: TenantId) -> list[tuple[Invoice, tuple[Payment, ...]]]:
+    """Las emitidas del espacio, leídas con los repositorios de la app, con sus cobros."""
+
+    async def read() -> list[tuple[Invoice, tuple[Payment, ...]]]:
+        async with factory() as uow:
+            await uow.set_tenant(demo)
+            chain = await uow.billing_chain.list_chain()
+            found = []
+            for record in chain:
+                invoice = await uow.invoices.get(record.invoice_id)
+                assert invoice is not None
+                found.append((invoice, await uow.payments.list_for_invoice(invoice.id)))
+            return found
+
+    return asyncio.run(read())
+
+
+@pytest.mark.req("RF-CF-04")
+@pytest.mark.req("RF-FA-02")
+@pytest.mark.req("RF-FA-06")
+@pytest.mark.req("RN-F-01")
+@pytest.mark.req("RN-F-07")
+@pytest.mark.req("RN-F-10")
+@pytest.mark.parametrize("trade", list(Trade))
+def test_la_facturacion_de_ejemplo_se_emite_y_se_cobra_como_en_la_app(app_factory, database, trade):
+    """Cuatro emitidas en la serie FK, encadenadas, con sus cobros y lo pendiente esperado."""
+    _, parent = _new_account(app_factory)
+    _seed(app_factory, parent, trade)
+    demo = demo_tenant_id(parent)
+    billing = demo_billing(DATASET.professional(trade))
+
+    issued = _issued(app_factory, demo)
+
+    # La cadena sigue el orden de emisión y cada registro enlaza con el anterior.
+    records = asyncio.run(_chain(app_factory, demo))
+    assert [record.series_number for record in records] == [
+        item.invoice.number for item in billing.invoices
+    ]
+    assert records[0].previous is None
+    for previous, record in itertools.pairwise(records):
+        assert record.previous is not None
+        assert record.previous.hash == previous.hash
+    assert {record.system for record in records} == {seed_demo.DEMO_SYSTEM}
+    # El NIF del productor vuelve de la base de datos tal como lo da el generador.
+    assert {str(record.system.producer_tax_id) for record in records} == {SYSTEM_PRODUCER_TAX_ID}
+    for (invoice, payments), planned in zip(issued, billing.invoices, strict=True):
+        assert invoice.is_issued
+        assert str(invoice.number) == planned.invoice.number
+        assert invoice.issue_date == planned.invoice.issue_date
+        assert invoice.due_date == planned.invoice.due_date
+        base, tax, collectible = amounts(planned.invoice)
+        totals = invoice.totals
+        assert (totals.base, totals.tax, totals.collectible) == (
+            Money(base),
+            Money(tax),
+            Money(collectible),
+        )
+        assert [(p.paid_at, p.amount, p.method) for p in payments] == [
+            (p.paid_at, Money(p.amount), p.method) for p in planned.payments
+        ]
+
+    # Pendiente de cobro el día de los casos del agente: la vencida, la cobrada en
+    # parte y la que no ha vencido; la cobrada, no.
+    outstanding = asyncio.run(
+        ListOutstandingPayments(app_factory, FrozenClock(CASES_DAY)).execute(demo)
+    )
+    overdue, paid, partial, not_due = billing.invoices
+    assert [item.ref.number for item in outstanding.items] == [
+        overdue.invoice.number,
+        partial.invoice.number,
+        not_due.invoice.number,
+    ]
+    assert [item.overdue for item in outstanding.items] == [True, False, False]
+    assert outstanding.overdue_pending == Money(amounts(overdue.invoice)[2])
+    assert paid.invoice.number not in {item.ref.number for item in outstanding.items}
+
+
+async def _chain(factory, demo: TenantId) -> tuple[BillingRecord, ...]:
+    async with factory() as uow:
+        await uow.set_tenant(demo)
+        return await uow.billing_chain.list_chain()
+
+
+@pytest.mark.req("RF-CF-04")
+@pytest.mark.req("RN-F-01")
+def test_la_facturacion_de_ejemplo_es_la_misma_en_cada_carga(app_factory):
+    """Repetible: otra cuenta, otra hora de carga, los mismos números, fechas e importes."""
+    _, first = _new_account(app_factory)
+    _, second = _new_account(app_factory)
+    _seed(app_factory, first, Trade.BRICKLAYER)
+    asyncio.run(
+        seed_demo.seed_demo(
+            app_factory,
+            FrozenClock(NOW + timedelta(days=30)),
+            account=second,
+            trade=Trade.BRICKLAYER,
+        )
+    )
+
+    def summary(parent: TenantId) -> list[tuple[object, ...]]:
+        return [
+            (str(i.number), i.issue_date, i.due_date, i.totals.total_amount, len(p))
+            for i, p in _issued(app_factory, demo_tenant_id(parent))
+        ]
+
+    assert summary(first) == summary(second)

@@ -18,6 +18,7 @@ from uuid import UUID
 from kapataz.application.ports.structured_llm import LlmRoute
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.ai_usage.model import TokenCount
+from kapataz.domain.assistant.ids import AgentRunId
 from kapataz.domain.documents.ids import SourceDocumentId
 
 
@@ -37,6 +38,8 @@ class AiUsageEntry:
     source_document_id: SourceDocumentId | None
     reserved_tokens: int
     started_at: datetime
+    # El turno del agente que hace la petición (chat); None en la ingesta (migración 0018).
+    agent_run_id: AgentRunId | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,8 +47,8 @@ class AiUsageTotals:
     """Uso de la cuenta desde el inicio del periodo.
 
     ``consumed``: la suma de los tokens de las peticiones cerradas (cuánto
-    cuenta contra el límite lo decide el dominio, ``TokenCount.counted``).
-    ``reserved``: los tokens reservados por las que siguen en curso.
+    cuenta contra el límite lo decide el dominio, ``TokenCount.weighted``).
+    ``reserved``: lo reservado por las que siguen en curso, ya ponderado.
     """
 
     consumed: TokenCount
@@ -64,6 +67,18 @@ class AiUsageRepository(Protocol):
     async def totals_since(self, start: datetime, *, pending_since: datetime) -> AiUsageTotals:
         """Uso desde ``start``. Una petición en curso que empezó antes de
         ``pending_since`` ya no reserva: su proceso murió sin cerrarla."""
+        ...
+
+    async def global_totals_since(
+        self, start: datetime, *, pending_since: datetime
+    ) -> AiUsageTotals:
+        """Uso de **todas** las cuentas desde ``start``, para el tope global (ADR-028).
+
+        RLS no deja sumar entre cuentas: lo hace la función ``global_ai_usage``
+        (``SECURITY DEFINER``, migración 0017), que solo devuelve las sumas, sin
+        cuentas ni filas, y solo desde el inicio de un mes natural en la hora
+        de España. No necesita la cuenta fijada.
+        """
         ...
 
     async def add(self, entry: AiUsageEntry) -> None:

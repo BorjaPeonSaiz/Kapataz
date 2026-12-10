@@ -176,13 +176,20 @@ class AliasTable:
         alias = self._by_label.get(label)
         return alias.value if alias is not None else None
 
-    def restore(self, text: str) -> str:
-        """Sustituye cada seudónimo conocido por el dato real. Los desconocidos se quedan."""
-        return ALIAS_PATTERN.sub(self._replacement, text)
+    def restore(self, text: str, *, kinds: frozenset[AliasKind] | None = None) -> str:
+        """Sustituye cada seudónimo conocido por el dato real. Los desconocidos se quedan.
 
-    def _replacement(self, match: re.Match[str]) -> str:
-        value = self.value_of(match.group())
-        return value if value is not None else match.group()
+        ``kinds`` limita la restitución a esos tipos (P-06): un campo de nombre
+        solo restituye nombres, y un seudónimo de otro tipo se queda como está.
+        Sin ``kinds``, todos (lo que se muestra al usuario).
+        """
+        return ALIAS_PATTERN.sub(lambda match: self._replacement(match, kinds), text)
+
+    def _replacement(self, match: re.Match[str], kinds: frozenset[AliasKind] | None) -> str:
+        alias = self._by_label.get(match.group())
+        if alias is None or (kinds is not None and alias.kind not in kinds):
+            return match.group()
+        return alias.value
 
 
 class StreamRestorer:

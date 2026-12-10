@@ -51,7 +51,7 @@ def test_el_flujo_avisa_de_los_documentos_de_la_cuenta_con_solo_su_estado():
             headers = response.headers
 
     assert headers["content-type"].startswith("text/event-stream")
-    assert headers["cache-control"] == "no-cache"
+    assert headers["cache-control"] == "no-store"
     assert headers["x-accel-buffering"] == "no"
     assert ready == ("ready", {})
     assert event == (

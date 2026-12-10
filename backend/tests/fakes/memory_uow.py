@@ -40,6 +40,8 @@ from kapataz.application.ports.ai_usage import (
     AiUsageStatus,
     AiUsageTotals,
 )
+from kapataz.application.ports.billing_queries import BillingQueries
+from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import (
     DocumentCursor,
     DocumentProgress,
@@ -50,6 +52,7 @@ from kapataz.application.ports.documents import (
 )
 from kapataz.application.ports.embeddings import EmbeddingModel, Vector
 from kapataz.application.ports.ingestion import IngestionQueue
+from kapataz.application.ports.pending_actions import PendingActionRepository
 from kapataz.application.ports.persistence import AccountRepository, UnitOfWork
 from kapataz.application.ports.repositories import (
     BillingChainRepository,
@@ -78,6 +81,8 @@ from kapataz.domain.accounts.model import (
     UserId,
 )
 from kapataz.domain.ai_usage.model import TokenCount
+from kapataz.domain.assistant.ids import PendingActionId
+from kapataz.domain.assistant.pending_action import PendingAction
 from kapataz.domain.billing.billing_record import BillingRecord
 from kapataz.domain.billing.errors import InvoiceAlreadyIssuedError, InvoiceNotFoundError
 from kapataz.domain.billing.ids import (
@@ -106,6 +111,8 @@ from kapataz.domain.documents.ids import (
 )
 from kapataz.domain.documents.source_document import DocumentStatus, SourceDocument
 from kapataz.domain.settings.professional import Professional
+from tests.fakes.billing_queries import ScriptedBillingQueries
+from tests.fakes.conversation_retention import ScriptedConversationRetention
 
 type CounterKey = tuple[TenantId, str, int]
 
@@ -135,6 +142,7 @@ class MemoryState:
     # Tareas de ingesta encoladas, en orden: (cuenta, documento).
     queued: dict[int, tuple[TenantId, SourceDocumentId]] = field(default_factory=dict)
     ai_usage: dict[UUID, "AiUsageRecord"] = field(default_factory=dict)
+    pending_actions: dict[PendingActionId, PendingAction] = field(default_factory=dict)
     # Índice de búsqueda: fragmentos de cada histórico, con sus vectores y su modelo.
     search_index: dict[UUID, "IndexedDocument"] = field(default_factory=dict)
     # Tareas de indexado encoladas, en orden: (cuenta, documento).
@@ -318,6 +326,9 @@ class MemoryAccounts:
         for session_id, (session, token_hash) in list(self._s.sessions.items()):
             if session.user_id == user_id and session.revoked_at is None:
                 self._s.sessions[session_id] = (replace(session, revoked_at=at), token_hash)
+
+    async def tenant_ids_with_users(self) -> tuple[TenantId, ...]:
+        return tuple(sorted({user.tenant_id for user in self._s.users.values()}))
 
 
 class MemoryProfessional(_Scoped):
@@ -544,27 +555,17 @@ class MemoryAiUsage(_Scoped):
         self._uow.lock_log.append(f"ai_usage:{self._tenant}")
 
     async def totals_since(self, start: datetime, *, pending_since: datetime) -> AiUsageTotals:
-        rows = [
-            row
-            for row in self._s.ai_usage.values()
-            if row.tenant_id == self._tenant and row.entry.started_at >= start
-        ]
-        reserved = sum(
-            row.entry.reserved_tokens
-            for row in rows
-            if row.status is AiUsageStatus.PENDING and row.entry.started_at >= pending_since
+        return _usage_totals(
+            [row for row in self._s.ai_usage.values() if row.tenant_id == self._tenant],
+            start,
+            pending_since,
         )
-        return AiUsageTotals(
-            consumed=TokenCount(
-                input_tokens=sum(row.tokens.input_tokens for row in rows),
-                output_tokens=sum(row.tokens.output_tokens for row in rows),
-                cache_creation_input_tokens=sum(
-                    row.tokens.cache_creation_input_tokens for row in rows
-                ),
-                cache_read_input_tokens=sum(row.tokens.cache_read_input_tokens for row in rows),
-            ),
-            reserved=reserved,
-        )
+
+    async def global_totals_since(
+        self, start: datetime, *, pending_since: datetime
+    ) -> AiUsageTotals:
+        # Como global_ai_usage (0017): todas las cuentas, sin necesitar la fijada.
+        return _usage_totals(list(self._s.ai_usage.values()), start, pending_since)
 
     async def add(self, entry: AiUsageEntry) -> None:
         self._check(entry.tenant_id)
@@ -585,6 +586,49 @@ class MemoryAiUsage(_Scoped):
         self._s.ai_usage[entry_id] = replace(
             row, status=status, model=model, tokens=tokens, finished_at=finished_at
         )
+
+
+def _usage_totals(
+    all_rows: list["AiUsageRecord"], start: datetime, pending_since: datetime
+) -> AiUsageTotals:
+    rows = [row for row in all_rows if row.entry.started_at >= start]
+    reserved = sum(
+        row.entry.reserved_tokens
+        for row in rows
+        if row.status is AiUsageStatus.PENDING and row.entry.started_at >= pending_since
+    )
+    return AiUsageTotals(
+        consumed=TokenCount(
+            input_tokens=sum(row.tokens.input_tokens for row in rows),
+            output_tokens=sum(row.tokens.output_tokens for row in rows),
+            cache_creation_input_tokens=sum(row.tokens.cache_creation_input_tokens for row in rows),
+            cache_read_input_tokens=sum(row.tokens.cache_read_input_tokens for row in rows),
+        ),
+        reserved=reserved,
+    )
+
+
+class MemoryPendingActions(_Scoped):
+    """Como ``pending_actions``: la cuenta fijada hace de RLS y el contenido no cambia (KZR04)."""
+
+    async def add(self, action: PendingAction) -> None:
+        self._check(action.tenant_id)
+        self._s.pending_actions[action.id] = action
+
+    async def get_for_update(self, action_id: PendingActionId) -> PendingAction | None:
+        self._uow.lock_log.append(f"pending_action:{action_id}")
+        return self._visible(self._s.pending_actions.get(action_id))
+
+    async def save(self, action: PendingAction) -> None:
+        self._check(action.tenant_id)
+        current = self._visible(self._s.pending_actions.get(action.id))
+        assert current is not None, "La propuesta no existe en la cuenta."
+        assert (current.payload, current.signature, current.user_id) == (
+            action.payload,
+            action.signature,
+            action.user_id,
+        ), "KZR04: el contenido de una propuesta no cambia."
+        self._s.pending_actions[action.id] = action
 
 
 class MemoryCatalog(_Scoped):
@@ -795,6 +839,7 @@ class MemoryUnitOfWork:
         self._search_index = MemorySearchIndex(self._working, self)
         self._indexing_queue = MemoryIndexingQueue(self._working, self)
         self._ai_usage = MemoryAiUsage(self._working, self)
+        self._pending_actions = MemoryPendingActions(self._working, self)
 
     @property
     def accounts(self) -> AccountRepository:
@@ -856,6 +901,22 @@ class MemoryUnitOfWork:
     def ai_usage(self) -> AiUsageRepository:
         return self._ai_usage
 
+    @property
+    def pending_actions(self) -> PendingActionRepository:
+        return self._pending_actions
+
+    @property
+    def conversation_retention(self) -> ConversationRetention:
+        # Guionizado en la fábrica: el borrado de verdad se prueba contra PostgreSQL.
+        self._store.conversation_retention.bind(self.tenant_id)
+        return self._store.conversation_retention
+
+    @property
+    def billing_queries(self) -> BillingQueries:
+        # Guionizado en la fábrica: las consultas agregadas se prueban contra PostgreSQL.
+        self._store.billing_queries.bind(self.tenant_id)
+        return self._store.billing_queries
+
     async def set_tenant(self, tenant_id: TenantId) -> None:
         self.tenant_id = tenant_id
 
@@ -868,6 +929,8 @@ class MemoryUnitOfWorkFactory:
         self.state = MemoryState()
         # Orden de los bloqueos pedidos por todas las unidades de trabajo.
         self.lock_log: list[str] = []
+        self.billing_queries = ScriptedBillingQueries()
+        self.conversation_retention = ScriptedConversationRetention()
 
     @asynccontextmanager
     async def __call__(self) -> AsyncIterator[UnitOfWork]:

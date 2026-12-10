@@ -30,6 +30,7 @@ from estimate_eval_cost import (
     truth_responder,
     usage_cost,
 )
+from eval_spend import EVAL_API_KEY_ENV
 from kapataz.application.interpretation.mapping import to_extraction
 from kapataz.application.interpretation.schemas import ExtractionOutput
 from kapataz.application.ports.pseudonymizer import AccountDictionary, AliasTable, SanitizedPrompt
@@ -678,7 +679,7 @@ def test_el_modo_identidad_solo_existe_en_el_arnes_de_evaluacion():
 
 def _env(tmp_path: Path, **changes: str) -> dict[str, str]:
     env = {
-        "ANTHROPIC_API_KEY": "sk-prueba-no-es-una-clave",
+        EVAL_API_KEY_ENV: "sk-prueba-no-es-una-clave",
         "KAPATAZ_EVAL_DATABASE_URL": "postgresql+asyncpg://kapataz_app:x@127.0.0.1:55432/kapataz_eval",
         "KAPATAZ_EVAL_APPROVED": "2026-11-28",
         "KAPATAZ_EVAL_EFFORT": "medium",
@@ -691,12 +692,12 @@ def _env(tmp_path: Path, **changes: str) -> dict[str, str]:
 
 def test_sin_las_variables_obligatorias_la_evaluacion_se_salta(tmp_path):
     env = _env(tmp_path)
-    del env["ANTHROPIC_API_KEY"], env["KAPATAZ_EVAL_MAX_USD"]
+    del env[EVAL_API_KEY_ENV], env["KAPATAZ_EVAL_MAX_USD"]
 
     config, missing, problems = parse_config(env)
 
     assert config is None
-    assert missing == ["ANTHROPIC_API_KEY", "KAPATAZ_EVAL_MAX_USD"]
+    assert missing == [EVAL_API_KEY_ENV, "KAPATAZ_EVAL_MAX_USD"]
     assert problems == []
 
 

@@ -20,6 +20,12 @@ from kapataz.application.use_cases.documents.watch_document_progress import (
 )
 from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
+from kapataz.application.use_cases.pending_actions.confirm_pending_action import (
+    ConfirmPendingAction,
+)
+from kapataz.application.use_cases.pending_actions.discard_pending_action import (
+    DiscardPendingAction,
+)
 from kapataz.application.use_cases.register_account import RegisterAccount
 from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
 from kapataz.application.use_cases.verify_email import VerifyEmail
@@ -48,3 +54,5 @@ class AppServices:
     reclassify_document: ReclassifyDocument
     propose_customers: ProposeCustomers
     watch_document_progress: WatchDocumentProgress
+    confirm_pending_action: ConfirmPendingAction
+    discard_pending_action: DiscardPendingAction

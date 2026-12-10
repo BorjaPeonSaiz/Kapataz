@@ -67,6 +67,23 @@ def cif(rng: random.Random, entity: str) -> str:
     return f"{entity}{digits}{cif_control_digit(digits)}"
 
 
+# El NIF del productor del sistema de facturación de la demo (bloque
+# SistemaInformatico del registro, ADR-012). Sale de su propio flujo de azar, que
+# no depende de la semilla ni consume del de ningún profesional: es el mismo en
+# cualquier dataset y no cambia nada de lo que se genera. Es un CIF con letra B,
+# como el de las sociedades del dataset y con su misma garantía, y ``Identities``
+# lo reserva para que ningún cliente ni profesional lo reciba.
+_SYSTEM_PRODUCER_STREAM = "kapataz-synthetic:system-producer"
+
+
+def system_producer_tax_id() -> str:
+    """CIF sintético y estable del productor del sistema de facturación de la demo."""
+    return cif(random.Random(_SYSTEM_PRODUCER_STREAM), "B")  # noqa: S311
+
+
+SYSTEM_PRODUCER_TAX_ID = system_producer_tax_id()
+
+
 def person_name(fake: Faker) -> str:
     return f"{fake.first_name()} {fake.last_name()} {fake.last_name()}"
 
@@ -165,12 +182,16 @@ def email(local: str) -> str:
 
 
 class Identities:
-    """Fábrica de datos de personas y empresas con NIF únicos dentro de un profesional."""
+    """Fábrica de datos de personas y empresas con NIF únicos dentro de un profesional.
+
+    El NIF del productor del sistema (``SYSTEM_PRODUCER_TAX_ID``) nace reservado: no
+    se repite en ninguna persona ni empresa.
+    """
 
     def __init__(self, rng: random.Random, fake: Faker) -> None:
         self.rng = rng
         self.fake = fake
-        self._tax_ids: set[str] = set()
+        self._tax_ids: set[str] = {SYSTEM_PRODUCER_TAX_ID}
 
     def _unique(self, make: Callable[[], str]) -> str:
         while True:

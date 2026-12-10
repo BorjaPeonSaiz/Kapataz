@@ -13,6 +13,11 @@ La tarea de indexado (cola «indexado», ADR-007) trocea y vectoriza un
 documento aprobado (``IndexHistoricalDocument``), con los mismos argumentos y
 las mismas reglas de cuenta.
 
+La tarea periódica de retención (cola «mantenimiento», cada día) borra lo
+que pasa de 90 días de las conversaciones del chat, cuenta por cuenta y con
+cada cuenta fijada en su transacción (``PurgeExpiredConversations``). No
+recibe argumentos más allá de la hora que pone procrastinate.
+
 Los logs llevan la cuenta, el documento, el intento, el resultado y la
 duración; nunca el nombre del fichero ni nada del contenido (ADR-015). De un
 error inesperado se registra solo su tipo: su mensaje podría llevar datos.
@@ -36,6 +41,7 @@ from kapataz.application.use_cases.ingest_document import (
     IngestionResult,
     RetryIngestionError,
 )
+from kapataz.application.use_cases.purge_expired_conversations import PurgeExpiredConversations
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.ids import SourceDocumentId
@@ -52,6 +58,10 @@ MAINTENANCE_QUEUE = "mantenimiento"
 WORKER_QUEUES = (INGESTION_QUEUE, INDEXING_QUEUE, MAINTENANCE_QUEUE)
 INGEST_CONTEXT_KEY = "ingest_document"
 INDEX_CONTEXT_KEY = "index_document"
+RETENTION_CONTEXT_KEY = "purge_conversations"
+PURGE_CONVERSATIONS_TASK = "kapataz.purge_conversations"
+# Cada día a las 3:17 UTC, de madrugada en España y fuera de la hora en punto.
+PURGE_CONVERSATIONS_CRON = "17 3 * * *"
 
 
 class IndexingFailedError(Exception):
@@ -72,7 +82,7 @@ class IndexingFailedError(Exception):
 # tiempo y dejaría otro hilo del ejecutor esperando, y con el ejecutor lleno
 # se pararían también la ingesta y el latido (el healthcheck daría el worker
 # por caído) hasta reiniciarlo. Cortarla de verdad exige llevar el modelo a
-# otro proceso; queda anotado en docs/pendientes.md (Bloque 6, S5-04).
+# otro proceso; queda anotado en docs/pendientes.md (Bloque 10, S5-01).
 INDEXING_RETRY = procrastinate.RetryStrategy(
     max_attempts=1, wait=5, retry_exceptions={IndexingFailedError}
 )
@@ -165,6 +175,14 @@ def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> p
         pass_context=True,
         retry=INDEXING_RETRY,
     )(index_document_task)
+    app.periodic(cron=PURGE_CONVERSATIONS_CRON, periodic_id="retencion-conversaciones")(
+        app.task(
+            name=PURGE_CONVERSATIONS_TASK,
+            queue=MAINTENANCE_QUEUE,
+            queueing_lock=PURGE_CONVERSATIONS_TASK,
+            pass_context=True,
+        )(purge_conversations_task)
+    )
     app.periodic(cron="* * * * *", periodic_id="reencolar-atascadas")(
         app.task(
             name="kapataz.retry_stalled_jobs",
@@ -278,6 +296,44 @@ def _log_result(log: Any, result: IngestionResult, duration_ms: int) -> None:  #
     )
 
 
+async def purge_conversations_task(context: procrastinate.JobContext, timestamp: int) -> None:
+    """Retención de 90 días de las conversaciones, cuenta por cuenta (ADR-030, ADR-024).
+
+    Un fallo en una cuenta se registra con su tipo y no para a las demás; la
+    vuelta del día siguiente lo reintenta. Los logs solo llevan la cuenta,
+    cuántas filas se borraron y la duración.
+    """
+    del timestamp
+    purge: PurgeExpiredConversations | None = context.additional_context.get(RETENTION_CONTEXT_KEY)
+    log = _log.bind(use_case="PurgeExpiredConversations", job_id=context.job.id)
+    if purge is None:
+        log.error("retencion_sin_configurar")
+        return
+    started = time.perf_counter()
+    failed = 0
+    for tenant in await purge.accounts():
+        try:
+            purged = await purge.execute(tenant)
+        except Exception as error:  # noqa: BLE001 - solo el tipo; mañana se reintenta
+            failed += 1
+            log.error(  # noqa: TRY400 - sin traza: podría llevar datos
+                "retencion_error", tenant_id=str(tenant), error_type=type(error).__name__
+            )
+            continue
+        if purged.messages or purged.conversations:
+            log.info(
+                "retencion_cuenta",
+                tenant_id=str(tenant),
+                mensajes=purged.messages,
+                conversaciones=purged.conversations,
+            )
+    log.info(
+        "retencion_terminada",
+        fallidas=failed,
+        duracion_ms=round((time.perf_counter() - started) * 1000),
+    )
+
+
 async def retry_stalled_jobs(context: procrastinate.JobContext, timestamp: int) -> None:
     """Vuelve a encolar las tareas de un worker que murió a mitad, con tope (ADR-026, S5-01).
 
@@ -383,6 +439,7 @@ async def run_worker(
     wait: bool = True,
     install_signal_handlers: bool = True,
     index: IndexHistoricalDocument | None = None,
+    purge: PurgeExpiredConversations | None = None,
 ) -> None:
     """Procesa la cola hasta SIGTERM (o, con ``wait=False``, hasta vaciarla).
 
@@ -401,7 +458,11 @@ async def run_worker(
                 # prioridad de cada tarea (sql_queue.py).
                 concurrency=1,
                 wait=wait,
-                additional_context={INGEST_CONTEXT_KEY: ingest, INDEX_CONTEXT_KEY: index},
+                additional_context={
+                    INGEST_CONTEXT_KEY: ingest,
+                    INDEX_CONTEXT_KEY: index,
+                    RETENTION_CONTEXT_KEY: purge,
+                },
                 install_signal_handlers=install_signal_handlers,
                 delete_jobs="successful",
             )

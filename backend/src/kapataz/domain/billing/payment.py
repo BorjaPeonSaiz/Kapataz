@@ -57,7 +57,40 @@ def pending_amount(collectible: Money, payments: Iterable[Payment]) -> Money:
     que se cobra al vencer (RF-FA-15), pero no la retención de IRPF, que el
     cliente ingresa en Hacienda.
     """
-    return collectible - sum_money(payment.amount for payment in payments)
+    return pending_balance(collectible, sum_money(payment.amount for payment in payments))
+
+
+def pending_balance(collectible: Money, paid: Money) -> Money:
+    """Lo que queda por cobrar cuando los cobros ya llegan sumados.
+
+    Es la misma regla que ``pending_amount``: las consultas de lectura
+    (RF-FA-06) reciben la suma de los cobros de la base de datos, no cada
+    ``Payment``, y no deben repetir la resta por su cuenta.
+    """
+    return collectible - paid
+
+
+def is_outstanding(pending: Money, *, substituted: bool) -> bool:
+    """Si una factura emitida sale entre las pendientes de cobro (RF-FA-06).
+
+    Una factura sustituida por una rectificativa emitida no sale aunque le
+    falte por cobrar: lo que se cobra es la rectificativa, que sale con lo
+    suyo. Provisional hasta el Bloque 8, que decide cómo se cobra y se corrige
+    un cobro de una factura rectificada (``docs/pendientes.md``).
+    """
+    return not substituted and pending.is_positive()
+
+
+def days_overdue(due_date: date | None, today: date) -> int | None:
+    """Días que lleva vencida una factura, o None si no ha vencido (RF-FA-14).
+
+    Vence el día siguiente al del vencimiento: el mismo día aún está en
+    plazo. ``today`` lo pone quien llama, con el ``Clock`` y en la hora de
+    España; el dominio no lee la hora del sistema.
+    """
+    if due_date is None or due_date >= today:
+        return None
+    return (today - due_date).days
 
 
 def check_payment(collectible: Money, payments: Iterable[Payment], amount: Money) -> None:

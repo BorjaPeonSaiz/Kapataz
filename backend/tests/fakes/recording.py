@@ -6,32 +6,35 @@ demostración no acumule en memoria mensajes, enlaces ni conversaciones.
 Estas subclases añaden la captura que miran las pruebas.
 """
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Iterable
 from dataclasses import dataclass
 
-from kapataz.application.ports.llm import ChatTurn
+from kapataz.application.ports.llm import ChatEvent, ChatRequest
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.infrastructure.email.fake_email import FakeEmail
-from kapataz.infrastructure.llm.fake_llm import DEFAULT_REPLY, FakeLlm
+from kapataz.infrastructure.llm.fake_llm import DEFAULT_REPLY, FakeLlm, FakeReply
 
 
 class RecordingLlm(FakeLlm):
-    """``FakeLlm`` que guarda cada conversación que llega al puerto (RNF-17)."""
+    """``FakeLlm`` que guarda cada petición que llega al puerto (RNF-17)."""
 
     def __init__(
         self,
         reply: str = DEFAULT_REPLY,
         *,
+        script: Iterable[FakeReply] = (),
         fail_after_chunks: int | None = None,
         available: bool = True,
     ) -> None:
-        super().__init__(reply, fail_after_chunks=fail_after_chunks, available=available)
-        self.received: list[tuple[ChatTurn, ...]] = []
+        super().__init__(
+            reply, script=script, fail_after_chunks=fail_after_chunks, available=available
+        )
+        self.received: list[ChatRequest] = []
 
-    async def stream_reply(self, conversation: Sequence[ChatTurn]) -> AsyncIterator[str]:
-        self.received.append(tuple(conversation))
-        async for chunk in super().stream_reply(conversation):
-            yield chunk
+    async def stream_chat(self, request: ChatRequest) -> AsyncIterator[ChatEvent]:
+        self.received.append(request)
+        async for event in super().stream_chat(request):
+            yield event
 
 
 @dataclass(frozen=True, slots=True)
