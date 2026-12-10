@@ -4,7 +4,7 @@
 
 Proyecto de portafolio de **KodigoLab**, de Borja Peón Saiz. Fullstack: Python 3.12 + FastAPI + PostgreSQL/pgvector en el backend, Vue 3 + TypeScript en el frontend y la API de Claude como motor de IA.
 
-> **Estado (diciembre de 2026):** en construcción. Bloques 0 a 5 de 12 integrados en `main`; el Bloque 6 (agente y consultas) está construido y en revisión, con sus evaluaciones con Claude real aplazadas por presupuesto. Es una demo de portafolio: todo se construye y se prueba en local, solo con datos sintéticos, hasta el primer despliegue del Bloque 12. Detalle en [Estado del proyecto](#estado-del-proyecto).
+> **Estado (diciembre de 2026):** en construcción. Bloques 0 a 6 de 12 integrados en `main`; las evaluaciones con Claude real del agente y de la extracción están aplazadas por presupuesto, antes de la 1.0.0. Siguiente: presupuestos (Bloque 7). Es una demo de portafolio: todo se construye y se prueba en local, solo con datos sintéticos, hasta el primer despliegue del Bloque 12. Detalle en [Estado del proyecto](#estado-del-proyecto).
 
 ## Contenido
 
@@ -58,7 +58,7 @@ El proyecto avanza en 13 bloques (0 a 12). Cada uno va en su rama y su PR contra
 | 3 | Datos sintéticos y carga de la demo | Integrado |
 | 4 | Ingesta de documentos: lectura de PDF y OCR, seudonimización, clasificación y extracción con Claude, validación aritmética, cola de tareas y pantalla de revisión | Integrado (la evaluación con Claude real está aplazada por presupuesto, antes de la 1.0.0) |
 | 5 | Búsqueda híbrida (RAG): troceado, embeddings locales, búsqueda de texto y vectorial con RRF, evaluación de la recuperación | Integrado (el umbral de recall@5 se exige de extremo a extremo en el Bloque 6) |
-| 6 | Agente y consultas de lectura (total facturado, ranking de clientes, facturas, trabajos parecidos), cifras calculadas por el servidor, seudonimización y defensa frente a inyección en el chat, `PendingAction` sin escrituras, límites de uso y chat con streaming | En revisión (las evaluaciones con Claude real, de coste, latencia y recall de extremo a extremo, están aplazadas por presupuesto, antes de la 1.0.0) |
+| 6 | Agente y consultas de lectura (total facturado, ranking de clientes, facturas, trabajos parecidos), cifras calculadas por el servidor, seudonimización y defensa frente a inyección en el chat, `PendingAction` sin escrituras, límites de uso y chat con streaming | Integrado (las evaluaciones con Claude real, de coste, latencia y recall de extremo a extremo, están aplazadas por presupuesto, antes de la 1.0.0) |
 | 7 | Presupuestos | Pendiente |
 | 8 | Facturas | Pendiente |
 | 9 | Voz | Pendiente |
@@ -68,7 +68,7 @@ El proyecto avanza en 13 bloques (0 a 12). Cada uno va en su rama y su PR contra
 
 Algunas cifras:
 
-- Recuento del 09/12/2026: 3992 pruebas del backend con PostgreSQL y 290 pruebas del frontend con Vitest; cobertura de `domain/` del 99 %.
+- Recuento del 10/12/2026, al integrar el Bloque 6: 4189 pruebas del backend con PostgreSQL y 291 pruebas del frontend con Vitest; cobertura de `domain/` del 99 %.
 - Búsqueda del Bloque 5, medida a ciegas sobre 40 consultas de prueba: recall@5 de 0,793 con `jina-embeddings-v2-base-es`, el modelo elegido, con la búsqueda sola.
 - Aplazado por presupuesto, antes de la 1.0.0 (excepción aprobada, [`docs/pendientes.md`](docs/pendientes.md)): las evaluaciones con Claude real. Son el recall@5 de extremo a extremo con la consulta reformulada por el agente (umbral de 0,85, sin medir), el coste medio por consulta, la latencia, el escenario de inyección con el modelo real y la evaluación de la extracción del Bloque 4. Los datasets y las herramientas de medida ya están (84 preguntas del agente y 40 consultas de recuperación escritas a ciegas), y el CI usa un LLM falso. Por eso este README no da cifras de coste ni de latencia: no se han medido.
 
