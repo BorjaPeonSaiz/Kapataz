@@ -59,7 +59,6 @@ from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.ports.suspicious_sources import SuspiciousSourcesPort
 from kapataz.application.use_cases.queries.common import (
     CustomerNotFoundError,
-    InvoicedAmounts,
     InvoicedGrouping,
     TooManyDocumentsError,
 )
@@ -79,6 +78,7 @@ from kapataz.application.use_cases.queries.total_invoiced import (
 )
 from kapataz.application.use_cases.queries.usual_price import GetUsualPrice
 from kapataz.domain.assistant.tools import ToolName
+from kapataz.domain.billing.invoiced import InvoicedAmounts
 from kapataz.domain.billing.quote import QuoteStatus
 from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import CustomerId

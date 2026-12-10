@@ -20,18 +20,16 @@ from kapataz.application.ports.billing_queries import (
 )
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.use_cases.queries.common import (
-    InvoicedAmounts,
     InvoicedGrouping,
     PeriodSpec,
-    add_up,
     bucket_of,
     invoiced_to_add_up,
-    net_amounts,
     require_customer,
     resolve_period,
     today_in,
 )
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.billing.invoiced import InvoicedAmounts, add_up_invoiced
 from kapataz.domain.billing.money import Money
 from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import CustomerId
@@ -122,20 +120,26 @@ class TotalInvoiced:
 
 
 def breakdown(documents: Sequence[InvoicedDocument]) -> InvoicedBreakdown:
-    """Suma neta total y por origen."""
+    """Suma neta total y por origen (``domain.billing.invoiced``)."""
     return InvoicedBreakdown(
-        total=add_up(documents),
-        issued=add_up(d for d in documents if d.ref.kind.source is InvoiceSource.ISSUED),
-        imported=add_up(d for d in documents if d.ref.kind.source is InvoiceSource.HISTORICAL),
+        total=add_up_invoiced(d.net for d in documents),
+        issued=_add_up_from(documents, InvoiceSource.ISSUED),
+        imported=_add_up_from(documents, InvoiceSource.HISTORICAL),
     )
+
+
+def _add_up_from(documents: Sequence[InvoicedDocument], source: InvoiceSource) -> InvoicedAmounts:
+    return add_up_invoiced(d.net for d in documents if d.ref.kind.source is source)
 
 
 def cited(documents: Sequence[InvoicedDocument]) -> list[InvoicedSource]:
     sources = []
     for document in documents:
-        base, tax = net_amounts(document)
+        net = document.net
         sources.append(
-            InvoicedSource(ref=document.ref, customer_id=document.customer_id, base=base, tax=tax)
+            InvoicedSource(
+                ref=document.ref, customer_id=document.customer_id, base=net.base, tax=net.tax
+            )
         )
     return sources
 

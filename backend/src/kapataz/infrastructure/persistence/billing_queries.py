@@ -72,6 +72,7 @@ from kapataz.application.ports.billing_queries import (
     SourceRef,
     UnpaidInvoice,
 )
+from kapataz.domain.billing.calculation import collectible_amount
 from kapataz.domain.billing.codes import CorrectionType
 from kapataz.domain.billing.ids import QuoteVersionId
 from kapataz.domain.billing.money import Money
@@ -230,6 +231,9 @@ class SqlBillingQueries:
             corrections.tenant_id == InvoiceRow.tenant_id,
             corrections.corrective_invoice_id == InvoiceRow.id,
         )
+        # La suma de lo sustituido es ``CorrectiveInvoice.rectified_totals``
+        # hecha en SQL: así no se lee cada rectificada de hasta 5000 documentos.
+        # ``test_reglas_del_dominio_en_sql`` comprueba que coincide.
         rectified_base = (
             select(func.sum(corrections.rectified_base)).where(by_corrective).scalar_subquery()
         )
@@ -665,6 +669,11 @@ class SqlBillingQueries:
     ) -> tuple[UnpaidInvoice, ...]:
         tenant_id = self._scope.tenant_id
         await self._bounded()
+        # Lo cobrable y lo pendiente se filtran también aquí, en céntimos, para
+        # que el LIMIT cuente solo facturas sin cobrar: leerlas todas para
+        # filtrarlas fuera no escala. Repite ``collectible_amount`` y
+        # ``pending_balance`` del dominio; la aplicación vuelve a decidir con
+        # ellas y ``test_reglas_del_dominio_en_sql`` compara los dos caminos.
         paid = (
             select(func.sum(type_coerce(PaymentRow.amount, Integer)))
             .where(
@@ -713,7 +722,7 @@ class SqlBillingQueries:
                 ref=_issued_ref(row),
                 customer_id=CustomerId(row.customer_id),
                 customer_name=row.customer_name,
-                collectible=row.total_amount - row.withholding_amount,
+                collectible=collectible_amount(row.total_amount, row.withholding_amount),
                 paid=Money.zero() if row.paid is None else cents_to_money(int(row.paid)),
                 due_date=row.due_date,
                 substituted=row.substituted,

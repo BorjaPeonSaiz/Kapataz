@@ -81,7 +81,7 @@ conversación empieza sin comprobar.
 
 **Gasto acumulado entre ejecuciones** (hallazgo S6-01; ``tools/eval_spend.py``):
 cada ejecución de pago apunta en ``backend/runs/gasto-evaluaciones.jsonl``
-(``SPEND_LEDGER``, sin opción para cambiarlo) su reserva antes de llamar a
+(``LEDGER_PATH``, sin opción para cambiarlo) su reserva antes de llamar a
 Claude, el gasto real de cada conversación y el final. Antes de lanzar, lo ya
 gastado más el presupuesto de la nueva no puede pasar del presupuesto
 aprobado del bloque (``BLOCK_BUDGET_USD``, 45 $) ni del tope duro
@@ -280,12 +280,11 @@ SPAIN: Final = ZoneInfo("Europe/Madrid")
 
 # Tope duro (``HARD_CAP_USD``, 70 $ en el espacio de trabajo de evaluación) y
 # clave de evaluación (``EVAL_API_KEY_ENV``): comunes a todos los bloques, en
-# ``eval_spend``. Presupuesto aprobado de las evaluaciones de pago del bloque,
-# sumando todas sus ejecuciones (Borja, 04/12/2026), y el registro que las
-# suma (S6-01).
+# ``eval_spend``, igual que el registro que suma todas las ejecuciones
+# (``LEDGER_PATH``, S6-01). Presupuesto aprobado de las evaluaciones de pago
+# del bloque, sumando todas sus ejecuciones (Borja, 04/12/2026).
 SPEND_BLOCK: Final = "bloque-6"
 BLOCK_BUDGET_USD: Final = Decimal(45)
-SPEND_LEDGER: Final = LEDGER_PATH
 # Piloto antes de la ejecución completa (Borja, 08/12/2026: unos 5 $): una
 # repetición de una muestra por categoría y de la recuperación, para comparar
 # el gasto real con la estimación y ver que todo funciona antes de gastar más.
@@ -1965,7 +1964,7 @@ async def _real_parts(
         raise MeasureError("--presupuesto-usd no es un número.") from None
     if (
         reason := refuse_paid_run(
-            os.environ, budget_usd, args.aprobado, ledger=SPEND_LEDGER, pilot=options.pilot
+            os.environ, budget_usd, args.aprobado, ledger=LEDGER_PATH, pilot=options.pilot
         )
     ) is not None:
         raise MeasureError(reason)
@@ -2008,7 +2007,7 @@ async def _real_parts(
         limit_usd=budget_usd, approved=args.aprobado, estimate=estimate, ceiling_usd=ceiling
     )
     # La reserva queda apuntada antes de crear el cliente de la API.
-    recorder = start_paid_run(SPEND_LEDGER, budget, pilot=options.pilot)
+    recorder = start_paid_run(LEDGER_PATH, budget, pilot=options.pilot)
     return ModeParts(
         settings=settings,
         pseudonymizer=PresidioPseudonymizer(),
@@ -2212,7 +2211,7 @@ PAID_RUN_HELP: Final = (
     f"variable de entorno {EVAL_API_KEY_ENV} (con -e en docker run o compose run), "
     f"nunca como argumento ni en un fichero. Antes de la fase 3, el espacio de trabajo de "
     f"evaluación tiene que existir en la consola de Anthropic con su límite de gasto. Cada "
-    f"ejecución se apunta en {SPEND_LEDGER.relative_to(BACKEND_ROOT).as_posix()}: no se "
+    f"ejecución se apunta en {LEDGER_PATH.relative_to(BACKEND_ROOT).as_posix()}: no se "
     f"lanza si lo ya gastado más su presupuesto pasa de {BLOCK_BUDGET_USD} USD del "
     f"{SPEND_BLOCK} o de {HARD_CAP_USD} USD en total."
 )
@@ -2269,7 +2268,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _spend_command() -> int:
-    totals = read_ledger(SPEND_LEDGER)
+    totals = read_ledger(LEDGER_PATH)
     for block, spent in sorted(totals.by_block.items()):
         print(f"{block}: {usd(spent)} USD")
     print(f"Total: {usd(totals.total)} USD (tope duro {HARD_CAP_USD} USD)")
@@ -2285,9 +2284,9 @@ def _close_command(args: argparse.Namespace) -> int:
         raise MeasureError("--gastado-usd no es un número.") from None
     if not spent.is_finite() or spent < 0 or not args.aprobado.strip():
         raise MeasureError("Hace falta un gasto no negativo y quién lo apunta.")
-    if args.ejecucion not in read_ledger(SPEND_LEDGER).open_runs:
+    if args.ejecucion not in read_ledger(LEDGER_PATH).open_runs:
         raise MeasureError("Esa ejecución no está abierta en el registro de gasto.")
-    SpendRecorder(SPEND_LEDGER, args.ejecucion).close(
+    SpendRecorder(LEDGER_PATH, args.ejecucion).close(
         spent, approved=args.aprobado, at=SystemClock().now()
     )
     print(f"Ejecución {args.ejecucion} cerrada con {usd(spent)} USD.")

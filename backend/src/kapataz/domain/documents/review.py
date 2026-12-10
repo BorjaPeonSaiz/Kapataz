@@ -30,7 +30,6 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from fractions import Fraction
-from typing import Final
 
 from kapataz.domain.billing.calculation import line_base
 from kapataz.domain.billing.errors import InvalidAmountError
@@ -48,6 +47,7 @@ from kapataz.domain.documents.extraction import (
     ExtractionOrigin,
     line_label,
 )
+from kapataz.domain.money_format import format_euros
 
 
 class ReviewSeverity(StrEnum):
@@ -433,7 +433,7 @@ def _mismatch(
 ) -> ReviewReason:
     if printed is None or expected is None:
         return ReviewReason(code=code, detail=detail, field=field)
-    difference = _euros(abs(printed - expected))
+    difference = format_euros(abs(printed - expected))
     return ReviewReason(
         code=code,
         detail=f"{detail} (diferencia {difference})",
@@ -665,19 +665,6 @@ def _where(finding: SuspiciousContent) -> str:
 
 
 # ------------------------------------------------------------ formato
-
-
-# Como ``Intl.NumberFormat("es-ES")`` del frontend (y la norma de la RAE): los
-# millares se agrupan a partir de cinco cifras. 1300,00 € y 13.000,00 €.
-_MIN_GROUPED: Final = 10_000
-
-
-def _euros(amount: Money) -> str:
-    """Importe en formato español, como lo escribe la pantalla: 1300,00 €, 13.000,00 €."""
-    sign = "-" if amount.is_negative() else ""
-    units, cents = f"{abs(amount.amount):.2f}".split(".")
-    grouped = f"{int(units):,}".replace(",", ".") if int(units) >= _MIN_GROUPED else units
-    return f"{sign}{grouped},{cents} €"
 
 
 def _percent(rate: Percentage) -> str:

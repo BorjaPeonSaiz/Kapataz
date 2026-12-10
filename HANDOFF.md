@@ -142,8 +142,18 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - `arquitecto-python`, hecho: ADR-018 y 019 cerrados en su parte; ADR-005, 028 y 030 «Aceptado», con confirmación en la campaña de pago (Borja, 09/12/2026); tabla de `docs/adr/README.md` y cabecera de ADR-017 al día; `docs/02` al día; la sección «Bloque 6» de `docs/pendientes.md` desaparece (S4-05 a la excepción del Bloque 4, S3-04 y S3-R-09 a la de la fase 3, schemathesis a los Bloques 7 y 8, S5-01 al Bloque 10); `docs/03`: P-06, P-15, R-15 y el hueco 3 resueltos, y S4-14 como R-17;
   - `ingeniero-ia`, hecho: SL2-03 (`domain/compatible_text.py`: lista explícita de invisibles que no son Cf y caracteres de etiqueta traducidos a ASCII; 141 casos nuevos) y la prueba de LLM07 del prompt del chat y de `tool_specs` (`tests/prompt_support.py`, criterio común);
   - `documentacion-portafolio`, hecho: README con el Bloque 6 «en revisión»; pasa a «Integrado» al integrar la PR.
-- 4.2: revisión de cierre de `revisor-codigo`.
-- 4.3: arreglos, `kapataz-verificar` y la PR #12 fuera de borrador.
+- 4.2, hecha (09/12/2026, `revisor-codigo`, sobre `0211a32`): nada bloquea la PR y la Definición de Terminado se cumple, con la excepción de lo de pago. Hallazgos R6-01 a R6-19 en Engram, `bloque-6/revision-cierre`.
+- **Reparto aprobado por Borja (09/12/2026):**
+  - en la 4.3: R6-01 (formato de euros), R6-02 (cálculo de cobrable, pendiente y neto de rectificativas fuera de `domain/billing`), R6-11 (comentarios desfasados), R6-12 (código muerto), R6-14 (`percent_used >= 100` en la SPA), R6-15 (import-linter sin las herramientas nuevas) y R6-18 (huecos en pruebas);
+  - R6-03 a R6-05 (`measure_agent`) a la preparación de la campaña de pago; los demás menores, a su bloque (`docs/pendientes.md`).
+- 4.3, arreglos hechos (09-10/12/2026, sin commit). Engram: `bloque-6/ia-fase-4-3` y `bloque-6/arquitectura-fase-4-3`.
+  - `ingeniero-ia`: R6-01, con `domain/money_format.py::format_euros` (criterio CLDR es-ES de Intl), y R6-11, R6-12 y R6-18. Sin tocar el ejemplo del prompt v2 ni las respuestas de referencia del dataset, que leen igual.
+  - `arquitecto-python`: R6-02. Cobrable, pendiente y neto de rectificativas viven en `domain/billing` (`invoiced.py` nuevo). Dos piezas siguen en SQL por rendimiento; las cubre `test_reglas_del_dominio_en_sql`. R6-15: contratos de import-linter para todos los módulos de `tools/`, que obliga `test_contratos_de_tools`.
+  - R6-14: `chat.ts` ya lo trataba; se añade su prueba.
+  - Queda: commit, push, CI y la PR #12 fuera de borrador.
+- **Verificación de la 4.3 (hilo principal, 10/12/2026):**
+  - backend: estáticas en verde; 4189 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract) y cobertura de `domain/` del 99 %;
+  - frontend: type-check, eslint, 291 pruebas y build.
 - Skill nueva del proyecto: `.claude/skills/kapataz-verificar/` (Borja, 09/12/2026), la verificación completa del hilo principal.
 - **Verificación de la 4.1 (hilo principal):**
   - backend: estáticas en verde; 4144 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract) y cobertura de `domain/` del 99 %; `check-compose-env.sh` en verde;

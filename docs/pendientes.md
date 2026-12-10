@@ -9,6 +9,12 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 ## Bloques 7 y 8 (presupuestos y facturación)
 
+- Menores de la revisión de cierre del Bloque 6 (`revisor-codigo`, 09/12/2026; reparto de Borja, mismo día), con los primeros ejecutores del agente:
+  - R6-06: `Europe/Madrid` repetido en `orchestrator.py`, `metering.py`, `billing_queries.py` e `issue_invoice.py`; una sola constante;
+  - R6-07: `CUSTOMER_NOT_FOUND` escrito cuatro veces y `FEW_SAMPLES` a mano;
+  - R6-08: etiquetas escritas a mano en `application/agent/results.py`;
+  - R6-09: el `set_config` de la cuenta y del `statement_timeout` copiado entre adaptadores;
+  - R6-16: `ToolContext.resolved` y `LlmBinder` metidos en el orquestador.
 - Búsqueda (Bloque 5; Borja, 01/12/2026, decisión 7): indexar las facturas y presupuestos que emite la app. Hasta entonces solo se indexa el histórico importado, y en la demo RF-PR-02 no ve los presupuestos, que son de la app. Los fragmentos no pueden enlazar el núcleo fiscal por clave foránea (`test_historico_separado`).
 - No hay contador de presupuestos, y los cargados por `seed_demo` ocupan `P-2026-00NN`; el caso de uso que cree presupuestos chocaría con ellos (M-5 del Bloque 3).
 - Facturación de la demo (fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026): `tools/seed_demo.py` emite con `IssueInvoice`, pero registra los cobros con `check_payment` y el repositorio, y envía los presupuestos con `Quote.send()`, porque aún no hay casos de uso de cobro ni de envío. Cuando existan, pasar `seed_demo` a ellos.
@@ -55,6 +61,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
+- Menores de la revisión de cierre del Bloque 6 (`revisor-codigo`, 09/12/2026; reparto de Borja, mismo día): R6-19, middlewares duplicados (con los límites del chat y la prueba de carga de RNF-16), y R6-13 (parte de la SPA), `accountId` → `userId` en `features/chat/storage.ts` y `stores/chat.ts`.
 - Reindexado de la búsqueda para todas las cuentas (`--all`; Bloque 5, decisión 9): necesita enumerar cuentas bajo RLS con una función `SECURITY DEFINER` de metadatos; confirmar que cabe en ADR-024.
 - **F-03** (Borja, 23/11/2026): el registro enumera cuentas por el tiempo de respuesta, porque el SMTP es síncrono y solo se envía si el email es nuevo; con el registro cerrado, el 403 revela la lista de emails habilitados. Con la cola de procrastinate ya se puede enviar el email desde ella.
 - Límite de intentos de login y bloqueo creciente (ADR-025).
@@ -180,6 +187,13 @@ Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta 
     La guía del Bloque 4 hablaba de unos 90 $ de límite; está corregida a 70 $, con el aviso.
   - **fijar el percentil de RNF-04** (`docs/04-evaluacion-ia.md` §4.5 lo dejaba para el Bloque 6 y no se fijó; cierre parcial de ADR-005, `arquitecto-python`, 09/12/2026). Requisito previo de la campaña (Borja, 09/12/2026);
   - **escribir el modelo y el `effort`** en `platform_settings` de la base de datos de medida, con la orden de administración que llega en el Bloque 10 (ver su sección). Los fija el superadministrador, y hoy no hay ninguna orden que lo haga. Requisito previo de la campaña (mismo origen; Borja, 09/12/2026).
+- Al preparar la campaña, de la revisión de cierre del Bloque 6 (`revisor-codigo`, 09/12/2026; reparto de Borja, mismo día). Se hace aquí para probar el refactor una sola vez, con la medida:
+  - R6-03: `measure_agent` repite `bootstrap.build_agent`;
+  - R6-04: el control de gasto (`Spend` y el rechazo) está duplicado entre `measure_agent` y `extraction_eval`, y falla de forma distinta;
+  - R6-05: `measure_agent.py` tiene 2323 líneas; partirlo;
+  - R6-10: `claude_chat.py` y `claude_structured.py` duplicados;
+  - R6-13 (parte de las herramientas): `Budget` → `SpendCap` y el comentario de `REFUSAL`;
+  - R6-17: ayudantes JSON copiados entre las herramientas de `tools/`.
 - Piloto (unos 1,2 $) y ejecución completa de `tools/measure_agent.py` (unos 12 $ de los 45 aprobados), en `kapataz-tools`, que trae Tesseract.
 - Queda sin medir:
   - recall@5 ≥ 0,85 de extremo a extremo (excepción del Bloque 5; ADR-007, «Cierre en el Bloque 5»; `docs/04` §4.3), con las 40 consultas escritas a ciegas de `queries-e2e-test.json` tal como las escribe el usuario y reformuladas por el agente. Si no llega, ADR-007 se reconsidera con Borja. Dato ya visto en la búsqueda sola (`docs/04` §7.5): en las paráfrasis, la lista de texto resta a la de vectores;

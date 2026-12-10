@@ -14,10 +14,10 @@ from kapataz.application.agent.figures import (
     FigureBook,
     FigureGuard,
     amounts_in,
-    format_euros,
     parse_amount,
 )
-from kapataz.domain.billing.money import Money
+from kapataz.domain.billing.money import MAX_ABS_AMOUNT, Money
+from kapataz.domain.money_format import format_euros
 
 pytestmark = [pytest.mark.req("RN-02"), pytest.mark.req("RF-CO-02")]
 
@@ -54,7 +54,9 @@ def _guarded(chunks: list[str]) -> tuple[str, FigureGuard]:
 
 
 def test_formato_espanol():
-    assert format_euros(Money.of("1234.5")) == "1.234,50 €"
+    # Como Intl.NumberFormat("es-ES") del frontend: millares desde cinco cifras (R6-01).
+    assert format_euros(Money.of("1234.5")) == "1234,50 €"
+    assert format_euros(Money.of("12345.6")) == "12.345,60 €"
     assert format_euros(Money.of("-0.5")) == "-0,50 €"
     assert parse_amount("1.234,56") == Decimal("1234.56")
     assert parse_amount("1.000") == Decimal(1000)
@@ -72,7 +74,7 @@ def test_formato_espanol():
 def test_el_marcador_conocido_se_sustituye_y_el_desconocido_no():
     shown, guard = _guarded([TEXTS[4]])
 
-    assert shown == f"Total 1.210,00 € y {UNAVAILABLE_FIGURE}."
+    assert shown == f"Total 1210,00 € y {UNAVAILABLE_FIGURE}."
     assert (guard.report.markers, guard.report.unknown_markers) == (1, 1)
     assert not guard.report.clean
 
@@ -110,6 +112,24 @@ def test_un_trozo_que_acaba_en_la_moneda_no_deja_pasar_la_cifra():
 
     assert "999,99" not in shown
     assert guard.report.unverified_amounts == 1
+
+
+@given(st.decimals(min_value=-MAX_ABS_AMOUNT, max_value=MAX_ABS_AMOUNT, places=2, allow_nan=False))
+def test_el_importe_que_sustituye_el_servidor_se_lee_y_se_reconoce_al_copiarlo(amount):
+    # Lo que escribe el marcador se lee igual al volver (parse_amount) y, si el
+    # modelo lo copia tal cual, con o sin moneda, la comprobación lo deja (R6-01).
+    money = Money(amount)
+    shown = format_euros(money)
+    number = shown.removesuffix(" €")
+    assert parse_amount(number) == money.amount
+    assert amounts_in(f"Fueron {shown}.") == {money.amount}
+    book = FigureBook()
+    book.register("r1", ["total"], money)
+    for text in (f"Son {shown} en total.", f"Son {number} en total."):
+        guard = FigureGuard(book)
+        assert guard.feed(text) + guard.flush() == text
+        assert guard.report.copied_amounts == 1
+        assert guard.report.unverified_amounts == 0
 
 
 @given(

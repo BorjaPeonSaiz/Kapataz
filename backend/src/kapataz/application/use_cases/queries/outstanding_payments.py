@@ -1,18 +1,15 @@
 """``pendientes_de_cobro(cliente_id?, solo_vencidas?)``: facturas emitidas sin cobrar (RF-FA-06).
 
-Lo pendiente de una factura es lo cobrable (total menos la retención de IRPF,
-garantía incluida) menos sus cobros, como en ``domain.billing.payment``.
-Vencida es la que tiene el vencimiento antes de hoy en España (``Clock``,
-RF-FA-14).
+Las reglas son del dominio (``domain.billing.payment``): lo pendiente
+(``pending_balance``: lo cobrable menos sus cobros), qué factura sale
+(``is_outstanding``: la sustituida por una rectificativa emitida no sale) y
+cuántos días lleva vencida (``days_overdue``, con la fecha de hoy en España
+del ``Clock``, RF-FA-14). Aquí se filtra, se ordena y se suma.
 
-Rectificativas (provisional hasta el Bloque 8, que decide cómo se cobra y se
-corrige un cobro; ``docs/pendientes.md``):
-
-- una factura sustituida por una rectificativa emitida no sale: lo que se
-  cobra es la rectificativa, que sale con lo suyo;
-- una factura corregida por diferencias sale con lo suyo y la marca
-  ``corrected_by_difference``, para que el agente lo diga: la diferencia no
-  se reparte entre las facturas que corrige.
+Una factura corregida por diferencias sale con lo suyo y la marca
+``corrected_by_difference``, para que el agente lo diga: la diferencia no se
+reparte entre las facturas que corrige (provisional hasta el Bloque 8, como
+la regla de la sustituida; ``docs/pendientes.md``).
 
 El histórico no sabe de cobros y no sale.
 """
@@ -26,6 +23,7 @@ from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.use_cases.queries.common import require_customer, today_in
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.money import Money, sum_money
+from kapataz.domain.billing.payment import days_overdue, is_outstanding, pending_balance
 from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import CustomerId
 
@@ -85,11 +83,11 @@ class ListOutstandingPayments:
             )
         items = []
         for row in rows:
-            pending = row.collectible - row.paid
-            if row.substituted or not pending.is_positive():
+            pending = pending_balance(row.collectible, row.paid)
+            if not is_outstanding(pending, substituted=row.substituted):
                 continue
-            overdue = row.due_date is not None and row.due_date < today
-            if only_overdue and not overdue:
+            overdue_days = days_overdue(row.due_date, today)
+            if only_overdue and overdue_days is None:
                 continue
             items.append(
                 OutstandingInvoice(
@@ -100,7 +98,7 @@ class ListOutstandingPayments:
                     paid=row.paid,
                     pending=pending,
                     due_date=row.due_date,
-                    days_overdue=(today - row.due_date).days if overdue and row.due_date else None,
+                    days_overdue=overdue_days,
                     corrected_by_difference=row.corrected_by_difference,
                 )
             )

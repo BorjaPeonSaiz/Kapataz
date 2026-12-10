@@ -3,8 +3,9 @@
 El modelo nunca calcula ni escribe un importe por su cuenta. Cada importe que
 devuelve una herramienta llega al modelo con un **marcador**, ``⟦r2.total⟧``,
 y el prompt le pide copiar el marcador, no la cifra. El servidor lo cambia por
-el importe exacto del resultado de la herramienta, con formato español, antes
-de enseñarlo (Borja, 04/12/2026).
+el importe exacto del resultado de la herramienta, con el formato de la
+pantalla (``domain/money_format.py``: «1300,00 €», «13.000,00 €»), antes de
+enseñarlo (Borja, 04/12/2026).
 
 Además, una **comprobación** sobre todo el texto del modelo, mientras llega:
 
@@ -47,6 +48,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Final
 
 from kapataz.domain.billing.money import Money
+from kapataz.domain.money_format import format_euros
 
 OPEN: Final = "\N{MATHEMATICAL LEFT WHITE SQUARE BRACKET}"
 CLOSE: Final = "\N{MATHEMATICAL RIGHT WHITE SQUARE BRACKET}"
@@ -117,12 +119,6 @@ _PENDING_TAIL = re.compile(rf"[0-9.,{_NBSP} ]*[/-]?[^\W\d_]{{0,16}}\Z")
 _MAX_PENDING: Final = 160
 
 
-def format_euros(money: Money) -> str:
-    """El importe como lo lee el usuario: «1.234,56 €»."""
-    text = format(abs(money.amount), ",.2f").translate(str.maketrans(",.", ".,"))
-    return f"-{text} €" if money.amount < 0 else f"{text} €"
-
-
 def parse_amount(text: str) -> Decimal | None:
     """El valor de un importe escrito en español («1.234,56», «300», «12,5»); None si no se lee.
 
@@ -167,9 +163,6 @@ class FigureBook:
 
     def __repr__(self) -> str:
         return f"FigureBook(figures={len(self._by_key)})"
-
-    def __len__(self) -> int:
-        return len(self._by_key)
 
     def register(self, result_ref: str, path: Sequence[str | int], money: Money) -> str:
         """El marcador del importe ``money`` del resultado ``result_ref`` en ``path``."""

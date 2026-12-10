@@ -15,8 +15,8 @@ la cuenta de la sesión (``ToolContext``), nunca en una que diga el modelo.
 - **Importes:** la base imponible aprobada de cada fragmento, como ``Money``
   (el orquestador la convierte en marcador, RN-02).
 - **Contenido sospechoso** (S5-07): si el documento de origen lo tiene, el
-  documento lo dice y el resultado va marcado; el resto del turno no admite
-  escrituras (ADR-019).
+  documento lo dice y el resultado va marcado; el resto de la conversación no
+  admite escrituras (ADR-019, S6-06).
 - **«No hay datos»** (hueco 22, RF-CO-06): la búsqueda híbrida siempre trae
   algo, también cuando no hay nada parecido, y casi siempre solo por
   vectores. Un documento que llega **solo por vectores** y con una similitud

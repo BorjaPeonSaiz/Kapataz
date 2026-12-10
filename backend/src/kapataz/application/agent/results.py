@@ -27,11 +27,12 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Final
 
-from kapataz.application.agent.figures import FigureBook, format_euros
+from kapataz.application.agent.figures import FigureBook
 from kapataz.application.agent.references import EntityRef, RefTable
 from kapataz.application.data_tags import neutralize_tags as neutralize_data_tags
 from kapataz.application.data_tags import tag_lookalike
 from kapataz.domain.billing.money import Money
+from kapataz.domain.money_format import format_euros
 
 RESULT_TAG: Final = "resultado_herramienta"
 # Las etiquetas de datos que usa el prompt: ninguna puede aparecer dentro de un resultado.
@@ -72,8 +73,9 @@ class ToolOutput:
 
     ``row_count`` son las filas o documentos devueltos (para la traza, sin
     contenido). ``suspicious`` dice si algún documento de origen está marcado
-    con contenido sospechoso (S5-07): el resto del turno no admite escrituras
-    (ADR-019). Un resultado sin datos lo dice en ``data`` y el modelo responde
+    con contenido sospechoso (S5-07), o si cita un cliente que aparece en uno
+    (S6-06): el resto de la conversación no admite escrituras (ADR-019). Un
+    resultado sin datos lo dice en ``data`` y el modelo responde
     que no hay datos (RF-CO-06). ``sources_truncated`` dice si hay más
     documentos de los que devuelve (las fuentes de la interfaz lo avisan).
     """

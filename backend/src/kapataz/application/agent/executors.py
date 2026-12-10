@@ -69,7 +69,3 @@ class ToolRegistry:
 
     def get(self, name: ToolName) -> ToolExecutor | None:
         return self._executors.get(name)
-
-    @property
-    def names(self) -> frozenset[ToolName]:
-        return frozenset(self._executors)

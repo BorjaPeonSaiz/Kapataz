@@ -50,6 +50,7 @@ from kapataz.domain.billing.errors import (
     NegativeInvoiceBaseError,
 )
 from kapataz.domain.billing.ids import InvoiceId, QuoteVersionId
+from kapataz.domain.billing.invoiced import NetInvoiced, net_invoiced
 from kapataz.domain.billing.line_item import LineItem
 from kapataz.domain.billing.money import Money, sum_money
 from kapataz.domain.billing.numbering import DocumentNumber, Series, check_issue_date
@@ -193,6 +194,11 @@ class Invoice:
             self.withholding_rate,
             guarantee_rate,
         )
+
+    @property
+    def net_invoiced(self) -> NetInvoiced:
+        """Lo que aporta a lo facturado una vez emitida (ADR-017): su base y su cuota."""
+        return net_invoiced(self.totals.base, self.totals.tax, None)
 
     @property
     def is_issued(self) -> bool:
@@ -489,6 +495,11 @@ class CorrectiveInvoice(Invoice):
         if not amounts:
             return None
         return sum_money(base for base, _ in amounts), sum_money(tax for _, tax in amounts)
+
+    @property
+    def net_invoiced(self) -> NetInvoiced:
+        """Por sustitución resta lo que sustituye; por diferencias, sus importes ya lo son."""
+        return net_invoiced(self.totals.base, self.totals.tax, self.rectified_totals)
 
 
 def missing_to_issue(

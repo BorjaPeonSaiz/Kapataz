@@ -30,6 +30,7 @@ from kapataz.application.agent.tool_specs import (
     CustomerRankingArgs,
     ListInvoicesArgs,
     ListQuotesArgs,
+    OutstandingPaymentsArgs,
     SearchCustomersArgs,
     TotalInvoicedArgs,
     UsualPriceArgs,
@@ -162,22 +163,34 @@ def test_total_facturado_suma_en_el_servidor_y_cita_sus_documentos():
     # El número impreso en un PDF es texto de terceros.
     assert output.data["documentos"][1]["numero"] == UntrustedText(IMPORTED.number)
     rendered = _rendered(output)
-    assert "1.815,00 €" in rendered
+    assert "1815,00 €" in rendered
     assert '"f1"' in rendered
     assert '"d1"' in rendered
 
 
 @pytest.mark.req("RN-10")
-def test_un_cliente_que_ya_no_existe_vuelve_como_error_sin_datos():
-    executors = _setup(ScriptedBillingQueries())
-    arguments = TotalInvoicedArgs(
-        cliente_id="c1", desde=date(2026, 11, 1), hasta=date(2026, 11, 30)
-    )
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        (
+            ToolName.TOTAL_INVOICED,
+            TotalInvoicedArgs(cliente_id="c1", desde=date(2026, 11, 1), hasta=date(2026, 11, 30)),
+        ),
+        (ToolName.LIST_INVOICES, ListInvoicesArgs(cliente_id="c1")),
+        (ToolName.LIST_QUOTES, ListQuotesArgs(cliente_id="c1")),
+        (ToolName.OUTSTANDING_PAYMENTS, OutstandingPaymentsArgs(cliente_id="c1")),
+    ],
+)
+def test_un_cliente_que_ya_no_existe_vuelve_como_error_sin_datos(tool, arguments):
+    queries = ScriptedBillingQueries()
 
     with pytest.raises(ToolExecutionError) as caught:
-        _run(executors, ToolName.TOTAL_INVOICED, arguments, _context(cliente_id=CUSTOMER))
+        _run(_setup(queries), tool, arguments, _context(cliente_id=CUSTOMER))
 
     assert caught.value.public_message == CUSTOMER_NOT_FOUND
+    assert caught.value.__cause__ is None
+    # Se comprueba el cliente antes de consultar: no sale ni un dato de la facturación.
+    assert queries.calls == []
 
 
 def test_listar_facturas_traduce_el_origen_y_deja_abierto_el_periodo():
@@ -299,7 +312,7 @@ def test_sin_origen_sospechoso_el_resultado_no_se_marca_y_no_cruza_cuentas():
     assert "contenido_sospechoso" not in _rendered(output)
 
 
-@pytest.mark.req("RF-CO-06")
+@pytest.mark.req("RN-05")
 def test_un_resultado_sin_referencias_no_pregunta_nada():
     suspicious = InMemorySuspiciousSources()
 

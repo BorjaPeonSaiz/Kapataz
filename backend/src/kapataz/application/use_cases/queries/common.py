@@ -1,4 +1,4 @@
-"""Lo común a los casos de uso de lectura: periodos, agrupación, importes netos y límites.
+"""Lo común a los casos de uso de lectura: periodos, agrupación y límites.
 
 **Periodos (RF-CO-05).** El modelo puede pasar fechas o un periodo con
 nombre («este trimestre», «el mes pasado»). El nombre se resuelve aquí con la
@@ -8,15 +8,9 @@ del 1 de enero al 31 de diciembre (lo que aún no ha pasado no tiene
 facturas). El resultado devuelve siempre el periodo resuelto, para que la
 interfaz y la traza enseñen las fechas exactas.
 
-**Importes netos (ADR-017).** Lo que suma una factura a lo facturado:
-
-- emitida ordinaria o histórica: su base y su cuota;
-- rectificativa por diferencias: su base y su cuota, que ya son la
-  diferencia;
-- rectificativa por sustitución: su base y su cuota menos lo que sustituye.
-
-La rectificativa cuenta en la fecha y el cliente de la rectificativa: es el
-documento que lo cambia.
+**Importes netos (ADR-017).** Lo que aporta cada factura a lo facturado y su
+suma son reglas del dominio (``domain.billing.invoiced``): aquí solo se
+reparten los documentos por origen, cliente o periodo antes de sumarlos.
 
 **Tope de lo que se suma (S6-14).** ``total_facturado`` y
 ``ranking_clientes`` suman todos los documentos del periodo: una suma con
@@ -25,11 +19,9 @@ periodo tiene más de ``MAX_SUMMED_DOCUMENTS``, lanza ``TooManyDocumentsError``
 y la herramienta le dice al modelo que acote el periodo o el cliente.
 """
 
-from collections.abc import Iterable
-from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
-from typing import Final, Self
+from typing import Final
 
 from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.billing_queries import (
@@ -39,7 +31,6 @@ from kapataz.application.ports.billing_queries import (
 )
 from kapataz.application.ports.persistence import UnitOfWork
 from kapataz.application.use_cases.documents.common import CustomerNotFoundError
-from kapataz.domain.billing.money import Money, sum_money
 from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import CustomerId
 
@@ -47,16 +38,13 @@ __all__ = [
     "MAX_SUMMED_DOCUMENTS",
     "QUERY_TIMEZONE",
     "CustomerNotFoundError",
-    "InvoicedAmounts",
     "InvoicedGrouping",
     "PeriodSpec",
     "RelativePeriod",
     "TooManyDocumentsError",
-    "add_up",
     "bucket_of",
     "check_limit",
     "invoiced_to_add_up",
-    "net_amounts",
     "require_customer",
     "resolve_period",
     "today_in",
@@ -156,41 +144,6 @@ def _quarter(year: int, quarter: int) -> DateRange:
 
 def _year(year: int) -> DateRange:
     return DateRange(date(year, 1, 1), date(year, 12, 31))
-
-
-@dataclass(frozen=True, slots=True)
-class InvoicedAmounts:
-    """Base, cuota y total (base + cuota) facturados, y de cuántos documentos salen."""
-
-    base: Money
-    tax: Money
-    document_count: int
-
-    @property
-    def total(self) -> Money:
-        return self.base + self.tax
-
-    @classmethod
-    def zero(cls) -> Self:
-        return cls(Money.zero(), Money.zero(), 0)
-
-
-def net_amounts(document: InvoicedDocument) -> tuple[Money, Money]:
-    """Base y cuota que aporta una factura a lo facturado (ver el docstring del módulo)."""
-    base, tax = document.base, document.tax
-    if document.rectified_base is not None:
-        base = base - document.rectified_base
-    if document.rectified_tax is not None:
-        tax = tax - document.rectified_tax
-    return base, tax
-
-
-def add_up(documents: Iterable[InvoicedDocument]) -> InvoicedAmounts:
-    """Suma neta de unas facturas."""
-    nets = [net_amounts(document) for document in documents]
-    return InvoicedAmounts(
-        sum_money(base for base, _ in nets), sum_money(tax for _, tax in nets), len(nets)
-    )
 
 
 def check_limit(limit: int, maximum: int) -> None:

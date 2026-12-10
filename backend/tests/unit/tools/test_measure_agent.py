@@ -851,7 +851,7 @@ def test_sin_el_fichero_del_registro_no_se_lanza_ni_se_cuenta_cero(tmp_path, mon
     """S6-R-01: un registro que falta no es un registro vacío."""
     ledger = _ledger(tmp_path)
     ledger.unlink()
-    monkeypatch.setattr("measure_agent.SPEND_LEDGER", ledger)
+    monkeypatch.setattr("measure_agent.LEDGER_PATH", ledger)
 
     reason = refuse_paid_run(OK_ENV, Decimal(1), APPROVED, ledger=ledger)
 
@@ -950,7 +950,7 @@ def _close_args(run_id: UUID, spent: str) -> list[str]:
 @pytest.mark.infra("candados de la evaluación de pago")
 def test_cerrar_una_ejecucion_cortada_con_el_gasto_de_la_consola(tmp_path, monkeypatch, capsys):
     ledger = _ledger(tmp_path)
-    monkeypatch.setattr("measure_agent.SPEND_LEDGER", ledger)
+    monkeypatch.setattr("measure_agent.LEDGER_PATH", ledger)
     run_id = _past_run(ledger, "bloque-6", "30.00", finished=False)
 
     assert main(["gasto"]) == 0

@@ -6,7 +6,8 @@ módulo de agregación»):
 - **emitidas por la app** (``invoices``): solo las emitidas, nunca un
   borrador. Las rectificativas restan: la de diferencias ya trae su base en
   negativo, y la de sustitución trae lo rectificado (``rectified_base`` y
-  ``rectified_tax``) para que la aplicación lo reste;
+  ``rectified_tax``) para que se reste con la regla del dominio
+  (``domain.billing.invoiced``);
 - **histórico importado** (``historical_invoices`` y ``historical_quotes``):
   solo el de documentos aprobados (RN-08). Excluir un documento borra su
   histórico en la misma transacción, así que deja de contar en el acto.
@@ -17,8 +18,13 @@ Cada fila lleva su origen y el enlace que se cita (``SourceRef``, RF-CO-03).
   ADR-024). El código filtra por ella y RLS lo vuelve a hacer. Un cliente de
   otra cuenta se comporta como uno que no existe: no devuelve nada.
 - **Solo datos, sin reglas:** el puerto devuelve hechos (importes guardados,
-  cobros sumados, muestras de precio). Lo que se suma, se agrupa, se resta o
-  se descarta lo decide la aplicación (``application/use_cases/queries``).
+  cobros sumados, muestras de precio). Las reglas del dinero (lo neto de una
+  rectificativa, lo cobrable, lo pendiente) son del dominio
+  (``domain.billing.invoiced``, ``calculation`` y ``payment``); qué se agrupa
+  o se descarta lo decide la aplicación (``application/use_cases/queries``).
+  Lo que el adaptador filtra en SQL por rendimiento repite una regla del
+  dominio, y una prueba de integración compara los dos sobre los mismos datos
+  (``tests/integration/queries/test_reglas_del_dominio_en_sql.py``).
 - **Dinero en ``Money``** (Decimal, ADR-009). Ningún importe sale como float.
 - **Sin datos personales en ``repr``:** el nombre del cliente y todo texto que
   venga de un documento (número impreso, concepto, unidad) va con
@@ -55,6 +61,7 @@ from zoneinfo import ZoneInfo
 from kapataz.application.errors import ApplicationError
 from kapataz.domain.billing.codes import CorrectionType
 from kapataz.domain.billing.ids import QuoteVersionId
+from kapataz.domain.billing.invoiced import NetInvoiced, net_invoiced
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Quantity
 from kapataz.domain.billing.quote import QuoteStatus
@@ -143,9 +150,13 @@ class InvoicedDocument:
       diferencia (pueden ser negativas); ``correction_type`` lo dice.
     - Rectificativa por sustitución: su base y su cuota (el contenido
       correcto) y, en ``rectified_base`` y ``rectified_tax``, la suma de lo
-      que sustituye, que la aplicación resta.
+      que sustituye (``CorrectiveInvoice.rectified_totals``), que ``net``
+      resta.
     - Histórica: la suma de su desglose de IVA impreso (ADR-017, «Traducción
       del total impreso»).
+
+    Lo rectificado va siempre en pareja y solo en la de sustitución: con una
+    sola mitad, o en otra clase de factura, la resta daría una cifra falsa.
     """
 
     ref: SourceRef
@@ -156,6 +167,29 @@ class InvoicedDocument:
     correction_type: CorrectionType | None = None
     rectified_base: Money | None = None
     rectified_tax: Money | None = None
+
+    def __post_init__(self) -> None:
+        substitution = self.correction_type is CorrectionType.SUBSTITUTION
+        if (self.rectified_base is None) != (self.rectified_tax is None):
+            msg = "La base y la cuota rectificadas van juntas."
+            raise ValueError(msg)
+        if (self.rectified_base is not None) != substitution:
+            msg = "Solo la rectificativa por sustitución, y siempre, trae lo rectificado."
+            raise ValueError(msg)
+
+    @property
+    def rectified(self) -> tuple[Money, Money] | None:
+        """Lo que sustituye, como par (``RectifiedInvoice.rectified_amount``)."""
+        match self.rectified_base, self.rectified_tax:
+            case Money() as base, Money() as tax:
+                return base, tax
+            case _:
+                return None
+
+    @property
+    def net(self) -> NetInvoiced:
+        """Lo que aporta a lo facturado, con la regla del dominio (ADR-017)."""
+        return net_invoiced(self.base, self.tax, self.rectified)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -225,10 +259,12 @@ class UnpaidInvoice:
     """Una factura emitida con cobros por debajo de lo cobrable (RF-FA-06).
 
     ``collectible`` es el total menos la retención de IRPF (incluye la
-    garantía, que se cobra al vencer: ``InvoiceTotals.collectible``) y
-    ``paid``, la suma de sus cobros. ``substituted`` dice si una rectificativa
-    emitida por sustitución la reemplaza, y ``corrected_by_difference``, si
-    alguna por diferencias la corrige.
+    garantía, que se cobra al vencer): el adaptador lo calcula con
+    ``calculation.collectible_amount`` sobre los importes guardados, la misma
+    regla que ``InvoiceTotals.collectible``. ``paid`` es la suma de sus
+    cobros. ``substituted`` dice si una rectificativa emitida por sustitución
+    la reemplaza, y ``corrected_by_difference``, si alguna por diferencias la
+    corrige.
     """
 
     ref: SourceRef

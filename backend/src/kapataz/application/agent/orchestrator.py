@@ -241,10 +241,6 @@ class AgentOrchestrator:
         self._new_id = new_id
         self._timer = timer
 
-    @property
-    def limits(self) -> AgentLimits:
-        return self._limits
-
     async def prepare(
         self, user: AuthenticatedUser, message: str, conversation_id: ConversationId | None
     ) -> PreparedTurn:

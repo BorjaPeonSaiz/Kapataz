@@ -373,6 +373,22 @@ describe("aviso de uso", () => {
     expect(chat.limitEnd).toBe(PERIOD_END);
   });
 
+  it("R6-14: percent_used >= 100 sin limit_reached no deja el chat sin aviso req('RF-UC-02')", async () => {
+    const chat = setup();
+    await turnWithUsage(chat, { ...usage(100), limit_reached: false });
+    // El aviso del 80 % cede el sitio al de límite alcanzado (diseño §5.1), no desaparece.
+    expect(chat.usageNotice).toBeNull();
+    expect(chat.problem).toBe("limit");
+    expect(chat.blocked).toBe(true);
+    expect(chat.limitEnd).toBe(PERIOD_END);
+    await chat.send("otro");
+    expect(chat.problem).toBe("limit");
+    // Pasado de 100 por la petición que entró con margen.
+    const over = setup();
+    await turnWithUsage(over, { ...usage(103), limit_reached: false });
+    expect(over.problem).toBe("limit");
+  });
+
   it("CA-CH-16: cerrar el aviso lo recuerda por periodo, también tras recargar req('RF-UC-01')", async () => {
     const chat = setup();
     await turnWithUsage(chat, usage(85));

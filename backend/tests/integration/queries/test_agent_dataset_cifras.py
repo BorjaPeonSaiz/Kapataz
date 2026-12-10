@@ -43,7 +43,7 @@ from demo_history import (
 from kapataz.application.ports.billing_queries import DateRange, SourceRef
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.use_cases.account_creation import add_account
-from kapataz.application.use_cases.queries.common import InvoicedAmounts, InvoicedGrouping
+from kapataz.application.use_cases.queries.common import InvoicedGrouping
 from kapataz.application.use_cases.queries.list_invoices import InvoiceFilters, ListInvoices
 from kapataz.application.use_cases.queries.list_quotes import (
     PENDING_RESPONSE,
@@ -57,6 +57,7 @@ from kapataz.application.use_cases.queries.total_invoiced import TotalInvoiced
 from kapataz.application.use_cases.queries.usual_price import GetUsualPrice
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.billing.invoiced import InvoicedAmounts
 from kapataz.domain.billing.quote import QuoteStatus
 from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.customers.tax_id import TaxId
