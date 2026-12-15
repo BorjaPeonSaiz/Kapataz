@@ -29,7 +29,7 @@ Este es el plan que se ejecuta antes de una release. Es la **Parte II** de [`00-
 | `ingeniero-ia` | Agente, prompts, extracción, RAG, voz, evaluaciones | **Opus 5.5** | Escritura |
 | `qa-testing` | Pirámide de pruebas, trazabilidad, E2E, rendimiento | **Opus 5.5** | Escritura |
 | `plataforma-entrega` | CI, Docker, despliegue, copias, observabilidad | **Opus 5.5** | Escritura |
-| `arquitecto-vue` | SPA, estado, streaming, voz en cliente, i18n | **Sonnet 5.5** | Escritura |
+| `arquitecto-vue` | SPA, estado, streaming, voz en cliente, i18n | **Opus 5.5** | Escritura |
 | `ui-ux` | Tokens, contraste, estados, coherencia visual | **Sonnet 5.5** | Escritura |
 | `documentacion-portafolio` | README, docs de usuario, caso de estudio | **Sonnet 5.5** | Escritura |
 | `seguridad-ia` | STRIDE, OWASP, aislamiento, pagos, RGPD, facturación | **Opus 5.5** | Solo lectura |
@@ -38,8 +38,8 @@ Este es el plan que se ejecuta antes de una release. Es la **Parte II** de [`00-
 
 ### Criterio de modelos
 
-- **Opus 5.5 para el criterio:** donde un error acaba en una factura mal numerada, un importe mal calculado, un agente que obedece a un PDF o datos de un cliente visibles para otro.
-- **Sonnet 5.5 para la ejecución con feedback inmediato:** frontend, diseño y documentación.
+- **Opus 5.5 para el criterio:** donde un error acaba en una factura mal numerada, un importe mal calculado, un agente que obedece a un PDF o datos de un cliente visibles para otro. También el frontend (Borja, 15/12/2026).
+- **Sonnet 5.5 para la ejecución con feedback inmediato:** diseño y documentación.
 - **Fable 5.2 no se asigna por defecto.** Solo como escalado temporal, cambiando el campo `model:` del agente:
   - la precisión de extracción o de selección de herramienta se estanca bajo el umbral tras dos iteraciones de `ingeniero-ia`;
   - un fallo intermitente de concurrencia en la numeración que `qa-testing` no reproduce tras dos intentos.
@@ -140,11 +140,11 @@ La Fase 4 usa Claude real y cuesta dinero: estima el coste y apruébalo antes de
 - [ ] **Voz:** RF-VO cubiertos; el audio no sale de nuestro servidor y se borra al transcribir; la transcripción es editable antes de enviarse.
   - 🤖 `ingeniero-ia` · Opus 5.5
 - [ ] **Frontend:** cada RF con interfaz tiene su pantalla; borrador y emitida se distinguen sin leer; la emisión pide confirmación diferenciada; el frontend no recalcula totales.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Configuración:** asistente de primer arranque, catálogo editable, exportación de datos y modo demostración (RF-CF).
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Cuentas, pagos y móvil:** RF-AC, RF-PG, RF-MO y RF-UC completos.
-  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
 - [ ] **Superadministración:** RF-SA completos; un cliente no tiene ningún ajuste de modelo.
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Verifactu:** RF-VF completos; `BillingRecordSubmissionPort` no se salta en ningún camino de emisión.
@@ -165,7 +165,7 @@ La Fase 4 usa Claude real y cuesta dinero: estima el coste y apruébalo antes de
 - [ ] **Scripts e imágenes:** ShellCheck sin avisos en `deploy/`; imágenes sin root y fijadas por digest.
   - 🤖 `plataforma-entrega` · Opus 5.5
 - [ ] **Frontend:** `npm run type-check && npm run lint && npm run test:unit && npm run build` en verde.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 
 ### Revisión de arquitectura
 
@@ -340,7 +340,7 @@ Todos los de este bloque: 🤖 `qa-testing` · Opus 5.5.
 ### Pruebas de frontend
 
 - [ ] **Unitarias:** formateo de moneda y fechas, store del chat, parser de SSE, tarjeta de `PendingAction`.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **E2E** con Playwright contra la app servida con `FakeLlm`, en Chromium, WebKit y emulación de móvil: registrar y pagar, importar y revisar, preguntar, presupuesto por chat, facturar por fases, emitir, rectificar, cobrar.
   - 🤖 `qa-testing` · Opus 5.5
 - [ ] **Micrófono simulado:** E2E con `--use-fake-device-for-media-stream` y `--use-file-for-fake-audio-capture`.
@@ -391,15 +391,15 @@ Todos los de este bloque: 🤖 `qa-testing` · Opus 5.5.
 - [ ] **Errores no controlados:** quedan en el log agrupables y **sin datos personales**; la persona ve qué hacer, no una traza.
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **API de Claude caída, 429, 5xx o saldo agotado:** todo lo que no usa IA funciona y el chat explica qué pasa (RNF-08).
-  - 🤖 `ingeniero-ia` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
 - [ ] **Respuesta inválida del modelo:** JSON roto, herramienta inexistente, parámetros inválidos, `stop_reason` `refusal` o `max_tokens` se gestionan de forma acotada y, si persisten, se informa sin colgar el chat.
   - 🤖 `ingeniero-ia` · Opus 5.5
 - [ ] **Ingesta:** un PDF que falla no bloquea la cola; el motivo se ve en la interfaz.
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **SSE:** reconexión del frontend y estado consistente si se corta a mitad de respuesta; una desconexión nunca ejecuta una escritura.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Estados** de vacío, carga y error en todas las vistas, diciendo qué ha pasado y qué hacer.
-  - 🤖 `ui-ux` · Sonnet 5.5 (diseño) + `arquitecto-vue` · Sonnet 5.5 (implementación)
+  - 🤖 `ui-ux` · Sonnet 5.5 (diseño) + `arquitecto-vue` · Opus 5.5 (implementación)
 - [ ] **Pasarela de pago caída:** quien ya paga sigue usando la app; el alta avisa de que no se puede pagar ahora.
   - 🤖 `backend-fastapi` · Opus 5.5
 
@@ -426,7 +426,7 @@ Todos los de este bloque: 🤖 `qa-testing` · Opus 5.5.
 - [ ] **Trazas del agente** en `agent_runs`: herramientas, parámetros sin datos personales, iteraciones, latencia por paso y modelo usado; purga configurable.
   - 🤖 `ingeniero-ia` · Opus 5.5
 - [ ] **Integridad visible:** `verify-billing-chain` corre de forma periódica por cuenta; si falla, salta una alerta y la interfaz avisa. Se ha provocado al menos una vez a propósito.
-  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
 - [ ] **Health check real:** BD con escritura de prueba, worker vivo y espacio en disco. La API de Claude se informa aparte y no marca el servicio como caído.
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Alertas:** caída del servicio, tasa de errores, cola atascada, disco, copia fallida, fallo de seudonimización, envíos a la AEAT fallidos y gasto de IA. Cada una tiene su runbook en `docs/operacion/` y **se ha disparado al menos una vez** a propósito.
@@ -601,7 +601,7 @@ Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.5.
 - [ ] **PostgreSQL:** `EXPLAIN` sobre las consultas de las herramientas; ninguna sin índice; RLS no degrada los planes; prueba con 1.000 cuentas sintéticas y 10 años de datos en una de ellas (≈ 5.000 facturas).
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Frontend:** JS inicial ≤ 200 KB gzip, con pdf.js cargado aparte y solo en la pantalla de revisión; LCP ≤ 2 s con 4G en un móvil de gama media; listados de facturas virtualizados a partir de 500 filas.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Resistencia:** 4 h de uso simulado sin fuga de memoria en la API ni en el worker.
   - 🤖 `qa-testing` · Opus 5.5
 
@@ -678,15 +678,15 @@ Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.5.
 - [ ] **axe:** `@axe-core/playwright` sin violaciones críticas ni graves en todas las vistas.
   - 🤖 `qa-testing` · Opus 5.5
 - [ ] **Teclado:** flujo completo (preguntar, revisar extracción, crear presupuesto, emitir) sin ratón; foco visible.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Móvil:** todas las vistas usables a 360 px, incluida la revisión de PDF; objetivos táctiles ≥ 44 px; botón de micrófono alcanzable con el pulgar.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5 + `ui-ux` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5 + `ui-ux` · Sonnet 5.5
 - [ ] **PWA:** instalación y uso en Android con Chrome y en iPhone con Safari, con el micrófono funcionando en la app instalada.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Lectores de pantalla:** regiones vivas en el chat y en el progreso de ingesta; tablas de importes con encabezados asociados.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **i18n:** ningún literal en componentes; fechas e importes en formato español.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Estados del micrófono:** inactivo, escuchando, transcribiendo y error se distinguen sin depender solo del color.
   - 🤖 `ui-ux` · Sonnet 5.5
 - [ ] **Coherencia visual** entre pantallas y PDFs, con importes idénticos en ambos; `prefers-reduced-motion` respetado; modo oscuro completo.

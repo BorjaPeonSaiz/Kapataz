@@ -266,7 +266,9 @@ async def _sent_quote(
         recipient_type=RecipientType.BUSINESS,
         dwelling_over_two_years=None,
         valid_until=date(2026, 12, 31),
+        validity_days=(date(2026, 12, 31) - SEED_AT.date()).days,
         created_at=SEED_AT,
+        sent_at=SEED_AT,
     )
     quote = Quote(
         id=QuoteId(uuid4()),

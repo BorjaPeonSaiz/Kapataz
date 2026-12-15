@@ -36,6 +36,7 @@ from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItem
 from kapataz.domain.customers.errors import DuplicateCustomerTaxIdError
 from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.settings.professional import Professional
+from kapataz.infrastructure.clock import FrozenClock
 from tests.billing_support import (
     GENERAL,
     RECIPIENT_TAX_ID,
@@ -171,7 +172,7 @@ def _version(number: int, *lines: QuoteLine) -> QuoteVersion:
         lines=lines,
         recipient_type=RecipientType.PRIVATE,
         dwelling_over_two_years=True,
-        valid_until=date(2026, 12, 31),
+        valid_until=None,
         created_at=SEED_AT,
     )
 
@@ -185,7 +186,13 @@ def test_presupuesto_con_versiones_ida_y_vuelta(app_factory):
         description="Mano de obra",
         quantity=Quantity(Decimal(8)),
         unit_price=Money.of("35.00"),
-        price_source=PriceSource(kind=PriceSourceKind.HISTORY_MEDIAN, sample_count=5),
+        price_source=PriceSource(
+            kind=PriceSourceKind.HISTORY_MEDIAN,
+            sample_count=5,
+            minimum=Money.of("30.00"),
+            maximum=Money.of("40.00"),
+            excluded_count=0,
+        ),
     )
     quote = Quote(
         id=QuoteId(uuid4()),
@@ -200,17 +207,20 @@ def test_presupuesto_con_versiones_ida_y_vuelta(app_factory):
     assert _in_tenant(app_factory, tenant_id, lambda uow: uow.quotes.get(quote.id)) == quote
 
     # Un borrador sustituye su versión actual, aunque la nueva traiga otro id.
+    # Cada save devuelve el presupuesto con su lock_version nuevo (ADR-034).
     revised = quote.revise(_version(1, _quote_line("30.00")))
-    _in_tenant(app_factory, tenant_id, lambda uow: uow.quotes.save(revised))
+    revised = _in_tenant(app_factory, tenant_id, lambda uow: uow.quotes.save(revised))
+    assert revised.lock_version == 1
     assert _in_tenant(app_factory, tenant_id, lambda uow: uow.quotes.get(quote.id)) == revised
 
     # Enviado y modificado: versión nueva y la anterior se conserva.
-    sent = revised.send()
-    _in_tenant(app_factory, tenant_id, lambda uow: uow.quotes.save(sent))
+    sent = revised.send(clock=FrozenClock(SEED_AT))
+    sent = _in_tenant(app_factory, tenant_id, lambda uow: uow.quotes.save(sent))
     second = sent.revise(_version(2, _quote_line("31.00"), history))
-    _in_tenant(app_factory, tenant_id, lambda uow: uow.quotes.save(second))
+    second = _in_tenant(app_factory, tenant_id, lambda uow: uow.quotes.save(second))
     loaded = _in_tenant(app_factory, tenant_id, lambda uow: uow.quotes.get(quote.id))
     assert loaded == second
+    assert loaded.lock_version == 3
     assert [v.version for v in loaded.versions] == [1, 2]
 
     # Cada versión se lee sola, con sus líneas en orden (la emisión, RN-F-13).

@@ -36,7 +36,6 @@ Cada fila lleva su origen y el enlace que se cita (``SourceRef``, RF-CO-03).
 
 __all__ = [
     "MAX_CUSTOMER_SEARCH_LENGTH",
-    "QUERY_TIMEZONE",
     "BillingQueries",
     "BillingQueryTimeoutError",
     "CustomerMatch",
@@ -56,7 +55,6 @@ from datetime import date
 from enum import StrEnum
 from typing import Final, Protocol
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from kapataz.application.errors import ApplicationError
 from kapataz.domain.billing.codes import CorrectionType
@@ -66,10 +64,6 @@ from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Quantity
 from kapataz.domain.billing.quote import QuoteStatus
 from kapataz.domain.customers.model import CustomerId
-
-# Fecha de «hoy», de los periodos y de un presupuesto de la app: la de España,
-# como la de expedición de las facturas (``issue_invoice.FISCAL_TIMEZONE``).
-QUERY_TIMEZONE: Final = ZoneInfo("Europe/Madrid")
 
 # Texto con el que se busca un cliente o el concepto de un precio: lo escribe
 # el usuario o el modelo, y nunca necesita más.
@@ -299,12 +293,26 @@ class BillingQueries(Protocol):
         """
         ...
 
-    async def price_samples(self, concept: str, *, limit: int) -> tuple[PriceSample, ...]:
+    async def price_samples(
+        self, concept: str, *, since: date | None = None, limit: int
+    ) -> tuple[PriceSample, ...]:
         """Líneas facturadas cuyo concepto tiene todas las palabras de ``concept``.
 
         Búsqueda de texto en español sin acentos (``kapataz_es``), de la más
         reciente a la más antigua, como mucho ``limit``. Sin palabras con
-        significado (solo «de», «la»…), no devuelve nada.
+        significado (solo «de», «la»…), no devuelve nada. Con ``since``, solo
+        las de documentos con fecha de ese día en adelante (la ventana de P2,
+        ADR-023): la aplicación vuelve a filtrar con la regla del dominio.
+        """
+        ...
+
+    async def priced_lines(self, *, since: date, limit: int) -> tuple[PriceSample, ...]:
+        """Todas las líneas que serían muestra de precio, de ``since`` en adelante.
+
+        Las mismas fuentes y reglas que ``price_samples``, sin buscar ningún
+        concepto: de ellas salen los conceptos frecuentes que se sugieren para
+        el catálogo (D9). De la más reciente a la más antigua, como mucho
+        ``limit``.
         """
         ...
 

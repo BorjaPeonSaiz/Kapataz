@@ -74,7 +74,9 @@ def test_ranking_de_clientes_por_base_neta(app_factory, scenario):
 @pytest.mark.req("RN-07")
 def test_precio_habitual_con_muestras_rango_y_fuentes(app_factory, scenario):
     result = asyncio.run(
-        GetUsualPrice(app_factory).execute(scenario.a.tenant_id, "cuadro electrico")
+        GetUsualPrice(app_factory, FrozenClock(TODAY)).execute(
+            scenario.a.tenant_id, "cuadro electrico"
+        )
     )
 
     assert result.price is not None
@@ -97,7 +99,9 @@ def test_precio_habitual_con_muestras_rango_y_fuentes(app_factory, scenario):
 @pytest.mark.req("RF-CO-06")
 @pytest.mark.parametrize("concept", ["fontanería de cobre", "de la"])
 def test_precio_habitual_sin_muestras(app_factory, scenario, concept):
-    result = asyncio.run(GetUsualPrice(app_factory).execute(scenario.a.tenant_id, concept))
+    result = asyncio.run(
+        GetUsualPrice(app_factory, FrozenClock(TODAY)).execute(scenario.a.tenant_id, concept)
+    )
 
     assert result.price is None
     assert result.samples == ()

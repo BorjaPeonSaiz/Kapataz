@@ -2023,6 +2023,70 @@
         }
       }
     },
+    "/api/pending-actions/{pending_action_id}": {
+      "get": {
+        "tags": [
+          "propuestas"
+        ],
+        "summary": "Estado de una propuesta del agente y lo que creó",
+        "description": "Para la tarjeta del chat al recargar la página: estado, horas y `result` si se ejecutó. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario.",
+        "operationId": "get_pending_action_api_pending_actions__pending_action_id__get",
+        "parameters": [
+          {
+            "name": "pending_action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Pending Action Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingActionOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/pending-actions/{pending_action_id}/confirm": {
       "post": {
         "tags": [
@@ -2190,6 +2254,1959 @@
           }
         }
       }
+    },
+    "/api/quotes": {
+      "get": {
+        "tags": [
+          "presupuestos"
+        ],
+        "summary": "Lista los presupuestos, del más reciente al más antiguo",
+        "description": "Filtro por uno o varios `status` (Facturados: `partially_invoiced` e `invoiced`), búsqueda `q` en el número, el cliente y el asunto (sin acentos ni mayúsculas) y paginación por `cursor` (el `next_cursor` de la página anterior). `counts` da cuántos hay de cada estado con esa búsqueda. 422 `/problemas/cursor-no-valido`.",
+        "operationId": "list_quotes_api_quotes_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "draft",
+                      "sent",
+                      "accepted",
+                      "rejected",
+                      "expired",
+                      "partially_invoiced",
+                      "invoiced"
+                    ],
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotePageOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "presupuestos"
+        ],
+        "summary": "Crea un presupuesto en borrador, ya numerado",
+        "description": "El número (`P-AAAA-NNNN`) se asigna al crear y no cambia, igual que el cliente. Puede crearse con solo el cliente y el asunto. 422 `/problemas/cliente-no-encontrado` si el cliente no es de la cuenta; 422 `/problemas/concepto-de-linea-no-encontrado` si una línea cita un concepto que no existe. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "create_quote_api_quotes_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteCreateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quotes/{quote_id}": {
+      "get": {
+        "tags": [
+          "presupuestos"
+        ],
+        "summary": "Un presupuesto con su versión actual y la lista de versiones",
+        "description": "404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue).",
+        "operationId": "get_quote_api_quotes__quote_id__get",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quotes/{quote_id}/versions/{version}": {
+      "get": {
+        "tags": [
+          "presupuestos"
+        ],
+        "summary": "Una versión concreta de un presupuesto, en solo lectura",
+        "description": "404 `/problemas/version-no-encontrada`: el presupuesto no tiene esa versión, no existe o es de otra cuenta.",
+        "operationId": "get_quote_version_api_quotes__quote_id__versions__version__get",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteVersionOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quotes/{quote_id}/draft": {
+      "put": {
+        "tags": [
+          "presupuestos"
+        ],
+        "summary": "Guarda el borrador que se está editando",
+        "description": "Sustituye el contenido de la versión en borrador: cabecera y líneas. Una línea que sigue lleva su `id`; si su precio no cambia, conserva su origen, y si cambia, pasa a `manual` con la propuesta anterior en `replaced_proposal`. 409 `/problemas/presupuesto-no-editable` si no es un borrador. 422 `/problemas/linea-no-encontrada` si una línea ya no está. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/presupuesto-modificado`: otro cambio se guardó después de abrirlo; hay que volver a cargarlo. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "update_quote_draft_api_quotes__quote_id__draft_put",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteDraftIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quotes/{quote_id}/send": {
+      "post": {
+        "tags": [
+          "presupuestos"
+        ],
+        "summary": "Marca el presupuesto como enviado (al compartirlo o descargarlo)",
+        "description": "Fija la versión con la hora del envío, que es la fecha del presupuesto, y su validez desde ese día en España. No se revierte. 422 `/problemas/faltan-datos-para-enviar` con `missing` (`lines`, `line_price` con `line_id`, `recipient_type`, `dwelling_over_two_years`). 409 `/problemas/cambio-de-estado-no-permitido` si no es un borrador. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/presupuesto-modificado`: otro cambio se guardó después de abrirlo; hay que volver a cargarlo. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "send_quote_api_quotes__quote_id__send_post",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteLockIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MissingSendDataProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quotes/{quote_id}/revise": {
+      "post": {
+        "tags": [
+          "presupuestos"
+        ],
+        "summary": "Modifica un enviado: crea la versión siguiente en borrador",
+        "description": "La versión enviada no cambia. 409 `/problemas/cambio-de-estado-no-permitido` si ya es un borrador; 409 `/problemas/presupuesto-no-editable` si está aceptado, rechazado, caducado o facturado. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/presupuesto-modificado`: otro cambio se guardó después de abrirlo; hay que volver a cargarlo. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "revise_quote_api_quotes__quote_id__revise_post",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteLockIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quotes/{quote_id}/accept": {
+      "post": {
+        "tags": [
+          "presupuestos"
+        ],
+        "summary": "El cliente lo ha aceptado",
+        "description": "Solo un enviado. 409 `/problemas/version-nueva-sin-enviar` si hay una versión nueva sin enviar (se envía o se descarta antes); 409 `/problemas/cambio-de-estado-no-permitido` en otro estado. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/presupuesto-modificado`: otro cambio se guardó después de abrirlo; hay que volver a cargarlo. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "accept_quote_api_quotes__quote_id__accept_post",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteLockIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quotes/{quote_id}/reject": {
+      "post": {
+        "tags": [
+          "presupuestos"
+        ],
+        "summary": "El cliente lo ha rechazado",
+        "description": "Como aceptar: solo un enviado y sin versión nueva sin enviar. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/presupuesto-modificado`: otro cambio se guardó después de abrirlo; hay que volver a cargarlo. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "reject_quote_api_quotes__quote_id__reject_post",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteLockIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quotes/{quote_id}/discard-version": {
+      "post": {
+        "tags": [
+          "presupuestos"
+        ],
+        "summary": "Descarta la versión nueva sin enviar y vuelve la enviada",
+        "description": "No borra el presupuesto ni su número. 409 `/problemas/cambio-de-estado-no-permitido` si no hay versión nueva sin enviar. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/presupuesto-modificado`: otro cambio se guardó después de abrirlo; hay que volver a cargarlo. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "discard_quote_version_api_quotes__quote_id__discard_version_post",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteLockIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quotes/{quote_id}/duplicate": {
+      "post": {
+        "tags": [
+          "presupuestos"
+        ],
+        "summary": "Duplica un presupuesto en un borrador nuevo, para el mismo cliente u otro",
+        "description": "Las líneas con precio citan el original como presupuesto parecido (RN-06). El destinatario y la vivienda solo se copian para el mismo cliente. 422 `/problemas/cliente-no-encontrado` si el cliente no es de la cuenta. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "duplicate_quote_api_quotes__quote_id__duplicate_post",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteDuplicateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalog-items": {
+      "get": {
+        "tags": [
+          "catalogo"
+        ],
+        "summary": "Conceptos activos (o archivados), por orden alfabético",
+        "operationId": "list_catalog_items_api_catalog_items_get",
+        "parameters": [
+          {
+            "name": "archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Archived"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogItemListOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "catalogo"
+        ],
+        "summary": "Añade un concepto al catálogo",
+        "description": "422 `/problemas/concepto-no-valido` o `/problemas/importe-no-valido`. 409 `/problemas/concepto-repetido`: ya hay un concepto activo con ese nombre (sin distinguir mayúsculas). 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "create_catalog_item_api_catalog_items_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogItemIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogItemOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalog-items/suggestions": {
+      "get": {
+        "tags": [
+          "catalogo"
+        ],
+        "summary": "Conceptos frecuentes de tu histórico que aún no están en el catálogo",
+        "description": "Los que se repiten 3 o más veces en lo facturado de los últimos 36 meses (facturas emitidas y del histórico aprobado, RN-08) y no están en el catálogo, ni activos ni archivados, ni se han descartado, con la mediana sin atípicos, su rango y sus muestras (RN-07). No se guardan: excluir un documento las recalcula.",
+        "operationId": "list_catalog_suggestions_api_catalog_items_suggestions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSuggestionListOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalog-items/suggestions/accept": {
+      "post": {
+        "tags": [
+          "catalogo"
+        ],
+        "summary": "Añade al catálogo una sugerencia del histórico",
+        "description": "Crea el concepto con `origin = history` y, como precio de referencia, la mediana que el servidor vuelve a calcular en este momento para ese concepto y esa unidad: la petición no lleva ninguna cifra. 409 `/problemas/sugerencia-no-disponible` si ya no hay 3 muestras que cuenten. 409 `/problemas/concepto-repetido`: ya hay un concepto activo con ese nombre (sin distinguir mayúsculas). 422 `/problemas/concepto-no-valido` o `/problemas/unidad-no-valida`. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "accept_catalog_suggestion_api_catalog_items_suggestions_accept_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogSuggestionAcceptIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogItemOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalog-items/suggestions/dismiss": {
+      "post": {
+        "tags": [
+          "catalogo"
+        ],
+        "summary": "Descarta una sugerencia: no vuelve a salir en la cuenta",
+        "description": "Vale para el concepto sin distinguir mayúsculas ni tildes y para su unidad. Repetirlo no cambia nada, y el concepto se puede añadir a mano. 422 `/problemas/concepto-no-valido` o `/problemas/unidad-no-valida`. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "dismiss_catalog_suggestion_api_catalog_items_suggestions_dismiss_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogSuggestionDismissIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalog-items/{item_id}": {
+      "put": {
+        "tags": [
+          "catalogo"
+        ],
+        "summary": "Edita un concepto; los presupuestos que lo citan no cambian",
+        "description": "404 `/problemas/concepto-no-encontrado`: no existe o es de otra cuenta. 409 `/problemas/concepto-repetido`: ya hay un concepto activo con ese nombre (sin distinguir mayúsculas). 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "update_catalog_item_api_catalog_items__item_id__put",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogItemIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogItemOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalog-items/{item_id}/archive": {
+      "post": {
+        "tags": [
+          "catalogo"
+        ],
+        "summary": "Archiva un concepto: deja de proponerse, pero no se borra",
+        "description": "Archivar dos veces devuelve lo mismo. 404 `/problemas/concepto-no-encontrado`: no existe o es de otra cuenta. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "archive_catalog_item_api_catalog_items__item_id__archive_post",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogItemOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalog-items/{item_id}/restore": {
+      "post": {
+        "tags": [
+          "catalogo"
+        ],
+        "summary": "Restaura un concepto archivado",
+        "description": "404 `/problemas/concepto-no-encontrado`: no existe o es de otra cuenta. 409 `/problemas/concepto-repetido`: ya hay un concepto activo con ese nombre (sin distinguir mayúsculas). 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "restore_catalog_item_api_catalog_items__item_id__restore_post",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogItemOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customers": {
+      "get": {
+        "tags": [
+          "clientes"
+        ],
+        "summary": "Busca clientes por nombre, sin acentos ni mayúsculas",
+        "description": "Sin `q`, los primeros por orden alfabético. Como mucho 20.",
+        "operationId": "search_customers_api_customers_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerListOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "clientes"
+        ],
+        "summary": "Da de alta un cliente",
+        "description": "Nombre obligatorio; NIF y domicilio, si se saben. 422 `/problemas/cliente-no-valido` o `/problemas/nif-no-valido`. 409 `/problemas/cliente-con-nif-repetido`. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "create_customer_api_customers_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/prices/usual": {
+      "get": {
+        "tags": [
+          "precios"
+        ],
+        "summary": "Lo que sueles cobrar por un concepto",
+        "description": "Muestras de las facturas emitidas y del histórico aprobado (RN-08) cuyo concepto tiene todas las palabras pedidas: las 200 más recientes de los últimos 36 meses. `price` es `null` sin muestras; con menos de 3, `reliable` es falso (RN-07). 422 `/problemas/unidad-no-valida` con espacios en los bordes.",
+        "operationId": "usual_price_api_prices_usual_get",
+        "parameters": [
+          {
+            "name": "concept",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "\\S",
+              "title": "Concept"
+            }
+          },
+          {
+            "name": "unit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Unidad de la línea («ud», «m2», «h»): solo cuentan las muestras de una unidad compatible y las que no traen unidad. Sin ella, cuentan todas.",
+              "title": "Unit"
+            },
+            "description": "Unidad de la línea («ud», «m2», «h»): solo cuentan las muestras de una unidad compatible y las que no traen unidad. Sin ella, cuentan todas."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsualPriceOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/prices/proposal": {
+      "get": {
+        "tags": [
+          "precios"
+        ],
+        "summary": "El precio que se propone para una línea y de dónde sale",
+        "description": "La misma regla que `use_proposal` al guardar una línea: el concepto del catálogo (`catalog_item_id` o, sin él, el activo que se llama igual) y, si no hay, la mediana del histórico con 3 o más muestras (ADR-023). Sin origen, `unit_price` es `null` y `usual` dice cuántas muestras hay. No guarda nada. 422 `/problemas/concepto-de-linea-no-encontrado` si el concepto del catálogo no es de la cuenta y `/problemas/unidad-no-valida`.",
+        "operationId": "price_proposal_api_prices_proposal_get",
+        "parameters": [
+          {
+            "name": "concept",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "pattern": "\\S",
+              "title": "Concept"
+            }
+          },
+          {
+            "name": "unit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Unidad de la línea («ud», «m2», «h»): solo cuentan las muestras de una unidad compatible y las que no traen unidad. Sin ella, cuentan todas.",
+              "title": "Unit"
+            },
+            "description": "Unidad de la línea («ud», «m2», «h»): solo cuentan las muestras de una unidad compatible y las que no traen unidad. Sin ella, cuentan todas."
+          },
+          {
+            "name": "catalog_item_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "El concepto del catálogo elegido para la línea.",
+              "title": "Catalog Item Id"
+            },
+            "description": "El concepto del catálogo elegido para la línea."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceProposalOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2288,6 +4305,267 @@
         ],
         "title": "Body_upload_documents_api_documents_post"
       },
+      "CatalogItemIn": {
+        "properties": {
+          "concept": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Concept"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Unit"
+          },
+          "reference_price": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Reference Price",
+            "description": "Precio de referencia sin IVA, mayor que 0."
+          },
+          "is_material": {
+            "type": "boolean",
+            "title": "Is Material",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "concept",
+          "unit",
+          "reference_price"
+        ],
+        "title": "CatalogItemIn"
+      },
+      "CatalogItemListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "CatalogItemListOut"
+      },
+      "CatalogItemOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "concept": {
+            "type": "string",
+            "title": "Concept"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "reference_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Price"
+          },
+          "is_material": {
+            "type": "boolean",
+            "title": "Is Material"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "history"
+            ],
+            "title": "Origin"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "archived"
+            ],
+            "title": "Status"
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "concept",
+          "unit",
+          "reference_price",
+          "is_material",
+          "origin",
+          "status",
+          "archived_at",
+          "created_at"
+        ],
+        "title": "CatalogItemOut"
+      },
+      "CatalogSuggestionAcceptIn": {
+        "properties": {
+          "concept": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Concept",
+            "description": "El `concept` de la sugerencia."
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Unit",
+            "description": "La `unit` de la sugerencia o, si era `null`, la que elige el usuario."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "concept",
+          "unit"
+        ],
+        "title": "CatalogSuggestionAcceptIn"
+      },
+      "CatalogSuggestionDismissIn": {
+        "properties": {
+          "concept": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Concept",
+            "description": "El `concept` de la sugerencia."
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit",
+            "description": "La `unit` de la sugerencia; `null` descarta el concepto con cualquier unidad."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "concept"
+        ],
+        "title": "CatalogSuggestionDismissIn"
+      },
+      "CatalogSuggestionListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogSuggestionOut"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "De la que más se repite a la que menos; como mucho 20."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "CatalogSuggestionListOut"
+      },
+      "CatalogSuggestionOut": {
+        "properties": {
+          "concept": {
+            "type": "string",
+            "title": "Concept",
+            "description": "Como lo escribiste la última vez."
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit",
+            "description": "Como la escribiste la última vez; `null` si ninguna línea la trae (las facturas emitidas no la guardan): se elige al aceptar."
+          },
+          "reference_price": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Reference Price",
+            "description": "La mediana sin atípicos (RN-07)."
+          },
+          "sample_count": {
+            "type": "integer",
+            "title": "Sample Count",
+            "description": "Muestras que cuentan, 3 o más."
+          },
+          "min": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Min"
+          },
+          "max": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Max"
+          },
+          "excluded_count": {
+            "type": "integer",
+            "title": "Excluded Count",
+            "description": "Muestras excluidas por atípicas."
+          }
+        },
+        "type": "object",
+        "required": [
+          "concept",
+          "unit",
+          "reference_price",
+          "sample_count",
+          "min",
+          "max",
+          "excluded_count"
+        ],
+        "title": "CatalogSuggestionOut",
+        "description": "Un concepto frecuente del histórico que aún no está en el catálogo (§9.4, D9)."
+      },
       "ChatRequest": {
         "properties": {
           "message": {
@@ -2344,6 +4622,62 @@
         "title": "CustomerCandidatesOut",
         "description": "RF-IN-08: el cliente con el mismo NIF y los parecidos por nombre."
       },
+      "CustomerIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 250
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "CustomerIn"
+      },
+      "CustomerListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerSummaryOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "CustomerListOut"
+      },
       "CustomerOut": {
         "properties": {
           "id": {
@@ -2386,6 +4720,35 @@
           "address"
         ],
         "title": "CustomerOut"
+      },
+      "CustomerSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "has_tax_id": {
+            "type": "boolean",
+            "title": "Has Tax Id"
+          },
+          "has_address": {
+            "type": "boolean",
+            "title": "Has Address"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "has_tax_id",
+          "has_address"
+        ],
+        "title": "CustomerSummaryOut"
       },
       "DocumentDetailOut": {
         "properties": {
@@ -3305,6 +5668,38 @@
         ],
         "title": "MeResponse"
       },
+      "MissingDataOut": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "lines",
+              "line_price",
+              "recipient_type",
+              "dwelling_over_two_years"
+            ],
+            "title": "Field"
+          },
+          "line_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "line_id"
+        ],
+        "title": "MissingDataOut"
+      },
       "PartyValues": {
         "properties": {
           "name": {
@@ -3416,6 +5811,17 @@
               }
             ],
             "title": "Executed At"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingActionResultOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lo que creó al ejecutarse (el presupuesto, la factura o el cobro)."
           }
         },
         "additionalProperties": false,
@@ -3428,10 +5834,1270 @@
           "created_at",
           "expires_at",
           "resolved_at",
-          "executed_at"
+          "executed_at",
+          "result"
         ],
         "title": "PendingActionOut",
         "description": "Una propuesta del agente tras confirmarla o descartarla."
+      },
+      "PendingActionResultOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "quote",
+              "invoice",
+              "payment"
+            ],
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "PendingActionResultOut",
+        "description": "Lo que creó la propuesta al confirmarla: solo la clase y el id."
+      },
+      "PriceProposalOut": {
+        "properties": {
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price",
+            "description": "Sin origen, `null` (RN-06)."
+          },
+          "price_source": {
+            "$ref": "#/components/schemas/PriceSourceOut",
+            "description": "La misma forma que el origen de una línea; `reference_number` va a `null`."
+          },
+          "usual": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsualPriceValueOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "La mediana de las muestras que cuentan, gane o no; `null` sin muestras. Con `reliable` falso faltan muestras para proponerla (RN-07)."
+          },
+          "considered_samples": {
+            "type": "integer",
+            "title": "Considered Samples",
+            "description": "Muestras de la ventana y la unidad antes de quitar los atípicos."
+          },
+          "needs_more_samples": {
+            "type": "boolean",
+            "title": "Needs More Samples",
+            "description": "Sin precio porque hay muestras, pero menos de 3 que cuenten (RN-07)."
+          },
+          "unit_mismatch": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "catalog",
+                "similar_quote"
+              ]
+            },
+            "type": "array",
+            "title": "Unit Mismatch",
+            "description": "Orígenes preferentes que no se usaron porque su unidad no es la de la línea."
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit_price",
+          "price_source",
+          "usual",
+          "considered_samples",
+          "needs_more_samples",
+          "unit_mismatch"
+        ],
+        "title": "PriceProposalOut",
+        "description": "El precio que el servidor propone para una línea y de dónde sale (RN-06, ADR-023)."
+      },
+      "PriceSourceOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "catalog",
+              "history_median",
+              "similar_quote",
+              "manual",
+              "none"
+            ],
+            "title": "Kind"
+          },
+          "sample_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Count"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "excluded_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluded Count"
+          },
+          "reference_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Id"
+          },
+          "reference_kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "catalog_item",
+                  "quote",
+                  "historical_quote"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Kind"
+          },
+          "reference_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Number",
+            "description": "Número del presupuesto citado (`P-2026-0012`), si es de la app."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "sample_count",
+          "min",
+          "max",
+          "excluded_count",
+          "reference_id",
+          "reference_kind",
+          "reference_number"
+        ],
+        "title": "PriceSourceOut",
+        "description": "De dónde sale un precio (RN-06). La mediana lleva sus muestras y su rango (RN-07)."
+      },
+      "QuoteCountsOut": {
+        "properties": {
+          "draft": {
+            "type": "integer",
+            "title": "Draft"
+          },
+          "sent": {
+            "type": "integer",
+            "title": "Sent"
+          },
+          "accepted": {
+            "type": "integer",
+            "title": "Accepted"
+          },
+          "rejected": {
+            "type": "integer",
+            "title": "Rejected"
+          },
+          "expired": {
+            "type": "integer",
+            "title": "Expired"
+          },
+          "partially_invoiced": {
+            "type": "integer",
+            "title": "Partially Invoiced"
+          },
+          "invoiced": {
+            "type": "integer",
+            "title": "Invoiced"
+          }
+        },
+        "type": "object",
+        "required": [
+          "draft",
+          "sent",
+          "accepted",
+          "rejected",
+          "expired",
+          "partially_invoiced",
+          "invoiced"
+        ],
+        "title": "QuoteCountsOut",
+        "description": "Cuántos hay de cada estado con la búsqueda pedida (sin el filtro de estado)."
+      },
+      "QuoteCreateIn": {
+        "properties": {
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          },
+          "validity_days": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Validity Days",
+            "default": 30
+          },
+          "recipient_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "community",
+                  "business"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Type"
+          },
+          "dwelling_over_two_years": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dwelling Over Two Years"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteLineIn"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Lines"
+          },
+          "customer_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Customer Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "customer_id"
+        ],
+        "title": "QuoteCreateIn"
+      },
+      "QuoteCustomerOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "QuoteCustomerOut"
+      },
+      "QuoteDraftIn": {
+        "properties": {
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          },
+          "validity_days": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Validity Days",
+            "default": 30
+          },
+          "recipient_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "community",
+                  "business"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Type"
+          },
+          "dwelling_over_two_years": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dwelling Over Two Years"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteLineIn"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Lines"
+          },
+          "lock_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Lock Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lock_version"
+        ],
+        "title": "QuoteDraftIn"
+      },
+      "QuoteDuplicateIn": {
+        "properties": {
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id",
+            "description": "Otro cliente; sin él, el mismo del original."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "QuoteDuplicateIn"
+      },
+      "QuoteLineIn": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id",
+            "description": "La de una línea que ya está; `null` en una nueva."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Description"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$",
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price",
+            "description": "Sin precio, `null`; un 0 es un precio (RN-06)."
+          },
+          "discount_pct": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Pct"
+          },
+          "is_material": {
+            "type": "boolean",
+            "title": "Is Material",
+            "default": false
+          },
+          "outside_works": {
+            "type": "boolean",
+            "title": "Outside Works",
+            "default": false
+          },
+          "catalog_item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Item Id",
+            "description": "En una nueva, el concepto del catálogo del que sale: con su precio de referencia, la línea lo cita; con otro, queda a mano con la propuesta sustituida. Con `use_proposal`, en una nueva o en una que ya está, es el concepto del catálogo que se tiene en cuenta."
+          },
+          "use_proposal": {
+            "type": "boolean",
+            "title": "Use Proposal",
+            "description": "Pide el precio que propone el servidor para el concepto (`description`) y la unidad de la línea, con la misma regla que `GET /api/prices/proposal` (catálogo > mediana del histórico, ADR-023). El servidor calcula el precio, la mediana y su rango: `unit_price` va a `null`. Sin propuesta (menos de 3 muestras, RN-07), la línea queda sin precio (`price_source.kind = none`). En una nueva o en una que ya está; sustituye el precio y el origen que tuviera, también el rastro de un cambio a mano.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "description",
+          "quantity"
+        ],
+        "title": "QuoteLineIn"
+      },
+      "QuoteLineOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position",
+            "description": "Orden de la línea, desde 1."
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$",
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price",
+            "description": "Sin precio: `null` (no suma, RN-06)."
+          },
+          "discount_pct": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Pct"
+          },
+          "is_material": {
+            "type": "boolean",
+            "title": "Is Material"
+          },
+          "outside_works": {
+            "type": "boolean",
+            "title": "Outside Works"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount",
+            "description": "Base de la línea con su descuento."
+          },
+          "price_source": {
+            "$ref": "#/components/schemas/PriceSourceOut"
+          },
+          "replaced_proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplacedProposalOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "position",
+          "description",
+          "quantity",
+          "unit",
+          "unit_price",
+          "discount_pct",
+          "is_material",
+          "outside_works",
+          "amount",
+          "price_source",
+          "replaced_proposal"
+        ],
+        "title": "QuoteLineOut"
+      },
+      "QuoteLockIn": {
+        "properties": {
+          "lock_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Lock Version",
+            "description": "El `lock_version` que se leyó."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lock_version"
+        ],
+        "title": "QuoteLockIn"
+      },
+      "QuoteOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "sent",
+              "accepted",
+              "rejected",
+              "expired",
+              "partially_invoiced",
+              "invoiced"
+            ],
+            "title": "Status"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/QuoteCustomerOut"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "lock_version": {
+            "type": "integer",
+            "title": "Lock Version",
+            "description": "Se devuelve tal cual al cambiarlo; si otro lo guardó antes, 409."
+          },
+          "has_unsent_version": {
+            "type": "boolean",
+            "title": "Has Unsent Version"
+          },
+          "in_force_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Force Version",
+            "description": "La última versión enviada (la que vio el cliente), o `null`."
+          },
+          "current_version": {
+            "$ref": "#/components/schemas/QuoteVersionOut"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteVersionSummaryOut"
+            },
+            "type": "array",
+            "title": "Versions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "status",
+          "customer",
+          "created_at",
+          "lock_version",
+          "has_unsent_version",
+          "in_force_version",
+          "current_version",
+          "versions"
+        ],
+        "title": "QuoteOut",
+        "description": "Un presupuesto con su versión actual completa y la lista de sus versiones."
+      },
+      "QuotePageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteSummaryOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/QuoteCountsOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor",
+          "counts"
+        ],
+        "title": "QuotePageOut"
+      },
+      "QuoteSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "sent",
+              "accepted",
+              "rejected",
+              "expired",
+              "partially_invoiced",
+              "invoiced"
+            ],
+            "title": "Status"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/QuoteCustomerOut"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          },
+          "base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Base"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "vat_status": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "pending"
+            ],
+            "title": "Vat Status"
+          },
+          "unpriced_lines": {
+            "type": "integer",
+            "title": "Unpriced Lines"
+          },
+          "has_unsent_version": {
+            "type": "boolean",
+            "title": "Has Unsent Version"
+          },
+          "lock_version": {
+            "type": "integer",
+            "title": "Lock Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "status",
+          "customer",
+          "subject",
+          "version",
+          "created_at",
+          "sent_at",
+          "valid_until",
+          "base",
+          "total",
+          "vat_status",
+          "unpriced_lines",
+          "has_unsent_version",
+          "lock_version"
+        ],
+        "title": "QuoteSummaryOut",
+        "description": "Una tarjeta del listado."
+      },
+      "QuoteTotalsOut": {
+        "properties": {
+          "base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Base"
+          },
+          "vat_status": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "pending"
+            ],
+            "title": "Vat Status"
+          },
+          "vat_pending_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "recipient",
+                  "dwelling"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vat Pending Reason",
+            "description": "Qué falta para decidir el tipo: el destinatario o la vivienda."
+          },
+          "works_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(4|10|21)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Works Rate",
+            "description": "Tipo de la obra (RN-F-13)."
+          },
+          "rate_reasons": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "recipient_not_eligible",
+                "dwelling_too_recent",
+                "material_over_limit"
+              ]
+            },
+            "type": "array",
+            "title": "Rate Reasons",
+            "description": "Por qué la obra no va al 10 %."
+          },
+          "breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/TaxRowOut"
+            },
+            "type": "array",
+            "title": "Breakdown"
+          },
+          "tax": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "unpriced_lines": {
+            "type": "integer",
+            "title": "Unpriced Lines"
+          },
+          "material_share_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Share Pct",
+            "description": "Peso del material, con dos decimales."
+          },
+          "material_near_limit": {
+            "type": "boolean",
+            "title": "Material Near Limit",
+            "description": "Al 10 %, el material ya llega al 35 %."
+          }
+        },
+        "type": "object",
+        "required": [
+          "base",
+          "vat_status",
+          "vat_pending_reason",
+          "works_rate",
+          "rate_reasons",
+          "breakdown",
+          "tax",
+          "total",
+          "unpriced_lines",
+          "material_share_pct",
+          "material_near_limit"
+        ],
+        "title": "QuoteTotalsOut",
+        "description": "Totales de una versión, del dominio. Con el IVA pendiente no hay cuota ni total."
+      },
+      "QuoteVersionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "sent",
+              "superseded"
+            ],
+            "title": "State"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          },
+          "validity_days": {
+            "type": "integer",
+            "title": "Validity Days"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until",
+            "description": "Solo de una versión enviada (D1)."
+          },
+          "recipient_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "community",
+                  "business"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Type"
+          },
+          "dwelling_over_two_years": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dwelling Over Two Years"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteLineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/QuoteTotalsOut"
+          },
+          "missing_send_data": {
+            "items": {
+              "$ref": "#/components/schemas/MissingDataOut"
+            },
+            "type": "array",
+            "title": "Missing Send Data",
+            "description": "Lo que falta para enviar esta versión; vacío si se puede."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "state",
+          "subject",
+          "conditions",
+          "validity_days",
+          "valid_until",
+          "recipient_type",
+          "dwelling_over_two_years",
+          "created_at",
+          "sent_at",
+          "lines",
+          "totals",
+          "missing_send_data"
+        ],
+        "title": "QuoteVersionOut"
+      },
+      "QuoteVersionSummaryOut": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "sent",
+              "superseded"
+            ],
+            "title": "State"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          },
+          "base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Base"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "state",
+          "created_at",
+          "sent_at",
+          "valid_until",
+          "base",
+          "total"
+        ],
+        "title": "QuoteVersionSummaryOut"
       },
       "ReclassifyRequest": {
         "properties": {
@@ -3503,6 +7169,25 @@
           "title"
         ],
         "title": "RejectedOut"
+      },
+      "ReplacedProposalOut": {
+        "properties": {
+          "unit_price": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Unit Price"
+          },
+          "price_source": {
+            "$ref": "#/components/schemas/PriceSourceOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit_price",
+          "price_source"
+        ],
+        "title": "ReplacedProposalOut",
+        "description": "El precio que proponía la app antes de cambiarlo a mano: «Cambiado por ti. Antes: …»."
       },
       "ReviewReasonOut": {
         "properties": {
@@ -3625,6 +7310,32 @@
         ],
         "title": "SuspiciousContentOut"
       },
+      "TaxRowOut": {
+        "properties": {
+          "rate": {
+            "type": "string",
+            "pattern": "^(4|10|21)$",
+            "title": "Rate"
+          },
+          "base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Base"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rate",
+          "base",
+          "amount"
+        ],
+        "title": "TaxRowOut"
+      },
       "UploadOut": {
         "properties": {
           "items": {
@@ -3659,6 +7370,163 @@
         ],
         "title": "UploadOut",
         "description": "Un resultado por fichero, en el orden en que se subieron."
+      },
+      "UsualPriceOut": {
+        "properties": {
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsualPriceValueOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` sin muestras."
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/UsualPriceSampleOut"
+            },
+            "type": "array",
+            "title": "Samples"
+          },
+          "samples_truncated": {
+            "type": "boolean",
+            "title": "Samples Truncated"
+          },
+          "capped": {
+            "type": "boolean",
+            "title": "Capped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "price",
+          "samples",
+          "samples_truncated",
+          "capped"
+        ],
+        "title": "UsualPriceOut"
+      },
+      "UsualPriceSampleOut": {
+        "properties": {
+          "source_kind": {
+            "type": "string",
+            "enum": [
+              "factura_emitida",
+              "presupuesto",
+              "factura_historica",
+              "presupuesto_historico"
+            ],
+            "title": "Source Kind"
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "issue_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Issue Date"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "unit_price": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Unit Price"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "outlier": {
+            "type": "boolean",
+            "title": "Outlier"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_kind",
+          "source_id",
+          "number",
+          "issue_date",
+          "description",
+          "unit_price",
+          "quantity",
+          "unit",
+          "outlier"
+        ],
+        "title": "UsualPriceSampleOut"
+      },
+      "UsualPriceValueOut": {
+        "properties": {
+          "median": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Median"
+          },
+          "min": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Min"
+          },
+          "max": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Max"
+          },
+          "sample_count": {
+            "type": "integer",
+            "title": "Sample Count"
+          },
+          "excluded_count": {
+            "type": "integer",
+            "title": "Excluded Count"
+          },
+          "reliable": {
+            "type": "boolean",
+            "title": "Reliable",
+            "description": "RN-07: con menos de 3 muestras no se propone solo."
+          }
+        },
+        "type": "object",
+        "required": [
+          "median",
+          "min",
+          "max",
+          "sample_count",
+          "excluded_count",
+          "reliable"
+        ],
+        "title": "UsualPriceValueOut"
       },
       "VatRowValues": {
         "properties": {
@@ -4006,6 +7874,68 @@
           "pending_reasons"
         ],
         "title": "ApprovalBlockedProblem",
+        "type": "object"
+      },
+      "MissingSendDataProblem": {
+        "additionalProperties": true,
+        "description": "422 `/problemas/faltan-datos-para-enviar`: un `Problem` con lo que falta (D5).",
+        "properties": {
+          "type": {
+            "const": "/problemas/faltan-datos-para-enviar",
+            "title": "Type",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "status": {
+            "const": 422,
+            "title": "Status",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detail"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldError"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Errors"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/MissingDataOut"
+            },
+            "title": "Missing",
+            "type": "array"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "missing"
+        ],
+        "title": "MissingSendDataProblem",
         "type": "object"
       },
       "ChatEntityOut": {

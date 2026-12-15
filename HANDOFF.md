@@ -15,21 +15,29 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **`main`:** protegida desde el 17/11/2026: check `ci` obligatorio, rama al día, conversaciones resueltas, también para administradores y sin force push.
 - **Demo de portafolio sin despliegue hasta el Bloque 12** (Borja, 17/11/2026; plan maestro §1.5, ADR-014): todo se construye y se prueba en local. La 1.0.0 es la demo que supera la Parte II, y publicarla no abre el registro mientras quede algún pendiente legal (RN-13).
 - **README para reclutadores:** su tabla de estado se actualiza al cerrar cada bloque, en un PR de documentación aparte desde `main`. El del Bloque 6 va en la rama `docs-cierre-bloque-06` (10/12/2026), junto con este HANDOFF.
-- **Siguiente bloque: Bloque 7, presupuestos.** Rama `bloque-07-presupuestos`, desde `main`, cuando se integre el PR de documentación.
+- **Bloque en curso: Bloque 7, presupuestos.** Rama `bloque-07-presupuestos`, desde `main` (`a86bbf4`).
   - Alcance: plan maestro, «Bloque 7» (RF-PR-01 a 06 y 08, RF-CF-02, RN-06, `PdfRenderPort`, cierre de ADR-023); `docs/pendientes.md`, sección «Bloques 7 y 8».
   - Criterio de terminado: escenario «presupuesto por voz con precios del histórico» en verde, con texto en lugar de voz hasta el Bloque 9.
 
 ## Siguiente acción
 
-1. Borja revisa e integra el PR de `docs-cierre-bloque-06` (README con el Bloque 6 «Integrado» y este HANDOFF).
-2. Crear `bloque-07-presupuestos` desde `main`.
-3. Fase 1 del Bloque 7: propuesta de decisiones del hilo principal para que Borja la apruebe antes de escribir código. Temas abiertos de `docs/pendientes.md` que piden decisión:
-   - contador de presupuestos frente a los `P-2026-00NN` que carga `seed_demo` (M-5 del Bloque 3);
-   - tarjeta de confirmación de `PendingAction` y primer ejecutor: `audit_events` (aún no existe la tabla), resultado guardado del ejecutor y las notas de seguridad S6-15, con S6-06, que sube a alta con las escrituras;
-   - `PdfRenderPort` con ReportLab, que reutiliza la factura del Bloque 8;
-   - indexar los presupuestos que emite la app, para que RF-PR-02 los vea en la demo;
-   - cierre de ADR-023 (precios de referencia robustos);
-   - qué menores R6-06 a R6-09 y R6-16 entran en el 7 y cuáles en el 8.
+- PR #14 (README y HANDOFF del cierre del Bloque 6) integrada (`a86bbf4`, 10/12/2026). Rama `bloque-07-presupuestos` creada desde ahí.
+- **Fase 1 del Bloque 7: aprobada por Borja (10/12/2026).** Propuesta de `arquitecto-python` aprobada entera, con el cambio de invariante de D2 y las diez recomendaciones (P1 a P10). Engram: `bloque-7/propuesta-fase-1` y `bloque-7/decisiones-fase-1`.
+  - Al Bloque 7 van M-5, la tarjeta y el primer ejecutor de `PendingAction`, `audit_events` (ADR-035 nuevo), el resultado del ejecutor, S6-15 con S6-06, el indexado de los presupuestos de la app, schemathesis con caminos felices y R6-06, 07, 08 y 16. Al Bloque 8, cobros, emisión, SQLSTATE `KZF*` y R6-09.
+  - Sin gasto en la API de pago: el escenario de terminado pasa con `FakeLlm`.
+- **Diseño aprobado (10/12/2026):** `docs/07-diseno-presupuestos.md` (`ui-ux`, CA-PR-01 a 120). Borja aprobó sus decisiones D1 a D5 (Engram `bloque-7/decisiones-diseno`): la validez cuenta desde el envío, el envío no se revierte, el IVA sale de la regla y no hay selector, con una versión nueva en borrador no se acepta ni se rechaza la enviada, y una línea sin precio impide enviar. En la v1 no se borra ningún presupuesto; solo se descarta una versión nueva sin enviar. El cliente no cambia tras crear el borrador.
+- **Fase 2.0, dominio: hecha (10/12/2026).** Engram `bloque-7/dominio-fase-2-0`. `arquitecto-python`: `quote.py` reescrito, `price_proposal.py`, `domain/audit/`, `spain_time.py` (R6-06), puertos de auditoría y de PDF, ADR-034 y 035 «Propuesto», precisión en ADR-023, `docs/02` y glosario. El hilo principal lo verificó: estáticas en verde y 3201 pruebas unitarias; la integración espera a la migración 0019.
+- **Fases 2.0b y 2.1: hechas (10/12/2026, `backend-fastapi`).** Engram `bloque-7/backend-fase-2-1`. Migración 0019, repositorios con `next_number`, `audit_events`, resultado de las propuestas, doble en memoria, casos de uso de presupuestos, catálogo y clientes, API y contrato regenerado; `seed_demo` envía con `SendQuote`.
+  - Desviaciones aceptadas por el hilo principal: clave foránea simple de `audit_events.user_id` a `users`, porque en la demo actúa el usuario de la cuenta padre (repasarla en la revisión de seguridad); `reference_price` obligatorio en la API del catálogo; `POST /revise` explícito; las demos no caducan presupuestos.
+  - **Verificación del hilo principal:** backend con estáticas en verde, 4381 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract) y cobertura de `domain/` del 99 %; frontend con type-check, eslint y build, pero falla `problem.test.ts` porque los 19 slugs nuevos no tienen mensaje en la SPA (lo arregla la 2.3).
+- **Fases 2.2 y 2.3: hechas (15/12/2026).** Todo el bloque hasta aquí está en un commit local, sin push. Se cortaron el 10/12/2026 sin informe; las terminó el hilo principal.
+  - 2.2: propuesta de líneas calculada en el servidor, mediana sin atípicos (3,5 y margen mínimo del 15 %), sugerencias del catálogo con descarte permanente por cuenta (tabla `catalog_suggestion_dismissals`, en la 0019) y evaluación 4.7 local (`docs/04` §7.8).
+  - 2.3: SPA de presupuestos, catálogo y sugerencias. El editor pide el precio al terminar el concepto o cambiar la unidad de una línea sin precio. Sin PDF (2.4) ni tarjeta del chat (2.5).
+  - **Verificación del hilo principal:** backend con estáticas y trazabilidad en verde, 4453 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract) y cobertura de `domain/` del 99 %; frontend con type-check, eslint, 528 pruebas y build. Sin probar a mano en el navegador.
+- **ADR-023 «Aceptado» (Borja, 15/12/2026),** con la regla nueva del margen del 15 %.
+- **Modelo de los agentes:** `arquitecto-vue` pasa a Opus (Borja, 15/12/2026), en su definición y en los dos planes.
+- **Siguiente acción: fase 2.4**, PDF del presupuesto y compartir.
+- Fases que quedan: 2.4 PDF y compartir (ReportLab y Pillow a ejecución, P7); 2.5 agente; 2.6 indexado; 2.7 QA; 3 revisión de seguridad; 4 cierre.
 
 ## Pendiente
 

@@ -25,13 +25,16 @@ from types import MappingProxyType
 from typing import Protocol
 
 from kapataz.application.ports.persistence import UnitOfWork
-from kapataz.domain.assistant.pending_action import PendingAction
+from kapataz.domain.assistant.pending_action import ExecutionResult, PendingAction
 from kapataz.domain.assistant.tools import TOOL_CATALOG, ToolKind, ToolName
 
 
 class PendingActionExecutor(Protocol):
-    async def execute(self, uow: UnitOfWork, action: PendingAction) -> None:
+    async def execute(self, uow: UnitOfWork, action: PendingAction) -> ExecutionResult:
         """Hace la operación de ``action``, ya confirmada, dentro de ``uow`` (sin ``commit``).
+
+        Devuelve lo que creó (clase e id), que se guarda en la propuesta
+        (migración 0019) para devolverlo en un segundo Confirmar.
 
         Un error del dominio (por ejemplo, RN-F-10) deshace la confirmación
         entera y llega a la API con su problema.

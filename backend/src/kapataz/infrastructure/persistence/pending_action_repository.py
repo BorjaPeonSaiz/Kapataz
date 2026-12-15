@@ -5,9 +5,10 @@ lectura para confirmar o descartar bloquea la fila (``FOR UPDATE``): un doble
 clic espera a la primera petición y encuentra la propuesta ya resuelta. Se
 busca por la clave primaria (``pk_pending_actions``).
 
-Solo se actualizan ``status``, ``resolved_at`` y ``executed_at``, las columnas
-que la app puede cambiar; el trigger ``pending_actions_check_update``
-(``KZR04``) rechaza cualquier otra cosa.
+Solo se actualizan ``status``, ``resolved_at``, ``executed_at`` y el resultado
+(``result_kind``, ``result_id``, al ejecutarse), las columnas que la app puede
+cambiar; el trigger ``pending_actions_check_update`` (``KZR04``) rechaza
+cualquier otra cosa.
 """
 
 from sqlalchemy import select, update
@@ -16,6 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.assistant.ids import AgentRunId, ConversationId, PendingActionId
 from kapataz.domain.assistant.pending_action import (
+    ExecutionResult,
+    ExecutionResultKind,
     PayloadFingerprint,
     PendingAction,
     PendingActionSignature,
@@ -49,9 +52,21 @@ class SqlPendingActionRepository:
                 expires_at=action.expires_at,
                 resolved_at=action.resolved_at,
                 executed_at=action.executed_at,
+                **_result_values(action.result),
             )
         )
         await self._session.flush()
+
+    async def get(self, action_id: PendingActionId) -> PendingAction | None:
+        row = await self._session.scalar(
+            select(PendingActionRow)
+            .where(
+                PendingActionRow.tenant_id == self._scope.tenant_id,
+                PendingActionRow.id == action_id,
+            )
+            .execution_options(populate_existing=True)
+        )
+        return None if row is None else _to_domain(row)
 
     async def get_for_update(self, action_id: PendingActionId) -> PendingAction | None:
         row = (
@@ -79,12 +94,22 @@ class SqlPendingActionRepository:
                 status=action.status.value,
                 resolved_at=action.resolved_at,
                 executed_at=action.executed_at,
+                **_result_values(action.result),
             )
             .execution_options(synchronize_session=False)
         )
 
 
+def _result_values(result: ExecutionResult | None) -> dict[str, object]:
+    if result is None:
+        return {"result_kind": None, "result_id": None}
+    return {"result_kind": result.kind.value, "result_id": result.id}
+
+
 def _to_domain(row: PendingActionRow) -> PendingAction:
+    result = None
+    if row.result_kind is not None and row.result_id is not None:
+        result = ExecutionResult(ExecutionResultKind(row.result_kind), row.result_id)
     return PendingAction(
         id=PendingActionId(row.id),
         tenant_id=TenantId(row.tenant_id),
@@ -100,4 +125,5 @@ def _to_domain(row: PendingActionRow) -> PendingAction:
         expires_at=row.expires_at,
         resolved_at=row.resolved_at,
         executed_at=row.executed_at,
+        result=result,
     )

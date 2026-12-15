@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -56,8 +57,10 @@ def test_el_contenido_sale_del_dataset_en_la_cuenta_dada(dataset: SyntheticDatas
     assert str(content.professional.iban) == data.professional.iban.replace(" ", "")
     assert len(content.customers) == len(data.customers)
     assert len(content.catalog) == len(data.catalog)
-    # Los del dataset y, detrás, los enviados de la facturación de ejemplo.
-    quotes = (*data.quotes, *demo_billing(data).sent_quotes)
+    # Los del dataset y, detrás, los enviados de la facturación de ejemplo, que
+    # entran en borrador: los envía después SendQuote (send_demo_quotes).
+    to_send = demo_billing(data).sent_quotes
+    quotes = (*data.quotes, *(replace(quote, status=QuoteStatus.DRAFT) for quote in to_send))
     assert len(content.quotes) == len(quotes)
     entities = [
         *((c.tenant_id, c.created_at) for c in content.customers),
@@ -77,7 +80,9 @@ def test_el_contenido_sale_del_dataset_en_la_cuenta_dada(dataset: SyntheticDatas
         base = sum((line.amount for line in expected.lines), Decimal("0.00"))
         assert version.base == Money(base)
         assert version.recipient_type is expected.recipient_type
-        assert version.valid_until == expected.valid_until
+        sent = quote.status is not QuoteStatus.DRAFT
+        assert version.valid_until == (expected.valid_until if sent else None)
+        assert version.validity_days == (expected.valid_until - expected.issue_date).days
         for line, source in zip(expected.lines, version.lines, strict=True):
             if line.catalog_key is None:
                 assert source.price_source.kind is PriceSourceKind.MANUAL

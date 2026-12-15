@@ -99,3 +99,44 @@ def test_un_unico_extremo_se_excluye(cents, factor):
     extreme = Money(Decimal(max(cents) * factor) / 100)
     flags = outliers([*prices, extreme])
     assert flags[-1]
+
+
+# ------------------------------------------------------- margen del 15 % (ADR-023)
+
+
+def test_un_precio_a_menos_del_15_por_ciento_de_la_mediana_no_es_atipico():
+    # Con precios redondeados que se repiten la MAD es cero: sin el margen,
+    # 32,00 € (un 10 % más) quedaba fuera dos veces de cinco.
+    prices = _prices("29.00", "29.00", "29.00", "32.00", "32.00")
+    assert outliers(prices) == (False,) * 5
+    price = usual_price(prices)
+    assert price is not None
+    assert (price.minimum, price.maximum, price.excluded_count) == (*_prices("29.00", "32.00"), 0)
+
+
+def test_con_la_mad_casi_cero_un_6_por_ciento_sigue_contando():
+    # Caso real del generador: la MAD es el 0,4 % de la mediana.
+    prices = _prices("34.78", "34.92", "35.09", "37.33", "34.14", "35.09")
+    assert not any(outliers(prices))
+
+
+def test_pasado_el_margen_decide_la_mad():
+    prices = _prices("100.00", "101.00", "99.00", "100.00", "116.00")
+    # 116,00 se aleja un 16 % y su puntuación z pasa de 3,5: atípico.
+    assert outliers(prices)[-1]
+    # Con muestras muy dispersas, el mismo 16 % es normal.
+    spread = _prices("80.00", "100.00", "120.00", "90.00", "116.00")
+    assert not outliers(spread)[-1]
+
+
+@given(
+    st.lists(st.integers(min_value=1_00, max_value=10_000_00), min_size=3, max_size=30),
+)
+def test_ninguna_muestra_a_menos_del_15_por_ciento_de_la_mediana_se_excluye(cents):
+    prices = [Money(Decimal(c) / 100) for c in cents]
+    ordered = sorted(price.as_fraction() for price in prices)
+    middle = len(ordered) // 2
+    center = ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) / 2
+    for price, outlier in zip(prices, outliers(prices), strict=True):
+        if abs(price.as_fraction() - center) <= center * 15 / 100:
+            assert not outlier

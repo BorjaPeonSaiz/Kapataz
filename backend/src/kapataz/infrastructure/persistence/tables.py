@@ -241,6 +241,23 @@ class CatalogItemRow(Base):
     origin: Mapped[str] = mapped_column(String(16))
     is_material: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Archivar no borra (migración 0019, docs/07 §9.3).
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CatalogSuggestionDismissalRow(Base):
+    """Sugerencia del histórico que el usuario descartó (migración 0019, docs/07 §9.4).
+
+    ``unit_key`` vacío: el histórico no traía la unidad y vale para todas.
+    """
+
+    __tablename__ = "catalog_suggestion_dismissals"
+    __table_args__ = (CheckConstraint("concept_key <> ''", name="concept_key"),)
+
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    concept_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    unit_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    dismissed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class QuoteRow(Base):
@@ -256,12 +273,15 @@ class QuoteRow(Base):
         Index("ix_quotes_tenant_id_customer_id", "tenant_id", "customer_id"),
         # Listado de presupuestos por fecha (migración 0018).
         Index("ix_quotes_tenant_id_created_at", "tenant_id", "created_at"),
+        # La tarea diaria que caduca los enviados (migración 0019).
+        Index("ix_quotes_tenant_id_sent", "tenant_id", postgresql_where=text("status = 'sent'")),
         CheckConstraint(
             "status IN ('draft', 'sent', 'accepted', 'rejected', 'expired', "
             "'partially_invoiced', 'invoiced')",
             name="status",
         ),
         CheckConstraint("number >= 1", name="number_positive"),
+        CheckConstraint("lock_version >= 0", name="lock_version"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -272,6 +292,8 @@ class QuoteRow(Base):
     number: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(24))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Bloqueo optimista (migración 0019, ADR-034).
+    lock_version: Mapped[int] = mapped_column(Integer, server_default=text("0"))
 
 
 class QuoteVersionRow(Base):
@@ -293,10 +315,17 @@ class QuoteVersionRow(Base):
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
     quote_id: Mapped[UUID]
     version: Mapped[int] = mapped_column(Integer)
-    recipient_type: Mapped[str] = mapped_column(String(16))
+    # Nulo en un borrador (migración 0019): se exige en la versión enviada.
+    recipient_type: Mapped[str | None] = mapped_column(String(16))
     dwelling_over_two_years: Mapped[bool | None] = mapped_column(Boolean)
+    # Solo en la versión enviada: el día del envío en España más ``validity_days``.
     valid_until: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    subject: Mapped[str | None] = mapped_column(String(200))
+    conditions: Mapped[str | None] = mapped_column(String(2000))
+    validity_days: Mapped[int] = mapped_column(Integer, server_default=text("30"))
+    # Con valor, la versión no cambia (trigger KZQ02).
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class QuoteLineRow(Base):
@@ -331,11 +360,27 @@ class QuoteLineRow(Base):
     price_source: Mapped[str] = mapped_column(String(16))
     price_source_samples: Mapped[int | None] = mapped_column(Integer)
     # Concepto del catálogo o presupuesto parecido que se cita (RN-06). Sin
-    # clave foránea: puede apuntar a dos tablas distintas.
+    # clave foránea: puede apuntar a dos tablas distintas, que dice la clase.
     price_source_reference_id: Mapped[UUID | None]
     discount_pct: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)
     is_material: Mapped[bool] = mapped_column(Boolean)
     outside_works: Mapped[bool] = mapped_column(Boolean)
+    # Migración 0019: la unidad, la mediana completa y la clase de la cita.
+    unit: Mapped[str | None] = mapped_column(String(20))
+    price_source_min: Mapped[Money | None] = mapped_column(Cents())
+    price_source_max: Mapped[Money | None] = mapped_column(Cents())
+    price_source_excluded: Mapped[int | None] = mapped_column(Integer)
+    price_source_reference_kind: Mapped[str | None] = mapped_column(String(24))
+    # La propuesta que el usuario sustituyó a mano (``ReplacedProposal``), con
+    # las mismas columnas del origen y el prefijo ``proposed_``.
+    proposed_unit_price: Mapped[Money | None] = mapped_column(Cents())
+    proposed_price_source: Mapped[str | None] = mapped_column(String(16))
+    proposed_price_source_samples: Mapped[int | None] = mapped_column(Integer)
+    proposed_price_source_min: Mapped[Money | None] = mapped_column(Cents())
+    proposed_price_source_max: Mapped[Money | None] = mapped_column(Cents())
+    proposed_price_source_excluded: Mapped[int | None] = mapped_column(Integer)
+    proposed_price_source_reference_id: Mapped[UUID | None]
+    proposed_price_source_reference_kind: Mapped[str | None] = mapped_column(String(24))
 
 
 class InvoiceRow(Base):
@@ -1421,3 +1466,36 @@ class PendingActionRow(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Qué creó el ejecutor (migración 0019, ADR-035): solo en una ejecutada.
+    result_kind: Mapped[str | None] = mapped_column(String(16))
+    result_id: Mapped[UUID | None]
+
+
+class AuditEventRow(Base):
+    """Evento de negocio, solo de inserción (migración 0019, ADR-035).
+
+    ``subject_id`` no tiene clave foránea: el sujeto puede ser de varias
+    tablas. ``details`` lleva solo ids, enteros y valores de listas cerradas,
+    que valida el dominio. El trigger ``audit_events_append_only`` (``KZA01``)
+    rechaza cambios y borrados.
+    """
+
+    __tablename__ = "audit_events"
+    __table_args__ = (
+        CheckConstraint("actor IN ('user', 'agent_confirmed', 'system')", name="actor"),
+        CheckConstraint("(actor = 'system') = (user_id IS NULL)", name="system_user"),
+        CheckConstraint("subject_kind = 'quote'", name="subject_kind"),
+        CheckConstraint("jsonb_typeof(details) = 'object'", name="details"),
+        Index("ix_audit_events_tenant_id_subject_id", "tenant_id", "subject_id", "occurred_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    actor: Mapped[str] = mapped_column(String(16))
+    # Sin la cuenta: en el espacio de demostración actúa el usuario de la cuenta padre.
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    event_type: Mapped[str] = mapped_column(String(32))
+    subject_kind: Mapped[str] = mapped_column(String(16))
+    subject_id: Mapped[UUID]
+    details: Mapped[dict[str, object]] = mapped_column(JSONB)

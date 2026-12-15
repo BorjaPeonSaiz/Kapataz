@@ -13,6 +13,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from kapataz.application.errors import PendingActionRuleError
 from kapataz.application.use_cases.pending_actions.common import PendingActionNotFoundError
@@ -24,7 +25,12 @@ from kapataz.application.use_cases.pending_actions.discard_pending_action import
 )
 from kapataz.domain.accounts.model import AuthenticatedUser, SessionId
 from kapataz.domain.assistant.errors import PendingActionExpiredError
-from kapataz.domain.assistant.pending_action import PENDING_ACTION_TTL, PendingActionStatus
+from kapataz.domain.assistant.pending_action import (
+    PENDING_ACTION_TTL,
+    ExecutionResult,
+    ExecutionResultKind,
+    PendingActionStatus,
+)
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from tests.assistant_support import add_agent_rows
@@ -82,12 +88,57 @@ def test_confirmar_deja_la_fila_ejecutada_pasando_por_confirmada(app_factory, da
     [row] = run_sql(
         database,
         APP_ROLE,
-        "SELECT status, resolved_at, executed_at FROM pending_actions WHERE id = :id",
+        "SELECT status, resolved_at, executed_at, result_kind, result_id "
+        "FROM pending_actions WHERE id = :id",
         {"id": action.id},
         tenant_id=user.tenant_id,
     )
-    assert tuple(row) == ("executed", clock.now(), clock.now())
+    # Lo que creó el ejecutor queda en la fila (migración 0019, ADR-035).
+    assert tuple(row) == ("executed", clock.now(), clock.now(), "payment", action.id)
     assert executor.executed == [action.id]
+    assert asyncio.run(stored(app_factory, action)) == result
+    assert result.result == ExecutionResult(ExecutionResultKind.PAYMENT, action.id)
+
+    # Y no cambia después: KZR04 solo deja escribirlo al pasar a ejecutada.
+    with pytest.raises(DBAPIError, match="RN-04"):
+        run_sql(
+            database,
+            APP_ROLE,
+            "UPDATE pending_actions SET result_id = gen_random_uuid() WHERE id = :id",
+            {"id": action.id},
+            tenant_id=user.tenant_id,
+        )
+
+
+def test_el_resultado_no_se_escribe_sin_ejecutar(database, owner):
+    user, action = owner
+
+    # Pendiente, con resultado: el trigger (KZR04) solo lo deja al ejecutar.
+    with pytest.raises(DBAPIError, match="RN-04: el resultado"):
+        run_sql(
+            database,
+            APP_ROLE,
+            "UPDATE pending_actions SET result_kind = 'payment', result_id = id WHERE id = :id",
+            {"id": action.id},
+            tenant_id=user.tenant_id,
+        )
+    run_sql(
+        database,
+        APP_ROLE,
+        "UPDATE pending_actions SET status = 'confirmed', resolved_at = created_at WHERE id = :id",
+        {"id": action.id},
+        tenant_id=user.tenant_id,
+    )
+    # Ejecutada con el resultado de otra herramienta (un cobro no crea un presupuesto).
+    with pytest.raises(DBAPIError, match="ck_pending_actions_result_of_tool"):
+        run_sql(
+            database,
+            APP_ROLE,
+            "UPDATE pending_actions SET status = 'executed', executed_at = created_at, "
+            "result_kind = 'quote', result_id = id WHERE id = :id",
+            {"id": action.id},
+            tenant_id=user.tenant_id,
+        )
 
 
 @pytest.mark.owasp("LLM06")
@@ -96,9 +147,10 @@ def test_dos_confirmaciones_a_la_vez_ejecutan_una_sola_vez(app_factory, owner):
 
     class SlowExecutor(RecordingExecutor):
         async def execute(self, uow, pending):
-            await super().execute(uow, pending)
+            result = await super().execute(uow, pending)
             # La primera retiene el bloqueo: la segunda espera en FOR UPDATE.
             await asyncio.sleep(0.3)
+            return result
 
     executor = SlowExecutor()
     use_case = _confirm(app_factory, executor, FrozenClock(SEED_AT + timedelta(minutes=1)))

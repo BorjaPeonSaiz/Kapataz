@@ -6,6 +6,7 @@ from typing import Protocol
 from uuid import UUID
 
 from kapataz.application.ports.ai_usage import AiUsageRepository
+from kapataz.application.ports.audit import AuditEventRepository
 from kapataz.application.ports.billing_queries import BillingQueries
 from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import HistoricalRepository, SourceDocumentRepository
@@ -109,6 +110,14 @@ class AccountRepository(Protocol):
         """Revoca todas las sesiones activas del usuario."""
         ...
 
+    async def first_user_id(self, tenant_id: TenantId) -> UserId | None:
+        """El usuario más antiguo de la cuenta, o None si no tiene ninguno.
+
+        Solo para las herramientas de operador que actúan en nombre de la
+        cuenta (``seed_demo`` envía sus presupuestos como su usuario).
+        """
+        ...
+
     async def tenant_ids_with_users(self) -> tuple[TenantId, ...]:
         """Las cuentas que tienen algún usuario, por id; solo identificadores.
 
@@ -126,8 +135,9 @@ class UnitOfWork(Protocol):
     (``repositories``).
 
     Si salta una regla que guarda la base de datos (factura emitida, histórico
-    importado), al escribir o en ``commit()``, sale del bloque como su
-    ``DatabaseRuleError`` (``application.errors``), con su slug.
+    importado, versión enviada de un presupuesto, registro de eventos), al
+    escribir o en ``commit()``, sale del bloque como su ``DatabaseRuleError``
+    (``application.errors``), con su slug.
     """
 
     @property
@@ -196,6 +206,11 @@ class UnitOfWork(Protocol):
     @property
     def pending_actions(self) -> PendingActionRepository:
         """Propuestas del agente de la cuenta fijada (ADR-018)."""
+        ...
+
+    @property
+    def audit_events(self) -> AuditEventRepository:
+        """Registro de eventos de la cuenta fijada, en esta transacción (ADR-035)."""
         ...
 
     async def set_tenant(self, tenant_id: TenantId) -> None:

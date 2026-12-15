@@ -242,7 +242,7 @@ async def _ranking(run: _Run, step: Step) -> Result:
 
 
 async def _price(run: _Run, step: Step, concept: str) -> Result:
-    result = await GetUsualPrice(run.factory).execute(run.demo.tenant_id, concept)
+    result = await GetUsualPrice(run.factory, run.clock).execute(run.demo.tenant_id, concept)
     figures: list[str] = []
     if result.price is not None:
         values = {

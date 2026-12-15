@@ -24,6 +24,8 @@ from kapataz.domain.assistant.pending_action import (
     MAX_PAYLOAD_LENGTH,
     PENDING_ACTION_TTL,
     SIGNING_FORMAT,
+    ExecutionResult,
+    ExecutionResultKind,
     PayloadFingerprint,
     PendingAction,
     PendingActionSignature,
@@ -69,6 +71,10 @@ class ExplodingSigner(DictSigner):
 class TruthySigner(DictSigner):
     def verify(self, message: bytes, signature: PendingActionSignature) -> bool:
         return "sí"  # type: ignore[return-value]
+
+
+# Lo que crea el ejecutor de la herramienta de las pruebas (``proponer_cobro``).
+RESULT = ExecutionResult(ExecutionResultKind.PAYMENT, uuid4())
 
 
 def _propose(clock=None, signer=None, **overrides) -> PendingAction:
@@ -290,18 +296,18 @@ def test_se_ejecuta_una_sola_vez():
     with pytest.raises(PendingActionAlreadyConfirmedError):
         confirmed.confirm(tenant_id=TENANT, user_id=USER, clock=clock, signer=signer)
     clock.advance(timedelta(seconds=2))
-    executed = confirmed.mark_executed(clock=clock)
+    executed = confirmed.mark_executed(clock=clock, result=RESULT)
     assert executed.status is PendingActionStatus.EXECUTED
     assert executed.executed_at == START + timedelta(seconds=2)
     with pytest.raises(InvalidPendingActionTransitionError):
-        executed.mark_executed(clock=clock)
+        executed.mark_executed(clock=clock, result=RESULT)
     with pytest.raises(PendingActionAlreadyConfirmedError):
         executed.confirm(tenant_id=TENANT, user_id=USER, clock=clock, signer=signer)
 
 
 def test_una_pendiente_no_se_ejecuta_sin_confirmar():
     with pytest.raises(InvalidPendingActionTransitionError):
-        _propose().mark_executed(clock=FrozenClock(START))
+        _propose().mark_executed(clock=FrozenClock(START), result=RESULT)
 
 
 def test_descartar_es_definitivo():
@@ -311,7 +317,7 @@ def test_descartar_es_definitivo():
     with pytest.raises(InvalidPendingActionTransitionError):
         discarded.confirm(tenant_id=TENANT, user_id=USER, clock=clock, signer=DictSigner())
     with pytest.raises(InvalidPendingActionTransitionError):
-        discarded.mark_executed(clock=clock)
+        discarded.mark_executed(clock=clock, result=RESULT)
     with pytest.raises(InvalidPendingActionTransitionError):
         discarded.discard(tenant_id=TENANT, user_id=USER, clock=clock)
 
@@ -337,7 +343,7 @@ def test_ninguna_secuencia_de_pasos_ejecuta_dos_veces_ni_sin_confirmar_a_tiempo(
                 case "expire":
                     action = action.expire(clock=clock)
                 case "execute":
-                    action = action.mark_executed(clock=clock)
+                    action = action.mark_executed(clock=clock, result=RESULT)
                     executions += 1
                 case _:
                     clock.advance(timedelta(minutes=11))

@@ -31,6 +31,8 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - La base de datos no comprueba que el tipo de IVA encaje con el destinatario ni que la copia coincida con la versión del presupuesto (consultar al asesor antes de fijar la regla); `quote_versions` no tiene el CHECK de la vivienda.
 - Una rectificativa sin presupuesto toma el destinatario de quien la crea; atarla al de la factura rectificada.
 - Vivienda alquilada en `recipient_type`, según el RDL 29/2026 (depende del asesor).
+- Inversión del sujeto pasivo en los presupuestos: `quote_totals` no la tiene en cuenta (ADR-034; `arquitecto-python`, 10/12/2026). Revisarla con el asesor junto con la de las facturas.
+- Unidad en las facturas emitidas: `LineItem` e `invoice_lines` no guardan la unidad, así que la propuesta de precios (ADR-023) no filtra por unidad sus muestras (`arquitecto-python`, 10/12/2026). Valorar añadirla en el Bloque 8.
 - Espacio de demostración (RN-13): los triggers impiden borrar sus facturas emitidas; la función de mantenimiento necesitará una excepción controlada.
 - RF-CO-03 completo: en el Bloque 6 solo enlazan las fuentes que son documentos del histórico; las facturas, los presupuestos y los clientes que cita el chat se muestran sin enlace hasta que tengan vista en la SPA (Borja, 08/12/2026).
 - Tarjeta de confirmación de `PendingAction` en el chat y primeros ejecutores del registro (el Bloque 6 deja los endpoints y el registro vacío).

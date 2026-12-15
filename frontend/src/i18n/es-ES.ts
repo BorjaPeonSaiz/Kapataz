@@ -1,5 +1,10 @@
 // Textos de usuario en español de España (RNF-11). Claves por funcionalidad.
+import quotes from "./quotes";
+import catalog from "./catalog";
+
 export default {
+  quotes,
+  catalog,
   app: {
     name: "Kapataz",
     skipToContent: "Saltar al contenido",
@@ -7,6 +12,7 @@ export default {
       label: "Principal",
       chat: "Chat",
       documents: "Documentos",
+      quotes: "Presupuestos",
     },
   },
   common: {
@@ -68,6 +74,34 @@ export default {
       pendingActionRejected: "Esa propuesta ya se descartó y no se puede usar.",
       pendingActionNoExecutor: "Todavía no se puede hacer esa acción desde el asistente.",
       pendingActionStateChange: "Esa propuesta ya no admite ese cambio.",
+      quoteNotFound: "Este presupuesto no existe o ya no está disponible.",
+      versionNotFound: "Esa versión del presupuesto no existe.",
+      quoteInvalid:
+        "El presupuesto tiene datos que no son válidos. Revísalos e inténtalo de nuevo.",
+      lineInvalid: "Una línea no es válida. Revisa el concepto, la cantidad y el precio.",
+      lineNotFound: "Una línea ya no está en el presupuesto. Carga lo último e inténtalo de nuevo.",
+      tooManyLines: "El presupuesto tiene demasiadas líneas. Reparte la obra en dos presupuestos.",
+      missingSendData: "Falta algo para poder enviarlo. No se ha enviado nada.",
+      quoteModified:
+        "Este presupuesto ha cambiado en otro sitio. Carga lo último para seguir editando.",
+      quoteNotEditable:
+        "Este presupuesto ya está enviado, así que no se puede editar. Puedes crear una versión nueva.",
+      newVersionUnsent: "Tienes una versión nueva sin enviar. Envíala o descártala primero.",
+      quoteStateChange: "El presupuesto no admite ese cambio ahora. Recarga para ver cómo está.",
+      quoteNumberOrCustomerImmutable:
+        "El número y el cliente de un presupuesto no se cambian. Para otro cliente, duplica el presupuesto.",
+      sentVersionImmutable: "Una versión enviada no se modifica. Crea una versión nueva.",
+      eventLogImmutable: "El registro de eventos no se puede modificar.",
+      catalogItemNotFound: "Ese concepto no existe o ya no está disponible.",
+      catalogItemInvalid: "El concepto no es válido. Revisa el nombre, la unidad y el precio.",
+      catalogItemDuplicate: "Ya tienes un concepto con este nombre. Elige otro o edita el que hay.",
+      lineCatalogItemNotFound:
+        "El concepto del catálogo de una línea ya no existe. Elígelo de nuevo.",
+      auditEventInvalid: "El evento no es válido.",
+      unitInvalid: "La unidad no es válida. Elige otra de la lista.",
+      similarQuoteNotFound: "El presupuesto parecido, o esa línea suya, ya no existe.",
+      suggestionUnavailable:
+        "Esta sugerencia ya no está disponible: tu histórico ha cambiado desde que la viste.",
       unknown:
         "No se ha podido completar la acción. Inténtalo de nuevo; si sigue igual, escríbenos.",
     },

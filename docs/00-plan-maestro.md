@@ -399,6 +399,11 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | Concepto | Trabajo o material facturable genérico («punto de luz») | `CatalogItem` |
 | Línea | Concepto concreto con cantidad y precio dentro de un documento | `LineItem` |
 | Presupuesto | Oferta con validez, versionable | `Quote` |
+| Versión del presupuesto | Contenido de un presupuesto en un momento: destinatario, asunto, condiciones, validez y líneas. La enviada no cambia; modificarla crea otra en borrador (ADR-034) | `QuoteVersion` |
+| Enviar (un presupuesto) | Marcarlo como enviado al compartir o descargar su PDF; fija su fecha y su validez y no se deshace (ADR-034) | `Quote.send()`, `sent_at` |
+| Validez | Días que vale un presupuesto desde que se envía (30 por defecto); su fecha límite sale de ahí | `validity_days`, `valid_until` |
+| Origen del precio | De dónde sale el precio de una línea: presupuesto parecido, catálogo, mediana del histórico, a mano o sin precio (RN-06) | `PriceSource` |
+| Precio habitual | Mediana sin atípicos de los precios cobrados por un concepto, con sus muestras y su rango (RN-07, ADR-023) | `UsualPrice`; cada precio cobrado, `PricePoint` |
 | Factura | Documento fiscal emitido por la app, inmutable | `Invoice` |
 | Rectificativa | Factura que corrige otra | `CorrectiveInvoice` |
 | Fase de facturación | Parte de un presupuesto que se factura por separado: anticipo, certificación o final | `BillingPhase` |
@@ -422,14 +427,15 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | Resultado de búsqueda | Documento del histórico que encuentra una búsqueda, con los fragmentos que lo hicieron salir | `SearchHit` (con `MatchedChunk`) |
 | Modelo de embeddings | Modelo que convierte un fragmento o una consulta en un vector para buscar por significado; cambiarlo es reindexar | `EmbeddingModel` |
 | Indexar / Reindexar | Trocear un documento aprobado del histórico y guardar sus fragmentos y vectores / volver a hacerlo con todos los de una cuenta | `IndexHistoricalDocument` / `ReindexAccount` |
-| Borrador | Documento aún editable, sin número definitivo | estado `draft` |
+| Borrador | Documento aún editable. Una factura en borrador no tiene número; un presupuesto lo tiene desde que se crea (ADR-034) | estado `draft` |
 | Emisión | Paso de borrador a factura numerada e inmutable | `issue()` |
 | Registro de facturación | Registro encadenado de cada emisión, según Verifactu | `BillingRecord` |
 | Herramienta | Función que el agente puede invocar, de lectura o de escritura (§4.6) | `ToolSpec`, con su nombre `ToolName`, en el catálogo `TOOL_CATALOG` |
 | Conversación | Mensajes entre un usuario y el agente, con su texto real; se guardan 90 días | tabla `conversations` y `conversation_messages` (`ConversationId`) |
 | Turno del agente | Lo que hace el agente para responder un mensaje: llamadas al modelo y a herramientas, con su traza y su resultado | tabla `agent_runs` (`AgentRunId`, `AgentRunOutcome`); cada llamada a una herramienta, en `agent_steps` |
 | Lista blanca del turno | Herramientas que el servidor deja ejecutar en un turno, dentro de la lista fija que se ofrece en la ruta (ADR-019) | `TurnToolPolicy` |
-| Propuesta (acción pendiente) | Escritura que propone el agente y que solo se hace si el usuario la confirma en la interfaz; firmada y con caducidad (RN-04, ADR-018) | `PendingAction` |
+| Propuesta (acción pendiente) | Escritura que propone el agente y que solo se hace si el usuario la confirma en la interfaz; firmada y con caducidad (RN-04, ADR-018) | `PendingAction`; lo que creó al ejecutarse, `ExecutionResult` |
+| Evento de negocio | Constancia de quién hizo qué y cuándo con un presupuesto (y, desde el Bloque 8, con facturas y cobros): el usuario, el agente con confirmación o el sistema. Solo se añade, nunca se cambia, y no lleva texto libre (ADR-035) | `AuditEvent`, tabla `audit_events` |
 | Límite de uso de IA | Lo que una cuenta puede consumir de IA en un mes, contado en tokens de entrada equivalentes: cada partida pesa según su precio. El chat y la ingesta cuentan contra el mismo límite, y el usuario ve el porcentaje consumido (ADR-028) | `MonthlyTokenLimit`, con los pesos de `CostWeights`; el uso, en `ai_usage` |
 | Tope global de IA | Lo más que consume toda la plataforma en un mes, en la misma unidad. Alcanzado, el asistente deja de estar disponible para todas las cuentas (ADR-028) | `GlobalLimitReachedError`; la suma, `global_ai_usage` |
 
@@ -862,7 +868,7 @@ kapataz/
 | `ingeniero-ia` | Agente, herramientas, prompts, extracción, RAG, voz, evaluaciones | **Opus 5.5** | Escritura |
 | `qa-testing` | Pirámide de pruebas, trazabilidad, datos sintéticos, E2E, rendimiento | **Opus 5.5** | Escritura |
 | `plataforma-entrega` | Docker, despliegue, CI, copias y observabilidad | **Opus 5.5** | Escritura |
-| `arquitecto-vue` | SPA Vue: arquitectura, estado, streaming, voz en cliente, i18n | **Sonnet 5.5** | Escritura |
+| `arquitecto-vue` | SPA Vue: arquitectura, estado, streaming, voz en cliente, i18n | **Opus 5.5** | Escritura |
 | `ui-ux` | Sistema de diseño, tokens, flujos, accesibilidad, microcopias | **Sonnet 5.5** | Escritura |
 | `documentacion-portafolio` | README, docs de usuario, caso de estudio, guion de demo | **Sonnet 5.5** | Escritura |
 | `seguridad-ia` | STRIDE, OWASP Top 10 para LLM, RGPD, cumplimiento de facturación | **Opus 5.5** | Solo lectura |
@@ -871,8 +877,8 @@ kapataz/
 
 ### 6.2 Criterio de modelos
 
-- **Opus 5.5 para el criterio:** donde un error acaba en una factura mal numerada, en un importe mal calculado, en un agente que ejecuta lo que dice un PDF o en datos de un cliente visibles para otro.
-- **Sonnet 5.5 para la ejecución con feedback inmediato:** frontend, diseño y documentación, donde el build, la captura o la lectura dicen enseguida si está bien.
+- **Opus 5.5 para el criterio:** donde un error acaba en una factura mal numerada, en un importe mal calculado, en un agente que ejecuta lo que dice un PDF o en datos de un cliente visibles para otro. También el frontend (Borja, 15/12/2026).
+- **Sonnet 5.5 para la ejecución con feedback inmediato:** diseño y documentación, donde el build, la captura o la lectura dicen enseguida si está bien.
 - **Fable 5.2 no se asigna por defecto.** Solo como escalado puntual y temporal (cambiando el campo `model:` del agente):
   - la precisión de extracción o de selección de herramienta se estanca por debajo del umbral tras dos iteraciones de `ingeniero-ia`;
   - un fallo intermitente de concurrencia en la numeración que `qa-testing` no reproduce tras dos intentos.
@@ -1054,7 +1060,7 @@ Reglas:
 name: arquitecto-vue
 description: Arquitecto y desarrollador frontend experto en Vue 3, TypeScript, Vite, Pinia, Vue Router, Tailwind y PWA. Úsalo para la estructura de la SPA, componentes, estado, consumo de la API y SSE, service worker, grabación de audio, i18n, rendimiento y pruebas de frontend.
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: sonnet
+model: opus
 ---
 Eres el arquitecto frontend de Kapataz.
 
@@ -1446,13 +1452,13 @@ Excepción aprobada por Borja el 02/12/2026: la búsqueda sola no llega a recall
 - [ ] **PDF del presupuesto** con ReportLab y el sistema visual (RF-PR-06). Puerto nuevo `PdfRenderPort`, con `FakePdfRender`; el PDF de factura del Bloque 8 lo reutiliza.
   - 🤖 `backend-fastapi` · Opus 5.5 + `ui-ux` · Sonnet 5.5
 - [ ] **Compartir el PDF** con el menú de compartir del móvil y descarga en el portátil (RF-PR-08).
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Pantallas:** listado, editor con líneas, vista previa del PDF, tarjeta de propuesta del agente con Confirmar. ∥
-  - 🤖 `arquitecto-vue` · Sonnet 5.5 + `ui-ux` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5 + `ui-ux` · Sonnet 5.5
 - [ ] **Catálogo de conceptos** editable y alimentado por el histórico (RF-CF-02).
-  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
 
-- [ ] **Cerrar ADR-023** (precios de referencia robustos).
+- [x] **Cerrar ADR-023** (precios de referencia robustos).
   - 🤖 `arquitecto-python` · Opus 5.5
 
 **Criterio de terminado:** escenario «presupuesto por voz con precios del histórico» en verde (con texto en lugar de voz hasta el Bloque 9).
@@ -1466,15 +1472,15 @@ Excepción aprobada por Borja el 02/12/2026: la búsqueda sola no llega a recall
 - [ ] **Facturación por fases y trabajos adicionales:** anticipo por importe cobrado, certificación y final por líneas, rectificativa cuando la fase final saldría negativa, tipo de IVA por obra y segunda factura para lo que va al 21 %, control de lo facturado, lo pendiente y la diferencia, aviso al superar lo pendiente, líneas adicionales, cálculo de la fase final y estados del presupuesto (RF-FA-10 a RF-FA-12, RN-F-11 a RN-F-13). **Cerrar ADR-033.**
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Emisión** desde la API y la UI usando el caso de uso del Bloque 2; pantalla de confirmación diferenciada.
-  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
 - [ ] **Rectificativas** por diferencias y por sustitución (RF-FA-04, RN-F-03).
   - 🤖 `arquitecto-python` · Opus 5.5 (modelo) + `backend-fastapi` · Opus 5.5
 - [ ] **Cobros** y estado de cobro (RF-FA-06, RN-F-10).
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Vencimientos, avisos y garantía:** fecha de vencimiento, aviso de facturas vencidas, mensaje de reclamación y retención de garantía (RF-FA-14, RF-FA-15).
-  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
 - [ ] **Compartir el PDF** de la factura (RF-FA-13).
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **PDF de factura** con todos los datos obligatorios; la marca solo aparece en el espacio de demostración (RF-FA-07, RN-F-09).
   - 🤖 `backend-fastapi` · Opus 5.5 + `ui-ux` · Sonnet 5.5
 - [ ] **Exportación** del libro de facturas a CSV y Excel (RF-FA-09).
@@ -1484,7 +1490,7 @@ Excepción aprobada por Borja el 02/12/2026: la búsqueda sola no llega a recall
 - [ ] **Verificador de la cadena** de `BillingRecord` (`kapataz verify-billing-chain`). Comprueba las mismas clases de anomalía que define la AEAT en su esquema de eventos: huella que no corresponde al contenido, registro anterior o posterior que falta, huella anterior que no coincide, y fechas de generación desordenadas o posteriores a la hora actual.
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Pantallas:** listado con filtros, detalle, emisión, facturación por fases con lo pendiente y la diferencia siempre visibles, trabajos adicionales, rectificación y cobro. ∥
-  - 🤖 `arquitecto-vue` · Sonnet 5.5 + `ui-ux` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5 + `ui-ux` · Sonnet 5.5
 
 **Criterio de terminado:** escenarios de numeración concurrente, inmutabilidad, fases, tipo de IVA, vencimiento y garantía en verde a través de la API; la cadena se verifica y detecta una alteración por SQL.
 
@@ -1497,7 +1503,7 @@ Excepción aprobada por Borja el 02/12/2026: la búsqueda sola no llega a recall
 - [ ] **Modelo de Whisper** incluido en la imagen o en un volumen, nunca descargado en ejecución; concurrencia limitada para no agotar la CPU del servidor (RNF-14).
   - 🤖 `ingeniero-ia` · Opus 5.5
 - [ ] **Botón de micrófono** con MediaRecorder, estados visibles y transcripción editable, probado en Android y en iOS (RF-VO-01). ∥
-  - 🤖 `arquitecto-vue` · Sonnet 5.5 + `ui-ux` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5 + `ui-ux` · Sonnet 5.5
 - [ ] **Borrado del audio** al terminar la transcripción, también si falla (RF-VO-03).
   - 🤖 `ingeniero-ia` · Opus 5.5
 - [ ] **Evaluación de transcripción:** WER sobre 30–50 grabaciones tuyas con frases de oficio.
@@ -1510,19 +1516,19 @@ Excepción aprobada por Borja el 02/12/2026: la búsqueda sola no llega a recall
 ### Bloque 10 — Frontend completo, PWA y preparación de producción
 
 - [ ] **Asistente de primer arranque** (RF-CF-01). ∥
-  - 🤖 `arquitecto-vue` · Sonnet 5.5 + `ui-ux` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5 + `ui-ux` · Sonnet 5.5
 - [ ] **Navegación completa, ajustes y exportación de datos** (RF-CF-03). ∥
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Estados de vacío, carga y error** en todas las vistas.
-  - 🤖 `ui-ux` · Sonnet 5.5 + `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `ui-ux` · Sonnet 5.5 + `arquitecto-vue` · Opus 5.5
 - [ ] **Cuentas completas:** recuperar contraseña, sesiones abiertas, TOTP y cierre de cuenta (RF-AC-02, RF-AC-03, RF-AC-04, RF-AC-06).
-  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
 - [ ] **PWA completa:** instalación en Android e iOS, pantalla sin conexión y aviso de nueva versión (RF-MO).
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Registro y pago con Stripe:** Checkout con tarjeta y PayPal, webhooks firmados, recibos, cancelación, 14 días de gracia y paso a solo lectura (RF-PG, RN-12), en el modo de pruebas de Stripe con `stripe listen` para los webhooks. El pago real es un pendiente legal (§1.5). **Cerrar ADR-016.**
-  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
 - [ ] **Zona de superadministración:** modelo y `effort`, límites, costes, suscripciones, cuentas de cortesía y apertura del registro (RF-SA, RN-13, ADR-031).
-  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
 - [ ] **Producción preparada:** TLS, cabeceras de seguridad, límites de peticiones y secretos fuera del repo; procedimiento de despliegue con copia previa y migración probada sobre una copia restaurada, ensayado en local con el mismo Compose. El primer despliegue se hace en el Bloque 12 (§1.5, ADR-014).
   - 🤖 `plataforma-entrega` · Opus 5.5
 - [ ] **Copias de seguridad:** cifradas, con archivado de WAL y simulacro de restauración en local; el envío fuera del servidor queda preparado y se activa con el primer despliegue (RNF-15).
@@ -1572,7 +1578,7 @@ Excepción aprobada por Borja el 02/12/2026: la búsqueda sola no llega a recall
 - [ ] **Envío a la AEAT** con `VerifactuProviderSubmission`, reintentos y gestión de rechazos, probado en el entorno de pruebas (RF-VF-03, RF-VF-04). Corregir y reenviar un registro rechazado funciona también con la cuenta en solo lectura (RN-12).
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Autorización de cada cliente:** paso documentado antes de la primera factura, sin bloquear el resto de la app, con el modelo de la Resolución de 18 de diciembre de 2024 y firma manuscrita con copia del DNI, certificado cualificado o firma electrónica avanzada. Aceptar unas condiciones de uso no sirve como apoderamiento (RF-VF-07). Se otorga a favor de quien envía con su certificado. Confirmar con el proveedor si, al haber dos intermediarios, la AEAT exige convenio de colaboración social a los dos (preguntas frecuentes de desarrolladores, §16.3).
-  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
 - [ ] **Conciliación con la AEAT:** si el proveedor ofrece el servicio de consulta, comparar cada cierto tiempo el estado que guarda la AEAT (correcto, aceptado con errores o anulado) con el de `billing_records`, buscando por `external_ref`, y avisar de las diferencias. La consulta va por ejercicio y mes, y con paginación.
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Exportación de registros** para la Administración (RF-VF-05).

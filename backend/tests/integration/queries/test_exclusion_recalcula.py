@@ -65,7 +65,7 @@ def test_excluir_retira_el_documento_de_totales_precios_y_busqueda(database, app
     index = IndexHistoricalDocument(app_factory, embeddings)
     for document, _ in (scenario.h1, scenario.h2):
         asyncio.run(index.execute(tenant_id, document.id))
-    usual_price = GetUsualPrice(app_factory)
+    usual_price = GetUsualPrice(app_factory, FrozenClock(TODAY))
 
     before = asyncio.run(usual_price.execute(tenant_id, CUADRO))
     assert _total_last_year(app_factory, tenant_id) == _money("1020.00")

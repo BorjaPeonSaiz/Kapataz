@@ -38,7 +38,7 @@ def test_cada_cuenta_ve_solo_lo_suyo(app_factory, scenario):
 
     customers = asyncio.run(SearchCustomers(app_factory).execute(b, "Construcciones Ruiz"))
     ranking = asyncio.run(RankCustomers(app_factory, clock).execute(b, period=_ALL))
-    price = asyncio.run(GetUsualPrice(app_factory).execute(b, CUADRO))
+    price = asyncio.run(GetUsualPrice(app_factory, clock).execute(b, CUADRO))
     invoices = asyncio.run(ListInvoices(app_factory, clock).execute(b))
     quotes = asyncio.run(ListQuotes(app_factory, clock).execute(b))
     unpaid = asyncio.run(ListOutstandingPayments(app_factory, clock).execute(b))

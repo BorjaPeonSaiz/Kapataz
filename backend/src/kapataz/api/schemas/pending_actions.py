@@ -1,7 +1,8 @@
 """Esquemas de las propuestas del agente (ADR-018). No exponen el agregado del dominio (ADR-002).
 
 La respuesta no lleva el contenido de la propuesta ni su firma: la tarjeta de
-confirmación (Bloque 7) lo recibirá por el chat.
+confirmación lo recibe por el chat. Sí lleva lo que creó al ejecutarse
+(``result``: clase e id), para la tarjeta que se recarga (ADR-035).
 """
 
 from datetime import datetime
@@ -16,6 +17,13 @@ PendingActionStatusValue = Literal["pending", "confirmed", "executed", "discarde
 WriteToolValue = Literal[
     "proponer_presupuesto", "proponer_factura", "proponer_cobro", "proponer_rectificativa"
 ]
+
+
+class PendingActionResultOut(BaseModel):
+    """Lo que creó la propuesta al confirmarla: solo la clase y el id."""
+
+    kind: Literal["quote", "invoice", "payment"]
+    id: UUID
 
 
 class PendingActionOut(BaseModel):
@@ -34,6 +42,9 @@ class PendingActionOut(BaseModel):
     expires_at: datetime
     resolved_at: datetime | None = Field(description="Cuándo se confirmó, descartó o caducó.")
     executed_at: datetime | None
+    result: PendingActionResultOut | None = Field(
+        description="Lo que creó al ejecutarse (el presupuesto, la factura o el cobro)."
+    )
 
 
 def pending_action_out(action: PendingAction) -> PendingActionOut:
@@ -47,5 +58,8 @@ def pending_action_out(action: PendingAction) -> PendingActionOut:
             "expires_at": action.expires_at,
             "resolved_at": action.resolved_at,
             "executed_at": action.executed_at,
+            "result": None
+            if action.result is None
+            else {"kind": action.result.kind.value, "id": action.result.id},
         }
     )

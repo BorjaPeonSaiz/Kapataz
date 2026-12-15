@@ -32,7 +32,7 @@ su propia unidad de trabajo: el tiempo máximo no alcanza a ninguna escritura.
 """
 
 from collections.abc import Iterable
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any, Final
 
 import structlog
@@ -59,7 +59,6 @@ from sqlalchemy.orm import aliased
 from sqlalchemy.sql import Executable
 
 from kapataz.application.ports.billing_queries import (
-    QUERY_TIMEZONE,
     BillingQueryTimeoutError,
     CustomerMatch,
     DateRange,
@@ -80,6 +79,7 @@ from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.quantity import Quantity
 from kapataz.domain.billing.quote import QuoteStatus
 from kapataz.domain.customers.model import CustomerId
+from kapataz.domain.spain_time import SPAIN_TIMEZONE
 from kapataz.infrastructure.persistence.money import cents_to_money
 from kapataz.infrastructure.persistence.sql_errors import sqlstate_of
 from kapataz.infrastructure.persistence.tables import (
@@ -162,8 +162,8 @@ def _recent_first[T](items: Iterable[T], ref: Any, limit: int) -> tuple[T, ...]:
 
 def _madrid_bounds(period: DateRange) -> tuple[datetime, datetime]:
     """El periodo como instantes: desde el primer día a las 0:00 hasta el siguiente al último."""
-    start = datetime.combine(period.start, time.min, tzinfo=QUERY_TIMEZONE)
-    end = datetime.combine(period.end + timedelta(days=1), time.min, tzinfo=QUERY_TIMEZONE)
+    start = datetime.combine(period.start, time.min, tzinfo=SPAIN_TIMEZONE)
+    end = datetime.combine(period.end + timedelta(days=1), time.min, tzinfo=SPAIN_TIMEZONE)
     return start, end
 
 
@@ -375,15 +375,42 @@ class SqlBillingQueries:
 
     # --------------------------------------------------------------- precios
 
-    async def price_samples(self, concept: str, *, limit: int) -> tuple[PriceSample, ...]:
+    async def price_samples(
+        self, concept: str, *, since: date | None = None, limit: int
+    ) -> tuple[PriceSample, ...]:
         await self._bounded()
         query = func.plainto_tsquery(_REGCONFIG, concept)
-        issued = await self._issued_samples(query, limit)
-        historical = await self._historical_samples(query, limit)
+        issued = await self._issued_samples(
+            [
+                func.numnode(query) > 0,
+                description_vector(InvoiceLineRow.description).op("@@")(query),
+            ],
+            since,
+            limit,
+        )
+        historical = await self._historical_samples(
+            [
+                func.numnode(query) > 0,
+                description_vector(HistoricalLineRow.description).op("@@")(query),
+            ],
+            since,
+            limit,
+        )
         return _recent_first([*issued, *historical], lambda s: s.ref, limit)
 
-    async def _issued_samples(self, query: Any, limit: int) -> list[PriceSample]:  # noqa: ANN401
+    async def priced_lines(self, *, since: date, limit: int) -> tuple[PriceSample, ...]:
+        # Sin concepto: van por los índices de fecha de emisión de cada cabecera.
+        await self._bounded()
+        issued = await self._issued_samples([], since, limit)
+        historical = await self._historical_samples([], since, limit)
+        return _recent_first([*issued, *historical], lambda s: s.ref, limit)
+
+    async def _issued_samples(
+        self, match: list[ColumnElement[bool]], since: date | None, limit: int
+    ) -> list[PriceSample]:
         tenant_id = self._scope.tenant_id
+        if since is not None:
+            match = [*match, InvoiceRow.issue_date >= since]
         rows = await self._run(
             select(
                 InvoiceRow.id,
@@ -404,8 +431,7 @@ class SqlBillingQueries:
             )
             .where(
                 InvoiceLineRow.tenant_id == tenant_id,
-                func.numnode(query) > 0,
-                description_vector(InvoiceLineRow.description).op("@@")(query),
+                *match,
                 InvoiceRow.status == _ISSUED,
                 # Ni rectificativas ni las líneas que restan fases anteriores:
                 # no son precios de un trabajo.
@@ -429,9 +455,13 @@ class SqlBillingQueries:
             for row in rows
         ]
 
-    async def _historical_samples(self, query: Any, limit: int) -> list[PriceSample]:  # noqa: ANN401
+    async def _historical_samples(
+        self, match: list[ColumnElement[bool]], since: date | None, limit: int
+    ) -> list[PriceSample]:
         tenant_id = self._scope.tenant_id
         header = HistoricalInvoiceRow
+        if since is not None:
+            match = [*match, header.issue_date >= since]
         rows = await self._run(
             select(
                 header.source_document_id,
@@ -459,8 +489,7 @@ class SqlBillingQueries:
             )
             .where(
                 HistoricalLineRow.tenant_id == tenant_id,
-                func.numnode(query) > 0,
-                description_vector(HistoricalLineRow.description).op("@@")(query),
+                *match,
                 type_coerce(HistoricalLineRow.unit_price, Integer) > 0,
             )
             .order_by(header.issue_date.desc(), header.number.desc(), HistoricalLineRow.position)
@@ -650,7 +679,7 @@ class SqlBillingQueries:
                     kind=SourceKind.QUOTE,
                     id=row.id,
                     number=str(DocumentNumber(Series(row.series), row.year, row.number)),
-                    issue_date=row.created_at.astimezone(QUERY_TIMEZONE).date(),
+                    issue_date=row.created_at.astimezone(SPAIN_TIMEZONE).date(),
                 ),
                 customer_id=CustomerId(row.customer_id),
                 customer_name=row.customer_name,

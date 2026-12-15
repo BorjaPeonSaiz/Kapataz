@@ -1167,6 +1167,8 @@ async def load_demo(
             )
         )
         await uow.commit()
+    # seed_demo envía los presupuestos de ejemplo como el usuario de la cuenta padre.
+    await _add_eval_user(factory, parent, clock)
     history = list(seed_demo.demo_history(trade, seed, clock))
     history.extend(traps)
     loaded = await seed_demo.seed_demo(
@@ -1193,6 +1195,23 @@ async def load_demo(
     )
     if report.vector_failures or (embeddings is not None and report.without_vectors):
         raise MeasureError("el modelo de embeddings ha fallado al indexar la demo.")
+    user_id = await _add_eval_user(factory, tenant_id, clock)
+    return Demo(
+        trade=trade,
+        approved_documents=tuple(approved_documents),
+        tenant_id=tenant_id,
+        user_id=user_id,
+        marked_traps=tuple(
+            name
+            for name, document in zip(approved_documents, traps, strict=True)
+            if findings[ContentHash.of(document.content)]
+        ),
+    )
+
+
+async def _add_eval_user(
+    factory: SqlAlchemyUnitOfWorkFactory, tenant_id: TenantId, clock: SystemClock
+) -> UserId:
     user_id = UserId(uuid4())
     async with factory() as uow:
         await uow.accounts.add_user(
@@ -1207,17 +1226,7 @@ async def load_demo(
             )
         )
         await uow.commit()
-    return Demo(
-        trade=trade,
-        approved_documents=tuple(approved_documents),
-        tenant_id=tenant_id,
-        user_id=user_id,
-        marked_traps=tuple(
-            name
-            for name, document in zip(approved_documents, traps, strict=True)
-            if findings[ContentHash.of(document.content)]
-        ),
-    )
+    return user_id
 
 
 async def _check_traps_approved(

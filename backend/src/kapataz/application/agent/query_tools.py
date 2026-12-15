@@ -554,7 +554,7 @@ def query_executors(
         ToolName.SEARCH_CUSTOMERS: SearchCustomersExecutor(SearchCustomers(uow_factory)),
         ToolName.TOTAL_INVOICED: TotalInvoicedExecutor(TotalInvoiced(uow_factory, clock)),
         ToolName.CUSTOMER_RANKING: CustomerRankingExecutor(RankCustomers(uow_factory, clock)),
-        ToolName.USUAL_PRICE: UsualPriceExecutor(GetUsualPrice(uow_factory)),
+        ToolName.USUAL_PRICE: UsualPriceExecutor(GetUsualPrice(uow_factory, clock)),
         ToolName.LIST_INVOICES: ListInvoicesExecutor(ListInvoices(uow_factory, clock)),
         ToolName.LIST_QUOTES: ListQuotesExecutor(ListQuotes(uow_factory, clock)),
         ToolName.OUTSTANDING_PAYMENTS: OutstandingPaymentsExecutor(

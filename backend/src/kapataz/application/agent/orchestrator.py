@@ -41,7 +41,6 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Final, Protocol
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
@@ -110,10 +109,10 @@ from kapataz.domain.assistant.tools import (
 )
 from kapataz.domain.assistant.trace import AgentRunOutcome
 from kapataz.domain.clock import Clock
+from kapataz.domain.spain_time import spain_date
 
 _log = logging.getLogger(__name__)
 
-SPAIN: Final = ZoneInfo("Europe/Madrid")
 # Lo que guarda conversation_messages como mucho (CHECK de la 0017).
 MAX_STORED_ANSWER: Final = 20000
 MAX_ITERATIONS_REPLY: Final = (
@@ -317,7 +316,7 @@ class AgentOrchestrator:
                 user_id=user.user_id,
                 agent_run_id=run_id,
                 now=now,
-                today=now.astimezone(SPAIN).date(),
+                today=spain_date(now),
             ),
         )
         yield TurnStarted(prepared.conversation_id, run_id)

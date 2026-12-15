@@ -170,7 +170,7 @@ def recipient_obstacles(
 
 def decide_works_vat(
     recipient_type: RecipientType,
-    dwelling_over_two_years: bool,  # noqa: FBT001
+    dwelling_over_two_years: bool | None,  # noqa: FBT001
     material: MaterialShare,
 ) -> WorksVatDecision:
     """Decide el tipo de IVA de la obra entera (RN-F-13).
@@ -179,7 +179,14 @@ def decide_works_vat(
     certificación, y con los trabajos realizados para la fase final o la
     factura completa. Si el material supera el 40 % al final, toda la obra
     pasa al 21 % (ver ``phases.extra_vat_on_prior_phases``).
+
+    La vivienda solo puede faltar con un destinatario que no la necesita (un
+    empresario): con un particular o una comunidad, decidir sin ella daría un
+    10 % sin comprobar, así que es un error de quien llama.
     """
+    if dwelling_over_two_years is None and requires_dwelling_age(recipient_type):
+        msg = "Con un particular o una comunidad hay que saber si la vivienda tiene dos años."
+        raise InvalidTaxRateError(msg)
     reasons = list(recipient_obstacles(recipient_type, dwelling_over_two_years))
     if material.exceeds_limit:
         reasons.append(VatRateReason.MATERIAL_OVER_LIMIT)

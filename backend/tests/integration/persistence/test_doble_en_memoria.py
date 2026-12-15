@@ -1,18 +1,20 @@
-"""El doble en memoria de facturas y cobros se comporta como el repositorio SQL (M-08).
+"""El doble en memoria se comporta como los repositorios SQL (M-08).
 
 Las pruebas de los casos de uso corren con ``MemoryUnitOfWorkFactory``. Si el
 doble se aparta de PostgreSQL, una prueba unitaria puede pasar con un código
 que en producción falla. Cada prueba de este módulo corre dos veces, con el
 doble y con PostgreSQL real, y exige lo mismo a los dos: errores y mensajes,
-lo que guarda ``mark_issued``, el orden de los cobros y las rectificadas que
-admite ``add_draft``.
+lo que guarda ``mark_issued``, el orden de los cobros, las rectificadas que
+admite ``add_draft`` y, en los presupuestos (Bloque 7), el bloqueo optimista,
+las reglas KZQ01 y KZQ02, la numeración, el listado y sus búsquedas, el
+catálogo, el buscador de clientes y el registro de eventos.
 """
 
 import asyncio
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from functools import partial
 from typing import Any
 from uuid import uuid4
@@ -20,22 +22,35 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.exc import DBAPIError
 
+from kapataz.application.errors import QuoteIdentityImmutableError, SentQuoteVersionImmutableError
 from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
+from kapataz.application.ports.repositories import QuoteCursor
 from kapataz.domain.accounts.model import TenantId
-from kapataz.domain.billing.errors import InvoiceAlreadyIssuedError, InvoiceNotFoundError
-from kapataz.domain.billing.ids import InvoiceId, PaymentId
+from kapataz.domain.audit.model import AuditActor, AuditEvent, AuditEventId, AuditEventType
+from kapataz.domain.billing.errors import (
+    InvoiceAlreadyIssuedError,
+    InvoiceNotFoundError,
+    QuoteModifiedError,
+)
+from kapataz.domain.billing.ids import InvoiceId, PaymentId, QuoteId
 from kapataz.domain.billing.invoice import Invoice, RectifiedInvoice
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.payment import Payment, PaymentMethod
-from tests.billing_support import corrective_of, draft_invoice
+from kapataz.domain.billing.quote import Quote, QuoteStatus
+from kapataz.domain.catalog.concepts import DismissedSuggestion
+from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItemOrigin
+from kapataz.infrastructure.clock import FrozenClock
+from tests.billing_support import SEED_AT, corrective_of, create_account, draft_invoice
 from tests.fakes.memory_uow import MemoryIntegrityError, MemoryUnitOfWorkFactory
 from tests.integration.persistence.conftest import issue_new
+from tests.quote_support import add_named_customer, add_quote, draft_version, quote_line
 
 IMMUTABLE = (
     "^" + re.escape("Una factura emitida no se modifica; se corrige con una rectificativa.") + "$"
 )
 NOT_FOUND = "^" + re.escape("La factura no existe.") + "$"
+QUOTE_MODIFIED = "^" + re.escape("El presupuesto ha cambiado desde que lo abriste.") + "$"
 
 
 @pytest.fixture(params=["memoria", "postgresql"])
@@ -166,3 +181,272 @@ def test_una_rectificativa_solo_cita_facturas_emitidas_de_su_cuenta(factory: Any
             _in_tenant(factory, tenant_id, partial(_add_draft, wrong))
     # La de una emitida sí entra.
     _in_tenant(factory, tenant_id, lambda uow: uow.invoices.add_draft(corrective))
+
+
+# ------------------------------------------------------------- presupuestos
+
+
+def _account_with_customer(factory: Any, name: str = "Cliente Ejemplo") -> tuple[TenantId, Any]:
+    tenant_id = asyncio.run(create_account(factory))
+    return tenant_id, asyncio.run(add_named_customer(factory, tenant_id, name))
+
+
+@pytest.mark.req("RF-PR-04")
+def test_el_bloqueo_optimista_es_el_mismo_en_los_dos(factory: Any) -> None:
+    tenant_id, customer_id = _account_with_customer(factory)
+    quote = asyncio.run(add_quote(factory, tenant_id, customer_id))
+    revised = quote.revise(draft_version(1, quote_line("30.00")))
+
+    saved = _in_tenant(factory, tenant_id, lambda uow: uow.quotes.save(revised))
+    assert saved.lock_version == 1
+    assert _in_tenant(factory, tenant_id, lambda uow: uow.quotes.get(quote.id)) == saved
+    # Otra pestaña guarda sobre la copia que leyó antes: 409 en los dos.
+    with pytest.raises(QuoteModifiedError, match=QUOTE_MODIFIED):
+        _in_tenant(factory, tenant_id, lambda uow: uow.quotes.save(revised))
+    # Un presupuesto que no existe en la cuenta, igual.
+    other_tenant, other_customer = _account_with_customer(factory)
+    foreign = asyncio.run(add_quote(factory, other_tenant, other_customer))
+    with pytest.raises(QuoteModifiedError, match=QUOTE_MODIFIED):
+        _in_tenant(
+            factory, tenant_id, lambda uow: uow.quotes.save(replace(foreign, tenant_id=tenant_id))
+        )
+
+
+@pytest.mark.req("RF-PR-04")
+def test_el_numero_y_el_cliente_no_cambian_en_los_dos(factory: Any) -> None:
+    tenant_id, customer_id = _account_with_customer(factory)
+    other_customer = asyncio.run(add_named_customer(factory, tenant_id, "Otra Clienta"))
+    quote = asyncio.run(add_quote(factory, tenant_id, customer_id))
+
+    for changed in (
+        replace(quote, customer_id=other_customer),
+        replace(quote, number=DocumentNumber(Series.quotes(), 2026, 99)),
+    ):
+        with pytest.raises(QuoteIdentityImmutableError):
+            _in_tenant(factory, tenant_id, partial(_save_quote, changed))
+    assert _in_tenant(factory, tenant_id, lambda uow: uow.quotes.get(quote.id)) == quote
+
+
+@pytest.mark.req("RF-PR-04")
+def test_una_version_enviada_no_se_borra_en_los_dos(factory: Any) -> None:
+    tenant_id, customer_id = _account_with_customer(factory)
+    quote = asyncio.run(add_quote(factory, tenant_id, customer_id, sent_at=SEED_AT))
+    # La enviada sustituida por otra versión 1 sin enviar: sería borrarla.
+    rewritten = replace(quote, status=QuoteStatus.DRAFT, versions=(draft_version(1),))
+
+    with pytest.raises(SentQuoteVersionImmutableError):
+        _in_tenant(factory, tenant_id, partial(_save_quote, rewritten))
+
+    # Una versión nueva sin enviar sí se descarta, y vuelve la enviada.
+    revised = quote.revise(draft_version(2, quote_line("31.00")))
+    revised = _in_tenant(factory, tenant_id, partial(_save_quote, revised))
+    discarded = _in_tenant(factory, tenant_id, partial(_save_quote, revised.discard_new_version()))
+    assert _in_tenant(factory, tenant_id, lambda uow: uow.quotes.get(quote.id)) == discarded
+    assert discarded.versions == quote.versions
+
+
+@pytest.mark.req("RF-PR-05")
+def test_el_numero_siguiente_es_el_mismo_en_los_dos(factory: Any) -> None:
+    tenant_id, customer_id = _account_with_customer(factory)
+    other_tenant, other_customer = _account_with_customer(factory)
+    asyncio.run(add_quote(factory, tenant_id, customer_id, sequence=7))
+    asyncio.run(add_quote(factory, tenant_id, customer_id, sequence=3))
+    asyncio.run(add_quote(factory, other_tenant, other_customer, sequence=40))
+    series = Series.quotes()
+
+    def next_of(year: int) -> DocumentNumber:
+        return _in_tenant(factory, tenant_id, lambda uow: uow.quotes.next_number(series, year))
+
+    assert next_of(2026) == DocumentNumber(series, 2026, 8)
+    assert next_of(2027) == DocumentNumber(series, 2027, 1)
+
+
+@pytest.mark.req("RF-PR-04")
+def test_el_listado_y_sus_cuentas_son_los_mismos_en_los_dos(factory: Any) -> None:
+    tenant_id, maria = _account_with_customer(factory, "María Núñez")
+    jose = asyncio.run(add_named_customer(factory, tenant_id, "José Pérez"))
+    other_tenant, other_customer = _account_with_customer(factory, "María Otra")
+    first = asyncio.run(add_quote(factory, tenant_id, maria, sequence=1))
+    second = asyncio.run(
+        add_quote(
+            factory,
+            tenant_id,
+            jose,
+            sequence=2,
+            created_at=SEED_AT + timedelta(hours=1),
+            version=draft_version(created_at=SEED_AT + timedelta(hours=1), subject="Baño 50%"),
+        )
+    )
+    third = asyncio.run(
+        add_quote(
+            factory,
+            tenant_id,
+            maria,
+            sequence=3,
+            created_at=SEED_AT + timedelta(hours=2),
+            sent_at=SEED_AT + timedelta(hours=3),
+        )
+    )
+    asyncio.run(add_quote(factory, other_tenant, other_customer, sequence=1))
+
+    def page(**query: Any) -> list[tuple[Any, str]]:
+        query = {"statuses": None, "search": None, "after": None, "limit": 10} | query
+        items = _in_tenant(factory, tenant_id, lambda uow: uow.quotes.list_page(**query))
+        return [(item.quote.id, item.customer_name) for item in items]
+
+    assert page() == [
+        (third.id, "María Núñez"),
+        (second.id, "José Pérez"),
+        (first.id, "María Núñez"),
+    ]
+    # Sin acentos ni mayúsculas, en el cliente, el número o el asunto.
+    assert [quote_id for quote_id, _ in page(search="maria nunez")] == [third.id, first.id]
+    assert [quote_id for quote_id, _ in page(search="p-2026-0002")] == [second.id]
+    assert [quote_id for quote_id, _ in page(search="BANO")] == [second.id]
+    # Un % de la búsqueda es una letra, no un comodín.
+    assert [quote_id for quote_id, _ in page(search="50%")] == [second.id]
+    assert page(search="5%0") == []
+    assert [quote_id for quote_id, _ in page(statuses={QuoteStatus.SENT})] == [third.id]
+    cursor = QuoteCursor(created_at=second.created_at, id=second.id)
+    assert [quote_id for quote_id, _ in page(after=cursor)] == [first.id]
+    assert [quote_id for quote_id, _ in page(limit=1)] == [third.id]
+
+    counts = _in_tenant(factory, tenant_id, lambda uow: uow.quotes.count_by_status(search=None))
+    assert counts == {QuoteStatus.DRAFT: 2, QuoteStatus.SENT: 1}
+    numbers = _in_tenant(
+        factory, tenant_id, lambda uow: uow.quotes.numbers_of({first.id, QuoteId(uuid4())})
+    )
+    assert numbers == {first.id: first.number}
+
+
+@pytest.mark.req("RF-PR-04")
+def test_los_caducables_son_los_mismos_en_los_dos(factory: Any) -> None:
+    tenant_id, customer_id = _account_with_customer(factory)
+    sent = asyncio.run(add_quote(factory, tenant_id, customer_id, sent_at=SEED_AT))
+    asyncio.run(add_quote(factory, tenant_id, customer_id, sequence=2))
+    valid_until = sent.current_version.valid_until
+    assert valid_until is not None
+
+    def expirable(today: date) -> tuple[QuoteId, ...]:
+        return _in_tenant(factory, tenant_id, lambda uow: uow.quotes.expirable(today))
+
+    assert expirable(valid_until) == ()
+    assert expirable(valid_until + timedelta(days=1)) == (sent.id,)
+
+
+@pytest.mark.req("RF-CF-02")
+def test_el_catalogo_y_el_buscador_de_clientes_son_los_mismos_en_los_dos(factory: Any) -> None:
+    tenant_id, _ = _account_with_customer(factory, "Ángela Ruiz")
+    asyncio.run(add_named_customer(factory, tenant_id, "Bruno Gil"))
+    light = _catalog_item(tenant_id, "Punto de luz")
+    tile = _catalog_item(tenant_id, "Alicatado")
+
+    async def add_items(uow: UnitOfWork) -> None:
+        await uow.catalog.add(light)
+        await uow.catalog.add(tile)
+
+    _in_tenant(factory, tenant_id, add_items)
+    archived = light.archive(clock=FrozenClock(SEED_AT))
+    _in_tenant(factory, tenant_id, lambda uow: uow.catalog.save(archived))
+
+    def items(**query: Any) -> tuple[Any, ...]:
+        query = {"archived": False, "search": None, "limit": 10} | query
+        return _in_tenant(factory, tenant_id, lambda uow: uow.catalog.list_items(**query))
+
+    assert items() == (tile,)
+    assert items(archived=True) == (archived,)
+    assert items(search="ALICA") == (tile,)
+    assert _in_tenant(
+        factory, tenant_id, lambda uow: uow.catalog.active_with_concept("alicatado")
+    ) == (tile,)
+    assert (
+        _in_tenant(factory, tenant_id, lambda uow: uow.catalog.active_with_concept("punto de luz"))
+        == ()
+    )
+
+    def names(text: str | None) -> list[str]:
+        found = _in_tenant(factory, tenant_id, lambda uow: uow.customers.search(text, limit=10))
+        return [customer.name for customer in found]
+
+    assert names(None) == ["Ángela Ruiz", "Bruno Gil"]
+    assert names("angela") == ["Ángela Ruiz"]
+    assert names("_") == []
+
+
+@pytest.mark.req("RF-CF-02")
+@pytest.mark.req("RN-10")
+def test_las_sugerencias_descartadas_son_las_mismas_en_los_dos(factory: Any) -> None:
+    tenant_id, _ = _account_with_customer(factory)
+    other_tenant, _ = _account_with_customer(factory)
+    light = DismissedSuggestion.of("Punto de luz", "ud")
+    any_unit = DismissedSuggestion.of("Alicatado", None)
+
+    async def dismiss(uow: UnitOfWork) -> None:
+        await uow.catalog.dismiss_suggestion(tenant_id, light, at=SEED_AT)
+        await uow.catalog.dismiss_suggestion(tenant_id, any_unit, at=SEED_AT + timedelta(minutes=1))
+        # Repetirla no la duplica ni le cambia la hora.
+        await uow.catalog.dismiss_suggestion(tenant_id, light, at=SEED_AT + timedelta(minutes=2))
+
+    _in_tenant(factory, tenant_id, dismiss)
+
+    def dismissed(tenant: TenantId, limit: int = 10) -> tuple[DismissedSuggestion, ...]:
+        return _in_tenant(
+            factory, tenant, lambda uow: uow.catalog.dismissed_suggestions(limit=limit)
+        )
+
+    assert dismissed(tenant_id) == (any_unit, light)
+    assert dismissed(tenant_id, limit=1) == (any_unit,)
+    assert dismissed(other_tenant) == ()
+
+
+@pytest.mark.req("RF-FA-08")
+def test_el_registro_de_eventos_es_el_mismo_en_los_dos(factory: Any) -> None:
+    tenant_id, customer_id = _account_with_customer(factory)
+    quote = asyncio.run(add_quote(factory, tenant_id, customer_id))
+    clock = FrozenClock(SEED_AT)
+    events = []
+    for _ in range(2):
+        events.append(
+            AuditEvent.record(
+                id=AuditEventId(uuid4()),
+                tenant_id=tenant_id,
+                actor=AuditActor.SYSTEM,
+                user_id=None,
+                event_type=AuditEventType.QUOTE_EXPIRED,
+                subject_id=quote.id,
+                details={"version": 1},
+                clock=clock,
+            )
+        )
+        clock.advance(timedelta(minutes=1))
+
+    async def add_all(uow: UnitOfWork) -> None:
+        # Al revés: la lectura los ordena por la hora.
+        for event in reversed(events):
+            await uow.audit_events.add(event)
+
+    _in_tenant(factory, tenant_id, add_all)
+    listed = _in_tenant(factory, tenant_id, lambda uow: uow.audit_events.list_for_subject(quote.id))
+    assert listed == tuple(events)
+    other_tenant, _ = _account_with_customer(factory)
+    assert (
+        _in_tenant(factory, other_tenant, lambda uow: uow.audit_events.list_for_subject(quote.id))
+        == ()
+    )
+
+
+async def _save_quote(quote: Quote, uow: UnitOfWork) -> Quote:
+    return await uow.quotes.save(quote)
+
+
+def _catalog_item(tenant_id: TenantId, concept: str) -> CatalogItem:
+    return CatalogItem(
+        id=CatalogItemId(uuid4()),
+        tenant_id=tenant_id,
+        concept=concept,
+        unit="ud",
+        reference_price=Money.of("45.00"),
+        origin=CatalogItemOrigin.MANUAL,
+        is_material=False,
+        created_at=SEED_AT,
+    )

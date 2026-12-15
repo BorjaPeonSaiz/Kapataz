@@ -57,8 +57,36 @@ _DOCUMENT_ROUTES = {
 
 
 _PENDING_ACTION_ROUTES = {
+    ("get", "/api/pending-actions/{pending_action_id}"),
     ("post", "/api/pending-actions/{pending_action_id}/confirm"),
     ("post", "/api/pending-actions/{pending_action_id}/discard"),
+}
+
+
+_QUOTE_ROUTES = {
+    ("get", "/api/quotes"),
+    ("post", "/api/quotes"),
+    ("get", "/api/quotes/{quote_id}"),
+    ("get", "/api/quotes/{quote_id}/versions/{version}"),
+    ("put", "/api/quotes/{quote_id}/draft"),
+    ("post", "/api/quotes/{quote_id}/send"),
+    ("post", "/api/quotes/{quote_id}/revise"),
+    ("post", "/api/quotes/{quote_id}/accept"),
+    ("post", "/api/quotes/{quote_id}/reject"),
+    ("post", "/api/quotes/{quote_id}/discard-version"),
+    ("post", "/api/quotes/{quote_id}/duplicate"),
+    ("get", "/api/catalog-items"),
+    ("post", "/api/catalog-items"),
+    ("put", "/api/catalog-items/{item_id}"),
+    ("post", "/api/catalog-items/{item_id}/archive"),
+    ("post", "/api/catalog-items/{item_id}/restore"),
+    ("get", "/api/catalog-items/suggestions"),
+    ("post", "/api/catalog-items/suggestions/accept"),
+    ("post", "/api/catalog-items/suggestions/dismiss"),
+    ("get", "/api/customers"),
+    ("post", "/api/customers"),
+    ("get", "/api/prices/usual"),
+    ("get", "/api/prices/proposal"),
 }
 
 
@@ -87,6 +115,7 @@ def test_contrato_publica_las_rutas_de_la_ingesta():
         {(m, p) for m, p in _DOCUMENT_ROUTES}
         | {(m, p) for p in _BLOCK_1_PATHS for m in paths[p]}
         | _PENDING_ACTION_ROUTES
+        | _QUOTE_ROUTES
     )
     content_of = {
         (method, path): {
@@ -222,7 +251,9 @@ def test_contrato_de_las_propuestas_del_agente():
             "$ref": "#/components/schemas/PendingActionOut"
         }
         # Sin sesión, CSRF o suscripción, inexistente o de otra cuenta, y conflicto de estado.
-        for status in ("401", "403", "404", "409", "422"):
+        # Leerla no cambia nada: sin CSRF, suscripción ni conflicto.
+        statuses = ("401", "404", "422") if method == "get" else ("401", "403", "404", "409", "422")
+        for status in statuses:
             assert set(responses[status]["content"]) == {"application/problem+json"}, status
         assert "requestBody" not in operation
     out = schema["components"]["schemas"]["PendingActionOut"]
@@ -269,3 +300,75 @@ def test_el_flujo_del_chat_publica_sus_eventos_y_sus_datos():
         "unavailable",
         "other",
     ]
+
+
+@pytest.mark.req("RF-PR-04")
+@pytest.mark.req("RN-10")
+def test_contrato_de_presupuestos_publica_sus_errores():
+    paths = _schema()["paths"]
+    for method, path in _QUOTE_ROUTES:
+        responses = paths[path][method]["responses"]
+        errors = {
+            status: r.get("content", {}) for status, r in responses.items() if status >= "400"
+        }
+        assert "401" in errors, (method, path)
+        assert all(set(c) == {"application/problem+json"} for c in errors.values()), (method, path)
+        # Lo que va por id responde 404 si no es de la cuenta (RN-10).
+        if "{quote_id}" in path or "{item_id}" in path:
+            assert "404" in errors, (method, path)
+        # Las escrituras pasan por CSRF y por la suscripción: 403.
+        if method != "get":
+            assert "403" in errors, (method, path)
+
+
+@pytest.mark.req("RF-PR-08")
+def test_el_422_de_enviar_publica_lo_que_falta_como_extension():
+    schema = _schema()
+    unprocessable = schema["paths"]["/api/quotes/{quote_id}/send"]["post"]["responses"]["422"]
+    refs = unprocessable["content"]["application/problem+json"]["schema"]["anyOf"]
+    assert {"$ref": "#/components/schemas/MissingSendDataProblem"} in refs
+    missing = schema["components"]["schemas"]["MissingSendDataProblem"]
+    assert missing["properties"]["type"]["const"] == "/problemas/faltan-datos-para-enviar"
+    assert "missing" in missing["required"]
+
+
+@pytest.mark.req("RN-01")
+def test_contrato_de_presupuestos_no_publica_importes_como_numeros():
+    schemas = _schema()["components"]["schemas"]
+    names = (
+        "QuoteLineOut",
+        "QuoteLineIn",
+        "QuoteTotalsOut",
+        "TaxRowOut",
+        "QuoteSummaryOut",
+        "QuoteVersionSummaryOut",
+        "ReplacedProposalOut",
+        "PriceSourceOut",
+        "CatalogItemOut",
+        "CatalogItemIn",
+        "UsualPriceValueOut",
+        "UsualPriceSampleOut",
+    )
+    money_fields = {
+        "unit_price",
+        "amount",
+        "base",
+        "tax",
+        "total",
+        "min",
+        "max",
+        "median",
+        "reference_price",
+        "quantity",
+        "discount_pct",
+        "rate",
+        "works_rate",
+        "material_share_pct",
+    }
+    numeric = sorted(
+        f"{name}.{field}"
+        for name in names
+        for field, spec in schemas[name].get("properties", {}).items()
+        if field in money_fields and _is_number(spec)
+    )
+    assert numeric == []

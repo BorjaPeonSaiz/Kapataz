@@ -88,13 +88,21 @@ def test_una_consulta_que_pasa_de_su_tiempo_lanza_un_error_sin_el_texto_de_postg
 
 @pytest.mark.parametrize(
     "query",
-    ["search_customers", "price_samples", "list_invoices", "list_quotes", "unpaid_invoices"],
+    [
+        "search_customers",
+        "price_samples",
+        "priced_lines",
+        "list_invoices",
+        "list_quotes",
+        "unpaid_invoices",
+    ],
 )
 def test_todas_las_consultas_fijan_el_tiempo_maximo(app_factory, scenario, query):
     tenant_id = scenario.a.tenant_id
     calls = {
         "search_customers": lambda q: q.search_customers("ruiz", limit=5),
         "price_samples": lambda q: q.price_samples("cuadro", limit=5),
+        "priced_lines": lambda q: q.priced_lines(since=date(2024, 1, 1), limit=5),
         "list_invoices": lambda q: q.list_invoices(
             period=None, customer_id=None, source=None, limit=5
         ),

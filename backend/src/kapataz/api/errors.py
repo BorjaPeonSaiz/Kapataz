@@ -16,6 +16,7 @@ from kapataz.api.schemas.documents import ReviewReasonCodeValue, SeverityValue
 from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.security import PasswordHasherBusyError
 from kapataz.domain.accounts.password_policy import MIN_PASSWORD_LENGTH
+from kapataz.domain.billing.errors import QuoteNotReadyToSendError
 from kapataz.domain.documents.errors import ApprovalBlockedError, DuplicateDocumentError
 from kapataz.domain.errors import DomainError
 
@@ -114,6 +115,36 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "cliente-con-nif-repetido": (409, "Ya hay un cliente con ese NIF."),
     "cursor-no-valido": (422, "La posición de la página no es válida."),
     "factura-emitida-inmutable": (409, "La factura emitida no se puede modificar."),
+    # Presupuestos, catálogo y clientes (Bloque 7, ADR-034, ADR-035).
+    "presupuesto-no-encontrado": (404, "El presupuesto no existe."),
+    "version-no-encontrada": (404, "Esa versión del presupuesto no existe."),
+    "presupuesto-no-valido": (422, "El presupuesto no es válido."),
+    "linea-no-valida": (422, "Una línea no es válida."),
+    "linea-no-encontrada": (422, "Una línea ya no está en el presupuesto."),
+    "demasiadas-lineas": (422, "El presupuesto tiene demasiadas líneas."),
+    "faltan-datos-para-enviar": (422, "Faltan datos para enviar el presupuesto."),
+    "presupuesto-modificado": (409, "El presupuesto ha cambiado desde que lo abriste."),
+    "presupuesto-no-editable": (409, "Este presupuesto ya no se edita."),
+    "version-nueva-sin-enviar": (409, "Hay una versión nueva sin enviar."),
+    "cambio-de-estado-no-permitido": (409, "El presupuesto no admite ese cambio ahora."),
+    "numero-o-cliente-de-presupuesto-inmutable": (
+        409,
+        "El número y el cliente de un presupuesto no cambian.",
+    ),
+    "version-enviada-inmutable": (409, "Una versión enviada no se modifica."),
+    "registro-de-eventos-inmutable": (409, "El registro de eventos no se modifica."),
+    "concepto-no-encontrado": (404, "El concepto no existe."),
+    "concepto-no-valido": (422, "El concepto no es válido."),
+    "concepto-repetido": (409, "Ya tienes un concepto con este nombre."),
+    "concepto-de-linea-no-encontrado": (422, "El concepto de una línea no existe."),
+    # Precios propuestos y sugerencias del catálogo (ADR-023, D9).
+    "unidad-no-valida": (422, "La unidad no es válida."),
+    "presupuesto-parecido-no-encontrado": (422, "El presupuesto parecido no existe."),
+    "sugerencia-no-disponible": (
+        409,
+        "Ya no hay muestras suficientes para proponer ese precio.",
+    ),
+    "evento-de-auditoria-no-valido": (422, "El evento no es válido."),
 }
 
 _HTTP_PROBLEMS: dict[int, tuple[str, str]] = {
@@ -205,6 +236,18 @@ def duplicate_extra(exc: DuplicateDocumentError) -> dict[str, str]:
     }
 
 
+async def _quote_not_ready(_request: Request, exc: Exception) -> JSONResponse:
+    """D5 de ``docs/07``: el problema dice qué falta para enviar, con la línea si es de una."""
+    if not isinstance(exc, QuoteNotReadyToSendError):
+        raise exc
+    status, slug, title = domain_problem(exc)
+    missing = [
+        {"field": item.field, "line_id": None if item.line_id is None else str(item.line_id)}
+        for item in exc.missing
+    ]
+    return problem_response(status, slug, title, extra={"missing": missing})
+
+
 # Segundos que se piden esperar cuando no hay sitio para calcular otra contraseña:
 # lo que tardan los cálculos que van delante (F-04).
 PASSWORD_HASHER_RETRY_AFTER_SECONDS = 2
@@ -253,6 +296,7 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ApplicationError, _domain_error)
     app.add_exception_handler(ApprovalBlockedError, _approval_blocked)
     app.add_exception_handler(DuplicateDocumentError, _duplicate_document)
+    app.add_exception_handler(QuoteNotReadyToSendError, _quote_not_ready)
     app.add_exception_handler(PasswordHasherBusyError, _password_hasher_busy)
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _validation_error)

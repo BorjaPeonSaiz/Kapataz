@@ -46,7 +46,19 @@ from kapataz.application.services import AppServices
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
+from kapataz.application.use_cases.catalog.archive_catalog_item import ArchiveCatalogItem
+from kapataz.application.use_cases.catalog.create_catalog_item import CreateCatalogItem
+from kapataz.application.use_cases.catalog.list_catalog_items import ListCatalogItems
+from kapataz.application.use_cases.catalog.restore_catalog_item import RestoreCatalogItem
+from kapataz.application.use_cases.catalog.suggestions import (
+    AcceptCatalogSuggestion,
+    DismissCatalogSuggestion,
+    ListCatalogSuggestions,
+)
+from kapataz.application.use_cases.catalog.update_catalog_item import UpdateCatalogItem
 from kapataz.application.use_cases.check_health import CheckHealth
+from kapataz.application.use_cases.customers.create_customer import CreateCustomer
+from kapataz.application.use_cases.customers.search_customers import SearchCustomers
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
 from kapataz.application.use_cases.documents.correct_extraction import CorrectExtraction
 from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
@@ -71,7 +83,22 @@ from kapataz.application.use_cases.pending_actions.confirm_pending_action import
 from kapataz.application.use_cases.pending_actions.discard_pending_action import (
     DiscardPendingAction,
 )
+from kapataz.application.use_cases.pending_actions.get_pending_action import GetPendingAction
+from kapataz.application.use_cases.prices.propose_quote_lines import ProposeQuoteLines
 from kapataz.application.use_cases.purge_expired_conversations import PurgeExpiredConversations
+from kapataz.application.use_cases.queries.usual_price import GetUsualPrice
+from kapataz.application.use_cases.quotes.accept_quote import AcceptQuote
+from kapataz.application.use_cases.quotes.create_quote_draft import CreateQuoteDraft
+from kapataz.application.use_cases.quotes.discard_quote_version import DiscardQuoteVersion
+from kapataz.application.use_cases.quotes.duplicate_quote import DuplicateQuote
+from kapataz.application.use_cases.quotes.expire_quotes import ExpireQuotes
+from kapataz.application.use_cases.quotes.get_quote import GetQuote
+from kapataz.application.use_cases.quotes.get_quote_version import GetQuoteVersion
+from kapataz.application.use_cases.quotes.list_quotes import ListQuotes
+from kapataz.application.use_cases.quotes.reject_quote import RejectQuote
+from kapataz.application.use_cases.quotes.revise_quote import ReviseQuote
+from kapataz.application.use_cases.quotes.send_quote import SendQuote
+from kapataz.application.use_cases.quotes.update_quote_draft import UpdateQuoteDraft
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.application.use_cases.register_account import RegisterAccount
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
@@ -216,6 +243,30 @@ def build_services(
             subscriptions,
         ),
         discard_pending_action=DiscardPendingAction(uow_factory, clock),
+        get_pending_action=GetPendingAction(uow_factory),
+        list_quotes=ListQuotes(uow_factory),
+        get_quote=GetQuote(uow_factory),
+        get_quote_version=GetQuoteVersion(uow_factory),
+        create_quote_draft=CreateQuoteDraft(uow_factory, clock, subscriptions),
+        update_quote_draft=UpdateQuoteDraft(uow_factory, clock, subscriptions),
+        revise_quote=ReviseQuote(uow_factory, clock, subscriptions),
+        send_quote=SendQuote(uow_factory, clock, subscriptions),
+        accept_quote=AcceptQuote(uow_factory, clock, subscriptions),
+        reject_quote=RejectQuote(uow_factory, clock, subscriptions),
+        discard_quote_version=DiscardQuoteVersion(uow_factory, subscriptions),
+        duplicate_quote=DuplicateQuote(uow_factory, clock, subscriptions),
+        get_usual_price=GetUsualPrice(uow_factory, clock),
+        propose_quote_lines=ProposeQuoteLines(uow_factory, clock),
+        list_catalog_items=ListCatalogItems(uow_factory),
+        create_catalog_item=CreateCatalogItem(uow_factory, clock, subscriptions),
+        update_catalog_item=UpdateCatalogItem(uow_factory, subscriptions),
+        archive_catalog_item=ArchiveCatalogItem(uow_factory, clock, subscriptions),
+        restore_catalog_item=RestoreCatalogItem(uow_factory, subscriptions),
+        list_catalog_suggestions=ListCatalogSuggestions(uow_factory, clock),
+        accept_catalog_suggestion=AcceptCatalogSuggestion(uow_factory, clock, subscriptions),
+        dismiss_catalog_suggestion=DismissCatalogSuggestion(uow_factory, clock, subscriptions),
+        search_customers=SearchCustomers(uow_factory),
+        create_customer=CreateCustomer(uow_factory, clock, subscriptions),
     )
 
 
@@ -501,6 +552,7 @@ async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEART
                 SqlAlchemyUnitOfWorkFactory(engine), build_embeddings(settings)
             ),
             purge=PurgeExpiredConversations(SqlAlchemyUnitOfWorkFactory(engine), SystemClock()),
+            expire=ExpireQuotes(SqlAlchemyUnitOfWorkFactory(engine), SystemClock()),
         )
     finally:
         await engine.dispose()

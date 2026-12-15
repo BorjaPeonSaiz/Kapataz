@@ -18,7 +18,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from kapataz.application.ports.repositories import TenantMismatchError, TenantNotSetError
-from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.accounts.model import TenantId, UserId
+from kapataz.domain.audit.model import AuditActor, AuditEvent, AuditEventId, AuditEventType
 from kapataz.domain.billing.codes import RecipientType
 from kapataz.domain.billing.ids import PaymentId, QuoteId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.money import Money
@@ -26,8 +27,10 @@ from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.payment import Payment, PaymentMethod
 from kapataz.domain.billing.quantity import Quantity
 from kapataz.domain.billing.quote import PriceSource, Quote, QuoteLine, QuoteStatus, QuoteVersion
+from kapataz.domain.catalog.concepts import DismissedSuggestion
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItemOrigin
 from kapataz.domain.documents.extraction import DocumentKind
+from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.persistence.tables import GLOBAL_TABLES_WITHOUT_RLS
 from tests.ai_usage_support import CountingLlm, classification_request, meter
 from tests.assistant_support import add_agent_rows
@@ -98,6 +101,10 @@ KNOWN_BUSINESS_TABLES = frozenset(
         "agent_runs",
         "agent_steps",
         "pending_actions",
+        # Registro de eventos (migración 0019).
+        "audit_events",
+        # Sugerencias del catálogo descartadas (migración 0019).
+        "catalog_suggestion_dismissals",
     }
 )
 
@@ -112,6 +119,12 @@ ACCOUNT_LINKS = frozenset({"fk_tenants_parent_tenant_id_tenants"})
 # usuario es de la misma cuenta; con la cuenta de la fila fijada por RLS, la
 # clave no dice nada de los usuarios de otra.
 USER_LINKS = frozenset({"fk_conversations_user", "fk_agent_runs_user"})
+
+# El actor de un evento del registro (migración 0019) es un usuario cualquiera,
+# sin la cuenta: en el espacio de demostración actúa el usuario de la cuenta
+# padre, así que la clave con (tenant_id, user_id) no cabría. El id sale siempre
+# de la sesión, nunca de la petición, y la fila sigue filtrada por su cuenta.
+ACTOR_LINKS = frozenset({"fk_audit_events_user_id_users"})
 
 _CURRENT_TENANT = "(NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid"
 # demo_space_from_parent (0004): solo INSERT, sin USING (no filtra lecturas), y
@@ -187,7 +200,7 @@ def _seed_every_table(factory, database) -> SeededAccount:
         lines=(quote_line,),
         recipient_type=RecipientType.PRIVATE,
         dwelling_over_two_years=True,
-        valid_until=date(2026, 12, 31),
+        valid_until=None,
         created_at=SEED_AT,
     )
     quote = Quote(
@@ -229,6 +242,9 @@ def _seed_every_table(factory, database) -> SeededAccount:
             await uow.set_tenant(tenant_id)
             await uow.quotes.add(quote)
             await uow.catalog.add(item)
+            await uow.catalog.dismiss_suggestion(
+                tenant_id, DismissedSuggestion.of("Alicatado", "m2"), at=SEED_AT
+            )
             await uow.payments.add(payment)
             await uow.commit()
 
@@ -252,6 +268,8 @@ def _seed_every_table(factory, database) -> SeededAccount:
     add_chunk(database, historical_quote, "Alicatado de la cocina")
     # conversations, conversation_messages, agent_runs, agent_steps y pending_actions.
     agent = add_agent_rows(database, tenant_id)
+    # audit_events: el alta del presupuesto, hecha por el usuario de la conversación.
+    asyncio.run(add_audit_event(factory, tenant_id, agent.user_id, quote.id))
     return SeededAccount(
         tenant_id=tenant_id,
         customer_id=customer_id,
@@ -275,6 +293,22 @@ def _seed_every_table(factory, database) -> SeededAccount:
         agent_step_id=agent.agent_step_id,
         pending_action_id=agent.pending_action_id,
     )
+
+
+async def add_audit_event(factory, tenant_id: TenantId, user_id: UUID, quote_id: UUID) -> None:
+    event = AuditEvent.record(
+        id=AuditEventId(uuid4()),
+        tenant_id=tenant_id,
+        actor=AuditActor.USER,
+        user_id=UserId(user_id),
+        event_type=AuditEventType.QUOTE_CREATED,
+        subject_id=quote_id,
+        clock=FrozenClock(SEED_AT),
+    )
+    async with factory() as uow:
+        await uow.set_tenant(tenant_id)
+        await uow.audit_events.add(event)
+        await uow.commit()
 
 
 def _as_app(database, tenant_setting, statements):
@@ -460,6 +494,10 @@ def test_toda_clave_foranea_entre_tablas_de_negocio_lleva_la_cuenta(database):
             continue  # La propia cuenta.
         if name in ACCOUNT_LINKS:
             continue
+        if name in ACTOR_LINKS:
+            if (parent, size, child_first, parent_first) != ("users", 1, "user_id", "id"):
+                problems.append((name, child, parent, child_first, parent_first, size))
+            continue
         if name in USER_LINKS:
             composite += 1
             if (parent, size, child_first, parent_first) != ("users", 2, "tenant_id", "tenant_id"):
@@ -555,7 +593,9 @@ def test_a01_una_cuenta_no_lee_ni_escribe_filas_de_otra_en_ninguna_tabla(app_fac
         # …o pasar una fila propia a la otra cuenta.
         if can_update:
             statements.append((f"UPDATE {table} SET {column} = :other WHERE {column} = :mine", ids))
-            expected.append(("error", "row-level security|RN-F-0"))
+            # Antes que RLS pueden saltar los triggers de inmutabilidad: la
+            # factura emitida (RN-F-0x) o el número y cliente del presupuesto.
+            expected.append(("error", "row-level security|RN-F-0|ADR-034"))
 
         results = _as_app(database, mine.tenant_id, statements)
 
@@ -712,7 +752,14 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
             "UPDATE invoice_lines SET origin = 'prior_invoice', prior_invoice_id = :b_issued "
             f"WHERE {first_line}"
         ),
-        "fk_quotes_customer": "UPDATE quotes SET customer_id = :b_customer WHERE id = :a_quote",
+        # El cliente de un presupuesto no cambia (KZQ01): se copia el
+        # presupuesto con otro número y el cliente de la otra cuenta.
+        "fk_quotes_customer": _copy_row(
+            "quotes",
+            columns["quotes"],
+            "id = :a_quote",
+            "'id', gen_random_uuid(), 'number', 999, 'customer_id', CAST(:b_customer AS uuid)",
+        ),
         "fk_quote_versions_quote": (
             "UPDATE quote_versions SET quote_id = :b_quote WHERE id = :a_version"
         ),

@@ -3,7 +3,31 @@ import { computed } from "vue";
 
 type Tone = "neutral" | "progress" | "success" | "warning" | "danger" | "draft";
 
-const props = withDefaults(defineProps<{ tone?: Tone }>(), { tone: "neutral" });
+type Icon = "pencil" | "send" | "check" | "x" | "clock" | "half" | "double-check" | "layers";
+
+const props = withDefaults(
+  defineProps<{
+    tone?: Tone;
+    /** Sustituye al icono del tono (estados de presupuesto): siempre va con texto. */
+    icon?: Icon;
+  }>(),
+  { tone: "neutral" },
+);
+
+const customIcons: Record<Icon, string> = {
+  pencil: "M13.6 3.4a2 2 0 0 1 2.8 2.8l-8.5 8.5-3.4.6.6-3.4 8.5-8.5Z",
+  send: "M2.9 2.3a1 1 0 0 1 1.1-.1l13 7a1 1 0 0 1 0 1.8l-13 7a1 1 0 0 1-1.4-1.1l1.4-5.1 6.4-.8-6.4-.8L2.6 3.3a1 1 0 0 1 .3-1Z",
+  check:
+    "M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z",
+  x: "M5.3 5.3a1 1 0 0 1 1.4 0L10 8.6l3.3-3.3a1 1 0 1 1 1.4 1.4L11.4 10l3.3 3.3a1 1 0 0 1-1.4 1.4L10 11.4l-3.3 3.3a1 1 0 0 1-1.4-1.4L8.6 10 5.3 6.7a1 1 0 0 1 0-1.4Z",
+  clock:
+    "M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm1-12a1 1 0 1 0-2 0v4a1 1 0 0 0 .3.7l2.5 2.5a1 1 0 0 0 1.4-1.4L11 9.6V6Z",
+  half: "M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm0-2V4a6 6 0 0 1 0 12Z",
+  "double-check":
+    "M12.7 5.3a1 1 0 0 1 0 1.4l-6 6a1 1 0 0 1-1.4 0l-3-3a1 1 0 1 1 1.4-1.4L6 10.6l5.3-5.3a1 1 0 0 1 1.4 0Zm5 0a1 1 0 0 1 0 1.4l-6 6a1 1 0 0 1-1.4-1.4l6-6a1 1 0 0 1 1.4 0Z",
+  layers:
+    "M10 2 2 6l8 4 8-4-8-4ZM3.4 9.1 2 9.8l8 4 8-4-1.4-.7L10 12.4 3.4 9.1Zm0 3.8-1.4.7 8 4 8-4-1.4-.7L10 16.2l-6.6-3.3Z",
+};
 
 // Siempre icono + texto: el estado nunca depende solo del color (RNF-10).
 const toneClasses: Record<Tone, string> = {
@@ -27,7 +51,10 @@ const icons: Record<Exclude<Tone, "progress">, string> = {
   draft: "M13.6 3.4a2 2 0 0 1 2.8 2.8l-8.5 8.5-3.4.6.6-3.4 8.5-8.5Z",
 };
 
-const iconPath = computed(() => (props.tone === "progress" ? null : icons[props.tone]));
+const iconPath = computed(() => {
+  if (props.icon) return customIcons[props.icon];
+  return props.tone === "progress" ? null : icons[props.tone];
+});
 </script>
 
 <template>
@@ -36,7 +63,7 @@ const iconPath = computed(() => (props.tone === "progress" ? null : icons[props.
     :class="toneClasses[tone]"
   >
     <svg
-      v-if="tone === 'progress'"
+      v-if="tone === 'progress' && !icon"
       class="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none"
       viewBox="0 0 24 24"
       fill="none"
@@ -56,6 +83,7 @@ const iconPath = computed(() => (props.tone === "progress" ? null : icons[props.
       class="h-4 w-4 shrink-0"
       viewBox="0 0 20 20"
       fill="currentColor"
+      fill-rule="evenodd"
       aria-hidden="true"
       data-testid="badge-icon"
     >

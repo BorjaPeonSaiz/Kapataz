@@ -19,6 +19,10 @@ class PendingActionRepository(Protocol):
         """Guarda una propuesta nueva de la cuenta fijada."""
         ...
 
+    async def get(self, action_id: PendingActionId) -> PendingAction | None:
+        """La propuesta, sin bloquearla: para enseñar su estado (la tarjeta del chat)."""
+        ...
+
     async def get_for_update(self, action_id: PendingActionId) -> PendingAction | None:
         """La propuesta, bloqueada hasta el final de la transacción.
 
@@ -29,5 +33,5 @@ class PendingActionRepository(Protocol):
         ...
 
     async def save(self, action: PendingAction) -> None:
-        """Guarda el estado y sus horas; el contenido y la firma no cambian nunca."""
+        """Guarda el estado, sus horas y su resultado; el contenido y la firma no cambian nunca."""
         ...

@@ -25,7 +25,6 @@ from typing import Final
 
 from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.billing_queries import (
-    QUERY_TIMEZONE,
     DateRange,
     InvoicedDocument,
 )
@@ -33,10 +32,10 @@ from kapataz.application.ports.persistence import UnitOfWork
 from kapataz.application.use_cases.documents.common import CustomerNotFoundError
 from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import CustomerId
+from kapataz.domain.spain_time import spain_date
 
 __all__ = [
     "MAX_SUMMED_DOCUMENTS",
-    "QUERY_TIMEZONE",
     "CustomerNotFoundError",
     "InvoicedGrouping",
     "PeriodSpec",
@@ -92,7 +91,7 @@ class InvoicedGrouping(StrEnum):
 
 def today_in(clock: Clock) -> date:
     """La fecha de hoy en España según el ``Clock``."""
-    return clock.now().astimezone(QUERY_TIMEZONE).date()
+    return spain_date(clock.now())
 
 
 def resolve_period(period: PeriodSpec, today: date) -> DateRange:

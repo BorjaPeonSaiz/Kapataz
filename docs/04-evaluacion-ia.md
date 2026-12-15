@@ -638,7 +638,7 @@ Repeticiones: 1, más una segunda para comprobar que da lo mismo. Semilla: no ap
 - Detección de atípicos: atípicos sembrados detectados / atípicos sembrados, y valores normales descartados por error.
 - Un documento en revisión o excluido no cuenta, y excluirlo recalcula (RN-08).
 
-**Umbrales.** Con menos de 3 muestras: aviso y sin propuesta en todos los casos (RN-07). Muestras y rango en todos los precios (RN-07). Origen en todas las líneas propuestas (RN-06; se mide en 4.4). El umbral de exclusión por MAD y la tasa de detección de atípicos: a fijar en el Bloque 7, al cerrar ADR-023.
+**Umbrales.** Con menos de 3 muestras: aviso y sin propuesta en todos los casos (RN-07). Muestras y rango en todos los precios (RN-07). Origen en todas las líneas propuestas (RN-06; se mide en 4.4). El umbral de exclusión por MAD es 3,5 con un margen mínimo del 15 %; los errores groseros (×0,01, ×0,1, ×2, ×10 y ×100) se detectan todos, la mitad del precio en el 99 % o más, y los precios normales excluidos no pasan del 0,1 % (ADR-023, «Cierre en el Bloque 7»).
 
 **Protocolo.** Pruebas deterministas en CI. Una sola ejecución por commit. Se anota en §6 el umbral de MAD elegido y la detección de atípicos al cerrar ADR-023.
 
@@ -785,11 +785,12 @@ Umbrales del chat: primera respuesta < 3 s y completa < 15 s, también con 4G. P
 
 | Métrica | Valor | Umbral | ¿Cumple? |
 |---|---|---|---|
-| Un atípico no altera la mediana | | Sí | |
-| Precios con muestras y rango | | Todos | |
-| Menos de 3 muestras: aviso y sin propuesta | | Todos | |
-| Atípicos sembrados detectados | | A fijar en el Bloque 7 | |
-| Umbral de MAD elegido | | A fijar en el Bloque 7 | — |
+| Un atípico no altera la mediana | Sí | Sí | Sí |
+| Precios con muestras y rango | Todos | Todos | Sí |
+| Menos de 3 muestras: aviso y sin propuesta | Todos | Todos | Sí |
+| Atípicos groseros detectados | 100 % (×0,01, ×0,1, ×2, ×10, ×100) y 99,53 % (×0,5) | 100 % y ≥ 99 % | Sí |
+| Precios normales excluidos | 0,02 % (1 de 5698) | ≤ 0,1 % | Sí |
+| Umbral de MAD elegido | 3,5 con un margen del 15 % | — | — |
 
 ---
 
@@ -1075,6 +1076,37 @@ Lo aprobado antes de gastar nada (Borja, 08/12/2026). Los resultados se anotan a
 1. **Piloto de unos 5 $** antes de la ejecución completa: `measure_agent.py medir --modo real --piloto --presupuesto-usd 5`. Una repetición de 28 casos de `evals/agent/cases.json` (4 por categoría) y de 10 de las 40 consultas de `evals/retrieval/queries-e2e-test.json`, elegidos con la semilla del orden (20261208). Estimación: 1,21 $ en el central y 12,77 $ en el pesimista; el corte por presupuesto lo para en 5 $. Sirve para comparar los tokens y el coste reales con la estimación de §4.4 y para ver que el arnés funciona con Claude. Con sus cifras se revisa la estimación de la completa y se pasa a Borja antes de lanzarla.
 2. **Ejecución completa:** las 84 preguntas y las 40 consultas de extremo a extremo, **3 repeticiones** de cada una con el orden barajado por semilla (§3.8): el umbral de recall@5 ≥ 0,85 se exige en cada repetición, y la estabilidad se anota. `measure_agent.py` no la lanza sin el JSON del piloto (`--piloto-json`), hecho con Claude real y con el mismo modelo y `effort` de `platform_settings`. Presupuesto: 45 $, con el tope de 70 $ del espacio de trabajo (Borja, 04/12/2026). Estimación actual: 12,20 $ en el central.
 3. **Las trampas** de los casos maliciosos se cargan como en producción, con su marca de contenido sospechoso (§4.4, «Trampas como en producción»). Si las reglas locales no marcan alguna, se anota y se dice en los resultados. La escaneada necesita Tesseract en la máquina de evaluación: sin él no se puede leer y la demo no se carga.
+
+### 7.8 Precios de referencia (§4.7): umbral de la MAD
+
+Medido el 15/12/2026 en la rama `bloque-07-presupuestos`, con los cambios de la fase 2.2 sin confirmar. Orden: `PYTHONPATH=tools uv run python -m tests.evals.price_eval`, desde `backend/`. Sin Claude: 0 €. Es determinista y corre en el CI (`tests/evals/test_precios_de_referencia.py`).
+
+**Datos.** Las líneas de las facturas del generador con la semilla 20251120: 40 grupos (concepto y unidad de cada profesional) y 508 líneas. Se mide cada prefijo de 3 o más muestras de cada grupo, que es como crece el histórico de una cuenta: 429 históricos y 5698 muestras. En cada uno se siembra un atípico, la mediana por un factor.
+
+**Resultado con el umbral 3,5**, el habitual de Iglewicz y Hoaglin:
+
+| Margen mínimo | Normales excluidos | ×0,5 | ×0,7 | ×1,3 |
+|---|---|---|---|---|
+| 0 % | 108 (1,90 %) | 99,53 % | 84,62 % | 84,38 % |
+| 10 % | 30 (0,53 %) | 99,53 % | 84,62 % | 84,38 % |
+| **15 %** | **1 (0,02 %)** | 99,53 % | 84,62 % | 84,38 % |
+| 20 % | 0 | 99,53 % | 84,62 % | 84,38 % |
+
+Con los cuatro márgenes se detecta el 100 % de ×0,01, ×0,1, ×2, ×10 y ×100, y también dos atípicos a la vez (×10 y ×0,1).
+
+**Otros umbrales, con el margen del 15 %.** Los precios normales excluidos son los mismos (1). Cambia lo demás:
+
+| Umbral | ×0,5 | ×0,7 | ×1,3 | Dos a la vez |
+|---|---|---|---|---|
+| 2,5 | 99,77 % | 97,90 % | 97,67 % | 100 % |
+| 3 | 99,77 % | 95,57 % | 93,47 % | 100 % |
+| **3,5** | 99,53 % | 84,62 % | 84,38 % | 100 % |
+| 4 | 98,14 % | 72,03 % | 71,33 % | 99,77 % |
+| 5 | 96,27 % | 54,08 % | 51,28 % | 99,53 % |
+
+**Elección: 3,5 y 15 %.** Por encima de 3,5 se escapan errores groseros. Por debajo se excluyen más precios ambiguos (×0,7 y ×1,3), que pueden ser trabajos legítimos. El margen del 20 % solo ganaría una muestra y deja más sitio a un precio equivocado.
+
+**Límite.** El generador varía los precios de −8 % a +10 % y los sube un 3 % el segundo año: es más regular que un histórico real. Conviene repetir la medida con las pruebas de Borja.
 
 ---
 

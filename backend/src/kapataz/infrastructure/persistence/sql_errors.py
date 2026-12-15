@@ -18,10 +18,13 @@ from sqlalchemy.exc import DBAPIError
 
 from kapataz.application.errors import (
     ApprovalHistoricalMismatchError,
+    AuditLogAppendOnlyError,
     DatabaseRuleError,
     HistoricalReadOnlyError,
     IssuedInvoiceImmutableError,
     PendingActionRuleError,
+    QuoteIdentityImmutableError,
+    SentQuoteVersionImmutableError,
 )
 
 # Migración 0003: factura emitida inmutable (RN-F-02).
@@ -31,6 +34,18 @@ ISSUED_INVOICE_IMMUTABLE: Final = "KZF02"
 HISTORICAL_RULES: Final = "KZF08"
 # Migración 0017: contenido inmutable y transiciones de las propuestas (RN-04).
 PENDING_ACTION_RULES: Final = "KZR04"
+# Migración 0019: número y cliente de un presupuesto, versión enviada y sus
+# líneas (ADR-034), y registro de eventos solo de inserción (ADR-035).
+QUOTE_IDENTITY: Final = "KZQ01"
+SENT_QUOTE_VERSION: Final = "KZQ02"
+AUDIT_LOG_APPEND_ONLY: Final = "KZA01"
+_SIMPLE_RULES: Final[dict[str, type[DatabaseRuleError]]] = {
+    ISSUED_INVOICE_IMMUTABLE: IssuedInvoiceImmutableError,
+    PENDING_ACTION_RULES: PendingActionRuleError,
+    QUOTE_IDENTITY: QuoteIdentityImmutableError,
+    SENT_QUOTE_VERSION: SentQuoteVersionImmutableError,
+    AUDIT_LOG_APPEND_ONLY: AuditLogAppendOnlyError,
+}
 # KZF08 lleva dos reglas: la etiqueta del mensaje dice cuál.
 _APPROVAL_RULE: Final = "RN-08"
 
@@ -74,10 +89,10 @@ def database_rule_error(error: BaseException) -> DatabaseRuleError | None:
     None si el SQLSTATE no es de esas reglas: sigue como error inesperado.
     """
     sqlstate = sqlstate_of(error)
-    if sqlstate == ISSUED_INVOICE_IMMUTABLE:
-        return IssuedInvoiceImmutableError(sqlstate)
-    if sqlstate == PENDING_ACTION_RULES:
-        return PendingActionRuleError(sqlstate)
+    if sqlstate is None:
+        return None
+    if (rule := _SIMPLE_RULES.get(sqlstate)) is not None:
+        return rule(sqlstate)
     if sqlstate == HISTORICAL_RULES:
         if rule_of(error) == _APPROVAL_RULE:
             return ApprovalHistoricalMismatchError(sqlstate)

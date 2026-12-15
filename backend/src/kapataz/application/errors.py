@@ -57,3 +57,25 @@ class ApprovalHistoricalMismatchError(DatabaseRuleError):
     """
 
     slug = "cambio-de-estado-de-documento-no-permitido"
+
+
+class QuoteIdentityImmutableError(DatabaseRuleError):
+    """``KZQ01``: el número y el cliente de un presupuesto no cambian (ADR-034)."""
+
+    slug = "numero-o-cliente-de-presupuesto-inmutable"
+
+
+class SentQuoteVersionImmutableError(DatabaseRuleError):
+    """``KZQ02``: una versión enviada de un presupuesto y sus líneas no cambian (ADR-034).
+
+    El dominio no lo permite (``Quote.revise`` crea otra versión); si llega
+    aquí, dos peticiones se han cruzado o un caso de uso se ha equivocado.
+    """
+
+    slug = "version-enviada-inmutable"
+
+
+class AuditLogAppendOnlyError(DatabaseRuleError):
+    """``KZA01``: el registro de eventos solo admite inserciones (ADR-035)."""
+
+    slug = "registro-de-eventos-inmutable"

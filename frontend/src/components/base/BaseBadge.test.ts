@@ -30,4 +30,17 @@ describe("BaseBadge", () => {
     const w = mount(BaseBadge, { props: { tone: "warning" } });
     expect(w.classes()).toEqual(expect.arrayContaining(["bg-warning-bg", "text-warning"]));
   });
+
+  it.each(["pencil", "send", "check", "x", "clock", "half", "double-check", "layers"] as const)(
+    "el icono %s sustituye al del tono y sigue yendo con texto req('RF-PR-04')",
+    (icon) => {
+      const plain = mount(BaseBadge, { props: { tone: "neutral" }, slots: { default: "Hola" } });
+      const w = mount(BaseBadge, { props: { tone: "neutral", icon }, slots: { default: "Hola" } });
+      const path = w.get("[data-testid='badge-icon'] path").attributes("d");
+      expect(path).toBeTruthy();
+      expect(path).not.toBe(plain.get("[data-testid='badge-icon'] path").attributes("d"));
+      expect(w.text()).toBe("Hola");
+      expect(w.get("[data-testid='badge-icon']").attributes("aria-hidden")).toBe("true");
+    },
+  );
 });

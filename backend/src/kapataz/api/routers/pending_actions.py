@@ -1,9 +1,9 @@
-"""/api/pending-actions: confirmar o descartar una propuesta del agente (ADR-018, RN-04).
+"""/api/pending-actions: consultar, confirmar o descartar una propuesta del agente (ADR-018).
 
 Solo la interfaz confirma: el modelo no tiene ninguna herramienta para ello.
 Toda ruta trabaja con la cuenta y el usuario de la sesión: una propuesta de
 otra cuenta, de otro usuario o que no existe responde 404, sin decir cuál
-(RN-10). Las dos rutas exigen la cabecera CSRF (middleware). Las reglas están
+(RN-10). Confirmar y descartar exigen la cabecera CSRF (middleware). Las reglas están
 en el dominio y en los casos de uso.
 """
 
@@ -29,6 +29,25 @@ _ERRORS = (
 
 def _bind(use_case: str) -> None:
     structlog.contextvars.bind_contextvars(use_case=use_case)
+
+
+@router.get(
+    "/{pending_action_id}",
+    response_model=PendingActionOut,
+    summary="Estado de una propuesta del agente y lo que creó",
+    description=(
+        "Para la tarjeta del chat al recargar la página: estado, horas y `result` si se "
+        "ejecutó. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta "
+        "o de otro usuario."
+    ),
+    responses=problem_openapi_responses(401, 404, 422),
+)
+async def get_pending_action(
+    pending_action_id: UUID, user: CurrentUser, services: Services
+) -> PendingActionOut:
+    _bind("get_pending_action")
+    action = await services.get_pending_action.execute(user, PendingActionId(pending_action_id))
+    return pending_action_out(action)
 
 
 @router.post(

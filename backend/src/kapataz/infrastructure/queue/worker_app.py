@@ -18,6 +18,10 @@ que pasa de 90 días de las conversaciones del chat, cuenta por cuenta y con
 cada cuenta fijada en su transacción (``PurgeExpiredConversations``). No
 recibe argumentos más allá de la hora que pone procrastinate.
 
+La tarea periódica de caducidad (cola «mantenimiento», cada día) pasa a
+«Caducado» los presupuestos enviados cuya validez ya pasó, cuenta por cuenta
+y con el actor ``system`` en el registro (``ExpireQuotes``, ADR-034).
+
 Los logs llevan la cuenta, el documento, el intento, el resultado y la
 duración; nunca el nombre del fichero ni nada del contenido (ADR-015). De un
 error inesperado se registra solo su tipo: su mensaje podría llevar datos.
@@ -42,6 +46,7 @@ from kapataz.application.use_cases.ingest_document import (
     RetryIngestionError,
 )
 from kapataz.application.use_cases.purge_expired_conversations import PurgeExpiredConversations
+from kapataz.application.use_cases.quotes.expire_quotes import ExpireQuotes
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.ids import SourceDocumentId
@@ -62,6 +67,11 @@ RETENTION_CONTEXT_KEY = "purge_conversations"
 PURGE_CONVERSATIONS_TASK = "kapataz.purge_conversations"
 # Cada día a las 3:17 UTC, de madrugada en España y fuera de la hora en punto.
 PURGE_CONVERSATIONS_CRON = "17 3 * * *"
+EXPIRY_CONTEXT_KEY = "expire_quotes"
+EXPIRE_QUOTES_TASK = "kapataz.expire_quotes"
+# Cada día a las 23:07 UTC: ya es el día siguiente en España (UTC+1 o +2), así
+# que caduca lo que venció ayer en cuanto el día empieza, y no a la hora en punto.
+EXPIRE_QUOTES_CRON = "7 23 * * *"
 
 
 class IndexingFailedError(Exception):
@@ -182,6 +192,14 @@ def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> p
             queueing_lock=PURGE_CONVERSATIONS_TASK,
             pass_context=True,
         )(purge_conversations_task)
+    )
+    app.periodic(cron=EXPIRE_QUOTES_CRON, periodic_id="caducidad-presupuestos")(
+        app.task(
+            name=EXPIRE_QUOTES_TASK,
+            queue=MAINTENANCE_QUEUE,
+            queueing_lock=EXPIRE_QUOTES_TASK,
+            pass_context=True,
+        )(expire_quotes_task)
     )
     app.periodic(cron="* * * * *", periodic_id="reencolar-atascadas")(
         app.task(
@@ -334,6 +352,38 @@ async def purge_conversations_task(context: procrastinate.JobContext, timestamp:
     )
 
 
+async def expire_quotes_task(context: procrastinate.JobContext, timestamp: int) -> None:
+    """Caducidad diaria de los presupuestos enviados, cuenta por cuenta (ADR-034, ADR-024).
+
+    Como la retención: un fallo en una cuenta se registra con su tipo y no
+    para a las demás. Los logs llevan la cuenta, cuántos caducaron y la duración.
+    """
+    del timestamp
+    expire: ExpireQuotes | None = context.additional_context.get(EXPIRY_CONTEXT_KEY)
+    log = _log.bind(use_case="ExpireQuotes", job_id=context.job.id)
+    if expire is None:
+        log.error("caducidad_sin_configurar")
+        return
+    started = time.perf_counter()
+    failed = 0
+    for tenant in await expire.accounts():
+        try:
+            expired = await expire.execute(tenant)
+        except Exception as error:  # noqa: BLE001 - solo el tipo; mañana se reintenta
+            failed += 1
+            log.error(  # noqa: TRY400 - sin traza: podría llevar datos
+                "caducidad_error", tenant_id=str(tenant), error_type=type(error).__name__
+            )
+            continue
+        if expired:
+            log.info("caducidad_cuenta", tenant_id=str(tenant), caducados=expired)
+    log.info(
+        "caducidad_terminada",
+        fallidas=failed,
+        duracion_ms=round((time.perf_counter() - started) * 1000),
+    )
+
+
 async def retry_stalled_jobs(context: procrastinate.JobContext, timestamp: int) -> None:
     """Vuelve a encolar las tareas de un worker que murió a mitad, con tope (ADR-026, S5-01).
 
@@ -440,6 +490,7 @@ async def run_worker(
     install_signal_handlers: bool = True,
     index: IndexHistoricalDocument | None = None,
     purge: PurgeExpiredConversations | None = None,
+    expire: ExpireQuotes | None = None,
 ) -> None:
     """Procesa la cola hasta SIGTERM (o, con ``wait=False``, hasta vaciarla).
 
@@ -462,6 +513,7 @@ async def run_worker(
                     INGEST_CONTEXT_KEY: ingest,
                     INDEX_CONTEXT_KEY: index,
                     RETENTION_CONTEXT_KEY: purge,
+                    EXPIRY_CONTEXT_KEY: expire,
                 },
                 install_signal_handlers=install_signal_handlers,
                 delete_jobs="successful",

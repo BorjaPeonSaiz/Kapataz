@@ -17,6 +17,7 @@ congelado (FrozenClock), así que dos ejecuciones generan las mismas peticiones.
 from __future__ import annotations
 
 import asyncio
+from datetime import date
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -34,7 +35,9 @@ from schemathesis.specs.openapi.checks import (
 )
 
 from kapataz.api.csrf import CSRF_HEADER
+from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.pending_action_support import RecordingExecutor, executors_with, proposal, store
+from tests.price_support import price_sample
 from tests.support import STRONG_PASSWORD, Harness, harness, make_settings
 
 if TYPE_CHECKING:
@@ -153,3 +156,162 @@ def test_confirmar_y_descartar_cumplen_el_contrato_en_su_camino_feliz(
 
     assert response.status_code == 200
     assert response.json()["status"] == ("executed" if verb == "confirm" else "discarded")
+
+
+def _call(api_schema: Any, session: _Session, method: str, path: str, **parts: Any) -> Any:
+    operation = api_schema[path][method]
+    case = operation.Case(**parts)
+    response = case.call_and_validate(
+        session=session.client, headers={CSRF_HEADER: session.csrf_token()}, checks=CHECKS
+    )
+    assert response.status_code < 300, response.text
+    return response.json() if response.content else None
+
+
+@pytest.mark.req("RF-PR-01", "RF-PR-04", "RF-PR-08", "RF-CF-02")
+def test_presupuestos_y_catalogo_cumplen_el_contrato_en_su_camino_feliz(
+    api_schema: Any, app_harness: tuple[Any, _Session, Harness]
+) -> None:
+    """Con ids al azar solo se llega al 404: aquí, un presupuesto real de la cuenta."""
+    _, session, _ = app_harness
+    session.ensure_logged_in()
+    item = _call(
+        api_schema,
+        session,
+        "POST",
+        "/api/catalog-items",
+        body={"concept": "Alicatado contrato", "unit": "m2", "reference_price": "30.00"},
+    )
+    item_path = {"item_id": item["id"]}
+    _call(
+        api_schema,
+        session,
+        "PUT",
+        "/api/catalog-items/{item_id}",
+        path_parameters=item_path,
+        body={"concept": "Alicatado contrato", "unit": "m2", "reference_price": "31.00"},
+    )
+    _call(
+        api_schema,
+        session,
+        "POST",
+        "/api/catalog-items/{item_id}/archive",
+        path_parameters=item_path,
+    )
+    _call(
+        api_schema,
+        session,
+        "POST",
+        "/api/catalog-items/{item_id}/restore",
+        path_parameters=item_path,
+    )
+    customer = _call(
+        api_schema, session, "POST", "/api/customers", body={"name": "Cliente del contrato"}
+    )
+    line = {
+        "description": "Alicatado",
+        "quantity": "12",
+        "unit_price": "31.00",
+        "catalog_item_id": item["id"],
+    }
+    quote = _call(
+        api_schema,
+        session,
+        "POST",
+        "/api/quotes",
+        body={"customer_id": customer["id"], "lines": [line]},
+    )
+    quote_path = {"quote_id": quote["id"]}
+    line_id = quote["current_version"]["lines"][0]["id"]
+    quote = _call(
+        api_schema,
+        session,
+        "PUT",
+        "/api/quotes/{quote_id}/draft",
+        path_parameters=quote_path,
+        body={
+            "lock_version": quote["lock_version"],
+            "recipient_type": "private",
+            "dwelling_over_two_years": True,
+            "lines": [
+                {"id": line_id, "description": "Alicatado", "quantity": "12", "unit_price": "33.00"}
+            ],
+        },
+    )
+    for verb in ("send", "revise", "discard-version", "accept"):
+        quote = _call(
+            api_schema,
+            session,
+            "POST",
+            f"/api/quotes/{{quote_id}}/{verb}",
+            path_parameters=quote_path,
+            body={"lock_version": quote["lock_version"]},
+        )
+    assert quote["status"] == "accepted"
+    _call(api_schema, session, "GET", "/api/quotes/{quote_id}", path_parameters=quote_path)
+    _call(
+        api_schema,
+        session,
+        "GET",
+        "/api/quotes/{quote_id}/versions/{version}",
+        path_parameters={**quote_path, "version": 1},
+    )
+    _call(
+        api_schema,
+        session,
+        "POST",
+        "/api/quotes/{quote_id}/duplicate",
+        path_parameters=quote_path,
+        body={},
+    )
+    page = _call(api_schema, session, "GET", "/api/quotes", query={"limit": 1})
+    assert page["next_cursor"] is not None
+    _call(api_schema, session, "GET", "/api/quotes", query={"cursor": page["next_cursor"]})
+    _call(api_schema, session, "GET", "/api/customers", query={"q": "contrato"})
+    _call(api_schema, session, "GET", "/api/prices/usual", query={"concept": "alicatado"})
+
+
+@pytest.mark.req("RN-06", "RN-07", "RF-CF-02")
+def test_propuesta_de_precio_y_sugerencias_cumplen_el_contrato_en_su_camino_feliz(
+    api_schema: Any, app_harness: tuple[Any, _Session, Harness]
+) -> None:
+    """Con muestras guionizadas: el doble del puerto devuelve las mismas para cualquier concepto."""
+    _, session, h = app_harness
+    session.ensure_logged_in()
+    factory = h.uow_factory
+    assert isinstance(factory, MemoryUnitOfWorkFactory)
+    samples = tuple(
+        price_sample("Rejuntado", amount, issued=date(2026, 10, day), unit="m2")
+        for day, amount in ((1, "20.00"), (2, "21.00"), (3, "22.00"))
+    )
+    factory.billing_queries.samples = samples
+    factory.billing_queries.lines = samples
+    try:
+        proposal = _call(
+            api_schema,
+            session,
+            "GET",
+            "/api/prices/proposal",
+            query={"concept": "Rejuntado", "unit": "m2"},
+        )
+        suggestions = _call(api_schema, session, "GET", "/api/catalog-items/suggestions")
+        item = _call(
+            api_schema,
+            session,
+            "POST",
+            "/api/catalog-items/suggestions/accept",
+            body={"concept": "Rejuntado", "unit": "m2"},
+        )
+        _call(
+            api_schema,
+            session,
+            "POST",
+            "/api/catalog-items/suggestions/dismiss",
+            body={"concept": "Alicatado", "unit": None},
+        )
+    finally:
+        factory.billing_queries.samples = ()
+        factory.billing_queries.lines = ()
+    assert proposal["price_source"]["kind"] == "history_median"
+    assert [entry["concept"] for entry in suggestions["items"]] == ["Rejuntado"]
+    assert (item["origin"], item["reference_price"]) == ("history", "21.00")
