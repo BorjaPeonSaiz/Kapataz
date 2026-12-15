@@ -16,8 +16,11 @@ from kapataz.api.app import create_app
 from kapataz.application.agent.action_executors import PendingActionExecutors
 from kapataz.application.agent.circuit_breaker import GuardedBinder, LlmCircuitBreaker
 from kapataz.application.agent.executors import ToolExecutor, ToolRegistry
-from kapataz.application.agent.orchestrator import AgentOrchestrator, LlmBinder, UnmeteredBinder
+from kapataz.application.agent.llm_binding import LlmBinder, UnmeteredBinder
+from kapataz.application.agent.orchestrator import AgentOrchestrator
+from kapataz.application.agent.proposals import ProposalDesk
 from kapataz.application.agent.query_tools import query_executors
+from kapataz.application.agent.quote_drafter import QuoteProposalDrafter
 from kapataz.application.agent.similar_work import SimilarWorkExecutor
 from kapataz.application.ai_usage.chat_admission import ChatAdmission, ChatAdmissionGate
 from kapataz.application.ai_usage.metering import (
@@ -80,6 +83,9 @@ from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
 from kapataz.application.use_cases.pending_actions.confirm_pending_action import (
     ConfirmPendingAction,
+)
+from kapataz.application.use_cases.pending_actions.create_quote_from_proposal import (
+    CreateQuoteFromProposal,
 )
 from kapataz.application.use_cases.pending_actions.discard_pending_action import (
     DiscardPendingAction,
@@ -193,6 +199,9 @@ def build_services(
     chat_admission: ChatAdmission | None = None,
     pdf_render: PdfRenderPort | None = None,
 ) -> AppServices:
+    # Una sola instancia: lo que firma el agente es lo que se comprueba al confirmar,
+    # también con el secreto efímero de local.
+    signer = build_pending_action_signer(settings)
     orchestrator = build_agent(
         llm=llm,
         llm_binder=llm_binder,
@@ -201,6 +210,7 @@ def build_services(
         agent_store=agent_store,
         suspicious_sources=suspicious_sources,
         search=search,
+        signer=signer,
         clock=clock,
     )
     return AppServices(
@@ -238,12 +248,11 @@ def build_services(
         reclassify_document=ReclassifyDocument(uow_factory, subscriptions),
         propose_customers=ProposeCustomers(uow_factory),
         watch_document_progress=WatchDocumentProgress(uow_factory, document_changes),
-        # Sin ejecutores en el Bloque 6: confirmar responde «sin ejecutor» (ADR-018).
         confirm_pending_action=ConfirmPendingAction(
             uow_factory,
             clock,
-            build_pending_action_signer(settings),
-            action_executors or PendingActionExecutors(),
+            signer,
+            action_executors or build_action_executors(clock),
             subscriptions,
         ),
         discard_pending_action=DiscardPendingAction(uow_factory, clock),
@@ -276,6 +285,11 @@ def build_services(
     )
 
 
+def build_action_executors(clock: Clock) -> PendingActionExecutors:
+    """Lo que hace cada propuesta confirmada (ADR-018). Las demás, en el Bloque 8."""
+    return PendingActionExecutors({ToolName.PROPOSE_QUOTE: CreateQuoteFromProposal(clock)})
+
+
 def build_agent(
     *,
     llm: LlmPort,
@@ -285,9 +299,10 @@ def build_agent(
     agent_store: AgentStore,
     suspicious_sources: SuspiciousSourcesPort,
     search: SearchPort | None,
+    signer: PendingActionSigner,
     clock: Clock,
 ) -> AgentOrchestrator:
-    """El bucle del agente del chat con las herramientas de lectura (ADR-006, §4.6).
+    """El bucle del agente del chat con sus consultas y sus propuestas (ADR-006, ADR-018, §4.6).
 
     Sin ``search`` (sin base de datos de búsqueda), ``buscar_trabajos_similares``
     no tiene ejecutor y el modelo recibe «no disponible». ``suspicious_sources``
@@ -307,6 +322,9 @@ def build_agent(
         conversations=agent_store,
         traces=agent_store,
         registry=ToolRegistry(executors),
+        proposals=ProposalDesk(
+            {ToolName.PROPOSE_QUOTE: QuoteProposalDrafter()}, uow_factory, signer, clock
+        ),
         clock=clock,
     )
 

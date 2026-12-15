@@ -266,6 +266,7 @@ def test_contrato_de_las_propuestas_del_agente():
 @pytest.mark.req("RF-CO-03")
 @pytest.mark.req("RF-CO-07")
 @pytest.mark.req("RF-UC-01")
+@pytest.mark.req("RF-PR-03")
 def test_el_flujo_del_chat_publica_sus_eventos_y_sus_datos():
     schema = _schema()
     stream = schema["paths"]["/api/chat"]["post"]["responses"]["200"]["content"][
@@ -279,6 +280,7 @@ def test_el_flujo_del_chat_publica_sus_eventos_y_sus_datos():
         "conversation",
         "tool",
         "step",
+        "proposal",
         "token",
         "sources",
         "usage",
@@ -288,6 +290,7 @@ def test_el_flujo_del_chat_publica_sus_eventos_y_sus_datos():
     components = schema["components"]["schemas"]
     for event, model in {
         "step": "ChatStepOut",
+        "proposal": "PendingActionOut",
         "sources": "ChatSourcesOut",
         "usage": "ChatUsageOut",
         "error": "ChatErrorOut",

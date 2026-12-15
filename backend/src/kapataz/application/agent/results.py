@@ -31,12 +31,16 @@ from kapataz.application.agent.figures import FigureBook
 from kapataz.application.agent.references import EntityRef, RefTable
 from kapataz.application.data_tags import neutralize_tags as neutralize_data_tags
 from kapataz.application.data_tags import tag_lookalike
+from kapataz.application.ports.structured_llm import DOCUMENT_TAG, PAGE_TAG
 from kapataz.domain.billing.money import Money
 from kapataz.domain.money_format import format_euros
 
 RESULT_TAG: Final = "resultado_herramienta"
+TODAY_TAG: Final = "fecha_de_hoy"
+# No la usamos, pero un texto que la imite parece un bloque de datos: se neutraliza igual.
+_FRAGMENT_TAG: Final = "fragmento"
 # Las etiquetas de datos que usa el prompt: ninguna puede aparecer dentro de un resultado.
-_DATA_TAGS: Final = (RESULT_TAG, "documento_importado", "pagina", "fecha_de_hoy", "fragmento")
+_DATA_TAGS: Final = (RESULT_TAG, DOCUMENT_TAG, PAGE_TAG, TODAY_TAG, _FRAGMENT_TAG)
 # También en la vista compatible: ancho completo e invisibles dentro (S6-09).
 _TAG_LOOKALIKE: Final = tag_lookalike(_DATA_TAGS)
 
@@ -69,7 +73,7 @@ type ToolValue = (
 
 @dataclass(frozen=True, slots=True)
 class ToolOutput:
-    """Lo que devuelve una herramienta de lectura.
+    """Lo que devuelve una herramienta: una consulta o una propuesta preparada.
 
     ``row_count`` son las filas o documentos devueltos (para la traza, sin
     contenido). ``suspicious`` dice si algún documento de origen está marcado

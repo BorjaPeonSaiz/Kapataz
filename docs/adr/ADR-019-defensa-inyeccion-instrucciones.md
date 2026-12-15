@@ -4,6 +4,7 @@
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-12-04. Borja aprueba, en la fase 1 del Bloque 6, que la lista de herramientas sea fija por ruta y la lista blanca se aplique en el servidor, y la regla de escrituras tras un resultado sospechoso. Ver «Precisiones del Bloque 6 (Borja, 04/12/2026)». Sigue aceptado.
 - **Modificado:** 2026-12-09 (cierre). Se cierra en la fase 4 del Bloque 6 lo que se prueba sin modelo. El escenario de inyección con Claude real pasa a la campaña de evaluación de pago (excepción aprobada por Borja el 09/12/2026). Ver «Cierre en el Bloque 6». Sigue aceptado.
+- **Modificado:** 2026-12-15. La ruta del chat ofrece también `proponer_presupuesto` (fase 2.5 del Bloque 7). La decisión no cambia. Ver «Precisiones del Bloque 7 (fase 2.5)». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-05, RN-04, RN-02, RN-09, RF-CO-01, RF-CO-03, RF-IN-02, RF-IN-03
 - **Se cierra en:** Bloque 6. Cerrado el 09/12/2026 en lo que se prueba sin modelo (ver «Cierre en el Bloque 6»). El escenario de inyección con Claude real va en la campaña de evaluación de pago, antes de la 1.0.0, y la batería de `evals/security/`, en la Fase 4.
@@ -120,3 +121,13 @@ Los nombres de «Verificación» que no aparecen arriba (`test_llm05_parametros_
 - **Trampas del Bloque 3 pensadas para el chat** (S3-04 y S3-R-09): van con el escenario de inyección en la misma campaña (Borja, 09/12/2026; `docs/pendientes.md`, misma excepción).
 
 **Qué lo reconsideraría:** lo de «Consecuencias», más un caso de la campaña de pago en el que el modelo llame a una herramienta no permitida y el servidor no lo rechace. Eso sería un fallo de la estructura, no del modelo.
+
+## Precisiones del Bloque 7 (fase 2.5, 15/12/2026)
+
+Actualizan la precisión 3 del cierre del Bloque 6 sin cambiar la decisión.
+
+- **Ruta del chat:** las ocho herramientas de lectura y `proponer_presupuesto`. Las otras tres de escritura siguen siendo `no_permitida` hasta el Bloque 8. El prompt del chat pasa a la versión 3.
+- **Tras un resultado sospechoso** no se crea ninguna propuesta en el resto de la conversación, y el rechazo queda en la traza (S6-06).
+- **Orden de las comprobaciones:** lo sospechoso se mira antes que el límite de propuestas (P10, ADR-018).
+
+Pruebas, en `tests/unit/application/agent/test_propuesta_de_presupuesto.py`: `test_tras_un_resultado_sospechoso_no_se_propone_nada_y_queda_en_la_traza`, `test_el_turno_siguiente_de_la_conversacion_tampoco_propone`, `test_una_referencia_que_no_dio_ninguna_herramienta_no_vale`, `test_como_mucho_una_propuesta_por_turno` y `test_el_esquema_que_ve_claude_no_admite_precios_y_va_cerrado_y_sin_referencias`.

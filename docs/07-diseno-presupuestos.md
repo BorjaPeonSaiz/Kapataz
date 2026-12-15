@@ -480,6 +480,15 @@ Reglas:
 - Una propuesta sospechosa que el servidor rechazó (`WRITE_AFTER_SUSPICIOUS`) no genera tarjeta: el chat lo explica en su respuesta.
 - Con la IA agotada, las tarjetas ya creadas se pueden confirmar o descartar (no dependen del modelo).
 
+Precisiones de la fase 2.5 (15/12/2026):
+
+- Con un 429 se deshabilitan los dos botones, porque confirmar y descartar comparten el límite.
+- Con un 409 que no sea de caducidad ni de propuesta desactualizada se vuelve a leer el estado; si sigue pendiente, se muestra como desactualizada. Un 403 por la suscripción enseña su propio mensaje.
+- Si la carga no trae un presupuesto que se pueda leer, la tarjeta dice «Esta propuesta ya no está disponible.» y no tiene botones.
+- Si la respuesta del asistente se corta cuando ya había propuesta, la tarjeta se conserva, también al reintentar.
+- Descartada, caducada y desactualizada llevan las líneas plegadas.
+- La tarjeta va con `aria-live="off"` dentro del registro del chat: los anuncios salen solo por la región `status`, una vez.
+
 ### 8.3 Recargar la página
 
 - El mensaje guarda en `sessionStorage` (06, apartado 10) solo el **identificador** de la propuesta, no su contenido ni su estado.
@@ -997,7 +1006,9 @@ Descartar la versión nueva y guardar en el catálogo:
 | `chat.proposal.expires` | Puedes confirmarla hasta las {time}. |
 | `chat.proposal.newCustomer` | Cliente nuevo: «{name}» no está en tus clientes. Se creará al confirmar, solo con el nombre. |
 | `chat.proposal.unpriced` | {count} línea sin precio: la rellenarás al abrir el presupuesto. \| {count} líneas sin precio: las rellenarás al abrir el presupuesto. |
-| `chat.proposal.moreLines` | Ver las {count} líneas |
+| `chat.proposal.lines` | Líneas de la propuesta |
+| `chat.proposal.restLines` | Resto de líneas de la propuesta |
+| `chat.proposal.moreLines` | Ver la línea \| Ver las {count} líneas |
 | `chat.proposal.confirm` | Confirmar |
 | `chat.proposal.discard` | Descartar |
 | `chat.proposal.confirming` | Creando… |
@@ -1006,12 +1017,15 @@ Descartar la versión nueva y guardar en el catálogo:
 | `chat.proposal.checking` | Comprobando la propuesta… |
 | `chat.proposal.created` | Presupuesto {number} creado como borrador |
 | `chat.proposal.createdStatus` | Presupuesto {number} creado como borrador. |
+| `chat.proposal.createdSummary` | {customer} · Total sin IVA: {total} |
 | `chat.proposal.open` | Abrir el presupuesto |
 | `chat.proposal.discarded` | Propuesta descartada. No se ha guardado nada. |
+| `chat.proposal.discardedStatus` | Propuesta descartada. |
 | `chat.proposal.expired` | Esta propuesta ha caducado. No se ha guardado nada. Pídeselo de nuevo al asistente. |
 | `chat.proposal.stale` | Esta propuesta ya no está al día: algo ha cambiado desde que la preparé. No se ha guardado nada. Pídeselo de nuevo al asistente. |
 | `chat.proposal.rate` | Has confirmado muchas propuestas seguidas. Espera {seconds} segundos y vuelve a intentarlo. |
 | `chat.proposal.error` | No se ha podido crear el presupuesto. No se ha guardado nada. Inténtalo de nuevo. |
+| `chat.proposal.discardError` | No se ha podido descartar la propuesta. Inténtalo de nuevo. |
 | `chat.proposal.offline` | No hay conexión. No se ha guardado nada. |
 | `chat.proposal.unreachable` | No se puede comprobar esta propuesta ahora. |
 | `chat.proposal.gone` | Esta propuesta ya no está disponible. |

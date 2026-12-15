@@ -11,7 +11,9 @@ cambiar; el trigger ``pending_actions_check_update`` (``KZR04``) rechaza
 cualquier otra cosa.
 """
 
-from sqlalchemy import select, update
+from datetime import datetime
+
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kapataz.domain.accounts.model import TenantId, UserId
@@ -67,6 +69,19 @@ class SqlPendingActionRepository:
             .execution_options(populate_existing=True)
         )
         return None if row is None else _to_domain(row)
+
+    async def count_live(self, conversation_id: ConversationId, *, at: datetime) -> int:
+        total = await self._session.scalar(
+            select(func.count())
+            .select_from(PendingActionRow)
+            .where(
+                PendingActionRow.tenant_id == self._scope.tenant_id,
+                PendingActionRow.conversation_id == conversation_id,
+                PendingActionRow.status == PendingActionStatus.PENDING.value,
+                PendingActionRow.expires_at > at,
+            )
+        )
+        return total or 0
 
     async def get_for_update(self, action_id: PendingActionId) -> PendingAction | None:
         row = (

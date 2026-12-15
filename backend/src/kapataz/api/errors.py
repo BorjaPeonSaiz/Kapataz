@@ -79,11 +79,12 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "suscripcion-inactiva": (403, "La suscripción no está activa."),
     "mensaje-no-valido": (422, "El mensaje no es válido."),
     "conversacion-no-encontrada": (404, "La conversación no existe."),
-    # Propuestas del agente (ADR-018, Bloque 6).
+    # Propuestas del agente (ADR-018).
     "accion-pendiente-no-encontrada": (404, "La propuesta no existe."),
     "accion-pendiente-caducada": (409, "La propuesta ha caducado."),
     "accion-pendiente-rechazada": (409, "La propuesta no se puede confirmar."),
     "accion-pendiente-sin-ejecutor": (409, "Esta propuesta todavía no se puede ejecutar."),
+    "propuesta-desactualizada": (409, "La propuesta ya no está al día."),
     "cambio-de-estado-de-accion-pendiente-no-permitido": (
         409,
         "La propuesta ya no admite ese cambio.",

@@ -6,12 +6,14 @@ Chat (RF-CO-01, RNF-04), en este orden:
 - ``tool``: el nombre de la herramienta, al empezar a consultarla (la primera
   respuesta visible si el turno empieza por ahí); ``step``, al terminarla, con
   sus parámetros restituidos, sus filas y si falló (RF-CO-07, ``ChatStepOut``);
+- ``proposal``: el asistente ha preparado una propuesta de escritura (RF-PR-03,
+  ADR-018), con lo que enseña su tarjeta (``PendingActionOut``);
 - ``token``: cada trozo del texto, ya restituido y con las cifras comprobadas;
 - al terminar: ``sources`` (RF-CO-03, ``ChatSourcesOut``), ``usage`` (ADR-028,
   ``ChatUsageOut``; falta si no se pudo leer) y ``done``;
 - o, si falla, ``error`` con su código (``ChatErrorOut``) en lugar de ``done``.
 
-``step`` y ``sources`` llevan datos reales de la cuenta (nombres, números):
+``step``, ``proposal`` y ``sources`` llevan datos reales de la cuenta (nombres, números):
 solo van al usuario de la sesión, nunca a los logs.
 
 Progreso de la ingesta (ADR-026): ``ready`` al quedar suscrito, ``document``
@@ -37,9 +39,12 @@ from kapataz.api.schemas.chat import (
     usage_out,
 )
 from kapataz.api.schemas.document_mapping import progress_out
+from kapataz.api.schemas.pending_action_mapping import pending_action_out
+from kapataz.api.schemas.pending_actions import PendingActionOut
 from kapataz.application.agent.events import (
     AgentEvent,
     AnswerText,
+    ProposalCreated,
     ToolStepDone,
     ToolUsed,
     TurnFinished,
@@ -157,6 +162,7 @@ CHAT_EVENT_SCHEMA = sse_event_schema(
             "additionalProperties": False,
         },
         "step": inline_schema(ChatStepOut),
+        "proposal": inline_schema(PendingActionOut),
         "token": {
             "type": "object",
             "required": ["text"],
@@ -221,7 +227,7 @@ def _error_event(
     return format_event("error", error.model_dump(mode="json", exclude_none=True))
 
 
-def _chat_event(event: AgentEvent) -> str | None:
+def _chat_event(event: AgentEvent) -> str | None:  # noqa: PLR0911 - un caso por evento
     match event:
         case TurnStarted(conversation_id=conversation_id):
             return format_event("conversation", {"conversation_id": str(conversation_id)})
@@ -229,6 +235,8 @@ def _chat_event(event: AgentEvent) -> str | None:
             return format_event("tool", {"tool": tool.value})
         case ToolStepDone():
             return format_event("step", step_out(event).model_dump(mode="json"))
+        case ProposalCreated(action=action):
+            return format_event("proposal", pending_action_out(action).model_dump(mode="json"))
         case AnswerText(text=text):
             return format_event("token", {"text": text})
         case TurnFinished():

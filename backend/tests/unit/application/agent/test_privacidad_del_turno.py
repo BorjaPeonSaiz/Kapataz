@@ -164,11 +164,11 @@ def test_las_referencias_cortas_solo_resuelven_lo_que_devolvio_una_herramienta()
     assert refs.ref_for(customer) == "c1"
     assert refs.ref_for(customer) == "c1"
     assert refs.ref_for(document) == "d1"
-    assert refs.resolve("c1", RefKind.CUSTOMER) == UUID(int=5)
+    assert refs.resolve("c1", {RefKind.CUSTOMER}) == UUID(int=5)
     with pytest.raises(UnknownReferenceError):
-        refs.resolve("c2", RefKind.CUSTOMER)
+        refs.resolve("c2", {RefKind.CUSTOMER})
     with pytest.raises(UnknownReferenceError):
-        refs.resolve("d1", RefKind.CUSTOMER)
+        refs.resolve("d1", {RefKind.CUSTOMER})
     assert refs.entities() == (customer, document)
 
 

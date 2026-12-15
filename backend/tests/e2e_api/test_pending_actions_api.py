@@ -218,7 +218,11 @@ def test_leer_una_propuesta_da_su_estado_y_lo_que_creo():
     assert (before.json()["status"], before.json()["result"]) == ("pending", None)
     assert after.json()["status"] == "executed"
     # El ejecutor falso informa de un cobro con el id de la propia propuesta.
-    assert after.json()["result"] == {"kind": "payment", "id": str(action.id)}
+    assert after.json()["result"] == {
+        "kind": "payment",
+        "id": str(action.id),
+        "number": None,
+    }
 
 
 @pytest.mark.req("RN-10")

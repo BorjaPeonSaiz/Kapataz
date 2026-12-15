@@ -1,11 +1,10 @@
 """Registro de ejecutores de las propuestas confirmadas (ADR-018, RN-04).
 
-Cada herramienta de escritura (``proponer_*``) tendrá su ejecutor: lo que
-hace la operación cuando el usuario pulsa Confirmar en la interfaz. En el
-Bloque 6 el registro está **vacío** (Borja, 08/12/2026): confirmar una
-propuesta sin ejecutor es un error tipado (``PendingActionNotExecutableError``)
-y la propuesta sigue pendiente. Los primeros ejecutores llegan en los Bloques
-7 y 8.
+Cada herramienta de escritura (``proponer_*``) tiene su ejecutor: lo que hace
+la operación cuando el usuario pulsa Confirmar en la interfaz. El primero es
+``CreateQuoteFromProposal`` (Bloque 7); los de las facturas y los cobros
+llegan en el Bloque 8. Confirmar una propuesta sin ejecutor es un error tipado
+(``PendingActionNotExecutableError``) y la propuesta sigue pendiente.
 
 - **Solo escrituras.** El registro rechaza una herramienta de lectura: esas
   se ejecutan en el bucle (``ToolRegistry``), sin confirmación.

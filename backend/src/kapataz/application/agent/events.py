@@ -14,6 +14,9 @@ sustituidas (nunca un seudónimo de la tabla ni un marcador conocido).
   equivalencias del turno (ADR-030), el cliente como entidad con su nombre
   (nunca ``c1``), las filas devueltas y si falló. Solo de las llamadas
   permitidas y válidas. No va a los logs ni a ``agent_steps``.
+- ``ProposalCreated``: el agente ha preparado una propuesta de escritura, ya
+  firmada y guardada (ADR-018). La interfaz pinta la tarjeta con su contenido
+  firmado. Una propuesta no emite ``ToolStepDone``: no es un cálculo.
 - ``AnswerText``: un trozo de la respuesta, restituido y con las cifras ya
   comprobadas.
 - ``TurnFinished``: el final, con las fuentes citadas por las herramientas
@@ -33,6 +36,7 @@ from kapataz.application.agent.figures import FigureReport
 from kapataz.application.agent.references import EntityRef
 from kapataz.application.ai_usage.monthly_usage import UsageStatus
 from kapataz.domain.assistant.ids import AgentRunId, ConversationId
+from kapataz.domain.assistant.pending_action import PendingAction
 from kapataz.domain.assistant.tools import ToolName
 from kapataz.domain.assistant.trace import AgentRunOutcome
 
@@ -64,6 +68,11 @@ class ToolStepDone:
 
 
 @dataclass(frozen=True, slots=True)
+class ProposalCreated:
+    action: PendingAction
+
+
+@dataclass(frozen=True, slots=True)
 class AnswerText:
     text: str = field(repr=False)
 
@@ -77,4 +86,12 @@ class TurnFinished:
     sources_truncated: bool = False
 
 
-type AgentEvent = TurnStarted | ToolUsed | ToolStepDone | AnswerText | TurnFinished | UsageStatus
+type AgentEvent = (
+    TurnStarted
+    | ToolUsed
+    | ToolStepDone
+    | ProposalCreated
+    | AnswerText
+    | TurnFinished
+    | UsageStatus
+)

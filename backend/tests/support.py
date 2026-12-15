@@ -16,7 +16,7 @@ from kapataz.api.app import create_app
 from kapataz.api.cookies import AuthCookies
 from kapataz.api.csrf import CSRF_HEADER
 from kapataz.application.agent.action_executors import PendingActionExecutors
-from kapataz.application.agent.orchestrator import LlmBinder, UnmeteredBinder
+from kapataz.application.agent.llm_binding import LlmBinder, UnmeteredBinder
 from kapataz.application.ai_usage.chat_admission import ChatAdmission
 from kapataz.application.ports.agent import AgentStore
 from kapataz.application.ports.document_changes import DocumentChangeFeed

@@ -169,12 +169,45 @@ def _named_item(catalog: Sequence[CatalogItem], request: LinePriceRequest) -> Ca
     return named[0] if len(named) == 1 else None
 
 
+async def find_similar_lines(
+    uow: UnitOfWork,
+    reference_kind: PriceReferenceKind,
+    reference_id: UUID,
+    wanted: Sequence[tuple[str, str | None]],
+) -> tuple[SimilarQuoteLine | None, ...]:
+    """Qué línea del presupuesto citado es cada concepto de ``wanted`` (concepto y unidad).
+
+    Solo la que se llama igual (``same_concept``). Con varias, la única de una
+    unidad compatible; si sigue habiendo duda, ninguna: no se adivina.
+    """
+    lines = await _cited_lines(uow, reference_kind, reference_id)
+    found: list[SimilarQuoteLine | None] = []
+    for description, unit in wanted:
+        named = [
+            n for n, line in enumerate(lines, 1) if same_concept(line.description, description)
+        ]
+        if len(named) > 1:
+            named = [n for n in named if units_compatible(lines[n - 1].unit, unit)]
+        found.append(
+            SimilarQuoteLine(
+                reference_kind=reference_kind, reference_id=reference_id, position=named[0]
+            )
+            if len(named) == 1
+            else None
+        )
+    return tuple(found)
+
+
 async def _similar_quote(
     uow: UnitOfWork, cited: SimilarQuoteLine | None
 ) -> tuple[SimilarQuotePrice | None, bool]:
     if cited is None:
         return None, False
-    price, unit = await _cited_line(uow, cited)
+    lines = await _cited_lines(uow, cited.reference_kind, cited.reference_id)
+    if cited.position > len(lines):
+        raise SimilarQuoteNotFoundError("El presupuesto parecido no existe.")
+    line = lines[cited.position - 1]
+    price, unit = line.unit_price, line.unit
     if price is None or not price.is_positive():
         # Una línea sin precio (o a 0) no es un precio que repetir.
         return None, True
@@ -187,21 +220,26 @@ async def _similar_quote(
     return similar, False
 
 
-async def _cited_line(uow: UnitOfWork, cited: SimilarQuoteLine) -> tuple[Money | None, str | None]:
-    index = cited.position - 1
-    if cited.reference_kind is PriceReferenceKind.QUOTE:
-        quote = await uow.quotes.get(QuoteId(cited.reference_id))
+@dataclass(frozen=True, slots=True)
+class _CitedLine:
+    description: str = field(repr=False)
+    unit: str | None
+    unit_price: Money | None
+
+
+async def _cited_lines(
+    uow: UnitOfWork, kind: PriceReferenceKind, reference_id: UUID
+) -> tuple[_CitedLine, ...]:
+    if kind is PriceReferenceKind.QUOTE:
+        quote = await uow.quotes.get(QuoteId(reference_id))
         if quote is not None:
             # La versión que vio el cliente; si no se ha enviado, la que se edita.
             version = quote.last_sent_version or quote.current_version
-            if index < len(version.lines):
-                line = version.lines[index]
-                return line.unit_price, line.unit
+            return tuple(_CitedLine(i.description, i.unit, i.unit_price) for i in version.lines)
     else:
-        historical = await uow.historical.get_for_document(SourceDocumentId(cited.reference_id))
-        if isinstance(historical, HistoricalQuote) and index < len(historical.lines):
-            printed = historical.lines[index]
-            return printed.unit_price, printed.unit
+        historical = await uow.historical.get_for_document(SourceDocumentId(reference_id))
+        if isinstance(historical, HistoricalQuote):
+            return tuple(_CitedLine(i.description, i.unit, i.unit_price) for i in historical.lines)
     raise SimilarQuoteNotFoundError("El presupuesto parecido no existe.")
 
 

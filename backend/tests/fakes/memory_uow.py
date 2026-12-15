@@ -94,7 +94,7 @@ from kapataz.domain.accounts.model import (
     UserId,
 )
 from kapataz.domain.ai_usage.model import TokenCount
-from kapataz.domain.assistant.ids import PendingActionId
+from kapataz.domain.assistant.ids import ConversationId, PendingActionId
 from kapataz.domain.assistant.pending_action import PendingAction, PendingActionStatus
 from kapataz.domain.audit.model import AuditEvent, AuditEventId
 from kapataz.domain.billing.billing_record import BillingRecord
@@ -664,6 +664,16 @@ class MemoryPendingActions(_Scoped):
 
     async def get(self, action_id: PendingActionId) -> PendingAction | None:
         return self._visible(self._s.pending_actions.get(action_id))
+
+    async def count_live(self, conversation_id: ConversationId, *, at: datetime) -> int:
+        return sum(
+            1
+            for action in self._s.pending_actions.values()
+            if action.tenant_id == self._tenant
+            and action.conversation_id == conversation_id
+            and action.status is PendingActionStatus.PENDING
+            and not action.is_expired_at(at)
+        )
 
     async def get_for_update(self, action_id: PendingActionId) -> PendingAction | None:
         self._uow.lock_log.append(f"pending_action:{action_id}")

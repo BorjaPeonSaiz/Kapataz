@@ -19,6 +19,7 @@ los logs: lleva datos reales de la cuenta.
 """
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, field, fields, replace
 from datetime import date
 from enum import StrEnum
@@ -120,10 +121,13 @@ class RefTable:
             self._info[ref] = entity.info if known is None else known.merged(entity.info)
         return ref
 
-    def resolve(self, ref: str, kind: RefKind) -> UUID:
-        """El id de ``ref`` si es de la clase ``kind``; si no, ``UnknownReferenceError``."""
+    def resolve(self, ref: str, kinds: Collection[RefKind]) -> UUID:
+        """El id de ``ref`` si es de una de las clases ``kinds``; si no, lanza.
+
+        ``UnknownReferenceError``, sin decir si no existe o es de otra clase.
+        """
         entity = self._by_ref.get(ref.strip())
-        if entity is None or entity.kind is not kind:
+        if entity is None or entity.kind not in kinds:
             msg = "La referencia no la ha devuelto ninguna herramienta en este turno."
             raise UnknownReferenceError(msg)
         return entity.id

@@ -43,14 +43,24 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - Tres dudas del PDF apuntadas en `docs/pendientes.md`: datos del profesional sin rellenar, copia de lo enviado y logotipo.
   - **Verificación del hilo principal:** backend con estáticas y trazabilidad en verde; con PostgreSQL, 4500 pruebas pasan, 14 saltadas por Windows o Tesseract y 1 fallo, ya arreglado (el `repr` de `QuotePdf` enseñaba el nombre del fichero); tras el arreglo se repitieron las estáticas y las 3869 pruebas que no usan PostgreSQL, en verde, pero no las 646 restantes. Cobertura de `domain/` del 99 % y `pip-audit` limpio. Frontend con type-check, eslint, 553 pruebas y build.
   - **Recorrido en navegador (Chromium, 390 y 320 px y escritorio, con PostgreSQL y datos sintéticos):** vista previa, hoja de envío, compartir, cancelar, toque caducado con el servidor lento, datos que faltan, PDF de tres páginas y descarga, bien. El menú de compartir se sustituyó por uno de prueba; en Edge solo se comprobó que admite PDF. **Queda probar el menú real en un móvil** (`sh deploy/local-up.sh --https <IP>`, `docs/operacion/https-local.md`), junto con la prueba en móvil real pendiente del Bloque 1.
-- **Siguiente acción: fase 2.5**, agente: tarjeta de la propuesta en el chat y primer ejecutor de `PendingAction` (`docs/07` §8; S6-15 con S6-06 en `docs/pendientes.md`).
-- Fases que quedan: 2.5 agente; 2.6 indexado; 2.7 QA; 3 revisión de seguridad; 4 cierre.
+- **Fase 2.5: hecha (15/12/2026), en un commit local, sin push.** Detalle: ADR-018 y ADR-019, «Precisiones del Bloque 7 (fase 2.5)», y Engram `bloque-7/agente-fase-2-5`.
+  - Backend: `proponer_presupuesto` en la ruta del chat (prompt versión 3), `QuoteProposalDrafter` y `ProposalDesk` (`application/agent/`), ejecutor `CreateQuoteFromProposal`, evento SSE `proposal`, `GET /api/pending-actions/{id}` con la carga completa y límite de 10 decisiones por usuario y minuto (`api/rate_limit.py`). Sin migración nueva ni dependencias nuevas. Contrato regenerado.
+  - Al confirmar se calculan otra vez los precios; si algo difiere de lo firmado, 409 `propuesta-desactualizada` y no se guarda nada.
+  - SPA: `ProposalCard.vue`, `useProposal.ts` y `proposal.ts` (`features/chat/`). `sessionStorage` solo guarda el identificador.
+  - El criterio de terminado del bloque ya tiene prueba, con `FakeLlm`: `test_escenario_presupuesto_por_voz_con_precios_del_historico`.
+  - Resueltos y quitados de `docs/pendientes.md`: R6-06, R6-07, R6-08, R6-16, M-5 y casi todo S6-15.
+  - **Verificación del hilo principal:** backend con estáticas y trazabilidad en verde; con PostgreSQL, 4554 pruebas pasan, 14 saltadas por Windows o Tesseract y 1 fallo, ya arreglado (`test_openapi_export.py` no esperaba el evento `proposal`). Tras el arreglo, que solo toca esa prueba, se repitieron las de contrato, en verde, no la suite entera. Cobertura de `domain/` del 99 %. Frontend con type-check, eslint, 588 pruebas y build.
+  - **Recorrido en navegador (Chromium, 390 y 1280 px, servidor en memoria con `FakeLlm` y datos sintéticos):** confirmar, recargar, descartar, cliente nuevo, propuesta de siete líneas y 409, bien. Con Claude real no se ha probado: va en la campaña de pago.
+- **Siguiente acción: fase 2.6**, indexado de los presupuestos que emite la app para la búsqueda de trabajos parecidos (`docs/pendientes.md`, «Bloques 7 y 8», entrada «Búsqueda»; los fragmentos no pueden enlazar el núcleo fiscal por clave foránea). El de las facturas va en el Bloque 8.
+- Fases que quedan: 2.6 indexado; 2.7 QA; 3 revisión de seguridad; 4 cierre (con el cierre formal de ADR-018 en su parte del bloque, ADR-034 y ADR-035).
 
 ## Pendiente
 
 Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
 
 - README, al cerrar el bloque: su párrafo sobre los agentes dice que el hilo principal delega el desarrollo; ya no es así desde el 15/12/2026.
+- Icono de éxito de `BaseAlert.vue`: usa el mismo trazado que tenía la tarjeta antes de añadirle `fill-rule="evenodd"`; probablemente sale como un círculo sólido. Comprobarlo y corregirlo.
+- Fuentes del chat: los presupuestos ya tienen vista, pero se citan sin enlace (RF-CO-03, CA-CH-25; `docs/pendientes.md`). Decidir con Borja si entra en este bloque.
 - Antes del push: Trivy y gitleaks en local (skill `kapataz-verificar`, §5), porque la 2.4 cambia dependencias.
 - CI, job `imagen`: el paso «Logs de Compose si algo falla» ya no falla si el job cae antes del arranque (en `main` desde `0bd455c`). Aún no se ha visto en una ejecución fallida con el arreglo; el fallo del 09/12/2026 fue en `deps-vue-i18n`, que no lo tenía.
 

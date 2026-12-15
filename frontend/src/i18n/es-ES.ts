@@ -74,6 +74,8 @@ export default {
       pendingActionRejected: "Esa propuesta ya se descartó y no se puede usar.",
       pendingActionNoExecutor: "Todavía no se puede hacer esa acción desde el asistente.",
       pendingActionStateChange: "Esa propuesta ya no admite ese cambio.",
+      pendingActionStale:
+        "Esa propuesta ya no está al día. No se ha guardado nada. Pídesela de nuevo al asistente.",
       quoteNotFound: "Este presupuesto no existe o ya no está disponible.",
       versionNotFound: "Esa versión del presupuesto no existe.",
       quoteInvalid:
@@ -220,6 +222,44 @@ export default {
       restored: "Conversación recuperada.",
     },
     gone: "La conversación anterior ya no está disponible. Empezamos una nueva.",
+    // docs/07-diseno-presupuestos.md §12.6.
+    proposal: {
+      label: "Propuesta",
+      group: "Propuesta: {title}",
+      draftNote: "Se guarda como borrador: no se envía ni se emite nada.",
+      pending: "Hay una propuesta pendiente de confirmar.",
+      expires: "Puedes confirmarla hasta las {time}.",
+      newCustomer:
+        "Cliente nuevo: «{name}» no está en tus clientes. Se creará al confirmar, solo con el nombre.",
+      unpriced:
+        "{count} línea sin precio: la rellenarás al abrir el presupuesto. | {count} líneas sin precio: las rellenarás al abrir el presupuesto.",
+      lines: "Líneas de la propuesta",
+      restLines: "Resto de líneas de la propuesta",
+      moreLines: "Ver la línea | Ver las {count} líneas",
+      confirm: "Confirmar",
+      discard: "Descartar",
+      confirming: "Creando…",
+      confirmingStatus: "Creando el presupuesto",
+      busy: "Espera a que termine.",
+      checking: "Comprobando la propuesta…",
+      created: "Presupuesto {number} creado como borrador",
+      createdStatus: "Presupuesto {number} creado como borrador.",
+      createdSummary: "{customer} · Total sin IVA: {total}",
+      open: "Abrir el presupuesto",
+      discarded: "Propuesta descartada. No se ha guardado nada.",
+      discardedStatus: "Propuesta descartada.",
+      expired:
+        "Esta propuesta ha caducado. No se ha guardado nada. Pídeselo de nuevo al asistente.",
+      stale:
+        "Esta propuesta ya no está al día: algo ha cambiado desde que la preparé. No se ha guardado nada. Pídeselo de nuevo al asistente.",
+      rate: "Has confirmado muchas propuestas seguidas. Espera {seconds} segundos y vuelve a intentarlo.",
+      error: "No se ha podido crear el presupuesto. No se ha guardado nada. Inténtalo de nuevo.",
+      discardError: "No se ha podido descartar la propuesta. Inténtalo de nuevo.",
+      offline: "No hay conexión. No se ha guardado nada.",
+      unreachable: "No se puede comprobar esta propuesta ahora.",
+      gone: "Esta propuesta ya no está disponible.",
+      retry: "Volver a intentarlo",
+    },
     scrollEnd: "Ir al final",
     scrollEndLabel: "Ir al final de la conversación",
     sources: {

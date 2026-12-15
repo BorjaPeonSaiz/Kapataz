@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readSse } from "@/lib/sse";
 import { toChatEvent } from "./sse";
-import { CONV_ID, DOC_ID, PERIOD_END, entity } from "./testing";
+import { CONV_ID, DOC_ID, PERIOD_END, entity, proposal, proposedQuote } from "./testing";
 
 const ev = (event: string, data: unknown) => ({ event, data: JSON.stringify(data) });
 
@@ -125,5 +125,28 @@ describe("toChatEvent", () => {
       code: "unknown",
       detail: "y",
     });
+  });
+});
+
+describe("evento de propuesta", () => {
+  it("llega entera; sin título, resumen o líneas no se puede confirmar req('RF-PR-03') req('RN-04')", () => {
+    expect(toChatEvent(ev("proposal", proposal()))).toEqual({
+      kind: "proposal",
+      proposal: proposal(),
+    });
+    for (const broken of [{ title: "" }, { summary: "" }, { lines: [] }]) {
+      const quote = { ...proposedQuote(), ...broken };
+      expect(toChatEvent(ev("proposal", { ...proposal(), quote }))).toEqual({
+        kind: "proposal",
+        proposal: proposal({ quote: null }),
+      });
+    }
+  });
+
+  it("sin identificador, caducidad o estado conocido se ignora req('RN-04')", () => {
+    for (const broken of [{ id: null }, { expires_at: "" }, { status: "otro" }]) {
+      expect(toChatEvent(ev("proposal", { ...proposal(), ...broken })).kind).toBe("unknown");
+    }
+    expect(toChatEvent({ event: "proposal", data: "no es json" }).kind).toBe("unknown");
   });
 });

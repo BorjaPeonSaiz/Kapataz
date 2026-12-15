@@ -7,8 +7,8 @@ cliente se elige al crear y no cambia. Escribir exige la suscripción activa
 (RN-12) y deja el evento ``quote_created`` (ADR-035).
 
 ``create_quote_in`` hace el alta dentro de una unidad de trabajo ya abierta:
-la usará el ejecutor de ``proponer_presupuesto`` (fase 2.5) con el actor
-``agent_confirmed``.
+la usa el ejecutor de ``proponer_presupuesto``
+(``pending_actions.create_quote_from_proposal``) con el actor ``agent_confirmed``.
 """
 
 from collections.abc import Callable

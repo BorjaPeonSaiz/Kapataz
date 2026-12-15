@@ -1,8 +1,10 @@
 """Esquemas de las propuestas del agente (ADR-018). No exponen el agregado del dominio (ADR-002).
 
-La respuesta no lleva el contenido de la propuesta ni su firma: la tarjeta de
-confirmación lo recibe por el chat. Sí lleva lo que creó al ejecutarse
-(``result``: clase e id), para la tarjeta que se recarga (ADR-035).
+``PendingActionOut`` es a la vez la respuesta de ``/api/pending-actions`` y el
+dato del evento ``proposal`` del chat: la tarjeta es la misma al llegar y al
+recargar. Lleva lo que enseña la tarjeta, leído del contenido firmado
+(``quote``), y lo que creó al ejecutarse (``result``). Nunca la firma ni el
+contenido en bruto.
 """
 
 from datetime import datetime
@@ -11,7 +13,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from kapataz.domain.assistant.pending_action import PendingAction
+from kapataz.api.schemas.documents import MoneyText, QuantityText
+from kapataz.api.schemas.quotes import PriceSourceOut, QuoteTotalsOut
 
 PendingActionStatusValue = Literal["pending", "confirmed", "executed", "discarded", "expired"]
 WriteToolValue = Literal[
@@ -20,14 +23,46 @@ WriteToolValue = Literal[
 
 
 class PendingActionResultOut(BaseModel):
-    """Lo que creó la propuesta al confirmarla: solo la clase y el id."""
+    """Lo que creó la propuesta al confirmarla."""
 
     kind: Literal["quote", "invoice", "payment"]
     id: UUID
+    number: str | None = Field(description="Número del presupuesto creado; null en lo demás.")
+
+
+class ProposedCustomerOut(BaseModel):
+    """``id`` es null si el cliente es nuevo: se crea al confirmar, solo con el nombre (P5)."""
+
+    id: UUID | None
+    name: str
+    is_new: bool
+
+
+class ProposedQuoteLineOut(BaseModel):
+    position: int = Field(description="Orden de la línea, desde 1.")
+    description: str
+    quantity: QuantityText
+    unit: str | None
+    unit_price: MoneyText | None = Field(description="Sin precio: `null` (no suma, RN-06).")
+    amount: MoneyText | None
+    price_source: PriceSourceOut = Field(
+        description="Sin precio (`none`), `sample_count` dice cuántas muestras hay (RN-07)."
+    )
+
+
+class ProposedQuoteOut(BaseModel):
+    """El presupuesto que se crearía, tal como está firmado. Los importes son del dominio."""
+
+    title: str
+    summary: str
+    customer: ProposedCustomerOut
+    subject: str | None
+    lines: list[ProposedQuoteLineOut]
+    totals: QuoteTotalsOut
 
 
 class PendingActionOut(BaseModel):
-    """Una propuesta del agente tras confirmarla o descartarla."""
+    """Una propuesta del agente, con lo que enseña su tarjeta."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -42,24 +77,10 @@ class PendingActionOut(BaseModel):
     expires_at: datetime
     resolved_at: datetime | None = Field(description="Cuándo se confirmó, descartó o caducó.")
     executed_at: datetime | None
+    quote: ProposedQuoteOut | None = Field(
+        description="De `proponer_presupuesto`. Null en las demás, o si no se puede leer: "
+        "entonces la tarjeta no se puede confirmar."
+    )
     result: PendingActionResultOut | None = Field(
         description="Lo que creó al ejecutarse (el presupuesto, la factura o el cobro)."
-    )
-
-
-def pending_action_out(action: PendingAction) -> PendingActionOut:
-    return PendingActionOut.model_validate(
-        {
-            "id": action.id,
-            "conversation_id": action.conversation_id,
-            "tool": action.tool.value,
-            "status": action.status.value,
-            "created_at": action.created_at,
-            "expires_at": action.expires_at,
-            "resolved_at": action.resolved_at,
-            "executed_at": action.executed_at,
-            "result": None
-            if action.result is None
-            else {"kind": action.result.kind.value, "id": action.result.id},
-        }
     )

@@ -1,6 +1,6 @@
 """Dependencias de FastAPI: casos de uso, configuración y usuario autenticado."""
 
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import structlog
 from fastapi import Depends, Request
@@ -10,6 +10,9 @@ from kapataz.api.csrf import CsrfTokens
 from kapataz.application.services import AppServices
 from kapataz.domain.accounts.model import AuthenticatedUser
 from kapataz.infrastructure.settings import Settings
+
+if TYPE_CHECKING:
+    from kapataz.api.rate_limit import UserRateLimit
 
 
 def get_services(request: Request) -> AppServices:
@@ -67,3 +70,13 @@ async def get_current_user(request: Request, services: Services) -> Authenticate
 
 
 CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
+
+
+async def get_deciding_user(request: Request, user: CurrentUser) -> AuthenticatedUser:
+    """El usuario que confirma o descarta una propuesta, dentro de su ritmo (P10)."""
+    limit: UserRateLimit = request.app.state.decision_limit
+    limit.take(user.user_id)
+    return user
+
+
+DecidingUser = Annotated[AuthenticatedUser, Depends(get_deciding_user)]

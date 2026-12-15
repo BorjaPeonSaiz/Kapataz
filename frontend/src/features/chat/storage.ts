@@ -17,6 +17,8 @@ export interface StoredMessage {
   hadDetail?: boolean;
   sources?: ChatEntity[];
   sourcesTruncated?: boolean;
+  /** Propuesta de la respuesta: solo su identificador; su contenido y estado los da el servidor. */
+  proposalId?: string;
 }
 
 export interface StoredChat {
@@ -38,6 +40,9 @@ function toMessage(raw: unknown): StoredMessage | null {
     message.sources = raw.sources.filter(isObj) as unknown as ChatEntity[];
     if (raw.sourcesTruncated === true) message.sourcesTruncated = true;
   }
+  if (raw.role === "assistant" && typeof raw.proposalId === "string" && raw.proposalId) {
+    message.proposalId = raw.proposalId;
+  }
   return message;
 }
 
@@ -51,6 +56,7 @@ export function saveChat(accountId: string, chat: StoredChat): void {
         out.sources = m.sources;
         if (m.sourcesTruncated) out.sourcesTruncated = true;
       }
+      if (m.proposalId) out.proposalId = m.proposalId;
       return out;
     });
     sessionStorage.setItem(

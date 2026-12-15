@@ -26,6 +26,7 @@ from kapataz.application.use_cases.prices.propose_quote_lines import (
     LineCatalogItemNotFoundError,
     LinePriceProposal,
     LinePriceRequest,
+    SimilarQuoteLine,
     propose_line_prices,
 )
 from kapataz.application.use_cases.prices.samples import today_in_spain
@@ -91,6 +92,8 @@ class QuoteLineInput:
     ``use_proposal`` pide el precio que propone el servidor (ADR-023), en una
     nueva o en una que ya está; entonces ``unit_price`` no se manda y
     ``catalog_item_id`` es el concepto que se tiene en cuenta, si se elige.
+    ``similar_quote`` es la línea del presupuesto parecido que el usuario pidió
+    al agente (P1); la pantalla no la manda.
     """
 
     id: QuoteLineId | None
@@ -103,8 +106,12 @@ class QuoteLineInput:
     outside_works: bool = False
     catalog_item_id: CatalogItemId | None = None
     use_proposal: bool = False
+    similar_quote: SimilarQuoteLine | None = None
 
     def __post_init__(self) -> None:
+        if self.similar_quote is not None and not self.use_proposal:
+            msg = "Un presupuesto parecido solo cuenta al pedir la propuesta del servidor."
+            raise ValueError(msg)
         if self.use_proposal and self.unit_price is not None:
             # El precio propuesto lo pone el servidor: dos precios serían ambiguos.
             msg = "Con la propuesta del servidor, la línea no trae precio."
@@ -224,7 +231,10 @@ async def _proposals(
     """Las propuestas de las líneas que la piden, en una sola pasada por el catálogo."""
     requests = [
         LinePriceRequest(
-            description=line.description, unit=line.unit, catalog_item_id=line.catalog_item_id
+            description=line.description,
+            unit=line.unit,
+            catalog_item_id=line.catalog_item_id,
+            similar_quote=line.similar_quote,
         )
         for line in lines
         if line.use_proposal

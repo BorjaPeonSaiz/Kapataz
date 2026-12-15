@@ -35,6 +35,7 @@ from schemathesis.specs.openapi.checks import (
 )
 
 from kapataz.api.csrf import CSRF_HEADER
+from kapataz.api.rate_limit import UserRateLimit
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.pending_action_support import RecordingExecutor, executors_with, proposal, store
 from tests.price_support import price_sample
@@ -97,6 +98,8 @@ def app_harness() -> Iterator[tuple[Any, _Session, Harness]]:
     ) as h:
         h.register_and_verify(EMAIL)
         app = h.app
+        # Las peticiones generadas gastarían el cupo de decisiones del usuario (P10).
+        app.state.decision_limit = UserRateLimit(100_000)
         asgi_app: Any = app  # FastAPI es una app ASGI; schemathesis la tipa más estrecha.
         with ASGIClient(asgi_app, base_url=BASE_URL) as client:
             session = _Session(client, (h.cookies.session_name, h.cookies.csrf_name))

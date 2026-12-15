@@ -9,21 +9,15 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 ## Bloques 7 y 8 (presupuestos y facturación)
 
-- Menores de la revisión de cierre del Bloque 6 (`revisor-codigo`, 09/12/2026; reparto de Borja, mismo día), con los primeros ejecutores del agente:
-  - R6-06: `Europe/Madrid` repetido en `orchestrator.py`, `metering.py`, `billing_queries.py` e `issue_invoice.py`; una sola constante;
-  - R6-07: `CUSTOMER_NOT_FOUND` escrito cuatro veces y `FEW_SAMPLES` a mano;
-  - R6-08: etiquetas escritas a mano en `application/agent/results.py`;
-  - R6-09: el `set_config` de la cuenta y del `statement_timeout` copiado entre adaptadores;
-  - R6-16: `ToolContext.resolved` y `LlmBinder` metidos en el orquestador.
+- R6-09 (revisión de cierre del Bloque 6, `revisor-codigo`, 09/12/2026), para el Bloque 8: el `set_config` de la cuenta y del `statement_timeout` está copiado entre adaptadores.
 - Búsqueda (Bloque 5; Borja, 01/12/2026, decisión 7): indexar las facturas y presupuestos que emite la app. Hasta entonces solo se indexa el histórico importado, y en la demo RF-PR-02 no ve los presupuestos, que son de la app. Los fragmentos no pueden enlazar el núcleo fiscal por clave foránea (`test_historico_separado`).
-- No hay contador de presupuestos, y los cargados por `seed_demo` ocupan `P-2026-00NN`; el caso de uso que cree presupuestos chocaría con ellos (M-5 del Bloque 3).
-- Facturación de la demo (fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026): `tools/seed_demo.py` emite con `IssueInvoice`, pero registra los cobros con `check_payment` y el repositorio, y envía los presupuestos con `Quote.send()`, porque aún no hay casos de uso de cobro ni de envío. Cuando existan, pasar `seed_demo` a ellos.
+- Cobros de la demo (fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026): `tools/seed_demo.py` los registra con `check_payment` y el repositorio, porque aún no hay caso de uso de cobro. Cuando exista, pasar `seed_demo` a él.
 - Conectar `IssueInvoice` a `bootstrap` con `SystemInfo` configurable (NIF de KodigoLab y número de instalación).
 - Actualizar el estado del presupuesto al emitir.
 - Traducir en la API los SQLSTATE de la migración 0003: `KZF00` (TRUNCATE), `KZF01` (numeración), `KZF02` (emitida inmutable), `KZF03` (rectificada no emitida), `KZF04` (fecha del contador que retrocede), `KZF07` (cadena) y `KZF12` (fase anterior no emitida).
 - Una sola emisión por transacción: el trigger diferido exige `contador = número`. Si un caso de uso emite dos facturas de la misma serie juntas (reparto 10 %/21 % de RN-F-13), habrá que pasar a `last_number >= number` (igual de seguro, porque el contador ya liga cada número a su factura); requiere aprobación.
 - Decidir si `payments.invoice_id` solo admite facturas emitidas (¿se cobra un anticipo antes de emitir?) y cómo se corrige un cobro mal apuntado (hoy `payments` no admite UPDATE ni DELETE).
-- RF-FA-08: la emisión aún no escribe en `audit_events`. Tampoco la confirmación de una `PendingAction`, que ADR-018 exige registrar con el actor «agente con confirmación»; va con el primer ejecutor (Borja, 08/12/2026). La tabla `audit_events` aún no existe.
+- RF-FA-08: la emisión aún no escribe en `audit_events`. La tabla existe desde la migración 0019, con los eventos de los presupuestos (ADR-035).
 - Lectura de lo emitido: los objetos de valor se siguen validando al leer (`TaxRate`, longitudes de líneas, partes, número y `SystemInfo`, dígito de control del NIF; `BillingRecord` se reconstruye con su constructor); endurecerlos rompería la lectura. Si cambia el cálculo de importes (ADR-009), las emitidas dejarán de cargarse: antes hará falta un ADR que haga de los importes guardados la fuente de verdad. Un borrador que incumpla una regla endurecida no se puede abrir: leerlo e informar de qué incumple. Revisar si `quote_repository.py` tiene el mismo patrón con las versiones enviadas.
 - S2-05: se puede construir a mano una `Invoice` «emitida» sin pasar por `issue`.
 - El doble en memoria (`tests/fakes/memory_uow.py`) no imita los triggers de S2-02 que atan la emisión al contador y al alta en la misma transacción; esas reglas solo se prueban contra PostgreSQL. Si los casos de uso de los Bloques 7 y 8 emiten de otra forma, añadir el caso a `tests/integration/persistence/test_doble_en_memoria.py`, que exige lo mismo al doble y a PostgreSQL (M-08, `qa-testing`, 30/11/2026).
@@ -38,18 +32,11 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Inversión del sujeto pasivo en los presupuestos: `quote_totals` no la tiene en cuenta (ADR-034; `arquitecto-python`, 10/12/2026). Revisarla con el asesor junto con la de las facturas.
 - Unidad en las facturas emitidas: `LineItem` e `invoice_lines` no guardan la unidad, así que la propuesta de precios (ADR-023) no filtra por unidad sus muestras (`arquitecto-python`, 10/12/2026). Valorar añadirla en el Bloque 8.
 - Espacio de demostración (RN-13): los triggers impiden borrar sus facturas emitidas; la función de mantenimiento necesitará una excepción controlada.
-- RF-CO-03 completo: en el Bloque 6 solo enlazan las fuentes que son documentos del histórico; las facturas, los presupuestos y los clientes que cita el chat se muestran sin enlace hasta que tengan vista en la SPA (Borja, 08/12/2026).
-- Tarjeta de confirmación de `PendingAction` en el chat y primeros ejecutores del registro (el Bloque 6 deja los endpoints y el registro vacío).
-- S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026): notas de seguridad para el Bloque 7. El texto original se perdió. Lo que sigue lo reconstruyó `seguridad-ia` el 09/12/2026 a partir del código; repasarlo al empezar el bloque junto con S6-06, que sube a alta cuando haya herramientas de escritura.
-  - `WRITE_AFTER_SUSPICIOUS` (`domain/assistant/policy.py`) se rechaza sin crear `PendingAction` y queda en la traza.
-  - La tarjeta se pinta desde la carga útil firmada, nunca desde el texto del modelo. La restitución de seudónimos se hace por campo (P-06) antes de firmar.
-  - El ejecutor vuelve a validar contra el estado actual al confirmar.
-  - Los importes los calcula el dominio, nunca el modelo (RN-02).
-  - Límite de propuestas por turno y por conversación, y límite de ritmo en `/api/pending-actions/*/confirm`.
-  - `audit_events` de la confirmación, sin datos personales.
-  - La emisión de facturas lleva un paso explícito, distinto del del borrador (con S6-12; consultarlo con la asesoría).
-  - Rotación del secreto de firma sin que sigan valiendo las propuestas firmadas con el anterior.
-- Guardar el resultado del ejecutor de una `PendingAction` (por ejemplo, el id de lo creado), con su migración: hoy una segunda confirmación devuelve solo el estado y las horas, no el resultado de la primera (`backend-fastapi`, 08/12/2026).
+- RF-CO-03 completo: solo enlazan las fuentes que son documentos del histórico; las facturas, los presupuestos y los clientes que cita el chat se muestran sin enlace hasta que tengan vista en la SPA (Borja, 08/12/2026). Los presupuestos ya la tienen (`/presupuestos/:id`, fase 2.3 del Bloque 7): falta enlazarlos y cambiar CA-CH-25.
+- S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026), lo que queda tras la fase 2.5 del Bloque 7:
+  - la emisión de facturas lleva un paso explícito, distinto del del borrador (Bloque 8, con S6-12; consultarlo con la asesoría);
+  - rotación del secreto de firma sin que sigan valiendo las propuestas firmadas con el anterior;
+  - prueba de caos de ADR-018: cierre del navegador con una propuesta abierta.
 - **schemathesis, caminos felices** (`qa-testing`, 30/11/2026; pasa aquí en el cierre del Bloque 6, `arquitecto-python`, 09/12/2026). La prueba de contrato genera identificadores al azar, así que las operaciones de `/api/documents/{document_id}/…` solo llegan al 404 y al 422, y `/api/documents/events` queda fuera porque el flujo no termina. El Bloque 6 cubrió sus operaciones nuevas: confirmar y descartar una `PendingAction` tienen su camino feliz (`tests/contract/test_openapi_schemathesis.py`). Falta lo mismo para los documentos y para las operaciones de presupuestos y facturas de estos bloques. Propuesta: enlaces OpenAPI o pruebas con estado de schemathesis.
 
 ## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)

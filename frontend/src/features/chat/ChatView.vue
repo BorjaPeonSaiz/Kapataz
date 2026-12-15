@@ -12,6 +12,7 @@ import { useSessionStore } from "@/stores/session";
 import ChatCalculation from "./ChatCalculation.vue";
 import ChatNotice, { type NoticeKind } from "./ChatNotice.vue";
 import ChatSources from "./ChatSources.vue";
+import ProposalCard from "./ProposalCard.vue";
 import { toolActivityKey } from "./tools";
 import { useChatScroll } from "./useChatScroll";
 import { useShortViewport } from "./useShortViewport";
@@ -114,7 +115,10 @@ async function logout() {
 watch(
   () => chat.sending,
   (sending) => {
-    statusText.value = sending ? t("chat.responding") : "";
+    const proposalId = chat.messages[chat.messages.length - 1]?.proposalId;
+    const proposed = !!proposalId && chat.proposals[proposalId]?.status === "pending";
+    if (sending) statusText.value = t("chat.responding");
+    else statusText.value = proposed ? t("chat.proposal.pending") : "";
     if (!sending) {
       // Al terminar el turno el foco sigue en el campo (si no se ha ido a otro sitio).
       void nextTick(() => {
@@ -222,7 +226,8 @@ onMounted(() => {
           class="flex list-none flex-col gap-3 p-0"
         >
           <li v-for="m in chat.messages" :key="m.id" class="flex flex-col gap-1">
-            <ChatBubble :role="m.role" :failed="m.failed">
+            <!-- Una propuesta sin texto del asistente no deja una burbuja vacía. -->
+            <ChatBubble v-if="m.text || !m.proposalId" :role="m.role" :failed="m.failed">
               <span class="sr-only"
                 >{{ m.role === "user" ? t("chat.you") : t("chat.assistant") }}:
               </span>
@@ -251,6 +256,13 @@ onMounted(() => {
                 <p v-else-if="m.hadDetail" class="text-sm text-muted">{{ t("chat.calc.gone") }}</p>
               </template>
             </ChatBubble>
+            <ProposalCard
+              v-if="m.proposalId"
+              :key="m.proposalId"
+              :proposal-id="m.proposalId"
+              class="mt-1"
+              @announce="statusText = $event"
+            />
             <div
               v-if="chat.unansweredId === m.id"
               class="flex flex-wrap items-center justify-end gap-2 text-sm text-muted"

@@ -115,7 +115,7 @@ def test_la_peticion_lleva_el_prompt_versionado_las_herramientas_fijas_y_la_fech
     [request] = llm.received
     system = agent_system_prompt(AgentRoute.CHAT)
     assert request.system == system
-    assert system.version == "2"
+    assert system.version == "3"
     assert [tool.name for tool in request.tools] == [
         "buscar_clientes",
         "total_facturado",
@@ -125,6 +125,7 @@ def test_la_peticion_lleva_el_prompt_versionado_las_herramientas_fijas_y_la_fech
         "listar_presupuestos",
         "pendientes_de_cobro",
         "buscar_trabajos_similares",
+        "proponer_presupuesto",
     ]
     # La fecha va en el mensaje, no en el prompt de sistema: el prefijo de la
     # caché es el mismo para todas las cuentas y todos los días (ADR-028).

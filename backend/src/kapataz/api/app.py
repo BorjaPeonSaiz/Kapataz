@@ -27,6 +27,7 @@ from kapataz.api.middleware import (
     SecurityHeadersMiddleware,
     UploadSlotsMiddleware,
 )
+from kapataz.api.rate_limit import UserRateLimit
 from kapataz.api.routers import (
     auth,
     catalog_items,
@@ -44,6 +45,7 @@ from kapataz.api.schemas.quotes import MissingSendDataProblem
 from kapataz.api.spa import DEFAULT_STATIC_DIR, install_spa
 from kapataz.application.services import AppServices
 from kapataz.domain.accounts.model import AuthenticatedUser
+from kapataz.domain.assistant.pending_action import MAX_DECISIONS_PER_MINUTE
 from kapataz.infrastructure.settings import Settings
 
 API_TITLE = "Kapataz API"
@@ -106,6 +108,8 @@ def create_app(
 
     # El último que se añade es el más externo:
     # cabeceras > contexto > CSRF > tamaño > huecos de la subida > límites del chat.
+    # Confirmar y descartar propuestas, por usuario (P10, ``DecidingUser``).
+    app.state.decision_limit = UserRateLimit(MAX_DECISIONS_PER_MINUTE)
     app.add_middleware(
         ChatLimitsMiddleware,
         path=chat.CHAT_PATH,

@@ -15,12 +15,10 @@ from uuid import UUID
 
 from kapataz.application.agent.events import AgentEvent, AnswerText, ToolUsed, TurnStarted
 from kapataz.application.agent.executors import ToolContext, ToolExecutor, ToolRegistry
-from kapataz.application.agent.orchestrator import (
-    AgentLimits,
-    AgentOrchestrator,
-    LlmBinder,
-    UnmeteredBinder,
-)
+from kapataz.application.agent.llm_binding import LlmBinder, UnmeteredBinder
+from kapataz.application.agent.orchestrator import AgentLimits, AgentOrchestrator
+from kapataz.application.agent.proposals import ProposalDesk, ProposalDrafter
+from kapataz.application.agent.quote_drafter import QuoteProposalDrafter
 from kapataz.application.agent.results import ToolExecutionError, ToolOutput
 from kapataz.application.agent.tool_specs import ToolArguments
 from kapataz.application.ports.llm import LlmPort
@@ -31,7 +29,9 @@ from kapataz.domain.assistant.tools import ToolName
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
 from tests.fakes.agent_store import InMemoryAgentStore
+from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.interpretation_support import StaticDictionary
+from tests.pending_action_support import SIGNER
 
 TENANT = TenantId(UUID(int=1))
 USER = AuthenticatedUser(
@@ -78,6 +78,7 @@ class Agent:
     orchestrator: AgentOrchestrator
     store: InMemoryAgentStore
     clock: FrozenClock
+    uow_factory: MemoryUnitOfWorkFactory
 
 
 def agent(
@@ -90,8 +91,13 @@ def agent(
     limits: AgentLimits | None = None,
     binder: LlmBinder | None = None,
     clock: FrozenClock | None = None,
+    uow_factory: MemoryUnitOfWorkFactory | None = None,
+    drafters: Mapping[ToolName, ProposalDrafter] | None = None,
 ) -> Agent:
     store = store or InMemoryAgentStore()
+    factory = uow_factory or MemoryUnitOfWorkFactory()
+    if drafters is None:
+        drafters = {ToolName.PROPOSE_QUOTE: QuoteProposalDrafter()}
     clock = clock or FrozenClock(NOW)
     orchestrator = AgentOrchestrator(
         llm=llm,
@@ -101,10 +107,11 @@ def agent(
         conversations=store,
         traces=store,
         registry=ToolRegistry(executors or {}),
+        proposals=ProposalDesk(drafters, factory, SIGNER, clock),
         clock=clock,
         limits=limits,
     )
-    return Agent(orchestrator, store, clock)
+    return Agent(orchestrator, store, clock, factory)
 
 
 @dataclass(frozen=True, slots=True)

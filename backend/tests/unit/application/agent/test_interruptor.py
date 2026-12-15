@@ -18,7 +18,7 @@ from kapataz.application.agent.circuit_breaker import (
     GuardedBinder,
     LlmCircuitBreaker,
 )
-from kapataz.application.agent.orchestrator import UnmeteredBinder
+from kapataz.application.agent.llm_binding import UnmeteredBinder
 from kapataz.application.ports.structured_llm import (
     LlmLimitReachedError,
     LlmNotConfiguredError,

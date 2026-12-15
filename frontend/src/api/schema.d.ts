@@ -364,7 +364,7 @@ export interface paths {
         };
         /**
          * Estado de una propuesta del agente y lo que creó
-         * @description Para la tarjeta del chat al recargar la página: estado, horas y `result` si se ejecutó. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario.
+         * @description Para la tarjeta del chat al recargar la página: estado, horas, el contenido firmado que enseña (`quote`) y `result` si se ejecutó. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario.
          */
         get: operations["get_pending_action_api_pending_actions__pending_action_id__get"];
         put?: never;
@@ -386,7 +386,7 @@ export interface paths {
         put?: never;
         /**
          * Confirma una propuesta del agente: la ejecuta una sola vez
-         * @description Comprueba la firma, la caducidad, la cuenta y el usuario, y ejecuta la operación en la misma transacción. Un segundo Confirmar (o un doble clic) devuelve el resultado del primero sin repetir nada. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio. 409 `/problemas/accion-pendiente-rechazada`: la firma no cuadra. 409 `/problemas/accion-pendiente-sin-ejecutor`: la herramienta aún no se puede ejecutar (todas en esta versión); sigue pendiente. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         * @description Comprueba la firma, la caducidad, la cuenta y el usuario, y ejecuta la operación en la misma transacción, si sigue al día. Un segundo Confirmar (o un doble clic) devuelve el resultado del primero sin repetir nada. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio. 429 `/problemas/demasiadas-peticiones` con `Retry-After`: más de 10 confirmaciones y descartes por minuto. 409 `/problemas/accion-pendiente-rechazada`: la firma no cuadra. 409 `/problemas/propuesta-desactualizada`: algo ha cambiado desde que se preparó (el cliente o un precio) y no se guarda nada. 409 `/problemas/accion-pendiente-sin-ejecutor`: la herramienta aún no se puede ejecutar (todas menos `proponer_presupuesto`); sigue pendiente. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
          */
         post: operations["confirm_pending_action_api_pending_actions__pending_action_id__confirm_post"];
         delete?: never;
@@ -406,7 +406,7 @@ export interface paths {
         put?: never;
         /**
          * Descarta una propuesta del agente
-         * @description No escribe nada más que el estado de la propuesta. Descartar dos veces devuelve lo mismo. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio.
+         * @description No escribe nada más que el estado de la propuesta. Descartar dos veces devuelve lo mismo. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio. 429 `/problemas/demasiadas-peticiones` con `Retry-After`: más de 10 confirmaciones y descartes por minuto.
          */
         post: operations["discard_pending_action_api_pending_actions__pending_action_id__discard_post"];
         delete?: never;
@@ -1428,7 +1428,7 @@ export interface components {
         };
         /**
          * PendingActionOut
-         * @description Una propuesta del agente tras confirmarla o descartarla.
+         * @description Una propuesta del agente, con lo que enseña su tarjeta.
          */
         PendingActionOut: {
             /**
@@ -1469,12 +1469,14 @@ export interface components {
             resolved_at: string | null;
             /** Executed At */
             executed_at: string | null;
+            /** @description De `proponer_presupuesto`. Null en las demás, o si no se puede leer: entonces la tarjeta no se puede confirmar. */
+            quote: components["schemas"]["ProposedQuoteOut"] | null;
             /** @description Lo que creó al ejecutarse (el presupuesto, la factura o el cobro). */
             result: components["schemas"]["PendingActionResultOut"] | null;
         };
         /**
          * PendingActionResultOut
-         * @description Lo que creó la propuesta al confirmarla: solo la clase y el id.
+         * @description Lo que creó la propuesta al confirmarla.
          */
         PendingActionResultOut: {
             /**
@@ -1487,6 +1489,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Number
+             * @description Número del presupuesto creado; null en lo demás.
+             */
+            number: string | null;
         };
         /**
          * PriceProposalOut
@@ -1545,6 +1552,57 @@ export interface components {
              * @description Número del presupuesto citado (`P-2026-0012`), si es de la app.
              */
             reference_number: string | null;
+        };
+        /**
+         * ProposedCustomerOut
+         * @description ``id`` es null si el cliente es nuevo: se crea al confirmar, solo con el nombre (P5).
+         */
+        ProposedCustomerOut: {
+            /** Id */
+            id: string | null;
+            /** Name */
+            name: string;
+            /** Is New */
+            is_new: boolean;
+        };
+        /** ProposedQuoteLineOut */
+        ProposedQuoteLineOut: {
+            /**
+             * Position
+             * @description Orden de la línea, desde 1.
+             */
+            position: number;
+            /** Description */
+            description: string;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit: string | null;
+            /**
+             * Unit Price
+             * @description Sin precio: `null` (no suma, RN-06).
+             */
+            unit_price: string | null;
+            /** Amount */
+            amount: string | null;
+            /** @description Sin precio (`none`), `sample_count` dice cuántas muestras hay (RN-07). */
+            price_source: components["schemas"]["PriceSourceOut"];
+        };
+        /**
+         * ProposedQuoteOut
+         * @description El presupuesto que se crearía, tal como está firmado. Los importes son del dominio.
+         */
+        ProposedQuoteOut: {
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            customer: components["schemas"]["ProposedCustomerOut"];
+            /** Subject */
+            subject: string | null;
+            /** Lines */
+            lines: components["schemas"]["ProposedQuoteLineOut"][];
+            totals: components["schemas"]["QuoteTotalsOut"];
         };
         /**
          * QuoteCountsOut
@@ -2710,7 +2768,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Stream `text/event-stream`. Primero `conversation` (`{"conversation_id": uuid}`); después, en el orden en que ocurren, `tool` (`{"tool": str}`) al empezar cada consulta del asistente (la primera respuesta visible), `step` (`ChatStepOut`: parámetros restituidos, con el cliente como entidad y nunca `c1`, filas y si falló) al terminarla, y `token` (`{"text": str}`) con el texto. Al terminar el turno, `sources` (`ChatSourcesOut`: las entidades citadas, en orden y sin repetir; RF-CO-03), `usage` (`ChatUsageOut`: porcentaje del límite mensual de IA, aviso al 80 % y renovación; puede faltar) y `done` (`{}`). Si el asistente falla, `error` (`ChatErrorOut`, con `code` `limit_reached`, `unavailable` u `other`) en lugar de `done`. Sin panel de pasos al recargar: no hay ruta que lo reconstruya. Si la cuenta no tiene cupo o el asistente no está disponible, el flujo es solo ese `error`, sin `conversation`: el mensaje no se guarda. */
+            /** @description Stream `text/event-stream`. Primero `conversation` (`{"conversation_id": uuid}`); después, en el orden en que ocurren, `tool` (`{"tool": str}`) al empezar cada consulta del asistente (la primera respuesta visible), `step` (`ChatStepOut`: parámetros restituidos, con el cliente como entidad y nunca `c1`, filas y si falló) al terminarla, `proposal` (`PendingActionOut`: una propuesta que el usuario confirma o descarta en `/api/pending-actions`; como mucho una por turno, RN-04) y `token` (`{"text": str}`) con el texto. Al terminar el turno, `sources` (`ChatSourcesOut`: las entidades citadas, en orden y sin repetir; RF-CO-03), `usage` (`ChatUsageOut`: porcentaje del límite mensual de IA, aviso al 80 % y renovación; puede faltar) y `done` (`{}`). Si el asistente falla, `error` (`ChatErrorOut`, con `code` `limit_reached`, `unavailable` u `other`) en lugar de `done`. Sin panel de pasos al recargar: no hay ruta que lo reconstruya. Si la cuenta no tiene cupo o el asistente no está disponible, el flujo es solo ese `error`, sin `conversation`: el mensaje no se guarda. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2729,6 +2787,11 @@ export interface operations {
                     } | {
                         /** @constant */
                         event: "step";
+                        data: string;
+                        retry?: number;
+                    } | {
+                        /** @constant */
+                        event: "proposal";
                         data: string;
                         retry?: number;
                     } | {
@@ -3683,6 +3746,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     discard_pending_action_api_pending_actions__pending_action_id__discard_post: {
@@ -3743,6 +3815,15 @@ export interface operations {
             };
             /** @description Datos no válidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

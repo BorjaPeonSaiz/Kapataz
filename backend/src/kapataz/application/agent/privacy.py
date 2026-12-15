@@ -24,7 +24,7 @@ from collections.abc import Mapping, Sequence
 from datetime import date
 from typing import Final
 
-from kapataz.application.agent.results import RESULT_TAG, neutralize_tags
+from kapataz.application.agent.results import RESULT_TAG, TODAY_TAG, neutralize_tags
 from kapataz.application.ports.agent import MessageRole, StoredMessage
 from kapataz.application.ports.llm import ChatTurn
 from kapataz.application.ports.pseudonymizer import (
@@ -37,7 +37,6 @@ from kapataz.application.ports.pseudonymizer import (
     StreamRestorer,
 )
 
-TODAY_TAG: Final = "fecha_de_hoy"
 _WEEKDAYS: Final = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 
 
@@ -103,14 +102,34 @@ class ChatPrivacy:
     def restore_arguments(
         self, arguments: Mapping[str, object], kinds_by_field: Mapping[str, frozenset[AliasKind]]
     ) -> dict[str, object]:
-        """Los parámetros de una llamada con los seudónimos restituidos según su campo (P-06)."""
+        """Los parámetros de una llamada con los seudónimos restituidos según su campo (P-06).
+
+        El campo de una lista de objetos se nombra con su ruta («lineas.concepto»).
+        """
+        return self._restored(arguments, kinds_by_field, "")
+
+    def _restored(
+        self,
+        arguments: Mapping[str, object],
+        kinds_by_field: Mapping[str, frozenset[AliasKind]],
+        prefix: str,
+    ) -> dict[str, object]:
         restored: dict[str, object] = {}
         for key, value in arguments.items():
-            kinds = kinds_by_field.get(key)
-            if isinstance(value, str) and kinds:
-                restored[key] = self._aliases.restore(value, kinds=kinds)
-            else:
-                restored[key] = value
+            path = prefix + key
+            kinds = kinds_by_field.get(path)
+            match value:
+                case str() if kinds:
+                    restored[key] = self._aliases.restore(value, kinds=kinds)
+                case list() | tuple():
+                    restored[key] = [
+                        self._restored(item, kinds_by_field, f"{path}.")
+                        if isinstance(item, Mapping)
+                        else item
+                        for item in value
+                    ]
+                case _:
+                    restored[key] = value
         return restored
 
     async def _sanitize(self, text: str) -> SanitizedPrompt:

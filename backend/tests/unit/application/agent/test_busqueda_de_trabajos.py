@@ -31,7 +31,7 @@ from kapataz.application.ports.search import (
     SearchResult,
 )
 from kapataz.domain.accounts.model import TenantId, UserId
-from kapataz.domain.assistant.ids import AgentRunId
+from kapataz.domain.assistant.ids import AgentRunId, ConversationId
 from kapataz.domain.assistant.tools import ToolName
 from kapataz.domain.billing.money import Money
 from kapataz.domain.customers.model import CustomerId
@@ -95,6 +95,7 @@ def _context(calls: int = 1) -> ToolContext:
     return ToolContext(
         tenant_id=TENANT,
         user_id=UserId(UUID(int=2)),
+        conversation_id=ConversationId(UUID(int=4)),
         agent_run_id=AgentRunId(UUID(int=3)),
         now=NOW,
         today=date(2026, 12, 3),

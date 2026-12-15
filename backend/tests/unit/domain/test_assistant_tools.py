@@ -100,10 +100,15 @@ def test_llm02_la_traza_no_guarda_el_nombre_que_invento_el_modelo(requested):
 
 @pytest.mark.req("RN-04")
 @pytest.mark.req("RN-05")
-def test_en_el_bloque_6_el_chat_solo_ofrece_herramientas_de_lectura():
+def test_el_chat_ofrece_las_consultas_y_solo_una_escritura_la_de_presupuestos():
     offered = offered_tools(AgentRoute.CHAT)
-    assert {spec.name for spec in offered} == set(READ_TOOLS)
-    assert all(spec.kind is ToolKind.READ for spec in offered)
+    writes = [spec.name for spec in offered if spec.kind is ToolKind.WRITE]
+    assert {spec.name for spec in offered} == {*READ_TOOLS, ToolName.PROPOSE_QUOTE}
+    assert writes == [ToolName.PROPOSE_QUOTE]
+    # Una escritura nunca se ejecuta en el bucle: solo se propone.
+    assert TurnToolPolicy.for_route(AgentRoute.CHAT).decide("proponer_presupuesto") is (
+        ToolDecision.PROPOSE
+    )
 
 
 @pytest.mark.req("RN-05")

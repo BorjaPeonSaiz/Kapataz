@@ -321,7 +321,7 @@
         },
         "responses": {
           "200": {
-            "description": "Stream `text/event-stream`. Primero `conversation` (`{\"conversation_id\": uuid}`); después, en el orden en que ocurren, `tool` (`{\"tool\": str}`) al empezar cada consulta del asistente (la primera respuesta visible), `step` (`ChatStepOut`: parámetros restituidos, con el cliente como entidad y nunca `c1`, filas y si falló) al terminarla, y `token` (`{\"text\": str}`) con el texto. Al terminar el turno, `sources` (`ChatSourcesOut`: las entidades citadas, en orden y sin repetir; RF-CO-03), `usage` (`ChatUsageOut`: porcentaje del límite mensual de IA, aviso al 80 % y renovación; puede faltar) y `done` (`{}`). Si el asistente falla, `error` (`ChatErrorOut`, con `code` `limit_reached`, `unavailable` u `other`) en lugar de `done`. Sin panel de pasos al recargar: no hay ruta que lo reconstruya. Si la cuenta no tiene cupo o el asistente no está disponible, el flujo es solo ese `error`, sin `conversation`: el mensaje no se guarda.",
+            "description": "Stream `text/event-stream`. Primero `conversation` (`{\"conversation_id\": uuid}`); después, en el orden en que ocurren, `tool` (`{\"tool\": str}`) al empezar cada consulta del asistente (la primera respuesta visible), `step` (`ChatStepOut`: parámetros restituidos, con el cliente como entidad y nunca `c1`, filas y si falló) al terminarla, `proposal` (`PendingActionOut`: una propuesta que el usuario confirma o descarta en `/api/pending-actions`; como mucho una por turno, RN-04) y `token` (`{\"text\": str}`) con el texto. Al terminar el turno, `sources` (`ChatSourcesOut`: las entidades citadas, en orden y sin repetir; RF-CO-03), `usage` (`ChatUsageOut`: porcentaje del límite mensual de IA, aviso al 80 % y renovación; puede faltar) y `done` (`{}`). Si el asistente falla, `error` (`ChatErrorOut`, con `code` `limit_reached`, `unavailable` u `other`) en lugar de `done`. Sin panel de pasos al recargar: no hay ruta que lo reconstruya. Si la cuenta no tiene cupo o el asistente no está disponible, el flujo es solo ese `error`, sin `conversation`: el mensaje no se guarda.",
             "content": {
               "text/event-stream": {
                 "schema": {
@@ -563,6 +563,566 @@
                             ],
                             "title": "ChatStepOut",
                             "description": "Evento `step`: una consulta terminada, para «cómo lo he calculado» (RF-CO-07).\n\nLos parámetros son los que recibió la herramienta, con los datos reales:\nfechas ISO, valores de lista por su código, textos como los escribió el\nusuario y cada referencia a un cliente como su entidad (nunca `c1`). Los\nvacíos no salen."
+                          }
+                        },
+                        "retry": {
+                          "type": "integer",
+                          "minimum": 0.0
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "event",
+                        "data"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "event": {
+                          "const": "proposal"
+                        },
+                        "data": {
+                          "type": "string",
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "title": "Id"
+                              },
+                              "conversation_id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "title": "Conversation Id"
+                              },
+                              "tool": {
+                                "type": "string",
+                                "enum": [
+                                  "proponer_presupuesto",
+                                  "proponer_factura",
+                                  "proponer_cobro",
+                                  "proponer_rectificativa"
+                                ],
+                                "title": "Tool"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "confirmed",
+                                  "executed",
+                                  "discarded",
+                                  "expired"
+                                ],
+                                "title": "Status",
+                                "description": "Tras confirmar, `executed`; tras descartar, `discarded`. Un segundo Confirmar o Descartar devuelve lo mismo que el primero."
+                              },
+                              "created_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "title": "Created At"
+                              },
+                              "expires_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "title": "Expires At"
+                              },
+                              "resolved_at": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "title": "Resolved At",
+                                "description": "Cuándo se confirmó, descartó o caducó."
+                              },
+                              "executed_at": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "title": "Executed At"
+                              },
+                              "quote": {
+                                "anyOf": [
+                                  {
+                                    "properties": {
+                                      "title": {
+                                        "type": "string",
+                                        "title": "Title"
+                                      },
+                                      "summary": {
+                                        "type": "string",
+                                        "title": "Summary"
+                                      },
+                                      "customer": {
+                                        "properties": {
+                                          "id": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "format": "uuid"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ],
+                                            "title": "Id"
+                                          },
+                                          "name": {
+                                            "type": "string",
+                                            "title": "Name"
+                                          },
+                                          "is_new": {
+                                            "type": "boolean",
+                                            "title": "Is New"
+                                          }
+                                        },
+                                        "type": "object",
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "is_new"
+                                        ],
+                                        "title": "ProposedCustomerOut",
+                                        "description": "``id`` es null si el cliente es nuevo: se crea al confirmar, solo con el nombre (P5)."
+                                      },
+                                      "subject": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "title": "Subject"
+                                      },
+                                      "lines": {
+                                        "items": {
+                                          "properties": {
+                                            "position": {
+                                              "type": "integer",
+                                              "title": "Position",
+                                              "description": "Orden de la línea, desde 1."
+                                            },
+                                            "description": {
+                                              "type": "string",
+                                              "title": "Description"
+                                            },
+                                            "quantity": {
+                                              "type": "string",
+                                              "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$",
+                                              "title": "Quantity"
+                                            },
+                                            "unit": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ],
+                                              "title": "Unit"
+                                            },
+                                            "unit_price": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ],
+                                              "title": "Unit Price",
+                                              "description": "Sin precio: `null` (no suma, RN-06)."
+                                            },
+                                            "amount": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ],
+                                              "title": "Amount"
+                                            },
+                                            "price_source": {
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "catalog",
+                                                    "history_median",
+                                                    "similar_quote",
+                                                    "manual",
+                                                    "none"
+                                                  ],
+                                                  "title": "Kind"
+                                                },
+                                                "sample_count": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "integer"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ],
+                                                  "title": "Sample Count"
+                                                },
+                                                "min": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ],
+                                                  "title": "Min"
+                                                },
+                                                "max": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ],
+                                                  "title": "Max"
+                                                },
+                                                "excluded_count": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "integer"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ],
+                                                  "title": "Excluded Count"
+                                                },
+                                                "reference_id": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "format": "uuid"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ],
+                                                  "title": "Reference Id"
+                                                },
+                                                "reference_kind": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "catalog_item",
+                                                        "quote",
+                                                        "historical_quote"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ],
+                                                  "title": "Reference Kind"
+                                                },
+                                                "reference_number": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ],
+                                                  "title": "Reference Number",
+                                                  "description": "Número del presupuesto citado (`P-2026-0012`), si es de la app."
+                                                }
+                                              },
+                                              "type": "object",
+                                              "required": [
+                                                "kind",
+                                                "sample_count",
+                                                "min",
+                                                "max",
+                                                "excluded_count",
+                                                "reference_id",
+                                                "reference_kind",
+                                                "reference_number"
+                                              ],
+                                              "title": "PriceSourceOut",
+                                              "description": "De dónde sale un precio (RN-06). La mediana lleva sus muestras y su rango (RN-07)."
+                                            }
+                                          },
+                                          "type": "object",
+                                          "required": [
+                                            "position",
+                                            "description",
+                                            "quantity",
+                                            "unit",
+                                            "unit_price",
+                                            "amount",
+                                            "price_source"
+                                          ],
+                                          "title": "ProposedQuoteLineOut"
+                                        },
+                                        "type": "array",
+                                        "title": "Lines"
+                                      },
+                                      "totals": {
+                                        "properties": {
+                                          "base": {
+                                            "type": "string",
+                                            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                            "title": "Base"
+                                          },
+                                          "vat_status": {
+                                            "type": "string",
+                                            "enum": [
+                                              "resolved",
+                                              "pending"
+                                            ],
+                                            "title": "Vat Status"
+                                          },
+                                          "vat_pending_reason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "recipient",
+                                                  "dwelling"
+                                                ]
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ],
+                                            "title": "Vat Pending Reason",
+                                            "description": "Qué falta para decidir el tipo: el destinatario o la vivienda."
+                                          },
+                                          "works_rate": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "pattern": "^(4|10|21)$"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ],
+                                            "title": "Works Rate",
+                                            "description": "Tipo de la obra (RN-F-13)."
+                                          },
+                                          "rate_reasons": {
+                                            "items": {
+                                              "type": "string",
+                                              "enum": [
+                                                "recipient_not_eligible",
+                                                "dwelling_too_recent",
+                                                "material_over_limit"
+                                              ]
+                                            },
+                                            "type": "array",
+                                            "title": "Rate Reasons",
+                                            "description": "Por qué la obra no va al 10 %."
+                                          },
+                                          "breakdown": {
+                                            "items": {
+                                              "properties": {
+                                                "rate": {
+                                                  "type": "string",
+                                                  "pattern": "^(4|10|21)$",
+                                                  "title": "Rate"
+                                                },
+                                                "base": {
+                                                  "type": "string",
+                                                  "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                                  "title": "Base"
+                                                },
+                                                "amount": {
+                                                  "type": "string",
+                                                  "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                                  "title": "Amount"
+                                                }
+                                              },
+                                              "type": "object",
+                                              "required": [
+                                                "rate",
+                                                "base",
+                                                "amount"
+                                              ],
+                                              "title": "TaxRowOut"
+                                            },
+                                            "type": "array",
+                                            "title": "Breakdown"
+                                          },
+                                          "tax": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ],
+                                            "title": "Tax"
+                                          },
+                                          "total": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ],
+                                            "title": "Total"
+                                          },
+                                          "unpriced_lines": {
+                                            "type": "integer",
+                                            "title": "Unpriced Lines"
+                                          },
+                                          "material_share_pct": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ],
+                                            "title": "Material Share Pct",
+                                            "description": "Peso del material, con dos decimales."
+                                          },
+                                          "material_near_limit": {
+                                            "type": "boolean",
+                                            "title": "Material Near Limit",
+                                            "description": "Al 10 %, el material ya llega al 35 %."
+                                          }
+                                        },
+                                        "type": "object",
+                                        "required": [
+                                          "base",
+                                          "vat_status",
+                                          "vat_pending_reason",
+                                          "works_rate",
+                                          "rate_reasons",
+                                          "breakdown",
+                                          "tax",
+                                          "total",
+                                          "unpriced_lines",
+                                          "material_share_pct",
+                                          "material_near_limit"
+                                        ],
+                                        "title": "QuoteTotalsOut",
+                                        "description": "Totales de una versión, del dominio. Con el IVA pendiente no hay cuota ni total."
+                                      }
+                                    },
+                                    "type": "object",
+                                    "required": [
+                                      "title",
+                                      "summary",
+                                      "customer",
+                                      "subject",
+                                      "lines",
+                                      "totals"
+                                    ],
+                                    "title": "ProposedQuoteOut",
+                                    "description": "El presupuesto que se crearía, tal como está firmado. Los importes son del dominio."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "De `proponer_presupuesto`. Null en las demás, o si no se puede leer: entonces la tarjeta no se puede confirmar."
+                              },
+                              "result": {
+                                "anyOf": [
+                                  {
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "quote",
+                                          "invoice",
+                                          "payment"
+                                        ],
+                                        "title": "Kind"
+                                      },
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "title": "Id"
+                                      },
+                                      "number": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "title": "Number",
+                                        "description": "Número del presupuesto creado; null en lo demás."
+                                      }
+                                    },
+                                    "type": "object",
+                                    "required": [
+                                      "kind",
+                                      "id",
+                                      "number"
+                                    ],
+                                    "title": "PendingActionResultOut",
+                                    "description": "Lo que creó la propuesta al confirmarla."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Lo que creó al ejecutarse (el presupuesto, la factura o el cobro)."
+                              }
+                            },
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "conversation_id",
+                              "tool",
+                              "status",
+                              "created_at",
+                              "expires_at",
+                              "resolved_at",
+                              "executed_at",
+                              "quote",
+                              "result"
+                            ],
+                            "title": "PendingActionOut",
+                            "description": "Una propuesta del agente, con lo que enseña su tarjeta."
                           }
                         },
                         "retry": {
@@ -2029,7 +2589,7 @@
           "propuestas"
         ],
         "summary": "Estado de una propuesta del agente y lo que creó",
-        "description": "Para la tarjeta del chat al recargar la página: estado, horas y `result` si se ejecutó. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario.",
+        "description": "Para la tarjeta del chat al recargar la página: estado, horas, el contenido firmado que enseña (`quote`) y `result` si se ejecutó. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario.",
         "operationId": "get_pending_action_api_pending_actions__pending_action_id__get",
         "parameters": [
           {
@@ -2093,7 +2653,7 @@
           "propuestas"
         ],
         "summary": "Confirma una propuesta del agente: la ejecuta una sola vez",
-        "description": "Comprueba la firma, la caducidad, la cuenta y el usuario, y ejecuta la operación en la misma transacción. Un segundo Confirmar (o un doble clic) devuelve el resultado del primero sin repetir nada. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio. 409 `/problemas/accion-pendiente-rechazada`: la firma no cuadra. 409 `/problemas/accion-pendiente-sin-ejecutor`: la herramienta aún no se puede ejecutar (todas en esta versión); sigue pendiente. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "description": "Comprueba la firma, la caducidad, la cuenta y el usuario, y ejecuta la operación en la misma transacción, si sigue al día. Un segundo Confirmar (o un doble clic) devuelve el resultado del primero sin repetir nada. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio. 429 `/problemas/demasiadas-peticiones` con `Retry-After`: más de 10 confirmaciones y descartes por minuto. 409 `/problemas/accion-pendiente-rechazada`: la firma no cuadra. 409 `/problemas/propuesta-desactualizada`: algo ha cambiado desde que se preparó (el cliente o un precio) y no se guarda nada. 409 `/problemas/accion-pendiente-sin-ejecutor`: la herramienta aún no se puede ejecutar (todas menos `proponer_presupuesto`); sigue pendiente. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
         "operationId": "confirm_pending_action_api_pending_actions__pending_action_id__confirm_post",
         "parameters": [
           {
@@ -2167,6 +2727,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -2177,7 +2747,7 @@
           "propuestas"
         ],
         "summary": "Descarta una propuesta del agente",
-        "description": "No escribe nada más que el estado de la propuesta. Descartar dos veces devuelve lo mismo. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio.",
+        "description": "No escribe nada más que el estado de la propuesta. Descartar dos veces devuelve lo mismo. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio. 429 `/problemas/demasiadas-peticiones` con `Retry-After`: más de 10 confirmaciones y descartes por minuto.",
         "operationId": "discard_pending_action_api_pending_actions__pending_action_id__discard_post",
         "parameters": [
           {
@@ -2244,6 +2814,16 @@
           },
           "422": {
             "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5959,6 +6539,17 @@
             ],
             "title": "Executed At"
           },
+          "quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposedQuoteOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "De `proponer_presupuesto`. Null en las demás, o si no se puede leer: entonces la tarjeta no se puede confirmar."
+          },
           "result": {
             "anyOf": [
               {
@@ -5982,10 +6573,11 @@
           "expires_at",
           "resolved_at",
           "executed_at",
+          "quote",
           "result"
         ],
         "title": "PendingActionOut",
-        "description": "Una propuesta del agente tras confirmarla o descartarla."
+        "description": "Una propuesta del agente, con lo que enseña su tarjeta."
       },
       "PendingActionResultOut": {
         "properties": {
@@ -6002,15 +6594,28 @@
             "type": "string",
             "format": "uuid",
             "title": "Id"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number",
+            "description": "Número del presupuesto creado; null en lo demás."
           }
         },
         "type": "object",
         "required": [
           "kind",
-          "id"
+          "id",
+          "number"
         ],
         "title": "PendingActionResultOut",
-        "description": "Lo que creó la propuesta al confirmarla: solo la clase y el id."
+        "description": "Lo que creó la propuesta al confirmarla."
       },
       "PriceProposalOut": {
         "properties": {
@@ -6190,6 +6795,154 @@
         ],
         "title": "PriceSourceOut",
         "description": "De dónde sale un precio (RN-06). La mediana lleva sus muestras y su rango (RN-07)."
+      },
+      "ProposedCustomerOut": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_new": {
+            "type": "boolean",
+            "title": "Is New"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "is_new"
+        ],
+        "title": "ProposedCustomerOut",
+        "description": "``id`` es null si el cliente es nuevo: se crea al confirmar, solo con el nombre (P5)."
+      },
+      "ProposedQuoteLineOut": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "title": "Position",
+            "description": "Orden de la línea, desde 1."
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$",
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price",
+            "description": "Sin precio: `null` (no suma, RN-06)."
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "price_source": {
+            "$ref": "#/components/schemas/PriceSourceOut",
+            "description": "Sin precio (`none`), `sample_count` dice cuántas muestras hay (RN-07)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "description",
+          "quantity",
+          "unit",
+          "unit_price",
+          "amount",
+          "price_source"
+        ],
+        "title": "ProposedQuoteLineOut"
+      },
+      "ProposedQuoteOut": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/ProposedCustomerOut"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ProposedQuoteLineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/QuoteTotalsOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "summary",
+          "customer",
+          "subject",
+          "lines",
+          "totals"
+        ],
+        "title": "ProposedQuoteOut",
+        "description": "El presupuesto que se crearía, tal como está firmado. Los importes son del dominio."
       },
       "QuoteCountsOut": {
         "properties": {

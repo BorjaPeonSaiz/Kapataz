@@ -1,7 +1,7 @@
 """Confirmar y descartar propuestas del agente con el doble en memoria (ADR-018, RN-04).
 
-Las propuestas se crean directamente en el repositorio: aún no hay
-herramientas de escritura. El ejecutor es falso y apunta lo que ejecuta.
+Las propuestas se crean directamente en el repositorio, sin pasar por el agente,
+y el ejecutor es falso: apunta lo que ejecuta.
 """
 
 import asyncio

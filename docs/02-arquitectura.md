@@ -262,7 +262,7 @@ Fuera de los módulos, `domain/spain_time.py` tiene la única zona horaria de Es
 Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 
 - **`tools.py`, catálogo:** las doce herramientas de §6 (`ToolName`, con el nombre en español que lee el modelo), su clase (`ToolKind`: lectura o escritura) y los parámetros que se pueden guardar en la traza. Una herramienta de escritura se llama `proponer_…` y siempre pide confirmación (`requires_confirmation`, RN-04). `traced_arguments` es una función pura que se queda solo con los parámetros declarados y, de ellos, con identificadores, fechas, importes en decimal, números, sí o no y valores de lista cerrada; el texto libre (un nombre, un concepto, una descripción) nunca llega a la traza. `traced_tool_name` guarda `desconocida` si el modelo llama a algo que no está en el catálogo, en vez del nombre que escribió.
-- **`policy.py`, lista blanca (ADR-019, precisiones del Bloque 6):** `offered_tools(route)` da la lista fija de la ruta, siempre en el mismo orden, para no romper el prefijo del prompt caching; en el Bloque 6 el chat solo ofrece las ocho de lectura. `TurnToolPolicy` es la lista blanca del turno, que se aplica en el servidor al ejecutar: `decide(nombre)` devuelve ejecutar (lectura), proponer (escritura), no permitida o escritura tras sospechoso. Es inmutable: `after_result(suspicious=True)` da otra política sin escrituras para el resto del turno. Desde S6-06, el orquestador la crea ya sin escrituras si la conversación vio antes un resultado sospechoso (§6). Desde el Bloque 7 (P10) también limita las propuestas: una por turno (`MAX_PROPOSALS_PER_TURN`) y tres vivas por conversación (`MAX_LIVE_PROPOSALS_PER_CONVERSATION`); pasado el límite, `decide` devuelve `limite_de_propuestas`, y lo sospechoso se comprueba antes.
+- **`policy.py`, lista blanca (ADR-019, precisiones del Bloque 6):** `offered_tools(route)` da la lista fija de la ruta, siempre en el mismo orden, para no romper el prefijo del prompt caching; el chat ofrece las ocho de lectura y, desde el Bloque 7, `proponer_presupuesto`. `TurnToolPolicy` es la lista blanca del turno, que se aplica en el servidor al ejecutar: `decide(nombre)` devuelve ejecutar (lectura), proponer (escritura), no permitida o escritura tras sospechoso. Es inmutable: `after_result(suspicious=True)` da otra política sin escrituras para el resto del turno. Desde S6-06, el orquestador la crea ya sin escrituras si la conversación vio antes un resultado sospechoso (§6). Desde el Bloque 7 (P10) también limita las propuestas: una por turno (`MAX_PROPOSALS_PER_TURN`) y tres vivas por conversación (`MAX_LIVE_PROPOSALS_PER_CONVERSATION`); pasado el límite, `decide` devuelve `limite_de_propuestas`, y lo sospechoso se comprueba antes.
 - **`pending_action.py`, `PendingAction` (ADR-018):** la propuesta de una herramienta de escritura. Estados `pending` → `confirmed` → `executed`, y `pending` → `discarded` o `expired`; caduca a los 30 minutos y se ejecuta una sola vez. El contenido es JSON canónico (claves ordenadas, sin `float` ni `Decimal`: los importes van como texto) con su huella SHA-256. `confirm` comprueba la cuenta y el usuario, la firma, el estado y la caducidad; la cuenta, el usuario y la firma dan el mismo error, y una excepción al verificar es un rechazo (fallo cerrado). Desde el Bloque 7, `mark_executed` guarda qué creó la propuesta (`ExecutionResult`: presupuesto, factura o cobro, el que corresponde a su herramienta), para que la tarjeta enlace a él (ADR-035); y `MAX_DECISIONS_PER_MINUTE` (10) es el límite de confirmaciones y descartes por usuario y minuto que aplica la API (P10).
 - **`trace.py`:** `AgentRunOutcome`, cómo acaba un turno (`ok`, `max_iteraciones`, `limite`, `no_disponible`, `seudonimizacion`, `refusal`, `cortada`).
 
@@ -818,7 +818,8 @@ sequenceDiagram
                     DB-->>T: DTO
                     T-->>O: Resultado
                 else Herramienta de escritura
-                    T-->>O: PendingAction firmada con caducidad, sin escribir nada
+                    T-->>O: PendingAction firmada con caducidad, sin crear el documento
+                    O-->>SPA: Evento proposal por SSE, con la carga firmada
                 end
                 O->>P: Seudonimizar el resultado antes de devolverlo al modelo
             end
@@ -831,7 +832,7 @@ sequenceDiagram
         SPA->>U: Propuesta con Confirmar y Descartar
         U->>SPA: Confirmar
         SPA->>R: Confirmación desde la interfaz
-        R->>DB: Caso de uso de escritura en su transacción
+        R->>DB: Comprobar firma, caducidad y que sigue al día, y caso de uso de escritura, en una transacción
     end
 ```
 
@@ -840,6 +841,8 @@ Claves del flujo:
 - Las cifras que ve el usuario se renderizan desde el resultado de la herramienta, no desde el texto del modelo (RN-02, RF-CO-02).
 - La restitución de nombres reales se hace también durante el streaming.
 - Solo la interfaz confirma una escritura (RN-04). El agente nunca escribe por su cuenta.
+- La tarjeta se pinta con la carga firmada, la misma en el evento `proposal` y en `GET /api/pending-actions/{id}`. Al confirmar, `CreateQuoteFromProposal` calcula otra vez los precios y comprueba el cliente; si algo difiere de lo firmado, responde 409 `propuesta-desactualizada` y no guarda nada (ADR-018, precisiones del Bloque 7).
+- Confirmar y descartar comparten un límite de 10 por usuario y minuto (`UserRateLimit`, `api/rate_limit.py`), como dependencia de esas dos rutas y con el contador en el proceso. Por encima, 429 con `Retry-After`.
 - La lista de herramientas que se ofrece es fija por ruta, para no romper el prompt caching; la lista blanca de cada turno se aplica en el servidor al ejecutar, y una llamada no permitida se rechaza y queda en la traza (ADR-019, precisiones del Bloque 6). Tras un resultado sospechoso no se permite ninguna escritura en el resto de la conversación (S6-06): el orquestador lo comprueba en la traza (`AgentTraceStore.suspicious_result_seen`).
 - Si Claude no responde, el chat lo explica y el resto de la app sigue funcionando (RNF-08).
 
@@ -887,7 +890,7 @@ Antes de la primera llamada, cada ejecución reserva su presupuesto. Si lo ya ga
 | `listar_presupuestos(filtros)` | Lectura |
 | `pendientes_de_cobro(cliente_id?, solo_vencidas?)` | Lectura |
 | `buscar_trabajos_similares(descripcion)` | Lectura (RAG híbrido) |
-| `proponer_presupuesto(cliente, lineas[])` | Escritura → propuesta |
+| `proponer_presupuesto(cliente_id \| cliente_nuevo, asunto?, lineas[{concepto, cantidad, unidad?}], presupuesto_parecido?)` | Escritura → propuesta |
 | `proponer_factura(cliente, lineas[] \| presupuesto_id, fase?, importe_anticipo?, lineas_adicionales[]?, garantia?)` | Escritura → propuesta |
 | `proponer_cobro(factura_id, importe, fecha, forma)` | Escritura → propuesta |
 | `proponer_rectificativa(factura_id, motivo, lineas[])` | Escritura → propuesta |

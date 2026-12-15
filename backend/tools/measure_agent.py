@@ -140,6 +140,7 @@ import json
 import os
 import random
 import re
+import secrets
 import statistics
 import sys
 import tempfile
@@ -207,6 +208,7 @@ from kapataz.application.agent.executors import ToolContext, ToolExecutor, ToolR
 from kapataz.application.agent.figures import FigureReport, parse_amount  # noqa: E402
 from kapataz.application.agent.orchestrator import AgentOrchestrator  # noqa: E402
 from kapataz.application.agent.prompts import agent_system_prompt  # noqa: E402
+from kapataz.application.agent.proposals import ProposalDesk  # noqa: E402
 from kapataz.application.agent.query_tools import query_executors  # noqa: E402
 from kapataz.application.agent.references import EntityRef, RefKind  # noqa: E402
 from kapataz.application.agent.results import ToolOutput  # noqa: E402
@@ -268,6 +270,10 @@ from kapataz.infrastructure.persistence.suspicious_sources import (  # noqa: E40
 )
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory  # noqa: E402
 from kapataz.infrastructure.search.hybrid_postgres_search import HybridPostgresSearch  # noqa: E402
+from kapataz.infrastructure.security.pending_action_signer import (  # noqa: E402
+    MIN_SECRET_BYTES,
+    HmacPendingActionSigner,
+)
 from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage  # noqa: E402
 from retrieval_dataset import Query  # noqa: E402
 from retrieval_dataset import load_dataset as load_retrieval_dataset  # noqa: E402
@@ -875,6 +881,10 @@ async def run_conversation(
         conversations=store,
         traces=store,
         registry=registry,
+        # La evaluación no escribe: una propuesta vuelve al modelo como «no disponible».
+        proposals=ProposalDesk(
+            {}, factory, HmacPendingActionSigner(secrets.token_bytes(MIN_SECRET_BYTES)), clock
+        ),
         clock=clock,
     )
     chat = StreamChatReply(orchestrator, FakeSubscriptions())

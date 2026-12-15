@@ -12,7 +12,7 @@ Dos listas distintas, a propósito (precisiones del Bloque 6, Borja, 04/12/2026)
   no llame a lo que no debe.
 
 Además, tras un resultado marcado como sospechoso no se permite ninguna
-escritura en el resto del turno (Bloques 7 y 8): una instrucción escondida en
+escritura en el resto de la conversación: una instrucción escondida en
 un documento no puede acabar ni siquiera en una propuesta.
 
 Y las propuestas tienen tope (P10, Borja, 10/12/2026; S6-15): una por turno y
@@ -44,9 +44,9 @@ class AgentRoute(StrEnum):
     CHAT = "chat"
 
 
-# Bloque 6: solo lectura (Borja, 04/12/2026). Las de escritura se añaden a la
-# ruta en los Bloques 7 y 8, cuando existan sus ejecutores y la tarjeta de
-# confirmación; añadirlas cambia el prefijo del caché una vez, no por turno.
+# Las de lectura (Bloque 6) y ``proponer_presupuesto`` (Bloque 7). Las demás de
+# escritura se añaden en el Bloque 8, cuando existan sus ejecutores; añadirlas,
+# siempre al final, cambia el prefijo del caché una vez, no por turno.
 ROUTE_TOOLS: Final[Mapping[AgentRoute, tuple[ToolName, ...]]] = MappingProxyType(
     {
         AgentRoute.CHAT: (
@@ -58,6 +58,7 @@ ROUTE_TOOLS: Final[Mapping[AgentRoute, tuple[ToolName, ...]]] = MappingProxyType
             ToolName.LIST_QUOTES,
             ToolName.OUTSTANDING_PAYMENTS,
             ToolName.SEARCH_SIMILAR_WORK,
+            ToolName.PROPOSE_QUOTE,
         ),
     }
 )
