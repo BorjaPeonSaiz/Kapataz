@@ -101,9 +101,15 @@ class _BreaksDelimiters:
     """Un seudonimizador que se come el cierre del bloque: el resultado ya no va marcado."""
 
     async def pseudonymize(
-        self, text: str, *, dictionary: AccountDictionary, aliases: AliasTable, ocr: bool = False
+        self,
+        text: str,
+        *,
+        dictionary: AccountDictionary,
+        aliases: AliasTable,
+        ocr: bool = False,
+        reuse_aliases: bool = False,
     ) -> SanitizedPrompt:
-        del dictionary, aliases, ocr
+        del dictionary, aliases, ocr, reuse_aliases
         return mint_sanitized_prompt(text.replace("</resultado_herramienta>", ""))
 
 

@@ -78,5 +78,6 @@ def _line_out(item: ProposedLine, position: int) -> ProposedQuoteLineOut:
         unit=line.unit,
         unit_price=None if line.unit_price is None else str(line.unit_price.amount),
         amount=None if line.priced_base is None else str(line.priced_base.amount),
+        is_material=line.is_material,
         price_source=source,
     )

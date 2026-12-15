@@ -78,7 +78,7 @@ async def get_pending_action(
         "(todas menos `proponer_presupuesto`); sigue pendiente. 403 "
         "`/problemas/suscripcion-inactiva` sin suscripción activa (RN-12)."
     ),
-    responses=problem_openapi_responses(401, 403, 404, 409, 422, 429),
+    responses=problem_openapi_responses(401, 403, 404, 409, 422, 429, 503),
 )
 async def confirm_pending_action(
     pending_action_id: UUID, user: DecidingUser, services: Services

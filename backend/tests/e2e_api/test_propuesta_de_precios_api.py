@@ -14,7 +14,7 @@ from uuid import UUID
 
 import pytest
 
-from kapataz.application.ports.billing_queries import PriceSample
+from kapataz.application.ports.billing_queries import BillingQueryTimeoutError, PriceSample
 from kapataz.domain.accounts.model import TenantId
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.price_support import price_sample
@@ -385,3 +385,26 @@ def test_sin_sesion_responde_401(method, path):
             response = h.post(path, {"concept": "Punto de luz", "unit": "ud"})
 
     assert response.status_code == 401
+
+
+@pytest.mark.req("RNF-11")
+@pytest.mark.req("RN-06")
+def test_si_la_consulta_de_precios_no_termina_responde_503_y_no_guarda_nada(monkeypatch):
+    async def too_slow(*_args: object, **_kwargs: object) -> None:
+        raise BillingQueryTimeoutError("La consulta no ha terminado a tiempo.")
+
+    with harness() as h:
+        _logged_in(h)
+        customer = h.post("/api/customers", {"name": "Ana Gil"}).json()["id"]
+        factory = h.uow_factory
+        assert isinstance(factory, MemoryUnitOfWorkFactory)
+        monkeypatch.setattr(type(factory.billing_queries), "price_samples", too_slow)
+
+        line = {"description": "Punto de luz", "quantity": "3", "use_proposal": True}
+        created = h.post("/api/quotes", {"customer_id": customer, "lines": [line]})
+        proposed = h.client.get("/api/prices/proposal", params={"concept": "Punto de luz"})
+        saved = h.client.get("/api/quotes").json()["items"]
+
+    _problem(created, 503, "consulta-sin-tiempo")
+    _problem(proposed, 503, "consulta-sin-tiempo")
+    assert saved == []

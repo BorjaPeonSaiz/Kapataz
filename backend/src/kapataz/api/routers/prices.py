@@ -41,7 +41,7 @@ _UNIT = Query(
         "`null` sin muestras; con menos de 3, `reliable` es falso (RN-07). 422 "
         "`/problemas/unidad-no-valida` con espacios en los bordes."
     ),
-    responses=problem_openapi_responses(401, 422),
+    responses=problem_openapi_responses(401, 422, 503),
 )
 async def usual_price(
     user: CurrentUser,
@@ -66,7 +66,7 @@ async def usual_price(
         "`/problemas/concepto-de-linea-no-encontrado` si el concepto del catálogo no es de la "
         "cuenta y `/problemas/unidad-no-valida`."
     ),
-    responses=problem_openapi_responses(401, 422),
+    responses=problem_openapi_responses(401, 422, 503),
 )
 async def price_proposal(
     user: CurrentUser,

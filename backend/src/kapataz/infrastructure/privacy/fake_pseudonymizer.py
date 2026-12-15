@@ -35,12 +35,18 @@ class FakePseudonymizer:
         dictionary: AccountDictionary,
         aliases: AliasTable,
         ocr: bool = False,
+        reuse_aliases: bool = False,
     ) -> SanitizedPrompt:
         self.calls += 1
         if self._fail:
             raise PseudonymizationError("FakePseudonymizer: fallo simulado.")
         output = pseudonymize_text(
-            text, dictionary, aliases, extra_spans=self._extra_spans, ocr_tolerant=ocr
+            text,
+            dictionary,
+            aliases,
+            extra_spans=self._extra_spans,
+            ocr_tolerant=ocr,
+            reuse_aliases=reuse_aliases,
         )
         return mint_sanitized_prompt(output)
 

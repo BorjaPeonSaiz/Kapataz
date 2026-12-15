@@ -5,6 +5,9 @@ Se prueban a través de ``FakePseudonymizer``, que las aplica igual que
 """
 
 import asyncio
+import re
+import subprocess
+import sys
 
 import pytest
 from hypothesis import given
@@ -298,6 +301,196 @@ def test_cualquier_texto_se_seudonimiza_o_falla_cerrado(text):
         return
     assert "Cardona" not in output
     assert "39579038V" not in output
+
+
+# ------------------------------------------------------------ lo que ya está en la tabla (S7-01)
+
+
+def _run_known(text: str, *known: tuple[AliasKind, str], reuse: bool = True) -> str:
+    table = AliasTable()
+    for kind, value in known:
+        table.alias_for(kind, value, key=rules.text_key(value))
+    prompt = asyncio.run(
+        FakePseudonymizer().pseudonymize(
+            text, dictionary=DICTIONARY, aliases=table, reuse_aliases=reuse
+        )
+    )
+    return prompt.text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ('{"cliente":"Bernardo Quintana"}', '{"cliente":"[PERSONA_1]"}'),
+        ("BERNARDO  QUINTANA", "[PERSONA_1]"),
+        ("Obra de Luz en Noja", "Obra de [PERSONA_2] en [LUGAR_1]"),
+        ("LUZ", "[PERSONA_2]"),
+        ("Obra de Andres", "Obra de [PERSONA_3]"),
+        # Una sola palabra se busca con sus mayúsculas: es también una palabra común.
+        ("Punto de luz", "Punto de luz"),
+        ("Nojas", "Nojas"),
+        # Un resto de dirección no es un dato que buscar.
+        ("3 A de la planta", "3 A de la planta"),
+        ("Bernardo\u200b Quintana", "[PERSONA_1]"),
+    ],
+)
+def test_lo_que_ya_esta_en_la_tabla_se_tapa_con_su_mismo_seudonimo(text, expected):
+    known = (
+        (AliasKind.PERSON, "Bernardo Quintana"),
+        (AliasKind.PERSON, "Luz"),
+        (AliasKind.PERSON, "Andrés"),
+        (AliasKind.LOCATION, "Noja"),
+        (AliasKind.ADDRESS, "3 A"),
+    )
+    assert _run_known(text, *known) == expected
+
+
+def test_la_forma_corta_de_un_nombre_se_tapa_con_un_seudonimo_propio():
+    # Puede ser de otra persona: al restituirla no puede salir el nombre entero.
+    table = AliasTable()
+    full = table.alias_for(AliasKind.PERSON, "Ignacio Berrocal Ruiz")
+    output = rules.pseudonymize_text(
+        "Obra de Ignacio Berrocal", AccountDictionary(), table, reuse_aliases=True
+    )
+    assert output == "Obra de [PERSONA_2]"
+    assert full == "[PERSONA_1]"
+    assert table.restore(output) == "Obra de Ignacio Berrocal"
+
+
+@pytest.mark.parametrize(
+    ("known", "text"),
+    [
+        ('Bar "El Puerto"', r'{"concepto":"Obra en Bar \"El Puerto\""}'),
+        # Reconocido dentro de un JSON, vuelve después en un texto normal.
+        (r"Bar \"El Puerto\"", 'Obra en Bar "El Puerto"'),
+    ],
+)
+def test_un_nombre_con_comillas_se_reconoce_con_y_sin_escapes(known, text):
+    assert "Obra en [ORGANIZACION_1]" in _run_known(text, (AliasKind.ORGANIZATION, known))
+
+
+@pytest.mark.parametrize("rest", ["ref", "Ref", "concepto", "Herramienta", "Nuevo Concepto"])
+def test_un_resto_en_la_tabla_no_toca_lo_que_escribe_la_aplicacion(rest):
+    # S7-R-02: «ref» tapaba el atributo de la etiqueta y el chat dejaba de responder.
+    block = (
+        '<resultado_herramienta herramienta="precio_habitual" ref="r1">\n'
+        '{"concepto":"%s","nuevo":1,"importe":"⟦r1.concepto⟧ (1,00 €)"}\n</resultado_herramienta>'
+    )
+    output = _run_known(block % "Enchufe", (AliasKind.ADDRESS, rest))
+    assert output == block % "Enchufe"
+
+
+_HOSTILE = r"""
+import asyncio, sys
+from datetime import date
+from kapataz.application.agent.privacy import ChatPrivacy
+from kapataz.application.ports.pseudonymizer import AccountDictionary, KnownParty, PartyRole
+from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
+
+run = {"barras": "\\" * 78, "comillas": '"' * 78, "ambas": '\\"' * 39}[sys.argv[1]]
+value = f"Calle A{run} 3"
+parties = (KnownParty(role=PartyRole.CUSTOMER, names=(value,)),) if sys.argv[2] == "si" else ()
+privacy = ChatPrivacy(FakePseudonymizer(), AccountDictionary(parties))
+for text in (value, value * 40, run * 40):
+    asyncio.run(privacy.message(text, today=date(2026, 12, 15)))
+print("ok")
+"""
+
+
+@pytest.mark.owasp("LLM10")
+@pytest.mark.parametrize("registered", ["no", "si"])
+@pytest.mark.parametrize("run", ["barras", "comillas", "ambas"])
+def test_una_serie_de_barras_o_comillas_no_bloquea_el_proceso(run, registered):
+    # S7-R-01: ``re`` no suelta el GIL, así que un retroceso exponencial pararía
+    # la api entera. En otro proceso, para poder cortarlo.
+    result = subprocess.run(  # noqa: S603 - nuestro código, con parámetros fijos
+        [sys.executable, "-c", _HOSTILE, run, registered],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.stdout.strip() == "ok", result.stderr[-500:]
+
+
+_LATIN_NAMES = [
+    "Cătălin Ionescu",
+    "Șerban Țurcanu",
+    "Wałęsa Kowalczyk",
+    "Dvořák Němec",
+    "Kőszegi Pál",
+    "Đorđe Ilić",
+    "Ångström Berg",
+    "Iñaki Muñoz",
+]
+
+
+@pytest.mark.parametrize("name", _LATIN_NAMES)
+def test_un_nombre_con_cualquier_tilde_casa_consigo_mismo(name):
+    # S7-R-05: «ă» no estaba entre las tildes de la «a» y el nombre salía en claro.
+    registered = AccountDictionary((KnownParty(role=PartyRole.CUSTOMER, names=(name,)),))
+    for written in (name, name.upper(), name.lower()):
+        text = f"Obra de {written} en marzo"
+        assert rules.pseudonymize_text(text, registered, AliasTable()) == (
+            "Obra de [CLIENTE_1] en marzo"
+        )
+        assert _run_known(text, (AliasKind.PERSON, name)) == "Obra de [PERSONA_1] en marzo"
+    for word in name.split():
+        for written in (word, word.upper()):
+            assert _run_known(f"Obra de {written}", (AliasKind.PERSON, word)) == (
+                "Obra de [PERSONA_1]"
+            )
+
+
+def test_toda_letra_latina_casa_con_su_propio_patron():
+    for code in (*range(0x00C0, 0x0250), *range(0x1E00, 0x1F00), 0x212B):
+        char = chr(code)
+        if char.isalpha():
+            assert re.fullmatch(rules._loose_form(char), char, re.IGNORECASE), hex(code)
+            assert re.fullmatch(rules._cased_form(char), char), hex(code)
+
+
+def test_un_nombre_escrito_sin_sus_tildes_tambien_se_tapa():
+    known = (AliasKind.PERSON, "Cătălin Ionescu")
+    assert _run_known("Obra de Catalin Ionescu", known) == "Obra de [PERSONA_1]"
+
+
+@pytest.mark.owasp("LLM10")
+def test_un_nombre_pegado_a_otro_dato_se_tapa_en_vez_de_fallar():
+    # S7-R-04: al tapar el correo, «Zorro» queda suelto; un documento con este
+    # texto dejaba el chat sin respuesta.
+    text = "Don Zorro pide a@b." + "x" * 63 + "Zorro"
+    output = rules.pseudonymize_text(text, AccountDictionary(), AliasTable(), reuse_aliases=True)
+    assert "Zorro" not in output
+    assert "[EMAIL_1][PERSONA_1]" in output
+
+
+def test_sin_pedirlo_no_se_busca_lo_de_la_tabla():
+    # La ingesta se midió así (RNF-17): no cambia.
+    text = "Obra de Bernardo Quintana"
+    assert _run_known(text, (AliasKind.PERSON, "Bernardo Quintana"), reuse=False) == text
+
+
+def test_un_nombre_repetido_que_solo_se_reconoce_una_vez_se_tapa_las_dos():
+    text = "Fdo.: Bernardo Quintana\nllama Bernardo Quintana mañana"
+    assert _run_known(text) == "Fdo.: [PERSONA_1]\nllama [PERSONA_1] mañana"
+
+
+def test_lo_registrado_y_los_identificadores_ganan_a_lo_de_la_tabla():
+    known = ((AliasKind.PERSON, "Batlle"), (AliasKind.PERSON, "bernardo"))
+    text = "Sara Batlle Cardona, bernardo@example.com"
+    assert _run_known(text, *known) == "[PROFESIONAL_1], [EMAIL_1]"
+
+
+@given(st.text(max_size=80), st.text(max_size=80))
+def test_lo_de_la_tabla_no_sale_en_ningun_texto(before, after):
+    try:
+        output = _run_known(
+            f"{before} Bernardo Quintana {after}", (AliasKind.PERSON, "Bernardo Quintana")
+        )
+    except PseudonymizationError:
+        return
+    assert "Bernardo Quintana" not in output
 
 
 # ------------------------------------------------------------ diccionario con errores de OCR

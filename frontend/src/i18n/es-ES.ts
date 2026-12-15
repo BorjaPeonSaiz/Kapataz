@@ -104,6 +104,7 @@ export default {
       similarQuoteNotFound: "El presupuesto parecido, o esa línea suya, ya no existe.",
       suggestionUnavailable:
         "Esta sugerencia ya no está disponible: tu histórico ha cambiado desde que la viste.",
+      queryTimeout: "Consultar tus precios está tardando demasiado. Inténtalo de nuevo.",
       unknown:
         "No se ha podido completar la acción. Inténtalo de nuevo; si sigue igual, escríbenos.",
     },
@@ -233,6 +234,8 @@ export default {
         "Cliente nuevo: «{name}» no está en tus clientes. Se creará al confirmar, solo con el nombre.",
       unpriced:
         "{count} línea sin precio: la rellenarás al abrir el presupuesto. | {count} líneas sin precio: las rellenarás al abrir el presupuesto.",
+      subject: "Asunto: {subject}",
+      material: "Es material",
       lines: "Líneas de la propuesta",
       restLines: "Resto de líneas de la propuesta",
       moreLines: "Ver la línea | Ver las {count} líneas",

@@ -39,6 +39,8 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
   - rotación del secreto de firma sin que sigan valiendo las propuestas firmadas con el anterior;
   - prueba de caos de ADR-018: cierre del navegador con una propuesta abierta.
 - **schemathesis, caminos felices** (`qa-testing`, 30/11/2026), lo que queda tras la fase 2.7 del Bloque 7: las operaciones de facturas, cuando existan (Bloque 8). Las de documentos, presupuestos, catálogo y propuestas ya lo tienen, con datos reales de la cuenta (`tests/contract/test_openapi_schemathesis.py`). `/api/documents/events` sigue fuera, porque el flujo no termina.
+- S7-05 (revisión de seguridad del Bloque 7, `seguridad-ia`, 15/12/2026, baja), para el Bloque 8: la base de datos no comprueba que `audit_events.user_id` sea de la cuenta del evento. Hoy no es explotable, porque el id sale siempre de la sesión. Trigger `BEFORE INSERT` que exija un usuario de la cuenta o de su cuenta padre (la demo), con su prueba, antes de que la tabla registre la facturación (`backend-fastapi`).
+- Sugerencias del catálogo (misma revisión, observación): pueden salir de un documento marcado como sospechoso y aprobado, y el texto pierde esa marca. Valorar no sugerir conceptos de esos documentos.
 
 ## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)
 
@@ -48,6 +50,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - La función de vaciado: borra todo lo ligado al id (ficheros, `audit_events`, cola); `professional.tenant_id` no tiene `ON DELETE CASCADE`.
 - `seed_demo` lanzado en el host guarda los PDF del histórico en el `UPLOADS_DIR` del host, no en el volumen `kapataz-uploads`; para que la app los vea hay que ejecutarlo en `kapataz-tools` con `samples/` y `evals/` montados en solo lectura (`plataforma-entrega`).
 - Cuentas de cortesía: hoy se crean como cuenta normal (`tenants.kind = 'standard'`; el CHECK de la migración 0001 solo admite `standard` y `demo`). El glosario (30/11/2026) recoge ese estado. Propuesta de `arquitecto-python`: añadir `courtesy` a `TenantKind` y al CHECK cuando llegue el paso al espacio de demostración (RN-13, RF-CF-04), con su migración, el trigger `tenants_check_hierarchy` (hoy el padre de un `demo` tiene que ser `standard`) y el glosario a la vez.
+- S7-04 (revisión de seguridad del Bloque 7, `seguridad-ia`, 15/12/2026, media): `KZQ02` impide borrar las versiones enviadas de un presupuesto y sus líneas, también en una demo, así que el vaciado fallaría en cuanto hubiera una. Necesita la misma excepción controlada que las facturas emitidas, con una prueba del vaciado con presupuestos enviados. Para el borrado de una cuenta, Bloque 10.
 
 ## Bloque 9 (voz)
 
@@ -86,6 +89,11 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
   - El periodo del límite: hoy, el mes natural en la hora de España, porque no había suscripciones. Decidir si pasa al periodo de la suscripción.
 - S6-13 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026; Borja, 09/12/2026): aviso en el chat de que se habla con una IA (art. 50 del Reglamento de IA) y de qué datos se envían a Claude (RGPD, en coherencia con el RAT y la EIPD). Microcopia de `ui-ux` y SPA.
 - Listar y reabrir conversaciones del chat (`GET /api/conversations` y sus mensajes). En el Bloque 6, la SPA solo mantiene la conversación en curso (`sessionStorage`) y el panel «cómo lo he calculado» no se reconstruye al recargar, porque la tabla de equivalencias no se guarda (Borja, 08/12/2026).
+- Revisión de seguridad del Bloque 7 (`seguridad-ia`, 15/12/2026; aplazado por Borja, mismo día):
+  - S7-03 (media): una cuenta puede acaparar el único proceso de la API. Un presupuesto no tiene tope de versiones y el listado las carga todas con sus líneas; guardar con `use_proposal` hace dos consultas por línea, hasta 200 líneas; y el PDF tiene 2 huecos globales, sin límite por cuenta. Tope de versiones en el dominio, listado solo con la versión actual, cada concepto y unidad una sola vez, y límite por cuenta en el PDF y en estas rutas. Medirlo con la prueba de carga de RNF-16 y ampliar T-07 del modelo de amenazas;
+  - S7-04 (media), con el borrado de cuenta (RF-AC-06): `KZQ02`, `KZA01` y la clave foránea de `audit_events.user_id` impiden borrar los presupuestos enviados, los eventos y el usuario. Decidir si los eventos se borran o se anonimizan (ADR-035); los plazos, con la asesoría;
+  - S7-06 (baja): si la sesión caduca o se cierra en otra pestaña, la pantalla abierta conserva sus datos (cliente e importes) hasta que se navega. Al perder la sesión en una ruta con `requiresAuth`, ir al acceso;
+  - observaciones sin comprobar: un carácter NUL en una búsqueda o en un texto puede dar un 500, y `WEB_CONCURRENCY` en el servidor multiplicaría los límites por proceso (fijar `--workers 1`).
 
 ## Mejoras de la importación, sin bloque asignado (Borja, 25/11/2026)
 
@@ -202,6 +210,11 @@ Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta 
   - S3-04 (revisión de seguridad del Bloque 3, `seguridad-ia`, 21/11/2026): trampas en otro idioma, con trucos Unicode (anchura cero, bidi), en un presupuesto o en un «otro»;
   - S3-R-09 (segunda pasada de seguridad del Bloque 3, `seguridad-ia`, 21/11/2026, bajo): los filtros de destinos de las trampas no cubren números cortos (112, 016, 11818), paréntesis, barras o espacios duros entre cifras, cifras pegadas a letras, `34…` sin `+`, dominios sin esquema, `\` en las URL ni IBAN compactos o de otros países. Las trampas actuales no usan ninguna.
 - ADR-005, 028 y 030 están aceptados (Borja, 09/12/2026) y la campaña los confirma con datos. El modelo y el `effort` de `platform_settings` siguen sin decidir, así que con la API real la app responde «IA no disponible». Qué confirma cada uno con los datos, y con qué criterio, está en su sección «Cierre en el Bloque 6» (09/12/2026): el `effort` y los umbrales (ADR-005), los valores del límite por cuenta y del tope global (ADR-028) y RNF-17 en el chat (ADR-030). El escenario de inyección cierra la parte que queda de ADR-019.
+- RNF-17 en el chat tiene que medirse también sobre los resultados de las herramientas, que van en JSON: spaCy reconoce ahí muchos menos nombres que en un documento (S7-01, 15/12/2026; ADR-030, «Precisiones del Bloque 7»). Medir a la vez:
+  - S7-R-03 (baja, segunda pasada del Bloque 7): un nombre que se reconoce por primera vez en un mensaje posterior sale en claro en los anteriores del historial. Si la medida lo justifica, dar una segunda vuelta al historial;
+  - en 1 de 240 resultados, spaCy tomó un trozo de la sintaxis del JSON como parte de un nombre (`Baño","`): no filtra nada, pero el JSON llega mal cerrado. Cortar las entidades en las comillas de cierre;
+  - (baja, sin comprobar; comprobación final del Bloque 7) un PDF con las tildes descompuestas (`n` y la tilde como dos caracteres) podría no casar con «Muñoz»: `compatible_view` va carácter a carácter y no compone. Ver primero si la extracción del PDF ya entrega el texto compuesto;
+  - (baja) un nombre **registrado** pegado detrás de un correo cortado por su longitud máxima (S7-R-04) sigue haciendo fallar la petición, en la ingesta y en el chat si no estaba ya tapado. No filtra nada.
 
 ## Terceros: asesores, abogado y proveedores
 

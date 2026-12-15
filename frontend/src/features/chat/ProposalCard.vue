@@ -35,7 +35,7 @@ const title = computed(() => quote.value?.title ?? "");
 const result = computed(() => (state.value === "created" ? action.value?.result : null));
 const number = computed(() => result.value?.number ?? "");
 
-type Row = AmountRow & { source: PriceSource };
+type Row = AmountRow & { source: PriceSource; isMaterial: boolean };
 const rows = computed<Row[]>(() =>
   (quote.value?.lines ?? []).map((l) => ({
     id: String(l.position),
@@ -46,11 +46,13 @@ const rows = computed<Row[]>(() =>
     discount: null,
     amount: l.amount,
     source: l.price_source,
+    isMaterial: l.is_material,
   })),
 );
 const first = computed(() => rows.value.slice(0, VISIBLE_LINES));
 const rest = computed(() => rows.value.slice(VISIBLE_LINES));
 const sourceOf = (row: AmountRow) => (row as Row).source;
+const isMaterial = (row: AmountRow) => (row as Row).isMaterial;
 const allLines = computed(() =>
   t("chat.proposal.moreLines", { count: rows.value.length }, rows.value.length),
 );
@@ -200,12 +202,31 @@ watch(state, async (now, before) => {
         }}</span>
       </p>
 
+      <!-- Lo escribe el modelo y sale en el PDF: se ve antes de confirmar (S7-02). -->
+      <p
+        v-if="quote.subject"
+        class="text-text [overflow-wrap:anywhere]"
+        data-testid="proposal-subject"
+      >
+        {{ t("chat.proposal.subject", { subject: quote.subject }) }}
+      </p>
+
       <AmountTable :rows="first" :caption="t('chat.proposal.lines')">
-        <template #origin="{ row }"><PriceOrigin :source="sourceOf(row)" /></template>
+        <template #origin="{ row }">
+          <PriceOrigin :source="sourceOf(row)" />
+          <p v-if="isMaterial(row)" class="text-sm text-muted" data-testid="line-material">
+            {{ t("chat.proposal.material") }}
+          </p>
+        </template>
       </AmountTable>
       <BaseDisclosure v-if="rest.length" :label="allLines">
         <AmountTable :rows="rest" :caption="t('chat.proposal.restLines')">
-          <template #origin="{ row }"><PriceOrigin :source="sourceOf(row)" /></template>
+          <template #origin="{ row }">
+            <PriceOrigin :source="sourceOf(row)" />
+            <p v-if="isMaterial(row)" class="text-sm text-muted" data-testid="line-material">
+              {{ t("chat.proposal.material") }}
+            </p>
+          </template>
         </AmountTable>
       </BaseDisclosure>
 

@@ -82,7 +82,7 @@ async def list_catalog_items(
         "muestras (RN-07). No se "
         "guardan: excluir un documento las recalcula."
     ),
-    responses=problem_openapi_responses(401),
+    responses=problem_openapi_responses(401, 503),
 )
 async def list_catalog_suggestions(
     user: CurrentUser, services: Services
@@ -104,7 +104,7 @@ async def list_catalog_suggestions(
         f"hay 3 muestras que cuenten. {_DUPLICATE} 422 `/problemas/concepto-no-valido` o "
         f"`/problemas/unidad-no-valida`. {_INACTIVE}"
     ),
-    responses=problem_openapi_responses(401, 403, 409, 422),
+    responses=problem_openapi_responses(401, 403, 409, 422, 503),
 )
 async def accept_catalog_suggestion(
     body: CatalogSuggestionAcceptIn, user: CurrentUser, services: Services

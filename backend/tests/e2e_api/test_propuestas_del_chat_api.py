@@ -85,6 +85,7 @@ def test_escenario_presupuesto_por_voz_con_precios_del_historico():
         # Y la línea indica «mediana de 12 facturas»
         assert line["price_source"]["kind"] == "history_median"
         assert line["price_source"]["sample_count"] == 12
+        assert line["is_material"] is False
         assert quote["customer"]["name"] == CUSTOMER_NAME
         assert quote["customer"]["is_new"] is False
         # Y el presupuesto no se guarda hasta que pulso Confirmar

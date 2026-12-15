@@ -761,6 +761,11 @@
                                               ],
                                               "title": "Amount"
                                             },
+                                            "is_material": {
+                                              "type": "boolean",
+                                              "title": "Is Material",
+                                              "description": "Cuenta como material para la regla del IVA."
+                                            },
                                             "price_source": {
                                               "properties": {
                                                 "kind": {
@@ -884,6 +889,7 @@
                                             "unit",
                                             "unit_price",
                                             "amount",
+                                            "is_material",
                                             "price_source"
                                           ],
                                           "title": "ProposedQuoteLineOut"
@@ -2737,6 +2743,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -3012,6 +3028,16 @@
           },
           "422": {
             "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3402,6 +3428,16 @@
           },
           "422": {
             "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4212,6 +4248,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -4287,6 +4333,16 @@
           },
           "422": {
             "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4837,6 +4893,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -4924,6 +4990,16 @@
           },
           "422": {
             "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6880,6 +6956,11 @@
             ],
             "title": "Amount"
           },
+          "is_material": {
+            "type": "boolean",
+            "title": "Is Material",
+            "description": "Cuenta como material para la regla del IVA."
+          },
           "price_source": {
             "$ref": "#/components/schemas/PriceSourceOut",
             "description": "Sin precio (`none`), `sample_count` dice cuántas muestras hay (RN-07)."
@@ -6893,6 +6974,7 @@
           "unit",
           "unit_price",
           "amount",
+          "is_material",
           "price_source"
         ],
         "title": "ProposedQuoteLineOut"

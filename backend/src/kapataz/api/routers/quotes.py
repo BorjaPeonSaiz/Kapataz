@@ -107,7 +107,7 @@ async def list_quotes(
         "cliente no es de la cuenta; 422 `/problemas/concepto-de-linea-no-encontrado` si una línea "
         f"cita un concepto que no existe. {_INACTIVE}"
     ),
-    responses=problem_openapi_responses(401, 403, 422),
+    responses=problem_openapi_responses(401, 403, 422, 503),
 )
 async def create_quote(body: QuoteCreateIn, user: CurrentUser, services: Services) -> QuoteOut:
     _bind("create_quote_draft")
@@ -223,7 +223,7 @@ async def get_quote_send_summary(
         "`/problemas/linea-no-encontrada` si una línea ya no está. "
         f"{_NOT_FOUND} {_CHANGED} {_INACTIVE}"
     ),
-    responses=problem_openapi_responses(401, 403, 404, 409, 422),
+    responses=problem_openapi_responses(401, 403, 404, 409, 422, 503),
 )
 async def update_quote_draft(
     quote_id: UUID, body: QuoteDraftIn, user: CurrentUser, services: Services

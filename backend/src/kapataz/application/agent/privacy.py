@@ -11,6 +11,10 @@ historial, el mensaje (con la fecha de hoy delimitada) y cada resultado de
 herramienta. Si el seudonimizador falla, lanza ``PseudonymizationError`` y no
 se envía nada (fallo cerrado).
 
+Lo que se ha tapado una vez se tapa en el resto del turno (``reuse_aliases``):
+el nombre de un cliente nuevo vuelve, ya restituido, en el resultado de la
+propuesta, y ahí el reconocimiento de nombres suele no verlo (S7-01).
+
 La restitución tiene dos caras (P-06):
 
 - **lo que lee el usuario** (``StreamRestorer``): todos los seudónimos de la
@@ -134,5 +138,5 @@ class ChatPrivacy:
 
     async def _sanitize(self, text: str) -> SanitizedPrompt:
         return await self._pseudonymizer.pseudonymize(
-            text, dictionary=self._dictionary, aliases=self._aliases
+            text, dictionary=self._dictionary, aliases=self._aliases, reuse_aliases=True
         )

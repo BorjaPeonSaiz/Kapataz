@@ -382,9 +382,12 @@ class PresidioPseudonymizer:
         dictionary: AccountDictionary,
         aliases: AliasTable,
         ocr: bool = False,
+        reuse_aliases: bool = False,
     ) -> SanitizedPrompt:
         try:
-            output = await self._off_loop(text, dictionary, aliases, ocr=ocr)
+            output = await self._off_loop(
+                text, dictionary, aliases, ocr=ocr, reuse_aliases=reuse_aliases
+            )
         except PseudonymizationError as error:
             _log.error("seudonimizacion_fallida", motivo=str(error))
             raise
@@ -396,13 +399,27 @@ class PresidioPseudonymizer:
         return mint_sanitized_prompt(output)
 
     async def _off_loop(
-        self, text: str, dictionary: AccountDictionary, aliases: AliasTable, *, ocr: bool
+        self,
+        text: str,
+        dictionary: AccountDictionary,
+        aliases: AliasTable,
+        *,
+        ocr: bool,
+        reuse_aliases: bool,
     ) -> str:
         """``_pseudonymize`` en el hilo propio, con el tiempo máximo si lo hay."""
         timeout = self._timeout if self._analyzer is not None else self._first_timeout
         loop = asyncio.get_running_loop()
         future = loop.run_in_executor(
-            self._pool(), partial(self._pseudonymize, text, dictionary, aliases, ocr=ocr)
+            self._pool(),
+            partial(
+                self._pseudonymize,
+                text,
+                dictionary,
+                aliases,
+                ocr=ocr,
+                reuse_aliases=reuse_aliases,
+            ),
         )
         if self._timeout is None:
             return await future
@@ -421,7 +438,13 @@ class PresidioPseudonymizer:
             return self._executor
 
     def _pseudonymize(
-        self, text: str, dictionary: AccountDictionary, aliases: AliasTable, *, ocr: bool
+        self,
+        text: str,
+        dictionary: AccountDictionary,
+        aliases: AliasTable,
+        *,
+        ocr: bool,
+        reuse_aliases: bool,
     ) -> str:
         spans = self._ner_spans(text)
         return pseudonymize_text(
@@ -431,6 +454,7 @@ class PresidioPseudonymizer:
             extra_spans=lambda _neutral: spans,
             accept_piece=accept_entity_piece,
             ocr_tolerant=ocr,
+            reuse_aliases=reuse_aliases,
         )
 
     def _ner_spans(self, text: str) -> list[Span]:

@@ -450,7 +450,8 @@ Aparece en el chat tras la respuesta del asistente cuando este ha llamado a `pro
 
 - **Título y resumen** (`title`, `summary`): los genera el servidor en llano y vienen en la carga firmada. La SPA no compone frases con lo que escribió el modelo. Si faltan, la tarjeta no se pinta como confirmable.
 - **Cliente.** Nombre ya restituido por el servidor. **Cliente nuevo:** aviso `info` con icono: «Cliente nuevo: «{nombre}» no está en tus clientes. Se creará al confirmar, solo con el nombre.» Es un aviso de la propia tarjeta, no del chat.
-- **Líneas** con concepto, cantidad y unidad, precio, importe de línea y su origen (mismos textos del apartado 5.5). Hasta 5 líneas visibles; con más, «Ver las {n} líneas» (`BaseDisclosure`) que muestra el resto sin mover el foco.
+- **Asunto,** si lo hay: «Asunto: {asunto}». Lo escribe el modelo, se guarda en el borrador y sale en el PDF, así que se ve antes de confirmar (S7-02, 15/12/2026). Todo campo de la carga firmada que acabe en el borrador se enseña en la tarjeta.
+- **Líneas** con concepto, cantidad y unidad, precio, importe de línea y su origen (mismos textos del apartado 5.5), y «Es material» en las que cuentan como material para el IVA. Hasta 5 líneas visibles; con más, «Ver las {n} líneas» (`BaseDisclosure`) que muestra el resto sin mover el foco.
 - **Líneas sin precio (RN-06).** Fila con importe «—», origen `(!)` y, en el pie, «{n} línea sin precio: la rellenarás al abrir el presupuesto.» Se puede confirmar igualmente; el borrador queda con esas líneas marcadas.
 - **Totales** del dominio: base y, mientras no hay destinatario (siempre en una propuesta), «IVA pendiente» y «Total sin IVA». Sin explicar la regla en la tarjeta.
 - **Caducidad (30 min).** Texto estático «Puedes confirmarla hasta las {hora}.» No hay cuenta atrás viva (no parpadea ni se anuncia). Cuando llega la hora, la tarjeta pasa sola a «caducada».
@@ -1235,6 +1236,7 @@ Comprobables con pruebas de componente y de la vista (`qa-testing`) y, los de PD
 - CA-PR-118. Los pares de color usados son los de los apartados 11.3 y los de `docs/02`; la prueba de tokens los cubre en claro y oscuro y no se introducen colores nuevos.
 - CA-PR-119. axe-core no da infracciones en listado, editor (con un presupuesto completo y con otro con avisos), vista previa, hoja de envío, tarjeta del chat y catálogo.
 - CA-PR-120. Todo el bloque, salvo la tarjeta del chat y la propuesta, funciona con la API de Claude caída (RNF-08).
+- CA-PR-121. La tarjeta pendiente enseña el asunto, si lo hay, y «Es material» en las líneas de material, también en las plegadas.
 
 ## 15. Decisiones de Borja (10/12/2026)
 

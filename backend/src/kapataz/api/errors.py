@@ -146,6 +146,8 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
         "Ya no hay muestras suficientes para proponer ese precio.",
     ),
     "evento-de-auditoria-no-valido": (422, "El evento no es válido."),
+    # Una consulta de precios que pasa de su tiempo máximo (S6-14).
+    "consulta-sin-tiempo": (503, "La consulta ha tardado demasiado. Inténtalo de nuevo."),
 }
 
 _HTTP_PROBLEMS: dict[int, tuple[str, str]] = {
@@ -324,6 +326,7 @@ def problem_openapi_responses(
         415: "Tipo de fichero no admitido",
         422: "Datos no válidos",
         429: "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
+        503: "La consulta de precios ha tardado demasiado; no se ha guardado nada",
     }
     plain = {"$ref": "#/components/schemas/Problem"}
     return {

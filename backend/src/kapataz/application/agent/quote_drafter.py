@@ -23,6 +23,7 @@ from kapataz.application.agent.results import (
 from kapataz.application.agent.tool_messages import CUSTOMER_NOT_FOUND
 from kapataz.application.agent.tool_specs import ProposeQuoteArgs, ToolArguments
 from kapataz.application.errors import ApplicationError
+from kapataz.application.ports.billing_queries import BillingQueryTimeoutError
 from kapataz.application.ports.persistence import UnitOfWork
 from kapataz.application.ports.pseudonymizer import ALIAS_PATTERN
 from kapataz.application.use_cases.documents.common import CustomerNotFoundError
@@ -89,6 +90,9 @@ class QuoteProposalDrafter:
             raise ToolExecutionError(SIMILAR_CUSTOMER) from None
         except SimilarQuoteNotFoundError:
             raise ToolExecutionError(NOT_A_QUOTE) from None
+        except BillingQueryTimeoutError:
+            # No es un dato mal puesto: el modelo no tiene que corregir las líneas.
+            raise
         except (ApplicationError, DomainError, ValueError):
             # Un texto o una cantidad que el dominio no admite. Sin el valor.
             raise ToolExecutionError(INVALID_QUOTE) from None

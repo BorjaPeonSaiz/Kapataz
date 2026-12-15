@@ -45,6 +45,7 @@ class ProposedQuoteLineOut(BaseModel):
     unit: str | None
     unit_price: MoneyText | None = Field(description="Sin precio: `null` (no suma, RN-06).")
     amount: MoneyText | None
+    is_material: bool = Field(description="Cuenta como material para la regla del IVA.")
     price_source: PriceSourceOut = Field(
         description="Sin precio (`none`), `sample_count` dice cuántas muestras hay (RN-07)."
     )

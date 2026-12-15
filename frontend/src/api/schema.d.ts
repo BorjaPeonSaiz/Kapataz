@@ -1585,6 +1585,11 @@ export interface components {
             unit_price: string | null;
             /** Amount */
             amount: string | null;
+            /**
+             * Is Material
+             * @description Cuenta como material para la regla del IVA.
+             */
+            is_material: boolean;
             /** @description Sin precio (`none`), `sample_count` dice cuántas muestras hay (RN-07). */
             price_source: components["schemas"]["PriceSourceOut"];
         };
@@ -3755,6 +3760,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     discard_pending_action_api_pending_actions__pending_action_id__discard_post: {
@@ -3927,6 +3941,15 @@ export interface operations {
             };
             /** @description Datos no válidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4206,6 +4229,15 @@ export interface operations {
             };
             /** @description Datos no válidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4823,6 +4855,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     accept_catalog_suggestion_api_catalog_items_suggestions_accept_post: {
@@ -4885,6 +4926,15 @@ export interface operations {
             };
             /** @description Datos no válidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5306,6 +5356,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     price_proposal_api_prices_proposal_get: {
@@ -5343,6 +5402,15 @@ export interface operations {
             };
             /** @description Datos no válidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

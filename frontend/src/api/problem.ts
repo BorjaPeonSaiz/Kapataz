@@ -69,6 +69,7 @@ export const PROBLEM = {
   unitInvalid: `${BASE}unidad-no-valida`,
   similarQuoteNotFound: `${BASE}presupuesto-parecido-no-encontrado`,
   suggestionUnavailable: `${BASE}sugerencia-no-disponible`,
+  queryTimeout: `${BASE}consulta-sin-tiempo`,
 } as const;
 
 // type → clave de i18n (errors.problem.*).
@@ -139,6 +140,7 @@ const MESSAGE_KEYS: Record<string, string> = {
   [PROBLEM.unitInvalid]: "errors.problem.unitInvalid",
   [PROBLEM.similarQuoteNotFound]: "errors.problem.similarQuoteNotFound",
   [PROBLEM.suggestionUnavailable]: "errors.problem.suggestionUnavailable",
+  [PROBLEM.queryTimeout]: "errors.problem.queryTimeout",
 };
 
 export function problemType(error: unknown): string | undefined {

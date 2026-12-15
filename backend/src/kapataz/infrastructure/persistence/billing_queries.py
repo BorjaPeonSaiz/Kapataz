@@ -27,13 +27,15 @@ transacción ``statement_timeout`` (``STATEMENT_TIMEOUT``, con
 herramientas del agente las lanzan con lo que pide el modelo: un periodo
 de décadas o un concepto que casa con todo no deja una conexión ocupada.
 Si el tiempo se agota, ``BillingQueryTimeoutError``, sin el texto de
-PostgreSQL. Las consultas de las herramientas son de solo lectura y van en
-su propia unidad de trabajo: el tiempo máximo no alcanza a ninguna escritura.
+PostgreSQL. La propuesta de precios consulta en la misma transacción en la
+que se guarda el borrador, así que al terminar cada consulta se repone el
+tiempo que había (``_bounded``): el límite no alcanza a ninguna escritura.
 """
 
-from collections.abc import Iterable
+from collections.abc import Callable, Coroutine, Iterable
 from datetime import date, datetime, time, timedelta
-from typing import Any, Final
+from functools import wraps
+from typing import Any, Concatenate, Final
 
 import structlog
 from sqlalchemy import (
@@ -111,6 +113,7 @@ STATEMENT_TIMEOUT: Final = "2s"
 # SQLSTATE de una sentencia cancelada por ``statement_timeout``.
 QUERY_CANCELED: Final = "57014"
 
+_TIMEOUT = text("SELECT current_setting('statement_timeout')")
 _SET_TIMEOUT = text("SELECT set_config('statement_timeout', :timeout, true)")
 
 _REGCONFIG: ColumnElement[Any] = literal_column(f"'{TEXT_SEARCH_CONFIG}'::regconfig")
@@ -167,14 +170,31 @@ def _madrid_bounds(period: DateRange) -> tuple[datetime, datetime]:
     return start, end
 
 
+def _bounded[**P, T](
+    query: Callable[Concatenate["SqlBillingQueries", P], Coroutine[Any, Any, T]],
+) -> Callable[Concatenate["SqlBillingQueries", P], Coroutine[Any, Any, T]]:
+    """Fija el tiempo máximo de las sentencias de ``query`` y, al terminar, repone el de antes.
+
+    Si ``query`` falla no se repone: tras un error de PostgreSQL la transacción
+    ya no admite más sentencias, y al deshacerla se pierde el ``SET LOCAL``.
+    """
+
+    @wraps(query)
+    async def bounded(self: "SqlBillingQueries", /, *args: P.args, **kwargs: P.kwargs) -> T:
+        session = self._session
+        previous = (await session.execute(_TIMEOUT)).scalar_one()
+        await session.execute(_SET_TIMEOUT, {"timeout": STATEMENT_TIMEOUT})
+        result = await query(self, *args, **kwargs)
+        await session.execute(_SET_TIMEOUT, {"timeout": previous})
+        return result
+
+    return bounded
+
+
 class SqlBillingQueries:
     def __init__(self, session: AsyncSession, scope: TenantScope) -> None:
         self._session = session
         self._scope = scope
-
-    async def _bounded(self) -> None:
-        """Fija el tiempo máximo de cada sentencia hasta el final de la transacción."""
-        await self._session.execute(_SET_TIMEOUT, {"timeout": STATEMENT_TIMEOUT})
 
     async def _run(self, statement: Executable) -> Result[Any]:
         """Ejecuta ``statement``; si pasa de su tiempo, ``BillingQueryTimeoutError``."""
@@ -190,9 +210,9 @@ class SqlBillingQueries:
 
     # ------------------------------------------------------------- clientes
 
+    @_bounded
     async def search_customers(self, text_: str, *, limit: int) -> tuple[CustomerMatch, ...]:
         tenant_id = self._scope.tenant_id
-        await self._bounded()
         # Umbral de la transacción para el operador % (usa ix_customers_name_trgm).
         await self._session.execute(
             text("SELECT set_config('pg_trgm.similarity_threshold', :threshold, true)"),
@@ -214,10 +234,10 @@ class SqlBillingQueries:
 
     # ------------------------------------------------------------ facturado
 
+    @_bounded
     async def invoiced_documents(
         self, *, period: DateRange, customer_id: CustomerId | None, limit: int
     ) -> tuple[InvoicedDocument, ...]:
-        await self._bounded()
         issued = await self._issued_invoiced(period, customer_id, limit)
         historical = await self._historical_invoiced(period, customer_id, limit)
         return _recent_first([*issued, *historical], lambda d: d.ref, limit)
@@ -375,10 +395,10 @@ class SqlBillingQueries:
 
     # --------------------------------------------------------------- precios
 
+    @_bounded
     async def price_samples(
         self, concept: str, *, since: date | None = None, limit: int
     ) -> tuple[PriceSample, ...]:
-        await self._bounded()
         query = func.plainto_tsquery(_REGCONFIG, concept)
         issued = await self._issued_samples(
             [
@@ -398,9 +418,9 @@ class SqlBillingQueries:
         )
         return _recent_first([*issued, *historical], lambda s: s.ref, limit)
 
+    @_bounded
     async def priced_lines(self, *, since: date, limit: int) -> tuple[PriceSample, ...]:
         # Sin concepto: van por los índices de fecha de emisión de cada cabecera.
-        await self._bounded()
         issued = await self._issued_samples([], since, limit)
         historical = await self._historical_samples([], since, limit)
         return _recent_first([*issued, *historical], lambda s: s.ref, limit)
@@ -508,6 +528,7 @@ class SqlBillingQueries:
 
     # -------------------------------------------------------------- listados
 
+    @_bounded
     async def list_invoices(
         self,
         *,
@@ -516,7 +537,6 @@ class SqlBillingQueries:
         source: InvoiceSource | None,
         limit: int,
     ) -> tuple[InvoiceSummary, ...]:
-        await self._bounded()
         items: list[InvoiceSummary] = []
         if source in {None, InvoiceSource.ISSUED}:
             items.extend(await self._issued_summaries(period, customer_id, limit))
@@ -590,6 +610,7 @@ class SqlBillingQueries:
             for row in await self._run(query)
         ]
 
+    @_bounded
     async def list_quotes(
         self,
         *,
@@ -599,7 +620,6 @@ class SqlBillingQueries:
         include_historical: bool,
         limit: int,
     ) -> tuple[QuoteSummary, ...]:
-        await self._bounded()
         items = await self._app_quotes(period, customer_id, statuses, limit)
         if include_historical:
             query = self._historical_headers(
@@ -693,11 +713,11 @@ class SqlBillingQueries:
 
     # ---------------------------------------------------------------- cobros
 
+    @_bounded
     async def unpaid_invoices(
         self, *, customer_id: CustomerId | None, limit: int
     ) -> tuple[UnpaidInvoice, ...]:
         tenant_id = self._scope.tenant_id
-        await self._bounded()
         # Lo cobrable y lo pendiente se filtran también aquí, en céntimos, para
         # que el LIMIT cuente solo facturas sin cobrar: leerlas todas para
         # filtrarlas fuera no escala. Repite ``collectible_amount`` y

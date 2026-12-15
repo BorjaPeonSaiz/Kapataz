@@ -13,7 +13,9 @@ de un documento importado o lo escribió alguien que no es el autónomo).
 - todo dentro de ``<resultado_herramienta …>`` y en JSON, que ya escapa las
   comillas; además se neutralizan las etiquetas que imitan las nuestras, como
   en los documentos (``render_document``), para que un texto de un PDF no
-  pueda cerrar el bloque de datos ni abrir otro.
+  pueda cerrar el bloque de datos ni abrir otro;
+- cada texto, en **una sola línea**: JSON escribe un salto como ``\\n``, que se
+  pega a la palabra siguiente («\\nMarta») y la esconde al seudonimizador (S7-01).
 
 El texto que sale de aquí aún tiene los datos reales: se seudonimiza entero
 antes de llegar al modelo (``ChatPrivacy.tool_result``). Nada de esto va a los
@@ -21,6 +23,7 @@ logs ni a la traza.
 """
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -43,6 +46,8 @@ _FRAGMENT_TAG: Final = "fragmento"
 _DATA_TAGS: Final = (RESULT_TAG, DOCUMENT_TAG, PAGE_TAG, TODAY_TAG, _FRAGMENT_TAG)
 # También en la vista compatible: ancho completo e invisibles dentro (S6-09).
 _TAG_LOOKALIKE: Final = tag_lookalike(_DATA_TAGS)
+# Los blancos y los caracteres de control, que JSON escribe con letras o cifras.
+_ESCAPED_IN_JSON: Final = re.compile(r"[\s\x00-\x1f]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +136,10 @@ def render_error(tool: str, message: str) -> str:
     return f'<{RESULT_TAG} herramienta="{tool}" error="si">\n{body}\n</{RESULT_TAG}>'
 
 
+def _one_line(text: str) -> str:
+    return _ESCAPED_IN_JSON.sub(" ", text)
+
+
 def _value(  # noqa: PLR0911 - un caso por tipo de valor
     value: ToolValue,
     path: tuple[str | int, ...],
@@ -139,8 +148,10 @@ def _value(  # noqa: PLR0911 - un caso por tipo de valor
     figures: FigureBook,
 ) -> object:
     match value:
-        case None | bool() | str():
+        case None | bool():
             return value
+        case str():
+            return _one_line(value)
         case int():
             # Un número que no es un importe: el modelo puede escribirlo (S6-08).
             figures.note_number(Decimal(value))
@@ -154,7 +165,7 @@ def _value(  # noqa: PLR0911 - un caso por tipo de valor
         case EntityRef():
             return refs.ref_for(value)
         case UntrustedText(text=text):
-            return text
+            return _one_line(text)
         case datetime():
             msg = "Un resultado no lleva horas: solo fechas."
             raise TypeError(msg)

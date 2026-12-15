@@ -37,6 +37,7 @@ export function proposedLine(over: Partial<ProposedLine> = {}): ProposedLine {
     unit: "ud",
     unit_price: "45.00",
     amount: "135.00",
+    is_material: false,
     price_source: source({
       kind: "history_median",
       sample_count: 12,

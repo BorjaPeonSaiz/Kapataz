@@ -103,6 +103,32 @@ describe("tarjeta pendiente", () => {
     expect((await mountCard()).find("[data-testid='new-customer']").exists()).toBe(false);
   });
 
+  it("CA-PR-121: enseña el asunto que se guarda; sin asunto, nada req('RN-04')", async () => {
+    const quote = proposedQuote({ subject: "Reforma de la cocina. Tel. 600 000 000" });
+    const w = await mountCard(proposal({ quote }));
+    expect(w.get("[data-testid='proposal-subject']").text()).toBe(
+      "Asunto: Reforma de la cocina. Tel. 600 000 000",
+    );
+    wrapper!.unmount();
+    expect((await mountCard()).find("[data-testid='proposal-subject']").exists()).toBe(false);
+  });
+
+  it("CA-PR-121: marca las líneas de material, también las plegadas req('RN-04')", async () => {
+    const lines = Array.from({ length: 7 }, (_, i) =>
+      proposedLine({
+        position: i + 1,
+        description: `Línea ${i + 1}`,
+        is_material: i === 1 || i === 6,
+      }),
+    );
+    const w = await mountCard(proposal({ quote: proposedQuote({ lines }) }));
+    expect(w.findAll("[data-testid='line-material']").map((m) => m.text())).toEqual([
+      "Es material",
+    ]);
+    await press(w, "Ver las 7 líneas");
+    expect(w.findAll("[data-testid='line-material']")).toHaveLength(2);
+  });
+
   it("CA-PR-73: una línea sin precio se ve y se puede confirmar igual req('RN-06')", async () => {
     const bare = proposedLine({
       position: 2,

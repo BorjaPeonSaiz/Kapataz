@@ -28,6 +28,7 @@ from kapataz.application.agent.quote_drafter import (
 from kapataz.application.agent.references import EntityInfo, EntityRef, RefKind
 from kapataz.application.agent.results import ToolOutput, ToolValue, UntrustedText
 from kapataz.application.agent.tool_specs import ProposeQuoteArgs, strict_input_schema
+from kapataz.application.ports.billing_queries import BillingQueryTimeoutError
 from kapataz.application.use_cases.quotes.quote_proposal import read_proposal
 from kapataz.domain.assistant.pending_action import PENDING_ACTION_TTL, PendingActionStatus
 from kapataz.domain.assistant.policy import (
@@ -39,6 +40,7 @@ from kapataz.domain.billing.money import Money
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.llm.fake_llm import FakeReply, FakeToolCall
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
+from kapataz.infrastructure.privacy.rules import Span
 from tests.agent_support import NOW, TENANT, USER, ScriptedExecutor, agent, run_turn
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.fakes.recording import RecordingLlm
@@ -48,6 +50,14 @@ from tests.proposal_support import TWELVE_PRICES, with_price_history
 from tests.quote_support import add_named_customer
 
 pytestmark = [pytest.mark.req("RN-04"), pytest.mark.req("RF-PR-02")]
+
+
+class ProseOnlyPseudonymizer(FakePseudonymizer):
+    """Reconoce los nombres en el mensaje pero no dentro de un JSON, como spaCy (S7-01)."""
+
+    def _extra_spans(self, text: str) -> list[Span]:
+        return [] if "{" in text else super()._extra_spans(text)
+
 
 LINES = [{"concepto": "Punto de luz", "cantidad": "3", "unidad": "ud"}]
 DONE = FakeReply(text="Te dejo la propuesta para que la revises.")
@@ -165,7 +175,7 @@ def test_los_seudonimos_se_restituyen_segun_su_campo_en_lo_que_se_firma():
             lineas=[{"concepto": "Punto de luz para [PERSONA_1]", "cantidad": "2,5"}],
         ),
         DONE,
-        pseudonymizer=FakePseudonymizer(extra_names=("Bernardo Quintana",)),
+        pseudonymizer=ProseOnlyPseudonymizer(extra_names=("Bernardo Quintana",)),
     )
 
     turn = scene.turn("presupuesto para Bernardo Quintana")
@@ -177,7 +187,10 @@ def test_los_seudonimos_se_restituyen_segun_su_campo_en_lo_que_se_firma():
     assert proposal.subject == "Obra de Bernardo Quintana"
     assert proposal.lines[0].line.description == "Punto de luz para Bernardo Quintana"
     assert str(proposal.lines[0].line.quantity) == "2.5"
-    assert "Bernardo" not in scene.last_result().content.text
+    result = scene.last_result().content.text
+    assert "Bernardo" not in result
+    assert '"cliente":"[PERSONA_1]"' in result
+    assert '"concepto":"Punto de luz para [PERSONA_1]"' in result
 
 
 @pytest.mark.req("RN-11")
@@ -361,3 +374,16 @@ def test_el_esquema_que_ve_claude_no_admite_precios_y_va_cerrado_y_sin_referenci
     assert schema["additionalProperties"] is line["additionalProperties"] is False
     assert "$ref" not in str(schema)
     assert "minItems" not in str(schema)
+
+
+def test_si_la_consulta_de_precios_no_termina_no_se_le_pide_corregir_las_lineas(monkeypatch):
+    scene = Scene(SEARCH, _propose(), DONE)
+
+    async def too_slow(*_args: object, **_kwargs: object) -> None:
+        raise BillingQueryTimeoutError("La consulta no ha terminado a tiempo.")
+
+    monkeypatch.setattr(type(scene.factory.billing_queries), "price_samples", too_slow)
+    scene.turn()
+
+    assert scene.actions == []
+    assert FAILED in scene.last_result().content.text

@@ -5,9 +5,14 @@ Cargar el modelo cuesta unos segundos: se comparte entre las pruebas del módulo
 
 import asyncio
 import json
+from datetime import date
 
 import pytest
 
+from kapataz.application.agent.figures import FigureBook
+from kapataz.application.agent.privacy import ChatPrivacy
+from kapataz.application.agent.references import RefTable
+from kapataz.application.agent.results import ToolOutput, ToolValue, UntrustedText, render_result
 from kapataz.application.ports.pseudonymizer import (
     AccountDictionary,
     AliasTable,
@@ -220,3 +225,47 @@ def test_filtro_de_vocabulario():
         "Asunto: Reforma",
     ):
         assert not module.accept_entity_piece(piece), piece
+
+
+# Nombres inventados que spaCy reconoce en una frase y, la mayoría, no dentro de un JSON (S7-01).
+_NEW_CUSTOMERS = (
+    *("Ignacio Berrocal Ruiz", "Bernardo Quintana", "Marisa", "Paco", "Andrés del Río"),
+    *("María del Carmen de la Fuente", "Iker Etxeberria", "Aitana Sanz", "Encarna Cuevas"),
+    *("Mohamed El Amrani", "Ionela Popescu", "Zhang Wei", "Pilar Iglesias", "Olga Blanco"),
+    *("Saturnino Calzada", "LUCÍA FERRÁNDIZ", "ANTONIO MADERA", "Raquel Baños", "Hugo Luz"),
+)
+
+
+def _proposal_result(name: str, place: str) -> str:
+    line: dict[str, ToolValue] = {
+        "concepto": UntrustedText(f"Punto de luz para {name} en {place}"),
+        "cantidad": 3,
+    }
+    output = ToolOutput(
+        {"cliente": UntrustedText(name), "cliente_nuevo": True, "lineas": [line]}, row_count=1
+    )
+    return render_result(
+        "proponer_presupuesto", "r1", output, refs=RefTable(), figures=FigureBook()
+    )
+
+
+@pytest.mark.req("RNF-17")
+@pytest.mark.owasp("LLM02")
+def test_lo_tapado_en_el_mensaje_no_vuelve_en_claro_en_el_resultado(pseudonymizer):
+    detected = 0
+    for name in _NEW_CUSTOMERS:
+        privacy = ChatPrivacy(pseudonymizer, AccountDictionary())
+        message = asyncio.run(
+            privacy.message(
+                f"Hazme un presupuesto para {name}: tres puntos de luz en Torrelavega",
+                today=date(2026, 12, 15),
+            )
+        )
+        if name in message.text:
+            continue  # No detectarlo en el mensaje es el riesgo aceptado de ADR-030.
+        detected += 1
+        result = asyncio.run(privacy.tool_result(_proposal_result(name, "Torrelavega")))
+        assert name not in result.text
+        assert "Torrelavega" not in result.text
+        assert "Punto de luz para [" in result.text
+    assert detected >= len(_NEW_CUSTOMERS) - 1
