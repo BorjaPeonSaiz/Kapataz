@@ -3,7 +3,7 @@
 // resumen que calcula el servidor. El botón repite la acción para que no se pulse por inercia.
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import ConfirmSheet from "@/features/documents/ConfirmSheet.vue";
+import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
 import { formatDate, formatMoney } from "@/lib/format";
 import type { QuoteSendSummary } from "./api";
 import type { DeliveryMode } from "./usePdfDelivery";

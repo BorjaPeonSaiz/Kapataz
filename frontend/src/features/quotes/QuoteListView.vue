@@ -56,7 +56,9 @@ onBeforeUnmount(() => clearTimeout(timer));
 watch(
   () => [filter.value, query.value] as const,
   ([f, q]) => {
-    search.value = q;
+    // La URL guarda el texto sin espacios sobrantes: devolverlo tal cual borraría el que se acaba
+    // de escribir entre dos palabras.
+    if (search.value.trim() !== q) search.value = q;
     void list.load(f, q);
   },
   { immediate: true },

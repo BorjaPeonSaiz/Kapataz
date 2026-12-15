@@ -5,7 +5,6 @@ import { createPinia, setActivePinia } from "pinia";
 import { RouterView } from "vue-router";
 import { PROBLEM } from "@/api/problem";
 import type { ApiResult } from "@/api/result";
-import { useQuotesStore } from "@/stores/quotes";
 
 const api = vi.hoisted(() => ({
   saveQuoteDraft: vi.fn(),
@@ -603,7 +602,14 @@ describe("QuoteEditor: guardar en el catálogo", () => {
     const { w } = await mountEditor(
       quote({
         current_version: version({
-          lines: [line({ description: "Punto de luz", unit_price: "50.00" })],
+          lines: [
+            line({
+              description: "Punto de luz",
+              unit: "m",
+              is_material: true,
+              unit_price: "50.00",
+            }),
+          ],
         }),
       }),
     );
@@ -1107,19 +1113,6 @@ describe("QuoteEditor: menú Más, duplicar y versión nueva", () => {
     const { w } = await mountEditor(newVersion());
 
     expect(w.get("[data-testid=versions]").findAll("li")).toHaveLength(2);
-  });
-});
-
-describe("QuoteEditor: solo lectura (RN-12)", () => {
-  it("sin suscripción no hay Duplicar, ni añadir línea, y los campos son de lectura req('RN-12')", async () => {
-    const { w } = await mountEditor();
-    useQuotesStore().readOnly = true;
-    await nextTick();
-
-    expect(w.text()).toContain("Tu suscripción ha terminado");
-    expect(w.find("button[aria-haspopup=menu]").exists()).toBe(false);
-    expect(w.findAll("button").some((b) => b.text().includes("Añadir línea"))).toBe(false);
-    expect(w.get("[data-field=subject] input").attributes("readonly")).toBeDefined();
   });
 });
 

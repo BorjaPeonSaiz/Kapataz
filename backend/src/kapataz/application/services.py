@@ -47,7 +47,7 @@ from kapataz.application.use_cases.quotes.discard_quote_version import DiscardQu
 from kapataz.application.use_cases.quotes.duplicate_quote import DuplicateQuote
 from kapataz.application.use_cases.quotes.get_quote import GetQuote
 from kapataz.application.use_cases.quotes.get_quote_version import GetQuoteVersion
-from kapataz.application.use_cases.quotes.list_quotes import ListQuotes
+from kapataz.application.use_cases.quotes.list_quotes_page import ListQuotesPage
 from kapataz.application.use_cases.quotes.quote_pdf import GetQuoteSendSummary, RenderQuotePdf
 from kapataz.application.use_cases.quotes.reject_quote import RejectQuote
 from kapataz.application.use_cases.quotes.revise_quote import ReviseQuote
@@ -85,7 +85,7 @@ class AppServices:
     discard_pending_action: DiscardPendingAction
     get_pending_action: GetPendingAction
     # Presupuestos (Bloque 7).
-    list_quotes: ListQuotes
+    list_quotes: ListQuotesPage
     get_quote: GetQuote
     get_quote_version: GetQuoteVersion
     render_quote_pdf: RenderQuotePdf

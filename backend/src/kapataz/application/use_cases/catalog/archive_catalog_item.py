@@ -1,7 +1,4 @@
-"""Archivar y restaurar un concepto (§9.3): archivar no borra y es reversible.
-
-Restaurar un concepto cuyo nombre ya usa otro activo da 409, como el alta.
-"""
+"""Archivar un concepto (§9.3): no lo borra y es reversible (``RestoreCatalogItem``)."""
 
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.ports.subscriptions import SubscriptionPort

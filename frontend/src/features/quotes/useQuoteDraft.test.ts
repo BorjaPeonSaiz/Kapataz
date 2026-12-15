@@ -376,14 +376,16 @@ describe("useQuoteDraft: sin conexión y errores", () => {
     expect(d.saveState.value).toBe("offline");
     expect(d.statusText.value).toBe("Sin guardar: no hay conexión. Se guardará al volver.");
     expect(d.form.subject).toBe("sin red");
-    expect(d.unsaved.value).toBe(true);
+    expect(d.dirty.value).toBe(true);
+    expect(d.stale.value).toBe(true);
+    expect(d.calculating.value).toBe(false);
 
     window.dispatchEvent(new Event("online"));
     await vi.advanceTimersByTimeAsync(0);
 
     expect(api.saveQuoteDraft).toHaveBeenCalledTimes(2);
     expect(d.saveState.value).toBe("saved");
-    expect(d.unsaved.value).toBe(false);
+    expect(d.dirty.value).toBe(false);
   });
 
   it("un error del servidor deja el mensaje por su código y se puede reintentar req('RF-PR-02')", async () => {

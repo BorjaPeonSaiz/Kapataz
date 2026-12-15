@@ -42,9 +42,14 @@ describe("estado de un presupuesto en pantalla", () => {
   });
 
   it("una versión sustituida se ve «Sustituida» y la vigente lleva el estado del presupuesto req('RF-PR-04')", () => {
-    expect(versionDisplayState("accepted", { state: "superseded" }, false)).toBe("superseded");
-    expect(versionDisplayState("accepted", { state: "sent" }, true)).toBe("accepted");
-    expect(versionDisplayState("accepted", { state: "sent" }, false)).toBe("sent");
-    expect(versionDisplayState("sent", { state: "draft" }, false)).toBe("draft");
+    const accepted = { status: "accepted", in_force_version: 2 } as const;
+    expect(versionDisplayState(accepted, { state: "superseded", version: 1 })).toBe("superseded");
+    expect(versionDisplayState(accepted, { state: "sent", version: 2 })).toBe("accepted");
+  });
+
+  it("con una versión nueva en borrador, la vigente sigue «Enviado» req('RF-PR-04')", () => {
+    const revised = { status: "draft", in_force_version: 1 } as const;
+    expect(versionDisplayState(revised, { state: "sent", version: 1 })).toBe("sent");
+    expect(versionDisplayState(revised, { state: "draft", version: 2 })).toBe("draft");
   });
 });

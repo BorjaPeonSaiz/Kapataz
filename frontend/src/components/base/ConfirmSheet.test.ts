@@ -43,6 +43,15 @@ describe("ConfirmSheet", () => {
     expect(w.emitted("cancel")).toHaveLength(1);
   });
 
+  it("con la petición en curso no se puede cancelar: ya ha salido req('RF-PR-04')", async () => {
+    const w = mount(ConfirmSheet, { props: { ...props, loading: true } });
+
+    await w.trigger("keydown", { key: "Escape" });
+    await w.findAll("button")[0]!.trigger("click");
+
+    expect(w.emitted("cancel")).toBeUndefined();
+  });
+
   it("sin acción intermedia ni texto no pinta de más req('RF-IN-07')", () => {
     const w = mount(ConfirmSheet, { props });
 

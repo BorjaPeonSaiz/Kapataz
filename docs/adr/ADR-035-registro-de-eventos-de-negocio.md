@@ -1,10 +1,11 @@
 # ADR-035 — Registro de eventos de negocio (`audit_events`)
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
 - **Fecha:** 2026-12-10
+- **Modificado:** 2026-12-15. Borja lo acepta al cerrar el Bloque 7 (fase 4), con el texto ajustado a lo construido: `result` es obligatorio y los eventos se guardan, pero aún no se enseñan.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-FA-08, RF-PR-04, RN-04, RN-09, RN-10 (ADR-015, ADR-018, ADR-024, ADR-034)
-- **Se cierra en:** Bloque 7 (presupuestos); el Bloque 8 añade los eventos de la facturación
+- **Se cierra en:** Bloque 7 (presupuestos), cerrado el 15/12/2026; el Bloque 8 añade los eventos de la facturación
 
 > Recoge la decisión D6 de la propuesta de la fase 1 del Bloque 7, aprobada por Borja el 10/12/2026, y la parte de dominio de D5 (resultado de una propuesta ejecutada).
 
@@ -55,7 +56,7 @@ Se elige la opción 2.
 
 ### En la base de datos (migración 0019, `backend-fastapi`)
 
-- Tabla `audit_events`: `id uuid` PK, `tenant_id` (FK a `tenants`), `occurred_at timestamptz`, `actor text` con `CHECK` de los tres valores, `user_id` (FK a `users`) con `CHECK ((actor = 'system') = (user_id IS NULL))`, `event_type text` con `CHECK` de la lista, `subject_kind text` con `CHECK (subject_kind = 'quote')`, `subject_id uuid` **sin FK** (el sujeto puede ser de varias tablas) y `details jsonb` con `CHECK (jsonb_typeof(details) = 'object')`.
+- Tabla `audit_events`: `id uuid` PK, `tenant_id` (FK a `tenants`), `occurred_at timestamptz`, `actor text` con `CHECK` de los tres valores, `user_id` (FK a `users`) con `CHECK ((actor = 'system') = (user_id IS NULL))`, `event_type text` con `CHECK` de la lista, `subject_kind text` con `CHECK (subject_kind = 'quote')`, `subject_id uuid` **sin FK** (el sujeto puede ser de varias tablas) y `details jsonb` con `CHECK (jsonb_typeof(details) = 'object')`. `ck_audit_events_pending_action` exige `pending_action_id` en los detalles si y solo si el actor es `agent_confirmed`.
 - Índice `(tenant_id, subject_id, occurred_at)` para leer la historia de un presupuesto.
 - RLS como el resto de tablas de la cuenta (ADR-024): `tenant_id = current_setting('app.tenant_id')`.
 - **Solo inserción:** el rol de la aplicación tiene `SELECT` e `INSERT`, sin `UPDATE` ni `DELETE`, y un trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE` con SQLSTATE `KZA01`, también para el propietario. La excepción es la función de mantenimiento que vacía un espacio de demostración (§5.4 de la arquitectura), que solo actúa sobre ese tipo de cuenta, igual que con las facturas de la demo.
@@ -66,12 +67,11 @@ Se elige la opción 2.
 
 - `PendingAction.mark_executed(clock, result)` guarda `ExecutionResult(kind, id)`: qué creó la propuesta. El tipo (`ExecutionResultKind`: `quote`, `invoice`, `payment`) tiene que ser el de su herramienta (`RESULT_KIND_BY_TOOL`), y solo una propuesta ejecutada lleva resultado.
 - En `pending_actions` son dos columnas, `result_kind text` y `result_id uuid`, las dos nulas o las dos con valor, con `CHECK` del tipo y `CHECK (result_kind IS NULL OR status = 'executed')`. El trigger `KZR04` las deja escribir solo en la transición de confirmada a ejecutada.
-- Hasta que `confirm_pending_action` lo pase (fase 2.1), `result` es opcional en `mark_executed`.
 
 ## Consecuencias
 
 - **Positivas:**
-  - La historia de un presupuesto (quién lo creó, cuándo se envió cada versión, quién lo aceptó) se enseña sin columnas nuevas por transición.
+  - La historia de un presupuesto (quién lo creó, cuándo se envió cada versión, quién lo aceptó) queda registrada sin columnas nuevas por transición. Ninguna pantalla la enseña todavía (`docs/pendientes.md`).
   - Las reglas de actor de ADR-034 («aceptar y rechazar solo desde el formulario», «caducar solo el sistema») se comprueban al crear el evento.
   - El registro no puede guardar datos personales: no hay campo en el que meterlos.
   - La tarjeta del chat enlaza a lo que creó la propuesta.

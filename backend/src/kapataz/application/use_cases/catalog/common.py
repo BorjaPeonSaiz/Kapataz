@@ -4,9 +4,14 @@ from dataclasses import dataclass, field
 
 from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.persistence import UnitOfWork
-from kapataz.application.use_cases.quotes.common import CatalogItemNotFoundError
 from kapataz.domain.billing.money import Money
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId
+
+
+class CatalogItemNotFoundError(ApplicationError):
+    """El concepto no existe en la cuenta, o es de otra (RN-10): no se distingue."""
+
+    slug = "concepto-no-encontrado"
 
 
 class DuplicateConceptError(ApplicationError):

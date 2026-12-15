@@ -12,7 +12,6 @@ from uuid import uuid4
 import pytest
 
 from kapataz.application.use_cases.prices.propose_quote_lines import (
-    MAX_PROPOSED_LINES,
     LineCatalogItemNotFoundError,
     LinePriceRequest,
     ProposeQuoteLines,
@@ -23,7 +22,7 @@ from kapataz.application.use_cases.prices.propose_quote_lines import (
 from kapataz.application.use_cases.prices.samples import PRICE_SAMPLE_FETCH_LIMIT
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.money import Money
-from kapataz.domain.billing.quote import PriceReferenceKind, PriceSourceKind, Quote
+from kapataz.domain.billing.quote import MAX_QUOTE_LINES, PriceReferenceKind, PriceSourceKind, Quote
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItemOrigin
 from kapataz.domain.catalog.price_proposal import sample_window_start
 from kapataz.infrastructure.clock import FrozenClock
@@ -214,6 +213,6 @@ def test_las_peticiones_se_validan():
             reference_kind=PriceReferenceKind.CATALOG_ITEM, reference_id=uuid4(), position=1
         )
     factory = _factory()
-    requests = [LinePriceRequest(description="Punto de luz")] * (MAX_PROPOSED_LINES + 1)
+    requests = [LinePriceRequest(description="Punto de luz")] * (MAX_QUOTE_LINES + 1)
     with pytest.raises(TooManyProposedLinesError):
         asyncio.run(_use_case(factory).execute(TenantId(uuid4()), requests))

@@ -81,7 +81,14 @@ watch(search, () => {
     query.value = search.value.trim();
   }, SEARCH_DELAY_MS);
 });
-watch([view, query], () => void load(), { immediate: true });
+watch(
+  [view, query],
+  () => {
+    live.value = ""; // el aviso anterior ya se ha leído: ahora toca el recuento nuevo
+    void load();
+  },
+  { immediate: true },
+);
 onBeforeUnmount(() => clearTimeout(timer));
 
 function setView(next: "active" | "archived") {

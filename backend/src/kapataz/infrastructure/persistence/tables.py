@@ -1497,8 +1497,17 @@ class AuditEventRow(Base):
     __table_args__ = (
         CheckConstraint("actor IN ('user', 'agent_confirmed', 'system')", name="actor"),
         CheckConstraint("(actor = 'system') = (user_id IS NULL)", name="system_user"),
+        CheckConstraint(
+            "event_type IN ('quote_created', 'quote_version_created', 'quote_sent', "
+            "'quote_accepted', 'quote_rejected', 'quote_expired')",
+            name="event_type",
+        ),
         CheckConstraint("subject_kind = 'quote'", name="subject_kind"),
         CheckConstraint("jsonb_typeof(details) = 'object'", name="details"),
+        CheckConstraint(
+            "(actor = 'agent_confirmed') = (details ? 'pending_action_id')",
+            name="pending_action",
+        ),
         Index("ix_audit_events_tenant_id_subject_id", "tenant_id", "subject_id", "occurred_at"),
     )
 

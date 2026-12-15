@@ -338,8 +338,9 @@ class BillingQueries(Protocol):
     ) -> tuple[QuoteSummary, ...]:
         """Presupuestos de la app y del histórico aprobado, del más reciente al más antiguo.
 
-        La fecha de un presupuesto de la app es la de su creación en la hora
-        de España; la de uno histórico, la impresa. ``statuses`` solo filtra
+        La fecha de un presupuesto de la app es la de su último envío en la
+        hora de España (ADR-034) o, si no se ha enviado nunca, la de su alta;
+        la de uno histórico, la impresa. ``statuses`` solo filtra
         los de la app.
         """
         ...

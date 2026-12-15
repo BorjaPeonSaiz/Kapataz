@@ -1,13 +1,8 @@
 """Conceptos del catálogo, activos o archivados, por orden alfabético (§9.1 de ``docs/07``)."""
 
-from typing import Final
-
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.domain.accounts.model import TenantId
-from kapataz.domain.catalog.model import MAX_CONCEPT_LENGTH, CatalogItem
-
-# Un catálogo de oficio tiene decenas o cientos de conceptos: una sola página.
-MAX_CATALOG_ITEMS: Final = 500
+from kapataz.domain.catalog.model import MAX_CATALOG_ITEMS, MAX_CONCEPT_LENGTH, CatalogItem
 
 
 class ListCatalogItems:

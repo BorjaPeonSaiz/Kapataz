@@ -34,7 +34,12 @@ from kapataz.application.use_cases.prices.samples import (
 )
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.catalog.concepts import ConceptLine, DismissedSuggestion, frequent_concepts
-from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItemOrigin
+from kapataz.domain.catalog.model import (
+    MAX_CATALOG_ITEMS,
+    CatalogItem,
+    CatalogItemId,
+    CatalogItemOrigin,
+)
 from kapataz.domain.catalog.price_proposal import sample_window_start
 from kapataz.domain.catalog.usual_price import UsualPrice, usual_price
 from kapataz.domain.clock import Clock
@@ -44,8 +49,6 @@ MAX_SUGGESTIONS: Final = 20
 # Líneas facturadas que se leen para buscar conceptos frecuentes: las más
 # recientes de la ventana. Un autónomo factura unos cientos de líneas al año.
 SUGGESTION_SCAN_LIMIT: Final = 5000
-# Un catálogo de oficio tiene decenas o cientos de conceptos.
-_CATALOG_LIMIT: Final = 500
 # Los descartes se hacen de uno en uno y a mano: el tope solo acota la consulta.
 _DISMISSED_LIMIT: Final = 5000
 
@@ -81,8 +84,8 @@ class ListCatalogSuggestions:
                 since=sample_window_start(today), limit=SUGGESTION_SCAN_LIMIT
             )
             catalog = (
-                *await uow.catalog.list_items(archived=False, search=None, limit=_CATALOG_LIMIT),
-                *await uow.catalog.list_items(archived=True, search=None, limit=_CATALOG_LIMIT),
+                *await uow.catalog.list_items(archived=False, search=None, limit=MAX_CATALOG_ITEMS),
+                *await uow.catalog.list_items(archived=True, search=None, limit=MAX_CATALOG_ITEMS),
             )
             dismissed = await uow.catalog.dismissed_suggestions(limit=_DISMISSED_LIMIT)
             candidates = frequent_concepts(

@@ -92,7 +92,17 @@ describe("QuoteDetail", () => {
   });
 
   it("con una versión nueva sin enviar, aceptar y rechazar quedan bloqueados req('RF-PR-05')", async () => {
-    const { w } = await mountDetail(sentQuote({ has_unsent_version: true }));
+    // Como lo da el servidor: el presupuesto en borrador y la versión enviada, vigente.
+    const sent = sentQuote();
+    const revised = sentQuote({
+      status: "draft",
+      has_unsent_version: true,
+      current_version: version({ id: "v2", version: 2 }),
+    });
+    const { w } = await mountDetail(revised, sent.current_version);
+    expect(w.get("header").text()).toContain("Enviado");
+    expect(w.get("header").text()).not.toContain("Borrador");
+    expect(w.find("a[href$='/pdf?version=1']").exists()).toBe(true);
     expect(button(w, "Marcar aceptado")!.attributes("aria-disabled")).toBeDefined();
     expect(button(w, "Marcar rechazado")!.attributes("aria-disabled")).toBeDefined();
     expect(w.text()).toContain("Tienes una versión nueva sin enviar");

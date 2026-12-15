@@ -101,7 +101,7 @@ from kapataz.application.use_cases.quotes.duplicate_quote import DuplicateQuote
 from kapataz.application.use_cases.quotes.expire_quotes import ExpireQuotes
 from kapataz.application.use_cases.quotes.get_quote import GetQuote
 from kapataz.application.use_cases.quotes.get_quote_version import GetQuoteVersion
-from kapataz.application.use_cases.quotes.list_quotes import ListQuotes
+from kapataz.application.use_cases.quotes.list_quotes_page import ListQuotesPage
 from kapataz.application.use_cases.quotes.quote_pdf import GetQuoteSendSummary, RenderQuotePdf
 from kapataz.application.use_cases.quotes.reject_quote import RejectQuote
 from kapataz.application.use_cases.quotes.revise_quote import ReviseQuote
@@ -258,7 +258,7 @@ def build_services(
         ),
         discard_pending_action=DiscardPendingAction(uow_factory, clock),
         get_pending_action=GetPendingAction(uow_factory),
-        list_quotes=ListQuotes(uow_factory),
+        list_quotes=ListQuotesPage(uow_factory),
         get_quote=GetQuote(uow_factory),
         get_quote_version=GetQuoteVersion(uow_factory),
         render_quote_pdf=RenderQuotePdf(uow_factory, clock, pdf_render or ReportLabRenderer()),

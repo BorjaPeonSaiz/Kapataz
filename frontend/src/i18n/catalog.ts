@@ -52,6 +52,8 @@ export default {
     errorName: "Escribe el nombre del concepto.",
     errorPrice: "Pon un precio mayor que 0.",
     errorNumber: "Escribe solo números. Por ejemplo: 12,50.",
+    errorDecimals: "Pon como mucho 2 decimales.",
+    errorTooBig: "Es un precio demasiado alto.",
   },
   suggest: {
     title: "Sugerencias de tu histórico",

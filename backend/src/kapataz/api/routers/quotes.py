@@ -38,7 +38,7 @@ from kapataz.api.schemas.quotes import (
     QuoteVersionOut,
 )
 from kapataz.application.ports.repositories import MAX_QUOTE_SEARCH_LENGTH
-from kapataz.application.use_cases.quotes.list_quotes import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
+from kapataz.application.use_cases.quotes.list_quotes_page import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
 from kapataz.domain.billing.ids import QuoteId
 from kapataz.domain.billing.quote import QuoteStatus
 from kapataz.domain.customers.model import CustomerId

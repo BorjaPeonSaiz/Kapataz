@@ -27,7 +27,6 @@ Candidatos de cada línea (cierre de ADR-023, «el mismo concepto»):
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Final
 from uuid import UUID
 
 from kapataz.application.errors import ApplicationError
@@ -41,21 +40,14 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.ids import QuoteId
 from kapataz.domain.billing.line_item import MAX_LINE_DESCRIPTION_LENGTH
 from kapataz.domain.billing.money import Money
-from kapataz.domain.billing.quote import PriceReferenceKind
+from kapataz.domain.billing.quote import MAX_QUOTE_LINES, PriceReferenceKind
 from kapataz.domain.catalog.concepts import same_concept
-from kapataz.domain.catalog.model import CatalogItem, CatalogItemId
+from kapataz.domain.catalog.model import MAX_CATALOG_ITEMS, CatalogItem, CatalogItemId
 from kapataz.domain.catalog.price_proposal import PriceProposal, SimilarQuotePrice, propose_price
 from kapataz.domain.catalog.units import units_compatible
 from kapataz.domain.clock import Clock
 from kapataz.domain.documents.historical import HistoricalQuote
 from kapataz.domain.documents.ids import SourceDocumentId
-
-# Las líneas de un presupuesto (``quotes.common.MAX_QUOTE_LINES``): no se
-# importa de allí porque ``quotes.common`` usa este módulo.
-MAX_PROPOSED_LINES: Final = 200
-# Un catálogo de oficio tiene decenas o cientos de conceptos
-# (``catalog.list_catalog_items.MAX_CATALOG_ITEMS``).
-_CATALOG_LIMIT: Final = 500
 
 
 class LineCatalogItemNotFoundError(ApplicationError):
@@ -142,7 +134,7 @@ async def propose_line_prices(
         else:
             if catalog is None:
                 catalog = await uow.catalog.list_items(
-                    archived=False, search=None, limit=_CATALOG_LIMIT
+                    archived=False, search=None, limit=MAX_CATALOG_ITEMS
                 )
             item = _named_item(catalog, request)
         similar, unpriced = await _similar_quote(uow, request.similar_quote)
@@ -253,8 +245,8 @@ class ProposeQuoteLines:
     async def execute(
         self, tenant_id: TenantId, requests: Sequence[LinePriceRequest]
     ) -> tuple[LinePriceProposal, ...]:
-        if len(requests) > MAX_PROPOSED_LINES:
-            msg = f"Un presupuesto tiene como mucho {MAX_PROPOSED_LINES} líneas."
+        if len(requests) > MAX_QUOTE_LINES:
+            msg = f"Un presupuesto tiene como mucho {MAX_QUOTE_LINES} líneas."
             raise TooManyProposedLinesError(msg)
         today = today_in_spain(self._clock)
         async with self._uow_factory() as uow:

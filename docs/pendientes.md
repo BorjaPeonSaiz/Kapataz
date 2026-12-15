@@ -23,7 +23,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - S2-05: se puede construir a mano una `Invoice` «emitida» sin pasar por `issue`.
 - El doble en memoria (`tests/fakes/memory_uow.py`) no imita los triggers de S2-02 que atan la emisión al contador y al alta en la misma transacción; esas reglas solo se prueban contra PostgreSQL. Si los casos de uso de los Bloques 7 y 8 emiten de otra forma, añadir el caso a `tests/integration/persistence/test_doble_en_memoria.py`, que exige lo mismo al doble y a PostgreSQL (M-08, `qa-testing`, 30/11/2026).
 - RN-F-04 entre años: con SQL directo se puede abrir el contador de un año anterior con una fecha anterior a la última emitida de la serie, o emitir con fecha futura (el dominio sí lo impide); exigir en `series_counters_advance` el máximo de la serie en todos los años y un margen sobre `current_date`.
-- La base de datos no comprueba que el tipo de IVA encaje con el destinatario ni que la copia coincida con la versión del presupuesto (consultar al asesor antes de fijar la regla); `quote_versions` no tiene el CHECK de la vivienda.
+- La base de datos no comprueba que el tipo de IVA encaje con el destinatario ni que la copia coincida con la versión del presupuesto (consultar al asesor antes de fijar la regla).
 - Una rectificativa sin presupuesto toma el destinatario de quien la crea; atarla al de la factura rectificada.
 - Vivienda alquilada en `recipient_type`, según el RDL 29/2026 (depende del asesor).
 - PDF del presupuesto (fase 2.4 del Bloque 7, 15/12/2026):
@@ -40,7 +40,13 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
   - prueba de caos de ADR-018: cierre del navegador con una propuesta abierta.
 - **schemathesis, caminos felices** (`qa-testing`, 30/11/2026), lo que queda tras la fase 2.7 del Bloque 7: las operaciones de facturas, cuando existan (Bloque 8). Las de documentos, presupuestos, catálogo y propuestas ya lo tienen, con datos reales de la cuenta (`tests/contract/test_openapi_schemathesis.py`). `/api/documents/events` sigue fuera, porque el flujo no termina.
 - S7-05 (revisión de seguridad del Bloque 7, `seguridad-ia`, 15/12/2026, baja), para el Bloque 8: la base de datos no comprueba que `audit_events.user_id` sea de la cuenta del evento. Hoy no es explotable, porque el id sale siempre de la sesión. Trigger `BEFORE INSERT` que exija un usuario de la cuenta o de su cuenta padre (la demo), con su prueba, antes de que la tabla registre la facturación (`backend-fastapi`).
-- Sugerencias del catálogo (misma revisión, observación): pueden salir de un documento marcado como sospechoso y aprobado, y el texto pierde esa marca. Valorar no sugerir conceptos de esos documentos.
+- Revisión de cierre del Bloque 7 (`revisor-codigo`, 15/12/2026; aplazado por Borja, mismo día):
+  - R7-B-03: un presupuesto se lee en varias consultas sin una instantánea común, así que una lectura que coincide con un guardado puede mezclar dos estados (`quote_repository.py`). Leer en una sola consulta o en una transacción `REPEATABLE READ`;
+  - R7-B-04: que no haya dos conceptos activos con el mismo nombre solo lo comprueba la aplicación, comparando en minúsculas; dos altas a la vez pueden crear dos. Índice único parcial sobre los activos, con su migración;
+  - dos propuestas del agente con el mismo cliente nuevo, confirmadas a la vez, pueden crear dos clientes (`create_quote_from_proposal._customer`, comprobación sin bloqueo). Visto al leer el código; no reproducido;
+  - R7-F-25, en parte: la SPA repite dos reglas del servidor, el tipo reducido (compara con «10») y el mínimo de 3 muestras de RN-07. Que los dé la API;
+  - `AuditEventRepository.list_for_subject` solo lo usan las pruebas: la historia de un presupuesto se guarda, pero ninguna pantalla la enseña (ADR-035). Decidirlo al diseñar la de las facturas (RF-FA-08).
+- Sugerencias del catálogo (misma revisión de seguridad, observación): pueden salir de un documento marcado como sospechoso y aprobado, y el texto pierde esa marca. Valorar no sugerir conceptos de esos documentos.
 
 ## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)
 
@@ -227,7 +233,7 @@ Detalle de los pendientes legales del plan maestro, §1.5. No bloquean ningún b
     - sin decidir: anticipo y certificaciones al 21 % y final al 10 %; hoy el dominio no lo resuelve, decide quien llama;
     - anticipo cobrado con retención de IRPF: el importe cobrado se trata como el total con IVA (`calculation.totals_from_gross`).
   - Reglas provisionales del generador sintético (`backend/tools/synthetic/fiscal.py`): inversión del sujeto pasivo solo en obras para constructoras y promotoras; 1 % de IRPF del albañil en estimación objetiva a empresas; retención de garantía del 5 % en cada certificación; lo que va fuera de la obra, al 21 % en la misma factura.
-  - Fecha de expedición en Europe/Madrid (`issue_invoice.FISCAL_TIMEZONE`, ADR-012): en Canarias solo cambiaría la fecha entre las 23:00 y las 00:00 de allí.
+  - Fecha de expedición en Europe/Madrid (`domain/spain_time.py`, ADR-012): en Canarias solo cambiaría la fecha entre las 23:00 y las 00:00 de allí.
   - S2-07 (que las rectificativas vayan obligatoriamente en su propia serie) y S2-08 (cambio de NIF del profesional con facturas emitidas).
   - Numeración del histórico importado (`F-2025-…`) frente a la serie que emite la app en el mismo espacio de demostración (S3-12).
 - **Abogado** (Bloque 10, antes de producción): condiciones de uso, contrato de encargo, política de privacidad, aviso de IA y plazos de conservación. Comprobar también la lista oficial del Marco de Privacidad.

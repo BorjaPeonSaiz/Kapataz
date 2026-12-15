@@ -14,6 +14,8 @@ const props = defineProps<{
   totals: QuoteTotals;
   /** Importes atenuados mientras llega la respuesta del servidor. */
   calculating?: boolean;
+  /** Importes atenuados porque no son los de lo escrito (sin guardar, con error o sin conexión). */
+  stale?: boolean;
   /** Muestra «Completar» en el aviso de IVA pendiente (en la ficha de solo lectura, no). */
   completable?: boolean;
 }>();
@@ -41,7 +43,7 @@ const pendingField = computed(() =>
     :aria-busy="calculating || undefined"
     data-testid="quote-totals"
   >
-    <dl class="flex flex-col gap-1" :class="calculating ? 'opacity-60' : ''">
+    <dl class="flex flex-col gap-1" :class="calculating || stale ? 'opacity-60' : ''">
       <div class="flex items-baseline justify-between gap-3">
         <dt class="text-text">{{ t("quotes.totals.base") }}</dt>
         <dd class="num text-text">{{ formatMoney(totals.base) }}</dd>

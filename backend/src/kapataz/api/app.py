@@ -106,10 +106,11 @@ def create_app(
     async def authenticate(request: Request) -> AuthenticatedUser:
         return await authenticate_request(request, services)
 
-    # El último que se añade es el más externo:
-    # cabeceras > contexto > CSRF > tamaño > huecos de la subida > límites del chat.
     # Confirmar y descartar propuestas, por usuario (P10, ``DecidingUser``).
     app.state.decision_limit = UserRateLimit(MAX_DECISIONS_PER_MINUTE)
+
+    # El último que se añade es el más externo:
+    # cabeceras > contexto > CSRF > tamaño > huecos de la subida > límites del chat.
     app.add_middleware(
         ChatLimitsMiddleware,
         path=chat.CHAT_PATH,

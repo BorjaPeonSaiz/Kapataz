@@ -313,7 +313,8 @@ describe("QuotePdfView", () => {
     await press(w, "Descargar PDF");
     await confirm(w);
     expect(w.text()).not.toContain("Inténtalo de nuevo");
-    expect(w.find("[role=alert]").exists() || useQuotesStore().readOnly).toBe(true);
+    expect(w.get("[role=alert]").text()).not.toBe("");
+    expect(useQuotesStore().readOnly).toBe(true);
   });
 
   it("si el PDF no se puede preparar, ofrece reintentar y no deja compartir req('RF-PR-06')", async () => {

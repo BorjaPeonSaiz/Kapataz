@@ -10,7 +10,7 @@ import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import LinkButton from "@/components/base/LinkButton.vue";
 import MoreMenu, { type MenuItem } from "@/components/base/MoreMenu.vue";
-import ConfirmSheet from "@/features/documents/ConfirmSheet.vue";
+import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
 import { formatDate } from "@/lib/format";
 import { useQuotesStore } from "@/stores/quotes";
 import { quoteAction, type Quote, type QuoteVersion } from "./api";
@@ -20,7 +20,7 @@ import PriceOrigin from "./PriceOrigin.vue";
 import QuoteStatusBadge from "./QuoteStatusBadge.vue";
 import QuoteTotals from "./QuoteTotals.vue";
 import QuoteVersions from "./QuoteVersions.vue";
-import type { DisplayState } from "./status";
+import { versionDisplayState } from "./status";
 import { canSharePdf, pdfFilename, usePdfDelivery, type DeliveryMode } from "./usePdfDelivery";
 
 const props = defineProps<{ quote: Quote; version: QuoteVersion }>();
@@ -39,12 +39,7 @@ const live = ref("");
 
 const readOnly = computed(() => quotes.readOnly);
 const inForce = computed(() => props.quote.in_force_version === props.version.version);
-// Una versión sustituida se ve «Sustituida»; la vigente, con el estado del presupuesto.
-const state = computed<DisplayState>(() => {
-  if (props.version.state === "superseded") return "superseded";
-  if (props.version.state === "draft") return "draft";
-  return inForce.value ? props.quote.status : "sent";
-});
+const state = computed(() => versionDisplayState(props.quote, props.version));
 const superseded = computed(() => props.version.state === "superseded");
 const hasDraft = computed(() => props.quote.has_unsent_version);
 const draftVersion = computed(() => props.quote.current_version.version);
@@ -89,14 +84,18 @@ const menuItems = computed<MenuItem[]>(() =>
 const pdfRoute = computed(() => ({
   name: "quote-pdf",
   params: { id: props.quote.id },
-  query: inForce.value ? {} : { version: String(props.version.version) },
+  // Sin versión, la ruta abre la actual, que puede ser un borrador posterior a esta.
+  query:
+    props.version.version === props.quote.current_version.version
+      ? {}
+      : { version: String(props.version.version) },
 }));
 
 // Descargar y compartir no piden hoja ni cambian el estado (docs/07 §7.1). Un rechazado, un
 // caducado o una versión sustituida se descargan, pero no se ofrecen para compartir.
 const pdf = usePdfDelivery();
 const pdfMode = ref<DeliveryMode | null>(null);
-watch(() => [props.quote.id, props.version.version], pdf.reset);
+watch(() => [props.quote.id, props.version.version, props.quote.lock_version], pdf.reset);
 const canShare = computed(
   () =>
     canSharePdf() &&
@@ -236,7 +235,7 @@ async function onDuplicated(copy: Quote) {
       <p class="whitespace-pre-line break-words text-text">{{ version.conditions }}</p>
     </section>
 
-    <QuoteVersions v-if="quote.versions.length > 1" :quote="quote" />
+    <QuoteVersions :quote="quote" />
 
     <section
       class="flex flex-col gap-3"

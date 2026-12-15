@@ -5,7 +5,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { PROBLEM, problemMessageKey } from "@/api/problem";
 import BaseAlert from "@/components/base/BaseAlert.vue";
-import ConfirmSheet from "@/features/documents/ConfirmSheet.vue";
+import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
 import { useQuotesStore } from "@/stores/quotes";
 import { createCatalogItem, updateCatalogItem, type CatalogItem } from "./api";
 import CatalogItemFields from "./CatalogItemFields.vue";

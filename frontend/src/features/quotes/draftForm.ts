@@ -10,7 +10,16 @@ import type {
   RecipientType,
   ReplacedProposal,
 } from "./api";
-import { isBlank, parseDecimal, toInput } from "./decimal";
+import {
+  decimalProblem,
+  isBlank,
+  MONEY,
+  parseDecimal,
+  PERCENT,
+  QUANTITY,
+  toInput,
+  type DecimalProblem,
+} from "@/lib/decimal";
 
 export type LineForm = {
   /** Identificador local estable (no es el del servidor). */
@@ -48,7 +57,8 @@ export type DraftForm = {
 export type LineField = "description" | "quantity" | "unitPrice" | "discount";
 /** Clave de un error: `validityDays` o `line:{key}:{campo}`. */
 export type ErrorKey = "validityDays" | `line:${string}:${LineField}`;
-export type ErrorCode = "concept" | "quantity" | "price" | "discount" | "number" | "validityDays";
+export type ErrorCode =
+  "concept" | "quantity" | "price" | "discount" | "validityDays" | DecimalProblem;
 
 export const NO_SOURCE: PriceSource = {
   kind: "none",
@@ -134,21 +144,23 @@ export function lineErrors(l: LineForm): Partial<Record<LineField, ErrorCode>> {
   const errors: Partial<Record<LineField, ErrorCode>> = {};
   if (isBlank(l.description)) errors.description = "concept";
 
-  const quantity = parseDecimal(l.quantity);
-  if (isBlank(l.quantity)) errors.quantity = "quantity";
-  else if (quantity === null)
-    errors.quantity = l.quantity.trim().startsWith("-") ? "quantity" : "number";
-  else if (Number(quantity) <= 0) errors.quantity = "quantity";
+  const negative = (text: string) => text.trim().startsWith("-");
+  if (isBlank(l.quantity) || negative(l.quantity)) errors.quantity = "quantity";
+  else {
+    const problem = decimalProblem(l.quantity, QUANTITY);
+    if (problem) errors.quantity = problem;
+    else if (Number(parseDecimal(l.quantity, QUANTITY)) <= 0) errors.quantity = "quantity";
+  }
 
-  if (!isBlank(l.unitPrice) && parseDecimal(l.unitPrice) === null) {
-    errors.unitPrice = l.unitPrice.trim().startsWith("-") ? "price" : "number";
+  if (!isBlank(l.unitPrice)) {
+    const problem = negative(l.unitPrice) ? "price" : decimalProblem(l.unitPrice, MONEY);
+    if (problem) errors.unitPrice = problem;
   }
 
   if (!isBlank(l.discount)) {
-    const discount = parseDecimal(l.discount);
-    if (discount === null)
-      errors.discount = l.discount.trim().startsWith("-") ? "discount" : "number";
-    else if (Number(discount) > 100) errors.discount = "discount";
+    const problem = negative(l.discount) ? "discount" : decimalProblem(l.discount, PERCENT);
+    if (problem) errors.discount = problem === "tooBig" ? "discount" : problem;
+    else if (Number(parseDecimal(l.discount, PERCENT)) > 100) errors.discount = "discount";
   }
   return errors;
 }
@@ -181,10 +193,10 @@ export function lineBody(l: LineForm): QuoteLineBody {
   return {
     ...(l.id ? { id: l.id } : {}),
     description: l.description.trim(),
-    quantity: parseDecimal(l.quantity) ?? l.quantity,
+    quantity: parseDecimal(l.quantity, QUANTITY) ?? l.quantity,
     unit: orNull(l.unit),
-    unit_price: isBlank(l.unitPrice) ? null : parseDecimal(l.unitPrice),
-    discount_pct: isBlank(l.discount) ? null : parseDecimal(l.discount),
+    unit_price: isBlank(l.unitPrice) ? null : parseDecimal(l.unitPrice, MONEY),
+    discount_pct: isBlank(l.discount) ? null : parseDecimal(l.discount, PERCENT),
     is_material: l.isMaterial,
     outside_works: l.outsideWorks,
     ...(l.id === null && l.catalogItemId ? { catalog_item_id: l.catalogItemId } : {}),

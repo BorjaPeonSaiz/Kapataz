@@ -5,7 +5,10 @@
 //   llegan, la pantalla los atenúa («Calculando…»).
 // - 409 `presupuesto-modificado`: el editor pasa a solo lectura, deja de guardar y conserva lo
 //   escrito para mostrarlo tras recargar («Lo que habías escrito»).
-// - Sin conexión: se conserva en pantalla y se reintenta solo al volver la red.
+// - Sin conexión: se conserva en pantalla y se reintenta solo, al volver la red y cada cierto
+//   tiempo, porque un corte puntual no siempre dispara el evento `online`.
+// - Una línea quitada tarda unos segundos en borrarse del servidor, para que «Deshacer» la
+//   devuelva con su origen del precio.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { PROBLEM, problemMessageKey } from "@/api/problem";
@@ -24,9 +27,11 @@ import {
   type LineField,
   type LineForm,
 } from "./draftForm";
-import { isBlank, toInput } from "./decimal";
+import { isBlank, toInput } from "@/lib/decimal";
 
 export const AUTOSAVE_MS = 800;
+export const UNDO_MS = 5000;
+export const RETRY_MS = [5_000, 15_000, 30_000, 60_000] as const;
 const CLOCK_MS = 30_000;
 
 export type SaveState =
@@ -39,7 +44,7 @@ type Snapshot = {
   lines: Map<string, Record<string, string>>;
 };
 
-export function useQuoteDraft(initial: Quote) {
+export function useQuoteDraft(initial: Quote, carried: LostItem[] = []) {
   const { t } = useI18n();
   const quotes = useQuotesStore();
 
@@ -50,7 +55,7 @@ export function useQuoteDraft(initial: Quote) {
   const savedAt = ref<Date | null>(null);
   const now = ref(Date.now());
   const conflict = ref<Conflict>(null);
-  const lost = ref<LostItem[]>([]);
+  const lost = ref<LostItem[]>(carried);
   const announcement = ref("");
   const removed = ref<{ line: LineForm; index: number } | null>(null);
   // Qué errores se enseñan: los de campos ya abandonados, o todos tras un intento de guardar.
@@ -64,6 +69,8 @@ export function useQuoteDraft(initial: Quote) {
   let removing = false; // true mientras se quita una línea (no debe descartar el «Deshacer»)
   let inflight: Promise<boolean> | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let failures = 0; // intentos seguidos sin conexión
   let clock: ReturnType<typeof setInterval> | undefined;
   let lastAnnounced = initial.current_version.totals.total ?? initial.current_version.totals.base;
   let baseline = snapshot(form);
@@ -76,15 +83,8 @@ export function useQuoteDraft(initial: Quote) {
   const errors = computed(() => formErrors(form));
   const readonly = computed(() => conflict.value !== null);
   const calculating = computed(() => saveState.value === "saving" || saveState.value === "unsaved");
-  /** Hay algo escrito que no está en el servidor y no se va a guardar solo. */
-  const unsaved = computed(
-    () =>
-      dirty.value &&
-      (saveState.value === "offline" ||
-        saveState.value === "error" ||
-        saveState.value === "invalid" ||
-        saveState.value === "conflict"),
-  );
+  /** Los importes en pantalla no son los de lo escrito: se atenúan aunque no se esté guardando. */
+  const stale = computed(() => dirty.value || calculating.value);
   const statusText = computed(() => {
     switch (saveState.value) {
       case "saving":
@@ -239,6 +239,13 @@ export function useQuoteDraft(initial: Quote) {
     return save();
   }
 
+  /** Espera al guardado en curso y no lanza otro: lo que sigue va a descartar lo escrito. */
+  async function settle() {
+    clearTimeout(timer);
+    await inflight;
+    clearTimeout(timer);
+  }
+
   /** Guarda lo pendiente antes de salir; devuelve si ya no queda nada sin guardar. */
   async function flush(): Promise<boolean> {
     clearTimeout(timer);
@@ -252,6 +259,7 @@ export function useQuoteDraft(initial: Quote) {
 
   function save(): Promise<boolean> {
     clearTimeout(timer);
+    clearTimeout(retryTimer);
     if (inflight) return inflight; // al terminar, quien guarda comprueba si hay más
     inflight = run().finally(() => {
       inflight = null;
@@ -267,16 +275,22 @@ export function useQuoteDraft(initial: Quote) {
       return false;
     }
     saveState.value = "saving";
+    saveErrorKey.value = "";
     const sent = revision;
+    detachGoneLines();
     const { body, keys } = draftBody(form);
+    const links = new Map(form.lines.map((l) => [l.key, linkOf(l)]));
     const asked = takeProposals();
+    const written = snapshot(form);
     const result = quotes.observe(
       await saveQuoteDraft(quote.value.id, { ...body, lock_version: quote.value.lock_version }),
     );
 
     if (result.ok) {
-      applyServer(result.data, keys, asked);
+      applyServer(result.data, keys, asked, links, written);
       savedAt.value = new Date();
+      failures = 0;
+      baseline = written;
       if (revision === sent) {
         dirty.value = false;
         baseline = snapshot(form);
@@ -299,6 +313,10 @@ export function useQuoteDraft(initial: Quote) {
       saveState.value = "conflict";
     } else if (result.offline) {
       saveState.value = "offline";
+      if (failures === 0) announcement.value = t("quotes.editor.save.offline");
+      const delay = RETRY_MS[Math.min(failures, RETRY_MS.length - 1)];
+      failures++;
+      retryTimer = setTimeout(resume, delay);
     } else {
       saveErrorKey.value = problemMessageKey(result);
       saveState.value = "error";
@@ -307,23 +325,56 @@ export function useQuoteDraft(initial: Quote) {
   }
 
   /** Vuelca lo que decide el servidor (ids, importes, origen del precio y totales). */
-  function applyServer(next: Quote, keys: string[], asked: Map<string, string>) {
+  function applyServer(
+    next: Quote,
+    keys: string[],
+    asked: Map<string, string>,
+    links: Map<string, string>,
+    written: Snapshot,
+  ) {
     quote.value = next;
     applying = true;
     try {
       next.current_version.lines.forEach((serverLine, i) => {
         const line = form.lines.find((l) => l.key === keys[i]);
         if (!line) return;
+        // Se eligió otro concepto del catálogo mientras se guardaba: la respuesta es de la línea
+        // anterior, y copiarla borraría la cita (RN-06). La pone el siguiente guardado.
+        if (links.get(line.key) !== linkOf(line)) return;
         line.id = serverLine.id;
         line.catalogItemId = null;
         // El precio propuesto, si mientras tanto no se ha escrito otro ni cambiado el concepto.
         if (asked.get(line.key) === proposalMark(line) && isBlank(line.unitPrice)) {
           line.unitPrice = toInput(serverLine.unit_price, 2);
+          const fields = written.lines.get(line.key);
+          if (fields) fields.unitPrice = line.unitPrice; // lo puso el servidor, no la persona
         }
         line.amount = serverLine.amount;
         line.priceSource = serverLine.price_source;
         line.replaced = serverLine.replaced_proposal;
       });
+    } finally {
+      applying = false;
+    }
+  }
+
+  /** Con qué está enlazada una línea: su id en el servidor o el concepto del catálogo que cita. */
+  const linkOf = (l: LineForm) => `${l.id ?? ""}|${l.catalogItemId ?? ""}`;
+
+  /**
+   * Una línea quitada, guardada así y devuelta con «Deshacer» ya no existe en el servidor: va como
+   * nueva. Si su precio salía del catálogo, lo vuelve a citar; si no, conserva el precio escrito.
+   */
+  function detachGoneLines() {
+    const known = new Set(version.value.lines.map((l) => l.id));
+    applying = true;
+    try {
+      for (const line of form.lines) {
+        if (line.id === null || known.has(line.id)) continue;
+        const origin = line.replaced?.price_source ?? line.priceSource;
+        line.id = null;
+        line.catalogItemId = origin.kind === "catalog" ? origin.reference_id : null;
+      }
     } finally {
       applying = false;
     }
@@ -370,8 +421,11 @@ export function useQuoteDraft(initial: Quote) {
     void saveNow();
   }
 
-  function onOnline() {
-    if (saveState.value === "offline") retry();
+  /** Vuelve a intentarlo sin que lo pida nadie: no enseña errores de campos a medio escribir. */
+  function resume() {
+    if (saveState.value !== "offline") return;
+    saveState.value = "unsaved";
+    void save();
   }
 
   // --- Conflicto -----------------------------------------------------------------------
@@ -379,20 +433,27 @@ export function useQuoteDraft(initial: Quote) {
   /** «Cargar lo último»: conserva lo escrito sin guardar, recarga y lo deja a la vista. */
   async function reload(): Promise<boolean> {
     reloading.value = true;
-    const mine = unsavedChanges();
+    saveErrorKey.value = "";
+    const mine = dirty.value ? unsavedChanges() : [];
     const r = quotes.observe(await getQuote(quote.value.id));
     reloading.value = false;
     if (!r.ok) {
-      saveErrorKey.value = problemMessageKey(r);
+      saveErrorKey.value = r.offline ? "errors.network" : problemMessageKey(r);
       return false;
     }
     apply(r.data);
-    lost.value = mine;
+    if (mine.length) lost.value = mine;
+    // En el otro sitio no solo se cambió: se envió. Lo que se acaba de cargar ya no se edita.
+    if (r.data.current_version.state !== "draft") {
+      conflict.value = "locked";
+      saveState.value = "conflict";
+    }
     return true;
   }
 
   function apply(next: Quote) {
     clearTimeout(timer);
+    clearTimeout(retryTimer);
     applying = true;
     try {
       quote.value = next;
@@ -428,7 +489,7 @@ export function useQuoteDraft(initial: Quote) {
     } finally {
       removing = false;
     }
-    commit();
+    schedule(UNDO_MS);
     return { next: form.lines[index]?.key ?? null };
   }
 
@@ -501,13 +562,14 @@ export function useQuoteDraft(initial: Quote) {
   }
 
   onMounted(() => {
-    window.addEventListener("online", onOnline);
+    window.addEventListener("online", resume);
     clock = setInterval(() => (now.value = Date.now()), CLOCK_MS);
   });
   onBeforeUnmount(() => {
     clearTimeout(timer);
+    clearTimeout(retryTimer);
     clearInterval(clock);
-    window.removeEventListener("online", onOnline);
+    window.removeEventListener("online", resume);
   });
 
   return {
@@ -522,7 +584,8 @@ export function useQuoteDraft(initial: Quote) {
     statusText,
     announcement,
     calculating,
-    unsaved,
+    stale,
+    dirty,
     conflict,
     readonly,
     reloading,
@@ -534,6 +597,7 @@ export function useQuoteDraft(initial: Quote) {
     touch,
     commit,
     saveNow,
+    settle,
     flush,
     retry,
     reload,

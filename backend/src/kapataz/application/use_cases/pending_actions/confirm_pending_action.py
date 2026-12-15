@@ -10,7 +10,7 @@ En una sola transacción, con la fila de la propuesta bloqueada:
 3. **Idempotente:** si ya estaba confirmada o ejecutada (un segundo Confirmar,
    un doble clic que esperó al bloqueo), devuelve la propuesta como quedó la
    primera vez, sin repetir nada.
-4. Sin ejecutor para su herramienta (todo el Bloque 6), error tipado y la
+4. Sin ejecutor para su herramienta, error tipado y la
    propuesta sigue pendiente.
 5. Con ejecutor: confirmada, ejecutada en la misma transacción y marcada
    ejecutada con lo que creó (``result``). Si el ejecutor falla, no queda

@@ -18,6 +18,7 @@ from kapataz.domain.billing.line_item import MAX_LINE_DESCRIPTION_LENGTH
 from kapataz.domain.billing.quote import (
     DEFAULT_VALIDITY_DAYS,
     MAX_CONDITIONS_LENGTH,
+    MAX_QUOTE_LINES,
     MAX_VALIDITY_DAYS,
 )
 from kapataz.domain.catalog.model import MAX_CONCEPT_LENGTH, MAX_UNIT_LENGTH
@@ -36,6 +37,9 @@ VatStatusValue = Literal["resolved", "pending"]
 VatPendingReasonValue = Literal["recipient", "dwelling"]
 VatRateReasonValue = Literal["recipient_not_eligible", "dwelling_too_recent", "material_over_limit"]
 RatePercentText = Annotated[str, Field(pattern=r"^(4|10|21)$")]
+# Al menos un carácter que se ve. ``\s`` no cubre todo lo que recorta ``str.strip``
+# (U+001C a U+001F), y un concepto que queda vacío al recortarlo no vale.
+VISIBLE_TEXT = r"[^\s\x00-\x1f]"
 
 
 class _Input(BaseModel):
@@ -232,7 +236,9 @@ class QuoteLineIn(_Input):
     id: UUID | None = Field(
         default=None, description="La de una línea que ya está; `null` en una nueva."
     )
-    description: str = Field(min_length=1, max_length=MAX_LINE_DESCRIPTION_LENGTH)
+    description: str = Field(
+        min_length=1, max_length=MAX_LINE_DESCRIPTION_LENGTH, pattern=VISIBLE_TEXT
+    )
     quantity: QuantityText
     unit: str | None = Field(default=None, max_length=MAX_UNIT_LENGTH)
     unit_price: MoneyText | None = Field(
@@ -272,7 +278,7 @@ class QuoteContentIn(_Input):
     validity_days: int = Field(default=DEFAULT_VALIDITY_DAYS, ge=1, le=MAX_VALIDITY_DAYS)
     recipient_type: RecipientTypeValue | None = None
     dwelling_over_two_years: bool | None = None
-    lines: list[QuoteLineIn] = Field(default_factory=list, max_length=200)
+    lines: list[QuoteLineIn] = Field(default_factory=list, max_length=MAX_QUOTE_LINES)
 
 
 class QuoteCreateIn(QuoteContentIn):

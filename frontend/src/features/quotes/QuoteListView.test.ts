@@ -66,7 +66,7 @@ describe("QuoteListView", () => {
   it("avisa de las líneas sin precio req('RF-PR-01')", async () => {
     api.listQuotes.mockResolvedValue(page([summary("a", { unpriced_lines: 2 })]));
     const { w } = await mountList();
-    expect(w.get("[data-testid=quote-card]").text()).toContain("2");
+    expect(w.get("[data-testid=quote-card]").text()).toContain("2 líneas sin precio");
   });
 
   it("muestra el esqueleto mientras carga req('RNF-10')", async () => {
@@ -113,6 +113,18 @@ describe("QuoteListView", () => {
     await nextTick();
     expect(router.currentRoute.value.query.q).toBe("mar");
     expect(api.listQuotes).toHaveBeenLastCalledWith(expect.objectContaining({ q: "mar" }));
+  });
+
+  it("no borra el espacio que se acaba de escribir entre dos palabras req('RF-PR-01')", async () => {
+    vi.useFakeTimers();
+    const { w, router } = await mountList();
+    const input = w.get<HTMLInputElement>("input[type=search]");
+
+    await input.setValue("Marta ");
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(router.currentRoute.value.query.q).toBe("Marta");
+    expect(input.element.value).toBe("Marta ");
   });
 
   it("«Ver más» añade la página siguiente por cursor req('RF-PR-01')", async () => {

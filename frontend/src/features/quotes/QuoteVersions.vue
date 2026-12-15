@@ -36,14 +36,18 @@ const dateOf = (v: { sent_at: string | null; created_at: string }) =>
             <span class="font-semibold text-text">{{
               t("quotes.versions.item", { n: v.version })
             }}</span>
-            <QuoteStatusBadge :state="versionDisplayState(quote.status, v, isCurrent(v.version))" />
+            <QuoteStatusBadge :state="versionDisplayState(quote, v)" />
             <span v-if="isCurrent(v.version)" class="text-sm font-semibold text-text">
               {{ t("quotes.versionCurrent") }}
             </span>
           </span>
           <span class="num flex items-baseline gap-3 text-text">
             <span class="text-sm text-muted">{{ dateOf(v) }}</span>
-            {{ formatMoney(v.total ?? v.base) }}
+            {{
+              v.total === null
+                ? t("quotes.list.withoutVat", { amount: formatMoney(v.base) })
+                : formatMoney(v.total)
+            }}
           </span>
         </RouterLink>
       </li>

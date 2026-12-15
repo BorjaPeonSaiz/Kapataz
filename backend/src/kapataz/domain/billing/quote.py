@@ -74,6 +74,9 @@ DEFAULT_VALIDITY_DAYS: Final = 30
 # Un presupuesto de más de un año no es una oferta que el profesional pueda
 # mantener: los precios del material cambian antes.
 MAX_VALIDITY_DAYS: Final = 365
+# Líneas de una versión: las que caben en una pantalla de edición y en el PDF
+# sin que el presupuesto deje de ser un presupuesto.
+MAX_QUOTE_LINES: Final = 200
 # Las condiciones caben en el pie del PDF sin pasar a otra página (RF-PR-06).
 MAX_CONDITIONS_LENGTH: Final = 2000
 

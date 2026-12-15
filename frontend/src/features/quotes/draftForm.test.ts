@@ -68,7 +68,16 @@ describe("formulario del borrador", () => {
     l.discount = "-5";
     expect(lineErrors(l).discount).toBe("discount");
     l.discount = "10%";
+    expect(lineErrors(l).discount).toBeUndefined();
+    l.discount = "diez";
     expect(lineErrors(l).discount).toBe("number");
+    l.discount = "1000";
+    expect(lineErrors(l).discount).toBe("discount");
+  });
+
+  it("un precio con más de 2 decimales se señala en su campo, no bloquea el guardado con un 422 req('RF-PR-01')", () => {
+    const l = { ...emptyLine(), description: "Tubo", quantity: "1,125", unitPrice: "12,345" };
+    expect(lineErrors(l)).toEqual({ unitPrice: "decimals2" });
   });
 
   it("el concepto es obligatorio en una línea con algo escrito req('RF-PR-01')", () => {

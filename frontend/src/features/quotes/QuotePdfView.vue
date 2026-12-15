@@ -18,7 +18,7 @@ import MissingDataPanel from "./MissingDataPanel.vue";
 import QuoteStateAlerts from "./QuoteStateAlerts.vue";
 import QuoteStatusBadge from "./QuoteStatusBadge.vue";
 import SendQuoteSheet from "./SendQuoteSheet.vue";
-import type { DisplayState } from "./status";
+import { versionDisplayState, type DisplayState } from "./status";
 import { useLoadQuote } from "./useLoadQuote";
 import { canSharePdf, pdfFilename, usePdfDelivery, type DeliveryMode } from "./usePdfDelivery";
 
@@ -52,10 +52,7 @@ const isDraft = computed(() => version.value?.state === "draft");
 const mustSend = computed(() => isDraft.value && !quotes.readOnly);
 const badge = computed<DisplayState>(() => {
   if (!quote.value || !version.value) return "draft";
-  if (version.value.state !== "sent") return version.value.state;
-  return quote.value.in_force_version === version.value.version && !quote.value.has_unsent_version
-    ? quote.value.status
-    : "sent";
+  return versionDisplayState(quote.value, version.value);
 });
 const back = computed(() =>
   quote.value && version.value && version.value.version !== quote.value.current_version.version

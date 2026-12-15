@@ -16,6 +16,8 @@ CatalogItemId = NewType("CatalogItemId", UUID)
 
 MAX_CONCEPT_LENGTH = 200
 MAX_UNIT_LENGTH = 20
+# Un catálogo de oficio tiene decenas o cientos de conceptos: se lee entero.
+MAX_CATALOG_ITEMS = 500
 
 
 class InvalidCatalogItemError(DomainError):

@@ -2,9 +2,15 @@
 // Editor del borrador (docs/07 §5): cabecera con estado de guardado, datos, líneas con su origen
 // del precio, totales del servidor, panel de datos que faltan y barra con «Vista previa».
 // Se guarda solo (useQuoteDraft); no hay botón «Guardar borrador».
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from "vue-router";
+import {
+  onBeforeRouteLeave,
+  onBeforeRouteUpdate,
+  RouterLink,
+  useRoute,
+  useRouter,
+} from "vue-router";
 import { problemMessageKey } from "@/api/problem";
 import type { MissingItem } from "@/api/result";
 import BaseAlert from "@/components/base/BaseAlert.vue";
@@ -15,11 +21,11 @@ import LinkButton from "@/components/base/LinkButton.vue";
 import MoreMenu, { type MenuItem } from "@/components/base/MoreMenu.vue";
 import StickyBar from "@/components/base/StickyBar.vue";
 import { listCatalogItems, type CatalogItem } from "@/features/catalog/api";
-import ConfirmSheet from "@/features/documents/ConfirmSheet.vue";
+import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
 import { formatDate, formatMoney } from "@/lib/format";
 import { useQuotesStore } from "@/stores/quotes";
 import { quoteAction, type Quote } from "./api";
-import { isBlank } from "./decimal";
+import { isBlank } from "@/lib/decimal";
 import type { LineField, LineForm } from "./draftForm";
 import DuplicateSheet from "./DuplicateSheet.vue";
 import MissingDataPanel from "./MissingDataPanel.vue";
@@ -28,17 +34,22 @@ import QuoteStatusBadge from "./QuoteStatusBadge.vue";
 import QuoteTotals from "./QuoteTotals.vue";
 import QuoteVersions from "./QuoteVersions.vue";
 import SaveCatalogSheet from "./SaveCatalogSheet.vue";
-import { useQuoteDraft } from "./useQuoteDraft";
+import { versionDisplayState } from "./status";
+import { useQuoteDraft, type LostItem } from "./useQuoteDraft";
 import { useSampleCounts } from "./useSampleCounts";
 
-const props = defineProps<{ quote: Quote }>();
-const emit = defineEmits<{ refresh: [] }>();
+const props = defineProps<{
+  quote: Quote;
+  /** Lo que el editor anterior no pudo guardar: se enseña en «Lo que habías escrito». */
+  lost?: LostItem[];
+}>();
+const emit = defineEmits<{ refresh: [lost?: LostItem[]] }>();
 
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const quotes = useQuotesStore();
-const draft = useQuoteDraft(props.quote);
+const draft = useQuoteDraft(props.quote, props.lost);
 const form = draft.form;
 const samplesOf = useSampleCounts(form);
 
@@ -53,15 +64,14 @@ const sheet = ref<"discard" | "duplicate" | "leave" | null>(null);
 const catalogLine = ref<LineForm | null>(null);
 const actionError = ref("");
 const busy = ref(false);
-const live = ref("");
 let leaveResolve: ((value: boolean) => void) | null = null;
 let leaving = false;
 
 const version = computed(() => draft.version.value);
 const q = computed(() => draft.quote.value);
 const totals = computed(() => draft.totals.value);
-const readOnly = computed(() => quotes.readOnly);
-const frozen = computed(() => draft.readonly.value || readOnly.value);
+// Con la suscripción terminada no se llega aquí: `QuoteView` abre la ficha (RN-12).
+const frozen = draft.readonly;
 const pending = computed(() => totals.value.vat_status === "pending");
 const isNewVersion = computed(() => q.value.in_force_version !== null && version.value.version > 1);
 const prevVersion = computed(() => q.value.in_force_version ?? version.value.version - 1);
@@ -78,9 +88,8 @@ const duplicateFrom = computed(() =>
   typeof route.query.copia === "string" ? route.query.copia : "",
 );
 const menuItems = computed<MenuItem[]>(() => {
-  const items: MenuItem[] = [];
-  if (!readOnly.value) items.push({ key: "duplicate", label: t("quotes.editor.duplicate.menu") });
-  if (isNewVersion.value && !readOnly.value) {
+  const items: MenuItem[] = [{ key: "duplicate", label: t("quotes.editor.duplicate.menu") }];
+  if (isNewVersion.value) {
     items.push({ key: "discard", label: t("quotes.editor.discardVersion.menu") });
   }
   return items;
@@ -95,11 +104,26 @@ const showStatusAction = computed(() =>
 
 // --- Líneas ---------------------------------------------------------------------------------
 
-const lineErrors = (key: string): Partial<Record<LineField, string>> => ({
-  description: draft.fieldError(key, "description"),
-  quantity: draft.fieldError(key, "quantity"),
-  unitPrice: draft.fieldError(key, "unitPrice"),
-  discount: draft.fieldError(key, "discount"),
+// Con el panel de lo que falta abierto, cada campo afectado lo dice también en su sitio.
+const isMissing = (field: string, lineId?: string | null) =>
+  showMissing.value &&
+  draft.missing.value.some(
+    (m) => m.field === field && (lineId === undefined || m.line_id === lineId),
+  );
+const recipientMissing = computed(() => isMissing("recipient_type") && form.recipientType === null);
+const dwellingMissing = computed(
+  () => isMissing("dwelling_over_two_years") && form.dwelling === null,
+);
+
+const lineErrors = (line: LineForm): Partial<Record<LineField, string>> => ({
+  description: draft.fieldError(line.key, "description"),
+  quantity: draft.fieldError(line.key, "quantity"),
+  unitPrice:
+    draft.fieldError(line.key, "unitPrice") ||
+    (line.id !== null && isBlank(line.unitPrice) && isMissing("line_price", line.id)
+      ? t("quotes.lines.error.missingPrice")
+      : ""),
+  discount: draft.fieldError(line.key, "discount"),
 });
 
 const canSaveCatalog = (l: LineForm) =>
@@ -160,7 +184,7 @@ function onCatalogSaved(item: CatalogItem, updated: boolean) {
   const line = catalogLine.value;
   catalogLine.value = null;
   if (line) draft.linkToCatalog(line.key, item.id);
-  live.value = updated ? t("quotes.saveCatalog.updated") : t("quotes.saveCatalog.done");
+  draft.announcement.value = t(updated ? "quotes.saveCatalog.updated" : "quotes.saveCatalog.done");
   void reloadCatalog();
 }
 
@@ -168,8 +192,10 @@ function onCatalogSaved(item: CatalogItem, updated: boolean) {
 
 /** «Guardar ahora»: si hay errores, el foco va al primero. */
 async function saveNow() {
-  const ok = await draft.saveNow();
-  if (ok) return;
+  if (!(await draft.saveNow())) await focusFirstError();
+}
+
+async function focusFirstError() {
   const first = draft.errors.value.keys().next().value;
   if (!first) return;
   if (first === "validityDays") {
@@ -205,18 +231,30 @@ function onTotalsComplete(field: "recipient_type" | "dwelling_over_two_years") {
 
 // --- Acciones del menú «Más» ------------------------------------------------------------------
 
-function onMenu(key: string) {
-  if (key === "duplicate") sheet.value = "duplicate";
-  else if (key === "discard") sheet.value = "discard";
+async function onMenu(key: string) {
+  actionError.value = "";
+  if (key === "discard") sheet.value = "discard";
+  else if (key === "duplicate") {
+    // La copia sale de lo guardado: antes tiene que estar todo.
+    if (await draft.flush()) sheet.value = "duplicate";
+    else {
+      actionError.value = t("quotes.editor.duplicate.saveFirst");
+      draft.attempted.value = true;
+      await focusFirstError();
+    }
+  }
 }
 
 async function discardVersion() {
   if (busy.value) return;
   busy.value = true;
   actionError.value = "";
+  // Un guardado a medias cambiaría el `lock_version` y daría un 409 sin motivo.
+  await draft.settle();
   const r = quotes.observe(await quoteAction(q.value.id, "discard-version", q.value.lock_version));
   busy.value = false;
   if (!r.ok) {
+    draft.commit();
     actionError.value = r.offline ? t("errors.network") : t(problemMessageKey(r));
     sheet.value = null;
     return;
@@ -228,6 +266,8 @@ async function discardVersion() {
     params: { id: q.value.id },
     query: { aviso: "descartada" },
   });
+  // La ruta es la misma: hay que volver a leer para pasar a la ficha de la versión enviada.
+  emit("refresh");
 }
 
 async function onDuplicated(copy: Quote) {
@@ -259,7 +299,7 @@ async function newVersion() {
     return;
   }
   leaving = true;
-  emit("refresh");
+  emit("refresh", draft.lost.value);
 }
 
 // --- Salir con cambios sin guardar -------------------------------------------------------------
@@ -276,11 +316,19 @@ function answerLeave(leave: boolean) {
   leaveResolve = null;
 }
 
-onBeforeRouteLeave(async () => {
-  if (leaving) return true;
-  if (await draft.flush()) return true;
-  return askLeave();
-});
+async function canLeave(): Promise<boolean> {
+  return leaving || (await draft.flush()) || askLeave();
+}
+onBeforeRouteLeave(canLeave);
+// De un presupuesto a otro la ruta es la misma y solo cambia el id.
+onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || canLeave());
+
+/** Cerrar o recargar la pestaña: el navegador pregunta si queda algo sin guardar. */
+function onBeforeUnload(event: BeforeUnloadEvent) {
+  if (draft.dirty.value && !leaving) event.preventDefault();
+}
+onMounted(() => window.addEventListener("beforeunload", onBeforeUnload));
+onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload));
 
 // --- Arranque ----------------------------------------------------------------------------------
 
@@ -298,8 +346,6 @@ onMounted(async () => {
     if (line) await openLine(line.key, "unitPrice");
   }
 });
-
-const announced = computed(() => draft.announcement.value || live.value);
 </script>
 
 <template>
@@ -328,7 +374,7 @@ const announced = computed(() => draft.announcement.value || live.value);
         >
           {{ q.number }}
         </h1>
-        <QuoteStatusBadge state="draft" />
+        <QuoteStatusBadge :state="versionDisplayState(q, version)" />
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <p
@@ -350,12 +396,11 @@ const announced = computed(() => draft.announcement.value || live.value);
       </div>
       <!-- Una sola región educada: el total tras guardar y los avisos puntuales. -->
       <p class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="live">
-        {{ announced }}
+        {{ draft.announcement.value }}
       </p>
     </header>
 
     <div class="mt-3 flex flex-col gap-3">
-      <BaseAlert v-if="readOnly" tone="info" :title="t('quotes.readOnly')" quiet />
       <BaseAlert
         v-if="isNewVersion"
         tone="info"
@@ -388,6 +433,9 @@ const announced = computed(() => draft.announcement.value || live.value);
         :title="t('quotes.conflict.title')"
       >
         {{ t("quotes.conflict.body") }}
+        <p v-if="draft.saveErrorKey.value" class="mt-2 font-semibold">
+          {{ t(draft.saveErrorKey.value) }}
+        </p>
         <template #actions>
           <BaseButton :loading="draft.reloading.value" @click="reload">
             {{ t("quotes.conflict.reload") }}
@@ -400,6 +448,9 @@ const announced = computed(() => draft.announcement.value || live.value);
         :title="t('quotes.conflict.locked.title')"
       >
         {{ t("quotes.conflict.locked.body") }}
+        <p v-if="draft.saveErrorKey.value" class="mt-2 font-semibold">
+          {{ t(draft.saveErrorKey.value) }}
+        </p>
         <template #actions>
           <BaseButton @click="newVersion">{{ t("quotes.conflict.locked.newVersion") }}</BaseButton>
           <BaseButton variant="secondary" @click="emit('refresh')">
@@ -451,10 +502,24 @@ const announced = computed(() => draft.announcement.value || live.value);
               @focusout="draft.commit()"
             />
 
-            <fieldset class="flex flex-col gap-1" data-field="recipient_type" :disabled="frozen">
+            <fieldset
+              class="flex flex-col gap-1"
+              role="radiogroup"
+              data-field="recipient_type"
+              :disabled="frozen"
+              :aria-invalid="recipientMissing || undefined"
+              :aria-describedby="recipientMissing ? 'recipient-missing' : undefined"
+            >
               <legend class="text-sm font-medium text-text">
                 {{ t("quotes.editor.recipient.legend") }}
               </legend>
+              <p
+                v-if="recipientMissing"
+                id="recipient-missing"
+                class="text-sm font-semibold text-danger"
+              >
+                <span aria-hidden="true">(!)</span> {{ t("quotes.missing.choose") }}
+              </p>
               <label
                 v-for="r in ['private', 'community', 'business'] as const"
                 :key="r"
@@ -483,12 +548,22 @@ const announced = computed(() => draft.announcement.value || live.value);
             <fieldset
               v-if="showDwelling"
               class="flex flex-col gap-1"
+              role="radiogroup"
               data-field="dwelling_over_two_years"
               :disabled="frozen"
+              :aria-invalid="dwellingMissing || undefined"
+              :aria-describedby="dwellingMissing ? 'dwelling-missing' : undefined"
             >
               <legend class="text-sm font-medium text-text">
                 {{ t("quotes.editor.dwelling.legend") }}
               </legend>
+              <p
+                v-if="dwellingMissing"
+                id="dwelling-missing"
+                class="text-sm font-semibold text-danger"
+              >
+                <span aria-hidden="true">(!)</span> {{ t("quotes.missing.choose") }}
+              </p>
               <div class="flex gap-4">
                 <label class="flex min-h-11 cursor-pointer items-center gap-2 text-text">
                   <input
@@ -581,10 +656,10 @@ const announced = computed(() => draft.announcement.value || live.value);
               :count="form.lines.length"
               :open="openKey === line.key"
               :readonly="frozen"
-              :errors="lineErrors(line.key)"
+              :errors="lineErrors(line)"
               :catalog="catalog"
               :can-save-catalog="canSaveCatalog(line)"
-              :calculating="draft.calculating.value"
+              :stale="draft.stale.value"
               :samples="samplesOf(line)"
               @toggle="toggleLine(line.key)"
               @remove="removeLine(line.key)"
@@ -604,13 +679,14 @@ const announced = computed(() => draft.announcement.value || live.value);
           </div>
         </section>
 
-        <QuoteVersions v-if="q.versions.length > 1" :quote="q" />
+        <QuoteVersions :quote="q" />
       </div>
 
       <aside class="mt-6 flex flex-col gap-4 lg:sticky lg:top-4 lg:mt-0">
         <QuoteTotals
           :totals="totals"
           :calculating="draft.calculating.value"
+          :stale="draft.stale.value"
           :completable="!frozen"
           @complete="onTotalsComplete"
         />
@@ -626,7 +702,7 @@ const announced = computed(() => draft.announcement.value || live.value);
     </div>
 
     <StickyBar class="lg:hidden" :label="t('quotes.editor.previewBar')">
-      <p class="flex flex-col" :class="draft.calculating.value ? 'opacity-60' : ''">
+      <p class="flex flex-col" :class="draft.stale.value ? 'opacity-60' : ''">
         <span class="text-sm text-muted">{{ totalLabel }}</span>
         <span class="num text-lg font-bold text-text">{{ totalValue }}</span>
       </p>

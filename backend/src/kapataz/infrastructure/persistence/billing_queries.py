@@ -81,7 +81,7 @@ from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.quantity import Quantity
 from kapataz.domain.billing.quote import QuoteStatus
 from kapataz.domain.customers.model import CustomerId
-from kapataz.domain.spain_time import SPAIN_TIMEZONE
+from kapataz.domain.spain_time import SPAIN_TIMEZONE, spain_date
 from kapataz.infrastructure.persistence.money import cents_to_money
 from kapataz.infrastructure.persistence.sql_errors import sqlstate_of
 from kapataz.infrastructure.persistence.tables import (
@@ -661,6 +661,17 @@ class SqlBillingQueries:
             .limit(1)
             .lateral("current_version")
         )
+        # La fecha del presupuesto es la de su último envío (ADR-034); la de un
+        # borrador que no se ha enviado nunca, la de su alta.
+        last_sent = (
+            select(func.max(QuoteVersionRow.sent_at))
+            .where(
+                QuoteVersionRow.tenant_id == QuoteRow.tenant_id,
+                QuoteVersionRow.quote_id == QuoteRow.id,
+            )
+            .scalar_subquery()
+        )
+        dated_at = func.coalesce(last_sent, QuoteRow.created_at)
         query = (
             select(
                 QuoteRow.id,
@@ -668,7 +679,7 @@ class SqlBillingQueries:
                 QuoteRow.year,
                 QuoteRow.number,
                 QuoteRow.status,
-                QuoteRow.created_at,
+                dated_at.label("dated_at"),
                 QuoteRow.customer_id,
                 CustomerRow.name.label("customer_name"),
                 current.c.id.label("version_id"),
@@ -683,12 +694,12 @@ class SqlBillingQueries:
             )
             .join(current, true())
             .where(QuoteRow.tenant_id == self._scope.tenant_id)
-            .order_by(QuoteRow.created_at.desc(), QuoteRow.id)
+            .order_by(dated_at.desc(), QuoteRow.id)
             .limit(limit)
         )
         if period is not None:
             start, end = _madrid_bounds(period)
-            query = query.where(QuoteRow.created_at >= start, QuoteRow.created_at < end)
+            query = query.where(dated_at >= start, dated_at < end)
         if customer_id is not None:
             query = query.where(QuoteRow.customer_id == customer_id)
         if statuses is not None:
@@ -699,7 +710,7 @@ class SqlBillingQueries:
                     kind=SourceKind.QUOTE,
                     id=row.id,
                     number=str(DocumentNumber(Series(row.series), row.year, row.number)),
-                    issue_date=row.created_at.astimezone(SPAIN_TIMEZONE).date(),
+                    issue_date=spain_date(row.dated_at),
                 ),
                 customer_id=CustomerId(row.customer_id),
                 customer_name=row.customer_name,

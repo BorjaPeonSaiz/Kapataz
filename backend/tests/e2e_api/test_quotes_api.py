@@ -221,6 +221,21 @@ def test_una_linea_que_ya_no_esta_es_linea_no_encontrada():
 
 
 @pytest.mark.req("RF-PR-08")
+@pytest.mark.req("RF-PR-02")
+@pytest.mark.parametrize("blank", ["", "   ", "\t\n", "\x1c", "\u00a0"])
+@pytest.mark.parametrize("use_proposal", [True, False])
+def test_una_linea_sin_concepto_es_422(blank, use_proposal):
+    with harness() as h:
+        _logged_in(h)
+        customer_id = _customer(h)
+        line = _line(description=blank, use_proposal=use_proposal)
+        response = h.post("/api/quotes", {"customer_id": customer_id, "lines": [line]})
+        proposal = h.client.get("/api/prices/proposal", params={"concept": blank})
+        usual = h.client.get("/api/prices/usual", params={"concept": blank})
+
+    assert [r.status_code for r in (response, proposal, usual)] == [422, 422, 422]
+
+
 def test_enviar_sin_datos_responde_422_con_lo_que_falta():
     with harness() as h:
         _logged_in(h)

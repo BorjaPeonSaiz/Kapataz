@@ -1448,17 +1448,17 @@ Excepción aprobada por Borja el 02/12/2026: la búsqueda sola no llega a recall
 
 ### Bloque 7 — Presupuestos
 
-- [ ] **Casos de uso:** crear, editar, versionar, cambiar estado, duplicar (RF-PR-01 a RF-PR-05).
+- [x] **Casos de uso:** crear, editar, versionar, cambiar estado, duplicar (RF-PR-01 a RF-PR-05).
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Propuesta de líneas** desde el histórico con origen de cada precio (RF-PR-02, RN-06).
+- [x] **Propuesta de líneas** desde el histórico con origen de cada precio (RF-PR-02, RN-06).
   - 🤖 `ingeniero-ia` · Opus 5.5
 - [x] **PDF del presupuesto** con ReportLab y el sistema visual (RF-PR-06). Puerto nuevo `PdfRenderPort`, con `FakePdfRender`; el PDF de factura del Bloque 8 lo reutiliza.
   - 🤖 `backend-fastapi` · Opus 5.5 + `ui-ux` · Sonnet 5.5
 - [x] **Compartir el PDF** con el menú de compartir del móvil y descarga en el portátil (RF-PR-08).
   - 🤖 `arquitecto-vue` · Opus 5.5
-- [ ] **Pantallas:** listado, editor con líneas, vista previa del PDF, tarjeta de propuesta del agente con Confirmar. ∥
+- [x] **Pantallas:** listado, editor con líneas, vista previa del PDF, tarjeta de propuesta del agente con Confirmar. ∥
   - 🤖 `arquitecto-vue` · Opus 5.5 + `ui-ux` · Sonnet 5.5
-- [ ] **Catálogo de conceptos** editable y alimentado por el histórico (RF-CF-02).
+- [x] **Catálogo de conceptos** editable y alimentado por el histórico (RF-CF-02).
   - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
 
 - [x] **Cerrar ADR-023** (precios de referencia robustos).

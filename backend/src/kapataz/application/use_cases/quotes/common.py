@@ -46,6 +46,7 @@ from kapataz.domain.billing.numbering import DocumentNumber
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.quote import (
     DEFAULT_VALIDITY_DAYS,
+    MAX_QUOTE_LINES,
     PriceReferenceKind,
     PriceSource,
     Quote,
@@ -55,10 +56,6 @@ from kapataz.domain.billing.quote import (
 from kapataz.domain.catalog.model import CatalogItemId
 from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import CustomerId
-
-# Líneas de una versión: las que caben en una pantalla de edición y en el PDF
-# sin que el presupuesto deje de ser un presupuesto.
-MAX_QUOTE_LINES = 200
 
 
 class QuoteLineNotFoundError(ApplicationError):
@@ -71,12 +68,6 @@ class QuoteVersionNotFoundError(ApplicationError):
     """El presupuesto no tiene esa versión (o el presupuesto no existe en la cuenta)."""
 
     slug = "version-no-encontrada"
-
-
-class CatalogItemNotFoundError(ApplicationError):
-    """El concepto no existe en la cuenta, o es de otra (RN-10): no se distingue."""
-
-    slug = "concepto-no-encontrado"
 
 
 class TooManyQuoteLinesError(ApplicationError):

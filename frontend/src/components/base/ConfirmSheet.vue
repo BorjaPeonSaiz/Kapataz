@@ -5,7 +5,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 
-defineProps<{
+const props = defineProps<{
   title: string;
   body?: string;
   confirmLabel: string;
@@ -13,7 +13,7 @@ defineProps<{
   /** Acción intermedia opcional (p. ej. «Guardar» entre «Salir sin guardar» y «Seguir editando»). */
   extraLabel?: string;
   danger?: boolean;
-  /** La confirmación está en curso: el botón no se puede pulsar dos veces. */
+  /** La confirmación está en curso: no se repite ni se cancela, porque la petición ya ha salido. */
   loading?: boolean;
 }>();
 const emit = defineEmits<{ confirm: []; cancel: []; extra: [] }>();
@@ -34,6 +34,10 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   if (opener?.isConnected) opener.focus();
 });
+
+function onCancel() {
+  if (!props.loading) emit("cancel");
+}
 
 function onTab(event: KeyboardEvent) {
   const nodes = [...(root.value?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
@@ -66,7 +70,7 @@ function onEnter(event: KeyboardEvent) {
 <template>
   <div
     class="fixed inset-0 z-50 flex items-end justify-center bg-text/40 p-4 sm:items-center"
-    @keydown.esc="emit('cancel')"
+    @keydown.esc="onCancel"
     @keydown.tab="onTab"
     @keydown.enter="onEnter"
   >
@@ -81,10 +85,15 @@ function onEnter(event: KeyboardEvent) {
       <p v-if="body" class="mt-2 text-text">{{ body }}</p>
       <div v-if="$slots.default" class="mt-3 text-text"><slot /></div>
       <div class="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <BaseButton ref="cancel" variant="secondary" @click="emit('cancel')">
+        <BaseButton ref="cancel" variant="secondary" :disabled="loading" @click="onCancel">
           {{ cancelLabel }}
         </BaseButton>
-        <BaseButton v-if="extraLabel" variant="secondary" @click="emit('extra')">
+        <BaseButton
+          v-if="extraLabel"
+          variant="secondary"
+          :disabled="loading"
+          @click="emit('extra')"
+        >
           {{ extraLabel }}
         </BaseButton>
         <BaseButton

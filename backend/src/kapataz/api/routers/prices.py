@@ -16,7 +16,7 @@ from fastapi import APIRouter, Query
 from kapataz.api.dependencies import CurrentUser, Services
 from kapataz.api.errors import problem_openapi_responses
 from kapataz.api.schemas.quote_mapping import price_proposal_out, usual_price_out
-from kapataz.api.schemas.quotes import PriceProposalOut, UsualPriceOut
+from kapataz.api.schemas.quotes import VISIBLE_TEXT, PriceProposalOut, UsualPriceOut
 from kapataz.application.use_cases.prices.propose_quote_lines import LinePriceRequest
 from kapataz.application.use_cases.queries.usual_price import MAX_CONCEPT_LENGTH
 from kapataz.domain.billing.line_item import MAX_LINE_DESCRIPTION_LENGTH
@@ -46,7 +46,9 @@ _UNIT = Query(
 async def usual_price(
     user: CurrentUser,
     services: Services,
-    concept: Annotated[str, Query(min_length=1, max_length=MAX_CONCEPT_LENGTH, pattern=r"\S")],
+    concept: Annotated[
+        str, Query(min_length=1, max_length=MAX_CONCEPT_LENGTH, pattern=VISIBLE_TEXT)
+    ],
     unit: Annotated[str | None, _UNIT] = None,
 ) -> UsualPriceOut:
     structlog.contextvars.bind_contextvars(use_case="get_usual_price")
@@ -72,7 +74,7 @@ async def price_proposal(
     user: CurrentUser,
     services: Services,
     concept: Annotated[
-        str, Query(min_length=1, max_length=MAX_LINE_DESCRIPTION_LENGTH, pattern=r"\S")
+        str, Query(min_length=1, max_length=MAX_LINE_DESCRIPTION_LENGTH, pattern=VISIBLE_TEXT)
     ],
     unit: Annotated[str | None, _UNIT] = None,
     catalog_item_id: Annotated[

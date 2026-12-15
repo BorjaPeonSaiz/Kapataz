@@ -15,7 +15,7 @@ import ChatSources from "./ChatSources.vue";
 import ProposalCard from "./ProposalCard.vue";
 import { toolActivityKey } from "./tools";
 import { useChatScroll } from "./useChatScroll";
-import { useShortViewport } from "./useShortViewport";
+import { useShortViewport } from "@/lib/useShortViewport";
 
 const { t } = useI18n();
 const router = useRouter();

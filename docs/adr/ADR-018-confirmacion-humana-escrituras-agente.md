@@ -6,9 +6,10 @@
 - **Modificado:** 2026-12-08. Borja pasa el registro en `audit_events` a los Bloques 7 y 8. Ver la última precisión del Bloque 6. Sigue aceptado.
 - **Modificado:** 2026-12-09 (cierre). Se cierra en la fase 4 del Bloque 6 la parte del bloque: la infraestructura de la propuesta. Lo que necesita herramientas de escritura llega con ellas en los Bloques 7 y 8. Ver «Cierre en el Bloque 6». Sigue aceptado.
 - **Modificado:** 2026-12-15. Se añade lo hecho en la fase 2.5 del Bloque 7: primer ejecutor, tarjeta y registro del evento. La decisión no cambia. Ver «Precisiones del Bloque 7 (fase 2.5)». Sigue aceptado.
+- **Modificado:** 2026-12-15 (cierre). Borja cierra la parte del Bloque 7. Ver «Cierre en el Bloque 7». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-04, RN-05, RF-PR-03, RF-FA-01, RF-FA-08, RN-F-10, RN-F-11
-- **Se cierra en:** Bloque 6. Cerrado el 09/12/2026 en su parte del Bloque 6, la infraestructura (ver «Cierre en el Bloque 6»); las herramientas de escritura, sus ejecutores, la tarjeta de confirmación y `audit_events`, en los Bloques 7 y 8.
+- **Se cierra en:** Bloque 6. Cerrado el 09/12/2026 en su parte del Bloque 6, la infraestructura (ver «Cierre en el Bloque 6»), y el 15/12/2026 en la del Bloque 7, `proponer_presupuesto` con su ejecutor, la tarjeta y `audit_events` (ver «Cierre en el Bloque 7»). Las herramientas de factura, cobro y rectificativa, en el Bloque 8.
 
 ## Contexto
 
@@ -125,4 +126,12 @@ Pruebas con una escritura de verdad:
 - `test_dos_confirmaciones_a_la_vez_crean_un_solo_presupuesto` y `test_si_ya_no_esta_al_dia_no_queda_ni_el_cliente_nuevo` (`tests/integration/persistence/test_presupuesto_del_agente_sql.py`);
 - `test_escenario_presupuesto_por_voz_con_precios_del_historico`, `test_un_segundo_confirmar_devuelve_el_mismo_presupuesto` y `test_al_undecimo_confirmar_o_descartar_en_un_minuto_responde_429` (`tests/e2e_api/test_propuestas_del_chat_api.py`).
 
-**Queda abierto:** la revisión de seguridad y el cierre formal de la parte del Bloque 7 (fases 3 y 4). Para el Bloque 8, los ejecutores de factura, cobro y rectificativa, con RN-F-10 y RN-F-11, y el paso explícito de la emisión. Sin bloque asignado, la prueba de caos del cierre del navegador y la rotación del secreto de firma (`docs/pendientes.md`).
+## Cierre en el Bloque 7 (15/12/2026)
+
+Se cumple el criterio que fijó el cierre del Bloque 6: hay un ejecutor real, con su tarjeta y su registro en `audit_events`, y la idempotencia está probada con una escritura de verdad contra PostgreSQL. Las revisiones de seguridad (fase 3) y de cierre (fase 4) no dejan abierto ningún hallazgo grave sobre la confirmación.
+
+**Queda abierto** (`docs/pendientes.md`):
+
+- para el Bloque 8, los ejecutores de factura, cobro y rectificativa, con RN-F-10 y RN-F-11, y el paso explícito de la emisión;
+- sin bloque asignado, la prueba de caos del cierre del navegador con una propuesta abierta y la rotación del secreto de firma;
+- dos propuestas con el mismo cliente nuevo, confirmadas a la vez, pueden crear dos clientes.

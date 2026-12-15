@@ -14,13 +14,18 @@ export function useLoadQuote() {
   const state = ref<LoadState>("loading");
   let seq = 0;
 
-  /** Con `n`, además la versión pedida (la actual ya viene en el presupuesto). */
-  async function load(id: string, n?: number) {
+  /**
+   * Con `n`, además la versión pedida (la actual ya viene en el presupuesto). Con `quiet` se
+   * vuelve a leer sin quitar lo que hay en pantalla, para no perder el foco ni el aviso; si falla,
+   * se queda lo que había.
+   */
+  async function load(id: string, n?: number, quiet = false) {
     const mine = ++seq;
-    state.value = "loading";
+    if (!quiet) state.value = "loading";
     const r = quotes.observe(await getQuote(id));
     if (mine !== seq) return;
     if (!r.ok) {
+      if (quiet) return;
       state.value = r.offline
         ? "offline"
         : r.type === PROBLEM.quoteNotFound || r.status === 404
@@ -28,15 +33,18 @@ export function useLoadQuote() {
           : "error";
       return;
     }
-    quote.value = r.data;
-    version.value = r.data.current_version;
-    if (n !== undefined && n !== r.data.current_version.version) {
+    if (n === undefined || n === r.data.current_version.version) {
+      quote.value = r.data;
+      version.value = r.data.current_version;
+    } else {
       const v = quotes.observe(await getQuoteVersion(id, n));
       if (mine !== seq) return;
       if (!v.ok) {
+        if (quiet) return;
         state.value = v.offline ? "offline" : v.status === 404 ? "notFound" : "error";
         return;
       }
+      quote.value = r.data;
       version.value = v.data;
     }
     state.value = "ready";

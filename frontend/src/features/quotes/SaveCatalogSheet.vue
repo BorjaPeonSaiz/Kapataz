@@ -10,13 +10,14 @@ import CatalogItemFields from "@/features/catalog/CatalogItemFields.vue";
 import {
   catalogBody,
   catalogErrors,
+  draftFromItem,
   type CatalogDraft,
   type CatalogErrors,
 } from "@/features/catalog/form";
-import ConfirmSheet from "@/features/documents/ConfirmSheet.vue";
+import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
 import { formatMoney } from "@/lib/format";
 import { useQuotesStore } from "@/stores/quotes";
-import { parseDecimal } from "./decimal";
+import { MONEY, parseDecimal } from "@/lib/decimal";
 import type { LineForm } from "./draftForm";
 
 const props = defineProps<{ line: LineForm; catalog: CatalogItem[] }>();
@@ -40,7 +41,9 @@ const norm = (s: string) => s.trim().toLowerCase();
 const existing = computed(
   () => props.catalog.find((c) => norm(c.concept) === norm(draft.value.concept)) ?? null,
 );
-const newPrice = computed(() => formatMoney(parseDecimal(draft.value.price) ?? ""));
+const newPrice = computed(() => formatMoney(parseDecimal(draft.value.price, MONEY) ?? ""));
+
+const newReference = () => catalogBody(draft.value).reference_price;
 
 async function run(task: () => ReturnType<typeof createCatalogItem>, updated: boolean) {
   busy.value = true;
@@ -60,7 +63,9 @@ async function run(task: () => ReturnType<typeof createCatalogItem>, updated: bo
 function confirm() {
   if (busy.value) return;
   if (mode.value === "exists" && existing.value) {
-    void run(() => updateCatalogItem(existing.value!.id, catalogBody(draft.value)), true);
+    // La hoja solo habla del precio: la unidad y «Es material» del catálogo no se tocan.
+    const body = { ...catalogBody(draftFromItem(existing.value)), reference_price: newReference() };
+    void run(() => updateCatalogItem(existing.value!.id, body), true);
     return;
   }
   errors.value = catalogErrors(draft.value);

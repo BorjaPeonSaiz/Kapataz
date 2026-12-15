@@ -26,7 +26,7 @@ import {
   type ReviewReasonCode,
 } from "./api";
 import { REVIEW_CONTEXT, type FieldInfo } from "./context";
-import ConfirmSheet from "./ConfirmSheet.vue";
+import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
 import CustomerBlock from "./CustomerBlock.vue";
 import ExtractionFields from "./ExtractionFields.vue";
 import { fromValues, locToPath, toValues, type ExtractionForm } from "./form";

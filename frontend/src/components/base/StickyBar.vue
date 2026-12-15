@@ -2,7 +2,7 @@
 // Barra de acción anclada abajo en móvil (docs/07 §11.1): el primario queda al alcance del
 // pulgar. Con el teclado en pantalla abierto (altura útil < 420 px) deja de ser fija y pasa al
 // final del contenido para no tapar el campo enfocado (CA-PR-117). En portátil no se ancla.
-import { useShortViewport } from "@/features/chat/useShortViewport";
+import { useShortViewport } from "@/lib/useShortViewport";
 
 defineProps<{ label?: string }>();
 const short = useShortViewport();

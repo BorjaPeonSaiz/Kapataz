@@ -295,6 +295,9 @@ server {
     listen [::]:80;
     server_name kapataz.kodigolab.es;
 
+    # Como en el bloque HTTPS: quien entra por http:// trae la misma query.
+    access_log off;
+
     # Si este nginx atiende el reto ACME por HTTP para emitir o renovar
     # certificados, copia aquí la misma location que usan los demás dominios
     # (normalmente /.well-known/acme-challenge/) antes de la redirección.

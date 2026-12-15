@@ -72,7 +72,18 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - Sin leer por `seguridad-ia`: `QuotePdfView.vue`, `QuoteLineCard.vue`, `SaveCatalogSheet.vue`, el esquema de entrada de clientes y el proxy de producción (`QuoteListView` pone la búsqueda en `?q=`: comprobar que el proxy no la registra).
   - Sin migraciones ni dependencias nuevas. Contrato regenerado. Código principal en `infrastructure/privacy/rules.py`; los demás ficheros, en el commit.
   - **Verificación del hilo principal:** backend con estáticas y trazabilidad en verde; con PostgreSQL, 4660 pruebas pasan y 14 saltadas, en una sola pasada; cobertura de `domain/` del 99 % y total del 96 %. Frontend con type-check, eslint, 608 pruebas y build. La tarjeta no se ha vuelto a mirar en el navegador. Trivy, Semgrep y gitleaks no se han repetido en local: los pasa el CI tras el push.
-- **Siguiente acción, en una sesión nueva: fase 4, cierre del bloque** con `revisor-codigo`, con el cierre formal de ADR-018 en su parte, ADR-034 y ADR-035.
+- **Fase 4, revisión de cierre: hecha (15/12/2026), con push autorizado por Borja.** Dos pasadas de `revisor-codigo` (backend y SPA). Detalle: Engram `bloque-7/revision-cierre-fase-4` y `bloque-7/revision-cierre-reparto`.
+  - SPA, 2 bloqueantes corregidos: tras descartar la versión nueva seguía abierto el editor, y deshacer el borrado de una línea ya guardada bloqueaba el guardado.
+  - SPA, el resto: cambios que se perdían al salir, duplicar o recargar; reintento del guardado tras un corte; «1.500» vale 1500 en todos los formularios (`lib/decimal.ts`); y menores. `ConfirmSheet`, `useShortViewport` y `decimal` pasan a `components/base` y `lib`.
+  - Backend: `listar_presupuestos` usa la fecha del último envío, no la del alta; una línea o una consulta de precio sin texto visible da 422 y no 500; topes, errores y nombres repetidos, unificados. Sin migraciones ni dependencias nuevas. Contrato regenerado.
+  - **ADR-034 y ADR-035, «Aceptado»; ADR-018, cerrado en la parte del Bloque 7** (Borja, 15/12/2026).
+  - CA-PR-113 cambia (Borja, 15/12/2026): la tabla de líneas se exige solo en la ficha; el editor lleva tarjetas a cualquier ancho.
+  - Aplazados por Borja a `docs/pendientes.md`: R7-B-03, R7-B-04, clientes duplicados al confirmar dos propuestas a la vez y las dos reglas que repite la SPA.
+  - `docs/plan-verificacion-kapataz.md` lleva OWASP Top 10:2025 y OWASP GenAI LLM Top 10 2026. Los marcadores `owasp("LLM0X")` siguen con la numeración de 2025; migrarlos está apuntado allí.
+  - Proxy: la configuración de nginx de `docs/operacion/despliegue.md` no registra la query en ninguno de los dos puertos.
+  - **Verificación del hilo principal:** backend con estáticas y trazabilidad en verde; con PostgreSQL, 4671 pruebas pasan y 14 saltadas por Windows o Tesseract, en una sola pasada; cobertura de `domain/` del 99 % y total del 96 %. Frontend con type-check, eslint, 631 pruebas y build. Deshaciendo uno a uno 18 arreglos de la SPA, alguna prueba falla siempre.
+  - **Recorrido en navegador (Chromium, 390 y 1280 px, servidor en memoria y datos sintéticos):** deshacer, descartar la versión nueva, corte de red, duplicar, búsqueda y precio, bien; axe sin infracciones y sin desbordes en las pantallas recorridas. Los arreglos no los ha vuelto a mirar `revisor-codigo`.
+- **Siguiente acción:** comprobar el CI de la PR #15 sobre el último commit y, con permiso de Borja, sacarla de borrador e integrarla. Después, en un PR aparte desde `main`, el README del cierre del Bloque 7; y, en una sesión nueva, el Bloque 8.
 
 ## Pendiente
 

@@ -5,7 +5,7 @@
 import { computed, reactive, watch } from "vue";
 import { useQuotesStore } from "@/stores/quotes";
 import { getPriceProposal } from "./api";
-import { isBlank } from "./decimal";
+import { isBlank } from "@/lib/decimal";
 import { proposalMark, type DraftForm, type LineForm } from "./draftForm";
 
 export function useSampleCounts(form: DraftForm) {

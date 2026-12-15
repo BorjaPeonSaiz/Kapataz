@@ -9,7 +9,7 @@ import BaseField from "@/components/base/BaseField.vue";
 import ComboBox, { type ComboOption } from "@/components/base/ComboBox.vue";
 import type { CatalogItem } from "@/features/catalog/api";
 import { formatMoney, formatQuantity } from "@/lib/format";
-import { isBlank, parseDecimal } from "./decimal";
+import { isBlank, MONEY, parseDecimal, QUANTITY } from "@/lib/decimal";
 import type { LineField, LineForm } from "./draftForm";
 import PriceOrigin from "./PriceOrigin.vue";
 import { unitChoices, unitLabel } from "./units";
@@ -25,8 +25,8 @@ const props = defineProps<{
   errors: Partial<Record<LineField, string>>;
   catalog: CatalogItem[];
   canSaveCatalog: boolean;
-  /** Los importes se atenúan mientras el servidor calcula. */
-  calculating: boolean;
+  /** Los importes no son los de lo escrito: se atenúan. */
+  stale: boolean;
   /** Muestras del histórico de una línea sin precio; `undefined` si aún no se sabe. */
   samples?: number;
 }>();
@@ -59,11 +59,11 @@ const source = computed(() =>
 const hasAmount = computed(() => line.value.amount !== null);
 // Lo que escribió la persona (no es un importe calculado): «3 ud × 45,00 €».
 const detail = computed(() => {
-  const q = formatQuantity(parseDecimal(line.value.quantity) ?? line.value.quantity);
+  const q = formatQuantity(parseDecimal(line.value.quantity, QUANTITY) ?? line.value.quantity);
   const unit = line.value.unit ? ` ${line.value.unit}` : "";
   const price = unpriced.value
     ? t("quotes.lines.noPrice")
-    : formatMoney(parseDecimal(line.value.unitPrice) ?? "");
+    : formatMoney(parseDecimal(line.value.unitPrice, MONEY) ?? "");
   return `${q}${unit} × ${price}`;
 });
 
@@ -121,7 +121,7 @@ const unitText = (value: string) => unitLabel(t, value);
       </div>
       <p
         class="num shrink-0 text-lg font-semibold text-text"
-        :class="calculating ? 'opacity-60' : ''"
+        :class="stale ? 'opacity-60' : ''"
         data-testid="line-amount"
       >
         <template v-if="hasAmount">{{ formatMoney(line.amount) }}</template>

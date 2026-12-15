@@ -6,7 +6,7 @@ import { useI18n } from "vue-i18n";
 import { problemMessageKey } from "@/api/problem";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import ComboBox, { type ComboOption } from "@/components/base/ComboBox.vue";
-import ConfirmSheet from "@/features/documents/ConfirmSheet.vue";
+import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
 import { searchCustomers, type CustomerSummary } from "@/features/customers/api";
 import { useQuotesStore } from "@/stores/quotes";
 import { duplicateQuote, type Quote } from "./api";
@@ -18,11 +18,14 @@ const emit = defineEmits<{ done: [copy: Quote]; cancel: [] }>();
 const { t } = useI18n();
 const quotes = useQuotesStore();
 
-const chosen = ref<{ id: string; name: string }>({
+// `null` en cuanto se cambia el texto: el cliente de la copia es siempre uno elegido, nunca el
+// anterior con otro nombre escrito encima.
+const chosen = ref<{ id: string; name: string } | null>({
   id: props.quote.customer.id,
   name: props.quote.customer.name,
 });
-const text = ref(chosen.value.name);
+const text = ref(props.quote.customer.name);
+const asked = ref(false);
 const results = ref<CustomerSummary[]>([]);
 const failure = ref("");
 const busy = ref(false);
@@ -35,7 +38,8 @@ async function search(q: string) {
   if (mine === seq && r.ok) results.value = r.data.items;
 }
 watch(text, (value) => {
-  if (value === chosen.value.name) return;
+  if (value === chosen.value?.name) return;
+  chosen.value = null;
   clearTimeout(timer);
   timer = setTimeout(() => void search(value.trim()), SEARCH_DELAY_MS);
 });
@@ -48,7 +52,12 @@ const options = computed<ComboOption[]>(() =>
 const resultsLabel = computed(() =>
   t("quotes.create.customerResults", { count: options.value.length }, options.value.length),
 );
-const otherCustomer = computed(() => chosen.value.id !== props.quote.customer.id);
+const otherCustomer = computed(
+  () => chosen.value !== null && chosen.value.id !== props.quote.customer.id,
+);
+const customerError = computed(() =>
+  asked.value && !chosen.value ? t("quotes.duplicate.customerRequired") : undefined,
+);
 
 function onSelect(option: ComboOption) {
   chosen.value = { id: option.id, name: option.label };
@@ -57,11 +66,14 @@ function onSelect(option: ComboOption) {
 
 async function confirm() {
   if (busy.value) return;
+  asked.value = true;
+  const customer = chosen.value;
+  if (!customer) return;
   busy.value = true;
   failure.value = "";
   try {
     const r = quotes.observe(
-      await duplicateQuote(props.quote.id, otherCustomer.value ? chosen.value.id : undefined),
+      await duplicateQuote(props.quote.id, otherCustomer.value ? customer.id : undefined),
     );
     if (r.ok) emit("done", r.data);
     else failure.value = r.offline ? t("errors.network") : t(problemMessageKey(r));
@@ -86,6 +98,7 @@ async function confirm() {
       :label="t('quotes.duplicate.customer')"
       :options="options"
       :results-label="resultsLabel"
+      :error="customerError"
       :maxlength="200"
       @select="onSelect"
     />

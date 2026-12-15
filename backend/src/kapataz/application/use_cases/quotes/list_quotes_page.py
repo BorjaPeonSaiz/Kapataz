@@ -29,7 +29,7 @@ class QuotePage:
     counts: Mapping[QuoteStatus, int]
 
 
-class ListQuotes:
+class ListQuotesPage:
     def __init__(self, uow_factory: UnitOfWorkFactory) -> None:
         self._uow_factory = uow_factory
 

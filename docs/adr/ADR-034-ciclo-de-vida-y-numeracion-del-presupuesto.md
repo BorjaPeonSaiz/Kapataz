@@ -1,10 +1,11 @@
 # ADR-034 — Ciclo de vida y numeración del presupuesto
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
 - **Fecha:** 2026-12-10
+- **Modificado:** 2026-12-15. Borja lo acepta al cerrar el Bloque 7 (fase 4), con el ciclo de vida probado en el dominio, en PostgreSQL y en la API.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-PR-01 a RF-PR-08, RN-02, RN-03, RN-04, RN-06, RN-07, RN-F-13 (historias HU-01, HU-02 y HU-19)
-- **Se cierra en:** Bloque 7
+- **Se cierra en:** Bloque 7. Cerrado el 15/12/2026.
 
 > Recoge la propuesta de la fase 1 del Bloque 7 (decisiones D1 a D3, aprobadas por Borja el 10/12/2026 con las respuestas P3, P4 y P9) y las decisiones D1, D2, D4 y D5 de `docs/07-diseno-presupuestos.md` §15 (Borja, 10/12/2026). Para no confundir las dos series, aquí se citan como «D1 de la fase 1» y «D1 de `docs/07`».
 
@@ -50,7 +51,7 @@ Se elige la opción 2, con versiones inmutables al enviar.
   - el destinatario y, con un particular o una comunidad, la antigüedad de la vivienda (RN-F-13).
 
   Si falta algo, lanza `QuoteNotReadyToSendError` (slug `faltan-datos-para-enviar`) con la lista `missing` de `MissingQuoteData`: un dato por código (`lines`, `recipient_type`, `dwelling_over_two_years`) y uno por cada línea sin precio (`line_price` con su `line_id`). La API la pasa tal cual en el 422; el mensaje solo lleva códigos, nunca un concepto.
-- **La fecha del presupuesto es la del envío** (D1 de `docs/07`). `send` guarda `sent_at` en la versión, y `valid_until` es el día del envío en España más `validity_days`. La vista previa de un borrador enseña la fecha de hoy como provisional (`valid_until_if_sent_on`).
+- **La fecha del presupuesto es la del envío** (D1 de `docs/07`). `send` guarda `sent_at` en la versión, y `valid_until` es el día del envío en España más `validity_days`. La vista previa de un borrador enseña la fecha de hoy como provisional (`valid_until_if_sent_on`). Las consultas del agente por periodo usan la fecha del último envío y, si no se ha enviado nunca, la del alta.
 - **Una versión enviada no cambia**, ni ella ni sus líneas. Modificar un enviado (`revise`) crea la versión n+1 en borrador; el presupuesto pasa a borrador y la versión n sigue guardada tal cual. La base de datos lo repite con el trigger `KZQ02` (UPDATE o DELETE de una `quote_versions` con `sent_at`, e INSERT, UPDATE o DELETE de `quote_lines` de una versión enviada).
 - **El envío no se revierte** (D2 de `docs/07`). Si el usuario cancela el menú de compartir, el presupuesto sigue enviado. No hay transición de enviado a borrador.
 

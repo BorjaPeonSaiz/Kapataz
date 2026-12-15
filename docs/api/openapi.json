@@ -4839,7 +4839,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 120,
-              "pattern": "\\S",
+              "pattern": "[^\\s\\x00-\\x1f]",
               "title": "Concept"
             }
           },
@@ -4924,7 +4924,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 1000,
-              "pattern": "\\S",
+              "pattern": "[^\\s\\x00-\\x1f]",
               "title": "Concept"
             }
           },
@@ -7290,6 +7290,7 @@
             "type": "string",
             "maxLength": 1000,
             "minLength": 1,
+            "pattern": "[^\\s\\x00-\\x1f]",
             "title": "Description"
           },
           "quantity": {

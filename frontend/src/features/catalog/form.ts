@@ -1,10 +1,13 @@
 // Formulario de un concepto del catálogo (docs/07 §9.2): concepto, unidad, precio de referencia
 // sin IVA (obligatorio y mayor que 0) y «Es material».
-import { isBlank, parseDecimal, toInput } from "@/features/quotes/decimal";
+import { decimalProblem, isBlank, MONEY, parseDecimal, toInput } from "@/lib/decimal";
 import type { CatalogItem, CatalogItemBody } from "./api";
 
 export type CatalogDraft = { concept: string; unit: string; price: string; isMaterial: boolean };
-export type CatalogErrors = { concept?: "errorName"; price?: "errorPrice" | "errorNumber" };
+export type CatalogErrors = {
+  concept?: "errorName";
+  price?: "errorPrice" | "errorNumber" | "errorDecimals" | "errorTooBig";
+};
 
 export const emptyCatalogDraft = (): CatalogDraft => ({
   concept: "",
@@ -25,10 +28,12 @@ export function draftFromItem(item: CatalogItem): CatalogDraft {
 export function catalogErrors(d: CatalogDraft): CatalogErrors {
   const errors: CatalogErrors = {};
   if (isBlank(d.concept)) errors.concept = "errorName";
-  const price = parseDecimal(d.price);
+  const problem = decimalProblem(d.price, MONEY);
   if (isBlank(d.price)) errors.price = "errorPrice";
-  else if (price === null) errors.price = "errorNumber";
-  else if (Number(price) <= 0) errors.price = "errorPrice";
+  else if (problem === "number") errors.price = "errorNumber";
+  else if (problem === "tooBig") errors.price = "errorTooBig";
+  else if (problem) errors.price = "errorDecimals";
+  else if (Number(parseDecimal(d.price, MONEY)) <= 0) errors.price = "errorPrice";
   return errors;
 }
 
@@ -36,7 +41,7 @@ export function catalogBody(d: CatalogDraft): CatalogItemBody {
   return {
     concept: d.concept.trim(),
     unit: d.unit,
-    reference_price: parseDecimal(d.price) ?? d.price,
+    reference_price: parseDecimal(d.price, MONEY) ?? d.price,
     is_material: d.isMaterial,
   };
 }
