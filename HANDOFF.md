@@ -63,8 +63,8 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - **Auditoría en navegador (Chromium con axe-core; 360 px, 320 px oscuro con movimiento reducido y 1280 px; servidor en memoria y datos sintéticos):** presupuestos, vista previa, hojas, catálogo y sugerencias, sin infracciones ni desbordes. Es un guion suelto, no una prueba del repositorio. Lo que queda del chat y pasarla a Playwright, en `docs/pendientes.md`, Bloque 11.
   - Ficheros nuevos: `backend/tests/integration/test_api_presupuestos.py`, `backend/tests/integration/persistence/test_presupuestos_a_la_vez.py` y `frontend/src/features/quotes/QuoteView.test.ts`.
   - **Verificación del hilo principal:** backend con estáticas y trazabilidad en verde; con PostgreSQL, 4591 pruebas pasan y 14 saltadas por Windows o Tesseract, en una sola pasada; cobertura de `domain/` del 99 % y total del 96 %. Frontend con type-check, eslint, 606 pruebas y build. Trivy, Semgrep, bandit, `pip-audit` y `npm audit` (nivel alto) sin hallazgos.
-- **PR #15, en borrador contra `main`:** abierta, con el CI en verde sobre `3638ddb` (15/12/2026). Sacarla de borrador e integrarla necesita el permiso de Borja.
-- **Fase 3, revisión de seguridad: hecha (15/12/2026), en un commit local, sin push.** Tres pasadas de `seguridad-ia`; ningún cruce entre cuentas. Detalle: ADR-030, «Precisiones del Bloque 7», y Engram `bloque-7/seguridad-fase-3`.
+- **PR #15, en borrador contra `main`:** abierta, con el CI en verde sobre `4731e8d`, con la fase 3 incluida (15/12/2026). Sacarla de borrador e integrarla necesita el permiso de Borja.
+- **Fase 3, revisión de seguridad: hecha (15/12/2026), en `4731e8d`, con push.** Tres pasadas de `seguridad-ia`; ningún cruce entre cuentas. Detalle: ADR-030, «Precisiones del Bloque 7», y Engram `bloque-7/seguridad-fase-3`.
   - Corregido: S7-01 (nombres ya tapados que volvían en claro a Claude en el resultado de `proponer_presupuesto`; con Presidio real, de 71 de 97 a 0), S7-02 (la tarjeta enseña el asunto y la marca de material), 503 `consulta-sin-tiempo` y el tiempo límite de las consultas, que seguía puesto durante el guardado.
   - Corregido también, de antes del bloque: en el chat, datos tras un salto de línea o con comillas dentro de un JSON; y, también en la ingesta, nombres con tildes que no son del español («ă», «ę», «ő»), aunque estuvieran registrados.
   - La última pasada no ha vuelto a mirar los arreglos de S7-R-04 y S7-R-05. El revisor no lo pedía si las pruebas nuevas y la medida con Presidio salían bien, y así ha sido.
@@ -72,7 +72,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - Sin leer por `seguridad-ia`: `QuotePdfView.vue`, `QuoteLineCard.vue`, `SaveCatalogSheet.vue`, el esquema de entrada de clientes y el proxy de producción (`QuoteListView` pone la búsqueda en `?q=`: comprobar que el proxy no la registra).
   - Sin migraciones ni dependencias nuevas. Contrato regenerado. Código principal en `infrastructure/privacy/rules.py`; los demás ficheros, en el commit.
   - **Verificación del hilo principal:** backend con estáticas y trazabilidad en verde; con PostgreSQL, 4660 pruebas pasan y 14 saltadas, en una sola pasada; cobertura de `domain/` del 99 % y total del 96 %. Frontend con type-check, eslint, 608 pruebas y build. La tarjeta no se ha vuelto a mirar en el navegador. Trivy, Semgrep y gitleaks no se han repetido en local: los pasa el CI tras el push.
-- **Siguiente acción: con el permiso de Borja, push y comprobar el CI de la PR #15.** Después, en una sesión nueva, fase 4: cierre del bloque con `revisor-codigo`, con el cierre formal de ADR-018 en su parte, ADR-034 y ADR-035.
+- **Siguiente acción, en una sesión nueva: fase 4, cierre del bloque** con `revisor-codigo`, con el cierre formal de ADR-018 en su parte, ADR-034 y ADR-035.
 
 ## Pendiente
 
