@@ -58,6 +58,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - Ficheros nuevos: la migración 0020, `application/use_cases/search/index_quote.py`, `tests/integration/search/test_presupuestos_de_la_app.py` y `tests/unit/application/search/test_indexado_presupuesto.py`. Los demás, en `git status`.
   - **Verificación del hilo principal:** estáticas y trazabilidad en verde; con PostgreSQL, 4580 pruebas pasan, 14 saltadas y 2 fallos, ya arreglados (`test_seed_demo.py` no contaba las tareas de los presupuestos). Tras el arreglo, que solo toca esa prueba, se repitieron ese fichero y los de búsqueda (118, en verde), no la suite entera. Cobertura de `domain/` del 99 %. El frontend no cambia y no se ha vuelto a ejecutar.
 - **Siguiente acción: fase 2.7, QA del bloque**, en una sesión nueva. Incluye schemathesis con caminos felices (decisión de la fase 1).
+  - **Al terminarla, push y PR en borrador contra `main`: autorizado por Borja (15/12/2026),** para esta rama y solo con la verificación en verde. Antes del push, Trivy y gitleaks en local; después, seguir el CI. Sacar la PR de borrador e integrarla necesita su permiso.
 - Fases que quedan: 2.7 QA; 3 revisión de seguridad; 4 cierre (con el cierre formal de ADR-018 en su parte del bloque, ADR-034 y ADR-035).
 
 ## Pendiente
@@ -67,7 +68,7 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 - README, al cerrar el bloque: su párrafo sobre los agentes dice que el hilo principal delega el desarrollo; ya no es así desde el 15/12/2026.
 - Icono de éxito de `BaseAlert.vue`: usa el mismo trazado que tenía la tarjeta antes de añadirle `fill-rule="evenodd"`; probablemente sale como un círculo sólido. Comprobarlo y corregirlo.
 - Fuentes del chat: los presupuestos ya tienen vista, pero se citan sin enlace (RF-CO-03, CA-CH-25; `docs/pendientes.md`). Decidir con Borja si entra en este bloque.
-- Antes del push: Trivy y gitleaks en local (skill `kapataz-verificar`, §5), porque la 2.4 cambia dependencias.
+- Antes del push, al terminar la 2.7: Trivy y gitleaks en local (skill `kapataz-verificar`, §5), porque la 2.4 cambia dependencias.
 - CI, job `imagen`: el paso «Logs de Compose si algo falla» ya no falla si el job cae antes del arranque (en `main` desde `0bd455c`). Aún no se ha visto en una ejecución fallida con el arreglo; el fallo del 09/12/2026 fue en `deps-vue-i18n`, que no lo tenía.
 
 ## Trampas del entorno
