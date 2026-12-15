@@ -9,7 +9,7 @@ from uuid import UUID
 
 import pytest
 
-from kapataz.application.ports.search import SearchHit
+from kapataz.application.ports.search import SearchHit, SearchOrigin
 from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import SourceDocumentId
@@ -29,7 +29,8 @@ pytestmark = pytest.mark.req("RF-CO-06")
 
 def _evidence(document: str, *, by_text: bool, similarity: float | None) -> HitEvidence:
     hit = SearchHit(
-        source_document_id=SourceDocumentId(UUID(int=len(document))),
+        document_id=SourceDocumentId(UUID(int=len(document))),
+        origin=SearchOrigin.HISTORICAL,
         document_kind=DocumentKind.INVOICE,
         customer_id=CustomerId(UUID(int=1)),
         issue_date=date(2026, 1, 1),

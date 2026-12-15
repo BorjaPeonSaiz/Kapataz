@@ -38,7 +38,10 @@ class IndexingStatus(StrEnum):
     INDEXED = "indexado"
     # El documento no tiene histórico (no está aprobado o lo han excluido).
     NOT_APPROVED = "sin_historico"
-    # El histórico ha cambiado entre la lectura y la escritura: otro indexado lo hará.
+    # El presupuesto de la app no existe o nunca se ha enviado (``IndexQuote``).
+    NOT_SENT = "sin_enviar"
+    # Ha cambiado entre la lectura y la escritura (otro histórico u otra versión
+    # enviada): otro indexado lo hará.
     SUPERSEDED = "sustituido"
 
 
@@ -67,7 +70,7 @@ class IndexHistoricalDocument:
             return IndexingResult(IndexingStatus.NOT_APPROVED)
 
         chunks = chunk_historical(historical)
-        vectors, failure = await self._vectors([chunk.text for chunk in chunks])
+        vectors, failure = await vectors_of(self._embeddings, [chunk.text for chunk in chunks])
         model = None if vectors is None or self._embeddings is None else self._embeddings.model
 
         async with self._uow_factory() as uow:
@@ -88,19 +91,22 @@ class IndexHistoricalDocument:
             vector_failure=failure,
         )
 
-    async def _vectors(self, texts: list[str]) -> tuple[tuple[Vector, ...] | None, str | None]:
-        """Los vectores, o None y el tipo del error si el modelo falla.
 
-        Todo el documento en una llamada: el adaptador decide cómo calcularlo
-        (``LocalEmbeddings`` lo hace texto a texto, para que el tiempo máximo
-        de la tarea pueda cortar entre uno y otro, S5-01).
-        """
-        if self._embeddings is None:
-            return None, None
-        try:
-            vectors = await self._embeddings.embed_documents(texts)
-        except EmbeddingError as error:
-            # Solo el tipo: el mensaje no lleva el texto, pero así no depende
-            # de que el adaptador lo cumpla.
-            return None, type(error).__name__
-        return vectors, None
+async def vectors_of(
+    embeddings: EmbeddingPort | None, texts: list[str]
+) -> tuple[tuple[Vector, ...] | None, str | None]:
+    """Los vectores de ``texts``, o None y el tipo del error si el modelo falla.
+
+    Todo el documento en una llamada: el adaptador decide cómo calcularlo
+    (``LocalEmbeddings`` lo hace texto a texto, para que el tiempo máximo
+    de la tarea pueda cortar entre uno y otro, S5-01).
+    """
+    if embeddings is None:
+        return None, None
+    try:
+        vectors = await embeddings.embed_documents(texts)
+    except EmbeddingError as error:
+        # Solo el tipo: el mensaje no lleva el texto, pero así no depende
+        # de que el adaptador lo cumpla.
+        return None, type(error).__name__
+    return vectors, None

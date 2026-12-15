@@ -2,7 +2,9 @@
 
 El dominio comprueba que no falta nada (422 ``faltan-datos-para-enviar`` con
 la lista ``missing``) y fija la versión con la hora del envío, que es la fecha
-del presupuesto. No se revierte. Deja el evento ``quote_sent`` (ADR-035).
+del presupuesto. No se revierte. Deja el evento ``quote_sent`` (ADR-035) y
+encola su indexado en la misma transacción: desde que el worker lo procesa,
+sale al buscar trabajos parecidos (ADR-007, «Bloque 7»).
 
 ``seed_demo`` usa este mismo caso de uso, con un reloj fijado en la fecha de
 cada presupuesto de la demostración.
@@ -57,6 +59,7 @@ class SendQuote:
                 new_id=self._new_id,
                 details={"version": saved.current_version.version},
             )
+            await uow.indexing_queue.enqueue_quote(tenant_id, quote_id)
             view = await quote_view(uow, saved)
             await uow.commit()
         return view

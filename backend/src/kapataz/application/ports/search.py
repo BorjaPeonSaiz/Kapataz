@@ -1,7 +1,8 @@
-"""SearchPort: búsqueda híbrida de trabajos parecidos en el histórico (RF-CO-04, ADR-007).
+"""SearchPort: búsqueda híbrida de trabajos parecidos (RF-CO-04, ADR-007).
 
 La búsqueda combina dos listas sobre los fragmentos (``chunks``) de los
-documentos aprobados del histórico (RN-08):
+documentos aprobados del histórico (RN-08) y de los presupuestos que la app ha
+enviado, en su última versión enviada (ADR-007, «Bloque 7»):
 
 - **texto**, en español con ``unaccent``: encuentra nombres propios y
   términos exactos («magnetotérmico», el nombre de un cliente);
@@ -25,7 +26,7 @@ fragmentos que lo han traído.
 
 El indexado escribe con ``SearchIndexRepository`` (en la unidad de trabajo) y
 se encola con ``IndexingQueue`` en la misma transacción que aprueba el
-documento (ADR-026).
+documento o envía el presupuesto (ADR-026).
 """
 
 __all__ = [
@@ -40,9 +41,11 @@ __all__ = [
     "SearchHit",
     "SearchIndexRepository",
     "SearchMode",
+    "SearchOrigin",
     "SearchPort",
     "SearchQuery",
     "SearchResult",
+    "SearchedDocumentId",
 ]
 
 from collections.abc import Sequence
@@ -53,7 +56,9 @@ from typing import Final, Protocol
 
 from kapataz.application.ports.embeddings import EmbeddingModel, Vector
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.billing.ids import QuoteId, QuoteVersionId
 from kapataz.domain.billing.money import Money
+from kapataz.domain.billing.quote import QuoteStatus
 from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import HistoricalInvoiceId, HistoricalQuoteId, SourceDocumentId
@@ -63,6 +68,19 @@ from kapataz.domain.documents.ids import HistoricalInvoiceId, HistoricalQuoteId,
 DEFAULT_RESULTS: Final = 5
 MAX_RESULTS: Final = 20
 MAX_QUERY_LENGTH: Final = 500
+
+
+# Lo que devuelve la búsqueda: un documento importado o un presupuesto de la app.
+type SearchedDocumentId = SourceDocumentId | QuoteId
+
+
+class SearchOrigin(StrEnum):
+    """De dónde sale un documento encontrado, y por tanto de qué es su id."""
+
+    # Un documento importado y aprobado: el id es el de ``source_documents``.
+    HISTORICAL = "historical"
+    # Un presupuesto enviado con la app: el id es el de ``quotes``.
+    APP_QUOTE = "app_quote"
 
 
 class ChunkKind(StrEnum):
@@ -78,20 +96,26 @@ class ChunkKind(StrEnum):
 class Chunk:
     """Un fragmento listo para indexar: texto y metadatos para filtrar en SQL.
 
-    Lo produce ``application.search.chunking.chunk_historical``. ``amount`` es
-    la base imponible: la del documento (suma del desglose) en el fragmento
-    del documento y la de la línea en el de cada línea. Es lo que se aprobó,
-    nunca un cálculo del modelo (RN-02).
+    Lo produce ``application.search.chunking`` (``chunk_historical`` o
+    ``chunk_quote``). ``amount`` es la base imponible: la del documento (suma
+    del desglose) en el fragmento del documento y la de la línea en el de cada
+    línea. Es lo que se aprobó o se envió, nunca un cálculo del modelo (RN-02).
 
-    ``historical_id`` es la factura o el presupuesto del histórico del que
-    sale (``chunks`` se borra en cascada con él, RN-08) y ``line_position``,
-    la posición de su línea (``historical_lines.position``, desde 0), o None
-    en el fragmento del documento.
+    Sale de uno de los dos orígenes, y solo de uno:
+
+    - ``historical_id``: la factura o el presupuesto del histórico, con su
+      documento importado (``source_document_id``). ``chunks`` se borra en
+      cascada con él (RN-08);
+    - ``quote_version_id``: la versión enviada de un presupuesto de la app.
+
+    ``line_position`` es la posición de la línea en su documento, desde 0
+    (como ``historical_lines.position``), o None en el fragmento del documento.
     """
 
     tenant_id: TenantId
-    source_document_id: SourceDocumentId
-    historical_id: HistoricalInvoiceId | HistoricalQuoteId
+    source_document_id: SourceDocumentId | None = None
+    historical_id: HistoricalInvoiceId | HistoricalQuoteId | None = None
+    quote_version_id: QuoteVersionId | None = None
     line_position: int | None
     kind: ChunkKind
     text: str = field(repr=False)
@@ -99,6 +123,13 @@ class Chunk:
     customer_id: CustomerId
     issue_date: date
     amount: Money
+
+    def __post_init__(self) -> None:
+        if (self.historical_id is None) == (self.quote_version_id is None) or (
+            self.historical_id is None
+        ) != (self.source_document_id is None):
+            msg = "Un fragmento sale del histórico, con su documento, o de un presupuesto."
+            raise ValueError(msg)
 
 
 class SearchMode(StrEnum):
@@ -123,7 +154,7 @@ class SearchFilters:
 
     def __post_init__(self) -> None:
         if self.kind is DocumentKind.OTHER:
-            raise ValueError("El histórico solo tiene facturas y presupuestos.")
+            raise ValueError("Solo se buscan facturas y presupuestos.")
         if (
             self.issued_from is not None
             and self.issued_to is not None
@@ -156,8 +187,8 @@ class MatchedChunk:
     """Un fragmento que ha traído el documento, con su posición en cada lista.
 
     ``line_position`` identifica el fragmento dentro de su documento: None en
-    el del documento y, en el de una línea, su posición en el histórico (desde
-    0, como ``historical_lines.position``). ``text_rank`` y ``vector_rank`` son su
+    el del documento y, en el de una línea, su posición (desde 0, como
+    ``Chunk.line_position``). ``text_rank`` y ``vector_rank`` son su
     posición (desde 1) en la lista de texto y en la de vectores; None si esa
     lista no lo trae. ``amount`` es la base imponible del documento o de la
     línea, tal como se aprobó: nunca la calcula el modelo (RN-02).
@@ -173,7 +204,12 @@ class MatchedChunk:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SearchHit:
-    """Un documento del histórico encontrado, con su puntuación RRF.
+    """Un documento encontrado, con su puntuación RRF.
+
+    ``origin`` dice si es un documento importado o un presupuesto enviado con
+    la app, y ``document_id`` es el id de ese documento o de ese presupuesto.
+    De un presupuesto de la app vienen además su número y su estado de ahora,
+    para citarlo (RF-CO-03); de uno importado van a None.
 
     ``document_kind`` es la clase del documento (factura o presupuesto); de
     qué parte sale cada fragmento lo dice ``MatchedChunk.kind``. ``text_rank`` y
@@ -186,10 +222,14 @@ class SearchHit:
     Sirve para decidir cuándo no hay ningún trabajo parecido (hueco 22).
     ``suspicious`` dice si el documento de origen tiene marcado contenido
     sospechoso en la ingesta (S5-07, LLM01): el agente lo trata con más
-    cautela y el turno ya no admite escrituras (ADR-019).
+    cautela y el turno ya no admite escrituras (ADR-019). Un presupuesto de la
+    app no tiene documento de origen, pero su texto lleva el nombre del
+    cliente, que puede venir de uno: cuenta el histórico de ese cliente, como
+    en las consultas (S6-06).
     """
 
-    source_document_id: SourceDocumentId
+    document_id: SearchedDocumentId
+    origin: SearchOrigin
     document_kind: DocumentKind
     customer_id: CustomerId
     issue_date: date
@@ -199,6 +239,8 @@ class SearchHit:
     chunks: tuple[MatchedChunk, ...]
     vector_similarity: float | None = None
     suspicious: bool = False
+    quote_number: str | None = None
+    quote_status: QuoteStatus | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,7 +253,7 @@ class SearchResult:
 
 class SearchPort(Protocol):
     async def search(self, tenant_id: TenantId, query: SearchQuery) -> SearchResult:
-        """Busca en el histórico aprobado de la cuenta ``tenant_id``.
+        """Busca en el histórico aprobado y en los presupuestos enviados de ``tenant_id``.
 
         Devuelve como mucho ``query.limit`` documentos, nunca uno de otra cuenta
         (RN-10) ni uno sin aprobar o excluido (RN-08). Si el modelo de
@@ -242,6 +284,35 @@ class SearchIndexRepository(Protocol):
         """Los documentos de la cuenta con histórico (los aprobados), para reindexarlos."""
         ...
 
+    async def lock_quote(self, quote_id: QuoteId) -> QuoteVersionId | None:
+        """La última versión enviada del presupuesto, con él bloqueado con ``FOR SHARE``.
+
+        El indexado lo pide antes de escribir los fragmentos. Un envío
+        simultáneo espera a que el indexado confirme y encola el suyo, o llegó
+        antes y aquí se ve ya su versión: nunca quedan los fragmentos de una
+        versión anterior. None si no existe en la cuenta o nunca se ha enviado.
+        """
+        ...
+
+    async def indexable_quotes(self) -> tuple[QuoteId, ...]:
+        """Los presupuestos de la cuenta con alguna versión enviada, para reindexarlos."""
+        ...
+
+    async def replace_quote(
+        self,
+        quote_id: QuoteId,
+        chunks: Sequence[Chunk],
+        *,
+        vectors: Sequence[Vector] | None,
+        model: EmbeddingModel | None,
+    ) -> None:
+        """Como ``replace_document``, con los fragmentos de una versión de ``quote_id``.
+
+        Borra los de **cualquier** versión del presupuesto: solo queda
+        indexada la que se escribe.
+        """
+        ...
+
     async def replace_document(
         self,
         historical_id: HistoricalInvoiceId | HistoricalQuoteId,
@@ -266,4 +337,8 @@ class IndexingQueue(Protocol):
 
         Como la ingesta: solo identificadores y el reparto justo entre cuentas.
         """
+        ...
+
+    async def enqueue_quote(self, tenant_id: TenantId, quote_id: QuoteId) -> None:
+        """Lo mismo, con el indexado de un presupuesto que se acaba de enviar."""
         ...

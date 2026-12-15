@@ -84,6 +84,7 @@ from kapataz.application.agent.similar_work import is_relevant
 from kapataz.application.ports.embeddings import EmbeddingPort, Vector
 from kapataz.application.ports.search import (
     DEFAULT_RESULTS,
+    SearchedDocumentId,
     SearchHit,
     SearchMode,
     SearchQuery,
@@ -418,8 +419,8 @@ async def run_query(
 ) -> QueryRun:
     search_query = SearchQuery(text=query.text, limit=CUTOFF)
 
-    def stable(document: SourceDocumentId) -> str:
-        found = demo.documents.get(document)
+    def stable(document: SearchedDocumentId) -> str:
+        found = demo.documents.get(SourceDocumentId(document))
         if found is None:
             msg = f"la búsqueda ha devuelto un documento ajeno a la demo de {demo.trade.value}."
             raise MeasureError(msg)
@@ -430,7 +431,7 @@ async def run_query(
     text_ms = (time.perf_counter() - started) * 1000
     if text_result.mode is not SearchMode.TEXT_ONLY:
         raise MeasureError("la búsqueda sin modelo no ha ido solo por texto.")
-    ranked = {Mode.TEXT: tuple(stable(hit.source_document_id) for hit in text_result.hits)}
+    ranked = {Mode.TEXT: tuple(stable(hit.document_id) for hit in text_result.hits)}
 
     vector: Vector | None = None
     hybrid_ms = embed_ms = None
@@ -442,9 +443,9 @@ async def run_query(
         hybrid_ms = (time.perf_counter() - started) * 1000
         if hybrid.mode is not SearchMode.HYBRID:
             raise MeasureError("la búsqueda híbrida ha caído a solo texto: el modelo ha fallado.")
-        ranked[Mode.HYBRID] = tuple(stable(hit.source_document_id) for hit in hybrid.hits)
+        ranked[Mode.HYBRID] = tuple(stable(hit.document_id) for hit in hybrid.hits)
         vector_only_hits = sum(hit.text_rank is None for hit in hybrid.hits)
-        evidence = tuple(HitEvidence.of(stable(hit.source_document_id), hit) for hit in hybrid.hits)
+        evidence = tuple(HitEvidence.of(stable(hit.document_id), hit) for hit in hybrid.hits)
         started = time.perf_counter()
         vector = await embeddings.embed_query(query.text)
         embed_ms = (time.perf_counter() - started) * 1000
@@ -461,7 +462,7 @@ async def run_query(
             "híbrida",
         )
         ranked[Mode.VECTOR] = tuple(
-            stable(document.source_document_id) for document in fuse([], lists.vector, limit=CUTOFF)
+            stable(document.document_id) for document in fuse([], lists.vector, limit=CUTOFF)
         )
     return QueryRun(
         ranked=ranked,
@@ -476,10 +477,10 @@ async def run_query(
 def _same(
     fused: Sequence[FusedDocument],
     expected: Sequence[str],
-    stable: Callable[[SourceDocumentId], str],
+    stable: Callable[[SearchedDocumentId], str],
     mode: str,
 ) -> None:
-    got = tuple(stable(document.source_document_id) for document in fused)
+    got = tuple(stable(document.document_id) for document in fused)
     if got != tuple(expected):
         msg = f"el arnés no reproduce la búsqueda {mode} de SearchPort: la medida no es fiable."
         raise MeasureError(msg)

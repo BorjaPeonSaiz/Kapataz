@@ -166,10 +166,13 @@ class MemoryState:
     ai_usage: dict[UUID, "AiUsageRecord"] = field(default_factory=dict)
     pending_actions: dict[PendingActionId, PendingAction] = field(default_factory=dict)
     audit_events: dict[AuditEventId, AuditEvent] = field(default_factory=dict)
-    # Índice de búsqueda: fragmentos de cada histórico, con sus vectores y su modelo.
+    # Índice de búsqueda: fragmentos de cada histórico (por su id) y de cada
+    # presupuesto de la app (por el suyo), con sus vectores y su modelo.
     search_index: dict[UUID, "IndexedDocument"] = field(default_factory=dict)
     # Tareas de indexado encoladas, en orden: (cuenta, documento).
     queued_indexing: dict[int, tuple[TenantId, SourceDocumentId]] = field(default_factory=dict)
+    # Lo mismo, de presupuestos enviados: (cuenta, presupuesto).
+    queued_quote_indexing: dict[int, tuple[TenantId, QuoteId]] = field(default_factory=dict)
 
     def copy(self) -> "MemoryState":
         # Las entidades son inmutables: basta con copiar los diccionarios.
@@ -180,7 +183,7 @@ class MemoryState:
 
 @dataclass(frozen=True)
 class IndexedDocument:
-    """Lo que guardan ``chunks`` y ``chunk_embeddings`` de un documento del histórico."""
+    """Lo que guardan ``chunks`` y ``chunk_embeddings`` de un documento o un presupuesto."""
 
     tenant_id: TenantId
     chunks: tuple[Chunk, ...]
@@ -590,11 +593,59 @@ class MemorySearchIndex(_Scoped):
             model=model,
         )
 
+    async def lock_quote(self, quote_id: QuoteId) -> QuoteVersionId | None:
+        quote = self._visible(self._s.quotes.get(quote_id))
+        if quote is None:
+            return None
+        self._uow.lock_log.append(f"quote-share:{quote.id}")
+        return None if quote.last_sent_version is None else quote.last_sent_version.id
+
+    async def indexable_quotes(self) -> tuple[QuoteId, ...]:
+        return tuple(
+            sorted(
+                (
+                    q.id
+                    for q in self._s.quotes.values()
+                    if q.tenant_id == self._tenant and q.last_sent_version is not None
+                ),
+                key=str,
+            )
+        )
+
+    async def replace_quote(
+        self,
+        quote_id: QuoteId,
+        chunks: Sequence[Chunk],
+        *,
+        vectors: Sequence[Vector] | None,
+        model: EmbeddingModel | None,
+    ) -> None:
+        for chunk in chunks:
+            self._check(chunk.tenant_id)
+        assert len({chunk.quote_version_id for chunk in chunks}) == 1
+        assert (vectors is None) == (model is None)
+        assert vectors is None or len(vectors) == len(chunks)
+        # La clave foránea: la versión tiene que existir en la cuenta.
+        quote = self._visible(self._s.quotes.get(quote_id))
+        if quote is None or chunks[0].quote_version_id not in {v.id for v in quote.versions}:
+            raise MemoryIntegrityError("fk_chunks_quote_version")
+        self._s.search_index[quote_id] = IndexedDocument(
+            tenant_id=self._tenant,
+            chunks=tuple(chunks),
+            vectors=None if vectors is None else tuple(vectors),
+            model=model,
+        )
+
 
 class MemoryIndexingQueue(_Scoped):
     async def enqueue(self, tenant_id: TenantId, document_id: SourceDocumentId) -> None:
         self._check(tenant_id)
         self._s.queued_indexing[len(self._s.queued_indexing)] = (tenant_id, document_id)
+
+    async def enqueue_quote(self, tenant_id: TenantId, quote_id: QuoteId) -> None:
+        self._check(tenant_id)
+        queued = self._s.queued_quote_indexing
+        queued[len(queued)] = (tenant_id, quote_id)
 
 
 class MemoryAiUsage(_Scoped):

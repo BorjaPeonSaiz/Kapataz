@@ -280,7 +280,7 @@ Repeticiones: las de 4.1 y 4.4. Semilla: la del generador. Versión del prompt: 
 - `buscar_trabajos_similares` devuelve 5 resultados; por eso el corte es 5 en recall y en MRR.
 - RRF con k = 60, el valor habitual de la literatura, fijado antes de medir.
 - Unidad de relevancia: el documento.
-- Solo se indexa el histórico importado (ADR-007, «Ajustes aprobados el 01/12/2026»).
+- Solo se indexa el histórico importado (ADR-007, «Ajustes aprobados el 01/12/2026»). Desde el Bloque 7 la app indexa también los presupuestos enviados, pero los arneses los dejan fuera: las consultas y sus relevantes se escribieron contra el histórico.
 
 **Dataset.**
 

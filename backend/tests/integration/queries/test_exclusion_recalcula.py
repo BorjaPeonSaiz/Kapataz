@@ -55,7 +55,7 @@ def _search(database, embeddings, tenant_id):
         finally:
             await engine.dispose()
 
-    return {hit.source_document_id for hit in asyncio.run(search()).hits}
+    return {hit.document_id for hit in asyncio.run(search()).hits}
 
 
 def test_excluir_retira_el_documento_de_totales_precios_y_busqueda(database, app_factory, scenario):

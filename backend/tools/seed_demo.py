@@ -35,10 +35,10 @@ cargue cuando se cargue. Los registros no se envían a ningún sitio
 (``NullBillingRecordSubmission``).
 
 Después de cargar, la orden deja la demo **indexada** para la búsqueda
-(ADR-007): indexa los aprobados aquí mismo, con el modelo de
-``EMBEDDINGS_MODEL`` (sin él, solo el texto), como ``kapataz-admin reindex``.
-La carga también encola su indexado, como toda aprobación; si el worker lo
-procesa después, vuelve a escribir lo mismo.
+(ADR-007): indexa los aprobados y los presupuestos enviados aquí mismo, con el
+modelo de ``EMBEDDINGS_MODEL`` (sin él, solo el texto), como ``kapataz-admin
+reindex``. La carga también encola su indexado, como toda aprobación y todo
+envío; si el worker lo procesa después, vuelve a escribir lo mismo.
 
 - Se conecta con ``DATABASE_URL``, que tiene que ser el rol de la app
   (``kapataz_app``): cada escritura pasa por RLS con la cuenta fijada en la
@@ -114,6 +114,7 @@ from kapataz.application.use_cases.demo_space import (
 from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.application.use_cases.quotes.send_quote import SendQuote
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
+from kapataz.application.use_cases.search.index_quote import IndexQuote
 from kapataz.bootstrap import build_embeddings
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId
@@ -609,8 +610,11 @@ def open_storage(settings: Settings) -> FileStoragePort:
 
 def open_index(settings: Settings, uow_factory: UnitOfWorkFactory) -> ReindexAccount:
     """El reindexado de una cuenta con el modelo en uso. Las pruebas lo sustituyen."""
+    embeddings = build_embeddings(settings)
     return ReindexAccount(
-        uow_factory, IndexHistoricalDocument(uow_factory, build_embeddings(settings))
+        uow_factory,
+        IndexHistoricalDocument(uow_factory, embeddings),
+        IndexQuote(uow_factory, embeddings),
     )
 
 

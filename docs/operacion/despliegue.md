@@ -429,6 +429,8 @@ Cambiar de modelo, o de revisión, es reindexar, no migrar: cada vector guarda e
 2. Despliegue normal (sección 5).
 3. Reindexado de cada cuenta con `kapataz-admin`, desde `kapataz-tools` (que tiene los mismos límites que el worker): `sh deploy/compose.sh run --rm kapataz-tools kapataz-admin reindex --account-id <uuid>`.
 
+El reindexado incluye el histórico aprobado y los presupuestos enviados con la app. Al desplegar la migración 0020 (Bloque 7) hay que lanzarlo una vez en cada cuenta que ya tenga presupuestos enviados: los anteriores no se encuentran hasta entonces.
+
 Una vuelta atrás a una imagen con otro modelo deja la búsqueda solo por texto hasta reindexar con ese modelo.
 
 ### 12.3 Construir con otro candidato en local
@@ -564,6 +566,8 @@ Cifras (MiB; del contenedor, salvo VmHWM, que es del proceso):
 |---|---|---|---|---|---|---|---|
 | Electricista | 45 | 271 | 28,4-30,1 s (tres ejecuciones) | 955-956 MiB | 994 MiB | 0 | 85,4-88,5 s; 1.410-1.452 MiB |
 | Albañil | 39 | 256 | 32,0-32,2 s (tres ejecuciones) | 956 MiB | 994 MiB | 0 | 108,8-125,2 s; 1.417-1.422 MiB |
+
+Estas cifras son del histórico solo. Desde el Bloque 7 el reindexado incluye también los presupuestos enviados (25 más en la demo del electricista), así que tardará más; se mide de nuevo en el Bloque 12.
 
 Las dos demos quedan muy por debajo de 2 min en el portátil; el umbral cuenta en el servidor de referencia (Bloque 12). El tiempo lo marca la CPU: antes, con 1536 MiB, el reindexado tardaba lo mismo que con 2048 y el contenedor tocaba el límite 704 veces, liberando caché, sin OOM (`evals/retrieval/results/contenedor-reindexado-troceado-con-contexto-20261202.json`).
 

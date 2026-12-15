@@ -76,12 +76,12 @@ def test_salen_el_que_solo_encuentra_el_texto_y_el_que_solo_encuentra_el_vector(
     result = _search(database, historical.tenant_id, SearchQuery(text=QUERY), _embeddings())
 
     assert result.mode is SearchMode.HYBRID
-    hits = {hit.source_document_id: hit for hit in result.hits}
+    hits = {hit.document_id: hit for hit in result.hits}
     assert (hits[by_text.id].text_rank, hits[by_text.id].vector_rank) == (1, None)
     assert (hits[by_vector.id].text_rank, hits[by_vector.id].vector_rank) == (None, 1)
     # Los dos por delante del que no encuentra ninguna de las dos (vector lejano).
-    assert [hit.source_document_id for hit in result.hits][:2] == [by_text.id, by_vector.id]
-    assert result.hits[-1].source_document_id == unrelated.id
+    assert [hit.document_id for hit in result.hits][:2] == [by_text.id, by_vector.id]
+    assert result.hits[-1].document_id == unrelated.id
 
 
 @pytest.mark.req("RF-CO-04")
@@ -93,7 +93,7 @@ def test_el_resultado_trae_el_documento_y_sus_fragmentos(database, approve):
     result = _search(database, historical.tenant_id, SearchQuery(text="baño"), _embeddings())
 
     [hit] = result.hits
-    assert hit.source_document_id == document.id
+    assert hit.document_id == document.id
     assert (hit.document_kind, hit.customer_id, hit.issue_date) == (
         DocumentKind.INVOICE,
         historical.customer_id,
@@ -115,7 +115,7 @@ def test_el_texto_va_sin_tildes_y_basta_una_palabra(database, approve):
 
     for text in ("BANO", "baño de la comunidad", "reforma integral de cocina"):
         result = _search(database, historical.tenant_id, SearchQuery(text=text), None)
-        assert [hit.source_document_id for hit in result.hits] == [document.id], text
+        assert [hit.document_id for hit in result.hits] == [document.id], text
 
 
 @pytest.mark.req("RF-CO-04")
@@ -139,7 +139,7 @@ def test_un_documento_con_muchas_lineas_no_tapa_a_los_demas(database, approve):
 
     result = _search(database, historical.tenant_id, SearchQuery(text="cableado"), None)
 
-    assert {hit.source_document_id for hit in result.hits} == {many.id, other.id}
+    assert {hit.document_id for hit in result.hits} == {many.id, other.id}
     assert all(len(hit.chunks) <= PER_DOCUMENT for hit in result.hits)
 
 
@@ -154,10 +154,7 @@ def test_los_filtros_van_en_sql(database, approve):
 
     def found(**filters) -> set[object]:
         query = SearchQuery(text="cuadro", filters=SearchFilters(**filters))
-        return {
-            hit.source_document_id
-            for hit in _search(database, tenant_id, query, _embeddings()).hits
-        }
+        return {hit.document_id for hit in _search(database, tenant_id, query, _embeddings()).hits}
 
     assert found() == {invoice.id, quote.id}
     assert found(kind=DocumentKind.QUOTE) == {quote.id}
@@ -196,7 +193,7 @@ def test_si_el_modelo_falla_busca_solo_por_texto_y_no_registra_la_consulta(
     )
 
     assert result.mode is SearchMode.TEXT_ONLY
-    assert [hit.source_document_id for hit in result.hits] == [by_text.id]
+    assert [hit.document_id for hit in result.hits] == [by_text.id]
     events = [json.loads(line) for line in captured_logs.getvalue().splitlines()]
     [event] = [event for event in events if event["event"] == "busqueda_solo_texto"]
     assert event["motivo"] == "EmbeddingModelUnavailableError"
@@ -220,7 +217,7 @@ def test_un_vector_de_otra_dimension_busca_solo_por_texto(database, three_docume
     result = _search(database, historical.tenant_id, SearchQuery(text=QUERY), embeddings)
 
     assert result.mode is SearchMode.TEXT_ONLY
-    assert [hit.source_document_id for hit in result.hits] == [by_text.id]
+    assert [hit.document_id for hit in result.hits] == [by_text.id]
     events = [json.loads(line) for line in captured_logs.getvalue().splitlines()]
     [event] = [event for event in events if event["event"] == "busqueda_solo_texto"]
     assert event["motivo"] == "dimension_distinta"
@@ -234,7 +231,7 @@ def test_sin_modelo_configurado_solo_texto(database, three_documents):
     result = _search(database, historical.tenant_id, SearchQuery(text=QUERY), None)
 
     assert result.mode is SearchMode.TEXT_ONLY
-    assert [hit.source_document_id for hit in result.hits] == [by_text.id]
+    assert [hit.document_id for hit in result.hits] == [by_text.id]
 
 
 # ------------------------------------------------------------ un solo modelo (LLM08)
@@ -255,10 +252,10 @@ def test_no_mezcla_vectores_de_otro_modelo_ni_de_otra_dimension(database, approv
 
     result = _search(database, a.tenant_id, SearchQuery(text=QUERY), _embeddings())
 
-    assert [hit.source_document_id for hit in result.hits] == [same_model.id]
+    assert [hit.document_id for hit in result.hits] == [same_model.id]
     assert result.hits[0].vector_rank == 1
-    assert other_model.id not in {hit.source_document_id for hit in result.hits}
-    assert other_dimension.id not in {hit.source_document_id for hit in result.hits}
+    assert other_model.id not in {hit.document_id for hit in result.hits}
+    assert other_dimension.id not in {hit.document_id for hit in result.hits}
 
 
 # ------------------------------------------------------------ con un modelo real, si está en local
@@ -292,4 +289,4 @@ def test_indexa_y_encuentra_una_parafrasis_con_minilm(database, app_factory, app
 
     assert result.mode is SearchMode.HYBRID
     [hit] = result.hits
-    assert (hit.source_document_id, hit.text_rank, hit.vector_rank) == (document.id, None, 1)
+    assert (hit.document_id, hit.text_rank, hit.vector_rank) == (document.id, None, 1)

@@ -51,6 +51,13 @@ Cada resultado dice además la similitud coseno de su mejor fragmento en la
 lista de vectores y si su documento de origen tiene contenido sospechoso
 (S5-07).
 
+**Presupuestos de la app** (Bloque 7, migración 0020): sus fragmentos salen de
+la última versión enviada y compiten con los del histórico en las mismas
+listas. Se agrupan por presupuesto y traen su número y su estado de ahora. No
+tienen documento de origen, pero su texto lleva el nombre del cliente, que
+puede venir de uno sospechoso: cuenta el histórico de ese cliente, como en
+``SqlSuspiciousSources`` (S6-06).
+
 ``candidate_lists`` da las dos listas sin fusionar, con la misma transacción y
 las mismas consultas que ``search``. No está en ``SearchPort``, que no tiene un
 modo «solo vectores» (docs/04 §4.3, fase 3): lo usa el arnés de medida
@@ -73,14 +80,18 @@ from kapataz.application.ports.embeddings import EmbeddingError, EmbeddingPort, 
 from kapataz.application.ports.search import (
     ChunkKind,
     MatchedChunk,
+    SearchedDocumentId,
     SearchFilters,
     SearchHit,
     SearchMode,
+    SearchOrigin,
     SearchQuery,
     SearchResult,
 )
 from kapataz.application.search.fusion import ChunkRef, FusedDocument, fuse
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.billing.numbering import DocumentNumber, Series
+from kapataz.domain.billing.quote import QuoteStatus
 from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import SourceDocumentId
@@ -105,34 +116,43 @@ _SNAPSHOT = text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
 _TIMEOUT = text("SET LOCAL statement_timeout = '2s'")
 _WORD = re.compile(r"\w+(?:-\w+)*")
 
-# El documento de origen de cada fragmento, por su factura o su presupuesto.
+# El documento de cada fragmento: el importado, por su factura o su presupuesto
+# del histórico, o el presupuesto de la app, por su versión.
 _FROM_CHUNKS = """
     FROM chunks c
     LEFT JOIN historical_invoices hi
         ON hi.tenant_id = c.tenant_id AND hi.id = c.historical_invoice_id
     LEFT JOIN historical_quotes hq
         ON hq.tenant_id = c.tenant_id AND hq.id = c.historical_quote_id
+    LEFT JOIN quote_versions qv
+        ON qv.tenant_id = c.tenant_id AND qv.id = c.quote_version_id
+    LEFT JOIN quotes q
+        ON q.tenant_id = qv.tenant_id AND q.id = qv.quote_id
 """
-_DOCUMENT_ID = "COALESCE(hi.source_document_id, hq.source_document_id)"
+_DOCUMENT_ID = "COALESCE(hi.source_document_id, hq.source_document_id, q.id)"
 # Para desempatar: el trabajo más reciente primero (fecha y, el mismo día, número).
-_RECENCY = "c.issue_date, COALESCE(hi.number, hq.number) AS number"
+# El de la app, con la secuencia rellena a siete cifras: solo se usa para ordenar.
+_RECENCY = (
+    "c.issue_date, COALESCE(hi.number, hq.number, "
+    "concat(q.series, '-', q.year, '-', lpad(q.number::text, 7, '0'))) AS number"
+)
 _PER_DOCUMENT_TIES = "line_position NULLS FIRST, id"
 _TIES = "issue_date DESC, number DESC, document_id, line_position NULLS FIRST, id"
 
 # La consulta en «O»: la de plainto_tsquery (que ya escapa cada lexema) con
 # sus «&» cambiados por «|». Sin lexemas (solo palabras vacías), numnode = 0.
 _TEXT_QUERY = f"""
-WITH q AS (
+WITH wanted AS (
     SELECT replace(
         plainto_tsquery('{TEXT_SEARCH_CONFIG}', :query)::text, ' & ', ' | '
     )::tsquery AS query
 ),
 ranked AS (
     SELECT c.id, {_DOCUMENT_ID} AS document_id, c.line_position, {_RECENCY},
-           ts_rank(c.search_vector, q.query) AS score
+           ts_rank(c.search_vector, wanted.query) AS score
     {_FROM_CHUNKS}
-    CROSS JOIN q
-    WHERE numnode(q.query) > 0 AND c.search_vector @@ q.query
+    CROSS JOIN wanted
+    WHERE numnode(wanted.query) > 0 AND c.search_vector @@ wanted.query
       AND c.tenant_id = :tenant_id {{filters}}
 ),
 per_document AS (
@@ -171,15 +191,34 @@ LIMIT :candidates
 # Literal entero, sin componer: Semgrep (avoid-sqlalchemy-text) rechaza un
 # text() que recibe una cadena compuesta en el mismo fichero.
 _DETAILS = """
-SELECT c.id, COALESCE(hi.source_document_id, hq.source_document_id) AS document_id,
-       c.document_kind, c.chunk_kind, c.line_position,
+SELECT c.id, c.document_kind, c.chunk_kind, c.line_position,
        c.customer_id, c.issue_date, c.amount, c.content,
-       COALESCE(jsonb_array_length(sd.suspicious_content) > 0, false) AS suspicious
+       q.series AS quote_series, q.year AS quote_year, q.number AS quote_number,
+       q.status AS quote_status,
+       CASE WHEN c.quote_version_id IS NULL
+            THEN COALESCE(jsonb_array_length(sd.suspicious_content) > 0, false)
+            ELSE EXISTS (
+                SELECT 1 FROM source_documents origin
+                WHERE origin.tenant_id = c.tenant_id
+                  AND jsonb_array_length(origin.suspicious_content) > 0
+                  AND (EXISTS (SELECT 1 FROM historical_invoices i
+                               WHERE i.tenant_id = c.tenant_id
+                                 AND i.source_document_id = origin.id
+                                 AND i.customer_id = c.customer_id)
+                       OR EXISTS (SELECT 1 FROM historical_quotes p
+                                  WHERE p.tenant_id = c.tenant_id
+                                    AND p.source_document_id = origin.id
+                                    AND p.customer_id = c.customer_id)))
+       END AS suspicious
     FROM chunks c
     LEFT JOIN historical_invoices hi
         ON hi.tenant_id = c.tenant_id AND hi.id = c.historical_invoice_id
     LEFT JOIN historical_quotes hq
         ON hq.tenant_id = c.tenant_id AND hq.id = c.historical_quote_id
+    LEFT JOIN quote_versions qv
+        ON qv.tenant_id = c.tenant_id AND qv.id = c.quote_version_id
+    LEFT JOIN quotes q
+        ON q.tenant_id = qv.tenant_id AND q.id = qv.quote_id
     LEFT JOIN source_documents sd
         ON sd.tenant_id = c.tenant_id
        AND sd.id = COALESCE(hi.source_document_id, hq.source_document_id)
@@ -213,6 +252,8 @@ class _Details:
     amount_cents: int
     content: str
     suspicious: bool
+    quote_number: str | None = None
+    quote_status: QuoteStatus | None = None
 
 
 class HybridPostgresSearch:
@@ -348,6 +389,8 @@ def _filters(filters: SearchFilters) -> tuple[str, dict[str, Any]]:
 
 async def _ranking(conn: AsyncConnection, statement: str, params: dict[str, Any]) -> _Ranking:
     rows = await conn.execute(text(statement), params)
+    # El id es de un documento importado o de un presupuesto (``_DOCUMENT_ID``): aquí
+    # solo agrupa; de qué es lo dice ``SearchHit.origin``.
     return [
         (
             row.id,
@@ -369,19 +412,19 @@ def capped_text_query(query: str) -> str:
     return " ".join(words[:MAX_TEXT_QUERY_WORDS])
 
 
-def _best_similarity(vector_ranking: _Ranking) -> dict[SourceDocumentId, float]:
+def _best_similarity(vector_ranking: _Ranking) -> dict[SearchedDocumentId, float]:
     """La similitud coseno (1 − distancia) del mejor fragmento de cada documento."""
-    best: dict[SourceDocumentId, float] = {}
+    best: dict[SearchedDocumentId, float] = {}
     for _, ref, distance in vector_ranking:
         if distance is not None:
             similarity = 1.0 - distance
-            best[ref.source_document_id] = max(best.get(ref.source_document_id, -1.0), similarity)
+            best[ref.document_id] = max(best.get(ref.document_id, -1.0), similarity)
     return best
 
 
 def _selected_ids(fused: Sequence[FusedDocument], chunk_ids: dict[ChunkRef, UUID]) -> list[UUID]:
     return [
-        chunk_ids[ChunkRef(document.source_document_id, chunk.line_position)]
+        chunk_ids[ChunkRef(document.document_id, chunk.line_position)]
         for document in fused
         for chunk in document.chunks
     ]
@@ -403,6 +446,10 @@ async def _details(
             amount_cents=row.amount,
             content=row.content,
             suspicious=bool(row.suspicious),
+            quote_number=None
+            if row.quote_number is None
+            else str(DocumentNumber(Series(row.quote_series), row.quote_year, row.quote_number)),
+            quote_status=None if row.quote_status is None else QuoteStatus(row.quote_status),
         )
         for row in rows
     }
@@ -412,11 +459,11 @@ def _hit(
     document: FusedDocument,
     chunk_ids: dict[ChunkRef, UUID],
     details: dict[UUID, _Details],
-    similarity: dict[SourceDocumentId, float],
+    similarity: dict[SearchedDocumentId, float],
 ) -> SearchHit | None:
     """El documento con los fragmentos que siguen existiendo; None si no queda ninguno."""
     found = (
-        (chunk, details.get(chunk_ids[ChunkRef(document.source_document_id, chunk.line_position)]))
+        (chunk, details.get(chunk_ids[ChunkRef(document.document_id, chunk.line_position)]))
         for chunk in document.chunks
     )
     chunks = [(chunk, detail) for chunk, detail in found if detail is not None]
@@ -424,7 +471,8 @@ def _hit(
         return None
     first = chunks[0][1]
     return SearchHit(
-        source_document_id=document.source_document_id,
+        document_id=document.document_id,
+        origin=SearchOrigin.HISTORICAL if first.quote_status is None else SearchOrigin.APP_QUOTE,
         document_kind=first.document_kind,
         customer_id=first.customer_id,
         issue_date=first.issue_date,
@@ -442,6 +490,8 @@ def _hit(
             )
             for chunk, detail in chunks
         ),
-        vector_similarity=similarity.get(document.source_document_id),
+        vector_similarity=similarity.get(document.document_id),
         suspicious=any(detail.suspicious for _, detail in chunks),
+        quote_number=first.quote_number,
+        quote_status=first.quote_status,
     )

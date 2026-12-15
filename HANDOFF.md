@@ -36,7 +36,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - **Verificación del hilo principal:** backend con estáticas y trazabilidad en verde, 4453 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract) y cobertura de `domain/` del 99 %; frontend con type-check, eslint, 528 pruebas y build. Sin probar a mano en el navegador.
 - **ADR-023 «Aceptado» (Borja, 15/12/2026),** con la regla nueva del margen del 15 %.
 - **Modelo de los agentes:** `arquitecto-vue` pasa a Opus (Borja, 15/12/2026), en su definición y en los dos planes.
-- **Forma de trabajo (Borja, 15/12/2026; `CLAUDE.md` y plan maestro §6.3):** desarrolla el hilo principal; agentes solo para la revisión de seguridad y la de cierre, o para dos tareas grandes que no compartan ficheros; una fase por sesión, con `/clear` al cerrarla. Medición: Engram `proceso/agentes-y-sesiones`.
+- **Forma de trabajo (Borja, 15/12/2026; `CLAUDE.md` y plan maestro §6.3):** desarrolla el hilo principal; agentes solo para la revisión de seguridad y la de cierre, o para dos tareas grandes que no compartan ficheros; una fase por sesión, con `/clear` al cerrarla. Al cerrar cada fase, con la verificación en verde, se hace un commit local sin volver a pedir permiso; el push sigue necesitándolo. Medición: Engram `proceso/agentes-y-sesiones`.
 - **Fase 2.4: hecha (15/12/2026), en un commit local, sin push.** Detalle: ADR-010, «Precisiones del Bloque 7», y Engram `bloque-7/pdf-fase-2-4`.
   - Backend: `ReportLabRenderer` con fuentes incrustadas, `RenderQuotePdf` y `GetQuoteSendSummary`, `GET /api/quotes/{id}/pdf` y `/send-summary`. ReportLab y Pillow pasan a ejecución (P7).
   - SPA: vista previa con compartir y descargar, hoja «Pasar a «Enviado»», y los mismos botones en la ficha.
@@ -51,8 +51,14 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - Resueltos y quitados de `docs/pendientes.md`: R6-06, R6-07, R6-08, R6-16, M-5 y casi todo S6-15.
   - **Verificación del hilo principal:** backend con estáticas y trazabilidad en verde; con PostgreSQL, 4554 pruebas pasan, 14 saltadas por Windows o Tesseract y 1 fallo, ya arreglado (`test_openapi_export.py` no esperaba el evento `proposal`). Tras el arreglo, que solo toca esa prueba, se repitieron las de contrato, en verde, no la suite entera. Cobertura de `domain/` del 99 %. Frontend con type-check, eslint, 588 pruebas y build.
   - **Recorrido en navegador (Chromium, 390 y 1280 px, servidor en memoria con `FakeLlm` y datos sintéticos):** confirmar, recargar, descartar, cliente nuevo, propuesta de siete líneas y 409, bien. Con Claude real no se ha probado: va en la campaña de pago.
-- **Siguiente acción: fase 2.6**, indexado de los presupuestos que emite la app para la búsqueda de trabajos parecidos (`docs/pendientes.md`, «Bloques 7 y 8», entrada «Búsqueda»; los fragmentos no pueden enlazar el núcleo fiscal por clave foránea). El de las facturas va en el Bloque 8.
-- Fases que quedan: 2.6 indexado; 2.7 QA; 3 revisión de seguridad; 4 cierre (con el cierre formal de ADR-018 en su parte del bloque, ADR-034 y ADR-035).
+- **Fase 2.6: hecha (15/12/2026), en un commit local, sin push.** Detalle: ADR-007, «Bloque 7», `docs/02`, y Engram `bloque-7/indexado-fase-2-6`.
+  - Los presupuestos enviados con la app salen al buscar trabajos parecidos: migración 0020 (`chunks.quote_version_id`), `IndexQuote`, tarea `kapataz.index_quote`. Solo se indexa la última versión enviada. `SendQuote` encola el indexado y `kapataz-admin reindex` los incluye. Sin dependencias nuevas ni cambios en la SPA o en el prompt.
+  - Las cuentas con presupuestos enviados antes de la 0020 necesitan un `kapataz-admin reindex`.
+  - Los arneses de evaluación siguen midiendo solo el histórico: la búsqueda con los dos orígenes juntos no está medida.
+  - Ficheros nuevos: la migración 0020, `application/use_cases/search/index_quote.py`, `tests/integration/search/test_presupuestos_de_la_app.py` y `tests/unit/application/search/test_indexado_presupuesto.py`. Los demás, en `git status`.
+  - **Verificación del hilo principal:** estáticas y trazabilidad en verde; con PostgreSQL, 4580 pruebas pasan, 14 saltadas y 2 fallos, ya arreglados (`test_seed_demo.py` no contaba las tareas de los presupuestos). Tras el arreglo, que solo toca esa prueba, se repitieron ese fichero y los de búsqueda (118, en verde), no la suite entera. Cobertura de `domain/` del 99 %. El frontend no cambia y no se ha vuelto a ejecutar.
+- **Siguiente acción: fase 2.7, QA del bloque**, en una sesión nueva. Incluye schemathesis con caminos felices (decisión de la fase 1).
+- Fases que quedan: 2.7 QA; 3 revisión de seguridad; 4 cierre (con el cierre formal de ADR-018 en su parte del bloque, ADR-034 y ADR-035).
 
 ## Pendiente
 

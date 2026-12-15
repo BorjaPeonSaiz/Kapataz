@@ -327,7 +327,7 @@ class EmbeddingPort(Protocol):
 - **`SearchResult`:** los documentos del histórico (`SearchHit`), del más relevante al menos, con su puntuación RRF, su posición en cada lista y los fragmentos que los han traído (`MatchedChunk`, con el importe aprobado en `Money`, nunca calculado por el modelo, RN-02). `mode` dice cómo se ha buscado: `HYBRID` o `TEXT_ONLY`.
 - **No lanza porque falle el modelo.** Si el embedding de la consulta falla, o no hay modelo configurado, busca solo por texto y lo dice en `mode` (ADR-007, ajuste 1).
 - **`EmbeddingPort` trata aparte documentos y consultas**, porque algunos modelos usan prefijos distintos; lo decide el adaptador. `embed_documents` devuelve un vector por texto, en orden, o lanza `EmbeddingError`: nunca una lista parcial. Ningún error lleva el texto de entrada. `EmbeddingModelUnavailableError` es el modelo que falta o cuya huella no coincide (LLM03).
-- **El indexado** usa dos puertos más dentro de la unidad de trabajo: `SearchIndexRepository` (`uow.search_index`: bloquear el histórico, listar los documentos indexables y sustituir los fragmentos de uno) e `IndexingQueue` (`uow.indexing_queue`: encolar el indexado en la transacción en curso).
+- **El indexado** usa dos puertos más dentro de la unidad de trabajo: `SearchIndexRepository` (`uow.search_index`: bloquear el histórico o el presupuesto, listar lo indexable y sustituir los fragmentos de uno) e `IndexingQueue` (`uow.indexing_queue`: encolar el indexado en la transacción en curso).
 - **Funciones puras** en `application/search`: `chunk_historical` (troceado del histórico, sin NIF ni importes en el texto; cada línea, con el asunto del trabajo delante, ADR-007, «Cierre en el Bloque 5») y `fuse` (RRF con k = 60, agrupado por documento, con `Fraction` para que los empates sean exactos y el orden, total).
 - **`LocalEmbeddings`** carga el modelo fijado en `pinned_models.toml` desde `EMBEDDINGS_MODEL_DIR`, después de comprobar el tamaño y el SHA-256 de cada fichero, sin red, con 1 hilo de ONNX y un cálculo a la vez, fuera del bucle de eventos. Carga perezosa: en el primer cálculo. Si no carga, recuerda el fallo hasta reiniciar el proceso, en vez de volver a comprobar cientos de MB en cada búsqueda. Detalle de la imagen y del modo sin red en `docs/operacion/despliegue.md` §12.
 - **`bootstrap.py`** (`build_embeddings`) construye un `LocalEmbeddings` con el modelo de `EMBEDDINGS_MODEL`, o ninguno si está vacío, en cada proceso que lo usa: `HybridPostgresSearch` en la api, `IndexHistoricalDocument` en el worker y `ReindexAccount` en `kapataz-admin`. Con el mismo valor, los tres usan el mismo modelo, que es lo que permite comparar los vectores. La api tiene `SearchPort` conectado en el contenedor desde el Bloque 5; lo usará la herramienta `buscar_trabajos_similares` en el Bloque 6.
@@ -593,6 +593,7 @@ erDiagram
     source_documents ||--o| historical_quotes : "aprobado como"
     historical_invoices ||--o{ chunks : "se trocea en"
     historical_quotes ||--o{ chunks : "se trocea en"
+    quote_versions ||--o{ chunks : "se trocea en"
     chunks ||--o{ chunk_embeddings : "se vectoriza en"
     users ||--o{ conversations : "tiene"
     conversations ||--o{ conversation_messages : "contiene"
@@ -641,6 +642,7 @@ erDiagram
         fk tenant_id FK
         fk historical_invoice_id FK
         fk historical_quote_id FK
+        fk quote_version_id FK
         tsvector search_vector
     }
     chunk_embeddings {
@@ -754,6 +756,11 @@ stateDiagram-v2
   - **Indexado frente a exclusión:** la exclusión borra el histórico con el documento bloqueado `FOR UPDATE`: su `DELETE` espera al `FOR SHARE` del paso 3 y se lleva los fragmentos en cascada, o llega antes y el paso 3 ya no encuentra el histórico. En ningún orden quedan fragmentos de un documento excluido (RN-08).
   - **Quién indexa:** `ApproveDocument` encola el indexado (cola «indexado», §8) en su misma transacción, igual que la carga del espacio de demostración por cada aprobado; si la aprobación no se confirma, no queda tarea. Entre la aprobación y el indexado el documento ya cuenta, pero la búsqueda aún no lo encuentra. `seed_demo` indexa además en el momento, con `ReindexAccount`, para dejar la demo lista; si el worker procesa después las tareas encoladas, escribe lo mismo.
   - **Reindexar** (`ReindexAccount`, `kapataz-admin reindex --account-id <uuid>`) indexa uno detrás de otro, con el modelo en uso, todos los documentos de la cuenta que tienen histórico, cada uno en sus transacciones: lo que se aprueba o se excluye mientras tanto queda bien. Sustituir los fragmentos borra en cascada los vectores **de cualquier modelo**, así que tras reindexar solo quedan los del modelo en uso: la tabla admite vectores de dos modelos, pero el reindexado no los deja convivir (ADR-007, «Implementación, fase 2»).
+  - **Presupuestos de la app** (ADR-007, «Bloque 7»; migración 0020, fase 2.6 del Bloque 7):
+    - `chunks.quote_version_id` es el tercer origen posible, y `ck_chunks_one_document` exige exactamente uno de los tres. La clave `(tenant_id, quote_version_id)` va a `quote_versions` con `ON DELETE CASCADE`.
+    - `IndexQuote` sigue los pasos de `IndexHistoricalDocument` con la última versión enviada. Bloquea el presupuesto con `FOR SHARE` y lee la versión en otra sentencia, para ver la que acabe de confirmar un envío al que ha esperado. Si ya no es la que troceó, no escribe nada.
+    - Encolan el indexado `SendQuote` y la carga del espacio de demostración, en su transacción. `ReindexAccount` los recorre después del histórico.
+    - `SearchHit` lleva `origin` (`HISTORICAL` o `APP_QUOTE`) y, en los de la app, el número y el estado actual.
   - **El histórico se lee con SQL de texto** fuera de su repositorio, solo para leer: `SqlSearchIndexRepository` lo bloquea con `FOR SHARE` y lista los documentos indexables, y `HybridPostgresSearch` lo une con `chunks` para obtener el documento de origen. Nunca lo escriben (ADR-017; la guarda estructural rechaza escrituras de texto sobre `historical_*` fuera de su repositorio).
 - Agente (migración 0017, Bloque 6; ADR-018, ADR-019, ADR-028 y ADR-030 con sus precisiones del 04/12/2026):
   - `conversations` y `conversation_messages`: el **texto real** de la conversación, con RLS, para enseñarla y para reconstruir en cada turno la tabla de equivalencias de la seudonimización, que nunca se guarda (ADR-030). Una conversación es de un usuario: clave `(tenant_id, user_id)` hacia `users`, que gana un `UNIQUE (tenant_id, id)`, con `ON DELETE CASCADE`. Es la única clave de una tabla de negocio hacia una tabla global, y lleva la cuenta: el usuario es de la misma cuenta, y con la cuenta de la fila fijada por RLS no dice nada de las demás. Cada mensaje tiene `position`, `role` (`user` o `assistant`), `content` (hasta 4.000 caracteres el del usuario, el tope de la API del chat, y 20.000 el del asistente) y `created_at`, con índice `(tenant_id, created_at)` para la **retención de 90 días**. La respuesta del asistente apunta a la traza de su turno (`agent_run_id`, para el panel «cómo lo he calculado», RF-CO-07).
@@ -972,10 +979,10 @@ Notas:
 | Cola | Tarea | Quién la encola | Reintentos y límite |
 |---|---|---|---|
 | «ingesta» | `kapataz.ingest_document`: lectura, OCR, clasificación y extracción de un PDF subido (Bloque 4) | La subida, el reintento y la reclasificación, en su transacción | 4 después del primero, con espera exponencial (unos 13 min en total); como mucho 15 min por tarea |
-| «indexado» | `kapataz.index_document`: fragmentos y vectores de un documento aprobado (ADR-007, Bloque 5) | `ApproveDocument` y la carga del espacio de demostración, en su transacción | 1, a los 5 s, solo ante un fallo inesperado; como mucho 300 s por tarea |
+| «indexado» | `kapataz.index_document`: fragmentos y vectores de un documento aprobado (ADR-007, Bloque 5). `kapataz.index_quote`: los de un presupuesto enviado (Bloque 7) | `ApproveDocument`, `SendQuote` y la carga del espacio de demostración, en su transacción | 1, a los 5 s, solo ante un fallo inesperado; como mucho 300 s por tarea |
 | «mantenimiento» | Reencolar las tareas atascadas (periódica, cada minuto), como mucho 2 veces cada una; a la tercera, la tarea pasa a fallida y, si es una ingesta, su documento también, con motivo interno (S5-01; contador en `procrastinate.kapataz_stalled_jobs`, migración 0016) | procrastinate | — |
 
-- Las tareas de documento llevan solo identificadores (`tenant_id` y `document_id`): procrastinate escribe sus argumentos en el log (ADR-015). Una tarea sin cuenta o sin documento válidos se rechaza sin tocar datos de negocio.
+- Las tareas de documento llevan solo identificadores (`tenant_id` y `document_id`, o `quote_id`): procrastinate escribe sus argumentos en el log (ADR-015). Una tarea sin cuenta o sin documento válidos se rechaza sin tocar datos de negocio.
 - La ingesta y el indexado **comparten el cerrojo de la cuenta** (`cuenta:<tenant_id>`, modo `mutex`) y el reparto justo de prioridad: como mucho una tarea de cada cuenta en curso a la vez, de cualquiera de las dos colas. Así tampoco corren a la vez dos indexados del mismo documento.
 - Un modelo de embeddings caído no es un fallo del indexado: se indexa solo el texto y se registra `indexado_sin_vectores` con el tipo del error. El límite de 300 s solo se agota si algo se ha colgado.
 

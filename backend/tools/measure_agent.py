@@ -1598,7 +1598,7 @@ async def direct_ranking(
         demo.tenant_id, SearchQuery(text=query.text, limit=MAX_DOCUMENTS)
     )
     ranked = (
-        maps.documents.get(hit.source_document_id)
+        maps.documents.get(hit.document_id)
         for hit in result.hits
         if is_relevant(hit, DEFAULT_MIN_VECTOR_SIMILARITY)
     )

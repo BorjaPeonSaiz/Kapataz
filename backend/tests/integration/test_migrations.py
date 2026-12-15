@@ -732,3 +732,39 @@ def test_la_0019_no_se_aplica_con_lineas_de_mediana_sin_rango(create_database):
     # La base queda como la dejan las migraciones.
     asyncio.run(_owner_sql(db, ("DELETE FROM quote_lines", {})))
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+
+# ------------------------------------------------------------------ 0020
+
+_QUOTE_CHUNK = (
+    "INSERT INTO chunks (id, tenant_id, quote_version_id, document_kind, chunk_kind, "
+    "customer_id, issue_date, amount, content) VALUES (gen_random_uuid(), :t, :sv, "
+    "'presupuesto', 'document', :c, '2026-03-02', 9000, 'Punto de luz')"
+)
+_CHUNKS_0020 = """
+SELECT
+    (SELECT count(*) FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'chunks'
+         AND column_name = 'quote_version_id'),
+    (SELECT pg_get_constraintdef(oid) LIKE '%quote_version_id%' FROM pg_constraint
+       WHERE conname = 'ck_chunks_one_document'),
+    (SELECT pg_get_constraintdef(oid) LIKE '%NULLS NOT DISTINCT%' FROM pg_constraint
+       WHERE conname = 'uq_chunks_position'),
+    (SELECT count(*) FROM chunks)
+"""
+
+
+@pytest.mark.req("RF-CO-04")
+def test_la_0020_se_deshace_sin_los_fragmentos_de_presupuestos_y_se_rehace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0018_uso_por_turno_y_consultas")))
+    asyncio.run(_owner_sql(db, *_with_ids(_SEED_0018)))
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    asyncio.run(_owner_sql(db, (_QUOTE_CHUNK, _IDS_0019)))
+    assert asyncio.run(_owner_sql(db, (_CHUNKS_0020, {}))) == [(1, True, True, 1)]
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0019_presupuestos")))
+    assert asyncio.run(_owner_sql(db, (_CHUNKS_0020, {}))) == [(0, False, True, 0)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_CHUNKS_0020, {}))) == [(1, True, True, 0)]

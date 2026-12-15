@@ -32,6 +32,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.billing.ids import QuoteId
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
 
@@ -43,6 +44,8 @@ INGEST_DOCUMENT_TASK = "kapataz.ingest_document"
 # corren a la vez, así que dos indexados del mismo documento tampoco.
 INDEXING_QUEUE = "indexado"
 INDEX_DOCUMENT_TASK = "kapataz.index_document"
+# Lo mismo, con la última versión enviada de un presupuesto de la app.
+INDEX_QUOTE_TASK = "kapataz.index_quote"
 
 _DEFER = text(
     """
@@ -71,6 +74,11 @@ def ingestion_args(tenant_id: TenantId, document_id: SourceDocumentId) -> dict[s
     return {"tenant_id": str(tenant_id), "document_id": str(document_id)}
 
 
+def quote_indexing_args(tenant_id: TenantId, quote_id: QuoteId) -> dict[str, str]:
+    """Argumentos del indexado de un presupuesto: solo identificadores (ADR-015)."""
+    return {"tenant_id": str(tenant_id), "quote_id": str(quote_id)}
+
+
 class _SqlDocumentQueue:
     """Encola una tarea de un documento sobre la sesión de la unidad de trabajo."""
 
@@ -82,15 +90,18 @@ class _SqlDocumentQueue:
         self._scope = scope
 
     async def enqueue(self, tenant_id: TenantId, document_id: SourceDocumentId) -> None:
+        await self._defer(self.task, tenant_id, ingestion_args(tenant_id, document_id))
+
+    async def _defer(self, task: str, tenant_id: TenantId, args: dict[str, str]) -> None:
         # Solo se encola trabajo de la cuenta fijada: la tarea la vuelve a fijar.
         self._scope.check(tenant_id)
         await self._session.execute(
             _DEFER,
             {
                 "queue": self.queue,
-                "task": self.task,
+                "task": task,
                 "lock": tenant_lock(tenant_id),
-                "args": json.dumps(ingestion_args(tenant_id, document_id)),
+                "args": json.dumps(args),
             },
         )
 
@@ -103,7 +114,10 @@ class SqlIngestionQueue(_SqlDocumentQueue):
 
 
 class SqlIndexingQueue(_SqlDocumentQueue):
-    """``IndexingQueue``: fragmentos y vectores de un documento aprobado (ADR-007)."""
+    """``IndexingQueue``: fragmentos y vectores de un documento o un presupuesto (ADR-007)."""
 
     queue = INDEXING_QUEUE
     task = INDEX_DOCUMENT_TASK
+
+    async def enqueue_quote(self, tenant_id: TenantId, quote_id: QuoteId) -> None:
+        await self._defer(INDEX_QUOTE_TASK, tenant_id, quote_indexing_args(tenant_id, quote_id))

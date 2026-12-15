@@ -89,5 +89,5 @@ def test_un_reindexado_a_mitad_no_rompe_la_busqueda(database, approve, monkeypat
     assert seen == [("repeatable read", "on")]
     # Todo sale de la instantánea del principio: el fragmento de antes.
     [hit] = result.hits
-    assert hit.source_document_id == document.id
+    assert hit.document_id == document.id
     assert [chunk.text for chunk in hit.chunks] == [OLD]

@@ -11,7 +11,8 @@ cuenta, y una tarea sin cuenta válida se rechaza sin tocar datos de negocio.
 
 La tarea de indexado (cola «indexado», ADR-007) trocea y vectoriza un
 documento aprobado (``IndexHistoricalDocument``), con los mismos argumentos y
-las mismas reglas de cuenta.
+las mismas reglas de cuenta. En la misma cola, ``kapataz.index_quote`` hace lo
+mismo con un presupuesto que se acaba de enviar (``IndexQuote``).
 
 La tarea periódica de retención (cola «mantenimiento», cada día) borra lo
 que pasa de 90 días de las conversaciones del chat, cuenta por cuenta y con
@@ -29,7 +30,7 @@ error inesperado se registra solo su tipo: su mensaje podría llevar datos.
 
 import asyncio
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -47,12 +48,18 @@ from kapataz.application.use_cases.ingest_document import (
 )
 from kapataz.application.use_cases.purge_expired_conversations import PurgeExpiredConversations
 from kapataz.application.use_cases.quotes.expire_quotes import ExpireQuotes
-from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
+from kapataz.application.use_cases.search.index_document import (
+    IndexHistoricalDocument,
+    IndexingResult,
+)
+from kapataz.application.use_cases.search.index_quote import IndexQuote
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.billing.ids import QuoteId
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import FailureReason
 from kapataz.infrastructure.queue.sql_queue import (
     INDEX_DOCUMENT_TASK,
+    INDEX_QUOTE_TASK,
     INDEXING_QUEUE,
     INGEST_DOCUMENT_TASK,
     INGESTION_QUEUE,
@@ -63,6 +70,7 @@ MAINTENANCE_QUEUE = "mantenimiento"
 WORKER_QUEUES = (INGESTION_QUEUE, INDEXING_QUEUE, MAINTENANCE_QUEUE)
 INGEST_CONTEXT_KEY = "ingest_document"
 INDEX_CONTEXT_KEY = "index_document"
+INDEX_QUOTE_CONTEXT_KEY = "index_quote"
 RETENTION_CONTEXT_KEY = "purge_conversations"
 PURGE_CONVERSATIONS_TASK = "kapataz.purge_conversations"
 # Cada día a las 3:17 UTC, de madrugada en España y fuera de la hora en punto.
@@ -185,6 +193,12 @@ def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> p
         pass_context=True,
         retry=INDEXING_RETRY,
     )(index_document_task)
+    app.task(
+        name=INDEX_QUOTE_TASK,
+        queue=INDEXING_QUEUE,
+        pass_context=True,
+        retry=INDEXING_RETRY,
+    )(index_quote_task)
     app.periodic(cron=PURGE_CONVERSATIONS_CRON, periodic_id="retencion-conversaciones")(
         app.task(
             name=PURGE_CONVERSATIONS_TASK,
@@ -269,24 +283,59 @@ async def index_document_task(
     tenant_id: str | None = None,
     document_id: str | None = None,
 ) -> None:
+    """El histórico de un documento aprobado (``IndexHistoricalDocument``)."""
+    index: IndexHistoricalDocument | None = context.additional_context.get(INDEX_CONTEXT_KEY)
+    await _index(
+        context,
+        "IndexHistoricalDocument",
+        tenant_id,
+        ("document_id", document_id),
+        None if index is None else lambda t, i: index.execute(t, SourceDocumentId(i)),
+    )
+
+
+async def index_quote_task(
+    context: procrastinate.JobContext,
+    tenant_id: str | None = None,
+    quote_id: str | None = None,
+) -> None:
+    """La última versión enviada de un presupuesto de la app (``IndexQuote``)."""
+    index: IndexQuote | None = context.additional_context.get(INDEX_QUOTE_CONTEXT_KEY)
+    await _index(
+        context,
+        "IndexQuote",
+        tenant_id,
+        ("quote_id", quote_id),
+        None if index is None else lambda t, i: index.execute(t, QuoteId(i)),
+    )
+
+
+async def _index(
+    context: procrastinate.JobContext,
+    use_case: str,
+    tenant_id: str | None,
+    target: tuple[str, str | None],
+    execute: Callable[[TenantId, UUID], Awaitable[IndexingResult]] | None,
+) -> None:
+    """Un indexado, con su tiempo máximo y sus logs. ``target`` es el argumento y su valor."""
     job = context.job
-    log = _log.bind(use_case="IndexHistoricalDocument", job_id=job.id, attempt=job.attempts + 1)
+    name, value = target
+    log = _log.bind(use_case=use_case, job_id=job.id, attempt=job.attempts + 1)
     try:
         tenant = TenantId(UUID(str(tenant_id)))
-        document = SourceDocumentId(UUID(str(document_id)))
+        target_id = UUID(str(value))
     except ValueError:
         log.error("tarea_rechazada", motivo="sin cuenta o sin documento")  # noqa: TRY400 - sin traza: los argumentos no se registran
         msg = "La tarea de indexado no trae una cuenta y un documento válidos."
         raise InvalidJobError(msg) from None
-    index: IndexHistoricalDocument | None = context.additional_context.get(INDEX_CONTEXT_KEY)
-    if index is None:
+    if execute is None:
         msg = "El worker no tiene el indexado configurado."
         raise IndexingFailedError(msg)
-    log = log.bind(tenant_id=str(tenant), document_id=str(document))
+    log = log.bind(**{"tenant_id": str(tenant), name: str(target_id)})
     started = time.perf_counter()
     try:
         async with asyncio.timeout(INDEXING_TIMEOUT_SECONDS):
-            result = await index.execute(tenant, document)
+            result = await execute(tenant, target_id)
     except Exception as error:  # noqa: BLE001 - solo el tipo; se reintenta una vez
         log.error(  # noqa: TRY400 - sin traza: podría llevar el texto de un fragmento
             "indexado_error_inesperado",
@@ -489,13 +538,14 @@ async def run_worker(
     wait: bool = True,
     install_signal_handlers: bool = True,
     index: IndexHistoricalDocument | None = None,
+    index_quote: IndexQuote | None = None,
     purge: PurgeExpiredConversations | None = None,
     expire: ExpireQuotes | None = None,
 ) -> None:
     """Procesa la cola hasta SIGTERM (o, con ``wait=False``, hasta vaciarla).
 
-    Sin ``index``, las tareas de indexado fallan: solo lo omiten las pruebas
-    que no aprueban documentos.
+    Sin ``index`` o sin ``index_quote``, sus tareas de indexado fallan: solo
+    los omiten las pruebas que no aprueban documentos ni envían presupuestos.
     """
     async with app.open_async():
         beating = asyncio.create_task(heartbeat(probe, heartbeat_path))
@@ -512,6 +562,7 @@ async def run_worker(
                 additional_context={
                     INGEST_CONTEXT_KEY: ingest,
                     INDEX_CONTEXT_KEY: index,
+                    INDEX_QUOTE_CONTEXT_KEY: index_quote,
                     RETENTION_CONTEXT_KEY: purge,
                     EXPIRY_CONTEXT_KEY: expire,
                 },

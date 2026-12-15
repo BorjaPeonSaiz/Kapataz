@@ -1,4 +1,9 @@
-"""``buscar_trabajos_similares``: el histórico importado, con la búsqueda híbrida (RF-CO-04).
+"""``buscar_trabajos_similares``: trabajos parecidos, con la búsqueda híbrida (RF-CO-04).
+
+Busca en el histórico importado y en los presupuestos enviados con la app. Uno
+de la app sale con su propia referencia (``p1``, no ``d1``), la misma que da
+``listar_presupuestos``, y sirve como ``presupuesto_parecido`` en
+``proponer_presupuesto`` (RF-PR-02).
 
 El orquestador ya ha validado la ``descripcion`` y le ha restituido los
 seudónimos de nombre y de lugar (P-06): aquí se busca con el texto real, en
@@ -42,6 +47,7 @@ from kapataz.application.ports.agent import AgentTraceStore
 from kapataz.application.ports.search import (
     ChunkKind,
     SearchHit,
+    SearchOrigin,
     SearchPort,
     SearchQuery,
 )
@@ -67,10 +73,16 @@ TOO_MANY_IN_HOUR: Final = (
     "Se ha llegado al máximo de búsquedas del histórico por hora de la cuenta. "
     "Dile al autónomo que lo intente más tarde."
 )
-NO_RESULTS: Final = "No hay ningún trabajo parecido en el histórico importado."
+NO_RESULTS: Final = (
+    "No hay ningún trabajo parecido en el histórico importado ni en los presupuestos enviados."
+)
 
 _KINDS: Final = {"factura": "factura", "presupuesto": "presupuesto"}
 _DOCUMENT_TYPES: Final = {"factura": DocumentType.INVOICE, "presupuesto": DocumentType.QUOTE}
+_REF_KINDS: Final = {
+    SearchOrigin.HISTORICAL: RefKind.DOCUMENT,
+    SearchOrigin.APP_QUOTE: RefKind.QUOTE,
+}
 _PARTS: Final = {ChunkKind.DOCUMENT: "documento", ChunkKind.LINE: "linea"}
 
 
@@ -150,15 +162,18 @@ def _document(hit: SearchHit) -> Mapping[str, ToolValue]:
     else:
         match = "significado"
     return {
-        # Sin número: la búsqueda no lo trae. El nombre del cliente sale del
-        # turno si otra herramienta lo devolvió (``RefTable.entities``).
+        # El número, solo el de un presupuesto de la app: del importado la búsqueda
+        # no lo trae. El nombre del cliente sale del turno si otra herramienta lo
+        # devolvió (``RefTable.entities``).
         "documento": EntityRef(
-            RefKind.DOCUMENT,
-            hit.source_document_id,
+            _REF_KINDS[hit.origin],
+            hit.document_id,
             EntityInfo(
+                number=hit.quote_number,
                 issue_date=hit.issue_date,
                 document_type=_DOCUMENT_TYPES.get(hit.document_kind.value),
                 customer_id=hit.customer_id,
+                quote_status=None if hit.quote_status is None else hit.quote_status.value,
             ),
         ),
         "tipo": _KINDS.get(hit.document_kind.value, "otro"),

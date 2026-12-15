@@ -362,4 +362,15 @@ def test_seed_demo_deja_la_demo_indexada(database, app_factory, monkeypatch, tmp
     )
     assert approved > 0
     assert indexed == approved
-    assert f"indexados={approved} " in capsys.readouterr().out
+    # Y los presupuestos enviados de la app, con su última versión (Bloque 7).
+    [[sent, quotes]] = run_sql(
+        database,
+        OWNER_ROLE,
+        "SELECT (SELECT count(DISTINCT quote_id) FROM quote_versions "
+        "WHERE tenant_id = :t AND sent_at IS NOT NULL), "
+        "(SELECT count(DISTINCT quote_version_id) FROM chunks WHERE tenant_id = :t)",
+        {"t": demo},
+    )
+    assert sent > 0
+    assert quotes == sent
+    assert f"indexados={approved + sent} " in capsys.readouterr().out

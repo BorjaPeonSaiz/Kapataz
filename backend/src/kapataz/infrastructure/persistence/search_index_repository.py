@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kapataz.application.ports.embeddings import EmbeddingModel, Vector
 from kapataz.application.ports.search import Chunk
+from kapataz.domain.billing.ids import QuoteId, QuoteVersionId
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import HistoricalInvoiceId, HistoricalQuoteId, SourceDocumentId
 from kapataz.infrastructure.persistence.money import money_to_cents
@@ -45,11 +46,30 @@ _DELETE_CHUNKS = text(
     "DELETE FROM chunks WHERE tenant_id = :tenant_id "
     "AND (historical_invoice_id = :historical_id OR historical_quote_id = :historical_id)"
 )
+# Los presupuestos de la app. El bloqueo y la versión van en dos sentencias: si
+# la primera ha esperado a un envío, la segunda ya ve la versión que envió.
+_LOCK_APP_QUOTE = text(
+    "SELECT id FROM quotes WHERE tenant_id = :tenant_id AND id = :quote_id FOR SHARE"
+)
+_LAST_SENT_VERSION = text(
+    "SELECT id FROM quote_versions WHERE tenant_id = :tenant_id AND quote_id = :quote_id "
+    "AND sent_at IS NOT NULL ORDER BY version DESC LIMIT 1"
+)
+_INDEXABLE_QUOTES = text(
+    "SELECT DISTINCT quote_id FROM quote_versions "
+    "WHERE tenant_id = :tenant_id AND sent_at IS NOT NULL ORDER BY 1"
+)
+_DELETE_QUOTE_CHUNKS = text(
+    "DELETE FROM chunks WHERE tenant_id = :tenant_id AND quote_version_id IN ("
+    "SELECT id FROM quote_versions WHERE tenant_id = :tenant_id AND quote_id = :quote_id)"
+)
 _INSERT_CHUNK = text(
     "INSERT INTO chunks (id, tenant_id, historical_invoice_id, historical_quote_id, "
-    "document_kind, chunk_kind, line_position, customer_id, issue_date, amount, content) "
-    "VALUES (:id, :tenant_id, :historical_invoice_id, :historical_quote_id, :document_kind, "
-    ":chunk_kind, :line_position, :customer_id, :issue_date, :amount, :content)"
+    "quote_version_id, document_kind, chunk_kind, line_position, customer_id, issue_date, "
+    "amount, content) "
+    "VALUES (:id, :tenant_id, :historical_invoice_id, :historical_quote_id, "
+    ":quote_version_id, :document_kind, :chunk_kind, :line_position, :customer_id, "
+    ":issue_date, :amount, :content)"
 )
 _INSERT_EMBEDDING = text(
     "INSERT INTO chunk_embeddings (tenant_id, chunk_id, model, embedding) "
@@ -91,12 +111,52 @@ class SqlSearchIndexRepository:
         vectors: Sequence[Vector] | None,
         model: EmbeddingModel | None,
     ) -> None:
-        tenant_id = self._scope.tenant_id
+        if any(chunk.historical_id != historical_id for chunk in chunks):
+            msg = "Todos los fragmentos son del mismo documento del histórico."
+            raise ValueError(msg)
+        self._check(chunks, vectors, model)
+        await self._session.execute(
+            _DELETE_CHUNKS, {"tenant_id": self._scope.tenant_id, "historical_id": historical_id}
+        )
+        await self._insert(chunks, vectors, model)
+
+    async def lock_quote(self, quote_id: QuoteId) -> QuoteVersionId | None:
+        params = {"tenant_id": self._scope.tenant_id, "quote_id": quote_id}
+        if await self._session.scalar(_LOCK_APP_QUOTE, params) is None:
+            return None
+        version = await self._session.scalar(_LAST_SENT_VERSION, params)
+        return None if version is None else QuoteVersionId(version)
+
+    async def indexable_quotes(self) -> tuple[QuoteId, ...]:
+        rows = await self._session.scalars(_INDEXABLE_QUOTES, {"tenant_id": self._scope.tenant_id})
+        return tuple(QuoteId(row) for row in rows)
+
+    async def replace_quote(
+        self,
+        quote_id: QuoteId,
+        chunks: Sequence[Chunk],
+        *,
+        vectors: Sequence[Vector] | None,
+        model: EmbeddingModel | None,
+    ) -> None:
+        versions = {chunk.quote_version_id for chunk in chunks}
+        if None in versions or len(versions) > 1:
+            msg = "Todos los fragmentos son de la misma versión del presupuesto."
+            raise ValueError(msg)
+        self._check(chunks, vectors, model)
+        await self._session.execute(
+            _DELETE_QUOTE_CHUNKS, {"tenant_id": self._scope.tenant_id, "quote_id": quote_id}
+        )
+        await self._insert(chunks, vectors, model)
+
+    def _check(
+        self,
+        chunks: Sequence[Chunk],
+        vectors: Sequence[Vector] | None,
+        model: EmbeddingModel | None,
+    ) -> None:
         for chunk in chunks:
             self._scope.check(chunk.tenant_id)
-            if chunk.historical_id != historical_id:
-                msg = "Todos los fragmentos son del mismo documento del histórico."
-                raise ValueError(msg)
         if (vectors is None) != (model is None):
             raise ValueError("Los vectores van con su modelo, y el modelo con sus vectores.")
         if vectors is not None and len(vectors) != len(chunks):
@@ -107,9 +167,13 @@ class SqlSearchIndexRepository:
             and any(len(vector) != model.dimension for vector in vectors)
         ):
             raise ValueError("El vector no tiene la dimensión de su modelo.")
-        await self._session.execute(
-            _DELETE_CHUNKS, {"tenant_id": tenant_id, "historical_id": historical_id}
-        )
+
+    async def _insert(
+        self,
+        chunks: Sequence[Chunk],
+        vectors: Sequence[Vector] | None,
+        model: EmbeddingModel | None,
+    ) -> None:
         if not chunks:
             return
         rows = [_chunk_values(chunk) for chunk in chunks]
@@ -119,7 +183,7 @@ class SqlSearchIndexRepository:
                 _INSERT_EMBEDDING,
                 [
                     {
-                        "tenant_id": tenant_id,
+                        "tenant_id": self._scope.tenant_id,
                         "chunk_id": row["id"],
                         "model": model.id,
                         "embedding": vector_literal(vector),
@@ -136,6 +200,7 @@ def _chunk_values(chunk: Chunk) -> dict[str, Any]:
         "tenant_id": chunk.tenant_id,
         "historical_invoice_id": chunk.historical_id if is_invoice else None,
         "historical_quote_id": None if is_invoice else chunk.historical_id,
+        "quote_version_id": chunk.quote_version_id,
         "document_kind": chunk.document_kind.value,
         "chunk_kind": chunk.kind.value,
         "line_position": chunk.line_position,

@@ -1,10 +1,15 @@
-"""Troceado de un documento aprobado del histórico en fragmentos (ADR-007).
+"""Troceado de un documento en fragmentos para la búsqueda (ADR-007).
 
 Qué se indexa (ADR-007, «Ajustes aprobados el 01/12/2026»; Borja, 01/12/2026):
 
 - solo el histórico aprobado (``HistoricalInvoice`` y ``HistoricalQuote``):
   lo que no está aprobado no cuenta (RN-08), y por eso el troceado parte del
   histórico y no de la extracción;
+- la última versión **enviada** de un presupuesto de la app (``chunk_quote``;
+  Borja, 10/12/2026, D10 del Bloque 7): un borrador aún no es un trabajo
+  ofrecido. Con los mismos criterios y el mismo texto que uno del histórico,
+  para que compitan en igualdad en la búsqueda. Las condiciones no entran: se
+  repiten en todos y no describen el trabajo;
 - **un fragmento por documento** (``line_position`` None): el tipo, el asunto, el cliente
   tal como figura en el papel y los textos de las líneas significativas, en
   ese orden, para que si el modelo de embeddings recorta el texto pierda las
@@ -36,13 +41,14 @@ glosario, es la partida del catálogo (``CatalogItem``). En el texto del
 fragmento del documento sí se rotulan «Conceptos», que es como lo lee el
 usuario y como se midió la búsqueda.
 
-Es una función pura: el mismo histórico da siempre los mismos fragmentos.
+Son funciones puras: el mismo documento da siempre los mismos fragmentos.
 """
 
 __all__ = [
     "MAX_DOCUMENT_CHUNK_LENGTH",
     "MAX_LINE_CHUNKS",
     "chunk_historical",
+    "chunk_quote",
     "is_significant_line_text",
     "tax_id_spans",
 ]
@@ -50,11 +56,13 @@ __all__ = [
 import re
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass, field
 from typing import Final
 
 from kapataz.application.ports.search import Chunk, ChunkKind
-from kapataz.domain.billing.money import Money
+from kapataz.domain.billing.quote import Quote, QuoteVersion
 from kapataz.domain.compatible_text import compatible_view, original_span
+from kapataz.domain.customers.model import Customer
 from kapataz.domain.customers.tax_id import (
     TAX_ID_SHAPE,
     merge_spans,
@@ -63,6 +71,7 @@ from kapataz.domain.customers.tax_id import (
 )
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.historical import HistoricalInvoice, HistoricalQuote
+from kapataz.domain.spain_time import spain_date
 
 MAX_LINE_CHUNKS: Final = 50
 # El fragmento del documento: unas 300 palabras. Los modelos candidatos
@@ -83,41 +92,101 @@ def chunk_historical(historical: Historical) -> tuple[Chunk, ...]:
     document_kind = (
         DocumentKind.INVOICE if isinstance(historical, HistoricalInvoice) else DocumentKind.QUOTE
     )
-    scrub = _tax_id_scrubber(historical)
-    selected = _significant_line_texts(scrub(line.description) for line in historical.lines)[
-        :MAX_LINE_CHUNKS
-    ]
-
-    def chunk(line_position: int | None, kind: ChunkKind, text: str, amount: Money) -> Chunk:
-        return Chunk(
+    pieces = _pieces(
+        document_kind,
+        subject=historical.subject,
+        customer=historical.customer.name,
+        descriptions=[line.description for line in historical.lines],
+        scrub=_tax_id_scrubber(historical),
+    )
+    return tuple(
+        Chunk(
             tenant_id=historical.tenant_id,
             source_document_id=historical.source_document_id,
             historical_id=historical.id,
-            line_position=line_position,
-            kind=kind,
-            text=text,
+            line_position=piece.line_position,
+            kind=piece.kind,
+            text=piece.text,
             document_kind=document_kind,
             customer_id=historical.customer_id,
             issue_date=historical.issue_date,
-            amount=amount,
+            amount=historical.base
+            if piece.line_position is None
+            else historical.lines[piece.line_position].amount,
         )
+        for piece in pieces
+    )
 
-    subject = None if historical.subject is None else scrub(historical.subject)
+
+def chunk_quote(quote: Quote, version: QuoteVersion, customer: Customer) -> tuple[Chunk, ...]:
+    """Los fragmentos de una versión enviada de un presupuesto de la app.
+
+    La fecha es la del envío en España, que es la del presupuesto (D1 de
+    ``docs/07``), y los importes, los que calcula el dominio. Una versión sin
+    enviar no se trocea: lanza ``ValueError``.
+    """
+    if version.sent_at is None:
+        msg = "Solo se indexa una versión enviada."
+        raise ValueError(msg)
+    pieces = _pieces(
+        DocumentKind.QUOTE,
+        subject=version.subject,
+        customer=customer.name,
+        descriptions=[line.description for line in version.lines],
+        scrub=_Scrubber([] if customer.tax_id is None else [customer.tax_id.value]),
+    )
+    chunks: list[Chunk] = []
+    for piece in pieces:
+        position = piece.line_position
+        amount = version.base if position is None else version.lines[position].priced_base
+        if amount is None:  # pragma: no cover - una versión enviada tiene todos sus precios
+            continue
+        chunks.append(
+            Chunk(
+                tenant_id=quote.tenant_id,
+                quote_version_id=version.id,
+                line_position=position,
+                kind=piece.kind,
+                text=piece.text,
+                document_kind=DocumentKind.QUOTE,
+                customer_id=quote.customer_id,
+                issue_date=spain_date(version.sent_at),
+                amount=amount,
+            )
+        )
+    return tuple(chunks)
+
+
+@dataclass(frozen=True, slots=True)
+class _Piece:
+    """Un fragmento sin los metadatos de su documento. ``line_position``, desde 0."""
+
+    line_position: int | None
+    kind: ChunkKind
+    text: str = field(repr=False)
+
+
+def _pieces(
+    document_kind: DocumentKind,
+    *,
+    subject: str | None,
+    customer: str,
+    descriptions: Iterable[str],
+    scrub: "_Scrubber",
+) -> tuple[_Piece, ...]:
+    """El fragmento del documento y los de sus líneas, iguales para cualquier origen."""
+    selected = _significant_line_texts(scrub(text) for text in descriptions)[:MAX_LINE_CHUNKS]
+    subject = None if subject is None else scrub(subject)
     document_text = _document_text(
         document_kind,
         subject=subject,
-        customer=scrub(historical.customer.name),
+        customer=scrub(customer),
         line_texts=[text for _, text in selected],
     )
     return (
-        chunk(None, ChunkKind.DOCUMENT, document_text, historical.base),
+        _Piece(None, ChunkKind.DOCUMENT, document_text),
         *(
-            chunk(
-                position,
-                ChunkKind.LINE,
-                _line_text(subject, text),
-                historical.lines[position].amount,
-            )
+            _Piece(position, ChunkKind.LINE, _line_text(subject, text))
             for position, text in selected
         ),
     )

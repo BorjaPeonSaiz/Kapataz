@@ -198,19 +198,27 @@ def test_la_orden_carga_y_solo_muestra_ids_y_conteos(
     quotes = len(data.quotes) + len(billing.sent_quotes)
     out = capsys.readouterr().out
     # La demo queda indexada (ADR-007); sin EMBEDDINGS_MODEL, solo el texto.
+    # Entran el histórico aprobado y los presupuestos enviados, que son todos.
     indexed = fake_db.factory.state.search_index
-    assert len(indexed) == approved
+    sent = {q.id for q in fake_db.factory.state.quotes.values() if q.last_sent_version}
+    assert len(sent) == quotes
+    assert sent <= set(indexed)
+    assert len(indexed) == approved + quotes
     assert all(document.tenant_id == demo_id for document in indexed.values())
     assert all(document.vectors is None for document in indexed.values())
     chunks = sum(len(document.chunks) for document in indexed.values())
     # Y su indexado queda también encolado, como toda aprobación.
     assert len(fake_db.factory.state.queued_indexing) == approved
+    queued = fake_db.factory.state.queued_quote_indexing
+    assert {quote_id for _, quote_id in queued.values()} == sent
+    assert {tenant_id for tenant_id, _ in queued.values()} == {demo_id}
     assert out == (
         f"Espacio de demostración creado. demo_tenant_id={demo_id} profesional=1 "
         f"clientes={len(data.customers)} catalogo={len(data.catalog)} "
         f"presupuestos={quotes} historico={approved} "
         f"en_revision={in_review} descartados={discarded} "
-        f"indexados={approved} fragmentos={chunks} sin_vectores={approved} "
+        f"indexados={approved + quotes} fragmentos={chunks} "
+        f"sin_vectores={approved + quotes} "
         f"emitidas={len(billing.invoices)} cobros={billing.payment_count}\n"
     )
     # Las emitidas, de verdad en el espacio, con sus cobros y su cadena (RN-F-07).

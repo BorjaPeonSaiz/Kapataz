@@ -23,7 +23,7 @@ pytestmark = [pytest.mark.req("RF-CO-04"), pytest.mark.req("RNF-08")]
 
 def _document(*lines: int | None) -> FusedDocument:
     return FusedDocument(
-        source_document_id=SourceDocumentId(uuid4()),
+        document_id=SourceDocumentId(uuid4()),
         score=Fraction(1, 61),
         text_rank=1,
         vector_rank=None,
@@ -50,8 +50,8 @@ def test_se_omite_el_fragmento_que_falta_y_sigue_el_resto():
     document = _document(None, 2)
     present, missing = uuid4(), uuid4()
     chunk_ids = {
-        ChunkRef(document.source_document_id, None): missing,
-        ChunkRef(document.source_document_id, 2): present,
+        ChunkRef(document.document_id, None): missing,
+        ChunkRef(document.document_id, 2): present,
     }
 
     hit = _hit(document, chunk_ids, {present: _details("Cuadro eléctrico", 2)}, {})
@@ -62,6 +62,6 @@ def test_se_omite_el_fragmento_que_falta_y_sigue_el_resto():
 
 def test_un_documento_sin_ningun_fragmento_no_sale():
     document = _document(None)
-    chunk_ids = {ChunkRef(document.source_document_id, None): uuid4()}
+    chunk_ids = {ChunkRef(document.document_id, None): uuid4()}
 
     assert _hit(document, chunk_ids, {}, {}) is None

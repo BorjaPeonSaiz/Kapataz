@@ -164,5 +164,5 @@ def test_la_busqueda_de_una_cuenta_no_devuelve_documentos_de_otra(database, appr
         assert result.mode is SearchMode.HYBRID
         [hit] = result.hits
         # Lo encuentran el texto y el vector, y solo el de su cuenta.
-        assert hit.source_document_id == expected
+        assert hit.document_id == expected
         assert (hit.text_rank, hit.vector_rank) == (1, 1)

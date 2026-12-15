@@ -837,6 +837,14 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
             "id = :a_chunk",
             "'id', gen_random_uuid(), 'historical_invoice_id', CAST(:b_historical_invoice AS uuid)",
         ),
+        # Y, desde la 0020, tampoco de un presupuesto de otra cuenta.
+        "fk_chunks_quote_version": _copy_row(
+            "chunks",
+            columns["chunks"],
+            "id = :a_chunk",
+            "'id', gen_random_uuid(), 'historical_invoice_id', NULL, "
+            "'document_kind', 'presupuesto', 'quote_version_id', CAST(:b_version AS uuid)",
+        ),
         "fk_chunk_embeddings_chunk": _copy_row(
             "chunk_embeddings",
             columns["chunk_embeddings"],
