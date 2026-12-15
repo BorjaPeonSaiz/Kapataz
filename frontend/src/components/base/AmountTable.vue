@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Tabla de importes de solo lectura (docs/07 §13): tabla real desde 640 px y tarjetas apiladas por
 // debajo. Los importes llegan del servidor ya calculados; aquí solo se presentan.
+// Un concepto largo sin espacios se parte: en una tabla, break-words no reduce la columna
+// (overflow-wrap:anywhere sí), y en una fila flex hace falta min-w-0 (CA-PR-116).
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { formatMoney, formatQuantity } from "@/lib/format";
@@ -53,7 +55,7 @@ const qty = (r: AmountRow) => `${formatQuantity(r.quantity)}${r.unit ? ` ${r.uni
     <tbody>
       <template v-for="r in rows" :key="r.id">
         <tr>
-          <th scope="row" class="break-words py-2 pr-2 text-left font-normal">
+          <th scope="row" class="py-2 pr-2 text-left font-normal [overflow-wrap:anywhere]">
             {{ r.description }}
           </th>
           <td class="num py-2 pr-2 text-right">{{ qty(r) }}</td>
@@ -83,7 +85,7 @@ const qty = (r: AmountRow) => `${formatQuantity(r.quantity)}${r.unit ? ` ${r.uni
       class="flex flex-col gap-1 rounded-md border border-border-strong bg-surface p-3"
     >
       <div class="flex items-start justify-between gap-3">
-        <p class="break-words font-semibold text-text">{{ r.description }}</p>
+        <p class="min-w-0 break-words font-semibold text-text">{{ r.description }}</p>
         <p class="num shrink-0 font-semibold text-text">
           <template v-if="r.amount !== null">{{ formatMoney(r.amount) }}</template>
           <template v-else>

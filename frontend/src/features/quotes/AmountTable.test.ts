@@ -98,4 +98,18 @@ describe("AmountTable", () => {
 
     expect(w.findAll("i").map((i) => i.text())).toEqual(["origen 1", "origen 2"]);
   });
+
+  // jsdom no mide: se fijan las clases que lo evitan, comprobadas en un navegador a 320 px.
+  it("un concepto largo sin espacios se parte en la tarjeta req('RNF-09')", () => {
+    wide(false);
+    const w = mount(AmountTable, { props: { rows, caption: "Líneas" } });
+    expect(w.get("li p").classes()).toEqual(expect.arrayContaining(["min-w-0", "break-words"]));
+  });
+
+  it("un concepto largo sin espacios se parte en la tabla req('RNF-09')", async () => {
+    wide(true);
+    const w = mount(AmountTable, { props: { rows, caption: "Líneas" } });
+    await w.vm.$nextTick();
+    expect(w.get("tbody th").classes()).toContain("[overflow-wrap:anywhere]");
+  });
 });

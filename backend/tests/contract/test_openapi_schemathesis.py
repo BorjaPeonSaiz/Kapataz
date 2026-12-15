@@ -6,9 +6,13 @@ respuesta contra él: sin errores 500, códigos de estado, tipo de contenido,
 cabeceras y cuerpo documentados, y rechazo de los datos que el esquema no admite.
 
 Corre contra la app de pruebas en memoria (``tests/support.py``): sin red, sin
-PostgreSQL y con ``FakeLlm``. Cubre las operaciones de los Bloques 1 (cuenta, chat y
-health) y 4 (documentos); el Bloque 2 no publica operaciones. Va con una sesión
-iniciada y su cabecera CSRF, así que llega a los casos de uso y no se queda en el 401.
+PostgreSQL y con ``FakeLlm``. Cubre todas las operaciones publicadas, menos el flujo
+que no termina (``ENDLESS_STREAMS``). Va con una sesión iniciada y su cabecera CSRF,
+así que llega a los casos de uso y no se queda en el 401.
+
+Con identificadores al azar, una operación con ``{id}`` solo responde 404 o 422: las de
+documentos, presupuestos, catálogo y propuestas tienen además su camino feliz, con datos
+reales de la cuenta. El del chat y el de verificar el email están en ``tests/e2e_api``.
 
 Sin aleatoriedad: ``derandomize`` fija los ejemplos de hypothesis y el reloj está
 congelado (FrozenClock), así que dos ejecuciones generan las mismas peticiones.
@@ -36,6 +40,14 @@ from schemathesis.specs.openapi.checks import (
 
 from kapataz.api.csrf import CSRF_HEADER
 from kapataz.api.rate_limit import UserRateLimit
+from kapataz.application.ports.ingestion import (
+    DiscardAsOther,
+    ExtractedDocument,
+    InterpretationFailedError,
+)
+from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.documents.source_document import FailureReason, OtherDocumentKind
+from tests.documents_api_support import model_extraction, pdf_bytes, process
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.pending_action_support import RecordingExecutor, executors_with, proposal, store
 from tests.price_support import price_sample
@@ -152,6 +164,14 @@ def test_confirmar_y_descartar_cumplen_el_contrato_en_su_camino_feliz(
     asyncio.run(store(h.uow_factory, action))
     operation = api_schema[f"/api/pending-actions/{{pending_action_id}}/{verb}"]["POST"]
     case = operation.Case(path_parameters={"pending_action_id": str(action.id)})
+    read = _call(
+        api_schema,
+        session,
+        "GET",
+        "/api/pending-actions/{pending_action_id}",
+        path_parameters={"pending_action_id": str(action.id)},
+    )
+    assert read["status"] == "pending"
 
     response = case.call_and_validate(
         session=session.client, headers={CSRF_HEADER: session.csrf_token()}, checks=CHECKS
@@ -257,6 +277,7 @@ def test_presupuestos_y_catalogo_cumplen_el_contrato_en_su_camino_feliz(
         )
     assert quote["status"] == "accepted"
     _call(api_schema, session, "GET", "/api/quotes/{quote_id}", path_parameters=quote_path)
+    _call(api_schema, session, "GET", "/api/catalog-items", query={"q": "alicatado"})
     _call(
         api_schema,
         session,
@@ -264,7 +285,8 @@ def test_presupuestos_y_catalogo_cumplen_el_contrato_en_su_camino_feliz(
         "/api/quotes/{quote_id}/versions/{version}",
         path_parameters={**quote_path, "version": 1},
     )
-    _call(
+    # La copia se envía y se rechaza: el otro final de un enviado.
+    copy = _call(
         api_schema,
         session,
         "POST",
@@ -272,6 +294,16 @@ def test_presupuestos_y_catalogo_cumplen_el_contrato_en_su_camino_feliz(
         path_parameters=quote_path,
         body={},
     )
+    for verb in ("send", "reject"):
+        copy = _call(
+            api_schema,
+            session,
+            "POST",
+            f"/api/quotes/{{quote_id}}/{verb}",
+            path_parameters={"quote_id": copy["id"]},
+            body={"lock_version": copy["lock_version"]},
+        )
+    assert copy["status"] == "rejected"
     page = _call(api_schema, session, "GET", "/api/quotes", query={"limit": 1})
     assert page["next_cursor"] is not None
     _call(api_schema, session, "GET", "/api/quotes", query={"cursor": page["next_cursor"]})
@@ -323,3 +355,62 @@ def test_propuesta_de_precio_y_sugerencias_cumplen_el_contrato_en_su_camino_feli
     assert proposal["price_source"]["kind"] == "history_median"
     assert [entry["concept"] for entry in suggestions["items"]] == ["Rejuntado"]
     assert (item["origin"], item["reference_price"]) == ("history", "21.00")
+
+
+@pytest.mark.req("RF-IN-01", "RF-IN-02", "RF-IN-06", "RF-IN-08", "RF-IN-09")
+def test_documentos_cumplen_el_contrato_en_su_camino_feliz(
+    api_schema: Any, app_harness: tuple[Any, _Session, Harness]
+) -> None:
+    """Con ids al azar solo se llega al 404: aquí, documentos reales en cada estado."""
+    _, session, h = app_harness
+    session.ensure_logged_in()
+    tenant_id = TenantId(UUID(session.client.get("/api/auth/me").json()["tenant_id"]))
+
+    def upload() -> str:
+        # El cuerpo multipart no pasa por Case: schemathesis no manda el nombre del fichero.
+        response = session.client.post(
+            "/api/documents",
+            files=[("files", ("Factura.pdf", pdf_bytes(), "application/pdf"))],
+            headers={CSRF_HEADER: session.csrf_token()},
+        )
+        api_schema["/api/documents"]["POST"].validate_response(response)
+        [item] = response.json()["items"]
+        assert item["outcome"] == "imported"
+        return str(item["document"]["id"])
+
+    def call(document_id: str, method: str, suffix: str = "", **parts: Any) -> Any:
+        return _call(
+            api_schema,
+            session,
+            method,
+            f"/api/documents/{{document_id}}{suffix}",
+            path_parameters={"document_id": document_id},
+            **parts,
+        )
+
+    invoice = upload()
+    wrong_total = model_extraction(total="1300.00", amount_due=None)
+    process(h, tenant_id, invoice, ExtractedDocument(wrong_total))
+    review = call(invoice, "GET")
+    assert review["status"] == "needs_review"
+    call(invoice, "GET", "/file")
+    call(invoice, "GET", "/customer-candidates")
+    values = {**review["extraction"]["values"], "total": "1210.00", "amount_due": "1210.00"}
+    assert call(invoice, "PUT", "/extraction", body=values)["status"] == "ready"
+    assert call(invoice, "POST", "/approve", body={})["status"] == "approved"
+    assert call(invoice, "POST", "/exclude")["status"] == "excluded"
+    assert call(invoice, "POST", "/reopen")["status"] == "ready"
+
+    failed = upload()
+    failure = InterpretationFailedError(FailureReason.INVALID_EXTRACTION)
+    process(h, tenant_id, failed, failure)
+    assert call(failed, "POST", "/retry")["status"] == "uploaded"
+
+    discarded = upload()
+    process(h, tenant_id, discarded, DiscardAsOther(OtherDocumentKind.WORK_REPORT))
+    rescued = call(discarded, "POST", "/reclassify", body={"kind": "factura"})
+    assert rescued["status"] == "read"
+
+    page = _call(api_schema, session, "GET", "/api/documents", query={"limit": 1})
+    assert page["next_cursor"] is not None
+    _call(api_schema, session, "GET", "/api/documents", query={"cursor": page["next_cursor"]})

@@ -217,63 +217,67 @@ onMounted(() => {
         </p>
         <!-- Región viva: solo se añaden mensajes completos, así que el lector de pantalla
              los lee una vez y no token a token (el texto en curso va fuera, aria-hidden). -->
-        <ol
+        <!-- role="log" va fuera de la lista: en el <ol> le quitaría su papel de lista a los <li>. -->
+        <div
           role="log"
           :aria-label="t('chat.log')"
           aria-live="polite"
           aria-relevant="additions"
           :aria-busy="chat.sending"
-          class="flex list-none flex-col gap-3 p-0"
         >
-          <li v-for="m in chat.messages" :key="m.id" class="flex flex-col gap-1">
-            <!-- Una propuesta sin texto del asistente no deja una burbuja vacía. -->
-            <ChatBubble v-if="m.text || !m.proposalId" :role="m.role" :failed="m.failed">
-              <span class="sr-only"
-                >{{ m.role === "user" ? t("chat.you") : t("chat.assistant") }}:
-              </span>
-              {{ m.text }}
-              <span v-if="m.failed" class="mt-2 block text-sm text-danger">{{
-                t("chat.errorBubble")
-              }}</span>
-              <BaseButton
-                v-if="m.failed && canRetry && !retryInNotice"
-                variant="secondary"
-                class="mt-2"
-                @click="retry"
+          <ol class="flex list-none flex-col gap-3 p-0">
+            <li v-for="m in chat.messages" :key="m.id" class="flex flex-col gap-1">
+              <!-- Una propuesta sin texto del asistente no deja una burbuja vacía. -->
+              <ChatBubble v-if="m.text || !m.proposalId" :role="m.role" :failed="m.failed">
+                <span class="sr-only"
+                  >{{ m.role === "user" ? t("chat.you") : t("chat.assistant") }}:
+                </span>
+                {{ m.text }}
+                <span v-if="m.failed" class="mt-2 block text-sm text-danger">{{
+                  t("chat.errorBubble")
+                }}</span>
+                <BaseButton
+                  v-if="m.failed && canRetry && !retryInNotice"
+                  variant="secondary"
+                  class="mt-2"
+                  @click="retry"
+                >
+                  {{ t("chat.retry") }}
+                </BaseButton>
+                <template
+                  v-if="m.role === 'assistant' && !m.failed && (m.sources?.length || m.hadDetail)"
+                  #footer
+                >
+                  <ChatSources
+                    v-if="m.sources?.length"
+                    :sources="m.sources"
+                    :truncated="m.sourcesTruncated"
+                  />
+                  <ChatCalculation v-if="m.steps?.length" :steps="m.steps" />
+                  <p v-else-if="m.hadDetail" class="text-sm text-muted">
+                    {{ t("chat.calc.gone") }}
+                  </p>
+                </template>
+              </ChatBubble>
+              <ProposalCard
+                v-if="m.proposalId"
+                :key="m.proposalId"
+                :proposal-id="m.proposalId"
+                class="mt-1"
+                @announce="statusText = $event"
+              />
+              <div
+                v-if="chat.unansweredId === m.id"
+                class="flex flex-wrap items-center justify-end gap-2 text-sm text-muted"
               >
-                {{ t("chat.retry") }}
-              </BaseButton>
-              <template
-                v-if="m.role === 'assistant' && !m.failed && (m.sources?.length || m.hadDetail)"
-                #footer
-              >
-                <ChatSources
-                  v-if="m.sources?.length"
-                  :sources="m.sources"
-                  :truncated="m.sourcesTruncated"
-                />
-                <ChatCalculation v-if="m.steps?.length" :steps="m.steps" />
-                <p v-else-if="m.hadDetail" class="text-sm text-muted">{{ t("chat.calc.gone") }}</p>
-              </template>
-            </ChatBubble>
-            <ProposalCard
-              v-if="m.proposalId"
-              :key="m.proposalId"
-              :proposal-id="m.proposalId"
-              class="mt-1"
-              @announce="statusText = $event"
-            />
-            <div
-              v-if="chat.unansweredId === m.id"
-              class="flex flex-wrap items-center justify-end gap-2 text-sm text-muted"
-            >
-              <span>{{ t("chat.unanswered") }}</span>
-              <BaseButton v-if="canRetry && !retryInNotice" variant="secondary" @click="retry">
-                {{ t("chat.retry") }}
-              </BaseButton>
-            </div>
-          </li>
-        </ol>
+                <span>{{ t("chat.unanswered") }}</span>
+                <BaseButton v-if="canRetry && !retryInNotice" variant="secondary" @click="retry">
+                  {{ t("chat.retry") }}
+                </BaseButton>
+              </div>
+            </li>
+          </ol>
+        </div>
         <div v-if="chat.pending !== null" class="mt-3 flex flex-col gap-1" aria-hidden="true">
           <ChatBubble
             role="assistant"

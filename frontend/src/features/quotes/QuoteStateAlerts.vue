@@ -13,6 +13,8 @@ const { t } = useI18n();
 
 <template>
   <main id="contenido" class="mx-auto flex max-w-column flex-col gap-4 p-4">
+    <!-- Sin presupuesto no hay número que poner de título, pero la pantalla lleva su h1 (CA-PR-113). -->
+    <h1 class="sr-only">{{ t("quotes.editor.untitled") }}</h1>
     <div
       v-if="state === 'loading'"
       :aria-busy="true"

@@ -33,6 +33,14 @@ describe("BaseAlert", () => {
     expect(w.find("svg").attributes("aria-hidden")).toBe("true");
   });
 
+  it.each(["info", "success", "warning", "danger"] as const)(
+    "el icono de %s deja ver su signo, no un círculo macizo req('RNF-10')",
+    (tone) => {
+      const path = mount(BaseAlert, { props: { tone, title: "Aviso" } }).get("svg path");
+      expect(path.attributes("fill-rule")).toBe("evenodd");
+    },
+  );
+
   it("sin texto ni acciones no deja huecos vacíos req('RNF-10')", () => {
     const w = mount(BaseAlert, { props: { title: "Hecho" } });
     expect(w.find(".text-sm").exists()).toBe(false);

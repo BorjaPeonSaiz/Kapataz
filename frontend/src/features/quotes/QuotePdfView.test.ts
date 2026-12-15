@@ -122,6 +122,10 @@ describe("QuotePdfView", () => {
     expect(text).toContain("148,50 €");
     expect(text).toContain("14/01/2027");
     expect(text).not.toContain("demostración");
+    // Un cliente largo sin espacios no puede sacar el total de la hoja (comprobado a 320 px).
+    expect(dialog.get("[data-testid=send-summary]").classes()).toContain(
+      "grid-cols-[auto_minmax(0,1fr)]",
+    );
     expect(dialog.findAll("button").at(-1)!.text()).toBe("Compartir PDF");
     expect(document.activeElement?.textContent?.trim()).toBe("Volver");
 

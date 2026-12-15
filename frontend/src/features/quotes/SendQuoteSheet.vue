@@ -43,7 +43,8 @@ const rows = computed(() => [
       <li>{{ t("quotes.send.byYou") }}</li>
       <li v-if="summary.demo">{{ t("quotes.send.demo") }}</li>
     </ul>
-    <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1" data-testid="send-summary">
+    <!-- minmax(0,1fr): con 1fr, un cliente largo sin espacios saca el total de la hoja (CA-PR-116). -->
+    <dl class="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1" data-testid="send-summary">
       <template v-for="row in rows" :key="row.label">
         <dt class="text-muted">{{ row.label }}</dt>
         <dd class="num break-words text-right font-semibold">{{ row.value }}</dd>

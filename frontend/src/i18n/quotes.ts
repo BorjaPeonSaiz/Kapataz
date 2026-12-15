@@ -104,6 +104,7 @@ export default {
     },
     loading: "Cargando el presupuesto",
     loadError: "No se ha podido cargar el presupuesto. No se ha perdido nada.",
+    untitled: "Presupuesto",
     notFound: "Este presupuesto no existe o ya no está disponible.",
     goList: "Ir a Presupuestos",
     retry: "Volver a intentarlo",

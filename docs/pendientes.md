@@ -38,7 +38,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
   - la emisión de facturas lleva un paso explícito, distinto del del borrador (Bloque 8, con S6-12; consultarlo con la asesoría);
   - rotación del secreto de firma sin que sigan valiendo las propuestas firmadas con el anterior;
   - prueba de caos de ADR-018: cierre del navegador con una propuesta abierta.
-- **schemathesis, caminos felices** (`qa-testing`, 30/11/2026; pasa aquí en el cierre del Bloque 6, `arquitecto-python`, 09/12/2026). La prueba de contrato genera identificadores al azar, así que las operaciones de `/api/documents/{document_id}/…` solo llegan al 404 y al 422, y `/api/documents/events` queda fuera porque el flujo no termina. El Bloque 6 cubrió sus operaciones nuevas: confirmar y descartar una `PendingAction` tienen su camino feliz (`tests/contract/test_openapi_schemathesis.py`). Falta lo mismo para los documentos y para las operaciones de presupuestos y facturas de estos bloques. Propuesta: enlaces OpenAPI o pruebas con estado de schemathesis.
+- **schemathesis, caminos felices** (`qa-testing`, 30/11/2026), lo que queda tras la fase 2.7 del Bloque 7: las operaciones de facturas, cuando existan (Bloque 8). Las de documentos, presupuestos, catálogo y propuestas ya lo tienen, con datos reales de la cuenta (`tests/contract/test_openapi_schemathesis.py`). `/api/documents/events` sigue fuera, porque el flujo no termina.
 
 ## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)
 
@@ -99,6 +99,10 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 
 - Invisibles Mn que `compatible_view` aún no quita, como U+17B4 y U+17B5 (vocales inherentes jemeres). SL2-03 se cerró en el Bloque 6 con una lista explícita de invisibles que no son Cf; ampliarla si aparece otro (`ingeniero-ia`, 09/12/2026, baja).
 - CA-CH-35 y CA-CH-38 del chat (`docs/06-diseno-chat.md`) con Playwright: elementos interactivos de al menos 44 × 44 px a 360 px de ancho, y sin desplazamiento horizontal a 320 px y zoom 200 % con un texto largo sin espacios. Se hacen junto con la automatización de los escenarios Gherkin con Playwright (plan maestro, Bloque 11). Aplazado por Borja el 08/12/2026, en la fase 2.3 del Bloque 6 (propuesta de `qa-testing`).
+- Chat, resto de la auditoría en navegador de la fase 2.7 del Bloque 7 (15/12/2026; Chromium con axe-core). Son del Bloque 6:
+  - a 320 px, la cabecera del chat con conversación abierta («+ Nueva» y «Cerrar sesión») mide 343 px y desplaza la página (CA-CH-38);
+  - cuatro avisos moderados de axe de buenas prácticas, no de WCAG: el `h3` de «Fuentes» salta un nivel, hay dos `banner` sin nombre que los distinga y la caja de escribir queda fuera de las regiones.
+- Pasar a Playwright, con esa automatización, la auditoría que la fase 2.7 del Bloque 7 hizo con un guion suelto: axe, 44 px a 360 px, sin desbordes ni recortes a 320 px, `h1` único y movimiento reducido en las pantallas de presupuestos y catálogo (CA-PR-109, 113, 115, 116 y 119). Hoy no hay ninguna prueba automática que lo repita.
 
 ## Bloque 12 (despliegue y VERI*FACTU)
 

@@ -238,6 +238,9 @@ describe("chat: fuentes y panel", () => {
     const panel = buttonNamed(w, "Cómo lo he calculado")!;
     expect(panel.attributes("aria-expanded")).toBe("false");
     expect(w.find("ol ol").exists()).toBe(false);
+    // La región viva envuelve la lista: un <ol role="log"> dejaría de ser una lista.
+    expect(log(w).element.tagName).toBe("DIV");
+    expect(log(w).find(":scope > ol > li").exists()).toBe(true);
     await panel.trigger("click");
     expect(w.text()).toContain("Total facturado");
     expect(w.text()).toContain("«Reformas»");
