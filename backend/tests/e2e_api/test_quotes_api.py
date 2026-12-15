@@ -5,10 +5,12 @@ Cada operación tiene su camino feliz, su error y el acceso desde otra cuenta,
 que responde 404 igual que un id que no existe (RN-10).
 """
 
+import io
 from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
+import pdfplumber
 import pytest
 
 from kapataz.domain.accounts.model import TenantId
@@ -305,6 +307,103 @@ def test_una_version_concreta_se_lee_en_solo_lectura():
 
 
 @pytest.mark.req("RN-06")
+def _pdf_text(response: Any) -> str:
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "application/pdf"
+    with pdfplumber.open(io.BytesIO(response.content)) as pdf:
+        return "\n".join(page.extract_text() for page in pdf.pages)
+
+
+def _as_the_app(amount: str) -> str:
+    """«420.00» → «420,00 €», como ``formatMoney`` de la SPA por debajo de 10.000 €."""
+    return f"{amount.replace('.', ',')} €"
+
+
+@pytest.mark.req("RF-PR-06", "RF-PR-08")
+def test_el_pdf_de_un_enviado_lleva_los_importes_de_la_ficha_y_el_numero_de_nombre():
+    with harness() as h:
+        _logged_in(h)
+        sent = _sent(h, _customer(h))
+        response = h.client.get(f"/api/quotes/{sent['id']}/pdf")
+        after = h.client.get(f"/api/quotes/{sent['id']}").json()
+
+    text = _pdf_text(response)
+    totals = sent["current_version"]["totals"]
+    line = sent["current_version"]["lines"][0]
+    for amount in (totals["base"], totals["tax"], totals["total"], line["amount"]):
+        assert _as_the_app(amount) in text
+    assert "Comunidad Río Ebro" in text
+    assert "12/11/2026" in text
+    disposition = response.headers["content-disposition"]
+    assert disposition == f'attachment; filename="{sent["number"]}.pdf"'
+    assert response.headers["cache-control"] == "private, no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert after == sent, "pedir el PDF no cambia nada"
+
+
+@pytest.mark.req("RF-PR-06", "RN-06")
+def test_el_pdf_no_lleva_nada_interno():
+    with harness() as h:
+        _logged_in(h)
+        lines = [
+            _line(unit_price="35.00", is_material=True),
+            _line(description="Mampara", unit_price="90.00", outside_works=True),
+        ]
+        quote = _created(h, _customer(h), lines=lines)
+        text = _pdf_text(h.client.get(f"/api/quotes/{quote['id']}/pdf")).lower()
+
+    for internal in ("material", "instala", "mediana", "catálogo", "puesto por ti"):
+        assert internal not in text
+
+
+@pytest.mark.req("RF-PR-08")
+def test_el_resumen_antes_de_enviar_no_cambia_nada_y_dice_lo_que_falta():
+    with harness() as h:
+        _logged_in(h)
+        customer = _customer(h)
+        ready = _ready(h, customer)
+        summary = h.client.get(f"/api/quotes/{ready['id']}/send-summary").json()
+        incomplete = _created(h, customer)
+        missing = h.client.get(f"/api/quotes/{incomplete['id']}/send-summary").json()
+        after = h.client.get(f"/api/quotes/{ready['id']}").json()
+
+    assert summary == {
+        "number": ready["number"],
+        "version": 1,
+        "lock_version": ready["lock_version"],
+        "customer_name": "Comunidad Río Ebro",
+        "base": "420.00",
+        "total": "462.00",
+        "vat_status": "resolved",
+        "valid_until": "2026-12-12",
+        "demo": False,
+        "missing": [],
+    }
+    assert missing["total"] is None
+    assert [item["field"] for item in missing["missing"]] == ["lines", "recipient_type"]
+    assert after == ready
+
+
+@pytest.mark.req("RN-12")
+def test_sin_suscripcion_se_descarga_el_pdf_pero_no_se_envia():
+    with harness() as h:
+        me = _logged_in(h)
+        quote = _ready(h, _customer(h))
+        h.subscriptions.deactivate(TenantId(UUID(me["tenant_id"])))
+        assert h.client.get(f"/api/quotes/{quote['id']}/pdf").status_code == 200
+        _problem(_do(h, quote, "send"), 403, "suscripcion-inactiva")
+
+
+@pytest.mark.req("RF-PR-04")
+def test_el_pdf_de_una_version_que_no_existe_es_404():
+    with harness() as h:
+        _logged_in(h)
+        quote = _ready(h, _customer(h))
+        response = h.client.get(f"/api/quotes/{quote['id']}/pdf", params={"version": 7})
+
+    _problem(response, 404, "version-no-encontrada")
+
+
 def test_duplicar_para_otro_cliente_cita_el_original_y_no_copia_el_destinatario():
     with harness() as h:
         _logged_in(h)
@@ -368,6 +467,9 @@ def test_el_listado_pagina_filtra_y_cuenta_por_estado():
     [
         ("get", "", None),
         ("get", "/versions/1", None),
+        ("get", "/pdf", None),
+        ("get", "/pdf?version=1", None),
+        ("get", "/send-summary", None),
         ("put", "/draft", {"lock_version": 0}),
         ("post", "/send", {"lock_version": 0}),
         ("post", "/revise", {"lock_version": 0}),

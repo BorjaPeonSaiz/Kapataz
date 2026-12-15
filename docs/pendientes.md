@@ -31,6 +31,10 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - La base de datos no comprueba que el tipo de IVA encaje con el destinatario ni que la copia coincida con la versión del presupuesto (consultar al asesor antes de fijar la regla); `quote_versions` no tiene el CHECK de la vivienda.
 - Una rectificativa sin presupuesto toma el destinatario de quien la crea; atarla al de la factura rectificada.
 - Vivienda alquilada en `recipient_type`, según el RDL 29/2026 (depende del asesor).
+- PDF del presupuesto (fase 2.4 del Bloque 7, 15/12/2026):
+  - sin los datos del profesional (RF-CF-01, aún sin pantalla), el PDF sale sin el bloque «De». Decidir si eso debe impedir el envío;
+  - el PDF de un presupuesto enviado se genera cada vez, así que cambia si después cambian los datos del cliente o del profesional. Valorar guardar una copia de las partes al enviar, como hace la factura al emitirse;
+  - validar el logotipo (formato, dimensiones y tamaño) cuando se pueda subir: hoy no hay pantalla que lo suba.
 - Inversión del sujeto pasivo en los presupuestos: `quote_totals` no la tiene en cuenta (ADR-034; `arquitecto-python`, 10/12/2026). Revisarla con el asesor junto con la de las facturas.
 - Unidad en las facturas emitidas: `LineItem` e `invoice_lines` no guardan la unidad, así que la propuesta de precios (ADR-023) no filtra por unidad sus muestras (`arquitecto-python`, 10/12/2026). Valorar añadirla en el Bloque 8.
 - Espacio de demostración (RN-13): los triggers impiden borrar sus facturas emitidas; la función de mantenimiento necesitará una excepción controlada.

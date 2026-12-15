@@ -9,7 +9,14 @@ const fetchMock = vi.hoisted(() => {
 
 import { PROBLEM } from "@/api/problem";
 import { createCatalogItem, listCatalogItems } from "@/features/catalog/api";
-import { duplicateQuote, listQuotes, quoteAction, saveQuoteDraft } from "./api";
+import {
+  duplicateQuote,
+  getQuotePdf,
+  getSendSummary,
+  listQuotes,
+  quoteAction,
+  saveQuoteDraft,
+} from "./api";
 import { QUOTE_ID } from "./testing";
 
 const json = (body: unknown, status = 200, type = "application/json") =>
@@ -32,6 +39,32 @@ describe("cliente de presupuestos", () => {
     expect(url.searchParams.getAll("status")).toEqual(["partially_invoiced", "invoiced"]);
     expect(url.searchParams.get("q")).toBe("ana");
     expect(url.searchParams.get("cursor")).toBe("abc");
+  });
+
+  it("el PDF llega como blob y pide la versión que se ve req('RF-PR-06')", async () => {
+    fetchMock.mockResolvedValue(
+      new Response("%PDF-1.4", { status: 200, headers: { "content-type": "application/pdf" } }),
+    );
+
+    const r = await getQuotePdf(QUOTE_ID, 2);
+
+    expect(new URL(lastRequest().url).pathname).toBe(`/api/quotes/${QUOTE_ID}/pdf`);
+    expect(new URL(lastRequest().url).searchParams.get("version")).toBe("2");
+    expect(r.ok && (await r.data.text())).toBe("%PDF-1.4");
+  });
+
+  it("si el PDF falla, se conserva el estado y sin red se dice req('RF-PR-06')", async () => {
+    fetchMock.mockResolvedValue(json({ type: "x", status: 404 }, 404, "application/problem+json"));
+    expect(await getQuotePdf(QUOTE_ID)).toMatchObject({ ok: false, status: 404 });
+    fetchMock.mockRejectedValue(new TypeError("red"));
+    expect(await getQuotePdf(QUOTE_ID)).toMatchObject({ ok: false, offline: true });
+  });
+
+  it("el resumen del envío es una lectura req('RF-PR-08')", async () => {
+    fetchMock.mockResolvedValue(json({ number: "P-2026-0015" }));
+    await getSendSummary(QUOTE_ID);
+    expect(lastRequest().method).toBe("GET");
+    expect(new URL(lastRequest().url).pathname).toBe(`/api/quotes/${QUOTE_ID}/send-summary`);
   });
 
   it("guardar el borrador es un PUT con el contenido y el lock_version req('RF-PR-02')", async () => {

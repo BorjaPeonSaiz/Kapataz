@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Ficha de un presupuesto que ya no es borrador (docs/07 §7): solo lectura, con las acciones de
 // su estado y un único botón primario. Sirve también para ver una versión concreta.
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { problemMessageKey } from "@/api/problem";
@@ -14,12 +14,14 @@ import ConfirmSheet from "@/features/documents/ConfirmSheet.vue";
 import { formatDate } from "@/lib/format";
 import { useQuotesStore } from "@/stores/quotes";
 import { quoteAction, type Quote, type QuoteVersion } from "./api";
+import DeliveryNotice from "./DeliveryNotice.vue";
 import DuplicateSheet from "./DuplicateSheet.vue";
 import PriceOrigin from "./PriceOrigin.vue";
 import QuoteStatusBadge from "./QuoteStatusBadge.vue";
 import QuoteTotals from "./QuoteTotals.vue";
 import QuoteVersions from "./QuoteVersions.vue";
 import type { DisplayState } from "./status";
+import { canSharePdf, pdfFilename, usePdfDelivery, type DeliveryMode } from "./usePdfDelivery";
 
 const props = defineProps<{ quote: Quote; version: QuoteVersion }>();
 const emit = defineEmits<{ updated: [quote: Quote]; refresh: [] }>();
@@ -89,6 +91,27 @@ const pdfRoute = computed(() => ({
   params: { id: props.quote.id },
   query: inForce.value ? {} : { version: String(props.version.version) },
 }));
+
+// Descargar y compartir no piden hoja ni cambian el estado (docs/07 §7.1). Un rechazado, un
+// caducado o una versión sustituida se descargan, pero no se ofrecen para compartir.
+const pdf = usePdfDelivery();
+const pdfMode = ref<DeliveryMode | null>(null);
+watch(() => [props.quote.id, props.version.version], pdf.reset);
+const canShare = computed(
+  () =>
+    canSharePdf() &&
+    inForce.value &&
+    !["draft", "rejected", "expired", "superseded"].includes(state.value),
+);
+async function deliver(mode: DeliveryMode) {
+  if (pdfMode.value) return;
+  pdfMode.value = mode;
+  const ready =
+    pdf.state.value === "ready" || (await pdf.load(props.quote.id, props.version.version));
+  if (ready) await pdf.deliver(mode, pdfFilename(props.quote.number, props.version.version));
+  pdfMode.value = null;
+}
+
 const avisoDescartada = computed(() => route.query.aviso === "descartada");
 
 async function run(action: "accept" | "reject" | "revise") {
@@ -279,6 +302,29 @@ async function onDuplicated(copy: Quote) {
       >
         {{ t("quotes.pdf.view") }}
       </LinkButton>
+      <BaseButton
+        variant="secondary"
+        :loading="pdfMode === 'download'"
+        @click="deliver('download')"
+      >
+        {{ t("quotes.pdf.download") }}
+      </BaseButton>
+      <BaseButton
+        v-if="canShare"
+        variant="secondary"
+        :loading="pdfMode === 'share'"
+        @click="deliver('share')"
+      >
+        {{ t("quotes.pdf.share") }}
+      </BaseButton>
+      <DeliveryNotice :notice="pdf.notice.value" @share="deliver('share')" />
+      <BaseAlert
+        v-if="pdf.state.value === 'error'"
+        tone="danger"
+        :title="t('quotes.pdf.error.title')"
+      >
+        {{ t("quotes.pdf.error.body") }}
+      </BaseAlert>
     </section>
 
     <ConfirmSheet

@@ -47,11 +47,11 @@ Este es el plan que se ejecuta antes de una release. Es la **Parte II** de [`00-
 
 ### Reglas de flujo
 
-1. El hilo principal orquesta, marca casillas y delega cada tarea en el agente indicado.
-2. Los agentes de solo lectura (`revisor-codigo`, `seguridad-ia`) **no corrigen**. Cada hallazgo va al registro final, lo corrige el agente dueño y el detector vuelve a revisar.
-3. `seguridad-ia` y `revisor-codigo` no pueden ejecutar comandos: revisan código y evidencias. Las pruebas las ejecuta el agente que aparece junto a ellos.
-4. `documentacion-portafolio` tampoco ejecuta comandos: los comandos de la documentación los prueba `plataforma-entrega`.
-5. Ningún agente cambia una RN, un RF o un ADR aceptado sin que `arquitecto-python` lo proponga y tú lo apruebes.
+1. El hilo principal ejecuta las tareas y marca casillas (plan maestro, §6.3). Lanza siempre a `seguridad-ia` y `revisor-codigo` en las suyas; en las demás, el agente indicado es una guía de criterios.
+2. Los agentes de solo lectura (`revisor-codigo`, `seguridad-ia`) **no corrigen**. Cada hallazgo va al registro final, lo corrige el hilo principal y el detector vuelve a revisar.
+3. `seguridad-ia` y `revisor-codigo` no pueden ejecutar comandos: revisan código y evidencias. Las pruebas las ejecuta el hilo principal.
+4. `documentacion-portafolio` tampoco ejecuta comandos: los comandos de la documentación los prueba el hilo principal.
+5. Nadie cambia una RN, un RF o un ADR aceptado sin una propuesta explícita y tu aprobación.
 6. Ningún umbral se baja para que una prueba pase.
 
 ---

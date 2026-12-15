@@ -1,1 +1,1 @@
-"""Lectura de PDF en nuestro servidor (ADR-010): pdfplumber, pypdfium2 y Tesseract."""
+"""PDF en nuestro servidor (ADR-010): lectura (pdfplumber, pypdfium2, Tesseract) y ReportLab."""

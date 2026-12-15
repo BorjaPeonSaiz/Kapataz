@@ -1,9 +1,11 @@
 """Formato de importes en euros, el mismo que el del frontend (RNF-11, R6-01)."""
 
+from decimal import Decimal
+
 import pytest
 
 from kapataz.domain.billing.money import Money
-from kapataz.domain.money_format import format_euros
+from kapataz.domain.money_format import format_decimal, format_euros
 
 pytestmark = pytest.mark.req("RNF-11")
 
@@ -28,6 +30,24 @@ pytestmark = pytest.mark.req("RNF-11")
 )
 def test_formato_espanol_con_millares_desde_cinco_cifras(amount: str, expected: str) -> None:
     assert format_euros(Money.of(amount)) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("24", "24"),
+        ("24.000", "24"),
+        ("2.125", "2,125"),
+        ("12.50", "12,5"),
+        ("0.1", "0,1"),
+        ("100", "100"),
+        ("1E+3", "1000"),
+        ("999999.999", "999.999,999"),
+        ("-1.5", "-1,5"),
+    ],
+)
+def test_una_cantidad_va_sin_ceros_de_mas(value: str, expected: str) -> None:
+    assert format_decimal(Decimal(value)) == expected
 
 
 def test_el_espacio_ante_el_simbolo_es_normal() -> None:

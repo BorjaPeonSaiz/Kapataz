@@ -36,13 +36,22 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - **Verificación del hilo principal:** backend con estáticas y trazabilidad en verde, 4453 pruebas con PostgreSQL (14 saltadas por Windows o Tesseract) y cobertura de `domain/` del 99 %; frontend con type-check, eslint, 528 pruebas y build. Sin probar a mano en el navegador.
 - **ADR-023 «Aceptado» (Borja, 15/12/2026),** con la regla nueva del margen del 15 %.
 - **Modelo de los agentes:** `arquitecto-vue` pasa a Opus (Borja, 15/12/2026), en su definición y en los dos planes.
-- **Siguiente acción: fase 2.4**, PDF del presupuesto y compartir.
-- Fases que quedan: 2.4 PDF y compartir (ReportLab y Pillow a ejecución, P7); 2.5 agente; 2.6 indexado; 2.7 QA; 3 revisión de seguridad; 4 cierre.
+- **Forma de trabajo (Borja, 15/12/2026; `CLAUDE.md` y plan maestro §6.3):** desarrolla el hilo principal; agentes solo para la revisión de seguridad y la de cierre, o para dos tareas grandes que no compartan ficheros; una fase por sesión, con `/clear` al cerrarla. Medición: Engram `proceso/agentes-y-sesiones`.
+- **Fase 2.4: hecha (15/12/2026), en un commit local, sin push.** Detalle: ADR-010, «Precisiones del Bloque 7», y Engram `bloque-7/pdf-fase-2-4`.
+  - Backend: `ReportLabRenderer` con fuentes incrustadas, `RenderQuotePdf` y `GetQuoteSendSummary`, `GET /api/quotes/{id}/pdf` y `/send-summary`. ReportLab y Pillow pasan a ejecución (P7).
+  - SPA: vista previa con compartir y descargar, hoja «Pasar a «Enviado»», y los mismos botones en la ficha.
+  - Tres dudas del PDF apuntadas en `docs/pendientes.md`: datos del profesional sin rellenar, copia de lo enviado y logotipo.
+  - **Verificación del hilo principal:** backend con estáticas y trazabilidad en verde; con PostgreSQL, 4500 pruebas pasan, 14 saltadas por Windows o Tesseract y 1 fallo, ya arreglado (el `repr` de `QuotePdf` enseñaba el nombre del fichero); tras el arreglo se repitieron las estáticas y las 3869 pruebas que no usan PostgreSQL, en verde, pero no las 646 restantes. Cobertura de `domain/` del 99 % y `pip-audit` limpio. Frontend con type-check, eslint, 553 pruebas y build.
+  - **Recorrido en navegador (Chromium, 390 y 320 px y escritorio, con PostgreSQL y datos sintéticos):** vista previa, hoja de envío, compartir, cancelar, toque caducado con el servidor lento, datos que faltan, PDF de tres páginas y descarga, bien. El menú de compartir se sustituyó por uno de prueba; en Edge solo se comprobó que admite PDF. **Queda probar el menú real en un móvil** (`sh deploy/local-up.sh --https <IP>`, `docs/operacion/https-local.md`), junto con la prueba en móvil real pendiente del Bloque 1.
+- **Siguiente acción: fase 2.5**, agente: tarjeta de la propuesta en el chat y primer ejecutor de `PendingAction` (`docs/07` §8; S6-15 con S6-06 en `docs/pendientes.md`).
+- Fases que quedan: 2.5 agente; 2.6 indexado; 2.7 QA; 3 revisión de seguridad; 4 cierre.
 
 ## Pendiente
 
 Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
 
+- README, al cerrar el bloque: su párrafo sobre los agentes dice que el hilo principal delega el desarrollo; ya no es así desde el 15/12/2026.
+- Antes del push: Trivy y gitleaks en local (skill `kapataz-verificar`, §5), porque la 2.4 cambia dependencias.
 - CI, job `imagen`: el paso «Logs de Compose si algo falla» ya no falla si el job cae antes del arranque (en `main` desde `0bd455c`). Aún no se ha visto en una ejecución fallida con el arreglo; el fallo del 09/12/2026 fue en `deps-vue-i18n`, que no lo tenía.
 
 ## Trampas del entorno

@@ -8,11 +8,11 @@ CSRF (middleware) y la suscripción activa (RN-12), y llevan el
 uso; aquí solo se traducen formas.
 """
 
-from typing import Annotated
+from typing import Annotated, Final
 from uuid import UUID
 
 import structlog
-from fastapi import APIRouter, Path, Query, status
+from fastapi import APIRouter, Path, Query, Response, status
 
 from kapataz.api.dependencies import CurrentUser, Services
 from kapataz.api.errors import problem_openapi_responses
@@ -22,6 +22,7 @@ from kapataz.api.schemas.quote_mapping import (
     cursor_in,
     cursor_text,
     quote_out,
+    send_summary_out,
     summary_out,
     version_out,
 )
@@ -32,6 +33,7 @@ from kapataz.api.schemas.quotes import (
     QuoteLockIn,
     QuoteOut,
     QuotePageOut,
+    QuoteSendSummaryOut,
     QuoteStatusValue,
     QuoteVersionOut,
 )
@@ -52,6 +54,7 @@ _CHANGED = (
 )
 _INACTIVE = "403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12)."
 _MISSING = {422: "MissingSendDataProblem"}
+PDF_MEDIA_TYPE: Final = "application/pdf"
 
 
 def _bind(use_case: str) -> None:
@@ -147,6 +150,65 @@ async def get_quote_version(
         user.tenant_id, QuoteId(quote_id), version
     )
     return version_out(view, found)
+
+
+@router.get(
+    "/{quote_id}/pdf",
+    summary="El PDF del presupuesto: la versión actual o la que se pida",
+    description=(
+        "Se genera al pedirlo y no cambia nada: enviar es `POST /send`. Un borrador lleva la "
+        "marca «BORRADOR» y las fechas que tendría si se enviara hoy; un enviado o posterior, "
+        "no. En el espacio de demostración lleva siempre «Documento de demostración». El "
+        "nombre del fichero es el número (`P-2026-0014.pdf`, y `-v2` desde la versión 2), sin "
+        "datos del cliente. No exige la suscripción activa (RN-12). 404 "
+        f"`/problemas/version-no-encontrada` si no tiene esa versión. {_NOT_FOUND}"
+    ),
+    response_class=Response,
+    responses={
+        200: {
+            "description": "El PDF, como descarga.",
+            "content": {PDF_MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}}},
+        },
+        **problem_openapi_responses(401, 404, 422),
+    },
+)
+async def get_quote_pdf(
+    quote_id: UUID,
+    user: CurrentUser,
+    services: Services,
+    version: Annotated[int | None, Query(ge=1, le=10_000)] = None,
+) -> Response:
+    _bind("render_quote_pdf")
+    pdf = await services.render_quote_pdf.execute(user.tenant_id, QuoteId(quote_id), version)
+    return Response(
+        pdf.content,
+        media_type=PDF_MEDIA_TYPE,
+        headers={
+            # El nombre es el número del presupuesto: ASCII y sin datos personales.
+            "Content-Disposition": f'attachment; filename="{pdf.filename}"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get(
+    "/{quote_id}/send-summary",
+    response_model=QuoteSendSummaryOut,
+    summary="Lo que hay que saber antes de enviar: total, validez y lo que falta",
+    description=(
+        "Consulta sin efecto para la hoja de confirmación. `valid_until` es hasta cuándo vale "
+        f"si se envía hoy (en España); `missing`, lo mismo que daría el 422 de `POST /send`. "
+        f"{_NOT_FOUND}"
+    ),
+    responses=problem_openapi_responses(401, 404, 422),
+)
+async def get_quote_send_summary(
+    quote_id: UUID, user: CurrentUser, services: Services
+) -> QuoteSendSummaryOut:
+    _bind("get_quote_send_summary")
+    summary = await services.get_quote_send_summary.execute(user.tenant_id, QuoteId(quote_id))
+    return send_summary_out(summary)
 
 
 @router.put(

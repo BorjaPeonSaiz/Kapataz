@@ -26,6 +26,7 @@ from kapataz.api.schemas.quotes import (
     QuoteCustomerOut,
     QuoteLineOut,
     QuoteOut,
+    QuoteSendSummaryOut,
     QuoteSummaryOut,
     QuoteTotalsOut,
     QuoteVersionOut,
@@ -47,6 +48,7 @@ from kapataz.application.use_cases.quotes.common import (
     QuoteLineInput,
     QuoteView,
 )
+from kapataz.application.use_cases.quotes.quote_pdf import QuoteSendSummary
 from kapataz.domain.billing.codes import RecipientType
 from kapataz.domain.billing.errors import InvalidAmountError, MissingQuoteData
 from kapataz.domain.billing.ids import QuoteId, QuoteLineId
@@ -203,6 +205,22 @@ def quote_out(view: QuoteView) -> QuoteOut:
         in_force_version=None if in_force is None else in_force.version,
         current_version=version_out(view, quote.current_version),
         versions=[_version_summary(quote, version) for version in quote.versions],
+    )
+
+
+def send_summary_out(summary: QuoteSendSummary) -> QuoteSendSummaryOut:
+    totals = summary.totals
+    return QuoteSendSummaryOut(
+        number=str(summary.quote.number),
+        version=summary.version.version,
+        lock_version=summary.quote.lock_version,
+        customer_name=summary.customer_name,
+        base=str(totals.base.amount),
+        total=_money(totals.total),
+        vat_status="pending" if totals.vat_pending else "resolved",
+        valid_until=summary.valid_until,
+        demo=summary.is_demo,
+        missing=missing_out(summary.missing),
     )
 
 

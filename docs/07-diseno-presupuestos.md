@@ -33,7 +33,7 @@ No se fija la forma del JSON; es la información que hace falta. `arquitecto-pyt
 | Origen del precio | Por línea, `price_source`: `kind` (`catalog`, `history_median`, `similar_quote`, `manual`, `none`), `sample_count`, `min`, `max`, `excluded_count` (atípicos descartados, RN-07), referencia al documento (`reference_id` y `reference_kind`: `catalog_item`, `quote` o `historical_quote`, con el número si existe vista). Cuando el usuario cambia a mano un precio propuesto, la línea conserva, en columnas tipadas (sin `jsonb`), el **precio propuesto** y **su origen** (tipo y, según el caso, muestras, rango, excluidas o referencia); con eso se pinta «Cambiado por ti. Antes: …» |
 | Totales | Base, descuentos por línea ya aplicados, desglose por tipo de IVA (`rate`, `base`, `amount`), total, `vat_status` (`resolved` / `pending`), motivo (`recipient`, `dwelling`, `material_share`) y `material_share_pct` |
 | Faltan datos para enviar | Error 422 `faltan-datos-para-enviar` con lista `missing` de `{ field, line_id? }`; `field` solo puede valer `lines`, `line_price` (con `line_id`), `recipient_type` o `dwelling_over_two_years`; el cliente no puede faltar nunca (se elige al crear y no cambia, ADR-034). Una línea sin precio impide enviar; un precio 0 puesto a propósito no |
-| Enviar (compartir o descargar de un borrador) | Un solo paso que pasa a «Enviado» y devuelve el PDF final (sin la marca). Antes, una consulta sin efecto con lo que ve la hoja: total, `valid_until`, si el PDF lleva la marca de demostración. Para Safari/iOS conviene poder pedir el PDF final ya enviado otra vez, sin cambio de estado |
+| Enviar (compartir o descargar de un borrador) | Tres peticiones (fase 2.4): `GET /send-summary`, sin efecto, con lo que ve la hoja (cliente, total, `valid_until` si se envía hoy, marca de demostración, datos que faltan y `lock_version`); `POST /send`, que pasa a «Enviado»; y `GET /pdf`, que devuelve el PDF ya sin la marca y se puede repetir sin cambiar el estado (Safari/iOS) |
 | Versiones | Lista por presupuesto: número de versión, estado, fecha, total; cuál es la vigente; versión que sustituye a cuál |
 | Vista previa | `GET` del PDF con la sesión (sin URL pública). Borrador: con la marca «BORRADOR»; enviado y posteriores: sin ella. En la demo, con la marca de demostración siempre |
 | Propuesta del agente | Carga firmada: `title` y `summary` en llano, cliente (existente, o nuevo con nombre ya restituido), líneas con su `price_source` y totales calculados por el dominio, `expires_at`, `status`, y tras confirmar, el resultado (id y número del presupuesto). Consultable por id (para la recarga) y con respuesta idempotente al confirmar dos veces |
@@ -348,7 +348,7 @@ Si el presupuesto está incompleto, **no se abre la hoja**. La SPA comprueba lo 
 
 ### 6.4 Después de confirmar
 
-1. La SPA pide el envío (pasa a «Enviado» y devuelve el PDF final).
+1. La SPA pide el envío (pasa a «Enviado») y, después, el PDF final, ya sin la marca. Si lo enviado no es lo que se estaba viendo (otro `lock_version`), no se abre la hoja: sale el aviso del apartado 5.8.
 2. Si es **compartir**: abre de inmediato el menú de compartir del sistema con el archivo `P-2026-0015.pdf` (nombre del archivo: número del presupuesto; sin datos del cliente). Si es **descargar**: inicia la descarga.
 3. El chip pasa a «Enviado» y la marca de la vista previa desaparece. La región `status` anuncia «Presupuesto marcado como enviado.»
 4. **Si el usuario cierra el menú de compartir sin elegir nada** (`AbortError`): aparece una banda `info` («El presupuesto ya está en «Enviado», pero no has compartido el PDF. Puedes hacerlo cuando quieras.») con el botón «Compartir PDF». No es un error.
@@ -594,7 +594,7 @@ Márgenes: 20 mm laterales, 18 mm superior, 20 mm inferior. Anchura útil 170 mm
 | Asunto | Solo si existe; Poppins 600 12 pt debajo de las partes |
 | Tabla de líneas | Columnas (170 mm): Concepto 66, Cant. 16, Ud. 14, Precio 26, Dto. 16, Importe 32. La columna Dto. solo aparece si alguna línea tiene descuento (el concepto gana el espacio). Cabecera `#FBEEE0` con texto Inter 600 9 pt. Filas en Inter 400 9,5 pt, separadas por un filete de 0,5 pt `#EADDCF` (decorativo) y por 3 mm de aire. Cantidad, precio e importe alineados a la derecha. Texto largo del concepto se parte en varias líneas dentro de su celda; nunca se recorta |
 | Salto de página | La cabecera de la tabla se repite en cada página. Una línea no se parte entre dos páginas. El bloque de totales no se queda solo en una página: va siempre con, al menos, las dos últimas líneas |
-| Totales | Bloque de 75 mm alineado a la derecha: «Base imponible», una fila por tipo de IVA con su base («IVA 10 % sobre 8.000,00 €»), y «Total» con Inter 700 14 pt sobre un filete superior de 1 pt. **Dos tipos de IVA:** dos filas de IVA (10 % y 21 %) cada una con su base, y debajo, en 8,5 pt: «Las líneas al 21 % no forman parte de la obra y se facturarán por separado.» **IVA pendiente** (solo en un borrador sin destinatario): «IVA: por determinar» y «Total sin IVA» |
+| Totales | Bloque de 75 mm alineado a la derecha: «Base imponible», una fila por tipo de IVA con su base («IVA 10 % sobre 8.000,00 €»), y «Total» con Inter 700 14 pt sobre un filete superior de 1 pt. **Dos tipos de IVA:** dos filas de IVA (10 % y 21 %) cada una con su base, y debajo, en 8,5 pt: «Las líneas al 21 % no forman parte de la obra y se facturarán por separado.» **Cliente empresa:** debajo, en 8,5 pt: «El IVA es el que se repercutiría. Si corresponde aplicar la inversión del sujeto pasivo, la factura irá sin IVA.» (ADR-034). **IVA pendiente** (solo en un borrador sin destinatario): «IVA: por determinar» y «Total sin IVA» |
 | Condiciones | Rótulo en Inter 600 9 pt; texto en Inter 400 8,5 pt: condiciones de pago del profesional y notas del presupuesto, y la frase «Este presupuesto es válido hasta el {fecha}.» Se parte entre páginas si es largo, sin dejar el rótulo solo al final |
 | Pie | En todas las páginas, Inter 400 8 pt `#6B5D54`: «{Profesional} · NIF {NIF} · {número}{ · versión n} · Página {i} de {n}» y un filete superior de 0,5 pt. En la demo, además, la banda de 10.5 |
 
@@ -607,7 +607,7 @@ En la versión 2 en adelante el rótulo lleva «Versión {n}» bajo el número. 
 | Marca | Cuándo | Aspecto |
 |---|---|---|
 | **BORRADOR** | Presupuesto en estado borrador (vista previa y PDF de un borrador). Nunca en un enviado o posterior | Texto «BORRADOR» en Poppins 700, 96 pt, mayúsculas, inclinado 45° y centrado en la página, relleno `#7A4A00` al 16 % (token `--color-mark-bg`), sin contorno. Se dibuja **sobre** el contenido de cada página: no la tapan las cabeceras de tabla. El texto de debajo sigue teniendo 10,21:1 (probado con la mezcla, apartado 11.3) |
-| **Documento de demostración** | Siempre que el espacio sea de demostración (RN-13), en borrador o enviado, en todas las páginas | Texto «Documento de demostración» en Poppins 600, 40 pt, inclinado 45°, mismo relleno que BORRADOR, en una diagonal paralela desplazada 70 mm hacia abajo y a la derecha del centro, para no cruzarse con «BORRADOR». Además, una banda de 8 mm al pie de cada página (`#FBEEE0`, texto Inter 600 9 pt «Documento de demostración») que no se puede recortar sin perder el pie. No se puede quitar (RN-F-09) |
+| **Documento de demostración** | Siempre que el espacio sea de demostración (RN-13), en borrador o enviado, en todas las páginas | Texto «Documento de demostración» en Poppins 600, 40 pt, inclinado 45°, mismo relleno que BORRADOR, en una diagonal paralela desplazada hacia abajo y a la derecha del centro, para no cruzarse con «BORRADOR». El desplazamiento es de 70 mm o, si el texto se sale, el mayor que deja 8 mm de margen hasta el borde del papel (con este cuerpo, unos 60 mm). Además, una banda de 8 mm al pie de cada página (`#FBEEE0`, texto Inter 600 9 pt «Documento de demostración») que no se puede recortar sin perder el pie. No se puede quitar (RN-F-09) |
 
 La marca la dibuja el servidor en el propio PDF, no la SPA.
 
@@ -637,7 +637,7 @@ Mismo bastidor (márgenes, fuentes, tabla, totales, pie, marcas de demostración
 
 ### 10.8 Accesibilidad del PDF
 
-Texto real seleccionable (nunca imagen), orden de lectura el visual, título del documento («Presupuesto P-2026-0014») y idioma `es-ES` en los metadatos. El etiquetado de accesibilidad de PDF (etiquetas de tabla y de lectura) depende de lo que permita ReportLab; si no es posible, se documenta como limitación en el ADR del PDF y la alternativa accesible es la ficha del presupuesto, que es texto de la propia app.
+Texto real seleccionable (nunca imagen), orden de lectura el visual, título del documento («Presupuesto P-2026-0014») y idioma `es-ES` en los metadatos. El etiquetado de accesibilidad de PDF (etiquetas de tabla y de lectura) no lo genera ReportLab: es una limitación conocida (ADR-010) y la alternativa accesible es la ficha del presupuesto, que es texto de la propia app.
 
 ## 11. Accesibilidad (WCAG 2.2 AA) y uso en móvil con una mano
 
@@ -926,9 +926,11 @@ Descartar la versión nueva y guardar en el catálogo:
 | `quotes.pdf.loading` | Preparando el PDF… |
 | `quotes.pdf.error.title` | No se ha podido preparar el PDF |
 | `quotes.pdf.error.body` | Tus datos están a salvo. Inténtalo de nuevo. |
-| `quotes.pdf.page` | Página {page} de {total} |
-| `quotes.pdf.prev` | Página anterior |
-| `quotes.pdf.next` | Página siguiente |
+| `quotes.pdf.error.retry` | Volver a intentarlo |
+| `quotes.pdf.region` | Vista previa del PDF |
+| `quotes.pdf.actions` | Compartir o descargar el PDF |
+| `quotes.pdf.tapToShare` | El PDF está listo. Toca para compartirlo. |
+| `quotes.pdf.shareFailed` | No se ha podido abrir el menú de compartir. Puedes descargar el PDF. |
 | `quotes.send.title` | Pasar a «Enviado» |
 | `quotes.send.intro` | Al compartir este PDF, el presupuesto {number} pasa a «Enviado». |
 | `quotes.send.introDownload` | Al descargar este PDF, el presupuesto {number} pasa a «Enviado». |

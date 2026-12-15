@@ -4,7 +4,11 @@ import { createPinia, setActivePinia } from "pinia";
 import { PROBLEM } from "@/api/problem";
 import { useQuotesStore } from "@/stores/quotes";
 
-const api = vi.hoisted(() => ({ quoteAction: vi.fn(), duplicateQuote: vi.fn() }));
+const api = vi.hoisted(() => ({
+  quoteAction: vi.fn(),
+  duplicateQuote: vi.fn(),
+  getQuotePdf: vi.fn(),
+}));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   ...api,
@@ -16,7 +20,8 @@ vi.mock("@/features/customers/api", async (importOriginal) => ({
 
 import type { Quote } from "./api";
 import QuoteDetail from "./QuoteDetail.vue";
-import { quote, sentQuote, testRouter, version } from "./testing";
+import { quote, QUOTE_ID, sentQuote, testRouter, version } from "./testing";
+import { stubPdfDevice } from "./testingPdf";
 
 let wrapper: VueWrapper | null = null;
 const money = (s: string) => s.replace(/\s/g, " ");
@@ -41,10 +46,12 @@ beforeEach(() => {
   setActivePinia(createPinia());
   api.quoteAction.mockReset();
   api.duplicateQuote.mockReset();
+  api.getQuotePdf.mockReset().mockResolvedValue({ ok: true, data: new Blob(["%PDF"]) });
 });
 afterEach(() => {
   wrapper?.unmount();
   wrapper = null;
+  vi.restoreAllMocks();
 });
 
 describe("QuoteDetail", () => {
@@ -142,6 +149,57 @@ describe("QuoteDetail", () => {
     expect(button(w, "Modificar")).toBeUndefined();
     expect(w.text()).toContain("Tu suscripción ha terminado");
     expect(actions(w).findAll("a").length).toBeGreaterThan(0);
+    expect(button(w, "Descargar PDF")).toBeTruthy();
+  });
+
+  it("descargar y compartir un enviado no piden hoja ni cambian el estado req('RF-PR-08')", async () => {
+    const device = stubPdfDevice({ share: true });
+    const { w } = await mountDetail();
+    await button(w, "Descargar PDF")!.trigger("click");
+    await flushPromises();
+    await button(w, "Compartir PDF")!.trigger("click");
+    await flushPromises();
+    expect(device.downloads).toEqual(["P-2026-0015.pdf"]);
+    expect(device.shared).toEqual(["P-2026-0015.pdf"]);
+    expect(w.find("[role=dialog]").exists()).toBe(false);
+    expect(api.quoteAction).not.toHaveBeenCalled();
+    // El PDF ya pedido se aprovecha.
+    expect(api.getQuotePdf).toHaveBeenCalledExactlyOnceWith(QUOTE_ID, 1);
+  });
+
+  it("al cambiar de versión se pide su PDF, no se reutiliza el anterior req('RF-PR-08')", async () => {
+    const device = stubPdfDevice({ share: false });
+    const { w } = await mountDetail();
+    await button(w, "Descargar PDF")!.trigger("click");
+    await flushPromises();
+    await w.setProps({ version: version({ state: "superseded", version: 2 }) });
+    await button(w, "Descargar PDF")!.trigger("click");
+    await flushPromises();
+    expect(api.getQuotePdf).toHaveBeenLastCalledWith(QUOTE_ID, 2);
+    expect(device.downloads).toEqual(["P-2026-0015.pdf", "P-2026-0015-v2.pdf"]);
+  });
+
+  it.each(["rejected", "expired"] as const)(
+    "un %s se descarga, pero no se ofrece compartir req('RF-PR-08')",
+    async (status) => {
+      stubPdfDevice({ share: true });
+      const { w } = await mountDetail(sentQuote({ status }));
+      expect(button(w, "Descargar PDF")).toBeTruthy();
+      expect(button(w, "Compartir PDF")).toBeUndefined();
+    },
+  );
+
+  it("si el PDF no se puede preparar, lo dice y se puede repetir req('RF-PR-06')", async () => {
+    const device = stubPdfDevice({ share: false });
+    api.getQuotePdf.mockResolvedValueOnce({ ok: false, status: 500 });
+    const { w } = await mountDetail();
+    await button(w, "Descargar PDF")!.trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("No se ha podido preparar el PDF");
+    await button(w, "Descargar PDF")!.trigger("click");
+    await flushPromises();
+    expect(w.text()).not.toContain("No se ha podido preparar el PDF");
+    expect(device.downloads).toHaveLength(1);
   });
 
   it("el estado se dice con texto, no solo con color req('RNF-10')", async () => {

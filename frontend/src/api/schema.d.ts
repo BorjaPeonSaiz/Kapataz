@@ -479,6 +479,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/quotes/{quote_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * El PDF del presupuesto: la versión actual o la que se pida
+         * @description Se genera al pedirlo y no cambia nada: enviar es `POST /send`. Un borrador lleva la marca «BORRADOR» y las fechas que tendría si se enviara hoy; un enviado o posterior, no. En el espacio de demostración lleva siempre «Documento de demostración». El nombre del fichero es el número (`P-2026-0014.pdf`, y `-v2` desde la versión 2), sin datos del cliente. No exige la suscripción activa (RN-12). 404 `/problemas/version-no-encontrada` si no tiene esa versión. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue).
+         */
+        get: operations["get_quote_pdf_api_quotes__quote_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quotes/{quote_id}/send-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lo que hay que saber antes de enviar: total, validez y lo que falta
+         * @description Consulta sin efecto para la hoja de confirmación. `valid_until` es hasta cuándo vale si se envía hoy (en España); `missing`, lo mismo que daría el 422 de `POST /send`. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue).
+         */
+        get: operations["get_quote_send_summary_api_quotes__quote_id__send_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/quotes/{quote_id}/draft": {
         parameters: {
             query?: never;
@@ -1720,6 +1760,45 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
             counts: components["schemas"]["QuoteCountsOut"];
+        };
+        /**
+         * QuoteSendSummaryOut
+         * @description Lo que enseña la hoja de confirmación antes de enviar. No cambia nada.
+         */
+        QuoteSendSummaryOut: {
+            /** Number */
+            number: string;
+            /** Version */
+            version: number;
+            /** Lock Version */
+            lock_version: number;
+            /** Customer Name */
+            customer_name: string;
+            /** Base */
+            base: string;
+            /**
+             * Total
+             * @description Sin los datos del IVA de la obra, null.
+             */
+            total: string | null;
+            /**
+             * Vat Status
+             * @enum {string}
+             */
+            vat_status: "resolved" | "pending";
+            /**
+             * Valid Until
+             * Format: date
+             * @description Hasta cuándo vale si se envía hoy.
+             */
+            valid_until: string;
+            /**
+             * Demo
+             * @description El PDF lleva la marca «Documento de demostración».
+             */
+            demo: boolean;
+            /** Missing */
+            missing: components["schemas"]["MissingDataOut"][];
         };
         /**
          * QuoteSummaryOut
@@ -3844,6 +3923,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuoteVersionOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_quote_pdf_api_quotes__quote_id__pdf_get: {
+        parameters: {
+            query?: {
+                version?: number | null;
+            };
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El PDF, como descarga. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_quote_send_summary_api_quotes__quote_id__send_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteSendSummaryOut"];
                 };
             };
             /** @description Sin sesión o credenciales incorrectas */

@@ -2,7 +2,7 @@
 // desde docs/api/openapi.json; aquí no se redeclara nada del contrato. Los importes viajan como
 // texto decimal y la SPA no los calcula (RN-02).
 import { api } from "@/api/client";
-import { call, type ApiResult } from "@/api/result";
+import { call, failure, type ApiResult } from "@/api/result";
 import type { components } from "@/api/schema";
 
 type S = components["schemas"];
@@ -16,6 +16,7 @@ export type QuoteVersion = S["QuoteVersionOut"];
 export type QuoteVersionSummary = S["QuoteVersionSummaryOut"];
 export type QuoteLine = S["QuoteLineOut"];
 export type QuoteLineBody = S["QuoteLineIn"];
+export type QuoteSendSummary = S["QuoteSendSummaryOut"];
 export type QuoteTotals = S["QuoteTotalsOut"];
 export type QuoteDraftBody = S["QuoteDraftIn"];
 export type PriceSource = S["PriceSourceOut"];
@@ -54,6 +55,27 @@ export function getQuoteVersion(id: string, version: number): Promise<ApiResult<
     api.GET("/api/quotes/{quote_id}/versions/{version}", {
       params: { path: { quote_id: id, version } },
     }),
+  );
+}
+
+/** El PDF que genera el servidor, pedido con la sesión: no hay URL pública. No cambia nada. */
+export async function getQuotePdf(id: string, version?: number): Promise<ApiResult<Blob>> {
+  try {
+    const r = await api.GET("/api/quotes/{quote_id}/pdf", {
+      params: { path: { quote_id: id }, query: version ? { version } : {} },
+      parseAs: "blob",
+    });
+    if (r.response.ok && r.data) return { ok: true, data: r.data as unknown as Blob };
+    return failure(r.response.status, r.error);
+  } catch {
+    return { ok: false, status: 0, offline: true };
+  }
+}
+
+/** Lo que enseña la hoja antes de enviar: total, validez si se envía hoy y lo que falta. */
+export function getSendSummary(id: string): Promise<ApiResult<QuoteSendSummary>> {
+  return call(() =>
+    api.GET("/api/quotes/{quote_id}/send-summary", { params: { path: { quote_id: id } } }),
   );
 }
 

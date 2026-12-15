@@ -1,8 +1,5 @@
 """PdfRenderPort: el PDF de un presupuesto o una factura (RF-PR-06, RF-FA-07, ADR-010).
 
-Declarado en la fase 2.0 del Bloque 7 para que la 2.4 (``ReportLabRenderer`` y
-``FakePdfRender``) arranque con el contrato fijado; la 2.4 puede ajustarlo.
-
 - **El adaptador no calcula nada.** Recibe un ``CommercialDocument`` con todos
   los importes ya calculados por el dominio (``quote_totals``, los totales de
   la factura; RN-02) y con los textos ya decididos. Solo maqueta.
@@ -46,14 +43,17 @@ class DocumentParty:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DocumentLine:
-    """Una línea impresa, con su importe ya calculado. El origen del precio no se imprime."""
+    """Una línea impresa, con su importe ya calculado. El origen del precio no se imprime.
+
+    Sin ``unit_price`` ni ``amount``: la línea de un borrador aún sin precio (RN-06).
+    """
 
     description: str = field(repr=False)
     quantity: Quantity
     unit: str | None
-    unit_price: Money
+    unit_price: Money | None
     discount: Percentage | None
-    amount: Money
+    amount: Money | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -71,12 +71,14 @@ class CommercialDocument:
 
     ``tax_rows`` vacío y ``vat_pending`` en un borrador de presupuesto sin los
     datos del IVA de la obra: se imprime la base y el aviso, no un total.
+    ``issuer`` None: el profesional aún no ha dado sus datos (RF-CF-01).
+    ``totals_notes`` son los avisos que van debajo de los totales.
     """
 
     kind: CommercialDocumentKind
     number: str
     issue_date: date
-    issuer: DocumentParty
+    issuer: DocumentParty | None
     recipient: DocumentParty
     lines: tuple[DocumentLine, ...]
     base: Money
@@ -89,6 +91,7 @@ class CommercialDocument:
     withholding: Money | None = None
     amount_due: Money | None = None
     vat_pending: bool = False
+    totals_notes: tuple[str, ...] = ()
     legal_mentions: tuple[str, ...] = ()
     conditions: str | None = field(default=None, repr=False)
     iban: str | None = field(default=None, repr=False)

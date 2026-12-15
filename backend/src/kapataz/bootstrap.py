@@ -35,6 +35,7 @@ from kapataz.application.ports.embeddings import EmbeddingPort
 from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.ingestion import DocumentInterpreterPort
 from kapataz.application.ports.llm import LlmPort
+from kapataz.application.ports.pdf_render import PdfRenderPort
 from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
 from kapataz.application.ports.pseudonymizer import PseudonymizerPort
 from kapataz.application.ports.search import SearchPort
@@ -95,6 +96,7 @@ from kapataz.application.use_cases.quotes.expire_quotes import ExpireQuotes
 from kapataz.application.use_cases.quotes.get_quote import GetQuote
 from kapataz.application.use_cases.quotes.get_quote_version import GetQuoteVersion
 from kapataz.application.use_cases.quotes.list_quotes import ListQuotes
+from kapataz.application.use_cases.quotes.quote_pdf import GetQuoteSendSummary, RenderQuotePdf
 from kapataz.application.use_cases.quotes.reject_quote import RejectQuote
 from kapataz.application.use_cases.quotes.revise_quote import ReviseQuote
 from kapataz.application.use_cases.quotes.send_quote import SendQuote
@@ -120,6 +122,7 @@ from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
 from kapataz.infrastructure.logging.setup import configure_logging
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader
+from kapataz.infrastructure.pdf.reportlab_renderer import ReportLabRenderer
 from kapataz.infrastructure.pdf.tesseract_ocr import TesseractOcr
 from kapataz.infrastructure.persistence.agent_store import PostgresAgentStore
 from kapataz.infrastructure.persistence.database import SqlDatabaseProbe, create_engine
@@ -188,6 +191,7 @@ def build_services(
     pseudonymizer: PseudonymizerPort | None = None,
     action_executors: PendingActionExecutors | None = None,
     chat_admission: ChatAdmission | None = None,
+    pdf_render: PdfRenderPort | None = None,
 ) -> AppServices:
     orchestrator = build_agent(
         llm=llm,
@@ -247,6 +251,8 @@ def build_services(
         list_quotes=ListQuotes(uow_factory),
         get_quote=GetQuote(uow_factory),
         get_quote_version=GetQuoteVersion(uow_factory),
+        render_quote_pdf=RenderQuotePdf(uow_factory, clock, pdf_render or ReportLabRenderer()),
+        get_quote_send_summary=GetQuoteSendSummary(uow_factory, clock),
         create_quote_draft=CreateQuoteDraft(uow_factory, clock, subscriptions),
         update_quote_draft=UpdateQuoteDraft(uow_factory, clock, subscriptions),
         revise_quote=ReviseQuote(uow_factory, clock, subscriptions),

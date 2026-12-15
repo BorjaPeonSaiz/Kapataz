@@ -2582,6 +2582,153 @@
         }
       }
     },
+    "/api/quotes/{quote_id}/pdf": {
+      "get": {
+        "tags": [
+          "presupuestos"
+        ],
+        "summary": "El PDF del presupuesto: la versión actual o la que se pida",
+        "description": "Se genera al pedirlo y no cambia nada: enviar es `POST /send`. Un borrador lleva la marca «BORRADOR» y las fechas que tendría si se enviara hoy; un enviado o posterior, no. En el espacio de demostración lleva siempre «Documento de demostración». El nombre del fichero es el número (`P-2026-0014.pdf`, y `-v2` desde la versión 2), sin datos del cliente. No exige la suscripción activa (RN-12). 404 `/problemas/version-no-encontrada` si no tiene esa versión. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue).",
+        "operationId": "get_quote_pdf_api_quotes__quote_id__pdf_get",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 10000,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El PDF, como descarga.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quotes/{quote_id}/send-summary": {
+      "get": {
+        "tags": [
+          "presupuestos"
+        ],
+        "summary": "Lo que hay que saber antes de enviar: total, validez y lo que falta",
+        "description": "Consulta sin efecto para la hoja de confirmación. `valid_until` es hasta cuándo vale si se envía hoy (en España); `missing`, lo mismo que daría el 422 de `POST /send`. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue).",
+        "operationId": "get_quote_send_summary_api_quotes__quote_id__send_summary_get",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteSendSummaryOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/quotes/{quote_id}/draft": {
       "put": {
         "tags": [
@@ -6626,6 +6773,85 @@
           "counts"
         ],
         "title": "QuotePageOut"
+      },
+      "QuoteSendSummaryOut": {
+        "properties": {
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "lock_version": {
+            "type": "integer",
+            "title": "Lock Version"
+          },
+          "customer_name": {
+            "type": "string",
+            "title": "Customer Name"
+          },
+          "base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Base"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total",
+            "description": "Sin los datos del IVA de la obra, null."
+          },
+          "vat_status": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "pending"
+            ],
+            "title": "Vat Status"
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid Until",
+            "description": "Hasta cuándo vale si se envía hoy."
+          },
+          "demo": {
+            "type": "boolean",
+            "title": "Demo",
+            "description": "El PDF lleva la marca «Documento de demostración»."
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/MissingDataOut"
+            },
+            "type": "array",
+            "title": "Missing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "version",
+          "lock_version",
+          "customer_name",
+          "base",
+          "total",
+          "vat_status",
+          "valid_until",
+          "demo",
+          "missing"
+        ],
+        "title": "QuoteSendSummaryOut",
+        "description": "Lo que enseña la hoja de confirmación antes de enviar. No cambia nada."
       },
       "QuoteSummaryOut": {
         "properties": {

@@ -165,7 +165,10 @@ def _call(api_schema: Any, session: _Session, method: str, path: str, **parts: A
         session=session.client, headers={CSRF_HEADER: session.csrf_token()}, checks=CHECKS
     )
     assert response.status_code < 300, response.text
-    return response.json() if response.content else None
+    # Schemathesis da las cabeceras como listas de valores.
+    if not response.content or "application/pdf" in response.headers["content-type"]:
+        return None
+    return response.json()
 
 
 @pytest.mark.req("RF-PR-01", "RF-PR-04", "RF-PR-08", "RF-CF-02")
@@ -238,6 +241,8 @@ def test_presupuestos_y_catalogo_cumplen_el_contrato_en_su_camino_feliz(
             ],
         },
     )
+    for path in ("/api/quotes/{quote_id}/send-summary", "/api/quotes/{quote_id}/pdf"):
+        _call(api_schema, session, "GET", path, path_parameters=quote_path)
     for verb in ("send", "revise", "discard-version", "accept"):
         quote = _call(
             api_schema,

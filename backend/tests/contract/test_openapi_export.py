@@ -68,6 +68,8 @@ _QUOTE_ROUTES = {
     ("post", "/api/quotes"),
     ("get", "/api/quotes/{quote_id}"),
     ("get", "/api/quotes/{quote_id}/versions/{version}"),
+    ("get", "/api/quotes/{quote_id}/pdf"),
+    ("get", "/api/quotes/{quote_id}/send-summary"),
     ("put", "/api/quotes/{quote_id}/draft"),
     ("post", "/api/quotes/{quote_id}/send"),
     ("post", "/api/quotes/{quote_id}/revise"),

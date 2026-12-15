@@ -9,7 +9,7 @@
 > **Cómo usar este documento en VS Code con Claude Code:**
 > 1. Guárdalo como `docs/00-plan-maestro.md` en la raíz de un repo vacío.
 > 2. Pide al hilo principal: *«Ejecuta el Bloque 0 de `docs/00-plan-maestro.md`»*. Ese bloque genera `CLAUDE.md`, los agentes de `.claude/agents/`, la especificación, la arquitectura y todos los ADR a partir de las secciones 3, 4, 5 y 6 de este documento.
-> 3. Después, bloque a bloque: *«Ejecuta el Bloque N»*. El hilo principal orquesta, delega cada tarea en el agente indicado, marca las casillas y entrega el bloque en su propio PR (§7, «Flujo de entrega y calidad por bloque»).
+> 3. Después, bloque a bloque: *«Ejecuta el Bloque N»*. El hilo principal desarrolla, lanza los agentes de revisión (§6.3), marca las casillas y entrega el bloque en su propio PR (§7, «Flujo de entrega y calidad por bloque»).
 > 4. Al terminar el Bloque 12, ejecuta [`docs/plan-verificacion-kapataz.md`](./plan-verificacion-kapataz.md) (Parte II). Al superarla se publica la 1.0.0 y empieza el versionado.
 
 ---
@@ -875,6 +875,8 @@ kapataz/
 | `revisor-codigo` | Revisión contra la Definición de Terminado | **Opus 5.5** | Solo lectura |
 | 👤 **Tú** | Criterio de negocio, prueba en móviles reales, validación fiscal | — | — |
 
+> **Desde el 15/12/2026 (Borja), el desarrollo lo hace el hilo principal** (§6.3, regla 1). En las casillas que quedan, el 🤖 indica la especialidad que manda, y su definición en `.claude/agents/` sirve de guía de criterios; no obliga a lanzar el agente. Solo se lanzan siempre `seguridad-ia` y `revisor-codigo`.
+
 ### 6.2 Criterio de modelos
 
 - **Opus 5.5 para el criterio:** donde un error acaba en una factura mal numerada, en un importe mal calculado, en un agente que ejecuta lo que dice un PDF o en datos de un cliente visibles para otro. También el frontend (Borja, 15/12/2026).
@@ -887,12 +889,13 @@ kapataz/
 
 ### 6.3 Reglas de flujo
 
-1. El hilo principal orquesta, delega y marca casillas. No escribe código de dominio por sí mismo.
-2. Los agentes de solo lectura **no corrigen**: cada hallazgo va al registro del plan de verificación, lo corrige el agente dueño y el detector vuelve a revisar.
-3. Ningún agente cambia una RN, un RF o un ADR aceptado sin que `arquitecto-python` lo proponga y tú lo apruebes.
-4. Frontend y backend pueden avanzar **en paralelo** una vez fijado el contrato OpenAPI del bloque.
+1. El hilo principal hace el desarrollo y marca casillas (Borja, 15/12/2026; antes delegaba cada tarea). Lanza agentes solo en dos casos: la revisión de seguridad y la de cierre, que necesitan una mirada independiente, y dos tareas grandes e independientes que no compartan ficheros. Motivo, medido del 17/11 al 15/12/2026: los agentes que escriben gastaban el 19 % de sus tokens en ponerse al día y, el 63 % del tiempo, solo trabajaba uno.
+2. Los agentes de solo lectura **no corrigen**: cada hallazgo va al registro del plan de verificación, lo corrige el hilo principal y el detector vuelve a revisar.
+3. Nadie cambia una RN, un RF o un ADR aceptado sin una propuesta explícita y tu aprobación.
+4. Frontend y backend pueden avanzar **en paralelo**, con un agente, una vez fijado el contrato OpenAPI del bloque y solo si los dos trabajos son grandes.
 5. Todo cambio lleva su prueba con marcador de requisito.
 6. Solo el hilo principal actualiza `HANDOFF.md`. Los agentes le devuelven lo que hay que anotar.
+7. Lo repetitivo va en skills (`.claude/skills/`, como `kapataz-verificar`). Una skill no sustituye a la revisión independiente, y no se crea ninguna sin tu visto bueno.
 
 ### 6.4 Definiciones de agentes
 
@@ -1449,9 +1452,9 @@ Excepción aprobada por Borja el 02/12/2026: la búsqueda sola no llega a recall
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Propuesta de líneas** desde el histórico con origen de cada precio (RF-PR-02, RN-06).
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **PDF del presupuesto** con ReportLab y el sistema visual (RF-PR-06). Puerto nuevo `PdfRenderPort`, con `FakePdfRender`; el PDF de factura del Bloque 8 lo reutiliza.
+- [x] **PDF del presupuesto** con ReportLab y el sistema visual (RF-PR-06). Puerto nuevo `PdfRenderPort`, con `FakePdfRender`; el PDF de factura del Bloque 8 lo reutiliza.
   - 🤖 `backend-fastapi` · Opus 5.5 + `ui-ux` · Sonnet 5.5
-- [ ] **Compartir el PDF** con el menú de compartir del móvil y descarga en el portátil (RF-PR-08).
+- [x] **Compartir el PDF** con el menú de compartir del móvil y descarga en el portátil (RF-PR-08).
   - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Pantallas:** listado, editor con líneas, vista previa del PDF, tarjeta de propuesta del agente con Confirmar. ∥
   - 🤖 `arquitecto-vue` · Opus 5.5 + `ui-ux` · Sonnet 5.5
@@ -1676,7 +1679,9 @@ Asistente con IA para autónomos de oficio, disponible como servicio web multius
 3. docs/02-arquitectura.md (incluye la Definición de Terminado)
 
 ## Cómo trabajamos
-- El hilo principal orquesta y delega en los agentes de .claude/agents según el plan.
+- El hilo principal hace el desarrollo: dominio, API y SPA de una misma función dependen entre sí (Borja, 15/12/2026; plan maestro, §6.3).
+- Los agentes de .claude/agents solo se lanzan para la revisión de seguridad (`seguridad-ia`) y la de cierre (`revisor-codigo`), o para dos tareas grandes e independientes que no compartan ficheros.
+- Lo repetitivo va en skills, como `kapataz-verificar`. Una skill no sustituye a la revisión independiente, y no se crea ninguna sin el visto bueno de Borja.
 - Los agentes de solo lectura (seguridad-ia, revisor-codigo) no corrigen; registran hallazgos.
 - No se cambia una RN, RF o ADR aceptado sin propuesta explícita y aprobación de Borja.
 - Cada bloque va en su propia rama y su propio PR contra main; no se integra sin CI, comprobaciones de seguridad y revisión en verde (plan maestro, §7).
@@ -1691,7 +1696,8 @@ Este proyecto se trabaja en muchas sesiones a lo largo de días o semanas. `HAND
 - Si aparece trabajo fuera del objetivo actual, anótalo en vez de empezarlo sobre la marcha: en `HANDOFF.md` → «Pendiente» si es del bloque en curso, y en `docs/pendientes.md`, en la sección de su bloque, si es de otro.
 - Actualiza `HANDOFF.md` al terminar una tarea significativa, no en cada mensaje: estado, completado, pendiente, archivos tocados y siguiente acción. Sé conciso: sin código, sin volcados de log y sin historial de la conversación.
 - Cuando Borja indique que va a terminar la sesión, revisa el trabajo hecho, deja `HANDOFF.md` completo y responde con un resumen breve: qué se hizo, qué queda, ficheros tocados, problemas conocidos y siguiente acción.
-- Usa `/compact` si la sesión se alarga y `/clear` para empezar limpio cuando `HANDOFF.md` esté al día. Evita `/resume`: si `HANDOFF.md` está bien escrito, no hace falta.
+- **Sesiones cortas, una fase por sesión** (Borja, 15/12/2026). Releer el contexto acumulado es lo que más tokens gasta (cerca del 63 % del gasto medido en los Bloques 0 a 7), con agentes o sin ellos. Al cerrar cada fase, con `HANDOFF.md` y Engram al día, no empieces la siguiente en la misma sesión: avisa a Borja de que es el momento de lanzar `/clear`, que solo puede lanzar él.
+- Usa `/compact` solo si una fase no cabe en una sesión. Evita `/resume`: si `HANDOFF.md` está bien escrito, no hace falta.
 
 ### Engram: memoria de búsqueda, no sustituto de HANDOFF.md
 Además de `HANDOFF.md` hay una memoria persistente local, Engram (plugin de Claude Code y servidor MCP `engram`, con herramientas `mem_*`). Se reparten el trabajo así:

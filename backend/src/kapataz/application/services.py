@@ -48,6 +48,7 @@ from kapataz.application.use_cases.quotes.duplicate_quote import DuplicateQuote
 from kapataz.application.use_cases.quotes.get_quote import GetQuote
 from kapataz.application.use_cases.quotes.get_quote_version import GetQuoteVersion
 from kapataz.application.use_cases.quotes.list_quotes import ListQuotes
+from kapataz.application.use_cases.quotes.quote_pdf import GetQuoteSendSummary, RenderQuotePdf
 from kapataz.application.use_cases.quotes.reject_quote import RejectQuote
 from kapataz.application.use_cases.quotes.revise_quote import ReviseQuote
 from kapataz.application.use_cases.quotes.send_quote import SendQuote
@@ -87,6 +88,8 @@ class AppServices:
     list_quotes: ListQuotes
     get_quote: GetQuote
     get_quote_version: GetQuoteVersion
+    render_quote_pdf: RenderQuotePdf
+    get_quote_send_summary: GetQuoteSendSummary
     create_quote_draft: CreateQuoteDraft
     update_quote_draft: UpdateQuoteDraft
     revise_quote: ReviseQuote

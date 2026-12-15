@@ -140,6 +140,21 @@ class QuoteVersionSummaryOut(BaseModel):
     total: MoneyText | None
 
 
+class QuoteSendSummaryOut(BaseModel):
+    """Lo que enseña la hoja de confirmación antes de enviar. No cambia nada."""
+
+    number: str
+    version: int
+    lock_version: int
+    customer_name: str
+    base: MoneyText
+    total: MoneyText | None = Field(description="Sin los datos del IVA de la obra, null.")
+    vat_status: VatStatusValue
+    valid_until: date = Field(description="Hasta cuándo vale si se envía hoy.")
+    demo: bool = Field(description="El PDF lleva la marca «Documento de demostración».")
+    missing: list[MissingDataOut]
+
+
 class QuoteCustomerOut(BaseModel):
     id: UUID
     name: str

@@ -1,4 +1,4 @@
-"""FakePdfText y FakeOcr: lectura de PDF y OCR deterministas para CI y pruebas (ADR-008)."""
+"""FakePdfText, FakeOcr y FakePdfRender: PDF y OCR deterministas para pruebas (ADR-008)."""
 
 from collections.abc import Mapping, Sequence
 
@@ -13,6 +13,7 @@ from kapataz.application.ports.pdf import (
     RecognizedText,
     TextWord,
 )
+from kapataz.application.ports.pdf_render import CommercialDocument
 
 FAKE_PNG_PREFIX = b"fake-png:"
 
@@ -92,3 +93,14 @@ class FakeOcr:
         return RecognizedText(
             self._texts.get(image.page_number, ""), self._words.get(image.page_number, ())
         )
+
+
+class FakePdfRender:
+    """Guarda cada documento que se le pide y devuelve un PDF de pega (RF-PR-06)."""
+
+    def __init__(self) -> None:
+        self.documents: list[CommercialDocument] = []
+
+    async def render(self, document: CommercialDocument) -> bytes:
+        self.documents.append(document)
+        return b"%PDF-1.4 fake " + document.number.encode()

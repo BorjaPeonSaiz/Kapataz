@@ -11,6 +11,7 @@ Lo separa del símbolo un espacio normal, no el espacio duro que pone
 ``application/agent/figures.py``) admite los dos.
 """
 
+from decimal import Decimal
 from typing import Final
 
 from kapataz.domain.billing.money import Money
@@ -23,5 +24,16 @@ def format_euros(amount: Money) -> str:
     """«1300,00 €», «13.000,00 €», «-0,50 €»."""
     sign = "-" if amount.is_negative() else ""
     units, cents = f"{abs(amount.amount):.2f}".split(".")
-    grouped = f"{int(units):,}".replace(",", ".") if int(units) >= _MIN_GROUPED else units
-    return f"{sign}{grouped},{cents} €"
+    return f"{sign}{_grouped(units)},{cents} €"
+
+
+def format_decimal(value: Decimal) -> str:
+    """Una cantidad o un porcentaje, sin ceros de más: «24», «2,125», «12.000,5»."""
+    sign = "-" if value < 0 else ""
+    units, _, decimals = f"{abs(value):f}".partition(".")
+    decimals = decimals.rstrip("0")
+    return f"{sign}{_grouped(units)}{',' if decimals else ''}{decimals}"
+
+
+def _grouped(units: str) -> str:
+    return f"{int(units):,}".replace(",", ".") if int(units) >= _MIN_GROUPED else units
