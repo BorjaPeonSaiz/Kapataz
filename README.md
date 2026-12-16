@@ -48,7 +48,7 @@ Alcance de la versión 1 ([plan maestro](docs/00-plan-maestro.md), §1.3): impor
 
 ## Estado del proyecto
 
-El proyecto avanza en 13 bloques (0 a 12). Cada uno va en su rama y su PR contra `main`, y solo se integra con el CI, las comprobaciones de seguridad y la revisión en verde. `main` está protegida.
+El proyecto avanza en 14 bloques (0 a 12, más el 9b, añadido después). Cada uno va en su rama y su PR contra `main`, y solo se integra con el CI, las comprobaciones de seguridad y la revisión en verde. `main` está protegida.
 
 | Bloque | Contenido | Estado |
 |---|---|---|
@@ -62,6 +62,7 @@ El proyecto avanza en 13 bloques (0 a 12). Cada uno va en su rama y su PR contra
 | 7 | Presupuestos: estados, versiones y numeración por cuenta, propuesta de precios desde el histórico con su origen a la vista, catálogo de conceptos, PDF y compartir, propuesta del agente en el chat con confirmación, registro de eventos | Integrado (quedan el menú de compartir en un móvil real y la propuesta del agente con Claude real, antes de la 1.0.0) |
 | 8 | Facturas | Pendiente |
 | 9 | Voz | Pendiente |
+| 9b | Fotos de documentos y compras a proveedores | Pendiente |
 | 10 | Frontend completo, PWA y preparación de producción | Pendiente |
 | 11 | Pulido y documentación de portafolio | Pendiente |
 | 12 | Módulo Verifactu y primer despliegue | Pendiente |
