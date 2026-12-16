@@ -33,7 +33,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Inversión del sujeto pasivo en los presupuestos: `quote_totals` no la tiene en cuenta (ADR-034; `arquitecto-python`, 10/12/2026). Revisarla con el asesor junto con la de las facturas.
 - Unidad en las facturas emitidas: `LineItem` e `invoice_lines` no guardan la unidad, así que la propuesta de precios (ADR-023) no filtra por unidad sus muestras (`arquitecto-python`, 10/12/2026). Valorar añadirla en el Bloque 8.
 - Espacio de demostración (RN-13): los triggers impiden borrar sus facturas emitidas; la función de mantenimiento necesitará una excepción controlada.
-- RF-CO-03 completo: solo enlazan las fuentes que son documentos del histórico; las facturas, los presupuestos y los clientes que cita el chat se muestran sin enlace hasta que tengan vista en la SPA (Borja, 08/12/2026). Los presupuestos ya la tienen (`/presupuestos/:id`, fase 2.3 del Bloque 7): falta enlazarlos y cambiar CA-CH-25.
+- RF-CO-03 completo: solo enlazan las fuentes que son documentos del histórico; las facturas, los presupuestos y los clientes que cita el chat se muestran sin enlace hasta que tengan vista en la SPA (Borja, 08/12/2026). Los presupuestos ya la tienen (`/presupuestos/:id`, fase 2.3 del Bloque 7): falta enlazarlos y cambiar CA-CH-25. Se hace en el Bloque 8, junto con las facturas (Borja, 16/12/2026).
 - S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026), lo que queda tras la fase 2.5 del Bloque 7:
   - la emisión de facturas lleva un paso explícito, distinto del del borrador (Bloque 8, con S6-12; consultarlo con la asesoría);
   - rotación del secreto de firma sin que sigan valiendo las propuestas firmadas con el anterior;
@@ -171,6 +171,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - Iniciar sesión en `https://<IP>:8443` desde un móvil real y comprobar que el chat responde con `FakeLlm` (`sh deploy/local-up.sh --https <IP>`; guía en `docs/operacion/https-local.md`). Anotar móvil, navegador y resultado, y marcar la casilla de mkcert del Bloque 1 en el plan maestro.
 - En el portátil funciona (`https://192.168.4.37:8443`); desde el móvil no abre. El cortafuegos activo es el de Bitdefender, que sustituye al de Windows, y la regla para `com.docker.backend.exe` con el puerto 8443 no bastó.
 - Por revisar: tipo de red de la Ethernet en Bitdefender (Hogar/Oficina) y modo oculto; que el móvil esté en `192.168.4.0/22` y no en una red de invitados; el error exacto del móvil; probar con el cortafuegos desactivado un momento. El portátil también tiene la Wi-Fi conectada (`192.168.4.33`).
+- En la misma prueba, compartir el PDF de un presupuesto con el menú real del móvil (RF-PR-08; fase 2.4 del Bloque 7, 15/12/2026). En el navegador solo se ha probado con un menú sustituido.
 
 ## Excepción aprobada: evaluación con Claude real del Bloque 4 (fase 6)
 
@@ -199,6 +200,7 @@ Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta 
     La guía del Bloque 4 hablaba de unos 90 $ de límite; está corregida a 70 $, con el aviso.
   - **fijar el percentil de RNF-04** (`docs/04-evaluacion-ia.md` §4.5 lo dejaba para el Bloque 6 y no se fijó; cierre parcial de ADR-005, `arquitecto-python`, 09/12/2026). Requisito previo de la campaña (Borja, 09/12/2026);
   - **escribir el modelo y el `effort`** en `platform_settings` de la base de datos de medida, con la orden de administración que llega en el Bloque 10 (ver su sección). Los fija el superadministrador, y hoy no hay ninguna orden que lo haga. Requisito previo de la campaña (mismo origen; Borja, 09/12/2026).
+- Lo que añade el Bloque 7 (15/12/2026): `proponer_presupuesto` y el prompt versión 3 solo se han probado con `FakeLlm`; y los arneses de búsqueda solo miden el histórico, así que falta medirla con los presupuestos de la app en el mismo índice (ADR-007, «Bloque 7»).
 - Al preparar la campaña, de la revisión de cierre del Bloque 6 (`revisor-codigo`, 09/12/2026; reparto de Borja, mismo día). Se hace aquí para probar el refactor una sola vez, con la medida:
   - R6-03: `measure_agent` repite `bootstrap.build_agent`;
   - R6-04: el control de gasto (`Spend` y el rechazo) está duplicado entre `measure_agent` y `extraction_eval`, y falla de forma distinta;
