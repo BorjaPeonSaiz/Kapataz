@@ -20,11 +20,11 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **Forma de trabajo (Borja, 15/12/2026; `CLAUDE.md` y plan maestro §6.3):** desarrolla el hilo principal; agentes solo para la revisión de seguridad y la de cierre, o para dos tareas grandes que no compartan ficheros; una fase por sesión, con `/clear` al cerrarla. Al cerrar cada fase, con la verificación en verde, se hace un commit local sin volver a pedir permiso; el push sigue necesitándolo. Medición: Engram `proceso/agentes-y-sesiones`.
 - **Cierre documental del Bloque 7:** PR #16 integrada (`6ce74f8`, 16/12/2026).
 - **Bloque 9b nuevo:** fotos de documentos y compras a proveedores. Borja aprobó la propuesta `docs/propuestas/01-fotos-y-compras.md` el 16/12/2026, con D1 a D8 como se recomendaban. Va después del 9; la especificación y los ADR cambian en su fase 1. No bloquea el Bloque 8. Integrado en el plan con la PR #17 (`163ceb3`), que también arregló el fallo de Trivy del CI de `main` (falló el 55; el 57, en verde).
-- **Bloque 8, facturas, en curso** (rama `bloque-08-facturas`). Fase 1 redactada: `docs/propuestas/02-bloque-8-facturas.md`, pendiente de que Borja decida D1 a D12. Sin código.
+- **Bloque 8, facturas, en curso** (rama `bloque-08-facturas`). Fase 1 cerrada: Borja aprobó `docs/propuestas/02-bloque-8-facturas.md` el 16/12/2026, con D1 a D12 como se recomendaban, incluida la dependencia nueva `XlsxWriter`. Sin código y sin push; un solo PR al final.
 
 ## Siguiente acción
 
-Borja decide D1 a D12 de `docs/propuestas/02-bloque-8-facturas.md`. Aprobada, la fase 2.0 (en una sesión nueva) lleva sus cambios al plan, la especificación y los ADR (§6), escribe `docs/08-diseno-facturas.md` y pasa a «Pendiente» lo que el bloque resuelve de `docs/pendientes.md` (§4).
+Fase 2.0 del Bloque 8, en una sesión nueva y sin código: llevar los cambios de §6 de `docs/propuestas/02-bloque-8-facturas.md` al plan, la especificación y los ADR (033 a «Aceptado», 037 nuevo), escribir `docs/08-diseno-facturas.md` y pasar a «Pendiente» lo que el bloque resuelve de `docs/pendientes.md` (§4). Las fases siguientes, de la 2.1 a la 4, en §8.
 
 - El dominio de la facturación ya está hecho desde el Bloque 2; faltan casos de uso, API, PDF, pantallas, agente y exportación.
 - El RDL 29/2026 está convalidado y cambia el 10 % en obras desde el 01/12/2026 (pago bancario y vivienda alquilada): §3 de la propuesta.

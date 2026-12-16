@@ -1,6 +1,6 @@
 # Propuesta 02 — Bloque 8: facturas
 
-- **Estado:** pendiente de la aprobación de Borja. No cambia nada hasta entonces: ni la especificación, ni los ADR, ni el plan.
+- **Estado:** aprobada por Borja el 16/12/2026, con las recomendaciones D1 a D12, incluida la dependencia `XlsxWriter` (D10). El plan, la especificación y los ADR cambian en la fase 2.0, no antes.
 - **Fecha:** 16/12/2026
 - **Qué es:** fase 1 del Bloque 8. Alcance, decisiones y reparto en fases, sin código. Parte del plan maestro («Bloque 8»), de ADR-033 y de `docs/pendientes.md`.
 
@@ -15,7 +15,7 @@ Al repasarlo han salido cuatro huecos que el plan no recoge y que impiden factur
 3. **Un cliente no se puede editar.** Si se dio de alta sin NIF o sin domicilio, nunca se le podría facturar (D3).
 4. **La norma del 10 % ha cambiado** desde el 01/12/2026 (D7 y §3).
 
-## 2. Decisiones para Borja
+## 2. Decisiones
 
 | # | Pregunta | Recomendación |
 |---|---|---|
@@ -175,6 +175,6 @@ Es algo más largo que el Bloque 7, que tuvo las fases 2.0 a 2.7, y toca la part
 
 **Sin coste de IA:** todo se prueba con el LLM falso. Las tres herramientas nuevas se añaden a la campaña de pago, antes de la 1.0.0.
 
-## 9. Si se aprueba
+## 9. Siguiente paso
 
-La fase 2.0 aplica los cambios de §6 en el plan, la especificación y los ADR, y pasa a `HANDOFF.md` lo que se resuelve de `docs/pendientes.md`. Lo que Borja cambie de D1 a D12 se corrige antes aquí.
+La fase 2.0 aplica los cambios de §6 en el plan, la especificación y los ADR, y pasa a `HANDOFF.md` lo que se resuelve de `docs/pendientes.md`.
