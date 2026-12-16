@@ -1209,7 +1209,8 @@ Formato de hallazgo: ID, severidad (🔴 BLOQUEANTE, 🟠 IMPORTANTE, 🟡 MENOR
 | 7 | Presupuestos | 6 |
 | 8 | Facturas | 7 |
 | 9 | Voz | 6 |
-| 10 | Frontend completo, PWA y preparación de producción | 7, 8, 9 |
+| 9b | Fotos de documentos y compras a proveedores | 4, 6, 8, 9 |
+| 10 | Frontend completo, PWA y preparación de producción | 7, 8, 9, 9b |
 | 11 | Pulido y documentación de portafolio | 10 |
 | 12 | Módulo Verifactu y primer despliegue | 8, 11 |
 
@@ -1513,6 +1514,23 @@ Excepción aprobada por Borja el 02/12/2026: la búsqueda sola no llega a recall
   - 🤖 `ingeniero-ia` · Opus 5.5 + 👤 grabas las frases
 
 **Criterio de terminado:** WER anotado; RNF-14 medido; el escenario de presupuesto por voz funciona de extremo a extremo en el móvil.
+
+---
+
+### Bloque 9b — Fotos de documentos y compras a proveedores
+
+Aprobado por Borja el 16/12/2026. Alcance, decisiones (D1 a D8) y detalle técnico: [propuesta 01](./propuestas/01-fotos-y-compras.md). Se llama 9b para no renumerar los demás bloques. Lo desarrolla el hilo principal, una fase por sesión (§6.3).
+
+- [ ] **Especificación:** RF-CM-01 a RF-CM-04, RN-14 a RN-16, HU-22 y HU-23; cambios en RF-IN, RF-CF-03, RF-MO-02 y §1.4; glosario, diseño de pantallas y ADR-036 (compras separadas de las ventas), con los cambios en ADR-010, 017, 019, 020, 023 y 030.
+- [ ] **Dominio y base de datos** de las compras: proveedores, documentos, líneas y desglose de IVA, con RLS.
+- [ ] **Fotos:** subida en JPEG o PNG, varias por documento, conversión a PDF en el proceso aislado del worker, borrado del original, OCR y aviso de «Repite la foto».
+- [ ] **Clasificación y extracción** de los documentos de proveedor, con comprobación del NIF en el servidor para no tomar una compra por una venta.
+- [ ] **Pantallas:** hacer foto, confirmación con un toque, revisión de compras y listado.
+- [ ] **Herramientas de lectura del agente** `buscar_proveedores`, `total_comprado` y `precio_de_coste`, con sus preguntas de evaluación.
+- [ ] **QA, revisión de seguridad y cierre**, con la medida de lectura de fotos.
+  - 👤 haces unas 20 fotos con el móvil de documentos sintéticos impresos (D8)
+
+**Criterio de terminado:** desde el móvil, una foto de una factura de proveedor acaba en compras tras confirmarla; el chat dice cuánto se ha comprado y a qué precio, citando el documento; y lo facturado y los precios propuestos no cambian.
 
 ---
 

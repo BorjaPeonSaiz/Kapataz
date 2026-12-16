@@ -19,16 +19,16 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **README para reclutadores:** su tabla de estado se actualiza al cerrar cada bloque, en un PR de documentación aparte desde `main`.
 - **Forma de trabajo (Borja, 15/12/2026; `CLAUDE.md` y plan maestro §6.3):** desarrolla el hilo principal; agentes solo para la revisión de seguridad y la de cierre, o para dos tareas grandes que no compartan ficheros; una fase por sesión, con `/clear` al cerrarla. Al cerrar cada fase, con la verificación en verde, se hace un commit local sin volver a pedir permiso; el push sigue necesitándolo. Medición: Engram `proceso/agentes-y-sesiones`.
 - **Cierre documental del Bloque 7:** PR #16 integrada (`6ce74f8`, 16/12/2026).
-- **Propuesta pendiente de Borja:** fotos de documentos y compras a proveedores, `docs/propuestas/01-fotos-y-compras.md`, en la rama `propuesta-fotos-y-compras`. No cambia la especificación, los ADR ni el plan hasta que la apruebe. No bloquea el Bloque 8.
+- **Bloque 9b nuevo:** fotos de documentos y compras a proveedores. Borja aprobó la propuesta `docs/propuestas/01-fotos-y-compras.md` el 16/12/2026, con D1 a D8 como se recomendaban. Va después del 9; la especificación y los ADR cambian en su fase 1. No bloquea el Bloque 8.
 
 ## Siguiente acción
 
-1. Borja decide D1 a D8 de la propuesta. Si la aprueba, se añade el bloque al plan maestro y a `docs/pendientes.md`, y se integra la rama con su PR.
-2. En una sesión nueva, **Bloque 8, facturas**: rama desde `main` y fase 1, propuesta de alcance, diseño y reparto en fases para que la apruebe Borja, sin código.
-   - Alcance y criterio de terminado: plan maestro, «Bloque 8» (incluye cerrar ADR-033).
-   - Leer antes `docs/pendientes.md`, «Bloques 7 y 8», y pasar lo que entre en el bloque a «Pendiente».
-   - Borja (16/12/2026): los enlaces del chat a los presupuestos (RF-CO-03, CA-CH-25) van en este bloque, junto con los de las facturas.
-   - Decidir en la fase 1 cómo registra el profesional sus datos fiscales: hacen falta para emitir (RN-F-06) y la pantalla de RF-CF-01 está en el Bloque 10.
+En una sesión nueva, **Bloque 8, facturas**: rama desde `main` y fase 1, propuesta de alcance, diseño y reparto en fases para que la apruebe Borja, sin código.
+
+- Alcance y criterio de terminado: plan maestro, «Bloque 8» (incluye cerrar ADR-033).
+- Leer antes `docs/pendientes.md`, «Bloques 7 y 8», y pasar lo que entre en el bloque a «Pendiente».
+- Borja (16/12/2026): los enlaces del chat a los presupuestos (RF-CO-03, CA-CH-25) van en este bloque, junto con los de las facturas.
+- Decidir en la fase 1 cómo registra el profesional sus datos fiscales: hacen falta para emitir (RN-F-06) y la pantalla de RF-CF-01 está en el Bloque 10. El Bloque 9b también necesita el NIF.
 
 ## Pendiente
 
@@ -51,6 +51,7 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 - **Escapes Unicode con Write y Edit:** las herramientas convierten `\u00a0`, `\u2028` y otros escapes del contenido en el carácter literal (también en Markdown). En ficheros con expresiones regulares, usa `\N{NO-BREAK SPACE}` o escribe esas partes con un script de Python, y comprueba después que no han entrado caracteres invisibles.
 - **Puertos reservados en Windows:** los rangos 55458-55657 están reservados por el sistema; un contenedor publicado en, por ejemplo, el 55471 no arranca. Usa puertos fuera de ese rango (55440 o 56481, por ejemplo).
 - **mypy de las pruebas:** el CI pasa `uv run mypy --strict` y además `uv run mypy tests`, con la configuración propia de `pyproject.toml`. La orden de `CLAUDE.md` (`mypy src`) no cubre las pruebas, así que hay que pedir las dos en cada encargo.
+- **Trivy en el CI, job `imagen`:** puede fallar sin cambios nuestros cuando Debian publica un parche, porque la capa de paquetes sale de la caché. Se arregla cambiando la fecha de `DEBIAN_SECURITY_REFRESH` en el `Dockerfile` (última vez, 16/12/2026, CVE-2026-150246). Comprobar también el CI de `main` después de cada integración.
 - **gitleaks en el CI:** el checkout trae todas las ramas y gitleaks las revisa todas. Un falso positivo en una rama de trabajo bloquea cualquier PR hasta que su huella esté en el `.gitleaksignore` de `main`.
 - **Trivy en local:** sobre la carpeta de trabajo montada desde Windows agota el tiempo (5 minutos). Pasarlo sobre una exportación de `git ls-files -co --exclude-standard`, que además es lo que ve el CI.
 - **ShellCheck en PowerShell:** no expande `deploy/*.sh`; hay que lanzarlo desde Bash.

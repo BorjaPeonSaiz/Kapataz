@@ -1,6 +1,6 @@
 # Propuesta 01 — Fotos de documentos y compras a proveedores
 
-- **Estado:** pendiente de la aprobación de Borja. No cambia nada hasta entonces: ni la especificación, ni los ADR, ni el plan.
+- **Estado:** aprobada por Borja el 16/12/2026, con las recomendaciones D1 a D8. Es el Bloque 9b del plan maestro. La especificación y los ADR cambian en la fase 1 del bloque, no antes.
 - **Fecha:** 16/12/2026
 - **Origen:** petición de Borja del 16/12/2026: subir cualquier factura, presupuesto o documento de precios, propio o de un proveedor, en PDF o con una foto; que la app lo identifique y lo guarde donde toca, con confirmación justo antes de guardar.
 
@@ -15,11 +15,13 @@ Se propone:
 3. **Confirmar antes de guardar.** Con un toque si todo cuadra; con la revisión completa si algo falla.
 4. **Consultar lo comprado en el chat:** cuánto se ha comprado a un proveedor y a cuánto sale un material.
 
-Sería un bloque nuevo entre el 9 (voz) y el 10. Por número de fases se parece al Bloque 7 y retrasa la 1.0.0 en esa medida.
+Es un bloque nuevo, el 9b, entre el 9 (voz) y el 10. Por número de fases se parece al Bloque 7 y retrasa la 1.0.0 en esa medida.
 
-## 2. Decisiones para Borja
+## 2. Decisiones
 
-| # | Pregunta | Recomendación |
+Aprobadas por Borja el 16/12/2026, todas según la recomendación.
+
+| # | Pregunta | Decisión |
 |---|---|---|
 | D1 | ¿Cuándo? | Bloque nuevo «9b», tras la voz. No renumera los demás, que están citados en los ADR y en `docs/pendientes.md`. |
 | D2 | ¿Qué queda fuera de la versión 1? | Tiques, libro de gastos, IVA deducible, pagos a proveedores y tarifas en Excel o de más de 50 páginas. |
@@ -188,6 +190,6 @@ Una por sesión, con `/clear` entre ellas.
 - **Solo compras, sin fotos:** evita el riesgo de la calidad de imagen, pero deja fuera el papel.
 - **Después de la 1.0.0:** no retrasa la demo, a cambio de presentarla sin ello.
 
-## 10. Si se aprueba
+## 10. Tras la aprobación
 
-La fase 1 se hace al empezar el bloque. Antes solo se toca el plan maestro, para añadir el bloque, y `docs/pendientes.md`. El Bloque 8 sigue como estaba, salvo por los datos del profesional (§3).
+La fase 1 se hace al empezar el bloque. Hasta entonces solo cambian el plan maestro, que añade el bloque, `docs/pendientes.md` y la tabla de estado del `README.md`. El Bloque 8 sigue como estaba, salvo por los datos del profesional (§3).

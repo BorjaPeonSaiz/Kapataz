@@ -62,6 +62,16 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 - Memoria del worker con Whisper (`arquitecto-python`, cierre de ADR-007, 02/12/2026). Desde el Bloque 5, el worker carga jina (unos 0,7 GiB), spaCy y Tesseract, con un límite de 2 GiB. Hay que medir si Whisper cabe junto a ellos o si la transcripción va en un worker o una cola aparte (ADR-011, ADR-026).
 
+## Bloque 9b (fotos de documentos y compras a proveedores)
+
+Alcance y decisiones aprobadas por Borja el 16/12/2026: `docs/propuestas/01-fotos-y-compras.md`.
+
+- Depende de que el profesional tenga su NIF registrado, para distinguir lo propio de lo del proveedor. Se espera resuelto en el Bloque 8; si no, entra aquí.
+- Comprobar con un iPhone real que Safari convierte a JPEG las fotos HEIC cuando el campo solo acepta `image/jpeg`. La fuente es un informe de error de WebKit, no documentación.
+- Borja: unas 20 fotos con su móvil de documentos sintéticos impresos, para la fase 3 (D8).
+- Fijar el umbral de acierto de la lectura de fotos con la primera medida. Si sale mal, consultar a Borja la dependencia de OpenCV para corregir la perspectiva (D7).
+- La extracción y la clasificación de compras con Claude real van en la campaña de pago, antes de la 1.0.0.
+
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
 - Menores de la revisión de cierre del Bloque 6 (`revisor-codigo`, 09/12/2026; reparto de Borja, mismo día): R6-19, middlewares duplicados (con los límites del chat y la prueba de carga de RNF-16), y R6-13 (parte de la SPA), `accountId` → `userId` en `features/chat/storage.ts` y `stores/chat.ts`.
@@ -159,6 +169,10 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - NIF de productor escritos a mano en las pruebas (`A58818501` en `tests/billing_support.py`, `tests/unit/domain/billing_factories.py`, `test_billing_record.py` y `test_repr_datos_personales.py`): pueden coincidir con una empresa real. Sacarlos del generador sintético, como el de la demo (`SYSTEM_PRODUCER_TAX_ID`; `qa-testing`, 08/12/2026).
 - DNI sintéticos: no hay rango reservado y casi todos los números están expedidos. Documentar el riesgo residual en docs/03 y consultarlo con el abogado. Sube la prioridad de P-07.
 
+## Después de la 1.0.0
+
+- Enseñar el precio de coste en el editor de presupuestos, nunca en el PDF del cliente (propuesta 01, D6; Borja, 16/12/2026).
+
 ## En el bloque al que afecte cada una
 
 - 17 propuestas de seguridad abiertas (`docs/03-modelo-amenazas.md` §8; P-14 ya resuelta, y P-06 y P-15 desde el cierre parcial de ADR-030, 09/12/2026).
@@ -238,6 +252,7 @@ Detalle de los pendientes legales del plan maestro, §1.5. No bloquean ningún b
   - Fecha de expedición en Europe/Madrid (`domain/spain_time.py`, ADR-012): en Canarias solo cambiaría la fecha entre las 23:00 y las 00:00 de allí.
   - S2-07 (que las rectificativas vayan obligatoriamente en su propia serie) y S2-08 (cambio de NIF del profesional con facturas emitidas).
   - Numeración del histórico importado (`F-2025-…`) frente a la serie que emite la app en el mismo espacio de demostración (S3-12).
+  - Fotos de facturas en papel (Bloque 9b): que sigue vigente el art. 7 de la Orden EHA/962/2007 (la foto no sustituye al papel sin software homologado por la AEAT) y el texto del aviso al usuario.
 - **Abogado** (Bloque 10, antes de producción): condiciones de uso, contrato de encargo, política de privacidad, aviso de IA y plazos de conservación. Comprobar también la lista oficial del Marco de Privacidad.
 - **Proveedores de envío VERI*FACTU** (Bloque 12): elección del proveedor, contrato y autorización de cada cliente; declaración responsable firmada.
 - **Anthropic** (antes de usar datos reales, ADR-029): retención cero, canal de aviso de subencargados e información para la evaluación de la transferencia. Revisar a mano la lista de subencargados, que no se pudo leer automáticamente. Crear la cuenta de la API de Claude con el email de la empresa: no se puede cambiar después.
