@@ -12,7 +12,6 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.exc import DBAPIError
 
-from kapataz.application.ai_usage.metering import USAGE_TIMEZONE
 from kapataz.application.ai_usage.monthly_usage import MonthlyUsageReader
 from kapataz.application.ports.structured_llm import (
     GlobalLimitReachedError,
@@ -22,6 +21,7 @@ from kapataz.application.ports.structured_llm import (
 from kapataz.domain.accounts.model import Tenant, TenantId
 from kapataz.domain.ai_usage.model import CostWeights, usage_month_start
 from kapataz.domain.documents.extraction import DocumentKind
+from kapataz.domain.spain_time import SPAIN_TIMEZONE
 from kapataz.infrastructure.clock import FrozenClock
 from tests.ai_usage_support import (
     NOW,
@@ -322,7 +322,7 @@ def _global_weighted(factory) -> tuple[int, int]:
     async def read() -> tuple[int, int]:
         async with factory() as uow:
             totals = await uow.ai_usage.global_totals_since(
-                usage_month_start(NOW, USAGE_TIMEZONE), pending_since=NOW
+                usage_month_start(NOW, SPAIN_TIMEZONE), pending_since=NOW
             )
         return totals.consumed.weighted(CostWeights()), totals.reserved
 

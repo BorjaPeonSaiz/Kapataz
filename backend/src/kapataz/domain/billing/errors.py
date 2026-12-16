@@ -4,8 +4,10 @@ Los slugs son estables: la API los traduce a ``/problemas/<slug>`` (RFC 9457).
 """
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, ClassVar
 
+from kapataz.domain.billing.ids import QuoteLineId
 from kapataz.domain.errors import DomainError
 
 if TYPE_CHECKING:
@@ -97,6 +99,63 @@ class QuoteNotEditableError(DomainError):
     """Un presupuesto aceptado, rechazado, caducado o facturado ya no se edita."""
 
     slug = "presupuesto-no-editable"
+
+
+@dataclass(frozen=True, slots=True)
+class MissingQuoteData:
+    """Un dato que falta para enviar un presupuesto: su código y, si es de una línea, cuál.
+
+    Los códigos son estables y la API los pasa tal cual en el 422 (D5 de
+    ``docs/07``): la pantalla decide el texto por el código.
+    """
+
+    LINES: ClassVar[str] = "lines"
+    LINE_PRICE: ClassVar[str] = "line_price"
+    RECIPIENT_TYPE: ClassVar[str] = "recipient_type"
+    DWELLING: ClassVar[str] = "dwelling_over_two_years"
+
+    field: str
+    line_id: QuoteLineId | None = None
+
+    def __post_init__(self) -> None:
+        if self.field not in {self.LINES, self.LINE_PRICE, self.RECIPIENT_TYPE, self.DWELLING}:
+            raise ValueError(self.field)
+        if (self.field == self.LINE_PRICE) != (self.line_id is not None):
+            msg = "Solo el precio que falta es de una línea concreta."
+            raise ValueError(msg)
+
+
+class QuoteNotReadyToSendError(DomainError):
+    """Falta algo para enviar el presupuesto (ADR-034, D5 de ``docs/07``).
+
+    ``missing`` dice qué, con un ``MissingQuoteData`` por dato y uno por cada
+    línea sin precio. El mensaje solo lleva los códigos, nunca un concepto.
+    """
+
+    slug = "faltan-datos-para-enviar"
+
+    def __init__(self, missing: Sequence[MissingQuoteData]) -> None:
+        self.missing = tuple(missing)
+        fields = dict.fromkeys(item.field for item in self.missing)
+        super().__init__("Faltan datos para enviar el presupuesto: " + ", ".join(fields))
+
+
+class UnsentQuoteVersionError(InvalidQuoteTransitionError):
+    """D4 de ``docs/07``: con una versión nueva sin enviar, la enviada no se acepta ni rechaza."""
+
+    slug = "version-nueva-sin-enviar"
+
+
+class QuoteModifiedError(DomainError):
+    """Bloqueo optimista (ADR-034): otro cambio se guardó después de abrir el presupuesto."""
+
+    slug = "presupuesto-modificado"
+
+
+class QuoteNotFoundError(DomainError):
+    """El presupuesto no existe en la cuenta. Uno de otra cuenta tampoco existe: 404, nunca 403."""
+
+    slug = "presupuesto-no-encontrado"
 
 
 class PaymentExceedsPendingError(DomainError):

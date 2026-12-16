@@ -27,12 +27,25 @@ from kapataz.api.middleware import (
     SecurityHeadersMiddleware,
     UploadSlotsMiddleware,
 )
-from kapataz.api.routers import auth, chat, documents, health, pending_actions
+from kapataz.api.rate_limit import UserRateLimit
+from kapataz.api.routers import (
+    auth,
+    catalog_items,
+    chat,
+    customers,
+    documents,
+    health,
+    pending_actions,
+    prices,
+    quotes,
+)
 from kapataz.api.schemas.chat import ChatErrorOut, ChatSourcesOut, ChatStepOut, ChatUsageOut
 from kapataz.api.schemas.documents import DocumentProgressOut
+from kapataz.api.schemas.quotes import MissingSendDataProblem
 from kapataz.api.spa import DEFAULT_STATIC_DIR, install_spa
 from kapataz.application.services import AppServices
 from kapataz.domain.accounts.model import AuthenticatedUser
+from kapataz.domain.assistant.pending_action import MAX_DECISIONS_PER_MINUTE
 from kapataz.infrastructure.settings import Settings
 
 API_TITLE = "Kapataz API"
@@ -82,12 +95,19 @@ def create_app(
     api.include_router(chat.router)
     api.include_router(documents.router)
     api.include_router(pending_actions.router)
+    api.include_router(quotes.router)
+    api.include_router(catalog_items.router)
+    api.include_router(customers.router)
+    api.include_router(prices.router)
     app.include_router(api)
 
     install_spa(app, static_dir, reserved_paths=frozenset(p.lstrip("/") for p in _DOCS_PATHS))
 
     async def authenticate(request: Request) -> AuthenticatedUser:
         return await authenticate_request(request, services)
+
+    # Confirmar y descartar propuestas, por usuario (P10, ``DecidingUser``).
+    app.state.decision_limit = UserRateLimit(MAX_DECISIONS_PER_MINUTE)
 
     # El último que se añade es el más externo:
     # cabeceras > contexto > CSRF > tamaño > huecos de la subida > límites del chat.
@@ -131,6 +151,7 @@ def create_app(
             for model in (
                 Problem,
                 ApprovalBlockedProblem,
+                MissingSendDataProblem,
                 ChatSourcesOut,
                 ChatStepOut,
                 ChatUsageOut,

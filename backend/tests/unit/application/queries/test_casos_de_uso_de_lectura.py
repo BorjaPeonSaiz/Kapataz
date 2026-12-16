@@ -6,7 +6,7 @@ devuelve el puerto.
 """
 
 import asyncio
-from datetime import date
+from datetime import date, timedelta
 from uuid import uuid4
 
 import pytest
@@ -18,6 +18,7 @@ from kapataz.application.ports.billing_queries import (
     PriceSample,
     SourceKind,
 )
+from kapataz.application.use_cases.prices.samples import PRICE_SAMPLE_FETCH_LIMIT, InvalidUnitError
 from kapataz.application.use_cases.queries.common import (
     MAX_SUMMED_DOCUMENTS,
     CustomerNotFoundError,
@@ -34,6 +35,7 @@ from kapataz.application.use_cases.queries.rank_customers import RankCustomers
 from kapataz.application.use_cases.queries.search_customers import SearchCustomers
 from kapataz.application.use_cases.queries.total_invoiced import MAX_CITED_SOURCES, TotalInvoiced
 from kapataz.application.use_cases.queries.usual_price import MAX_CITED_SAMPLES, GetUsualPrice
+from kapataz.domain.catalog.price_proposal import sample_window_start
 from kapataz.domain.customers.model import CustomerId
 from tests.unit.application.queries.support import (
     TODAY,
@@ -240,39 +242,79 @@ def test_buscar_clientes_rechaza_texto_vacio_largo_o_limite(text, limit):
 # ----------------------------------------------------------------- precio habitual
 
 
+def _sample(amount: str, issued: date = TODAY, unit: str | None = None) -> PriceSample:
+    return PriceSample(
+        ref=ref(issued=issued),
+        description="Punto de luz",
+        unit_price=money(amount),
+        quantity=None,
+        unit=unit,
+    )
+
+
 @pytest.mark.req("RN-07")
 def test_precio_habitual_marca_los_atipicos_y_cita_un_tope():
     factory, tenant = setup()
-    amounts = ["50.00"] * (MAX_CITED_SAMPLES - 1) + ["52.00", "5000.00"]
+    # Del más reciente al más antiguo, como los devuelve el puerto.
+    amounts = ["5000.00", "52.00"] + ["50.00"] * (MAX_CITED_SAMPLES - 1)
     factory.billing_queries.samples = tuple(
-        PriceSample(
-            ref=ref(),
-            description="Punto de luz",
-            unit_price=money(amount),
-            quantity=None,
-            unit=None,
-        )
-        for amount in amounts
+        _sample(amount, TODAY - timedelta(days=day)) for day, amount in enumerate(amounts)
     )
 
-    result = asyncio.run(GetUsualPrice(factory).execute(tenant, "  punto de   luz "))
+    result = asyncio.run(GetUsualPrice(factory, clock()).execute(tenant, "  punto de   luz "))
 
     [(_, _, arguments)] = factory.billing_queries.calls
-    assert arguments["concept"] == "punto de luz"
+    assert arguments == {
+        "concept": "punto de luz",
+        "since": sample_window_start(TODAY),
+        "limit": PRICE_SAMPLE_FETCH_LIMIT,
+    }
     assert result.price is not None
     assert result.price.median == money("50.00")
-    assert result.price.excluded_count == 2
+    # 52,00 se aleja un 4 %: no es atípico aunque la MAD sea cero (ADR-023).
+    assert result.price.excluded_count == 1
+    assert result.price.maximum == money("52.00")
     assert len(result.samples) == MAX_CITED_SAMPLES
     assert result.samples_truncated
     assert not result.capped
-    assert result.samples[-1].outlier
-    assert not result.samples[0].outlier
+    assert result.samples[0].outlier
+    assert not any(sample.outlier for sample in result.samples[1:])
+
+
+@pytest.mark.req("RN-07")
+def test_precio_habitual_con_la_ventana_de_36_meses_y_la_unidad_de_la_linea():
+    factory, tenant = setup()
+    old = TODAY - timedelta(days=3 * 366)
+    factory.billing_queries.samples = (
+        _sample("45.00", unit="ud"),
+        _sample("46.00", unit="Uds."),
+        _sample("44.00"),
+        _sample("12.00", unit="m"),
+        _sample("10.00", old, unit="ud"),
+    )
+    use_case = GetUsualPrice(factory, clock())
+
+    by_unit = asyncio.run(use_case.execute(tenant, "punto de luz", unit="ud"))
+    any_unit = asyncio.run(use_case.execute(tenant, "punto de luz"))
+
+    assert by_unit.price is not None
+    # La de metros no cuenta; la que no trae unidad sí; la de hace más de 36 meses, no.
+    assert (by_unit.price.median, by_unit.price.sample_count) == (money("45.00"), 3)
+    assert any_unit.price is not None
+    assert any_unit.price.sample_count + any_unit.price.excluded_count == 4
+
+
+@pytest.mark.req("RN-07")
+def test_precio_habitual_rechaza_una_unidad_no_valida():
+    factory, tenant = setup()
+    with pytest.raises(InvalidUnitError):
+        asyncio.run(GetUsualPrice(factory, clock()).execute(tenant, "punto de luz", unit=" ud"))
 
 
 @pytest.mark.req("RF-CO-06")
 def test_precio_habitual_sin_muestras():
     factory, tenant = setup()
-    result = asyncio.run(GetUsualPrice(factory).execute(tenant, "tejado"))
+    result = asyncio.run(GetUsualPrice(factory, clock()).execute(tenant, "tejado"))
     assert (result.price, result.samples, result.samples_truncated) == (None, (), False)
 
 
@@ -280,7 +322,7 @@ def test_precio_habitual_sin_muestras():
 def test_precio_habitual_rechaza_un_concepto_vacio_o_largo(concept):
     factory, tenant = setup()
     with pytest.raises(ValueError, match="concepto"):
-        asyncio.run(GetUsualPrice(factory).execute(tenant, concept))
+        asyncio.run(GetUsualPrice(factory, clock()).execute(tenant, concept))
 
 
 # ----------------------------------------------------------------- listados

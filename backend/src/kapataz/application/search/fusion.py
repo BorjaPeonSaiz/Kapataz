@@ -38,8 +38,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Final
 
-from kapataz.application.ports.search import DEFAULT_RESULTS
-from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.application.ports.search import DEFAULT_RESULTS, SearchedDocumentId
 
 RRF_K: Final = 60
 # El rango de texto de un documento que no está en esa lista: detrás de cualquiera.
@@ -50,7 +49,7 @@ _NO_RANK: Final = 2**31
 class ChunkRef:
     """Un fragmento de una lista: su documento y su línea (None, el del documento)."""
 
-    source_document_id: SourceDocumentId
+    document_id: SearchedDocumentId
     line_position: int | None
 
 
@@ -77,7 +76,7 @@ class FusedDocument:
     documento y después las líneas en su orden).
     """
 
-    source_document_id: SourceDocumentId
+    document_id: SearchedDocumentId
     score: Fraction
     text_rank: int | None
     vector_rank: int | None
@@ -116,7 +115,7 @@ def fuse(
         positions = {
             ref.line_position
             for ref in (*text_chunks, *vector_chunks)
-            if ref.source_document_id == document
+            if ref.document_id == document
         }
         chunks = sorted(
             (
@@ -131,7 +130,7 @@ def fuse(
         )
         fused.append(
             FusedDocument(
-                source_document_id=document,
+                document_id=document,
                 score=score,
                 text_rank=text_rank,
                 vector_rank=vector_rank,
@@ -144,15 +143,15 @@ def fuse(
 
 def _ranks(
     ranking: Sequence[ChunkRef],
-) -> tuple[dict[ChunkRef, int], dict[SourceDocumentId, int]]:
+) -> tuple[dict[ChunkRef, int], dict[SearchedDocumentId, int]]:
     """Posición de cada fragmento y rango agrupado de cada documento, desde 1."""
     chunks: dict[ChunkRef, int] = {}
-    documents: dict[SourceDocumentId, int] = {}
+    documents: dict[SearchedDocumentId, int] = {}
     for ref in ranking:
         if ref in chunks:
             continue
         chunks[ref] = len(chunks) + 1
-        documents.setdefault(ref.source_document_id, len(documents) + 1)
+        documents.setdefault(ref.document_id, len(documents) + 1)
     return chunks, documents
 
 
@@ -164,4 +163,4 @@ def _order(document: FusedDocument) -> tuple[Fraction, int, int, str]:
     ranks = [rank for rank in (document.text_rank, document.vector_rank) if rank is not None]
     # Sin rango de texto va detrás de cualquiera que lo tenga: el mayor posible.
     text_rank = document.text_rank if document.text_rank is not None else _NO_RANK
-    return (-document.score, min(ranks), text_rank, str(document.source_document_id))
+    return (-document.score, min(ranks), text_rank, str(document.document_id))

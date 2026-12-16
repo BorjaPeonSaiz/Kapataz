@@ -343,6 +343,11 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 | Concepto | Trabajo o material facturable genérico («punto de luz») | `CatalogItem` |
 | Línea | Concepto concreto con cantidad y precio dentro de un documento | `LineItem` |
 | Presupuesto | Oferta con validez, versionable | `Quote` |
+| Versión del presupuesto | Contenido de un presupuesto en un momento: destinatario, asunto, condiciones, validez y líneas. La enviada no cambia; modificarla crea otra en borrador (ADR-034) | `QuoteVersion` |
+| Enviar (un presupuesto) | Marcarlo como enviado al compartir o descargar su PDF; fija su fecha y su validez y no se deshace (ADR-034) | `Quote.send()`, `sent_at` |
+| Validez | Días que vale un presupuesto desde que se envía (30 por defecto); su fecha límite sale de ahí | `validity_days`, `valid_until` |
+| Origen del precio | De dónde sale el precio de una línea: presupuesto parecido, catálogo, mediana del histórico, a mano o sin precio (RN-06) | `PriceSource` |
+| Precio habitual | Mediana sin atípicos de los precios cobrados por un concepto, con sus muestras y su rango (RN-07, ADR-023) | `UsualPrice`; cada precio cobrado, `PricePoint` |
 | Factura | Documento fiscal emitido por la app, inmutable | `Invoice` |
 | Rectificativa | Factura que corrige otra | `CorrectiveInvoice` |
 | Fase de facturación | Parte de un presupuesto que se factura por separado: anticipo, certificación o final | `BillingPhase` |
@@ -366,14 +371,15 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 | Resultado de búsqueda | Documento del histórico que encuentra una búsqueda, con los fragmentos que lo hicieron salir | `SearchHit` (con `MatchedChunk`) |
 | Modelo de embeddings | Modelo que convierte un fragmento o una consulta en un vector para buscar por significado; cambiarlo es reindexar | `EmbeddingModel` |
 | Indexar / Reindexar | Trocear un documento aprobado del histórico y guardar sus fragmentos y vectores / volver a hacerlo con todos los de una cuenta | `IndexHistoricalDocument` / `ReindexAccount` |
-| Borrador | Documento aún editable, sin número definitivo | estado `draft` |
+| Borrador | Documento aún editable. Una factura en borrador no tiene número; un presupuesto lo tiene desde que se crea (ADR-034) | estado `draft` |
 | Emisión | Paso de borrador a factura numerada e inmutable | `issue()` |
 | Registro de facturación | Registro encadenado de cada emisión, según Verifactu | `BillingRecord` |
 | Herramienta | Función que el agente puede invocar, de lectura o de escritura (§4.6) | `ToolSpec`, con su nombre `ToolName`, en el catálogo `TOOL_CATALOG` |
 | Conversación | Mensajes entre un usuario y el agente, con su texto real; se guardan 90 días | tabla `conversations` y `conversation_messages` (`ConversationId`) |
 | Turno del agente | Lo que hace el agente para responder un mensaje: llamadas al modelo y a herramientas, con su traza y su resultado | tabla `agent_runs` (`AgentRunId`, `AgentRunOutcome`); cada llamada a una herramienta, en `agent_steps` |
 | Lista blanca del turno | Herramientas que el servidor deja ejecutar en un turno, dentro de la lista fija que se ofrece en la ruta (ADR-019) | `TurnToolPolicy` |
-| Propuesta (acción pendiente) | Escritura que propone el agente y que solo se hace si el usuario la confirma en la interfaz; firmada y con caducidad (RN-04, ADR-018) | `PendingAction` |
+| Propuesta (acción pendiente) | Escritura que propone el agente y que solo se hace si el usuario la confirma en la interfaz; firmada y con caducidad (RN-04, ADR-018) | `PendingAction`; lo que creó al ejecutarse, `ExecutionResult` |
+| Evento de negocio | Constancia de quién hizo qué y cuándo con un presupuesto (y, desde el Bloque 8, con facturas y cobros): el usuario, el agente con confirmación o el sistema. Solo se añade, nunca se cambia, y no lleva texto libre (ADR-035) | `AuditEvent`, tabla `audit_events` |
 | Límite de uso de IA | Lo que una cuenta puede consumir de IA en un mes, contado en tokens de entrada equivalentes: cada partida pesa según su precio. El chat y la ingesta cuentan contra el mismo límite, y el usuario ve el porcentaje consumido (ADR-028) | `MonthlyTokenLimit`, con los pesos de `CostWeights`; el uso, en `ai_usage` |
 | Tope global de IA | Lo más que consume toda la plataforma en un mes, en la misma unidad. Alcanzado, el asistente deja de estar disponible para todas las cuentas (ADR-028) | `GlobalLimitReachedError`; la suma, `global_ai_usage` |
 

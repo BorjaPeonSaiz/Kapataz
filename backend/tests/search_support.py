@@ -18,9 +18,11 @@ from tests.integration.persistence.sql_support import Statement, run_transaction
 
 INSERT_CHUNK = (
     "INSERT INTO chunks (id, tenant_id, historical_invoice_id, historical_quote_id, "
-    "document_kind, chunk_kind, line_position, customer_id, issue_date, amount, content) "
-    "VALUES (:id, :tenant_id, :historical_invoice_id, :historical_quote_id, :document_kind, "
-    ":chunk_kind, :line_position, :customer_id, :issue_date, :amount, :content)"
+    "quote_version_id, document_kind, chunk_kind, line_position, customer_id, issue_date, "
+    "amount, content) "
+    "VALUES (:id, :tenant_id, :historical_invoice_id, :historical_quote_id, "
+    ":quote_version_id, :document_kind, :chunk_kind, :line_position, :customer_id, "
+    ":issue_date, :amount, :content)"
 )
 # El vector llega como texto («[1,0,0]»): asyncpg no tiene codificador para
 # ``vector`` sin registrarlo, y el texto es la entrada estándar del tipo.
@@ -48,6 +50,7 @@ def chunk_params(
         "tenant_id": historical.tenant_id,
         "historical_invoice_id": historical.id if is_invoice else None,
         "historical_quote_id": None if is_invoice else historical.id,
+        "quote_version_id": None,
         "document_kind": "factura" if is_invoice else "presupuesto",
         "chunk_kind": "document" if line_position is None else "line",
         "line_position": line_position,

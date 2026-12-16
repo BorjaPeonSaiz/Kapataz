@@ -53,6 +53,16 @@ Opciones 1 y 4.
 - La lectura y el OCR corren en el worker (ADR-026).
 - `PdfRenderPort` → `ReportLabRenderer`, con el sistema visual de `ui-ux`.
 
+### Generación: precisiones del Bloque 7 (15/12/2026)
+
+La decisión no cambia. Al escribir `ReportLabRenderer` se ha fijado esto:
+
+- **Solo el lienzo (`Canvas`), nunca `Paragraph`.** `Paragraph` interpreta etiquetas: un concepto con `<img src=…>` podría leer un fichero del servidor o pedir una URL. Con el lienzo, los textos del usuario se dibujan letra a letra (RN-05).
+- **Fuentes incrustadas:** Inter y Poppins, las de la app (SIL OFL 1.1, con su licencia al lado), en `infrastructure/pdf/fonts`. Las genera a mano `tools/build_pdf_fonts.py`, con las cifras tabulares por defecto, porque ReportLab no aplica funciones de OpenType.
+- **Fuera del bucle de eventos:** maquetar es CPU; va en un hilo, con dos documentos a la vez como mucho.
+- **El PDF no se guarda:** se genera en cada petición, también el de un presupuesto enviado. Si después cambian los datos del cliente o del profesional, el PDF cambia. Para los presupuestos se revisa en `docs/pendientes.md`; la factura se genera desde la copia de las partes que guarda al emitirse.
+- **Límite de accesibilidad:** ReportLab no genera etiquetas de estructura (PDF/UA). El PDF lleva texto real, título e idioma, y la alternativa accesible es la ficha del presupuesto en la app (`docs/07` §10.8).
+
 ## Consecuencias
 
 - **Positivas**

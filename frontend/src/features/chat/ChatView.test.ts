@@ -13,7 +13,18 @@ const fetchMock = vi.hoisted(() => {
 import { useChatStore } from "@/stores/chat";
 import { useSessionStore } from "@/stores/session";
 import ChatView from "./ChatView.vue";
-import { CONV_ID, DOC_ID, PERIOD_END, chatStream, entity, problem, step } from "./testing";
+import {
+  CONV_ID,
+  DOC_ID,
+  PERIOD_END,
+  PROPOSAL_ID,
+  chatStream,
+  entity,
+  problem,
+  proposal,
+  proposedQuote,
+  step,
+} from "./testing";
 
 const USER = { user_id: "u1", email: "a@b.c", tenant_id: "t1" };
 let wrapper: VueWrapper | null = null;
@@ -28,6 +39,7 @@ async function mountChat() {
       { path: "/", name: "chat", component: ChatView },
       { path: "/documentos", name: "documents", component: { template: "<div />" } },
       { path: "/documentos/:id", name: "document-review", component: { template: "<div />" } },
+      { path: "/presupuestos/:id", name: "quote", component: { template: "<div />" } },
       { path: "/acceso", name: "login", component: { template: "<div />" } },
     ],
   });
@@ -226,6 +238,9 @@ describe("chat: fuentes y panel", () => {
     const panel = buttonNamed(w, "Cómo lo he calculado")!;
     expect(panel.attributes("aria-expanded")).toBe("false");
     expect(w.find("ol ol").exists()).toBe(false);
+    // La región viva envuelve la lista: un <ol role="log"> dejaría de ser una lista.
+    expect(log(w).element.tagName).toBe("DIV");
+    expect(log(w).find(":scope > ol > li").exists()).toBe(true);
     await panel.trigger("click");
     expect(w.text()).toContain("Total facturado");
     expect(w.text()).toContain("«Reformas»");
@@ -603,5 +618,93 @@ describe("chat: desplazamiento", () => {
     stream.send("done");
     stream.close();
     await flushPromises();
+  });
+});
+
+describe("propuesta del asistente en el chat", () => {
+  // La caducidad se mira con el reloj del navegador: una hora de margen.
+  const alive = () => ({ expires_at: new Date(Date.now() + 3_600_000).toISOString() });
+  const turn = (text: string, over: Parameters<typeof proposal>[0] = {}) =>
+    respondWith([
+      ["conversation", { conversation_id: CONV_ID }],
+      ["proposal", proposal({ ...alive(), ...over })],
+      ...(text ? [["token", { text }] as [string, unknown]] : []),
+      ["done"],
+    ]);
+  const card = (w: VueWrapper) => w.get("[data-testid='proposal-card']");
+
+  it("CA-PR-70: se pinta la carga firmada aunque el texto diga otra cosa req('RF-PR-03') req('RN-02')", async () => {
+    fetchMock.mockResolvedValue(turn("He creado el presupuesto de Luis por 9.999,00 €."));
+    const w = await mountChat();
+    await say(w, "presupuesto para Ana Gil, tres puntos de luz");
+    expect(card(w).text()).toContain("Crear presupuesto para Ana Gil");
+    expect(card(w).text()).toContain("Mediana de 12 facturas");
+    expect(card(w).text()).not.toContain("Luis");
+    expect(card(w).text()).not.toContain("9.999");
+    // Fuera de la burbuja del asistente, en el mismo mensaje.
+    expect(w.find("[data-role='assistant'] [data-testid='proposal-card']").exists()).toBe(false);
+  });
+
+  it("CA-PR-75: un solo aviso en la región de estado y el foco sigue en el campo req('RNF-05')", async () => {
+    fetchMock.mockResolvedValue(turn("Lista."));
+    const w = await mountChat();
+    input(w).element.focus();
+    await say(w, "presupuesto");
+    expect(status(w).text()).toBe("Hay una propuesta pendiente de confirmar.");
+    expect(document.activeElement).toBe(input(w).element);
+  });
+
+  it("sin texto del asistente no hay burbuja vacía req('RF-PR-03')", async () => {
+    fetchMock.mockResolvedValue(turn(""));
+    const w = await mountChat();
+    await say(w, "presupuesto");
+    expect(w.findAll("[data-role='assistant']")).toHaveLength(0);
+    expect(card(w).text()).toContain("Crear presupuesto para Ana Gil");
+  });
+
+  it("CA-PR-77, CA-PR-85: con la IA agotada se confirma y se anuncia req('RN-04') req('RF-UC-02')", async () => {
+    fetchMock.mockResolvedValueOnce(
+      respondWith([
+        ["conversation", { conversation_id: CONV_ID }],
+        ["proposal", proposal(alive())],
+        ["token", { text: "Lista." }],
+        [
+          "usage",
+          { percent_used: 100, near_limit: true, limit_reached: true, period_end: PERIOD_END },
+        ],
+        ["done"],
+      ]),
+    );
+    const result = { kind: "quote", id: DOC_ID, number: "P-2026-0015" } as const;
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify(proposal({ status: "executed", result })), {
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const w = await mountChat();
+    await say(w, "presupuesto");
+    expect(input(w).attributes("disabled")).toBeDefined();
+    await buttonNamed(w, "Confirmar")!.trigger("click");
+    await flushPromises();
+    expect(card(w).text()).toContain("Presupuesto P-2026-0015 creado como borrador");
+    expect(status(w).text()).toBe("Presupuesto P-2026-0015 creado como borrador.");
+  });
+
+  it("CA-PR-83: al recargar, la tarjeta vuelve desde el servidor req('RN-04')", async () => {
+    fetchMock.mockResolvedValueOnce(turn("Lista."));
+    const first = await mountChat();
+    await say(first, "presupuesto");
+    first.unmount();
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify(proposal({ ...alive(), quote: proposedQuote({ title: "Del servidor" }) })),
+        { headers: { "content-type": "application/json" } },
+      ),
+    );
+    const w = await mountChat();
+    const request = fetchMock.mock.calls[1]![0] as Request;
+    expect(new URL(request.url).pathname).toBe(`/api/pending-actions/${PROPOSAL_ID}`);
+    expect(card(w).text()).toContain("Del servidor");
+    expect(status(w).text()).toBe("");
   });
 });

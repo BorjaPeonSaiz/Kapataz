@@ -16,6 +16,8 @@ Un turno del chat, de principio a fin:
    ADR-019), el esquema Pydantic (con un máximo de llamadas no válidas por
    turno), la restitución de seudónimos por campo (P-06) y las referencias
    cortas (solo las que devolvió una herramienta). Solo entonces se ejecuta.
+   Una de escritura nunca se ejecuta: deja una propuesta firmada que confirma
+   el usuario en la interfaz (``ProposalDesk``, RN-04), con sus topes (P10).
    Cada llamada queda en ``agent_steps`` con los parámetros sin texto libre.
    Un resultado sospechoso quita las escrituras del resto de la
    **conversación**, no solo del turno (S6-06): el turno siguiente lo sabe
@@ -36,18 +38,25 @@ que se registra lleva texto del usuario, del modelo ni de los resultados.
 import asyncio
 import logging
 import time
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Coroutine, Mapping
-from dataclasses import dataclass, field
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Coroutine,
+    Mapping,
+)
+from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Any, Final, Protocol
+from typing import Any, Final
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
 from kapataz.application.agent.events import (
     AgentEvent,
     AnswerText,
+    ProposalCreated,
     StepValue,
     ToolStepDone,
     ToolUsed,
@@ -56,12 +65,13 @@ from kapataz.application.agent.events import (
 )
 from kapataz.application.agent.executors import ToolContext, ToolExecutor, ToolRegistry
 from kapataz.application.agent.figures import FigureBook, FigureGuard, amounts_in
+from kapataz.application.agent.llm_binding import LlmBinder
 from kapataz.application.agent.privacy import ChatPrivacy
 from kapataz.application.agent.prompts import agent_system_prompt
+from kapataz.application.agent.proposals import ProposalDesk
 from kapataz.application.agent.references import RefTable, UnknownReferenceError
 from kapataz.application.agent.results import (
     ToolExecutionError,
-    ToolOutput,
     render_error,
     render_result,
 )
@@ -99,9 +109,15 @@ from kapataz.application.ports.structured_llm import (
     LlmRequestError,
     LlmRoute,
 )
-from kapataz.domain.accounts.model import AuthenticatedUser, TenantId
+from kapataz.domain.accounts.model import AuthenticatedUser
 from kapataz.domain.assistant.ids import AgentRunId, ConversationId
-from kapataz.domain.assistant.policy import AgentRoute, ToolDecision, TurnToolPolicy
+from kapataz.domain.assistant.policy import (
+    MAX_LIVE_PROPOSALS_PER_CONVERSATION,
+    MAX_PROPOSALS_PER_TURN,
+    AgentRoute,
+    ToolDecision,
+    TurnToolPolicy,
+)
 from kapataz.domain.assistant.tools import (
     ToolName,
     find_tool,
@@ -110,10 +126,10 @@ from kapataz.domain.assistant.tools import (
 )
 from kapataz.domain.assistant.trace import AgentRunOutcome
 from kapataz.domain.clock import Clock
+from kapataz.domain.spain_time import spain_date
 
 _log = logging.getLogger(__name__)
 
-SPAIN: Final = ZoneInfo("Europe/Madrid")
 # Lo que guarda conversation_messages como mucho (CHECK de la 0017).
 MAX_STORED_ANSWER: Final = 20000
 MAX_ITERATIONS_REPLY: Final = (
@@ -123,6 +139,15 @@ _ROUTES: Final = {AgentRoute.CHAT: LlmRoute.CHAT}
 
 # Mensajes de error para el modelo: nuestros, sin datos de la llamada.
 NOT_PERMITTED: Final = "Esa herramienta no está permitida en este turno."
+WRITE_AFTER_SUSPICIOUS: Final = (
+    "En esta conversación ha salido un documento con un texto extraño y por seguridad ya no se "
+    "preparan propuestas en ella. Díselo al autónomo: puede pedírtelo en una conversación nueva "
+    "o hacerlo desde la aplicación."
+)
+PROPOSAL_LIMIT: Final = (
+    "No se puede preparar otra propuesta: como mucho {per_turn} por turno y {live} pendientes "
+    "por conversación. El autónomo tiene que confirmar o descartar antes las que tiene."
+)
 TOO_MANY_AT_ONCE: Final = "Demasiadas llamadas a la vez: como mucho {limit} por respuesta."
 TOO_MANY_IN_TURN: Final = "Se ha llegado al máximo de llamadas a herramientas de este turno."
 TOO_MANY_INVALID: Final = "Demasiadas llamadas con parámetros no válidos en este turno."
@@ -131,6 +156,13 @@ FAILED: Final = "La consulta ha fallado. Puedes decírselo al autónomo."
 UNKNOWN_REFERENCE: Final = (
     "La referencia de «{field}» no la ha devuelto ninguna herramienta en este turno: búscala antes."
 )
+
+_REJECTIONS: Final = {
+    ToolDecision.WRITE_AFTER_SUSPICIOUS: WRITE_AFTER_SUSPICIOUS,
+    ToolDecision.PROPOSAL_LIMIT: PROPOSAL_LIMIT.format(
+        per_turn=MAX_PROPOSALS_PER_TURN, live=MAX_LIVE_PROPOSALS_PER_CONVERSATION
+    ),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,25 +189,6 @@ class AgentLimits:
             raise ValueError(msg)
 
 
-class LlmBinder(Protocol):
-    def bind_chat(self, llm: LlmPort, tenant_id: TenantId, *, agent_run_id: AgentRunId) -> LlmPort:
-        """El modelo ``llm`` con el uso contado en la cuenta y la traza del turno."""
-        ...
-
-
-class UnmeteredBinder:
-    """Sin contabilidad: solo para las pruebas que no miran el uso."""
-
-    def bind_chat(
-        self,
-        llm: LlmPort,
-        tenant_id: TenantId,  # noqa: ARG002 - firma de LlmBinder
-        *,
-        agent_run_id: AgentRunId,  # noqa: ARG002 - firma de LlmBinder
-    ) -> LlmPort:
-        return llm
-
-
 @dataclass(frozen=True, slots=True)
 class PreparedTurn:
     """Un turno ya comprobado: la conversación es del usuario y el historial está leído."""
@@ -187,6 +200,8 @@ class PreparedTurn:
     history: tuple[StoredMessage, ...] = field(repr=False)
     # Algún turno anterior recibió un resultado sospechoso (ADR-019, S6-06).
     suspicious_seen: bool = False
+    # Propuestas de la conversación que aún se pueden confirmar (P10).
+    live_proposals: int = 0
 
 
 @dataclass(slots=True)
@@ -222,6 +237,7 @@ class AgentOrchestrator:
         conversations: ConversationStore,
         traces: AgentTraceStore,
         registry: ToolRegistry,
+        proposals: ProposalDesk,
         clock: Clock,
         route: AgentRoute = AgentRoute.CHAT,
         limits: AgentLimits | None = None,
@@ -235,6 +251,7 @@ class AgentOrchestrator:
         self._conversations = conversations
         self._traces = traces
         self._registry = registry
+        self._proposals = proposals
         self._clock = clock
         self._route = route
         self._limits = limits or AgentLimits()
@@ -268,6 +285,7 @@ class AgentOrchestrator:
             suspicious_seen=await self._traces.suspicious_result_seen(
                 user.tenant_id, conversation_id
             ),
+            live_proposals=await self._proposals.live(user.tenant_id, conversation_id),
         )
 
     async def run(self, prepared: PreparedTurn) -> AsyncGenerator[AgentEvent]:
@@ -307,17 +325,18 @@ class AgentOrchestrator:
         turn = _Turn(
             run_id=run_id,
             privacy=ChatPrivacy(self._pseudonymizer, dictionary),
-            policy=TurnToolPolicy.for_route(self._route).after_result(
-                suspicious=prepared.suspicious_seen
-            ),
+            policy=TurnToolPolicy.for_route(
+                self._route, live_proposals=prepared.live_proposals
+            ).after_result(suspicious=prepared.suspicious_seen),
             refs=RefTable(),
             book=FigureBook(allowed=allowed),
             context=ToolContext(
                 tenant_id=user.tenant_id,
                 user_id=user.user_id,
+                conversation_id=prepared.conversation_id,
                 agent_run_id=run_id,
                 now=now,
-                today=now.astimezone(SPAIN).date(),
+                today=spain_date(now),
             ),
         )
         yield TurnStarted(prepared.conversation_id, run_id)
@@ -403,7 +422,7 @@ class AgentOrchestrator:
         calls: list[ToolCallRequested],
         iteration: int,
         results: list[ToolResult],
-    ) -> AsyncIterator[ToolUsed | ToolStepDone]:
+    ) -> AsyncIterator[ToolUsed | ToolStepDone | ProposalCreated]:
         """Responde las llamadas de una respuesta, en su orden: un resultado por llamada."""
         for index, call in enumerate(calls):
             async for item in self._call(turn, call, iteration, index):
@@ -414,11 +433,12 @@ class AgentOrchestrator:
 
     async def _call(
         self, turn: _Turn, call: ToolCallRequested, iteration: int, index: int
-    ) -> AsyncIterator[ToolUsed | ToolStepDone | ToolResult]:
-        """Una llamada del modelo: comprueba, ejecuta si procede y deja su traza.
+    ) -> AsyncIterator[ToolUsed | ToolStepDone | ProposalCreated | ToolResult]:
+        """Una llamada del modelo: comprueba, ejecuta o propone, y deja su traza.
 
-        Emite ``ToolUsed`` justo antes de ejecutar, ``ToolStepDone`` al terminar
-        (también si falla) y, al final, el ``ToolResult``.
+        Emite ``ToolUsed`` justo antes de empezar y, al final, el
+        ``ToolResult``. En medio, ``ToolStepDone`` al terminar una consulta
+        (también si falla) o ``ProposalCreated`` si ha quedado una propuesta.
         """
         started = self._timer()
         turn.requested_calls += 1
@@ -427,17 +447,35 @@ class AgentOrchestrator:
             tool=spec.name if spec is not None else None, started_at=self._clock.now()
         )
         try:
-            executor, arguments = self._admitted(turn, call, index, step)
-            shown = _shown_arguments(turn.refs, executor.tool, arguments)
-            yield ToolUsed(executor.tool)
-            try:
-                output = await self._execute(turn, executor, arguments)
-            except _RejectedCallError:
-                yield ToolStepDone(executor.tool, shown, row_count=None, failed=True)
-                raise
+            admitted = self._admitted(turn, call, index, step)
+            yield ToolUsed(admitted.tool)
+            if admitted.executor is None:
+                action, output = await self._run_tool(
+                    turn,
+                    admitted,
+                    self._proposals.propose(admitted.tool, admitted.context, admitted.arguments),
+                )
+                # La propuesta ya está guardada: cuenta y se enseña aunque el turno falle después.
+                turn.policy = turn.policy.after_proposal()
+                yield ProposalCreated(action)
+                step_done = None
+            else:
+                shown = _shown_arguments(turn.refs, admitted.tool, admitted.arguments)
+                try:
+                    output = await self._run_tool(
+                        turn,
+                        admitted,
+                        admitted.executor.execute(admitted.context, admitted.arguments),
+                    )
+                except _RejectedCallError:
+                    yield ToolStepDone(admitted.tool, shown, row_count=None, failed=True)
+                    raise
+                step_done = ToolStepDone(
+                    admitted.tool, shown, row_count=output.row_count, failed=False
+                )
             turn.results += 1
             rendered = render_result(
-                executor.tool.value,
+                admitted.tool.value,
                 f"r{turn.results}",
                 output,
                 refs=turn.refs,
@@ -448,7 +486,8 @@ class AgentOrchestrator:
             step.suspicious = output.suspicious
             turn.sources_truncated = turn.sources_truncated or output.sources_truncated
             turn.policy = turn.policy.after_result(suspicious=output.suspicious)
-            yield ToolStepDone(executor.tool, shown, row_count=output.row_count, failed=False)
+            if step_done is not None:
+                yield step_done
             yield ToolResult(call_id=call.call_id, content=content)
         except _RejectedCallError as rejection:
             label = traced_tool_name(call.name)
@@ -466,44 +505,47 @@ class AgentOrchestrator:
 
     def _admitted(
         self, turn: _Turn, call: ToolCallRequested, index: int, step: "_StepDraft"
-    ) -> tuple["_BoundExecutor", ToolArguments]:
-        """Topes, lista blanca y validación. Si la llamada no se ejecuta, ``_RejectedCallError``."""
+    ) -> "_AdmittedCall":
+        """Topes, lista blanca y validación. Si la llamada no sigue, ``_RejectedCallError``."""
         if index >= self._limits.max_parallel_calls:
             limit = self._limits.max_parallel_calls
             raise _RejectedCallError(TOO_MANY_AT_ONCE.format(limit=limit))
         if turn.requested_calls > self._limits.max_calls_per_turn:
             raise _RejectedCallError(TOO_MANY_IN_TURN)
         spec = find_tool(call.name)
-        if turn.policy.decide(call.name) is not ToolDecision.EXECUTE or spec is None:
-            # Fuera de la lista blanca, desconocida o de escritura: nunca se
-            # ejecuta. Las propuestas (PROPOSE) llegan en los Bloques 7 y 8.
-            raise _RejectedCallError(NOT_PERMITTED)
+        decision = turn.policy.decide(call.name)
+        if not decision.allowed or spec is None:
+            raise _RejectedCallError(_REJECTIONS.get(decision, NOT_PERMITTED))
         step.allowed = True
-        executor = self._registry.get(spec.name)
-        if executor is None:
+        # Una escritura no tiene ejecutor en el bucle: solo se propone (RN-04).
+        writes = decision is ToolDecision.PROPOSE
+        executor = None if writes else self._registry.get(spec.name)
+        if executor is None and not (writes and self._proposals.has(spec.name)):
             raise _RejectedCallError(NOT_AVAILABLE)
         if turn.invalid_calls >= self._limits.max_invalid_calls:
             step.valid = False
             raise _RejectedCallError(TOO_MANY_INVALID)
-        arguments = self._validated(turn, spec.name, call.arguments, step)
-        step.parameters = traced_arguments(
-            spec, {**arguments.model_dump(), **turn.context.resolved}
-        )
-        return _BoundExecutor(spec.name, executor), arguments
+        arguments, resolved = self._validated(turn, spec.name, call.arguments, step)
+        step.parameters = traced_arguments(spec, {**arguments.model_dump(), **resolved})
+        context = replace(turn.context, resolved=resolved)
+        return _AdmittedCall(spec.name, executor, arguments, context)
 
-    async def _execute(
-        self, turn: _Turn, bound: "_BoundExecutor", arguments: ToolArguments
-    ) -> ToolOutput:
-        turn.context.calls[bound.tool] = turn.context.calls.get(bound.tool, 0) + 1
+    async def _run_tool[T](
+        self, turn: _Turn, admitted: "_AdmittedCall", running: Awaitable[T]
+    ) -> T:
+        """Espera a la consulta o a la propuesta; un fallo vuelve al modelo sin detalles."""
+        tool = admitted.tool
+        # ``calls`` es el mismo en todo el turno y ya cuenta esta llamada al ejecutarse.
+        turn.context.calls[tool] = turn.context.calls.get(tool, 0) + 1
         try:
-            return await bound.executor.execute(turn.context, arguments)
+            return await running
         except ToolExecutionError as error:
             raise _RejectedCallError(error.public_message) from None
         except Exception as error:  # noqa: BLE001 - el modelo recibe un error genérico
             # Solo la herramienta, el tipo del error y el id: nunca el mensaje ni los datos.
             _log.warning(
                 "agente_herramienta_fallida herramienta=%s tipo=%s agent_run_id=%s",
-                bound.tool.value,
+                tool.value,
                 type(error).__name__,
                 turn.run_id,
             )
@@ -515,7 +557,7 @@ class AgentOrchestrator:
         name: ToolName,
         raw: Mapping[str, Any],
         step: "_StepDraft",
-    ) -> ToolArguments:
+    ) -> tuple[ToolArguments, dict[str, UUID]]:
         """Los parámetros validados, con los seudónimos restituidos por campo y las referencias."""
         schema = TOOL_SCHEMAS[name]
         try:
@@ -527,19 +569,18 @@ class AgentOrchestrator:
             step.valid = False
             raise _RejectedCallError(_validation_message(error)) from None
         resolved: dict[str, UUID] = {}
-        for field_name, kind in schema.references.items():
+        for field_name, kinds in schema.references.items():
             value = getattr(arguments, field_name)
             if value is None:
                 continue
             try:
-                resolved[field_name] = turn.refs.resolve(value, kind)
+                resolved[field_name] = turn.refs.resolve(value, kinds)
             except UnknownReferenceError:
                 turn.invalid_calls += 1
                 step.valid = False
                 raise _RejectedCallError(UNKNOWN_REFERENCE.format(field=field_name)) from None
         step.valid = True
-        turn.context.resolved = resolved
-        return arguments
+        return arguments, resolved
 
     async def _finish(self, turn: _Turn, user: AuthenticatedUser, guard: FigureGuard) -> None:
         report = guard.report
@@ -613,9 +654,13 @@ class _Answer:
 
 
 @dataclass(frozen=True, slots=True)
-class _BoundExecutor:
+class _AdmittedCall:
+    """Una llamada ya comprobada. Sin ``executor`` es de escritura: solo se propone."""
+
     tool: ToolName
-    executor: ToolExecutor
+    executor: ToolExecutor | None
+    arguments: ToolArguments
+    context: ToolContext
 
 
 class _RejectedCallError(Exception):

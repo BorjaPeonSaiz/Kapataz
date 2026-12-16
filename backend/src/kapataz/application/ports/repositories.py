@@ -6,16 +6,19 @@ datos. Llamarlos sin cuenta fijada es un error de programación. Un id de otra
 cuenta se comporta como uno que no existe (``None``): la API responde 404.
 """
 
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-from datetime import date
-from typing import Protocol
+from datetime import date, datetime
+from typing import Final, Protocol
 
+from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.billing_record import BillingRecord
 from kapataz.domain.billing.ids import InvoiceId, QuoteId, QuoteVersionId
 from kapataz.domain.billing.invoice import Invoice
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.payment import Payment
-from kapataz.domain.billing.quote import Quote, QuoteVersion
+from kapataz.domain.billing.quote import Quote, QuoteStatus, QuoteVersion
+from kapataz.domain.catalog.concepts import DismissedSuggestion
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId
 from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.customers.tax_id import TaxId
@@ -82,17 +85,106 @@ class CustomerRepository(Protocol):
         """
         ...
 
+    async def search(self, text: str | None, *, limit: int) -> tuple[Customer, ...]:
+        """Clientes cuyo nombre contiene ``text``, sin acentos ni mayúsculas, por nombre.
+
+        Sin ``text``, los primeros por nombre. Es el buscador del formulario
+        (``docs/07`` §5.1), no la deduplicación de la ingesta.
+        """
+        ...
+
 
 class CatalogRepository(Protocol):
     async def add(self, item: CatalogItem) -> None: ...
 
     async def get(self, item_id: CatalogItemId) -> CatalogItem | None: ...
 
+    async def save(self, item: CatalogItem) -> None:
+        """Guarda los cambios de un concepto (texto, unidad, precio, material y archivo)."""
+        ...
+
+    async def list_items(
+        self, *, archived: bool, search: str | None, limit: int
+    ) -> tuple[CatalogItem, ...]:
+        """Activos o archivados, por orden alfabético del concepto (``docs/07`` §9.1)."""
+        ...
+
+    async def active_with_concept(self, concept: str) -> tuple[CatalogItem, ...]:
+        """Los activos con ese concepto, sin distinguir mayúsculas (``docs/07`` §9.2)."""
+        ...
+
+    async def dismiss_suggestion(
+        self, tenant_id: TenantId, suggestion: DismissedSuggestion, *, at: datetime
+    ) -> None:
+        """Recuerda que no se quiere esa sugerencia. Repetirlo no cambia nada (``docs/07`` §9.4)."""
+        ...
+
+    async def dismissed_suggestions(self, *, limit: int) -> tuple[DismissedSuggestion, ...]:
+        """Las descartadas, de la más reciente a la más antigua."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class QuoteCursor:
+    """Posición en el listado de presupuestos: el último de la página anterior."""
+
+    created_at: datetime
+    id: QuoteId
+
+
+@dataclass(frozen=True, slots=True)
+class QuoteListItem:
+    """Un presupuesto del listado, entero, con el nombre de su cliente para enseñarlo."""
+
+    quote: Quote
+    customer_name: str
+
+
+# Longitud máxima de la búsqueda del listado (número, cliente o asunto).
+MAX_QUOTE_SEARCH_LENGTH: Final = 100
+
 
 class QuoteRepository(Protocol):
     async def add(self, quote: Quote) -> None: ...
 
     async def get(self, quote_id: QuoteId) -> Quote | None: ...
+
+    async def next_number(self, series: Series, year: int) -> DocumentNumber:
+        """El número siguiente de la serie y el año en la cuenta (ADR-034).
+
+        ``MAX(number) + 1`` con un bloqueo consultivo de la transacción sobre la
+        cuenta, la serie y el año: dos altas a la vez reciben números
+        distintos y seguidos. Convive con los números ya cargados
+        (``seed_demo``), porque parte del máximo que hay.
+        """
+        ...
+
+    async def list_page(
+        self,
+        *,
+        statuses: Collection[QuoteStatus] | None,
+        search: str | None,
+        after: QuoteCursor | None,
+        limit: int,
+    ) -> tuple[QuoteListItem, ...]:
+        """Presupuestos del más reciente al más antiguo, detrás de ``after``.
+
+        ``search`` busca en el número, el nombre del cliente y el asunto de la
+        versión actual, sin acentos ni mayúsculas.
+        """
+        ...
+
+    async def count_by_status(self, *, search: str | None) -> Mapping[QuoteStatus, int]:
+        """Cuántos hay de cada estado con esa búsqueda (los estados sin ninguno no salen)."""
+        ...
+
+    async def numbers_of(self, quote_ids: Collection[QuoteId]) -> Mapping[QuoteId, DocumentNumber]:
+        """El número de los presupuestos de la cuenta con esos ids; los demás no salen."""
+        ...
+
+    async def expirable(self, today: date) -> tuple[QuoteId, ...]:
+        """Enviados cuya validez ya pasó el día ``today`` (en España): los que caduca la tarea."""
+        ...
 
     async def get_version(self, version_id: QuoteVersionId) -> QuoteVersion | None:
         """Una versión con sus líneas, sin el resto del presupuesto.
@@ -102,11 +194,14 @@ class QuoteRepository(Protocol):
         """
         ...
 
-    async def save(self, quote: Quote) -> None:
-        """Guarda el estado y las versiones nuevas o la versión en borrador sustituida.
+    async def save(self, quote: Quote) -> Quote:
+        """Guarda el estado y las versiones nuevas, la sustituida o la descartada.
 
-        Las versiones anteriores no cambian: solo la actual de un borrador se
-        reescribe (``Quote.revise``).
+        Las versiones enviadas no cambian (``KZQ02``): solo la de un borrador se
+        reescribe (``Quote.revise``), se envía o se descarta. Bloqueo optimista
+        (ADR-034): si otro lo guardó después de leer ``quote.lock_version``,
+        lanza ``QuoteModifiedError``. Devuelve el presupuesto con su
+        ``lock_version`` nuevo.
         """
         ...
 

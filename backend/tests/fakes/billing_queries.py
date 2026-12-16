@@ -7,6 +7,7 @@ aplicación con ello: periodos, sumas netas, agrupación y límites.
 """
 
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -30,6 +31,8 @@ class ScriptedBillingQueries:
     customers: tuple[CustomerMatch, ...] = ()
     invoiced: tuple[InvoicedDocument, ...] = ()
     samples: tuple[PriceSample, ...] = ()
+    # Lo que devuelve ``priced_lines``: todas las líneas, sin buscar un concepto.
+    lines: tuple[PriceSample, ...] = ()
     invoices: tuple[InvoiceSummary, ...] = ()
     quotes: tuple[QuoteSummary, ...] = ()
     unpaid: tuple[UnpaidInvoice, ...] = ()
@@ -56,9 +59,15 @@ class ScriptedBillingQueries:
         self._call("invoiced_documents", period=period, customer_id=customer_id, limit=limit)
         return self.invoiced[:limit]
 
-    async def price_samples(self, concept: str, *, limit: int) -> tuple[PriceSample, ...]:
-        self._call("price_samples", concept=concept, limit=limit)
+    async def price_samples(
+        self, concept: str, *, since: date | None = None, limit: int
+    ) -> tuple[PriceSample, ...]:
+        self._call("price_samples", concept=concept, since=since, limit=limit)
         return self.samples[:limit]
+
+    async def priced_lines(self, *, since: date, limit: int) -> tuple[PriceSample, ...]:
+        self._call("priced_lines", since=since, limit=limit)
+        return self.lines[:limit]
 
     async def list_invoices(
         self,

@@ -152,7 +152,7 @@ def test_indexado_y_excluido_desaparece_de_la_busqueda(database, app_factory, ap
         finally:
             await engine.dispose()
 
-    assert [hit.source_document_id for hit in asyncio.run(search()).hits] == [document.id]
+    assert [hit.document_id for hit in asyncio.run(search()).hits] == [document.id]
 
     asyncio.run(
         ExcludeDocument(app_factory, FakeSubscriptions()).execute(historical.tenant_id, document.id)

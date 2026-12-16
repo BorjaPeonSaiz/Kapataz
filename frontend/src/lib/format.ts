@@ -67,3 +67,29 @@ export function formatDateLong(value: string | null | undefined): string {
   const d = toDate(value);
   return d ? dateLong.format(d) : "";
 }
+
+const plain = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const quantity = new Intl.NumberFormat(LOCALE, {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 4,
+});
+const time = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute: "2-digit" });
+
+/** «38.5» → «38,50», sin símbolo de moneda (rangos «38,00–52,00 €»). */
+export function formatNumber(value: string | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "";
+  return plain.format(value as unknown as number);
+}
+
+/** Cantidad o porcentaje decimal sin ceros de más: «3.0000» → «3», «2.5» → «2,5». */
+export function formatQuantity(value: string | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "";
+  return quantity.format(value as unknown as number);
+}
+
+/** Fecha con hora ISO → «18:42». */
+export function formatTime(value: string | Date | null | undefined): string {
+  if (!value) return "";
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? "" : time.format(d);
+}

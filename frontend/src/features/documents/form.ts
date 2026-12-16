@@ -1,5 +1,6 @@
 // Estado editable de la extracción. Todo son cadenas (lo que escribe la persona); al guardar
 // se normalizan y se envía el objeto completo (PUT .../extraction). No se calcula ningún importe.
+import { normalizeDecimal } from "@/lib/decimal";
 import type { ExtractionValues } from "./api";
 
 /** Máximo de caracteres del asunto (`maxLength` del contrato). */
@@ -97,21 +98,8 @@ export function fromValues(v: ExtractionValues): ExtractionForm {
   };
 }
 
-/**
- * Lo escrito → cadena decimal con punto («1.210,50» → «1210.50», «12,5» → «12.5»). Sin coma,
- * `1.210` y `1.210.000` (grupos de tres) son millares; `1.5` y `12.50` son decimales.
- * Si el texto no es un número, se devuelve tal cual para que el servidor lo rechace con 422.
- */
-export function normalizeDecimal(input: string): string {
-  const t = input.trim().replace(/[\s€%]/g, "");
-  if (t === "") return "";
-  let out = t;
-  if (t.includes(",")) out = t.replace(/\./g, "").replace(",", ".");
-  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) out = t.replace(/\./g, "");
-  return /^-?\d+(\.\d+)?$/.test(out) ? out : t;
-}
-
 const text = (v: string) => (v.trim() === "" ? null : v.trim());
+// Lo que no es un número va tal cual, para que el servidor lo rechace con 422 y señale el campo.
 const dec = (v: string) => (v.trim() === "" ? null : normalizeDecimal(v));
 
 export function toValues(f: ExtractionForm): ExtractionValues {

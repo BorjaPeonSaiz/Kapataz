@@ -69,7 +69,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, tzinfo
 from typing import Final
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
@@ -109,9 +108,8 @@ from kapataz.domain.assistant.ids import AgentRunId
 from kapataz.domain.clock import Clock
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import SourceDocument
+from kapataz.domain.spain_time import SPAIN_TIMEZONE
 
-# Mes natural en la hora de España (provisional, ADR-028 «Inicio del mes»).
-USAGE_TIMEZONE: Final = ZoneInfo("Europe/Madrid")
 # Más que lo que puede durar una petición con sus reintentos (90 s por intento
 # y dos reintentos en ClaudeStructuredLlm): una reserva más vieja es de un
 # proceso que murió sin cerrarla.
@@ -202,7 +200,8 @@ class AiUsagePolicy:
     """
 
     limit: MonthlyTokenLimit
-    zone: tzinfo = field(default=USAGE_TIMEZONE)
+    # Mes natural en la hora de España (provisional, ADR-028 «Inicio del mes»).
+    zone: tzinfo = field(default=SPAIN_TIMEZONE)
     pending_ttl: timedelta = PENDING_TTL
     weights: CostWeights = field(default_factory=CostWeights)
     global_limit: MonthlyTokenLimit | None = None

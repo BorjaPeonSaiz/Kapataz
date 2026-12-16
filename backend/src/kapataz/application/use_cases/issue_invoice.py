@@ -19,7 +19,6 @@ todo bloqueado, en ``Invoice.issue``.
 from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import uuid4
-from zoneinfo import ZoneInfo
 
 from kapataz.application.ports.fiscal import BillingRecordSubmissionPort
 from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
@@ -37,13 +36,7 @@ from kapataz.domain.billing.numbering import next_number
 from kapataz.domain.billing.party import Party
 from kapataz.domain.billing.quote import QuoteVersion
 from kapataz.domain.clock import Clock
-
-# La fecha de expedición es la del calendario español, no la de UTC: una factura
-# emitida a las 00:30 en Madrid es de ese día, aunque en UTC sea el anterior.
-# Provisional: Canarias va una hora por detrás y solo cambiaría la fecha entre
-# las 23:00 y las 00:00 de Canarias; pendiente del asesor fiscal y, si hace
-# falta, del perfil fiscal (RF-CF-01). Decisión documentada en ADR-012.
-FISCAL_TIMEZONE = ZoneInfo("Europe/Madrid")
+from kapataz.domain.spain_time import spain_date
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,5 +165,12 @@ class IssueInvoice:
 
 
 def fiscal_date(instant: datetime) -> date:
-    """Fecha de expedición que corresponde a un instante (calendario español)."""
-    return instant.astimezone(FISCAL_TIMEZONE).date()
+    """Fecha de expedición que corresponde a un instante (calendario español).
+
+    No la de UTC: una factura emitida a las 00:30 en Madrid es de ese día,
+    aunque en UTC sea el anterior. Provisional: Canarias va una hora por detrás
+    y solo cambiaría la fecha entre las 23:00 y las 00:00 de Canarias;
+    pendiente del asesor fiscal y, si hace falta, del perfil fiscal (RF-CF-01).
+    Decisión documentada en ADR-012.
+    """
+    return spain_date(instant)

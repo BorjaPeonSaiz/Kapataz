@@ -19,6 +19,9 @@ async function mountAt(path: string) {
         component: stub,
         meta: { requiresAuth: true },
       },
+      { path: "/presupuestos", name: "quotes", component: stub, meta: { requiresAuth: true } },
+      { path: "/presupuestos/:id", name: "quote", component: stub, meta: { requiresAuth: true } },
+      { path: "/catalogo", name: "catalog", component: stub, meta: { requiresAuth: true } },
       { path: "/acceso", name: "login", component: stub },
     ],
   });
@@ -42,11 +45,11 @@ describe("Cabecera de navegación", () => {
     expect(w.find("nav").exists()).toBe(false);
   });
 
-  it("sus dos enlaces van al chat y a Documentos req('RNF-10')", async () => {
+  it("sus tres enlaces van al chat, a Documentos y a Presupuestos req('RNF-10')", async () => {
     const w = await mountAt("/");
     const links = w.findAll("nav a");
-    expect(links.map((a) => a.text())).toEqual(["Chat", "Documentos"]);
-    expect(links.map((a) => a.attributes("href"))).toEqual(["/", "/documentos"]);
+    expect(links.map((a) => a.text())).toEqual(["Chat", "Documentos", "Presupuestos"]);
+    expect(links.map((a) => a.attributes("href"))).toEqual(["/", "/documentos", "/presupuestos"]);
     for (const a of links) expect(a.classes()).toContain("min-h-11");
   });
 
@@ -61,6 +64,15 @@ describe("Cabecera de navegación", () => {
       const [c2, d2] = w.findAll("nav a");
       expect(d2!.attributes("aria-current")).toBe("page");
       expect(c2!.attributes("aria-current")).toBeUndefined();
+    }
+  });
+
+  it("Presupuestos está activo en el listado, en el detalle y en el catálogo req('RF-PR-01')", async () => {
+    for (const path of ["/presupuestos", "/presupuestos/abc", "/catalogo"]) {
+      const w = await mountAt(path);
+      const links = w.findAll("nav a");
+      expect(links[2]!.attributes("aria-current")).toBe("page");
+      expect(links[0]!.attributes("aria-current")).toBeUndefined();
     }
   });
 

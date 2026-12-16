@@ -30,6 +30,7 @@ class IdentityPseudonymizer(FakePseudonymizer):
         dictionary: AccountDictionary,
         aliases: AliasTable,
         ocr: bool = False,
+        reuse_aliases: bool = False,
     ) -> SanitizedPrompt:
         self.calls += 1
         return mint_sanitized_prompt(text)

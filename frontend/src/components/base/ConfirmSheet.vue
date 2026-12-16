@@ -1,0 +1,109 @@
+<script setup lang="ts">
+// Hoja de confirmación (docs/05 §5.4 y §5.2, docs/07 §13): foco inicial en la acción segura,
+// Escape cancela, el foco queda atrapado dentro y vuelve al elemento que la abrió al cerrarse.
+// La ranura por defecto admite contenido propio (listas, resúmenes, campos).
+import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import BaseButton from "@/components/base/BaseButton.vue";
+
+const props = defineProps<{
+  title: string;
+  body?: string;
+  confirmLabel: string;
+  cancelLabel: string;
+  /** Acción intermedia opcional (p. ej. «Guardar» entre «Salir sin guardar» y «Seguir editando»). */
+  extraLabel?: string;
+  danger?: boolean;
+  /** La confirmación está en curso: no se repite ni se cancela, porque la petición ya ha salido. */
+  loading?: boolean;
+}>();
+const emit = defineEmits<{ confirm: []; cancel: []; extra: [] }>();
+
+const FOCUSABLE =
+  'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// El elemento que tenía el foco al abrirse la hoja (el botón que la abrió).
+const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+const root = ref<HTMLElement | null>(null);
+const cancel = ref<InstanceType<typeof BaseButton> | null>(null);
+
+onMounted(async () => {
+  await nextTick();
+  (cancel.value?.$el as HTMLElement | undefined)?.focus();
+});
+onBeforeUnmount(() => {
+  if (opener?.isConnected) opener.focus();
+});
+
+function onCancel() {
+  if (!props.loading) emit("cancel");
+}
+
+function onTab(event: KeyboardEvent) {
+  const nodes = [...(root.value?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
+  if (nodes.length === 0) {
+    event.preventDefault();
+    return;
+  }
+  const first = nodes[0]!;
+  const last = nodes[nodes.length - 1]!;
+  const current = document.activeElement;
+  const inside = current instanceof HTMLElement && root.value?.contains(current);
+  if (event.shiftKey && (current === first || !inside)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (current === last || !inside)) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+// Intro dentro de un campo de la hoja no confirma: solo se confirma con el botón.
+function onEnter(event: KeyboardEvent) {
+  const target = event.target;
+  if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) {
+    event.preventDefault();
+  }
+}
+</script>
+
+<template>
+  <div
+    class="fixed inset-0 z-50 flex items-end justify-center bg-text/40 p-4 sm:items-center"
+    @keydown.esc="onCancel"
+    @keydown.tab="onTab"
+    @keydown.enter="onEnter"
+  >
+    <div
+      ref="root"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="sheet-title"
+      class="max-h-full w-full max-w-md overflow-y-auto rounded-lg bg-surface p-5 shadow-3"
+    >
+      <h2 id="sheet-title" class="font-display text-xl text-text">{{ title }}</h2>
+      <p v-if="body" class="mt-2 text-text">{{ body }}</p>
+      <div v-if="$slots.default" class="mt-3 text-text"><slot /></div>
+      <div class="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <BaseButton ref="cancel" variant="secondary" :disabled="loading" @click="onCancel">
+          {{ cancelLabel }}
+        </BaseButton>
+        <BaseButton
+          v-if="extraLabel"
+          variant="secondary"
+          :disabled="loading"
+          @click="emit('extra')"
+        >
+          {{ extraLabel }}
+        </BaseButton>
+        <BaseButton
+          :variant="danger ? 'danger' : 'primary'"
+          :loading="loading"
+          @click="emit('confirm')"
+        >
+          {{ confirmLabel }}
+        </BaseButton>
+      </div>
+    </div>
+  </div>
+</template>

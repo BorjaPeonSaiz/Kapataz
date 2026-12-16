@@ -5,9 +5,11 @@
 - **Modificado:** 2026-12-04. Borja aprueba, en la fase 1 del Bloque 6, la caducidad de 30 minutos, la firma con un secreto propio y el alcance del bloque. Ver «Precisiones del Bloque 6 (Borja, 04/12/2026)». Sigue aceptado.
 - **Modificado:** 2026-12-08. Borja pasa el registro en `audit_events` a los Bloques 7 y 8. Ver la última precisión del Bloque 6. Sigue aceptado.
 - **Modificado:** 2026-12-09 (cierre). Se cierra en la fase 4 del Bloque 6 la parte del bloque: la infraestructura de la propuesta. Lo que necesita herramientas de escritura llega con ellas en los Bloques 7 y 8. Ver «Cierre en el Bloque 6». Sigue aceptado.
+- **Modificado:** 2026-12-15. Se añade lo hecho en la fase 2.5 del Bloque 7: primer ejecutor, tarjeta y registro del evento. La decisión no cambia. Ver «Precisiones del Bloque 7 (fase 2.5)». Sigue aceptado.
+- **Modificado:** 2026-12-15 (cierre). Borja cierra la parte del Bloque 7. Ver «Cierre en el Bloque 7». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-04, RN-05, RF-PR-03, RF-FA-01, RF-FA-08, RN-F-10, RN-F-11
-- **Se cierra en:** Bloque 6. Cerrado el 09/12/2026 en su parte del Bloque 6, la infraestructura (ver «Cierre en el Bloque 6»); las herramientas de escritura, sus ejecutores, la tarjeta de confirmación y `audit_events`, en los Bloques 7 y 8.
+- **Se cierra en:** Bloque 6. Cerrado el 09/12/2026 en su parte del Bloque 6, la infraestructura (ver «Cierre en el Bloque 6»), y el 15/12/2026 en la del Bloque 7, `proponer_presupuesto` con su ejecutor, la tarjeta y `audit_events` (ver «Cierre en el Bloque 7»). Las herramientas de factura, cobro y rectificativa, en el Bloque 8.
 
 ## Contexto
 
@@ -107,3 +109,29 @@ Todo está en `docs/pendientes.md`, «Bloques 7 y 8»:
 Quedan con ellas el escenario «Presupuesto por voz con precios del histórico» (`req("RF-PR-03")`) y la prueba de caos del cierre del navegador con una propuesta abierta.
 
 **Criterio para cerrarlo del todo:** el primer ejecutor real (Bloque 7), con su tarjeta, su registro en `audit_events` y la idempotencia probada con una escritura de verdad, no con el ejecutor de prueba.
+
+## Precisiones del Bloque 7 (fase 2.5, 15/12/2026)
+
+Recogen cómo queda `proponer_presupuesto`, la primera herramienta de escritura con ejecutor. Siguen el diseño de la fase 1 del Bloque 7 (D5, P1, P5, P6 y P10; Borja, 10/12/2026) y no cambian la decisión.
+
+- **Proponer.** El modelo solo da el cliente, el asunto, los conceptos, las cantidades y, si lo hay, el presupuesto parecido; el esquema no admite precios. El servidor calcula los precios y su origen con la regla de ADR-023, restituye los seudónimos por campo y firma el resultado. Si queda un seudónimo sin restituir, la llamada se rechaza. Máximo, 30 líneas.
+- **Tarjeta.** Se pinta con la carga firmada, nunca con el texto del modelo. Llega por SSE en el evento `proposal`, con el mismo contenido que `GET /api/pending-actions/{id}`, que es lo que se lee al recargar. El navegador solo guarda el identificador.
+- **Ejecutar.** `CreateQuoteFromProposal` usa la misma alta que el formulario (`create_quote_in`) dentro de la transacción de Confirmar: número, borrador, cliente nuevo si lo hay, resultado de la propuesta y evento `quote_created` con el actor `agent_confirmed` (ADR-035).
+- **Volver a validar al confirmar.** El cliente y cada precio se comprueban contra el estado actual. Si algo difiere de lo firmado, la respuesta es 409 `propuesta-desactualizada` y no se guarda nada, tampoco el cliente nuevo. La propuesta sigue pendiente hasta que se descarta o caduca.
+- **Segunda confirmación.** Devuelve el mismo presupuesto, sin crear otro.
+- **Límites (P10).** Una propuesta por turno, tres vivas por conversación y diez decisiones (confirmar o descartar) por usuario y minuto (`api/rate_limit.py`, 429 con `Retry-After`). El contador de decisiones es del proceso.
+
+Pruebas con una escritura de verdad:
+
+- `test_dos_confirmaciones_a_la_vez_crean_un_solo_presupuesto` y `test_si_ya_no_esta_al_dia_no_queda_ni_el_cliente_nuevo` (`tests/integration/persistence/test_presupuesto_del_agente_sql.py`);
+- `test_escenario_presupuesto_por_voz_con_precios_del_historico`, `test_un_segundo_confirmar_devuelve_el_mismo_presupuesto` y `test_al_undecimo_confirmar_o_descartar_en_un_minuto_responde_429` (`tests/e2e_api/test_propuestas_del_chat_api.py`).
+
+## Cierre en el Bloque 7 (15/12/2026)
+
+Se cumple el criterio que fijó el cierre del Bloque 6: hay un ejecutor real, con su tarjeta y su registro en `audit_events`, y la idempotencia está probada con una escritura de verdad contra PostgreSQL. Las revisiones de seguridad (fase 3) y de cierre (fase 4) no dejan abierto ningún hallazgo grave sobre la confirmación.
+
+**Queda abierto** (`docs/pendientes.md`):
+
+- para el Bloque 8, los ejecutores de factura, cobro y rectificativa, con RN-F-10 y RN-F-11, y el paso explícito de la emisión;
+- sin bloque asignado, la prueba de caos del cierre del navegador con una propuesta abierta y la rotación del secreto de firma;
+- dos propuestas con el mismo cliente nuevo, confirmadas a la vez, pueden crear dos clientes.

@@ -85,7 +85,7 @@ def _fixed() -> FakeEmbeddings:
 
 
 def _ids(result: SearchResult) -> list[object]:
-    return [hit.source_document_id for hit in result.hits]
+    return [hit.document_id for hit in result.hits]
 
 
 def _chunk_counts(database) -> dict[object, int]:
@@ -164,7 +164,7 @@ def test_lo_excluido_y_lo_no_aprobado_no_aparecen_ni_tras_reindexar(database, ap
     assert (report.documents, report.indexed) == (1, 1)
     assert result.mode is SearchMode.HYBRID
     [hit] = result.hits
-    assert hit.source_document_id == approved.id
+    assert hit.document_id == approved.id
     assert hit.text_rank is not None
     assert hit.vector_rank is not None
     [[left]] = run_sql(

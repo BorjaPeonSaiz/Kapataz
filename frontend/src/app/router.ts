@@ -24,6 +24,42 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { requiresAuth: true },
       },
       {
+        path: "/presupuestos",
+        name: "quotes",
+        component: () => import("@/features/quotes/QuoteListView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/presupuestos/nuevo",
+        name: "quote-new",
+        component: () => import("@/features/quotes/QuoteCreateView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/presupuestos/:id",
+        name: "quote",
+        component: () => import("@/features/quotes/QuoteView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/presupuestos/:id/pdf",
+        name: "quote-pdf",
+        component: () => import("@/features/quotes/QuotePdfView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/presupuestos/:id/versiones/:n",
+        name: "quote-version",
+        component: () => import("@/features/quotes/QuoteVersionView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/catalogo",
+        name: "catalog",
+        component: () => import("@/features/catalog/CatalogView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
         path: "/",
         component: () => import("@/features/account/AccessLayout.vue"),
         children: [

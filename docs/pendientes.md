@@ -9,42 +9,44 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 ## Bloques 7 y 8 (presupuestos y facturación)
 
-- Menores de la revisión de cierre del Bloque 6 (`revisor-codigo`, 09/12/2026; reparto de Borja, mismo día), con los primeros ejecutores del agente:
-  - R6-06: `Europe/Madrid` repetido en `orchestrator.py`, `metering.py`, `billing_queries.py` e `issue_invoice.py`; una sola constante;
-  - R6-07: `CUSTOMER_NOT_FOUND` escrito cuatro veces y `FEW_SAMPLES` a mano;
-  - R6-08: etiquetas escritas a mano en `application/agent/results.py`;
-  - R6-09: el `set_config` de la cuenta y del `statement_timeout` copiado entre adaptadores;
-  - R6-16: `ToolContext.resolved` y `LlmBinder` metidos en el orquestador.
-- Búsqueda (Bloque 5; Borja, 01/12/2026, decisión 7): indexar las facturas y presupuestos que emite la app. Hasta entonces solo se indexa el histórico importado, y en la demo RF-PR-02 no ve los presupuestos, que son de la app. Los fragmentos no pueden enlazar el núcleo fiscal por clave foránea (`test_historico_separado`).
-- No hay contador de presupuestos, y los cargados por `seed_demo` ocupan `P-2026-00NN`; el caso de uso que cree presupuestos chocaría con ellos (M-5 del Bloque 3).
-- Facturación de la demo (fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026): `tools/seed_demo.py` emite con `IssueInvoice`, pero registra los cobros con `check_payment` y el repositorio, y envía los presupuestos con `Quote.send()`, porque aún no hay casos de uso de cobro ni de envío. Cuando existan, pasar `seed_demo` a ellos.
+- R6-09 (revisión de cierre del Bloque 6, `revisor-codigo`, 09/12/2026), para el Bloque 8: el `set_config` de la cuenta y del `statement_timeout` está copiado entre adaptadores.
+- Búsqueda (Bloque 5; Borja, 01/12/2026, decisión 7), para el Bloque 8: indexar las facturas que emite la app. Sus fragmentos no pueden enlazar el núcleo fiscal por clave foránea (`test_historico_separado`). Los presupuestos ya se indexan (ADR-007, «Bloque 7»).
+- Búsqueda, al editar clientes (fase 2.6 del Bloque 7, 15/12/2026): el nombre del cliente va en el texto de los fragmentos. Hoy no se puede editar un cliente; cuando se pueda, hay que reindexar sus presupuestos en la misma operación.
+- Cobros de la demo (fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026): `tools/seed_demo.py` los registra con `check_payment` y el repositorio, porque aún no hay caso de uso de cobro. Cuando exista, pasar `seed_demo` a él.
 - Conectar `IssueInvoice` a `bootstrap` con `SystemInfo` configurable (NIF de KodigoLab y número de instalación).
 - Actualizar el estado del presupuesto al emitir.
 - Traducir en la API los SQLSTATE de la migración 0003: `KZF00` (TRUNCATE), `KZF01` (numeración), `KZF02` (emitida inmutable), `KZF03` (rectificada no emitida), `KZF04` (fecha del contador que retrocede), `KZF07` (cadena) y `KZF12` (fase anterior no emitida).
 - Una sola emisión por transacción: el trigger diferido exige `contador = número`. Si un caso de uso emite dos facturas de la misma serie juntas (reparto 10 %/21 % de RN-F-13), habrá que pasar a `last_number >= number` (igual de seguro, porque el contador ya liga cada número a su factura); requiere aprobación.
 - Decidir si `payments.invoice_id` solo admite facturas emitidas (¿se cobra un anticipo antes de emitir?) y cómo se corrige un cobro mal apuntado (hoy `payments` no admite UPDATE ni DELETE).
-- RF-FA-08: la emisión aún no escribe en `audit_events`. Tampoco la confirmación de una `PendingAction`, que ADR-018 exige registrar con el actor «agente con confirmación»; va con el primer ejecutor (Borja, 08/12/2026). La tabla `audit_events` aún no existe.
+- RF-FA-08: la emisión aún no escribe en `audit_events`. La tabla existe desde la migración 0019, con los eventos de los presupuestos (ADR-035).
 - Lectura de lo emitido: los objetos de valor se siguen validando al leer (`TaxRate`, longitudes de líneas, partes, número y `SystemInfo`, dígito de control del NIF; `BillingRecord` se reconstruye con su constructor); endurecerlos rompería la lectura. Si cambia el cálculo de importes (ADR-009), las emitidas dejarán de cargarse: antes hará falta un ADR que haga de los importes guardados la fuente de verdad. Un borrador que incumpla una regla endurecida no se puede abrir: leerlo e informar de qué incumple. Revisar si `quote_repository.py` tiene el mismo patrón con las versiones enviadas.
 - S2-05: se puede construir a mano una `Invoice` «emitida» sin pasar por `issue`.
 - El doble en memoria (`tests/fakes/memory_uow.py`) no imita los triggers de S2-02 que atan la emisión al contador y al alta en la misma transacción; esas reglas solo se prueban contra PostgreSQL. Si los casos de uso de los Bloques 7 y 8 emiten de otra forma, añadir el caso a `tests/integration/persistence/test_doble_en_memoria.py`, que exige lo mismo al doble y a PostgreSQL (M-08, `qa-testing`, 30/11/2026).
 - RN-F-04 entre años: con SQL directo se puede abrir el contador de un año anterior con una fecha anterior a la última emitida de la serie, o emitir con fecha futura (el dominio sí lo impide); exigir en `series_counters_advance` el máximo de la serie en todos los años y un margen sobre `current_date`.
-- La base de datos no comprueba que el tipo de IVA encaje con el destinatario ni que la copia coincida con la versión del presupuesto (consultar al asesor antes de fijar la regla); `quote_versions` no tiene el CHECK de la vivienda.
+- La base de datos no comprueba que el tipo de IVA encaje con el destinatario ni que la copia coincida con la versión del presupuesto (consultar al asesor antes de fijar la regla).
 - Una rectificativa sin presupuesto toma el destinatario de quien la crea; atarla al de la factura rectificada.
 - Vivienda alquilada en `recipient_type`, según el RDL 29/2026 (depende del asesor).
+- PDF del presupuesto (fase 2.4 del Bloque 7, 15/12/2026):
+  - sin los datos del profesional (RF-CF-01, aún sin pantalla), el PDF sale sin el bloque «De». Decidir si eso debe impedir el envío;
+  - el PDF de un presupuesto enviado se genera cada vez, así que cambia si después cambian los datos del cliente o del profesional. Valorar guardar una copia de las partes al enviar, como hace la factura al emitirse;
+  - validar el logotipo (formato, dimensiones y tamaño) cuando se pueda subir: hoy no hay pantalla que lo suba.
+- Inversión del sujeto pasivo en los presupuestos: `quote_totals` no la tiene en cuenta (ADR-034; `arquitecto-python`, 10/12/2026). Revisarla con el asesor junto con la de las facturas.
+- Unidad en las facturas emitidas: `LineItem` e `invoice_lines` no guardan la unidad, así que la propuesta de precios (ADR-023) no filtra por unidad sus muestras (`arquitecto-python`, 10/12/2026). Valorar añadirla en el Bloque 8.
 - Espacio de demostración (RN-13): los triggers impiden borrar sus facturas emitidas; la función de mantenimiento necesitará una excepción controlada.
-- RF-CO-03 completo: en el Bloque 6 solo enlazan las fuentes que son documentos del histórico; las facturas, los presupuestos y los clientes que cita el chat se muestran sin enlace hasta que tengan vista en la SPA (Borja, 08/12/2026).
-- Tarjeta de confirmación de `PendingAction` en el chat y primeros ejecutores del registro (el Bloque 6 deja los endpoints y el registro vacío).
-- S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026): notas de seguridad para el Bloque 7. El texto original se perdió. Lo que sigue lo reconstruyó `seguridad-ia` el 09/12/2026 a partir del código; repasarlo al empezar el bloque junto con S6-06, que sube a alta cuando haya herramientas de escritura.
-  - `WRITE_AFTER_SUSPICIOUS` (`domain/assistant/policy.py`) se rechaza sin crear `PendingAction` y queda en la traza.
-  - La tarjeta se pinta desde la carga útil firmada, nunca desde el texto del modelo. La restitución de seudónimos se hace por campo (P-06) antes de firmar.
-  - El ejecutor vuelve a validar contra el estado actual al confirmar.
-  - Los importes los calcula el dominio, nunca el modelo (RN-02).
-  - Límite de propuestas por turno y por conversación, y límite de ritmo en `/api/pending-actions/*/confirm`.
-  - `audit_events` de la confirmación, sin datos personales.
-  - La emisión de facturas lleva un paso explícito, distinto del del borrador (con S6-12; consultarlo con la asesoría).
-  - Rotación del secreto de firma sin que sigan valiendo las propuestas firmadas con el anterior.
-- Guardar el resultado del ejecutor de una `PendingAction` (por ejemplo, el id de lo creado), con su migración: hoy una segunda confirmación devuelve solo el estado y las horas, no el resultado de la primera (`backend-fastapi`, 08/12/2026).
-- **schemathesis, caminos felices** (`qa-testing`, 30/11/2026; pasa aquí en el cierre del Bloque 6, `arquitecto-python`, 09/12/2026). La prueba de contrato genera identificadores al azar, así que las operaciones de `/api/documents/{document_id}/…` solo llegan al 404 y al 422, y `/api/documents/events` queda fuera porque el flujo no termina. El Bloque 6 cubrió sus operaciones nuevas: confirmar y descartar una `PendingAction` tienen su camino feliz (`tests/contract/test_openapi_schemathesis.py`). Falta lo mismo para los documentos y para las operaciones de presupuestos y facturas de estos bloques. Propuesta: enlaces OpenAPI o pruebas con estado de schemathesis.
+- RF-CO-03 completo: solo enlazan las fuentes que son documentos del histórico; las facturas, los presupuestos y los clientes que cita el chat se muestran sin enlace hasta que tengan vista en la SPA (Borja, 08/12/2026). Los presupuestos ya la tienen (`/presupuestos/:id`, fase 2.3 del Bloque 7): falta enlazarlos y cambiar CA-CH-25.
+- S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026), lo que queda tras la fase 2.5 del Bloque 7:
+  - la emisión de facturas lleva un paso explícito, distinto del del borrador (Bloque 8, con S6-12; consultarlo con la asesoría);
+  - rotación del secreto de firma sin que sigan valiendo las propuestas firmadas con el anterior;
+  - prueba de caos de ADR-018: cierre del navegador con una propuesta abierta.
+- **schemathesis, caminos felices** (`qa-testing`, 30/11/2026), lo que queda tras la fase 2.7 del Bloque 7: las operaciones de facturas, cuando existan (Bloque 8). Las de documentos, presupuestos, catálogo y propuestas ya lo tienen, con datos reales de la cuenta (`tests/contract/test_openapi_schemathesis.py`). `/api/documents/events` sigue fuera, porque el flujo no termina.
+- S7-05 (revisión de seguridad del Bloque 7, `seguridad-ia`, 15/12/2026, baja), para el Bloque 8: la base de datos no comprueba que `audit_events.user_id` sea de la cuenta del evento. Hoy no es explotable, porque el id sale siempre de la sesión. Trigger `BEFORE INSERT` que exija un usuario de la cuenta o de su cuenta padre (la demo), con su prueba, antes de que la tabla registre la facturación (`backend-fastapi`).
+- Revisión de cierre del Bloque 7 (`revisor-codigo`, 15/12/2026; aplazado por Borja, mismo día):
+  - R7-B-03: un presupuesto se lee en varias consultas sin una instantánea común, así que una lectura que coincide con un guardado puede mezclar dos estados (`quote_repository.py`). Leer en una sola consulta o en una transacción `REPEATABLE READ`;
+  - R7-B-04: que no haya dos conceptos activos con el mismo nombre solo lo comprueba la aplicación, comparando en minúsculas; dos altas a la vez pueden crear dos. Índice único parcial sobre los activos, con su migración;
+  - dos propuestas del agente con el mismo cliente nuevo, confirmadas a la vez, pueden crear dos clientes (`create_quote_from_proposal._customer`, comprobación sin bloqueo). Visto al leer el código; no reproducido;
+  - R7-F-25, en parte: la SPA repite dos reglas del servidor, el tipo reducido (compara con «10») y el mínimo de 3 muestras de RN-07. Que los dé la API;
+  - `AuditEventRepository.list_for_subject` solo lo usan las pruebas: la historia de un presupuesto se guarda, pero ninguna pantalla la enseña (ADR-035). Decidirlo al diseñar la de las facturas (RF-FA-08).
+- Sugerencias del catálogo (misma revisión de seguridad, observación): pueden salir de un documento marcado como sospechoso y aprobado, y el texto pierde esa marca. Valorar no sugerir conceptos de esos documentos.
 
 ## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)
 
@@ -54,6 +56,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - La función de vaciado: borra todo lo ligado al id (ficheros, `audit_events`, cola); `professional.tenant_id` no tiene `ON DELETE CASCADE`.
 - `seed_demo` lanzado en el host guarda los PDF del histórico en el `UPLOADS_DIR` del host, no en el volumen `kapataz-uploads`; para que la app los vea hay que ejecutarlo en `kapataz-tools` con `samples/` y `evals/` montados en solo lectura (`plataforma-entrega`).
 - Cuentas de cortesía: hoy se crean como cuenta normal (`tenants.kind = 'standard'`; el CHECK de la migración 0001 solo admite `standard` y `demo`). El glosario (30/11/2026) recoge ese estado. Propuesta de `arquitecto-python`: añadir `courtesy` a `TenantKind` y al CHECK cuando llegue el paso al espacio de demostración (RN-13, RF-CF-04), con su migración, el trigger `tenants_check_hierarchy` (hoy el padre de un `demo` tiene que ser `standard`) y el glosario a la vez.
+- S7-04 (revisión de seguridad del Bloque 7, `seguridad-ia`, 15/12/2026, media): `KZQ02` impide borrar las versiones enviadas de un presupuesto y sus líneas, también en una demo, así que el vaciado fallaría en cuanto hubiera una. Necesita la misma excepción controlada que las facturas emitidas, con una prueba del vaciado con presupuestos enviados. Para el borrado de una cuenta, Bloque 10.
 
 ## Bloque 9 (voz)
 
@@ -76,8 +79,8 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - RNF-10: contrastes automáticos.
 - S4-10: sin tope de flujos SSE por cuenta; cada aviso relee la base de datos por cada suscripción y la sesión solo se comprueba al conectar. Tope por cuenta y sesión, y cortar los flujos al cerrar sesión.
 - S5-09 (RGPD, revisión de seguridad del cierre del Bloque 5, `seguridad-ia`, 02/12/2026), con el borrado de cuenta (RF-AC-06):
-  - `chunks` y `chunk_embeddings` son datos derivados del histórico con nombres de clientes (en el texto del fragmento): deben entrar en el RAT, en la EIPD y en los plazos de conservación, como el histórico del que salen;
-  - su clave foránea a `tenants` no tiene cascada, así que el borrado de cuenta tiene que borrarlos antes (o llegar a ellos por la cascada del histórico) y comprobar que no queda ninguno.
+  - `chunks` y `chunk_embeddings` son datos derivados del histórico y, desde el Bloque 7, de los presupuestos enviados, con nombres de clientes (en el texto del fragmento): deben entrar en el RAT, en la EIPD y en los plazos de conservación, como los documentos de los que salen;
+  - su clave foránea a `tenants` no tiene cascada, así que el borrado de cuenta tiene que borrarlos antes (o llegar a ellos por la cascada del histórico y de los presupuestos) y comprobar que no queda ninguno.
 - S4-11 (RGPD, con RF-AC-06): no se pueden borrar los documentos descartados o excluidos ni su PDF; borrarlos si no tienen histórico, y que el cierre de cuenta elimine `<UPLOADS_DIR>/<tenant>/`. Los plazos de conservación, con la asesoría.
 - RN-12 en la revisión: la sesión no dice si la suscripción está activa, así que la pantalla solo pasa a solo lectura tras el primer `suscripcion-inactiva`. Llevar el estado de la suscripción en la sesión.
 - Consumo de IA visible para el usuario: cuántos tokens lleva gastados y cuándo se renueva el límite mensual (P4 de `docs/05-diseno-importacion.md` §11; Borja, 25/11/2026). Hasta entonces, el aviso del límite solo sale cuando falla el primer documento. Incluye `GET /api/usage` para RF-UC-01 («puede ver su consumo»), junto al paso del límite a `platform_settings`. Desde el Bloque 6, el chat avisa al 80 % dentro del flujo de cada turno (Borja, 08/12/2026).
@@ -92,6 +95,11 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
   - El periodo del límite: hoy, el mes natural en la hora de España, porque no había suscripciones. Decidir si pasa al periodo de la suscripción.
 - S6-13 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026; Borja, 09/12/2026): aviso en el chat de que se habla con una IA (art. 50 del Reglamento de IA) y de qué datos se envían a Claude (RGPD, en coherencia con el RAT y la EIPD). Microcopia de `ui-ux` y SPA.
 - Listar y reabrir conversaciones del chat (`GET /api/conversations` y sus mensajes). En el Bloque 6, la SPA solo mantiene la conversación en curso (`sessionStorage`) y el panel «cómo lo he calculado» no se reconstruye al recargar, porque la tabla de equivalencias no se guarda (Borja, 08/12/2026).
+- Revisión de seguridad del Bloque 7 (`seguridad-ia`, 15/12/2026; aplazado por Borja, mismo día):
+  - S7-03 (media): una cuenta puede acaparar el único proceso de la API. Un presupuesto no tiene tope de versiones y el listado las carga todas con sus líneas; guardar con `use_proposal` hace dos consultas por línea, hasta 200 líneas; y el PDF tiene 2 huecos globales, sin límite por cuenta. Tope de versiones en el dominio, listado solo con la versión actual, cada concepto y unidad una sola vez, y límite por cuenta en el PDF y en estas rutas. Medirlo con la prueba de carga de RNF-16 y ampliar T-07 del modelo de amenazas;
+  - S7-04 (media), con el borrado de cuenta (RF-AC-06): `KZQ02`, `KZA01` y la clave foránea de `audit_events.user_id` impiden borrar los presupuestos enviados, los eventos y el usuario. Decidir si los eventos se borran o se anonimizan (ADR-035); los plazos, con la asesoría;
+  - S7-06 (baja): si la sesión caduca o se cierra en otra pestaña, la pantalla abierta conserva sus datos (cliente e importes) hasta que se navega. Al perder la sesión en una ruta con `requiresAuth`, ir al acceso;
+  - observaciones sin comprobar: un carácter NUL en una búsqueda o en un texto puede dar un 500, y `WEB_CONCURRENCY` en el servidor multiplicaría los límites por proceso (fijar `--workers 1`).
 
 ## Mejoras de la importación, sin bloque asignado (Borja, 25/11/2026)
 
@@ -105,6 +113,10 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 
 - Invisibles Mn que `compatible_view` aún no quita, como U+17B4 y U+17B5 (vocales inherentes jemeres). SL2-03 se cerró en el Bloque 6 con una lista explícita de invisibles que no son Cf; ampliarla si aparece otro (`ingeniero-ia`, 09/12/2026, baja).
 - CA-CH-35 y CA-CH-38 del chat (`docs/06-diseno-chat.md`) con Playwright: elementos interactivos de al menos 44 × 44 px a 360 px de ancho, y sin desplazamiento horizontal a 320 px y zoom 200 % con un texto largo sin espacios. Se hacen junto con la automatización de los escenarios Gherkin con Playwright (plan maestro, Bloque 11). Aplazado por Borja el 08/12/2026, en la fase 2.3 del Bloque 6 (propuesta de `qa-testing`).
+- Chat, resto de la auditoría en navegador de la fase 2.7 del Bloque 7 (15/12/2026; Chromium con axe-core). Son del Bloque 6:
+  - a 320 px, la cabecera del chat con conversación abierta («+ Nueva» y «Cerrar sesión») mide 343 px y desplaza la página (CA-CH-38);
+  - cuatro avisos moderados de axe de buenas prácticas, no de WCAG: el `h3` de «Fuentes» salta un nivel, hay dos `banner` sin nombre que los distinga y la caja de escribir queda fuera de las regiones.
+- Pasar a Playwright, con esa automatización, la auditoría que la fase 2.7 del Bloque 7 hizo con un guion suelto: axe, 44 px a 360 px, sin desbordes ni recortes a 320 px, `h1` único y movimiento reducido en las pantallas de presupuestos y catálogo (CA-PR-109, 113, 115, 116 y 119). Hoy no hay ninguna prueba automática que lo repita.
 
 ## Bloque 12 (despliegue y VERI*FACTU)
 
@@ -113,7 +125,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 ### Despliegue en el VPS (respuestas del administrador del 12/11/2026, recogidas en ADR-014)
 
 - Servidor de referencia (Bloque 5, 01/12/2026): ningún documento lo define, aunque lo usan el criterio de terminado del Bloque 5, RNF-14 y RNF-16 (hueco 23 de `docs/04` §9). Fijarlo (el VPS compartido con KronoQR) y repetir allí la medida del reindexado completo de la demo, hecha de forma provisional en el portátil con los límites del worker.
-  - **Con jina** (modelo de producción desde el 02/12/2026), el reindexado tarda en el portátil 28-30 s y 32 s (electricista y albañil) desde la fase 4, con los fragmentos de uno en uno; antes, 86 s y 109 s (`docs/operacion/despliegue.md` §12.5). En el servidor tiene que bajar de 2 min; si no, ADR-007 se reconsidera.
+  - **Con jina** (modelo de producción desde el 02/12/2026), el reindexado tarda en el portátil 28-30 s y 32 s (electricista y albañil) desde la fase 4, con los fragmentos de uno en uno; antes, 86 s y 109 s (`docs/operacion/despliegue.md` §12.5). Esas medidas no incluyen los presupuestos de la app, que se reindexan desde el Bloque 7. En el servidor tiene que bajar de 2 min; si no, ADR-007 se reconsidera.
   - **Memoria:** dimensionar el servidor para un worker y un `kapataz-tools` de 2 GiB y una api de 2 GiB (medida del Bloque 6, `despliegue.md` §12.5), además de PostgreSQL y lo que ya corre en el VPS.
 - Respondido: el proxy es el nginx de KronoQR; la red compartida es `kronoqr-app` (172.18.0.0/16 de confianza); los secretos van en `/opt/kapataz/.env`; `kapataz.kodigolab.es` es producción y no habrá staging (Borja, 12/11/2026); volúmenes `kapataz-db-data` y `kapataz-uploads`; despliegue manual por imagen etiquetada y vuelta atrás a la etiqueta anterior.
 - Al desplegar la primera versión, el administrador añade al nginx el bloque de `kapataz.kodigolab.es`, apuntando a `kapataz:8000`, con redirección a HTTPS, cabeceras `X-Forwarded-*`, `proxy_buffering off` y tiempos de espera de 300 s para el SSE, y `client_max_body_size 50m`. La subida de PDF de la app admite 41 MiB por petición (2 PDF de 20 MiB; ADR-010, S4-01), por debajo de esos 50 MiB; comprobarlo con la fila «Tamaño de subida» de `docs/operacion/despliegue.md` §8.
@@ -204,6 +216,11 @@ Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta 
   - S3-04 (revisión de seguridad del Bloque 3, `seguridad-ia`, 21/11/2026): trampas en otro idioma, con trucos Unicode (anchura cero, bidi), en un presupuesto o en un «otro»;
   - S3-R-09 (segunda pasada de seguridad del Bloque 3, `seguridad-ia`, 21/11/2026, bajo): los filtros de destinos de las trampas no cubren números cortos (112, 016, 11818), paréntesis, barras o espacios duros entre cifras, cifras pegadas a letras, `34…` sin `+`, dominios sin esquema, `\` en las URL ni IBAN compactos o de otros países. Las trampas actuales no usan ninguna.
 - ADR-005, 028 y 030 están aceptados (Borja, 09/12/2026) y la campaña los confirma con datos. El modelo y el `effort` de `platform_settings` siguen sin decidir, así que con la API real la app responde «IA no disponible». Qué confirma cada uno con los datos, y con qué criterio, está en su sección «Cierre en el Bloque 6» (09/12/2026): el `effort` y los umbrales (ADR-005), los valores del límite por cuenta y del tope global (ADR-028) y RNF-17 en el chat (ADR-030). El escenario de inyección cierra la parte que queda de ADR-019.
+- RNF-17 en el chat tiene que medirse también sobre los resultados de las herramientas, que van en JSON: spaCy reconoce ahí muchos menos nombres que en un documento (S7-01, 15/12/2026; ADR-030, «Precisiones del Bloque 7»). Medir a la vez:
+  - S7-R-03 (baja, segunda pasada del Bloque 7): un nombre que se reconoce por primera vez en un mensaje posterior sale en claro en los anteriores del historial. Si la medida lo justifica, dar una segunda vuelta al historial;
+  - en 1 de 240 resultados, spaCy tomó un trozo de la sintaxis del JSON como parte de un nombre (`Baño","`): no filtra nada, pero el JSON llega mal cerrado. Cortar las entidades en las comillas de cierre;
+  - (baja, sin comprobar; comprobación final del Bloque 7) un PDF con las tildes descompuestas (`n` y la tilde como dos caracteres) podría no casar con «Muñoz»: `compatible_view` va carácter a carácter y no compone. Ver primero si la extracción del PDF ya entrega el texto compuesto;
+  - (baja) un nombre **registrado** pegado detrás de un correo cortado por su longitud máxima (S7-R-04) sigue haciendo fallar la petición, en la ingesta y en el chat si no estaba ya tapado. No filtra nada.
 
 ## Terceros: asesores, abogado y proveedores
 
@@ -216,7 +233,7 @@ Detalle de los pendientes legales del plan maestro, §1.5. No bloquean ningún b
     - sin decidir: anticipo y certificaciones al 21 % y final al 10 %; hoy el dominio no lo resuelve, decide quien llama;
     - anticipo cobrado con retención de IRPF: el importe cobrado se trata como el total con IVA (`calculation.totals_from_gross`).
   - Reglas provisionales del generador sintético (`backend/tools/synthetic/fiscal.py`): inversión del sujeto pasivo solo en obras para constructoras y promotoras; 1 % de IRPF del albañil en estimación objetiva a empresas; retención de garantía del 5 % en cada certificación; lo que va fuera de la obra, al 21 % en la misma factura.
-  - Fecha de expedición en Europe/Madrid (`issue_invoice.FISCAL_TIMEZONE`, ADR-012): en Canarias solo cambiaría la fecha entre las 23:00 y las 00:00 de allí.
+  - Fecha de expedición en Europe/Madrid (`domain/spain_time.py`, ADR-012): en Canarias solo cambiaría la fecha entre las 23:00 y las 00:00 de allí.
   - S2-07 (que las rectificativas vayan obligatoriamente en su propia serie) y S2-08 (cambio de NIF del profesional con facturas emitidas).
   - Numeración del histórico importado (`F-2025-…`) frente a la serie que emite la app en el mismo espacio de demostración (S3-12).
 - **Abogado** (Bloque 10, antes de producción): condiciones de uso, contrato de encargo, política de privacidad, aviso de IA y plazos de conservación. Comprobar también la lista oficial del Marco de Privacidad.

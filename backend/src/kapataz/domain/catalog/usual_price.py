@@ -3,20 +3,26 @@
 Función pura sobre ``Money`` (Decimal), sin float (RN-01). Con las muestras:
 
 1. Se calcula la mediana y la MAD (mediana de las desviaciones absolutas).
-2. Con al menos ``MIN_SAMPLES`` muestras, es atípica la que tiene una
-   puntuación z modificada (0,6745 · |x − mediana| / MAD) mayor que
-   ``MAD_THRESHOLD``. Si la MAD es cero (más de la mitad de las muestras
-   tienen el mismo precio), es atípica toda la que no tenga ese precio. Con
-   menos muestras la MAD no dice nada y no se excluye ninguna.
+2. Con al menos ``MIN_SAMPLES`` muestras, es atípica la que cumple las dos
+   condiciones:
+
+   - su puntuación z modificada (0,6745 · |x − mediana| / MAD) pasa de
+     ``MAD_THRESHOLD``. Si la MAD es cero (más de la mitad de las muestras
+     tienen el mismo precio), cualquier diferencia la pasa;
+   - se aleja de la mediana más de ``MIN_OUTLIER_DEVIATION`` (un 15 %).
+
+   Con menos muestras la MAD no dice nada y no se excluye ninguna.
 3. La mediana, el mínimo y el máximo son los de las muestras que quedan.
 
 ``is_reliable`` es falso con menos de ``MIN_SAMPLES`` muestras que cuentan:
 se enseña con aviso y no se propone de forma automática (RN-07).
 
-**Provisional hasta el cierre de ADR-023 (Bloque 7):** el umbral (3,5, el
-habitual de Iglewicz y Hoaglin), que el rango sea el de las muestras que
-quedan y que el precio sea el unitario antes del descuento de la línea. Están
-aquí, en constantes, para que cerrar el ADR sea cambiar este módulo.
+Cierre de ADR-023 (Bloque 7, evaluación 4.7 de ``docs/04``): el umbral 3,5
+(el habitual de Iglewicz y Hoaglin) se confirma, y se añade el margen del
+15 %. Sin él, con pocas muestras o con precios redondeados que se repiten,
+la MAD sale casi cero y un precio un 5 % más caro quedaba fuera: en los
+datos sintéticos, el 1,9 % de los precios normales. Con él, el 0,02 %, y se
+siguen detectando todos los errores groseros sembrados (×0,1, ×2, ×10, ×100).
 """
 
 from collections.abc import Sequence
@@ -28,8 +34,11 @@ from kapataz.domain.billing.money import Money
 
 # RN-07: con menos de 3 muestras se avisa y no se propone.
 MIN_SAMPLES: Final = 3
-# Puntuación z modificada a partir de la que una muestra es atípica (ADR-023, provisional).
+# Puntuación z modificada a partir de la que una muestra es atípica (ADR-023).
 MAD_THRESHOLD: Final = Fraction("3.5")
+# Ningún profesional ve atípico un precio a menos de un 15 % del que suele
+# cobrar: es la variación normal entre clientes, obras y años (ADR-023).
+MIN_OUTLIER_DEVIATION: Final = Fraction(15, 100)
 # Hace la MAD comparable con la desviación típica en una distribución normal.
 _MAD_SCALE: Final = Fraction("0.6745")
 
@@ -50,15 +59,28 @@ class UsualPrice:
         return self.sample_count >= MIN_SAMPLES
 
 
-def outliers(prices: Sequence[Money]) -> tuple[bool, ...]:
-    """Para cada precio, en el mismo orden, si es atípico por MAD."""
+def outliers(
+    prices: Sequence[Money],
+    *,
+    threshold: Fraction = MAD_THRESHOLD,
+    min_deviation: Fraction = MIN_OUTLIER_DEVIATION,
+) -> tuple[bool, ...]:
+    """Para cada precio, en el mismo orden, si es atípico por MAD.
+
+    ``threshold`` y ``min_deviation`` solo cambian en la evaluación 4.7, que
+    compara umbrales; la app usa siempre los de ADR-023.
+    """
     if len(prices) < MIN_SAMPLES:
         return tuple(False for _ in prices)
     values = [price.as_fraction() for price in prices]
     center = _median(values)
     deviations = [abs(value - center) for value in values]
     spread = _median(deviations)
-    return tuple(_MAD_SCALE * deviation > MAD_THRESHOLD * spread for deviation in deviations)
+    margin = min_deviation * center
+    return tuple(
+        _MAD_SCALE * deviation > threshold * spread and deviation > margin
+        for deviation in deviations
+    )
 
 
 def usual_price(prices: Sequence[Money]) -> UsualPrice | None:

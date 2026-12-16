@@ -1,6 +1,7 @@
 """Propuestas del agente para las pruebas de confirmar y descartar (ADR-018).
 
-Todavía no hay herramientas de escritura (Bloques 7 y 8): la propuesta la crea
+Para lo que no depende de la herramienta: la propuesta (un cobro, que aún no
+tiene ejecutor, Bloque 8) la crea
 el dominio (``PendingAction.propose``) con la firma de la configuración de
 pruebas y se guarda directamente en el repositorio. ``RecordingExecutor`` hace
 de ejecutor de una herramienta de escritura y apunta cada ejecución.
@@ -14,7 +15,11 @@ from kapataz.application.agent.action_executors import PendingActionExecutors
 from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.assistant.ids import ConversationId, PendingActionId
-from kapataz.domain.assistant.pending_action import PendingAction
+from kapataz.domain.assistant.pending_action import (
+    ExecutionResult,
+    ExecutionResultKind,
+    PendingAction,
+)
 from kapataz.domain.assistant.tools import ToolName
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.security.pending_action_signer import HmacPendingActionSigner
@@ -39,12 +44,14 @@ class RecordingExecutor:
     executed: list[PendingActionId] = field(default_factory=list)
     tenants: list[TenantId] = field(default_factory=list)
 
-    async def execute(self, uow: UnitOfWork, action: PendingAction) -> None:
+    async def execute(self, uow: UnitOfWork, action: PendingAction) -> ExecutionResult:
         assert uow is not None
         self.executed.append(action.id)
         self.tenants.append(action.tenant_id)
         if self.error is not None:
             raise self.error
+        # Un cobro: el id es el de la propuesta, para que la prueba lo reconozca.
+        return ExecutionResult(ExecutionResultKind.PAYMENT, action.id)
 
 
 def executors_with(executor: RecordingExecutor) -> PendingActionExecutors:

@@ -84,8 +84,33 @@ async def run_alembic(database: TestDatabase, action: Callable[[Config], None]) 
     await engine.dispose()
 
 
+# La 0019 no se deshace si hay borradores sin destinatario: la 0018 no los
+# admite y la migración no se lo inventa. Una base de pruebas reutilizada los
+# tiene de otras pruebas; antes de volver a la base vacía se quitan.
+_DROP_DRAFTS_WITHOUT_RECIPIENT = text(
+    """
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public'
+               AND table_name = 'quote_versions' AND column_name = 'sent_at') THEN
+        DELETE FROM public.quote_versions WHERE recipient_type IS NULL AND sent_at IS NULL;
+    END IF;
+END
+$$
+"""
+)
+
+
+async def _downgrade_to_base(database: TestDatabase) -> None:
+    engine = database.engine(OWNER_ROLE)
+    async with engine.begin() as connection:
+        await connection.execute(_DROP_DRAFTS_WITHOUT_RECIPIENT)
+    await engine.dispose()
+    await run_alembic(database, lambda config: command.downgrade(config, "base"))
+
+
 def _reset_to_head(database: TestDatabase) -> None:
-    asyncio.run(run_alembic(database, lambda config: command.downgrade(config, "base")))
+    asyncio.run(_downgrade_to_base(database))
     asyncio.run(run_alembic(database, lambda config: command.upgrade(config, "head")))
 
 
@@ -111,7 +136,7 @@ def create_database() -> Iterator[Callable[[], TestDatabase]]:
         )
 
         def reuse() -> TestDatabase:
-            asyncio.run(run_alembic(fixed, lambda config: command.downgrade(config, "base")))
+            asyncio.run(_downgrade_to_base(fixed))
             return fixed
 
         yield reuse

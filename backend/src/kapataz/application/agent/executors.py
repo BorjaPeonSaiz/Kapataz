@@ -6,8 +6,8 @@ los seudónimos restituidos según su campo y las referencias resueltas a ids
 reales. El ejecutor llama a su caso de uso y devuelve un ``ToolOutput``.
 
 - **Solo lectura.** El registro solo admite herramientas de lectura del
-  catálogo: una de escritura nunca tiene ejecutor (RN-04, ADR-018); en los
-  Bloques 7 y 8 producirá una ``PendingAction`` por otro camino.
+  catálogo: una de escritura nunca tiene ejecutor (RN-04, ADR-018); produce
+  una ``PendingAction`` por otro camino (``ProposalDesk``).
 - **La cuenta es la de la sesión** (``ToolContext``), nunca un parámetro del
   modelo (RN-10).
 - **Errores para el modelo:** ``ToolExecutionError`` lleva un mensaje nuestro,
@@ -26,21 +26,24 @@ from uuid import UUID
 from kapataz.application.agent.results import ToolOutput
 from kapataz.application.agent.tool_specs import ToolArguments
 from kapataz.domain.accounts.model import TenantId, UserId
-from kapataz.domain.assistant.ids import AgentRunId
+from kapataz.domain.assistant.ids import AgentRunId, ConversationId
 from kapataz.domain.assistant.tools import TOOL_CATALOG, ToolKind, ToolName
 
 
-@dataclass(slots=True, kw_only=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ToolContext:
     """Lo que sabe un ejecutor del turno: cuenta, usuario, hora y lo que ya se ha llamado.
 
-    ``resolved`` son los ids reales de los campos de referencia (``cliente_id``
-    → UUID), ya comprobados contra las referencias del turno. ``calls`` cuenta
-    las llamadas ejecutadas de cada herramienta en el turno (límites, S5-04).
+    ``resolved`` son los ids reales de los campos de referencia de **esta**
+    llamada (``cliente_id`` → UUID), ya comprobados contra las referencias del
+    turno: cada llamada recibe su copia del contexto. ``calls`` cuenta las
+    llamadas ejecutadas de cada herramienta en el turno (límites, S5-04) y es
+    el mismo en todas.
     """
 
     tenant_id: TenantId
     user_id: UserId
+    conversation_id: ConversationId
     agent_run_id: AgentRunId
     now: datetime
     today: date

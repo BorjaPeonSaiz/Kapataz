@@ -1,6 +1,6 @@
 # ADR-023 — Precios de referencia robustos
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
 - **Fecha:** 2026-11-12
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-06, RN-07, RN-08, RN-10, RF-CO-04, RF-PR-02, RF-CF-02
@@ -60,6 +60,34 @@ Se decide en el Bloque 7 con los datos sintéticos del Bloque 3 y con el criteri
 - **Antigüedad:** si los precios antiguos pesan igual que los recientes o se limita el periodo.
 - **Prioridad de orígenes:** qué gana cuando hay a la vez precio de catálogo, mediana del histórico y presupuesto similar.
 - **Descuentos:** si se usa el precio unitario antes o después del descuento de línea.
+
+## Precisiones del Bloque 7 (Borja, 10/12/2026)
+
+Respuestas P1 y P2 de la fase 1 del Bloque 7. Resuelven parte de lo pendiente; el resto, en «Cierre en el Bloque 7».
+
+- **Prioridad de orígenes (P1):** presupuesto parecido pedido de forma explícita por el usuario > concepto del catálogo > mediana del histórico > sin precio. Es la función pura `domain/catalog/price_proposal.py::propose_price`. Un concepto del catálogo archivado o sin precio no se propone.
+- **Antigüedad (P2):** cuentan las 200 muestras más recientes (`MAX_PRICE_SAMPLES`) de los últimos 36 meses (`SAMPLE_WINDOW_MONTHS`), contados en días de España desde hoy. Todas pesan igual dentro de esa ventana.
+- **Mínimo:** con menos de 3 muestras que cuentan **tras quitar los atípicos** no se propone la mediana: se enseña con aviso (RN-07) y la línea queda sin precio si no hay otro origen.
+- **Solo facturas:** las muestras salen de facturas emitidas ordinarias y de facturas del histórico aprobado (RN-08). Un presupuesto es una oferta, no lo que se cobró: no es muestra, aunque puede citarse como presupuesto parecido.
+- **Unidad:** solo cuentan las muestras de una unidad compatible con la de la línea, tras normalizarla (`domain/catalog/units.py`: mayúsculas, tildes, espacios y sinónimos como `ud`/`unidad` o `m2`/`m²`). Una muestra o una línea sin unidad no excluye. Lo mismo vale para el catálogo y el presupuesto parecido: un precio por metro no vale para una línea por unidad.
+- **Rango:** el mínimo y el máximo son los de las muestras que quedan tras excluir atípicos, y se guarda y se enseña cuántas se excluyeron (`excluded_count` en el origen del precio).
+- **Descuentos:** el precio de la muestra es el unitario antes del descuento de la línea, porque el descuento es de ese cliente y no del concepto.
+
+## Cierre en el Bloque 7 (aprobado por Borja el 15/12/2026)
+
+Resuelve las dos cosas que quedaban: el umbral de exclusión y qué es «el mismo concepto».
+
+- **Umbral:** una muestra es atípica si cumple las dos condiciones (`domain/catalog/usual_price.py`):
+  - su puntuación z modificada pasa de **3,5** (`MAD_THRESHOLD`);
+  - se aleja de la mediana más de un **15 %** (`MIN_OUTLIER_DEVIATION`). Esta condición es nueva.
+- **Por qué el margen del 15 %:** con pocas muestras o con precios redondeados que se repiten, la MAD sale casi cero y quedaban fuera precios normales un 5 % más caros. Medido sobre los datos sintéticos (`docs/04` §7.8), el margen baja los precios normales excluidos del 1,90 % al 0,02 % sin perder ninguna detección.
+- **Lo que no detecta:** un precio a menos de un 15 % de la mediana nunca es atípico, y uno ×0,7 o ×1,3 se excluye en torno al 85 % de las veces. Son precios ambiguos (un trabajo especial, un descuento puntual), no errores, y la mediana apenas se mueve con ellos.
+- **«El mismo concepto», según para qué:**
+  - *Muestras de precio:* las líneas que contienen todas las palabras del concepto pedido, con la búsqueda de texto en español sin acentos. Sin embeddings: el precio de «punto de luz» no puede salir de líneas que solo se le parecen. Es la misma regla del chat (`precio_habitual`), así que el chat y el editor dan la misma cifra.
+  - *Catálogo y sugerencias:* el mismo texto sin mayúsculas, tildes, espacios de más ni puntuación final (`domain/catalog/concepts.py::same_concept`). Si encajan varios conceptos, no se elige ninguno.
+- **Quién calcula:** siempre el servidor. La pantalla pide la propuesta (`use_proposal`) y nunca manda la mediana ni su rango.
+- **Cuándo se pide en el editor:** al terminar de escribir el concepto o cambiar la unidad de una línea sin precio. Un precio escrito no se sustituye. Si después se cambia el texto de una línea que ya tiene precio, conserva el precio y su origen: el origen dice de dónde salió el precio cuando se puso.
+- **Límite conocido:** las facturas emitidas no guardan la unidad de la línea, así que sus muestras cuentan para cualquier unidad (`docs/pendientes.md`, Bloque 8).
 
 ## Verificación
 

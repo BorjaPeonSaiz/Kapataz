@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final
 
-from kapataz.application.agent.orchestrator import LlmBinder
+from kapataz.application.agent.llm_binding import LlmBinder
 from kapataz.application.ports.llm import ChatEvent, ChatRequest, LlmPort
 from kapataz.application.ports.structured_llm import (
     LlmAnsweredError,

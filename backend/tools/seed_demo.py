@@ -24,8 +24,10 @@ ninguna IA. Los PDF son de la semilla de ``manifest.json``: con otra semilla,
 ``--without-history``.
 
 Además, la facturación de ejemplo de ``demo_billing`` (Borja, 08/12/2026):
-dos presupuestos enviados sin respuesta, que entran con el resto (``Quote.send``),
-y, después de cargar, cuatro facturas emitidas con ``IssueInvoice``, cada una
+dos presupuestos enviados sin respuesta, que entran como borradores con el
+resto y, después de cargar, se envían con el caso de uso de la app
+(``SendQuote``, con su evento en el registro y como el usuario de la cuenta);
+después, cuatro facturas emitidas con ``IssueInvoice``, cada una
 en su transacción y con su registro de facturación encadenado, y sus cobros
 (``check_payment``, RN-F-10). Cada emisión usa un reloj fijo en la fecha que
 le da ``demo_billing``, no la hora del sistema: así la demo es la misma se
@@ -33,10 +35,10 @@ cargue cuando se cargue. Los registros no se envían a ningún sitio
 (``NullBillingRecordSubmission``).
 
 Después de cargar, la orden deja la demo **indexada** para la búsqueda
-(ADR-007): indexa los aprobados aquí mismo, con el modelo de
-``EMBEDDINGS_MODEL`` (sin él, solo el texto), como ``kapataz-admin reindex``.
-La carga también encola su indexado, como toda aprobación; si el worker lo
-procesa después, vuelve a escribir lo mismo.
+(ADR-007): indexa los aprobados y los presupuestos enviados aquí mismo, con el
+modelo de ``EMBEDDINGS_MODEL`` (sin él, solo el texto), como ``kapataz-admin
+reindex``. La carga también encola su indexado, como toda aprobación y todo
+envío; si el worker lo procesa después, vuelve a escribir lo mismo.
 
 - Se conecta con ``DATABASE_URL``, que tiene que ser el rol de la app
   (``kapataz_app``): cada escritura pasa por RLS con la cuenta fijada en la
@@ -81,7 +83,6 @@ from datetime import time as day_time
 from functools import partial
 from typing import Protocol
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
 import asyncpg
 import structlog
@@ -111,7 +112,9 @@ from kapataz.application.use_cases.demo_space import (
     LoadedDemoSpace,
 )
 from kapataz.application.use_cases.issue_invoice import IssueInvoice
+from kapataz.application.use_cases.quotes.send_quote import SendQuote
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
+from kapataz.application.use_cases.search.index_quote import IndexQuote
 from kapataz.bootstrap import build_embeddings
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId
@@ -137,9 +140,11 @@ from kapataz.domain.errors import DomainError
 from kapataz.domain.settings.iban import Iban
 from kapataz.domain.settings.phone_number import PhoneNumber
 from kapataz.domain.settings.professional import Professional
+from kapataz.domain.spain_time import SPAIN_TIMEZONE
 from kapataz.infrastructure.clock import FrozenClock, SystemClock
 from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
 from kapataz.infrastructure.logging.setup import configure_logging
+from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.persistence.database import create_engine
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
 from kapataz.infrastructure.settings import Settings
@@ -162,7 +167,6 @@ DATABASE_FAILED = (
 _DATABASE_ERRORS = (SQLAlchemyError, asyncpg.PostgresError, asyncpg.InterfaceError, OSError)
 
 # Las fechas del dataset son días; la hora de alta es las 9:00 en España.
-_TIMEZONE = ZoneInfo("Europe/Madrid")
 _START_OF_DAY = day_time(9)
 
 # El espacio no tiene las facturas de sus presupuestos (el histórico llega
@@ -178,7 +182,7 @@ _log = structlog.get_logger("seed_demo")
 
 
 def _at(day: date) -> datetime:
-    return datetime.combine(day, _START_OF_DAY, tzinfo=_TIMEZONE)
+    return datetime.combine(day, _START_OF_DAY, tzinfo=SPAIN_TIMEZONE)
 
 
 def _catalog_item(
@@ -228,21 +232,27 @@ def _quote(
         for line in data.lines
     )
     created_at = _at(data.issue_date)
+    status = demo_status(data.status)
+    sent = status is not QuoteStatus.DRAFT
     version = QuoteVersion(
         id=QuoteVersionId(uuid4()),
         version=1,
         lines=lines,
         recipient_type=data.recipient_type,
         dwelling_over_two_years=data.dwelling_over_two_years,
-        valid_until=data.valid_until,
+        # La validez cuenta desde el envío (ADR-034): el borrador guarda los
+        # días, y lo que no es borrador se envió el día de su fecha.
+        validity_days=(data.valid_until - data.issue_date).days,
+        valid_until=data.valid_until if sent else None,
         created_at=created_at,
+        sent_at=created_at if sent else None,
     )
     return Quote(
         id=QuoteId(uuid4()),
         tenant_id=tenant_id,
         customer_id=customers[data.customer_key].id,
         number=DocumentNumber.parse(data.number),
-        status=demo_status(data.status),
+        status=status,
         versions=(version,),
         created_at=created_at,
     )
@@ -259,9 +269,8 @@ def _sent_quote(
     customers: dict[str, Customer],
     catalog: dict[str, CatalogItem],
 ) -> Quote:
-    """Se prepara como borrador y se envía con el dominio (``Quote.send``)."""
-    draft = _quote(replace(data, status=QuoteStatus.DRAFT), tenant_id, customers, catalog)
-    return draft.send()
+    """Entra como borrador; ``send_demo_quotes`` lo envía después con ``SendQuote``."""
+    return _quote(replace(data, status=QuoteStatus.DRAFT), tenant_id, customers, catalog)
 
 
 def demo_content(
@@ -382,8 +391,45 @@ async def seed_demo(
         loaded = await LoadDemoSpaceForAccount(uow_factory, clock, storage=storage).execute(
             account, build
         )
+    await send_demo_quotes(uow_factory, loaded, sent_quotes(data))
     await issue_demo_billing(uow_factory, loaded.demo_tenant_id, data, demo_billing(data))
     return loaded
+
+
+async def send_demo_quotes(
+    uow_factory: UnitOfWorkFactory, loaded: LoadedDemoSpace, planned: Sequence[QuoteData]
+) -> None:
+    """Envía los presupuestos «enviados sin respuesta» con el caso de uso de la app.
+
+    Cada uno con un reloj fijo en su fecha (la del envío, D1) y como el usuario
+    de la cuenta padre, que es quien actúa en su espacio de demostración: el
+    evento ``quote_sent`` queda en el registro como en la app (ADR-035).
+    """
+    async with uow_factory() as uow:
+        user_id = await uow.accounts.first_user_id(loaded.parent_tenant_id)
+    if user_id is None:
+        msg = "La cuenta no tiene usuario que envíe los presupuestos de ejemplo."
+        raise DemoBillingError(msg)
+    for data in planned:
+        quote_id = await _demo_quote_id(uow_factory, loaded.demo_tenant_id, data.number)
+        send = SendQuote(uow_factory, FrozenClock(_at(data.issue_date)), FakeSubscriptions())
+        await send.execute(loaded.demo_tenant_id, user_id, quote_id, lock_version=0)
+
+
+async def _demo_quote_id(
+    uow_factory: UnitOfWorkFactory, tenant_id: TenantId, number: str
+) -> QuoteId:
+    wanted = DocumentNumber.parse(number)
+    async with uow_factory() as uow:
+        await uow.set_tenant(tenant_id)
+        found = await uow.quotes.list_page(
+            statuses={QuoteStatus.DRAFT}, search=number, after=None, limit=10
+        )
+    for item in found:
+        if item.quote.number == wanted:
+            return item.quote.id
+    msg = f"El presupuesto de ejemplo {number} no está en el espacio."
+    raise DemoBillingError(msg)
 
 
 # ------------------------------------------------------------ facturación de ejemplo
@@ -564,8 +610,11 @@ def open_storage(settings: Settings) -> FileStoragePort:
 
 def open_index(settings: Settings, uow_factory: UnitOfWorkFactory) -> ReindexAccount:
     """El reindexado de una cuenta con el modelo en uso. Las pruebas lo sustituyen."""
+    embeddings = build_embeddings(settings)
     return ReindexAccount(
-        uow_factory, IndexHistoricalDocument(uow_factory, build_embeddings(settings))
+        uow_factory,
+        IndexHistoricalDocument(uow_factory, embeddings),
+        IndexQuote(uow_factory, embeddings),
     )
 
 

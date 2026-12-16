@@ -16,8 +16,6 @@ import pytest
 from kapataz.application.agent.executors import ToolContext, ToolExecutor
 from kapataz.application.agent.figures import FigureBook
 from kapataz.application.agent.query_tools import (
-    CUSTOMER_NOT_FOUND,
-    FEW_SAMPLES,
     NO_CUSTOMERS,
     OPEN_END,
     QUERY_TIMEOUT,
@@ -26,6 +24,7 @@ from kapataz.application.agent.query_tools import (
 )
 from kapataz.application.agent.references import EntityRef, RefKind, RefTable
 from kapataz.application.agent.results import ToolExecutionError, UntrustedText, render_result
+from kapataz.application.agent.tool_messages import CUSTOMER_NOT_FOUND, FEW_SAMPLES
 from kapataz.application.agent.tool_specs import (
     CustomerRankingArgs,
     ListInvoicesArgs,
@@ -47,7 +46,7 @@ from kapataz.application.ports.billing_queries import (
 )
 from kapataz.application.use_cases.queries.common import MAX_SUMMED_DOCUMENTS
 from kapataz.domain.accounts.model import TenantId, UserId
-from kapataz.domain.assistant.ids import AgentRunId
+from kapataz.domain.assistant.ids import AgentRunId, ConversationId
 from kapataz.domain.assistant.tools import ToolName
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Quantity
@@ -81,6 +80,7 @@ def _context(**resolved: UUID) -> ToolContext:
     return ToolContext(
         tenant_id=TENANT,
         user_id=UserId(UUID(int=2)),
+        conversation_id=ConversationId(UUID(int=4)),
         agent_run_id=AgentRunId(UUID(int=3)),
         now=NOW,
         today=date(2026, 12, 3),

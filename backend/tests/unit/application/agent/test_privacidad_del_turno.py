@@ -12,7 +12,14 @@ from kapataz.application.agent.references import EntityRef, RefKind, RefTable, U
 from kapataz.application.agent.results import ToolOutput, UntrustedText, render_result
 from kapataz.application.agent.tool_specs import NAME_KINDS, PLACE_KINDS
 from kapataz.application.ports.agent import MessageRole, StoredMessage
-from kapataz.application.ports.pseudonymizer import AliasKind, AliasTable, PseudonymizationError
+from kapataz.application.ports.pseudonymizer import (
+    AccountDictionary,
+    AliasKind,
+    AliasTable,
+    KnownParty,
+    PartyRole,
+    PseudonymizationError,
+)
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
 from kapataz.infrastructure.privacy.rules import neutralize_aliases
 from tests.interpretation_support import CUSTOMER_ADDRESS, CUSTOMER_NAME, CUSTOMER_NIF, dictionary
@@ -154,6 +161,42 @@ def test_el_resultado_se_seudonimiza_entero_y_conserva_sus_delimitadores():
     assert sent.text.endswith("</resultado_herramienta>")
 
 
+def _result(text: str) -> str:
+    return render_result(
+        "precio_habitual",
+        "r1",
+        ToolOutput({"concepto": UntrustedText(text)}),
+        refs=RefTable(),
+        figures=FigureBook(),
+    )
+
+
+@pytest.mark.owasp("LLM02")
+@pytest.mark.parametrize("before", ["\n", "\t", "\r\n", "\x07", "\x1f"])
+@pytest.mark.parametrize(
+    "value",
+    [CUSTOMER_NAME, CUSTOMER_NIF, "612345678", "ana@example.com", "ES9121000418450200051332"],
+)
+def test_un_dato_tras_un_salto_o_un_control_no_se_esconde_en_el_escape_de_json(before, value):
+    # JSON escribe «\\nMarta»: con la «n» pegada, el nombre no empezaba palabra (S7-01).
+    sent = asyncio.run(_privacy().tool_result(_result(f"Obra{before}{value}{before}fin")))
+
+    assert value not in sent.text
+    assert "Obra [" in sent.text
+    assert sent.text.count("\n") == 2
+
+
+@pytest.mark.owasp("LLM02")
+@pytest.mark.parametrize("name", ['Bar "El Puerto"', "Talleres Norte\\Sur"])
+def test_un_cliente_con_comillas_o_barra_en_el_nombre_se_tapa_dentro_del_json(name):
+    registered = AccountDictionary((KnownParty(role=PartyRole.CUSTOMER, names=(name,)),))
+    privacy = ChatPrivacy(FakePseudonymizer(), registered)
+
+    sent = asyncio.run(privacy.tool_result(_result(f"Obra en {name} terminada")))
+
+    assert '"concepto":"Obra en [CLIENTE_1] terminada"' in sent.text
+
+
 @pytest.mark.req("RF-CO-03")
 @pytest.mark.owasp("LLM08")
 def test_las_referencias_cortas_solo_resuelven_lo_que_devolvio_una_herramienta():
@@ -164,11 +207,11 @@ def test_las_referencias_cortas_solo_resuelven_lo_que_devolvio_una_herramienta()
     assert refs.ref_for(customer) == "c1"
     assert refs.ref_for(customer) == "c1"
     assert refs.ref_for(document) == "d1"
-    assert refs.resolve("c1", RefKind.CUSTOMER) == UUID(int=5)
+    assert refs.resolve("c1", {RefKind.CUSTOMER}) == UUID(int=5)
     with pytest.raises(UnknownReferenceError):
-        refs.resolve("c2", RefKind.CUSTOMER)
+        refs.resolve("c2", {RefKind.CUSTOMER})
     with pytest.raises(UnknownReferenceError):
-        refs.resolve("d1", RefKind.CUSTOMER)
+        refs.resolve("d1", {RefKind.CUSTOMER})
     assert refs.entities() == (customer, document)
 
 

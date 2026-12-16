@@ -58,7 +58,8 @@ const icons: Record<Tone, string> = {
       fill="currentColor"
       aria-hidden="true"
     >
-      <path :d="icons[tone]" />
+      <!-- evenodd: el signo es un hueco del círculo; sin él, el de éxito sale macizo. -->
+      <path fill-rule="evenodd" clip-rule="evenodd" :d="icons[tone]" />
     </svg>
     <div class="flex min-w-0 flex-1 flex-col gap-2">
       <p class="font-semibold">{{ title }}</p>

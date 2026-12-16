@@ -20,11 +20,20 @@ class PendingActionNotFoundError(ApplicationError):
 class PendingActionNotExecutableError(ApplicationError):
     """La herramienta de la propuesta aún no tiene ejecutor: no se confirma nada.
 
-    En el Bloque 6 ninguna lo tiene (``PendingActionExecutors``). La propuesta
-    sigue pendiente.
+    Desde el Bloque 7 lo tiene ``proponer_presupuesto``; las demás llegan con
+    las facturas (``PendingActionExecutors``). La propuesta sigue pendiente.
     """
 
     slug = "accion-pendiente-sin-ejecutor"
+
+
+class StaleProposalError(ApplicationError):
+    """Algo ha cambiado desde que se preparó la propuesta: no se guarda nada (D5, S6-15).
+
+    No dice qué: el motivo concreto no se enseña (``docs/07`` §8.2).
+    """
+
+    slug = "propuesta-desactualizada"
 
 
 async def own_action_for_update(

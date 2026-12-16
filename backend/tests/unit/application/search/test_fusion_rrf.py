@@ -25,7 +25,7 @@ def _ref(document: SourceDocumentId, line: int | None = None) -> ChunkRef:
 
 
 def _ids(result) -> list[SourceDocumentId]:
-    return [document.source_document_id for document in result]
+    return [document.document_id for document in result]
 
 
 @pytest.mark.req("RF-CO-04")
@@ -34,7 +34,7 @@ def test_entran_el_que_solo_encuentra_el_texto_y_el_que_solo_encuentran_los_vect
     result = fuse([_ref(A)], [_ref(B)])
 
     assert set(_ids(result)) == {A, B}
-    by_id = {document.source_document_id: document for document in result}
+    by_id = {document.document_id: document for document in result}
     assert (by_id[A].text_rank, by_id[A].vector_rank) == (1, None)
     assert (by_id[B].text_rank, by_id[B].vector_rank) == (None, 1)
 
@@ -52,7 +52,7 @@ def test_entran_los_dos_aunque_cada_lista_traiga_otros_delante() -> None:
 def test_puntuacion_rrf_con_k_60() -> None:
     result = fuse([_ref(A), _ref(B)], [_ref(B), _ref(C)])
 
-    scores = {document.source_document_id: document.score for document in result}
+    scores = {document.document_id: document.score for document in result}
     assert RRF_K == 60
     assert scores[A] == Fraction(1, 61)
     assert scores[B] == Fraction(1, 62) + Fraction(1, 61)
@@ -82,7 +82,7 @@ def test_agrupa_por_documento_antes_de_fusionar() -> None:
 def test_fragmentos_de_las_dos_listas_en_el_documento() -> None:
     result = fuse([_ref(A, 2), _ref(B)], [_ref(B, 1), _ref(A), _ref(A, 2), _ref(A, 0)])
 
-    a = next(document for document in result if document.source_document_id == A)
+    a = next(document for document in result if document.document_id == A)
     assert [(c.line_position, c.text_rank, c.vector_rank) for c in a.chunks] == [
         (2, 1, 3),
         (None, None, 2),
@@ -143,7 +143,7 @@ def test_desempate_por_rango_de_texto() -> None:
 
     result = fuse(text, vector)
 
-    scores = {document.source_document_id: document.score for document in result}
+    scores = {document.document_id: document.score for document in result}
     assert scores[C] == scores[D] == Fraction(1, 61) + Fraction(1, 64)
     assert _ids(result) == [E, C, D, F]
     # Y no depende del orden en que se le pasen las listas.
@@ -187,7 +187,7 @@ _REFS = st.lists(
 def test_propiedades_de_la_fusion(text, vector, limit) -> None:
     result = fuse(text, vector, limit=limit)
 
-    found = {ref.source_document_id for ref in (*text, *vector)}
+    found = {ref.document_id for ref in (*text, *vector)}
     # Determinista y sin documentos repetidos.
     assert fuse(text, vector, limit=limit) == result
     assert len(set(_ids(result))) == len(result) == min(limit, len(found))

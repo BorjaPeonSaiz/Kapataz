@@ -12,7 +12,9 @@ Asistente con IA para autónomos de oficio, disponible como servicio web multius
 
 ## Cómo trabajamos
 
-- El hilo principal orquesta y delega en los agentes de .claude/agents según el plan.
+- El hilo principal hace el desarrollo: dominio, API y SPA de una misma función dependen entre sí (Borja, 15/12/2026; plan maestro, §6.3).
+- Los agentes de .claude/agents solo se lanzan para la revisión de seguridad (`seguridad-ia`) y la de cierre (`revisor-codigo`), o para dos tareas grandes e independientes que no compartan ficheros.
+- Lo repetitivo va en skills, como `kapataz-verificar`. Una skill no sustituye a la revisión independiente, y no se crea ninguna sin el visto bueno de Borja.
 - Los agentes de solo lectura (seguridad-ia, revisor-codigo) no corrigen; registran hallazgos.
 - No se cambia una RN, RF o ADR aceptado sin propuesta explícita y aprobación de Borja.
 - Cada bloque va en su propia rama y su propio PR contra main; no se integra sin CI, comprobaciones de seguridad y revisión en verde (plan maestro, §7).
@@ -28,7 +30,8 @@ Este proyecto se trabaja en muchas sesiones a lo largo de días o semanas. `HAND
 - Si aparece trabajo fuera del objetivo actual, anótalo en vez de empezarlo sobre la marcha: en `HANDOFF.md` → «Pendiente» si es del bloque en curso, y en `docs/pendientes.md`, en la sección de su bloque, si es de otro.
 - Actualiza `HANDOFF.md` al terminar una tarea significativa, no en cada mensaje: estado, completado, pendiente, archivos tocados y siguiente acción. Sé conciso: sin código, sin volcados de log y sin historial de la conversación.
 - Cuando Borja indique que va a terminar la sesión, revisa el trabajo hecho, deja `HANDOFF.md` completo y responde con un resumen breve: qué se hizo, qué queda, ficheros tocados, problemas conocidos y siguiente acción.
-- Usa `/compact` si la sesión se alarga y `/clear` para empezar limpio cuando `HANDOFF.md` esté al día. Evita `/resume`: si `HANDOFF.md` está bien escrito, no hace falta.
+- **Sesiones cortas, una fase por sesión** (Borja, 15/12/2026). Releer el contexto acumulado es lo que más tokens gasta (cerca del 63 % del gasto medido en los Bloques 0 a 7), con agentes o sin ellos. Al cerrar cada fase, con `HANDOFF.md` y Engram al día, no empieces la siguiente en la misma sesión: avisa a Borja de que es el momento de lanzar `/clear`, que solo puede lanzar él.
+- Usa `/compact` solo si una fase no cabe en una sesión. Evita `/resume`: si `HANDOFF.md` está bien escrito, no hace falta.
 
 ### Engram: memoria de búsqueda, no sustituto de HANDOFF.md
 

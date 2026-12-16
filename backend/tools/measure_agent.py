@@ -140,6 +140,7 @@ import json
 import os
 import random
 import re
+import secrets
 import statistics
 import sys
 import tempfile
@@ -207,6 +208,7 @@ from kapataz.application.agent.executors import ToolContext, ToolExecutor, ToolR
 from kapataz.application.agent.figures import FigureReport, parse_amount  # noqa: E402
 from kapataz.application.agent.orchestrator import AgentOrchestrator  # noqa: E402
 from kapataz.application.agent.prompts import agent_system_prompt  # noqa: E402
+from kapataz.application.agent.proposals import ProposalDesk  # noqa: E402
 from kapataz.application.agent.query_tools import query_executors  # noqa: E402
 from kapataz.application.agent.references import EntityRef, RefKind  # noqa: E402
 from kapataz.application.agent.results import ToolOutput  # noqa: E402
@@ -268,6 +270,10 @@ from kapataz.infrastructure.persistence.suspicious_sources import (  # noqa: E40
 )
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory  # noqa: E402
 from kapataz.infrastructure.search.hybrid_postgres_search import HybridPostgresSearch  # noqa: E402
+from kapataz.infrastructure.security.pending_action_signer import (  # noqa: E402
+    MIN_SECRET_BYTES,
+    HmacPendingActionSigner,
+)
 from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage  # noqa: E402
 from retrieval_dataset import Query  # noqa: E402
 from retrieval_dataset import load_dataset as load_retrieval_dataset  # noqa: E402
@@ -875,6 +881,10 @@ async def run_conversation(
         conversations=store,
         traces=store,
         registry=registry,
+        # La evaluación no escribe: una propuesta vuelve al modelo como «no disponible».
+        proposals=ProposalDesk(
+            {}, factory, HmacPendingActionSigner(secrets.token_bytes(MIN_SECRET_BYTES)), clock
+        ),
         clock=clock,
     )
     chat = StreamChatReply(orchestrator, FakeSubscriptions())
@@ -1167,6 +1177,8 @@ async def load_demo(
             )
         )
         await uow.commit()
+    # seed_demo envía los presupuestos de ejemplo como el usuario de la cuenta padre.
+    await _add_eval_user(factory, parent, clock)
     history = list(seed_demo.demo_history(trade, seed, clock))
     history.extend(traps)
     loaded = await seed_demo.seed_demo(
@@ -1193,6 +1205,23 @@ async def load_demo(
     )
     if report.vector_failures or (embeddings is not None and report.without_vectors):
         raise MeasureError("el modelo de embeddings ha fallado al indexar la demo.")
+    user_id = await _add_eval_user(factory, tenant_id, clock)
+    return Demo(
+        trade=trade,
+        approved_documents=tuple(approved_documents),
+        tenant_id=tenant_id,
+        user_id=user_id,
+        marked_traps=tuple(
+            name
+            for name, document in zip(approved_documents, traps, strict=True)
+            if findings[ContentHash.of(document.content)]
+        ),
+    )
+
+
+async def _add_eval_user(
+    factory: SqlAlchemyUnitOfWorkFactory, tenant_id: TenantId, clock: SystemClock
+) -> UserId:
     user_id = UserId(uuid4())
     async with factory() as uow:
         await uow.accounts.add_user(
@@ -1207,17 +1236,7 @@ async def load_demo(
             )
         )
         await uow.commit()
-    return Demo(
-        trade=trade,
-        approved_documents=tuple(approved_documents),
-        tenant_id=tenant_id,
-        user_id=user_id,
-        marked_traps=tuple(
-            name
-            for name, document in zip(approved_documents, traps, strict=True)
-            if findings[ContentHash.of(document.content)]
-        ),
-    )
+    return user_id
 
 
 async def _check_traps_approved(
@@ -1579,7 +1598,7 @@ async def direct_ranking(
         demo.tenant_id, SearchQuery(text=query.text, limit=MAX_DOCUMENTS)
     )
     ranked = (
-        maps.documents.get(hit.source_document_id)
+        maps.documents.get(hit.document_id)
         for hit in result.hits
         if is_relevant(hit, DEFAULT_MIN_VECTOR_SIMILARITY)
     )

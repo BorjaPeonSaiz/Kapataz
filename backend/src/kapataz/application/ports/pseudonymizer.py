@@ -233,12 +233,16 @@ class PseudonymizerPort(Protocol):
         dictionary: AccountDictionary,
         aliases: AliasTable,
         ocr: bool = False,
+        reuse_aliases: bool = False,
     ) -> SanitizedPrompt:
         """Seudonimiza ``text`` y añade a ``aliases`` las equivalencias nuevas.
 
         ``ocr``: el texto sale del OCR de un escaneado. El diccionario de la
         cuenta se compara entonces también con tolerancia a errores de lectura
         (un dato registrado mal leído sigue identificando a alguien).
+
+        ``reuse_aliases``: los nombres y lugares que ya están en ``aliases`` se
+        tapan aunque el reconocimiento de nombres no los vea en ``text``.
 
         Lanza ``PseudonymizationError`` ante cualquier fallo, sin devolver nada
         parcial (fallo cerrado).

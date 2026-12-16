@@ -16,8 +16,11 @@ from kapataz.api.app import create_app
 from kapataz.application.agent.action_executors import PendingActionExecutors
 from kapataz.application.agent.circuit_breaker import GuardedBinder, LlmCircuitBreaker
 from kapataz.application.agent.executors import ToolExecutor, ToolRegistry
-from kapataz.application.agent.orchestrator import AgentOrchestrator, LlmBinder, UnmeteredBinder
+from kapataz.application.agent.llm_binding import LlmBinder, UnmeteredBinder
+from kapataz.application.agent.orchestrator import AgentOrchestrator
+from kapataz.application.agent.proposals import ProposalDesk
 from kapataz.application.agent.query_tools import query_executors
+from kapataz.application.agent.quote_drafter import QuoteProposalDrafter
 from kapataz.application.agent.similar_work import SimilarWorkExecutor
 from kapataz.application.ai_usage.chat_admission import ChatAdmission, ChatAdmissionGate
 from kapataz.application.ai_usage.metering import (
@@ -35,6 +38,7 @@ from kapataz.application.ports.embeddings import EmbeddingPort
 from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.ingestion import DocumentInterpreterPort
 from kapataz.application.ports.llm import LlmPort
+from kapataz.application.ports.pdf_render import PdfRenderPort
 from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
 from kapataz.application.ports.pseudonymizer import PseudonymizerPort
 from kapataz.application.ports.search import SearchPort
@@ -46,7 +50,19 @@ from kapataz.application.services import AppServices
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
+from kapataz.application.use_cases.catalog.archive_catalog_item import ArchiveCatalogItem
+from kapataz.application.use_cases.catalog.create_catalog_item import CreateCatalogItem
+from kapataz.application.use_cases.catalog.list_catalog_items import ListCatalogItems
+from kapataz.application.use_cases.catalog.restore_catalog_item import RestoreCatalogItem
+from kapataz.application.use_cases.catalog.suggestions import (
+    AcceptCatalogSuggestion,
+    DismissCatalogSuggestion,
+    ListCatalogSuggestions,
+)
+from kapataz.application.use_cases.catalog.update_catalog_item import UpdateCatalogItem
 from kapataz.application.use_cases.check_health import CheckHealth
+from kapataz.application.use_cases.customers.create_customer import CreateCustomer
+from kapataz.application.use_cases.customers.search_customers import SearchCustomers
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
 from kapataz.application.use_cases.documents.correct_extraction import CorrectExtraction
 from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
@@ -68,13 +84,33 @@ from kapataz.application.use_cases.log_out import LogOut
 from kapataz.application.use_cases.pending_actions.confirm_pending_action import (
     ConfirmPendingAction,
 )
+from kapataz.application.use_cases.pending_actions.create_quote_from_proposal import (
+    CreateQuoteFromProposal,
+)
 from kapataz.application.use_cases.pending_actions.discard_pending_action import (
     DiscardPendingAction,
 )
+from kapataz.application.use_cases.pending_actions.get_pending_action import GetPendingAction
+from kapataz.application.use_cases.prices.propose_quote_lines import ProposeQuoteLines
 from kapataz.application.use_cases.purge_expired_conversations import PurgeExpiredConversations
+from kapataz.application.use_cases.queries.usual_price import GetUsualPrice
+from kapataz.application.use_cases.quotes.accept_quote import AcceptQuote
+from kapataz.application.use_cases.quotes.create_quote_draft import CreateQuoteDraft
+from kapataz.application.use_cases.quotes.discard_quote_version import DiscardQuoteVersion
+from kapataz.application.use_cases.quotes.duplicate_quote import DuplicateQuote
+from kapataz.application.use_cases.quotes.expire_quotes import ExpireQuotes
+from kapataz.application.use_cases.quotes.get_quote import GetQuote
+from kapataz.application.use_cases.quotes.get_quote_version import GetQuoteVersion
+from kapataz.application.use_cases.quotes.list_quotes_page import ListQuotesPage
+from kapataz.application.use_cases.quotes.quote_pdf import GetQuoteSendSummary, RenderQuotePdf
+from kapataz.application.use_cases.quotes.reject_quote import RejectQuote
+from kapataz.application.use_cases.quotes.revise_quote import ReviseQuote
+from kapataz.application.use_cases.quotes.send_quote import SendQuote
+from kapataz.application.use_cases.quotes.update_quote_draft import UpdateQuoteDraft
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.application.use_cases.register_account import RegisterAccount
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
+from kapataz.application.use_cases.search.index_quote import IndexQuote
 from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
 from kapataz.application.use_cases.verification_links import VerificationLinkBuilder
 from kapataz.application.use_cases.verify_email import VerifyEmail
@@ -93,6 +129,7 @@ from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
 from kapataz.infrastructure.logging.setup import configure_logging
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader
+from kapataz.infrastructure.pdf.reportlab_renderer import ReportLabRenderer
 from kapataz.infrastructure.pdf.tesseract_ocr import TesseractOcr
 from kapataz.infrastructure.persistence.agent_store import PostgresAgentStore
 from kapataz.infrastructure.persistence.database import SqlDatabaseProbe, create_engine
@@ -161,7 +198,11 @@ def build_services(
     pseudonymizer: PseudonymizerPort | None = None,
     action_executors: PendingActionExecutors | None = None,
     chat_admission: ChatAdmission | None = None,
+    pdf_render: PdfRenderPort | None = None,
 ) -> AppServices:
+    # Una sola instancia: lo que firma el agente es lo que se comprueba al confirmar,
+    # también con el secreto efímero de local.
+    signer = build_pending_action_signer(settings)
     orchestrator = build_agent(
         llm=llm,
         llm_binder=llm_binder,
@@ -170,6 +211,7 @@ def build_services(
         agent_store=agent_store,
         suspicious_sources=suspicious_sources,
         search=search,
+        signer=signer,
         clock=clock,
     )
     return AppServices(
@@ -207,16 +249,46 @@ def build_services(
         reclassify_document=ReclassifyDocument(uow_factory, subscriptions),
         propose_customers=ProposeCustomers(uow_factory),
         watch_document_progress=WatchDocumentProgress(uow_factory, document_changes),
-        # Sin ejecutores en el Bloque 6: confirmar responde «sin ejecutor» (ADR-018).
         confirm_pending_action=ConfirmPendingAction(
             uow_factory,
             clock,
-            build_pending_action_signer(settings),
-            action_executors or PendingActionExecutors(),
+            signer,
+            action_executors or build_action_executors(clock),
             subscriptions,
         ),
         discard_pending_action=DiscardPendingAction(uow_factory, clock),
+        get_pending_action=GetPendingAction(uow_factory),
+        list_quotes=ListQuotesPage(uow_factory),
+        get_quote=GetQuote(uow_factory),
+        get_quote_version=GetQuoteVersion(uow_factory),
+        render_quote_pdf=RenderQuotePdf(uow_factory, clock, pdf_render or ReportLabRenderer()),
+        get_quote_send_summary=GetQuoteSendSummary(uow_factory, clock),
+        create_quote_draft=CreateQuoteDraft(uow_factory, clock, subscriptions),
+        update_quote_draft=UpdateQuoteDraft(uow_factory, clock, subscriptions),
+        revise_quote=ReviseQuote(uow_factory, clock, subscriptions),
+        send_quote=SendQuote(uow_factory, clock, subscriptions),
+        accept_quote=AcceptQuote(uow_factory, clock, subscriptions),
+        reject_quote=RejectQuote(uow_factory, clock, subscriptions),
+        discard_quote_version=DiscardQuoteVersion(uow_factory, subscriptions),
+        duplicate_quote=DuplicateQuote(uow_factory, clock, subscriptions),
+        get_usual_price=GetUsualPrice(uow_factory, clock),
+        propose_quote_lines=ProposeQuoteLines(uow_factory, clock),
+        list_catalog_items=ListCatalogItems(uow_factory),
+        create_catalog_item=CreateCatalogItem(uow_factory, clock, subscriptions),
+        update_catalog_item=UpdateCatalogItem(uow_factory, subscriptions),
+        archive_catalog_item=ArchiveCatalogItem(uow_factory, clock, subscriptions),
+        restore_catalog_item=RestoreCatalogItem(uow_factory, subscriptions),
+        list_catalog_suggestions=ListCatalogSuggestions(uow_factory, clock),
+        accept_catalog_suggestion=AcceptCatalogSuggestion(uow_factory, clock, subscriptions),
+        dismiss_catalog_suggestion=DismissCatalogSuggestion(uow_factory, clock, subscriptions),
+        search_customers=SearchCustomers(uow_factory),
+        create_customer=CreateCustomer(uow_factory, clock, subscriptions),
     )
+
+
+def build_action_executors(clock: Clock) -> PendingActionExecutors:
+    """Lo que hace cada propuesta confirmada (ADR-018). Las demás, en el Bloque 8."""
+    return PendingActionExecutors({ToolName.PROPOSE_QUOTE: CreateQuoteFromProposal(clock)})
 
 
 def build_agent(
@@ -228,9 +300,10 @@ def build_agent(
     agent_store: AgentStore,
     suspicious_sources: SuspiciousSourcesPort,
     search: SearchPort | None,
+    signer: PendingActionSigner,
     clock: Clock,
 ) -> AgentOrchestrator:
-    """El bucle del agente del chat con las herramientas de lectura (ADR-006, §4.6).
+    """El bucle del agente del chat con sus consultas y sus propuestas (ADR-006, ADR-018, §4.6).
 
     Sin ``search`` (sin base de datos de búsqueda), ``buscar_trabajos_similares``
     no tiene ejecutor y el modelo recibe «no disponible». ``suspicious_sources``
@@ -250,6 +323,9 @@ def build_agent(
         conversations=agent_store,
         traces=agent_store,
         registry=ToolRegistry(executors),
+        proposals=ProposalDesk(
+            {ToolName.PROPOSE_QUOTE: QuoteProposalDrafter()}, uow_factory, signer, clock
+        ),
         clock=clock,
     )
 
@@ -419,12 +495,15 @@ class AdminContainer:
 def build_admin_container(settings: Settings) -> AdminContainer:
     engine = create_engine(settings.database_url)
     uow_factory = SqlAlchemyUnitOfWorkFactory(engine)
+    embeddings = build_embeddings(settings)
     return AdminContainer(
         create_courtesy_account=CreateCourtesyAccount(
             uow_factory, Argon2PasswordHasher(), SystemClock()
         ),
         reindex_account=ReindexAccount(
-            uow_factory, IndexHistoricalDocument(uow_factory, build_embeddings(settings))
+            uow_factory,
+            IndexHistoricalDocument(uow_factory, embeddings),
+            IndexQuote(uow_factory, embeddings),
         ),
         engine=engine,
     )
@@ -491,16 +570,18 @@ def build_ingest_document(
 async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEARTBEAT_FILE) -> None:
     """El proceso ``python -m kapataz.worker``: procesa la cola hasta SIGTERM."""
     engine = create_engine(settings.database_url)
+    # Uno para los dos indexados: el modelo se carga una sola vez.
+    embeddings = build_embeddings(settings)
     try:
         await run_worker(
             build_procrastinate_app(procrastinate_conninfo(settings.database_url)),
             build_ingest_document(settings, engine, build_file_storage(settings)),
             SqlDatabaseProbe(engine),
             heartbeat_path=heartbeat_path,
-            index=IndexHistoricalDocument(
-                SqlAlchemyUnitOfWorkFactory(engine), build_embeddings(settings)
-            ),
+            index=IndexHistoricalDocument(SqlAlchemyUnitOfWorkFactory(engine), embeddings),
+            index_quote=IndexQuote(SqlAlchemyUnitOfWorkFactory(engine), embeddings),
             purge=PurgeExpiredConversations(SqlAlchemyUnitOfWorkFactory(engine), SystemClock()),
+            expire=ExpireQuotes(SqlAlchemyUnitOfWorkFactory(engine), SystemClock()),
         )
     finally:
         await engine.dispose()

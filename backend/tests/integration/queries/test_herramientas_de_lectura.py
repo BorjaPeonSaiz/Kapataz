@@ -6,12 +6,13 @@ tienen sus propios ficheros (ADR-017).
 """
 
 import asyncio
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 
-from kapataz.application.ports.billing_queries import InvoiceSource, SourceKind
+from kapataz.application.ports.billing_queries import DateRange, InvoiceSource, SourceKind
 from kapataz.application.use_cases.queries.common import RelativePeriod
 from kapataz.application.use_cases.queries.list_invoices import InvoiceFilters, ListInvoices
 from kapataz.application.use_cases.queries.list_quotes import (
@@ -23,16 +24,59 @@ from kapataz.application.use_cases.queries.outstanding_payments import ListOutst
 from kapataz.application.use_cases.queries.rank_customers import RankCustomers
 from kapataz.application.use_cases.queries.search_customers import SearchCustomers
 from kapataz.application.use_cases.queries.usual_price import GetUsualPrice
+from kapataz.domain.billing.codes import RecipientType
+from kapataz.domain.billing.ids import QuoteId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.money import Money
-from kapataz.domain.billing.quote import QuoteStatus
+from kapataz.domain.billing.numbering import DocumentNumber, Series
+from kapataz.domain.billing.quantity import Quantity
+from kapataz.domain.billing.quote import PriceSource, Quote, QuoteLine, QuoteStatus, QuoteVersion
+from kapataz.domain.spain_time import spain_date
 from kapataz.infrastructure.clock import FrozenClock
-from tests.integration.queries.conftest import CUADRO, TODAY
+from tests.integration.queries.conftest import CUADRO, TODAY, Scenario
 
 pytestmark = pytest.mark.req("RF-CO-04")
 
 
 def _money(amount: str) -> Money:
     return Money(Decimal(amount))
+
+
+def _app_quote(
+    scenario: Scenario, number: int, created: datetime, sent: tuple[datetime | None, ...]
+) -> Quote:
+    """Un presupuesto de López con una versión por cada envío; ``None``, sin enviar."""
+    assert scenario.a.lopez is not None
+    versions = tuple(
+        QuoteVersion(
+            id=QuoteVersionId(uuid4()),
+            version=position,
+            lines=(
+                QuoteLine(
+                    id=QuoteLineId(uuid4()),
+                    description="Pintura",
+                    quantity=Quantity.one(),
+                    unit_price=_money("500.00"),
+                    price_source=PriceSource.manual(),
+                ),
+            ),
+            recipient_type=RecipientType.BUSINESS,
+            dwelling_over_two_years=None,
+            valid_until=None if at is None else spain_date(at) + timedelta(days=30),
+            validity_days=30,
+            created_at=created if position == 1 else at or created,
+            sent_at=at,
+        )
+        for position, at in enumerate(sent, start=1)
+    )
+    return Quote(
+        id=QuoteId(uuid4()),
+        tenant_id=scenario.a.tenant_id,
+        customer_id=scenario.a.lopez,
+        number=DocumentNumber(Series.quotes(), 2026, number),
+        status=QuoteStatus.DRAFT if sent[-1] is None else QuoteStatus.SENT,
+        versions=versions,
+        created_at=created,
+    )
 
 
 @pytest.mark.req("RF-CO-05")
@@ -74,7 +118,9 @@ def test_ranking_de_clientes_por_base_neta(app_factory, scenario):
 @pytest.mark.req("RN-07")
 def test_precio_habitual_con_muestras_rango_y_fuentes(app_factory, scenario):
     result = asyncio.run(
-        GetUsualPrice(app_factory).execute(scenario.a.tenant_id, "cuadro electrico")
+        GetUsualPrice(app_factory, FrozenClock(TODAY)).execute(
+            scenario.a.tenant_id, "cuadro electrico"
+        )
     )
 
     assert result.price is not None
@@ -97,7 +143,9 @@ def test_precio_habitual_con_muestras_rango_y_fuentes(app_factory, scenario):
 @pytest.mark.req("RF-CO-06")
 @pytest.mark.parametrize("concept", ["fontanería de cobre", "de la"])
 def test_precio_habitual_sin_muestras(app_factory, scenario, concept):
-    result = asyncio.run(GetUsualPrice(app_factory).execute(scenario.a.tenant_id, concept))
+    result = asyncio.run(
+        GetUsualPrice(app_factory, FrozenClock(TODAY)).execute(scenario.a.tenant_id, concept)
+    )
 
     assert result.price is None
     assert result.samples == ()
@@ -163,6 +211,41 @@ def test_listar_presupuestos(app_factory, scenario):
     assert (historical_quote.base, historical_quote.status) == (_money("1000.00"), None)
     # Con filtro de estado, el histórico no sale: no tiene estado.
     assert [item.ref.id for item in pending.items] == [scenario.p1.id]
+
+
+@pytest.mark.req("RF-CO-04")
+def test_un_presupuesto_lleva_la_fecha_de_su_ultimo_envio(app_factory, scenario):
+    """Creado en agosto, enviado el 30/09 y otra vez el 1/10 (hora de España): es de octubre."""
+    created = datetime(2026, 8, 20, 9, tzinfo=UTC)
+    first_sent = datetime(2026, 9, 30, 10, tzinfo=UTC)
+    # Las 00:30 del 1 de octubre en España.
+    last_sent = datetime(2026, 9, 30, 22, 30, tzinfo=UTC)
+    sent = _app_quote(scenario, 7, created, (first_sent, last_sent))
+    draft = _app_quote(scenario, 8, created, (None,))
+
+    async def add() -> None:
+        async with app_factory() as uow:
+            await uow.set_tenant(scenario.a.tenant_id)
+            await uow.quotes.add(sent)
+            await uow.quotes.add(draft)
+            await uow.commit()
+
+    asyncio.run(add())
+    use_case = ListQuotes(app_factory, FrozenClock(TODAY))
+
+    def listed(start: date, end: date) -> list[tuple[str | None, date]]:
+        filters = QuoteFilters(period=DateRange(start, end), customer_id=scenario.a.lopez)
+        result = asyncio.run(use_case.execute(scenario.a.tenant_id, filters))
+        return [(item.ref.number, item.ref.issue_date) for item in result.items]
+
+    assert listed(date(2026, 10, 1), date(2026, 10, 31)) == [("P-2026-0007", date(2026, 10, 1))]
+    assert listed(date(2026, 9, 1), date(2026, 9, 30)) == []
+    # El que no se ha enviado nunca va por su alta.
+    assert listed(date(2026, 8, 1), date(2026, 8, 31)) == [("P-2026-0008", date(2026, 8, 20))]
+    assert [number for number, _ in listed(date(2026, 8, 1), date(2026, 10, 31))] == [
+        "P-2026-0007",
+        "P-2026-0008",
+    ]
 
 
 @pytest.mark.req("RF-FA-06")

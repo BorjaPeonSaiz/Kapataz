@@ -38,6 +38,7 @@ from kapataz.application.ports.search import (
     SearchFilters,
     SearchHit,
     SearchMode,
+    SearchOrigin,
     SearchQuery,
     SearchResult,
 )
@@ -157,7 +158,8 @@ def test_la_consulta_y_los_resultados_no_ensenan_el_texto_en_su_repr():
         vector_rank=None,
     )
     hit = SearchHit(
-        source_document_id=SourceDocumentId(uuid4()),
+        document_id=SourceDocumentId(uuid4()),
+        origin=SearchOrigin.HISTORICAL,
         document_kind=DocumentKind.QUOTE,
         customer_id=CustomerId(uuid4()),
         issue_date=date(2025, 3, 14),

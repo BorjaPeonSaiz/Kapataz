@@ -38,6 +38,7 @@ from kapataz.application.agent.results import (
     ToolValue,
     UntrustedText,
 )
+from kapataz.application.agent.tool_messages import CUSTOMER_NOT_FOUND, FEW_SAMPLES
 from kapataz.application.agent.tool_specs import (
     CustomerRankingArgs,
     ListInvoicesArgs,
@@ -87,10 +88,8 @@ from kapataz.domain.customers.model import CustomerId
 OPEN_START: Final = date(1900, 1, 1)
 OPEN_END: Final = date(9999, 12, 31)
 
-CUSTOMER_NOT_FOUND: Final = "Ese cliente ya no existe en la cuenta."
 NO_CUSTOMERS: Final = "Ningún cliente se llama así."
 NO_PRICE: Final = "No hay ninguna línea facturada de ese concepto."
-FEW_SAMPLES: Final = "Menos de 3 muestras: el precio es orientativo (RN-07)."
 TOO_MANY_DOCUMENTS: Final = (
     "Hay demasiados documentos en ese periodo para sumarlos de una vez: "
     "acota el periodo (por años) o el cliente."
@@ -151,15 +150,12 @@ class TotalInvoicedExecutor:
     async def execute(self, context: ToolContext, arguments: ToolArguments) -> ToolOutput:
         args = _expect(arguments, TotalInvoicedArgs)
         customer_id = _resolved_customer(context)
-        try:
-            result = await self._use_case.execute(
-                context.tenant_id,
-                period=DateRange(args.desde, args.hasta),
-                customer_id=customer_id,
-                group_by=None if args.agrupar_por is None else InvoicedGrouping(args.agrupar_por),
-            )
-        except CustomerNotFoundError:
-            raise ToolExecutionError(CUSTOMER_NOT_FOUND) from None
+        result = await self._use_case.execute(
+            context.tenant_id,
+            period=DateRange(args.desde, args.hasta),
+            customer_id=customer_id,
+            group_by=None if args.agrupar_por is None else InvoicedGrouping(args.agrupar_por),
+        )
         data: dict[str, ToolValue] = {
             "periodo": _period(result.period),
             "facturado": _breakdown(result.amounts),
@@ -271,10 +267,7 @@ class ListInvoicesExecutor:
             customer_id=_resolved_customer(context),
             source=None if args.origen is None else _SOURCES[args.origen],
         )
-        try:
-            result = await self._use_case.execute(context.tenant_id, filters, limit=args.limite)
-        except CustomerNotFoundError:
-            raise ToolExecutionError(CUSTOMER_NOT_FOUND) from None
+        result = await self._use_case.execute(context.tenant_id, filters, limit=args.limite)
         return ToolOutput(
             {
                 "facturas": [
@@ -314,10 +307,7 @@ class ListQuotesExecutor:
             customer_id=_resolved_customer(context),
             statuses=None if args.estado is None else _QUOTE_STATES[args.estado],
         )
-        try:
-            result = await self._use_case.execute(context.tenant_id, filters, limit=args.limite)
-        except CustomerNotFoundError:
-            raise ToolExecutionError(CUSTOMER_NOT_FOUND) from None
+        result = await self._use_case.execute(context.tenant_id, filters, limit=args.limite)
         return ToolOutput(
             {
                 "presupuestos": [
@@ -350,14 +340,11 @@ class OutstandingPaymentsExecutor:
 
     async def execute(self, context: ToolContext, arguments: ToolArguments) -> ToolOutput:
         args = _expect(arguments, OutstandingPaymentsArgs)
-        try:
-            result = await self._use_case.execute(
-                context.tenant_id,
-                customer_id=_resolved_customer(context),
-                only_overdue=args.solo_vencidas,
-            )
-        except CustomerNotFoundError:
-            raise ToolExecutionError(CUSTOMER_NOT_FOUND) from None
+        result = await self._use_case.execute(
+            context.tenant_id,
+            customer_id=_resolved_customer(context),
+            only_overdue=args.solo_vencidas,
+        )
         return ToolOutput(
             {
                 "hoy": result.today,
@@ -476,7 +463,10 @@ def _breakdown(breakdown: InvoicedBreakdown) -> Mapping[str, ToolValue]:
 
 
 class BoundedQueryExecutor:
-    """Dice al modelo cómo acotar una consulta que no cabe o no termina a tiempo (S6-14).
+    """Traduce para el modelo los errores esperados de una consulta.
+
+    Un cliente que ya no existe, y una consulta que no cabe o no termina a
+    tiempo (S6-14), con lo que puede hacer para acotarla.
 
     ``TooManyDocumentsError`` y ``BillingQueryTimeoutError`` no llevan datos
     de la cuenta: el modelo recibe un texto fijo con lo que puede hacer.
@@ -488,6 +478,8 @@ class BoundedQueryExecutor:
     async def execute(self, context: ToolContext, arguments: ToolArguments) -> ToolOutput:
         try:
             return await self._inner.execute(context, arguments)
+        except CustomerNotFoundError:
+            raise ToolExecutionError(CUSTOMER_NOT_FOUND) from None
         except TooManyDocumentsError:
             raise ToolExecutionError(TOO_MANY_DOCUMENTS) from None
         except BillingQueryTimeoutError:
@@ -554,7 +546,7 @@ def query_executors(
         ToolName.SEARCH_CUSTOMERS: SearchCustomersExecutor(SearchCustomers(uow_factory)),
         ToolName.TOTAL_INVOICED: TotalInvoicedExecutor(TotalInvoiced(uow_factory, clock)),
         ToolName.CUSTOMER_RANKING: CustomerRankingExecutor(RankCustomers(uow_factory, clock)),
-        ToolName.USUAL_PRICE: UsualPriceExecutor(GetUsualPrice(uow_factory)),
+        ToolName.USUAL_PRICE: UsualPriceExecutor(GetUsualPrice(uow_factory, clock)),
         ToolName.LIST_INVOICES: ListInvoicesExecutor(ListInvoices(uow_factory, clock)),
         ToolName.LIST_QUOTES: ListQuotesExecutor(ListQuotes(uow_factory, clock)),
         ToolName.OUTSTANDING_PAYMENTS: OutstandingPaymentsExecutor(

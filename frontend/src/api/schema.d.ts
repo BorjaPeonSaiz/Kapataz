@@ -355,6 +355,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pending-actions/{pending_action_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estado de una propuesta del agente y lo que creó
+         * @description Para la tarjeta del chat al recargar la página: estado, horas, el contenido firmado que enseña (`quote`) y `result` si se ejecutó. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario.
+         */
+        get: operations["get_pending_action_api_pending_actions__pending_action_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pending-actions/{pending_action_id}/confirm": {
         parameters: {
             query?: never;
@@ -366,7 +386,7 @@ export interface paths {
         put?: never;
         /**
          * Confirma una propuesta del agente: la ejecuta una sola vez
-         * @description Comprueba la firma, la caducidad, la cuenta y el usuario, y ejecuta la operación en la misma transacción. Un segundo Confirmar (o un doble clic) devuelve el resultado del primero sin repetir nada. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio. 409 `/problemas/accion-pendiente-rechazada`: la firma no cuadra. 409 `/problemas/accion-pendiente-sin-ejecutor`: la herramienta aún no se puede ejecutar (todas en esta versión); sigue pendiente. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         * @description Comprueba la firma, la caducidad, la cuenta y el usuario, y ejecuta la operación en la misma transacción, si sigue al día. Un segundo Confirmar (o un doble clic) devuelve el resultado del primero sin repetir nada. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio. 429 `/problemas/demasiadas-peticiones` con `Retry-After`: más de 10 confirmaciones y descartes por minuto. 409 `/problemas/accion-pendiente-rechazada`: la firma no cuadra. 409 `/problemas/propuesta-desactualizada`: algo ha cambiado desde que se preparó (el cliente o un precio) y no se guarda nada. 409 `/problemas/accion-pendiente-sin-ejecutor`: la herramienta aún no se puede ejecutar (todas menos `proponer_presupuesto`); sigue pendiente. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
          */
         post: operations["confirm_pending_action_api_pending_actions__pending_action_id__confirm_post"];
         delete?: never;
@@ -386,9 +406,458 @@ export interface paths {
         put?: never;
         /**
          * Descarta una propuesta del agente
-         * @description No escribe nada más que el estado de la propuesta. Descartar dos veces devuelve lo mismo. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio.
+         * @description No escribe nada más que el estado de la propuesta. Descartar dos veces devuelve lo mismo. 404 `/problemas/accion-pendiente-no-encontrada`: no existe, es de otra cuenta o de otro usuario. 409 `/problemas/accion-pendiente-caducada`: han pasado sus 30 minutos (queda caducada). 409 `/problemas/cambio-de-estado-de-accion-pendiente-no-permitido`: ya no admite ese cambio. 429 `/problemas/demasiadas-peticiones` con `Retry-After`: más de 10 confirmaciones y descartes por minuto.
          */
         post: operations["discard_pending_action_api_pending_actions__pending_action_id__discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lista los presupuestos, del más reciente al más antiguo
+         * @description Filtro por uno o varios `status` (Facturados: `partially_invoiced` e `invoiced`), búsqueda `q` en el número, el cliente y el asunto (sin acentos ni mayúsculas) y paginación por `cursor` (el `next_cursor` de la página anterior). `counts` da cuántos hay de cada estado con esa búsqueda. 422 `/problemas/cursor-no-valido`.
+         */
+        get: operations["list_quotes_api_quotes_get"];
+        put?: never;
+        /**
+         * Crea un presupuesto en borrador, ya numerado
+         * @description El número (`P-AAAA-NNNN`) se asigna al crear y no cambia, igual que el cliente. Puede crearse con solo el cliente y el asunto. 422 `/problemas/cliente-no-encontrado` si el cliente no es de la cuenta; 422 `/problemas/concepto-de-linea-no-encontrado` si una línea cita un concepto que no existe. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["create_quote_api_quotes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quotes/{quote_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Un presupuesto con su versión actual y la lista de versiones
+         * @description 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue).
+         */
+        get: operations["get_quote_api_quotes__quote_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quotes/{quote_id}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Una versión concreta de un presupuesto, en solo lectura
+         * @description 404 `/problemas/version-no-encontrada`: el presupuesto no tiene esa versión, no existe o es de otra cuenta.
+         */
+        get: operations["get_quote_version_api_quotes__quote_id__versions__version__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quotes/{quote_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * El PDF del presupuesto: la versión actual o la que se pida
+         * @description Se genera al pedirlo y no cambia nada: enviar es `POST /send`. Un borrador lleva la marca «BORRADOR» y las fechas que tendría si se enviara hoy; un enviado o posterior, no. En el espacio de demostración lleva siempre «Documento de demostración». El nombre del fichero es el número (`P-2026-0014.pdf`, y `-v2` desde la versión 2), sin datos del cliente. No exige la suscripción activa (RN-12). 404 `/problemas/version-no-encontrada` si no tiene esa versión. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue).
+         */
+        get: operations["get_quote_pdf_api_quotes__quote_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quotes/{quote_id}/send-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lo que hay que saber antes de enviar: total, validez y lo que falta
+         * @description Consulta sin efecto para la hoja de confirmación. `valid_until` es hasta cuándo vale si se envía hoy (en España); `missing`, lo mismo que daría el 422 de `POST /send`. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue).
+         */
+        get: operations["get_quote_send_summary_api_quotes__quote_id__send_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quotes/{quote_id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Guarda el borrador que se está editando
+         * @description Sustituye el contenido de la versión en borrador: cabecera y líneas. Una línea que sigue lleva su `id`; si su precio no cambia, conserva su origen, y si cambia, pasa a `manual` con la propuesta anterior en `replaced_proposal`. 409 `/problemas/presupuesto-no-editable` si no es un borrador. 422 `/problemas/linea-no-encontrada` si una línea ya no está. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/presupuesto-modificado`: otro cambio se guardó después de abrirlo; hay que volver a cargarlo. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        put: operations["update_quote_draft_api_quotes__quote_id__draft_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quotes/{quote_id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marca el presupuesto como enviado (al compartirlo o descargarlo)
+         * @description Fija la versión con la hora del envío, que es la fecha del presupuesto, y su validez desde ese día en España. No se revierte. 422 `/problemas/faltan-datos-para-enviar` con `missing` (`lines`, `line_price` con `line_id`, `recipient_type`, `dwelling_over_two_years`). 409 `/problemas/cambio-de-estado-no-permitido` si no es un borrador. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/presupuesto-modificado`: otro cambio se guardó después de abrirlo; hay que volver a cargarlo. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["send_quote_api_quotes__quote_id__send_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quotes/{quote_id}/revise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Modifica un enviado: crea la versión siguiente en borrador
+         * @description La versión enviada no cambia. 409 `/problemas/cambio-de-estado-no-permitido` si ya es un borrador; 409 `/problemas/presupuesto-no-editable` si está aceptado, rechazado, caducado o facturado. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/presupuesto-modificado`: otro cambio se guardó después de abrirlo; hay que volver a cargarlo. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["revise_quote_api_quotes__quote_id__revise_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quotes/{quote_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * El cliente lo ha aceptado
+         * @description Solo un enviado. 409 `/problemas/version-nueva-sin-enviar` si hay una versión nueva sin enviar (se envía o se descarta antes); 409 `/problemas/cambio-de-estado-no-permitido` en otro estado. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/presupuesto-modificado`: otro cambio se guardó después de abrirlo; hay que volver a cargarlo. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["accept_quote_api_quotes__quote_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quotes/{quote_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * El cliente lo ha rechazado
+         * @description Como aceptar: solo un enviado y sin versión nueva sin enviar. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/presupuesto-modificado`: otro cambio se guardó después de abrirlo; hay que volver a cargarlo. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["reject_quote_api_quotes__quote_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quotes/{quote_id}/discard-version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Descarta la versión nueva sin enviar y vuelve la enviada
+         * @description No borra el presupuesto ni su número. 409 `/problemas/cambio-de-estado-no-permitido` si no hay versión nueva sin enviar. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/presupuesto-modificado`: otro cambio se guardó después de abrirlo; hay que volver a cargarlo. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["discard_quote_version_api_quotes__quote_id__discard_version_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quotes/{quote_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duplica un presupuesto en un borrador nuevo, para el mismo cliente u otro
+         * @description Las líneas con precio citan el original como presupuesto parecido (RN-06). El destinatario y la vivienda solo se copian para el mismo cliente. 422 `/problemas/cliente-no-encontrado` si el cliente no es de la cuenta. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["duplicate_quote_api_quotes__quote_id__duplicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Conceptos activos (o archivados), por orden alfabético */
+        get: operations["list_catalog_items_api_catalog_items_get"];
+        put?: never;
+        /**
+         * Añade un concepto al catálogo
+         * @description 422 `/problemas/concepto-no-valido` o `/problemas/importe-no-valido`. 409 `/problemas/concepto-repetido`: ya hay un concepto activo con ese nombre (sin distinguir mayúsculas). 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["create_catalog_item_api_catalog_items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog-items/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Conceptos frecuentes de tu histórico que aún no están en el catálogo
+         * @description Los que se repiten 3 o más veces en lo facturado de los últimos 36 meses (facturas emitidas y del histórico aprobado, RN-08) y no están en el catálogo, ni activos ni archivados, ni se han descartado, con la mediana sin atípicos, su rango y sus muestras (RN-07). No se guardan: excluir un documento las recalcula.
+         */
+        get: operations["list_catalog_suggestions_api_catalog_items_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog-items/suggestions/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Añade al catálogo una sugerencia del histórico
+         * @description Crea el concepto con `origin = history` y, como precio de referencia, la mediana que el servidor vuelve a calcular en este momento para ese concepto y esa unidad: la petición no lleva ninguna cifra. 409 `/problemas/sugerencia-no-disponible` si ya no hay 3 muestras que cuenten. 409 `/problemas/concepto-repetido`: ya hay un concepto activo con ese nombre (sin distinguir mayúsculas). 422 `/problemas/concepto-no-valido` o `/problemas/unidad-no-valida`. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["accept_catalog_suggestion_api_catalog_items_suggestions_accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog-items/suggestions/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Descarta una sugerencia: no vuelve a salir en la cuenta
+         * @description Vale para el concepto sin distinguir mayúsculas ni tildes y para su unidad. Repetirlo no cambia nada, y el concepto se puede añadir a mano. 422 `/problemas/concepto-no-valido` o `/problemas/unidad-no-valida`. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["dismiss_catalog_suggestion_api_catalog_items_suggestions_dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog-items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edita un concepto; los presupuestos que lo citan no cambian
+         * @description 404 `/problemas/concepto-no-encontrado`: no existe o es de otra cuenta. 409 `/problemas/concepto-repetido`: ya hay un concepto activo con ese nombre (sin distinguir mayúsculas). 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        put: operations["update_catalog_item_api_catalog_items__item_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog-items/{item_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archiva un concepto: deja de proponerse, pero no se borra
+         * @description Archivar dos veces devuelve lo mismo. 404 `/problemas/concepto-no-encontrado`: no existe o es de otra cuenta. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["archive_catalog_item_api_catalog_items__item_id__archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog-items/{item_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restaura un concepto archivado
+         * @description 404 `/problemas/concepto-no-encontrado`: no existe o es de otra cuenta. 409 `/problemas/concepto-repetido`: ya hay un concepto activo con ese nombre (sin distinguir mayúsculas). 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["restore_catalog_item_api_catalog_items__item_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Busca clientes por nombre, sin acentos ni mayúsculas
+         * @description Sin `q`, los primeros por orden alfabético. Como mucho 20.
+         */
+        get: operations["search_customers_api_customers_get"];
+        put?: never;
+        /**
+         * Da de alta un cliente
+         * @description Nombre obligatorio; NIF y domicilio, si se saben. 422 `/problemas/cliente-no-valido` o `/problemas/nif-no-valido`. 409 `/problemas/cliente-con-nif-repetido`. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["create_customer_api_customers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/prices/usual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lo que sueles cobrar por un concepto
+         * @description Muestras de las facturas emitidas y del histórico aprobado (RN-08) cuyo concepto tiene todas las palabras pedidas: las 200 más recientes de los últimos 36 meses. `price` es `null` sin muestras; con menos de 3, `reliable` es falso (RN-07). 422 `/problemas/unidad-no-valida` con espacios en los bordes.
+         */
+        get: operations["usual_price_api_prices_usual_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/prices/proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * El precio que se propone para una línea y de dónde sale
+         * @description La misma regla que `use_proposal` al guardar una línea: el concepto del catálogo (`catalog_item_id` o, sin él, el activo que se llama igual) y, si no hay, la mediana del histórico con 3 o más muestras (ADR-023). Sin origen, `unit_price` es `null` y `usual` dice cuántas muestras hay. No guarda nada. 422 `/problemas/concepto-de-linea-no-encontrado` si el concepto del catálogo no es de la cuenta y `/problemas/unidad-no-valida`.
+         */
+        get: operations["price_proposal_api_prices_proposal_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -443,6 +912,130 @@ export interface components {
              */
             files: string[];
         };
+        /** CatalogItemIn */
+        CatalogItemIn: {
+            /** Concept */
+            concept: string;
+            /** Unit */
+            unit: string;
+            /**
+             * Reference Price
+             * @description Precio de referencia sin IVA, mayor que 0.
+             */
+            reference_price: string;
+            /**
+             * Is Material
+             * @default false
+             */
+            is_material: boolean;
+        };
+        /** CatalogItemListOut */
+        CatalogItemListOut: {
+            /** Items */
+            items: components["schemas"]["CatalogItemOut"][];
+        };
+        /** CatalogItemOut */
+        CatalogItemOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Concept */
+            concept: string;
+            /** Unit */
+            unit: string;
+            /** Reference Price */
+            reference_price: string | null;
+            /** Is Material */
+            is_material: boolean;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "manual" | "history";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "archived";
+            /** Archived At */
+            archived_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** CatalogSuggestionAcceptIn */
+        CatalogSuggestionAcceptIn: {
+            /**
+             * Concept
+             * @description El `concept` de la sugerencia.
+             */
+            concept: string;
+            /**
+             * Unit
+             * @description La `unit` de la sugerencia o, si era `null`, la que elige el usuario.
+             */
+            unit: string;
+        };
+        /** CatalogSuggestionDismissIn */
+        CatalogSuggestionDismissIn: {
+            /**
+             * Concept
+             * @description El `concept` de la sugerencia.
+             */
+            concept: string;
+            /**
+             * Unit
+             * @description La `unit` de la sugerencia; `null` descarta el concepto con cualquier unidad.
+             */
+            unit?: string | null;
+        };
+        /** CatalogSuggestionListOut */
+        CatalogSuggestionListOut: {
+            /**
+             * Items
+             * @description De la que más se repite a la que menos; como mucho 20.
+             */
+            items: components["schemas"]["CatalogSuggestionOut"][];
+        };
+        /**
+         * CatalogSuggestionOut
+         * @description Un concepto frecuente del histórico que aún no está en el catálogo (§9.4, D9).
+         */
+        CatalogSuggestionOut: {
+            /**
+             * Concept
+             * @description Como lo escribiste la última vez.
+             */
+            concept: string;
+            /**
+             * Unit
+             * @description Como la escribiste la última vez; `null` si ninguna línea la trae (las facturas emitidas no la guardan): se elige al aceptar.
+             */
+            unit: string | null;
+            /**
+             * Reference Price
+             * @description La mediana sin atípicos (RN-07).
+             */
+            reference_price: string;
+            /**
+             * Sample Count
+             * @description Muestras que cuentan, 3 o más.
+             */
+            sample_count: number;
+            /** Min */
+            min: string;
+            /** Max */
+            max: string;
+            /**
+             * Excluded Count
+             * @description Muestras excluidas por atípicas.
+             */
+            excluded_count: number;
+        };
         /** ChatRequest */
         ChatRequest: {
             /** Message */
@@ -459,6 +1052,20 @@ export interface components {
             /** Similar */
             similar: components["schemas"]["CustomerOut"][];
         };
+        /** CustomerIn */
+        CustomerIn: {
+            /** Name */
+            name: string;
+            /** Tax Id */
+            tax_id?: string | null;
+            /** Address */
+            address?: string | null;
+        };
+        /** CustomerListOut */
+        CustomerListOut: {
+            /** Items */
+            items: components["schemas"]["CustomerSummaryOut"][];
+        };
         /** CustomerOut */
         CustomerOut: {
             /**
@@ -472,6 +1079,20 @@ export interface components {
             tax_id: string | null;
             /** Address */
             address: string | null;
+        };
+        /** CustomerSummaryOut */
+        CustomerSummaryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Has Tax Id */
+            has_tax_id: boolean;
+            /** Has Address */
+            has_address: boolean;
         };
         /** DocumentDetailOut */
         DocumentDetailOut: {
@@ -786,6 +1407,16 @@ export interface components {
              */
             tenant_id: string;
         };
+        /** MissingDataOut */
+        MissingDataOut: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "lines" | "line_price" | "recipient_type" | "dwelling_over_two_years";
+            /** Line Id */
+            line_id: string | null;
+        };
         /** PartyValues */
         PartyValues: {
             /** Name */
@@ -797,7 +1428,7 @@ export interface components {
         };
         /**
          * PendingActionOut
-         * @description Una propuesta del agente tras confirmarla o descartarla.
+         * @description Una propuesta del agente, con lo que enseña su tarjeta.
          */
         PendingActionOut: {
             /**
@@ -838,6 +1469,560 @@ export interface components {
             resolved_at: string | null;
             /** Executed At */
             executed_at: string | null;
+            /** @description De `proponer_presupuesto`. Null en las demás, o si no se puede leer: entonces la tarjeta no se puede confirmar. */
+            quote: components["schemas"]["ProposedQuoteOut"] | null;
+            /** @description Lo que creó al ejecutarse (el presupuesto, la factura o el cobro). */
+            result: components["schemas"]["PendingActionResultOut"] | null;
+        };
+        /**
+         * PendingActionResultOut
+         * @description Lo que creó la propuesta al confirmarla.
+         */
+        PendingActionResultOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "quote" | "invoice" | "payment";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Number
+             * @description Número del presupuesto creado; null en lo demás.
+             */
+            number: string | null;
+        };
+        /**
+         * PriceProposalOut
+         * @description El precio que el servidor propone para una línea y de dónde sale (RN-06, ADR-023).
+         */
+        PriceProposalOut: {
+            /**
+             * Unit Price
+             * @description Sin origen, `null` (RN-06).
+             */
+            unit_price: string | null;
+            /** @description La misma forma que el origen de una línea; `reference_number` va a `null`. */
+            price_source: components["schemas"]["PriceSourceOut"];
+            /** @description La mediana de las muestras que cuentan, gane o no; `null` sin muestras. Con `reliable` falso faltan muestras para proponerla (RN-07). */
+            usual: components["schemas"]["UsualPriceValueOut"] | null;
+            /**
+             * Considered Samples
+             * @description Muestras de la ventana y la unidad antes de quitar los atípicos.
+             */
+            considered_samples: number;
+            /**
+             * Needs More Samples
+             * @description Sin precio porque hay muestras, pero menos de 3 que cuenten (RN-07).
+             */
+            needs_more_samples: boolean;
+            /**
+             * Unit Mismatch
+             * @description Orígenes preferentes que no se usaron porque su unidad no es la de la línea.
+             */
+            unit_mismatch: ("catalog" | "similar_quote")[];
+        };
+        /**
+         * PriceSourceOut
+         * @description De dónde sale un precio (RN-06). La mediana lleva sus muestras y su rango (RN-07).
+         */
+        PriceSourceOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "catalog" | "history_median" | "similar_quote" | "manual" | "none";
+            /** Sample Count */
+            sample_count: number | null;
+            /** Min */
+            min: string | null;
+            /** Max */
+            max: string | null;
+            /** Excluded Count */
+            excluded_count: number | null;
+            /** Reference Id */
+            reference_id: string | null;
+            /** Reference Kind */
+            reference_kind: ("catalog_item" | "quote" | "historical_quote") | null;
+            /**
+             * Reference Number
+             * @description Número del presupuesto citado (`P-2026-0012`), si es de la app.
+             */
+            reference_number: string | null;
+        };
+        /**
+         * ProposedCustomerOut
+         * @description ``id`` es null si el cliente es nuevo: se crea al confirmar, solo con el nombre (P5).
+         */
+        ProposedCustomerOut: {
+            /** Id */
+            id: string | null;
+            /** Name */
+            name: string;
+            /** Is New */
+            is_new: boolean;
+        };
+        /** ProposedQuoteLineOut */
+        ProposedQuoteLineOut: {
+            /**
+             * Position
+             * @description Orden de la línea, desde 1.
+             */
+            position: number;
+            /** Description */
+            description: string;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit: string | null;
+            /**
+             * Unit Price
+             * @description Sin precio: `null` (no suma, RN-06).
+             */
+            unit_price: string | null;
+            /** Amount */
+            amount: string | null;
+            /**
+             * Is Material
+             * @description Cuenta como material para la regla del IVA.
+             */
+            is_material: boolean;
+            /** @description Sin precio (`none`), `sample_count` dice cuántas muestras hay (RN-07). */
+            price_source: components["schemas"]["PriceSourceOut"];
+        };
+        /**
+         * ProposedQuoteOut
+         * @description El presupuesto que se crearía, tal como está firmado. Los importes son del dominio.
+         */
+        ProposedQuoteOut: {
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            customer: components["schemas"]["ProposedCustomerOut"];
+            /** Subject */
+            subject: string | null;
+            /** Lines */
+            lines: components["schemas"]["ProposedQuoteLineOut"][];
+            totals: components["schemas"]["QuoteTotalsOut"];
+        };
+        /**
+         * QuoteCountsOut
+         * @description Cuántos hay de cada estado con la búsqueda pedida (sin el filtro de estado).
+         */
+        QuoteCountsOut: {
+            /** Draft */
+            draft: number;
+            /** Sent */
+            sent: number;
+            /** Accepted */
+            accepted: number;
+            /** Rejected */
+            rejected: number;
+            /** Expired */
+            expired: number;
+            /** Partially Invoiced */
+            partially_invoiced: number;
+            /** Invoiced */
+            invoiced: number;
+        };
+        /** QuoteCreateIn */
+        QuoteCreateIn: {
+            /** Subject */
+            subject?: string | null;
+            /** Conditions */
+            conditions?: string | null;
+            /**
+             * Validity Days
+             * @default 30
+             */
+            validity_days: number;
+            /** Recipient Type */
+            recipient_type?: ("private" | "community" | "business") | null;
+            /** Dwelling Over Two Years */
+            dwelling_over_two_years?: boolean | null;
+            /** Lines */
+            lines?: components["schemas"]["QuoteLineIn"][];
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+        };
+        /** QuoteCustomerOut */
+        QuoteCustomerOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** QuoteDraftIn */
+        QuoteDraftIn: {
+            /** Subject */
+            subject?: string | null;
+            /** Conditions */
+            conditions?: string | null;
+            /**
+             * Validity Days
+             * @default 30
+             */
+            validity_days: number;
+            /** Recipient Type */
+            recipient_type?: ("private" | "community" | "business") | null;
+            /** Dwelling Over Two Years */
+            dwelling_over_two_years?: boolean | null;
+            /** Lines */
+            lines?: components["schemas"]["QuoteLineIn"][];
+            /** Lock Version */
+            lock_version: number;
+        };
+        /** QuoteDuplicateIn */
+        QuoteDuplicateIn: {
+            /**
+             * Customer Id
+             * @description Otro cliente; sin él, el mismo del original.
+             */
+            customer_id?: string | null;
+        };
+        /** QuoteLineIn */
+        QuoteLineIn: {
+            /**
+             * Id
+             * @description La de una línea que ya está; `null` en una nueva.
+             */
+            id?: string | null;
+            /** Description */
+            description: string;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit?: string | null;
+            /**
+             * Unit Price
+             * @description Sin precio, `null`; un 0 es un precio (RN-06).
+             */
+            unit_price?: string | null;
+            /** Discount Pct */
+            discount_pct?: string | null;
+            /**
+             * Is Material
+             * @default false
+             */
+            is_material: boolean;
+            /**
+             * Outside Works
+             * @default false
+             */
+            outside_works: boolean;
+            /**
+             * Catalog Item Id
+             * @description En una nueva, el concepto del catálogo del que sale: con su precio de referencia, la línea lo cita; con otro, queda a mano con la propuesta sustituida. Con `use_proposal`, en una nueva o en una que ya está, es el concepto del catálogo que se tiene en cuenta.
+             */
+            catalog_item_id?: string | null;
+            /**
+             * Use Proposal
+             * @description Pide el precio que propone el servidor para el concepto (`description`) y la unidad de la línea, con la misma regla que `GET /api/prices/proposal` (catálogo > mediana del histórico, ADR-023). El servidor calcula el precio, la mediana y su rango: `unit_price` va a `null`. Sin propuesta (menos de 3 muestras, RN-07), la línea queda sin precio (`price_source.kind = none`). En una nueva o en una que ya está; sustituye el precio y el origen que tuviera, también el rastro de un cambio a mano.
+             * @default false
+             */
+            use_proposal: boolean;
+        };
+        /** QuoteLineOut */
+        QuoteLineOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Position
+             * @description Orden de la línea, desde 1.
+             */
+            position: number;
+            /** Description */
+            description: string;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit: string | null;
+            /**
+             * Unit Price
+             * @description Sin precio: `null` (no suma, RN-06).
+             */
+            unit_price: string | null;
+            /** Discount Pct */
+            discount_pct: string | null;
+            /** Is Material */
+            is_material: boolean;
+            /** Outside Works */
+            outside_works: boolean;
+            /**
+             * Amount
+             * @description Base de la línea con su descuento.
+             */
+            amount: string | null;
+            price_source: components["schemas"]["PriceSourceOut"];
+            replaced_proposal: components["schemas"]["ReplacedProposalOut"] | null;
+        };
+        /** QuoteLockIn */
+        QuoteLockIn: {
+            /**
+             * Lock Version
+             * @description El `lock_version` que se leyó.
+             */
+            lock_version: number;
+        };
+        /**
+         * QuoteOut
+         * @description Un presupuesto con su versión actual completa y la lista de sus versiones.
+         */
+        QuoteOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Number */
+            number: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "sent" | "accepted" | "rejected" | "expired" | "partially_invoiced" | "invoiced";
+            customer: components["schemas"]["QuoteCustomerOut"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Lock Version
+             * @description Se devuelve tal cual al cambiarlo; si otro lo guardó antes, 409.
+             */
+            lock_version: number;
+            /** Has Unsent Version */
+            has_unsent_version: boolean;
+            /**
+             * In Force Version
+             * @description La última versión enviada (la que vio el cliente), o `null`.
+             */
+            in_force_version: number | null;
+            current_version: components["schemas"]["QuoteVersionOut"];
+            /** Versions */
+            versions: components["schemas"]["QuoteVersionSummaryOut"][];
+        };
+        /** QuotePageOut */
+        QuotePageOut: {
+            /** Items */
+            items: components["schemas"]["QuoteSummaryOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            counts: components["schemas"]["QuoteCountsOut"];
+        };
+        /**
+         * QuoteSendSummaryOut
+         * @description Lo que enseña la hoja de confirmación antes de enviar. No cambia nada.
+         */
+        QuoteSendSummaryOut: {
+            /** Number */
+            number: string;
+            /** Version */
+            version: number;
+            /** Lock Version */
+            lock_version: number;
+            /** Customer Name */
+            customer_name: string;
+            /** Base */
+            base: string;
+            /**
+             * Total
+             * @description Sin los datos del IVA de la obra, null.
+             */
+            total: string | null;
+            /**
+             * Vat Status
+             * @enum {string}
+             */
+            vat_status: "resolved" | "pending";
+            /**
+             * Valid Until
+             * Format: date
+             * @description Hasta cuándo vale si se envía hoy.
+             */
+            valid_until: string;
+            /**
+             * Demo
+             * @description El PDF lleva la marca «Documento de demostración».
+             */
+            demo: boolean;
+            /** Missing */
+            missing: components["schemas"]["MissingDataOut"][];
+        };
+        /**
+         * QuoteSummaryOut
+         * @description Una tarjeta del listado.
+         */
+        QuoteSummaryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Number */
+            number: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "sent" | "accepted" | "rejected" | "expired" | "partially_invoiced" | "invoiced";
+            customer: components["schemas"]["QuoteCustomerOut"];
+            /** Subject */
+            subject: string | null;
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Sent At */
+            sent_at: string | null;
+            /** Valid Until */
+            valid_until: string | null;
+            /** Base */
+            base: string;
+            /** Total */
+            total: string | null;
+            /**
+             * Vat Status
+             * @enum {string}
+             */
+            vat_status: "resolved" | "pending";
+            /** Unpriced Lines */
+            unpriced_lines: number;
+            /** Has Unsent Version */
+            has_unsent_version: boolean;
+            /** Lock Version */
+            lock_version: number;
+        };
+        /**
+         * QuoteTotalsOut
+         * @description Totales de una versión, del dominio. Con el IVA pendiente no hay cuota ni total.
+         */
+        QuoteTotalsOut: {
+            /** Base */
+            base: string;
+            /**
+             * Vat Status
+             * @enum {string}
+             */
+            vat_status: "resolved" | "pending";
+            /**
+             * Vat Pending Reason
+             * @description Qué falta para decidir el tipo: el destinatario o la vivienda.
+             */
+            vat_pending_reason: ("recipient" | "dwelling") | null;
+            /**
+             * Works Rate
+             * @description Tipo de la obra (RN-F-13).
+             */
+            works_rate: string | null;
+            /**
+             * Rate Reasons
+             * @description Por qué la obra no va al 10 %.
+             */
+            rate_reasons: ("recipient_not_eligible" | "dwelling_too_recent" | "material_over_limit")[];
+            /** Breakdown */
+            breakdown: components["schemas"]["TaxRowOut"][];
+            /** Tax */
+            tax: string | null;
+            /** Total */
+            total: string | null;
+            /** Unpriced Lines */
+            unpriced_lines: number;
+            /**
+             * Material Share Pct
+             * @description Peso del material, con dos decimales.
+             */
+            material_share_pct: string | null;
+            /**
+             * Material Near Limit
+             * @description Al 10 %, el material ya llega al 35 %.
+             */
+            material_near_limit: boolean;
+        };
+        /** QuoteVersionOut */
+        QuoteVersionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "draft" | "sent" | "superseded";
+            /** Subject */
+            subject: string | null;
+            /** Conditions */
+            conditions: string | null;
+            /** Validity Days */
+            validity_days: number;
+            /**
+             * Valid Until
+             * @description Solo de una versión enviada (D1).
+             */
+            valid_until: string | null;
+            /** Recipient Type */
+            recipient_type: ("private" | "community" | "business") | null;
+            /** Dwelling Over Two Years */
+            dwelling_over_two_years: boolean | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Sent At */
+            sent_at: string | null;
+            /** Lines */
+            lines: components["schemas"]["QuoteLineOut"][];
+            totals: components["schemas"]["QuoteTotalsOut"];
+            /**
+             * Missing Send Data
+             * @description Lo que falta para enviar esta versión; vacío si se puede.
+             */
+            missing_send_data: components["schemas"]["MissingDataOut"][];
+        };
+        /** QuoteVersionSummaryOut */
+        QuoteVersionSummaryOut: {
+            /** Version */
+            version: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "draft" | "sent" | "superseded";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Sent At */
+            sent_at: string | null;
+            /** Valid Until */
+            valid_until: string | null;
+            /** Base */
+            base: string;
+            /** Total */
+            total: string | null;
         };
         /** ReclassifyRequest */
         ReclassifyRequest: {
@@ -875,6 +2060,15 @@ export interface components {
             title: string;
         };
         /**
+         * ReplacedProposalOut
+         * @description El precio que proponía la app antes de cambiarlo a mano: «Cambiado por ti. Antes: …».
+         */
+        ReplacedProposalOut: {
+            /** Unit Price */
+            unit_price: string;
+            price_source: components["schemas"]["PriceSourceOut"];
+        };
+        /**
          * ReviewReasonOut
          * @description Motivo de revisión (RF-IN-05). ``printed`` y ``expected`` solo en las cuentas.
          */
@@ -910,6 +2104,15 @@ export interface components {
             /** Page */
             page: number | null;
         };
+        /** TaxRowOut */
+        TaxRowOut: {
+            /** Rate */
+            rate: string;
+            /** Base */
+            base: string;
+            /** Amount */
+            amount: string;
+        };
         /**
          * UploadOut
          * @description Un resultado por fichero, en el orden en que se subieron.
@@ -917,6 +2120,65 @@ export interface components {
         UploadOut: {
             /** Items */
             items: (components["schemas"]["ImportedOut"] | components["schemas"]["AlreadyImportedOut"] | components["schemas"]["RejectedOut"])[];
+        };
+        /** UsualPriceOut */
+        UsualPriceOut: {
+            /** @description `null` sin muestras. */
+            price: components["schemas"]["UsualPriceValueOut"] | null;
+            /** Samples */
+            samples: components["schemas"]["UsualPriceSampleOut"][];
+            /** Samples Truncated */
+            samples_truncated: boolean;
+            /** Capped */
+            capped: boolean;
+        };
+        /** UsualPriceSampleOut */
+        UsualPriceSampleOut: {
+            /**
+             * Source Kind
+             * @enum {string}
+             */
+            source_kind: "factura_emitida" | "presupuesto" | "factura_historica" | "presupuesto_historico";
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            /** Number */
+            number: string;
+            /**
+             * Issue Date
+             * Format: date
+             */
+            issue_date: string;
+            /** Description */
+            description: string;
+            /** Unit Price */
+            unit_price: string;
+            /** Quantity */
+            quantity: string | null;
+            /** Unit */
+            unit: string | null;
+            /** Outlier */
+            outlier: boolean;
+        };
+        /** UsualPriceValueOut */
+        UsualPriceValueOut: {
+            /** Median */
+            median: string;
+            /** Min */
+            min: string;
+            /** Max */
+            max: string;
+            /** Sample Count */
+            sample_count: number;
+            /** Excluded Count */
+            excluded_count: number;
+            /**
+             * Reliable
+             * @description RN-07: con menos de 3 muestras no se propone solo.
+             */
+            reliable: boolean;
         };
         /** VatRowValues */
         VatRowValues: {
@@ -1045,6 +2307,38 @@ export interface components {
              * @description Motivos sin corregir o sin aceptar, en el orden del detalle.
              */
             pending_reasons: components["schemas"]["PendingReasonOut"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * MissingSendDataProblem
+         * @description 422 `/problemas/faltan-datos-para-enviar`: un `Problem` con lo que falta (D5).
+         */
+        MissingSendDataProblem: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "/problemas/faltan-datos-para-enviar";
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: 422;
+            /**
+             * Detail
+             * @default null
+             */
+            detail: string | null;
+            /**
+             * Errors
+             * @default null
+             */
+            errors: components["schemas"]["FieldError"][] | null;
+            /** Missing */
+            missing: components["schemas"]["MissingDataOut"][];
         } & {
             [key: string]: unknown;
         };
@@ -1479,7 +2773,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Stream `text/event-stream`. Primero `conversation` (`{"conversation_id": uuid}`); después, en el orden en que ocurren, `tool` (`{"tool": str}`) al empezar cada consulta del asistente (la primera respuesta visible), `step` (`ChatStepOut`: parámetros restituidos, con el cliente como entidad y nunca `c1`, filas y si falló) al terminarla, y `token` (`{"text": str}`) con el texto. Al terminar el turno, `sources` (`ChatSourcesOut`: las entidades citadas, en orden y sin repetir; RF-CO-03), `usage` (`ChatUsageOut`: porcentaje del límite mensual de IA, aviso al 80 % y renovación; puede faltar) y `done` (`{}`). Si el asistente falla, `error` (`ChatErrorOut`, con `code` `limit_reached`, `unavailable` u `other`) en lugar de `done`. Sin panel de pasos al recargar: no hay ruta que lo reconstruya. Si la cuenta no tiene cupo o el asistente no está disponible, el flujo es solo ese `error`, sin `conversation`: el mensaje no se guarda. */
+            /** @description Stream `text/event-stream`. Primero `conversation` (`{"conversation_id": uuid}`); después, en el orden en que ocurren, `tool` (`{"tool": str}`) al empezar cada consulta del asistente (la primera respuesta visible), `step` (`ChatStepOut`: parámetros restituidos, con el cliente como entidad y nunca `c1`, filas y si falló) al terminarla, `proposal` (`PendingActionOut`: una propuesta que el usuario confirma o descarta en `/api/pending-actions`; como mucho una por turno, RN-04) y `token` (`{"text": str}`) con el texto. Al terminar el turno, `sources` (`ChatSourcesOut`: las entidades citadas, en orden y sin repetir; RF-CO-03), `usage` (`ChatUsageOut`: porcentaje del límite mensual de IA, aviso al 80 % y renovación; puede faltar) y `done` (`{}`). Si el asistente falla, `error` (`ChatErrorOut`, con `code` `limit_reached`, `unavailable` u `other`) en lugar de `done`. Sin panel de pasos al recargar: no hay ruta que lo reconstruya. Si la cuenta no tiene cupo o el asistente no está disponible, el flujo es solo ese `error`, sin `conversation`: el mensaje no se guarda. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1498,6 +2792,11 @@ export interface operations {
                     } | {
                         /** @constant */
                         event: "step";
+                        data: string;
+                        retry?: number;
+                    } | {
+                        /** @constant */
+                        event: "proposal";
                         data: string;
                         retry?: number;
                     } | {
@@ -2338,6 +3637,55 @@ export interface operations {
             };
         };
     };
+    get_pending_action_api_pending_actions__pending_action_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pending_action_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingActionOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     confirm_pending_action_api_pending_actions__pending_action_id__confirm_post: {
         parameters: {
             query?: never;
@@ -2396,6 +3744,24 @@ export interface operations {
             };
             /** @description Datos no válidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2463,6 +3829,1588 @@ export interface operations {
             };
             /** @description Datos no válidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_quotes_api_quotes_get: {
+        parameters: {
+            query?: {
+                status?: ("draft" | "sent" | "accepted" | "rejected" | "expired" | "partially_invoiced" | "invoiced")[] | null;
+                q?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuotePageOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_quote_api_quotes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_quote_api_quotes__quote_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_quote_version_api_quotes__quote_id__versions__version__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteVersionOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_quote_pdf_api_quotes__quote_id__pdf_get: {
+        parameters: {
+            query?: {
+                version?: number | null;
+            };
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El PDF, como descarga. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_quote_send_summary_api_quotes__quote_id__send_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteSendSummaryOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_quote_draft_api_quotes__quote_id__draft_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteDraftIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    send_quote_api_quotes__quote_id__send_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteLockIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["MissingSendDataProblem"] | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    revise_quote_api_quotes__quote_id__revise_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteLockIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    accept_quote_api_quotes__quote_id__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteLockIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reject_quote_api_quotes__quote_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteLockIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    discard_quote_version_api_quotes__quote_id__discard_version_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteLockIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    duplicate_quote_api_quotes__quote_id__duplicate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteDuplicateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_catalog_items_api_catalog_items_get: {
+        parameters: {
+            query?: {
+                archived?: boolean;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogItemListOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_catalog_item_api_catalog_items_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogItemIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogItemOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_catalog_suggestions_api_catalog_items_suggestions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogSuggestionListOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    accept_catalog_suggestion_api_catalog_items_suggestions_accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogSuggestionAcceptIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogItemOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    dismiss_catalog_suggestion_api_catalog_items_suggestions_dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogSuggestionDismissIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_catalog_item_api_catalog_items__item_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogItemIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogItemOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    archive_catalog_item_api_catalog_items__item_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogItemOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    restore_catalog_item_api_catalog_items__item_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogItemOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_customers_api_customers_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerListOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_customer_api_customers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    usual_price_api_prices_usual_get: {
+        parameters: {
+            query: {
+                concept: string;
+                /** @description Unidad de la línea («ud», «m2», «h»): solo cuentan las muestras de una unidad compatible y las que no traen unidad. Sin ella, cuentan todas. */
+                unit?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsualPriceOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    price_proposal_api_prices_proposal_get: {
+        parameters: {
+            query: {
+                concept: string;
+                /** @description Unidad de la línea («ud», «m2», «h»): solo cuentan las muestras de una unidad compatible y las que no traen unidad. Sin ella, cuentan todas. */
+                unit?: string | null;
+                /** @description El concepto del catálogo elegido para la línea. */
+                catalog_item_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceProposalOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

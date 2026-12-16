@@ -202,6 +202,16 @@ class SqlAccountRepository:
             .values(revoked_at=at)
         )
 
+    async def first_user_id(self, tenant_id: TenantId) -> UserId | None:
+        # ix_users_tenant_id; users no tiene RLS (tabla global, ADR-024).
+        user_id = await self._session.scalar(
+            select(UserRow.id)
+            .where(UserRow.tenant_id == tenant_id)
+            .order_by(UserRow.created_at, UserRow.id)
+            .limit(1)
+        )
+        return None if user_id is None else UserId(user_id)
+
     async def tenant_ids_with_users(self) -> tuple[TenantId, ...]:
         # ix_users_tenant_id; users no tiene RLS (tabla global, ADR-024).
         rows = await self._session.scalars(

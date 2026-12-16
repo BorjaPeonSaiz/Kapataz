@@ -120,6 +120,8 @@ async def _load(
         await uow.catalog.add(item)
     for quote in content.quotes:
         await uow.quotes.add(quote)
+        if quote.last_sent_version is not None:
+            await uow.indexing_queue.enqueue_quote(demo.id, quote.id)
     statuses = await _load_history(uow, demo.id, content, now=now, storage=storage, saved=saved)
     return LoadedDemoSpace(
         parent_tenant_id=parent.id,

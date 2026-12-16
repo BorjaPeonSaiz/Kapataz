@@ -1,5 +1,10 @@
 // Textos de usuario en español de España (RNF-11). Claves por funcionalidad.
+import quotes from "./quotes";
+import catalog from "./catalog";
+
 export default {
+  quotes,
+  catalog,
   app: {
     name: "Kapataz",
     skipToContent: "Saltar al contenido",
@@ -7,6 +12,7 @@ export default {
       label: "Principal",
       chat: "Chat",
       documents: "Documentos",
+      quotes: "Presupuestos",
     },
   },
   common: {
@@ -68,6 +74,37 @@ export default {
       pendingActionRejected: "Esa propuesta ya se descartó y no se puede usar.",
       pendingActionNoExecutor: "Todavía no se puede hacer esa acción desde el asistente.",
       pendingActionStateChange: "Esa propuesta ya no admite ese cambio.",
+      pendingActionStale:
+        "Esa propuesta ya no está al día. No se ha guardado nada. Pídesela de nuevo al asistente.",
+      quoteNotFound: "Este presupuesto no existe o ya no está disponible.",
+      versionNotFound: "Esa versión del presupuesto no existe.",
+      quoteInvalid:
+        "El presupuesto tiene datos que no son válidos. Revísalos e inténtalo de nuevo.",
+      lineInvalid: "Una línea no es válida. Revisa el concepto, la cantidad y el precio.",
+      lineNotFound: "Una línea ya no está en el presupuesto. Carga lo último e inténtalo de nuevo.",
+      tooManyLines: "El presupuesto tiene demasiadas líneas. Reparte la obra en dos presupuestos.",
+      missingSendData: "Falta algo para poder enviarlo. No se ha enviado nada.",
+      quoteModified:
+        "Este presupuesto ha cambiado en otro sitio. Carga lo último para seguir editando.",
+      quoteNotEditable:
+        "Este presupuesto ya está enviado, así que no se puede editar. Puedes crear una versión nueva.",
+      newVersionUnsent: "Tienes una versión nueva sin enviar. Envíala o descártala primero.",
+      quoteStateChange: "El presupuesto no admite ese cambio ahora. Recarga para ver cómo está.",
+      quoteNumberOrCustomerImmutable:
+        "El número y el cliente de un presupuesto no se cambian. Para otro cliente, duplica el presupuesto.",
+      sentVersionImmutable: "Una versión enviada no se modifica. Crea una versión nueva.",
+      eventLogImmutable: "El registro de eventos no se puede modificar.",
+      catalogItemNotFound: "Ese concepto no existe o ya no está disponible.",
+      catalogItemInvalid: "El concepto no es válido. Revisa el nombre, la unidad y el precio.",
+      catalogItemDuplicate: "Ya tienes un concepto con este nombre. Elige otro o edita el que hay.",
+      lineCatalogItemNotFound:
+        "El concepto del catálogo de una línea ya no existe. Elígelo de nuevo.",
+      auditEventInvalid: "El evento no es válido.",
+      unitInvalid: "La unidad no es válida. Elige otra de la lista.",
+      similarQuoteNotFound: "El presupuesto parecido, o esa línea suya, ya no existe.",
+      suggestionUnavailable:
+        "Esta sugerencia ya no está disponible: tu histórico ha cambiado desde que la viste.",
+      queryTimeout: "Consultar tus precios está tardando demasiado. Inténtalo de nuevo.",
       unknown:
         "No se ha podido completar la acción. Inténtalo de nuevo; si sigue igual, escríbenos.",
     },
@@ -186,6 +223,46 @@ export default {
       restored: "Conversación recuperada.",
     },
     gone: "La conversación anterior ya no está disponible. Empezamos una nueva.",
+    // docs/07-diseno-presupuestos.md §12.6.
+    proposal: {
+      label: "Propuesta",
+      group: "Propuesta: {title}",
+      draftNote: "Se guarda como borrador: no se envía ni se emite nada.",
+      pending: "Hay una propuesta pendiente de confirmar.",
+      expires: "Puedes confirmarla hasta las {time}.",
+      newCustomer:
+        "Cliente nuevo: «{name}» no está en tus clientes. Se creará al confirmar, solo con el nombre.",
+      unpriced:
+        "{count} línea sin precio: la rellenarás al abrir el presupuesto. | {count} líneas sin precio: las rellenarás al abrir el presupuesto.",
+      subject: "Asunto: {subject}",
+      material: "Es material",
+      lines: "Líneas de la propuesta",
+      restLines: "Resto de líneas de la propuesta",
+      moreLines: "Ver la línea | Ver las {count} líneas",
+      confirm: "Confirmar",
+      discard: "Descartar",
+      confirming: "Creando…",
+      confirmingStatus: "Creando el presupuesto",
+      busy: "Espera a que termine.",
+      checking: "Comprobando la propuesta…",
+      created: "Presupuesto {number} creado como borrador",
+      createdStatus: "Presupuesto {number} creado como borrador.",
+      createdSummary: "{customer} · Total sin IVA: {total}",
+      open: "Abrir el presupuesto",
+      discarded: "Propuesta descartada. No se ha guardado nada.",
+      discardedStatus: "Propuesta descartada.",
+      expired:
+        "Esta propuesta ha caducado. No se ha guardado nada. Pídeselo de nuevo al asistente.",
+      stale:
+        "Esta propuesta ya no está al día: algo ha cambiado desde que la preparé. No se ha guardado nada. Pídeselo de nuevo al asistente.",
+      rate: "Has confirmado muchas propuestas seguidas. Espera {seconds} segundos y vuelve a intentarlo.",
+      error: "No se ha podido crear el presupuesto. No se ha guardado nada. Inténtalo de nuevo.",
+      discardError: "No se ha podido descartar la propuesta. Inténtalo de nuevo.",
+      offline: "No hay conexión. No se ha guardado nada.",
+      unreachable: "No se puede comprobar esta propuesta ahora.",
+      gone: "Esta propuesta ya no está disponible.",
+      retry: "Volver a intentarlo",
+    },
     scrollEnd: "Ir al final",
     scrollEndLabel: "Ir al final de la conversación",
     sources: {

@@ -3,8 +3,8 @@
 Las comparten ``PresidioPseudonymizer`` (que añade el reconocimiento de nombres
 con spaCy) y ``FakePseudonymizer``. Todo trabaja sobre posiciones del texto
 original: cada capa propone tramos (``Span``) y ``resolve`` se queda con los de
-más prioridad cuando se solapan (diccionario > patrones > reconocimiento de
-nombres). Un tramo de menos prioridad que pisa a otro se recorta, no se
+más prioridad cuando se solapan (diccionario > patrones > lo ya tapado >
+reconocimiento de nombres). Un tramo de menos prioridad que pisa a otro se recorta, no se
 descarta entero, para no dejar a la vista la parte que no se solapa.
 
 Las expresiones regulares tienen repeticiones acotadas y clases de caracteres
@@ -13,6 +13,7 @@ retroceso catastrófico (ReDoS).
 """
 
 import re
+import string
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
@@ -40,7 +41,8 @@ class Layer(IntEnum):
 
     DICTIONARY = 0
     PATTERN = 1
-    NER = 2
+    KNOWN = 2
+    NER = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,15 +110,30 @@ def _strip_accents(value: str) -> str:
 
 # ----------------------------------------------------------------- diccionario
 
-_ACCENT_CLASSES = {
-    "a": "aáàâäã",
-    "e": "eéèêë",
-    "i": "iíìîï",
-    "o": "oóòôöõ",
-    "u": "uúùûü",
-    "n": "nñ",
-    "c": "cç",
-}
+
+def _accent_classes() -> dict[str, str]:
+    """Cada letra, con todas sus formas con tilde del alfabeto latino.
+
+    Salen de Unicode y no de una lista a mano: a una lista con las tildes del
+    español le faltaba la «ă», y «Cătălin» no casaba consigo mismo (S7-R-05).
+    """
+    classes = {letter: letter for letter in string.ascii_letters}
+    for code in (*range(0x00C0, 0x0250), *range(0x1E00, 0x1F00)):
+        base = _strip_accents(chr(code))
+        if base in classes:
+            classes[base] += chr(code)
+    return classes
+
+
+_ACCENT_CLASSES = _accent_classes()
+
+
+def _any_accent(char: str) -> str:
+    """Patrón de un carácter con cualquier tilde, en su misma caja."""
+    accents = _ACCENT_CLASSES.get(_strip_accents(char))
+    return f"[{accents}{char}]" if accents else re.escape(char)
+
+
 _LEGAL_FORM = re.compile(
     r"[\s,]+(?:S\.?\s?L\.?(?:\s?[UNP]\.?)?|S\.?\s?A\.?(?:\s?U\.?)?|S\.?\s?Coop\.?|C\.?\s?B\.?"
     r"|S\.?\s?C\.?|S\.?\s?L\.?\s?L\.?)\s*$",
@@ -124,19 +141,32 @@ _LEGAL_FORM = re.compile(
 )
 _CAPITALIZED_WORD = re.compile(r"^[^\W\d_][^\W\d_'’.-]*(?:['’.-][^\W\d_]+)*\.?$")
 MIN_VARIANT_LENGTH = 6
+_JSON_ESCAPE = re.compile(r'\\(["\\])')
+
+
+def _json_forms(value: str) -> tuple[str, ...]:
+    """El valor tal cual, como lo escribe JSON y sin los escapes de JSON (S7-01).
+
+    En el resultado de una herramienta, que es JSON, las comillas y las barras
+    van escapadas; y un valor reconocido ahí puede volver después en un texto
+    normal. Son alternativas completas: un escape opcional en cada carácter se
+    prueba de forma exponencial con una serie de barras (S7-R-01).
+    """
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return tuple(dict.fromkeys((value, escaped, _JSON_ESCAPE.sub(r"\1", value))))
+
+
+def _whole_word(forms: Iterable[str]) -> str:
+    return r"(?<!\w)(?:" + "|".join(forms) + r")(?!\w)"
+
+
+def _loose_form(value: str) -> str:
+    return "".join(r"\s+" if char == " " else _any_accent(char) for char in value)
 
 
 def _loose_text_pattern(value: str) -> str:
     """Patrón de un nombre o una dirección: sin distinguir mayúsculas, tildes ni espacios."""
-    parts: list[str] = []
-    for char in " ".join(value.split()):
-        if char == " ":
-            parts.append(r"\s+")
-            continue
-        base = _strip_accents(char).lower()
-        accents = _ACCENT_CLASSES.get(base)
-        parts.append(f"[{accents}]" if accents else re.escape(char))
-    return r"(?<!\w)" + "".join(parts) + r"(?!\w)"
+    return _whole_word(_loose_form(form) for form in _json_forms(" ".join(value.split())))
 
 
 def _loose_identifier_pattern(value: str, *, separators: str) -> str:
@@ -252,18 +282,102 @@ def dictionary_entries(dictionary: AccountDictionary) -> tuple[_DictionaryEntry,
     return tuple(entry for party in dictionary.parties for entry in _party_entries(party))
 
 
-def dictionary_spans(text: str, entries: Iterable[_DictionaryEntry]) -> list[Span]:
+def dictionary_spans(
+    text: str, entries: Iterable[_DictionaryEntry], *, layer: Layer = Layer.DICTIONARY
+) -> list[Span]:
     return [
         Span(
             match.start(),
             match.end(),
             entry.kind,
-            Layer.DICTIONARY,
+            layer,
             entry.key,
             entry.canonical,
         )
         for entry in entries
         for match in entry.pattern.finditer(text)
+    ]
+
+
+# ----------------------------------------------------------------- lo que ya está en la tabla
+#
+# Un nombre que el reconocimiento encontró en el mensaje puede no verlo en el
+# resultado de una herramienta, donde va dentro de un JSON (S7-01). Con
+# ``reuse_aliases``, cada nombre o lugar de la tabla se busca como si estuviera
+# registrado y recibe el mismo seudónimo.
+
+_KNOWN_KINDS = frozenset(
+    {AliasKind.PERSON, AliasKind.ORGANIZATION, AliasKind.LOCATION, AliasKind.ADDRESS}
+)
+# Menos letras («3 A», «de») es un resto de una dirección, no un dato que buscar.
+_MIN_KNOWN_LETTERS = 3
+# Lo que escribe la aplicación en un resultado: las etiquetas, las claves de
+# JSON y los marcadores de importe. Va en minúsculas, sin datos, y no se toca:
+# un resto de dirección como «ref» rompería el bloque (S7-R-02).
+_STRUCTURE = re.compile(
+    r"</?[a-z_]+(?: [a-z_]+=\"[a-z0-9_]*\")*>"
+    r"|(?<!\\)\"[a-z0-9_]+\":"
+    r"|⟦[a-z0-9_.]+⟧"
+)
+
+
+def _cased_form(value: str) -> str:
+    """Una sola palabra, con cualquier tilde; las mayúsculas las distingue quien compila."""
+    return "".join(_any_accent(char) for char in value)
+
+
+def _known_pattern(value: str) -> re.Pattern[str]:
+    """Varias palabras, como un nombre registrado; una sola, con sus mayúsculas.
+
+    «Luz» o «Baños» pueden ser un nombre: sin distinguir mayúsculas se taparía
+    «punto de luz». También se busca entera en mayúsculas y solo con la inicial.
+    """
+    if len(value.split()) > 1:
+        return re.compile(_loose_text_pattern(value), re.IGNORECASE)
+    cased = dict.fromkeys((value, value.upper(), value.capitalize()))
+    return re.compile(
+        _whole_word(_cased_form(form) for word in cased for form in _json_forms(word))
+    )
+
+
+def _worth_searching(value: str) -> bool:
+    # Sin ninguna mayúscula no es un nombre: es un resto de un tramo pisado.
+    return sum(char.isalpha() for char in value) >= _MIN_KNOWN_LETTERS and any(
+        char.isupper() for char in value
+    )
+
+
+def known_entries(table: AliasTable) -> tuple[_DictionaryEntry, ...]:
+    """Los nombres y lugares de la tabla, con las formas cortas de los de persona.
+
+    Una forma corta tiene su propio seudónimo, no el del nombre entero: puede
+    ser de otra persona, y al restituirla saldría un nombre que no es el suyo.
+    """
+    values = {
+        (alias.kind, variant)
+        for alias in table
+        if alias.kind in _KNOWN_KINDS and _worth_searching(alias.value)
+        for variant in (
+            alias.value,
+            *(name_variants(alias.value) if alias.kind is AliasKind.PERSON else ()),
+        )
+    }
+    return tuple(
+        _DictionaryEntry(_known_pattern(value), kind, text_key(value), value)
+        for kind, value in sorted(values)
+    )
+
+
+def known_spans(text: str, entries: Iterable[_DictionaryEntry]) -> list[Span]:
+    """Dónde aparece lo conocido, sin tocar lo que escribe la aplicación (``_STRUCTURE``)."""
+    found = dictionary_spans(text, entries, layer=Layer.KNOWN)
+    if not found:
+        return []
+    structure = [match.span() for match in _STRUCTURE.finditer(text)]
+    return [
+        span
+        for span in found
+        if not any(start < span.end and span.start < end for start, end in structure)
     ]
 
 
@@ -761,6 +875,11 @@ def _verify(output: str, entries: Iterable[_DictionaryEntry]) -> None:
             raise PseudonymizationError("Queda un dato registrado sin seudonimizar.")
 
 
+def _known_left(output: str, known: tuple[_DictionaryEntry, ...]) -> list[Span]:
+    view, positions = compatible_view(output)
+    return [*known_spans(output, known), *_to_original(known_spans(view, known), positions)]
+
+
 def pseudonymize_text(
     text: str,
     dictionary: AccountDictionary,
@@ -769,11 +888,15 @@ def pseudonymize_text(
     extra_spans: Callable[[str], Iterable[Span]] | None = None,
     accept_piece: Callable[[str], bool] | None = None,
     ocr_tolerant: bool = False,
+    reuse_aliases: bool = False,
 ) -> str:
     """Las tres capas sobre ``text``. ``extra_spans`` es la capa de reconocimiento de nombres.
 
     ``ocr_tolerant``: el texto es de una página escaneada; el diccionario se
     busca también con errores de OCR (``ocr_dictionary_spans``).
+
+    ``reuse_aliases``: lo que ya está en ``table`` se tapa también aquí, aunque
+    ninguna otra capa lo reconozca en este texto, y la comprobación final lo busca.
 
     Si falla, la tabla puede haber recibido equivalencias nuevas, pero no sale
     ningún texto: quien llama descarta la petición.
@@ -790,5 +913,19 @@ def pseudonymize_text(
     if extra_spans is not None:
         spans.extend(extra_spans(neutral))
     output = apply(neutral, resolve(neutral, spans, accept_piece=accept_piece), table)
+    if reuse_aliases:
+        # La primera pasada ya ha dejado en la tabla lo de este texto: así se
+        # tapa también un nombre repetido que solo se reconoció una vez.
+        known = known_entries(table)
+        spans.extend(known_spans(neutral, known))
+        if view != neutral:
+            spans.extend(_to_original(known_spans(view, known), positions))
+        output = apply(neutral, resolve(neutral, spans, accept_piece=accept_piece), table)
+        # Un nombre pegado a otro dato («…xxxZorro») solo queda suelto al tapar
+        # ese dato: se busca otra vez en la salida antes de fallar (S7-R-04).
+        if left := _known_left(output, known):
+            output = apply(output, resolve(output, left, accept_piece=accept_piece), table)
+            if _known_left(output, known):
+                raise PseudonymizationError("Queda un nombre ya tapado sin seudonimizar.")
     verify(output, entries)
     return output

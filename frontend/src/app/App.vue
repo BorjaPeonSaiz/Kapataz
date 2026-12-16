@@ -13,13 +13,18 @@ const showHeader = computed(() => route.meta.requiresAuth === true);
 const links = [
   { name: "chat", label: "app.nav.chat", names: ["chat"] },
   { name: "documents", label: "app.nav.documents", names: ["documents", "document-review"] },
+  {
+    name: "quotes",
+    label: "app.nav.quotes",
+    names: ["quotes", "quote-new", "quote", "quote-pdf", "quote-version", "catalog"],
+  },
 ] as const;
 
 // "Documentos" también está activo en el detalle de un documento.
 const isCurrent = (names: readonly string[]) => names.includes(String(route.name));
 
 const BASE =
-  "focus-ring inline-flex min-h-11 items-center border-b-4 px-3 font-medium no-underline";
+  "focus-ring inline-flex min-h-11 items-center border-b-4 px-2 text-sm font-medium no-underline sm:px-3 sm:text-base";
 </script>
 
 <template>
@@ -34,7 +39,9 @@ const BASE =
     class="flex h-[var(--app-header-h)] items-center justify-between gap-2 border-b border-border bg-surface px-4 sm:px-6"
     data-testid="app-header"
   >
-    <span class="font-display text-xl font-semibold text-text">{{ t("app.name") }}</span>
+    <span class="font-display text-xl font-semibold text-text max-[380px]:sr-only">{{
+      t("app.name")
+    }}</span>
     <nav :aria-label="t('app.nav.label')" class="flex items-center gap-1">
       <RouterLink
         v-for="l in links"

@@ -1,7 +1,7 @@
 """Unidad de trabajo con SQLAlchemy: una transacción por caso de uso (ADR-001, ADR-024).
 
 Las reglas que guarda la base de datos con SQLSTATE propio y problema en la
-API (``KZF02``, ``KZF08``) salen de aquí como errores de la aplicación
+API (``KZF02``, ``KZF08``, ``KZQ0x``, ``KZA01``) salen de aquí como errores de la aplicación
 (``sql_errors``): ni los casos de uso ni la API conocen los SQLSTATE.
 """
 
@@ -14,6 +14,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from kapataz.application.ports.ai_usage import AiUsageRepository
+from kapataz.application.ports.audit import AuditEventRepository
 from kapataz.application.ports.billing_queries import BillingQueries
 from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import HistoricalRepository, SourceDocumentRepository
@@ -34,6 +35,7 @@ from kapataz.application.ports.search import IndexingQueue, SearchIndexRepositor
 from kapataz.domain.accounts.model import TenantId
 from kapataz.infrastructure.persistence.account_repository import SqlAccountRepository
 from kapataz.infrastructure.persistence.ai_usage_repository import SqlAiUsageRepository
+from kapataz.infrastructure.persistence.audit_repository import SqlAuditEventRepository
 from kapataz.infrastructure.persistence.billing_chain_repository import (
     SqlBillingChainRepository,
     SqlSeriesCounterRepository,
@@ -90,6 +92,7 @@ class SqlAlchemyUnitOfWork:
         self._billing_queries = SqlBillingQueries(session, self._scope)
         self._conversation_retention = SqlConversationRetention(session, self._scope)
         self._pending_actions = SqlPendingActionRepository(session, self._scope)
+        self._audit_events = SqlAuditEventRepository(session, self._scope)
 
     @property
     def accounts(self) -> AccountRepository:
@@ -162,6 +165,10 @@ class SqlAlchemyUnitOfWork:
     @property
     def pending_actions(self) -> PendingActionRepository:
         return self._pending_actions
+
+    @property
+    def audit_events(self) -> AuditEventRepository:
+        return self._audit_events
 
     async def set_tenant(self, tenant_id: TenantId) -> None:
         await self._session.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})

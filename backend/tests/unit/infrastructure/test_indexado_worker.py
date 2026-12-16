@@ -16,19 +16,25 @@ from procrastinate.testing import InMemoryConnector
 from kapataz.application.use_cases.ingest_document import IngestDocument
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
+from kapataz.application.use_cases.search.index_quote import IndexQuote
 from kapataz.infrastructure.embeddings.fake_embeddings import FakeEmbeddings
 from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
 from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
-from kapataz.infrastructure.queue.sql_queue import INDEX_DOCUMENT_TASK, INDEXING_QUEUE
+from kapataz.infrastructure.queue.sql_queue import (
+    INDEX_DOCUMENT_TASK,
+    INDEX_QUOTE_TASK,
+    INDEXING_QUEUE,
+)
 from kapataz.infrastructure.queue.worker_app import (
     WORKER_QUEUES,
     build_procrastinate_app,
     run_worker,
 )
-from tests.billing_support import add_customer, create_account
+from tests.billing_support import SEED_AT, add_customer, create_account
 from tests.documents_support import add_approved
 from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
+from tests.quote_support import add_quote
 
 pytestmark = pytest.mark.req("RF-CO-04")
 
@@ -38,7 +44,15 @@ class _AliveProbe:
         return True
 
 
-def _run(factory, index, tmp_path: Path, jobs: list[dict[str, str]]) -> dict[int, str]:
+def _run(
+    factory,
+    index,
+    tmp_path: Path,
+    jobs: list[dict[str, str]],
+    *,
+    task: str = INDEX_DOCUMENT_TASK,
+    index_quote: IndexQuote | None = None,
+) -> dict[int, str]:
     """Encola ``jobs`` de indexado, vacía la cola y devuelve el estado de las que quedan.
 
     El worker borra las que terminan bien (``delete_jobs="successful"``): una
@@ -56,7 +70,7 @@ def _run(factory, index, tmp_path: Path, jobs: list[dict[str, str]]) -> dict[int
         connector = InMemoryConnector()
         with app.replace_connector(connector) as memory_app:
             for args in jobs:
-                await memory_app.configure_task(INDEX_DOCUMENT_TASK).defer_async(**args)
+                await memory_app.configure_task(task).defer_async(**args)
             await run_worker(
                 memory_app,
                 ingest,
@@ -65,11 +79,12 @@ def _run(factory, index, tmp_path: Path, jobs: list[dict[str, str]]) -> dict[int
                 wait=False,
                 install_signal_handlers=False,
                 index=index,
+                index_quote=index_quote,
             )
         return {
             job_id: job["status"]
             for job_id, job in connector.jobs.items()
-            if job["task_name"] == INDEX_DOCUMENT_TASK
+            if job["task_name"] == task
         }
 
     return asyncio.run(scenario())
@@ -154,3 +169,55 @@ def test_sin_indexado_configurado_la_tarea_falla(tmp_path):
 
     # Falla y espera su reintento: no se da por hecha.
     assert list(statuses.values()) == ["todo"]
+
+
+# ------------------------------------------------------------ presupuestos de la app
+
+
+@pytest.mark.req("RF-PR-02")
+def test_la_tarea_indexa_el_presupuesto_enviado_y_registra_solo_conteos(tmp_path, captured_logs):
+    factory = MemoryUnitOfWorkFactory()
+    tenant_id = asyncio.run(create_account(factory))
+    customer_id = asyncio.run(add_customer(factory, tenant_id))
+    quote = asyncio.run(add_quote(factory, tenant_id, customer_id, sent_at=SEED_AT))
+
+    statuses = _run(
+        factory,
+        None,
+        tmp_path,
+        [{"tenant_id": str(tenant_id), "quote_id": str(quote.id)}],
+        task=INDEX_QUOTE_TASK,
+        index_quote=IndexQuote(factory, FakeEmbeddings()),
+    )
+
+    assert statuses == {}
+    stored = factory.state.search_index[quote.id]
+    logged = captured_logs.getvalue()
+    events = [json.loads(line) for line in logged.splitlines()]
+    [done] = [event for event in events if event["event"] == "indexado_terminado"]
+    assert (done["use_case"], done["estado"]) == ("IndexQuote", "indexado")
+    assert done["fragmentos"] == len(stored.chunks)
+    assert (done["tenant_id"], done["quote_id"]) == (str(tenant_id), str(quote.id))
+    assert not [chunk.text for chunk in stored.chunks if chunk.text in logged]
+
+
+@pytest.mark.req("RN-10")
+@pytest.mark.parametrize(
+    "args",
+    [{"tenant_id": "no-es-un-uuid", "quote_id": str(uuid4())}, {"quote_id": str(uuid4())}],
+    ids=["cuenta-no-valida", "sin-cuenta"],
+)
+def test_un_presupuesto_sin_cuenta_valida_se_rechaza(tmp_path, args):
+    factory = MemoryUnitOfWorkFactory()
+
+    statuses = _run(
+        factory,
+        None,
+        tmp_path,
+        [args],
+        task=INDEX_QUOTE_TASK,
+        index_quote=IndexQuote(factory, FakeEmbeddings()),
+    )
+
+    assert list(statuses.values()) == ["failed"]
+    assert factory.state.search_index == {}

@@ -15,6 +15,8 @@ Dockerfile text eol=lf
 # podría tomarlos por texto y cambiarles los finales de línea. Los JSON de la
 # verdad de referencia van siempre con LF porque el manifiesto guarda su SHA-256.
 *.pdf binary
+# Fuentes que incrusta el PDF (docs/07 §10.1).
+*.ttf binary
 evals/**/*.json text eol=lf
 
 # Registro acumulado del gasto de las evaluaciones de pago (S6-01, S6-R-01):

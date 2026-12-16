@@ -52,7 +52,7 @@ from kapataz.infrastructure.queue.worker_app import (
     run_worker,
 )
 from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage
-from tests.billing_support import SEED_AT, create_account
+from tests.billing_support import SEED_AT, add_account_user, create_account
 from tests.documents_support import add_in_review
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import run_sql
@@ -332,6 +332,7 @@ def test_la_orden_de_reindexado_contra_postgresql(
 @pytest.mark.req("RF-CF-04")
 def test_seed_demo_deja_la_demo_indexada(database, app_factory, monkeypatch, tmp_path, capsys):
     tenant_id = asyncio.run(create_account(app_factory))
+    asyncio.run(add_account_user(app_factory, tenant_id))
     monkeypatch.setattr(
         seed_demo,
         "open_database",
@@ -361,4 +362,15 @@ def test_seed_demo_deja_la_demo_indexada(database, app_factory, monkeypatch, tmp
     )
     assert approved > 0
     assert indexed == approved
-    assert f"indexados={approved} " in capsys.readouterr().out
+    # Y los presupuestos enviados de la app, con su última versión (Bloque 7).
+    [[sent, quotes]] = run_sql(
+        database,
+        OWNER_ROLE,
+        "SELECT (SELECT count(DISTINCT quote_id) FROM quote_versions "
+        "WHERE tenant_id = :t AND sent_at IS NOT NULL), "
+        "(SELECT count(DISTINCT quote_version_id) FROM chunks WHERE tenant_id = :t)",
+        {"t": demo},
+    )
+    assert sent > 0
+    assert quotes == sent
+    assert f"indexados={approved + sent} " in capsys.readouterr().out

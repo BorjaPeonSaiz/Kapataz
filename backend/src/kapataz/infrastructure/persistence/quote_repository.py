@@ -1,30 +1,66 @@
-"""Repositorio de presupuestos con sus versiones y líneas (RF-PR-01 a RF-PR-07)."""
+"""Repositorio de presupuestos con sus versiones y líneas (RF-PR-01 a RF-PR-07, ADR-034).
+
+- **Número** (``next_number``): ``MAX(number) + 1`` de la cuenta, la serie y el
+  año, con ``pg_advisory_xact_lock`` sobre los tres; ``uq_quotes_number`` es
+  su índice y la última barrera.
+- **Bloqueo optimista** (``save``): ``UPDATE … WHERE lock_version = :leído``,
+  que lo incrementa. Sin fila actualizada, ``QuoteModifiedError`` (409).
+- **Versión enviada** (``KZQ02``): ni ella ni sus líneas cambian. Una versión
+  se inserta sin ``sent_at``, después sus líneas y, si está enviada, se marca
+  al final: es el único cambio que el trigger admite en una versión.
+- **Escrituras con SQL de Core**, sin el mapa de identidades de la sesión:
+  el caso de uso lee el presupuesto y lo guarda en la misma unidad de trabajo,
+  y una línea que se borra y se vuelve a insertar con su id chocaría con la
+  que se leyó. Las lecturas piden ``populate_existing`` por lo mismo.
+
+Filtra por la cuenta fijada (``TenantScope``) y RLS vuelve a hacerlo.
+"""
 
 from collections import defaultdict
-from typing import TYPE_CHECKING
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import replace
+from datetime import date
+from typing import Any, Final
+from uuid import UUID
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import Select, String, cast, delete, func, insert, or_, select, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
+from kapataz.application.ports.repositories import QuoteCursor, QuoteListItem
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.codes import RecipientType
+from kapataz.domain.billing.errors import QuoteModifiedError
 from kapataz.domain.billing.ids import QuoteId, QuoteLineId, QuoteVersionId
+from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.quote import (
+    PriceReferenceKind,
     PriceSource,
     PriceSourceKind,
     Quote,
     QuoteLine,
     QuoteStatus,
     QuoteVersion,
+    ReplacedProposal,
 )
 from kapataz.domain.customers.model import CustomerId
-from kapataz.infrastructure.persistence.tables import QuoteLineRow, QuoteRow, QuoteVersionRow
+from kapataz.infrastructure.persistence.like import LIKE_ESCAPE, escape_like
+from kapataz.infrastructure.persistence.tables import (
+    CustomerRow,
+    QuoteLineRow,
+    QuoteRow,
+    QuoteVersionRow,
+)
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
 
-if TYPE_CHECKING:
-    from uuid import UUID
+# Mismo texto que ``Quote.ensure_lock_version``: la pantalla decide por el slug.
+_MODIFIED = "El presupuesto ha cambiado desde que lo abriste."
+# Clave del bloqueo consultivo de la numeración: cuenta, serie y año.
+_NUMBER_LOCK = text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
+# Ancho de la secuencia en el número impreso (``DocumentNumber.__str__``).
+_SEQUENCE_WIDTH: Final = 4
 
 
 class SqlQuoteRepository:
@@ -32,10 +68,223 @@ class SqlQuoteRepository:
         self._session = session
         self._scope = scope
 
+    # ------------------------------------------------------------ lectura
+
+    async def get(self, quote_id: QuoteId) -> Quote | None:
+        row = await self._session.scalar(
+            select(QuoteRow)
+            .where(QuoteRow.tenant_id == self._scope.tenant_id, QuoteRow.id == quote_id)
+            .execution_options(populate_existing=True)
+        )
+        if row is None:
+            return None
+        [quote] = await self._aggregates([row])
+        return quote
+
+    async def get_version(self, version_id: QuoteVersionId) -> QuoteVersion | None:
+        tenant_id = self._scope.tenant_id
+        row = await self._session.scalar(
+            select(QuoteVersionRow)
+            .where(QuoteVersionRow.tenant_id == tenant_id, QuoteVersionRow.id == version_id)
+            .execution_options(populate_existing=True)
+        )
+        if row is None:
+            return None
+        lines = await self._lines_by_version([row.id])
+        return _to_version(row, lines[row.id])
+
+    async def list_page(
+        self,
+        *,
+        statuses: Collection[QuoteStatus] | None,
+        search: str | None,
+        after: QuoteCursor | None,
+        limit: int,
+    ) -> tuple[QuoteListItem, ...]:
+        # ix_quotes_tenant_id_created_at: la cuenta y el orden por fecha.
+        query = self._listed(select(QuoteRow, CustomerRow.name), search)
+        if statuses:
+            query = query.where(QuoteRow.status.in_(sorted(status.value for status in statuses)))
+        if after is not None:
+            query = query.where(
+                tuple_(QuoteRow.created_at, QuoteRow.id) < tuple_(after.created_at, after.id)
+            )
+        rows = (
+            await self._session.execute(
+                query.order_by(QuoteRow.created_at.desc(), QuoteRow.id.desc())
+                .limit(limit)
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+        quotes = await self._aggregates([row[0] for row in rows])
+        return tuple(
+            QuoteListItem(quote=quote, customer_name=row[1])
+            for quote, row in zip(quotes, rows, strict=True)
+        )
+
+    async def count_by_status(self, *, search: str | None) -> Mapping[QuoteStatus, int]:
+        query = self._listed(select(QuoteRow.status, func.count()), search).group_by(
+            QuoteRow.status
+        )
+        rows = (await self._session.execute(query)).all()
+        return {QuoteStatus(status): count for status, count in rows}
+
+    async def numbers_of(self, quote_ids: Collection[QuoteId]) -> Mapping[QuoteId, DocumentNumber]:
+        if not quote_ids:
+            return {}
+        rows = await self._session.execute(
+            select(QuoteRow.id, QuoteRow.series, QuoteRow.year, QuoteRow.number).where(
+                QuoteRow.tenant_id == self._scope.tenant_id, QuoteRow.id.in_(list(quote_ids))
+            )
+        )
+        return {
+            QuoteId(row.id): DocumentNumber(Series(row.series), row.year, row.number)
+            for row in rows
+        }
+
+    async def expirable(self, today: date) -> tuple[QuoteId, ...]:
+        # ix_quotes_tenant_id_sent: solo los enviados de la cuenta. Un enviado
+        # tiene enviada su versión actual, que es la última.
+        tenant_id = self._scope.tenant_id
+        later = aliased(QuoteVersionRow)
+        newer_exists = (
+            select(later.id)
+            .where(
+                later.tenant_id == QuoteVersionRow.tenant_id,
+                later.quote_id == QuoteVersionRow.quote_id,
+                later.version > QuoteVersionRow.version,
+            )
+            .exists()
+        )
+        rows = await self._session.scalars(
+            select(QuoteRow.id)
+            .join(
+                QuoteVersionRow,
+                (QuoteVersionRow.tenant_id == QuoteRow.tenant_id)
+                & (QuoteVersionRow.quote_id == QuoteRow.id),
+            )
+            .where(
+                QuoteRow.tenant_id == tenant_id,
+                QuoteRow.status == QuoteStatus.SENT.value,
+                ~newer_exists,
+                QuoteVersionRow.valid_until < today,
+            )
+            .order_by(QuoteRow.created_at, QuoteRow.id)
+        )
+        return tuple(QuoteId(quote_id) for quote_id in rows)
+
+    def _listed[*Ts](self, query: Select[*Ts], search: str | None) -> Select[*Ts]:
+        """La consulta del listado en la cuenta fijada, con la búsqueda si la hay."""
+        tenant_id = self._scope.tenant_id
+        query = query.join(
+            CustomerRow,
+            (CustomerRow.tenant_id == QuoteRow.tenant_id)
+            & (CustomerRow.id == QuoteRow.customer_id),
+        ).where(QuoteRow.tenant_id == tenant_id)
+        if not search:
+            return query
+        # Sin acentos ni mayúsculas, como el buscador de clientes (customer_name_key).
+        pattern = func.concat("%", func.customer_name_key(cast(escape_like(search), String)), "%")
+        subject = (
+            select(QuoteVersionRow.subject)
+            .where(
+                QuoteVersionRow.tenant_id == QuoteRow.tenant_id,
+                QuoteVersionRow.quote_id == QuoteRow.id,
+            )
+            .order_by(QuoteVersionRow.version.desc())
+            .limit(1)
+            .scalar_subquery()
+        )
+        # Como ``DocumentNumber.__str__``: al menos cuatro cifras, sin recortar
+        # las que pasen (lpad recorta si la longitud es menor que el texto).
+        sequence = cast(QuoteRow.number, String)
+        number = func.concat(
+            QuoteRow.series,
+            "-",
+            cast(QuoteRow.year, String),
+            "-",
+            func.lpad(sequence, func.greatest(_SEQUENCE_WIDTH, func.length(sequence)), "0"),
+        )
+        return query.where(
+            or_(
+                func.customer_name_key(cast(number, String)).like(pattern, escape=LIKE_ESCAPE),
+                func.customer_name_key(CustomerRow.name).like(pattern, escape=LIKE_ESCAPE),
+                func.customer_name_key(subject).like(pattern, escape=LIKE_ESCAPE),
+            )
+        )
+
+    async def _aggregates(self, rows: Sequence[QuoteRow]) -> list[Quote]:
+        """Los presupuestos de ``rows``, con sus versiones y líneas, en el mismo orden."""
+        if not rows:
+            return []
+        tenant_id = self._scope.tenant_id
+        version_rows = (
+            await self._session.scalars(
+                select(QuoteVersionRow)
+                .where(
+                    QuoteVersionRow.tenant_id == tenant_id,
+                    QuoteVersionRow.quote_id.in_([row.id for row in rows]),
+                )
+                .order_by(QuoteVersionRow.quote_id, QuoteVersionRow.version)
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+        lines = await self._lines_by_version([row.id for row in version_rows])
+        versions: dict[UUID, list[QuoteVersion]] = defaultdict(list)
+        for version_row in version_rows:
+            versions[version_row.quote_id].append(_to_version(version_row, lines[version_row.id]))
+        return [
+            Quote(
+                id=QuoteId(row.id),
+                tenant_id=TenantId(row.tenant_id),
+                customer_id=CustomerId(row.customer_id),
+                number=DocumentNumber(Series(row.series), row.year, row.number),
+                status=QuoteStatus(row.status),
+                versions=tuple(versions[row.id]),
+                created_at=row.created_at,
+                lock_version=row.lock_version,
+            )
+            for row in rows
+        ]
+
+    async def _lines_by_version(self, version_ids: list[UUID]) -> dict[UUID, list[QuoteLine]]:
+        lines: dict[UUID, list[QuoteLine]] = defaultdict(list)
+        if not version_ids:
+            return lines
+        line_rows = await self._session.scalars(
+            select(QuoteLineRow)
+            .where(
+                QuoteLineRow.tenant_id == self._scope.tenant_id,
+                QuoteLineRow.quote_version_id.in_(version_ids),
+            )
+            .order_by(QuoteLineRow.quote_version_id, QuoteLineRow.position)
+            .execution_options(populate_existing=True)
+        )
+        for line_row in line_rows:
+            lines[line_row.quote_version_id].append(_to_line(line_row))
+        return lines
+
+    # ------------------------------------------------------------ escritura
+
+    async def next_number(self, series: Series, year: int) -> DocumentNumber:
+        tenant_id = self._scope.tenant_id
+        # Se suelta al acabar la transacción: la siguiente alta ya ve este número.
+        key = f"kapataz.quote_number:{tenant_id}:{series.code}:{year}"
+        await self._session.execute(_NUMBER_LOCK, {"key": key})
+        # uq_quotes_number (tenant_id, series, year, number): el máximo es una lectura del índice.
+        last = await self._session.scalar(
+            select(func.max(QuoteRow.number)).where(
+                QuoteRow.tenant_id == tenant_id,
+                QuoteRow.series == series.code,
+                QuoteRow.year == year,
+            )
+        )
+        return DocumentNumber(series, year, (last or 0) + 1)
+
     async def add(self, quote: Quote) -> None:
         self._scope.check(quote.tenant_id)
-        self._session.add(
-            QuoteRow(
+        await self._session.execute(
+            insert(QuoteRow).values(
                 id=quote.id,
                 tenant_id=quote.tenant_id,
                 customer_id=quote.customer_id,
@@ -44,80 +293,48 @@ class SqlQuoteRepository:
                 number=quote.number.sequence,
                 status=quote.status.value,
                 created_at=quote.created_at,
+                lock_version=quote.lock_version,
             )
         )
-        await self._session.flush()
         for version in quote.versions:
             await self._insert_version(quote, version)
 
-    async def get(self, quote_id: QuoteId) -> Quote | None:
-        tenant_id = self._scope.tenant_id
-        row = await self._session.scalar(
-            select(QuoteRow).where(QuoteRow.tenant_id == tenant_id, QuoteRow.id == quote_id)
-        )
-        if row is None:
-            return None
-        version_rows = (
-            await self._session.scalars(
-                select(QuoteVersionRow)
-                .where(QuoteVersionRow.tenant_id == tenant_id, QuoteVersionRow.quote_id == quote_id)
-                .order_by(QuoteVersionRow.version)
-            )
-        ).all()
-        line_rows = await self._session.scalars(
-            select(QuoteLineRow)
-            .where(
-                QuoteLineRow.tenant_id == tenant_id,
-                QuoteLineRow.quote_version_id.in_([v.id for v in version_rows]),
-            )
-            .order_by(QuoteLineRow.position)
-        )
-        lines_by_version: dict[UUID, list[QuoteLine]] = defaultdict(list)
-        for line_row in line_rows:
-            lines_by_version[line_row.quote_version_id].append(_to_line(line_row))
-        return Quote(
-            id=QuoteId(row.id),
-            tenant_id=TenantId(row.tenant_id),
-            customer_id=CustomerId(row.customer_id),
-            number=DocumentNumber(Series(row.series), row.year, row.number),
-            status=QuoteStatus(row.status),
-            versions=tuple(
-                _to_version(version_row, lines_by_version[version_row.id])
-                for version_row in version_rows
-            ),
-            created_at=row.created_at,
-        )
+    async def save(self, quote: Quote) -> Quote:
+        """Estado, versiones nuevas, la de un borrador reescrita, enviada o descartada.
 
-    async def get_version(self, version_id: QuoteVersionId) -> QuoteVersion | None:
-        tenant_id = self._scope.tenant_id
-        row = await self._session.scalar(
-            select(QuoteVersionRow).where(
-                QuoteVersionRow.tenant_id == tenant_id, QuoteVersionRow.id == version_id
-            )
-        )
-        if row is None:
-            return None
-        line_rows = await self._session.scalars(
-            select(QuoteLineRow)
-            .where(QuoteLineRow.tenant_id == tenant_id, QuoteLineRow.quote_version_id == row.id)
-            .order_by(QuoteLineRow.position)
-        )
-        return _to_version(row, [_to_line(line_row) for line_row in line_rows])
-
-    async def save(self, quote: Quote) -> None:
-        """Estado, versiones nuevas y, en un borrador, su versión actual reescrita."""
+        Una versión ya enviada no se vuelve a escribir (no puede cambiar) y
+        quitarla del presupuesto la borraría, que ``KZQ02`` rechaza.
+        """
         self._scope.check(quote.tenant_id)
         tenant_id = self._scope.tenant_id
-        await self._session.execute(
+        # La fila queda bloqueada hasta el final: otro save espera y, al seguir,
+        # ya no encuentra el lock_version que leyó.
+        lock_version = await self._session.scalar(
             update(QuoteRow)
-            .where(QuoteRow.tenant_id == tenant_id, QuoteRow.id == quote.id)
-            .values(status=quote.status.value)
+            .where(
+                QuoteRow.tenant_id == tenant_id,
+                QuoteRow.id == quote.id,
+                QuoteRow.lock_version == quote.lock_version,
+            )
+            .values(
+                status=quote.status.value,
+                lock_version=QuoteRow.lock_version + 1,
+                # Se escriben aunque no cambien: si cambian, KZQ01 lo rechaza.
+                customer_id=quote.customer_id,
+                series=quote.number.series.code,
+                year=quote.number.year,
+                number=quote.number.sequence,
+            )
+            .returning(QuoteRow.lock_version)
+            .execution_options(synchronize_session=False)
         )
+        if lock_version is None:
+            raise QuoteModifiedError(_MODIFIED)
         stored = {
-            row.id: row.version
+            row.id: row.sent_at
             for row in (
                 await self._session.execute(
-                    select(QuoteVersionRow.id, QuoteVersionRow.version).where(
+                    select(QuoteVersionRow.id, QuoteVersionRow.sent_at).where(
                         QuoteVersionRow.tenant_id == tenant_id,
                         QuoteVersionRow.quote_id == quote.id,
                     )
@@ -125,75 +342,137 @@ class SqlQuoteRepository:
             ).all()
         }
         current_ids = {version.id for version in quote.versions}
-        replaced = [version_id for version_id in stored if version_id not in current_ids]
-        if replaced:
-            # La versión de un borrador sustituida por otra con id nuevo (sus
-            # líneas se van en cascada).
+        dropped = [version_id for version_id in stored if version_id not in current_ids]
+        if dropped:
+            # La versión de un borrador sustituida por otra con id nuevo, o la
+            # versión nueva descartada (sus líneas se van en cascada). Una
+            # enviada no se borra: KZQ02.
             await self._session.execute(
-                delete(QuoteVersionRow).where(
-                    QuoteVersionRow.tenant_id == tenant_id, QuoteVersionRow.id.in_(replaced)
-                )
+                delete(QuoteVersionRow)
+                .where(QuoteVersionRow.tenant_id == tenant_id, QuoteVersionRow.id.in_(dropped))
+                .execution_options(synchronize_session=False)
             )
         for version in quote.versions:
             if version.id not in stored:
                 await self._insert_version(quote, version)
-            elif quote.status is QuoteStatus.DRAFT and version is quote.current_version:
-                await self._rewrite_version(quote, version)
+            elif stored[version.id] is None:
+                await self._rewrite_version(version)
+        return replace(quote, lock_version=lock_version)
 
     async def _insert_version(self, quote: Quote, version: QuoteVersion) -> None:
-        self._session.add(
-            QuoteVersionRow(
+        await self._session.execute(
+            insert(QuoteVersionRow).values(
                 id=version.id,
                 tenant_id=quote.tenant_id,
                 quote_id=quote.id,
                 version=version.version,
-                recipient_type=version.recipient_type.value,
-                dwelling_over_two_years=version.dwelling_over_two_years,
-                valid_until=version.valid_until,
                 created_at=version.created_at,
+                **_version_values(version, sent=False),
             )
         )
-        await self._session.flush()
         await self._insert_lines(quote.tenant_id, version)
+        if version.is_sent:
+            await self._mark_sent(version)
 
-    async def _rewrite_version(self, quote: Quote, version: QuoteVersion) -> None:
+    async def _rewrite_version(self, version: QuoteVersion) -> None:
+        """Una versión sin enviar: sus líneas de nuevo y, si se acaba de enviar, la marca."""
         tenant_id = self._scope.tenant_id
+        await self._session.execute(
+            delete(QuoteLineRow)
+            .where(QuoteLineRow.tenant_id == tenant_id, QuoteLineRow.quote_version_id == version.id)
+            .execution_options(synchronize_session=False)
+        )
+        await self._insert_lines(tenant_id, version)
         await self._session.execute(
             update(QuoteVersionRow)
             .where(QuoteVersionRow.tenant_id == tenant_id, QuoteVersionRow.id == version.id)
-            .values(
-                recipient_type=version.recipient_type.value,
-                dwelling_over_two_years=version.dwelling_over_two_years,
-                valid_until=version.valid_until,
-            )
+            .values(**_version_values(version, sent=version.is_sent))
+            .execution_options(synchronize_session=False)
         )
+
+    async def _mark_sent(self, version: QuoteVersion) -> None:
         await self._session.execute(
-            delete(QuoteLineRow).where(
-                QuoteLineRow.tenant_id == tenant_id, QuoteLineRow.quote_version_id == version.id
+            update(QuoteVersionRow)
+            .where(
+                QuoteVersionRow.tenant_id == self._scope.tenant_id,
+                QuoteVersionRow.id == version.id,
             )
+            .values(sent_at=version.sent_at, valid_until=version.valid_until)
+            .execution_options(synchronize_session=False)
         )
-        await self._insert_lines(quote.tenant_id, version)
 
     async def _insert_lines(self, tenant_id: TenantId, version: QuoteVersion) -> None:
-        for position, line in enumerate(version.lines, start=1):
-            self._session.add(
-                QuoteLineRow(
-                    id=line.id,
-                    tenant_id=tenant_id,
-                    quote_version_id=version.id,
-                    position=position,
-                    description=line.description,
-                    quantity=line.quantity.value,
-                    unit_price=line.unit_price,
-                    price_source=line.price_source.kind.value,
-                    price_source_samples=line.price_source.sample_count,
-                    price_source_reference_id=line.price_source.reference_id,
-                    discount_pct=None if line.discount is None else line.discount.value,
-                    is_material=line.is_material,
-                    outside_works=line.outside_works,
-                )
-            )
-        await self._session.flush()
+        if not version.lines:
+            return
+        await self._session.execute(
+            insert(QuoteLineRow),
+            [
+                {
+                    "id": line.id,
+                    "tenant_id": tenant_id,
+                    "quote_version_id": version.id,
+                    "position": position,
+                    "description": line.description,
+                    "quantity": line.quantity.value,
+                    "unit": line.unit,
+                    "unit_price": line.unit_price,
+                    "discount_pct": None if line.discount is None else line.discount.value,
+                    "is_material": line.is_material,
+                    "outside_works": line.outside_works,
+                    **_source_values("", line.price_source),
+                    **_proposal_values(line.replaced_proposal),
+                }
+                for position, line in enumerate(version.lines, start=1)
+            ],
+        )
+
+
+def _version_values(version: QuoteVersion, *, sent: bool) -> dict[str, Any]:
+    """Columnas de la versión; sin el envío hasta que sus líneas están guardadas."""
+    return {
+        "recipient_type": None if version.recipient_type is None else version.recipient_type.value,
+        "dwelling_over_two_years": version.dwelling_over_two_years,
+        "subject": version.subject,
+        "conditions": version.conditions,
+        "validity_days": version.validity_days,
+        "sent_at": version.sent_at if sent else None,
+        "valid_until": version.valid_until if sent else None,
+    }
+
+
+def _source_values(prefix: str, source: PriceSource) -> dict[str, Any]:
+    return {
+        f"{prefix}price_source": source.kind.value,
+        f"{prefix}price_source_samples": source.sample_count,
+        f"{prefix}price_source_min": source.minimum,
+        f"{prefix}price_source_max": source.maximum,
+        f"{prefix}price_source_excluded": source.excluded_count,
+        f"{prefix}price_source_reference_id": source.reference_id,
+        f"{prefix}price_source_reference_kind": (
+            None if source.reference_kind is None else source.reference_kind.value
+        ),
+    }
+
+
+_NO_PROPOSAL: Final = {
+    "proposed_unit_price": None,
+    "proposed_price_source": None,
+    "proposed_price_source_samples": None,
+    "proposed_price_source_min": None,
+    "proposed_price_source_max": None,
+    "proposed_price_source_excluded": None,
+    "proposed_price_source_reference_id": None,
+    "proposed_price_source_reference_kind": None,
+}
+
+
+def _proposal_values(proposal: ReplacedProposal | None) -> dict[str, Any]:
+    if proposal is None:
+        return dict(_NO_PROPOSAL)
+    return {
+        "proposed_unit_price": proposal.unit_price,
+        **_source_values("proposed_", proposal.source),
+    }
 
 
 def _to_version(row: QuoteVersionRow, lines: list[QuoteLine]) -> QuoteVersion:
@@ -201,25 +480,69 @@ def _to_version(row: QuoteVersionRow, lines: list[QuoteLine]) -> QuoteVersion:
         id=QuoteVersionId(row.id),
         version=row.version,
         lines=tuple(lines),
-        recipient_type=RecipientType(row.recipient_type),
+        recipient_type=None if row.recipient_type is None else RecipientType(row.recipient_type),
         dwelling_over_two_years=row.dwelling_over_two_years,
         valid_until=row.valid_until,
         created_at=row.created_at,
+        subject=row.subject,
+        conditions=row.conditions,
+        validity_days=row.validity_days,
+        sent_at=row.sent_at,
+    )
+
+
+def _to_source(
+    kind: str,
+    samples: int | None,
+    minimum: Money | None,
+    maximum: Money | None,
+    excluded: int | None,
+    reference_id: UUID | None,
+    reference_kind: str | None,
+) -> PriceSource:
+    return PriceSource(
+        kind=PriceSourceKind(kind),
+        sample_count=samples,
+        minimum=minimum,
+        maximum=maximum,
+        excluded_count=excluded,
+        reference_id=reference_id,
+        reference_kind=None if reference_kind is None else PriceReferenceKind(reference_kind),
     )
 
 
 def _to_line(row: QuoteLineRow) -> QuoteLine:
+    proposal = None
+    if row.proposed_unit_price is not None and row.proposed_price_source is not None:
+        proposal = ReplacedProposal(
+            unit_price=row.proposed_unit_price,
+            source=_to_source(
+                row.proposed_price_source,
+                row.proposed_price_source_samples,
+                row.proposed_price_source_min,
+                row.proposed_price_source_max,
+                row.proposed_price_source_excluded,
+                row.proposed_price_source_reference_id,
+                row.proposed_price_source_reference_kind,
+            ),
+        )
     return QuoteLine(
         id=QuoteLineId(row.id),
         description=row.description,
         quantity=Quantity(row.quantity),
         unit_price=row.unit_price,
-        price_source=PriceSource(
-            kind=PriceSourceKind(row.price_source),
-            sample_count=row.price_source_samples,
-            reference_id=row.price_source_reference_id,
+        price_source=_to_source(
+            row.price_source,
+            row.price_source_samples,
+            row.price_source_min,
+            row.price_source_max,
+            row.price_source_excluded,
+            row.price_source_reference_id,
+            row.price_source_reference_kind,
         ),
+        unit=row.unit,
         discount=None if row.discount_pct is None else Percentage(row.discount_pct),
         is_material=row.is_material,
         outside_works=row.outside_works,
+        replaced_proposal=proposal,
     )

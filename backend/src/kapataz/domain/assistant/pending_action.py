@@ -25,6 +25,9 @@ Estados y transiciones::
   ningún cambio en la aplicación puede dejar fuera de la firma al usuario o
   la caducidad sin tocar el dominio y sus pruebas.
 - **Fallo cerrado.** Si la verificación lanza una excepción, la firma no vale.
+- **Resultado guardado** (Bloque 7, D5): al ejecutarla se guarda qué creó el
+  ejecutor (``ExecutionResult``: clase e id). Un segundo Confirmar devuelve
+  ese resultado, no solo el estado y las horas.
 
 Desde la base de datos (migración 0017) el contenido es inmutable, la huella
 tiene que coincidir con el contenido y los estados solo avanzan por estas
@@ -39,7 +42,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from types import MappingProxyType
 from typing import Final, Protocol, Self
+from uuid import UUID
 
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.assistant.errors import (
@@ -58,6 +63,10 @@ PENDING_ACTION_TTL: Final = timedelta(minutes=30)
 # es una propuesta que nadie puede revisar en una tarjeta. La migración 0017
 # lo repite en un CHECK.
 MAX_PAYLOAD_LENGTH: Final = 32_000
+# P10 (Borja, 10/12/2026): confirmaciones y descartes por minuto y usuario. Lo
+# aplica la API en ``/api/pending-actions/*``; la cifra es una regla del
+# agregado, no de un middleware, y vive aquí con la caducidad.
+MAX_DECISIONS_PER_MINUTE: Final = 10
 # Primera línea del mensaje firmado. Si un día cambia lo que se firma, cambia
 # la versión: una firma de un formato nunca vale para otro.
 SIGNING_FORMAT: Final = "kapataz.pending_action.v1"
@@ -68,6 +77,38 @@ _HEX_SHA256 = re.compile(r"[0-9a-f]{64}")
 # nada. Sin ``float`` (un importe nunca es float, ADR-009) ni ``Decimal``: la
 # aplicación pasa los importes como texto («1250.00»), que es exacto.
 type JsonValue = bool | int | str | Sequence[JsonValue] | Mapping[str, JsonValue] | None
+
+
+class ExecutionResultKind(StrEnum):
+    """Qué crea el ejecutor de una propuesta. El valor se guarda (migración 0019)."""
+
+    QUOTE = "quote"
+    INVOICE = "invoice"
+    PAYMENT = "payment"
+
+
+# Lo que puede crear cada herramienta de escritura. Un ejecutor que devuelve
+# otra cosa es un error de programación: se rechaza antes de guardarlo.
+RESULT_KIND_BY_TOOL: Final[Mapping[ToolName, ExecutionResultKind]] = MappingProxyType(
+    {
+        ToolName.PROPOSE_QUOTE: ExecutionResultKind.QUOTE,
+        ToolName.PROPOSE_INVOICE: ExecutionResultKind.INVOICE,
+        ToolName.PROPOSE_PAYMENT: ExecutionResultKind.PAYMENT,
+        ToolName.PROPOSE_CORRECTIVE_INVOICE: ExecutionResultKind.INVOICE,
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionResult:
+    """Lo que creó el ejecutor de una propuesta confirmada: la clase y su id.
+
+    Solo identificadores: sin nombres ni importes, para que pueda ir en la
+    respuesta de un segundo Confirmar y en ``audit_events`` (ADR-035).
+    """
+
+    kind: ExecutionResultKind
+    id: UUID
 
 
 class PendingActionStatus(StrEnum):
@@ -196,6 +237,9 @@ class PendingAction:
     # Cuándo se confirmó, se descartó o caducó.
     resolved_at: datetime | None = None
     executed_at: datetime | None = None
+    # Qué creó el ejecutor. Desde la fase 2.1 del Bloque 7, ``mark_executed`` lo
+    # exige; una fila ejecutada sin él solo podría ser anterior a la migración 0019.
+    result: ExecutionResult | None = None
 
     def __post_init__(self) -> None:
         spec = find_tool(self.tool)
@@ -210,6 +254,15 @@ class PendingAction:
         if PayloadFingerprint.of(self.payload) != self.fingerprint:
             raise InvalidPendingActionError("La huella no es la del contenido.")
         self._check_times()
+        self._check_result()
+
+    def _check_result(self) -> None:
+        if self.result is None:
+            return
+        if self.status is not PendingActionStatus.EXECUTED:
+            raise InvalidPendingActionError("Solo la ejecutada tiene resultado.")
+        if self.result.kind is not RESULT_KIND_BY_TOOL.get(self.tool):
+            raise InvalidPendingActionError("El resultado no es de lo que crea la herramienta.")
 
     def _check_times(self) -> None:
         moments = (self.created_at, self.expires_at, self.resolved_at, self.executed_at)
@@ -331,10 +384,16 @@ class PendingAction:
             raise InvalidPendingActionTransitionError(msg)
         return replace(self, status=PendingActionStatus.EXPIRED, resolved_at=now)
 
-    def mark_executed(self, *, clock: Clock) -> Self:
-        """El ejecutor ha hecho la operación confirmada. Solo una vez."""
+    def mark_executed(self, *, clock: Clock, result: ExecutionResult) -> Self:
+        """El ejecutor ha hecho la operación confirmada. Solo una vez.
+
+        ``result`` es lo que creó, y se guarda para devolverlo en un segundo
+        Confirmar (D5). Tiene que ser de la clase que crea la herramienta.
+        """
         self._require(PendingActionStatus.CONFIRMED, "ejecutar")
-        return replace(self, status=PendingActionStatus.EXECUTED, executed_at=clock.now())
+        return replace(
+            self, status=PendingActionStatus.EXECUTED, executed_at=clock.now(), result=result
+        )
 
     def _check_owner(self, tenant_id: TenantId, user_id: UserId) -> None:
         if (tenant_id, user_id) != (self.tenant_id, self.user_id):

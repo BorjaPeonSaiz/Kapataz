@@ -29,7 +29,9 @@ _SSE_DESCRIPTION = (
     'después, en el orden en que ocurren, `tool` (`{"tool": str}`) al empezar cada '
     "consulta del asistente (la primera respuesta visible), `step` (`ChatStepOut`: "
     "parámetros restituidos, con el cliente como entidad y nunca `c1`, filas y si falló) "
-    'al terminarla, y `token` (`{"text": str}`) con el texto. Al terminar el turno, '
+    "al terminarla, `proposal` (`PendingActionOut`: una propuesta que el usuario confirma o "
+    "descarta en `/api/pending-actions`; como mucho una por turno, RN-04) y `token` "
+    '(`{"text": str}`) con el texto. Al terminar el turno, '
     "`sources` (`ChatSourcesOut`: las entidades citadas, en orden y sin repetir; RF-CO-03), "
     "`usage` (`ChatUsageOut`: porcentaje del límite mensual de IA, aviso al 80 % y "
     "renovación; puede faltar) y `done` (`{}`). Si el asistente falla, `error` "

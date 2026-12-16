@@ -5,6 +5,9 @@ import {
   formatDateMedium,
   formatDateRange,
   formatMoney,
+  formatNumber,
+  formatQuantity,
+  formatTime,
 } from "./format";
 
 const nbsp = (s: string) => s.split(String.fromCharCode(160)).join(" ");
@@ -36,5 +39,24 @@ describe("fechas del chat", () => {
     expect(formatDateRange("basura", "2026-03-31")).toBe("");
     expect(formatDateLong("2027-01-01T12:00:00Z")).toBe("1 de enero de 2027");
     expect(formatDateLong(null)).toBe("");
+  });
+});
+
+describe("formatNumber, formatQuantity y formatTime", () => {
+  it("formatNumber da dos decimales y coma, sin moneda req('RNF-11')", () => {
+    expect(formatNumber("38.5")).toBe("38,50");
+    expect(formatNumber(null)).toBe("");
+  });
+
+  it("formatQuantity quita los ceros de más req('RNF-11')", () => {
+    expect(formatQuantity("3.0000")).toBe("3");
+    expect(formatQuantity("2.5")).toBe("2,5");
+    expect(formatQuantity("")).toBe("");
+  });
+
+  it("formatTime da hora y minutos y tolera lo vacío req('RNF-11')", () => {
+    expect(formatTime(new Date(2026, 11, 10, 18, 42))).toBe("18:42");
+    expect(formatTime("no es una fecha")).toBe("");
+    expect(formatTime(null)).toBe("");
   });
 });

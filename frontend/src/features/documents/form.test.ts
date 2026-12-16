@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fieldId, fromValues, locToPath, normalizeDecimal, toValues } from "./form";
+import { fieldId, fromValues, locToPath, toValues } from "./form";
+import { normalizeDecimal } from "@/lib/decimal";
 
 describe("formulario de extracción", () => {
   it("normaliza importes con coma o punto a cadena decimal req('RF-IN-06')", () => {

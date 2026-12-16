@@ -3,6 +3,7 @@
 // como texto JSON.
 import type { components } from "@/api/schema";
 import type { SseEvent } from "@/lib/sse";
+import { toProposal, type Proposal } from "./proposal";
 
 export type ChatEntity = components["schemas"]["ChatEntityOut"];
 export type ChatStep = components["schemas"]["ChatStepOut"];
@@ -10,11 +11,12 @@ export type ChatSources = components["schemas"]["ChatSourcesOut"];
 export type ChatUsage = components["schemas"]["ChatUsageOut"];
 export type ChatErrorCode = components["schemas"]["ChatErrorOut"]["code"];
 
-// POST /api/chat: conversation → (tool, step)* → token* → sources → usage → done | error.
+// POST /api/chat: conversation → (tool, step | proposal)* → token* → sources → usage → done | error.
 export type ChatEvent =
   | { kind: "conversation"; conversationId: string }
   | { kind: "tool"; tool: string }
   | { kind: "step"; step: ChatStep }
+  | { kind: "proposal"; proposal: Proposal }
   | { kind: "token"; text: string }
   | { kind: "sources"; sources: ChatEntity[]; truncated: boolean }
   | { kind: "usage"; usage: ChatUsage }
@@ -89,6 +91,10 @@ export function toChatEvent(ev: SseEvent): ChatEvent {
     case "step": {
       const step = toStep(obj);
       return step ? { kind: "step", step } : UNKNOWN;
+    }
+    case "proposal": {
+      const proposal = toProposal(payload);
+      return proposal ? { kind: "proposal", proposal } : UNKNOWN;
     }
     case "token":
       return typeof obj.text === "string" ? { kind: "token", text: obj.text } : UNKNOWN;

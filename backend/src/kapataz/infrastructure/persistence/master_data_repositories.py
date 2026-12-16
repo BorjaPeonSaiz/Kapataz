@@ -4,7 +4,9 @@ Todos filtran por la cuenta fijada (``TenantScope``); RLS vuelve a hacerlo en
 la base de datos (ADR-024).
 """
 
-from sqlalchemy import String, cast, func, select, text
+from datetime import datetime
+
+from sqlalchemy import String, cast, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +15,7 @@ from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.ids import InvoiceId, PaymentId
 from kapataz.domain.billing.payment import Payment, PaymentMethod
+from kapataz.domain.catalog.concepts import DismissedSuggestion
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItemOrigin
 from kapataz.domain.customers.errors import DuplicateCustomerTaxIdError
 from kapataz.domain.customers.model import Customer, CustomerId
@@ -20,8 +23,10 @@ from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.settings.iban import Iban
 from kapataz.domain.settings.phone_number import PhoneNumber
 from kapataz.domain.settings.professional import Professional
+from kapataz.infrastructure.persistence.like import LIKE_ESCAPE, escape_like
 from kapataz.infrastructure.persistence.tables import (
     CatalogItemRow,
+    CatalogSuggestionDismissalRow,
     CustomerRow,
     PaymentRow,
     ProfessionalRow,
@@ -160,6 +165,23 @@ class SqlCustomerRepository:
         )
         return tuple(_to_customer(row) for row in rows)
 
+    async def search(self, text: str | None, *, limit: int) -> tuple[Customer, ...]:
+        if limit < 1:
+            msg = "Se pide al menos un cliente."
+            raise ValueError(msg)
+        query = select(CustomerRow).where(CustomerRow.tenant_id == self._scope.tenant_id)
+        if text:
+            # LIKE con comodines a los dos lados usa el índice GIN de trigramas
+            # ix_customers_name_trgm sobre customer_name_key(name).
+            pattern = func.concat("%", func.customer_name_key(cast(escape_like(text), String)), "%")
+            query = query.where(
+                func.customer_name_key(CustomerRow.name).like(pattern, escape=LIKE_ESCAPE)
+            )
+        rows = await self._session.scalars(
+            query.order_by(func.customer_name_key(CustomerRow.name), CustomerRow.id).limit(limit)
+        )
+        return tuple(_to_customer(row) for row in rows)
+
 
 def _to_customer(row: CustomerRow) -> Customer:
     return Customer(
@@ -189,28 +211,119 @@ class SqlCatalogRepository:
                 origin=item.origin.value,
                 is_material=item.is_material,
                 created_at=item.created_at,
+                archived_at=item.archived_at,
             )
         )
         await self._session.flush()
 
     async def get(self, item_id: CatalogItemId) -> CatalogItem | None:
         row = await self._session.scalar(
-            select(CatalogItemRow).where(
-                CatalogItemRow.tenant_id == self._scope.tenant_id, CatalogItemRow.id == item_id
+            select(CatalogItemRow)
+            .where(CatalogItemRow.tenant_id == self._scope.tenant_id, CatalogItemRow.id == item_id)
+            .execution_options(populate_existing=True)
+        )
+        return None if row is None else _to_catalog_item(row)
+
+    async def save(self, item: CatalogItem) -> None:
+        self._scope.check(item.tenant_id)
+        await self._session.execute(
+            update(CatalogItemRow)
+            .where(CatalogItemRow.tenant_id == item.tenant_id, CatalogItemRow.id == item.id)
+            .values(
+                concept=item.concept,
+                unit=item.unit,
+                reference_price=item.reference_price,
+                is_material=item.is_material,
+                archived_at=item.archived_at,
             )
+            .execution_options(synchronize_session=False)
         )
-        if row is None:
-            return None
-        return CatalogItem(
-            id=CatalogItemId(row.id),
-            tenant_id=TenantId(row.tenant_id),
-            concept=row.concept,
-            unit=row.unit,
-            reference_price=row.reference_price,
-            origin=CatalogItemOrigin(row.origin),
-            is_material=row.is_material,
-            created_at=row.created_at,
+
+    async def list_items(
+        self, *, archived: bool, search: str | None, limit: int
+    ) -> tuple[CatalogItem, ...]:
+        if limit < 1:
+            msg = "Se pide al menos un concepto."
+            raise ValueError(msg)
+        # ix_catalog_items_tenant_id: el catálogo de una cuenta son decenas o
+        # cientos de conceptos; el filtro y el orden van sobre esas filas.
+        query = select(CatalogItemRow).where(
+            CatalogItemRow.tenant_id == self._scope.tenant_id,
+            CatalogItemRow.archived_at.is_not(None)
+            if archived
+            else CatalogItemRow.archived_at.is_(None),
         )
+        if search:
+            pattern = func.concat(
+                "%", func.customer_name_key(cast(escape_like(search), String)), "%"
+            )
+            query = query.where(
+                func.customer_name_key(CatalogItemRow.concept).like(pattern, escape=LIKE_ESCAPE)
+            )
+        rows = await self._session.scalars(
+            query.order_by(func.lower(CatalogItemRow.concept), CatalogItemRow.id)
+            .limit(limit)
+            .execution_options(populate_existing=True)
+        )
+        return tuple(_to_catalog_item(row) for row in rows)
+
+    async def active_with_concept(self, concept: str) -> tuple[CatalogItem, ...]:
+        rows = await self._session.scalars(
+            select(CatalogItemRow)
+            .where(
+                CatalogItemRow.tenant_id == self._scope.tenant_id,
+                CatalogItemRow.archived_at.is_(None),
+                func.lower(CatalogItemRow.concept) == func.lower(cast(concept, String)),
+            )
+            .order_by(CatalogItemRow.created_at, CatalogItemRow.id)
+        )
+        return tuple(_to_catalog_item(row) for row in rows)
+
+    async def dismiss_suggestion(
+        self, tenant_id: TenantId, suggestion: DismissedSuggestion, *, at: datetime
+    ) -> None:
+        self._scope.check(tenant_id)
+        await self._session.execute(
+            pg_insert(CatalogSuggestionDismissalRow)
+            .values(
+                tenant_id=tenant_id,
+                concept_key=suggestion.concept_key,
+                unit_key=suggestion.unit or "",
+                dismissed_at=at,
+            )
+            .on_conflict_do_nothing()
+        )
+
+    async def dismissed_suggestions(self, *, limit: int) -> tuple[DismissedSuggestion, ...]:
+        if limit < 1:
+            msg = "Se pide al menos una sugerencia."
+            raise ValueError(msg)
+        # La clave primaria empieza por la cuenta: hace de índice.
+        row = CatalogSuggestionDismissalRow
+        rows = await self._session.scalars(
+            select(row)
+            .where(row.tenant_id == self._scope.tenant_id)
+            .order_by(row.dismissed_at.desc(), row.concept_key, row.unit_key)
+            .limit(limit)
+        )
+        return tuple(
+            DismissedSuggestion(concept_key=found.concept_key, unit=found.unit_key or None)
+            for found in rows
+        )
+
+
+def _to_catalog_item(row: CatalogItemRow) -> CatalogItem:
+    return CatalogItem(
+        id=CatalogItemId(row.id),
+        tenant_id=TenantId(row.tenant_id),
+        concept=row.concept,
+        unit=row.unit,
+        reference_price=row.reference_price,
+        origin=CatalogItemOrigin(row.origin),
+        is_material=row.is_material,
+        created_at=row.created_at,
+        archived_at=row.archived_at,
+    )
 
 
 class SqlPaymentRepository:

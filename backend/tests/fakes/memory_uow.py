@@ -21,25 +21,36 @@ Imita lo que importa de la real:
 - la ingesta: el hash de contenido es único por cuenta (RF-IN-07), las
   extracciones solo se añaden y la cola guarda lo encolado al confirmar;
 - el uso de IA (ADR-028): una petición cerrada no cambia y ``lock_account``
-  se apunta en ``lock_log``.
+  se apunta en ``lock_log``;
+- los presupuestos (ADR-034): el bloqueo optimista de ``save``
+  (``QuoteModifiedError``), el número y el cliente que no cambian (KZQ01), una
+  versión enviada que no se borra (KZQ02) ni se reescribe (la real no la
+  vuelve a escribir), y ``next_number`` apunta su bloqueo en ``lock_log``;
+- las búsquedas sin acentos ni mayúsculas, como ``customer_name_key``;
+- el registro de eventos (ADR-035) solo se añade y se lee;
+- el resultado de una propuesta solo se escribe al pasar de confirmada a
+  ejecutada (KZR04).
 
 Las pruebas de integración repiten los flujos contra PostgreSQL real.
 """
 
 import difflib
-from collections.abc import AsyncIterator, Collection, Sequence
+import unicodedata
+from collections.abc import AsyncIterator, Collection, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
+from kapataz.application.errors import QuoteIdentityImmutableError, SentQuoteVersionImmutableError
 from kapataz.application.ports.ai_usage import (
     AiUsageEntry,
     AiUsageRepository,
     AiUsageStatus,
     AiUsageTotals,
 )
+from kapataz.application.ports.audit import AuditEventRepository
 from kapataz.application.ports.billing_queries import BillingQueries
 from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import (
@@ -61,6 +72,8 @@ from kapataz.application.ports.repositories import (
     InvoiceRepository,
     PaymentRepository,
     ProfessionalRepository,
+    QuoteCursor,
+    QuoteListItem,
     QuoteRepository,
     SeriesCounter,
     SeriesCounterRepository,
@@ -81,10 +94,15 @@ from kapataz.domain.accounts.model import (
     UserId,
 )
 from kapataz.domain.ai_usage.model import TokenCount
-from kapataz.domain.assistant.ids import PendingActionId
-from kapataz.domain.assistant.pending_action import PendingAction
+from kapataz.domain.assistant.ids import ConversationId, PendingActionId
+from kapataz.domain.assistant.pending_action import PendingAction, PendingActionStatus
+from kapataz.domain.audit.model import AuditEvent, AuditEventId
 from kapataz.domain.billing.billing_record import BillingRecord
-from kapataz.domain.billing.errors import InvoiceAlreadyIssuedError, InvoiceNotFoundError
+from kapataz.domain.billing.errors import (
+    InvoiceAlreadyIssuedError,
+    InvoiceNotFoundError,
+    QuoteModifiedError,
+)
 from kapataz.domain.billing.ids import (
     BillingRecordId,
     InvoiceId,
@@ -93,9 +111,10 @@ from kapataz.domain.billing.ids import (
     QuoteVersionId,
 )
 from kapataz.domain.billing.invoice import CorrectiveInvoice, Invoice
-from kapataz.domain.billing.numbering import Series
+from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.payment import Payment
-from kapataz.domain.billing.quote import Quote, QuoteVersion
+from kapataz.domain.billing.quote import Quote, QuoteStatus, QuoteVersion
+from kapataz.domain.catalog.concepts import DismissedSuggestion
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId
 from kapataz.domain.customers.errors import DuplicateCustomerTaxIdError
 from kapataz.domain.customers.model import Customer, CustomerId
@@ -126,6 +145,9 @@ class MemoryState:
     professionals: dict[TenantId, Professional] = field(default_factory=dict)
     customers: dict[CustomerId, Customer] = field(default_factory=dict)
     catalog: dict[CatalogItemId, CatalogItem] = field(default_factory=dict)
+    dismissed_suggestions: dict[tuple[TenantId, DismissedSuggestion], datetime] = field(
+        default_factory=dict
+    )
     quotes: dict[QuoteId, Quote] = field(default_factory=dict)
     invoices: dict[InvoiceId, Invoice] = field(default_factory=dict)
     payments: dict[PaymentId, Payment] = field(default_factory=dict)
@@ -143,10 +165,14 @@ class MemoryState:
     queued: dict[int, tuple[TenantId, SourceDocumentId]] = field(default_factory=dict)
     ai_usage: dict[UUID, "AiUsageRecord"] = field(default_factory=dict)
     pending_actions: dict[PendingActionId, PendingAction] = field(default_factory=dict)
-    # Índice de búsqueda: fragmentos de cada histórico, con sus vectores y su modelo.
+    audit_events: dict[AuditEventId, AuditEvent] = field(default_factory=dict)
+    # Índice de búsqueda: fragmentos de cada histórico (por su id) y de cada
+    # presupuesto de la app (por el suyo), con sus vectores y su modelo.
     search_index: dict[UUID, "IndexedDocument"] = field(default_factory=dict)
     # Tareas de indexado encoladas, en orden: (cuenta, documento).
     queued_indexing: dict[int, tuple[TenantId, SourceDocumentId]] = field(default_factory=dict)
+    # Lo mismo, de presupuestos enviados: (cuenta, presupuesto).
+    queued_quote_indexing: dict[int, tuple[TenantId, QuoteId]] = field(default_factory=dict)
 
     def copy(self) -> "MemoryState":
         # Las entidades son inmutables: basta con copiar los diccionarios.
@@ -157,7 +183,7 @@ class MemoryState:
 
 @dataclass(frozen=True)
 class IndexedDocument:
-    """Lo que guardan ``chunks`` y ``chunk_embeddings`` de un documento del histórico."""
+    """Lo que guardan ``chunks`` y ``chunk_embeddings`` de un documento o un presupuesto."""
 
     tenant_id: TenantId
     chunks: tuple[Chunk, ...]
@@ -327,6 +353,13 @@ class MemoryAccounts:
             if session.user_id == user_id and session.revoked_at is None:
                 self._s.sessions[session_id] = (replace(session, revoked_at=at), token_hash)
 
+    async def first_user_id(self, tenant_id: TenantId) -> UserId | None:
+        users = sorted(
+            (u for u in self._s.users.values() if u.tenant_id == tenant_id),
+            key=lambda u: (u.created_at, u.id),
+        )
+        return users[0].id if users else None
+
     async def tenant_ids_with_users(self) -> tuple[TenantId, ...]:
         return tuple(sorted({user.tenant_id for user in self._s.users.values()}))
 
@@ -379,6 +412,23 @@ class MemoryCustomers(_Scoped):
     async def list_all(self, *, limit: int) -> tuple[Customer, ...]:
         own = [c for c in self._s.customers.values() if c.tenant_id == self._tenant]
         return tuple(sorted(own, key=lambda c: (c.created_at, c.id))[:limit])
+
+    async def search(self, text: str | None, *, limit: int) -> tuple[Customer, ...]:
+        if limit < 1:
+            msg = "Se pide al menos un cliente."
+            raise ValueError(msg)
+        own = [
+            c
+            for c in self._s.customers.values()
+            if c.tenant_id == self._tenant and (not text or _key(text) in _key(c.name))
+        ]
+        return tuple(sorted(own, key=lambda c: (_key(c.name), c.id))[:limit])
+
+
+def _key(value: str) -> str:
+    """Como ``customer_name_key``: sin acentos y en minúsculas."""
+    decomposed = unicodedata.normalize("NFKD", value)
+    return "".join(char for char in decomposed if not unicodedata.combining(char)).lower()
 
 
 class MemoryDocuments(_Scoped):
@@ -543,11 +593,59 @@ class MemorySearchIndex(_Scoped):
             model=model,
         )
 
+    async def lock_quote(self, quote_id: QuoteId) -> QuoteVersionId | None:
+        quote = self._visible(self._s.quotes.get(quote_id))
+        if quote is None:
+            return None
+        self._uow.lock_log.append(f"quote-share:{quote.id}")
+        return None if quote.last_sent_version is None else quote.last_sent_version.id
+
+    async def indexable_quotes(self) -> tuple[QuoteId, ...]:
+        return tuple(
+            sorted(
+                (
+                    q.id
+                    for q in self._s.quotes.values()
+                    if q.tenant_id == self._tenant and q.last_sent_version is not None
+                ),
+                key=str,
+            )
+        )
+
+    async def replace_quote(
+        self,
+        quote_id: QuoteId,
+        chunks: Sequence[Chunk],
+        *,
+        vectors: Sequence[Vector] | None,
+        model: EmbeddingModel | None,
+    ) -> None:
+        for chunk in chunks:
+            self._check(chunk.tenant_id)
+        assert len({chunk.quote_version_id for chunk in chunks}) == 1
+        assert (vectors is None) == (model is None)
+        assert vectors is None or len(vectors) == len(chunks)
+        # La clave foránea: la versión tiene que existir en la cuenta.
+        quote = self._visible(self._s.quotes.get(quote_id))
+        if quote is None or chunks[0].quote_version_id not in {v.id for v in quote.versions}:
+            raise MemoryIntegrityError("fk_chunks_quote_version")
+        self._s.search_index[quote_id] = IndexedDocument(
+            tenant_id=self._tenant,
+            chunks=tuple(chunks),
+            vectors=None if vectors is None else tuple(vectors),
+            model=model,
+        )
+
 
 class MemoryIndexingQueue(_Scoped):
     async def enqueue(self, tenant_id: TenantId, document_id: SourceDocumentId) -> None:
         self._check(tenant_id)
         self._s.queued_indexing[len(self._s.queued_indexing)] = (tenant_id, document_id)
+
+    async def enqueue_quote(self, tenant_id: TenantId, quote_id: QuoteId) -> None:
+        self._check(tenant_id)
+        queued = self._s.queued_quote_indexing
+        queued[len(queued)] = (tenant_id, quote_id)
 
 
 class MemoryAiUsage(_Scoped):
@@ -615,6 +713,19 @@ class MemoryPendingActions(_Scoped):
         self._check(action.tenant_id)
         self._s.pending_actions[action.id] = action
 
+    async def get(self, action_id: PendingActionId) -> PendingAction | None:
+        return self._visible(self._s.pending_actions.get(action_id))
+
+    async def count_live(self, conversation_id: ConversationId, *, at: datetime) -> int:
+        return sum(
+            1
+            for action in self._s.pending_actions.values()
+            if action.tenant_id == self._tenant
+            and action.conversation_id == conversation_id
+            and action.status is PendingActionStatus.PENDING
+            and not action.is_expired_at(at)
+        )
+
     async def get_for_update(self, action_id: PendingActionId) -> PendingAction | None:
         self._uow.lock_log.append(f"pending_action:{action_id}")
         return self._visible(self._s.pending_actions.get(action_id))
@@ -628,7 +739,34 @@ class MemoryPendingActions(_Scoped):
             action.signature,
             action.user_id,
         ), "KZR04: el contenido de una propuesta no cambia."
+        assert action.result == current.result or (
+            current.status is PendingActionStatus.CONFIRMED
+            and action.status is PendingActionStatus.EXECUTED
+        ), "KZR04: el resultado solo se escribe al pasar de confirmada a ejecutada."
         self._s.pending_actions[action.id] = action
+
+
+class MemoryAuditEvents(_Scoped):
+    """Como ``audit_events``: solo se añade (KZA01) y se lee en el orden de la real."""
+
+    async def add(self, event: AuditEvent) -> None:
+        self._check(event.tenant_id)
+        if event.id in self._s.audit_events:
+            msg = "PK: ya hay un evento con ese id."
+            raise MemoryIntegrityError(msg)
+        self._s.audit_events[event.id] = event
+
+    async def list_for_subject(self, subject_id: UUID) -> tuple[AuditEvent, ...]:
+        return tuple(
+            sorted(
+                (
+                    e
+                    for e in self._s.audit_events.values()
+                    if e.tenant_id == self._tenant and e.subject_id == subject_id
+                ),
+                key=lambda e: (e.occurred_at, e.id),
+            )
+        )
 
 
 class MemoryCatalog(_Scoped):
@@ -639,10 +777,84 @@ class MemoryCatalog(_Scoped):
     async def get(self, item_id: CatalogItemId) -> CatalogItem | None:
         return self._visible(self._s.catalog.get(item_id))
 
+    async def save(self, item: CatalogItem) -> None:
+        self._check(item.tenant_id)
+        stored = self._visible(self._s.catalog.get(item.id))
+        if stored is None:
+            # La real hace un UPDATE que no encuentra la fila: no cambia nada.
+            return
+        # Como la real: el origen y la fecha de alta no se reescriben.
+        self._s.catalog[item.id] = replace(item, origin=stored.origin, created_at=stored.created_at)
+
+    async def list_items(
+        self, *, archived: bool, search: str | None, limit: int
+    ) -> tuple[CatalogItem, ...]:
+        if limit < 1:
+            msg = "Se pide al menos un concepto."
+            raise ValueError(msg)
+        own = [
+            item
+            for item in self._s.catalog.values()
+            if item.tenant_id == self._tenant
+            and item.is_active != archived
+            and (not search or _key(search) in _key(item.concept))
+        ]
+        return tuple(sorted(own, key=lambda item: (item.concept.lower(), item.id))[:limit])
+
+    async def active_with_concept(self, concept: str) -> tuple[CatalogItem, ...]:
+        return tuple(
+            sorted(
+                (
+                    item
+                    for item in self._s.catalog.values()
+                    if item.tenant_id == self._tenant
+                    and item.is_active
+                    and item.concept.lower() == concept.lower()
+                ),
+                key=lambda item: (item.created_at, item.id),
+            )
+        )
+
+    async def dismiss_suggestion(
+        self, tenant_id: TenantId, suggestion: DismissedSuggestion, *, at: datetime
+    ) -> None:
+        self._check(tenant_id)
+        self._s.dismissed_suggestions.setdefault((tenant_id, suggestion), at)
+
+    async def dismissed_suggestions(self, *, limit: int) -> tuple[DismissedSuggestion, ...]:
+        if limit < 1:
+            msg = "Se pide al menos una sugerencia."
+            raise ValueError(msg)
+        own = [
+            (at, suggestion)
+            for (tenant_id, suggestion), at in self._s.dismissed_suggestions.items()
+            if tenant_id == self._tenant
+        ]
+        own.sort(key=lambda entry: (entry[1].concept_key, entry[1].unit or ""))
+        own.sort(key=lambda entry: entry[0], reverse=True)
+        return tuple(suggestion for _, suggestion in own[:limit])
+
+
+# Mismo texto que SqlQuoteRepository.
+_QUOTE_MODIFIED = "El presupuesto ha cambiado desde que lo abriste."
+
 
 class MemoryQuotes(_Scoped):
     async def add(self, quote: Quote) -> None:
         self._check(quote.tenant_id)
+        if quote.id in self._s.quotes:
+            msg = "PK: ya hay un presupuesto con ese id."
+            raise MemoryIntegrityError(msg)
+        if any(
+            q.tenant_id == quote.tenant_id and q.number == quote.number
+            for q in self._s.quotes.values()
+        ):
+            msg = "uq_quotes_number: el número ya existe en la cuenta."
+            raise MemoryIntegrityError(msg)
+        customer = self._s.customers.get(quote.customer_id)
+        if customer is None or customer.tenant_id != quote.tenant_id:
+            msg = "FK compuesta: el cliente no existe en la cuenta del presupuesto."
+            raise MemoryIntegrityError(msg)
         self._s.quotes[quote.id] = quote
 
     async def get(self, quote_id: QuoteId) -> Quote | None:
@@ -651,9 +863,83 @@ class MemoryQuotes(_Scoped):
     async def get_version(self, version_id: QuoteVersionId) -> QuoteVersion | None:
         return _find_version(self._s, self._tenant, version_id)
 
-    async def save(self, quote: Quote) -> None:
+    async def next_number(self, series: Series, year: int) -> DocumentNumber:
+        self._uow.lock_log.append(f"quote_number:{series}:{year}")
+        last = max(
+            (
+                q.number.sequence
+                for q in self._own()
+                if q.number.series == series and q.number.year == year
+            ),
+            default=0,
+        )
+        return DocumentNumber(series, year, last + 1)
+
+    async def list_page(
+        self,
+        *,
+        statuses: Collection[QuoteStatus] | None,
+        search: str | None,
+        after: QuoteCursor | None,
+        limit: int,
+    ) -> tuple[QuoteListItem, ...]:
+        found = [
+            q
+            for q in self._searched(search)
+            if (not statuses or q.status in statuses)
+            and (after is None or (q.created_at, q.id) < (after.created_at, after.id))
+        ]
+        found.sort(key=lambda q: (q.created_at, q.id), reverse=True)
+        return tuple(
+            QuoteListItem(quote=q, customer_name=self._s.customers[q.customer_id].name)
+            for q in found[:limit]
+        )
+
+    async def count_by_status(self, *, search: str | None) -> Mapping[QuoteStatus, int]:
+        counts: dict[QuoteStatus, int] = {}
+        for q in self._searched(search):
+            counts[q.status] = counts.get(q.status, 0) + 1
+        return counts
+
+    async def numbers_of(self, quote_ids: Collection[QuoteId]) -> Mapping[QuoteId, DocumentNumber]:
+        return {q.id: q.number for q in self._own() if q.id in quote_ids}
+
+    async def expirable(self, today: date) -> tuple[QuoteId, ...]:
+        due = [q for q in self._own() if q.is_expired_on(today)]
+        return tuple(q.id for q in sorted(due, key=lambda q: (q.created_at, q.id)))
+
+    async def save(self, quote: Quote) -> Quote:
         self._check(quote.tenant_id)
-        self._s.quotes[quote.id] = quote
+        stored = self._visible(self._s.quotes.get(quote.id))
+        if stored is None or stored.lock_version != quote.lock_version:
+            # La real: el UPDATE con el lock_version leído no encuentra la fila.
+            raise QuoteModifiedError(_QUOTE_MODIFIED)
+        if (stored.customer_id, stored.number) != (quote.customer_id, quote.number):
+            raise QuoteIdentityImmutableError("KZQ01")
+        sent = {v.id: v for v in stored.versions if v.is_sent}
+        kept = {v.id for v in quote.versions}
+        if any(version_id not in kept for version_id in sent):
+            raise SentQuoteVersionImmutableError("KZQ02")
+        # La real no vuelve a escribir una versión enviada: queda la guardada.
+        versions = tuple(sent.get(v.id, v) for v in quote.versions)
+        saved = replace(quote, versions=versions, lock_version=stored.lock_version + 1)
+        self._s.quotes[quote.id] = saved
+        return saved
+
+    def _own(self) -> list[Quote]:
+        return [q for q in self._s.quotes.values() if q.tenant_id == self._tenant]
+
+    def _searched(self, search: str | None) -> list[Quote]:
+        if not search:
+            return self._own()
+        wanted = _key(search)
+        return [
+            q
+            for q in self._own()
+            if wanted in _key(str(q.number))
+            or wanted in _key(self._s.customers[q.customer_id].name)
+            or wanted in _key(q.current_version.subject or "")
+        ]
 
 
 # Mismo texto que SqlInvoiceRepository.
@@ -840,6 +1126,7 @@ class MemoryUnitOfWork:
         self._indexing_queue = MemoryIndexingQueue(self._working, self)
         self._ai_usage = MemoryAiUsage(self._working, self)
         self._pending_actions = MemoryPendingActions(self._working, self)
+        self._audit_events = MemoryAuditEvents(self._working, self)
 
     @property
     def accounts(self) -> AccountRepository:
@@ -904,6 +1191,10 @@ class MemoryUnitOfWork:
     @property
     def pending_actions(self) -> PendingActionRepository:
         return self._pending_actions
+
+    @property
+    def audit_events(self) -> AuditEventRepository:
+        return self._audit_events
 
     @property
     def conversation_retention(self) -> ConversationRetention:

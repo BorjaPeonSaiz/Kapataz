@@ -5,6 +5,7 @@
 - **Modificado:** 2026-12-01. Borja aprueba, en la fase 1 del Bloque 5, los ajustes de «Ajustes aprobados el 01/12/2026»: embedding de la consulta en la api, tablas `chunks` y `chunk_embeddings`, búsqueda exacta sin HNSW y alcance del índice. Sigue aceptado; se cierra con los resultados en la fase 4 del Bloque 5. 2026-12-02: «Implementación, fase 2» recoge cómo se ha construido, sin cambiar la decisión ni los ajustes.
 - **Modificado:** 2026-12-02 (cierre). Borja aprueba que el Bloque 5 se cierre con una excepción al umbral recall@5 ≥ 0,85: la búsqueda sola queda medida y anotada, y el umbral se exige de extremo a extremo en el Bloque 6, con la consulta reformulada por el agente. Elige `jina-embeddings-v2-base-es` como modelo de producción, con el límite de memoria del worker y de `kapataz-tools` en 2 GiB. Ver «Cierre en el Bloque 5».
 - **Modificado:** 2026-12-09. Medida del Bloque 6 (decisión D10): la api, con jina y spaCy cargados, no cabe en 1,5 GiB con margen y pasa a 2 GiB, como aprobó Borja el 04/12/2026 para ese caso (ver «Medida del Bloque 6»).
+- **Modificado:** 2026-12-15. «Bloque 7» recoge cómo se indexan los presupuestos que emite la app (decisión D10 del bloque, aprobada por Borja el 10/12/2026). No cambia la decisión ni los ajustes.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-CO-03, RF-CO-04, RF-CO-06, RF-PR-02, RN-06, RN-08, RN-10, RNF-01, RNF-13
 - **Se cierra en:** Bloque 5. Cerrado el 02/12/2026 (ver «Cierre en el Bloque 5»).
@@ -172,7 +173,7 @@ Sustituyen a los dos motivos de «Consecuencias»:
 ### Queda para otros bloques
 
 - **Bloque 6:** qué hace `buscar_trabajos_similares` con las consultas sin relevantes (umbral 0,13) y la medida real de la memoria de la api con jina y spaCy cargados a la vez (hechas; ver «Medida del Bloque 6»). La evaluación de extremo a extremo con el umbral pasa a la campaña de evaluación de pago (Borja, 09/12/2026; `docs/pendientes.md`).
-- **Bloques 7 y 8:** indexar las facturas y los presupuestos que emite la app (ajuste 4).
+- **Bloques 7 y 8:** indexar las facturas y los presupuestos que emite la app (ajuste 4). Los presupuestos, hechos (ver «Bloque 7»); las facturas, en el Bloque 8.
 - **Bloque 10:** el reindexado de todas las cuentas (`--all`).
 - **Bloque 12:** repetir el reindexado con jina en el servidor de referencia, por debajo de 2 min, y dimensionarlo para un worker de 2 GiB y una api de 2 GiB (1,5 GiB hasta la medida del Bloque 6).
 
@@ -188,3 +189,16 @@ Medido el 09/12/2026, en la fase 4 del Bloque 6 (decisión D10), en local y sin 
 - **Pico:** con los tmpfs llenos, 1.428-1.518 MiB, a 18-108 MiB del límite de 1.536. Sin OOM y sin tocar el límite, pero en el peor caso el margen es menor que la variación entre ejecuciones.
 - **Decisión:** la api pasa a **2 GiB** (`docker-compose.yml`), como aprobó Borja el 04/12/2026 si no cabía en 1,5 GiB. Con 2048 MiB, las cifras no cambian y quedan unos 530 MiB de margen sobre el peor caso medido.
 - **Servidor:** los límites de Kapataz suman 5 GiB (api 2, worker 2 y PostgreSQL 1), y 2 más mientras corre `kapataz-tools`. El servidor de referencia aún no está fijado (`docs/pendientes.md`, Bloque 12): allí se comprueba que caben junto a KronoQR y se repite esta medida.
+
+## Bloque 7: presupuestos de la app
+
+Fase 2.6 del Bloque 7 (15/12/2026, migración 0020). Aplica el ajuste 4 a los presupuestos; las facturas quedan para el Bloque 8.
+
+- **Solo la última versión enviada.** Un borrador no se busca. Mientras se prepara una versión nueva, sigue indexada la que vio el cliente. El estado no cuenta: uno rechazado o caducado sigue siendo un trabajo parecido, y el resultado trae su estado.
+- **Enlace:** `chunks.quote_version_id`, con clave foránea a `quote_versions` y `ON DELETE CASCADE`. Es posible porque los presupuestos no son núcleo fiscal. Las facturas sí lo son, y sus fragmentos no podrán enlazarlas así (`test_historico_separado`).
+- **Mismo troceado** que un presupuesto del histórico, sin NIF y sin las condiciones. La fecha es la del envío en España y los importes los calcula el dominio.
+- **Cuándo:** `SendQuote` encola el indexado en su transacción. `kapataz-admin reindex` incluye los presupuestos, y con esa orden entran los enviados antes de la migración.
+- **Concurrencia:** al escribir se bloquea el presupuesto con `FOR SHARE` y se comprueba que la versión troceada sigue siendo la última enviada. Si no lo es, no se escribe nada, porque el otro envío encola su propio indexado.
+- **En los resultados** compiten con el histórico en las mismas listas. El agente los recibe con referencia de presupuesto (`p1`), válida como `presupuesto_parecido` en `proponer_presupuesto` (RF-PR-02).
+- **Contenido sospechoso:** un presupuesto de la app no tiene documento de origen, pero lleva el nombre del cliente. Se marca como sospechoso si el histórico de ese cliente viene de un documento sospechoso (S6-06).
+- **Sin medir:** los arneses de `docs/04` §4.3 siguen midiendo solo el histórico, porque sus consultas se escribieron contra él. Las cifras del cierre del Bloque 5 no dicen nada de la búsqueda con los dos orígenes juntos.

@@ -562,3 +562,209 @@ def test_la_0018_se_deshace_y_se_rehace(create_database):
 
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
     assert asyncio.run(_owner_sql(db, (_TURN_USAGE_STATE, {}))) == complete
+
+
+# ------------------------------------------------------------------ 0019
+
+_T19 = uuid4()
+_C19 = uuid4()
+_SENT_QUOTE, _SENT_VERSION = uuid4(), uuid4()
+_LONG_QUOTE, _LONG_VERSION = uuid4(), uuid4()
+_DRAFT_QUOTE, _DRAFT_VERSION = uuid4(), uuid4()
+_CATALOG_ITEM = uuid4()
+
+# Lo que cargaba seed_demo con la 0018: enviados con su validez y borradores
+# con fecha de validez; una línea del catálogo con su muestra suelta.
+_SEED_0018: list[tuple[str, dict[str, object]]] = [
+    (
+        (
+            "INSERT INTO tenants (id, name, kind, parent_tenant_id, created_at) "
+            "VALUES (:t, NULL, 'standard', NULL, '2026-03-01T10:00:00+00')"
+        ),
+        {},
+    ),
+    (
+        (
+            "INSERT INTO customers (id, tenant_id, name, created_at) "
+            "VALUES (:c, :t, 'Cliente Ejemplo', '2026-03-01T10:00:00+00')"
+        ),
+        {},
+    ),
+    (
+        (
+            "INSERT INTO quotes (id, tenant_id, customer_id, series, year, number, status, "
+            "created_at) "
+            "VALUES (:sq, :t, :c, 'P', 2026, 1, 'accepted', '2026-03-01T23:30:00+00'), "
+            "(:lq, :t, :c, 'P', 2026, 2, 'sent', '2026-03-02T10:00:00+00'), "
+            "(:dq, :t, :c, 'P', 2026, 3, 'draft', '2026-03-03T10:00:00+00')"
+        ),
+        {},
+    ),
+    (
+        (
+            "INSERT INTO quote_versions (id, tenant_id, quote_id, version, recipient_type, "
+            "dwelling_over_two_years, valid_until, created_at) VALUES "
+            # 23:30 UTC del 1 de marzo es ya el 2 en España: 15 días desde el 2.
+            "(:sv, :t, :sq, 1, 'private', true, '2026-03-17', '2026-03-01T23:30:00+00'), "
+            "(:lv, :t, :lq, 1, 'business', NULL, '2027-06-01', '2026-03-02T10:00:00+00'), "
+            "(:dv, :t, :dq, 1, 'private', true, '2026-04-02', '2026-03-03T10:00:00+00')"
+        ),
+        {},
+    ),
+    (
+        (
+            "INSERT INTO quote_lines (id, tenant_id, quote_version_id, position, description, "
+            "quantity, unit_price, price_source, price_source_samples, price_source_reference_id, "
+            "discount_pct, is_material, outside_works) VALUES "
+            "(gen_random_uuid(), :t, :sv, 1, 'Punto de luz', 2, 4500, 'catalog', 4, :item, "
+            "NULL, false, false), "
+            "(gen_random_uuid(), :t, :lv, 1, 'Alicatado', 12, 2450, 'manual', NULL, NULL, "
+            "NULL, false, false), "
+            "(gen_random_uuid(), :t, :dv, 1, 'Pintura', 1, NULL, 'none', NULL, NULL, "
+            "NULL, false, false)"
+        ),
+        {},
+    ),
+]
+_IDS_0019: dict[str, object] = {
+    "t": _T19,
+    "c": _C19,
+    "sq": _SENT_QUOTE,
+    "sv": _SENT_VERSION,
+    "lq": _LONG_QUOTE,
+    "lv": _LONG_VERSION,
+    "dq": _DRAFT_QUOTE,
+    "dv": _DRAFT_VERSION,
+    "item": _CATALOG_ITEM,
+}
+_VERSIONS_0019 = (
+    "SELECT id, sent_at IS NOT NULL, validity_days, valid_until::text "
+    "FROM quote_versions WHERE tenant_id = :t ORDER BY created_at"
+)
+
+
+def _with_ids(statements):
+    return [(statement, _IDS_0019) for statement, _ in statements]
+
+
+@pytest.mark.req("RF-PR-04")
+@pytest.mark.req("RF-PR-05")
+def test_la_0019_rellena_lo_cargado_y_se_deshace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0018_uso_por_turno_y_consultas")))
+    asyncio.run(_owner_sql(db, *_with_ids(_SEED_0018)))
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+    versions = asyncio.run(_owner_sql(db, (_VERSIONS_0019, _IDS_0019)))
+    assert versions == [
+        # Enviada: el envío es el alta y la validez cuenta desde el día en España.
+        (_SENT_VERSION, True, 15, "2026-03-17"),
+        # Más de 365 días no es una validez: 30 desde el envío.
+        (_LONG_VERSION, True, 30, "2026-04-01"),
+        # Borrador: los días desde el alta y sin fecha hasta enviarlo.
+        (_DRAFT_VERSION, False, 30, None),
+    ]
+    lines = asyncio.run(
+        _owner_sql(
+            db,
+            (
+                (
+                    "SELECT price_source_reference_kind, price_source_samples FROM quote_lines "
+                    "WHERE quote_version_id = :sv"
+                ),
+                _IDS_0019,
+            ),
+        )
+    )
+    assert lines == [("catalog_item", None)]
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0018_uso_por_turno_y_consultas")))
+    restored = asyncio.run(
+        _owner_sql(
+            db,
+            (
+                (
+                    "SELECT id, valid_until::text FROM quote_versions WHERE tenant_id = :t "
+                    "ORDER BY created_at"
+                ),
+                _IDS_0019,
+            ),
+        )
+    )
+    # El borrador vuelve a tener fecha: el alta en España más sus días.
+    assert restored == [
+        (_SENT_VERSION, "2026-03-17"),
+        (_LONG_VERSION, "2026-04-01"),
+        (_DRAFT_VERSION, "2026-04-02"),
+    ]
+    tables = asyncio.run(_tables(db))
+    assert not {"audit_events", "catalog_suggestion_dismissals"} & tables
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert {"audit_events", "catalog_suggestion_dismissals"} <= asyncio.run(_tables(db))
+
+
+@pytest.mark.req("RN-07")
+def test_la_0019_no_se_aplica_con_lineas_de_mediana_sin_rango(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0018_uso_por_turno_y_consultas")))
+    seed = _with_ids(_SEED_0018[:4])
+    seed.append(
+        (
+            (
+                "INSERT INTO quote_lines (id, tenant_id, quote_version_id, position, description, "
+                "quantity, unit_price, price_source, price_source_samples, discount_pct, "
+                "is_material, outside_works) VALUES (gen_random_uuid(), :t, :dv, 1, "
+                "'Mano de obra', 8, 3500, 'history_median', 5, NULL, false, false)"
+            ),
+            _IDS_0019,
+        )
+    )
+    asyncio.run(_owner_sql(db, *seed))
+
+    with pytest.raises(DBAPIError) as failure:
+        asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+    assert getattr(failure.value.orig, "sqlstate", None) == "KZQ02"
+    version = asyncio.run(_owner_sql(db, ("SELECT version_num FROM alembic_version", {})))
+    assert version == [("0018_uso_por_turno_y_consultas",)]
+    # La base queda como la dejan las migraciones.
+    asyncio.run(_owner_sql(db, ("DELETE FROM quote_lines", {})))
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+
+# ------------------------------------------------------------------ 0020
+
+_QUOTE_CHUNK = (
+    "INSERT INTO chunks (id, tenant_id, quote_version_id, document_kind, chunk_kind, "
+    "customer_id, issue_date, amount, content) VALUES (gen_random_uuid(), :t, :sv, "
+    "'presupuesto', 'document', :c, '2026-03-02', 9000, 'Punto de luz')"
+)
+_CHUNKS_0020 = """
+SELECT
+    (SELECT count(*) FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'chunks'
+         AND column_name = 'quote_version_id'),
+    (SELECT pg_get_constraintdef(oid) LIKE '%quote_version_id%' FROM pg_constraint
+       WHERE conname = 'ck_chunks_one_document'),
+    (SELECT pg_get_constraintdef(oid) LIKE '%NULLS NOT DISTINCT%' FROM pg_constraint
+       WHERE conname = 'uq_chunks_position'),
+    (SELECT count(*) FROM chunks)
+"""
+
+
+@pytest.mark.req("RF-CO-04")
+def test_la_0020_se_deshace_sin_los_fragmentos_de_presupuestos_y_se_rehace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0018_uso_por_turno_y_consultas")))
+    asyncio.run(_owner_sql(db, *_with_ids(_SEED_0018)))
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    asyncio.run(_owner_sql(db, (_QUOTE_CHUNK, _IDS_0019)))
+    assert asyncio.run(_owner_sql(db, (_CHUNKS_0020, {}))) == [(1, True, True, 1)]
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0019_presupuestos")))
+    assert asyncio.run(_owner_sql(db, (_CHUNKS_0020, {}))) == [(0, False, True, 0)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_CHUNKS_0020, {}))) == [(1, True, True, 0)]

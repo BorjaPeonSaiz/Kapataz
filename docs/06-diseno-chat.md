@@ -25,6 +25,7 @@ No se fija la forma del JSON; esto es la información que hace falta. `backend-f
 | «Consultando…» | Nombre de la herramienta (ya existe en `tool`) | Al empezar a ejecutarla, sin esperar a su resultado |
 | Panel «Cómo lo he calculado» | Por cada herramienta usada: nombre, parámetros ya resueltos para mostrar (fechas ISO, enumeraciones por código, cliente con su **nombre** ya restituido y su id, textos de búsqueda tal como los escribió el usuario), número de resultados (`row_count`) y si falló | Al terminar de ejecutar cada herramienta (puede ser un segundo evento por herramienta) |
 | Fuentes | Lista ordenada y sin repetir de entidades citadas. Por cada una: clase (`documento del histórico`, `factura emitida`, `presupuesto`, `cliente`), id, tipo de documento (factura o presupuesto), número, fecha, nombre del cliente, estado del presupuesto (para marcar borradores) y, de los documentos, si es importado. Marca de «hay más de las que se envían» | Al final del turno, antes de `done` |
+| Propuesta (Bloque 7) | Evento `proposal` con la carga firmada, la misma que devuelve `GET /api/pending-actions/{id}` (`docs/07`, apartado 8). Sustituye al segundo evento de la herramienta | Al crearse la propuesta |
 | Aviso al 80 % | Porcentaje de uso del periodo (entero), fecha de renovación (`period_end`). La unidad es el uso ponderado (ADR-028): no se muestran consultas ni tokens | En cada turno, antes de `done` |
 | Error | **Código** que distinga: límite alcanzado, asistente no disponible, otro. Con el límite, la fecha de renovación | Evento `error` |
 | Fin | `done` (ya existe) | Final |
@@ -206,7 +207,7 @@ Normas comunes: los valores de texto libre se pintan como texto (nunca HTML); si
 
 ## 10. Persistencia en `sessionStorage`
 
-- Una sola clave, p. ej. `kapataz.chat`, con: versión del esquema, id de la cuenta, `conversation_id`, y los últimos 50 mensajes (rol, texto, `failed`, `hadDetail`, fuentes).
+- Una sola clave, p. ej. `kapataz.chat`, con: versión del esquema, id de la cuenta, `conversation_id`, y los últimos 50 mensajes (rol, texto, `failed`, `hadDetail`, fuentes y, desde el Bloque 7, el identificador de la propuesta, nunca su contenido).
 - Se guarda al enviar (el mensaje del usuario queda aunque se recargue a mitad de turno) y al terminar cada turno. El texto en curso **no** se guarda.
 - Se restaura al montar la vista. Si la cuenta guardada no es la actual, o el esquema es de otra versión, se descarta sin avisar.
 - Se borra al cerrar sesión, ante un 401 y con «Nueva conversación» (con copia en memoria para «Deshacer»).

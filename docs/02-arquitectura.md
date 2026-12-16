@@ -204,7 +204,7 @@ flowchart LR
 Reglas fijas:
 
 - El dominio no lee la hora del sistema. El tiempo entra por el puerto `Clock`; nunca `datetime.now()`.
-- Un caso de uso es una transacción. Excepción (Borja, 02/12/2026): las tareas lentas del worker (la ingesta y el indexado) y las órdenes de administración (el reindexado) pueden partirse en transacciones cortas, para no tener una transacción abierta mientras trabaja la CPU, si cada una deja un estado coherente y la que escribe vuelve a comprobar, con bloqueo, lo que leyó la anterior. Hoy son `IngestDocument`, `IndexHistoricalDocument` y `ReindexAccount` (ADR-001).
+- Un caso de uso es una transacción. Excepción (Borja, 02/12/2026): las tareas lentas del worker (la ingesta y el indexado) y las órdenes de administración (el reindexado) pueden partirse en transacciones cortas, para no tener una transacción abierta mientras trabaja la CPU, si cada una deja un estado coherente y la que escribe vuelve a comprobar, con bloqueo, lo que leyó la anterior. Hoy son `IngestDocument`, `IndexHistoricalDocument`, `IndexQuote` y `ReindexAccount` (ADR-001).
 - El dinero es `Decimal` en el dominio y céntimos enteros en BD. El LLM nunca calcula importes (RN-01, RN-02, ADR-009).
 - `bootstrap.py` y `main.py` son la raíz de composición: quedan fuera del contrato y conectan cada adaptador con su puerto.
 
@@ -220,7 +220,7 @@ import-linter hace cumplir estas fronteras en CI. La configuración está en `ba
 6. **La app no importa las pruebas ni el arnés de evaluación:** `kapataz` no importa `tests` (también `tests/evals`), `measure_ingestion`, `measure_retrieval`, `retrieval_dataset`, `measure_agent`, `eval_spend` ni `estimate_eval_cost` (`docs/04-evaluacion-ia.md` §3.3). Las herramientas de desarrollo (`export_openapi` y `traceability`) tienen su propio contrato. `tools/` no es un paquete de `kapataz`: import-linter ve sus módulos como externos y solo vigila los que nombra un contrato, así que `tests/unit/tools/test_contratos_de_tools.py` falla si un módulo de `tools/` no está en ninguno (R6-15).
 7. **La API no conoce la persistencia** (R4-08, S4-12): `kapataz.api` no importa `kapataz.infrastructure.persistence`, `sqlalchemy`, `asyncpg` ni `psycopg`.
 8. **Cada librería sensible, solo en su adaptador** (contratos `protected`, que valen para todo `kapataz`, también para otros adaptadores):
-   - `pdfplumber`, `pdfminer` y `pypdfium2`, solo en `kapataz.infrastructure.pdf` (ADR-010, T-42);
+   - `pdfplumber`, `pdfminer`, `pypdfium2` y `reportlab`, solo en `kapataz.infrastructure.pdf` (ADR-010, T-42);
    - `anthropic`, solo en `kapataz.infrastructure.llm` (ADR-005, ADR-030);
    - `fastembed`, y lo que trae (`onnxruntime`, `huggingface_hub` y `tokenizers`, con un contrato `forbidden` aparte), solo en `kapataz.infrastructure.embeddings` (ADR-007, LLM03): el adaptador comprueba la huella del modelo antes de cargarlo y no usa la red;
    - `pgvector`, solo en `kapataz.infrastructure.persistence` (ADR-007), que declara la columna `vector` en `tables.py`. Los vectores viajan como texto en SQL (`vector_literal`), así que ni `HybridPostgresSearch` ni el repositorio del índice necesitan la librería. El contrato lo añade la fase 2.3 del Bloque 5;
@@ -244,23 +244,26 @@ Cada módulo es una carpeta en `src/kapataz/domain/`. Los nombres siguen el glos
 
 | Módulo | Responsabilidad |
 |---|---|
-| `billing` | `Quote`, `Invoice`, `CorrectiveInvoice`, `LineItem`, `Money`, `TaxRate`, `Series`, numeración, emisión, `BillingRecord` |
+| `billing` | `Quote` (ciclo de vida, versiones, envío y totales con `quote_totals`, ADR-034), `Invoice`, `CorrectiveInvoice`, `LineItem`, `Money`, `TaxRate`, `Series`, numeración, emisión, `BillingRecord` |
 | `customers` | `Customer`, deduplicación, `TaxId` (validación de NIF, NIE y CIF) |
-| `catalog` | `CatalogItem`, precios de referencia |
+| `catalog` | `CatalogItem` (con archivado), precio habitual (`usual_price`), propuesta de precio con su origen (`price_proposal`, ADR-023) y unidades normalizadas (`units`) |
 | `documents` | `SourceDocument` y sus estados, `Extraction` con confianza por campo, `ReviewReason` y validación aritmética por código, `HistoricalInvoice`, `HistoricalQuote` y `HistoricalLine` (§5.3, ADR-017) |
 | `assistant` | Catálogo de herramientas (nombre y si son de lectura o de escritura), políticas de confirmación, transcripción. Los esquemas Pydantic que validan los parámetros de cada herramienta viven en `application/agent`, porque el dominio es Python puro |
 | `settings` | Perfil del profesional, perfil fiscal |
 | `accounts` | `Tenant`, `User`, `PlatformAdmin`, `Subscription`, sesiones, límites de consumo de IA |
+| `audit` | `AuditEvent`: eventos de negocio con actor, tipo y detalles de listas cerradas (ADR-035) |
 
 Las reglas RN-01 a RN-06 y RN-F-01 a RN-F-13 viven en el dominio, no en la API.
+
+Fuera de los módulos, `domain/spain_time.py` tiene la única zona horaria de España (`SPAIN_TIMEZONE`, `Europe/Madrid`) y `spain_date`, el día en España de un instante. Lo usan la fecha fiscal, el año del número de un presupuesto, su validez, las consultas y el consumo de IA (R6-06): ningún otro módulo crea su `ZoneInfo`.
 
 #### Módulo `assistant` (Bloque 6, fase 2.0)
 
 Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 
 - **`tools.py`, catálogo:** las doce herramientas de §6 (`ToolName`, con el nombre en español que lee el modelo), su clase (`ToolKind`: lectura o escritura) y los parámetros que se pueden guardar en la traza. Una herramienta de escritura se llama `proponer_…` y siempre pide confirmación (`requires_confirmation`, RN-04). `traced_arguments` es una función pura que se queda solo con los parámetros declarados y, de ellos, con identificadores, fechas, importes en decimal, números, sí o no y valores de lista cerrada; el texto libre (un nombre, un concepto, una descripción) nunca llega a la traza. `traced_tool_name` guarda `desconocida` si el modelo llama a algo que no está en el catálogo, en vez del nombre que escribió.
-- **`policy.py`, lista blanca (ADR-019, precisiones del Bloque 6):** `offered_tools(route)` da la lista fija de la ruta, siempre en el mismo orden, para no romper el prefijo del prompt caching; en el Bloque 6 el chat solo ofrece las ocho de lectura. `TurnToolPolicy` es la lista blanca del turno, que se aplica en el servidor al ejecutar: `decide(nombre)` devuelve ejecutar (lectura), proponer (escritura), no permitida o escritura tras sospechoso. Es inmutable: `after_result(suspicious=True)` da otra política sin escrituras para el resto del turno. Desde S6-06, el orquestador la crea ya sin escrituras si la conversación vio antes un resultado sospechoso (§6).
-- **`pending_action.py`, `PendingAction` (ADR-018):** la propuesta de una herramienta de escritura. Estados `pending` → `confirmed` → `executed`, y `pending` → `discarded` o `expired`; caduca a los 30 minutos y se ejecuta una sola vez. El contenido es JSON canónico (claves ordenadas, sin `float` ni `Decimal`: los importes van como texto) con su huella SHA-256. `confirm` comprueba la cuenta y el usuario, la firma, el estado y la caducidad; la cuenta, el usuario y la firma dan el mismo error, y una excepción al verificar es un rechazo (fallo cerrado).
+- **`policy.py`, lista blanca (ADR-019, precisiones del Bloque 6):** `offered_tools(route)` da la lista fija de la ruta, siempre en el mismo orden, para no romper el prefijo del prompt caching; el chat ofrece las ocho de lectura y, desde el Bloque 7, `proponer_presupuesto`. `TurnToolPolicy` es la lista blanca del turno, que se aplica en el servidor al ejecutar: `decide(nombre)` devuelve ejecutar (lectura), proponer (escritura), no permitida o escritura tras sospechoso. Es inmutable: `after_result(suspicious=True)` da otra política sin escrituras para el resto del turno. Desde S6-06, el orquestador la crea ya sin escrituras si la conversación vio antes un resultado sospechoso (§6). Desde el Bloque 7 (P10) también limita las propuestas: una por turno (`MAX_PROPOSALS_PER_TURN`) y tres vivas por conversación (`MAX_LIVE_PROPOSALS_PER_CONVERSATION`); pasado el límite, `decide` devuelve `limite_de_propuestas`, y lo sospechoso se comprueba antes.
+- **`pending_action.py`, `PendingAction` (ADR-018):** la propuesta de una herramienta de escritura. Estados `pending` → `confirmed` → `executed`, y `pending` → `discarded` o `expired`; caduca a los 30 minutos y se ejecuta una sola vez. El contenido es JSON canónico (claves ordenadas, sin `float` ni `Decimal`: los importes van como texto) con su huella SHA-256. `confirm` comprueba la cuenta y el usuario, la firma, el estado y la caducidad; la cuenta, el usuario y la firma dan el mismo error, y una excepción al verificar es un rechazo (fallo cerrado). Desde el Bloque 7, `mark_executed` guarda qué creó la propuesta (`ExecutionResult`: presupuesto, factura o cobro, el que corresponde a su herramienta), para que la tarjeta enlace a él (ADR-035); y `MAX_DECISIONS_PER_MINUTE` (10) es el límite de confirmaciones y descartes por usuario y minuto que aplica la API (P10).
 - **`trace.py`:** `AgentRunOutcome`, cómo acaba un turno (`ok`, `max_iteraciones`, `limite`, `no_disponible`, `seudonimizacion`, `refusal`, `cortada`).
 
 **Firma de las propuestas.** El puerto `PendingActionSigner` está en el dominio, como `Clock`, y no en `application/ports`: la regla «solo se confirma con la firma válida, y cualquier fallo es un rechazo» es del agregado, y el dominio decide qué se firma (`signing_message`: versión del formato, propuesta, cuenta, usuario, conversación, herramienta, huella y las dos horas, una por línea). Así ningún cambio en la aplicación puede dejar fuera de la firma al usuario o la caducidad sin tocar el dominio y sus pruebas. El secreto y el HMAC-SHA256 son de la infraestructura: `HmacPendingActionSigner` (`infrastructure/security/pending_action_signer.py`) exige un secreto propio de al menos 32 bytes, no lo enseña en el `repr` y compara con `hmac.compare_digest`. `bootstrap.py` lo crea con `PENDING_ACTION_SECRET`, que en producción es obligatorio; fuera de producción, sin él se usa uno aleatorio por proceso. Una regla de Semgrep prohíbe comparar firmas con `==`.
@@ -277,13 +280,15 @@ Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 | `BillingQueries` (consultas de lectura de las herramientas: emitidas e histórico) | `SqlBillingQueries`; en las pruebas unitarias, `ScriptedBillingQueries` | | `persistence` |
 | `SuspiciousSourcesPort` (si un resultado de las consultas cita un documento del histórico con contenido sospechoso, o un cliente que aparece en uno; ADR-019, S6-06) | `SqlSuspiciousSources`; en las pruebas unitarias, `InMemorySuspiciousSources` | | `persistence` |
 | `PendingActionRepository` (propuestas del agente pendientes de confirmar; en la unidad de trabajo, con la cuenta fijada) | `SqlPendingActionRepository`; en las pruebas unitarias, el doble en memoria de `tests/fakes/memory_uow.py` | | `persistence` |
+| `QuoteRepository` (`uow.quotes`; `next_number(series, year)` da el `MAX + 1` del año con `pg_advisory_xact_lock`, y `save` usa el bloqueo optimista `lock_version`, ADR-034) | `SqlQuoteRepository`; en las pruebas unitarias, el doble en memoria de `tests/fakes/memory_uow.py` | | `persistence` |
+| `AuditEventRepository` (`uow.audit_events`: `add` y `list_for_subject`; solo inserción, ADR-035) | `SqlAuditEventRepository`; en las pruebas unitarias, el doble en memoria | | `persistence` |
 | `ConversationRetention` (tarea periódica del worker que borra los mensajes y las conversaciones del chat con más de 90 días) | `SqlConversationRetention`; en las pruebas unitarias, `ScriptedConversationRetention` | | `persistence` |
 | `PseudonymizerPort` | `PresidioPseudonymizer`, `FakePseudonymizer` | | `privacy` |
 | `EmbeddingPort` | `LocalEmbeddings` (fastembed, modelos fijados con su huella), `FakeEmbeddings` | | `embeddings` |
 | `TranscriptionPort` | `FasterWhisper`, `FakeTranscription` | | `speech` |
 | `PdfTextPort` | `PdfPlumberReader`, `FakePdfText` | | `pdf` |
 | `OcrPort` | `TesseractOcr`, `FakeOcr` | Fotos de tiques | `pdf` |
-| `PdfRenderPort` | `ReportLabRenderer`, `FakePdfRender` | | `pdf` |
+| `PdfRenderPort` (`render(CommercialDocument) -> bytes`; presupuesto, factura y rectificativa) | `ReportLabRenderer`, `FakePdfRender` | | `pdf` |
 | `SearchPort` | `HybridPostgresSearch` (texto, pgvector y RRF); en las pruebas, el mismo adaptador sobre PostgreSQL con `FakeEmbeddings` | | `search` |
 | `BillingRecordSubmissionPort` | `NullBillingRecordSubmission` hasta el Bloque 12; después `VerifactuProviderSubmission` | `VerifactuAeatSubmission` (envío directo como colaborador social) | `fiscal` |
 | `SubscriptionPort` | `StripeSubscriptions`, `FakeSubscriptions` | Otra pasarela | `payments` |
@@ -298,6 +303,8 @@ Puntos de diseño:
 - `LlmPort` solo acepta `SanitizedPrompt`. Un texto sin seudonimizar no compila contra el puerto, y si la seudonimización falla no se envía nada (ADR-030).
 - `BillingRecordSubmissionPort` existe desde el Bloque 2. La emisión ya lo llama; el adaptador nulo no hace nada hasta el Bloque 12 (ADR-012).
 - Cambiar de proveedor de IA, de pasarela o de envío a la AEAT es cambiar un adaptador, no el dominio.
+- `PdfRenderPort` (`application/ports/pdf_render.py`, Bloque 7) recibe un `CommercialDocument` ya calculado: partes (`DocumentParty`, sin datos personales en el `repr`), líneas, base, filas de IVA (`DocumentTaxRow`, con el tipo pendiente como `None`), total, y lo propio de cada clase (validez y versión del presupuesto; vencimiento, retención, importe a pagar e IBAN de la factura). Lleva `is_draft` (marca «BORRADOR», P4) e `is_demo` (marca de demostración, P9). El adaptador no calcula ningún importe (RN-02): los trae el caso de uso desde `quote_totals` o la factura. `issuer` puede faltar (datos del profesional sin rellenar) y las líneas de un borrador pueden ir sin precio; `totals_notes` lleva las notas que van bajo los totales.
+  - Lo usan `RenderQuotePdf` (`GET /api/quotes/{id}/pdf?version=n`, una lectura: no cambia el estado) y, para la hoja previa al envío, `GetQuoteSendSummary` (`GET /api/quotes/{id}/send-summary`). Enviar es aparte: `POST /api/quotes/{id}/send`.
 - `SearchPort` y `EmbeddingPort` (ADR-007, Bloque 5) se describen a continuación.
 
 #### `SearchPort` y `EmbeddingPort` (Bloque 5)
@@ -320,8 +327,8 @@ class EmbeddingPort(Protocol):
 - **`SearchResult`:** los documentos del histórico (`SearchHit`), del más relevante al menos, con su puntuación RRF, su posición en cada lista y los fragmentos que los han traído (`MatchedChunk`, con el importe aprobado en `Money`, nunca calculado por el modelo, RN-02). `mode` dice cómo se ha buscado: `HYBRID` o `TEXT_ONLY`.
 - **No lanza porque falle el modelo.** Si el embedding de la consulta falla, o no hay modelo configurado, busca solo por texto y lo dice en `mode` (ADR-007, ajuste 1).
 - **`EmbeddingPort` trata aparte documentos y consultas**, porque algunos modelos usan prefijos distintos; lo decide el adaptador. `embed_documents` devuelve un vector por texto, en orden, o lanza `EmbeddingError`: nunca una lista parcial. Ningún error lleva el texto de entrada. `EmbeddingModelUnavailableError` es el modelo que falta o cuya huella no coincide (LLM03).
-- **El indexado** usa dos puertos más dentro de la unidad de trabajo: `SearchIndexRepository` (`uow.search_index`: bloquear el histórico, listar los documentos indexables y sustituir los fragmentos de uno) e `IndexingQueue` (`uow.indexing_queue`: encolar el indexado en la transacción en curso).
-- **Funciones puras** en `application/search`: `chunk_historical` (troceado del histórico, sin NIF ni importes en el texto; cada línea, con el asunto del trabajo delante, ADR-007, «Cierre en el Bloque 5») y `fuse` (RRF con k = 60, agrupado por documento, con `Fraction` para que los empates sean exactos y el orden, total).
+- **El indexado** usa dos puertos más dentro de la unidad de trabajo: `SearchIndexRepository` (`uow.search_index`: bloquear el histórico o el presupuesto, listar lo indexable y sustituir los fragmentos de uno) e `IndexingQueue` (`uow.indexing_queue`: encolar el indexado en la transacción en curso).
+- **Funciones puras** en `application/search`: `chunk_historical` (troceado del histórico, sin NIF ni importes en el texto; cada línea, con el asunto del trabajo delante, ADR-007, «Cierre en el Bloque 5»), `chunk_quote` (lo mismo con la última versión enviada de un presupuesto de la app, ADR-007, «Bloque 7») y `fuse` (RRF con k = 60, agrupado por documento, con `Fraction` para que los empates sean exactos y el orden, total).
 - **`LocalEmbeddings`** carga el modelo fijado en `pinned_models.toml` desde `EMBEDDINGS_MODEL_DIR`, después de comprobar el tamaño y el SHA-256 de cada fichero, sin red, con 1 hilo de ONNX y un cálculo a la vez, fuera del bucle de eventos. Carga perezosa: en el primer cálculo. Si no carga, recuerda el fallo hasta reiniciar el proceso, en vez de volver a comprobar cientos de MB en cada búsqueda. Detalle de la imagen y del modo sin red en `docs/operacion/despliegue.md` §12.
 - **`bootstrap.py`** (`build_embeddings`) construye un `LocalEmbeddings` con el modelo de `EMBEDDINGS_MODEL`, o ninguno si está vacío, en cada proceso que lo usa: `HybridPostgresSearch` en la api, `IndexHistoricalDocument` en el worker y `ReindexAccount` en `kapataz-admin`. Con el mismo valor, los tres usan el mismo modelo, que es lo que permite comparar los vectores. La api tiene `SearchPort` conectado en el contenedor desde el Bloque 5; lo usará la herramienta `buscar_trabajos_similares` en el Bloque 6.
 
@@ -342,6 +349,7 @@ erDiagram
     tenants ||--|| professional : "datos fiscales"
     tenants ||--o{ ai_usage : "consume"
     tenants ||--o{ audit_events : "registra"
+    tenants ||--o{ catalog_suggestion_dismissals : "descarta"
     tenants |o--o{ tenants : "espacio de demostración"
     platform_admins ||--o{ platform_audit_events : "registra"
 
@@ -423,25 +431,46 @@ erDiagram
     catalog_items {
         id id PK
         fk tenant_id FK
+        timestamptz archived_at "nulo si está activo"
     }
     quotes {
         id id PK
         fk tenant_id FK
-        fk customer_id FK
+        fk customer_id FK "fijo, KZQ01"
+        text series
+        int year
+        int number "al crear el borrador"
+        enum status
+        int lock_version "bloqueo optimista"
     }
     quote_versions {
         id id PK
         fk tenant_id FK
         fk quote_id FK
-        enum recipient_type "private, community, business"
+        enum recipient_type "nulo en borrador"
         bool dwelling_over_two_years "RN-F-13"
+        text subject
+        text conditions
+        int validity_days "30 por defecto"
+        date valid_until "solo enviada"
+        timestamptz sent_at "inmutable, KZQ02"
     }
     quote_lines {
         id id PK
         fk tenant_id FK
         fk quote_version_id FK
+        text unit
+        enum price_source "RN-06"
         bool is_material "límite del 40 por ciento"
         bool outside_works "segunda factura al 21"
+    }
+    audit_events {
+        id id PK
+        fk tenant_id FK
+        enum actor "user, agent_confirmed, system"
+        enum event_type
+        id subject_id "sin FK"
+        jsonb details "sin texto libre"
     }
     invoices {
         id id PK
@@ -532,6 +561,24 @@ erDiagram
 - `invoices` guarda una copia del nombre, el NIF y el domicilio del emisor y del destinatario tal como figuran en la factura (RN-F-02, RN-F-06). Si después cambian los datos del cliente o del profesional, la factura emitida no cambia.
 - Una factura emitida se lee con sus importes guardados: el dominio comprueba su estructura y que cuadran al céntimo con las líneas, pero no le vuelve a aplicar las reglas de emisión vigentes (RN-F-02). Endurecer un objeto de valor que forma parte de una emitida (`TaxRate`, límites de `aeat_limits`) exige antes un camino de lectura que no lo aplique.
 - `invoices.status` es el estado fiscal. El estado de cobro sale de `payments` (RF-FA-06, RN-F-10).
+
+**Presupuestos y registro de eventos (migración 0019, Bloque 7; ADR-034 y ADR-035).** El dominio ya tiene estas reglas; la migración las repite donde la base de datos puede:
+
+- `quotes`: el número sale de `QuoteRepository.next_number(series, year)`, `MAX(number) + 1` de la cuenta, la serie y el año bajo `pg_advisory_xact_lock`, sin contador (`series_counters` es solo de facturas). `lock_version integer NOT NULL DEFAULT 0 CHECK (lock_version >= 0)`: `save` actualiza con `WHERE lock_version = :leído` y lo incrementa; sin fila actualizada, `QuoteModifiedError` (409, `presupuesto-modificado`). El trigger `quotes_check_update` (`KZQ01`) impide cambiar `series`, `year`, `number` y `customer_id`. Sin `DELETE` para `kapataz_app` (P3).
+- `quote_versions`:
+  - `recipient_type` pasa a admitir nulo: en borrador pueden faltar el destinatario y la vivienda (D2 de la fase 1). Se exigen en la versión enviada (más abajo).
+  - Columnas nuevas: `subject varchar(200)` y `conditions varchar(2000)`, nulas; `validity_days integer NOT NULL DEFAULT 30 CHECK (validity_days BETWEEN 1 AND 365)`; `sent_at timestamptz`.
+  - `CHECK ((sent_at IS NULL) = (valid_until IS NULL))`, `CHECK (sent_at IS NULL OR sent_at >= created_at)` y, con la versión enviada, `recipient_type IS NOT NULL` y la vivienda si el destinatario es `private` o `community`. `CHECK (valid_until = (sent_at AT TIME ZONE 'Europe/Madrid')::date + validity_days)` cuando hay envío (la función `timezone` es inmutable).
+  - El trigger `quote_versions_check_change` (`KZQ02`) rechaza `UPDATE` y `DELETE` de una versión con `sent_at`, salvo el paso de `sent_at` de nulo a un valor junto con `valid_until`. Borrar una versión sin enviar vale: es `discard_new_version`.
+- `quote_lines`:
+  - Columnas nuevas: `unit varchar(20)`; `price_source_min` y `price_source_max` (céntimos), `price_source_excluded integer`; `price_source_reference_kind` con `CHECK IN ('catalog_item', 'quote', 'historical_quote')`.
+  - `CHECK`: las cuatro de la mediana (`price_source_samples`, `_min`, `_max`, `_excluded`) con valor si y solo si `price_source = 'history_median'`, con `samples >= 3`, `0 < min <= max`, `excluded >= 0` y `unit_price BETWEEN min AND max`; `price_source_reference_id` y `price_source_reference_kind` con valor si y solo si `price_source IN ('catalog', 'similar_quote')`, `catalog_item` con `catalog` y `quote` o `historical_quote` con `similar_quote`. Se mantiene `(unit_price IS NULL) = (price_source = 'none')`.
+  - `KZQ02` rechaza también `INSERT`, `UPDATE` y `DELETE` de una línea cuya versión tenga `sent_at`.
+- `catalog_items.archived_at timestamptz`: un concepto archivado no se propone (ADR-023), pero sigue citado desde los presupuestos.
+- `catalog_suggestion_dismissals`: las sugerencias del histórico que el usuario descartó (`docs/07` §9.4), con clave primaria `(tenant_id, concept_key, unit_key)`. Guarda el concepto y la unidad en la forma en que se comparan (`domain/catalog/concepts.py`); `unit_key` vacía vale para cualquier unidad. RLS como el resto, y `kapataz_app` solo tiene `SELECT` e `INSERT`.
+- `audit_events`: columnas, `CHECK`, RLS y el trigger de solo inserción `KZA01` en ADR-035. `kapataz_app` solo tiene `SELECT` e `INSERT`.
+- `pending_actions`: `result_kind` (`CHECK IN ('quote', 'invoice', 'payment')`) y `result_id`, las dos nulas o las dos con valor, y solo con `status = 'executed'`; `KZR04` deja escribirlas solo en la transición de confirmada a ejecutada y `kapataz_app` gana `UPDATE (result_kind, result_id)`.
+- **Relleno de lo que cargó `seed_demo`:** en las versiones no actuales y en la actual de un presupuesto que no está en borrador, `sent_at = created_at`; `validity_days = valid_until − created_at::date` si cabe en 1..365, y si no, 30; en los borradores, `valid_until = NULL`. `seed_demo` no carga medianas: si hubiera alguna línea con mediana, la migración falla en vez de inventar su rango, como hizo la 0004 con `KZF14`.
 - `submission_authorizations` guarda la autorización de cada cuenta para enviar sus registros (RF-VF-07): a favor de quién, tipo de firma, documento firmado guardado con `FileStoragePort`, fecha de firma, revocación y fecha hasta la que se conserva bloqueada (RN-12). Se crea en el Bloque 12.
 
 ### 5.3 Documentos, búsqueda y agente
@@ -546,6 +593,7 @@ erDiagram
     source_documents ||--o| historical_quotes : "aprobado como"
     historical_invoices ||--o{ chunks : "se trocea en"
     historical_quotes ||--o{ chunks : "se trocea en"
+    quote_versions ||--o{ chunks : "se trocea en"
     chunks ||--o{ chunk_embeddings : "se vectoriza en"
     users ||--o{ conversations : "tiene"
     conversations ||--o{ conversation_messages : "contiene"
@@ -594,6 +642,7 @@ erDiagram
         fk tenant_id FK
         fk historical_invoice_id FK
         fk historical_quote_id FK
+        fk quote_version_id FK
         tsvector search_vector
     }
     chunk_embeddings {
@@ -707,6 +756,11 @@ stateDiagram-v2
   - **Indexado frente a exclusión:** la exclusión borra el histórico con el documento bloqueado `FOR UPDATE`: su `DELETE` espera al `FOR SHARE` del paso 3 y se lleva los fragmentos en cascada, o llega antes y el paso 3 ya no encuentra el histórico. En ningún orden quedan fragmentos de un documento excluido (RN-08).
   - **Quién indexa:** `ApproveDocument` encola el indexado (cola «indexado», §8) en su misma transacción, igual que la carga del espacio de demostración por cada aprobado; si la aprobación no se confirma, no queda tarea. Entre la aprobación y el indexado el documento ya cuenta, pero la búsqueda aún no lo encuentra. `seed_demo` indexa además en el momento, con `ReindexAccount`, para dejar la demo lista; si el worker procesa después las tareas encoladas, escribe lo mismo.
   - **Reindexar** (`ReindexAccount`, `kapataz-admin reindex --account-id <uuid>`) indexa uno detrás de otro, con el modelo en uso, todos los documentos de la cuenta que tienen histórico, cada uno en sus transacciones: lo que se aprueba o se excluye mientras tanto queda bien. Sustituir los fragmentos borra en cascada los vectores **de cualquier modelo**, así que tras reindexar solo quedan los del modelo en uso: la tabla admite vectores de dos modelos, pero el reindexado no los deja convivir (ADR-007, «Implementación, fase 2»).
+  - **Presupuestos de la app** (ADR-007, «Bloque 7»; migración 0020, fase 2.6 del Bloque 7):
+    - `chunks.quote_version_id` es el tercer origen posible, y `ck_chunks_one_document` exige exactamente uno de los tres. La clave `(tenant_id, quote_version_id)` va a `quote_versions` con `ON DELETE CASCADE`.
+    - `IndexQuote` sigue los pasos de `IndexHistoricalDocument` con la última versión enviada. Bloquea el presupuesto con `FOR SHARE` y lee la versión en otra sentencia, para ver la que acabe de confirmar un envío al que ha esperado. Si ya no es la que troceó, no escribe nada.
+    - Encolan el indexado `SendQuote` y la carga del espacio de demostración, en su transacción. `ReindexAccount` los recorre después del histórico.
+    - `SearchHit` lleva `origin` (`HISTORICAL` o `APP_QUOTE`) y, en los de la app, el número y el estado actual.
   - **El histórico se lee con SQL de texto** fuera de su repositorio, solo para leer: `SqlSearchIndexRepository` lo bloquea con `FOR SHARE` y lista los documentos indexables, y `HybridPostgresSearch` lo une con `chunks` para obtener el documento de origen. Nunca lo escriben (ADR-017; la guarda estructural rechaza escrituras de texto sobre `historical_*` fuera de su repositorio).
 - Agente (migración 0017, Bloque 6; ADR-018, ADR-019, ADR-028 y ADR-030 con sus precisiones del 04/12/2026):
   - `conversations` y `conversation_messages`: el **texto real** de la conversación, con RLS, para enseñarla y para reconstruir en cada turno la tabla de equivalencias de la seudonimización, que nunca se guarda (ADR-030). Una conversación es de un usuario: clave `(tenant_id, user_id)` hacia `users`, que gana un `UNIQUE (tenant_id, id)`, con `ON DELETE CASCADE`. Es la única clave de una tabla de negocio hacia una tabla global, y lleva la cuenta: el usuario es de la misma cuenta, y con la cuenta de la fila fijada por RLS no dice nada de las demás. Cada mensaje tiene `position`, `role` (`user` o `assistant`), `content` (hasta 4.000 caracteres el del usuario, el tope de la API del chat, y 20.000 el del asistente) y `created_at`, con índice `(tenant_id, created_at)` para la **retención de 90 días**. La respuesta del asistente apunta a la traza de su turno (`agent_run_id`, para el panel «cómo lo he calculado», RF-CO-07).
@@ -727,8 +781,8 @@ stateDiagram-v2
 - El trigger de inmutabilidad actúa en la BD: un `UPDATE` por SQL directo sobre una factura emitida falla, aunque no pase por el código.
 - El borrado de un espacio de demostración lo hace una función de mantenimiento que solo actúa sobre ese tipo de cuenta.
 - **Alta del espacio de demostración** (migración 0004, ADR-024): la cuenta padre fijada inserta su espacio por la política solo de `INSERT` `demo_space_from_parent`; el trigger `tenants_check_hierarchy` (`SECURITY INVOKER`) exige un padre visible y `standard` y deja inmutables `id`, `kind` y `parent_tenant_id`; el rol de la aplicación solo tiene `UPDATE (name)` en `tenants`. Antes de crear el índice único y el trigger, la migración bloquea `tenants` y falla con `KZF14` si alguna fila existente ya los incumple (S3-R-05).
-- **Códigos de error de los triggers** (SQLSTATE de clase `KZ`): `KZF00` es `TRUNCATE` y `KZFnn` sigue el número de la regla `RN-F-nn` (migración 0003). `KZF14` es el de `tenants_check_hierarchy` (migración 0004), el primero libre fuera del tramo de RN-F-01 a RN-F-13: una futura RN-F-14 tendrá que tomar otro código. `KZF08` (migración 0005) lleva dos reglas, RN-F-08 (el histórico y las extracciones no se modifican) y RN-08 (aprobado si y solo si tiene histórico); el mensaje de cada trigger empieza por la etiqueta de su regla (`RN-08:`, `RN-F-08:`). `KZR04` es el de `pending_actions_check_update` (RN-04, migración 0017) y `KZU28`, el de un periodo que no es el inicio de un mes en `global_ai_usage` (ADR-028).
-- **Traducción de los códigos:** la unidad de trabajo (`infrastructure/persistence/sql_errors.py`) convierte `KZF02` y `KZF08` en errores de la aplicación con su slug (`DatabaseRuleError` en `application/errors.py`): `factura-emitida-inmutable`, `historico-no-modificable` o, para RN-08, `cambio-de-estado-de-documento-no-permitido`. Del mensaje solo lee esa etiqueta, nunca el resto. Los demás códigos siguen como error interno. La API no importa la persistencia (contrato de import-linter; R4-08, S4-12).
+- **Códigos de error de los triggers** (SQLSTATE de clase `KZ`): `KZF00` es `TRUNCATE` y `KZFnn` sigue el número de la regla `RN-F-nn` (migración 0003). `KZF14` es el de `tenants_check_hierarchy` (migración 0004), el primero libre fuera del tramo de RN-F-01 a RN-F-13: una futura RN-F-14 tendrá que tomar otro código. `KZF08` (migración 0005) lleva dos reglas, RN-F-08 (el histórico y las extracciones no se modifican) y RN-08 (aprobado si y solo si tiene histórico); el mensaje de cada trigger empieza por la etiqueta de su regla (`RN-08:`, `RN-F-08:`). `KZR04` es el de `pending_actions_check_update` (RN-04, migración 0017) y `KZU28`, el de un periodo que no es el inicio de un mes en `global_ai_usage` (ADR-028). La migración 0019 añade `KZQ01` (número, serie, año o cliente de un presupuesto), `KZQ02` (versión enviada o sus líneas) y `KZA01` (`audit_events` solo de inserción).
+- **Traducción de los códigos:** la unidad de trabajo (`infrastructure/persistence/sql_errors.py`) convierte `KZF02`, `KZF08`, `KZR04`, `KZQ01`, `KZQ02` y `KZA01` en errores de la aplicación con su slug (`DatabaseRuleError` en `application/errors.py`): `factura-emitida-inmutable`, `historico-no-modificable` o, para RN-08, `cambio-de-estado-de-documento-no-permitido`. Del mensaje solo lee esa etiqueta, nunca el resto. Los demás códigos siguen como error interno. La API no importa la persistencia (contrato de import-linter; R4-08, S4-12).
 
 ---
 
@@ -771,7 +825,8 @@ sequenceDiagram
                     DB-->>T: DTO
                     T-->>O: Resultado
                 else Herramienta de escritura
-                    T-->>O: PendingAction firmada con caducidad, sin escribir nada
+                    T-->>O: PendingAction firmada con caducidad, sin crear el documento
+                    O-->>SPA: Evento proposal por SSE, con la carga firmada
                 end
                 O->>P: Seudonimizar el resultado antes de devolverlo al modelo
             end
@@ -784,7 +839,7 @@ sequenceDiagram
         SPA->>U: Propuesta con Confirmar y Descartar
         U->>SPA: Confirmar
         SPA->>R: Confirmación desde la interfaz
-        R->>DB: Caso de uso de escritura en su transacción
+        R->>DB: Comprobar firma, caducidad y que sigue al día, y caso de uso de escritura, en una transacción
     end
 ```
 
@@ -793,6 +848,8 @@ Claves del flujo:
 - Las cifras que ve el usuario se renderizan desde el resultado de la herramienta, no desde el texto del modelo (RN-02, RF-CO-02).
 - La restitución de nombres reales se hace también durante el streaming.
 - Solo la interfaz confirma una escritura (RN-04). El agente nunca escribe por su cuenta.
+- La tarjeta se pinta con la carga firmada, la misma en el evento `proposal` y en `GET /api/pending-actions/{id}`. Al confirmar, `CreateQuoteFromProposal` calcula otra vez los precios y comprueba el cliente; si algo difiere de lo firmado, responde 409 `propuesta-desactualizada` y no guarda nada (ADR-018, precisiones del Bloque 7).
+- Confirmar y descartar comparten un límite de 10 por usuario y minuto (`UserRateLimit`, `api/rate_limit.py`), como dependencia de esas dos rutas y con el contador en el proceso. Por encima, 429 con `Retry-After`.
 - La lista de herramientas que se ofrece es fija por ruta, para no romper el prompt caching; la lista blanca de cada turno se aplica en el servidor al ejecutar, y una llamada no permitida se rechaza y queda en la traza (ADR-019, precisiones del Bloque 6). Tras un resultado sospechoso no se permite ninguna escritura en el resto de la conversación (S6-06): el orquestador lo comprueba en la traza (`AgentTraceStore.suspicious_result_seen`).
 - Si Claude no responde, el chat lo explica y el resto de la app sigue funcionando (RNF-08).
 
@@ -840,7 +897,7 @@ Antes de la primera llamada, cada ejecución reserva su presupuesto. Si lo ya ga
 | `listar_presupuestos(filtros)` | Lectura |
 | `pendientes_de_cobro(cliente_id?, solo_vencidas?)` | Lectura |
 | `buscar_trabajos_similares(descripcion)` | Lectura (RAG híbrido) |
-| `proponer_presupuesto(cliente, lineas[])` | Escritura → propuesta |
+| `proponer_presupuesto(cliente_id \| cliente_nuevo, asunto?, lineas[{concepto, cantidad, unidad?}], presupuesto_parecido?)` | Escritura → propuesta |
 | `proponer_factura(cliente, lineas[] \| presupuesto_id, fase?, importe_anticipo?, lineas_adicionales[]?, garantia?)` | Escritura → propuesta |
 | `proponer_cobro(factura_id, importe, fecha, forma)` | Escritura → propuesta |
 | `proponer_rectificativa(factura_id, motivo, lineas[])` | Escritura → propuesta |
@@ -902,7 +959,7 @@ Notas:
 - El número se asigna al emitir, nunca al crear el borrador (RF-FA-02).
 - Orden de los bloqueos: la fila del borrador, la cabeza de la cadena de la cuenta y el contador de la serie. Toda operación que añade un `BillingRecord` (alta, subsanación o anulación) bloquea la cabeza antes que el contador, siempre en ese orden y en la misma transacción (RN-F-07). Así, dos emisiones simultáneas no enlazan con el mismo registro anterior aunque sean de series distintas (F y R), y ninguna espera a otra en orden inverso.
 - Las comprobaciones se hacen con todo bloqueado y en un solo sitio, el dominio. RN-F-04 se comprueba con el contador ya bloqueado, para que una emisión simultánea no pueda colarse entre la comprobación y el número. La lista de datos que faltan (RN-F-06) sale de `missing_to_issue`, la misma que usará la pantalla de confirmación.
-- La fecha de expedición es la del calendario español: la hora del `Clock` se pasa a `Europe/Madrid` (`FISCAL_TIMEZONE` en `issue_invoice.py`) y de ahí salen el año del contador (RN-F-01) y la comparación de RN-F-04. Una factura emitida a las 00:30 en Madrid es de ese día aunque en UTC sea el anterior. Canarias queda pendiente del asesor fiscal (ADR-012).
+- La fecha de expedición es la del calendario español: la hora del `Clock` se pasa a `Europe/Madrid` (`spain_date`, en `domain/spain_time.py`) y de ahí salen el año del contador (RN-F-01) y la comparación de RN-F-04. Una factura emitida a las 00:30 en Madrid es de ese día aunque en UTC sea el anterior. Canarias queda pendiente del asesor fiscal (ADR-012).
 - Si la factura sale de un presupuesto, `IssueInvoice` lee su versión y el dominio copia de ella el tipo de destinatario y la antigüedad de la vivienda, igual que copia las partes. Con esos datos comprueba que el 10 % o la inversión del sujeto pasivo caben (RN-F-13); si no, la emisión se deshace como cualquier otro error de dominio.
 - Las emisiones concurrentes de la misma cuenta esperan a esos bloqueos. La prueba del Bloque 2 lanza 20 emisiones en paralelo, en una cuenta y en varias, y exige cero huecos y cero duplicados. También lanza emisiones simultáneas de las series F y R en la misma cuenta y exige que la cadena no se bifurque.
 - Tras el `COMMIT`, el trigger impide cualquier `UPDATE` o `DELETE` de los campos fiscales (RN-F-02). Corregir una factura es emitir una rectificativa (RN-F-03).
@@ -922,10 +979,10 @@ Notas:
 | Cola | Tarea | Quién la encola | Reintentos y límite |
 |---|---|---|---|
 | «ingesta» | `kapataz.ingest_document`: lectura, OCR, clasificación y extracción de un PDF subido (Bloque 4) | La subida, el reintento y la reclasificación, en su transacción | 4 después del primero, con espera exponencial (unos 13 min en total); como mucho 15 min por tarea |
-| «indexado» | `kapataz.index_document`: fragmentos y vectores de un documento aprobado (ADR-007, Bloque 5) | `ApproveDocument` y la carga del espacio de demostración, en su transacción | 1, a los 5 s, solo ante un fallo inesperado; como mucho 300 s por tarea |
-| «mantenimiento» | Reencolar las tareas atascadas (periódica, cada minuto), como mucho 2 veces cada una; a la tercera, la tarea pasa a fallida y, si es una ingesta, su documento también, con motivo interno (S5-01; contador en `procrastinate.kapataz_stalled_jobs`, migración 0016) | procrastinate | — |
+| «indexado» | `kapataz.index_document`: fragmentos y vectores de un documento aprobado (ADR-007, Bloque 5). `kapataz.index_quote`: los de un presupuesto enviado (Bloque 7) | `ApproveDocument`, `SendQuote` y la carga del espacio de demostración, en su transacción | 1, a los 5 s, solo ante un fallo inesperado; como mucho 300 s por tarea |
+| «mantenimiento» | Reencolar las tareas atascadas (periódica, cada minuto), como mucho 2 veces cada una; a la tercera, la tarea pasa a fallida y, si es una ingesta, su documento también, con motivo interno (S5-01; contador en `procrastinate.kapataz_stalled_jobs`, migración 0016). Además, dos tareas diarias, cuenta por cuenta: `kapataz.purge_conversations`, la retención de 90 días del chat (ADR-030), y `kapataz.expire_quotes`, la caducidad de los presupuestos enviados (ADR-034) | procrastinate | — |
 
-- Las tareas de documento llevan solo identificadores (`tenant_id` y `document_id`): procrastinate escribe sus argumentos en el log (ADR-015). Una tarea sin cuenta o sin documento válidos se rechaza sin tocar datos de negocio.
+- Las tareas de documento llevan solo identificadores (`tenant_id` y `document_id`, o `quote_id`): procrastinate escribe sus argumentos en el log (ADR-015). Una tarea sin cuenta, o sin documento o presupuesto válidos, se rechaza sin tocar datos de negocio.
 - La ingesta y el indexado **comparten el cerrojo de la cuenta** (`cuenta:<tenant_id>`, modo `mutex`) y el reparto justo de prioridad: como mucho una tarea de cada cuenta en curso a la vez, de cualquiera de las dos colas. Así tampoco corren a la vez dos indexados del mismo documento.
 - Un modelo de embeddings caído no es un fallo del indexado: se indexa solo el texto y se registra `indexado_sin_vectores` con el tipo del error. El límite de 300 s solo se agota si algo se ha colgado.
 
@@ -1156,9 +1213,9 @@ Convenciones: `|` bordes del dispositivo; `[Botón]` acción; `[*Botón*]` acci�
 ```
 +--------------------------------------+
 | < Presupuestos      (Borrador)       |
-| Cliente: Ana Gil                [v]  |
+| Cliente: Ana Gil                     |
 += = = = = = = = = = = = = = = = = = =+
-|  BORRADOR - sin numero definitivo    |
+|  BORRADOR  P-2026-0014               |
 |                                      |
 | +----------------------------------+ |
 | | Punto de luz                     | |
@@ -1174,8 +1231,7 @@ Convenciones: `|` bordes del dispositivo; `[Botón]` acción; `[*Botón*]` acci�
 | +----------------------------------+ |
 | | [+ Anadir linea]                 | |
 |                                      |
-| Tipo de IVA de la obra:              |
-| ( ) 10 %   (*) 21 %   [Por que?]     |
+| IVA de la obra: 21 %   [Por que?]    |
 | (!) Material: 36 % de la base.       |
 |     El limite del 10 % es el 40 %.   |
 |                                      |
@@ -1183,12 +1239,15 @@ Convenciones: `|` bordes del dispositivo; `[Botón]` acción; `[*Botón*]` acci�
 | IVA 21 %                      28,35 €|
 | Total                        163,35 €|
 +--------------------------------------+
-| [Guardar borrador]  [*Marcar enviado*]|
+| [Descargar]        [*Compartir*]     |
 +--------------------------------------+
 ```
 
+- Se guarda solo (no hay «Guardar borrador»). «Compartir» y «Descargar» pasan el borrador a «Enviado» tras una hoja de confirmación (P4 de la fase 1, `docs/07-diseno-presupuestos.md` apartado 6): en móvil, el editor lleva «Vista previa» y esos dos botones están en la vista previa del PDF; en portátil, junto a ella. El cliente no se cambia una vez creado el presupuesto.
 - El origen del precio es un enlace con icono `(i)`: catálogo, mediana del histórico (con número de muestras y rango, RN-07) o «presupuesto similar P-2025-0031». Sin origen, la línea queda sin precio y con `(!)` (RN-06).
-- El aviso del material aparece al llegar al 35 % (RN-F-13). Si pasa del 40 %, el selector cambia a 21 % y lo explica.
+- El borrador lleva su número desde que se crea (P3 del Bloque 7, ADR-034): «BORRADOR» marca que aún no se ha enviado, no que falte el número.
+- El tipo de IVA lo decide siempre la regla (RN-F-13, D3 de `docs/07-diseno-presupuestos.md`): no hay selector de 10 % o 21 %. «¿Por qué?» explica la decisión (destinatario, vivienda y peso del material). Sin destinatario o sin la vivienda, el IVA queda pendiente y no hay total.
+- El aviso del material aparece al llegar al 35 % (RN-F-13). Si pasa del 40 %, el tipo cambia a 21 % y «¿Por qué?» lo explica.
 - Portátil: tabla de importes con columnas concepto, cantidad, precio, importe y origen; los totales en una columna lateral fija.
 
 #### Facturación por fases

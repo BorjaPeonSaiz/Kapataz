@@ -6,7 +6,8 @@ datos de ninguna cuenta ni secretos (LLM07): con las herramientas forma el
 prefijo estable que se guarda en caché, igual para todas las cuentas (ADR-028).
 
 Versión 2 (fase 2.1 del Bloque 6): el bucle del agente con herramientas de
-lectura, marcadores de cifras y referencias cortas. La huella del agente
+lectura, marcadores de cifras y referencias cortas. Versión 3 (fase 2.5 del
+Bloque 7): preparar presupuestos que confirma el usuario. La huella del agente
 (``agent_system_prompt``) cubre el fichero y las definiciones de las
 herramientas de la ruta: cambiar una descripción o un esquema cambia la huella
 que se guarda en ``agent_runs.prompt_hash``.

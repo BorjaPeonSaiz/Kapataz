@@ -58,4 +58,4 @@ def test_a_igual_puntuacion_va_primero_el_numero_mas_reciente(database, app_fact
     for embeddings in (None, _embeddings()):
         for _ in range(2):
             result = _search(database, tenant_id, embeddings)
-            assert [hit.source_document_id for hit in result.hits] == expected
+            assert [hit.document_id for hit in result.hits] == expected

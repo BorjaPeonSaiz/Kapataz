@@ -60,9 +60,12 @@ class _CountingPseudonymizer:
         dictionary: AccountDictionary,
         aliases: AliasTable,
         ocr: bool = False,
+        reuse_aliases: bool = False,
     ) -> SanitizedPrompt:
         self.calls += 1
-        return await self._inner.pseudonymize(text, dictionary=dictionary, aliases=aliases, ocr=ocr)
+        return await self._inner.pseudonymize(
+            text, dictionary=dictionary, aliases=aliases, ocr=ocr, reuse_aliases=reuse_aliases
+        )
 
 
 class _Admission:

@@ -8,15 +8,24 @@ guarda además el contenido inmutable y las transiciones permitidas (trigger
 ``pending_actions_check_update``, migración 0017).
 """
 
+from datetime import datetime
 from typing import Protocol
 
-from kapataz.domain.assistant.ids import PendingActionId
+from kapataz.domain.assistant.ids import ConversationId, PendingActionId
 from kapataz.domain.assistant.pending_action import PendingAction
 
 
 class PendingActionRepository(Protocol):
     async def add(self, action: PendingAction) -> None:
         """Guarda una propuesta nueva de la cuenta fijada."""
+        ...
+
+    async def get(self, action_id: PendingActionId) -> PendingAction | None:
+        """La propuesta, sin bloquearla: para enseñar su estado (la tarjeta del chat)."""
+        ...
+
+    async def count_live(self, conversation_id: ConversationId, *, at: datetime) -> int:
+        """Cuántas propuestas de la conversación siguen pendientes y sin caducar en ``at`` (P10)."""
         ...
 
     async def get_for_update(self, action_id: PendingActionId) -> PendingAction | None:
@@ -29,5 +38,5 @@ class PendingActionRepository(Protocol):
         ...
 
     async def save(self, action: PendingAction) -> None:
-        """Guarda el estado y sus horas; el contenido y la firma no cambian nunca."""
+        """Guarda el estado, sus horas y su resultado; el contenido y la firma no cambian nunca."""
         ...

@@ -130,3 +130,21 @@ Decididos por Borja el 09/12/2026:
 - **SL2-03** (invisibles que no son de formato en la vista compatible): se arregla en el Bloque 6 (`ingeniero-ia`).
 
 **Estado:** aceptado (Borja, 09/12/2026). Se confirma con datos en la campaña de evaluación de pago: RNF-17 en el chat y RNF-06 con y sin seudónimos.
+
+## Precisiones del Bloque 7 (revisión de seguridad, 15/12/2026)
+
+No cambian la decisión: corrigen dos caminos por los que un dato que había que tapar llegaba en claro en el resultado de una herramienta (hallazgo S7-01).
+
+- **Lo que ya se ha tapado en el turno se tapa siempre.** El nombre de un cliente nuevo, que el mensaje lleva como `[PERSONA_1]`, vuelve restituido en el resultado de `proponer_presupuesto`, y spaCy no suele reconocerlo dentro de un JSON: en 71 de 97 casos con nombres sintéticos salía en claro. `ChatPrivacy` pide ahora `reuse_aliases`: los nombres y lugares de la tabla se buscan como una capa más, por detrás del diccionario y los patrones, con su mismo seudónimo, y la comprobación final los incluye. Con el arreglo, 0 de 97.
+  - Una sola palabra se busca con sus mayúsculas («Luz» no tapa «punto de luz») y con o sin tildes. No se busca un resto con menos de tres letras o sin ninguna mayúscula.
+  - La forma corta de un nombre (nombre y primer apellido, o los dos apellidos) se tapa con un seudónimo propio, porque puede ser de otra persona.
+  - Nunca toca lo que escribe la aplicación: etiquetas, claves de JSON y marcadores (S7-R-02).
+  - Queda un hueco: un mensaje del historial no se repasa si el nombre se reconoce por primera vez en uno posterior (S7-R-03, `docs/pendientes.md`).
+  - La ingesta no lo usa: su medida de RNF-17 y las evaluaciones de la extracción se hicieron sin esta capa.
+- **Los textos de un resultado van en una sola línea.** JSON escribe un salto como `\n`, y con la «n» pegada ni el diccionario ni los patrones veían el dato que empezaba la línea: ni un cliente registrado ni un NIF, un teléfono o un IBAN. Venía del Bloque 6 y afectaba a los conceptos de varias líneas; los fragmentos de la búsqueda ya iban en una sola.
+- **Las comillas escapadas** (`\"`) de un nombre registrado, como `Bar "El Puerto"`, ya no impiden encontrarlo. El patrón lleva cada forma entera como alternativa: un escape opcional por carácter tenía un retroceso exponencial que paraba la api (S7-R-01, corregido antes de integrar).
+- **Un nombre se busca con cualquier tilde del alfabeto latino**, no solo con las del español (S7-R-05). Con «ă», «ę», «ő» o «å», un nombre no casaba consigo mismo, tampoco uno registrado, y la comprobación final usaba el mismo patrón. Venía del Bloque 4 y afectaba también a la ingesta. Con 14 nombres rumanos, polacos, checos y de otros países y Presidio real, 0 fugas.
+- **Un nombre pegado a otro dato** se busca otra vez en la salida antes de fallar (S7-R-04): un documento preparado para ello dejaba el chat sin respuesta.
+- El 98 % de nombres no registrados de RNF-17 se midió sobre documentos, no sobre resultados de herramientas. La campaña de pago tiene que medirlo también ahí.
+
+Pruebas: `test_lo_tapado_en_el_mensaje_no_vuelve_en_claro_en_el_resultado` (con Presidio real), `test_un_dato_tras_un_salto_o_un_control_no_se_esconde_en_el_escape_de_json`, `test_un_cliente_con_comillas_o_barra_en_el_nombre_se_tapa_dentro_del_json` y, en `test_rules.py`, las de «lo que ya está en la tabla» y `test_un_nombre_con_cualquier_tilde_casa_consigo_mismo`.

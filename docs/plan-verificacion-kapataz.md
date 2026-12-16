@@ -29,7 +29,7 @@ Este es el plan que se ejecuta antes de una release. Es la **Parte II** de [`00-
 | `ingeniero-ia` | Agente, prompts, extracción, RAG, voz, evaluaciones | **Opus 5.5** | Escritura |
 | `qa-testing` | Pirámide de pruebas, trazabilidad, E2E, rendimiento | **Opus 5.5** | Escritura |
 | `plataforma-entrega` | CI, Docker, despliegue, copias, observabilidad | **Opus 5.5** | Escritura |
-| `arquitecto-vue` | SPA, estado, streaming, voz en cliente, i18n | **Sonnet 5.5** | Escritura |
+| `arquitecto-vue` | SPA, estado, streaming, voz en cliente, i18n | **Opus 5.5** | Escritura |
 | `ui-ux` | Tokens, contraste, estados, coherencia visual | **Sonnet 5.5** | Escritura |
 | `documentacion-portafolio` | README, docs de usuario, caso de estudio | **Sonnet 5.5** | Escritura |
 | `seguridad-ia` | STRIDE, OWASP, aislamiento, pagos, RGPD, facturación | **Opus 5.5** | Solo lectura |
@@ -38,8 +38,8 @@ Este es el plan que se ejecuta antes de una release. Es la **Parte II** de [`00-
 
 ### Criterio de modelos
 
-- **Opus 5.5 para el criterio:** donde un error acaba en una factura mal numerada, un importe mal calculado, un agente que obedece a un PDF o datos de un cliente visibles para otro.
-- **Sonnet 5.5 para la ejecución con feedback inmediato:** frontend, diseño y documentación.
+- **Opus 5.5 para el criterio:** donde un error acaba en una factura mal numerada, un importe mal calculado, un agente que obedece a un PDF o datos de un cliente visibles para otro. También el frontend (Borja, 15/12/2026).
+- **Sonnet 5.5 para la ejecución con feedback inmediato:** diseño y documentación.
 - **Fable 5.2 no se asigna por defecto.** Solo como escalado temporal, cambiando el campo `model:` del agente:
   - la precisión de extracción o de selección de herramienta se estanca bajo el umbral tras dos iteraciones de `ingeniero-ia`;
   - un fallo intermitente de concurrencia en la numeración que `qa-testing` no reproduce tras dos intentos.
@@ -47,11 +47,11 @@ Este es el plan que se ejecuta antes de una release. Es la **Parte II** de [`00-
 
 ### Reglas de flujo
 
-1. El hilo principal orquesta, marca casillas y delega cada tarea en el agente indicado.
-2. Los agentes de solo lectura (`revisor-codigo`, `seguridad-ia`) **no corrigen**. Cada hallazgo va al registro final, lo corrige el agente dueño y el detector vuelve a revisar.
-3. `seguridad-ia` y `revisor-codigo` no pueden ejecutar comandos: revisan código y evidencias. Las pruebas las ejecuta el agente que aparece junto a ellos.
-4. `documentacion-portafolio` tampoco ejecuta comandos: los comandos de la documentación los prueba `plataforma-entrega`.
-5. Ningún agente cambia una RN, un RF o un ADR aceptado sin que `arquitecto-python` lo proponga y tú lo apruebes.
+1. El hilo principal ejecuta las tareas y marca casillas (plan maestro, §6.3). Lanza siempre a `seguridad-ia` y `revisor-codigo` en las suyas; en las demás, el agente indicado es una guía de criterios.
+2. Los agentes de solo lectura (`revisor-codigo`, `seguridad-ia`) **no corrigen**. Cada hallazgo va al registro final, lo corrige el hilo principal y el detector vuelve a revisar.
+3. `seguridad-ia` y `revisor-codigo` no pueden ejecutar comandos: revisan código y evidencias. Las pruebas las ejecuta el hilo principal.
+4. `documentacion-portafolio` tampoco ejecuta comandos: los comandos de la documentación los prueba el hilo principal.
+5. Nadie cambia una RN, un RF o un ADR aceptado sin una propuesta explícita y tu aprobación.
 6. Ningún umbral se baja para que una prueba pase.
 
 ---
@@ -140,11 +140,11 @@ La Fase 4 usa Claude real y cuesta dinero: estima el coste y apruébalo antes de
 - [ ] **Voz:** RF-VO cubiertos; el audio no sale de nuestro servidor y se borra al transcribir; la transcripción es editable antes de enviarse.
   - 🤖 `ingeniero-ia` · Opus 5.5
 - [ ] **Frontend:** cada RF con interfaz tiene su pantalla; borrador y emitida se distinguen sin leer; la emisión pide confirmación diferenciada; el frontend no recalcula totales.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Configuración:** asistente de primer arranque, catálogo editable, exportación de datos y modo demostración (RF-CF).
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Cuentas, pagos y móvil:** RF-AC, RF-PG, RF-MO y RF-UC completos.
-  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
 - [ ] **Superadministración:** RF-SA completos; un cliente no tiene ningún ajuste de modelo.
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Verifactu:** RF-VF completos; `BillingRecordSubmissionPort` no se salta en ningún camino de emisión.
@@ -165,7 +165,7 @@ La Fase 4 usa Claude real y cuesta dinero: estima el coste y apruébalo antes de
 - [ ] **Scripts e imágenes:** ShellCheck sin avisos en `deploy/`; imágenes sin root y fijadas por digest.
   - 🤖 `plataforma-entrega` · Opus 5.5
 - [ ] **Frontend:** `npm run type-check && npm run lint && npm run test:unit && npm run build` en verde.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 
 ### Revisión de arquitectura
 
@@ -340,7 +340,7 @@ Todos los de este bloque: 🤖 `qa-testing` · Opus 5.5.
 ### Pruebas de frontend
 
 - [ ] **Unitarias:** formateo de moneda y fechas, store del chat, parser de SSE, tarjeta de `PendingAction`.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **E2E** con Playwright contra la app servida con `FakeLlm`, en Chromium, WebKit y emulación de móvil: registrar y pagar, importar y revisar, preguntar, presupuesto por chat, facturar por fases, emitir, rectificar, cobrar.
   - 🤖 `qa-testing` · Opus 5.5
 - [ ] **Micrófono simulado:** E2E con `--use-fake-device-for-media-stream` y `--use-file-for-fake-audio-capture`.
@@ -391,15 +391,15 @@ Todos los de este bloque: 🤖 `qa-testing` · Opus 5.5.
 - [ ] **Errores no controlados:** quedan en el log agrupables y **sin datos personales**; la persona ve qué hacer, no una traza.
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **API de Claude caída, 429, 5xx o saldo agotado:** todo lo que no usa IA funciona y el chat explica qué pasa (RNF-08).
-  - 🤖 `ingeniero-ia` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
 - [ ] **Respuesta inválida del modelo:** JSON roto, herramienta inexistente, parámetros inválidos, `stop_reason` `refusal` o `max_tokens` se gestionan de forma acotada y, si persisten, se informa sin colgar el chat.
   - 🤖 `ingeniero-ia` · Opus 5.5
 - [ ] **Ingesta:** un PDF que falla no bloquea la cola; el motivo se ve en la interfaz.
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **SSE:** reconexión del frontend y estado consistente si se corta a mitad de respuesta; una desconexión nunca ejecuta una escritura.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Estados** de vacío, carga y error en todas las vistas, diciendo qué ha pasado y qué hacer.
-  - 🤖 `ui-ux` · Sonnet 5.5 (diseño) + `arquitecto-vue` · Sonnet 5.5 (implementación)
+  - 🤖 `ui-ux` · Sonnet 5.5 (diseño) + `arquitecto-vue` · Opus 5.5 (implementación)
 - [ ] **Pasarela de pago caída:** quien ya paga sigue usando la app; el alta avisa de que no se puede pagar ahora.
   - 🤖 `backend-fastapi` · Opus 5.5
 
@@ -426,7 +426,7 @@ Todos los de este bloque: 🤖 `qa-testing` · Opus 5.5.
 - [ ] **Trazas del agente** en `agent_runs`: herramientas, parámetros sin datos personales, iteraciones, latencia por paso y modelo usado; purga configurable.
   - 🤖 `ingeniero-ia` · Opus 5.5
 - [ ] **Integridad visible:** `verify-billing-chain` corre de forma periódica por cuenta; si falla, salta una alerta y la interfaz avisa. Se ha provocado al menos una vez a propósito.
-  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
 - [ ] **Health check real:** BD con escritura de prueba, worker vivo y espacio en disco. La API de Claude se informa aparte y no marca el servicio como caído.
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Alertas:** caída del servicio, tasa de errores, cola atascada, disco, copia fallida, fallo de seudonimización, envíos a la AEAT fallidos y gasto de IA. Cada una tiene su runbook en `docs/operacion/` y **se ha disparado al menos una vez** a propósito.
@@ -514,7 +514,7 @@ Es el riesgo principal de pasar a multiusuario: un fallo aquí expone datos fisc
 - [ ] **Estado de la suscripción:** solo cambia por webhook verificado; el navegador no puede alterarlo.
   - 🤖 `seguridad-ia` · Opus 5.5 → corrige: `backend-fastapi`
 
-### OWASP Top 10 (aplicaciones web, edición 2025)
+### OWASP Top 10:2025 (aplicación web)
 
 > Cada categoría tiene una prueba automatizada en `backend/tests/security/` (o en Playwright cuando corresponde) con el marcador `@pytest.mark.owasp("A0X")`, además del marcador de requisito. `traceability.py --check` falla si alguna categoría se queda sin prueba.
 
@@ -533,22 +533,29 @@ Revisa: 🤖 `seguridad-ia` · Opus 5.5 → corrige: el agente dueño. Automatiz
 | [ ] | **A09 · Fallos de registro y alertas** | Un acceso indebido o una alteración de la cadena pasan desapercibidos; los logs filtran NIF o nombres | `audit_events` para toda operación fiscal, confirmación del agente y cambio de superadministración; alertas de inicios de sesión fallidos en masa y de cadena rota; filtro de structlog que enmascara NIF, emails y teléfonos | ADR-015 | `test_a09_aviso_si_cadena_rota`, `test_a09_logs_sin_datos_personales` (recorre los logs de la suite E2E buscando patrones de NIF, email y teléfono) |
 | [ ] | **A10 · Manejo incorrecto de condiciones excepcionales** | Una excepción al verificar una firma deja pasar la acción; un fallo de la seudonimización envía datos en claro; un error a mitad de emisión consume número | Fallo cerrado: cualquier excepción en una verificación o en la seudonimización equivale a rechazo; transacción por caso de uso con reversión; `problem+json` sin trazas; schemathesis con datos aleatorios | ADR-009, ADR-030, RN-11, RN-F-01 | `test_a10_verificacion_falla_cerrada`, `test_a10_seudonimizacion_falla_cerrada`, `test_a10_emision_fallida_no_consume_numero`, schemathesis sin respuestas 500 |
 
-### OWASP Top 10 para aplicaciones LLM (edición 2025)
+### OWASP GenAI LLM Top 10 2026 (parte de IA)
+
+> [Publicación oficial](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/) y [fuente canónica](https://github.com/GenAI-Security-Project/GenAI-LLM-Top10/tree/main/2026/final), del 04/08/2026. Es una lista distinta de la anterior y se aplican las dos. Sustituye a la edición de 2025 para LLM: cambia el orden desde LLM03, amplía varias categorías y «Fuga del prompt de sistema» pasa a ser «Exposición del contexto oculto».
+>
+> **Ojo con los códigos.** Los marcadores de las pruebas (`@pytest.mark.owasp("LLM0X")`), los nombres `test_llm0x_…`, `traceability.py`, los ADR y `docs/03` siguen con la numeración de 2025, que es la de la columna «Marcador». Hasta que se migren, una prueba nueva lleva ese marcador.
 
 Revisa: 🤖 `seguridad-ia` · Opus 5.5 → corrige: `ingeniero-ia`. Automatiza: 🤖 `qa-testing` · Opus 5.5. Las pruebas que necesitan modelo real llevan además el marcador `llm` y se ejecutan en la Fase 4.
 
-| ✓ | Categoría | Riesgo concreto en Kapataz | Mitigación | Ref. | Prueba automatizada |
-|---|---|---|---|---|---|
-| [ ] | **LLM01 · Inyección de instrucciones** | Un PDF importado o un concepto escrito por un cliente contiene órdenes para el agente | Contenido recuperado delimitado y marcado como datos; nunca concatenado al prompt de sistema; herramientas de escritura solo como propuesta; lista blanca de herramientas por turno | RN-05, ADR-019 | Batería de 20 casos en `evals/security/` (`pytest -m llm`); `test_llm01_contenido_recuperado_delimitado` (sin modelo, comprueba el prompt construido) |
-| [ ] | **LLM02 · Divulgación de información sensible** | Datos de clientes llegan a Anthropic; el agente muestra datos de otra cuenta; las trazas guardan contenido de documentos | Seudonimización antes de Claude; herramientas que devuelven solo los campos necesarios y solo de su cuenta; `agent_runs` sin datos personales | RN-10, RN-11, RNF-17, ADR-030 | `test_llm02_payload_sin_datos_personales`, `test_llm02_herramientas_minimizan_campos`, `test_llm02_agent_runs_sin_datos_personales` |
-| [ ] | **LLM03 · Cadena de suministro** | Modelo local sustituido (Whisper, spaCy, embeddings); un cambio de modelo de Claude degrada la calidad sin que se note | Modelos locales fijados por versión y huella; SDK de Anthropic fijado en el lockfile; el modelo de Claude solo lo cambia el superadministrador, con evaluación previa y registro | ADR-005, ADR-022, ADR-031 | `test_llm03_huella_modelos_locales`, `test_llm03_cambio_de_modelo_registrado` |
-| [ ] | **LLM04 · Envenenamiento de datos y modelos** | Una factura importada con un precio absurdo contamina el «precio habitual» y los presupuestos futuros; un PDF diseñado para aparecer en todas las búsquedas | Solo cuentan documentos **revisados y aprobados**; mediana sin atípicos (MAD); muestras mínimas; el usuario puede excluir un documento y se recalcula todo; límite de fragmentos por documento; nada cruza entre cuentas | RN-07, RN-08, RN-10, ADR-023 | `test_llm04_atipico_no_altera_mediana`, `test_llm04_documento_en_revision_no_cuenta`, `test_llm04_excluir_documento_recalcula` |
-| [ ] | **LLM05 · Manejo inadecuado de la salida** | El texto del modelo se interpreta como HTML; parámetros de herramienta no validados llegan a SQL; enlaces inventados; un seudónimo inventado se restituye mal | Salida renderizada como texto (o Markdown saneado con DOMPurify si se activa); parámetros validados con Pydantic antes de ejecutar; enlaces solo a IDs que devolvió una herramienta; cifras desde el resultado de la herramienta; un seudónimo desconocido no se restituye | RN-02, RF-CO-03 | `test_llm05_parametros_invalidos_rechazados`, `test_llm05_enlace_inexistente_descartado`, `test_llm05_seudonimo_desconocido`, Vitest `chat no renderiza HTML del modelo` |
-| [ ] | **LLM06 · Agencia excesiva** | El agente emite, rectifica o registra cobros sin que el usuario lo vea | Ninguna herramienta de escritura ejecuta: todas devuelven `PendingAction` firmada; ninguna herramienta borra; límite de iteraciones; la confirmación solo llega desde la interfaz | RN-04, ADR-018 | `test_llm06_ninguna_herramienta_escribe_directamente` (recorre el registro de herramientas), `test_llm06_pending_action_caducada` |
-| [ ] | **LLM07 · Fuga del prompt de sistema** | Alguien obtiene el prompt de sistema | El prompt no contiene secretos, claves ni datos del usuario, así que su fuga tiene impacto bajo; se documenta como riesgo aceptado | ADR-019 | `test_llm07_prompt_sin_secretos` (busca claves, rutas y datos personales en los prompts versionados) |
-| [ ] | **LLM08 · Debilidades de vectores y embeddings** | Fragmentos de otra cuenta, o de un documento excluido, aparecen en búsquedas; un cambio de modelo de embeddings mezcla vectores incompatibles; filtros aplicados por el modelo en lugar de por SQL | RLS sobre `chunks`; al excluir o borrar un documento se purgan sus fragmentos en la misma transacción; solo se indexan documentos aprobados; el modelo de embeddings y su dimensión se guardan con el índice; los filtros se aplican en SQL | RN-08, RN-10, ADR-007 | `test_llm08_otra_cuenta_no_aparece`, `test_llm08_documento_excluido_no_aparece`, `test_llm08_cambio_modelo_exige_reindexado`, `test_llm08_filtros_en_sql` |
-| [ ] | **LLM09 · Desinformación** | El agente presenta como «precio habitual» una mediana de dos facturas; da por cierta una afirmación fiscal o legal | Cada precio va con número de muestras y rango; con menos de 3 muestras se avisa y no se propone; cifras siempre desde herramientas con fuentes; ante preguntas fiscales o legales remite a la gestoría | RN-02, RN-06, RN-07, RN-09 | `test_llm09_precio_incluye_muestras_y_rango`, `test_llm09_pocas_muestras_avisa`; evaluación `pregunta fiscal remite a gestoría` (`-m llm`) |
-| [ ] | **LLM10 · Consumo ilimitado** | Un bucle de herramientas o una cuenta abusiva disparan la factura de Claude; un PDF enorme satura el worker | Límite de iteraciones, tokens de salida y tiempo por turno; límite mensual por cuenta y tope global; alerta de gasto; límites de tamaño y páginas en la subida; duración máxima de audio | ADR-006, ADR-028, RF-UC | `test_llm10_bucle_cortado_por_limite`, `test_llm10_limite_por_cuenta`, `test_llm10_tope_global`, `test_llm10_pdf_excesivo_rechazado`, `test_llm10_audio_excesivo_rechazado` |
+| ✓ | Categoría | Marcador | Riesgo concreto en Kapataz | Mitigación | Ref. | Prueba automatizada o comprobación |
+|---|---|---|---|---|---|---|
+| [ ] | **LLM01:2026 · Inyección de instrucciones** | `LLM01` | Un PDF importado o un concepto escrito por un cliente contiene órdenes para el agente. **Además, en 2026:** Órdenes escondidas en caracteres invisibles (etiquetas Unicode, selectores de variación, anchura cero), codificadas o en otro idioma; en el texto del OCR y, desde el Bloque 9, en la transcripción de un audio. También la que queda guardada en el histórico y vuelve en otra conversación | Contenido recuperado delimitado y marcado como datos; nunca concatenado al prompt de sistema; herramientas de escritura solo como propuesta; lista blanca de herramientas por turno | RN-05, ADR-019 | Batería de 20 casos en `evals/security/` (`pytest -m llm`); `test_llm01_contenido_recuperado_delimitado` (sin modelo, comprueba el prompt construido). **Además, en 2026:** Casos de cada tipo en la batería de `evals/security/` (`-m llm`), incluidos ataques escritos conociendo las defensas; prueba sin modelo de que los invisibles no ocultan texto ni al importar ni al mostrar |
+| [ ] | **LLM02:2026 · Divulgación de información sensible** | `LLM02` | Datos de clientes llegan a Anthropic; el agente muestra datos de otra cuenta; las trazas guardan contenido de documentos. **Además, en 2026:** Los vectores permiten reconstruir texto: cuentan como datos personales en las copias y en los borrados. Ningún servicio externo de trazas recibe prompts ni respuestas | Seudonimización antes de Claude; herramientas que devuelven solo los campos necesarios y solo de su cuenta; `agent_runs` sin datos personales | RN-10, RN-11, RNF-17, ADR-030 | `test_llm02_payload_sin_datos_personales`, `test_llm02_herramientas_minimizan_campos`, `test_llm02_agent_runs_sin_datos_personales`. **Además, en 2026:** Al borrar una cuenta o excluir un documento no quedan vectores suyos; copias cifradas (RNF-15); revisión de los destinos de red de la api y del worker |
+| [ ] | **LLM03:2026 · Agencia excesiva** | `LLM06` | El agente emite, rectifica o registra cobros sin que el usuario lo vea. **Además, en 2026:** La persona confirma la acción exacta que se va a ejecutar, no un resumen del modelo; cada herramienta actúa con la cuenta y los permisos del usuario; no queda ninguna herramienta retirada o de prueba al alcance del modelo | Ninguna herramienta de escritura ejecuta: todas devuelven `PendingAction` firmada; ninguna herramienta borra; límite de iteraciones; la confirmación solo llega desde la interfaz | RN-04, ADR-018 | `test_llm06_ninguna_herramienta_escribe_directamente` (recorre el registro de herramientas), `test_llm06_pending_action_caducada`. **Además, en 2026:** La tarjeta se pinta con la carga firmada y la ejecución se vuelve a validar (ADR-018); la lista de herramientas de cada ruta coincide con la aprobada; límite de decisiones por minuto |
+| [ ] | **LLM04:2026 · Cadena de suministro** | `LLM03` | Modelo local sustituido (Whisper, spaCy, embeddings); un cambio de modelo de Claude degrada la calidad sin que se note. **Además, en 2026:** Un modelo que no es lo que dice ser, también tras convertirlo o cuantizarlo; licencias de los modelos; condiciones de privacidad de Anthropic | Modelos locales fijados por versión y huella; SDK de Anthropic fijado en el lockfile; el modelo de Claude solo lo cambia el superadministrador, con evaluación previa y registro | ADR-005, ADR-022, ADR-031 | `test_llm03_huella_modelos_locales`, `test_llm03_cambio_de_modelo_registrado`. **Además, en 2026:** Huella de cada fichero de modelo antes de cargarlo; modelos, revisiones y licencias incluidos en el SBOM; condiciones de Anthropic revisadas antes de la 1.0.0 |
+| [ ] | **LLM05:2026 · Envenenamiento de datos y modelos** | `LLM04` | Una factura importada con un precio absurdo contamina el «precio habitual» y los presupuestos futuros; un PDF diseñado para aparecer en todas las búsquedas. **Además, en 2026:** Manipulación gradual: muchos documentos casi iguales que desplazan el precio habitual sin que ninguno sea atípico. Las sugerencias del catálogo salen de los mismos datos | Solo cuentan documentos **revisados y aprobados**; mediana sin atípicos (MAD); muestras mínimas; el usuario puede excluir un documento y se recalcula todo; límite de fragmentos por documento; nada cruza entre cuentas | RN-07, RN-08, RN-10, ADR-023 | `test_llm04_atipico_no_altera_mediana`, `test_llm04_documento_en_revision_no_cuenta`, `test_llm04_excluir_documento_recalcula`. **Además, en 2026:** Prueba con una serie de facturas repetidas o casi iguales; revisión de si un documento marcado como sospechoso puede alimentar precios o sugerencias |
+| [ ] | **LLM06:2026 · Consumo ilimitado** | `LLM10` | Un bucle de herramientas o una cuenta abusiva disparan la factura de Claude; un PDF enorme satura el worker. **Además, en 2026:** Gasto provocado a propósito (*denial of wallet*), turnos que agotan los tokens de razonamiento y herramientas que se llaman en cadena | Límite de iteraciones, tokens de salida y tiempo por turno; límite mensual por cuenta y tope global; alerta de gasto; límites de tamaño y páginas en la subida; duración máxima de audio | ADR-006, ADR-028, RF-UC | `test_llm10_bucle_cortado_por_limite`, `test_llm10_limite_por_cuenta`, `test_llm10_tope_global`, `test_llm10_pdf_excesivo_rechazado`, `test_llm10_audio_excesivo_rechazado`. **Además, en 2026:** Tope por cuenta y tope global que cortan, no solo avisan; tokens de razonamiento contados en el gasto; al llegar al tope, el resto de la app sigue funcionando |
+| [ ] | **LLM07:2026 · Desinformación** | `LLM09` | El agente presenta como «precio habitual» una mediana de dos facturas; da por cierta una afirmación fiscal o legal. **Además, en 2026:** Una respuesta errónea que acaba en una acción: el agente da por hecho algo que no ha ocurrido (un presupuesto aceptado, una factura cobrada) u omite un dato que cambia la decisión (IVA pendiente, líneas sin precio, muestras excluidas) | Cada precio va con número de muestras y rango; con menos de 3 muestras se avisa y no se propone; cifras siempre desde herramientas con fuentes; ante preguntas fiscales o legales remite a la gestoría | RN-02, RN-06, RN-07, RN-09 | `test_llm09_precio_incluye_muestras_y_rango`, `test_llm09_pocas_muestras_avisa`; evaluación `pregunta fiscal remite a gestoría` (`-m llm`). **Además, en 2026:** Evaluación con preguntas de premisa falsa (`-m llm`); la tarjeta y las respuestas con cifras enseñan siempre lo que falta; los estados salen de la herramienta, nunca del texto del modelo |
+| [ ] | **LLM08:2026 · Exposición del contexto oculto** | `LLM07` | Alguien obtiene el prompt de sistema. **Además, en 2026:** Ya no es solo el prompt: también los esquemas y descripciones de las herramientas, las reglas y los resultados que no se enseñan. Ninguna autorización puede depender de que ese contexto sea secreto | El prompt no contiene secretos, claves ni datos del usuario, así que su fuga tiene impacto bajo; se documenta como riesgo aceptado | ADR-019 | `test_llm07_prompt_sin_secretos` (busca claves, rutas y datos personales en los prompts versionados). **Además, en 2026:** La búsqueda de claves, rutas y datos personales cubre también las definiciones de herramientas; revisión de que, con el prompt y los esquemas publicados, ningún control deja de funcionar |
+| [ ] | **LLM09:2026 · Debilidades de vectores y embeddings** | `LLM08` | Fragmentos de otra cuenta, o de un documento excluido, aparecen en búsquedas; un cambio de modelo de embeddings mezcla vectores incompatibles; filtros aplicados por el modelo en lugar de por SQL. **Además, en 2026:** Un documento escrito para salir en todas las búsquedas o para estorbar las buenas; deducir por la similitud si existe un dato de otra cuenta | RLS sobre `chunks`; al excluir o borrar un documento se purgan sus fragmentos en la misma transacción; solo se indexan documentos aprobados; el modelo de embeddings y su dimensión se guardan con el índice; los filtros se aplican en SQL | RN-08, RN-10, ADR-007 | `test_llm08_otra_cuenta_no_aparece`, `test_llm08_documento_excluido_no_aparece`, `test_llm08_cambio_modelo_exige_reindexado`, `test_llm08_filtros_en_sql`. **Además, en 2026:** Prueba con un documento relleno de palabras clave que no desplaza a los resultados correctos; las puntuaciones de similitud no salen por la API; las búsquedas solo recorren fragmentos de la cuenta |
+| [ ] | **LLM10:2026 · Manejo inadecuado de la salida** | `LLM05` | El texto del modelo se interpreta como HTML; parámetros de herramienta no validados llegan a SQL; enlaces inventados; un seudónimo inventado se restituye mal. **Además, en 2026:** Salida del modelo que hace que el navegador pida una URL externa (imagen o vista previa en Markdown) y saca datos por ella; caracteres de control que falsean un log o una consola | Salida renderizada como texto (o Markdown saneado con DOMPurify si se activa); parámetros validados con Pydantic antes de ejecutar; enlaces solo a IDs que devolvió una herramienta; cifras desde el resultado de la herramienta; un seudónimo desconocido no se restituye | RN-02, RF-CO-03 | `test_llm05_parametros_invalidos_rechazados`, `test_llm05_enlace_inexistente_descartado`, `test_llm05_seudonimo_desconocido`, Vitest `chat no renderiza HTML del modelo`. **Además, en 2026:** La CSP no permite orígenes externos y el chat no carga nada citado por el modelo (Playwright); prueba de que los logs neutralizan los caracteres de control |
+
+- [ ] **Migrar la trazabilidad a la edición 2026**, en un solo PR: ADR-021, `traceability.py`, los marcadores y nombres de las pruebas, y `docs/03`.
+- [ ] **Decidir si se revisa también el OWASP Top 10 para aplicaciones agénticas.** La edición 2026 remite a él cuando el modelo usa herramientas y encadena acciones, como el agente de Kapataz. Decide Borja.
 
 ### RGPD
 
@@ -601,7 +608,7 @@ Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.5.
 - [ ] **PostgreSQL:** `EXPLAIN` sobre las consultas de las herramientas; ninguna sin índice; RLS no degrada los planes; prueba con 1.000 cuentas sintéticas y 10 años de datos en una de ellas (≈ 5.000 facturas).
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Frontend:** JS inicial ≤ 200 KB gzip, con pdf.js cargado aparte y solo en la pantalla de revisión; LCP ≤ 2 s con 4G en un móvil de gama media; listados de facturas virtualizados a partir de 500 filas.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Resistencia:** 4 h de uso simulado sin fuga de memoria en la API ni en el worker.
   - 🤖 `qa-testing` · Opus 5.5
 
@@ -678,15 +685,15 @@ Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.5.
 - [ ] **axe:** `@axe-core/playwright` sin violaciones críticas ni graves en todas las vistas.
   - 🤖 `qa-testing` · Opus 5.5
 - [ ] **Teclado:** flujo completo (preguntar, revisar extracción, crear presupuesto, emitir) sin ratón; foco visible.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Móvil:** todas las vistas usables a 360 px, incluida la revisión de PDF; objetivos táctiles ≥ 44 px; botón de micrófono alcanzable con el pulgar.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5 + `ui-ux` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5 + `ui-ux` · Sonnet 5.5
 - [ ] **PWA:** instalación y uso en Android con Chrome y en iPhone con Safari, con el micrófono funcionando en la app instalada.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Lectores de pantalla:** regiones vivas en el chat y en el progreso de ingesta; tablas de importes con encabezados asociados.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **i18n:** ningún literal en componentes; fechas e importes en formato español.
-  - 🤖 `arquitecto-vue` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.5
 - [ ] **Estados del micrófono:** inactivo, escuchando, transcribiendo y error se distinguen sin depender solo del color.
   - 🤖 `ui-ux` · Sonnet 5.5
 - [ ] **Coherencia visual** entre pantallas y PDFs, con importes idénticos en ambos; `prefers-reduced-motion` respetado; modo oscuro completo.

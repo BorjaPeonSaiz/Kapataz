@@ -17,11 +17,16 @@ const props = defineProps<{
   file: Blob;
   /** Cajas de campos dudosos (FieldLocation); no siempre existen. */
   marks?: PdfMark[];
+  /** Nombre accesible del visor; por defecto, «Documento original». */
+  label?: string;
+  /** Nombre del fichero si no se puede pintar y se ofrece la descarga. */
+  downloadName?: string;
 }>();
 const page = defineModel<number>("page", { default: 1 });
 const emit = defineEmits<{ loaded: [pages: number]; error: [] }>();
 
 const { t } = useI18n();
+const name = computed(() => props.label ?? t("documents.pdf.region"));
 
 const state = ref<"loading" | "ready" | "error">("loading");
 const total = ref(0);
@@ -165,7 +170,7 @@ watch(state, (s) => {
       <a
         v-if="downloadUrl"
         :href="downloadUrl"
-        download="documento.pdf"
+        :download="downloadName ?? 'documento.pdf'"
         class="focus-ring inline-flex min-h-[44px] items-center text-primary underline"
       >
         {{ t("documents.pdf.download") }}
@@ -173,11 +178,7 @@ watch(state, (s) => {
     </div>
 
     <template v-else>
-      <div
-        class="flex flex-wrap items-center gap-2"
-        role="toolbar"
-        :aria-label="t('documents.pdf.region')"
-      >
+      <div class="flex flex-wrap items-center gap-2" role="toolbar" :aria-label="name">
         <button
           type="button"
           class="focus-ring min-h-[44px] min-w-[44px] rounded-sm border-2 border-border-strong px-3 text-text disabled:opacity-50"
@@ -230,7 +231,7 @@ watch(state, (s) => {
       ref="region"
       role="region"
       tabindex="0"
-      :aria-label="t('documents.pdf.region')"
+      :aria-label="name"
       class="focus-ring max-h-[75vh] w-full overflow-auto [scrollbar-gutter:stable]"
       :class="state === 'ready' ? '' : 'hidden'"
     >
@@ -242,7 +243,11 @@ watch(state, (s) => {
           ref="canvas"
           class="block h-full w-full"
           role="img"
-          :aria-label="t('documents.pdf.pageImage', { page, total })"
+          :aria-label="
+            label
+              ? `${label}. ${t('documents.pdf.page', { page, total })}`
+              : t('documents.pdf.pageImage', { page, total })
+          "
         />
         <div
           v-for="m in pageMarks"

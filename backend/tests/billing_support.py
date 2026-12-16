@@ -9,12 +9,12 @@ Todos los datos son sintéticos (ADR-020): NIF con el dígito de control
 correcto, pero inventados.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
 from kapataz.application.ports.persistence import UnitOfWorkFactory
-from kapataz.domain.accounts.model import Tenant, TenantId, TenantKind
+from kapataz.domain.accounts.model import Tenant, TenantId, TenantKind, User, UserId
 from kapataz.domain.billing.billing_record import SystemInfo
 from kapataz.domain.billing.codes import CorrectionType, InvoiceType, RecipientType
 from kapataz.domain.billing.ids import InvoiceId, QuoteId, QuoteLineId, QuoteVersionId
@@ -102,6 +102,25 @@ async def create_account(
             )
         await uow.commit()
     return tenant_id
+
+
+async def add_account_user(factory: UnitOfWorkFactory, tenant_id: TenantId) -> UserId:
+    """Un usuario verificado en la cuenta (seed_demo envía los presupuestos en su nombre)."""
+    user_id = UserId(uuid4())
+    async with factory() as uow:
+        await uow.set_tenant(tenant_id)
+        await uow.accounts.add_user(
+            User(
+                id=user_id,
+                tenant_id=tenant_id,
+                email=f"{user_id.hex}@example.com",
+                password_hash="$argon2id$no-es-un-hash",
+                email_verified_at=SEED_AT,
+                created_at=SEED_AT,
+            )
+        )
+        await uow.commit()
+    return user_id
 
 
 async def add_customer(
@@ -240,8 +259,10 @@ async def add_accepted_quote(
         ),
         recipient_type=recipient_type,
         dwelling_over_two_years=dwelling_over_two_years,
-        valid_until=None,
+        valid_until=SEED_AT.date() + timedelta(days=30),
         created_at=SEED_AT,
+        # Aceptado: su versión se envió (ADR-034).
+        sent_at=SEED_AT,
     )
     quote = Quote(
         id=QuoteId(uuid4()),

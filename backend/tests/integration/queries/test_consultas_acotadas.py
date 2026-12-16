@@ -2,8 +2,8 @@
 
 Cada consulta de ``SqlBillingQueries`` fija ``statement_timeout`` en su
 transacción (``SET LOCAL``) y lleva ``LIMIT``. Si se agota el tiempo, lanza
-``BillingQueryTimeoutError`` sin el texto de PostgreSQL; al terminar la
-transacción, la conexión vuelve al pool sin el tiempo máximo.
+``BillingQueryTimeoutError`` sin el texto de PostgreSQL; al terminar repone el
+tiempo que había, para no alcanzar a lo que siga en la transacción.
 """
 
 import asyncio
@@ -27,25 +27,29 @@ def _queries(uow) -> SqlBillingQueries:
     return queries
 
 
-def test_cada_consulta_fija_su_tiempo_maximo_solo_en_su_transaccion(app_factory, scenario):
+async def _timeout(uow) -> str:
+    return (await uow._session.execute(text("SHOW statement_timeout"))).scalar_one()
+
+
+def test_al_terminar_la_consulta_se_repone_el_tiempo_que_habia(app_factory, scenario):
+    # La propuesta de precios consulta en la transacción en la que se guarda el
+    # borrador: el límite no puede alcanzar a esa escritura.
     tenant_id = scenario.a.tenant_id
 
     async def run() -> tuple[str, str, str]:
         async with app_factory() as uow:
             await uow.set_tenant(tenant_id)
-            before = (await uow._session.execute(text("SHOW statement_timeout"))).scalar_one()
-            await uow.billing_queries.invoiced_documents(period=_ALL, customer_id=None, limit=10)
-            inside = (await uow._session.execute(text("SHOW statement_timeout"))).scalar_one()
-        async with app_factory() as uow:
-            after = (await uow._session.execute(text("SHOW statement_timeout"))).scalar_one()
-        return before, inside, after
+            before = await _timeout(uow)
+            await uow.billing_queries.price_samples("cuadro", limit=10)
+            untouched = await _timeout(uow)
+            await uow._session.execute(text("SET LOCAL statement_timeout = '7s'"))
+            await uow.billing_queries.price_samples("cuadro", limit=10)
+            return before, untouched, await _timeout(uow)
 
-    before, inside, after = asyncio.run(run())
+    before, untouched, own = asyncio.run(run())
 
-    assert inside == STATEMENT_TIMEOUT
-    # SET LOCAL: la siguiente transacción vuelve a lo de antes.
-    assert after == before
-    assert before != STATEMENT_TIMEOUT
+    assert before == untouched != STATEMENT_TIMEOUT
+    assert own == "7s"
 
 
 def test_lo_facturado_llega_como_mucho_hasta_el_limite(app_factory, scenario):
@@ -71,12 +75,14 @@ def test_una_consulta_que_pasa_de_su_tiempo_lanza_un_error_sin_el_texto_de_postg
     monkeypatch.setattr(module, "STATEMENT_TIMEOUT", "20ms")
     tenant_id = scenario.a.tenant_id
 
+    @module._bounded
+    async def slow(queries: SqlBillingQueries) -> None:
+        await queries._run(text("SELECT pg_sleep(1)"))
+
     async def run() -> None:
         async with app_factory() as uow:
             await uow.set_tenant(tenant_id)
-            queries = _queries(uow)
-            await queries._bounded()
-            await queries._run(text("SELECT pg_sleep(1)"))
+            await slow(_queries(uow))
 
     with pytest.raises(BillingQueryTimeoutError) as raised:
         asyncio.run(run())
@@ -88,13 +94,33 @@ def test_una_consulta_que_pasa_de_su_tiempo_lanza_un_error_sin_el_texto_de_postg
 
 @pytest.mark.parametrize(
     "query",
-    ["search_customers", "price_samples", "list_invoices", "list_quotes", "unpaid_invoices"],
+    [
+        "search_customers",
+        "invoiced_documents",
+        "price_samples",
+        "priced_lines",
+        "list_invoices",
+        "list_quotes",
+        "unpaid_invoices",
+    ],
 )
-def test_todas_las_consultas_fijan_el_tiempo_maximo(app_factory, scenario, query):
+def test_todas_las_consultas_fijan_el_tiempo_maximo(app_factory, scenario, query, monkeypatch):
     tenant_id = scenario.a.tenant_id
+    during: list[str] = []
+    run_statement = SqlBillingQueries._run
+
+    async def spy(self, statement):
+        during.append((await self._session.execute(text("SHOW statement_timeout"))).scalar_one())
+        return await run_statement(self, statement)
+
+    monkeypatch.setattr(SqlBillingQueries, "_run", spy)
     calls = {
         "search_customers": lambda q: q.search_customers("ruiz", limit=5),
+        "invoiced_documents": lambda q: q.invoiced_documents(
+            period=_ALL, customer_id=None, limit=5
+        ),
         "price_samples": lambda q: q.price_samples("cuadro", limit=5),
+        "priced_lines": lambda q: q.priced_lines(since=date(2024, 1, 1), limit=5),
         "list_invoices": lambda q: q.list_invoices(
             period=None, customer_id=None, source=None, limit=5
         ),
@@ -104,10 +130,12 @@ def test_todas_las_consultas_fijan_el_tiempo_maximo(app_factory, scenario, query
         "unpaid_invoices": lambda q: q.unpaid_invoices(customer_id=None, limit=5),
     }
 
-    async def run() -> str:
+    async def run() -> None:
         async with app_factory() as uow:
             await uow.set_tenant(tenant_id)
             await calls[query](uow.billing_queries)
-            return (await uow._session.execute(text("SHOW statement_timeout"))).scalar_one()
 
-    assert asyncio.run(run()) == STATEMENT_TIMEOUT
+    asyncio.run(run())
+
+    assert during
+    assert set(during) == {STATEMENT_TIMEOUT}

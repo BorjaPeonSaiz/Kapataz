@@ -204,3 +204,42 @@ def test_confirmar_sin_suscripcion_activa_responde_403():
 
     assert response.status_code == 403
     assert response.json()["type"] == "/problemas/suscripcion-inactiva"
+
+
+def test_leer_una_propuesta_da_su_estado_y_lo_que_creo():
+    with harness(action_executors=executors_with(RecordingExecutor())) as h:
+        tenant_id, user_id = _logged_in(h)
+        action = _proposed(h, tenant_id, user_id)
+        before = h.client.get(f"/api/pending-actions/{action.id}")
+        h.post(f"/api/pending-actions/{action.id}/confirm")
+        after = h.client.get(f"/api/pending-actions/{action.id}")
+
+    assert before.status_code == 200, before.text
+    assert (before.json()["status"], before.json()["result"]) == ("pending", None)
+    assert after.json()["status"] == "executed"
+    # El ejecutor falso informa de un cobro con el id de la propia propuesta.
+    assert after.json()["result"] == {
+        "kind": "payment",
+        "id": str(action.id),
+        "number": None,
+    }
+
+
+@pytest.mark.req("RN-10")
+@pytest.mark.owasp("A01")
+def test_leer_una_propuesta_de_otra_cuenta_o_de_otro_usuario_responde_404():
+    with harness() as h:
+        tenant_id, user_id = _logged_in(h)
+        own = _proposed(h, tenant_id, user_id)
+        h.post("/api/auth/logout")
+        other_tenant, _ = _logged_in(h, "luis@example.com")
+        colleague = _proposed(h, other_tenant, uuid4())
+        responses = [
+            h.client.get(f"/api/pending-actions/{action_id}")
+            for action_id in (own.id, colleague.id, uuid4())
+        ]
+
+    assert {(r.status_code, r.text) for r in responses} == {
+        (404, responses[0].text),
+    }
+    assert responses[0].json()["type"] == "/problemas/accion-pendiente-no-encontrada"

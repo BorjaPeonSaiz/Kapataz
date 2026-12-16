@@ -12,9 +12,11 @@ import {
   CONV_ID,
   DOC_ID,
   PERIOD_END,
+  PROPOSAL_ID,
   chatStream,
   entity,
   problem,
+  proposal,
   step,
 } from "@/features/chat/testing";
 import { useChatStore } from "./chat";
@@ -705,5 +707,88 @@ describe("cierre de sesión con un turno en curso", () => {
     expect(chat.messages.map((m) => m.text)).toEqual(["mi pregunta", "Hola nuevo"]);
     expect(sessionStorage.getItem(STORAGE_KEY)).not.toContain("secreto");
     expect(sessionStorage.getItem(STORAGE_KEY)).not.toContain("Dato del anterior");
+  });
+});
+
+describe("propuestas del asistente", () => {
+  const start: [string, unknown?] = ["conversation", { conversation_id: CONV_ID }];
+  const proposed: [string, unknown?] = ["proposal", proposal()];
+
+  it("CA-PR-70: la propuesta queda con su mensaje, sin panel de pasos req('RF-PR-03')", async () => {
+    fetchMock.mockResolvedValue(
+      reply([
+        start,
+        ["tool", { tool: "proponer_presupuesto" }],
+        proposed,
+        ["token", { text: "Te la dejo." }],
+        ["done"],
+      ]),
+    );
+    const chat = setup();
+    await chat.send("presupuesto para Ana Gil");
+    expect(chat.messages.at(-1)).toMatchObject({ text: "Te la dejo.", proposalId: PROPOSAL_ID });
+    expect(chat.messages.at(-1)!.steps).toBeUndefined();
+    expect(chat.proposals[PROPOSAL_ID]).toEqual(proposal());
+  });
+
+  it("sin texto del asistente queda la tarjeta sola req('RF-PR-03')", async () => {
+    fetchMock.mockResolvedValue(reply([start, proposed, ["done"]]));
+    const chat = setup();
+    await chat.send("presupuesto");
+    expect(chat.messages.at(-1)).toMatchObject({ role: "assistant", proposalId: PROPOSAL_ID });
+    expect(chat.unansweredId).toBeNull();
+  });
+
+  it("CA-PR-83: solo se guarda el identificador, nunca la carga ni el estado req('RNF-08')", async () => {
+    fetchMock.mockResolvedValue(reply([start, proposed, ["token", { text: "Lista." }], ["done"]]));
+    const chat = setup();
+    await chat.send("presupuesto");
+    const raw = sessionStorage.getItem("kapataz.chat")!;
+    expect(raw).toContain(PROPOSAL_ID);
+    for (const secret of ["Punto de luz", "45.00", "pending", "Crear presupuesto"]) {
+      expect(raw).not.toContain(secret);
+    }
+    const again = setup();
+    again.restore();
+    expect(again.messages.at(-1)!.proposalId).toBe(PROPOSAL_ID);
+    expect(again.proposals).toEqual({});
+  });
+
+  it("si el turno se corta, la propuesta se conserva también al reintentar req('RN-04')", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        reply([start, proposed, ["token", { text: "Te la" }], ["error", { code: "unavailable" }]]),
+      )
+      .mockResolvedValueOnce(ok("Aquí la tienes."));
+    const chat = setup();
+    await chat.send("presupuesto");
+    expect(chat.messages.at(-1)).toMatchObject({ failed: true, proposalId: PROPOSAL_ID });
+    await chat.retry();
+    expect(chat.messages.map((m) => [m.role, m.text, m.proposalId])).toEqual([
+      ["user", "presupuesto", undefined],
+      ["assistant", "", PROPOSAL_ID],
+      ["assistant", "Aquí la tienes.", undefined],
+    ]);
+    expect((await bodyOf(1)).message).toBe("presupuesto");
+  });
+
+  it("CA-PR-85: con el límite de IA agotado la propuesta sigue ahí req('RF-UC-02')", async () => {
+    fetchMock.mockResolvedValue(
+      reply([start, proposed, ["error", { code: "limit_reached", period_end: PERIOD_END }]]),
+    );
+    const chat = setup();
+    await chat.send("presupuesto");
+    expect(chat.blocked).toBe(true);
+    expect(chat.proposals[PROPOSAL_ID]!.status).toBe("pending");
+    expect(chat.draftToRestore).toBeNull();
+  });
+
+  it("tras cerrar sesión no queda ninguna ni entra una respuesta tardía req('RNF-08')", async () => {
+    fetchMock.mockResolvedValue(reply([start, proposed, ["done"]]));
+    const chat = setup();
+    await chat.send("presupuesto");
+    chat.reset();
+    chat.setProposal(proposal({ status: "executed" }));
+    expect(chat.proposals).toEqual({});
   });
 });

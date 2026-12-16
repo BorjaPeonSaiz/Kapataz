@@ -48,6 +48,11 @@ dependencies = [
     "fastembed==0.9.1",
     # Tipo «vector» de pgvector para SQLAlchemy (tablas chunk_embeddings, ADR-007).
     "pgvector==0.5.1",
+    # PDF de presupuestos y facturas (ADR-010, RF-PR-06), fijados: la maquetación
+    # y los documentos sintéticos (ADR-020) cambian entre versiones. Pillow lee el
+    # logotipo. Solo los importa infrastructure.pdf.
+    "pillow==13.0.0",
+    "reportlab==5.1.0",
 ]
 
 [project.scripts]
@@ -69,9 +74,9 @@ es-core-news-md = { url = "https://github.com/explosion/spacy-models/releases/do
 [dependency-groups]
 dev = [
     "bandit>=1.9.4",
-    # Faker, ReportLab, pypdfium2 y Pillow van fijados: sus datos y su salida
-    # cambian entre versiones, y los documentos sintéticos versionados (ADR-020)
-    # dependen de ellas (los escaneados, de la rasterización y del JPEG).
+    # Faker y pypdfium2 van fijados: sus datos y su salida cambian entre
+    # versiones, y los documentos sintéticos versionados (ADR-020) dependen de
+    # ellas. También de ReportLab y Pillow, fijados arriba, con la app.
     "faker==40.54.0",
     "freezegun>=1.5.5",
     "httpx>=0.28.1",
@@ -82,12 +87,10 @@ dev = [
     # que lee .github/workflows/mutacion.yml dependen de la versión (ADR-022).
     "mutmut==3.8.1",
     "mypy>=2.4.1",
-    "pillow==13.0.0",
     "pip-audit>=2.10.1",
     "pypdfium2==5.15.2",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
-    "reportlab==5.1.0",
     "ruff>=0.17.4",
     # schemathesis fijado: los casos que genera la prueba de contrato contra el
     # OpenAPI (tests/contract/test_openapi_schemathesis.py) cambian entre versiones.
@@ -197,6 +200,12 @@ plugins = ["pydantic.mypy"]
 module = ["pypdfium2", "pypdfium2.*"]
 ignore_missing_imports = true
 
+# fontTools no está instalado: tools/build_pdf_fonts.py se lanza a mano en un
+# entorno aparte («uv run --with fonttools»).
+[[tool.mypy.overrides]]
+module = ["fontTools", "fontTools.*"]
+ignore_missing_imports = true
+
 # asyncpg no publica tipos: solo tools/seed_demo.py lo importa, para capturar los
 # errores de conexión que SQLAlchemy no envuelve (S3-08).
 [[tool.mypy.overrides]]
@@ -260,6 +269,7 @@ forbidden_modules = [
     "pdfplumber",
     "pdfminer",
     "pypdfium2",
+    "reportlab",
     "presidio_analyzer",
     "spacy",
 ]
@@ -285,6 +295,7 @@ forbidden_modules = [
     "pdfplumber",
     "pdfminer",
     "pypdfium2",
+    "reportlab",
     "presidio_analyzer",
     "spacy",
 ]
@@ -292,9 +303,9 @@ forbidden_modules = [
 # ADR-010: los lectores de PDF solo se usan dentro del adaptador, que los
 # ejecuta en un proceso aislado con límites (T-42).
 [[tool.importlinter.contracts]]
-name = "Solo infrastructure.pdf abre PDF (ADR-010, T-42)"
+name = "Solo infrastructure.pdf abre y genera PDF (ADR-010, T-42)"
 type = "protected"
-protected_modules = ["pdfplumber", "pdfminer", "pypdfium2"]
+protected_modules = ["pdfplumber", "pdfminer", "pypdfium2", "reportlab"]
 allowed_importers = ["kapataz.infrastructure.pdf"]
 
 # ADR-005 y ADR-030: el SDK de Anthropic solo se usa en el adaptador, que solo
@@ -441,7 +452,7 @@ forbidden_modules = [
 name = "La app no importa las herramientas de desarrollo de tools/"
 type = "forbidden"
 source_modules = ["kapataz"]
-forbidden_modules = ["export_openapi", "traceability"]
+forbidden_modules = ["build_pdf_fonts", "export_openapi", "traceability"]
 
 # ---------------------------------------------------------------- bandit
 

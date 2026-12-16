@@ -5,7 +5,7 @@ S5-04 (límites), S5-07 (marca de contenido sospechoso) y hueco 22 de
 """
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from uuid import UUID
 
@@ -27,13 +27,16 @@ from kapataz.application.ports.search import (
     MatchedChunk,
     SearchHit,
     SearchMode,
+    SearchOrigin,
     SearchQuery,
     SearchResult,
 )
 from kapataz.domain.accounts.model import TenantId, UserId
-from kapataz.domain.assistant.ids import AgentRunId
+from kapataz.domain.assistant.ids import AgentRunId, ConversationId
 from kapataz.domain.assistant.tools import ToolName
+from kapataz.domain.billing.ids import QuoteId
 from kapataz.domain.billing.money import Money
+from kapataz.domain.billing.quote import QuoteStatus
 from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import SourceDocumentId
@@ -58,7 +61,8 @@ def _hit(
     chunks: int = 1,
 ) -> SearchHit:
     return SearchHit(
-        source_document_id=SourceDocumentId(UUID(int=100 + number)),
+        document_id=SourceDocumentId(UUID(int=100 + number)),
+        origin=SearchOrigin.HISTORICAL,
         document_kind=DocumentKind.INVOICE,
         customer_id=CUSTOMER,
         issue_date=date(2025, 5, number),
@@ -95,6 +99,7 @@ def _context(calls: int = 1) -> ToolContext:
     return ToolContext(
         tenant_id=TENANT,
         user_id=UserId(UUID(int=2)),
+        conversation_id=ConversationId(UUID(int=4)),
         agent_run_id=AgentRunId(UUID(int=3)),
         now=NOW,
         today=date(2026, 12, 3),
@@ -132,6 +137,34 @@ def test_devuelve_hasta_cinco_documentos_con_sus_fragmentos_como_dato():
 
 @pytest.mark.req("RN-05")
 @pytest.mark.owasp("LLM01")
+@pytest.mark.req("RF-PR-02")
+@pytest.mark.req("RF-CO-03")
+def test_un_presupuesto_de_la_app_sale_con_su_referencia_su_numero_y_su_estado():
+    quote_id = QuoteId(UUID(int=900))
+    hit = replace(
+        _hit(1),
+        document_id=quote_id,
+        origin=SearchOrigin.APP_QUOTE,
+        document_kind=DocumentKind.QUOTE,
+        quote_number="P-2025-0007",
+        quote_status=QuoteStatus.ACCEPTED,
+    )
+
+    output = _execute(SimilarWorkExecutor(StubSearch((hit, _hit(2))), InMemoryAgentStore()))
+
+    from_app, imported = output.data["documentos"]
+    # La misma referencia que da listar_presupuestos: vale como presupuesto_parecido.
+    assert from_app["documento"] == EntityRef(RefKind.QUOTE, quote_id)
+    assert from_app["tipo"] == "presupuesto"
+    info = from_app["documento"].info
+    assert (info.number, info.quote_status) == ("P-2025-0007", "accepted")
+    assert imported["documento"] == EntityRef(RefKind.DOCUMENT, UUID(int=102))
+    assert (imported["documento"].info.number, imported["documento"].info.quote_status) == (
+        None,
+        None,
+    )
+
+
 def test_un_documento_con_contenido_sospechoso_marca_el_resultado():
     search = StubSearch((_hit(1), _hit(2, suspicious=True)))
 

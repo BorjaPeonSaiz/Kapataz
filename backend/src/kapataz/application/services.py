@@ -3,7 +3,19 @@
 from dataclasses import dataclass
 
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
+from kapataz.application.use_cases.catalog.archive_catalog_item import ArchiveCatalogItem
+from kapataz.application.use_cases.catalog.create_catalog_item import CreateCatalogItem
+from kapataz.application.use_cases.catalog.list_catalog_items import ListCatalogItems
+from kapataz.application.use_cases.catalog.restore_catalog_item import RestoreCatalogItem
+from kapataz.application.use_cases.catalog.suggestions import (
+    AcceptCatalogSuggestion,
+    DismissCatalogSuggestion,
+    ListCatalogSuggestions,
+)
+from kapataz.application.use_cases.catalog.update_catalog_item import UpdateCatalogItem
 from kapataz.application.use_cases.check_health import CheckHealth
+from kapataz.application.use_cases.customers.create_customer import CreateCustomer
+from kapataz.application.use_cases.customers.search_customers import SearchCustomers
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
 from kapataz.application.use_cases.documents.correct_extraction import CorrectExtraction
 from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
@@ -26,6 +38,21 @@ from kapataz.application.use_cases.pending_actions.confirm_pending_action import
 from kapataz.application.use_cases.pending_actions.discard_pending_action import (
     DiscardPendingAction,
 )
+from kapataz.application.use_cases.pending_actions.get_pending_action import GetPendingAction
+from kapataz.application.use_cases.prices.propose_quote_lines import ProposeQuoteLines
+from kapataz.application.use_cases.queries.usual_price import GetUsualPrice
+from kapataz.application.use_cases.quotes.accept_quote import AcceptQuote
+from kapataz.application.use_cases.quotes.create_quote_draft import CreateQuoteDraft
+from kapataz.application.use_cases.quotes.discard_quote_version import DiscardQuoteVersion
+from kapataz.application.use_cases.quotes.duplicate_quote import DuplicateQuote
+from kapataz.application.use_cases.quotes.get_quote import GetQuote
+from kapataz.application.use_cases.quotes.get_quote_version import GetQuoteVersion
+from kapataz.application.use_cases.quotes.list_quotes_page import ListQuotesPage
+from kapataz.application.use_cases.quotes.quote_pdf import GetQuoteSendSummary, RenderQuotePdf
+from kapataz.application.use_cases.quotes.reject_quote import RejectQuote
+from kapataz.application.use_cases.quotes.revise_quote import ReviseQuote
+from kapataz.application.use_cases.quotes.send_quote import SendQuote
+from kapataz.application.use_cases.quotes.update_quote_draft import UpdateQuoteDraft
 from kapataz.application.use_cases.register_account import RegisterAccount
 from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
 from kapataz.application.use_cases.verify_email import VerifyEmail
@@ -56,3 +83,30 @@ class AppServices:
     watch_document_progress: WatchDocumentProgress
     confirm_pending_action: ConfirmPendingAction
     discard_pending_action: DiscardPendingAction
+    get_pending_action: GetPendingAction
+    # Presupuestos (Bloque 7).
+    list_quotes: ListQuotesPage
+    get_quote: GetQuote
+    get_quote_version: GetQuoteVersion
+    render_quote_pdf: RenderQuotePdf
+    get_quote_send_summary: GetQuoteSendSummary
+    create_quote_draft: CreateQuoteDraft
+    update_quote_draft: UpdateQuoteDraft
+    revise_quote: ReviseQuote
+    send_quote: SendQuote
+    accept_quote: AcceptQuote
+    reject_quote: RejectQuote
+    discard_quote_version: DiscardQuoteVersion
+    duplicate_quote: DuplicateQuote
+    get_usual_price: GetUsualPrice
+    propose_quote_lines: ProposeQuoteLines
+    list_catalog_items: ListCatalogItems
+    create_catalog_item: CreateCatalogItem
+    update_catalog_item: UpdateCatalogItem
+    archive_catalog_item: ArchiveCatalogItem
+    restore_catalog_item: RestoreCatalogItem
+    list_catalog_suggestions: ListCatalogSuggestions
+    accept_catalog_suggestion: AcceptCatalogSuggestion
+    dismiss_catalog_suggestion: DismissCatalogSuggestion
+    search_customers: SearchCustomers
+    create_customer: CreateCustomer

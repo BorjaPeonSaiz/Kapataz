@@ -2,6 +2,7 @@ import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import { api } from "@/api/client";
 import { PROBLEM, problemType } from "@/api/problem";
+import type { Proposal } from "@/features/chat/proposal";
 import { toChatEvent, type ChatStep, type ChatUsage } from "@/features/chat/sse";
 import {
   clearChat,
@@ -53,6 +54,9 @@ export const useChatStore = defineStore("chat", () => {
   const dismissedPeriods = ref<string[]>([]);
   // «fresh»: banda de «Conversación nueva» con «Deshacer»; «restored»: tras deshacer.
   const newState = ref<"fresh" | "restored" | null>(null);
+  // Propuestas de la conversación según el servidor, por identificador. Solo en memoria: al
+  // recargar, cada tarjeta vuelve a pedir la suya.
+  const proposals = ref<Record<string, Proposal>>({});
   // Texto que vuelve al campo porque no llegó a enviarse (límite, conversación caducada).
   const draftToRestore = ref<string | null>(null);
 
@@ -123,10 +127,21 @@ export const useChatStore = defineStore("chat", () => {
     problemDetail.value = detail;
   }
 
-  function finishAnswer(steps: ChatStep[], sources: ChatMessage["sources"], truncated: boolean) {
+  /** Guarda lo que dice el servidor de una propuesta, si su mensaje sigue en la conversación. */
+  function setProposal(proposal: Proposal) {
+    const known = [...messages.value, ...(snapshot?.messages ?? [])];
+    if (known.some((m) => m.proposalId === proposal.id)) proposals.value[proposal.id] = proposal;
+  }
+
+  function finishAnswer(
+    steps: ChatStep[],
+    sources: ChatMessage["sources"],
+    truncated: boolean,
+    proposal: Proposal | null,
+  ) {
     const text = pending.value ?? "";
     const shown = steps.filter((s) => !isProposalTool(s.tool));
-    if (text) {
+    if (text || proposal) {
       messages.value.push({
         id: nextId++,
         role: "assistant",
@@ -135,13 +150,24 @@ export const useChatStore = defineStore("chat", () => {
         sources: sources?.length ? sources : undefined,
         sourcesTruncated: sources?.length && truncated ? true : undefined,
         steps: shown.length > 0 ? shown : undefined,
+        proposalId: proposal?.id,
       });
+      if (proposal) setProposal(proposal);
     }
   }
 
-  function finishCut(text: string) {
+  function finishCut(text: string, proposal: Proposal | null) {
     // Un texto a medias queda como respuesta cortada; sin texto, el mensaje queda sin respuesta.
-    if (text) messages.value.push({ id: nextId++, role: "assistant", text, failed: true });
+    // Una propuesta ya guardada se enseña siempre: se puede confirmar aunque el turno se corte.
+    if (!text && !proposal) return;
+    messages.value.push({
+      id: nextId++,
+      role: "assistant",
+      text,
+      failed: text ? true : undefined,
+      proposalId: proposal?.id,
+    });
+    if (proposal) setProposal(proposal);
   }
 
   async function runTurn(message: string) {
@@ -149,6 +175,7 @@ export const useChatStore = defineStore("chat", () => {
     let sources: ChatMessage["sources"];
     let truncated = false;
     let turnUsage: ChatUsage | null = null;
+    let proposal: Proposal | null = null;
     let gotEvent = false;
     let ended = false;
 
@@ -214,6 +241,7 @@ export const useChatStore = defineStore("chat", () => {
           if (pending.value === "") activeTool.value = e.tool;
           firstTool.value ??= e.tool;
         } else if (e.kind === "step") steps.push(e.step);
+        else if (e.kind === "proposal") proposal = e.proposal;
         else if (e.kind === "token") {
           activeTool.value = null;
           pending.value = (pending.value ?? "") + e.text;
@@ -223,7 +251,7 @@ export const useChatStore = defineStore("chat", () => {
         } else if (e.kind === "usage") turnUsage = e.usage;
         else if (e.kind === "done") {
           ended = true;
-          finishAnswer(steps, sources, truncated);
+          finishAnswer(steps, sources, truncated, proposal);
           if (turnUsage) {
             usage.value = turnUsage;
             if (turnUsage.limit_reached || turnUsage.percent_used >= 100) {
@@ -238,7 +266,7 @@ export const useChatStore = defineStore("chat", () => {
           if (e.code === "limit_reached") {
             limitEnd.value = e.periodEnd;
             fail("limit");
-            if (text) finishCut(text);
+            if (text || proposal) finishCut(text, proposal);
             else {
               // No llegó a responder: el mensaje vuelve al campo para no perderlo.
               removeLastUserMessage();
@@ -248,7 +276,7 @@ export const useChatStore = defineStore("chat", () => {
             if (e.code === "unavailable") fail("unavailable");
             else if (e.code === "other") fail("other");
             else fail("other", e.detail);
-            finishCut(text);
+            finishCut(text, proposal);
           }
           break;
         }
@@ -257,14 +285,14 @@ export const useChatStore = defineStore("chat", () => {
       if (!ended) {
         // El flujo se cerró sin `done` ni `error`: respuesta cortada.
         fail("unavailable");
-        finishCut(pending.value ?? "");
+        finishCut(pending.value ?? "", proposal);
       }
     } catch {
       // Turno abortado por un reset(): sin error ni escritura alguna.
       if (stale()) return;
       // Sin red (nada llegó: no se envió) o corte a mitad de la respuesta.
       fail(gotEvent ? "unavailable" : "offline");
-      finishCut(pending.value ?? "");
+      finishCut(pending.value ?? "", proposal);
     }
     if (turnController === controller) turnController = null;
     endTurn();
@@ -284,12 +312,21 @@ export const useChatStore = defineStore("chat", () => {
     await runTurn(message);
   }
 
+  const isCardOnly = (m: ChatMessage) => m.role === "assistant" && !m.text && !!m.proposalId;
+
   /** Reenvía el último mensaje del usuario sin duplicar su burbuja. */
   async function retry() {
     if (sending.value || blocked.value) return;
     const last = messages.value[messages.value.length - 1];
-    if (last?.role === "assistant" && last.failed) messages.value.pop();
-    const user = messages.value[messages.value.length - 1];
+    if (last?.role === "assistant" && last.failed) {
+      messages.value.pop();
+      // La respuesta cortada se va, pero su propuesta sigue viva: queda solo la tarjeta.
+      const { id, proposalId } = last;
+      if (proposalId) messages.value.push({ id, role: "assistant", text: "", proposalId });
+    }
+    let at = messages.value.length - 1;
+    while (at >= 0 && isCardOnly(messages.value[at]!)) at--;
+    const user = messages.value[at];
     if (user?.role !== "user") return;
     await send(user.text, { retry: true });
   }
@@ -339,6 +376,7 @@ export const useChatStore = defineStore("chat", () => {
     usage.value = null;
     newState.value = null;
     draftToRestore.value = null;
+    proposals.value = {};
     snapshot = null;
     clearChat();
   }
@@ -361,10 +399,12 @@ export const useChatStore = defineStore("chat", () => {
     usageNotice,
     newState,
     draftToRestore,
+    proposals,
     sending,
     blocked,
     unansweredId,
     restore,
+    setProposal,
     send,
     retry,
     startNew,
