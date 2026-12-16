@@ -86,7 +86,8 @@ ARG TESSERACT_SPA_SHA256=6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a
 # se invalida en cada ejecución: obligaría a descargar los modelos cada vez.
 # 04/12/2026: OpenSSL 3.5.10-1~deb13u1 (CVE-2026-107494 y CVE-2026-124709).
 # 09/12/2026: glibc 2.41-12+deb13u6 (CVE-2026-136270).
-ARG DEBIAN_SECURITY_REFRESH=2026-12-09
+# 16/12/2026: shadow 1:4.17.5-0+deb13u1 (CVE-2026-150246).
+ARG DEBIAN_SECURITY_REFRESH=2026-12-16
 RUN echo "parches de Debian a ${DEBIAN_SECURITY_REFRESH}" \
     && apt-get update \
     && apt-get upgrade --yes --no-install-recommends \
