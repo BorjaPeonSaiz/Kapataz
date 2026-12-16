@@ -101,6 +101,7 @@ from kapataz.domain.audit.model import AuditEvent, AuditEventId
 from kapataz.domain.billing.billing_record import BillingRecord
 from kapataz.domain.billing.errors import (
     InvoiceAlreadyIssuedError,
+    InvoiceModifiedError,
     InvoiceNotFoundError,
     QuoteModifiedError,
 )
@@ -892,6 +893,15 @@ class MemoryQuotes(_Scoped):
     async def get(self, quote_id: QuoteId) -> Quote | None:
         return self._visible(self._s.quotes.get(quote_id))
 
+    async def get_for_update(self, quote_id: QuoteId) -> Quote | None:
+        self._uow.lock_log.append(f"quote:{quote_id}")
+        return await self.get(quote_id)
+
+    async def quote_id_of(self, version_id: QuoteVersionId) -> QuoteId | None:
+        return next(
+            (q.id for q in self._own() if any(v.id == version_id for v in q.versions)), None
+        )
+
     async def get_version(self, version_id: QuoteVersionId) -> QuoteVersion | None:
         return _find_version(self._s, self._tenant, version_id)
 
@@ -1022,12 +1032,26 @@ class MemoryInvoices(_Scoped):
         self._uow.lock_log.append(f"invoice:{invoice_id}")
         return await self.get(invoice_id)
 
-    async def save_draft(self, invoice: Invoice) -> None:
+    async def list_for_quote(self, quote_id: QuoteId) -> tuple[Invoice, ...]:
+        quote = self._visible(self._s.quotes.get(quote_id))
+        versions = set() if quote is None else {v.id for v in quote.versions}
+        found = [
+            i
+            for i in self._s.invoices.values()
+            if i.tenant_id == self._tenant and i.quote_version_id in versions
+        ]
+        return tuple(sorted(found, key=lambda i: (i.created_at, i.id)))
+
+    async def save_draft(self, invoice: Invoice) -> Invoice:
         self._check(invoice.tenant_id)
         if invoice.is_issued:
             raise InvoiceAlreadyIssuedError(_ISSUED_IS_IMMUTABLE)
-        self._require_stored_draft(invoice.id)
-        self._s.invoices[invoice.id] = invoice
+        stored = self._require_stored_draft(invoice.id)
+        if stored.lock_version != invoice.lock_version:
+            raise InvoiceModifiedError("La factura ha cambiado desde que la abriste.")
+        saved = replace(invoice, lock_version=stored.lock_version + 1)
+        self._s.invoices[invoice.id] = saved
+        return saved
 
     async def delete_draft(self, invoice_id: InvoiceId) -> None:
         self._require_stored_draft(invoice_id)

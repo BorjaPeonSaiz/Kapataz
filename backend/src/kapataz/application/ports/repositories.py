@@ -160,7 +160,21 @@ MAX_QUOTE_SEARCH_LENGTH: Final = 100
 class QuoteRepository(Protocol):
     async def add(self, quote: Quote) -> None: ...
 
-    async def get(self, quote_id: QuoteId) -> Quote | None: ...
+    async def get(self, quote_id: QuoteId) -> Quote | None:
+        """El presupuesto con sus versiones y líneas, leído de una sola vez."""
+        ...
+
+    async def get_for_update(self, quote_id: QuoteId) -> Quote | None:
+        """Como ``get``, bloqueando la fila hasta el final de la transacción.
+
+        La usa quien prepara una factura del presupuesto, la emite o borra su
+        borrador: los tres miran las demás facturas antes de decidir.
+        """
+        ...
+
+    async def quote_id_of(self, version_id: QuoteVersionId) -> QuoteId | None:
+        """De qué presupuesto es una versión."""
+        ...
 
     async def next_number(self, series: Series, year: int) -> DocumentNumber:
         """El número siguiente de la serie y el año en la cuenta (ADR-034).
@@ -241,8 +255,17 @@ class InvoiceRepository(Protocol):
         """
         ...
 
-    async def save_draft(self, invoice: Invoice) -> None:
-        """Sustituye un borrador. Una factura emitida no se toca (RN-F-02)."""
+    async def list_for_quote(self, quote_id: QuoteId) -> tuple[Invoice, ...]:
+        """Facturas, rectificativas y borradores que citan el presupuesto, por antigüedad."""
+        ...
+
+    async def save_draft(self, invoice: Invoice) -> Invoice:
+        """Sustituye un borrador. Una factura emitida no se toca (RN-F-02).
+
+        Bloqueo optimista: si otro lo guardó después de leer
+        ``invoice.lock_version``, lanza ``InvoiceModifiedError``. Devuelve la
+        factura con su ``lock_version`` nuevo.
+        """
         ...
 
     async def delete_draft(self, invoice_id: InvoiceId) -> None:

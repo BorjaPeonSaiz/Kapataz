@@ -33,6 +33,15 @@ from kapataz.application.use_cases.documents.retry_document import RetryDocument
 from kapataz.application.use_cases.documents.watch_document_progress import (
     WatchDocumentProgress,
 )
+from kapataz.application.use_cases.invoices.create_invoice_drafts import (
+    CreateInvoiceDraft,
+    InvoiceWholeQuote,
+)
+from kapataz.application.use_cases.invoices.delete_invoice_draft import DeleteInvoiceDraft
+from kapataz.application.use_cases.invoices.get_invoice import GetInvoice
+from kapataz.application.use_cases.invoices.issue_summary import GetIssueSummary
+from kapataz.application.use_cases.invoices.update_invoice_draft import UpdateInvoiceDraft
+from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
 from kapataz.application.use_cases.pending_actions.confirm_pending_action import (
@@ -122,3 +131,11 @@ class AppServices:
     update_customer: UpdateCustomer
     get_professional: GetProfessional
     save_professional: SaveProfessional
+    # Facturas (Bloque 8).
+    create_invoice_draft: CreateInvoiceDraft
+    invoice_whole_quote: InvoiceWholeQuote
+    get_invoice: GetInvoice
+    update_invoice_draft: UpdateInvoiceDraft
+    delete_invoice_draft: DeleteInvoiceDraft
+    get_issue_summary: GetIssueSummary
+    issue_invoice: IssueInvoice

@@ -44,6 +44,7 @@ from tests.unit.domain.billing_factories import (
     issue,
     line,
     money,
+    reload_issued,
 )
 
 
@@ -437,7 +438,7 @@ def test_la_cadena_rota_se_detecta(invoice):
 
 @pytest.mark.req("RN-F-07")
 def test_una_sola_cadena_por_cuenta(invoice):
-    other = dataclasses.replace(issue(draft(line("1.00"))), tenant_id=TenantId(uuid4()))
+    other = reload_issued(issue(draft(line("1.00"))), tenant_id=TenantId(uuid4()))
     with pytest.raises(InvalidBillingRecordError, match=r"^Hay una sola cadena"):
         alta(other, alta(invoice))
     foreign_first = alta(other)
@@ -462,7 +463,7 @@ def test_un_registro_no_es_anterior_al_que_le_precede(invoice):
 def test_una_emitida_sin_descripcion_no_tiene_registro_de_alta(invoice):
     # Solo se llega así leyendo de la base o construyéndola a mano: ``issue``
     # exige la descripción.
-    without = dataclasses.replace(invoice, description=None)
+    without = reload_issued(invoice, description=None)
     with pytest.raises(InvalidBillingRecordError, match=r"^Una factura sin descripción"):
         alta(without)
     assert anulacion(without, alta(invoice)).record_type is RecordType.CANCELLATION
@@ -660,7 +661,7 @@ def test_el_registro_guarda_sus_datos(invoice, build):
 
 @pytest.mark.req("RN-F-07")
 def test_la_anulacion_tambien_comprueba_el_registro_anterior(invoice):
-    other = dataclasses.replace(issue(draft(line("1.00"))), tenant_id=TenantId(uuid4()))
+    other = reload_issued(issue(draft(line("1.00"))), tenant_id=TenantId(uuid4()))
     with pytest.raises(InvalidBillingRecordError, match=r"^Hay una sola cadena"):
         anulacion(invoice, alta(other))
     later = alta(invoice, generated_at=NOW + timedelta(seconds=1))

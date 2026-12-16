@@ -48,6 +48,40 @@ class InvalidInvoiceError(DomainError):
     slug = "factura-no-valida"
 
 
+class MixedVatLinesError(DomainError):
+    """RN-F-13: una factura lleva un solo tipo de IVA y sus líneas piden dos.
+
+    Pasa al mezclar la obra al 10 % (o con inversión) con algo que solo se
+    vende, que va al 21 % en otra factura.
+    """
+
+    slug = "lineas-con-otro-iva"
+
+
+class InvoiceModifiedError(DomainError):
+    """Bloqueo optimista: otro cambio del borrador se guardó después de abrirlo."""
+
+    slug = "factura-modificada"
+
+
+class PhaseNotAvailableError(DomainError):
+    """RF-FA-10: esa fase del presupuesto no se puede preparar ahora (``docs/08`` §8.3).
+
+    ``reason`` es un código estable: la pantalla pone el texto.
+    """
+
+    slug = "fase-no-disponible"
+
+    QUOTE_NOT_ACCEPTED: ClassVar[str] = "quote_not_accepted"
+    QUOTE_INVOICED: ClassVar[str] = "quote_invoiced"
+    ALREADY_PREPARED: ClassVar[str] = "already_prepared"
+    ALREADY_ISSUED: ClassVar[str] = "already_issued"
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(f"Esa fase no se puede preparar ahora: {reason}.")
+
+
 class InvoiceAlreadyIssuedError(DomainError):
     """RN-F-02: una factura emitida no se modifica; se rectifica."""
 

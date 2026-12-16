@@ -123,7 +123,7 @@ from kapataz.application.use_cases.search.index_document import IndexHistoricalD
 from kapataz.application.use_cases.search.index_quote import IndexQuote
 from kapataz.bootstrap import build_embeddings
 from kapataz.domain.accounts.email_address import EmailAddress
-from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.billing.billing_record import SystemInfo
 from kapataz.domain.billing.ids import InvoiceId, PaymentId, QuoteId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.money import Money
@@ -399,25 +399,33 @@ async def seed_demo(
         loaded = await LoadDemoSpaceForAccount(uow_factory, clock, storage=storage).execute(
             account, build
         )
-    await send_demo_quotes(uow_factory, loaded, sent_quotes(data))
-    await issue_demo_billing(uow_factory, loaded.demo_tenant_id, data, demo_billing(data))
+    user_id = await demo_user(uow_factory, loaded)
+    await send_demo_quotes(uow_factory, loaded, user_id, sent_quotes(data))
+    await issue_demo_billing(uow_factory, loaded.demo_tenant_id, user_id, data, demo_billing(data))
     return loaded
 
 
-async def send_demo_quotes(
-    uow_factory: UnitOfWorkFactory, loaded: LoadedDemoSpace, planned: Sequence[QuoteData]
-) -> None:
-    """Envía los presupuestos «enviados sin respuesta» con el caso de uso de la app.
-
-    Cada uno con un reloj fijo en su fecha (la del envío, D1) y como el usuario
-    de la cuenta padre, que es quien actúa en su espacio de demostración: el
-    evento ``quote_sent`` queda en el registro como en la app (ADR-035).
-    """
+async def demo_user(uow_factory: UnitOfWorkFactory, loaded: LoadedDemoSpace) -> UserId:
+    """El usuario de la cuenta padre, que es quien actúa en su espacio de demostración."""
     async with uow_factory() as uow:
         user_id = await uow.accounts.first_user_id(loaded.parent_tenant_id)
     if user_id is None:
-        msg = "La cuenta no tiene usuario que envíe los presupuestos de ejemplo."
+        msg = "La cuenta no tiene usuario que envíe y emita los documentos de ejemplo."
         raise DemoBillingError(msg)
+    return user_id
+
+
+async def send_demo_quotes(
+    uow_factory: UnitOfWorkFactory,
+    loaded: LoadedDemoSpace,
+    user_id: UserId,
+    planned: Sequence[QuoteData],
+) -> None:
+    """Envía los presupuestos «enviados sin respuesta» con el caso de uso de la app.
+
+    Cada uno con un reloj fijo en su fecha (la del envío, D1): el evento
+    ``quote_sent`` queda en el registro como en la app (ADR-035).
+    """
     for data in planned:
         quote_id = await _demo_quote_id(uow_factory, loaded.demo_tenant_id, data.number)
         send = SendQuote(uow_factory, FrozenClock(_at(data.issue_date)), FakeSubscriptions())
@@ -442,9 +450,9 @@ async def _demo_quote_id(
 
 # ------------------------------------------------------------ facturación de ejemplo
 
-# El bloque SistemaInformatico de los registros de la demo (ADR-012). La app
-# aún no lo compone (Bloques 7 y 8, con el NIF de KodigoLab y el número de
-# instalación configurables): aquí va uno de la demo, con el NIF sintético que da
+# El bloque SistemaInformatico de los registros de la demo (ADR-012). No es el
+# de la app (``SYSTEM_PRODUCER_TAX_ID`` y ``INSTALLATION_NUMBER`` en sus
+# ajustes): aquí va uno de la demo, con el NIF sintético que da
 # el generador (``SYSTEM_PRODUCER_TAX_ID``: estable, con control correcto y que
 # no lleva ningún cliente del dataset; Borja, 08/12/2026), y sus registros nunca
 # se envían (``NullBillingRecordSubmission``, P-07).
@@ -468,6 +476,7 @@ class DemoBillingError(Exception):
 async def issue_demo_billing(
     uow_factory: UnitOfWorkFactory,
     tenant_id: TenantId,
+    user_id: UserId,
     data: ProfessionalDataset,
     billing: DemoBilling,
 ) -> None:
@@ -479,12 +488,13 @@ async def issue_demo_billing(
     RN-F-07, RN-F-13). Los cobros pasan por ``check_payment`` (RN-F-10).
     """
     for item in sorted(billing.invoices, key=lambda i: i.invoice.issue_date):
-        await _issue(uow_factory, tenant_id, data, item)
+        await _issue(uow_factory, tenant_id, user_id, data, item)
 
 
 async def _issue(
     uow_factory: UnitOfWorkFactory,
     tenant_id: TenantId,
+    user_id: UserId,
     data: ProfessionalDataset,
     item: IssuedInvoiceData,
 ) -> None:
@@ -510,11 +520,12 @@ async def _issue(
     issue = IssueInvoice(
         uow_factory,
         FrozenClock(issued_at),
+        FakeSubscriptions(),
         NullBillingRecordSubmission(),
         DEMO_SYSTEM,
         real_invoicing=False,
     )
-    issued = (await issue.execute(tenant_id, draft.id)).invoice
+    issued = (await issue.execute(tenant_id, user_id, draft.id, None)).invoice
     if str(issued.number) != planned.number:
         msg = f"La factura de ejemplo salió con el número {issued.number}, no {planned.number}."
         raise DemoBillingError(msg)

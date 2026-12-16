@@ -80,6 +80,19 @@ export const PROBLEM = {
   taxIdLocked: `${BASE}nif-con-facturas-emitidas`,
   seriesInvalid: `${BASE}serie-no-valida`,
   seriesUnavailable: `${BASE}serie-no-disponible`,
+  invoiceNotFound: `${BASE}factura-no-encontrada`,
+  invoiceInvalid: `${BASE}factura-no-valida`,
+  invoiceModified: `${BASE}factura-modificada`,
+  invoiceMismatch: `${BASE}factura-emitida-descuadrada`,
+  invoiceMixedVat: `${BASE}lineas-con-otro-iva`,
+  vatRateInvalid: `${BASE}tipo-de-iva-no-valido`,
+  phaseUnavailable: `${BASE}fase-no-disponible`,
+  missingIssueData: `${BASE}faltan-datos-obligatorios`,
+  issueSummaryOutdated: `${BASE}resumen-de-emision-desactualizado`,
+  issueDateBeforeLast: `${BASE}fecha-anterior-a-la-ultima-emitida`,
+  invoiceNegative: `${BASE}base-negativa`,
+  documentNumberInvalid: `${BASE}numero-no-valido`,
+  billingRule: `${BASE}regla-de-facturacion-incumplida`,
 } as const;
 
 // type → clave de i18n (errors.problem.*).
@@ -161,6 +174,19 @@ const MESSAGE_KEYS: Record<string, string> = {
   [PROBLEM.taxIdLocked]: "errors.problem.taxIdLocked",
   [PROBLEM.seriesInvalid]: "errors.problem.seriesInvalid",
   [PROBLEM.seriesUnavailable]: "errors.problem.seriesUnavailable",
+  [PROBLEM.invoiceNotFound]: "errors.problem.invoiceNotFound",
+  [PROBLEM.invoiceInvalid]: "errors.problem.invoiceInvalid",
+  [PROBLEM.invoiceModified]: "errors.problem.invoiceModified",
+  [PROBLEM.invoiceMismatch]: "errors.problem.invoiceMismatch",
+  [PROBLEM.invoiceMixedVat]: "errors.problem.invoiceMixedVat",
+  [PROBLEM.vatRateInvalid]: "errors.problem.vatRateInvalid",
+  [PROBLEM.phaseUnavailable]: "errors.problem.phaseUnavailable",
+  [PROBLEM.missingIssueData]: "errors.problem.missingIssueData",
+  [PROBLEM.issueSummaryOutdated]: "errors.problem.issueSummaryOutdated",
+  [PROBLEM.issueDateBeforeLast]: "errors.problem.issueDateBeforeLast",
+  [PROBLEM.invoiceNegative]: "errors.problem.invoiceNegative",
+  [PROBLEM.documentNumberInvalid]: "errors.problem.documentNumberInvalid",
+  [PROBLEM.billingRule]: "errors.problem.billingRule",
 };
 
 export function problemType(error: unknown): string | undefined {

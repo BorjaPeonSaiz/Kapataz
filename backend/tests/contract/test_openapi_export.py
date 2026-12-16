@@ -98,6 +98,13 @@ _BILLING_ROUTES = {
     ("put", "/api/professional"),
     ("get", "/api/customers/{customer_id}"),
     ("put", "/api/customers/{customer_id}"),
+    ("post", "/api/invoices"),
+    ("post", "/api/quotes/{quote_id}/invoices"),
+    ("get", "/api/invoices/{invoice_id}"),
+    ("put", "/api/invoices/{invoice_id}/draft"),
+    ("delete", "/api/invoices/{invoice_id}"),
+    ("get", "/api/invoices/{invoice_id}/issue-summary"),
+    ("post", "/api/invoices/{invoice_id}/issue"),
 }
 
 
@@ -347,8 +354,25 @@ def test_el_422_de_enviar_publica_lo_que_falta_como_extension():
     assert "missing" in missing["required"]
 
 
+@pytest.mark.req("RF-FA-02")
+@pytest.mark.parametrize(
+    ("path", "status", "problem", "extension"),
+    [
+        ("/api/invoices/{invoice_id}/issue", "409", "IssueSummaryOutdatedProblem", "summary"),
+        ("/api/invoices/{invoice_id}/issue", "422", "MissingIssueDataProblem", "missing"),
+        ("/api/quotes/{quote_id}/invoices", "409", "PhaseNotAvailableProblem", "reason"),
+    ],
+)
+def test_los_problemas_de_facturas_publican_su_extension(path, status, problem, extension):
+    schema = _schema()
+    response = schema["paths"][path]["post"]["responses"][status]
+    refs = response["content"]["application/problem+json"]["schema"]["anyOf"]
+    assert {"$ref": f"#/components/schemas/{problem}"} in refs
+    assert extension in schema["components"]["schemas"][problem]["required"]
+
+
 @pytest.mark.req("RN-01")
-def test_contrato_de_presupuestos_no_publica_importes_como_numeros():
+def test_contrato_de_presupuestos_y_facturas_no_publica_importes_como_numeros():
     schemas = _schema()["components"]["schemas"]
     names = (
         "QuoteLineOut",
@@ -363,6 +387,14 @@ def test_contrato_de_presupuestos_no_publica_importes_como_numeros():
         "CatalogItemIn",
         "UsualPriceValueOut",
         "UsualPriceSampleOut",
+        "InvoiceLineOut",
+        "InvoiceLineIn",
+        "InvoiceTotalsOut",
+        "InvoiceTaxRowOut",
+        "InvoiceGuaranteeOut",
+        "InvoiceGuaranteeIn",
+        "InvoiceOut",
+        "InvoiceDraftIn",
     )
     money_fields = {
         "unit_price",
@@ -379,6 +411,10 @@ def test_contrato_de_presupuestos_no_publica_importes_como_numeros():
         "rate",
         "works_rate",
         "material_share_pct",
+        "withholding",
+        "withholding_pct",
+        "amount_due",
+        "rate_pct",
     }
     numeric = sorted(
         f"{name}.{field}"

@@ -13,12 +13,11 @@ from uuid import UUID
 import pytest
 from sqlalchemy import text
 
-from kapataz.application.use_cases.issue_invoice import IssuedInvoice, IssueInvoice
+from kapataz.application.use_cases.issue_invoice import IssuedInvoice
 from kapataz.domain.accounts.model import TenantId
 from kapataz.infrastructure.clock import FrozenClock
-from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
-from tests.billing_support import SYSTEM, issuable_drafts
+from tests.billing_support import DirectIssue, issuable_drafts
 from tests.integration.conftest import APP_ROLE, TestDatabase
 
 ISSUE_AT = datetime(2026, 11, 18, 10, 0, tzinfo=UTC)
@@ -32,10 +31,8 @@ def app_factory(database: TestDatabase) -> Iterator[SqlAlchemyUnitOfWorkFactory]
     asyncio.run(engine.dispose())
 
 
-def issue_use_case(factory: SqlAlchemyUnitOfWorkFactory, at: datetime = ISSUE_AT) -> IssueInvoice:
-    return IssueInvoice(
-        factory, FrozenClock(at), NullBillingRecordSubmission(), SYSTEM, real_invoicing=True
-    )
+def issue_use_case(factory: SqlAlchemyUnitOfWorkFactory, at: datetime = ISSUE_AT) -> DirectIssue:
+    return DirectIssue(factory, FrozenClock(at))
 
 
 def issue_new(

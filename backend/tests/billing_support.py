@@ -9,11 +9,14 @@ Todos los datos son sintéticos (ADR-020): NIF con el dígito de control
 correcto, pero inventados.
 """
 
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
+from kapataz.application.ports.fiscal import BillingRecordSubmissionPort
 from kapataz.application.ports.persistence import UnitOfWorkFactory
+from kapataz.application.use_cases.issue_invoice import IssuedInvoice, IssueInvoice
 from kapataz.domain.accounts.model import Tenant, TenantId, TenantKind, User, UserId
 from kapataz.domain.billing.billing_record import SystemInfo
 from kapataz.domain.billing.codes import CorrectionType, InvoiceType, RecipientType
@@ -25,9 +28,12 @@ from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.quantity import Quantity
 from kapataz.domain.billing.quote import PriceSource, Quote, QuoteLine, QuoteStatus, QuoteVersion
 from kapataz.domain.billing.tax import TaxRate, VatTreatment
+from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.settings.professional import Professional
+from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
+from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 
 SEED_AT = datetime(2026, 11, 18, 9, 0, tzinfo=UTC)
 ISSUER_TAX_ID = TaxId("12345678Z")
@@ -131,6 +137,45 @@ async def add_account_user(factory: UnitOfWorkFactory, tenant_id: TenantId) -> U
         )
         await uow.commit()
     return user_id
+
+
+async def account_user(factory: UnitOfWorkFactory, tenant_id: TenantId) -> UserId:
+    """El usuario de la cuenta; si no tiene, lo crea."""
+    async with factory() as uow:
+        user_id = await uow.accounts.first_user_id(tenant_id)
+    return user_id or await add_account_user(factory, tenant_id)
+
+
+async def use_series(factory: UnitOfWorkFactory, tenant_id: TenantId, series: Series) -> None:
+    """Cambia la serie de «Mis datos» sin sus comprobaciones: se emite con esa (D4)."""
+    async with factory() as uow:
+        await uow.set_tenant(tenant_id)
+        professional = await uow.professional.get()
+        assert professional is not None
+        await uow.professional.save(replace(professional, invoice_series=series))
+        await uow.commit()
+
+
+@dataclass(frozen=True, slots=True)
+class DirectIssue:
+    """``IssueInvoice`` sin hoja de confirmación, en nombre del usuario de la cuenta."""
+
+    factory: UnitOfWorkFactory
+    clock: Clock
+    submission: BillingRecordSubmissionPort = NullBillingRecordSubmission()  # noqa: RUF009
+    real_invoicing: bool = True
+
+    async def execute(self, tenant_id: TenantId, invoice_id: InvoiceId) -> IssuedInvoice:
+        issue = IssueInvoice(
+            self.factory,
+            self.clock,
+            FakeSubscriptions(),
+            self.submission,
+            SYSTEM,
+            real_invoicing=self.real_invoicing,
+        )
+        user_id = await account_user(self.factory, tenant_id)
+        return await issue.execute(tenant_id, user_id, invoice_id, None)
 
 
 async def add_customer(

@@ -17,7 +17,7 @@ Filtra por la cuenta fijada (``TenantScope``) y RLS vuelve a hacerlo.
 """
 
 from collections import defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 from datetime import date
 from typing import Any, Final
@@ -61,6 +61,9 @@ _MODIFIED = "El presupuesto ha cambiado desde que lo abriste."
 _NUMBER_LOCK = text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
 # Ancho de la secuencia en el número impreso (``DocumentNumber.__str__``).
 _SEQUENCE_WIDTH: Final = 4
+_LINES_OF_VERSION = (QuoteLineRow.tenant_id == QuoteVersionRow.tenant_id) & (
+    QuoteLineRow.quote_version_id == QuoteVersionRow.id
+)
 
 
 class SqlQuoteRepository:
@@ -71,27 +74,43 @@ class SqlQuoteRepository:
     # ------------------------------------------------------------ lectura
 
     async def get(self, quote_id: QuoteId) -> Quote | None:
-        row = await self._session.scalar(
-            select(QuoteRow)
+        return (await self._aggregates([quote_id])).get(quote_id)
+
+    async def get_for_update(self, quote_id: QuoteId) -> Quote | None:
+        # Primero el bloqueo y después la lectura: si hubo que esperar, la
+        # sentencia que bloquea devolvería las versiones de antes.
+        await self._session.execute(
+            select(QuoteRow.id)
             .where(QuoteRow.tenant_id == self._scope.tenant_id, QuoteRow.id == quote_id)
-            .execution_options(populate_existing=True)
+            .with_for_update()
         )
-        if row is None:
-            return None
-        [quote] = await self._aggregates([row])
-        return quote
+        return await self.get(quote_id)
+
+    async def quote_id_of(self, version_id: QuoteVersionId) -> QuoteId | None:
+        found = await self._session.scalar(
+            select(QuoteVersionRow.quote_id).where(
+                QuoteVersionRow.tenant_id == self._scope.tenant_id,
+                QuoteVersionRow.id == version_id,
+            )
+        )
+        return None if found is None else QuoteId(found)
 
     async def get_version(self, version_id: QuoteVersionId) -> QuoteVersion | None:
         tenant_id = self._scope.tenant_id
-        row = await self._session.scalar(
-            select(QuoteVersionRow)
-            .where(QuoteVersionRow.tenant_id == tenant_id, QuoteVersionRow.id == version_id)
-            .execution_options(populate_existing=True)
-        )
-        if row is None:
+        rows = (
+            await self._session.execute(
+                select(QuoteVersionRow, QuoteLineRow)
+                .outerjoin(QuoteLineRow, _LINES_OF_VERSION)
+                .where(QuoteVersionRow.tenant_id == tenant_id, QuoteVersionRow.id == version_id)
+                .order_by(QuoteLineRow.position)
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+        if not rows:
             return None
-        lines = await self._lines_by_version([row.id])
-        return _to_version(row, lines[row.id])
+        return _to_version(
+            rows[0][0], [_to_line(line_row) for _, line_row in rows if line_row is not None]
+        )
 
     async def list_page(
         self,
@@ -102,7 +121,7 @@ class SqlQuoteRepository:
         limit: int,
     ) -> tuple[QuoteListItem, ...]:
         # ix_quotes_tenant_id_created_at: la cuenta y el orden por fecha.
-        query = self._listed(select(QuoteRow, CustomerRow.name), search)
+        query = self._listed(select(QuoteRow.id, CustomerRow.name), search)
         if statuses:
             query = query.where(QuoteRow.status.in_(sorted(status.value for status in statuses)))
         if after is not None:
@@ -111,15 +130,14 @@ class SqlQuoteRepository:
             )
         rows = (
             await self._session.execute(
-                query.order_by(QuoteRow.created_at.desc(), QuoteRow.id.desc())
-                .limit(limit)
-                .execution_options(populate_existing=True)
+                query.order_by(QuoteRow.created_at.desc(), QuoteRow.id.desc()).limit(limit)
             )
         ).all()
-        quotes = await self._aggregates([row[0] for row in rows])
+        quotes = await self._aggregates([QuoteId(row[0]) for row in rows])
+        # Un presupuesto no se borra, así que están todos.
         return tuple(
-            QuoteListItem(quote=quote, customer_name=row[1])
-            for quote, row in zip(quotes, rows, strict=True)
+            QuoteListItem(quote=quotes[QuoteId(quote_id)], customer_name=name)
+            for quote_id, name in rows
         )
 
     async def count_by_status(self, *, search: str | None) -> Mapping[QuoteStatus, int]:
@@ -213,56 +231,50 @@ class SqlQuoteRepository:
             )
         )
 
-    async def _aggregates(self, rows: Sequence[QuoteRow]) -> list[Quote]:
-        """Los presupuestos de ``rows``, con sus versiones y líneas, en el mismo orden."""
-        if not rows:
-            return []
-        tenant_id = self._scope.tenant_id
-        version_rows = (
-            await self._session.scalars(
-                select(QuoteVersionRow)
-                .where(
-                    QuoteVersionRow.tenant_id == tenant_id,
-                    QuoteVersionRow.quote_id.in_([row.id for row in rows]),
-                )
-                .order_by(QuoteVersionRow.quote_id, QuoteVersionRow.version)
-                .execution_options(populate_existing=True)
+    async def _aggregates(self, quote_ids: Collection[QuoteId]) -> dict[QuoteId, Quote]:
+        """Los presupuestos con sus versiones y líneas, en una sola sentencia.
+
+        Con una por tabla, un guardado entre medias mezclaría dos estados: el de
+        la cabecera de antes con las líneas de después (R7-B-03).
+        """
+        if not quote_ids:
+            return {}
+        rows = await self._session.execute(
+            select(QuoteRow, QuoteVersionRow, QuoteLineRow)
+            .join(
+                QuoteVersionRow,
+                (QuoteVersionRow.tenant_id == QuoteRow.tenant_id)
+                & (QuoteVersionRow.quote_id == QuoteRow.id),
             )
-        ).all()
-        lines = await self._lines_by_version([row.id for row in version_rows])
-        versions: dict[UUID, list[QuoteVersion]] = defaultdict(list)
-        for version_row in version_rows:
-            versions[version_row.quote_id].append(_to_version(version_row, lines[version_row.id]))
-        return [
-            Quote(
+            .outerjoin(QuoteLineRow, _LINES_OF_VERSION)
+            .where(QuoteRow.tenant_id == self._scope.tenant_id, QuoteRow.id.in_(list(quote_ids)))
+            .order_by(QuoteRow.id, QuoteVersionRow.version, QuoteLineRow.position)
+            .execution_options(populate_existing=True)
+        )
+        quotes: dict[UUID, QuoteRow] = {}
+        versions: dict[UUID, dict[UUID, QuoteVersionRow]] = defaultdict(dict)
+        lines: dict[UUID, list[QuoteLine]] = defaultdict(list)
+        for quote_row, version_row, line_row in rows:
+            quotes[quote_row.id] = quote_row
+            versions[quote_row.id][version_row.id] = version_row
+            if line_row is not None:
+                lines[version_row.id].append(_to_line(line_row))
+        return {
+            QuoteId(row.id): Quote(
                 id=QuoteId(row.id),
                 tenant_id=TenantId(row.tenant_id),
                 customer_id=CustomerId(row.customer_id),
                 number=DocumentNumber(Series(row.series), row.year, row.number),
                 status=QuoteStatus(row.status),
-                versions=tuple(versions[row.id]),
+                versions=tuple(
+                    _to_version(version_row, lines[version_row.id])
+                    for version_row in versions[row.id].values()
+                ),
                 created_at=row.created_at,
                 lock_version=row.lock_version,
             )
-            for row in rows
-        ]
-
-    async def _lines_by_version(self, version_ids: list[UUID]) -> dict[UUID, list[QuoteLine]]:
-        lines: dict[UUID, list[QuoteLine]] = defaultdict(list)
-        if not version_ids:
-            return lines
-        line_rows = await self._session.scalars(
-            select(QuoteLineRow)
-            .where(
-                QuoteLineRow.tenant_id == self._scope.tenant_id,
-                QuoteLineRow.quote_version_id.in_(version_ids),
-            )
-            .order_by(QuoteLineRow.quote_version_id, QuoteLineRow.position)
-            .execution_options(populate_existing=True)
-        )
-        for line_row in line_rows:
-            lines[line_row.quote_version_id].append(_to_line(line_row))
-        return lines
+            for row in quotes.values()
+        }
 
     # ------------------------------------------------------------ escritura
 

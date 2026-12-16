@@ -24,13 +24,14 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - Fase 1: Borja aprobó `docs/propuestas/02-bloque-8-facturas.md` el 16/12/2026, con D1 a D12 como se recomendaban, incluida la dependencia nueva `XlsxWriter`.
   - Fase 2.0, cerrada el 16/12/2026, solo documentación: plan, especificación, ADR-033 «Aceptado», ADR-037 nuevo, precisiones en ADR-007, 010, 012, 018 y 035, `docs/08-diseno-facturas.md` (CA-FA-01 a 54) y `docs/pendientes.md`. `tools/traceability.py --check`, correcto, y en verde las 69 pruebas de las herramientas que leen la especificación; el resto no se ejecutó, porque no hay código.
   - Fase 2.1, cerrada el 16/12/2026: migración 0021, API de «Mis datos» (`/api/professional`), ver y editar un cliente, entrada en la demostración (`PUT /api/auth/space`) e interruptor `REAL_INVOICING_ENABLED`. Borja confirmó E1 y E2. ADR-024 y ADR-025 ampliados; en ADR-035, corregida la frase sobre `KZA02` (es `AFTER`, no `BEFORE`). Verificación: 4780 pruebas del backend con PostgreSQL (la suite completa dio 2 fallos, los dos en pruebas sin actualizar; corregidas, se repitieron solo sus ficheros, más 2 pruebas nuevas), 631 del frontend y cobertura de `domain/` del 99 %. Sin revisión de seguridad todavía: va al cerrar el bloque.
-- **Al desplegar el Bloque 8:** `REAL_INVOICING_ENABLED` se queda en `false`; con `true`, la aplicación no arranca.
+  - Fase 2.2, cerrada el 16/12/2026: borradores, resumen de emisión y emisión por la API (`/api/invoices`, `/api/quotes/{id}/invoices`, solo la factura completa), estado del presupuesto, evento de emisión, `SystemInfo` por ajustes, errores `KZF` y migración 0022 (RN-F-04 entre años y fechas futuras). Borja decidió que no se emite con una serie que choca con facturas importadas del año. De ahí sale una excepción a D4, a la espera de que Borja la vea: si la serie ya está en uso y choca, «Mis datos» deja cambiarla (`docs/08` §4). Verificación: suite completa del backend con PostgreSQL, 4882 pruebas en verde y 14 saltadas; 631 del frontend, build y estáticas, en verde; cobertura de `domain/` del 98 % solo con sus pruebas unitarias. Sin revisión de seguridad todavía: va al cerrar el bloque.
+- **Al desplegar el Bloque 8:** `REAL_INVOICING_ENABLED` se queda en `false`; con `true`, la aplicación no arranca. Variables nuevas: `SYSTEM_PRODUCER_NAME`, `SYSTEM_PRODUCER_TAX_ID` (vacía, se usa un NIF ficticio) e `INSTALLATION_NUMBER`.
 
 ## Siguiente acción
 
-Fase 2.2 del Bloque 8, en una sesión nueva: conectar `IssueInvoice` con `SystemInfo` y el resto de la lista de «Pendiente». Diseño en `docs/08` y fases en §8 de la propuesta 02. Las pantallas van en la 2.6.
+Fase 2.3 del Bloque 8, en una sesión nueva. Antes de empezar, Borja confirma E3 (`docs/08` §17). Diseño en `docs/08` y fases en §8 de la propuesta 02. Las pantallas van en la 2.6.
 
-- E3 a E7 (`docs/08` §17) siguen sin confirmar: Borja las confirma antes de su fase (2.3 a 2.6).
+- E4 a E7 siguen sin confirmar: Borja las confirma antes de su fase (2.4 a 2.6).
 
 ## Pendiente
 
@@ -38,8 +39,8 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 
 Reparto por fases de la sección «Bloque 8» de `docs/pendientes.md`, donde está el detalle. Cada fase borra de allí lo que resuelve.
 
-- **2.2:** conectar `IssueInvoice` con `SystemInfo`; errores `KZF`; estado del presupuesto al emitir; eventos (RF-FA-08); RN-F-04 entre años; S2-05; doble en memoria; lectura sin instantánea común (R7-B-03). De la 2.1: copiar el contacto del emisor al emitir, y decidir con Borja si se puede emitir con una serie que choca con el histórico (al guardar «Mis datos» solo se avisa; `docs/08` no lo dice). Documento: `docs/02` §7.
-- **2.4:** cobros de la demo con el caso de uso; destinatario de la rectificativa; choque de la serie `R` con el histórico importado.
+- **2.3:** resto de las fases (hoy la API solo admite `full`), trabajos adicionales, garantía por fases y aviso al pasar de lo pendiente del presupuesto.
+- **2.4:** listado con saldo; cobros de la demo con el caso de uso; destinatario de la rectificativa; choque de la serie `R` con el histórico importado.
 - **2.5:** PDF del presupuesto, con copia de las partes al enviar y el bloque «De».
 - **2.6:** historial en la ficha de la factura (`list_for_subject`). La SPA todavía no envía `X-Kapataz-Space` (sin cabecera se entiende `own`, así que en la demostración toda escritura daría 409) ni ofrece `rented_dwelling` en el editor y la ficha del presupuesto.
 - **2.8:** indexado de facturas; enlaces del chat (RF-CO-03, CA-CH-25); emisión como paso aparte (S6-15).

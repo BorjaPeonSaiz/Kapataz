@@ -360,6 +360,83 @@ def test_mis_datos_y_la_edicion_de_clientes_cumplen_el_contrato_en_su_camino_fel
     assert edited["name"] == "Cliente editado"
 
 
+@pytest.mark.req("RF-FA-01", "RF-FA-02", "RF-PR-07")
+def test_facturas_cumplen_el_contrato_en_su_camino_feliz(
+    api_schema: Any, app_harness: tuple[Any, _Session, Harness]
+) -> None:
+    """Todo menos emitir, que en la cuenta normal está cerrado (RN-13).
+
+    La emisión de verdad está en ``tests/e2e_api/test_invoices_api.py``.
+    """
+    _, session, _ = app_harness
+    session.ensure_logged_in()
+    customer = _call(
+        api_schema, session, "POST", "/api/customers", body={"name": "Cliente facturado"}
+    )
+    line = {"description": "Alicatado", "quantity": "2.5", "unit_price": "31.00"}
+    draft = _call(
+        api_schema, session, "POST", "/api/invoices", body={"customer_id": customer["id"]}
+    )
+    path = {"invoice_id": draft["id"]}
+    draft = _call(
+        api_schema,
+        session,
+        "PUT",
+        "/api/invoices/{invoice_id}/draft",
+        path_parameters=path,
+        body={
+            "lock_version": draft["lock_version"],
+            "customer_id": customer["id"],
+            "description": "Reforma",
+            "lines": [line],
+            "recipient_type": "business",
+            "dwelling_over_two_years": None,
+            "reverse_charge": True,
+            "withholding_pct": "15",
+            "guarantee": {"rate_pct": "5", "due_date": "2027-06-01"},
+            "operation_date": None,
+            "due_date": "2027-01-31",
+        },
+    )
+    for url in ("/api/invoices/{invoice_id}", "/api/invoices/{invoice_id}/issue-summary"):
+        _call(api_schema, session, "GET", url, path_parameters=path)
+    _call(
+        api_schema,
+        session,
+        "DELETE",
+        "/api/invoices/{invoice_id}",
+        path_parameters=path,
+        query={"lock_version": draft["lock_version"]},
+    )
+
+    quote = _call(
+        api_schema,
+        session,
+        "POST",
+        "/api/quotes",
+        body={"customer_id": customer["id"], "recipient_type": "business", "lines": [line]},
+    )
+    quote_path = {"quote_id": quote["id"]}
+    for verb in ("send", "accept"):
+        quote = _call(
+            api_schema,
+            session,
+            "POST",
+            f"/api/quotes/{{quote_id}}/{verb}",
+            path_parameters=quote_path,
+            body={"lock_version": quote["lock_version"]},
+        )
+    drafts = _call(
+        api_schema,
+        session,
+        "POST",
+        "/api/quotes/{quote_id}/invoices",
+        path_parameters=quote_path,
+        body={"phase": "full"},
+    )
+    assert len(drafts["items"]) == 1
+
+
 @pytest.mark.req("RN-06", "RN-07", "RF-CF-02")
 def test_propuesta_de_precio_y_sugerencias_cumplen_el_contrato_en_su_camino_feliz(
     api_schema: Any, app_harness: tuple[Any, _Session, Harness]

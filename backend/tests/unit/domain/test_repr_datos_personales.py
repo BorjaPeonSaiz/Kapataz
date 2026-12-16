@@ -63,7 +63,7 @@ from kapataz.domain.accounts.model import (
 )
 from kapataz.domain.assistant.tools import ToolSpec
 from kapataz.domain.billing.billing_record import SystemInfo
-from kapataz.domain.billing.party import Party
+from kapataz.domain.billing.party import IssuerContact, Party
 from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.content_hash import ContentHash
@@ -211,6 +211,12 @@ SAMPLES: tuple[object, ...] = (
     ),
     _customer(),
     Party(NAME, TaxId(NIF), ADDRESS),
+    IssuerContact(
+        trade_name=TRADE_NAME,
+        phone=PhoneNumber("+34612345678"),
+        email=EmailAddress(EMAIL),
+        iban=Iban(IBAN),
+    ),
     Professional(
         tenant_id=TENANT,
         name=NAME,

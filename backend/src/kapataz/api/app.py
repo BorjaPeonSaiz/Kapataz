@@ -19,6 +19,12 @@ from kapataz.api.errors import (
     install_error_handlers,
     problem_openapi_responses,
 )
+from kapataz.api.invoice_errors import (
+    IssueSummaryOutdatedProblem,
+    MissingIssueDataProblem,
+    PhaseNotAvailableProblem,
+    install_invoice_error_handlers,
+)
 from kapataz.api.middleware import (
     BodySizeLimitMiddleware,
     ChatLimitsMiddleware,
@@ -35,6 +41,7 @@ from kapataz.api.routers import (
     customers,
     documents,
     health,
+    invoices,
     pending_actions,
     prices,
     professional,
@@ -89,6 +96,7 @@ def create_app(
     app.state.auth_cookies = AuthCookies(secure=settings.cookie_secure)
 
     install_error_handlers(app)
+    install_invoice_error_handlers(app)
 
     api = APIRouter(prefix="/api")
     api.include_router(health.router)
@@ -101,6 +109,7 @@ def create_app(
     api.include_router(customers.router)
     api.include_router(prices.router)
     api.include_router(professional.router)
+    api.include_router(invoices.router)
     app.include_router(api)
 
     install_spa(app, static_dir, reserved_paths=frozenset(p.lstrip("/") for p in _DOCS_PATHS))
@@ -154,6 +163,9 @@ def create_app(
                 Problem,
                 ApprovalBlockedProblem,
                 MissingSendDataProblem,
+                MissingIssueDataProblem,
+                IssueSummaryOutdatedProblem,
+                PhaseNotAvailableProblem,
                 ChatSourcesOut,
                 ChatStepOut,
                 ChatUsageOut,

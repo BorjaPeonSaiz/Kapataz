@@ -816,8 +816,8 @@ stateDiagram-v2
 - El trigger de inmutabilidad actúa en la BD: un `UPDATE` por SQL directo sobre una factura emitida falla, aunque no pase por el código.
 - El borrado de un espacio de demostración lo hace una función de mantenimiento que solo actúa sobre ese tipo de cuenta.
 - **Alta del espacio de demostración** (migración 0004, ADR-024): la cuenta padre fijada inserta su espacio por la política solo de `INSERT` `demo_space_from_parent`; el trigger `tenants_check_hierarchy` (`SECURITY INVOKER`) exige un padre visible y `standard` y deja inmutables `id`, `kind` y `parent_tenant_id`; el rol de la aplicación solo tiene `UPDATE (name)` en `tenants`. Antes de crear el índice único y el trigger, la migración bloquea `tenants` y falla con `KZF14` si alguna fila existente ya los incumple (S3-R-05).
-- **Códigos de error de los triggers** (SQLSTATE de clase `KZ`): `KZF00` es `TRUNCATE` y `KZFnn` sigue el número de la regla `RN-F-nn` (migración 0003). `KZF14` es el de `tenants_check_hierarchy` (migración 0004), el primero libre fuera del tramo de RN-F-01 a RN-F-13: una futura RN-F-14 tendrá que tomar otro código. `KZF08` (migración 0005) lleva dos reglas, RN-F-08 (el histórico y las extracciones no se modifican) y RN-08 (aprobado si y solo si tiene histórico); el mensaje de cada trigger empieza por la etiqueta de su regla (`RN-08:`, `RN-F-08:`). `KZR04` es el de `pending_actions_check_update` (RN-04, migración 0017) y `KZU28`, el de un periodo que no es el inicio de un mes en `global_ai_usage` (ADR-028). La migración 0019 añade `KZQ01` (número, serie, año o cliente de un presupuesto), `KZQ02` (versión enviada o sus líneas) y `KZA01` (`audit_events` solo de inserción). La 0021 añade `KZA02` (usuario de otra cuenta) y `KZF10` (cobro o devolución sobre una factura sin emitir, RN-F-10).
-- **Traducción de los códigos:** la unidad de trabajo (`infrastructure/persistence/sql_errors.py`) convierte `KZF02`, `KZF08`, `KZR04`, `KZQ01`, `KZQ02` y `KZA01` en errores de la aplicación con su slug (`DatabaseRuleError` en `application/errors.py`): `factura-emitida-inmutable`, `historico-no-modificable` o, para RN-08, `cambio-de-estado-de-documento-no-permitido`. Del mensaje solo lee esa etiqueta, nunca el resto. Los demás códigos siguen como error interno. La API no importa la persistencia (contrato de import-linter; R4-08, S4-12).
+- **Códigos de error de los triggers** (SQLSTATE de clase `KZ`): `KZF00` es `TRUNCATE` y `KZFnn` sigue el número de la regla `RN-F-nn` (migración 0003). `KZF14` es el de `tenants_check_hierarchy` (migración 0004), el primero libre fuera del tramo de RN-F-01 a RN-F-13: una futura RN-F-14 tendrá que tomar otro código. `KZF08` (migración 0005) lleva dos reglas, RN-F-08 (el histórico y las extracciones no se modifican) y RN-08 (aprobado si y solo si tiene histórico); el mensaje de cada trigger empieza por la etiqueta de su regla (`RN-08:`, `RN-F-08:`). `KZR04` es el de `pending_actions_check_update` (RN-04, migración 0017) y `KZU28`, el de un periodo que no es el inicio de un mes en `global_ai_usage` (ADR-028). La migración 0019 añade `KZQ01` (número, serie, año o cliente de un presupuesto), `KZQ02` (versión enviada o sus líneas) y `KZA01` (`audit_events` solo de inserción). La 0021 añade `KZA02` (usuario de otra cuenta) y `KZF10` (cobro o devolución sobre una factura sin emitir, RN-F-10). La 0022 amplía `KZF04` a las fechas de otros años de la serie y a las futuras.
+- **Traducción de los códigos:** la unidad de trabajo (`infrastructure/persistence/sql_errors.py`) convierte en errores de la aplicación, con su slug (`DatabaseRuleError` en `application/errors.py`), `KZF02`, `KZF08`, `KZR04`, `KZQ01`, `KZQ02` y `KZA01`: `factura-emitida-inmutable`, `historico-no-modificable` o, para RN-08, `cambio-de-estado-de-documento-no-permitido`. Las demás reglas de facturación (`KZF00`, `KZF01`, `KZF03`, `KZF04`, `KZF07`, `KZF10` y `KZF12`) comparten `regla-de-facturacion-incumplida` desde el Bloque 8: el dominio las comprueba antes, así que ver una es un error nuestro. Del mensaje solo lee esa etiqueta, nunca el resto. Los demás códigos siguen como error interno. La API no importa la persistencia (contrato de import-linter; R4-08, S4-12).
 
 ---
 
@@ -941,7 +941,7 @@ Antes de la primera llamada, cada ejecución reserva su presupuesto. Si lo ya ga
 
 ## 7. Flujo de emisión de factura
 
-El caso de uso `IssueInvoice` (Bloque 2) convierte un borrador en una factura numerada e inmutable. Todo ocurre en **una sola transacción**: si algo falla, se deshace entero y no se consume número, así que no quedan huecos (RN-F-01). El diagrama es el flujo previsto con el router; hoy `IssueInvoice` existe y está probado, pero no está conectado en `bootstrap.py` ni tiene router: se conecta en los Bloques 7 y 8, con el `SystemInfo` configurable (NIF de KodigoLab y número de instalación).
+El caso de uso `IssueInvoice` (Bloque 2) convierte un borrador en una factura numerada e inmutable. Todo ocurre en **una sola transacción**: si algo falla, se deshace entero y no se consume número, así que no quedan huecos (RN-F-01). Desde la fase 2.2 del Bloque 8 se emite con `POST /api/invoices/{id}/issue`, y el bloque `SistemaInformatico` de cada registro (`SystemInfo`) sale de los ajustes: `SYSTEM_PRODUCER_NAME`, `SYSTEM_PRODUCER_TAX_ID`, `INSTALLATION_NUMBER` y el commit como versión (ADR-032). Sin el NIF del productor se usa uno ficticio, y la app no arranca así con la emisión real abierta.
 
 ```mermaid
 sequenceDiagram
@@ -954,9 +954,11 @@ sequenceDiagram
     participant RF as BillingRecordSubmissionPort
     participant K as Clock
 
-    U->>R: Emitir el borrador, tras la pantalla de confirmación
-    R->>UC: Identificador del borrador y contexto de cuenta
+    U->>R: Emitir el borrador, con el lock_version, el número y la fecha que vio en la hoja
+    R->>UC: Borrador, usuario y lo confirmado
+    UC->>UC: Suscripción activa (RN-12)
     UC->>DB: BEGIN y fijar la cuenta en la transacción
+    UC->>DB: Tipo de cuenta: con la emisión real cerrada, solo la demostración (RN-13)
     UC->>DB: SELECT ... FOR UPDATE del borrador, con RLS (bloqueo 1)
     alt El borrador no existe o es de otra cuenta
         DB-->>UC: Sin filas
@@ -968,10 +970,10 @@ sequenceDiagram
         UC->>DB: SELECT ... FOR UPDATE en series_counters por cuenta, serie y año (bloqueo 3)
         DB-->>UC: Fila del contador bloqueada y última fecha de expedición de la serie
         UC->>DB: Leer profesional, cliente y versión del presupuesto
-        UC->>D: missing_to_issue: todo lo que falta, de una vez (RN-F-06)
+        UC->>D: issue_summary: el mismo resumen que la hoja de confirmación
         UC->>D: issue con el siguiente número: RN-F-06, RN-F-04 y RN-F-13
-        alt Falta un dato, la fecha no vale o el IVA no encaja
-            D-->>UC: Error de dominio
+        alt Falta un dato, la serie choca, el número o la fecha ya no son los confirmados, la fecha no vale o el IVA no encaja
+            D-->>UC: Error, y si cambió lo confirmado, con el resumen nuevo
             UC->>DB: ROLLBACK y se liberan los bloqueos
             UC-->>R: problem+json con el motivo
         else Validación correcta
@@ -980,9 +982,10 @@ sequenceDiagram
             UC->>D: Crear BillingRecord de alta con contenido canónico y huella SHA-256 encadenada con el de la cabeza
             UC->>DB: Guardar el BillingRecord
             UC->>DB: Actualizar billing_chain_heads con el nuevo BillingRecord
+            UC->>DB: Si sale de un presupuesto, SELECT ... FOR UPDATE de su fila y nuevo estado (bloqueo 4)
+            UC->>DB: Evento de emisión en audit_events (RF-FA-08, ADR-035)
             UC->>RF: Registrar el BillingRecord
             Note over RF: NullBillingRecordSubmission no hace nada hasta el Bloque 12
-            UC->>DB: Evento de emisión en audit_events (pendiente, RF-FA-08)
             UC->>DB: COMMIT y se liberan los bloqueos
             UC-->>R: Factura emitida
         end
@@ -992,8 +995,12 @@ sequenceDiagram
 Notas:
 
 - El número se asigna al emitir, nunca al crear el borrador (RF-FA-02).
-- Orden de los bloqueos: la fila del borrador, la cabeza de la cadena de la cuenta y el contador de la serie. Toda operación que añade un `BillingRecord` (alta, subsanación o anulación) bloquea la cabeza antes que el contador, siempre en ese orden y en la misma transacción (RN-F-07). Así, dos emisiones simultáneas no enlazan con el mismo registro anterior aunque sean de series distintas (F y R), y ninguna espera a otra en orden inverso.
-- Las comprobaciones se hacen con todo bloqueado y en un solo sitio, el dominio. RN-F-04 se comprueba con el contador ya bloqueado, para que una emisión simultánea no pueda colarse entre la comprobación y el número. La lista de datos que faltan (RN-F-06) sale de `missing_to_issue`, la misma que usará la pantalla de confirmación.
+- Orden de los bloqueos: la fila del borrador, la cabeza de la cadena de la cuenta, el contador de la serie y la fila del presupuesto. Toda operación que añade un `BillingRecord` (alta, subsanación o anulación) bloquea la cabeza antes que el contador, siempre en ese orden y en la misma transacción (RN-F-07). Así, dos emisiones simultáneas no enlazan con el mismo registro anterior aunque sean de series distintas (F y R), y ninguna espera a otra en orden inverso.
+- Las comprobaciones se hacen con todo bloqueado y en un solo sitio, el dominio. RN-F-04 se comprueba con el contador ya bloqueado, para que una emisión simultánea no pueda colarse entre la comprobación y el número. La lista de datos que faltan (RN-F-06) sale de `missing_to_issue`, la misma que enseña la pantalla de confirmación.
+- **Lo que se confirma es lo que se emite.** `GET /api/invoices/{id}/issue-summary` y la emisión usan la misma función (`issue_summary`). Si entre una y otra cambia el número o la fecha, no se emite: 409 `resumen-de-emision-desactualizado` con el resumen nuevo. Un toque doble emite una vez; el segundo recibe 409 `factura-emitida-inmutable`.
+- **Serie.** Es la de «Mis datos» al emitir; el borrador no la compromete y una rectificativa va siempre en la suya. Si coincide con la de facturas importadas del mismo año, no se emite (Borja, 16/12/2026): 409 `serie-no-disponible`. «Mis datos» bloquea la cabeza de la cadena al guardar, así que la serie no cambia a media emisión.
+- **Estado del presupuesto** (RF-PR-04). Sale de sus facturas (`domain/billing/quote_billing.py`) y se recalcula al emitir una y al borrar un borrador.
+- **RN-F-04 en la base de datos** (migración 0022). El contador rechaza con `KZF04` una fecha anterior a la de otro año de la misma serie y una posterior a mañana. El día de margen cubre la diferencia entre el calendario español y el de la base de datos, que va en UTC.
 - La fecha de expedición es la del calendario español: la hora del `Clock` se pasa a `Europe/Madrid` (`spain_date`, en `domain/spain_time.py`) y de ahí salen el año del contador (RN-F-01) y la comparación de RN-F-04. Una factura emitida a las 00:30 en Madrid es de ese día aunque en UTC sea el anterior. Canarias queda pendiente del asesor fiscal (ADR-012).
 - Si la factura sale de un presupuesto, `IssueInvoice` lee su versión y el dominio copia de ella el tipo de destinatario y la antigüedad de la vivienda, igual que copia las partes. Con esos datos comprueba que el 10 % o la inversión del sujeto pasivo caben (RN-F-13); si no, la emisión se deshace como cualquier otro error de dominio.
 - Las emisiones concurrentes de la misma cuenta esperan a esos bloqueos. La prueba del Bloque 2 lanza 20 emisiones en paralelo, en una cuenta y en varias, y exige cero huecos y cero duplicados. También lanza emisiones simultáneas de las series F y R en la misma cuenta y exige que la cadena no se bifurque.

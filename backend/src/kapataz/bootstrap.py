@@ -84,6 +84,15 @@ from kapataz.application.use_cases.documents.watch_document_progress import (
 )
 from kapataz.application.use_cases.import_document import ImportDocument
 from kapataz.application.use_cases.ingest_document import IngestDocument
+from kapataz.application.use_cases.invoices.create_invoice_drafts import (
+    CreateInvoiceDraft,
+    InvoiceWholeQuote,
+)
+from kapataz.application.use_cases.invoices.delete_invoice_draft import DeleteInvoiceDraft
+from kapataz.application.use_cases.invoices.get_invoice import GetInvoice
+from kapataz.application.use_cases.invoices.issue_summary import GetIssueSummary
+from kapataz.application.use_cases.invoices.update_invoice_draft import UpdateInvoiceDraft
+from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
 from kapataz.application.use_cases.pending_actions.confirm_pending_action import (
@@ -121,10 +130,13 @@ from kapataz.application.use_cases.search.index_quote import IndexQuote
 from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
 from kapataz.application.use_cases.verification_links import VerificationLinkBuilder
 from kapataz.application.use_cases.verify_email import VerifyEmail
+from kapataz.domain.aeat_limits import MAX_SYSTEM_VERSION_LENGTH
 from kapataz.domain.ai_usage.model import MonthlyTokenLimit
 from kapataz.domain.assistant.pending_action import PendingActionSigner
 from kapataz.domain.assistant.tools import ToolName
+from kapataz.domain.billing.billing_record import SystemInfo
 from kapataz.domain.clock import Clock
+from kapataz.domain.customers.tax_id import TaxId
 from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.email.smtp_email import SmtpEmail
@@ -196,6 +208,7 @@ def build_services(
     llm: LlmPort,
     email: EmailPort,
     subscriptions: SubscriptionPort,
+    billing_submission: BillingRecordSubmissionPort,
     hasher: PasswordHasher,
     storage: FileStoragePort,
     document_changes: DocumentChangeFeed,
@@ -301,6 +314,20 @@ def build_services(
         update_customer=UpdateCustomer(uow_factory, subscriptions),
         get_professional=GetProfessional(uow_factory, clock),
         save_professional=SaveProfessional(uow_factory, clock, subscriptions),
+        create_invoice_draft=CreateInvoiceDraft(uow_factory, clock, subscriptions),
+        invoice_whole_quote=InvoiceWholeQuote(uow_factory, clock, subscriptions),
+        get_invoice=GetInvoice(uow_factory, clock),
+        update_invoice_draft=UpdateInvoiceDraft(uow_factory, clock, subscriptions),
+        delete_invoice_draft=DeleteInvoiceDraft(uow_factory, clock, subscriptions),
+        get_issue_summary=GetIssueSummary(uow_factory, clock),
+        issue_invoice=IssueInvoice(
+            uow_factory,
+            clock,
+            subscriptions,
+            billing_submission,
+            build_system_info(settings),
+            real_invoicing=settings.real_invoicing_enabled,
+        ),
     )
 
 
@@ -467,6 +494,39 @@ def build_billing_submission(settings: Settings) -> BillingRecordSubmissionPort:
     return NullBillingRecordSubmission()
 
 
+# NIF ficticio del productor, el mismo que el de los datos de ejemplo
+# (``SYSTEM_PRODUCER_TAX_ID`` de ``tools/synthetic``). Sus registros no se envían.
+FICTITIOUS_PRODUCER_TAX_ID = "B39361134"
+# Nombre e identificador de la app en los registros de facturación (ADR-012).
+SYSTEM_NAME = "Kapataz"
+SYSTEM_ID = "KZ"
+
+
+def build_system_info(settings: Settings) -> SystemInfo:
+    """El bloque SistemaInformatico de cada registro: quién produce la app y qué versión es.
+
+    La versión es el commit hasta la 1.0.0 (ADR-032). Una factura real no sale
+    con un productor ficticio: sin su NIF, la app no arranca.
+    """
+    tax_id = settings.system_producer_tax_id
+    if tax_id is None:
+        if settings.real_invoicing_enabled:
+            msg = "REAL_INVOICING_ENABLED=true necesita SYSTEM_PRODUCER_TAX_ID (ADR-012)."
+            raise ValueError(msg)
+        tax_id = TaxId(FICTITIOUS_PRODUCER_TAX_ID)
+    return SystemInfo(
+        producer_name=settings.system_producer_name,
+        producer_tax_id=tax_id,
+        system_name=SYSTEM_NAME,
+        system_id=SYSTEM_ID,
+        version=settings.git_commit[:MAX_SYSTEM_VERSION_LENGTH],
+        installation_number=settings.installation_number,
+        only_verifactu=True,
+        multi_taxpayer=True,
+        has_multiple_taxpayers=True,
+    )
+
+
 def build_embeddings(settings: Settings) -> EmbeddingPort | None:
     """El modelo de embeddings en uso (ADR-007), sin cargarlo: se carga en el primer cálculo.
 
@@ -479,9 +539,8 @@ def build_embeddings(settings: Settings) -> EmbeddingPort | None:
 
 
 def build_container(settings: Settings) -> Container:
-    # Antes que nada: con la emisión real abierta sin envío, no hay app. El
-    # adaptador lo usará ``IssueInvoice`` cuando se conecte (fase 2.2).
-    build_billing_submission(settings)
+    # Antes que nada: con la emisión real abierta sin envío, no hay app.
+    billing_submission = build_billing_submission(settings)
     engine = create_engine(settings.database_url)
     document_changes = PostgresDocumentChangeFeed(engine)
     uow_factory = SqlAlchemyUnitOfWorkFactory(engine)
@@ -498,6 +557,7 @@ def build_container(settings: Settings) -> Container:
         email=build_email(settings),
         # Hasta el Bloque 10 (Stripe) toda cuenta tiene la suscripción activa.
         subscriptions=FakeSubscriptions(),
+        billing_submission=billing_submission,
         hasher=Argon2PasswordHasher(),
         storage=build_file_storage(settings),
         document_changes=document_changes,

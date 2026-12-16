@@ -2,6 +2,7 @@
 
 import dataclasses
 from datetime import date, datetime, timedelta
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -19,18 +20,24 @@ from kapataz.domain.billing.errors import (
     InvalidInvoiceError,
     InvalidLineItemError,
     InvoiceAlreadyIssuedError,
+    InvoiceModifiedError,
     IssueDateBeforeLastError,
     MissingIssueDataError,
     NegativeInvoiceBaseError,
 )
 from kapataz.domain.billing.ids import InvoiceId, QuoteVersionId
-from kapataz.domain.billing.invoice import Guarantee, Invoice, missing_to_issue
+from kapataz.domain.billing.invoice import (
+    MAX_INVOICE_LINES,
+    Guarantee,
+    Invoice,
+    missing_to_issue,
+)
 from kapataz.domain.billing.line_item import LineItem
 from kapataz.domain.billing.numbering import DocumentNumber, Series
-from kapataz.domain.billing.party import Party
+from kapataz.domain.billing.party import IssuerContact, Party
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.tax import TaxRate, VatTreatment
-from kapataz.domain.customers.model import Customer
+from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.settings.professional import Professional
 from tests.unit.domain.billing_factories import (
     CUSTOMER,
@@ -692,7 +699,8 @@ def test_sin_domicilio_no_se_emite(issuer_address, recipient_address, missing):
         address=recipient_address,
         created_at=NOW,
     )
-    assert missing_to_issue(draft(line("1.00")), professional, customer) == missing
+    found = missing_to_issue(draft(line("1.00")), professional, customer, issue_date=TODAY)
+    assert found == missing
     # Y una parte sin domicilio no existe: ``issue`` no puede recibirla.
     with pytest.raises(InvalidInvoiceError, match=r"^El domicilio"):
         Party(ISSUER.name, ISSUER.tax_id, None)  # type: ignore[arg-type]
@@ -703,8 +711,12 @@ def test_la_lista_de_lo_que_falta_junta_factura_emisor_y_destinatario():
     customer = Customer(
         id=CUSTOMER, tenant_id=TENANT, name="Cliente", tax_id=None, address=None, created_at=NOW
     )
-    assert missing_to_issue(draft(line("1.00"), description=None), None, customer) == (
+    late = draft(line("1.00"), description=None).with_dates(
+        operation_date=None, due_date=TODAY - timedelta(1)
+    )
+    assert missing_to_issue(late, None, customer, issue_date=TODAY) == (
         "description",
+        "due_date",
         "issuer_name",
         "issuer_tax_id",
         "issuer_address",
@@ -796,3 +808,84 @@ def test_una_emitida_sin_un_dato_de_emision_no_existe(invoice_emitida, missing):
 @pytest.mark.req("RF-FA-12")
 def test_descripcion_de_linea_de_1000_caracteres():
     assert len(line("1.00", description="x" * 1000).description) == 1000
+
+
+# ------------------------------------------------- edición y bloqueo optimista
+
+
+def _edited(invoice: Invoice, **changes: Any) -> Invoice:
+    content: dict[str, Any] = {
+        "customer_id": invoice.customer_id,
+        "description": "Cambio de bañera",
+        "lines": (line("900.00"),),
+        "treatment": REDUCED,
+        "recipient_type": RecipientType.PRIVATE,
+        "dwelling_over_two_years": True,
+        "withholding_rate": None,
+        "guarantee": None,
+        "operation_date": None,
+        "due_date": TODAY,
+    }
+    return invoice.edit(**(content | changes))
+
+
+@pytest.mark.req("RF-FA-01")
+def test_editar_sustituye_el_contenido_de_una_vez():
+    other = CustomerId(uuid4())
+    # Al 10 % con una empresa no valdría: los dos datos cambian a la vez.
+    edited = _edited(draft(line("1.00")), customer_id=other)
+
+    assert (edited.customer_id, edited.treatment, edited.due_date) == (other, REDUCED, TODAY)
+    assert edited.totals.tax == money("90.00")
+
+
+@pytest.mark.req("RF-FA-03")
+def test_el_cliente_de_una_factura_de_presupuesto_no_cambia():
+    from_quote = draft(line("1.00"), quote_version_id=QuoteVersionId(uuid4()))
+    own = {"recipient_type": None, "dwelling_over_two_years": None}
+
+    assert _edited(from_quote, **own).description == "Cambio de bañera"
+    with pytest.raises(InvalidInvoiceError, match=r"^El cliente de una factura"):
+        _edited(from_quote, customer_id=CustomerId(uuid4()), **own)
+
+
+@pytest.mark.req("RN-F-02")
+def test_una_emitida_no_se_edita_ni_cambia_de_serie(invoice_emitida):
+    with pytest.raises(InvoiceAlreadyIssuedError):
+        _edited(invoice_emitida)
+    with pytest.raises(InvoiceAlreadyIssuedError):
+        invoice_emitida.with_series(Series("A"))
+
+
+@pytest.mark.req("RF-FA-02")
+def test_el_borrador_se_emite_con_la_serie_vigente():
+    assert str(issue(draft(line("1.00")).with_series(Series("FK"))).number) == "FK-2026-0001"
+
+
+@pytest.mark.req("RF-FA-01")
+def test_bloqueo_optimista_del_borrador():
+    invoice = dataclasses.replace(draft(line("1.00")), lock_version=3)
+
+    invoice.ensure_lock_version(3)
+    with pytest.raises(InvoiceModifiedError):
+        invoice.ensure_lock_version(2)
+    with pytest.raises(InvalidInvoiceError, match=r"^La versión de bloqueo"):
+        dataclasses.replace(invoice, lock_version=-1)
+
+
+@pytest.mark.req("RF-FA-01")
+def test_una_factura_tiene_un_maximo_de_lineas():
+    many = [line("1.00")] * MAX_INVOICE_LINES
+    assert len(draft(*many).lines) == MAX_INVOICE_LINES
+    with pytest.raises(InvalidInvoiceError, match=r"^Una factura tiene como mucho"):
+        draft(*many, line("1.00"))
+
+
+@pytest.mark.req("RN-F-02")
+def test_un_borrador_no_lleva_el_contacto_del_emisor():
+    contact = IssuerContact(trade_name="Reformas Ejemplo")
+    with pytest.raises(InvalidInvoiceError, match=r"^Un borrador no tiene"):
+        dataclasses.replace(draft(line("1.00")), issuer_contact=contact)
+    for invalid in (None, "", "x" * 121):
+        with pytest.raises(InvalidInvoiceError):
+            IssuerContact(trade_name=invalid)

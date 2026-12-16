@@ -39,7 +39,6 @@ from uuid import uuid4
 import pytest
 
 from kapataz.application.ports.persistence import UnitOfWorkFactory
-from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.codes import CorrectionType, InvoiceType, RecipientType
 from kapataz.domain.billing.ids import InvoiceId, PaymentId, QuoteId, QuoteLineId, QuoteVersionId
@@ -56,9 +55,8 @@ from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import ExtractionId
 from kapataz.domain.documents.source_document import SourceDocument, TextSource
 from kapataz.infrastructure.clock import FrozenClock
-from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
-from tests.billing_support import GENERAL, SEED_AT, SYSTEM, create_account, synthetic_dni
+from tests.billing_support import GENERAL, SEED_AT, DirectIssue, create_account, synthetic_dni
 from tests.documents_support import Historical, add_document, new_document
 from tests.integration.conftest import APP_ROLE, TestDatabase
 from tests.unit.domain.document_factories import ext_line, extraction, vat_row
@@ -193,9 +191,7 @@ async def issue(factory: UnitOfWorkFactory, draft: Invoice) -> Invoice:
         await uow.set_tenant(draft.tenant_id)
         await uow.invoices.add_draft(draft)
         await uow.commit()
-    use_case = IssueInvoice(
-        factory, FrozenClock(ISSUE_AT), NullBillingRecordSubmission(), SYSTEM, real_invoicing=True
-    )
+    use_case = DirectIssue(factory, FrozenClock(ISSUE_AT))
     return (await use_case.execute(draft.tenant_id, draft.id)).invoice
 
 

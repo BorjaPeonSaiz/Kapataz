@@ -881,7 +881,7 @@ def test_la_0021_rellena_las_series_y_se_deshace_sin_las_conversaciones_de_la_de
 @pytest.mark.req("RN-F-10")
 def test_la_0021_no_se_deshace_si_hay_datos_de_facturacion_que_se_perderian(create_database):
     db = create_database()
-    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0021_facturas")))
     asyncio.run(_owner_sql(db, *_with_ids_0021(_SEED_0020)))
     # Un destinatario que la 0020 no conoce.
     rented = (

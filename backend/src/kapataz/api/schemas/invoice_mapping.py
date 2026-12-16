@@ -1,0 +1,222 @@
+"""Conversión entre las facturas y los esquemas de la API. Solo traduce formas."""
+
+from decimal import Decimal
+
+from kapataz.api.schemas.documents import decimal_text
+from kapataz.api.schemas.invoices import (
+    InvoiceCustomerOut,
+    InvoiceDraftIn,
+    InvoiceGuaranteeOut,
+    InvoiceLineIn,
+    InvoiceLineOut,
+    InvoiceOut,
+    InvoicePartyOut,
+    InvoiceQuoteOut,
+    InvoiceTaxRowOut,
+    InvoiceTotalsOut,
+    IssueSummaryOut,
+    MissingIssueFieldValue,
+)
+from kapataz.api.schemas.professional import SeriesClashOut
+from kapataz.api.schemas.quote_mapping import money_in
+from kapataz.application.use_cases.invoices.common import InvoiceView
+from kapataz.application.use_cases.invoices.issue_summary import IssueSummary
+from kapataz.application.use_cases.invoices.update_invoice_draft import (
+    InvoiceDraftInput,
+    InvoiceLineInput,
+)
+from kapataz.domain.billing.codes import RecipientType
+from kapataz.domain.billing.ids import QuoteLineId
+from kapataz.domain.billing.invoice import CorrectiveInvoice, Guarantee
+from kapataz.domain.billing.line_item import LineItem
+from kapataz.domain.billing.money import Money
+from kapataz.domain.billing.party import Party
+from kapataz.domain.billing.quantity import Percentage, Quantity
+from kapataz.domain.customers.model import CustomerId
+
+# ---------------------------------------------------------------- salida
+
+
+def invoice_out(view: InvoiceView) -> InvoiceOut:
+    invoice = view.invoice
+    guarantee = invoice.guarantee
+    return InvoiceOut(
+        id=invoice.id,
+        kind="corrective" if isinstance(invoice, CorrectiveInvoice) else "invoice",
+        status=invoice.status.value,
+        phase=None if invoice.phase_type is None else invoice.phase_type.value,
+        number=None if invoice.number is None else str(invoice.number),
+        issue_date=invoice.issue_date,
+        issued_at=invoice.issued_at,
+        customer=InvoiceCustomerOut(id=invoice.customer_id, name=view.customer_name),
+        quote=(
+            None
+            if view.quote is None
+            else InvoiceQuoteOut(id=view.quote.id, number=str(view.quote.number))
+        ),
+        description=invoice.description,
+        lines=[_line_out(line, position) for position, line in enumerate(invoice.lines, start=1)],
+        recipient_type=None if view.recipient_type is None else view.recipient_type.value,
+        dwelling_over_two_years=view.dwelling_over_two_years,
+        reverse_charge=invoice.treatment.is_reverse_charge,
+        withholding_pct=_percent(invoice.withholding_rate),
+        guarantee=(
+            None
+            if guarantee is None
+            else InvoiceGuaranteeOut(
+                rate_pct=decimal_text(guarantee.rate.value), due_date=guarantee.due_date
+            )
+        ),
+        operation_date=invoice.operation_date,
+        due_date=invoice.due_date,
+        issuer=_party_out(invoice.issuer),
+        recipient=_party_out(invoice.recipient),
+        totals=_totals_out(view),
+        warnings=[warning.value for warning in view.warnings],
+        missing=missing_out(view.missing),
+        created_at=invoice.created_at,
+        lock_version=invoice.lock_version,
+    )
+
+
+def issue_summary_out(summary: IssueSummary) -> IssueSummaryOut:
+    draft = summary.draft
+    clash = summary.clash
+    return IssueSummaryOut(
+        lock_version=draft.lock_version,
+        number=str(summary.number),
+        issue_date=summary.issue_date,
+        due_date=draft.due_date,
+        customer_name=summary.view.customer_name,
+        description=draft.description,
+        issuer=_party_out(summary.issuer),
+        recipient=_party_out(summary.recipient),
+        totals=_totals_out(summary.view),
+        warnings=[warning.value for warning in summary.view.warnings],
+        missing=missing_out(summary.view.missing),
+        series_clash=(
+            None
+            if clash is None
+            else SeriesClashOut(
+                example=clash.example,
+                proposed_series=None if clash.proposed is None else str(clash.proposed),
+            )
+        ),
+        demo=summary.is_demo,
+    )
+
+
+def missing_out(missing: tuple[str, ...]) -> list[MissingIssueFieldValue]:
+    # Los códigos los fija el dominio; pydantic rechaza uno que no esté en el contrato.
+    return list(missing)  # type: ignore[arg-type]
+
+
+def _line_out(line: LineItem, position: int) -> InvoiceLineOut:
+    return InvoiceLineOut(
+        position=position,
+        description=line.description,
+        quantity=decimal_text(line.quantity.value),
+        unit=line.unit,
+        unit_price=str(line.unit_price.amount),
+        discount_pct=_percent(line.discount),
+        is_material=line.is_material,
+        outside_works=line.outside_works,
+        amount=str(line.base.amount),
+        origin=None if line.origin is None else line.origin.value,
+        quote_line_id=line.quote_line_id,
+    )
+
+
+def _totals_out(view: InvoiceView) -> InvoiceTotalsOut:
+    totals = view.invoice.totals
+    decision = view.decision
+    pending = view.vat_pending
+    rate = view.invoice.treatment.rate
+    return InvoiceTotalsOut(
+        base=str(totals.base.amount),
+        vat_status="pending" if pending else "resolved",
+        vat_pending_reason=(
+            None if not pending else "recipient" if view.recipient_type is None else "dwelling"
+        ),
+        works_rate=None if decision is None else decimal_text(decision.rate.percent),
+        rate_reasons=[] if decision is None else [reason.value for reason in decision.reasons],
+        breakdown=(
+            []
+            if pending
+            else [
+                InvoiceTaxRowOut(
+                    rate=None if rate is None else decimal_text(rate.percent),
+                    base=str(totals.base.amount),
+                    amount=str(totals.tax.amount),
+                )
+            ]
+        ),
+        tax=_unless(pending, totals.tax),
+        total=_unless(pending, totals.total_amount),
+        withholding=str(totals.withholding.amount),
+        guarantee=str(totals.guarantee.amount),
+        amount_due=_unless(pending, totals.amount_due),
+    )
+
+
+def _unless(pending: bool, value: Money) -> str | None:  # noqa: FBT001
+    """Con el IVA pendiente, el importe no se enseña: aún puede cambiar."""
+    return None if pending else str(value.amount)
+
+
+def _party_out(party: Party | None) -> InvoicePartyOut | None:
+    if party is None:
+        return None
+    return InvoicePartyOut(name=party.name, tax_id=str(party.tax_id), address=party.address)
+
+
+def _percent(value: Percentage | None) -> str | None:
+    return None if value is None else decimal_text(value.value)
+
+
+# ---------------------------------------------------------------- entrada
+
+
+def draft_in(data: InvoiceDraftIn) -> InvoiceDraftInput:
+    guarantee = data.guarantee
+    return InvoiceDraftInput(
+        customer_id=CustomerId(data.customer_id),
+        description=typed(data.description),
+        lines=tuple(_line_in(line) for line in data.lines),
+        recipient_type=None if data.recipient_type is None else RecipientType(data.recipient_type),
+        dwelling_over_two_years=data.dwelling_over_two_years,
+        reverse_charge=data.reverse_charge,
+        withholding_rate=_percent_in(data.withholding_pct),
+        guarantee=(
+            None
+            if guarantee is None
+            else Guarantee(
+                rate=Percentage(Decimal(guarantee.rate_pct)), due_date=guarantee.due_date
+            )
+        ),
+        operation_date=data.operation_date,
+        due_date=data.due_date,
+    )
+
+
+def typed(text: str | None) -> str | None:
+    """Un campo en blanco es un dato que no se ha dado."""
+    return None if text is None else text.strip() or None
+
+
+def _line_in(line: InvoiceLineIn) -> InvoiceLineInput:
+    price = money_in(line.unit_price)
+    return InvoiceLineInput(
+        description=line.description.strip(),
+        quantity=Quantity(Decimal(line.quantity)),
+        unit=typed(line.unit),
+        unit_price=Money.zero() if price is None else price,
+        discount=_percent_in(line.discount_pct),
+        is_material=line.is_material,
+        outside_works=line.outside_works,
+        quote_line_id=None if line.quote_line_id is None else QuoteLineId(line.quote_line_id),
+    )
+
+
+def _percent_in(text: str | None) -> Percentage | None:
+    return None if text is None else Percentage(Decimal(text))

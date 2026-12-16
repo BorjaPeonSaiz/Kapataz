@@ -10,12 +10,10 @@ creación y emisión sigue aplicando todas las reglas.
 
 import dataclasses
 from datetime import date
-from typing import Any
 
 import pytest
 
 from kapataz.domain.billing import invoice as invoice_module
-from kapataz.domain.billing.calculation import InvoiceTotals
 from kapataz.domain.billing.codes import InvoiceStatus, RecipientType
 from kapataz.domain.billing.errors import (
     InvalidDocumentNumberError,
@@ -26,7 +24,6 @@ from kapataz.domain.billing.invoice import (
     CorrectiveInvoice,
     Guarantee,
     Invoice,
-    IssuedAmounts,
     RectifiedInvoice,
 )
 from kapataz.domain.billing.numbering import DocumentNumber, Series
@@ -39,34 +36,14 @@ from tests.unit.domain.billing_factories import (
     TODAY,
     corrective,
     draft,
+    invoice_fields,
     issue,
     line,
     money,
     quote_version,
+    reload_issued,
+    stored_amounts,
 )
-
-
-def _amounts(totals: InvoiceTotals) -> IssuedAmounts:
-    return IssuedAmounts(
-        base=totals.base,
-        tax=totals.tax,
-        total_amount=totals.total_amount,
-        withholding=totals.withholding,
-        guarantee=totals.guarantee,
-        amount_due=totals.amount_due,
-    )
-
-
-def _fields(invoice: Invoice) -> dict[str, Any]:
-    return {field.name: getattr(invoice, field.name) for field in dataclasses.fields(invoice)}
-
-
-def _reload[T: Invoice](
-    invoice: T, *, issued_amounts: IssuedAmounts | None = None, **changes: Any
-) -> T:
-    """Lo que hace el repositorio al leer una emitida: sus campos y sus importes guardados."""
-    stored = issued_amounts or _amounts(invoice.totals)
-    return type(invoice)(**(_fields(invoice) | changes), issued_amounts=stored)
 
 
 def _issued_corrective() -> CorrectiveInvoice:
@@ -100,7 +77,7 @@ def test_una_emitida_se_sigue_leyendo_si_despues_se_endurece_una_regla(build, mo
     # del motivo: los de la factura ya emitida pasan del nuevo.
     monkeypatch.setattr(invoice_module, "MAX_DESCRIPTION_LENGTH", 5)
 
-    reloaded = _reload(issued)
+    reloaded = reload_issued(issued)
 
     assert reloaded == issued
     assert reloaded.totals == issued.totals
@@ -123,12 +100,16 @@ def test_una_emitida_al_10_con_mas_del_40_de_material_se_lee_pero_no_se_crea():
         )
     )
     lines = (line("700.00", is_material=True), line("300.00"))
-    fields = _fields(issued) | {"lines": lines}
     with pytest.raises(InvalidInvoiceError, match=r"^Con más del 40 %"):
-        Invoice(**fields)
+        draft(
+            *lines,
+            treatment=REDUCED,
+            recipient_type=RecipientType.PRIVATE,
+            dwelling_over_two_years=True,
+        )
 
     # La base es la misma (1.000 €), así que los importes guardados también.
-    stored = Invoice(**fields, issued_amounts=_amounts(issued.totals))
+    stored = reload_issued(issued, lines=lines)
 
     assert stored.is_issued
     assert stored.lines == lines
@@ -149,7 +130,7 @@ def test_una_emitida_con_importes_guardados_que_no_cuadran_no_se_lee():
     issued = issue(draft(line("45.00", "3")))
     totals = issued.totals
     altered = dataclasses.replace(
-        _amounts(totals),
+        stored_amounts(totals),
         base=totals.base + money("0.01"),
         total_amount=totals.total_amount + money("0.01"),
         amount_due=totals.amount_due + money("0.01"),
@@ -159,7 +140,7 @@ def test_una_emitida_con_importes_guardados_que_no_cuadran_no_se_lee():
         IssuedAmountsMismatchError,
         match=r"^Los importes guardados .*: base, total_amount, amount_due$",
     ):
-        _reload(issued, issued_amounts=altered)
+        reload_issued(issued, issued_amounts=altered)
 
 
 @pytest.mark.req("RN-F-02")
@@ -169,12 +150,12 @@ def test_la_lectura_de_una_emitida_sigue_comprobando_la_estructura():
     with pytest.raises(
         InvalidDocumentNumberError, match=r"^El número no es de la serie de la factura"
     ):
-        _reload(issued, number=DocumentNumber(Series.correctives(), 2026, 1))
+        reload_issued(issued, number=DocumentNumber(Series.correctives(), 2026, 1))
     with pytest.raises(InvalidInvoiceError, match=r"^Una emitida tiene"):
         # El repositorio da None si la fila no trae la parte entera (`_party`).
-        _reload(issued, recipient=None)
+        reload_issued(issued, recipient=None)
     with pytest.raises(InvalidInvoiceError, match=r"^El vencimiento no puede"):
-        _reload(issued, due_date=date(2026, 1, 1))
+        reload_issued(issued, due_date=date(2026, 1, 1))
 
 
 @pytest.mark.req("RF-FA-01")
@@ -182,14 +163,26 @@ def test_un_borrador_no_se_lee_con_importes_guardados():
     invoice = draft(line("45.00", "3"))
 
     with pytest.raises(InvalidInvoiceError, match=r"^Solo una factura emitida se lee"):
-        Invoice(**_fields(invoice), issued_amounts=_amounts(invoice.totals))
+        reload_issued(invoice)
+
+
+@pytest.mark.req("RN-F-01")
+@pytest.mark.req("RN-F-02")
+def test_una_emitida_solo_sale_de_issue_o_de_su_lectura():
+    # S2-05: construirla a mano se saltaría la fecha de la serie y los datos obligatorios.
+    issued = issue(draft(line("45.00", "3")))
+
+    with pytest.raises(InvalidInvoiceError, match=r"^Una emitida sale de"):
+        Invoice(**invoice_fields(issued))
+    with pytest.raises(InvalidInvoiceError, match=r"^Una emitida sale de"):
+        dataclasses.replace(issued, description="Otra cosa")
 
 
 @pytest.mark.req("RN-F-02")
 def test_la_emitida_leida_conserva_partes_fechas_y_estado():
     issued = issue(draft(line("45.00", "3")))
 
-    reloaded = _reload(issued)
+    reloaded = reload_issued(issued)
 
     assert reloaded.status is InvoiceStatus.ISSUED
     assert reloaded.issuer == ISSUER
@@ -212,9 +205,9 @@ def test_una_emitida_sin_destinatario_o_sin_vivienda_no_se_lee():
     )
 
     with pytest.raises(InvalidInvoiceError, match=r"^Una emitida guarda el tipo"):
-        _reload(issued, recipient_type=None, dwelling_over_two_years=None)
+        reload_issued(issued, recipient_type=None, dwelling_over_two_years=None)
     with pytest.raises(InvalidInvoiceError, match=r"^Una emitida guarda el tipo"):
-        _reload(issued, dwelling_over_two_years=None)
+        reload_issued(issued, dwelling_over_two_years=None)
 
 
 @pytest.mark.req("RN-F-13")
@@ -225,7 +218,7 @@ def test_una_emitida_desde_presupuesto_se_lee_con_los_datos_copiados():
         draft(line("1000.00"), treatment=REDUCED, quote_version_id=version.id), version=version
     )
 
-    reloaded = _reload(issued)
+    reloaded = reload_issued(issued)
 
     assert reloaded == issued
     assert reloaded.recipient_type is RecipientType.PRIVATE
@@ -245,11 +238,10 @@ def test_la_lectura_solo_exige_la_presencia_no_la_regla_del_tipo():
             dwelling_over_two_years=True,
         )
     )
-    fields = _fields(issued) | {"recipient_type": RecipientType.BUSINESS}
     with pytest.raises(InvalidInvoiceError, match=r"no admiten el 10 %"):
-        Invoice(**fields)
+        draft(line("1000.00"), treatment=REDUCED, recipient_type=RecipientType.BUSINESS)
 
-    stored = Invoice(**fields, issued_amounts=_amounts(issued.totals))
+    stored = reload_issued(issued, recipient_type=RecipientType.BUSINESS)
 
     assert stored.recipient_type is RecipientType.BUSINESS
     assert stored.totals.tax == money("100.00")
@@ -262,7 +254,7 @@ def test_cada_importe_guardado_que_no_cuadra_se_nombra():
         .with_withholding(Percentage.of("15"))
         .with_guarantee(Guarantee(rate=Percentage.of("5"), due_date=TODAY))
     )
-    stored = _amounts(issued.totals)
+    stored = stored_amounts(issued.totals)
     cent = money("0.01")
     assert stored.differences(issued.totals) == ()
     for name in ("base", "tax", "total_amount", "withholding", "guarantee", "amount_due"):

@@ -1,0 +1,242 @@
+"""Esquemas de facturas (Bloque 8, ``docs/08`` §2, §8 y §9).
+
+No exponen los agregados del dominio (ADR-002). Los importes van como texto
+decimal con dos cifras (RN-01) y los calcula el dominio; la API solo los
+traslada.
+"""
+
+from datetime import date, datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from kapataz.api.schemas.documents import MoneyText, PercentText, QuantityText
+from kapataz.api.schemas.professional import SeriesClashOut
+from kapataz.api.schemas.quotes import (
+    VISIBLE_TEXT,
+    RatePercentText,
+    RecipientTypeValue,
+    VatPendingReasonValue,
+    VatRateReasonValue,
+    VatStatusValue,
+)
+from kapataz.domain.aeat_limits import MAX_DESCRIPTION_LENGTH, MAX_SERIES_NUMBER_LENGTH
+from kapataz.domain.billing.invoice import MAX_INVOICE_LINES
+from kapataz.domain.billing.line_item import MAX_LINE_DESCRIPTION_LENGTH
+from kapataz.domain.catalog.model import MAX_UNIT_LENGTH
+
+InvoiceStatusValue = Literal["draft", "issued"]
+InvoiceKindValue = Literal["invoice", "corrective"]
+InvoicePhaseValue = Literal["full", "advance", "progress", "final"]
+LineOriginValue = Literal["quote", "additional", "prior_invoice"]
+InvoiceWarningValue = Literal["material_over_limit", "material_near_limit", "bank_payment_required"]
+MissingIssueFieldValue = Literal[
+    "description",
+    "lines",
+    "recipient_type",
+    "dwelling_over_two_years",
+    "due_date",
+    "guarantee_due_date",
+    "issuer_name",
+    "issuer_tax_id",
+    "issuer_address",
+    "recipient_tax_id",
+    "recipient_address",
+]
+PhaseUnavailableValue = Literal[
+    "quote_not_accepted", "quote_invoiced", "already_prepared", "already_issued"
+]
+
+
+class _Input(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# ------------------------------------------------------------------ salida
+
+
+class InvoiceCustomerOut(BaseModel):
+    id: UUID
+    name: str = Field(description="En una emitida, el nombre con el que se emitió.")
+
+
+class InvoiceQuoteOut(BaseModel):
+    id: UUID
+    number: str
+
+
+class InvoicePartyOut(BaseModel):
+    """Emisor o destinatario, completo (RN-F-06)."""
+
+    name: str
+    tax_id: str
+    address: str
+
+
+class InvoiceLineOut(BaseModel):
+    position: int = Field(description="Orden de la línea, desde 1.")
+    description: str
+    quantity: QuantityText
+    unit: str | None
+    unit_price: MoneyText
+    discount_pct: PercentText | None
+    is_material: bool
+    outside_works: bool
+    amount: MoneyText = Field(description="Base de la línea con su descuento.")
+    origin: LineOriginValue | None = Field(
+        description="`null` si la factura no sale de un presupuesto (RF-FA-12)."
+    )
+    quote_line_id: UUID | None
+
+
+class InvoiceTaxRowOut(BaseModel):
+    rate: RatePercentText | None = Field(description="`null` con inversión del sujeto pasivo.")
+    base: MoneyText
+    amount: MoneyText
+
+
+class InvoiceTotalsOut(BaseModel):
+    """Importes del dominio. Con el IVA pendiente no hay cuota ni total."""
+
+    base: MoneyText
+    vat_status: VatStatusValue
+    vat_pending_reason: VatPendingReasonValue | None
+    works_rate: RatePercentText | None = Field(description="Tipo de la obra (RN-F-13).")
+    rate_reasons: list[VatRateReasonValue] = Field(description="Por qué la obra no va al 10 %.")
+    breakdown: list[InvoiceTaxRowOut]
+    tax: MoneyText | None
+    total: MoneyText | None
+    withholding: MoneyText = Field(description="Retención de IRPF.")
+    guarantee: MoneyText = Field(description="Garantía: lo que se cobra más adelante.")
+    amount_due: MoneyText | None = Field(description="Lo que se cobra ahora.")
+
+
+class InvoiceGuaranteeOut(BaseModel):
+    rate_pct: PercentText
+    due_date: date
+
+
+class InvoiceOut(BaseModel):
+    """Una factura o un borrador, con lo que le falta para emitirse."""
+
+    id: UUID
+    kind: InvoiceKindValue
+    status: InvoiceStatusValue
+    phase: InvoicePhaseValue | None = Field(description="`null` en una rectificativa.")
+    number: str | None = Field(description="`null` en un borrador: se asigna al emitir.")
+    issue_date: date | None
+    issued_at: datetime | None
+    customer: InvoiceCustomerOut
+    quote: InvoiceQuoteOut | None
+    description: str | None
+    lines: list[InvoiceLineOut]
+    recipient_type: RecipientTypeValue | None = Field(
+        description="Para quién es la obra. Si sale de un presupuesto, el suyo."
+    )
+    dwelling_over_two_years: bool | None
+    reverse_charge: bool
+    withholding_pct: PercentText | None
+    guarantee: InvoiceGuaranteeOut | None
+    operation_date: date | None
+    due_date: date | None = Field(
+        description="En un borrador, solo si se ha puesto a mano: si no, sale al emitir."
+    )
+    issuer: InvoicePartyOut | None = Field(description="Solo en una emitida.")
+    recipient: InvoicePartyOut | None = Field(description="Solo en una emitida.")
+    totals: InvoiceTotalsOut
+    warnings: list[InvoiceWarningValue]
+    missing: list[MissingIssueFieldValue] = Field(
+        description="Lo que falta para emitir hoy; vacío si se puede o si ya está emitida."
+    )
+    created_at: datetime
+    lock_version: int = Field(
+        description="Se devuelve tal cual al cambiarla; si otro la guardó antes, 409."
+    )
+
+
+class InvoiceDraftsOut(BaseModel):
+    """Los borradores que salen de un presupuesto: dos si hay dos tipos de IVA (D8)."""
+
+    items: list[InvoiceOut] = Field(description="Primero el de la obra.")
+
+
+class IssueSummaryOut(BaseModel):
+    """Lo que se confirma antes de emitir (``docs/08`` §9). No cambia nada."""
+
+    lock_version: int
+    number: str = Field(description="El número que tendría si se emitiera ahora.")
+    issue_date: date
+    due_date: date | None
+    customer_name: str
+    description: str | None
+    issuer: InvoicePartyOut | None = Field(description="`null` si le falta algún dato.")
+    recipient: InvoicePartyOut | None = Field(description="`null` si le falta algún dato.")
+    totals: InvoiceTotalsOut
+    warnings: list[InvoiceWarningValue]
+    missing: list[MissingIssueFieldValue]
+    series_clash: SeriesClashOut | None = Field(
+        description="La serie parece la de las facturas importadas de este año: no se puede emitir."
+    )
+    demo: bool = Field(description="Llevará la marca «Documento de demostración».")
+
+
+# ------------------------------------------------------------------ entrada
+
+
+class InvoiceCreateIn(_Input):
+    customer_id: UUID
+    description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_LENGTH)
+
+
+class QuoteInvoiceIn(_Input):
+    phase: Literal["full"] = Field(description="Todo el presupuesto de una vez.")
+    reverse_charge: bool = Field(
+        default=False, description="Inversión del sujeto pasivo: solo con una empresa (RF-FA-05)."
+    )
+
+
+class InvoiceLineIn(_Input):
+    description: str = Field(
+        min_length=1, max_length=MAX_LINE_DESCRIPTION_LENGTH, pattern=VISIBLE_TEXT
+    )
+    quantity: QuantityText
+    unit: str | None = Field(default=None, max_length=MAX_UNIT_LENGTH)
+    unit_price: MoneyText
+    discount_pct: PercentText | None = None
+    is_material: bool = False
+    outside_works: bool = False
+    quote_line_id: UUID | None = Field(
+        default=None,
+        description="La línea del presupuesto de la que sale. Sin ella, en una factura de un "
+        "presupuesto, es trabajo adicional.",
+    )
+
+
+class InvoiceGuaranteeIn(_Input):
+    rate_pct: PercentText
+    due_date: date
+
+
+class InvoiceDraftIn(_Input):
+    """Todo el contenido a la vez: un campo que falta no borra nada por descuido."""
+
+    lock_version: int = Field(ge=0, description="El `lock_version` que se leyó.")
+    customer_id: UUID
+    description: str | None = Field(max_length=MAX_DESCRIPTION_LENGTH)
+    lines: list[InvoiceLineIn] = Field(max_length=MAX_INVOICE_LINES)
+    recipient_type: RecipientTypeValue | None
+    dwelling_over_two_years: bool | None
+    reverse_charge: bool
+    withholding_pct: PercentText | None
+    guarantee: InvoiceGuaranteeIn | None
+    operation_date: date | None
+    due_date: date | None
+
+
+class InvoiceIssueIn(_Input):
+    """Lo que el usuario vio en la hoja: si algo ha cambiado, no se emite."""
+
+    lock_version: int = Field(ge=0)
+    number: str = Field(min_length=1, max_length=MAX_SERIES_NUMBER_LENGTH)
+    issue_date: date

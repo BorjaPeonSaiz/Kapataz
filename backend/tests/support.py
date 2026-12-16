@@ -28,6 +28,7 @@ from kapataz.application.ports.pseudonymizer import PseudonymizerPort
 from kapataz.application.ports.security import PasswordHasher
 from kapataz.bootstrap import build_services
 from kapataz.infrastructure.clock import FrozenClock
+from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.security.argon2_hasher import Argon2PasswordHasher
@@ -144,6 +145,9 @@ class Harness:
     def put(self, path: str, json: dict[str, Any]) -> httpx2.Response:
         return self.client.put(path, json=json, headers=self.write_headers())
 
+    def delete(self, path: str) -> httpx2.Response:
+        return self.client.delete(path, headers=self.write_headers())
+
     def upload(self, *files: tuple[str, bytes]) -> httpx2.Response:
         """Sube PDF a /api/documents como lo hace el navegador (multipart, campo files)."""
         return self.client.post(
@@ -204,6 +208,7 @@ def harness(
         llm=fake_llm,
         email=email_port or email,
         subscriptions=fake_subscriptions,
+        billing_submission=NullBillingRecordSubmission(),
         hasher=hasher or fast_hasher(),
         storage=file_storage,
         document_changes=changes,

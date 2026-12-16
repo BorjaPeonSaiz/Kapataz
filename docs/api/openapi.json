@@ -5429,6 +5429,646 @@
           }
         }
       }
+    },
+    "/api/invoices": {
+      "post": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Crea el borrador de una factura suelta",
+        "description": "Con el cliente y, si se quiere, la descripción; lo demás se rellena en el borrador. No gasta número. 422 `/problemas/cliente-no-encontrado` si el cliente no es de la cuenta. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "create_invoice_api_invoices_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quotes/{quote_id}/invoices": {
+      "post": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Prepara la factura de un presupuesto aceptado",
+        "description": "Con todo el presupuesto. Salen dos borradores si lo que se vende aparte va a otro tipo de IVA que la obra. 409 `/problemas/fase-no-disponible` con `reason` si no está aceptado o ya tiene facturas o borradores. 404 `/problemas/presupuesto-no-encontrado`. 422 `/problemas/tipo-de-iva-no-valido` si la inversión del sujeto pasivo no cabe. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "invoice_quote_api_quotes__quote_id__invoices_post",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteInvoiceIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceDraftsOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PhaseNotAvailableProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoice_id}": {
+      "get": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Una factura o un borrador",
+        "description": "404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue).",
+        "operationId": "get_invoice_api_invoices__invoice_id__get",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Borra un borrador",
+        "description": "No se pierde ningún número. Si era de un presupuesto, se puede volver a facturar. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "delete_invoice_draft_api_invoices__invoice_id__delete",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          },
+          {
+            "name": "lock_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "El `lock_version` que se leyó.",
+              "title": "Lock Version"
+            },
+            "description": "El `lock_version` que se leyó."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoice_id}/draft": {
+      "put": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Guarda el borrador que se está editando",
+        "description": "Sustituye todo el contenido y vuelve a decidir el IVA de la obra (RN-F-13). Si sale de un presupuesto, el cliente, el destinatario y la vivienda son los suyos. 422 `/problemas/lineas-con-otro-iva` si lo que no es obra va a otro tipo: necesita su propia factura. 422 `/problemas/linea-no-encontrada` si una línea cita otra que no es del presupuesto. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "update_invoice_draft_api_invoices__invoice_id__draft_put",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceDraftIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoice_id}/issue-summary": {
+      "get": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Lo que hay que saber antes de emitir: número, fecha, total y lo que falta",
+        "description": "Consulta sin efecto para la hoja de confirmación: no reserva el número. Con algo en `missing` o con `series_clash`, `POST /issue` no emitiría. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue).",
+        "operationId": "get_issue_summary_api_invoices__invoice_id__issue_summary_get",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueSummaryOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoice_id}/issue": {
+      "post": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Emite la factura: le da número y ya no cambia",
+        "description": "Lleva lo que el usuario confirmó. Si el número o la fecha ya no son esos, no emite: 409 `/problemas/resumen-de-emision-desactualizado` con el `summary` nuevo. 422 `/problemas/faltan-datos-obligatorios` con `missing` (RN-F-06). 409 `/problemas/serie-no-disponible` si la serie parece la de las facturas importadas de este año. 403 `/problemas/emision-solo-en-demostracion` fuera de la demostración (RN-13). Con un error no se gasta ningún número. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "issue_invoice_api_invoices__invoice_id__issue_post",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceIssueIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/IssueSummaryOutdatedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MissingIssueDataProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6806,6 +7446,1082 @@
         ],
         "title": "ImportedOut"
       },
+      "InvoiceCreateIn": {
+        "properties": {
+          "customer_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Customer Id"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "customer_id"
+        ],
+        "title": "InvoiceCreateIn"
+      },
+      "InvoiceCustomerOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "En una emitida, el nombre con el que se emitió."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "InvoiceCustomerOut"
+      },
+      "InvoiceDraftIn": {
+        "properties": {
+          "lock_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Lock Version",
+            "description": "El `lock_version` que se leyó."
+          },
+          "customer_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Customer Id"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLineIn"
+            },
+            "type": "array",
+            "maxItems": 300,
+            "title": "Lines"
+          },
+          "recipient_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "community",
+                  "business",
+                  "rented_dwelling"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Type"
+          },
+          "dwelling_over_two_years": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dwelling Over Two Years"
+          },
+          "reverse_charge": {
+            "type": "boolean",
+            "title": "Reverse Charge"
+          },
+          "withholding_pct": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withholding Pct"
+          },
+          "guarantee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceGuaranteeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operation_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation Date"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lock_version",
+          "customer_id",
+          "description",
+          "lines",
+          "recipient_type",
+          "dwelling_over_two_years",
+          "reverse_charge",
+          "withholding_pct",
+          "guarantee",
+          "operation_date",
+          "due_date"
+        ],
+        "title": "InvoiceDraftIn",
+        "description": "Todo el contenido a la vez: un campo que falta no borra nada por descuido."
+      },
+      "InvoiceDraftsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InvoiceOut"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Primero el de la obra."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "InvoiceDraftsOut",
+        "description": "Los borradores que salen de un presupuesto: dos si hay dos tipos de IVA (D8)."
+      },
+      "InvoiceGuaranteeIn": {
+        "properties": {
+          "rate_pct": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$",
+            "title": "Rate Pct"
+          },
+          "due_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Due Date"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rate_pct",
+          "due_date"
+        ],
+        "title": "InvoiceGuaranteeIn"
+      },
+      "InvoiceGuaranteeOut": {
+        "properties": {
+          "rate_pct": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$",
+            "title": "Rate Pct"
+          },
+          "due_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Due Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rate_pct",
+          "due_date"
+        ],
+        "title": "InvoiceGuaranteeOut"
+      },
+      "InvoiceIssueIn": {
+        "properties": {
+          "lock_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Lock Version"
+          },
+          "number": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Number"
+          },
+          "issue_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Issue Date"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lock_version",
+          "number",
+          "issue_date"
+        ],
+        "title": "InvoiceIssueIn",
+        "description": "Lo que el usuario vio en la hoja: si algo ha cambiado, no se emite."
+      },
+      "InvoiceLineIn": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "pattern": "[^\\s\\x00-\\x1f]",
+            "title": "Description"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$",
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_price": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Unit Price"
+          },
+          "discount_pct": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Pct"
+          },
+          "is_material": {
+            "type": "boolean",
+            "title": "Is Material",
+            "default": false
+          },
+          "outside_works": {
+            "type": "boolean",
+            "title": "Outside Works",
+            "default": false
+          },
+          "quote_line_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Line Id",
+            "description": "La línea del presupuesto de la que sale. Sin ella, en una factura de un presupuesto, es trabajo adicional."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "description",
+          "quantity",
+          "unit_price"
+        ],
+        "title": "InvoiceLineIn"
+      },
+      "InvoiceLineOut": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "title": "Position",
+            "description": "Orden de la línea, desde 1."
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$",
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_price": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Unit Price"
+          },
+          "discount_pct": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Pct"
+          },
+          "is_material": {
+            "type": "boolean",
+            "title": "Is Material"
+          },
+          "outside_works": {
+            "type": "boolean",
+            "title": "Outside Works"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Amount",
+            "description": "Base de la línea con su descuento."
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "quote",
+                  "additional",
+                  "prior_invoice"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin",
+            "description": "`null` si la factura no sale de un presupuesto (RF-FA-12)."
+          },
+          "quote_line_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Line Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "description",
+          "quantity",
+          "unit",
+          "unit_price",
+          "discount_pct",
+          "is_material",
+          "outside_works",
+          "amount",
+          "origin",
+          "quote_line_id"
+        ],
+        "title": "InvoiceLineOut"
+      },
+      "InvoiceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "invoice",
+              "corrective"
+            ],
+            "title": "Kind"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "issued"
+            ],
+            "title": "Status"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "full",
+                  "advance",
+                  "progress",
+                  "final"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase",
+            "description": "`null` en una rectificativa."
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number",
+            "description": "`null` en un borrador: se asigna al emitir."
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "issued_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issued At"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/InvoiceCustomerOut"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceQuoteOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "recipient_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "community",
+                  "business",
+                  "rented_dwelling"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Type",
+            "description": "Para quién es la obra. Si sale de un presupuesto, el suyo."
+          },
+          "dwelling_over_two_years": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dwelling Over Two Years"
+          },
+          "reverse_charge": {
+            "type": "boolean",
+            "title": "Reverse Charge"
+          },
+          "withholding_pct": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withholding Pct"
+          },
+          "guarantee": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceGuaranteeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operation_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation Date"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date",
+            "description": "En un borrador, solo si se ha puesto a mano: si no, sale al emitir."
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoicePartyOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo en una emitida."
+          },
+          "recipient": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoicePartyOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo en una emitida."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/InvoiceTotalsOut"
+          },
+          "warnings": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "material_over_limit",
+                "material_near_limit",
+                "bank_payment_required"
+              ]
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "missing": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "description",
+                "lines",
+                "recipient_type",
+                "dwelling_over_two_years",
+                "due_date",
+                "guarantee_due_date",
+                "issuer_name",
+                "issuer_tax_id",
+                "issuer_address",
+                "recipient_tax_id",
+                "recipient_address"
+              ]
+            },
+            "type": "array",
+            "title": "Missing",
+            "description": "Lo que falta para emitir hoy; vacío si se puede o si ya está emitida."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "lock_version": {
+            "type": "integer",
+            "title": "Lock Version",
+            "description": "Se devuelve tal cual al cambiarla; si otro la guardó antes, 409."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "phase",
+          "number",
+          "issue_date",
+          "issued_at",
+          "customer",
+          "quote",
+          "description",
+          "lines",
+          "recipient_type",
+          "dwelling_over_two_years",
+          "reverse_charge",
+          "withholding_pct",
+          "guarantee",
+          "operation_date",
+          "due_date",
+          "issuer",
+          "recipient",
+          "totals",
+          "warnings",
+          "missing",
+          "created_at",
+          "lock_version"
+        ],
+        "title": "InvoiceOut",
+        "description": "Una factura o un borrador, con lo que le falta para emitirse."
+      },
+      "InvoicePartyOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "tax_id": {
+            "type": "string",
+            "title": "Tax Id"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "tax_id",
+          "address"
+        ],
+        "title": "InvoicePartyOut",
+        "description": "Emisor o destinatario, completo (RN-F-06)."
+      },
+      "InvoiceQuoteOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number"
+        ],
+        "title": "InvoiceQuoteOut"
+      },
+      "InvoiceTaxRowOut": {
+        "properties": {
+          "rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(4|10|21)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate",
+            "description": "`null` con inversión del sujeto pasivo."
+          },
+          "base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Base"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rate",
+          "base",
+          "amount"
+        ],
+        "title": "InvoiceTaxRowOut"
+      },
+      "InvoiceTotalsOut": {
+        "properties": {
+          "base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Base"
+          },
+          "vat_status": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "pending"
+            ],
+            "title": "Vat Status"
+          },
+          "vat_pending_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "recipient",
+                  "dwelling"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vat Pending Reason"
+          },
+          "works_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(4|10|21)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Works Rate",
+            "description": "Tipo de la obra (RN-F-13)."
+          },
+          "rate_reasons": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "recipient_not_eligible",
+                "dwelling_too_recent",
+                "material_over_limit"
+              ]
+            },
+            "type": "array",
+            "title": "Rate Reasons",
+            "description": "Por qué la obra no va al 10 %."
+          },
+          "breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/InvoiceTaxRowOut"
+            },
+            "type": "array",
+            "title": "Breakdown"
+          },
+          "tax": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "withholding": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Withholding",
+            "description": "Retención de IRPF."
+          },
+          "guarantee": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Guarantee",
+            "description": "Garantía: lo que se cobra más adelante."
+          },
+          "amount_due": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Due",
+            "description": "Lo que se cobra ahora."
+          }
+        },
+        "type": "object",
+        "required": [
+          "base",
+          "vat_status",
+          "vat_pending_reason",
+          "works_rate",
+          "rate_reasons",
+          "breakdown",
+          "tax",
+          "total",
+          "withholding",
+          "guarantee",
+          "amount_due"
+        ],
+        "title": "InvoiceTotalsOut",
+        "description": "Importes del dominio. Con el IVA pendiente no hay cuota ni total."
+      },
+      "IssueSummaryOut": {
+        "properties": {
+          "lock_version": {
+            "type": "integer",
+            "title": "Lock Version"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number",
+            "description": "El número que tendría si se emitiera ahora."
+          },
+          "issue_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Issue Date"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "customer_name": {
+            "type": "string",
+            "title": "Customer Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoicePartyOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` si le falta algún dato."
+          },
+          "recipient": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoicePartyOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` si le falta algún dato."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/InvoiceTotalsOut"
+          },
+          "warnings": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "material_over_limit",
+                "material_near_limit",
+                "bank_payment_required"
+              ]
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "missing": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "description",
+                "lines",
+                "recipient_type",
+                "dwelling_over_two_years",
+                "due_date",
+                "guarantee_due_date",
+                "issuer_name",
+                "issuer_tax_id",
+                "issuer_address",
+                "recipient_tax_id",
+                "recipient_address"
+              ]
+            },
+            "type": "array",
+            "title": "Missing"
+          },
+          "series_clash": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesClashOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "La serie parece la de las facturas importadas de este año: no se puede emitir."
+          },
+          "demo": {
+            "type": "boolean",
+            "title": "Demo",
+            "description": "Llevará la marca «Documento de demostración»."
+          }
+        },
+        "type": "object",
+        "required": [
+          "lock_version",
+          "number",
+          "issue_date",
+          "due_date",
+          "customer_name",
+          "description",
+          "issuer",
+          "recipient",
+          "totals",
+          "warnings",
+          "missing",
+          "series_clash",
+          "demo"
+        ],
+        "title": "IssueSummaryOut",
+        "description": "Lo que se confirma antes de emitir (``docs/08`` §9). No cambia nada."
+      },
       "LineValues": {
         "properties": {
           "concept": {
@@ -8023,6 +9739,28 @@
         "additionalProperties": false,
         "type": "object",
         "title": "QuoteDuplicateIn"
+      },
+      "QuoteInvoiceIn": {
+        "properties": {
+          "phase": {
+            "type": "string",
+            "const": "full",
+            "title": "Phase",
+            "description": "Todo el presupuesto de una vez."
+          },
+          "reverse_charge": {
+            "type": "boolean",
+            "title": "Reverse Charge",
+            "description": "Inversión del sujeto pasivo: solo con una empresa (RF-FA-05).",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "phase"
+        ],
+        "title": "QuoteInvoiceIn"
       },
       "QuoteLineIn": {
         "properties": {
@@ -9799,6 +11537,204 @@
           "missing"
         ],
         "title": "MissingSendDataProblem",
+        "type": "object"
+      },
+      "MissingIssueDataProblem": {
+        "additionalProperties": true,
+        "description": "422 `/problemas/faltan-datos-obligatorios`: lo que falta para emitir (RN-F-06).",
+        "properties": {
+          "type": {
+            "const": "/problemas/faltan-datos-obligatorios",
+            "title": "Type",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "status": {
+            "const": 422,
+            "title": "Status",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detail"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldError"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Errors"
+          },
+          "missing": {
+            "items": {
+              "enum": [
+                "description",
+                "lines",
+                "recipient_type",
+                "dwelling_over_two_years",
+                "due_date",
+                "guarantee_due_date",
+                "issuer_name",
+                "issuer_tax_id",
+                "issuer_address",
+                "recipient_tax_id",
+                "recipient_address"
+              ],
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "missing"
+        ],
+        "title": "MissingIssueDataProblem",
+        "type": "object"
+      },
+      "IssueSummaryOutdatedProblem": {
+        "additionalProperties": true,
+        "description": "409 `/problemas/resumen-de-emision-desactualizado`: no se ha emitido; el resumen nuevo.",
+        "properties": {
+          "type": {
+            "const": "/problemas/resumen-de-emision-desactualizado",
+            "title": "Type",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "status": {
+            "const": 409,
+            "title": "Status",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detail"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldError"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Errors"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/IssueSummaryOut"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "summary"
+        ],
+        "title": "IssueSummaryOutdatedProblem",
+        "type": "object"
+      },
+      "PhaseNotAvailableProblem": {
+        "additionalProperties": true,
+        "description": "409 `/problemas/fase-no-disponible`: por qué esa fase no se puede preparar ahora.",
+        "properties": {
+          "type": {
+            "const": "/problemas/fase-no-disponible",
+            "title": "Type",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "status": {
+            "const": 409,
+            "title": "Status",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detail"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldError"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Errors"
+          },
+          "reason": {
+            "enum": [
+              "quote_not_accepted",
+              "quote_invoiced",
+              "already_prepared",
+              "already_issued"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "reason"
+        ],
+        "title": "PhaseNotAvailableProblem",
         "type": "object"
       },
       "ChatEntityOut": {

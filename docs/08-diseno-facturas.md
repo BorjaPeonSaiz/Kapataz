@@ -53,8 +53,16 @@ No fija la forma del JSON; es la información que hace falta. Los nombres de los
 | `devolucion-superior-a-lo-cobrado-de-mas` | 409 | Con lo que hay que devolver |
 | `movimiento-ya-anulado` | 409 | Anular dos veces |
 | `anulacion-no-permitida` | 409 | Lo devuelto pasaría a ser más que lo cobrado |
+| `factura-no-encontrada` | 404 | No existe o es de otra cuenta (RN-10) |
+| `factura-no-valida` | 422 | Un dato del borrador no vale |
+| `lineas-con-otro-iva` | 422 | Con la obra al 10 % o con inversión, una línea que no es obra |
+| `tipo-de-iva-no-valido` | 422 | Inversión del sujeto pasivo sin una empresa como destinatario |
+| `fecha-anterior-a-la-ultima-emitida` | 409 | RN-F-04, si el reloj del servidor retrocede |
+| `base-negativa` | 422 | RN-F-12 |
+| `regla-de-facturacion-incumplida` | 409 | Los `KZF` que siguen: un error nuestro |
+| `factura-emitida-descuadrada` | 500 | Los importes guardados de una emitida no cuadran (RN-F-02) |
 | `nif-con-facturas-emitidas` | 409 | Cambiar el NIF del profesional después de emitir |
-| `serie-no-disponible` | 409 | Serie reservada, en uso este año o fijada |
+| `serie-no-disponible` | 409 | Serie reservada, en uso este año o fijada. También al emitir, si choca con las facturas importadas |
 | `datos-modificados` | 409 | Otro dispositivo guardó antes «Mis datos» o el cliente (bloqueo optimista) |
 
 Además se traducen los `KZF` de la migración 0003 (`KZF00` a `KZF04`, `KZF07` y `KZF12`) y el nuevo `KZF10`. Son redes de seguridad: si la SPA llega a ver uno, es un error nuestro, y sale el texto genérico.
@@ -127,8 +135,8 @@ Siempre icono y texto. Una factura emitida lleva como mucho dos: el de cobro y, 
 - **Plazo de pago:** de 0 a 365 días, 30 por defecto. 0 es «al contado». Se aplica al emitir; no cambia las facturas ya emitidas ni el vencimiento que el usuario haya puesto a mano en un borrador.
 - **NIF bloqueado** si hay facturas emitidas: solo lectura, con el motivo y «consúltalo con tu gestoría».
 - **Serie (D4).** De 1 a 10 letras mayúsculas o cifras, empezando por letra. Están reservadas `R` y la de los presupuestos.
-  - Si el histórico importado tiene números de esa serie en el año en curso, la app avisa con un ejemplo y propone otra libre. Se puede usar la propuesta con un botón.
-  - Se fija al emitir la primera factura del año con ella. Desde ahí, el campo es de solo lectura hasta el 1 de enero.
+  - Si el histórico importado tiene números de esa serie en el año en curso, la app avisa con un ejemplo y propone otra libre. Se puede usar la propuesta con un botón. Guardar solo avisa; **emitir con una serie que choca se impide** (Borja, 16/12/2026), porque podría haber dos facturas con el mismo número.
+  - Se fija al emitir la primera factura del año con ella. Desde ahí, el campo es de solo lectura hasta el 1 de enero. Excepción: si después se importan facturas con las que choca, se puede cambiar, porque si no, no se podría emitir hasta enero.
   - Los borradores no guardan compromiso con la serie: al emitir se usa la vigente.
 - **En la demostración** la pantalla es la misma y edita los datos del espacio de demostración, con su banda. La demo emite en la serie `FK`, porque su histórico ya ocupa las otras (`tools/demo_billing.py`): la carga tiene que dejarla puesta en «Mis datos».
 - **Conflicto:** si otro dispositivo guardó antes, el aviso de 07 §5.8, conservando lo escrito.
@@ -565,4 +573,4 @@ La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba c
 | E6 | Un borrador de factura se ve, pero no se comparte ni se descarga (§11.1) | 2.5 |
 | E7 | En móvil, «Documentos» pasa dentro de «Más» hasta el menú del Bloque 10 (§3.2) | 2.6 |
 
-**Qué documentos cambian después.** El modelo de datos (§4.5 del plan y `docs/02` §5.2) se actualiza con la migración 0021, en la fase 2.1; ADR-024 y ADR-025, con la entrada en la demostración, en la misma; el flujo de emisión (`docs/02` §7), en la 2.2.
+**Qué documentos cambian después.** El modelo de datos (§4.5 del plan y `docs/02` §5.2) se actualiza con la migración 0021, en la fase 2.1; ADR-024 y ADR-025, con la entrada en la demostración, en la misma; el flujo de emisión (`docs/02` §7), en la 2.2, con la migración 0022.

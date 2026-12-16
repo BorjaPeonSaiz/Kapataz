@@ -11,7 +11,11 @@ from sqlalchemy.exc import DBAPIError
 
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.codes import CorrectionType, InvoiceType, LineOrigin, RecipientType
-from kapataz.domain.billing.errors import InvoiceAlreadyIssuedError, InvoiceNotFoundError
+from kapataz.domain.billing.errors import (
+    InvoiceAlreadyIssuedError,
+    InvoiceModifiedError,
+    InvoiceNotFoundError,
+)
 from kapataz.domain.billing.ids import InvoiceId, PaymentId, QuoteId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.invoice import (
     CorrectiveInvoice,
@@ -284,8 +288,12 @@ def test_borrador_ida_y_vuelta_edicion_y_borrado(app_factory):
     edited = draft.with_description("Cocina y baño").add_line(
         LineItem(description="Grifo", quantity=Quantity.one(), unit_price=Money.of("80.00"))
     )
-    _in_tenant(app_factory, tenant_id, lambda uow: uow.invoices.save_draft(edited))
-    assert _in_tenant(app_factory, tenant_id, lambda uow: uow.invoices.get(draft.id)) == edited
+    saved = _in_tenant(app_factory, tenant_id, lambda uow: uow.invoices.save_draft(edited))
+    assert saved == replace(edited, lock_version=1)
+    assert _in_tenant(app_factory, tenant_id, lambda uow: uow.invoices.get(draft.id)) == saved
+    # Con la versión anterior no se guarda: otra pestaña lo cambió antes.
+    with pytest.raises(InvoiceModifiedError):
+        _in_tenant(app_factory, tenant_id, lambda uow: uow.invoices.save_draft(edited))
 
     _in_tenant(app_factory, tenant_id, lambda uow: uow.invoices.delete_draft(draft.id))
     assert _in_tenant(app_factory, tenant_id, lambda uow: uow.invoices.get(draft.id)) is None

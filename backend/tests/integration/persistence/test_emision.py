@@ -22,6 +22,7 @@ from tests.billing_support import (
     add_draft_from_quote,
     create_account,
     issuable_drafts,
+    use_series,
 )
 from tests.integration.conftest import OWNER_ROLE
 from tests.integration.persistence.conftest import ISSUE_AT, issue_new, issue_use_case, run_sql
@@ -106,13 +107,13 @@ def test_emision_guarda_factura_contador_registro_y_cabeza(app_factory, database
 def test_series_distintas_comparten_la_cadena_de_la_cuenta(app_factory):
     tenant_id = asyncio.run(create_account(app_factory))
     customer_id = asyncio.run(add_customer(app_factory, tenant_id))
-    drafts = [
-        asyncio.run(add_draft(app_factory, tenant_id, customer_id, series=series))
-        for series in (Series.invoices(), Series("OBRA"), Series.invoices())
-    ]
+    drafts = [asyncio.run(add_draft(app_factory, tenant_id, customer_id)) for _ in range(3)]
     use_case = issue_use_case(app_factory)
 
-    issued = [asyncio.run(use_case.execute(tenant_id, draft)) for draft in drafts]
+    issued = []
+    for draft, series in zip(drafts, ("F", "OBRA", "F"), strict=True):
+        asyncio.run(use_series(app_factory, tenant_id, Series(series)))
+        issued.append(asyncio.run(use_case.execute(tenant_id, draft)))
 
     assert [str(i.invoice.number) for i in issued] == [
         "F-2026-0001",
@@ -170,12 +171,13 @@ def test_datos_que_faltan_no_dejan_rastro(app_factory, database):
 @pytest.mark.req("RN-F-01")
 def test_cambio_de_ano_empieza_en_uno(app_factory):
     tenant_id, [december, january] = asyncio.run(issuable_drafts(app_factory, 2))
-    asyncio.run(issue_use_case(app_factory).execute(tenant_id, december))
-    new_year = issue_use_case(app_factory, datetime(2027, 1, 1, 8, 0, tzinfo=UTC))
+    old_year = issue_use_case(app_factory, datetime(2025, 12, 31, 8, 0, tzinfo=UTC))
+    asyncio.run(old_year.execute(tenant_id, december))
+    new_year = issue_use_case(app_factory, datetime(2026, 1, 1, 8, 0, tzinfo=UTC))
 
     issued = asyncio.run(new_year.execute(tenant_id, january))
 
-    assert str(issued.invoice.number) == "F-2027-0001"
+    assert str(issued.invoice.number) == "F-2026-0001"
     assert issued.record.previous is not None
 
 

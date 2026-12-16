@@ -114,6 +114,11 @@ def check_tax_id_change(current: TaxId | None, new: TaxId | None, *, has_issued:
         raise TaxIdLockedError("El NIF no se puede cambiar: ya hay facturas emitidas con él.")
 
 
+def series_is_locked(series: Series, *, in_use: bool, printed_numbers: Collection[str]) -> bool:
+    """Si la serie está fijada hasta el 1 de enero: en uso y sin choque con el histórico."""
+    return in_use and not any(series.clashes_with(number) for number in printed_numbers)
+
+
 def check_series_change(
     current: Series, new: Series, *, in_use: bool, printed_numbers: Collection[str]
 ) -> None:
@@ -121,11 +126,13 @@ def check_series_change(
 
     ``in_use`` dice si la serie actual ya ha numerado una factura este año, y
     ``printed_numbers`` son los números del histórico de este año. Guardar sin
-    cambiarla siempre vale: si choca, la pantalla avisa y la emisión decide.
+    cambiarla siempre vale: si choca, la pantalla avisa y no se emite con ella
+    (``docs/08`` §4). Por eso una serie en uso que choca sí se puede cambiar:
+    si no, al importar facturas de esa serie no se podría emitir hasta enero.
     """
     if new == current:
         return
-    if in_use:
+    if series_is_locked(current, in_use=in_use, printed_numbers=printed_numbers):
         msg = f"La serie {current} ya tiene facturas este año: no cambia hasta el 1 de enero."
         raise SeriesNotAvailableError(msg)
     if any(new.clashes_with(number) for number in printed_numbers):

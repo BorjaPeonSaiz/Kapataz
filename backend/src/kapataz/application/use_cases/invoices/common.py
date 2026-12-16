@@ -1,0 +1,206 @@
+"""Lo común a los casos de uso de facturas (RF-FA-01, RF-FA-03, RF-FA-08, ``docs/08`` §8).
+
+- **Carga para cambiar** (``draft_for_change``): bloquea la fila, así un cambio
+  y una emisión del mismo borrador no se cruzan. Una factura de otra cuenta no
+  existe (404, RN-10); una emitida no cambia (409, RN-F-02); y una guardada
+  después de abrirla, 409.
+- **Lo que enseña la pantalla** (``invoice_view``): la factura con el
+  presupuesto del que sale, la decisión del IVA, los avisos y lo que falta para
+  emitirla hoy.
+- **Estado del presupuesto** (``refresh_quote``): sale de sus facturas
+  (``quote_billing``) y se recalcula al emitir una y al borrar un borrador.
+- **Registro** (``record_event``): en la misma transacción que el cambio
+  (ADR-035), solo con ids y valores cerrados.
+"""
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Final
+from uuid import UUID
+
+from kapataz.application.ports.persistence import UnitOfWork
+from kapataz.domain.accounts.model import UserId
+from kapataz.domain.audit.model import (
+    AuditActor,
+    AuditDetail,
+    AuditEvent,
+    AuditEventId,
+    AuditEventType,
+)
+from kapataz.domain.billing.codes import BillingPhase, RecipientType
+from kapataz.domain.billing.errors import InvoiceAlreadyIssuedError, InvoiceNotFoundError
+from kapataz.domain.billing.ids import InvoiceId, QuoteId, QuoteVersionId
+from kapataz.domain.billing.invoice import Invoice, missing_to_issue
+from kapataz.domain.billing.invoice_vat import (
+    InvoiceWarning,
+    invoice_warnings,
+    is_outside_only,
+    works_decision,
+)
+from kapataz.domain.billing.numbering import DocumentNumber
+from kapataz.domain.billing.quote import Quote, QuoteVersion
+from kapataz.domain.billing.quote_billing import billed
+from kapataz.domain.billing.works_vat import WorksVatDecision
+from kapataz.domain.clock import Clock
+from kapataz.domain.customers.model import Customer
+
+# En estas fases la factura solo lleva una parte de la obra, así que el tipo se
+# decide con las líneas del presupuesto entero (RN-F-13).
+_PARTIAL_PHASES: Final = frozenset({BillingPhase.ADVANCE, BillingPhase.PROGRESS})
+_NO_QUOTE: Final = "La factura cita un presupuesto que no existe en la cuenta."
+
+
+@dataclass(frozen=True, slots=True)
+class QuoteReference:
+    """El presupuesto del que sale una factura."""
+
+    id: QuoteId
+    number: DocumentNumber
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class InvoiceView:
+    """Una factura con lo que la pantalla enseña de fuera de ella.
+
+    ``recipient_type`` y ``dwelling_over_two_years`` son los suyos o, en el
+    borrador que sale de un presupuesto, los de su versión. ``decision`` es None
+    si faltan datos para decidir el IVA o si todo va fuera de la obra.
+    """
+
+    invoice: Invoice
+    customer_name: str = field(repr=False)
+    quote: QuoteReference | None
+    recipient_type: RecipientType | None
+    dwelling_over_two_years: bool | None
+    decision: WorksVatDecision | None
+    warnings: tuple[InvoiceWarning, ...]
+    missing: tuple[str, ...]
+
+    @property
+    def vat_pending(self) -> bool:
+        """El 21 % es provisional: faltan el destinatario o la vivienda."""
+        return self.decision is None and not is_outside_only(self.invoice.lines)
+
+
+async def draft_for_change(uow: UnitOfWork, invoice_id: InvoiceId, lock_version: int) -> Invoice:
+    """El borrador, bloqueado, con el ``lock_version`` que leyó la pantalla."""
+    draft = await uow.invoices.get_for_update(invoice_id)
+    if draft is None:
+        raise InvoiceNotFoundError("La factura no existe.")
+    require_draft(draft)
+    draft.ensure_lock_version(lock_version)
+    return draft
+
+
+def require_draft(invoice: Invoice) -> None:
+    if invoice.is_issued:
+        raise InvoiceAlreadyIssuedError("La factura ya está emitida.")
+
+
+async def own_invoice(uow: UnitOfWork, invoice_id: InvoiceId) -> Invoice:
+    invoice = await uow.invoices.get(invoice_id)
+    if invoice is None:
+        raise InvoiceNotFoundError("La factura no existe.")
+    return invoice
+
+
+async def customer_of(uow: UnitOfWork, invoice: Invoice) -> Customer:
+    customer = await uow.customers.get(invoice.customer_id)
+    if customer is None:
+        # Las claves foráneas compuestas impiden una factura sin su cliente.
+        msg = "La factura cita un cliente que no existe en la cuenta."
+        raise RuntimeError(msg)
+    return customer
+
+
+async def source_quote(uow: UnitOfWork, invoice: Invoice) -> Quote | None:
+    """El presupuesto del que sale la factura, sin bloquearlo, o None."""
+    if invoice.quote_version_id is None:
+        return None
+    quote = await uow.quotes.get(await _quote_id(uow, invoice.quote_version_id))
+    if quote is None:
+        raise RuntimeError(_NO_QUOTE)
+    return quote
+
+
+def cited_version(quote: Quote, invoice: Invoice) -> QuoteVersion:
+    return next(v for v in quote.versions if v.id == invoice.quote_version_id)
+
+
+async def invoice_view(uow: UnitOfWork, invoice: Invoice, *, today: date) -> InvoiceView:
+    customer = await customer_of(uow, invoice)
+    quote = await source_quote(uow, invoice)
+    version = None if quote is None else cited_version(quote, invoice)
+    source = invoice if version is None or invoice.is_issued else version
+    recipient_type, dwelling = source.recipient_type, source.dwelling_over_two_years
+    if is_outside_only(invoice.lines):
+        decision = None
+    elif version is not None and invoice.phase_type in _PARTIAL_PHASES:
+        decision = works_decision(version.lines, recipient_type, dwelling)
+    else:
+        decision = works_decision(invoice.lines, recipient_type, dwelling)
+    missing: tuple[str, ...] = ()
+    if not invoice.is_issued:
+        professional = await uow.professional.get()
+        missing = missing_to_issue(invoice, professional, customer, issue_date=today)
+    return InvoiceView(
+        invoice=invoice,
+        customer_name=customer.name if invoice.recipient is None else invoice.recipient.name,
+        quote=None if quote is None else QuoteReference(quote.id, quote.number),
+        recipient_type=recipient_type,
+        dwelling_over_two_years=dwelling,
+        decision=decision,
+        warnings=invoice_warnings(invoice.treatment, decision),
+        missing=missing,
+    )
+
+
+async def refresh_quote(uow: UnitOfWork, invoice: Invoice) -> QuoteId | None:
+    """Pone el estado que dan sus facturas al presupuesto de ``invoice`` (RF-PR-04).
+
+    Bloquea antes la fila del presupuesto: si dos facturas suyas cambian a la
+    vez, la segunda espera y ya ve a la primera.
+    """
+    if invoice.quote_version_id is None:
+        return None
+    quote_id = await _quote_id(uow, invoice.quote_version_id)
+    quote = await uow.quotes.get_for_update(quote_id)
+    if quote is None:
+        raise RuntimeError(_NO_QUOTE)
+    changed = billed(quote, await uow.invoices.list_for_quote(quote_id))
+    if changed is not quote:
+        await uow.quotes.save(changed)
+    return quote_id
+
+
+async def _quote_id(uow: UnitOfWork, version_id: QuoteVersionId) -> QuoteId:
+    quote_id = await uow.quotes.quote_id_of(version_id)
+    if quote_id is None:
+        # Las claves foráneas compuestas impiden una factura sin su versión.
+        raise RuntimeError(_NO_QUOTE)
+    return quote_id
+
+
+async def record_event(
+    uow: UnitOfWork,
+    *,
+    invoice: Invoice,
+    user_id: UserId,
+    event_type: AuditEventType,
+    clock: Clock,
+    new_id: Callable[[], UUID],
+    details: Mapping[str, AuditDetail] | None = None,
+) -> None:
+    """Añade el evento de ``invoice`` a la transacción del cambio (RF-FA-08, ADR-035)."""
+    event = AuditEvent.record(
+        id=AuditEventId(new_id()),
+        tenant_id=invoice.tenant_id,
+        actor=AuditActor.USER,
+        user_id=user_id,
+        event_type=event_type,
+        subject_id=invoice.id,
+        details=details,
+        clock=clock,
+    )
+    await uow.audit_events.add(event)

@@ -4,12 +4,15 @@ Solo rellenan lo que cada prueba no necesita mirar; lo que se comprueba se
 pasa siempre de forma explícita.
 """
 
+import dataclasses
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import uuid4
 
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.billing_record import SystemInfo
+from kapataz.domain.billing.calculation import InvoiceTotals
 from kapataz.domain.billing.codes import (
     BillingPhase,
     CorrectionType,
@@ -18,7 +21,12 @@ from kapataz.domain.billing.codes import (
     RecipientType,
 )
 from kapataz.domain.billing.ids import InvoiceId, QuoteLineId, QuoteVersionId
-from kapataz.domain.billing.invoice import CorrectiveInvoice, Invoice, RectifiedInvoice
+from kapataz.domain.billing.invoice import (
+    CorrectiveInvoice,
+    Invoice,
+    IssuedAmounts,
+    RectifiedInvoice,
+)
 from kapataz.domain.billing.line_item import LineItem
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import DocumentNumber, Series
@@ -148,6 +156,29 @@ def issue(
         last_issue_date=None,
         quote_version=version,
     )
+
+
+def stored_amounts(totals: InvoiceTotals) -> IssuedAmounts:
+    return IssuedAmounts(
+        base=totals.base,
+        tax=totals.tax,
+        total_amount=totals.total_amount,
+        withholding=totals.withholding,
+        guarantee=totals.guarantee,
+        amount_due=totals.amount_due,
+    )
+
+
+def invoice_fields(invoice: Invoice) -> dict[str, Any]:
+    return {field.name: getattr(invoice, field.name) for field in dataclasses.fields(invoice)}
+
+
+def reload_issued[T: Invoice](
+    invoice: T, *, issued_amounts: IssuedAmounts | None = None, **changes: Any
+) -> T:
+    """Lo que hace el repositorio al leer una emitida: sus campos y sus importes guardados."""
+    stored = issued_amounts or stored_amounts(invoice.totals)
+    return type(invoice)(**(invoice_fields(invoice) | changes), issued_amounts=stored)
 
 
 def corrective(

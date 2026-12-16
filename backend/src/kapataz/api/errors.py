@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from kapataz.api.schemas.documents import ReviewReasonCodeValue, SeverityValue
-from kapataz.application.errors import ApplicationError
+from kapataz.application.errors import ApplicationError, BillingRuleError
 from kapataz.application.ports.security import PasswordHasherBusyError
 from kapataz.domain.accounts.password_policy import MIN_PASSWORD_LENGTH
 from kapataz.domain.billing.errors import QuoteNotReadyToSendError
@@ -133,7 +133,28 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "serie-no-valida": (422, "La serie no es válida."),
     "serie-no-disponible": (409, "Esa serie no se puede usar ahora."),
     "cursor-no-valido": (422, "La posición de la página no es válida."),
+    # Facturas (docs/08 §2).
+    "factura-no-encontrada": (404, "La factura no existe."),
+    "factura-no-valida": (422, "La factura no es válida."),
+    "factura-modificada": (409, "La factura ha cambiado desde que la abriste."),
     "factura-emitida-inmutable": (409, "La factura emitida no se puede modificar."),
+    "factura-emitida-descuadrada": (500, "Los importes guardados de esta factura no cuadran."),
+    "lineas-con-otro-iva": (422, "Lo que no es obra lleva otro IVA y va en su propia factura."),
+    "tipo-de-iva-no-valido": (422, "Ese IVA no se puede aplicar a esta factura."),
+    "fase-no-disponible": (409, "Eso no se puede facturar ahora."),
+    "faltan-datos-obligatorios": (422, "Faltan datos para emitir la factura."),
+    "resumen-de-emision-desactualizado": (
+        409,
+        "El número o la fecha han cambiado. Revisa la factura antes de emitirla.",
+    ),
+    "fecha-anterior-a-la-ultima-emitida": (
+        409,
+        "Ya hay una factura de esta serie con una fecha posterior.",
+    ),
+    "base-negativa": (422, "El importe de una factura no puede ser negativo."),
+    "numero-no-valido": (422, "El número no es válido."),
+    # Una regla de la base de datos (``KZF``): es la última red, un error nuestro.
+    "regla-de-facturacion-incumplida": (409, "No se ha guardado nada. Inténtalo de nuevo."),
     # Presupuestos, catálogo y clientes (Bloque 7, ADR-034, ADR-035).
     "presupuesto-no-encontrado": (404, "El presupuesto no existe."),
     "version-no-encontrada": (404, "Esa versión del presupuesto no existe."),
@@ -225,6 +246,8 @@ async def _domain_error(_request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, DomainError | ApplicationError):
         raise exc
     status, slug, title = domain_problem(exc)
+    if status >= 500 or isinstance(exc, BillingRuleError):  # noqa: PLR2004
+        _log.error("regla_interna_incumplida", problem=slug)
     return problem_response(status, slug, title)
 
 

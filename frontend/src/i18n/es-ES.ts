@@ -119,6 +119,25 @@ export default {
       seriesInvalid:
         "La serie no es válida. Usa de 1 a 10 letras o cifras, empezando por una letra.",
       seriesUnavailable: "Esa serie no se puede usar. Elige otra.",
+      invoiceNotFound: "La factura no existe o ya se ha borrado.",
+      invoiceInvalid: "La factura no es válida. Revísala e inténtalo de nuevo.",
+      invoiceModified:
+        "Esta factura ha cambiado en otro sitio. Carga lo último para seguir editando.",
+      invoiceMismatch:
+        "Los importes guardados de esta factura no cuadran. No la uses y escríbenos.",
+      invoiceMixedVat:
+        "Lo que solo vendes, sin ser parte de la obra, lleva otro IVA. Quítalo y ponlo en otra factura.",
+      vatRateInvalid: "Ese IVA no se puede aplicar aquí. Revisa para quién es la obra.",
+      phaseUnavailable: "Ahora no se puede facturar eso de este presupuesto.",
+      missingIssueData: "Faltan datos para emitir la factura.",
+      issueSummaryOutdated:
+        "El número o la fecha han cambiado. Revisa la factura antes de emitirla.",
+      issueDateBeforeLast:
+        "Ya hay una factura de esta serie con una fecha posterior. No se ha emitido nada.",
+      invoiceNegative: "El importe de una factura no puede ser negativo.",
+      documentNumberInvalid: "El número de la factura no es válido.",
+      billingRule:
+        "No se ha podido completar la acción y no se ha guardado nada. Inténtalo de nuevo; si sigue igual, escríbenos.",
       unknown:
         "No se ha podido completar la acción. Inténtalo de nuevo; si sigue igual, escríbenos.",
     },

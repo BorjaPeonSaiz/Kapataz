@@ -8,11 +8,10 @@ from uuid import uuid4
 import pytest
 
 from kapataz.application.ports.repositories import SeriesCounter
+from kapataz.application.use_cases.invoices.issue_summary import fiscal_date
 from kapataz.application.use_cases.issue_invoice import (
     IssuedInvoice,
-    IssueInvoice,
     RealInvoicingDisabledError,
-    fiscal_date,
 )
 from kapataz.domain.billing.billing_record import RecordType, verify_chain
 from kapataz.domain.billing.codes import RecipientType
@@ -33,7 +32,7 @@ from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmi
 from tests.billing_support import (
     ISSUER_TAX_ID,
     RECIPIENT_TAX_ID,
-    SYSTEM,
+    DirectIssue,
     add_accepted_quote,
     add_customer,
     add_draft,
@@ -41,6 +40,7 @@ from tests.billing_support import (
     create_account,
     issuable_drafts,
     save_issuer,
+    use_series,
 )
 from tests.demo_support import add_demo_space
 from tests.fakes.fiscal import FakeBillingRecordSubmission
@@ -55,9 +55,7 @@ class Scenario:
         self.factory = MemoryUnitOfWorkFactory()
         self.clock = FrozenClock(at)
         self.submission = FakeBillingRecordSubmission()
-        self.use_case = IssueInvoice(
-            self.factory, self.clock, self.submission, SYSTEM, real_invoicing=True
-        )
+        self.use_case = DirectIssue(self.factory, self.clock, self.submission)
 
     def issue(self, tenant_id, invoice_id) -> IssuedInvoice:
         return asyncio.run(self.use_case.execute(tenant_id, invoice_id))
@@ -126,9 +124,12 @@ def test_cada_serie_tiene_su_contador():
     tenant_id = s.run(create_account(s.factory))
     customer_id = s.run(add_customer(s.factory, tenant_id))
     invoice_draft = s.run(add_draft(s.factory, tenant_id, customer_id))
-    other_series = s.run(add_draft(s.factory, tenant_id, customer_id, series=Series("OBRA")))
+    other_series = s.run(add_draft(s.factory, tenant_id, customer_id))
 
+    # La serie es la de «Mis datos» al emitir, no la del borrador.
+    s.run(use_series(s.factory, tenant_id, Series("OBRA")))
     assert str(s.issue(tenant_id, other_series).invoice.number) == "OBRA-2026-0001"
+    s.run(use_series(s.factory, tenant_id, Series.invoices()))
     assert str(s.issue(tenant_id, invoice_draft).invoice.number) == "F-2026-0001"
 
 
@@ -241,10 +242,11 @@ def test_cada_emision_anade_un_registro_encadenado_a_la_cabeza():
     tenant_id = s.run(create_account(s.factory))
     customer_id = s.run(add_customer(s.factory, tenant_id))
     invoice_draft = s.run(add_draft(s.factory, tenant_id, customer_id))
-    other_series = s.run(add_draft(s.factory, tenant_id, customer_id, series=Series("OBRA")))
+    other_series = s.run(add_draft(s.factory, tenant_id, customer_id))
 
     first = s.issue(tenant_id, invoice_draft)
     s.clock.advance(timedelta(minutes=5))
+    s.run(use_series(s.factory, tenant_id, Series("OBRA")))
     second = s.issue(tenant_id, other_series)
 
     chain = s.chain(tenant_id)
@@ -312,9 +314,7 @@ def test_si_el_envio_falla_se_deshace_la_emision_entera():
 @pytest.mark.req("RF-VF-01")
 def test_con_el_adaptador_nulo_la_emision_funciona_igual():
     s = Scenario()
-    use_case = IssueInvoice(
-        s.factory, s.clock, NullBillingRecordSubmission(), SYSTEM, real_invoicing=True
-    )
+    use_case = DirectIssue(s.factory, s.clock, NullBillingRecordSubmission())
     tenant_id, [draft_id] = s.run(issuable_drafts(s.factory, 1))
 
     result = asyncio.run(use_case.execute(tenant_id, draft_id))
@@ -424,10 +424,8 @@ def test_desde_presupuesto_un_tipo_que_no_admite_el_destinatario_no_se_emite(
 # ------------------------------------------------------------------ dónde se emite (RN-13)
 
 
-def _closed(factory: MemoryUnitOfWorkFactory) -> IssueInvoice:
-    return IssueInvoice(
-        factory, FrozenClock(NOW), NullBillingRecordSubmission(), SYSTEM, real_invoicing=False
-    )
+def _closed(factory: MemoryUnitOfWorkFactory) -> DirectIssue:
+    return DirectIssue(factory, FrozenClock(NOW), real_invoicing=False)
 
 
 @pytest.mark.req("RN-13")

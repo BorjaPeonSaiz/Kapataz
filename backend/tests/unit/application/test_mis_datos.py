@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 
-from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.application.use_cases.professional.common import ProfessionalView
 from kapataz.application.use_cases.professional.get_professional import GetProfessional
 from kapataz.application.use_cases.professional.save_professional import (
@@ -20,9 +19,8 @@ from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.errors import DataModifiedError
 from kapataz.domain.settings.professional import TaxIdLockedError
 from kapataz.infrastructure.clock import FrozenClock
-from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
-from tests.billing_support import ISSUER_ADDRESS, ISSUER_TAX_ID, SYSTEM, issuable_drafts
+from tests.billing_support import ISSUER_ADDRESS, ISSUER_TAX_ID, DirectIssue, issuable_drafts
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 
 pytestmark = [pytest.mark.req("RF-CF-01")]
@@ -50,13 +48,7 @@ class Scene:
         self.tenant_id, [self.draft] = asyncio.run(issuable_drafts(self.factory, 1))
 
     def issue(self) -> None:
-        issue = IssueInvoice(
-            self.factory,
-            FrozenClock(NOW),
-            NullBillingRecordSubmission(),
-            SYSTEM,
-            real_invoicing=True,
-        )
+        issue = DirectIssue(self.factory, FrozenClock(NOW))
         asyncio.run(issue.execute(self.tenant_id, self.draft))
 
     def imported(self, *numbers: str) -> None:
@@ -125,6 +117,20 @@ def test_si_la_serie_parece_la_del_historico_avisa_y_propone_otra_libre():
     with pytest.raises(SeriesNotAvailableError):
         scene.save(invoice_series=Series("K"), lock_version=2)
     assert scene.save(invoice_series=Series("FK"), lock_version=2).clash is None
+
+
+@pytest.mark.req("RN-F-01")
+def test_una_serie_en_uso_que_choca_con_el_historico_se_puede_cambiar():
+    # Con ella ya no se emite: sin poder cambiarla, no habría salida hasta enero.
+    scene = Scene()
+    scene.issue()
+    scene.imported("F-2026/12")
+    view = scene.read()
+
+    assert view.clash is not None
+    assert not view.series_locked
+    changed = scene.save(invoice_series=Series("FK"))
+    assert (str(changed.next_number), changed.clash) == ("FK-2026-0001", None)
 
 
 @pytest.mark.parametrize("lock_version", [0, 2])
