@@ -84,6 +84,7 @@ from kapataz.application.ports.search import Chunk, IndexingQueue, SearchIndexRe
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import EmailAlreadyRegisteredError, TenantAlreadyExistsError
 from kapataz.domain.accounts.model import (
+    AccountSpace,
     EmailVerification,
     Session,
     SessionId,
@@ -129,6 +130,7 @@ from kapataz.domain.documents.ids import (
     SourceDocumentId,
 )
 from kapataz.domain.documents.source_document import DocumentStatus, SourceDocument
+from kapataz.domain.errors import DataModifiedError
 from kapataz.domain.settings.professional import Professional
 from tests.fakes.billing_queries import ScriptedBillingQueries
 from tests.fakes.conversation_retention import ScriptedConversationRetention
@@ -339,6 +341,10 @@ class MemoryAccounts:
                 return session, self._s.users[session.user_id]
         return None
 
+    async def set_session_space(self, session_id: SessionId, space: AccountSpace) -> None:
+        session, token_hash = self._s.sessions[session_id]
+        self._s.sessions[session_id] = (replace(session, space=space), token_hash)
+
     async def touch_session(self, session_id: SessionId, at: datetime) -> None:
         session, token_hash = self._s.sessions[session_id]
         self._s.sessions[session_id] = (replace(session, last_seen_at=at), token_hash)
@@ -368,21 +374,43 @@ class MemoryProfessional(_Scoped):
     async def get(self) -> Professional | None:
         return self._visible(self._s.professionals.get(self._tenant))
 
-    async def save(self, professional: Professional) -> None:
+    async def save(self, professional: Professional) -> Professional:
         self._check(professional.tenant_id)
-        self._s.professionals[professional.tenant_id] = professional
+        current = await self.get()
+        if current is not None and current.lock_version != professional.lock_version:
+            msg = "Los datos del profesional han cambiado desde que se leyeron."
+            raise DataModifiedError(msg)
+        saved = replace(professional, lock_version=professional.lock_version + 1)
+        self._s.professionals[professional.tenant_id] = saved
+        return saved
 
 
 class MemoryCustomers(_Scoped):
     async def add(self, customer: Customer) -> None:
         self._check(customer.tenant_id)
+        self._check_tax_id(customer)
+        self._s.customers[customer.id] = customer
+
+    async def save(self, customer: Customer) -> Customer:
+        self._check(customer.tenant_id)
+        current = await self.get(customer.id)
+        if current is None or current.lock_version != customer.lock_version:
+            msg = "El cliente ha cambiado desde que se leyó."
+            raise DataModifiedError(msg)
+        self._check_tax_id(customer)
+        saved = replace(customer, lock_version=customer.lock_version + 1)
+        self._s.customers[customer.id] = saved
+        return saved
+
+    def _check_tax_id(self, customer: Customer) -> None:
         if customer.tax_id is not None and any(
-            c.tenant_id == customer.tenant_id and c.tax_id == customer.tax_id
+            c.id != customer.id
+            and c.tenant_id == customer.tenant_id
+            and c.tax_id == customer.tax_id
             for c in self._s.customers.values()
         ):
             msg = "Ya hay un cliente con ese NIF."
             raise DuplicateCustomerTaxIdError(msg)
-        self._s.customers[customer.id] = customer
 
     async def get(self, customer_id: CustomerId) -> Customer | None:
         return self._visible(self._s.customers.get(customer_id))
@@ -555,13 +583,15 @@ class MemorySearchIndex(_Scoped):
         self._uow.lock_log.append(f"historical-share:{historical.id}")
         return historical.id
 
-    async def indexable_documents(self) -> tuple[SourceDocumentId, ...]:
+    async def indexable_documents(
+        self, customer_id: CustomerId | None = None
+    ) -> tuple[SourceDocumentId, ...]:
         return tuple(
             sorted(
                 (
                     h.source_document_id
                     for h in self._s.historical.values()
-                    if h.tenant_id == self._tenant
+                    if h.tenant_id == self._tenant and customer_id in {None, h.customer_id}
                 ),
                 key=str,
             )
@@ -600,13 +630,15 @@ class MemorySearchIndex(_Scoped):
         self._uow.lock_log.append(f"quote-share:{quote.id}")
         return None if quote.last_sent_version is None else quote.last_sent_version.id
 
-    async def indexable_quotes(self) -> tuple[QuoteId, ...]:
+    async def indexable_quotes(self, customer_id: CustomerId | None = None) -> tuple[QuoteId, ...]:
         return tuple(
             sorted(
                 (
                     q.id
                     for q in self._s.quotes.values()
-                    if q.tenant_id == self._tenant and q.last_sent_version is not None
+                    if q.tenant_id == self._tenant
+                    and q.last_sent_version is not None
+                    and customer_id in {None, q.customer_id}
                 ),
                 key=str,
             )
@@ -1001,6 +1033,9 @@ class MemoryInvoices(_Scoped):
         self._require_stored_draft(invoice_id)
         del self._s.invoices[invoice_id]
 
+    async def has_issued(self) -> bool:
+        return any(i.tenant_id == self._tenant and i.is_issued for i in self._s.invoices.values())
+
     async def mark_issued(self, invoice: Invoice) -> None:
         self._check(invoice.tenant_id)
         if not invoice.is_issued:
@@ -1054,6 +1089,10 @@ class MemorySeriesCounters(_Scoped):
         self._uow.lock_log.append(f"series_counter:{series}:{year}")
         key = (self._tenant, series.code, year)
         return self._s.counters.setdefault(key, SeriesCounter(series, year, None, None))
+
+    async def get(self, series: Series, year: int) -> SeriesCounter:
+        stored = self._s.counters.get((self._tenant, series.code, year))
+        return stored or SeriesCounter(series, year, None, None)
 
     async def last_issue_date(self, series: Series) -> date | None:
         dates = [

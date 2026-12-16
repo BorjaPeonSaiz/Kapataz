@@ -90,7 +90,13 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from demo_billing import DemoBilling, IssuedInvoiceData, demo_billing, draft_invoice
+from demo_billing import (
+    APP_INVOICE_SERIES,
+    DemoBilling,
+    IssuedInvoiceData,
+    demo_billing,
+    draft_invoice,
+)
 from demo_history import DemoHistoryError, HistoryDocument, load_history, manifest_seed
 from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.persistence import UnitOfWorkFactory
@@ -121,7 +127,7 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.billing_record import SystemInfo
 from kapataz.domain.billing.ids import InvoiceId, PaymentId, QuoteId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.money import Money
-from kapataz.domain.billing.numbering import DocumentNumber
+from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.payment import Payment, check_payment
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.quote import (
@@ -300,6 +306,8 @@ def demo_content(
         phone=PhoneNumber.parse(pro.phone),
         email=EmailAddress.parse(pro.email),
         iban=Iban.parse(pro.iban),
+        # El histórico ya ocupa las otras series (docs/08 §4).
+        invoice_series=Series(APP_INVOICE_SERIES),
     )
     customers = {
         customer.key: Customer(
@@ -500,7 +508,11 @@ async def _issue(
         await uow.invoices.add_draft(draft)
         await uow.commit()
     issue = IssueInvoice(
-        uow_factory, FrozenClock(issued_at), NullBillingRecordSubmission(), DEMO_SYSTEM
+        uow_factory,
+        FrozenClock(issued_at),
+        NullBillingRecordSubmission(),
+        DEMO_SYSTEM,
+        real_invoicing=False,
     )
     issued = (await issue.execute(tenant_id, draft.id)).invoice
     if str(issued.number) != planned.number:

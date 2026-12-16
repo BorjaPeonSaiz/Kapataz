@@ -1,6 +1,7 @@
 """Ida y vuelta de cada repositorio de facturación contra PostgreSQL real."""
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import uuid4
@@ -35,6 +36,7 @@ from kapataz.domain.billing.tax import TaxRate, VatTreatment
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItemOrigin
 from kapataz.domain.customers.errors import DuplicateCustomerTaxIdError
 from kapataz.domain.customers.model import Customer, CustomerId
+from kapataz.domain.errors import DataModifiedError
 from kapataz.domain.settings.professional import Professional
 from kapataz.infrastructure.clock import FrozenClock
 from tests.billing_support import (
@@ -78,13 +80,21 @@ def test_profesional_ida_y_vuelta_y_sustitucion(app_factory):
         tax_id=synthetic_dni(11111111),
         address="Calle Nueva 3, 28002 Madrid",
         updated_at=datetime(2026, 11, 19, 8, 0, tzinfo=UTC),
+        lock_version=1,
     )
 
+    # Cada guardado sube la versión, y uno con una antigua se rechaza.
     assert _in_tenant(app_factory, tenant_id, lambda uow: uow.professional.get()) is None
     _in_tenant(app_factory, tenant_id, lambda uow: uow.professional.save(first))
-    assert _in_tenant(app_factory, tenant_id, lambda uow: uow.professional.get()) == first
+    assert _in_tenant(app_factory, tenant_id, lambda uow: uow.professional.get()) == replace(
+        first, lock_version=1
+    )
     _in_tenant(app_factory, tenant_id, lambda uow: uow.professional.save(changed))
-    assert _in_tenant(app_factory, tenant_id, lambda uow: uow.professional.get()) == changed
+    assert _in_tenant(app_factory, tenant_id, lambda uow: uow.professional.get()) == replace(
+        changed, lock_version=2
+    )
+    with pytest.raises(DataModifiedError):
+        _in_tenant(app_factory, tenant_id, lambda uow: uow.professional.save(changed))
 
 
 @pytest.mark.req("RF-IN-08")

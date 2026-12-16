@@ -90,10 +90,11 @@ class RecipientType(StrEnum):
     """Quién recibe la obra, para decidir el tipo de IVA (RN-F-13).
 
     ``PRIVATE`` es una persona física que usa la vivienda para fines
-    particulares. La vivienda alquilada como vivienda habitual del RDL 29/2026
-    está pendiente de decidir (HANDOFF, Bloque 8).
+    particulares. ``RENTED_DWELLING`` es el arrendador, persona o empresa, de
+    una vivienda alquilada como vivienda habitual (RDL 29/2026, ADR-033).
     """
 
     PRIVATE = "private"
     COMMUNITY = "community"
     BUSINESS = "business"
+    RENTED_DWELLING = "rented_dwelling"

@@ -21,8 +21,9 @@ import {
 } from "@/features/chat/testing";
 import { useChatStore } from "./chat";
 import { useSessionStore } from "./session";
+import { testUser } from "@/test/user";
 
-const USER = { user_id: "u1", email: "a@b.c", tenant_id: "t1" };
+const USER = testUser();
 const usage = (percent: number, over: Record<string, unknown> = {}) => ({
   percent_used: percent,
   near_limit: percent >= 80,

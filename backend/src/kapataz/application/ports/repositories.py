@@ -52,8 +52,12 @@ class ProfessionalRepository(Protocol):
         """Datos del profesional de la cuenta, o None si aún no los ha dado."""
         ...
 
-    async def save(self, professional: Professional) -> None:
-        """Crea o sustituye la única fila de la cuenta."""
+    async def save(self, professional: Professional) -> Professional:
+        """Crea o sustituye la única fila de la cuenta y la devuelve con su ``lock_version``.
+
+        Bloqueo optimista: si otro la guardó después de leer
+        ``professional.lock_version``, lanza ``DataModifiedError``.
+        """
         ...
 
 
@@ -63,6 +67,15 @@ class CustomerRepository(Protocol):
         ...
 
     async def get(self, customer_id: CustomerId) -> Customer | None: ...
+
+    async def save(self, customer: Customer) -> Customer:
+        """Guarda nombre, NIF y domicilio, y lo devuelve con su ``lock_version`` nuevo.
+
+        Lanza ``DuplicateCustomerTaxIdError`` si el NIF es de otro cliente y
+        ``DataModifiedError`` si alguien lo guardó después de leer
+        ``customer.lock_version``.
+        """
+        ...
 
     async def get_by_tax_id(self, tax_id: TaxId) -> Customer | None:
         """El cliente de la cuenta con ese NIF (RF-IN-08): el NIF es único por cuenta."""
@@ -211,6 +224,10 @@ class InvoiceRepository(Protocol):
         """Una factura nace como borrador (RF-FA-02): solo admite borradores."""
         ...
 
+    async def has_issued(self) -> bool:
+        """Si la cuenta ha emitido alguna factura: con ellas, el NIF no cambia (``docs/08`` §4)."""
+        ...
+
     async def get(self, invoice_id: InvoiceId) -> Invoice | None:
         """Borrador o emitida, con sus líneas y, si es rectificativa, lo que rectifica."""
         ...
@@ -250,6 +267,10 @@ class SeriesCounterRepository(Protocol):
         Lo crea sin carreras: dos emisiones simultáneas no crean dos contadores.
         Se llama después de bloquear la cabeza de la cadena (RN-F-07).
         """
+        ...
+
+    async def get(self, series: Series, year: int) -> SeriesCounter:
+        """El contador tal como está, sin bloquearlo ni crearlo: para enseñarlo."""
         ...
 
     async def last_issue_date(self, series: Series) -> date | None:

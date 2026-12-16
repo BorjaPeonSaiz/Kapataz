@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kapataz.application.ports.embeddings import EmbeddingModel, Vector
 from kapataz.application.ports.search import Chunk
 from kapataz.domain.billing.ids import QuoteId, QuoteVersionId
+from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import HistoricalInvoiceId, HistoricalQuoteId, SourceDocumentId
 from kapataz.infrastructure.persistence.money import money_to_cents
@@ -36,10 +37,13 @@ _LOCK_QUOTE = text(
     "SELECT id FROM historical_quotes "
     "WHERE tenant_id = :tenant_id AND source_document_id = :document_id FOR SHARE"
 )
+# Con ``customer_id``, solo los de ese cliente; con NULL, los de toda la cuenta.
 _INDEXABLE_DOCUMENTS = text(
     "SELECT source_document_id FROM historical_invoices WHERE tenant_id = :tenant_id "
+    "AND (CAST(:customer_id AS uuid) IS NULL OR customer_id = :customer_id) "
     "UNION ALL "
     "SELECT source_document_id FROM historical_quotes WHERE tenant_id = :tenant_id "
+    "AND (CAST(:customer_id AS uuid) IS NULL OR customer_id = :customer_id) "
     "ORDER BY 1"
 )
 _DELETE_CHUNKS = text(
@@ -56,8 +60,10 @@ _LAST_SENT_VERSION = text(
     "AND sent_at IS NOT NULL ORDER BY version DESC LIMIT 1"
 )
 _INDEXABLE_QUOTES = text(
-    "SELECT DISTINCT quote_id FROM quote_versions "
-    "WHERE tenant_id = :tenant_id AND sent_at IS NOT NULL ORDER BY 1"
+    "SELECT DISTINCT v.quote_id FROM quote_versions v "
+    "JOIN quotes q ON q.tenant_id = v.tenant_id AND q.id = v.quote_id "
+    "WHERE v.tenant_id = :tenant_id AND v.sent_at IS NOT NULL "
+    "AND (CAST(:customer_id AS uuid) IS NULL OR q.customer_id = :customer_id) ORDER BY 1"
 )
 _DELETE_QUOTE_CHUNKS = text(
     "DELETE FROM chunks WHERE tenant_id = :tenant_id AND quote_version_id IN ("
@@ -97,9 +103,12 @@ class SqlSearchIndexRepository:
         quote = await self._session.scalar(_LOCK_QUOTE, params)
         return None if quote is None else HistoricalQuoteId(quote)
 
-    async def indexable_documents(self) -> tuple[SourceDocumentId, ...]:
+    async def indexable_documents(
+        self, customer_id: CustomerId | None = None
+    ) -> tuple[SourceDocumentId, ...]:
         rows = await self._session.scalars(
-            _INDEXABLE_DOCUMENTS, {"tenant_id": self._scope.tenant_id}
+            _INDEXABLE_DOCUMENTS,
+            {"tenant_id": self._scope.tenant_id, "customer_id": customer_id},
         )
         return tuple(SourceDocumentId(row) for row in rows)
 
@@ -127,8 +136,10 @@ class SqlSearchIndexRepository:
         version = await self._session.scalar(_LAST_SENT_VERSION, params)
         return None if version is None else QuoteVersionId(version)
 
-    async def indexable_quotes(self) -> tuple[QuoteId, ...]:
-        rows = await self._session.scalars(_INDEXABLE_QUOTES, {"tenant_id": self._scope.tenant_id})
+    async def indexable_quotes(self, customer_id: CustomerId | None = None) -> tuple[QuoteId, ...]:
+        rows = await self._session.scalars(
+            _INDEXABLE_QUOTES, {"tenant_id": self._scope.tenant_id, "customer_id": customer_id}
+        )
         return tuple(QuoteId(row) for row in rows)
 
     async def replace_quote(

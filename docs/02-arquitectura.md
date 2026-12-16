@@ -420,13 +420,22 @@ erDiagram
     billing_records |o--o| billing_records : "encadena con el anterior"
     billing_chain_heads |o--o| billing_records : "apunta al último"
     invoices ||--o{ payments : "se cobra con"
+    payments ||--o| payment_voids : "se anula con"
 
+    professional {
+        fk tenant_id PK "una fila por cuenta"
+        text iban
+        int payment_days "30 por defecto"
+        text invoice_series "F por defecto"
+        int lock_version
+    }
     customers {
         id id PK
         fk tenant_id FK
         text tax_id "único por cuenta cuando existe"
         enum tax_id_type
         text tax_id_country
+        int lock_version "bloqueo optimista"
     }
     catalog_items {
         id id PK
@@ -454,6 +463,7 @@ erDiagram
         int validity_days "30 por defecto"
         date valid_until "solo enviada"
         timestamptz sent_at "inmutable, KZQ02"
+        text issuer_y_recipient "copia al enviar"
     }
     quote_lines {
         id id PK
@@ -469,7 +479,9 @@ erDiagram
         fk tenant_id FK
         enum actor "user, agent_confirmed, system"
         enum event_type
+        enum subject_kind "quote, invoice"
         id subject_id "sin FK"
+        fk user_id FK "de la cuenta o de su padre, KZA02"
         jsonb details "sin texto libre"
     }
     invoices {
@@ -501,12 +513,15 @@ erDiagram
         cents total_amount "base más cuota"
         cents amount_due "importe a cobrar"
         date due_date
+        text issuer_contact "copia al emitir"
+        int lock_version "solo el borrador"
     }
     invoice_lines {
         id id PK
         fk tenant_id FK
         fk invoice_id FK
         enum origin "quote, additional, prior_invoice"
+        text unit
         bool is_material
         bool outside_works
     }
@@ -544,8 +559,15 @@ erDiagram
         id id PK
         fk tenant_id FK
         fk invoice_id FK
+        enum kind "payment, refund"
         date paid_at
         enum method "cash, card, transfer, bizum, cheque, deposit"
+    }
+    payment_voids {
+        fk payment_id PK "una por movimiento"
+        fk tenant_id FK
+        fk user_id FK
+        timestamptz voided_at
     }
     submission_authorizations {
         id id PK
@@ -579,6 +601,19 @@ erDiagram
 - `audit_events`: columnas, `CHECK`, RLS y el trigger de solo inserción `KZA01` en ADR-035. `kapataz_app` solo tiene `SELECT` e `INSERT`.
 - `pending_actions`: `result_kind` (`CHECK IN ('quote', 'invoice', 'payment')`) y `result_id`, las dos nulas o las dos con valor, y solo con `status = 'executed'`; `KZR04` deja escribirlas solo en la transición de confirmada a ejecutada y `kapataz_app` gana `UPDATE (result_kind, result_id)`.
 - **Relleno de lo que cargó `seed_demo`:** en las versiones no actuales y en la actual de un presupuesto que no está en borrador, `sent_at = created_at`; `validity_days = valid_until − created_at::date` si cabe en 1..365, y si no, 30; en los borradores, `valid_until = NULL`. `seed_demo` no carga medianas: si hubiera alguna línea con mediana, la migración falla en vez de inventar su rango, como hizo la 0004 con `KZF14`.
+
+**Facturas, «Mis datos» y demostración (migración 0021, Bloque 8; ADR-024, ADR-033, ADR-035 y ADR-037).** Ninguna factura emitida ni versión enviada cambia: sus columnas nuevas quedan vacías.
+
+- `professional`: `payment_days` (de 0 a 365), `invoice_series` (nunca `P` ni `R`) y `lock_version`. En las demostraciones ya cargadas, la serie pasa a `FK`. `customers` e `invoices` ganan también `lock_version`. Guardar con uno antiguo da `DataModifiedError` (409, `datos-modificados`).
+- `sessions.in_demo`: en qué espacio trabaja la sesión (ADR-024, «Entrar en la demostración»).
+- `recipient_type` admite `rented_dwelling`, en presupuestos y facturas (ADR-033).
+- `invoices` guarda una copia del nombre comercial, el teléfono, el email y el IBAN del emisor, y `quote_versions`, de las dos partes enteras. Un `CHECK` impide rellenarlas en un borrador o en una versión sin enviar. Las rellenan las fases 2.2 y 2.5.
+- `invoice_lines.unit`, con las mismas reglas que la del presupuesto.
+- `payments.kind` y `payment_voids` (ADR-037): solo `SELECT` e `INSERT` para `kapataz_app`. `KZF10` rechaza un movimiento sobre una factura sin emitir.
+- `audit_events`: los eventos de la facturación y `subject_kind = 'invoice'`.
+- `KZA02` (`check_user_of_account`): el usuario de `conversations`, `agent_runs`, `audit_events` y `payment_voids` es de la cuenta de la fila o de su cuenta padre. Es `AFTER`, para que RLS rechace antes.
+- **Vuelta atrás:** se niega con `KZF00` si hay datos que el esquema anterior no sabe guardar.
+
 - `submission_authorizations` guarda la autorización de cada cuenta para enviar sus registros (RF-VF-07): a favor de quién, tipo de firma, documento firmado guardado con `FileStoragePort`, fecha de firma, revocación y fecha hasta la que se conserva bloqueada (RN-12). Se crea en el Bloque 12.
 
 ### 5.3 Documentos, búsqueda y agente
@@ -781,7 +816,7 @@ stateDiagram-v2
 - El trigger de inmutabilidad actúa en la BD: un `UPDATE` por SQL directo sobre una factura emitida falla, aunque no pase por el código.
 - El borrado de un espacio de demostración lo hace una función de mantenimiento que solo actúa sobre ese tipo de cuenta.
 - **Alta del espacio de demostración** (migración 0004, ADR-024): la cuenta padre fijada inserta su espacio por la política solo de `INSERT` `demo_space_from_parent`; el trigger `tenants_check_hierarchy` (`SECURITY INVOKER`) exige un padre visible y `standard` y deja inmutables `id`, `kind` y `parent_tenant_id`; el rol de la aplicación solo tiene `UPDATE (name)` en `tenants`. Antes de crear el índice único y el trigger, la migración bloquea `tenants` y falla con `KZF14` si alguna fila existente ya los incumple (S3-R-05).
-- **Códigos de error de los triggers** (SQLSTATE de clase `KZ`): `KZF00` es `TRUNCATE` y `KZFnn` sigue el número de la regla `RN-F-nn` (migración 0003). `KZF14` es el de `tenants_check_hierarchy` (migración 0004), el primero libre fuera del tramo de RN-F-01 a RN-F-13: una futura RN-F-14 tendrá que tomar otro código. `KZF08` (migración 0005) lleva dos reglas, RN-F-08 (el histórico y las extracciones no se modifican) y RN-08 (aprobado si y solo si tiene histórico); el mensaje de cada trigger empieza por la etiqueta de su regla (`RN-08:`, `RN-F-08:`). `KZR04` es el de `pending_actions_check_update` (RN-04, migración 0017) y `KZU28`, el de un periodo que no es el inicio de un mes en `global_ai_usage` (ADR-028). La migración 0019 añade `KZQ01` (número, serie, año o cliente de un presupuesto), `KZQ02` (versión enviada o sus líneas) y `KZA01` (`audit_events` solo de inserción).
+- **Códigos de error de los triggers** (SQLSTATE de clase `KZ`): `KZF00` es `TRUNCATE` y `KZFnn` sigue el número de la regla `RN-F-nn` (migración 0003). `KZF14` es el de `tenants_check_hierarchy` (migración 0004), el primero libre fuera del tramo de RN-F-01 a RN-F-13: una futura RN-F-14 tendrá que tomar otro código. `KZF08` (migración 0005) lleva dos reglas, RN-F-08 (el histórico y las extracciones no se modifican) y RN-08 (aprobado si y solo si tiene histórico); el mensaje de cada trigger empieza por la etiqueta de su regla (`RN-08:`, `RN-F-08:`). `KZR04` es el de `pending_actions_check_update` (RN-04, migración 0017) y `KZU28`, el de un periodo que no es el inicio de un mes en `global_ai_usage` (ADR-028). La migración 0019 añade `KZQ01` (número, serie, año o cliente de un presupuesto), `KZQ02` (versión enviada o sus líneas) y `KZA01` (`audit_events` solo de inserción). La 0021 añade `KZA02` (usuario de otra cuenta) y `KZF10` (cobro o devolución sobre una factura sin emitir, RN-F-10).
 - **Traducción de los códigos:** la unidad de trabajo (`infrastructure/persistence/sql_errors.py`) convierte `KZF02`, `KZF08`, `KZR04`, `KZQ01`, `KZQ02` y `KZA01` en errores de la aplicación con su slug (`DatabaseRuleError` en `application/errors.py`): `factura-emitida-inmutable`, `historico-no-modificable` o, para RN-08, `cambio-de-estado-de-documento-no-permitido`. Del mensaje solo lee esa etiqueta, nunca el resto. Los demás códigos siguen como error interno. La API no importa la persistencia (contrato de import-linter; R4-08, S4-12).
 
 ---

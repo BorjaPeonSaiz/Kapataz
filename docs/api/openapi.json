@@ -301,6 +301,88 @@
         }
       }
     },
+    "/api/auth/space": {
+      "put": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Entra en la demostración o vuelve a la cuenta propia",
+        "description": "Cambia toda la sesión, también en las demás pestañas. Cada escritura posterior manda en `X-Kapataz-Space` el espacio que la pestaña cree tener (`own`, el valor si falta, o `demo`); si no es el de la sesión, 409 `/problemas/espacio-cambiado`. 404 `/problemas/demostracion-no-disponible` si no hay datos de ejemplo. Cada inicio de sesión empieza en la cuenta propia.",
+        "operationId": "switch_space_api_auth_space_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/chat": {
       "post": {
         "tags": [
@@ -1510,6 +1592,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Datos no válidos",
             "content": {
@@ -1584,6 +1676,16 @@
           },
           "403": {
             "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3026,6 +3128,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Datos no válidos",
             "content": {
@@ -4057,6 +4169,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Datos no válidos",
             "content": {
@@ -4406,6 +4528,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Datos no válidos",
             "content": {
@@ -4576,6 +4708,16 @@
           },
           "404": {
             "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4822,6 +4964,171 @@
         }
       }
     },
+    "/api/customers/{customer_id}": {
+      "get": {
+        "tags": [
+          "clientes"
+        ],
+        "summary": "Un cliente con su NIF y su domicilio, para editarlo",
+        "operationId": "get_customer_api_customers__customer_id__get",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Customer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "clientes"
+        ],
+        "summary": "Edita el nombre, el NIF y el domicilio de un cliente",
+        "description": "Las facturas emitidas y los presupuestos enviados no cambian. 409 `/problemas/datos-modificados` si el cliente cambió desde que se leyó, o `/problemas/cliente-con-nif-repetido`. 422 `/problemas/cliente-no-valido` o `/problemas/nif-no-valido`. 403 `/problemas/suscripcion-inactiva` (RN-12).",
+        "operationId": "update_customer_api_customers__customer_id__put",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Customer Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerUpdateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/prices/usual": {
       "get": {
         "tags": [
@@ -5000,6 +5307,118 @@
           },
           "503": {
             "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/professional": {
+      "get": {
+        "tags": [
+          "mis datos"
+        ],
+        "summary": "Los datos del profesional",
+        "description": "Con qué no se puede cambiar, el número que tendría la próxima factura y si la serie choca con las facturas importadas de este año. Sin nada guardado, los valores por defecto y `name` a `null`.",
+        "operationId": "get_professional_api_professional_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "mis datos"
+        ],
+        "summary": "Guarda los datos del profesional",
+        "description": "Lo que hace falta para emitir se exige al emitir (RN-F-06). 409 `/problemas/datos-modificados` si otro dispositivo guardó antes, `/problemas/nif-con-facturas-emitidas` o `/problemas/serie-no-disponible`. 422 con el problema del dato que no vale. 403 `/problemas/suscripcion-inactiva` (RN-12).",
+        "operationId": "save_professional_api_professional_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfessionalIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfessionalOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5513,6 +5932,10 @@
               }
             ],
             "title": "Address"
+          },
+          "lock_version": {
+            "type": "integer",
+            "title": "Lock Version"
           }
         },
         "type": "object",
@@ -5520,7 +5943,8 @@
           "id",
           "name",
           "tax_id",
-          "address"
+          "address",
+          "lock_version"
         ],
         "title": "CustomerOut"
       },
@@ -5552,6 +5976,56 @@
           "has_address"
         ],
         "title": "CustomerSummaryOut"
+      },
+      "CustomerUpdateIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 250
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "lock_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Lock Version",
+            "description": "El `lock_version` que se leyó."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "tax_id",
+          "address",
+          "lock_version"
+        ],
+        "title": "CustomerUpdateIn",
+        "description": "La edición manda los tres datos: un campo que falta no borra nada por descuido."
       },
       "DocumentDetailOut": {
         "properties": {
@@ -6460,14 +6934,37 @@
           "tenant_id": {
             "type": "string",
             "format": "uuid",
-            "title": "Tenant Id"
+            "title": "Tenant Id",
+            "description": "Cuenta en la que trabaja la sesión."
+          },
+          "space": {
+            "type": "string",
+            "enum": [
+              "own",
+              "demo"
+            ],
+            "title": "Space",
+            "description": "`demo` dentro del espacio de demostración."
+          },
+          "demo_available": {
+            "type": "boolean",
+            "title": "Demo Available",
+            "description": "Si la cuenta tiene datos de ejemplo cargados."
+          },
+          "can_issue": {
+            "type": "boolean",
+            "title": "Can Issue",
+            "description": "Si en este espacio se pueden emitir facturas. El servidor lo comprueba también al emitir (ADR-012)."
           }
         },
         "type": "object",
         "required": [
           "user_id",
           "email",
-          "tenant_id"
+          "tenant_id",
+          "space",
+          "demo_available",
+          "can_issue"
         ],
         "title": "MeResponse"
       },
@@ -6872,6 +7369,260 @@
         "title": "PriceSourceOut",
         "description": "De dónde sale un precio (RN-06). La mediana lleva sus muestras y su rango (RN-07)."
       },
+      "ProfessionalIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "trade_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade Name"
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 250
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 254
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "iban": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 68
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iban"
+          },
+          "payment_days": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 0.0,
+            "title": "Payment Days"
+          },
+          "invoice_series": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Invoice Series"
+          },
+          "lock_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Lock Version",
+            "description": "El `lock_version` que se leyó."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "trade_name",
+          "tax_id",
+          "address",
+          "phone",
+          "email",
+          "iban",
+          "payment_days",
+          "invoice_series",
+          "lock_version"
+        ],
+        "title": "ProfessionalIn",
+        "description": "Se guarda todo a la vez, con botón. Solo el nombre es obligatorio."
+      },
+      "ProfessionalOut": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "`null` si todavía no se ha guardado nada."
+          },
+          "trade_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade Name"
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "iban": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iban"
+          },
+          "payment_days": {
+            "type": "integer",
+            "title": "Payment Days"
+          },
+          "invoice_series": {
+            "type": "string",
+            "title": "Invoice Series"
+          },
+          "lock_version": {
+            "type": "integer",
+            "title": "Lock Version",
+            "description": "0 si todavía no se ha guardado nada."
+          },
+          "tax_id_locked": {
+            "type": "boolean",
+            "title": "Tax Id Locked",
+            "description": "Hay facturas emitidas con este NIF."
+          },
+          "series_locked": {
+            "type": "boolean",
+            "title": "Series Locked",
+            "description": "La serie ya tiene facturas de este año."
+          },
+          "next_number": {
+            "type": "string",
+            "title": "Next Number",
+            "description": "El número que tendría la próxima factura."
+          },
+          "series_clash": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesClashOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "trade_name",
+          "tax_id",
+          "address",
+          "phone",
+          "email",
+          "iban",
+          "payment_days",
+          "invoice_series",
+          "lock_version",
+          "tax_id_locked",
+          "series_locked",
+          "next_number",
+          "series_clash"
+        ],
+        "title": "ProfessionalOut"
+      },
       "ProposedCustomerOut": {
         "properties": {
           "id": {
@@ -7110,7 +7861,8 @@
                 "enum": [
                   "private",
                   "community",
-                  "business"
+                  "business",
+                  "rented_dwelling"
                 ]
               },
               {
@@ -7210,7 +7962,8 @@
                 "enum": [
                   "private",
                   "community",
-                  "business"
+                  "business",
+                  "rented_dwelling"
                 ]
               },
               {
@@ -8012,7 +8765,8 @@
                 "enum": [
                   "private",
                   "community",
-                  "business"
+                  "business",
+                  "rented_dwelling"
                 ]
               },
               {
@@ -8341,6 +9095,53 @@
         ],
         "title": "ReviewReasonOut",
         "description": "Motivo de revisión (RF-IN-05). ``printed`` y ``expected`` solo en las cuentas."
+      },
+      "SeriesClashOut": {
+        "properties": {
+          "example": {
+            "type": "string",
+            "title": "Example",
+            "description": "Un número impreso del histórico que coincide."
+          },
+          "proposed_series": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposed Series",
+            "description": "Una serie libre, si se encuentra."
+          }
+        },
+        "type": "object",
+        "required": [
+          "example",
+          "proposed_series"
+        ],
+        "title": "SeriesClashOut",
+        "description": "La serie parece la de las facturas importadas de este año (D4)."
+      },
+      "SpaceRequest": {
+        "properties": {
+          "space": {
+            "type": "string",
+            "enum": [
+              "own",
+              "demo"
+            ],
+            "title": "Space"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "space"
+        ],
+        "title": "SpaceRequest",
+        "description": "Solo el espacio: ningún endpoint acepta el id de una cuenta (S3-09)."
       },
       "SuspiciousContentOut": {
         "properties": {

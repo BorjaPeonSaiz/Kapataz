@@ -193,7 +193,9 @@ async def issue(factory: UnitOfWorkFactory, draft: Invoice) -> Invoice:
         await uow.set_tenant(draft.tenant_id)
         await uow.invoices.add_draft(draft)
         await uow.commit()
-    use_case = IssueInvoice(factory, FrozenClock(ISSUE_AT), NullBillingRecordSubmission(), SYSTEM)
+    use_case = IssueInvoice(
+        factory, FrozenClock(ISSUE_AT), NullBillingRecordSubmission(), SYSTEM, real_invoicing=True
+    )
     return (await use_case.execute(draft.tenant_id, draft.id)).invoice
 
 

@@ -97,6 +97,7 @@ from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.infrastructure.persistence.money import cents_to_money
 from kapataz.infrastructure.persistence.search_index_repository import vector_literal
+from kapataz.infrastructure.persistence.session_config import set_statement_timeout, set_tenant
 
 # Candidatos de cada lista y fragmentos de un mismo documento entre ellos.
 CANDIDATES: Final = 100
@@ -109,11 +110,8 @@ STATEMENT_TIMEOUT: Final = "2s"
 
 _log = structlog.get_logger(__name__)
 
-_SET_TENANT = text("SELECT set_config('app.tenant_id', :tenant_id, true)")
 # Primera sentencia de la transacción: después ya no se puede cambiar.
 _SNAPSHOT = text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-# Literal: SET no admite parámetros.
-_TIMEOUT = text("SET LOCAL statement_timeout = '2s'")
 _WORD = re.compile(r"\w+(?:-\w+)*")
 
 # El documento de cada fragmento: el importado, por su factura o su presupuesto
@@ -302,8 +300,8 @@ class HybridPostgresSearch:
         """Una transacción de solo lectura, en una sola instantánea, con la cuenta fijada."""
         async with self._engine.connect() as conn, conn.begin():
             await conn.execute(_SNAPSHOT)
-            await conn.execute(_TIMEOUT)
-            await conn.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})
+            await set_statement_timeout(conn, STATEMENT_TIMEOUT)
+            await set_tenant(conn, tenant_id)
             yield conn
 
     async def _rankings(

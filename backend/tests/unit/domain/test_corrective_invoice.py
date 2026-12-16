@@ -171,7 +171,7 @@ def test_la_rectificativa_de_fases_tampoco_va_al_10_con_una_empresa():
         QUOTE_VERSION, recipient_type=RecipientType.BUSINESS, dwelling_over_two_years=None
     )
 
-    with pytest.raises(InvalidInvoiceError, match=r"^El 10 % exige"):
+    with pytest.raises(InvalidInvoiceError, match=r"no admiten el 10 %"):
         issue(_overbilling_corrective(REDUCED), version=version)
 
 

@@ -64,13 +64,19 @@ class SqlSeriesCounterRepository:
                 .with_for_update()
             )
         ).one()
-        last_number, last_issue_date = row
-        return SeriesCounter(
-            series=series,
-            year=year,
-            last_number=None if last_number == 0 else DocumentNumber(series, year, last_number),
-            last_issue_date=last_issue_date,
-        )
+        return _counter(series, year, *row)
+
+    async def get(self, series: Series, year: int) -> SeriesCounter:
+        row = (
+            await self._session.execute(
+                select(SeriesCounterRow.last_number, SeriesCounterRow.last_issue_date).where(
+                    SeriesCounterRow.tenant_id == self._scope.tenant_id,
+                    SeriesCounterRow.series == series.code,
+                    SeriesCounterRow.year == year,
+                )
+            )
+        ).one_or_none()
+        return _counter(series, year, *(row or (0, None)))
 
     async def last_issue_date(self, series: Series) -> date | None:
         result: date | None = await self._session.scalar(
@@ -98,6 +104,17 @@ class SqlSeriesCounterRepository:
                 last_issue_date=counter.last_issue_date,
             )
         )
+
+
+def _counter(
+    series: Series, year: int, last_number: int, last_issue_date: date | None
+) -> SeriesCounter:
+    return SeriesCounter(
+        series=series,
+        year=year,
+        last_number=None if last_number == 0 else DocumentNumber(series, year, last_number),
+        last_issue_date=last_issue_date,
+    )
 
 
 @dataclass(frozen=True, slots=True)

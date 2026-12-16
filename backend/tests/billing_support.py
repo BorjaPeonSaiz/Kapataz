@@ -90,18 +90,28 @@ async def create_account(
                 created_at=SEED_AT,
             )
         )
-        if with_professional:
-            await uow.professional.save(
-                Professional(
-                    tenant_id=tenant_id,
-                    name="Reformas Ejemplo",
-                    tax_id=ISSUER_TAX_ID,
-                    address=professional_address,
-                    updated_at=SEED_AT,
-                )
-            )
         await uow.commit()
+    if with_professional:
+        await save_issuer(factory, tenant_id, address=professional_address)
     return tenant_id
+
+
+async def save_issuer(
+    factory: UnitOfWorkFactory, tenant_id: TenantId, *, address: str | None = ISSUER_ADDRESS
+) -> None:
+    """Los datos del emisor, también para un espacio de demostración."""
+    async with factory() as uow:
+        await uow.set_tenant(tenant_id)
+        await uow.professional.save(
+            Professional(
+                tenant_id=tenant_id,
+                name="Reformas Ejemplo",
+                tax_id=ISSUER_TAX_ID,
+                address=address,
+                updated_at=SEED_AT,
+            )
+        )
+        await uow.commit()
 
 
 async def add_account_user(factory: UnitOfWorkFactory, tenant_id: TenantId) -> UserId:

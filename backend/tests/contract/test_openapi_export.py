@@ -92,6 +92,15 @@ _QUOTE_ROUTES = {
 }
 
 
+_BILLING_ROUTES = {
+    ("put", "/api/auth/space"),
+    ("get", "/api/professional"),
+    ("put", "/api/professional"),
+    ("get", "/api/customers/{customer_id}"),
+    ("put", "/api/customers/{customer_id}"),
+}
+
+
 def _schema():
     return json.loads(_tool().OPENAPI_PATH.read_text(encoding="utf-8"))
 
@@ -118,6 +127,7 @@ def test_contrato_publica_las_rutas_de_la_ingesta():
         | {(m, p) for p in _BLOCK_1_PATHS for m in paths[p]}
         | _PENDING_ACTION_ROUTES
         | _QUOTE_ROUTES
+        | _BILLING_ROUTES
     )
     content_of = {
         (method, path): {
@@ -377,3 +387,17 @@ def test_contrato_de_presupuestos_no_publica_importes_como_numeros():
         if field in money_fields and _is_number(spec)
     )
     assert numeric == []
+
+
+@pytest.mark.req("RF-CF-04")
+def test_contrato_publica_el_409_de_espacio_cambiado_en_toda_escritura():
+    # Lo comprueba la autenticación, no cada ruta: una escritura nueva no puede
+    # quedarse sin publicarlo. Las rutas de la cuenta no comparan el espacio.
+    missing = sorted(
+        (method, path)
+        for path, operations in _schema()["paths"].items()
+        if not path.startswith("/api/auth/")
+        for method, operation in operations.items()
+        if method != "get" and "409" not in operation["responses"]
+    )
+    assert missing == []

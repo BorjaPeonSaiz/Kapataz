@@ -31,11 +31,13 @@ from kapataz.application.ai_usage.metering import (
 from kapataz.application.ai_usage.monthly_usage import MonthlyUsageReader
 from kapataz.application.interpretation.account_dictionary import UnitOfWorkAccountDictionary
 from kapataz.application.interpretation.interpreter import LlmDocumentInterpreter
+from kapataz.application.paying_account import PayingAccountSubscriptions
 from kapataz.application.ports.agent import AgentStore
 from kapataz.application.ports.document_changes import DocumentChangeFeed
 from kapataz.application.ports.email import EmailPort
 from kapataz.application.ports.embeddings import EmbeddingPort
 from kapataz.application.ports.file_storage import FileStoragePort
+from kapataz.application.ports.fiscal import BillingRecordSubmissionPort
 from kapataz.application.ports.ingestion import DocumentInterpreterPort
 from kapataz.application.ports.llm import LlmPort
 from kapataz.application.ports.pdf_render import PdfRenderPort
@@ -47,6 +49,7 @@ from kapataz.application.ports.structured_llm import AiSettingsPort, StructuredL
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.ports.suspicious_sources import SuspiciousSourcesPort
 from kapataz.application.services import AppServices
+from kapataz.application.use_cases.account_space import GetSpaceStatus, SwitchAccountSpace
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
@@ -62,7 +65,9 @@ from kapataz.application.use_cases.catalog.suggestions import (
 from kapataz.application.use_cases.catalog.update_catalog_item import UpdateCatalogItem
 from kapataz.application.use_cases.check_health import CheckHealth
 from kapataz.application.use_cases.customers.create_customer import CreateCustomer
+from kapataz.application.use_cases.customers.get_customer import GetCustomer
 from kapataz.application.use_cases.customers.search_customers import SearchCustomers
+from kapataz.application.use_cases.customers.update_customer import UpdateCustomer
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
 from kapataz.application.use_cases.documents.correct_extraction import CorrectExtraction
 from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
@@ -92,6 +97,8 @@ from kapataz.application.use_cases.pending_actions.discard_pending_action import
 )
 from kapataz.application.use_cases.pending_actions.get_pending_action import GetPendingAction
 from kapataz.application.use_cases.prices.propose_quote_lines import ProposeQuoteLines
+from kapataz.application.use_cases.professional.get_professional import GetProfessional
+from kapataz.application.use_cases.professional.save_professional import SaveProfessional
 from kapataz.application.use_cases.purge_expired_conversations import PurgeExpiredConversations
 from kapataz.application.use_cases.queries.usual_price import GetUsualPrice
 from kapataz.application.use_cases.quotes.accept_quote import AcceptQuote
@@ -122,6 +129,7 @@ from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.email.smtp_email import SmtpEmail
 from kapataz.infrastructure.embeddings.local_embeddings import LocalEmbeddings
+from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
 from kapataz.infrastructure.llm.claude_chat import ClaudeLlm
 from kapataz.infrastructure.llm.claude_structured import ClaudeStructuredLlm
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
@@ -200,6 +208,8 @@ def build_services(
     chat_admission: ChatAdmission | None = None,
     pdf_render: PdfRenderPort | None = None,
 ) -> AppServices:
+    # En la demostración, la suscripción es la de la cuenta que paga (RN-12).
+    subscriptions = PayingAccountSubscriptions(subscriptions, uow_factory)
     # Una sola instancia: lo que firma el agente es lo que se comprueba al confirmar,
     # también con el secreto efímero de local.
     signer = build_pending_action_signer(settings)
@@ -228,6 +238,10 @@ def build_services(
         log_in=LogIn(uow_factory, hasher, clock),
         log_out=LogOut(uow_factory, clock),
         authenticate_session=AuthenticateSession(uow_factory, clock),
+        switch_account_space=SwitchAccountSpace(uow_factory),
+        get_space_status=GetSpaceStatus(
+            uow_factory, real_invoicing=settings.real_invoicing_enabled
+        ),
         stream_chat_reply=StreamChatReply(
             orchestrator,
             subscriptions,
@@ -283,6 +297,10 @@ def build_services(
         dismiss_catalog_suggestion=DismissCatalogSuggestion(uow_factory, clock, subscriptions),
         search_customers=SearchCustomers(uow_factory),
         create_customer=CreateCustomer(uow_factory, clock, subscriptions),
+        get_customer=GetCustomer(uow_factory),
+        update_customer=UpdateCustomer(uow_factory, subscriptions),
+        get_professional=GetProfessional(uow_factory, clock),
+        save_professional=SaveProfessional(uow_factory, clock, subscriptions),
     )
 
 
@@ -434,6 +452,21 @@ def build_email(settings: Settings) -> EmailPort:
             )
 
 
+def build_billing_submission(settings: Settings) -> BillingRecordSubmissionPort:
+    """Envío de los registros de facturación. Hasta el Bloque 12 no envía nada (ADR-012).
+
+    Con la emisión real abierta y sin envío a la AEAT, la app no arranca: así
+    no se puede abrir por error.
+    """
+    if settings.real_invoicing_enabled:
+        msg = (
+            "REAL_INVOICING_ENABLED=true necesita el envío a la AEAT, que llega en el "
+            "Bloque 12 (ADR-012)."
+        )
+        raise ValueError(msg)
+    return NullBillingRecordSubmission()
+
+
 def build_embeddings(settings: Settings) -> EmbeddingPort | None:
     """El modelo de embeddings en uso (ADR-007), sin cargarlo: se carga en el primer cálculo.
 
@@ -446,6 +479,9 @@ def build_embeddings(settings: Settings) -> EmbeddingPort | None:
 
 
 def build_container(settings: Settings) -> Container:
+    # Antes que nada: con la emisión real abierta sin envío, no hay app. El
+    # adaptador lo usará ``IssueInvoice`` cuando se conecte (fase 2.2).
+    build_billing_submission(settings)
     engine = create_engine(settings.database_url)
     document_changes = PostgresDocumentChangeFeed(engine)
     uow_factory = SqlAlchemyUnitOfWorkFactory(engine)

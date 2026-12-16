@@ -101,10 +101,44 @@ $$
 )
 
 
+# La 0021 tampoco se deshace con datos de facturación que la 0020 no sabe
+# guardar (KZF00). Solo aquí, en la base desechable de las pruebas, se quitan
+# con los triggers de inmutabilidad desactivados mientras dura la limpieza.
+_DROP_BILLING_OF_0021 = text(
+    """
+DO $$
+DECLARE
+    tbl text;
+BEGIN
+    IF to_regclass('public.payment_voids') IS NOT NULL THEN
+        FOREACH tbl IN ARRAY ARRAY['audit_events', 'invoices', 'quote_versions', 'payments',
+                                   'payment_voids'] LOOP
+            EXECUTE format('ALTER TABLE public.%I DISABLE TRIGGER USER', tbl);
+        END LOOP;
+        DELETE FROM public.payment_voids;
+        DELETE FROM public.payments WHERE kind <> 'payment';
+        DELETE FROM public.audit_events WHERE event_type NOT LIKE 'quote%'
+            OR event_type = 'quote_billing_closed';
+        UPDATE public.invoices SET recipient_type = 'private'
+            WHERE recipient_type = 'rented_dwelling';
+        UPDATE public.quote_versions SET recipient_type = 'private'
+            WHERE recipient_type = 'rented_dwelling';
+        FOREACH tbl IN ARRAY ARRAY['audit_events', 'invoices', 'quote_versions', 'payments',
+                                   'payment_voids'] LOOP
+            EXECUTE format('ALTER TABLE public.%I ENABLE TRIGGER USER', tbl);
+        END LOOP;
+    END IF;
+END
+$$
+"""
+)
+
+
 async def _downgrade_to_base(database: TestDatabase) -> None:
     engine = database.engine(OWNER_ROLE)
     async with engine.begin() as connection:
         await connection.execute(_DROP_DRAFTS_WITHOUT_RECIPIENT)
+        await connection.execute(_DROP_BILLING_OF_0021)
     await engine.dispose()
     await run_alembic(database, lambda config: command.downgrade(config, "base"))
 

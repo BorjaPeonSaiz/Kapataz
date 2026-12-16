@@ -2,9 +2,25 @@
 
 from fastapi import APIRouter, Request, Response, status
 
-from kapataz.api.dependencies import Cookies, Csrf, CurrentUser, Services
+from kapataz.api.dependencies import (
+    SPACE_HEADER,
+    Cookies,
+    Csrf,
+    CurrentUser,
+    Services,
+    SwitchingUser,
+    session_user,
+)
 from kapataz.api.errors import problem_openapi_responses
-from kapataz.api.schemas.auth import LoginRequest, MeResponse, RegisterRequest, VerifyEmailRequest
+from kapataz.api.schemas.auth import (
+    LoginRequest,
+    MeResponse,
+    RegisterRequest,
+    SpaceRequest,
+    VerifyEmailRequest,
+)
+from kapataz.application.services import AppServices
+from kapataz.domain.accounts.model import AccountSpace, AuthenticatedUser
 
 router = APIRouter(prefix="/auth", tags=["cuentas"])
 
@@ -109,5 +125,37 @@ async def logout(request: Request, services: Services, tokens: Csrf, cookies: Co
     summary="Usuario de la sesión",
     responses=problem_openapi_responses(401),
 )
-async def me(user: CurrentUser) -> MeResponse:
-    return MeResponse(user_id=user.user_id, email=user.email, tenant_id=user.tenant_id)
+async def me(user: CurrentUser, services: Services) -> MeResponse:
+    return await _me(user, services)
+
+
+@router.put(
+    "/space",
+    response_model=MeResponse,
+    summary="Entra en la demostración o vuelve a la cuenta propia",
+    description=(
+        "Cambia toda la sesión, también en las demás pestañas. Cada escritura posterior manda "
+        f"en `{SPACE_HEADER}` el espacio que la pestaña cree tener (`own`, el valor si falta, o "
+        "`demo`); si no es el de la sesión, 409 `/problemas/espacio-cambiado`. 404 "
+        "`/problemas/demostracion-no-disponible` si no hay datos de ejemplo. Cada inicio de "
+        "sesión empieza en la cuenta propia."
+    ),
+    responses=problem_openapi_responses(401, 403, 404, 422),
+)
+async def switch_space(
+    body: SpaceRequest, request: Request, user: SwitchingUser, services: Services
+) -> MeResponse:
+    await services.switch_account_space.execute(user, AccountSpace(body.space))
+    return await _me(await session_user(request, services, recheck=True), services)
+
+
+async def _me(user: AuthenticatedUser, services: AppServices) -> MeResponse:
+    space = await services.get_space_status.execute(user)
+    return MeResponse(
+        user_id=user.user_id,
+        email=user.email,
+        tenant_id=user.tenant_id,
+        space=user.space.value,
+        demo_available=space.demo_available,
+        can_issue=space.can_issue,
+    )

@@ -29,7 +29,7 @@ QuoteStatusValue = Literal[
     "draft", "sent", "accepted", "rejected", "expired", "partially_invoiced", "invoiced"
 ]
 VersionStateValue = Literal["draft", "sent", "superseded"]
-RecipientTypeValue = Literal["private", "community", "business"]
+RecipientTypeValue = Literal["private", "community", "business", "rented_dwelling"]
 PriceSourceKindValue = Literal["catalog", "history_median", "similar_quote", "manual", "none"]
 PriceReferenceKindValue = Literal["catalog_item", "quote", "historical_quote"]
 MissingFieldValue = Literal["lines", "line_price", "recipient_type", "dwelling_over_two_years"]
@@ -386,6 +386,15 @@ class CustomerIn(_Input):
     name: str = Field(min_length=1, max_length=MAX_PARTY_NAME_LENGTH)
     tax_id: str | None = Field(default=None, max_length=20)
     address: str | None = Field(default=None, max_length=MAX_ADDRESS_LENGTH)
+
+
+class CustomerUpdateIn(_Input):
+    """La edición manda los tres datos: un campo que falta no borra nada por descuido."""
+
+    name: str = Field(min_length=1, max_length=MAX_PARTY_NAME_LENGTH)
+    tax_id: str | None = Field(max_length=20)
+    address: str | None = Field(max_length=MAX_ADDRESS_LENGTH)
+    lock_version: int = Field(ge=0, description="El `lock_version` que se leyó.")
 
 
 # ------------------------------------------------------------------ precio habitual

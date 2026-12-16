@@ -28,6 +28,12 @@ class InvalidSeriesError(DomainError):
     slug = "serie-no-valida"
 
 
+class SeriesNotAvailableError(DomainError):
+    """Serie reservada, ocupada por el histórico de este año o ya fijada (D4)."""
+
+    slug = "serie-no-disponible"
+
+
 class InvalidDocumentNumberError(DomainError):
     slug = "numero-no-valido"
 

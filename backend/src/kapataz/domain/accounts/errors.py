@@ -77,3 +77,15 @@ class TenantAlreadyExistsError(DomainError):
     """Ya hay una cuenta con ese id: dos altas del mismo espacio a la vez."""
 
     slug = "cuenta-ya-existe"
+
+
+class DemoSpaceUnavailableError(DomainError):
+    """La cuenta no tiene espacio de demostración en el que entrar (RF-CF-04)."""
+
+    slug = "demostracion-no-disponible"
+
+
+class SpaceChangedError(DomainError):
+    """La pestaña cree trabajar en otro espacio que el de la sesión (``docs/08`` §6.2)."""
+
+    slug = "espacio-cambiado"

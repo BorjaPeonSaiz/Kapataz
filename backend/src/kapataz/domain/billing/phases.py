@@ -34,9 +34,9 @@ from kapataz.domain.billing.tax import VatTreatment
 # Texto de la línea que resta una fase anterior en la factura final. Es
 # contenido de la factura, no de la interfaz; si cambia, se cambia aquí.
 PRIOR_INVOICE_LINE_TEMPLATE = "A deducir: factura {number} de {issue_date}"
-# ADR-033, «Pendiente para cerrar», punto 3: clase provisional de la
-# rectificativa que corrige fases facturadas de más (art. 80.Dos de la Ley
-# del IVA), también cuando rectifica varias facturas.
+# Clase de la rectificativa que corrige fases facturadas de más (art. 80.Dos de
+# la Ley del IVA), también cuando rectifica varias facturas. La tiene que
+# confirmar el asesor fiscal (ADR-033, «Pendiente legal», punto 3).
 OVERBILLING_INVOICE_TYPE = InvoiceType.R1
 _PRIOR_PHASES = frozenset({BillingPhase.ADVANCE, BillingPhase.PROGRESS})
 _REALIZED_ORIGINS = frozenset({LineOrigin.QUOTE, LineOrigin.ADDITIONAL})

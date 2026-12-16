@@ -60,7 +60,7 @@ from kapataz.domain.billing.works_vat import (
     material_share,
     requires_dwelling_age,
 )
-from kapataz.domain.catalog.model import MAX_UNIT_LENGTH
+from kapataz.domain.catalog.model import MAX_UNIT_LENGTH, is_unit_text
 from kapataz.domain.catalog.usual_price import MIN_SAMPLES, UsualPrice
 from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import CustomerId
@@ -222,11 +222,6 @@ class ReplacedProposal:
             raise InvalidQuoteError("El precio de la mediana está dentro de su rango (RN-07).")
 
 
-def is_unit_text(value: str) -> bool:
-    """Si ``value`` vale como unidad de una línea («ud», «m2», «h»)."""
-    return is_trimmed_text(value, MAX_UNIT_LENGTH) and value.isprintable()
-
-
 @dataclass(frozen=True, slots=True, kw_only=True)
 class QuoteLine:
     """Línea de presupuesto. Puede quedar sin precio si no hay origen (RN-06).
@@ -321,6 +316,7 @@ class QuoteLine:
             outside_works=self.outside_works,
             origin=LineOrigin.QUOTE,
             quote_line_id=self.id,
+            unit=self.unit,
         )
 
 

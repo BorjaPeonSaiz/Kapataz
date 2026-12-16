@@ -3,7 +3,9 @@
 Todo ocurre en una sola transacción. Si algo falla, se deshace entero y no se
 consume ningún número, así que no quedan huecos (RN-F-01). Los bloqueos se
 toman en este orden, el mismo en toda operación que añade un registro de
-facturación (RN-F-07), para que dos emisiones no se bloqueen entre sí:
+facturación (RN-F-07), para que dos emisiones no se bloqueen entre sí. Antes
+que ninguno se comprueba dónde se emite: mientras quede un pendiente legal,
+solo en un espacio de demostración (RN-13, ADR-012).
 
 1. la fila del borrador (``get_for_update``), para que nadie cambie sus líneas
    ni lo emita otra vez mientras se numera;
@@ -20,10 +22,11 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import uuid4
 
+from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.fiscal import BillingRecordSubmissionPort
 from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
 from kapataz.application.ports.repositories import SeriesCounter
-from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.accounts.model import TenantId, TenantKind
 from kapataz.domain.billing.billing_record import BillingRecord, SystemInfo, registration_record
 from kapataz.domain.billing.errors import (
     InvoiceAlreadyIssuedError,
@@ -47,14 +50,20 @@ class IssuedInvoice:
     record: BillingRecord
 
 
+class RealInvoicingDisabledError(ApplicationError):
+    """Emitir en una cuenta normal con pendientes legales abiertos (RN-13, ADR-012)."""
+
+    slug = "emision-solo-en-demostracion"
+
+
 class IssueInvoice:
     """Convierte un borrador en una factura numerada e inmutable con su registro encadenado.
 
-    ``system`` es el bloque SistemaInformatico de los registros (ADR-012).
-    Todavía no lo compone ``bootstrap.py``: el caso de uso se conecta a la app
-    con el router de facturas (Bloques 7 y 8, con el NIF de KodigoLab y el
-    número de instalación configurables). Hasta entonces solo lo construyen
-    las pruebas.
+    ``system`` es el bloque SistemaInformatico de los registros (ADR-012), y
+    ``real_invoicing``, si se puede emitir fuera de la demostración
+    (``REAL_INVOICING_ENABLED``). Todavía no lo compone ``bootstrap.py``: se
+    conecta a la app con el router de facturas (fase 2.2 del Bloque 8). Hasta
+    entonces solo lo construyen las pruebas y ``seed_demo``.
     """
 
     def __init__(
@@ -63,15 +72,19 @@ class IssueInvoice:
         clock: Clock,
         submission: BillingRecordSubmissionPort,
         system: SystemInfo,
+        *,
+        real_invoicing: bool,
     ) -> None:
         self._uow_factory = uow_factory
         self._clock = clock
         self._submission = submission
         self._system = system
+        self._real_invoicing = real_invoicing
 
     async def execute(self, tenant_id: TenantId, invoice_id: InvoiceId) -> IssuedInvoice:
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
+            await self._require_allowed_here(uow, tenant_id)
             # Bloqueo 1: la fila del borrador.
             draft = await uow.invoices.get_for_update(invoice_id)
             if draft is None:
@@ -131,6 +144,15 @@ class IssueInvoice:
 
             await uow.commit()
         return IssuedInvoice(invoice=issued, record=record)
+
+    async def _require_allowed_here(self, uow: UnitOfWork, tenant_id: TenantId) -> None:
+        """El tipo de cuenta sale de ``tenants``, nunca de quien llama."""
+        if self._real_invoicing:
+            return
+        tenant = await uow.accounts.get_tenant(tenant_id)
+        if tenant is None or tenant.kind is not TenantKind.DEMO:
+            msg = "Todavía solo se pueden emitir facturas en la demostración."
+            raise RealInvoicingDisabledError(msg)
 
     @staticmethod
     async def _parties(uow: UnitOfWork, draft: Invoice) -> tuple[Party, Party]:

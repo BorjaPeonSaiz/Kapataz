@@ -280,8 +280,13 @@ class SearchIndexRepository(Protocol):
         """
         ...
 
-    async def indexable_documents(self) -> tuple[SourceDocumentId, ...]:
-        """Los documentos de la cuenta con histórico (los aprobados), para reindexarlos."""
+    async def indexable_documents(
+        self, customer_id: CustomerId | None = None
+    ) -> tuple[SourceDocumentId, ...]:
+        """Los documentos con histórico (los aprobados), para reindexarlos.
+
+        Los de toda la cuenta o, con ``customer_id``, solo los de ese cliente.
+        """
         ...
 
     async def lock_quote(self, quote_id: QuoteId) -> QuoteVersionId | None:
@@ -294,8 +299,8 @@ class SearchIndexRepository(Protocol):
         """
         ...
 
-    async def indexable_quotes(self) -> tuple[QuoteId, ...]:
-        """Los presupuestos de la cuenta con alguna versión enviada, para reindexarlos."""
+    async def indexable_quotes(self, customer_id: CustomerId | None = None) -> tuple[QuoteId, ...]:
+        """Los presupuestos con alguna versión enviada, de la cuenta o de un cliente."""
         ...
 
     async def replace_quote(

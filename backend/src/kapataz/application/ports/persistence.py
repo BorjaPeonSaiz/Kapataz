@@ -25,6 +25,7 @@ from kapataz.application.ports.repositories import (
 from kapataz.application.ports.search import IndexingQueue, SearchIndexRepository
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import (
+    AccountSpace,
     EmailVerification,
     Session,
     SessionId,
@@ -104,6 +105,10 @@ class AccountRepository(Protocol):
 
     async def touch_session(self, session_id: SessionId, at: datetime) -> None: ...
 
+    async def set_session_space(self, session_id: SessionId, space: AccountSpace) -> None:
+        """Pasa la sesión a la cuenta del usuario o a su demostración (ADR-024)."""
+        ...
+
     async def revoke_session(self, session_id: SessionId, at: datetime) -> None: ...
 
     async def revoke_all_sessions(self, user_id: UserId, at: datetime) -> None:
@@ -123,7 +128,8 @@ class AccountRepository(Protocol):
 
         Las tareas que recorren las cuentas una a una (la retención de las
         conversaciones) parten de aquí y fijan cada cuenta en su transacción.
-        Una conversación siempre es de un usuario de su cuenta (migración 0017).
+        No incluye los espacios de demostración, que no tienen usuarios propios:
+        quien los necesite los deriva con ``demo_tenant_id``.
         """
         ...
 

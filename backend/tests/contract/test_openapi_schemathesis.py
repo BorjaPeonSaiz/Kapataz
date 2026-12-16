@@ -311,6 +311,55 @@ def test_presupuestos_y_catalogo_cumplen_el_contrato_en_su_camino_feliz(
     _call(api_schema, session, "GET", "/api/prices/usual", query={"concept": "alicatado"})
 
 
+@pytest.mark.req("RF-CF-01", "RN-F-06")
+def test_mis_datos_y_la_edicion_de_clientes_cumplen_el_contrato_en_su_camino_feliz(
+    api_schema: Any, app_harness: tuple[Any, _Session, Harness]
+) -> None:
+    """Con datos al azar casi todo acaba en 422 o 404: aquí se guarda de verdad."""
+    _, session, _ = app_harness
+    session.ensure_logged_in()
+    current = _call(api_schema, session, "GET", "/api/professional")
+    saved = _call(
+        api_schema,
+        session,
+        "PUT",
+        "/api/professional",
+        body={
+            "name": "Profesional del contrato",
+            "trade_name": None,
+            "tax_id": None,
+            "address": "Calle Inventada 1",
+            "phone": None,
+            "email": None,
+            "iban": None,
+            "payment_days": 30,
+            "invoice_series": current["invoice_series"],
+            "lock_version": current["lock_version"],
+        },
+    )
+    assert saved["name"] == "Profesional del contrato"
+
+    customer = _call(
+        api_schema, session, "POST", "/api/customers", body={"name": "Cliente por editar"}
+    )
+    path = {"customer_id": customer["id"]}
+    read = _call(api_schema, session, "GET", "/api/customers/{customer_id}", path_parameters=path)
+    edited = _call(
+        api_schema,
+        session,
+        "PUT",
+        "/api/customers/{customer_id}",
+        path_parameters=path,
+        body={
+            "name": "Cliente editado",
+            "tax_id": None,
+            "address": None,
+            "lock_version": read["lock_version"],
+        },
+    )
+    assert edited["name"] == "Cliente editado"
+
+
 @pytest.mark.req("RN-06", "RN-07", "RF-CF-02")
 def test_propuesta_de_precio_y_sugerencias_cumplen_el_contrato_en_su_camino_feliz(
     api_schema: Any, app_harness: tuple[Any, _Session, Harness]

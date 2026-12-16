@@ -13,6 +13,7 @@ import { PROBLEM } from "@/api/problem";
 import { listAllDocuments, type DocumentSummary } from "@/features/documents/api";
 import { useDocumentsStore } from "./documents";
 import { useSessionStore } from "./session";
+import { testUser } from "@/test/user";
 
 const enc = new TextEncoder();
 const ID_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -208,7 +209,7 @@ describe("store de documentos", () => {
         }),
     });
     const session = useSessionStore();
-    session.user = { user_id: "u", email: "a@b.c", tenant_id: "t" };
+    session.user = testUser({ user_id: "u" });
     const store = useDocumentsStore();
     await store.connect();
     expect(session.user).toBeNull();
@@ -330,7 +331,7 @@ describe("store de documentos", () => {
     const stream = sseStream();
     route({ list: () => page([doc(ID_A)]), events: () => stream.response });
     const session = useSessionStore();
-    session.user = { user_id: "u", email: "a@b.c", tenant_id: "t" };
+    session.user = testUser({ user_id: "u" });
     const store = useDocumentsStore();
     void store.connect();
     stream.send("ready");

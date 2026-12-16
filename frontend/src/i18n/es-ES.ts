@@ -105,6 +105,20 @@ export default {
       suggestionUnavailable:
         "Esta sugerencia ya no está disponible: tu histórico ha cambiado desde que la viste.",
       queryTimeout: "Consultar tus precios está tardando demasiado. Inténtalo de nuevo.",
+      spaceChanged:
+        "Has entrado o salido de la demostración en otra pestaña. Recarga esta para seguir. No se ha guardado nada.",
+      demoUnavailable: "Todavía no hay datos de ejemplo en tu cuenta.",
+      issueOnlyInDemo:
+        "Todavía no se pueden emitir facturas reales con Kapataz. Puedes probarlo en la demostración.",
+      dataModified: "Estos datos han cambiado en otro sitio. Carga lo último para seguir editando.",
+      professionalInvalid: "Tus datos no son válidos. Revísalos e inténtalo de nuevo.",
+      phoneInvalid: "El teléfono no es válido. Revisa que lo has escrito bien.",
+      ibanInvalid: "El IBAN no es válido. Revisa que lo has escrito bien.",
+      taxIdLocked:
+        "Ya hay facturas emitidas con tu NIF, así que no se puede cambiar. Consúltalo con tu gestoría.",
+      seriesInvalid:
+        "La serie no es válida. Usa de 1 a 10 letras o cifras, empezando por una letra.",
+      seriesUnavailable: "Esa serie no se puede usar. Elige otra.",
       unknown:
         "No se ha podido completar la acción. Inténtalo de nuevo; si sigue igual, escríbenos.",
     },

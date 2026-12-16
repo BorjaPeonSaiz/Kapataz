@@ -246,7 +246,7 @@ def test_la_lectura_solo_exige_la_presencia_no_la_regla_del_tipo():
         )
     )
     fields = _fields(issued) | {"recipient_type": RecipientType.BUSINESS}
-    with pytest.raises(InvalidInvoiceError, match=r"^El 10 % exige"):
+    with pytest.raises(InvalidInvoiceError, match=r"no admiten el 10 %"):
         Invoice(**fields)
 
     stored = Invoice(**fields, issued_amounts=_amounts(issued.totals))

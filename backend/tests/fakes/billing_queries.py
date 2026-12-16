@@ -36,6 +36,7 @@ class ScriptedBillingQueries:
     invoices: tuple[InvoiceSummary, ...] = ()
     quotes: tuple[QuoteSummary, ...] = ()
     unpaid: tuple[UnpaidInvoice, ...] = ()
+    printed_numbers: tuple[str, ...] = ()
     # (método, cuenta fijada, argumentos) de cada llamada.
     calls: list[tuple[str, UUID, dict[str, Any]]] = field(default_factory=list)
     _tenant: UUID | None = None
@@ -106,3 +107,7 @@ class ScriptedBillingQueries:
     ) -> tuple[UnpaidInvoice, ...]:
         self._call("unpaid_invoices", customer_id=customer_id, limit=limit)
         return self.unpaid[:limit]
+
+    async def printed_invoice_numbers(self, year: int) -> tuple[str, ...]:
+        self._call("printed_invoice_numbers", year=year)
+        return self.printed_numbers

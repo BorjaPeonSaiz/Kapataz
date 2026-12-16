@@ -76,6 +76,13 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "credenciales-incorrectas": (401, "Email o contraseña incorrectos."),
     "enlace-no-valido": (400, "El enlace no es válido o ha caducado."),
     "no-autenticado": (401, "Tienes que iniciar sesión."),
+    # Espacio de demostración y emisión (Bloque 8, docs/08 §2 y §6).
+    "espacio-cambiado": (409, "Has cambiado de espacio en otra pestaña. Recarga la página."),
+    "demostracion-no-disponible": (404, "Todavía no hay datos de ejemplo en tu cuenta."),
+    "emision-solo-en-demostracion": (
+        403,
+        "Todavía no se pueden emitir facturas reales. Puedes probarlo en la demostración.",
+    ),
     "suscripcion-inactiva": (403, "La suscripción no está activa."),
     "mensaje-no-valido": (422, "El mensaje no es válido."),
     "conversacion-no-encontrada": (404, "La conversación no existe."),
@@ -114,6 +121,17 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "cliente-no-valido": (422, "Los datos del cliente no son válidos."),
     "nif-no-valido": (422, "El NIF no es válido."),
     "cliente-con-nif-repetido": (409, "Ya hay un cliente con ese NIF."),
+    # «Mis datos» y edición de clientes (docs/08 §4 y §5).
+    "datos-modificados": (409, "Estos datos han cambiado desde que los abriste."),
+    "datos-del-profesional-no-validos": (422, "Tus datos no son válidos."),
+    "telefono-no-valido": (422, "El teléfono no es válido."),
+    "iban-no-valido": (422, "El IBAN no es válido."),
+    "nif-con-facturas-emitidas": (
+        409,
+        "El NIF no se puede cambiar: ya hay facturas emitidas con él.",
+    ),
+    "serie-no-valida": (422, "La serie no es válida."),
+    "serie-no-disponible": (409, "Esa serie no se puede usar ahora."),
     "cursor-no-valido": (422, "La posición de la página no es válida."),
     "factura-emitida-inmutable": (409, "La factura emitida no se puede modificar."),
     # Presupuestos, catálogo y clientes (Bloque 7, ADR-034, ADR-035).

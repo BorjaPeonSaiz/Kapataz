@@ -9,3 +9,9 @@ class DomainError(Exception):
     """Base de los errores de negocio."""
 
     slug: str = "error-de-dominio"
+
+
+class DataModifiedError(DomainError):
+    """Otro dispositivo guardó antes «Mis datos» o el cliente (bloqueo optimista)."""
+
+    slug = "datos-modificados"

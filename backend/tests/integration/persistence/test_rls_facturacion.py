@@ -7,7 +7,7 @@ sola en estas pruebas, y si no tiene RLS con su política, el CI falla.
 """
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -82,6 +82,7 @@ KNOWN_BUSINESS_TABLES = frozenset(
         "billing_chain_heads",
         "billing_records",
         "payments",
+        "payment_voids",
         # Ingesta e histórico (migración 0005).
         "source_documents",
         "extractions",
@@ -113,18 +114,20 @@ KNOWN_BUSINESS_TABLES = frozenset(
 # cuentas, no un dato de negocio de una cuenta que pueda verse desde otra.
 ACCOUNT_LINKS = frozenset({"fk_tenants_parent_tenant_id_tenants"})
 
-# Única excepción a «nunca hacia una tabla global»: el usuario de una
-# conversación o de una traza del agente (migración 0017). Va con la cuenta,
-# (tenant_id, user_id) contra UNIQUE (tenant_id, id) de users, así que el
-# usuario es de la misma cuenta; con la cuenta de la fila fijada por RLS, la
-# clave no dice nada de los usuarios de otra.
-USER_LINKS = frozenset({"fk_conversations_user", "fk_agent_runs_user"})
-
-# El actor de un evento del registro (migración 0019) es un usuario cualquiera,
-# sin la cuenta: en el espacio de demostración actúa el usuario de la cuenta
-# padre, así que la clave con (tenant_id, user_id) no cabría. El id sale siempre
-# de la sesión, nunca de la petición, y la fila sigue filtrada por su cuenta.
-ACTOR_LINKS = frozenset({"fk_audit_events_user_id_users"})
+# Única excepción a «nunca hacia una tabla global»: el usuario que conversa, el
+# de la traza del agente y el actor de un evento o de una anulación. Va sin la
+# cuenta (migración 0021): en el espacio de demostración actúa el usuario de la
+# cuenta padre. El trigger check_user_of_account (KZA02) exige que sea de la
+# cuenta de la fila o de su padre; se prueba en
+# test_el_usuario_de_una_fila_es_de_la_cuenta_o_de_su_padre.
+USER_LINKS = frozenset(
+    {
+        "fk_conversations_user",
+        "fk_agent_runs_user",
+        "fk_audit_events_user_id_users",
+        "fk_payment_voids_user_id_users",
+    }
+)
 
 _CURRENT_TENANT = "(NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid"
 # demo_space_from_parent (0004): solo INSERT, sin USING (no filtra lecturas), y
@@ -236,6 +239,7 @@ def _seed_every_table(factory, database) -> SeededAccount:
         method=PaymentMethod.TRANSFER,
         created_at=SEED_AT,
     )
+    voided = replace(payment, id=PaymentId(uuid4()))
 
     async def add_rest():
         async with factory() as uow:
@@ -246,6 +250,7 @@ def _seed_every_table(factory, database) -> SeededAccount:
                 tenant_id, DismissedSuggestion.of("Alicatado", "m2"), at=SEED_AT
             )
             await uow.payments.add(payment)
+            await uow.payments.add(voided)
             await uow.commit()
 
     asyncio.run(add_rest())
@@ -270,6 +275,14 @@ def _seed_every_table(factory, database) -> SeededAccount:
     agent = add_agent_rows(database, tenant_id)
     # audit_events: el alta del presupuesto, hecha por el usuario de la conversación.
     asyncio.run(add_audit_event(factory, tenant_id, agent.user_id, quote.id))
+    # payment_voids: la anulación del segundo cobro.
+    run_sql(
+        database,
+        OWNER_ROLE,
+        "INSERT INTO payment_voids (payment_id, tenant_id, user_id, voided_at) "
+        "VALUES (:payment, :tenant, :user, now())",
+        {"payment": voided.id, "tenant": tenant_id, "user": agent.user_id},
+    )
     return SeededAccount(
         tenant_id=tenant_id,
         customer_id=customer_id,
@@ -494,13 +507,8 @@ def test_toda_clave_foranea_entre_tablas_de_negocio_lleva_la_cuenta(database):
             continue  # La propia cuenta.
         if name in ACCOUNT_LINKS:
             continue
-        if name in ACTOR_LINKS:
-            if (parent, size, child_first, parent_first) != ("users", 1, "user_id", "id"):
-                problems.append((name, child, parent, child_first, parent_first, size))
-            continue
         if name in USER_LINKS:
-            composite += 1
-            if (parent, size, child_first, parent_first) != ("users", 2, "tenant_id", "tenant_id"):
+            if (parent, size, child_first, parent_first) != ("users", 1, "user_id", "id"):
                 problems.append((name, child, parent, child_first, parent_first, size))
             continue
         composite += 1
@@ -514,8 +522,9 @@ def test_toda_clave_foranea_entre_tablas_de_negocio_lleva_la_cuenta(database):
         ):
             problems.append((name, child, parent, child_first, parent_first, size))
     assert problems == []
-    # Las catorce de la migración 0003, las once de la 0005 y las ocho de la 0017.
-    assert composite >= 33
+    # Las catorce de la migración 0003, las once de la 0005, las seis de la 0017
+    # y la de la 0021.
+    assert composite >= 32
 
 
 # --------------------------------------------------------- sin cuenta fijada
@@ -729,7 +738,8 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
         "a_answer": a.assistant_message_id,
         "a_step": a.agent_step_id,
         "a_pending": a.pending_action_id,
-        "b_user": b.user_id,
+        "a_user": a.user_id,
+        "b_payment": b.payment_id,
         "b_conversation": b.conversation_id,
         "b_run": b.agent_run_id,
     }
@@ -852,14 +862,8 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
             # Con otro modelo: con el mismo chocaría antes con la clave primaria.
             "'chunk_id', CAST(:b_chunk AS uuid), 'model', 'otro/modelo'",
         ),
-        # Agente (0017): ni el usuario, ni la conversación, ni el turno de otra
-        # cuenta. Sin UPDATE de esas columnas: se copian filas propias.
-        "fk_conversations_user": _copy_row(
-            "conversations",
-            columns["conversations"],
-            "id = :a_conversation",
-            "'id', gen_random_uuid(), 'user_id', CAST(:b_user AS uuid)",
-        ),
+        # Agente (0017): ni la conversación, ni el turno de otra cuenta. Sin
+        # UPDATE de esas columnas: se copian filas propias.
         "fk_conversation_messages_conversation": _copy_row(
             "conversation_messages",
             columns["conversation_messages"],
@@ -879,12 +883,6 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
             "id = :a_run",
             "'id', gen_random_uuid(), 'conversation_id', CAST(:b_conversation AS uuid)",
         ),
-        "fk_agent_runs_user": _copy_row(
-            "agent_runs",
-            columns["agent_runs"],
-            "id = :a_run",
-            "'id', gen_random_uuid(), 'conversation_id', NULL, 'user_id', CAST(:b_user AS uuid)",
-        ),
         "fk_agent_steps_agent_run": _copy_row(
             "agent_steps",
             columns["agent_steps"],
@@ -903,6 +901,12 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
             "id = :a_pending",
             "'id', gen_random_uuid(), 'agent_run_id', CAST(:b_run AS uuid)",
         ),
+        "fk_payment_voids_payment": _copy_row(
+            "payment_voids",
+            columns["payment_voids"],
+            "user_id = :a_user",
+            "'payment_id', CAST(:b_payment AS uuid)",
+        ),
     }
 
     results = _as_app(database, a.tenant_id, [(sql, ids) for sql in cases.values()])
@@ -910,6 +914,78 @@ def test_con_la_cuenta_fijada_ninguna_clave_compuesta_enlaza_con_otra_cuenta(app
     for constraint, (kind, message) in zip(cases, results, strict=True):
         assert kind == "error", (constraint, message)
         assert f'foreign key constraint "{constraint}"' in message, (constraint, message)
+
+
+@pytest.mark.req("RNF-13")
+@pytest.mark.req("RN-10")
+@pytest.mark.req("RF-CF-04")
+@pytest.mark.owasp("A01")
+def test_el_usuario_de_una_fila_es_de_la_cuenta_o_de_su_padre(app_factory, database):
+    """S7-05 (``KZA02``): vale el usuario de la cuenta padre y no el de otra cuenta."""
+    a = _seed_every_table(app_factory, database)
+    b = _seed_every_table(app_factory, database)
+    ids = {
+        "conversation": a.conversation_id,
+        "run": a.agent_run_id,
+        "payment": a.payment_id,
+        "a_user": a.user_id,
+        "user": b.user_id,
+    }
+    columns = {table: _insertable_columns(database, table) for table in _business_tables(database)}
+    user = "'user_id', CAST(:user AS uuid)"
+    cases = {
+        "conversations": _copy_row(
+            "conversations",
+            columns["conversations"],
+            "id = :conversation",
+            f"'id', gen_random_uuid(), {user}",
+        ),
+        "agent_runs": _copy_row(
+            "agent_runs",
+            columns["agent_runs"],
+            "id = :run",
+            f"'id', gen_random_uuid(), 'conversation_id', NULL, {user}",
+        ),
+        "audit_events": _copy_row(
+            "audit_events",
+            columns["audit_events"],
+            "user_id = :a_user",
+            f"'id', gen_random_uuid(), {user}",
+        ),
+        "payment_voids": _copy_row(
+            "payment_voids",
+            columns["payment_voids"],
+            "user_id = :a_user",
+            f"'payment_id', CAST(:payment AS uuid), {user}",
+        ),
+    }
+
+    foreign = _as_app(database, a.tenant_id, [(sql, ids) for sql in cases.values()])
+    for table, (kind, message) in zip(cases, foreign, strict=True):
+        assert kind == "error", table
+        assert "S7-05" in str(message), (table, message)
+
+    # En la demostración de «a» entra el usuario de «a», y el de «b» sigue fuera.
+    demo = uuid4()
+    run_sql(
+        database,
+        OWNER_ROLE,
+        "INSERT INTO tenants (id, name, kind, parent_tenant_id, created_at) "
+        "VALUES (:demo, NULL, 'demo', :parent, now())",
+        {"demo": demo, "parent": a.tenant_id},
+    )
+    talk = (
+        "INSERT INTO conversations (id, tenant_id, user_id, created_at, last_message_at) "
+        "VALUES (gen_random_uuid(), :demo, :user, now(), now())"
+    )
+    (own_kind, _), (other_kind, message) = _as_app(
+        database,
+        demo,
+        [(talk, {"demo": demo, "user": user_id}) for user_id in (a.user_id, b.user_id)],
+    )
+    assert own_kind == "filas"
+    assert other_kind == "error"
+    assert "S7-05" in str(message)
 
 
 @pytest.mark.req("RNF-13")

@@ -200,8 +200,8 @@ class PriceSample:
 
     Sale de una factura emitida ordinaria (nunca de una rectificativa ni de las
     líneas que restan fases anteriores) o del histórico aprobado. El precio es
-    el unitario guardado, antes del descuento de la línea. ``unit`` solo la
-    trae el histórico: las líneas emitidas no la guardan.
+    el unitario guardado, antes del descuento de la línea. ``unit`` falta si
+    la línea no la lleva, como en las emitidas antes de la migración 0021.
     """
 
     ref: SourceRef
@@ -352,5 +352,14 @@ class BillingQueries(Protocol):
 
         Primero las que vencen antes (sin vencimiento, al final). El histórico
         no sabe de cobros y no sale.
+        """
+        ...
+
+    async def printed_invoice_numbers(self, year: int) -> tuple[str, ...]:
+        """Los números impresos de las facturas importadas de ese año, de la última a la primera.
+
+        Para avisar de que la serie de la app choca con la de otro programa
+        (D4 de la propuesta 02). Sin límite de filas: uno que faltara sería un
+        choque que no se ve.
         """
         ...

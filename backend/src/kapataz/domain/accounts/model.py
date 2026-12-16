@@ -29,6 +29,16 @@ class TenantKind(StrEnum):
     DEMO = "demo"
 
 
+class AccountSpace(StrEnum):
+    """En qué cuenta trabaja una sesión: la del usuario o su demostración (ADR-024).
+
+    Es un dato de la sesión, nunca de la petición. Los valores viajan en la API.
+    """
+
+    OWN = "own"
+    DEMO = "demo"
+
+
 @dataclass(frozen=True, slots=True)
 class Tenant:
     """Cuenta. Un espacio de demostración pertenece a otra cuenta (RF-CF-04, RN-13).
@@ -50,6 +60,10 @@ class Tenant:
     def __repr__(self) -> str:
         # El nombre de la cuenta es el del profesional, que puede ser una persona.
         return masked_repr(self, name=name_repr)
+
+    def is_demo_of(self, account_id: TenantId) -> bool:
+        """Si es la demostración de esa cuenta; se comprueba antes de trabajar en ella (S3-09)."""
+        return self.kind is TenantKind.DEMO and self.parent_tenant_id == account_id
 
     @classmethod
     def demo_of(cls, parent: "Tenant", created_at: datetime) -> Self:
@@ -102,6 +116,7 @@ class Session:
     last_seen_at: datetime
     expires_at: datetime
     revoked_at: datetime | None
+    space: AccountSpace = AccountSpace.OWN
 
     def is_active(self, now: datetime) -> bool:
         return self.revoked_at is None and now < self.expires_at
@@ -139,12 +154,27 @@ class EmailVerification:
 
 @dataclass(frozen=True, slots=True)
 class AuthenticatedUser:
-    """Quién hace la petición y en qué cuenta trabaja."""
+    """Quién hace la petición y en qué cuenta trabaja.
+
+    ``tenant_id`` es la cuenta de trabajo: la del usuario o, si la sesión está
+    en la demostración, su espacio de demostración. Entonces ``demo_of`` es la
+    cuenta del usuario, la que paga.
+    """
 
     user_id: UserId
     tenant_id: TenantId
     email: str
     session_id: SessionId
+    demo_of: TenantId | None = None
+
+    @property
+    def space(self) -> AccountSpace:
+        return AccountSpace.OWN if self.demo_of is None else AccountSpace.DEMO
+
+    @property
+    def paying_tenant_id(self) -> TenantId:
+        """La cuenta del usuario: de ella son la suscripción y los límites (RN-12, RNF-16)."""
+        return self.demo_of or self.tenant_id
 
     def __repr__(self) -> str:
         return masked_repr(self, email=email_repr)

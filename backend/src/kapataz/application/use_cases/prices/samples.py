@@ -21,7 +21,7 @@ from typing import Final
 from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.billing_queries import PriceSample, SourceKind
 from kapataz.application.ports.persistence import UnitOfWork
-from kapataz.domain.billing.quote import is_unit_text
+from kapataz.domain.catalog.model import is_unit_text
 from kapataz.domain.catalog.price_proposal import (
     MAX_PRICE_SAMPLES,
     PricePoint,

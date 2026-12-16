@@ -9,7 +9,6 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import structlog
-from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -58,14 +57,10 @@ from kapataz.infrastructure.persistence.pending_action_repository import (
 )
 from kapataz.infrastructure.persistence.quote_repository import SqlQuoteRepository
 from kapataz.infrastructure.persistence.search_index_repository import SqlSearchIndexRepository
+from kapataz.infrastructure.persistence.session_config import set_tenant
 from kapataz.infrastructure.persistence.sql_errors import database_rule_error
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
 from kapataz.infrastructure.queue.sql_queue import SqlIndexingQueue, SqlIngestionQueue
-
-# set_config(..., true) es SET LOCAL con parámetros: el valor vive solo hasta el
-# final de la transacción, así que una conexión reutilizada del pool no arrastra
-# la cuenta anterior. Las políticas RLS lo leen con current_setting.
-_SET_TENANT = text("SELECT set_config('app.tenant_id', :tenant_id, true)")
 
 _log = structlog.get_logger(__name__)
 
@@ -171,7 +166,7 @@ class SqlAlchemyUnitOfWork:
         return self._audit_events
 
     async def set_tenant(self, tenant_id: TenantId) -> None:
-        await self._session.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})
+        await set_tenant(self._session, tenant_id)
         self._scope.set(tenant_id)
 
     async def commit(self) -> None:

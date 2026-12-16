@@ -592,7 +592,7 @@ def _check_treatment(invoice: Invoice) -> None:
     if invoice.treatment.rate == TaxRate.reduced() and recipient_obstacles(
         recipient_type, invoice.dwelling_over_two_years
     ):
-        msg = "El 10 % exige un particular o una comunidad y una vivienda de más de dos años."
+        msg = "El destinatario o la antigüedad de la vivienda no admiten el 10 % (RN-F-13)."
         raise InvalidInvoiceError(msg)
 
 

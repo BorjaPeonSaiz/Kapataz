@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     # platform_settings en el Bloque 10, con el de cada cuenta (RF-SA-03).
     ai_global_monthly_token_limit: int = Field(default=25_000_000, gt=0)
     registration_open: bool = False
+    # RN-13, ADR-012: emitir facturas fuera de la demostración. A verdadero, la app no arranca
+    # mientras no haya envío a la AEAT (Bloque 12, bootstrap).
+    real_invoicing_enabled: bool = False
     registration_allowlist: Annotated[tuple[EmailAddress, ...], NoDecode] = ()
     email_backend: Literal["fake", "smtp"] = "fake"
     smtp_host: str | None = None

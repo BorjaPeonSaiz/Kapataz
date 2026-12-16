@@ -83,6 +83,7 @@ from kapataz.domain.billing.quote import QuoteStatus
 from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.spain_time import SPAIN_TIMEZONE, spain_date
 from kapataz.infrastructure.persistence.money import cents_to_money
+from kapataz.infrastructure.persistence.session_config import set_statement_timeout
 from kapataz.infrastructure.persistence.sql_errors import sqlstate_of
 from kapataz.infrastructure.persistence.tables import (
     CustomerRow,
@@ -114,7 +115,6 @@ STATEMENT_TIMEOUT: Final = "2s"
 QUERY_CANCELED: Final = "57014"
 
 _TIMEOUT = text("SELECT current_setting('statement_timeout')")
-_SET_TIMEOUT = text("SELECT set_config('statement_timeout', :timeout, true)")
 
 _REGCONFIG: ColumnElement[Any] = literal_column(f"'{TEXT_SEARCH_CONFIG}'::regconfig")
 _ISSUED = "issued"
@@ -183,9 +183,9 @@ def _bounded[**P, T](
     async def bounded(self: "SqlBillingQueries", /, *args: P.args, **kwargs: P.kwargs) -> T:
         session = self._session
         previous = (await session.execute(_TIMEOUT)).scalar_one()
-        await session.execute(_SET_TIMEOUT, {"timeout": STATEMENT_TIMEOUT})
+        await set_statement_timeout(session, STATEMENT_TIMEOUT)
         result = await query(self, *args, **kwargs)
-        await session.execute(_SET_TIMEOUT, {"timeout": previous})
+        await set_statement_timeout(session, previous)
         return result
 
     return bounded
@@ -441,6 +441,7 @@ class SqlBillingQueries:
                 InvoiceLineRow.description,
                 InvoiceLineRow.unit_price,
                 InvoiceLineRow.quantity,
+                InvoiceLineRow.unit,
             )
             .join(
                 InvoiceRow,
@@ -470,7 +471,7 @@ class SqlBillingQueries:
                 description=row.description,
                 unit_price=row.unit_price,
                 quantity=Quantity(row.quantity),
-                unit=None,
+                unit=row.unit,
             )
             for row in rows
         ]
@@ -812,3 +813,18 @@ class SqlBillingQueries:
                 corrective.correction_type == kind.value,
             )
         )
+
+    # ---------------------------------------------------------------- numeración
+
+    @_bounded
+    async def printed_invoice_numbers(self, year: int) -> tuple[str, ...]:
+        header = HistoricalInvoiceRow
+        query = (
+            select(header.number)
+            .where(
+                header.tenant_id == self._scope.tenant_id,
+                header.issue_date.between(date(year, 1, 1), date(year, 12, 31)),
+            )
+            .order_by(header.issue_date.desc(), header.number.desc())
+        )
+        return tuple((await self._run(query)).scalars())

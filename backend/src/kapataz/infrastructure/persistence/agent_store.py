@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import exists, func, insert, select, text, update
+from sqlalchemy import exists, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from kapataz.application.ports.agent import (
@@ -27,14 +27,13 @@ from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.assistant.ids import AgentRunId, ConversationId
 from kapataz.domain.assistant.tools import UNKNOWN_TOOL, ToolName
 from kapataz.domain.assistant.trace import AgentRunOutcome
+from kapataz.infrastructure.persistence.session_config import set_tenant
 from kapataz.infrastructure.persistence.tables import (
     AgentRunRow,
     AgentStepRow,
     ConversationMessageRow,
     ConversationRow,
 )
-
-_SET_TENANT = text("SELECT set_config('app.tenant_id', :tenant_id, true)")
 
 
 class PostgresAgentStore:
@@ -44,7 +43,7 @@ class PostgresAgentStore:
     @asynccontextmanager
     async def _tenant(self, tenant_id: TenantId) -> AsyncIterator[AsyncConnection]:
         async with self._engine.connect() as conn, conn.begin():
-            await conn.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})
+            await set_tenant(conn, tenant_id)
             yield conn
 
     # --- ConversationStore -------------------------------------------------

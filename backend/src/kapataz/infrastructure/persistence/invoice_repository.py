@@ -82,6 +82,17 @@ class SqlInvoiceRepository:
                 )
             await self._session.flush()
 
+    async def has_issued(self) -> bool:
+        found = await self._session.scalar(
+            select(InvoiceRow.id)
+            .where(
+                InvoiceRow.tenant_id == self._scope.tenant_id,
+                InvoiceRow.status == InvoiceStatus.ISSUED.value,
+            )
+            .limit(1)
+        )
+        return found is not None
+
     async def get(self, invoice_id: InvoiceId) -> Invoice | None:
         return await self._load(invoice_id, for_update=False)
 
@@ -167,6 +178,7 @@ class SqlInvoiceRepository:
                     origin=None if line.origin is None else line.origin.value,
                     quote_line_id=line.quote_line_id,
                     prior_invoice_id=line.prior_invoice_id,
+                    unit=line.unit,
                 )
             )
         await self._session.flush()
@@ -364,6 +376,7 @@ def _to_line(row: InvoiceLineRow) -> LineItem:
         origin=None if row.origin is None else LineOrigin(row.origin),
         quote_line_id=None if row.quote_line_id is None else QuoteLineId(row.quote_line_id),
         prior_invoice_id=None if row.prior_invoice_id is None else InvoiceId(row.prior_invoice_id),
+        unit=row.unit,
     )
 
 

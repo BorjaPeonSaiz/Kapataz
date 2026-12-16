@@ -33,7 +33,9 @@ def app_factory(database: TestDatabase) -> Iterator[SqlAlchemyUnitOfWorkFactory]
 
 
 def issue_use_case(factory: SqlAlchemyUnitOfWorkFactory, at: datetime = ISSUE_AT) -> IssueInvoice:
-    return IssueInvoice(factory, FrozenClock(at), NullBillingRecordSubmission(), SYSTEM)
+    return IssueInvoice(
+        factory, FrozenClock(at), NullBillingRecordSubmission(), SYSTEM, real_invoicing=True
+    )
 
 
 def issue_new(

@@ -102,6 +102,7 @@ def test_una_consulta_que_pasa_de_su_tiempo_lanza_un_error_sin_el_texto_de_postg
         "list_invoices",
         "list_quotes",
         "unpaid_invoices",
+        "printed_invoice_numbers",
     ],
 )
 def test_todas_las_consultas_fijan_el_tiempo_maximo(app_factory, scenario, query, monkeypatch):
@@ -128,6 +129,7 @@ def test_todas_las_consultas_fijan_el_tiempo_maximo(app_factory, scenario, query
             period=None, customer_id=None, statuses=None, include_historical=True, limit=5
         ),
         "unpaid_invoices": lambda q: q.unpaid_invoices(customer_id=None, limit=5),
+        "printed_invoice_numbers": lambda q: q.printed_invoice_numbers(2026),
     }
 
     async def run() -> None:

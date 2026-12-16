@@ -16,6 +16,7 @@ import { useSessionStore } from "@/stores/session";
 import ProposalCard from "./ProposalCard.vue";
 import type { Proposal } from "./proposal";
 import { PROPOSAL_ID, problem, proposal, proposedLine, proposedQuote } from "./testing";
+import { testUser } from "@/test/user";
 
 const NOW = new Date("2026-12-15T10:00:00Z");
 let wrapper: VueWrapper | null = null;
@@ -36,7 +37,7 @@ const executed = (over: Partial<Proposal> = {}) =>
 async function mountCard(known: Proposal | null = proposal()) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useSessionStore().user = { user_id: "u1", email: "a@b.c", tenant_id: "t1" };
+  useSessionStore().user = testUser();
   const chat = useChatStore();
   chat.messages = [{ id: 1, role: "assistant", text: "Texto.", proposalId: PROPOSAL_ID }];
   if (known) chat.setProposal(known);

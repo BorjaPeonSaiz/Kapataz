@@ -88,7 +88,7 @@ Se programan en las fases 2.1 a 2.4. Un solo tipo de sujeto nuevo, `invoice`: lo
 - **Sin importes en los detalles:** están en el cobro, que no se borra ni se edita (ADR-037).
 - `corrective_issued` se escribe en la rectificativa; la ficha de la original la enseña a través de la relación entre las dos.
 - El cambio de estado del presupuesto al facturarlo no tiene evento propio: lo explica el `source_quote_id` de la factura. Solo lo tiene cerrarlo a mano, sin factura (`quote_billing_closed`, ADR-033).
-- **El usuario es de la cuenta** (S7-05). Un trigger `BEFORE INSERT` (`KZA02`) exige que `user_id` sea de la cuenta del evento o, en un espacio de demostración, de su cuenta padre.
+- **El usuario es de la cuenta** (S7-05). Un trigger (`check_user_of_account`, `KZA02`, migración 0021) exige que `user_id` sea de la cuenta del evento o, en un espacio de demostración, de su cuenta padre. Es `AFTER`, para que RLS rechace antes una fila de otra cuenta. Vigila también `conversations`, `agent_runs` y `payment_voids`. `KZA02` no se traduce: sería un error nuestro.
 - **Se enseña.** La ficha de la factura tiene una sección «Historial». La de los presupuestos sigue sin pantalla.
 
 ## Consecuencias

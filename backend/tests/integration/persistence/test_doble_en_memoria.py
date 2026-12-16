@@ -40,8 +40,18 @@ from kapataz.domain.billing.payment import Payment, PaymentMethod
 from kapataz.domain.billing.quote import Quote, QuoteStatus
 from kapataz.domain.catalog.concepts import DismissedSuggestion
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItemOrigin
+from kapataz.domain.customers.errors import DuplicateCustomerTaxIdError
+from kapataz.domain.customers.model import CustomerId
+from kapataz.domain.errors import DataModifiedError
 from kapataz.infrastructure.clock import FrozenClock
-from tests.billing_support import SEED_AT, corrective_of, create_account, draft_invoice
+from tests.billing_support import (
+    SEED_AT,
+    add_customer,
+    corrective_of,
+    create_account,
+    draft_invoice,
+)
+from tests.documents_support import add_approved
 from tests.fakes.memory_uow import MemoryIntegrityError, MemoryUnitOfWorkFactory
 from tests.integration.persistence.conftest import issue_new
 from tests.quote_support import add_named_customer, add_quote, draft_version, quote_line
@@ -450,3 +460,105 @@ def _catalog_item(tenant_id: TenantId, concept: str) -> CatalogItem:
         is_material=False,
         created_at=SEED_AT,
     )
+
+
+# ------------------------------------------------------------------ Mis datos y clientes (Bloque 8)
+
+
+@pytest.mark.req("RF-CF-01")
+def test_mis_datos_llevan_el_mismo_bloqueo_optimista_en_los_dos(factory: Any) -> None:
+    tenant_id = asyncio.run(create_account(factory))
+    stored = _in_tenant(factory, tenant_id, lambda uow: uow.professional.get())
+    assert stored is not None
+    changed = replace(stored, name="Otro Nombre", payment_days=0, invoice_series=Series("FK"))
+
+    saved = _in_tenant(factory, tenant_id, lambda uow: uow.professional.save(changed))
+    with pytest.raises(DataModifiedError):
+        _in_tenant(factory, tenant_id, lambda uow: uow.professional.save(stored))
+
+    assert saved == replace(changed, lock_version=stored.lock_version + 1)
+    assert _in_tenant(factory, tenant_id, lambda uow: uow.professional.get()) == saved
+
+
+@pytest.mark.req("RN-F-06")
+def test_un_cliente_se_guarda_igual_en_los_dos(factory: Any) -> None:
+    tenant_id = asyncio.run(create_account(factory))
+    customer_id = asyncio.run(add_customer(factory, tenant_id))
+    other_id = asyncio.run(add_named_customer(factory, tenant_id, "Beatriz Sanz"))
+    stored = _in_tenant(factory, tenant_id, lambda uow: uow.customers.get(customer_id))
+    other = _in_tenant(factory, tenant_id, lambda uow: uow.customers.get(other_id))
+    assert stored is not None
+    assert other is not None
+    changed = replace(stored, name="Cliente Renombrado", address=None)
+
+    saved = _in_tenant(factory, tenant_id, lambda uow: uow.customers.save(changed))
+    with pytest.raises(DataModifiedError):
+        _in_tenant(factory, tenant_id, lambda uow: uow.customers.save(stored))
+    taken = replace(other, tax_id=stored.tax_id)
+    with pytest.raises(DuplicateCustomerTaxIdError, match=r"^Ya hay un cliente con ese NIF\.$"):
+        _in_tenant(factory, tenant_id, lambda uow: uow.customers.save(taken))
+    # Quitar el NIF deja libre el hueco, y el propio no choca consigo mismo.
+    without_tax_id = replace(saved, tax_id=None)
+    free = _in_tenant(factory, tenant_id, lambda uow: uow.customers.save(without_tax_id))
+
+    assert saved == replace(changed, lock_version=stored.lock_version + 1)
+    assert _in_tenant(factory, tenant_id, lambda uow: uow.customers.get(customer_id)) == free
+    assert _in_tenant(factory, tenant_id, lambda uow: uow.customers.get(other_id)) == other
+
+
+@pytest.mark.req("RF-CF-01")
+@pytest.mark.req("RN-F-01")
+def test_el_contador_se_lee_sin_crearlo_y_lo_emitido_se_ve_en_los_dos(factory: Any) -> None:
+    empty_id = asyncio.run(create_account(factory))
+    tenant_id, [issued] = issue_new(factory)
+    number = issued.invoice.number
+    assert number is not None
+
+    def look(tenant: TenantId) -> tuple[bool, DocumentNumber | None]:
+        async def run(uow: UnitOfWork) -> tuple[bool, DocumentNumber | None]:
+            counter = await uow.series_counters.get(number.series, number.year)
+            return await uow.invoices.has_issued(), counter.last_number
+
+        return _in_tenant(factory, tenant, run)
+
+    assert look(tenant_id) == (True, number)
+    assert look(empty_id) == (False, None)
+
+
+@pytest.mark.req("RF-CO-04")
+def test_lo_indexable_de_un_cliente_es_lo_mismo_en_los_dos(factory: Any) -> None:
+    tenant_id = asyncio.run(create_account(factory))
+    customer_id = asyncio.run(add_customer(factory, tenant_id))
+    other_id = asyncio.run(add_named_customer(factory, tenant_id, "Beatriz Sanz"))
+    document, _ = asyncio.run(add_approved(factory, tenant_id, customer_id))
+    other_document, _ = asyncio.run(add_approved(factory, tenant_id, other_id))
+    sent = asyncio.run(add_quote(factory, tenant_id, customer_id, sent_at=SEED_AT))
+    asyncio.run(add_quote(factory, tenant_id, customer_id, sequence=2))
+    other = asyncio.run(add_quote(factory, tenant_id, other_id, sequence=3, sent_at=SEED_AT))
+
+    def indexable(customer: CustomerId | None) -> tuple[set[Any], set[Any]]:
+        async def run(uow: UnitOfWork) -> tuple[set[Any], set[Any]]:
+            return (
+                set(await uow.search_index.indexable_documents(customer)),
+                set(await uow.search_index.indexable_quotes(customer)),
+            )
+
+        return _in_tenant(factory, tenant_id, run)
+
+    assert indexable(customer_id) == ({document.id}, {sent.id})
+    assert indexable(other_id) == ({other_document.id}, {other.id})
+    assert indexable(None) == ({document.id, other_document.id}, {sent.id, other.id})
+
+
+@pytest.mark.req("RF-FA-02")
+def test_la_unidad_de_una_linea_se_guarda_en_los_dos(factory: Any) -> None:
+    tenant_id = asyncio.run(create_account(factory))
+    customer_id = asyncio.run(add_customer(factory, tenant_id))
+    [first, second] = draft_invoice(tenant_id, customer_id).lines
+    draft = draft_invoice(tenant_id, customer_id, lines=(replace(first, unit="h"), second))
+    _in_tenant(factory, tenant_id, partial(_add_draft, draft))
+
+    stored = _in_tenant(factory, tenant_id, lambda uow: uow.invoices.get(draft.id))
+
+    assert stored is not None
+    assert [line.unit for line in stored.lines] == ["h", None]

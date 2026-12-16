@@ -10,7 +10,7 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.openapi.utils import get_openapi
 
 from kapataz.api.cookies import AuthCookies
-from kapataz.api.csrf import CsrfTokens
+from kapataz.api.csrf import SAFE_METHODS, CsrfTokens
 from kapataz.api.dependencies import authenticate_request
 from kapataz.api.errors import (
     ApprovalBlockedProblem,
@@ -37,6 +37,7 @@ from kapataz.api.routers import (
     health,
     pending_actions,
     prices,
+    professional,
     quotes,
 )
 from kapataz.api.schemas.chat import ChatErrorOut, ChatSourcesOut, ChatStepOut, ChatUsageOut
@@ -99,6 +100,7 @@ def create_app(
     api.include_router(catalog_items.router)
     api.include_router(customers.router)
     api.include_router(prices.router)
+    api.include_router(professional.router)
     app.include_router(api)
 
     install_spa(app, static_dir, reserved_paths=frozenset(p.lstrip("/") for p in _DOCS_PATHS))
@@ -163,6 +165,7 @@ def create_app(
                 schemas[model.__name__] = problem
             _mark_binary_uploads(schemas)
             _document_unreadable_bodies(schema)
+            _document_changed_space(schema)
             app.openapi_schema = schema
         return app.openapi_schema
 
@@ -184,6 +187,23 @@ def _document_unreadable_bodies(schema: dict[str, Any]) -> None:
             responses = operation.setdefault("responses", {})
             if "requestBody" in operation and str(status) not in responses:
                 responses[str(status)] = unreadable
+                operation["responses"] = dict(sorted(responses.items()))
+
+
+def _document_changed_space(schema: dict[str, Any]) -> None:
+    """Toda escritura con sesión publica el 409 ``/problemas/espacio-cambiado``.
+
+    Lo comprueba ``authenticate_request``, no cada ruta. Las de la cuenta
+    (entrar, salir, cambiar de espacio) no lo comparan.
+    """
+    [(status, changed)] = problem_openapi_responses(409).items()
+    for path, operations in schema.get("paths", {}).items():
+        if path.startswith("/api/auth/"):
+            continue
+        for method, operation in operations.items():
+            if method.upper() not in SAFE_METHODS:
+                responses = operation.setdefault("responses", {})
+                responses.setdefault(str(status), changed)
                 operation["responses"] = dict(sorted(responses.items()))
 
 

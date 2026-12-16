@@ -135,6 +135,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/space": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Entra en la demostración o vuelve a la cuenta propia
+         * @description Cambia toda la sesión, también en las demás pestañas. Cada escritura posterior manda en `X-Kapataz-Space` el espacio que la pestaña cree tener (`own`, el valor si falta, o `demo`); si no es el de la sesión, 409 `/problemas/espacio-cambiado`. 404 `/problemas/demostracion-no-disponible` si no hay datos de ejemplo. Cada inicio de sesión empieza en la cuenta propia.
+         */
+        put: operations["switch_space_api_auth_space_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chat": {
         parameters: {
             query?: never;
@@ -824,6 +844,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/customers/{customer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Un cliente con su NIF y su domicilio, para editarlo */
+        get: operations["get_customer_api_customers__customer_id__get"];
+        /**
+         * Edita el nombre, el NIF y el domicilio de un cliente
+         * @description Las facturas emitidas y los presupuestos enviados no cambian. 409 `/problemas/datos-modificados` si el cliente cambió desde que se leyó, o `/problemas/cliente-con-nif-repetido`. 422 `/problemas/cliente-no-valido` o `/problemas/nif-no-valido`. 403 `/problemas/suscripcion-inactiva` (RN-12).
+         */
+        put: operations["update_customer_api_customers__customer_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/prices/usual": {
         parameters: {
             query?: never;
@@ -857,6 +898,30 @@ export interface paths {
          */
         get: operations["price_proposal_api_prices_proposal_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/professional": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Los datos del profesional
+         * @description Con qué no se puede cambiar, el número que tendría la próxima factura y si la serie choca con las facturas importadas de este año. Sin nada guardado, los valores por defecto y `name` a `null`.
+         */
+        get: operations["get_professional_api_professional_get"];
+        /**
+         * Guarda los datos del profesional
+         * @description Lo que hace falta para emitir se exige al emitir (RN-F-06). 409 `/problemas/datos-modificados` si otro dispositivo guardó antes, `/problemas/nif-con-facturas-emitidas` o `/problemas/serie-no-disponible`. 422 con el problema del dato que no vale. 403 `/problemas/suscripcion-inactiva` (RN-12).
+         */
+        put: operations["save_professional_api_professional_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1079,6 +1144,8 @@ export interface components {
             tax_id: string | null;
             /** Address */
             address: string | null;
+            /** Lock Version */
+            lock_version: number;
         };
         /** CustomerSummaryOut */
         CustomerSummaryOut: {
@@ -1093,6 +1160,23 @@ export interface components {
             has_tax_id: boolean;
             /** Has Address */
             has_address: boolean;
+        };
+        /**
+         * CustomerUpdateIn
+         * @description La edición manda los tres datos: un campo que falta no borra nada por descuido.
+         */
+        CustomerUpdateIn: {
+            /** Name */
+            name: string;
+            /** Tax Id */
+            tax_id: string | null;
+            /** Address */
+            address: string | null;
+            /**
+             * Lock Version
+             * @description El `lock_version` que se leyó.
+             */
+            lock_version: number;
         };
         /** DocumentDetailOut */
         DocumentDetailOut: {
@@ -1404,8 +1488,25 @@ export interface components {
             /**
              * Tenant Id
              * Format: uuid
+             * @description Cuenta en la que trabaja la sesión.
              */
             tenant_id: string;
+            /**
+             * Space
+             * @description `demo` dentro del espacio de demostración.
+             * @enum {string}
+             */
+            space: "own" | "demo";
+            /**
+             * Demo Available
+             * @description Si la cuenta tiene datos de ejemplo cargados.
+             */
+            demo_available: boolean;
+            /**
+             * Can Issue
+             * @description Si en este espacio se pueden emitir facturas. El servidor lo comprueba también al emitir (ADR-012).
+             */
+            can_issue: boolean;
         };
         /** MissingDataOut */
         MissingDataOut: {
@@ -1554,6 +1655,80 @@ export interface components {
             reference_number: string | null;
         };
         /**
+         * ProfessionalIn
+         * @description Se guarda todo a la vez, con botón. Solo el nombre es obligatorio.
+         */
+        ProfessionalIn: {
+            /** Name */
+            name: string;
+            /** Trade Name */
+            trade_name: string | null;
+            /** Tax Id */
+            tax_id: string | null;
+            /** Address */
+            address: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Email */
+            email: string | null;
+            /** Iban */
+            iban: string | null;
+            /** Payment Days */
+            payment_days: number;
+            /** Invoice Series */
+            invoice_series: string;
+            /**
+             * Lock Version
+             * @description El `lock_version` que se leyó.
+             */
+            lock_version: number;
+        };
+        /** ProfessionalOut */
+        ProfessionalOut: {
+            /**
+             * Name
+             * @description `null` si todavía no se ha guardado nada.
+             */
+            name: string | null;
+            /** Trade Name */
+            trade_name: string | null;
+            /** Tax Id */
+            tax_id: string | null;
+            /** Address */
+            address: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Email */
+            email: string | null;
+            /** Iban */
+            iban: string | null;
+            /** Payment Days */
+            payment_days: number;
+            /** Invoice Series */
+            invoice_series: string;
+            /**
+             * Lock Version
+             * @description 0 si todavía no se ha guardado nada.
+             */
+            lock_version: number;
+            /**
+             * Tax Id Locked
+             * @description Hay facturas emitidas con este NIF.
+             */
+            tax_id_locked: boolean;
+            /**
+             * Series Locked
+             * @description La serie ya tiene facturas de este año.
+             */
+            series_locked: boolean;
+            /**
+             * Next Number
+             * @description El número que tendría la próxima factura.
+             */
+            next_number: string;
+            series_clash: components["schemas"]["SeriesClashOut"] | null;
+        };
+        /**
          * ProposedCustomerOut
          * @description ``id`` es null si el cliente es nuevo: se crea al confirmar, solo con el nombre (P5).
          */
@@ -1641,7 +1816,7 @@ export interface components {
              */
             validity_days: number;
             /** Recipient Type */
-            recipient_type?: ("private" | "community" | "business") | null;
+            recipient_type?: ("private" | "community" | "business" | "rented_dwelling") | null;
             /** Dwelling Over Two Years */
             dwelling_over_two_years?: boolean | null;
             /** Lines */
@@ -1674,7 +1849,7 @@ export interface components {
              */
             validity_days: number;
             /** Recipient Type */
-            recipient_type?: ("private" | "community" | "business") | null;
+            recipient_type?: ("private" | "community" | "business" | "rented_dwelling") | null;
             /** Dwelling Over Two Years */
             dwelling_over_two_years?: boolean | null;
             /** Lines */
@@ -1982,7 +2157,7 @@ export interface components {
              */
             valid_until: string | null;
             /** Recipient Type */
-            recipient_type: ("private" | "community" | "business") | null;
+            recipient_type: ("private" | "community" | "business" | "rented_dwelling") | null;
             /** Dwelling Over Two Years */
             dwelling_over_two_years: boolean | null;
             /**
@@ -2093,6 +2268,33 @@ export interface components {
             expected: string | null;
             /** Difference */
             difference: string | null;
+        };
+        /**
+         * SeriesClashOut
+         * @description La serie parece la de las facturas importadas de este año (D4).
+         */
+        SeriesClashOut: {
+            /**
+             * Example
+             * @description Un número impreso del histórico que coincide.
+             */
+            example: string;
+            /**
+             * Proposed Series
+             * @description Una serie libre, si se encuentra.
+             */
+            proposed_series: string | null;
+        };
+        /**
+         * SpaceRequest
+         * @description Solo el espacio: ningún endpoint acepta el id de una cuenta (S3-09).
+         */
+        SpaceRequest: {
+            /**
+             * Space
+             * @enum {string}
+             */
+            space: "own" | "demo";
         };
         /** SuspiciousContentOut */
         SuspiciousContentOut: {
@@ -2760,6 +2962,75 @@ export interface operations {
             };
         };
     };
+    switch_space_api_auth_space_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     chat_api_chat_post: {
         parameters: {
             query?: never;
@@ -2856,6 +3127,15 @@ export interface operations {
             };
             /** @description No existe */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2969,6 +3249,15 @@ export interface operations {
             };
             /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3939,6 +4228,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Datos no válidos */
             422: {
                 headers: {
@@ -4707,6 +5005,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Datos no válidos */
             422: {
                 headers: {
@@ -4991,6 +5298,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Datos no válidos */
             422: {
                 headers: {
@@ -5122,6 +5438,15 @@ export interface operations {
             };
             /** @description No existe */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5316,6 +5641,135 @@ export interface operations {
             };
         };
     };
+    get_customer_api_customers__customer_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_customer_api_customers__customer_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     usual_price_api_prices_usual_get: {
         parameters: {
             query: {
@@ -5411,6 +5865,104 @@ export interface operations {
             };
             /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_professional_api_professional_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfessionalOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    save_professional_api_professional_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfessionalIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfessionalOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

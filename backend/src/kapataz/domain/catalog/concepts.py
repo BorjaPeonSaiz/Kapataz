@@ -25,8 +25,12 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Final, Self
 
-from kapataz.domain.billing.quote import is_unit_text
-from kapataz.domain.catalog.model import MAX_CONCEPT_LENGTH, CatalogItem, InvalidCatalogItemError
+from kapataz.domain.catalog.model import (
+    MAX_CONCEPT_LENGTH,
+    CatalogItem,
+    InvalidCatalogItemError,
+    is_unit_text,
+)
 from kapataz.domain.catalog.price_proposal import PricePoint, sample_window_start
 from kapataz.domain.catalog.units import normalize_unit, units_compatible
 from kapataz.domain.catalog.usual_price import MIN_SAMPLES

@@ -70,6 +70,16 @@ export const PROBLEM = {
   similarQuoteNotFound: `${BASE}presupuesto-parecido-no-encontrado`,
   suggestionUnavailable: `${BASE}sugerencia-no-disponible`,
   queryTimeout: `${BASE}consulta-sin-tiempo`,
+  spaceChanged: `${BASE}espacio-cambiado`,
+  demoUnavailable: `${BASE}demostracion-no-disponible`,
+  issueOnlyInDemo: `${BASE}emision-solo-en-demostracion`,
+  dataModified: `${BASE}datos-modificados`,
+  professionalInvalid: `${BASE}datos-del-profesional-no-validos`,
+  phoneInvalid: `${BASE}telefono-no-valido`,
+  ibanInvalid: `${BASE}iban-no-valido`,
+  taxIdLocked: `${BASE}nif-con-facturas-emitidas`,
+  seriesInvalid: `${BASE}serie-no-valida`,
+  seriesUnavailable: `${BASE}serie-no-disponible`,
 } as const;
 
 // type → clave de i18n (errors.problem.*).
@@ -141,6 +151,16 @@ const MESSAGE_KEYS: Record<string, string> = {
   [PROBLEM.similarQuoteNotFound]: "errors.problem.similarQuoteNotFound",
   [PROBLEM.suggestionUnavailable]: "errors.problem.suggestionUnavailable",
   [PROBLEM.queryTimeout]: "errors.problem.queryTimeout",
+  [PROBLEM.spaceChanged]: "errors.problem.spaceChanged",
+  [PROBLEM.demoUnavailable]: "errors.problem.demoUnavailable",
+  [PROBLEM.issueOnlyInDemo]: "errors.problem.issueOnlyInDemo",
+  [PROBLEM.dataModified]: "errors.problem.dataModified",
+  [PROBLEM.professionalInvalid]: "errors.problem.professionalInvalid",
+  [PROBLEM.phoneInvalid]: "errors.problem.phoneInvalid",
+  [PROBLEM.ibanInvalid]: "errors.problem.ibanInvalid",
+  [PROBLEM.taxIdLocked]: "errors.problem.taxIdLocked",
+  [PROBLEM.seriesInvalid]: "errors.problem.seriesInvalid",
+  [PROBLEM.seriesUnavailable]: "errors.problem.seriesUnavailable",
 };
 
 export function problemType(error: unknown): string | undefined {

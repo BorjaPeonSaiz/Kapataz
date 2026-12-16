@@ -8,7 +8,12 @@ from uuid import uuid4
 import pytest
 
 from kapataz.application.ports.repositories import SeriesCounter
-from kapataz.application.use_cases.issue_invoice import IssuedInvoice, IssueInvoice, fiscal_date
+from kapataz.application.use_cases.issue_invoice import (
+    IssuedInvoice,
+    IssueInvoice,
+    RealInvoicingDisabledError,
+    fiscal_date,
+)
 from kapataz.domain.billing.billing_record import RecordType, verify_chain
 from kapataz.domain.billing.codes import RecipientType
 from kapataz.domain.billing.errors import (
@@ -35,7 +40,9 @@ from tests.billing_support import (
     add_draft_from_quote,
     create_account,
     issuable_drafts,
+    save_issuer,
 )
+from tests.demo_support import add_demo_space
 from tests.fakes.fiscal import FakeBillingRecordSubmission
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 
@@ -48,7 +55,9 @@ class Scenario:
         self.factory = MemoryUnitOfWorkFactory()
         self.clock = FrozenClock(at)
         self.submission = FakeBillingRecordSubmission()
-        self.use_case = IssueInvoice(self.factory, self.clock, self.submission, SYSTEM)
+        self.use_case = IssueInvoice(
+            self.factory, self.clock, self.submission, SYSTEM, real_invoicing=True
+        )
 
     def issue(self, tenant_id, invoice_id) -> IssuedInvoice:
         return asyncio.run(self.use_case.execute(tenant_id, invoice_id))
@@ -303,7 +312,9 @@ def test_si_el_envio_falla_se_deshace_la_emision_entera():
 @pytest.mark.req("RF-VF-01")
 def test_con_el_adaptador_nulo_la_emision_funciona_igual():
     s = Scenario()
-    use_case = IssueInvoice(s.factory, s.clock, NullBillingRecordSubmission(), SYSTEM)
+    use_case = IssueInvoice(
+        s.factory, s.clock, NullBillingRecordSubmission(), SYSTEM, real_invoicing=True
+    )
     tenant_id, [draft_id] = s.run(issuable_drafts(s.factory, 1))
 
     result = asyncio.run(use_case.execute(tenant_id, draft_id))
@@ -408,3 +419,43 @@ def test_desde_presupuesto_un_tipo_que_no_admite_el_destinatario_no_se_emite(
     assert s.counters() == {}
     assert s.chain(tenant_id) == ()
     assert s.submission.submitted == []
+
+
+# ------------------------------------------------------------------ dónde se emite (RN-13)
+
+
+def _closed(factory: MemoryUnitOfWorkFactory) -> IssueInvoice:
+    return IssueInvoice(
+        factory, FrozenClock(NOW), NullBillingRecordSubmission(), SYSTEM, real_invoicing=False
+    )
+
+
+@pytest.mark.req("RN-13")
+@pytest.mark.req("RN-F-01")
+def test_con_la_emision_real_cerrada_una_cuenta_normal_no_emite_ni_gasta_numero():
+    s = Scenario()
+    tenant_id, [draft_id] = s.run(issuable_drafts(s.factory, 1))
+    s.factory.lock_log.clear()
+
+    with pytest.raises(RealInvoicingDisabledError) as raised:
+        asyncio.run(_closed(s.factory).execute(tenant_id, draft_id))
+
+    assert raised.value.slug == "emision-solo-en-demostracion"
+    assert s.factory.state.counters == {}
+    assert s.chain(tenant_id) == ()
+    assert not s.factory.state.invoices[draft_id].is_issued
+    # Se comprueba antes de bloquear nada.
+    assert s.factory.lock_log == []
+
+
+@pytest.mark.req("RN-13")
+@pytest.mark.req("RF-CF-04")
+def test_con_la_emision_real_cerrada_la_demostracion_emite():
+    s = Scenario()
+    demo_id = s.run(add_demo_space(s.factory, s.run(create_account(s.factory))))
+    s.run(save_issuer(s.factory, demo_id))
+    draft_id = s.run(add_draft(s.factory, demo_id, s.run(add_customer(s.factory, demo_id))))
+
+    issued = asyncio.run(_closed(s.factory).execute(demo_id, draft_id))
+
+    assert issued.invoice.number == DocumentNumber(Series.invoices(), 2026, 1)

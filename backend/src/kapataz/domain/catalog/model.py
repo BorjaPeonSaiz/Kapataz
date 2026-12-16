@@ -20,6 +20,11 @@ MAX_UNIT_LENGTH = 20
 MAX_CATALOG_ITEMS = 500
 
 
+def is_unit_text(value: str) -> bool:
+    """Si ``value`` vale como unidad de una línea («ud», «m2», «h»)."""
+    return is_trimmed_text(value, MAX_UNIT_LENGTH) and value.isprintable()
+
+
 class InvalidCatalogItemError(DomainError):
     slug = "concepto-no-valido"
 

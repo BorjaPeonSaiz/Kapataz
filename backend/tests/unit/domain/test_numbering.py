@@ -13,6 +13,7 @@ from kapataz.domain.billing.numbering import (
     DocumentNumber,
     Series,
     check_issue_date,
+    free_series,
     next_number,
 )
 
@@ -123,3 +124,46 @@ def test_fecha_anterior_a_la_ultima_se_rechaza():
 def test_anios_en_el_borde_del_rango(year):
     number = DocumentNumber(Series.invoices(), year, 1)
     assert DocumentNumber.parse(str(number)) == number
+
+
+# ------------------------------------------------------------------ la serie y el histórico (D4)
+
+
+@pytest.mark.req("RF-CF-01")
+@pytest.mark.req("RN-F-01")
+@pytest.mark.parametrize(
+    ("code", "printed", "clashes"),
+    [
+        ("F", "F-2026/12", True),
+        ("F", "F2026-12", True),
+        ("F", " f 12", True),
+        ("F", "F", True),
+        ("F", "FK-12", False),
+        ("F", "2026/12", False),
+        ("F", "A-12", False),
+        ("FK", "FK-2026-0001", True),
+        ("FK", "F-12", False),
+    ],
+)
+def test_un_numero_impreso_parece_de_una_serie(code, printed, clashes):
+    assert Series(code).clashes_with(printed) is clashes
+
+
+@pytest.mark.req("RF-CF-01")
+def test_se_propone_la_primera_serie_libre_y_nunca_una_reservada():
+    assert free_series([]) == Series("F")
+    assert free_series(["F-1", "2026/4"]) == Series("FK")
+    assert free_series(["F-1", "FK-1", "K1"]) == Series("KF")
+    letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    every = ["F-1", "K-1", *(f"{first}{second}-1" for first in "FK" for second in letters)]
+    assert free_series(every) is None
+
+
+@pytest.mark.req("RF-CF-01")
+def test_solo_r_y_p_estan_reservadas():
+    assert [s.is_reserved for s in (Series("R"), Series("P"), Series("F"), Series("RP"))] == [
+        True,
+        True,
+        False,
+        False,
+    ]

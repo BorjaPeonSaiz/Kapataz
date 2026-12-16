@@ -25,8 +25,9 @@ import {
   proposedQuote,
   step,
 } from "./testing";
+import { testUser } from "@/test/user";
 
-const USER = { user_id: "u1", email: "a@b.c", tenant_id: "t1" };
+const USER = testUser();
 let wrapper: VueWrapper | null = null;
 
 async function mountChat() {

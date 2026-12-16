@@ -4,6 +4,7 @@ Todos filtran por la cuenta fijada (``TenantScope``); RLS vuelve a hacerlo en
 la base de datos (ADR-024).
 """
 
+from dataclasses import replace
 from datetime import datetime
 
 from sqlalchemy import String, cast, func, select, text, update
@@ -14,12 +15,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.ids import InvoiceId, PaymentId
+from kapataz.domain.billing.numbering import Series
 from kapataz.domain.billing.payment import Payment, PaymentMethod
 from kapataz.domain.catalog.concepts import DismissedSuggestion
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItemOrigin
 from kapataz.domain.customers.errors import DuplicateCustomerTaxIdError
 from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.errors import DataModifiedError
 from kapataz.domain.settings.iban import Iban
 from kapataz.domain.settings.phone_number import PhoneNumber
 from kapataz.domain.settings.professional import Professional
@@ -60,9 +63,12 @@ class SqlProfessionalRepository:
             phone=None if row.phone is None else PhoneNumber(row.phone),
             email=None if row.email is None else EmailAddress(row.email),
             iban=None if row.iban is None else Iban(row.iban),
+            payment_days=row.payment_days,
+            invoice_series=Series(row.invoice_series),
+            lock_version=row.lock_version,
         )
 
-    async def save(self, professional: Professional) -> None:
+    async def save(self, professional: Professional) -> Professional:
         self._scope.check(professional.tenant_id)
         values = {
             "name": professional.name,
@@ -73,11 +79,22 @@ class SqlProfessionalRepository:
             "phone": _stored(professional.phone),
             "email": _stored(professional.email),
             "iban": _stored(professional.iban),
+            "payment_days": professional.payment_days,
+            "invoice_series": professional.invoice_series.code,
+            "lock_version": professional.lock_version + 1,
         }
         statement = pg_insert(ProfessionalRow).values(tenant_id=professional.tenant_id, **values)
-        await self._session.execute(
-            statement.on_conflict_do_update(index_elements=["tenant_id"], set_=values)
+        # El WHERE es el bloqueo optimista: con otro lock_version no escribe ni devuelve nada.
+        lock_version = await self._session.scalar(
+            statement.on_conflict_do_update(
+                index_elements=["tenant_id"],
+                set_=values,
+                where=ProfessionalRow.lock_version == professional.lock_version,
+            ).returning(ProfessionalRow.lock_version)
         )
+        if lock_version is None:
+            raise DataModifiedError("Los datos del profesional han cambiado desde que se leyeron.")
+        return replace(professional, lock_version=lock_version)
 
 
 def _stored(value: TaxId | PhoneNumber | EmailAddress | Iban | None) -> str | None:
@@ -92,26 +109,43 @@ class SqlCustomerRepository:
 
     async def add(self, customer: Customer) -> None:
         self._scope.check(customer.tenant_id)
-        has_tax_id = customer.tax_id is not None
         self._session.add(
             CustomerRow(
                 id=customer.id,
                 tenant_id=customer.tenant_id,
-                name=customer.name,
-                tax_id=None if customer.tax_id is None else str(customer.tax_id),
-                tax_id_type=_SPANISH_NIF_TYPE if has_tax_id else None,
-                tax_id_country=_SPAIN if has_tax_id else None,
-                address=customer.address,
                 created_at=customer.created_at,
+                lock_version=customer.lock_version,
+                **_editable_customer_values(customer),
             )
         )
         try:
             await self._session.flush()
         except IntegrityError as error:
-            if _CUSTOMER_TAX_ID_CONSTRAINT in str(error.orig):
-                msg = "Ya hay un cliente con ese NIF."
-                raise DuplicateCustomerTaxIdError(msg) from None
+            _raise_duplicate_tax_id(error)
             raise
+
+    async def save(self, customer: Customer) -> Customer:
+        self._scope.check(customer.tenant_id)
+        try:
+            lock_version = await self._session.scalar(
+                update(CustomerRow)
+                .where(
+                    CustomerRow.tenant_id == self._scope.tenant_id,
+                    CustomerRow.id == customer.id,
+                    CustomerRow.lock_version == customer.lock_version,
+                )
+                .values(
+                    lock_version=CustomerRow.lock_version + 1, **_editable_customer_values(customer)
+                )
+                .returning(CustomerRow.lock_version)
+                .execution_options(synchronize_session=False)
+            )
+        except IntegrityError as error:
+            _raise_duplicate_tax_id(error)
+            raise
+        if lock_version is None:
+            raise DataModifiedError("El cliente ha cambiado desde que se leyó.")
+        return replace(customer, lock_version=lock_version)
 
     async def get(self, customer_id: CustomerId) -> Customer | None:
         row = await self._session.scalar(
@@ -183,6 +217,22 @@ class SqlCustomerRepository:
         return tuple(_to_customer(row) for row in rows)
 
 
+def _editable_customer_values(customer: Customer) -> dict[str, str | None]:
+    has_tax_id = customer.tax_id is not None
+    return {
+        "name": customer.name,
+        "tax_id": _stored(customer.tax_id),
+        "tax_id_type": _SPANISH_NIF_TYPE if has_tax_id else None,
+        "tax_id_country": _SPAIN if has_tax_id else None,
+        "address": customer.address,
+    }
+
+
+def _raise_duplicate_tax_id(error: IntegrityError) -> None:
+    if _CUSTOMER_TAX_ID_CONSTRAINT in str(error.orig):
+        raise DuplicateCustomerTaxIdError("Ya hay un cliente con ese NIF.") from None
+
+
 def _to_customer(row: CustomerRow) -> Customer:
     return Customer(
         id=CustomerId(row.id),
@@ -191,6 +241,7 @@ def _to_customer(row: CustomerRow) -> Customer:
         tax_id=None if row.tax_id is None else TaxId(row.tax_id),
         address=row.address,
         created_at=row.created_at,
+        lock_version=row.lock_version,
     )
 
 

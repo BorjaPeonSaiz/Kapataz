@@ -367,7 +367,7 @@ def test_desde_presupuesto_no_se_emite_al_10_sin_destinatario_y_vivienda_que_lo_
         QUOTE_VERSION, recipient_type=recipient, dwelling_over_two_years=dwelling
     )
 
-    with pytest.raises(InvalidInvoiceError, match=r"^El 10 % exige"):
+    with pytest.raises(InvalidInvoiceError, match=r"no admiten el 10 %"):
         issue(invoice, version=version)
 
 
@@ -472,7 +472,7 @@ def test_lo_que_no_es_obra_solo_va_al_21():
     ],
 )
 def test_el_10_exige_particular_o_comunidad_y_vivienda_de_dos_anios(recipient, dwelling):
-    with pytest.raises(InvalidInvoiceError, match=r"^El 10 % exige"):
+    with pytest.raises(InvalidInvoiceError, match=r"no admiten el 10 %"):
         draft(
             line("1.00"),
             treatment=REDUCED,

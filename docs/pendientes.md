@@ -11,16 +11,9 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 El reparto por fases está en `HANDOFF.md`. Cada fase borra de aquí lo que resuelve. Revisado en la fase 2.0 (16/12/2026) con §4 de la propuesta 02.
 
-- R6-09 (revisión de cierre del Bloque 6, `revisor-codigo`, 09/12/2026), para el Bloque 8: el `set_config` de la cuenta y del `statement_timeout` está copiado entre adaptadores.
 - Búsqueda (Bloque 5; Borja, 01/12/2026, decisión 7), para el Bloque 8: indexar las facturas que emite la app. Sus fragmentos no pueden enlazar el núcleo fiscal por clave foránea (`test_historico_separado`). Los presupuestos ya se indexan (ADR-007, «Bloque 7»).
-- Búsqueda, al editar clientes (fase 2.6 del Bloque 7, 15/12/2026): el nombre del cliente va en el texto de los fragmentos. Hoy no se puede editar un cliente; cuando se pueda, hay que reindexar sus presupuestos en la misma operación.
 - Cobros de la demo (fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026): `tools/seed_demo.py` los registra con `check_payment` y el repositorio, porque aún no hay caso de uso de cobro. Cuando exista, pasar `seed_demo` a él.
 - Conectar `IssueInvoice` a `bootstrap` con `SystemInfo` configurable (NIF de KodigoLab y número de instalación).
-- Entrada en la demostración (S3-09, D1): el id sale siempre de la sesión, se comprueba `parent_tenant_id` y nunca se acepta uno del cliente. Diseño en `docs/08` §6.
-- El chat fallaría dentro de la demostración (visto en la fase 2.0 al leer la migración 0017; no reproducido): `fk_conversations_user` y `fk_agent_runs_user` exigen que el usuario sea de la misma cuenta, y en la demostración es de la cuenta padre. Cambiar esas claves en la 0021 y probar un turno y una propuesta dentro de la demo.
-- La suscripción y el límite de IA se comprueban con la cuenta en la que se trabaja: dentro de la demostración tienen que ser los de la cuenta padre (`docs/08` §6.2).
-- `seed_demo` tiene que dejar `FK` como serie de facturas en «Mis datos» de la demo, porque su histórico ocupa las otras (`tools/demo_billing.py`).
-- Los comentarios de `works_vat.py`, `phases.py` y `codes.py` citan «Pendiente para cerrar» de ADR-033 y la vivienda alquilada como pendiente: actualizarlos al tocar esos ficheros.
 - Actualizar el estado del presupuesto al emitir.
 - Traducir en la API los SQLSTATE de la migración 0003: `KZF00` (TRUNCATE), `KZF01` (numeración), `KZF02` (emitida inmutable), `KZF03` (rectificada no emitida), `KZF04` (fecha del contador que retrocede), `KZF07` (cadena) y `KZF12` (fase anterior no emitida).
 - RF-FA-08: la emisión aún no escribe en `audit_events`. La tabla existe desde la migración 0019, con los eventos de los presupuestos (ADR-035).
@@ -31,13 +24,12 @@ El reparto por fases está en `HANDOFF.md`. Cada fase borra de aquí lo que resu
 - PDF del presupuesto (fase 2.4 del Bloque 7, 15/12/2026):
   - sin los datos del profesional (RF-CF-01, aún sin pantalla), el PDF sale sin el bloque «De». Decidir si eso debe impedir el envío;
   - el PDF de un presupuesto enviado se genera cada vez, así que cambia si después cambian los datos del cliente o del profesional. Valorar guardar una copia de las partes al enviar, como hace la factura al emitirse;
-- Unidad en las facturas emitidas: `LineItem` e `invoice_lines` no guardan la unidad, así que la propuesta de precios (ADR-023) no filtra por unidad sus muestras (`arquitecto-python`, 10/12/2026). Valorar añadirla en el Bloque 8.
+- Unidad en las facturas emitidas: la línea ya la guarda desde la migración 0021 y las muestras de precio la leen. Al facturar un presupuesto (fase 2.2) hay que comprobar que llega a la emitida.
 - RF-CO-03 completo: solo enlazan las fuentes que son documentos del histórico; las facturas, los presupuestos y los clientes que cita el chat se muestran sin enlace hasta que tengan vista en la SPA (Borja, 08/12/2026). Los presupuestos ya la tienen (`/presupuestos/:id`, fase 2.3 del Bloque 7): falta enlazarlos y cambiar CA-CH-25. Se hace en el Bloque 8, junto con las facturas (Borja, 16/12/2026).
 - S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026), lo que queda tras la fase 2.5 del Bloque 7:
   - la emisión de facturas lleva un paso explícito, distinto del del borrador (Bloque 8, con S6-12; consultarlo con la asesoría);
   - prueba de caos de ADR-018: cierre del navegador con una propuesta abierta.
 - **schemathesis, caminos felices** (`qa-testing`, 30/11/2026), lo que queda tras la fase 2.7 del Bloque 7: las operaciones de facturas, cuando existan (Bloque 8). Las de documentos, presupuestos, catálogo y propuestas ya lo tienen, con datos reales de la cuenta (`tests/contract/test_openapi_schemathesis.py`). `/api/documents/events` sigue fuera, porque el flujo no termina.
-- S7-05 (revisión de seguridad del Bloque 7, `seguridad-ia`, 15/12/2026, baja), para el Bloque 8: la base de datos no comprueba que `audit_events.user_id` sea de la cuenta del evento. Hoy no es explotable, porque el id sale siempre de la sesión. Trigger `BEFORE INSERT` que exija un usuario de la cuenta o de su cuenta padre (la demo), con su prueba, antes de que la tabla registre la facturación (`backend-fastapi`).
 - Revisión de cierre del Bloque 7 (`revisor-codigo`, 15/12/2026; aplazado por Borja, mismo día):
   - R7-B-03: un presupuesto se lee en varias consultas sin una instantánea común, así que una lectura que coincide con un guardado puede mezclar dos estados (`quote_repository.py`). Leer en una sola consulta o en una transacción `REPEATABLE READ`;
   - `AuditEventRepository.list_for_subject` solo lo usan las pruebas: la historia de un presupuesto se guarda, pero ninguna pantalla la enseña (ADR-035). Decidirlo al diseñar la de las facturas (RF-FA-08).

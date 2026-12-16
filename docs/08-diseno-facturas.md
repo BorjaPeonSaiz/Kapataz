@@ -55,6 +55,7 @@ No fija la forma del JSON; es la información que hace falta. Los nombres de los
 | `anulacion-no-permitida` | 409 | Lo devuelto pasaría a ser más que lo cobrado |
 | `nif-con-facturas-emitidas` | 409 | Cambiar el NIF del profesional después de emitir |
 | `serie-no-disponible` | 409 | Serie reservada, en uso este año o fijada |
+| `datos-modificados` | 409 | Otro dispositivo guardó antes «Mis datos» o el cliente (bloqueo optimista) |
 
 Además se traducen los `KZF` de la migración 0003 (`KZF00` a `KZF04`, `KZF07` y `KZF12`) y el nuevo `KZF10`. Son redes de seguridad: si la SPA llega a ver uno, es un error nuestro, y sale el texto genérico.
 
@@ -552,7 +553,7 @@ Prefijo CA-FA. Entre paréntesis, la fase que los cumple en la interfaz.
 
 ## 17. Lo que se ha decidido al escribir esto
 
-La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada; Borja puede cambiar cualquiera antes de la fase indicada.
+La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada. Borja confirmó E1 y E2 el 16/12/2026; puede cambiar las demás antes de la fase indicada.
 
 | # | Decisión | Fase |
 |---|---|---|

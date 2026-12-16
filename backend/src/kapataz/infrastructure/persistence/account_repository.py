@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import EmailAlreadyRegisteredError, TenantAlreadyExistsError
 from kapataz.domain.accounts.model import (
+    AccountSpace,
     EmailVerification,
     Session,
     SessionId,
@@ -166,6 +167,7 @@ class SqlAccountRepository:
                 last_seen_at=session.last_seen_at,
                 expires_at=session.expires_at,
                 revoked_at=session.revoked_at,
+                in_demo=session.space is AccountSpace.DEMO,
             )
         )
         await self._session.flush()
@@ -185,6 +187,13 @@ class SqlAccountRepository:
     async def touch_session(self, session_id: SessionId, at: datetime) -> None:
         await self._session.execute(
             update(SessionRow).where(SessionRow.id == session_id).values(last_seen_at=at)
+        )
+
+    async def set_session_space(self, session_id: SessionId, space: AccountSpace) -> None:
+        await self._session.execute(
+            update(SessionRow)
+            .where(SessionRow.id == session_id)
+            .values(in_demo=space is AccountSpace.DEMO)
         )
 
     async def revoke_session(self, session_id: SessionId, at: datetime) -> None:
@@ -249,4 +258,5 @@ def _to_session(row: SessionRow) -> Session:
         last_seen_at=row.last_seen_at,
         expires_at=row.expires_at,
         revoked_at=row.revoked_at,
+        space=AccountSpace.DEMO if row.in_demo else AccountSpace.OWN,
     )

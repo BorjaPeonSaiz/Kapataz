@@ -8,6 +8,7 @@ from kapataz.domain.billing.errors import InvalidLineItemError
 from kapataz.domain.billing.ids import InvoiceId, QuoteLineId
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
+from kapataz.domain.catalog.model import MAX_UNIT_LENGTH, is_unit_text
 from kapataz.domain.text import is_trimmed
 
 MAX_LINE_DESCRIPTION_LENGTH = 1000
@@ -24,6 +25,8 @@ class LineItem:
       distingue lo presupuestado (``QUOTE``, con la línea del presupuesto en
       ``quote_line_id``), el trabajo adicional y la resta de una factura
       anterior en la fase final (``PRIOR_INVOICE``, RN-F-12).
+    - ``unit`` es la que se imprime («ud», «m2», «h»), como en el presupuesto;
+      puede faltar.
     """
 
     description: str
@@ -35,11 +38,15 @@ class LineItem:
     origin: LineOrigin | None = None
     quote_line_id: QuoteLineId | None = None
     prior_invoice_id: InvoiceId | None = None
+    unit: str | None = None
 
     def __post_init__(self) -> None:
         _check_description(self.description)
         if self.is_material and self.outside_works:
             msg = "Una línea fuera de la obra no puede ser material de la obra."
+            raise InvalidLineItemError(msg)
+        if self.unit is not None and not is_unit_text(self.unit):
+            msg = f"La unidad no puede estar vacía ni pasar de {MAX_UNIT_LENGTH} caracteres."
             raise InvalidLineItemError(msg)
         if (self.origin is LineOrigin.QUOTE) != (self.quote_line_id is not None):
             msg = "Solo una línea del presupuesto, y siempre, cita su línea de presupuesto."
@@ -88,6 +95,7 @@ def _check_prior_invoice_line(line: LineItem) -> None:
         or line.discount is not None
         or line.is_material
         or line.outside_works
+        or line.unit is not None
     ):
         msg = "La resta de una factura anterior es una unidad a precio no positivo, sin más."
         raise InvalidLineItemError(msg)

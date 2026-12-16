@@ -21,7 +21,7 @@ from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from kapataz.api.cookies import AuthCookies
-from kapataz.api.csrf import CSRF_HEADER, CsrfTokens
+from kapataz.api.csrf import CSRF_HEADER, SAFE_METHODS, CsrfTokens
 from kapataz.api.errors import (
     BODY_TOO_LARGE,
     CSRF_INVALID,
@@ -31,7 +31,7 @@ from kapataz.api.errors import (
     domain_problem,
     problem_body,
 )
-from kapataz.domain.accounts.errors import NotAuthenticatedError
+from kapataz.domain.accounts.errors import NotAuthenticatedError, SpaceChangedError
 from kapataz.domain.accounts.model import AuthenticatedUser, TenantId
 from kapataz.infrastructure.logging.exception_summary import exception_summary
 
@@ -39,7 +39,6 @@ _log = structlog.get_logger("kapataz.http")
 
 REQUEST_ID_HEADER = "X-Request-ID"
 _VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
-_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
 
 # CSP para una SPA del mismo origen, sin 'unsafe-inline' ni 'unsafe-eval'.
 CONTENT_SECURITY_POLICY = "; ".join(
@@ -193,7 +192,7 @@ class CsrfMiddleware:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if (
             scope["type"] == "http"
-            and scope["method"] not in _SAFE_METHODS
+            and scope["method"] not in SAFE_METHODS
             and scope["path"].startswith("/api/")
         ):
             request = Request(scope)
@@ -303,11 +302,12 @@ class UploadSlotsMiddleware:
             return
         try:
             user = await self._authenticate(Request(scope))
-        except NotAuthenticatedError as exc:
+        except (NotAuthenticatedError, SpaceChangedError) as exc:
             status, slug, title = domain_problem(exc)
             await _send_problem(send, status, slug, title)
             return
-        account = user.tenant_id
+        # La demostración gasta los límites de la cuenta que paga (docs/08 §6.2).
+        account = user.paying_tenant_id
         if self._by_account.get(account, 0) >= self._per_account:
             _log.warning("subidas_de_la_cuenta_al_maximo", path=self._path)
             await self._too_many(send)
@@ -394,11 +394,12 @@ class ChatLimitsMiddleware:
             return
         try:
             user = await self._authenticate(Request(scope))
-        except NotAuthenticatedError as exc:
+        except (NotAuthenticatedError, SpaceChangedError) as exc:
             status, slug, title = domain_problem(exc)
             await _send_problem(send, status, slug, title)
             return
-        account = user.tenant_id
+        # La demostración gasta los límites de la cuenta que paga (docs/08 §6.2).
+        account = user.paying_tenant_id
         if self._in_flight.get(account, 0) >= self._per_account:
             _log.warning("chat_de_la_cuenta_en_curso")
             await _too_many(send, self._busy_retry)

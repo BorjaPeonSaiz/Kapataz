@@ -2,18 +2,19 @@
 
 El tipo se decide para la obra entera, no por línea: material, mano de obra y
 anticipos llevan el mismo. Va al 10 % si el destinatario es una persona física
-que usa la vivienda para fines particulares o una comunidad de propietarios,
-la vivienda se terminó al menos dos años antes y el material que aporta el
-autónomo no supera el 40 % de la base. Si no, al 21 %.
+que usa la vivienda para fines particulares, una comunidad de propietarios o
+quien alquila la vivienda como vivienda habitual (RDL 29/2026), la vivienda se
+terminó al menos dos años antes y el material que aporta el autónomo no supera
+el 40 % de la base. Si no, al 21 %.
 
 Las reglas del destinatario y la vivienda (quién puede ir al 10 % y a quién se
 le invierte el sujeto pasivo) viven solo aquí: el presupuesto (``quote``) y la
 factura (``invoice``) las consultan, así no pueden divergir.
 
-Decisión provisional (ADR-033, «Pendiente para cerrar»): el 40 % se calcula
-sobre la base de las líneas de la obra, sin las que van fuera de ella
-(``outside_works``) ni las que restan facturas anteriores. Si el asesor fiscal
-indica otra base, se cambia ``material_share`` y nada más.
+El 40 % se calcula sobre la base de las líneas de la obra, sin las que van
+fuera de ella (``outside_works``) ni las que restan facturas anteriores
+(ADR-033). Si el asesor fiscal indica otra base, se cambia ``material_share`` y
+nada más.
 """
 
 from collections.abc import Iterable, Sequence
@@ -33,8 +34,11 @@ from kapataz.domain.billing.tax import TaxRate, VatTreatment
 MATERIAL_LIMIT = Fraction(40, 100)
 # Desde aquí se avisa antes de facturar al 10 % (RN-F-13).
 MATERIAL_WARNING_THRESHOLD = Fraction(35, 100)
-# Art. 91.Uno.2.10º: persona física para uso particular o comunidad de propietarios.
-_REDUCED_RATE_RECIPIENTS = frozenset({RecipientType.PRIVATE, RecipientType.COMMUNITY})
+# Art. 91.Uno.2.10º: persona física para uso particular, comunidad de propietarios
+# o arrendador de una vivienda habitual (desde el 1 de diciembre de 2026).
+_REDUCED_RATE_RECIPIENTS = frozenset(
+    {RecipientType.PRIVATE, RecipientType.COMMUNITY, RecipientType.RENTED_DWELLING}
+)
 
 
 class WorksLine(Protocol):
@@ -146,7 +150,7 @@ def requires_dwelling_age(recipient_type: RecipientType) -> bool:
 
 
 def allows_reverse_charge(recipient_type: RecipientType) -> bool:
-    """A un particular o a una comunidad nunca se le invierte el sujeto pasivo (RF-FA-05)."""
+    """Solo a una empresa, y no si es quien alquila la vivienda (RF-FA-05)."""
     return recipient_type is RecipientType.BUSINESS
 
 
@@ -181,11 +185,11 @@ def decide_works_vat(
     pasa al 21 % (ver ``phases.extra_vat_on_prior_phases``).
 
     La vivienda solo puede faltar con un destinatario que no la necesita (un
-    empresario): con un particular o una comunidad, decidir sin ella daría un
-    10 % sin comprobar, así que es un error de quien llama.
+    empresario): con los demás, decidir sin ella daría un 10 % sin comprobar,
+    así que es un error de quien llama.
     """
     if dwelling_over_two_years is None and requires_dwelling_age(recipient_type):
-        msg = "Con un particular o una comunidad hay que saber si la vivienda tiene dos años."
+        msg = "Con este destinatario hay que saber si la vivienda tiene dos años."
         raise InvalidTaxRateError(msg)
     reasons = list(recipient_obstacles(recipient_type, dwelling_over_two_years))
     if material.exceeds_limit:
@@ -203,8 +207,8 @@ def works_treatment(
     """Tratamiento de la factura de la obra.
 
     La inversión del sujeto pasivo la elige el profesional (obra entre
-    empresas, RF-FA-05), y solo cabe si el destinatario es un empresario: a un
-    particular o a una comunidad nunca se le invierte el sujeto pasivo.
+    empresas, RF-FA-05), y solo cabe si el destinatario es un empresario
+    (``allows_reverse_charge``).
     """
     if not reverse_charge:
         return VatTreatment.taxed(decision.rate)

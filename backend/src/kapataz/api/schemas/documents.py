@@ -243,6 +243,7 @@ class CustomerOut(BaseModel):
     name: str
     tax_id: str | None
     address: str | None
+    lock_version: int
 
 
 class DocumentDetailOut(DocumentSummaryOut):
