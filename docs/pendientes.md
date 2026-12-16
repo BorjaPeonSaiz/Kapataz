@@ -14,6 +14,10 @@ El reparto por fases está en `HANDOFF.md`. Cada fase borra de aquí lo que resu
 - Búsqueda (Bloque 5; Borja, 01/12/2026, decisión 7), para el Bloque 8: indexar las facturas que emite la app. Sus fragmentos no pueden enlazar el núcleo fiscal por clave foránea (`test_historico_separado`). Los presupuestos ya se indexan (ADR-007, «Bloque 7»).
 - Cobros de la demo (fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026): `tools/seed_demo.py` los registra con `check_payment` y el repositorio, porque aún no hay caso de uso de cobro. Cuando exista, pasar `seed_demo` a él.
 - Una rectificativa sin presupuesto toma el destinatario de quien la crea; atarla al de la factura rectificada.
+- Rectificativas de una fase (fase 2.3, 16/12/2026), para la 2.4:
+  - crear los borradores que propone la final cuando lo hecho es menos que lo facturado; hoy la API solo los describe (`final.corrections`);
+  - la rectificativa de una fase tiene que citar la versión del presupuesto: de ahí sale lo facturado neto (`list_for_quote`);
+  - al emitirla, las restas del borrador de la final se quedan viejas y hay que guardarlo otra vez (`prior_invoices_changed`). Decidir si se ponen al día solas.
 - PDF del presupuesto (fase 2.4 del Bloque 7, 15/12/2026):
   - sin los datos del profesional (RF-CF-01, aún sin pantalla), el PDF sale sin el bloque «De». Decidir si eso debe impedir el envío;
   - el PDF de un presupuesto enviado se genera cada vez, así que cambia si después cambian los datos del cliente o del profesional. Valorar guardar una copia de las partes al enviar, como hace la factura al emitirse;

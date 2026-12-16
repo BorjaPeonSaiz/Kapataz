@@ -76,6 +76,15 @@ class PhaseNotAvailableError(DomainError):
     QUOTE_INVOICED: ClassVar[str] = "quote_invoiced"
     ALREADY_PREPARED: ClassVar[str] = "already_prepared"
     ALREADY_ISSUED: ClassVar[str] = "already_issued"
+    # Por fases (ADR-033).
+    NO_WORKS: ClassVar[str] = "no_works"
+    NO_PRIOR_PHASES: ClassVar[str] = "no_prior_phases"
+    PHASE_NOT_ISSUED: ClassVar[str] = "phase_not_issued"
+    # De un borrador de la fase final: al emitirlo o al dar la obra por facturada.
+    PRIOR_INVOICES_CHANGED: ClassVar[str] = "prior_invoices_changed"
+    OVERBILLED: ClassVar[str] = "overbilled"
+    NOTHING_TO_INVOICE: ClassVar[str] = "nothing_to_invoice"
+    STILL_TO_INVOICE: ClassVar[str] = "still_to_invoice"
 
     def __init__(self, reason: str) -> None:
         self.reason = reason

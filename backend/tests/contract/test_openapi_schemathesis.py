@@ -434,7 +434,32 @@ def test_facturas_cumplen_el_contrato_en_su_camino_feliz(
         path_parameters=quote_path,
         body={"phase": "full"},
     )
-    assert len(drafts["items"]) == 1
+    [draft] = drafts["items"]
+    _call(
+        api_schema,
+        session,
+        "DELETE",
+        "/api/invoices/{invoice_id}",
+        path_parameters={"invoice_id": draft["id"]},
+        query={"lock_version": draft["lock_version"]},
+    )
+    done = {"quote_line_id": quote["current_version"]["lines"][0]["id"], "quantity": "1"}
+    for phase in (
+        {"phase": "advance", "gross_amount": "121.00"},
+        {"phase": "progress", "lines": [done]},
+    ):
+        _call(
+            api_schema,
+            session,
+            "POST",
+            "/api/quotes/{quote_id}/invoices",
+            path_parameters=quote_path,
+            body=phase,
+        )
+    billing = _call(
+        api_schema, session, "GET", "/api/quotes/{quote_id}/billing", path_parameters=quote_path
+    )
+    assert {invoice["phase"] for invoice in billing["invoices"]} == {"advance", "progress"}
 
 
 @pytest.mark.req("RN-06", "RN-07", "RF-CF-02")

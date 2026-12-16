@@ -257,10 +257,12 @@ class Invoice:
         guarantee: Guarantee | None,
         operation_date: date | None,
         due_date: date | None,
+        gross_amount: Money | None = None,
     ) -> Self:
         """Sustituye de una vez lo que se edita: los pasos intermedios podrían no valer.
 
         El cliente solo cambia en una factura que no sale de un presupuesto.
+        ``gross_amount`` es lo cobrado, en un anticipo y solo en él.
         """
         self._ensure_draft()
         if self.quote_version_id is not None and customer_id != self.customer_id:
@@ -278,6 +280,7 @@ class Invoice:
             guarantee=guarantee,
             operation_date=operation_date,
             due_date=due_date,
+            gross_amount=gross_amount,
         )
 
     def with_series(self, series: Series) -> Self:
@@ -456,15 +459,13 @@ class Invoice:
         Lleva una sola línea por la base calculada a partir del importe, con
         el tipo de la obra (RN-F-13). No admite garantía (RF-FA-15).
         """
-        base = totals_from_gross(gross_amount, treatment).base
-        line = LineItem(description=line_description, quantity=Quantity.one(), unit_price=base)
         return cls(
             id=id,
             tenant_id=tenant_id,
             customer_id=customer_id,
             series=series,
             treatment=treatment,
-            lines=(line,),
+            lines=(advance_line(gross_amount, treatment, line_description),),
             created_at=created_at,
             description=description,
             phase_type=BillingPhase.ADVANCE,
@@ -472,6 +473,12 @@ class Invoice:
             gross_amount=gross_amount,
             withholding_rate=withholding_rate,
         )
+
+
+def advance_line(gross_amount: Money, treatment: VatTreatment, description: str) -> LineItem:
+    """La única línea de un anticipo: la base del importe cobrado, con IVA incluido."""
+    base = totals_from_gross(gross_amount, treatment).base
+    return LineItem(description=description, quantity=Quantity.one(), unit_price=base)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

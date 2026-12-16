@@ -6,15 +6,16 @@ traslada.
 """
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from kapataz.api.schemas.documents import MoneyText, PercentText, QuantityText
 from kapataz.api.schemas.professional import SeriesClashOut
 from kapataz.api.schemas.quotes import (
     VISIBLE_TEXT,
+    QuoteStatusValue,
     RatePercentText,
     RecipientTypeValue,
     VatPendingReasonValue,
@@ -30,7 +31,14 @@ InvoiceStatusValue = Literal["draft", "issued"]
 InvoiceKindValue = Literal["invoice", "corrective"]
 InvoicePhaseValue = Literal["full", "advance", "progress", "final"]
 LineOriginValue = Literal["quote", "additional", "prior_invoice"]
-InvoiceWarningValue = Literal["material_over_limit", "material_near_limit", "bank_payment_required"]
+InvoiceWarningValue = Literal[
+    "material_over_limit",
+    "material_near_limit",
+    "extra_vat_due",
+    "bank_payment_required",
+    "exceeds_pending",
+]
+FinalOutcomeValue = Literal["invoice", "settled", "overbilled"]
 MissingIssueFieldValue = Literal[
     "description",
     "lines",
@@ -45,7 +53,17 @@ MissingIssueFieldValue = Literal[
     "recipient_address",
 ]
 PhaseUnavailableValue = Literal[
-    "quote_not_accepted", "quote_invoiced", "already_prepared", "already_issued"
+    "quote_not_accepted",
+    "quote_invoiced",
+    "already_prepared",
+    "already_issued",
+    "no_works",
+    "no_prior_phases",
+    "phase_not_issued",
+    "prior_invoices_changed",
+    "overbilled",
+    "nothing_to_invoice",
+    "still_to_invoice",
 ]
 
 
@@ -88,6 +106,9 @@ class InvoiceLineOut(BaseModel):
         description="`null` si la factura no sale de un presupuesto (RF-FA-12)."
     )
     quote_line_id: UUID | None
+    prior_invoice_id: UUID | None = Field(
+        description="En la fase final, la factura que resta. La pone el servidor (RN-F-12)."
+    )
 
 
 class InvoiceTaxRowOut(BaseModel):
@@ -117,6 +138,53 @@ class InvoiceGuaranteeOut(BaseModel):
     due_date: date
 
 
+class PendingExcessOut(BaseModel):
+    """La factura supera lo que queda por facturar del presupuesto (RN-F-11)."""
+
+    pending: MoneyText = Field(description="Lo que quedaba, sin contar esta factura.")
+    excess: MoneyText = Field(description="Lo que lo supera: se manda al emitir para aceptarlo.")
+
+
+class RemovedWorkOut(BaseModel):
+    """Trabajo presupuestado que no se ha hecho, o no entero."""
+
+    quote_line_id: UUID
+    description: str
+    quoted_base: MoneyText
+    realized_base: MoneyText
+
+
+class CorrectedInvoiceOut(BaseModel):
+    invoice_id: UUID
+    number: str
+    base: MoneyText = Field(description="Lo que se le quita, en negativo.")
+
+
+class CorrectionProposalOut(BaseModel):
+    """La rectificativa que corresponde si se ha facturado de más (RN-F-12)."""
+
+    rate: RatePercentText | None = Field(description="`null` con inversión del sujeto pasivo.")
+    base: MoneyText
+    tax: MoneyText
+    invoices: list[CorrectedInvoiceOut]
+
+
+class FinalPhaseOut(BaseModel):
+    """Qué sale de un borrador de fase final (``docs/08`` §8.3)."""
+
+    outcome: FinalOutcomeValue = Field(
+        description="`invoice`: queda algo por facturar. `settled`: lo hecho es justo lo "
+        "facturado, se da la obra por facturada. `overbilled`: se ha facturado de más."
+    )
+    service_base: MoneyText = Field(description="Servicio prestado.")
+    prior_base: MoneyText = Field(description="Lo facturado en las fases anteriores.")
+    extra_vat: MoneyText = Field(
+        description="IVA que ingresa el profesional si la obra pasó del 10 % al 21 % (RN-F-13)."
+    )
+    corrections: list[CorrectionProposalOut] = Field(description="Solo con `overbilled`.")
+    removed_works: list[RemovedWorkOut] = Field(description="Solo con `overbilled`.")
+
+
 class InvoiceOut(BaseModel):
     """Una factura o un borrador, con lo que le falta para emitirse."""
 
@@ -130,6 +198,9 @@ class InvoiceOut(BaseModel):
     customer: InvoiceCustomerOut
     quote: InvoiceQuoteOut | None
     description: str | None
+    gross_amount: MoneyText | None = Field(
+        description="En un anticipo, lo cobrado con IVA incluido (RN-F-12)."
+    )
     lines: list[InvoiceLineOut]
     recipient_type: RecipientTypeValue | None = Field(
         description="Para quién es la obra. Si sale de un presupuesto, el suyo."
@@ -146,6 +217,10 @@ class InvoiceOut(BaseModel):
     recipient: InvoicePartyOut | None = Field(description="Solo en una emitida.")
     totals: InvoiceTotalsOut
     warnings: list[InvoiceWarningValue]
+    pending_excess: PendingExcessOut | None = Field(
+        description="Solo en un borrador de un presupuesto que supera lo pendiente."
+    )
+    final: FinalPhaseOut | None = Field(description="Solo en un borrador de fase final.")
     missing: list[MissingIssueFieldValue] = Field(
         description="Lo que falta para emitir hoy; vacío si se puede o si ya está emitida."
     )
@@ -156,9 +231,62 @@ class InvoiceOut(BaseModel):
 
 
 class InvoiceDraftsOut(BaseModel):
-    """Los borradores que salen de un presupuesto: dos si hay dos tipos de IVA (D8)."""
+    """Los borradores que salen de un presupuesto: dos si algo solo se vende (D8)."""
 
     items: list[InvoiceOut] = Field(description="Primero el de la obra.")
+
+
+class QuoteBillingInvoiceOut(BaseModel):
+    """Una factura, una rectificativa o un borrador de la obra."""
+
+    id: UUID
+    kind: InvoiceKindValue
+    status: InvoiceStatusValue
+    phase: InvoicePhaseValue | None
+    number: str | None
+    issue_date: date | None
+    base: MoneyText
+    total: MoneyText
+
+
+class QuotePhaseOut(BaseModel):
+    phase: InvoicePhaseValue
+    available: bool
+    reason: PhaseUnavailableValue | None = Field(description="Por qué no se puede preparar.")
+    separate_outside: bool = Field(
+        description="Se prepararían dos facturas: lo que solo se vende va en la suya, al 21 %."
+    )
+
+
+class QuoteLineBillingOut(BaseModel):
+    """Una línea de la obra, para la certificación."""
+
+    quote_line_id: UUID
+    description: str
+    unit: str | None
+    unit_price: MoneyText | None
+    quantity: QuantityText
+    certified: str = Field(description="Lo ya certificado, con los borradores.")
+    remaining: str = Field(description="Lo que queda; `0` si se ha certificado todo o más.")
+
+
+class QuoteBillingOut(BaseModel):
+    """Lo facturado de un presupuesto frente a lo presupuestado (RF-FA-11, RN-F-11)."""
+
+    quote_id: UUID
+    number: str
+    status: QuoteStatusValue
+    quoted: MoneyText = Field(description="Base presupuestada.")
+    invoiced: MoneyText = Field(description="Base facturada, con borradores y rectificativas.")
+    pending: MoneyText
+    difference: MoneyText = Field(description="Facturado menos presupuestado.")
+    works_rate: RatePercentText | None = Field(description="Tipo de la obra (RN-F-13).")
+    extra_vat: MoneyText = Field(
+        description="IVA que ingresa el profesional si la final va al 21 % y hubo fases al 10 %."
+    )
+    invoices: list[QuoteBillingInvoiceOut]
+    phases: list[QuotePhaseOut]
+    lines: list[QuoteLineBillingOut]
 
 
 class IssueSummaryOut(BaseModel):
@@ -174,6 +302,10 @@ class IssueSummaryOut(BaseModel):
     recipient: InvoicePartyOut | None = Field(description="`null` si le falta algún dato.")
     totals: InvoiceTotalsOut
     warnings: list[InvoiceWarningValue]
+    pending_excess: PendingExcessOut | None = Field(
+        description="Hay que aceptarlo: sin `accepted_excess` no se emite (RN-F-11)."
+    )
+    extra_vat: MoneyText = Field(description="Como en el borrador de la fase final.")
     missing: list[MissingIssueFieldValue]
     series_clash: SeriesClashOut | None = Field(
         description="La serie parece la de las facturas importadas de este año: no se puede emitir."
@@ -189,11 +321,61 @@ class InvoiceCreateIn(_Input):
     description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_LENGTH)
 
 
-class QuoteInvoiceIn(_Input):
-    phase: Literal["full"] = Field(description="Todo el presupuesto de una vez.")
+class _QuotePhaseIn(_Input):
     reverse_charge: bool = Field(
         default=False, description="Inversión del sujeto pasivo: solo con una empresa (RF-FA-05)."
     )
+
+
+class QuoteFullIn(_QuotePhaseIn):
+    """Todo el presupuesto de una vez."""
+
+    phase: Literal["full"]
+
+
+class QuoteAdvanceIn(_QuotePhaseIn):
+    """El cliente ha pagado algo antes de empezar."""
+
+    phase: Literal["advance"]
+    gross_amount: MoneyText = Field(description="Lo cobrado, con IVA incluido (RN-F-12).")
+
+
+class DoneLineIn(_Input):
+    quote_line_id: UUID
+    quantity: QuantityText = Field(description="Lo hecho ahora, mayor que cero.")
+
+
+class QuoteProgressIn(_QuotePhaseIn):
+    """Certificación: lo hecho ahora de cada línea. Los adicionales se añaden en el borrador."""
+
+    phase: Literal["progress"]
+    lines: list[DoneLineIn] = Field(max_length=MAX_INVOICE_LINES)
+
+    @model_validator(mode="after")
+    def _each_line_once(self) -> Self:
+        ids = [line.quote_line_id for line in self.lines]
+        if len(set(ids)) != len(ids):
+            msg = "Una línea del presupuesto solo va una vez."
+            raise ValueError(msg)
+        return self
+
+
+class QuoteFinalIn(_QuotePhaseIn):
+    """La obra está terminada: parte de todo lo presupuestado y resta lo facturado."""
+
+    phase: Literal["final"]
+
+
+QuoteInvoiceIn = Annotated[
+    QuoteFullIn | QuoteAdvanceIn | QuoteProgressIn | QuoteFinalIn, Field(discriminator="phase")
+]
+
+
+class QuoteCloseBillingIn(_Input):
+    """El borrador de la fase final que se queda en 0,00 €."""
+
+    final_draft_id: UUID
+    lock_version: int = Field(ge=0, description="El `lock_version` del borrador que se leyó.")
 
 
 class InvoiceLineIn(_Input):
@@ -224,7 +406,14 @@ class InvoiceDraftIn(_Input):
     lock_version: int = Field(ge=0, description="El `lock_version` que se leyó.")
     customer_id: UUID
     description: str | None = Field(max_length=MAX_DESCRIPTION_LENGTH)
-    lines: list[InvoiceLineIn] = Field(max_length=MAX_INVOICE_LINES)
+    gross_amount: MoneyText | None = Field(
+        default=None, description="Obligatorio en un anticipo, y solo en él: lo cobrado."
+    )
+    lines: list[InvoiceLineIn] = Field(
+        max_length=MAX_INVOICE_LINES,
+        description="En un anticipo, una, de la que solo cuenta el texto. En la fase final, sin "
+        "las que restan facturas anteriores.",
+    )
     recipient_type: RecipientTypeValue | None
     dwelling_over_two_years: bool | None
     reverse_charge: bool
@@ -240,3 +429,6 @@ class InvoiceIssueIn(_Input):
     lock_version: int = Field(ge=0)
     number: str = Field(min_length=1, max_length=MAX_SERIES_NUMBER_LENGTH)
     issue_date: date
+    accepted_excess: MoneyText | None = Field(
+        default=None, description="El `excess` que se ha aceptado, si lo había (RN-F-11)."
+    )

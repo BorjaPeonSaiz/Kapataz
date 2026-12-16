@@ -86,11 +86,12 @@ from kapataz.application.use_cases.import_document import ImportDocument
 from kapataz.application.use_cases.ingest_document import IngestDocument
 from kapataz.application.use_cases.invoices.create_invoice_drafts import (
     CreateInvoiceDraft,
-    InvoiceWholeQuote,
+    InvoiceQuote,
 )
 from kapataz.application.use_cases.invoices.delete_invoice_draft import DeleteInvoiceDraft
 from kapataz.application.use_cases.invoices.get_invoice import GetInvoice
 from kapataz.application.use_cases.invoices.issue_summary import GetIssueSummary
+from kapataz.application.use_cases.invoices.quote_billing import CloseQuoteBilling, GetQuoteBilling
 from kapataz.application.use_cases.invoices.update_invoice_draft import UpdateInvoiceDraft
 from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.application.use_cases.log_in import LogIn
@@ -315,7 +316,9 @@ def build_services(
         get_professional=GetProfessional(uow_factory, clock),
         save_professional=SaveProfessional(uow_factory, clock, subscriptions),
         create_invoice_draft=CreateInvoiceDraft(uow_factory, clock, subscriptions),
-        invoice_whole_quote=InvoiceWholeQuote(uow_factory, clock, subscriptions),
+        invoice_quote=InvoiceQuote(uow_factory, clock, subscriptions),
+        get_quote_billing=GetQuoteBilling(uow_factory),
+        close_quote_billing=CloseQuoteBilling(uow_factory, clock, subscriptions),
         get_invoice=GetInvoice(uow_factory, clock),
         update_invoice_draft=UpdateInvoiceDraft(uow_factory, clock, subscriptions),
         delete_invoice_draft=DeleteInvoiceDraft(uow_factory, clock, subscriptions),

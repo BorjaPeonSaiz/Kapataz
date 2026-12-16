@@ -167,8 +167,8 @@ def test_con_dos_facturas_queda_facturado_al_emitir_las_dos():
 
     partly = billed(source, (issued_works, invoice_of(source, sold)))
     assert partly.status is QuoteStatus.PARTIALLY_INVOICED
-    # Si se borra el borrador de lo vendido, eso sigue sin facturar.
-    assert billed(partly, (issued_works,)) is partly
+    # Si se borra el borrador de lo vendido, no queda nada pendiente (ADR-033).
+    assert billed(partly, (issued_works,)).status is QuoteStatus.INVOICED
     done = billed(partly, (issued_works, invoice_of(source, sold, issued=True)))
     assert done.status is QuoteStatus.INVOICED
 

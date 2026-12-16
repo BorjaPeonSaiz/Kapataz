@@ -35,11 +35,12 @@ from kapataz.application.use_cases.documents.watch_document_progress import (
 )
 from kapataz.application.use_cases.invoices.create_invoice_drafts import (
     CreateInvoiceDraft,
-    InvoiceWholeQuote,
+    InvoiceQuote,
 )
 from kapataz.application.use_cases.invoices.delete_invoice_draft import DeleteInvoiceDraft
 from kapataz.application.use_cases.invoices.get_invoice import GetInvoice
 from kapataz.application.use_cases.invoices.issue_summary import GetIssueSummary
+from kapataz.application.use_cases.invoices.quote_billing import CloseQuoteBilling, GetQuoteBilling
 from kapataz.application.use_cases.invoices.update_invoice_draft import UpdateInvoiceDraft
 from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.application.use_cases.log_in import LogIn
@@ -133,7 +134,9 @@ class AppServices:
     save_professional: SaveProfessional
     # Facturas (Bloque 8).
     create_invoice_draft: CreateInvoiceDraft
-    invoice_whole_quote: InvoiceWholeQuote
+    invoice_quote: InvoiceQuote
+    get_quote_billing: GetQuoteBilling
+    close_quote_billing: CloseQuoteBilling
     get_invoice: GetInvoice
     update_invoice_draft: UpdateInvoiceDraft
     delete_invoice_draft: DeleteInvoiceDraft

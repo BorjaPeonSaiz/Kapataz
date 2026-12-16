@@ -9,7 +9,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-from kapataz.domain.billing.codes import RecipientType
+from kapataz.domain.billing.codes import BillingPhase, RecipientType
 from kapataz.domain.billing.errors import InvalidTaxRateError, MixedVatLinesError
 from kapataz.domain.billing.line_item import LineItem
 from kapataz.domain.billing.tax import TaxRate, VatTreatment
@@ -23,6 +23,8 @@ from kapataz.domain.billing.works_vat import (
     works_treatment,
 )
 
+# En estas fases la factura solo lleva una parte de la obra.
+_PARTIAL_PHASES = frozenset({BillingPhase.ADVANCE, BillingPhase.PROGRESS})
 _GENERAL = VatTreatment.taxed(TaxRate.general())
 
 
@@ -86,18 +88,68 @@ def invoice_vat(
     return InvoiceVat(treatment, decision)
 
 
+def phase_vat(
+    phase: BillingPhase | None,
+    lines: Sequence[LineItem],
+    quoted: Sequence[WorksLine],
+    recipient_type: RecipientType | None,
+    dwelling_over_two_years: bool | None,  # noqa: FBT001
+    *,
+    reverse_charge: bool,
+) -> InvoiceVat:
+    """Tratamiento de una factura que sale de un presupuesto con las líneas ``quoted``.
+
+    Una fase solo lleva trabajos de la obra; la completa puede llevar también
+    lo que solo se vende, si va al mismo tipo.
+    """
+    if phase is BillingPhase.FULL:
+        return invoice_vat(
+            lines, recipient_type, dwelling_over_two_years, reverse_charge=reverse_charge
+        )
+    if any(line.outside_works for line in lines):
+        msg = "Lo que no forma parte de la obra no entra en una fase: va en su propia factura."
+        raise MixedVatLinesError(msg)
+    decision = works_decision(
+        works_basis(phase, lines, quoted), recipient_type, dwelling_over_two_years
+    )
+    if recipient_type is None or decision is None:
+        msg = "Un presupuesto aceptado tiene el destinatario y la vivienda de la obra."
+        raise InvalidTaxRateError(msg)
+    return InvoiceVat(
+        works_treatment(decision, recipient_type, reverse_charge=reverse_charge), decision
+    )
+
+
+def works_basis(
+    phase: BillingPhase | None, lines: Sequence[WorksLine], quoted: Sequence[WorksLine]
+) -> Sequence[WorksLine]:
+    """Las líneas con las que se mide el material (RN-F-13).
+
+    El presupuesto entero en el anticipo y en la certificación; en las demás,
+    los trabajos de la factura.
+    """
+    return quoted if phase in _PARTIAL_PHASES else lines
+
+
 class InvoiceWarning(StrEnum):
     """Avisos de un borrador, en el orden en que se enseñan (``docs/08`` §8.4)."""
 
     MATERIAL_OVER_LIMIT = "material_over_limit"
     MATERIAL_NEAR_LIMIT = "material_near_limit"
+    EXTRA_VAT_DUE = "extra_vat_due"
     BANK_PAYMENT_REQUIRED = "bank_payment_required"
+    # El único que hay que confirmar al emitir (RN-F-11).
+    EXCEEDS_PENDING = "exceeds_pending"
 
 
 def invoice_warnings(
-    treatment: VatTreatment, decision: WorksVatDecision | None
+    treatment: VatTreatment,
+    decision: WorksVatDecision | None,
+    *,
+    extra_vat_due: bool = False,
+    exceeds_pending: bool = False,
 ) -> tuple[InvoiceWarning, ...]:
-    """Lo que conviene saber antes de emitir; ninguno de estos impide hacerlo."""
+    """Lo que conviene saber antes de emitir."""
     warnings: list[InvoiceWarning] = []
     if decision is not None:
         # Solo si el material es lo único que impide el 10 %: con una empresa
@@ -106,6 +158,10 @@ def invoice_warnings(
             warnings.append(InvoiceWarning.MATERIAL_OVER_LIMIT)
         if decision.warn_material_near_limit:
             warnings.append(InvoiceWarning.MATERIAL_NEAR_LIMIT)
+    if extra_vat_due:
+        warnings.append(InvoiceWarning.EXTRA_VAT_DUE)
     if treatment.rate == TaxRate.reduced():
         warnings.append(InvoiceWarning.BANK_PAYMENT_REQUIRED)
+    if exceeds_pending:
+        warnings.append(InvoiceWarning.EXCEEDS_PENDING)
     return tuple(warnings)

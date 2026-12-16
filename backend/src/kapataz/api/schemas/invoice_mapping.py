@@ -1,9 +1,13 @@
 """Conversión entre las facturas y los esquemas de la API. Solo traduce formas."""
 
+from collections.abc import Sequence
 from decimal import Decimal
 
 from kapataz.api.schemas.documents import decimal_text
 from kapataz.api.schemas.invoices import (
+    CorrectedInvoiceOut,
+    CorrectionProposalOut,
+    FinalPhaseOut,
     InvoiceCustomerOut,
     InvoiceDraftIn,
     InvoiceGuaranteeOut,
@@ -14,24 +18,45 @@ from kapataz.api.schemas.invoices import (
     InvoiceQuoteOut,
     InvoiceTaxRowOut,
     InvoiceTotalsOut,
+    InvoiceWarningValue,
     IssueSummaryOut,
     MissingIssueFieldValue,
+    PendingExcessOut,
+    QuoteAdvanceIn,
+    QuoteBillingInvoiceOut,
+    QuoteBillingOut,
+    QuoteInvoiceIn,
+    QuoteLineBillingOut,
+    QuotePhaseOut,
+    QuoteProgressIn,
+    RemovedWorkOut,
 )
 from kapataz.api.schemas.professional import SeriesClashOut
 from kapataz.api.schemas.quote_mapping import money_in
 from kapataz.application.use_cases.invoices.common import InvoiceView
+from kapataz.application.use_cases.invoices.create_invoice_drafts import PhaseRequest
 from kapataz.application.use_cases.invoices.issue_summary import IssueSummary
+from kapataz.application.use_cases.invoices.quote_billing import PhaseOption, QuoteBillingView
 from kapataz.application.use_cases.invoices.update_invoice_draft import (
     InvoiceDraftInput,
     InvoiceLineInput,
 )
-from kapataz.domain.billing.codes import RecipientType
+from kapataz.domain.billing.codes import BillingPhase, RecipientType
 from kapataz.domain.billing.ids import QuoteLineId
-from kapataz.domain.billing.invoice import CorrectiveInvoice, Guarantee
+from kapataz.domain.billing.invoice import CorrectiveInvoice, Guarantee, Invoice
+from kapataz.domain.billing.invoice_vat import InvoiceWarning
 from kapataz.domain.billing.line_item import LineItem
-from kapataz.domain.billing.money import Money
+from kapataz.domain.billing.money import Money, sum_money
 from kapataz.domain.billing.party import Party
+from kapataz.domain.billing.phases import (
+    CorrectionProposal,
+    ExtraVat,
+    FinalPhasePlan,
+    OverbillingPlan,
+    PendingExcess,
+)
 from kapataz.domain.billing.quantity import Percentage, Quantity
+from kapataz.domain.billing.quote_billing import QuoteLineProgress
 from kapataz.domain.customers.model import CustomerId
 
 # ---------------------------------------------------------------- salida
@@ -55,6 +80,7 @@ def invoice_out(view: InvoiceView) -> InvoiceOut:
             else InvoiceQuoteOut(id=view.quote.id, number=str(view.quote.number))
         ),
         description=invoice.description,
+        gross_amount=_money(invoice.gross_amount),
         lines=[_line_out(line, position) for position, line in enumerate(invoice.lines, start=1)],
         recipient_type=None if view.recipient_type is None else view.recipient_type.value,
         dwelling_over_two_years=view.dwelling_over_two_years,
@@ -72,7 +98,9 @@ def invoice_out(view: InvoiceView) -> InvoiceOut:
         issuer=_party_out(invoice.issuer),
         recipient=_party_out(invoice.recipient),
         totals=_totals_out(view),
-        warnings=[warning.value for warning in view.warnings],
+        warnings=_warnings(view.warnings),
+        pending_excess=_excess_out(view.excess),
+        final=_final_out(view.final),
         missing=missing_out(view.missing),
         created_at=invoice.created_at,
         lock_version=invoice.lock_version,
@@ -92,7 +120,9 @@ def issue_summary_out(summary: IssueSummary) -> IssueSummaryOut:
         issuer=_party_out(summary.issuer),
         recipient=_party_out(summary.recipient),
         totals=_totals_out(summary.view),
-        warnings=[warning.value for warning in summary.view.warnings],
+        warnings=_warnings(summary.view.warnings),
+        pending_excess=_excess_out(summary.view.excess),
+        extra_vat=_extra_vat(() if summary.view.final is None else summary.view.final.extra_vat),
         missing=missing_out(summary.view.missing),
         series_clash=(
             None
@@ -104,6 +134,128 @@ def issue_summary_out(summary: IssueSummary) -> IssueSummaryOut:
         ),
         demo=summary.is_demo,
     )
+
+
+def quote_billing_out(view: QuoteBillingView) -> QuoteBillingOut:
+    quote, summary, decision = view.quote, view.summary, view.decision
+    return QuoteBillingOut(
+        quote_id=quote.id,
+        number=str(quote.number),
+        status=quote.status.value,
+        quoted=str(summary.quoted_base.amount),
+        invoiced=str(summary.invoiced_base.amount),
+        pending=str(summary.pending.amount),
+        difference=str(summary.difference.amount),
+        works_rate=None if decision is None else decimal_text(decision.rate.percent),
+        extra_vat=str(view.extra_vat.amount),
+        invoices=[_billed_invoice_out(invoice) for invoice in view.invoices],
+        phases=[_phase_out(option) for option in view.phases],
+        lines=[_line_billing_out(progress) for progress in view.lines],
+    )
+
+
+def _billed_invoice_out(invoice: Invoice) -> QuoteBillingInvoiceOut:
+    return QuoteBillingInvoiceOut(
+        id=invoice.id,
+        kind="corrective" if isinstance(invoice, CorrectiveInvoice) else "invoice",
+        status=invoice.status.value,
+        phase=None if invoice.phase_type is None else invoice.phase_type.value,
+        number=None if invoice.number is None else str(invoice.number),
+        issue_date=invoice.issue_date,
+        base=str(invoice.totals.base.amount),
+        total=str(invoice.totals.total_amount.amount),
+    )
+
+
+def _phase_out(option: PhaseOption) -> QuotePhaseOut:
+    return QuotePhaseOut(
+        phase=option.phase.value,
+        available=option.obstacle is None,
+        # El código lo fija el dominio; pydantic rechaza uno fuera del contrato.
+        reason=option.obstacle,  # type: ignore[arg-type]
+        separate_outside=option.separate_outside,
+    )
+
+
+def _line_billing_out(progress: QuoteLineProgress) -> QuoteLineBillingOut:
+    line = progress.line
+    return QuoteLineBillingOut(
+        quote_line_id=line.id,
+        description=line.description,
+        unit=line.unit,
+        unit_price=_money(line.unit_price),
+        quantity=decimal_text(line.quantity.value),
+        certified=decimal_text(progress.certified),
+        remaining=decimal_text(progress.remaining),
+    )
+
+
+def _final_out(plan: FinalPhasePlan | OverbillingPlan | None) -> FinalPhaseOut | None:
+    if plan is None:
+        return None
+    proposals: tuple[CorrectionProposal, ...] = ()
+    if isinstance(plan, OverbillingPlan):
+        proposals = plan.proposals
+    return FinalPhaseOut(
+        outcome=(
+            "overbilled"
+            if isinstance(plan, OverbillingPlan)
+            else "settled"
+            if plan.base.is_zero()
+            else "invoice"
+        ),
+        service_base=str(plan.service_base.amount),
+        prior_base=str(plan.prior_base.amount),
+        extra_vat=_extra_vat(plan.extra_vat),
+        corrections=[_correction_out(proposal) for proposal in proposals],
+        # Los mismos en todas las propuestas: son los de la obra.
+        removed_works=[
+            RemovedWorkOut(
+                quote_line_id=work.quote_line_id,
+                description=work.description,
+                quoted_base=str(work.quoted_base.amount),
+                realized_base=str(work.realized_base.amount),
+            )
+            for proposal in proposals[:1]
+            for work in proposal.removed_works
+        ],
+    )
+
+
+def _correction_out(proposal: CorrectionProposal) -> CorrectionProposalOut:
+    breakdown = proposal.breakdown
+    rate = proposal.treatment.rate
+    return CorrectionProposalOut(
+        rate=None if rate is None else decimal_text(rate.percent),
+        base=str(breakdown.base.amount),
+        tax=str(breakdown.tax.amount),
+        invoices=[
+            CorrectedInvoiceOut(
+                invoice_id=item.rectified.invoice_id,
+                number=str(item.rectified.number),
+                base=str(item.base.amount),
+            )
+            for item in proposal.items
+        ],
+    )
+
+
+def _extra_vat(items: Sequence[ExtraVat]) -> str:
+    return str(sum_money(item.difference for item in items).amount)
+
+
+def _excess_out(excess: PendingExcess | None) -> PendingExcessOut | None:
+    if excess is None:
+        return None
+    return PendingExcessOut(pending=str(excess.pending.amount), excess=str(excess.excess.amount))
+
+
+def _warnings(warnings: Sequence[InvoiceWarning]) -> list[InvoiceWarningValue]:
+    return [warning.value for warning in warnings]
+
+
+def _money(value: Money | None) -> str | None:
+    return None if value is None else str(value.amount)
 
 
 def missing_out(missing: tuple[str, ...]) -> list[MissingIssueFieldValue]:
@@ -124,6 +276,7 @@ def _line_out(line: LineItem, position: int) -> InvoiceLineOut:
         amount=str(line.base.amount),
         origin=None if line.origin is None else line.origin.value,
         quote_line_id=line.quote_line_id,
+        prior_invoice_id=line.prior_invoice_id,
     )
 
 
@@ -177,6 +330,22 @@ def _percent(value: Percentage | None) -> str | None:
 # ---------------------------------------------------------------- entrada
 
 
+def phase_in(data: QuoteInvoiceIn) -> PhaseRequest:
+    return PhaseRequest(
+        phase=BillingPhase(data.phase),
+        reverse_charge=data.reverse_charge,
+        gross_amount=money_in(data.gross_amount) if isinstance(data, QuoteAdvanceIn) else None,
+        done=(
+            {
+                QuoteLineId(line.quote_line_id): Quantity(Decimal(line.quantity))
+                for line in data.lines
+            }
+            if isinstance(data, QuoteProgressIn)
+            else {}
+        ),
+    )
+
+
 def draft_in(data: InvoiceDraftIn) -> InvoiceDraftInput:
     guarantee = data.guarantee
     return InvoiceDraftInput(
@@ -196,6 +365,7 @@ def draft_in(data: InvoiceDraftIn) -> InvoiceDraftInput:
         ),
         operation_date=data.operation_date,
         due_date=data.due_date,
+        gross_amount=money_in(data.gross_amount),
     )
 
 

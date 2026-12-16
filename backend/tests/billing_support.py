@@ -298,6 +298,7 @@ async def add_accepted_quote(
     recipient_type: RecipientType,
     dwelling_over_two_years: bool | None,
     sequence: int = 1,
+    subject: str | None = None,
 ) -> QuoteVersion:
     """Presupuesto aceptado con una línea de 1.000 €; devuelve su versión (RN-F-13)."""
     version = QuoteVersion(
@@ -316,6 +317,7 @@ async def add_accepted_quote(
         dwelling_over_two_years=dwelling_over_two_years,
         valid_until=SEED_AT.date() + timedelta(days=30),
         created_at=SEED_AT,
+        subject=subject,
         # Aceptado: su versión se envió (ADR-034).
         sent_at=SEED_AT,
     )

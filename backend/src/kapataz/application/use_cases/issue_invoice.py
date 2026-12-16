@@ -11,13 +11,15 @@ solo en un espacio de demostración (RN-13, ADR-012).
    ni lo emita otra vez mientras se numera;
 2. la cabeza de la cadena de la cuenta (``lock_head``);
 3. el contador de la serie y el año (``series_counters.lock``);
-4. si sale de un presupuesto, la fila del presupuesto, para poner su estado.
+4. si sale de un presupuesto, la fila del presupuesto: así lo pendiente no
+   cambia mientras se comprueba (RN-F-11) y después se pone su estado.
 
 Las emisiones simultáneas de una cuenta esperan en la cabeza de la cadena,
 aunque sean de series distintas; las de cuentas distintas no se esperan entre
 sí. Con el contador bloqueado se calcula el resumen de emisión, el mismo que
 enseña la hoja de confirmación: si falta algo, si la serie choca con el
-histórico o si el número o la fecha no son los que vio el usuario, no se emite.
+histórico o si el número, la fecha o lo que supera lo pendiente no son los que
+confirmó el usuario, no se emite.
 Las comprobaciones de RN-F-04 y RN-F-13 se hacen después, en ``Invoice.issue``.
 """
 
@@ -34,6 +36,7 @@ from kapataz.application.use_cases.documents.common import require_active_subscr
 from kapataz.application.use_cases.invoices.common import (
     InvoiceView,
     invoice_view,
+    lock_source_quote,
     record_event,
     refresh_quote,
     require_draft,
@@ -142,6 +145,8 @@ class IssueInvoice:
             # cuele entre la comprobación de RN-F-04 y el número.
             last_issue_date = await uow.series_counters.last_issue_date(series)
 
+            # Bloqueo 4: el presupuesto del que sale.
+            await lock_source_quote(uow, draft)
             summary = await issue_summary(uow, draft, issue_date=issue_date)
             issuer, recipient = _ready_parties(summary, confirmed)
 
@@ -178,7 +183,7 @@ class IssueInvoice:
             )
             await uow.billing_chain.append(record)
 
-            # Bloqueo 4: el presupuesto, que queda facturado o facturado en parte.
+            # El presupuesto queda facturado o facturado en parte.
             quote_id = await refresh_quote(uow, issued)
             event_type, details = _event(issued, quote_id)
             await record_event(
@@ -234,10 +239,11 @@ def _ready_parties(
     if summary.clash is not None:
         msg = "Ya hay facturas importadas de este año con esa serie."
         raise SeriesNotAvailableError(msg)
-    if confirmed is not None and (confirmed.number, confirmed.issue_date) != (
-        summary.number,
-        summary.issue_date,
-    ):
+    if confirmed is not None and (
+        confirmed.number,
+        confirmed.issue_date,
+        confirmed.accepted_excess,
+    ) != (summary.number, summary.issue_date, summary.excess):
         raise IssueSummaryOutdatedError(summary)
     if summary.issuer is None or summary.recipient is None:  # pragma: no cover
         msg = "Sin datos pendientes, el emisor y el destinatario están completos."

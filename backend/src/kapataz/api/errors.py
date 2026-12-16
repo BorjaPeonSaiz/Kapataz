@@ -142,6 +142,7 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "lineas-con-otro-iva": (422, "Lo que no es obra lleva otro IVA y va en su propia factura."),
     "tipo-de-iva-no-valido": (422, "Ese IVA no se puede aplicar a esta factura."),
     "fase-no-disponible": (409, "Eso no se puede facturar ahora."),
+    "fase-no-valida": (422, "La factura de esa fase no es válida."),
     "faltan-datos-obligatorios": (422, "Faltan datos para emitir la factura."),
     "resumen-de-emision-desactualizado": (
         409,

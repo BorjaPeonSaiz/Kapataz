@@ -129,9 +129,10 @@ export default {
         "Lo que solo vendes, sin ser parte de la obra, lleva otro IVA. Quítalo y ponlo en otra factura.",
       vatRateInvalid: "Ese IVA no se puede aplicar aquí. Revisa para quién es la obra.",
       phaseUnavailable: "Ahora no se puede facturar eso de este presupuesto.",
+      phaseInvalid: "Revisa las líneas de la factura final: algo no encaja con la obra.",
       missingIssueData: "Faltan datos para emitir la factura.",
       issueSummaryOutdated:
-        "El número o la fecha han cambiado. Revisa la factura antes de emitirla.",
+        "El número, la fecha o lo que queda por facturar han cambiado. Revisa la factura antes de emitirla.",
       issueDateBeforeLast:
         "Ya hay una factura de esta serie con una fecha posterior. No se ha emitido nada.",
       invoiceNegative: "El importe de una factura no puede ser negativo.",

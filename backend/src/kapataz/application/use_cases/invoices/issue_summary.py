@@ -10,6 +10,9 @@ La serie es la de «Mis datos» al emitir; un borrador no la compromete (§4). S
 coincide con la de facturas importadas de este año, no se emite con ella
 (Borja, 16/12/2026): podría haber dos facturas con el mismo número. Las
 rectificativas van en su propia serie.
+
+De una fase final que ya no tiene nada que cobrar no hay resumen: se da la obra
+por facturada o se prepara una rectificativa (``docs/08`` §8.3).
 """
 
 from dataclasses import dataclass
@@ -23,13 +26,17 @@ from kapataz.application.use_cases.invoices.common import (
     invoice_view,
     own_invoice,
     require_draft,
+    source_quote,
 )
 from kapataz.application.use_cases.professional.common import SeriesClash, series_clash
 from kapataz.domain.accounts.model import TenantId, TenantKind
+from kapataz.domain.billing.codes import BillingPhase
 from kapataz.domain.billing.ids import InvoiceId
 from kapataz.domain.billing.invoice import CorrectiveInvoice, Invoice
+from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import DocumentNumber, Series, next_number
 from kapataz.domain.billing.party import Party, missing_issuer_data, missing_recipient_data
+from kapataz.domain.billing.quote_billing import require_issuable_final
 from kapataz.domain.clock import Clock
 from kapataz.domain.settings.professional import Professional
 from kapataz.domain.spain_time import spain_date
@@ -56,6 +63,11 @@ class IssueSummary:
     def draft(self) -> Invoice:
         return self.view.invoice
 
+    @property
+    def excess(self) -> Money | None:
+        """Lo que supera lo pendiente del presupuesto: hay que confirmarlo (RN-F-11)."""
+        return None if self.view.excess is None else self.view.excess.excess
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class IssueConfirmation:
@@ -64,16 +76,17 @@ class IssueConfirmation:
     lock_version: int
     number: DocumentNumber
     issue_date: date
+    accepted_excess: Money | None = None
 
 
 class IssueSummaryOutdatedError(ApplicationError):
-    """El número o la fecha han cambiado desde que se abrió la hoja: no se emite."""
+    """El número, la fecha o el exceso no son los que se confirmaron: no se emite."""
 
     slug = "resumen-de-emision-desactualizado"
 
     def __init__(self, summary: IssueSummary) -> None:
         self.summary = summary
-        super().__init__("La factura saldría con otro número o con otra fecha.")
+        super().__init__("La factura no es la que se confirmó.")
 
 
 def fiscal_date(instant: datetime) -> date:
@@ -97,6 +110,10 @@ def series_to_issue(draft: Invoice, professional: Professional | None) -> Series
 
 async def issue_summary(uow: UnitOfWork, draft: Invoice, *, issue_date: date) -> IssueSummary:
     """El resumen de ``draft`` si se emitiera el día ``issue_date``. No cambia nada."""
+    if draft.phase_type is BillingPhase.FINAL:
+        quote = await source_quote(uow, draft)
+        if quote is not None:
+            require_issuable_final(draft, await uow.invoices.list_for_quote(quote.id))
     professional = await uow.professional.get()
     customer = await customer_of(uow, draft)
     series = series_to_issue(draft, professional)

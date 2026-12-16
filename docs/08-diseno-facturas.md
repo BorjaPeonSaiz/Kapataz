@@ -47,7 +47,8 @@ No fija la forma del JSON; es la información que hace falta. Los nombres de los
 | `factura-modificada` | 409 | Otro dispositivo guardó antes (bloqueo optimista) |
 | `resumen-de-emision-desactualizado` | 409 | Han cambiado el número, la fecha o el exceso desde que se abrió la hoja |
 | `faltan-datos-obligatorios` | 422 | RN-F-06, con la lista `missing` (ya existe en el dominio) |
-| `fase-no-disponible` | 409 | Esa fase no se puede preparar ahora; lleva el motivo |
+| `fase-no-disponible` | 409 | Esa fase no se puede preparar, emitir o cerrar ahora; lleva el motivo (`reason`, §8.3) |
+| `fase-no-valida` | 422 | Las líneas de la final no valen: los trabajos suman menos de cero o alguno no es de la obra |
 | `factura-ya-sustituida` | 409 | Corregir una que ya tiene sustituta (ADR-037) |
 | `cobro-superior-al-pendiente` | 409 | RN-F-10, con lo pendiente (ya existe en el dominio) |
 | `devolucion-superior-a-lo-cobrado-de-mas` | 409 | Con lo que hay que devolver |
@@ -136,7 +137,7 @@ Siempre icono y texto. Una factura emitida lleva como mucho dos: el de cobro y, 
 - **NIF bloqueado** si hay facturas emitidas: solo lectura, con el motivo y «consúltalo con tu gestoría».
 - **Serie (D4).** De 1 a 10 letras mayúsculas o cifras, empezando por letra. Están reservadas `R` y la de los presupuestos.
   - Si el histórico importado tiene números de esa serie en el año en curso, la app avisa con un ejemplo y propone otra libre. Se puede usar la propuesta con un botón. Guardar solo avisa; **emitir con una serie que choca se impide** (Borja, 16/12/2026), porque podría haber dos facturas con el mismo número.
-  - Se fija al emitir la primera factura del año con ella. Desde ahí, el campo es de solo lectura hasta el 1 de enero. Excepción: si después se importan facturas con las que choca, se puede cambiar, porque si no, no se podría emitir hasta enero.
+  - Se fija al emitir la primera factura del año con ella. Desde ahí, el campo es de solo lectura hasta el 1 de enero. Excepción: si después se importan facturas con las que choca, se puede cambiar, porque si no, no se podría emitir hasta enero (Borja, 16/12/2026).
   - Los borradores no guardan compromiso con la serie: al emitir se usa la vigente.
 - **En la demostración** la pantalla es la misma y edita los datos del espacio de demostración, con su banda. La demo emite en la serie `FK`, porque su histórico ya ocupa las otras (`tools/demo_billing.py`): la carga tiene que dejarla puesta en «Mis datos».
 - **Conflicto:** si otro dispositivo guardó antes, el aviso de 07 §5.8, conservando lo escrito.
@@ -253,22 +254,36 @@ En la ficha de un presupuesto aceptado o facturado en parte, el primario pasa a 
 
 Una opción que no se puede usar se queda a la vista, deshabilitada y con el motivo: «Tienes una certificación sin emitir. Emítela o bórrala primero.» Mientras exista el borrador de la completa o de la final, no se preparan más fases.
 
+El motivo llega como código y la pantalla pone el texto:
+
+| `reason` | Qué pasa |
+|---|---|
+| `quote_not_accepted`, `quote_invoiced` | El presupuesto no está aceptado, o ya está facturado |
+| `already_prepared`, `already_issued` | Ya hay un borrador de la completa o de la final, o ya se emitió |
+| `no_works` | El presupuesto solo tiene cosas que se venden, sin obra |
+| `no_prior_phases` | No hay ningún anticipo ni certificación que restar en la final |
+| `phase_not_issued` | Queda una fase o una rectificativa sin emitir |
+| `prior_invoices_changed` | Lo que resta el borrador de la final ya no coincide con lo emitido. Al guardarlo otra vez se pone al día |
+| `overbilled`, `nothing_to_invoice` | La final se queda por debajo de cero, o en cero: no se emite (tabla de abajo) |
+| `still_to_invoice` | Se quiere dar la obra por facturada y aún queda importe |
+
 **Anticipo.** Un solo campo: «¿Cuánto te ha pagado el cliente?», con IVA incluido. El servidor devuelve la base y la cuota. La línea se llama «Anticipo de {asunto}» y se puede cambiar el texto, no el importe en la línea.
 
 **Certificación.** Lista de las líneas del presupuesto con la cantidad presupuestada, la ya certificada y un campo «Hecho ahora», vacío; un botón «Todo lo que queda» por línea. Las líneas a cero no entran. Se pueden añadir trabajos adicionales.
 
 **Final.**
 
-- Parte de **todo lo realizado**: las líneas del presupuesto con su cantidad y los trabajos adicionales que ya se certificaron. Si no se precargaran, se perderían de la factura final.
+- Parte de **todo lo realizado**: las líneas del presupuesto con su cantidad, o con la certificada si es mayor, y los trabajos adicionales que ya se certificaron. Si no se precargaran, se perderían de la factura final.
 - El usuario corrige cantidades, quita lo que no se hizo y añade lo que falte.
-- Debajo, en solo lectura: «Servicio prestado», una línea por cada factura anterior («Ya facturado, F-2026-0009») y la base que queda. Esas restas las pone el servidor y no se editan.
+- Debajo, en solo lectura: «Servicio prestado», una línea por cada factura anterior («Ya facturado, F-2026-0009») y la base que queda. Esas restas las pone el servidor y no se editan. Van netas de las rectificativas emitidas, y una fase rectificada por completo no sale.
+- El borrador se guarda aunque se quede en cero o en negativo mientras se corrige; lo que no se puede es emitirlo. Un borrador negativo no rebaja lo facturado.
 
 **Cuando no sale una factura final:**
 
 | Caso | Qué se ve |
 |---|---|
 | Lo hecho es menos que lo facturado | Aviso y el primario pasa a «Preparar rectificativa». Se crea el borrador de la rectificativa, o uno por tipo de IVA, con lo que no se ha hecho detallado en el motivo |
-| Lo hecho es justo lo facturado | «No queda nada por facturar.» El primario es «Dar la obra por facturada»: pasa el presupuesto a «Facturado» sin emitir una factura de 0,00 €. Es también el último paso después de emitir la rectificativa del caso anterior |
+| Lo hecho es justo lo facturado | «No queda nada por facturar.» El primario es «Dar la obra por facturada»: pasa el presupuesto a «Facturado» sin emitir una factura de 0,00 €. Es también el último paso después de emitir la rectificativa del caso anterior. Se cierra con el borrador de la final a cero (`POST /api/quotes/{id}/close-billing`), que se borra |
 
 **Dos tipos de IVA (D8).** Antes de crear: «Se van a preparar dos facturas: la obra al 10 % y lo que solo vendes, al 21 %. Emites cada una por separado.» Al crear, se abre la de la obra, con enlace a la otra. Las líneas de fuera de la obra no se ofrecen en el anticipo ni en la certificación.
 
@@ -289,7 +304,7 @@ Van junto a los totales, en este orden, y salen de códigos del servidor:
 1. «Revisar y emitir» guarda lo que quede pendiente y pide el resumen de emisión.
 2. **Si falta algo**, no se abre la hoja: `MissingDataPanel` con cada dato y su «Completar». Los de «Mis datos» llevan a esa pantalla y vuelven; los del cliente abren su hoja; los de la factura llevan el foco al campo.
 3. **Si está completo**, la hoja de `docs/02` §Diseño «Confirmación de emisión», con cliente, base, IVA, retención y garantía si las hay, total, lo que se cobra ahora, fecha y vencimiento. En la demostración: «Llevará la marca «Documento de demostración».»
-4. Si hay `exceeds_pending`, una casilla sin marcar encima de los botones: «Lo he revisado: facturo 1.000,00 € más de lo que quedaba.» Sin ella, el botón está deshabilitado y dice por qué.
+4. Si hay `exceeds_pending`, una casilla sin marcar encima de los botones: «Lo he revisado: facturo 1.000,00 € más de lo que quedaba.» Sin ella, el botón está deshabilitado y dice por qué. Se acepta un importe concreto: si al emitir el exceso es otro, 409 con el resumen nuevo.
 5. El botón repite el número: «Emitir factura F-2026-0013». Foco inicial en «Volver». No se emite con Intro desde un campo.
 
 | Resultado | Qué pasa |
@@ -561,7 +576,7 @@ Prefijo CA-FA. Entre paréntesis, la fase que los cumple en la interfaz.
 
 ## 17. Lo que se ha decidido al escribir esto
 
-La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada. Borja confirmó E1 y E2 el 16/12/2026; puede cambiar las demás antes de la fase indicada.
+La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada. Borja confirmó E1, E2 y E3 el 16/12/2026; puede cambiar las demás antes de la fase indicada.
 
 | # | Decisión | Fase |
 |---|---|---|

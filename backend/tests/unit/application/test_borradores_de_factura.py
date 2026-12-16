@@ -12,7 +12,8 @@ from kapataz.application.use_cases.documents.common import CustomerNotFoundError
 from kapataz.application.use_cases.invoices.common import InvoiceView
 from kapataz.application.use_cases.invoices.create_invoice_drafts import (
     CreateInvoiceDraft,
-    InvoiceWholeQuote,
+    InvoiceQuote,
+    PhaseRequest,
 )
 from kapataz.application.use_cases.invoices.delete_invoice_draft import DeleteInvoiceDraft
 from kapataz.application.use_cases.invoices.get_invoice import GetInvoice
@@ -23,7 +24,7 @@ from kapataz.application.use_cases.invoices.update_invoice_draft import (
 )
 from kapataz.application.use_cases.quotes.common import QuoteLineNotFoundError
 from kapataz.domain.audit.model import AuditEventType
-from kapataz.domain.billing.codes import LineOrigin, RecipientType
+from kapataz.domain.billing.codes import BillingPhase, LineOrigin, RecipientType
 from kapataz.domain.billing.errors import (
     InvalidInvoiceError,
     InvalidTaxRateError,
@@ -79,12 +80,9 @@ class Scene:
         return accepted
 
     def invoice(self, quote_id: QuoteId, *, reverse_charge: bool = False) -> list[InvoiceView]:
-        use_case = InvoiceWholeQuote(self.factory, self.clock, self.subscriptions)
-        return list(
-            asyncio.run(
-                use_case.execute(self.tenant, self.user, quote_id, reverse_charge=reverse_charge)
-            )
-        )
+        use_case = InvoiceQuote(self.factory, self.clock, self.subscriptions)
+        request = PhaseRequest(phase=BillingPhase.FULL, reverse_charge=reverse_charge)
+        return list(asyncio.run(use_case.execute(self.tenant, self.user, quote_id, request)))
 
     def update(self, view: InvoiceView, **changes: Any) -> InvoiceView:
         data = replace(_content(view), **changes)
@@ -322,17 +320,16 @@ def test_no_se_prepara_dos_veces_y_al_borrar_el_borrador_vuelve_a_poderse():
 
 
 @pytest.mark.req("RF-PR-04")
-def test_al_borrar_el_borrador_que_quedaba_el_presupuesto_no_se_da_por_facturado():
+def test_al_borrar_el_borrador_que_quedaba_el_presupuesto_queda_facturado():
     scene = Scene()
     quote = scene.accepted_quote(quote_line("500.00"), quote_line("300.00", outside_works=True))
     works, outside = scene.invoice(quote.id)
     scene.issue(works)
+    assert scene.status(quote) is QuoteStatus.PARTIALLY_INVOICED
     scene.delete(outside)
 
-    assert scene.status(quote) is QuoteStatus.PARTIALLY_INVOICED
-    # Lo que quedaba se puede volver a preparar; la obra ya está facturada.
-    [again] = scene.invoice(quote.id)
-    assert all(line.outside_works for line in again.invoice.lines)
+    # La obra está facturada y no queda ningún borrador (ADR-033).
+    assert scene.status(quote) is QuoteStatus.INVOICED
 
 
 @pytest.mark.req("RF-FA-10")

@@ -5517,8 +5517,8 @@
         "tags": [
           "facturas"
         ],
-        "summary": "Prepara la factura de un presupuesto aceptado",
-        "description": "Con todo el presupuesto. Salen dos borradores si lo que se vende aparte va a otro tipo de IVA que la obra. 409 `/problemas/fase-no-disponible` con `reason` si no está aceptado o ya tiene facturas o borradores. 404 `/problemas/presupuesto-no-encontrado`. 422 `/problemas/tipo-de-iva-no-valido` si la inversión del sujeto pasivo no cabe. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "summary": "Prepara la factura completa o una fase de un presupuesto aceptado",
+        "description": "Todo de una vez, anticipo, certificación o final (RF-FA-10). Salen dos borradores si lo que se vende aparte va a otro tipo de IVA que la obra; por fases, con la final. 409 `/problemas/fase-no-disponible` con `reason`. 404 `/problemas/presupuesto-no-encontrado`. 422 `/problemas/linea-no-encontrada` si una línea certificada no es del presupuesto, `/problemas/lineas-con-otro-iva` si no es de la obra y `/problemas/tipo-de-iva-no-valido` si la inversión del sujeto pasivo no cabe. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
         "operationId": "invoice_quote_api_quotes__quote_id__invoices_post",
         "parameters": [
           {
@@ -5537,7 +5537,30 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/QuoteInvoiceIn"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/QuoteFullIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/QuoteAdvanceIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/QuoteProgressIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/QuoteFinalIn"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "phase",
+                  "mapping": {
+                    "full": "#/components/schemas/QuoteFullIn",
+                    "advance": "#/components/schemas/QuoteAdvanceIn",
+                    "progress": "#/components/schemas/QuoteProgressIn",
+                    "final": "#/components/schemas/QuoteFinalIn"
+                  }
+                },
+                "title": "Body"
               }
             }
           }
@@ -5549,6 +5572,181 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InvoiceDraftsOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PhaseNotAvailableProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quotes/{quote_id}/billing": {
+      "get": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Lo facturado de un presupuesto y qué se puede facturar ahora",
+        "description": "Presupuestado, facturado, pendiente y diferencia; las facturas y los borradores de la obra; cada fase, con el motivo si no se puede preparar; y lo certificado de cada línea. 404 `/problemas/presupuesto-no-encontrado`.",
+        "operationId": "get_quote_billing_api_quotes__quote_id__billing_get",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteBillingOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/quotes/{quote_id}/close-billing": {
+      "post": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Da la obra por facturada cuando no queda nada por facturar",
+        "description": "Con el borrador de la fase final a 0,00 € (`settled`): lo borra y el presupuesto pasa a facturado, sin emitir nada. 409 `/problemas/fase-no-disponible` con `reason` si aún queda algo, si se ha facturado de más o si hay otro borrador de la obra. 404 `/problemas/presupuesto-no-encontrado`. 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "close_quote_billing_api_quotes__quote_id__close_billing_post",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Quote Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteCloseBillingIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteBillingOut"
                 }
               }
             }
@@ -5780,7 +5978,7 @@
           "facturas"
         ],
         "summary": "Guarda el borrador que se está editando",
-        "description": "Sustituye todo el contenido y vuelve a decidir el IVA de la obra (RN-F-13). Si sale de un presupuesto, el cliente, el destinatario y la vivienda son los suyos. 422 `/problemas/lineas-con-otro-iva` si lo que no es obra va a otro tipo: necesita su propia factura. 422 `/problemas/linea-no-encontrada` si una línea cita otra que no es del presupuesto. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "description": "Sustituye todo el contenido y vuelve a decidir el IVA de la obra (RN-F-13). Si sale de un presupuesto, el cliente, el destinatario y la vivienda son los suyos. 422 `/problemas/lineas-con-otro-iva` si lo que no es obra va a otro tipo: necesita su propia factura. 422 `/problemas/linea-no-encontrada` si una línea cita otra que no es del presupuesto. De una fase final se mandan los trabajos realizados: las restas de lo facturado las pone el servidor. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
         "operationId": "update_invoice_draft_api_invoices__invoice_id__draft_put",
         "parameters": [
           {
@@ -5884,7 +6082,7 @@
           "facturas"
         ],
         "summary": "Lo que hay que saber antes de emitir: número, fecha, total y lo que falta",
-        "description": "Consulta sin efecto para la hoja de confirmación: no reserva el número. Con algo en `missing` o con `series_clash`, `POST /issue` no emitiría. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue).",
+        "description": "Consulta sin efecto para la hoja de confirmación: no reserva el número. Con algo en `missing` o con `series_clash`, `POST /issue` no emitiría. 409 `/problemas/fase-no-disponible` con `reason` si de una fase final no sale una factura. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue).",
         "operationId": "get_issue_summary_api_invoices__invoice_id__issue_summary_get",
         "parameters": [
           {
@@ -5934,7 +6132,14 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PhaseNotAvailableProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
                 }
               }
             }
@@ -5958,7 +6163,7 @@
           "facturas"
         ],
         "summary": "Emite la factura: le da número y ya no cambia",
-        "description": "Lleva lo que el usuario confirmó. Si el número o la fecha ya no son esos, no emite: 409 `/problemas/resumen-de-emision-desactualizado` con el `summary` nuevo. 422 `/problemas/faltan-datos-obligatorios` con `missing` (RN-F-06). 409 `/problemas/serie-no-disponible` si la serie parece la de las facturas importadas de este año. 403 `/problemas/emision-solo-en-demostracion` fuera de la demostración (RN-13). Con un error no se gasta ningún número. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "description": "Lleva lo que el usuario confirmó, también lo que supera lo pendiente del presupuesto (`accepted_excess`, RN-F-11). Si algo ya no es eso, no emite: 409 `/problemas/resumen-de-emision-desactualizado` con el `summary` nuevo. 422 `/problemas/faltan-datos-obligatorios` con `missing` (RN-F-06). 409 `/problemas/serie-no-disponible` si la serie parece la de las facturas importadas de este año. 403 `/problemas/emision-solo-en-demostracion` fuera de la demostración (RN-13). Con un error no se gasta ningún número. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
         "operationId": "issue_invoice_api_invoices__invoice_id__issue_post",
         "parameters": [
           {
@@ -6455,6 +6660,75 @@
           "message"
         ],
         "title": "ChatRequest"
+      },
+      "CorrectedInvoiceOut": {
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Invoice Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Base",
+            "description": "Lo que se le quita, en negativo."
+          }
+        },
+        "type": "object",
+        "required": [
+          "invoice_id",
+          "number",
+          "base"
+        ],
+        "title": "CorrectedInvoiceOut"
+      },
+      "CorrectionProposalOut": {
+        "properties": {
+          "rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(4|10|21)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate",
+            "description": "`null` con inversión del sujeto pasivo."
+          },
+          "base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Base"
+          },
+          "tax": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Tax"
+          },
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/CorrectedInvoiceOut"
+            },
+            "type": "array",
+            "title": "Invoices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rate",
+          "base",
+          "tax",
+          "invoices"
+        ],
+        "title": "CorrectionProposalOut",
+        "description": "La rectificativa que corresponde si se ha facturado de más (RN-F-12)."
       },
       "CustomerCandidatesOut": {
         "properties": {
@@ -7070,6 +7344,28 @@
         "title": "DocumentSummaryOut",
         "description": "Un documento del listado: estado, motivos de descarte o de fallo y cuántos avisos tiene.\n\nUn documento excluido conserva el motivo de descarte o de fallo con el que\nllegó, para enseñarlo y para volver a ese estado al reabrirlo."
       },
+      "DoneLineIn": {
+        "properties": {
+          "quote_line_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Quote Line Id"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$",
+            "title": "Quantity",
+            "description": "Lo hecho ahora, mayor que cero."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "quote_line_id",
+          "quantity"
+        ],
+        "title": "DoneLineIn"
+      },
       "ExtractionOut": {
         "properties": {
           "id": {
@@ -7371,6 +7667,65 @@
         ],
         "title": "FieldOut"
       },
+      "FinalPhaseOut": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "invoice",
+              "settled",
+              "overbilled"
+            ],
+            "title": "Outcome",
+            "description": "`invoice`: queda algo por facturar. `settled`: lo hecho es justo lo facturado, se da la obra por facturada. `overbilled`: se ha facturado de más."
+          },
+          "service_base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Service Base",
+            "description": "Servicio prestado."
+          },
+          "prior_base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Prior Base",
+            "description": "Lo facturado en las fases anteriores."
+          },
+          "extra_vat": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Extra Vat",
+            "description": "IVA que ingresa el profesional si la obra pasó del 10 % al 21 % (RN-F-13)."
+          },
+          "corrections": {
+            "items": {
+              "$ref": "#/components/schemas/CorrectionProposalOut"
+            },
+            "type": "array",
+            "title": "Corrections",
+            "description": "Solo con `overbilled`."
+          },
+          "removed_works": {
+            "items": {
+              "$ref": "#/components/schemas/RemovedWorkOut"
+            },
+            "type": "array",
+            "title": "Removed Works",
+            "description": "Solo con `overbilled`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome",
+          "service_base",
+          "prior_base",
+          "extra_vat",
+          "corrections",
+          "removed_works"
+        ],
+        "title": "FinalPhaseOut",
+        "description": "Qué sale de un borrador de fase final (``docs/08`` §8.3)."
+      },
       "HealthChecks": {
         "properties": {
           "database": {
@@ -7518,13 +7873,27 @@
             ],
             "title": "Description"
           },
+          "gross_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Amount",
+            "description": "Obligatorio en un anticipo, y solo en él: lo cobrado."
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/InvoiceLineIn"
             },
             "type": "array",
             "maxItems": 300,
-            "title": "Lines"
+            "title": "Lines",
+            "description": "En un anticipo, una, de la que solo cuenta el texto. En la fase final, sin las que restan facturas anteriores."
           },
           "recipient_type": {
             "anyOf": [
@@ -7639,7 +8008,7 @@
           "items"
         ],
         "title": "InvoiceDraftsOut",
-        "description": "Los borradores que salen de un presupuesto: dos si hay dos tipos de IVA (D8)."
+        "description": "Los borradores que salen de un presupuesto: dos si algo solo se vende (D8)."
       },
       "InvoiceGuaranteeIn": {
         "properties": {
@@ -7699,6 +8068,19 @@
             "type": "string",
             "format": "date",
             "title": "Issue Date"
+          },
+          "accepted_excess": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted Excess",
+            "description": "El `excess` que se ha aceptado, si lo había (RN-F-11)."
           }
         },
         "additionalProperties": false,
@@ -7873,6 +8255,19 @@
               }
             ],
             "title": "Quote Line Id"
+          },
+          "prior_invoice_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prior Invoice Id",
+            "description": "En la fase final, la factura que resta. La pone el servidor (RN-F-12)."
           }
         },
         "type": "object",
@@ -7887,7 +8282,8 @@
           "outside_works",
           "amount",
           "origin",
-          "quote_line_id"
+          "quote_line_id",
+          "prior_invoice_id"
         ],
         "title": "InvoiceLineOut"
       },
@@ -7991,6 +8387,19 @@
               }
             ],
             "title": "Description"
+          },
+          "gross_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Amount",
+            "description": "En un anticipo, lo cobrado con IVA incluido (RN-F-12)."
           },
           "lines": {
             "items": {
@@ -8110,11 +8519,35 @@
               "enum": [
                 "material_over_limit",
                 "material_near_limit",
-                "bank_payment_required"
+                "extra_vat_due",
+                "bank_payment_required",
+                "exceeds_pending"
               ]
             },
             "type": "array",
             "title": "Warnings"
+          },
+          "pending_excess": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingExcessOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo en un borrador de un presupuesto que supera lo pendiente."
+          },
+          "final": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinalPhaseOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo en un borrador de fase final."
           },
           "missing": {
             "items": {
@@ -8160,6 +8593,7 @@
           "customer",
           "quote",
           "description",
+          "gross_amount",
           "lines",
           "recipient_type",
           "dwelling_over_two_years",
@@ -8172,6 +8606,8 @@
           "recipient",
           "totals",
           "warnings",
+          "pending_excess",
+          "final",
           "missing",
           "created_at",
           "lock_version"
@@ -8460,11 +8896,30 @@
               "enum": [
                 "material_over_limit",
                 "material_near_limit",
-                "bank_payment_required"
+                "extra_vat_due",
+                "bank_payment_required",
+                "exceeds_pending"
               ]
             },
             "type": "array",
             "title": "Warnings"
+          },
+          "pending_excess": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingExcessOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hay que aceptarlo: sin `accepted_excess` no se emite (RN-F-11)."
+          },
+          "extra_vat": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Extra Vat",
+            "description": "Como en el borrador de la fase final."
           },
           "missing": {
             "items": {
@@ -8515,6 +8970,8 @@
           "recipient",
           "totals",
           "warnings",
+          "pending_excess",
+          "extra_vat",
           "missing",
           "series_clash",
           "demo"
@@ -8905,6 +9362,29 @@
         ],
         "title": "PendingActionResultOut",
         "description": "Lo que creó la propuesta al confirmarla."
+      },
+      "PendingExcessOut": {
+        "properties": {
+          "pending": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Pending",
+            "description": "Lo que quedaba, sin contar esta factura."
+          },
+          "excess": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Excess",
+            "description": "Lo que lo supera: se manda al emitir para aceptarlo."
+          }
+        },
+        "type": "object",
+        "required": [
+          "pending",
+          "excess"
+        ],
+        "title": "PendingExcessOut",
+        "description": "La factura supera lo que queda por facturar del presupuesto (RN-F-11)."
       },
       "PriceProposalOut": {
         "properties": {
@@ -9493,6 +9973,252 @@
         "title": "ProposedQuoteOut",
         "description": "El presupuesto que se crearía, tal como está firmado. Los importes son del dominio."
       },
+      "QuoteAdvanceIn": {
+        "properties": {
+          "reverse_charge": {
+            "type": "boolean",
+            "title": "Reverse Charge",
+            "description": "Inversión del sujeto pasivo: solo con una empresa (RF-FA-05).",
+            "default": false
+          },
+          "phase": {
+            "type": "string",
+            "const": "advance",
+            "title": "Phase"
+          },
+          "gross_amount": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Gross Amount",
+            "description": "Lo cobrado, con IVA incluido (RN-F-12)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "phase",
+          "gross_amount"
+        ],
+        "title": "QuoteAdvanceIn",
+        "description": "El cliente ha pagado algo antes de empezar."
+      },
+      "QuoteBillingInvoiceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "invoice",
+              "corrective"
+            ],
+            "title": "Kind"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "issued"
+            ],
+            "title": "Status"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "full",
+                  "advance",
+                  "progress",
+                  "final"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Base"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "phase",
+          "number",
+          "issue_date",
+          "base",
+          "total"
+        ],
+        "title": "QuoteBillingInvoiceOut",
+        "description": "Una factura, una rectificativa o un borrador de la obra."
+      },
+      "QuoteBillingOut": {
+        "properties": {
+          "quote_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Quote Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "sent",
+              "accepted",
+              "rejected",
+              "expired",
+              "partially_invoiced",
+              "invoiced"
+            ],
+            "title": "Status"
+          },
+          "quoted": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Quoted",
+            "description": "Base presupuestada."
+          },
+          "invoiced": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Invoiced",
+            "description": "Base facturada, con borradores y rectificativas."
+          },
+          "pending": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Pending"
+          },
+          "difference": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Difference",
+            "description": "Facturado menos presupuestado."
+          },
+          "works_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(4|10|21)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Works Rate",
+            "description": "Tipo de la obra (RN-F-13)."
+          },
+          "extra_vat": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Extra Vat",
+            "description": "IVA que ingresa el profesional si la final va al 21 % y hubo fases al 10 %."
+          },
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteBillingInvoiceOut"
+            },
+            "type": "array",
+            "title": "Invoices"
+          },
+          "phases": {
+            "items": {
+              "$ref": "#/components/schemas/QuotePhaseOut"
+            },
+            "type": "array",
+            "title": "Phases"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteLineBillingOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "quote_id",
+          "number",
+          "status",
+          "quoted",
+          "invoiced",
+          "pending",
+          "difference",
+          "works_rate",
+          "extra_vat",
+          "invoices",
+          "phases",
+          "lines"
+        ],
+        "title": "QuoteBillingOut",
+        "description": "Lo facturado de un presupuesto frente a lo presupuestado (RF-FA-11, RN-F-11)."
+      },
+      "QuoteCloseBillingIn": {
+        "properties": {
+          "final_draft_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Final Draft Id"
+          },
+          "lock_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Lock Version",
+            "description": "El `lock_version` del borrador que se leyó."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "final_draft_id",
+          "lock_version"
+        ],
+        "title": "QuoteCloseBillingIn",
+        "description": "El borrador de la fase final que se queda en 0,00 €."
+      },
       "QuoteCountsOut": {
         "properties": {
           "draft": {
@@ -9740,19 +10466,18 @@
         "type": "object",
         "title": "QuoteDuplicateIn"
       },
-      "QuoteInvoiceIn": {
+      "QuoteFinalIn": {
         "properties": {
-          "phase": {
-            "type": "string",
-            "const": "full",
-            "title": "Phase",
-            "description": "Todo el presupuesto de una vez."
-          },
           "reverse_charge": {
             "type": "boolean",
             "title": "Reverse Charge",
             "description": "Inversión del sujeto pasivo: solo con una empresa (RF-FA-05).",
             "default": false
+          },
+          "phase": {
+            "type": "string",
+            "const": "final",
+            "title": "Phase"
           }
         },
         "additionalProperties": false,
@@ -9760,7 +10485,93 @@
         "required": [
           "phase"
         ],
-        "title": "QuoteInvoiceIn"
+        "title": "QuoteFinalIn",
+        "description": "La obra está terminada: parte de todo lo presupuestado y resta lo facturado."
+      },
+      "QuoteFullIn": {
+        "properties": {
+          "reverse_charge": {
+            "type": "boolean",
+            "title": "Reverse Charge",
+            "description": "Inversión del sujeto pasivo: solo con una empresa (RF-FA-05).",
+            "default": false
+          },
+          "phase": {
+            "type": "string",
+            "const": "full",
+            "title": "Phase"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "phase"
+        ],
+        "title": "QuoteFullIn",
+        "description": "Todo el presupuesto de una vez."
+      },
+      "QuoteLineBillingOut": {
+        "properties": {
+          "quote_line_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Quote Line Id"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$",
+            "title": "Quantity"
+          },
+          "certified": {
+            "type": "string",
+            "title": "Certified",
+            "description": "Lo ya certificado, con los borradores."
+          },
+          "remaining": {
+            "type": "string",
+            "title": "Remaining",
+            "description": "Lo que queda; `0` si se ha certificado todo o más."
+          }
+        },
+        "type": "object",
+        "required": [
+          "quote_line_id",
+          "description",
+          "unit",
+          "unit_price",
+          "quantity",
+          "certified",
+          "remaining"
+        ],
+        "title": "QuoteLineBillingOut",
+        "description": "Una línea de la obra, para la certificación."
       },
       "QuoteLineIn": {
         "properties": {
@@ -10100,6 +10911,93 @@
           "counts"
         ],
         "title": "QuotePageOut"
+      },
+      "QuotePhaseOut": {
+        "properties": {
+          "phase": {
+            "type": "string",
+            "enum": [
+              "full",
+              "advance",
+              "progress",
+              "final"
+            ],
+            "title": "Phase"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "quote_not_accepted",
+                  "quote_invoiced",
+                  "already_prepared",
+                  "already_issued",
+                  "no_works",
+                  "no_prior_phases",
+                  "phase_not_issued",
+                  "prior_invoices_changed",
+                  "overbilled",
+                  "nothing_to_invoice",
+                  "still_to_invoice"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Por qué no se puede preparar."
+          },
+          "separate_outside": {
+            "type": "boolean",
+            "title": "Separate Outside",
+            "description": "Se prepararían dos facturas: lo que solo se vende va en la suya, al 21 %."
+          }
+        },
+        "type": "object",
+        "required": [
+          "phase",
+          "available",
+          "reason",
+          "separate_outside"
+        ],
+        "title": "QuotePhaseOut"
+      },
+      "QuoteProgressIn": {
+        "properties": {
+          "reverse_charge": {
+            "type": "boolean",
+            "title": "Reverse Charge",
+            "description": "Inversión del sujeto pasivo: solo con una empresa (RF-FA-05).",
+            "default": false
+          },
+          "phase": {
+            "type": "string",
+            "const": "progress",
+            "title": "Phase"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/DoneLineIn"
+            },
+            "type": "array",
+            "maxItems": 300,
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "phase",
+          "lines"
+        ],
+        "title": "QuoteProgressIn",
+        "description": "Certificación: lo hecho ahora de cada línea. Los adicionales se añaden en el borrador."
       },
       "QuoteSendSummaryOut": {
         "properties": {
@@ -10723,6 +11621,38 @@
           "title"
         ],
         "title": "RejectedOut"
+      },
+      "RemovedWorkOut": {
+        "properties": {
+          "quote_line_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Quote Line Id"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "quoted_base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Quoted Base"
+          },
+          "realized_base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Realized Base"
+          }
+        },
+        "type": "object",
+        "required": [
+          "quote_line_id",
+          "description",
+          "quoted_base",
+          "realized_base"
+        ],
+        "title": "RemovedWorkOut",
+        "description": "Trabajo presupuestado que no se ha hecho, o no entero."
       },
       "ReplacedProposalOut": {
         "properties": {
@@ -11722,7 +12652,14 @@
               "quote_not_accepted",
               "quote_invoiced",
               "already_prepared",
-              "already_issued"
+              "already_issued",
+              "no_works",
+              "no_prior_phases",
+              "phase_not_issued",
+              "prior_invoices_changed",
+              "overbilled",
+              "nothing_to_invoice",
+              "still_to_invoice"
             ],
             "title": "Reason",
             "type": "string"

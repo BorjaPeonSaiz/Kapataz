@@ -100,6 +100,8 @@ _BILLING_ROUTES = {
     ("put", "/api/customers/{customer_id}"),
     ("post", "/api/invoices"),
     ("post", "/api/quotes/{quote_id}/invoices"),
+    ("get", "/api/quotes/{quote_id}/billing"),
+    ("post", "/api/quotes/{quote_id}/close-billing"),
     ("get", "/api/invoices/{invoice_id}"),
     ("put", "/api/invoices/{invoice_id}/draft"),
     ("delete", "/api/invoices/{invoice_id}"),
@@ -361,6 +363,7 @@ def test_el_422_de_enviar_publica_lo_que_falta_como_extension():
         ("/api/invoices/{invoice_id}/issue", "409", "IssueSummaryOutdatedProblem", "summary"),
         ("/api/invoices/{invoice_id}/issue", "422", "MissingIssueDataProblem", "missing"),
         ("/api/quotes/{quote_id}/invoices", "409", "PhaseNotAvailableProblem", "reason"),
+        ("/api/quotes/{quote_id}/close-billing", "409", "PhaseNotAvailableProblem", "reason"),
     ],
 )
 def test_los_problemas_de_facturas_publican_su_extension(path, status, problem, extension):
@@ -395,6 +398,18 @@ def test_contrato_de_presupuestos_y_facturas_no_publica_importes_como_numeros():
         "InvoiceGuaranteeIn",
         "InvoiceOut",
         "InvoiceDraftIn",
+        "InvoiceIssueIn",
+        "PendingExcessOut",
+        "FinalPhaseOut",
+        "CorrectionProposalOut",
+        "CorrectedInvoiceOut",
+        "RemovedWorkOut",
+        "QuoteAdvanceIn",
+        "DoneLineIn",
+        "QuoteBillingOut",
+        "QuoteBillingInvoiceOut",
+        "QuoteLineBillingOut",
+        "IssueSummaryOut",
     )
     money_fields = {
         "unit_price",
@@ -415,6 +430,20 @@ def test_contrato_de_presupuestos_y_facturas_no_publica_importes_como_numeros():
         "withholding_pct",
         "amount_due",
         "rate_pct",
+        "gross_amount",
+        "accepted_excess",
+        "pending",
+        "excess",
+        "service_base",
+        "prior_base",
+        "extra_vat",
+        "quoted_base",
+        "realized_base",
+        "quoted",
+        "invoiced",
+        "difference",
+        "certified",
+        "remaining",
     }
     numeric = sorted(
         f"{name}.{field}"

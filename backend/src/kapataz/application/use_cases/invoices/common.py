@@ -6,7 +6,8 @@
   después de abrirla, 409.
 - **Lo que enseña la pantalla** (``invoice_view``): la factura con el
   presupuesto del que sale, la decisión del IVA, los avisos y lo que falta para
-  emitirla hoy.
+  emitirla hoy. De un borrador de un presupuesto, además, en cuánto supera lo
+  pendiente (RN-F-11) y, si es la fase final, qué sale de ella (RN-F-12).
 - **Estado del presupuesto** (``refresh_quote``): sale de sus facturas
   (``quote_billing``) y se recalcula al emitir una y al borrar un borrador.
 - **Registro** (``record_event``): en la misma transacción que el cambio
@@ -16,7 +17,6 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Final
 from uuid import UUID
 
 from kapataz.application.ports.persistence import UnitOfWork
@@ -36,19 +36,18 @@ from kapataz.domain.billing.invoice_vat import (
     InvoiceWarning,
     invoice_warnings,
     is_outside_only,
+    works_basis,
     works_decision,
 )
 from kapataz.domain.billing.numbering import DocumentNumber
+from kapataz.domain.billing.phases import FinalPhasePlan, OverbillingPlan, PendingExcess
 from kapataz.domain.billing.quote import Quote, QuoteVersion
-from kapataz.domain.billing.quote_billing import billed
+from kapataz.domain.billing.quote_billing import billed, final_plan, pending_excess
 from kapataz.domain.billing.works_vat import WorksVatDecision
 from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import Customer
 
-# En estas fases la factura solo lleva una parte de la obra, así que el tipo se
-# decide con las líneas del presupuesto entero (RN-F-13).
-_PARTIAL_PHASES: Final = frozenset({BillingPhase.ADVANCE, BillingPhase.PROGRESS})
-_NO_QUOTE: Final = "La factura cita un presupuesto que no existe en la cuenta."
+_NO_QUOTE = "La factura cita un presupuesto que no existe en la cuenta."
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +65,8 @@ class InvoiceView:
     ``recipient_type`` y ``dwelling_over_two_years`` son los suyos o, en el
     borrador que sale de un presupuesto, los de su versión. ``decision`` es None
     si faltan datos para decidir el IVA o si todo va fuera de la obra.
+
+    ``excess`` y ``final`` solo los lleva un borrador que sale de un presupuesto.
     """
 
     invoice: Invoice
@@ -76,6 +77,8 @@ class InvoiceView:
     decision: WorksVatDecision | None
     warnings: tuple[InvoiceWarning, ...]
     missing: tuple[str, ...]
+    excess: PendingExcess | None = None
+    final: FinalPhasePlan | OverbillingPlan | None = None
 
     @property
     def vat_pending(self) -> bool:
@@ -134,12 +137,11 @@ async def invoice_view(uow: UnitOfWork, invoice: Invoice, *, today: date) -> Inv
     version = None if quote is None else cited_version(quote, invoice)
     source = invoice if version is None or invoice.is_issued else version
     recipient_type, dwelling = source.recipient_type, source.dwelling_over_two_years
-    if is_outside_only(invoice.lines):
-        decision = None
-    elif version is not None and invoice.phase_type in _PARTIAL_PHASES:
-        decision = works_decision(version.lines, recipient_type, dwelling)
-    else:
-        decision = works_decision(invoice.lines, recipient_type, dwelling)
+    basis = works_basis(invoice.phase_type, invoice.lines, () if version is None else version.lines)
+    decision = (
+        None if is_outside_only(invoice.lines) else works_decision(basis, recipient_type, dwelling)
+    )
+    excess, final = await _against_quote(uow, invoice, quote, version)
     missing: tuple[str, ...] = ()
     if not invoice.is_issued:
         professional = await uow.professional.get()
@@ -151,9 +153,35 @@ async def invoice_view(uow: UnitOfWork, invoice: Invoice, *, today: date) -> Inv
         recipient_type=recipient_type,
         dwelling_over_two_years=dwelling,
         decision=decision,
-        warnings=invoice_warnings(invoice.treatment, decision),
+        warnings=invoice_warnings(
+            invoice.treatment,
+            decision,
+            extra_vat_due=final is not None and bool(final.extra_vat),
+            exceeds_pending=excess is not None,
+        ),
         missing=missing,
+        excess=excess,
+        final=final,
     )
+
+
+async def _against_quote(
+    uow: UnitOfWork, invoice: Invoice, quote: Quote | None, version: QuoteVersion | None
+) -> tuple[PendingExcess | None, FinalPhasePlan | OverbillingPlan | None]:
+    """El borrador frente a las demás facturas de su presupuesto."""
+    if quote is None or version is None or invoice.is_issued or invoice.phase_type is None:
+        return None, None
+    invoices = await uow.invoices.list_for_quote(quote.id)
+    final = (
+        final_plan(invoice, version, invoices) if invoice.phase_type is BillingPhase.FINAL else None
+    )
+    return pending_excess(invoice, version, invoices), final
+
+
+async def lock_source_quote(uow: UnitOfWork, invoice: Invoice) -> None:
+    """Bloquea el presupuesto: mientras, no se preparan otras facturas suyas (RN-F-11)."""
+    if invoice.quote_version_id is not None:
+        await uow.quotes.get_for_update(await _quote_id(uow, invoice.quote_version_id))
 
 
 async def refresh_quote(uow: UnitOfWork, invoice: Invoice) -> QuoteId | None:

@@ -6,9 +6,12 @@ from datetime import UTC, datetime
 
 import pytest
 
-from kapataz.application.use_cases.invoices.create_invoice_drafts import InvoiceWholeQuote
+from kapataz.application.use_cases.invoices.create_invoice_drafts import (
+    InvoiceQuote,
+    PhaseRequest,
+)
 from kapataz.application.use_cases.invoices.delete_invoice_draft import DeleteInvoiceDraft
-from kapataz.domain.billing.codes import RecipientType
+from kapataz.domain.billing.codes import BillingPhase, RecipientType
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from tests.billing_support import (
@@ -41,6 +44,7 @@ class _Scenario:
                 customer_id,
                 recipient_type=RecipientType.PRIVATE,
                 dwelling_over_two_years=True,
+                subject="Reforma de baño",
             )
         )
         [(self.quote_id,)] = run_sql(
@@ -51,9 +55,9 @@ class _Scenario:
         )
 
     async def prepare(self):
-        use_case = InvoiceWholeQuote(self.factory, FrozenClock(AT), FakeSubscriptions())
+        use_case = InvoiceQuote(self.factory, FrozenClock(AT), FakeSubscriptions())
         return await use_case.execute(
-            self.tenant_id, self.user_id, self.quote_id, reverse_charge=False
+            self.tenant_id, self.user_id, self.quote_id, PhaseRequest(phase=BillingPhase.FULL)
         )
 
     def query(self, statement):

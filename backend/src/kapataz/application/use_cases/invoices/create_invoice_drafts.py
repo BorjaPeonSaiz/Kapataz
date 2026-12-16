@@ -1,4 +1,4 @@
-"""Crear borradores de factura: sueltos o de un presupuesto (RF-FA-01, RF-FA-03, RF-PR-07).
+"""Crear borradores de factura: sueltos o de un presupuesto (RF-FA-01, 03 y 10, RF-PR-07).
 
 Un borrador no gasta número: lo recibe al emitirse (RF-FA-02). El tipo de IVA
 no se elige; sale de los datos de la obra (RN-F-13), y en uno suelto es
@@ -6,36 +6,46 @@ provisional hasta que se rellenan.
 
 Al facturar un presupuesto se bloquea su fila: dos pestañas a la vez no
 preparan dos veces la misma obra. Si lo que se vende aparte va a otro tipo de
-IVA que la obra, salen dos borradores (D8, ``docs/08`` §8.3).
+IVA que la obra, salen dos borradores (D8, ``docs/08`` §8.3). Por fases, lo que
+se vende aparte se prepara con la final.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass, field
 from uuid import UUID, uuid4
 
 from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.use_cases.documents.common import require_active_subscription
 from kapataz.application.use_cases.invoices.common import InvoiceView, invoice_view, record_event
-from kapataz.application.use_cases.quotes.common import require_customer
+from kapataz.application.use_cases.quotes.common import QuoteLineNotFoundError, require_customer
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.audit.model import AuditEventType
+from kapataz.domain.billing.codes import BillingPhase
 from kapataz.domain.billing.errors import QuoteNotFoundError
-from kapataz.domain.billing.ids import InvoiceId, QuoteId
-from kapataz.domain.billing.invoice import Invoice
+from kapataz.domain.billing.ids import InvoiceId, QuoteId, QuoteLineId
+from kapataz.domain.billing.invoice import Invoice, advance_line
+from kapataz.domain.billing.invoice_vat import phase_vat
+from kapataz.domain.billing.line_item import LineItem
+from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import Series
+from kapataz.domain.billing.quantity import Quantity
 from kapataz.domain.billing.quote import Quote
-from kapataz.domain.billing.quote_billing import full_invoice_lines
-from kapataz.domain.billing.tax import TaxRate, VatTreatment
-from kapataz.domain.billing.works_vat import (
-    VatGroup,
-    decide_works_vat,
-    material_share,
-    split_by_vat,
-    works_treatment,
+from kapataz.domain.billing.quote_billing import (
+    final_lines,
+    full_invoice_lines,
+    outside_is_pending,
+    progress_lines,
+    realized_lines,
+    require_phase,
 )
+from kapataz.domain.billing.tax import TaxRate, VatTreatment
+from kapataz.domain.billing.works_vat import split_by_vat
 from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.spain_time import spain_date
+
+_GENERAL = VatTreatment.taxed(TaxRate.general())
 
 
 class CreateInvoiceDraft:
@@ -70,18 +80,41 @@ class CreateInvoiceDraft:
                 customer_id=customer_id,
                 # La definitiva es la de «Mis datos» al emitir.
                 series=Series.invoices(),
-                treatment=VatTreatment.taxed(TaxRate.general()),
+                treatment=_GENERAL,
                 lines=(),
                 created_at=self._clock.now(),
                 description=description,
             )
-            view = await _add(uow, draft, user_id, None, self._clock, self._new_id)
+            await _add(uow, draft, user_id, None, self._clock, self._new_id)
+            view = await invoice_view(uow, draft, today=spain_date(self._clock.now()))
             await uow.commit()
         return view
 
 
-class InvoiceWholeQuote:
-    """«Todo de una vez»: la factura completa de un presupuesto aceptado, o las dos."""
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PhaseRequest:
+    """Qué se factura ahora de un presupuesto.
+
+    ``gross_amount`` es lo cobrado en un anticipo, con IVA incluido; ``done``,
+    lo hecho ahora de cada línea en una certificación.
+    """
+
+    phase: BillingPhase
+    reverse_charge: bool = False
+    gross_amount: Money | None = None
+    done: Mapping[QuoteLineId, Quantity] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if (self.phase is BillingPhase.ADVANCE) != (self.gross_amount is not None):
+            msg = "El importe cobrado es del anticipo, y solo de él."
+            raise ValueError(msg)
+        if self.done and self.phase is not BillingPhase.PROGRESS:
+            msg = "Lo hecho de cada línea solo se dice en una certificación."
+            raise ValueError(msg)
+
+
+class InvoiceQuote:
+    """Prepara la factura completa o una fase de un presupuesto aceptado (RF-FA-10)."""
 
     def __init__(
         self,
@@ -96,8 +129,9 @@ class InvoiceWholeQuote:
         self._new_id = new_id
 
     async def execute(
-        self, tenant_id: TenantId, user_id: UserId, quote_id: QuoteId, *, reverse_charge: bool
+        self, tenant_id: TenantId, user_id: UserId, quote_id: QuoteId, request: PhaseRequest
     ) -> tuple[InvoiceView, ...]:
+        """Los borradores, primero el de la obra."""
         await require_active_subscription(self._subscriptions, tenant_id)
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
@@ -105,28 +139,81 @@ class InvoiceWholeQuote:
             if quote is None:
                 raise QuoteNotFoundError("El presupuesto no existe.")
             invoices = await uow.invoices.list_for_quote(quote_id)
-            views = [
-                await _add(
-                    uow, self._draft(quote, group), user_id, quote_id, self._clock, self._new_id
-                )
-                for group in _groups(quote, invoices, reverse_charge=reverse_charge)
-            ]
+            require_phase(quote, invoices, request.phase)
+            drafts = self._drafts(quote, invoices, request)
+            for draft in drafts:
+                await _add(uow, draft, user_id, quote_id, self._clock, self._new_id)
+            # Con todos ya guardados: cada uno cuenta para lo pendiente del otro.
+            today = spain_date(self._clock.now())
+            views = [await invoice_view(uow, draft, today=today) for draft in drafts]
             await uow.commit()
         return tuple(views)
 
-    def _draft(self, quote: Quote, group: VatGroup) -> Invoice:
+    def _drafts(
+        self, quote: Quote, invoices: Collection[Invoice], request: PhaseRequest
+    ) -> list[Invoice]:
+        version = quote.current_version
+        phase = request.phase
+        if phase is BillingPhase.FULL:
+            # El tipo de la obra sale del presupuesto entero; después se reparte.
+            treatment = _treatment(quote, BillingPhase.PROGRESS, (), request)
+            groups = split_by_vat(full_invoice_lines(quote, invoices), treatment)
+            return [self._draft(quote, phase, group.treatment, group.lines) for group in groups]
+        if phase is BillingPhase.FINAL:
+            realized = realized_lines(quote, invoices)
+            treatment = _treatment(quote, phase, realized, request)
+            drafts = [self._draft(quote, phase, treatment, final_lines(realized, invoices))]
+            if outside_is_pending(quote, invoices):
+                sold = tuple(x.to_invoice_line() for x in version.lines if x.outside_works)
+                drafts.append(self._draft(quote, BillingPhase.FULL, _GENERAL, sold))
+            return drafts
+        if request.gross_amount is not None:
+            treatment = _treatment(quote, phase, (), request)
+            subject = version.subject
+            text = "Anticipo" if subject is None else f"Anticipo de {subject}"
+            line = advance_line(request.gross_amount, treatment, text)
+            return [self._draft(quote, phase, treatment, (line,), request.gross_amount)]
+        if not request.done.keys() <= {line.id for line in version.lines}:
+            raise QuoteLineNotFoundError("La línea no es del presupuesto.")
+        lines = progress_lines(version, request.done)
+        return [self._draft(quote, phase, _treatment(quote, phase, lines, request), lines)]
+
+    def _draft(
+        self,
+        quote: Quote,
+        phase: BillingPhase,
+        treatment: VatTreatment,
+        lines: tuple[LineItem, ...],
+        gross_amount: Money | None = None,
+    ) -> Invoice:
         version = quote.current_version
         return Invoice(
             id=InvoiceId(self._new_id()),
             tenant_id=quote.tenant_id,
             customer_id=quote.customer_id,
             series=Series.invoices(),
-            treatment=group.treatment,
-            lines=group.lines,
+            treatment=treatment,
+            lines=lines,
             created_at=self._clock.now(),
             description=version.subject,
+            phase_type=phase,
             quote_version_id=version.id,
+            gross_amount=gross_amount,
         )
+
+
+def _treatment(
+    quote: Quote, phase: BillingPhase, lines: tuple[LineItem, ...], request: PhaseRequest
+) -> VatTreatment:
+    version = quote.current_version
+    return phase_vat(
+        phase,
+        lines,
+        version.lines,
+        version.recipient_type,
+        version.dwelling_over_two_years,
+        reverse_charge=request.reverse_charge,
+    ).treatment
 
 
 async def _add(
@@ -136,7 +223,7 @@ async def _add(
     source: QuoteId | None,
     clock: Clock,
     new_id: Callable[[], UUID],
-) -> InvoiceView:
+) -> None:
     await uow.invoices.add_draft(draft)
     await record_event(
         uow,
@@ -147,20 +234,3 @@ async def _add(
         new_id=new_id,
         details=None if source is None else {"source_quote_id": source},
     )
-    return await invoice_view(uow, draft, today=spain_date(clock.now()))
-
-
-def _groups(
-    quote: Quote, invoices: tuple[Invoice, ...], *, reverse_charge: bool
-) -> tuple[VatGroup, ...]:
-    """Las líneas por facturar, una factura por tipo de IVA y primero la obra."""
-    lines = full_invoice_lines(quote, invoices)
-    version = quote.current_version
-    if version.recipient_type is None:  # pragma: no cover - una versión enviada lo lleva
-        msg = "Un presupuesto aceptado tiene el destinatario de la obra."
-        raise RuntimeError(msg)
-    decision = decide_works_vat(
-        version.recipient_type, version.dwelling_over_two_years, material_share(version.lines)
-    )
-    treatment = works_treatment(decision, version.recipient_type, reverse_charge=reverse_charge)
-    return split_by_vat(lines, treatment)
