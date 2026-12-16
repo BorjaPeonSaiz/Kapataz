@@ -19,16 +19,16 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **README para reclutadores:** su tabla de estado se actualiza al cerrar cada bloque, en un PR de documentación aparte desde `main`.
 - **Forma de trabajo (Borja, 15/12/2026; `CLAUDE.md` y plan maestro §6.3):** desarrolla el hilo principal; agentes solo para la revisión de seguridad y la de cierre, o para dos tareas grandes que no compartan ficheros; una fase por sesión, con `/clear` al cerrarla. Al cerrar cada fase, con la verificación en verde, se hace un commit local sin volver a pedir permiso; el push sigue necesitándolo. Medición: Engram `proceso/agentes-y-sesiones`.
 - **Cierre documental del Bloque 7:** PR #16 integrada (`6ce74f8`, 16/12/2026).
-- **Bloque 9b nuevo:** fotos de documentos y compras a proveedores. Borja aprobó la propuesta `docs/propuestas/01-fotos-y-compras.md` el 16/12/2026, con D1 a D8 como se recomendaban. Va después del 9; la especificación y los ADR cambian en su fase 1. No bloquea el Bloque 8.
+- **Bloque 9b nuevo:** fotos de documentos y compras a proveedores. Borja aprobó la propuesta `docs/propuestas/01-fotos-y-compras.md` el 16/12/2026, con D1 a D8 como se recomendaban. Va después del 9; la especificación y los ADR cambian en su fase 1. No bloquea el Bloque 8. Integrado en el plan con la PR #17 (`163ceb3`), que también arregló el fallo de Trivy del CI de `main` (falló el 55; el 57, en verde).
+- **Bloque 8, facturas, en curso** (rama `bloque-08-facturas`). Fase 1 redactada: `docs/propuestas/02-bloque-8-facturas.md`, pendiente de que Borja decida D1 a D12. Sin código.
 
 ## Siguiente acción
 
-En una sesión nueva, **Bloque 8, facturas**: rama desde `main` y fase 1, propuesta de alcance, diseño y reparto en fases para que la apruebe Borja, sin código.
+Borja decide D1 a D12 de `docs/propuestas/02-bloque-8-facturas.md`. Aprobada, la fase 2.0 (en una sesión nueva) lleva sus cambios al plan, la especificación y los ADR (§6), escribe `docs/08-diseno-facturas.md` y pasa a «Pendiente» lo que el bloque resuelve de `docs/pendientes.md` (§4).
 
-- Alcance y criterio de terminado: plan maestro, «Bloque 8» (incluye cerrar ADR-033).
-- Leer antes `docs/pendientes.md`, «Bloques 7 y 8», y pasar lo que entre en el bloque a «Pendiente».
+- El dominio de la facturación ya está hecho desde el Bloque 2; faltan casos de uso, API, PDF, pantallas, agente y exportación.
+- El RDL 29/2026 está convalidado y cambia el 10 % en obras desde el 01/12/2026 (pago bancario y vivienda alquilada): §3 de la propuesta.
 - Borja (16/12/2026): los enlaces del chat a los presupuestos (RF-CO-03, CA-CH-25) van en este bloque, junto con los de las facturas.
-- Decidir en la fase 1 cómo registra el profesional sus datos fiscales: hacen falta para emitir (RN-F-06) y la pantalla de RF-CF-01 está en el Bloque 10. El Bloque 9b también necesita el NIF.
 
 ## Pendiente
 
