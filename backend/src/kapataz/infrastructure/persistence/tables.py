@@ -461,8 +461,9 @@ class InvoiceRow(Base):
         # RN-F-13: el borrador que sale de un presupuesto toma el destinatario y
         # la vivienda de su versión, que los copia al emitir; una emitida los
         # lleva siempre, y la vivienda solo falta si el destinatario es empresa.
+        # El de una rectificativa guarda los de la factura que corrige (0023).
         CheckConstraint(
-            "(status = 'draft' AND (quote_version_id IS NULL "
+            "(status = 'draft' AND (quote_version_id IS NULL OR correction_type IS NOT NULL "
             "OR (recipient_type IS NULL AND dwelling_over_two_years IS NULL))) "
             "OR (status = 'issued' AND recipient_type IS NOT NULL "
             "AND (recipient_type = 'business' OR dwelling_over_two_years IS NOT NULL))",
@@ -567,6 +568,18 @@ class InvoiceLineRow(Base):
             ["invoices.tenant_id", "invoices.id"],
             name="fk_invoice_lines_prior_invoice",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "rectified_invoice_id", "rectified_position"],
+            ["invoice_lines.tenant_id", "invoice_lines.invoice_id", "invoice_lines.position"],
+            name="fk_invoice_lines_rectified",
+        ),
+        Index(
+            "ix_invoice_lines_rectified",
+            "tenant_id",
+            "rectified_invoice_id",
+            "rectified_position",
+            postgresql_where=text("rectified_invoice_id IS NOT NULL"),
+        ),
         Index("ix_invoice_lines_tenant_id_quote_line_id", "tenant_id", "quote_line_id"),
         Index("ix_invoice_lines_tenant_id_prior_invoice_id", "tenant_id", "prior_invoice_id"),
         Index(
@@ -589,6 +602,12 @@ class InvoiceLineRow(Base):
             "AND unit = btrim(unit) AND unit !~ '[[:cntrl:]]')",
             name="unit",
         ),
+        # La línea que corrige una rectificativa por diferencias (migración 0023).
+        CheckConstraint(
+            "(rectified_invoice_id IS NULL) = (rectified_position IS NULL) "
+            "AND (rectified_invoice_id IS NULL OR origin IS NULL)",
+            name="rectified",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -605,6 +624,8 @@ class InvoiceLineRow(Base):
     quote_line_id: Mapped[UUID | None]
     prior_invoice_id: Mapped[UUID | None]
     unit: Mapped[str | None] = mapped_column(String(20))
+    rectified_invoice_id: Mapped[UUID | None]
+    rectified_position: Mapped[int | None] = mapped_column(Integer)
 
 
 class InvoiceCorrectionRow(Base):

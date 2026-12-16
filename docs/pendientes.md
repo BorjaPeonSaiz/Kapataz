@@ -12,12 +12,10 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 El reparto por fases está en `HANDOFF.md`. Cada fase borra de aquí lo que resuelve. Revisado en la fase 2.0 (16/12/2026) con §4 de la propuesta 02.
 
 - Búsqueda (Bloque 5; Borja, 01/12/2026, decisión 7), para el Bloque 8: indexar las facturas que emite la app. Sus fragmentos no pueden enlazar el núcleo fiscal por clave foránea (`test_historico_separado`). Los presupuestos ya se indexan (ADR-007, «Bloque 7»).
-- Cobros de la demo (fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026): `tools/seed_demo.py` los registra con `check_payment` y el repositorio, porque aún no hay caso de uso de cobro. Cuando exista, pasar `seed_demo` a él.
-- Una rectificativa sin presupuesto toma el destinatario de quien la crea; atarla al de la factura rectificada.
-- Rectificativas de una fase (fase 2.3, 16/12/2026), para la 2.4:
-  - crear los borradores que propone la final cuando lo hecho es menos que lo facturado; hoy la API solo los describe (`final.corrections`);
-  - la rectificativa de una fase tiene que citar la versión del presupuesto: de ahí sale lo facturado neto (`list_for_quote`);
-  - al emitirla, las restas del borrador de la final se quedan viejas y hay que guardarlo otra vez (`prior_invoices_changed`). Decidir si se ponen al día solas.
+- Rectificativas (fase 2.4, 16/12/2026), por decidir con Borja:
+  - la serie `R` no se compara con el histórico importado, y D4 la fija: si el profesional importó facturas `R-2026-…`, la app emitiría números repetidos. La de las facturas sí se comprueba;
+  - un presupuesto sigue «facturado» aunque su factura completa o final se rectifique entera, así que no se puede volver a facturar;
+  - al quitar entera una factura que ya tenía una rectificativa por diferencias puede quedar un céntimo de IVA por el redondeo de cada una.
 - PDF del presupuesto (fase 2.4 del Bloque 7, 15/12/2026):
   - sin los datos del profesional (RF-CF-01, aún sin pantalla), el PDF sale sin el bloque «De». Decidir si eso debe impedir el envío;
   - el PDF de un presupuesto enviado se genera cada vez, así que cambia si después cambian los datos del cliente o del profesional. Valorar guardar una copia de las partes al enviar, como hace la factura al emitirse;
@@ -243,6 +241,7 @@ Detalle de los pendientes legales del plan maestro, §1.5. No bloquean ningún b
   - S2-07 (que las rectificativas vayan obligatoriamente en su propia serie) y S2-08 (cambio de NIF del profesional con facturas emitidas).
   - Real Decreto-ley 29/2026 (ADR-033): si Bizum vale como transferencia; qué hacer si una obra facturada al 10 % se cobra en efectivo; qué pasa con las obras empezadas antes del 1 de diciembre de 2026.
   - Clase de cada rectificativa (R1 o R4) según el motivo que elige el usuario (`docs/08` §10.2).
+  - Subir el IVA de una factura ya emitida: la app no lo hace a un particular (RN-F-13) y, por prudencia, tampoco a una comunidad de propietarios (fase 2.4, 16/12/2026). Confirmar si a la comunidad sí se puede.
   - Inversión del sujeto pasivo en los presupuestos: `quote_totals` no la tiene en cuenta (ADR-034; `arquitecto-python`, 10/12/2026). Revisarla junto con la de las facturas.
   - Si la base de datos debe comprobar que el tipo de IVA encaja con el destinatario y que la copia coincide con la versión del presupuesto. Hoy lo comprueba el dominio.
   - Numeración del histórico importado (`F-2025-…`) frente a la serie que emite la app en el mismo espacio de demostración (S3-12).

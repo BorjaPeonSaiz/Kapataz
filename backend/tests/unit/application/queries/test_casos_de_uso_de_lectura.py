@@ -395,11 +395,10 @@ def test_listar_presupuestos_sin_ningun_estado_es_un_error():
 def test_pendientes_de_cobro_con_hoy_en_espana():
     factory, tenant = setup()
     factory.billing_queries.unpaid = (
-        unpaid("1000.00", "400.00", due=date(2026, 11, 30), corrected=True),
+        # Con garantía: de los 600,00 € que faltan han vencido 550,00 €.
+        unpaid("1000.00", "400.00", overdue="550.00", due=date(2026, 11, 30), corrected=True),
         unpaid("500.00", due=TODAY),
         unpaid("300.00"),
-        unpaid("200.00", "200.00", due=date(2026, 1, 1)),
-        unpaid("900.00", due=date(2026, 1, 1), substituted=True),
     )
 
     result = asyncio.run(ListOutstandingPayments(factory, clock()).execute(tenant))
@@ -413,15 +412,17 @@ def test_pendientes_de_cobro_con_hoy_en_espana():
     ]
     assert result.items[0].corrected_by_difference
     assert result.invoice_count == 3
-    assert (result.total_pending, result.overdue_pending) == (money("1400.00"), money("600.00"))
+    assert (result.total_pending, result.overdue_pending) == (money("1400.00"), money("550.00"))
+    assert result.items[0].overdue_amount == money("550.00")
     assert not result.truncated
+    assert factory.billing_queries.calls[-1][2]["today"] == TODAY
 
 
 @pytest.mark.req("RF-FA-14")
 def test_solo_las_vencidas():
     factory, tenant = setup()
     factory.billing_queries.unpaid = (
-        unpaid("100.00", due=date(2026, 12, 3)),
+        unpaid("100.00", overdue="100.00", due=date(2026, 12, 3)),
         unpaid("100.00", due=TODAY),
         unpaid("100.00"),
     )
@@ -456,7 +457,7 @@ def test_sin_cuenta_fijada_el_puerto_no_responde():
 
     async def without_tenant():
         async with factory() as uow:
-            return await uow.billing_queries.unpaid_invoices(customer_id=None, limit=1)
+            return await uow.billing_queries.unpaid_invoices(customer_id=None, limit=1, today=TODAY)
 
     with pytest.raises(TenantNotSetError):
         asyncio.run(without_tenant())

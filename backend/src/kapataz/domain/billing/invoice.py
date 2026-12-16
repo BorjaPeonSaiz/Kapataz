@@ -429,6 +429,8 @@ class Invoice:
             line.origin is LineOrigin.PRIOR_INVOICE for line in self.lines
         ):
             raise InvalidInvoiceError("Solo la fase final resta facturas anteriores (RN-F-12).")
+        if any(line.rectifies is not None for line in self.lines):
+            raise InvalidInvoiceError("Solo una rectificativa corrige líneas (RN-F-03).")
 
     def _check_issue_rules(self) -> None:
         _check_common_issue_rules(self)
@@ -519,11 +521,15 @@ class CorrectiveInvoice(Invoice):
     son la diferencia y la base puede ser negativa. Por sustitución, sus líneas
     son el contenido correcto y guarda además la base y la cuota rectificadas.
 
-    El destinatario y la vivienda siguen las reglas de ``Invoice``: si cita la
-    versión del presupuesto (la que corrige fases de una obra), los copia de
-    ella al emitir; si no, lleva los suyos, que quien la crea toma de la
-    factura rectificada (toda emitida los guarda). Así su tipo de IVA se
-    comprueba igual que el de cualquier factura (RN-F-13).
+    El destinatario y la vivienda son los suyos, que quien la crea toma de la
+    factura rectificada (toda emitida los guarda), también si cita la versión
+    del presupuesto: el error puede estar justo en ellos. Si cita la versión y
+    no los lleva, los copia de ella al emitir. Así su tipo de IVA se comprueba
+    igual que el de cualquier factura (RN-F-13).
+
+    ``gross_amount`` solo lo lleva la que corrige un anticipo: lo cobrado con
+    IVA incluido, o la diferencia, para que el total cuadre al céntimo con el
+    anticipo que corrige (excepción de RN-03).
     """
 
     # Se redefinen sin el valor por defecto de Invoice: una rectificativa
@@ -540,7 +546,7 @@ class CorrectiveInvoice(Invoice):
     def _check_kind(self) -> None:
         if not self.invoice_type.is_corrective:
             raise InvalidInvoiceError("Una rectificativa de la v1 es de clase R1 a R4.")
-        if self.phase_type is not None or self.gross_amount is not None:
+        if self.phase_type is not None:
             raise InvalidInvoiceError("Una rectificativa no es una fase de facturación.")
         if not self.reason.strip():
             msg = f"El motivo es obligatorio y admite {MAX_DESCRIPTION_LENGTH} caracteres."
@@ -554,6 +560,27 @@ class CorrectiveInvoice(Invoice):
         if any((item.rectified_base is not None) != substitution for item in self.rectified):
             msg = "Solo la rectificativa por sustitución, y siempre, guarda lo rectificado."
             raise InvalidInvoiceError(msg)
+        corrected = {line.rectifies.invoice_id for line in self.lines if line.rectifies is not None}
+        if corrected and (substitution or not corrected <= set(ids)):
+            msg = "Una diferencia corrige una línea de una factura que cita la rectificativa."
+            raise InvalidInvoiceError(msg)
+        if self.gross_amount is not None and self.totals.base != sum_money(
+            line.base for line in self.lines
+        ):
+            msg = "Las líneas suman la base del importe con IVA incluido que se corrige."
+            raise InvalidInvoiceError(msg)
+
+    def edit_texts(self, *, reason: str, description: str | None) -> Self:
+        """Lo único que se cambia del borrador: las cantidades se empiezan de nuevo (E4)."""
+        self._ensure_draft()
+        return replace(self, reason=reason, description=description)
+
+    def _works_recipient(
+        self, quote_version: QuoteVersion | None
+    ) -> tuple[RecipientType | None, bool | None]:
+        if self.recipient_type is None:
+            return super(CorrectiveInvoice, self)._works_recipient(quote_version)
+        return self.recipient_type, self.dwelling_over_two_years
 
     def _check_issue_rules(self) -> None:
         _check_common_issue_rules(self)
@@ -634,8 +661,11 @@ def _check_works_recipient(invoice: Invoice) -> None:
     if not invoice.is_issued:
         # El borrador que sale de un presupuesto no los duplica: si los
         # guardara, podrían discrepar de la versión mientras se edita.
-        if invoice.quote_version_id is not None and (
-            recipient_type is not None or invoice.dwelling_over_two_years is not None
+        # Una rectificativa sí los lleva: los de la factura que corrige.
+        if (
+            invoice.quote_version_id is not None
+            and not isinstance(invoice, CorrectiveInvoice)
+            and (recipient_type is not None or invoice.dwelling_over_two_years is not None)
         ):
             msg = "Si la factura sale de un presupuesto, el destinatario y la vivienda están en él."
             raise InvalidInvoiceError(msg)

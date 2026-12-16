@@ -363,6 +363,7 @@ class OutstandingPaymentsExecutor:
                         "a_cobrar": item.collectible,
                         "cobrado": item.paid,
                         "pendiente": item.pending,
+                        "importe_vencido": item.overdue_amount,
                         "vencimiento": item.due_date,
                         "vencida": item.overdue,
                         "dias_vencida": item.days_overdue,

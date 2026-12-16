@@ -7,7 +7,9 @@
 - **Lo que enseña la pantalla** (``invoice_view``): la factura con el
   presupuesto del que sale, la decisión del IVA, los avisos y lo que falta para
   emitirla hoy. De un borrador de un presupuesto, además, en cuánto supera lo
-  pendiente (RN-F-11) y, si es la fase final, qué sale de ella (RN-F-12).
+  pendiente (RN-F-11) y, si es la fase final, qué sale de ella (RN-F-12). De
+  una emitida, el saldo que comparte con sus rectificativas y sus movimientos
+  (``Settlement``, ADR-037).
 - **Estado del presupuesto** (``refresh_quote``): sale de sus facturas
   (``quote_billing``) y se recalcula al emitir una y al borrar un borrador.
 - **Registro** (``record_event``): en la misma transacción que el cambio
@@ -28,10 +30,11 @@ from kapataz.domain.audit.model import (
     AuditEventId,
     AuditEventType,
 )
+from kapataz.domain.billing.balance import InvoiceBalance, invoice_balance
 from kapataz.domain.billing.codes import BillingPhase, RecipientType
 from kapataz.domain.billing.errors import InvoiceAlreadyIssuedError, InvoiceNotFoundError
 from kapataz.domain.billing.ids import InvoiceId, QuoteId, QuoteVersionId
-from kapataz.domain.billing.invoice import Invoice, missing_to_issue
+from kapataz.domain.billing.invoice import CorrectiveInvoice, Invoice, missing_to_issue
 from kapataz.domain.billing.invoice_vat import (
     InvoiceWarning,
     invoice_warnings,
@@ -40,6 +43,7 @@ from kapataz.domain.billing.invoice_vat import (
     works_decision,
 )
 from kapataz.domain.billing.numbering import DocumentNumber
+from kapataz.domain.billing.payment import Payment
 from kapataz.domain.billing.phases import FinalPhasePlan, OverbillingPlan, PendingExcess
 from kapataz.domain.billing.quote import Quote, QuoteVersion
 from kapataz.domain.billing.quote_billing import billed, final_plan, pending_excess
@@ -59,6 +63,16 @@ class QuoteReference:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Settlement:
+    """El saldo de una factura emitida con las que lo comparten, incluida ella."""
+
+    balance: InvoiceBalance
+    today: date
+    group: tuple[Invoice, ...]
+    movements: tuple[Payment, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class InvoiceView:
     """Una factura con lo que la pantalla enseña de fuera de ella.
 
@@ -66,7 +80,9 @@ class InvoiceView:
     borrador que sale de un presupuesto, los de su versión. ``decision`` es None
     si faltan datos para decidir el IVA o si todo va fuera de la obra.
 
-    ``excess`` y ``final`` solo los lleva un borrador que sale de un presupuesto.
+    ``excess`` y ``final`` solo los lleva un borrador que sale de un presupuesto;
+    ``settlement``, una emitida. Una rectificativa no decide su IVA: lleva el de
+    la factura que corrige o el que se corrigió al prepararla.
     """
 
     invoice: Invoice
@@ -79,11 +95,16 @@ class InvoiceView:
     missing: tuple[str, ...]
     excess: PendingExcess | None = None
     final: FinalPhasePlan | OverbillingPlan | None = None
+    settlement: Settlement | None = None
 
     @property
     def vat_pending(self) -> bool:
         """El 21 % es provisional: faltan el destinatario o la vivienda."""
-        return self.decision is None and not is_outside_only(self.invoice.lines)
+        return (
+            self.decision is None
+            and not isinstance(self.invoice, CorrectiveInvoice)
+            and not is_outside_only(self.invoice.lines)
+        )
 
 
 async def draft_for_change(uow: UnitOfWork, invoice_id: InvoiceId, lock_version: int) -> Invoice:
@@ -135,17 +156,26 @@ async def invoice_view(uow: UnitOfWork, invoice: Invoice, *, today: date) -> Inv
     customer = await customer_of(uow, invoice)
     quote = await source_quote(uow, invoice)
     version = None if quote is None else cited_version(quote, invoice)
-    source = invoice if version is None or invoice.is_issued else version
+    corrective = isinstance(invoice, CorrectiveInvoice)
+    source = invoice if version is None or invoice.is_issued or corrective else version
     recipient_type, dwelling = source.recipient_type, source.dwelling_over_two_years
     basis = works_basis(invoice.phase_type, invoice.lines, () if version is None else version.lines)
     decision = (
-        None if is_outside_only(invoice.lines) else works_decision(basis, recipient_type, dwelling)
+        None
+        if corrective or is_outside_only(invoice.lines)
+        else works_decision(basis, recipient_type, dwelling)
     )
     excess, final = await _against_quote(uow, invoice, quote, version)
     missing: tuple[str, ...] = ()
     if not invoice.is_issued:
         professional = await uow.professional.get()
-        missing = missing_to_issue(invoice, professional, customer, issue_date=today)
+        # El vencimiento de una rectificativa lo pone la emisión, aunque haya pasado.
+        to_check = (
+            invoice.with_dates(operation_date=invoice.operation_date, due_date=None)
+            if corrective
+            else invoice
+        )
+        missing = missing_to_issue(to_check, professional, customer, issue_date=today)
     return InvoiceView(
         invoice=invoice,
         customer_name=customer.name if invoice.recipient is None else invoice.recipient.name,
@@ -153,7 +183,10 @@ async def invoice_view(uow: UnitOfWork, invoice: Invoice, *, today: date) -> Inv
         recipient_type=recipient_type,
         dwelling_over_two_years=dwelling,
         decision=decision,
-        warnings=invoice_warnings(
+        # Una rectificativa a la baja no se cobra: no hay pago del que avisar.
+        warnings=()
+        if corrective and not invoice.totals.collectible.is_positive()
+        else invoice_warnings(
             invoice.treatment,
             decision,
             extra_vat_due=final is not None and bool(final.extra_vat),
@@ -162,6 +195,20 @@ async def invoice_view(uow: UnitOfWork, invoice: Invoice, *, today: date) -> Inv
         missing=missing,
         excess=excess,
         final=final,
+        settlement=(await settlement_of(uow, invoice, today=today) if invoice.is_issued else None),
+    )
+
+
+async def settlement_of(uow: UnitOfWork, invoice: Invoice, *, today: date) -> Settlement:
+    """El saldo de una emitida; ``today`` es la fecha en España."""
+    group = await uow.invoices.list_group([invoice.id])
+    movements = await uow.payments.list_for([item.id for item in group])
+    balance = invoice_balance(group, movements, today)
+    return Settlement(
+        balance=balance,
+        today=today,
+        group=group,
+        movements=movements,
     )
 
 

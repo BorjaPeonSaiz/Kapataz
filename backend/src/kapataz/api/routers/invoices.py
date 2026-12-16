@@ -1,4 +1,4 @@
-"""/api/invoices: borradores y emisión de facturas (RF-FA-01 a RF-FA-03, ``docs/08`` §8 y §9).
+"""/api/invoices: borradores, emisión, cobros y rectificativas (RF-FA-01 a 08 y 14, ``docs/08``).
 
 Toda ruta trabaja con la cuenta de la sesión: un id de otra cuenta responde
 404, igual que uno que no existe (RN-10). Las escrituras exigen la cabecera
@@ -16,27 +16,45 @@ from fastapi import APIRouter, Query, status
 from kapataz.api.dependencies import CurrentUser, Services
 from kapataz.api.errors import problem_openapi_responses
 from kapataz.api.schemas.invoice_mapping import (
+    claim_out,
+    correction_in,
+    correction_options_out,
+    cursor_in,
     draft_in,
     invoice_out,
+    invoice_page_out,
     issue_summary_out,
+    movement_in,
+    overdue_out,
     phase_in,
     quote_billing_out,
     typed,
 )
 from kapataz.api.schemas.invoices import (
+    ClaimOut,
+    CorrectionIn,
+    CorrectionOptionsOut,
+    CorrectiveDraftIn,
     InvoiceCreateIn,
     InvoiceDraftIn,
     InvoiceDraftsOut,
+    InvoiceFilterValue,
     InvoiceIssueIn,
     InvoiceOut,
+    InvoicePageOut,
     IssueSummaryOut,
+    MovementIn,
+    OverbillingCorrectionIn,
+    OverdueOut,
     QuoteBillingOut,
     QuoteCloseBillingIn,
     QuoteInvoiceIn,
 )
 from kapataz.api.schemas.quote_mapping import money_in
+from kapataz.application.ports.receivables import MAX_INVOICE_SEARCH_LENGTH, InvoiceFilter
 from kapataz.application.use_cases.invoices.issue_summary import IssueConfirmation
-from kapataz.domain.billing.ids import InvoiceId, QuoteId
+from kapataz.application.use_cases.invoices.list_invoices import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
+from kapataz.domain.billing.ids import InvoiceId, PaymentId, QuoteId
 from kapataz.domain.billing.numbering import DocumentNumber
 from kapataz.domain.customers.model import CustomerId
 
@@ -156,6 +174,50 @@ async def close_quote_billing(
 
 
 @router.get(
+    "/invoices",
+    response_model=InvoicePageOut,
+    summary="Lista las facturas con su saldo",
+    description=(
+        "Borradores primero y después las emitidas, de la más reciente a la más antigua. Con los "
+        "filtros de cobro sale una por saldo (ADR-037). Búsqueda `q` en el número y el cliente "
+        "(sin acentos ni mayúsculas) y paginación por `cursor`. `counts` da cuántas hay en cada "
+        "filtro con esa búsqueda. 422 `/problemas/cursor-no-valido`."
+    ),
+    responses=problem_openapi_responses(401, 422),
+)
+async def list_invoices(
+    user: CurrentUser,
+    services: Services,
+    state: InvoiceFilterValue = "all",
+    q: Annotated[str | None, Query(max_length=MAX_INVOICE_SEARCH_LENGTH)] = None,
+    cursor: Annotated[str | None, Query(max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
+) -> InvoicePageOut:
+    _bind("list_invoices")
+    page = await services.list_invoices.execute(
+        user.tenant_id,
+        wanted=InvoiceFilter(state),
+        search=q,
+        after=None if cursor is None else cursor_in(cursor),
+        limit=limit,
+    )
+    return invoice_page_out(page)
+
+
+# Antes que ``/invoices/{invoice_id}``, que si no se quedaría con la ruta.
+@router.get(
+    "/invoices/overdue",
+    response_model=OverdueOut,
+    summary="Cuántas facturas han vencido y cuánto suma lo vencido",
+    description="Para el aviso al abrir la app (RF-FA-14).",
+    responses=problem_openapi_responses(401),
+)
+async def get_overdue_summary(user: CurrentUser, services: Services) -> OverdueOut:
+    _bind("get_overdue_summary")
+    return overdue_out(await services.get_overdue_summary.execute(user.tenant_id))
+
+
+@router.get(
     "/invoices/{invoice_id}",
     response_model=InvoiceOut,
     summary="Una factura o un borrador",
@@ -272,3 +334,196 @@ async def issue_invoice(
         user.tenant_id, user.user_id, InvoiceId(invoice_id), confirmed
     )
     return invoice_out(issued.view)
+
+
+_NOT_ISSUED: Final = "409 `/problemas/factura-sin-emitir` si es un borrador."
+_SUBSTITUTED: Final = (
+    "409 `/problemas/factura-ya-sustituida` con `substituted_by`: se cobra y se corrige esa."
+)
+
+
+@router.post(
+    "/invoices/{invoice_id}/payments",
+    response_model=InvoiceOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Apunta un cobro o una devolución",
+    description=(
+        "Con un cobro mayor que lo pendiente, 409 `/problemas/cobro-superior-al-pendiente` con "
+        "`pending` (RN-F-10); con una devolución mayor que lo cobrado de más, 409 "
+        "`/problemas/devolucion-superior-a-lo-cobrado-de-mas` con `refundable`. Los topes son "
+        "los del saldo que comparte con sus rectificativas (ADR-037). 422 "
+        "`/problemas/cobro-no-valido` si el importe no es mayor que cero o la fecha es futura. "
+        f"{_NOT_ISSUED} {_SUBSTITUTED} {_NOT_FOUND} {_INACTIVE}"
+    ),
+    responses=problem_openapi_responses(
+        401,
+        403,
+        404,
+        409,
+        422,
+        extended={
+            409: (
+                "PaymentExceedsPendingProblem",
+                "RefundExceedsOverpaidProblem",
+                "InvoiceSubstitutedProblem",
+            )
+        },
+    ),
+)
+async def register_movement(
+    invoice_id: UUID, body: MovementIn, user: CurrentUser, services: Services
+) -> InvoiceOut:
+    _bind("register_movement")
+    view = await services.register_movement.execute(
+        user.tenant_id, user.user_id, InvoiceId(invoice_id), movement_in(body)
+    )
+    return invoice_out(view)
+
+
+@router.post(
+    "/invoices/{invoice_id}/payments/{payment_id}/void",
+    response_model=InvoiceOut,
+    summary="Anula un cobro o una devolución mal apuntados",
+    description=(
+        "Sigue a la vista, pero deja de contar. No tiene vuelta atrás: se apunta el bueno. 409 "
+        "`/problemas/movimiento-ya-anulado`; 409 `/problemas/anulacion-no-permitida` si lo "
+        "devuelto pasara a ser más que lo cobrado. 404 `/problemas/cobro-no-encontrado` si no "
+        f"es de las facturas que comparten el saldo. {_NOT_ISSUED} {_NOT_FOUND} {_INACTIVE}"
+    ),
+    responses=problem_openapi_responses(401, 403, 404, 409, 422),
+)
+async def void_movement(
+    invoice_id: UUID, payment_id: UUID, user: CurrentUser, services: Services
+) -> InvoiceOut:
+    _bind("void_movement")
+    view = await services.void_movement.execute(
+        user.tenant_id, user.user_id, InvoiceId(invoice_id), PaymentId(payment_id)
+    )
+    return invoice_out(view)
+
+
+@router.get(
+    "/invoices/{invoice_id}/claim",
+    response_model=ClaimOut,
+    summary="Mensaje para reclamar lo vencido",
+    description=(
+        "Texto sin IA que el usuario edita y envía; no se guarda. Pide lo vencido, no todo lo "
+        "pendiente (RF-FA-14). 409 `/problemas/factura-no-vencida` si no hay nada vencido. "
+        f"{_NOT_ISSUED} {_SUBSTITUTED} {_NOT_FOUND}"
+    ),
+    responses=problem_openapi_responses(
+        401, 404, 409, 422, extended={409: "InvoiceSubstitutedProblem"}
+    ),
+)
+async def get_claim(invoice_id: UUID, user: CurrentUser, services: Services) -> ClaimOut:
+    _bind("get_claim")
+    return claim_out(await services.get_claim.execute(user.tenant_id, InvoiceId(invoice_id)))
+
+
+@router.get(
+    "/invoices/{invoice_id}/corrections",
+    response_model=CorrectionOptionsOut,
+    summary="Qué se puede corregir de una factura emitida",
+    description=(
+        "Cada cosa que puede haber pasado, con la clase y el tipo de rectificativa que le "
+        "corresponden y, si no se puede usar, el motivo. 409 "
+        "`/problemas/correccion-no-disponible` con `reason` `difference_corrective` si es una "
+        f"rectificativa por diferencias: se corrige la original. {_NOT_ISSUED} {_SUBSTITUTED} "
+        f"{_NOT_FOUND}"
+    ),
+    responses=problem_openapi_responses(
+        401,
+        404,
+        409,
+        422,
+        extended={409: ("CorrectionNotAvailableProblem", "InvoiceSubstitutedProblem")},
+    ),
+)
+async def get_correction_options(
+    invoice_id: UUID, user: CurrentUser, services: Services
+) -> CorrectionOptionsOut:
+    _bind("get_correction_options")
+    options = await services.get_correction_options.execute(user.tenant_id, InvoiceId(invoice_id))
+    return correction_options_out(options)
+
+
+@router.post(
+    "/invoices/{invoice_id}/corrections",
+    response_model=InvoiceOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Prepara la rectificativa de una factura emitida",
+    description=(
+        "Se manda qué ha pasado y cómo tenía que ser; la clase, el tipo y las diferencias los "
+        "pone el servidor (RF-FA-04, RN-F-03). Sale un borrador, que se emite como los demás. "
+        "409 `/problemas/correccion-no-disponible` con `reason`; con `vat_increase`, también "
+        "`extra_vat`, lo que tiene que ingresar el profesional (RN-F-13). 422 "
+        "`/problemas/factura-no-valida` si lo que se manda no es de ese motivo o de esa factura. "
+        f"{_NOT_ISSUED} {_SUBSTITUTED} {_NOT_FOUND} {_INACTIVE}"
+    ),
+    responses=problem_openapi_responses(
+        401,
+        403,
+        404,
+        409,
+        422,
+        extended={409: ("CorrectionNotAvailableProblem", "InvoiceSubstitutedProblem")},
+    ),
+)
+async def create_correction(
+    invoice_id: UUID, body: CorrectionIn, user: CurrentUser, services: Services
+) -> InvoiceOut:
+    _bind("create_correction")
+    view = await services.create_correction.execute(
+        user.tenant_id, user.user_id, InvoiceId(invoice_id), correction_in(body)
+    )
+    return invoice_out(view)
+
+
+@router.post(
+    "/invoices/{invoice_id}/overbilling-corrections",
+    response_model=InvoiceDraftsOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Prepara las rectificativas de una obra facturada de más",
+    description=(
+        "Sobre el borrador de la fase final con `outcome` `overbilled` (RN-F-12). Sale un "
+        "borrador por tipo de IVA, con lo que no se ha hecho en el motivo. 409 "
+        "`/problemas/correccion-no-disponible` con `reason` `not_overbilled` o `draft_exists`. "
+        f"{_ISSUED} {_NOT_FOUND} {_CHANGED} {_INACTIVE}"
+    ),
+    responses=problem_openapi_responses(
+        401, 403, 404, 409, 422, extended={409: "CorrectionNotAvailableProblem"}
+    ),
+)
+async def correct_overbilling(
+    invoice_id: UUID, body: OverbillingCorrectionIn, user: CurrentUser, services: Services
+) -> InvoiceDraftsOut:
+    _bind("correct_overbilling")
+    views = await services.correct_overbilling.execute(
+        user.tenant_id, user.user_id, InvoiceId(invoice_id), body.lock_version
+    )
+    return InvoiceDraftsOut(items=[invoice_out(view) for view in views])
+
+
+@router.put(
+    "/invoices/{invoice_id}/corrective-draft",
+    response_model=InvoiceOut,
+    summary="Guarda el motivo y la descripción del borrador de una rectificativa",
+    description=(
+        "Es lo único que se edita: para cambiar las cantidades se borra y se empieza de nuevo. "
+        f"422 `/problemas/factura-no-valida` si no es una rectificativa. {_ISSUED} {_NOT_FOUND} "
+        f"{_CHANGED} {_INACTIVE}"
+    ),
+    responses=problem_openapi_responses(401, 403, 404, 409, 422),
+)
+async def update_corrective_draft(
+    invoice_id: UUID, body: CorrectiveDraftIn, user: CurrentUser, services: Services
+) -> InvoiceOut:
+    _bind("update_corrective_draft")
+    view = await services.update_corrective_draft.execute(
+        user.tenant_id,
+        InvoiceId(invoice_id),
+        body.lock_version,
+        reason=body.reason.strip(),
+        description=typed(body.description),
+    )
+    return invoice_out(view)

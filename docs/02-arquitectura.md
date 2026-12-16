@@ -524,6 +524,8 @@ erDiagram
         text unit
         bool is_material
         bool outside_works
+        fk rectified_invoice_id FK "por diferencias: la línea que corrige"
+        int rectified_position
     }
     invoice_corrections {
         fk tenant_id FK
@@ -613,6 +615,12 @@ erDiagram
 - `audit_events`: los eventos de la facturación y `subject_kind = 'invoice'`.
 - `KZA02` (`check_user_of_account`): el usuario de `conversations`, `agent_runs`, `audit_events` y `payment_voids` es de la cuenta de la fila o de su cuenta padre. Es `AFTER`, para que RLS rechace antes.
 - **Vuelta atrás:** se niega con `KZF00` si hay datos que el esquema anterior no sabe guardar.
+
+**Rectificativas (migración 0023, Bloque 8; ADR-037).** No toca ninguna fila.
+
+- `invoice_lines.rectified_invoice_id` y `rectified_position`: la línea que corrige cada una de una rectificativa por diferencias, con clave foránea dentro de la cuenta. Sin ellas, una segunda corrección restaría otra vez lo ya corregido.
+- `ck_invoices_works_recipient` deja que el borrador de una rectificativa guarde el destinatario y la vivienda de la factura que corrige, aunque cite un presupuesto.
+- La vuelta atrás se niega con `KZF00` si hay alguna rectificativa que use lo anterior.
 
 - `submission_authorizations` guarda la autorización de cada cuenta para enviar sus registros (RF-VF-07): a favor de quién, tipo de firma, documento firmado guardado con `FileStoragePort`, fecha de firma, revocación y fecha hasta la que se conserva bloqueada (RN-12). Se crea en el Bloque 12.
 
@@ -1001,6 +1009,7 @@ Notas:
 - **Serie.** Es la de «Mis datos» al emitir; el borrador no la compromete y una rectificativa va siempre en la suya. Si coincide con la de facturas importadas del mismo año, no se emite (Borja, 16/12/2026): 409 `serie-no-disponible`. «Mis datos» bloquea la cabeza de la cadena al guardar, así que la serie no cambia a media emisión.
 - **Facturas de un presupuesto.** La fila del presupuesto se bloquea antes de calcular el resumen: lo pendiente y lo que resta la fase final salen de sus otras facturas, que no pueden cambiar a media emisión. La final no se emite a cero ni en negativo, ni con restas que ya no coinciden con lo emitido: 409 `fase-no-disponible` con el motivo (`docs/08` §8.3).
 - **Estado del presupuesto** (RF-PR-04). Sale de sus facturas (`domain/billing/quote_billing.py`) y se recalcula al emitir una y al borrar un borrador. Sin factura final, lo cierra «Dar la obra por facturada», con el evento `quote_billing_closed` (ADR-035).
+- **Cobros y rectificativas** (ADR-037). Cobrar, devolver, anular y crear el borrador de una rectificativa bloquean la cabeza de la cadena, como la emisión: el saldo y lo que queda facturado no cambian mientras se comprueban. El saldo lo calcula el dominio (`invoice_balance`) y, para los listados, `balance_sql` con la misma regla; `test_saldo_en_sql` compara los dos.
 - **RN-F-04 en la base de datos** (migración 0022). El contador rechaza con `KZF04` una fecha anterior a la de otro año de la misma serie y una posterior a mañana. El día de margen cubre la diferencia entre el calendario español y el de la base de datos, que va en UTC.
 - La fecha de expedición es la del calendario español: la hora del `Clock` se pasa a `Europe/Madrid` (`spain_date`, en `domain/spain_time.py`) y de ahí salen el año del contador (RN-F-01) y la comparación de RN-F-04. Una factura emitida a las 00:30 en Madrid es de ese día aunque en UTC sea el anterior. Canarias queda pendiente del asesor fiscal (ADR-012).
 - Si la factura sale de un presupuesto, `IssueInvoice` lee su versión y el dominio copia de ella el tipo de destinatario y la antigüedad de la vivienda, igual que copia las partes. Con esos datos comprueba que el 10 % o la inversión del sujeto pasivo caben (RN-F-13); si no, la emisión se deshace como cualquier otro error de dominio.

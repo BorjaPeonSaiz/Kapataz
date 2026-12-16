@@ -93,6 +93,16 @@ export const PROBLEM = {
   issueDateBeforeLast: `${BASE}fecha-anterior-a-la-ultima-emitida`,
   invoiceNegative: `${BASE}base-negativa`,
   documentNumberInvalid: `${BASE}numero-no-valido`,
+  invoiceNotIssued: `${BASE}factura-sin-emitir`,
+  invoiceSubstituted: `${BASE}factura-ya-sustituida`,
+  invoiceNotOverdue: `${BASE}factura-no-vencida`,
+  paymentNotFound: `${BASE}cobro-no-encontrado`,
+  paymentInvalid: `${BASE}cobro-no-valido`,
+  paymentExceedsPending: `${BASE}cobro-superior-al-pendiente`,
+  refundExceedsOverpaid: `${BASE}devolucion-superior-a-lo-cobrado-de-mas`,
+  paymentAlreadyVoided: `${BASE}movimiento-ya-anulado`,
+  voidNotAllowed: `${BASE}anulacion-no-permitida`,
+  correctionUnavailable: `${BASE}correccion-no-disponible`,
   billingRule: `${BASE}regla-de-facturacion-incumplida`,
 } as const;
 
@@ -188,6 +198,16 @@ const MESSAGE_KEYS: Record<string, string> = {
   [PROBLEM.issueDateBeforeLast]: "errors.problem.issueDateBeforeLast",
   [PROBLEM.invoiceNegative]: "errors.problem.invoiceNegative",
   [PROBLEM.documentNumberInvalid]: "errors.problem.documentNumberInvalid",
+  [PROBLEM.invoiceNotIssued]: "errors.problem.invoiceNotIssued",
+  [PROBLEM.invoiceSubstituted]: "errors.problem.invoiceSubstituted",
+  [PROBLEM.invoiceNotOverdue]: "errors.problem.invoiceNotOverdue",
+  [PROBLEM.paymentNotFound]: "errors.problem.paymentNotFound",
+  [PROBLEM.paymentInvalid]: "errors.problem.paymentInvalid",
+  [PROBLEM.paymentExceedsPending]: "errors.problem.paymentExceedsPending",
+  [PROBLEM.refundExceedsOverpaid]: "errors.problem.refundExceedsOverpaid",
+  [PROBLEM.paymentAlreadyVoided]: "errors.problem.paymentAlreadyVoided",
+  [PROBLEM.voidNotAllowed]: "errors.problem.voidNotAllowed",
+  [PROBLEM.correctionUnavailable]: "errors.problem.correctionUnavailable",
   [PROBLEM.billingRule]: "errors.problem.billingRule",
 };
 

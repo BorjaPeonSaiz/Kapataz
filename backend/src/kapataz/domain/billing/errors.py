@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar
 
-from kapataz.domain.billing.ids import QuoteLineId
+from kapataz.domain.billing.ids import InvoiceId, QuoteLineId
 from kapataz.domain.errors import DomainError
 
 if TYPE_CHECKING:
@@ -219,6 +219,86 @@ class PaymentExceedsPendingError(DomainError):
 
 class InvalidPaymentError(DomainError):
     slug = "cobro-no-valido"
+
+
+class PaymentNotFoundError(DomainError):
+    """El cobro no existe en la cuenta o no es de esa factura."""
+
+    slug = "cobro-no-encontrado"
+
+
+class RefundExceedsOverpaidError(DomainError):
+    """ADR-037: no se devuelve más de lo cobrado de más. Lleva cuánto hay que devolver."""
+
+    slug = "devolucion-superior-a-lo-cobrado-de-mas"
+
+    def __init__(self, refundable: "Money") -> None:
+        self.refundable = refundable
+        super().__init__(f"Hay que devolver {refundable} €.")
+
+
+class PaymentAlreadyVoidedError(DomainError):
+    """Un movimiento se anula una vez y sin vuelta atrás."""
+
+    slug = "movimiento-ya-anulado"
+
+
+class VoidNotAllowedError(DomainError):
+    """Sin ese cobro, lo devuelto sería más que lo cobrado: antes se anula la devolución."""
+
+    slug = "anulacion-no-permitida"
+
+
+class InvoiceNotIssuedError(DomainError):
+    """Un borrador no se cobra, no se reclama y no se rectifica."""
+
+    slug = "factura-sin-emitir"
+
+
+class InvoiceSubstitutedError(DomainError):
+    """La factura ya tiene una sustituta: se cobra y se corrige esa (ADR-037)."""
+
+    slug = "factura-ya-sustituida"
+
+    def __init__(self, substituted_by: InvoiceId) -> None:
+        self.substituted_by = substituted_by
+        super().__init__("Esta factura ya se sustituyó por otra.")
+
+
+class InvoiceNotOverdueError(DomainError):
+    """RF-FA-14: solo se reclama lo vencido."""
+
+    slug = "factura-no-vencida"
+
+
+class CorrectionNotAvailableError(DomainError):
+    """RF-FA-04: esa rectificativa no se puede preparar (``docs/08`` §10.2).
+
+    ``reason`` es un código estable: la pantalla pone el texto. ``extra_vat``
+    solo va con ``vat_increase``: lo que tiene que ingresar el profesional.
+    """
+
+    slug = "correccion-no-disponible"
+
+    # Ya hay un borrador que corrige esta factura o una que comparte saldo.
+    DRAFT_EXISTS: ClassVar[str] = "draft_exists"
+    # Es una rectificativa por diferencias: se corrige la factura original.
+    DIFFERENCE_CORRECTIVE: ClassVar[str] = "difference_corrective"
+    # Con garantía, solo por diferencias (E5, ADR-037).
+    GUARANTEE: ClassVar[str] = "guarantee"
+    # Otra rectificativa la corrige a la vez que a otras facturas.
+    SHARED_CORRECTION: ClassVar[str] = "shared_correction"
+    VAT_INCREASE: ClassVar[str] = "vat_increase"
+    NOTHING_TO_CORRECT: ClassVar[str] = "nothing_to_correct"
+    # Quitaría más de lo que queda facturado.
+    EXCEEDS_INVOICED: ClassVar[str] = "exceeds_invoiced"
+    # La fase final de la que sale no está facturada de más.
+    NOT_OVERBILLED: ClassVar[str] = "not_overbilled"
+
+    def __init__(self, reason: str, extra_vat: "Money | None" = None) -> None:
+        self.reason = reason
+        self.extra_vat = extra_vat
+        super().__init__(f"Esa corrección no se puede preparar: {reason}.")
 
 
 class InvalidBillingRecordError(DomainError):

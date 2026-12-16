@@ -103,9 +103,9 @@ class ScriptedBillingQueries:
         return self.quotes[:limit]
 
     async def unpaid_invoices(
-        self, *, customer_id: CustomerId | None, limit: int
+        self, *, customer_id: CustomerId | None, limit: int, today: date
     ) -> tuple[UnpaidInvoice, ...]:
-        self._call("unpaid_invoices", customer_id=customer_id, limit=limit)
+        self._call("unpaid_invoices", customer_id=customer_id, limit=limit, today=today)
         return self.unpaid[:limit]
 
     async def printed_invoice_numbers(self, year: int) -> tuple[str, ...]:

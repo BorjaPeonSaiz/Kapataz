@@ -734,7 +734,7 @@ def _issued(factory, demo: TenantId) -> list[tuple[Invoice, tuple[Payment, ...]]
             for record in chain:
                 invoice = await uow.invoices.get(record.invoice_id)
                 assert invoice is not None
-                found.append((invoice, await uow.payments.list_for_invoice(invoice.id)))
+                found.append((invoice, await uow.payments.list_for([invoice.id])))
             return found
 
     return asyncio.run(read())

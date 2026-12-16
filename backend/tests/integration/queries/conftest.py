@@ -30,9 +30,10 @@ emitida y un histórico aprobado: nada de eso puede salir en las consultas de A.
 """
 
 import asyncio
+import itertools
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -63,6 +64,9 @@ from tests.unit.domain.document_factories import ext_line, extraction, vat_row
 
 ISSUE_AT = datetime(2026, 11, 18, 10, 0, tzinfo=UTC)
 TODAY = datetime(2026, 12, 4, 10, 0, tzinfo=UTC)
+# Cada emisión, un milisegundo después de la anterior: el saldo lo lleva la más
+# antigua de las que lo comparten, y a la misma hora lo decidiría el UUID.
+_LATER = (timedelta(milliseconds=n) for n in itertools.count())
 CUADRO = "Cuadro eléctrico"
 
 
@@ -191,7 +195,7 @@ async def issue(factory: UnitOfWorkFactory, draft: Invoice) -> Invoice:
         await uow.set_tenant(draft.tenant_id)
         await uow.invoices.add_draft(draft)
         await uow.commit()
-    use_case = DirectIssue(factory, FrozenClock(ISSUE_AT))
+    use_case = DirectIssue(factory, FrozenClock(ISSUE_AT + next(_LATER)))
     return (await use_case.execute(draft.tenant_id, draft.id)).invoice
 
 

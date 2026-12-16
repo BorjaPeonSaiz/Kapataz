@@ -110,9 +110,9 @@ def test_todas_las_consultas_fijan_el_tiempo_maximo(app_factory, scenario, query
     during: list[str] = []
     run_statement = SqlBillingQueries._run
 
-    async def spy(self, statement):
+    async def spy(self, *args):
         during.append((await self._session.execute(text("SHOW statement_timeout"))).scalar_one())
-        return await run_statement(self, statement)
+        return await run_statement(self, *args)
 
     monkeypatch.setattr(SqlBillingQueries, "_run", spy)
     calls = {
@@ -128,7 +128,9 @@ def test_todas_las_consultas_fijan_el_tiempo_maximo(app_factory, scenario, query
         "list_quotes": lambda q: q.list_quotes(
             period=None, customer_id=None, statuses=None, include_historical=True, limit=5
         ),
-        "unpaid_invoices": lambda q: q.unpaid_invoices(customer_id=None, limit=5),
+        "unpaid_invoices": lambda q: q.unpaid_invoices(
+            customer_id=None, limit=5, today=date(2026, 12, 4)
+        ),
         "printed_invoice_numbers": lambda q: q.printed_invoice_numbers(2026),
     }
 

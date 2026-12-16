@@ -1,26 +1,49 @@
 """Conversión entre las facturas y los esquemas de la API. Solo traduce formas."""
 
+import base64
+import binascii
 from collections.abc import Sequence
+from datetime import date, datetime
 from decimal import Decimal
+from uuid import UUID
 
+from kapataz.api.schemas.document_mapping import InvalidCursorError
 from kapataz.api.schemas.documents import decimal_text
 from kapataz.api.schemas.invoices import (
+    BalanceOut,
+    ClaimOut,
+    CorrectableLineOut,
+    CorrectAmountIn,
+    CorrectDataIn,
     CorrectedInvoiceOut,
+    CorrectionCauseOut,
+    CorrectionIn,
+    CorrectionOptionsOut,
+    CorrectionOut,
     CorrectionProposalOut,
+    CorrectiveClassValue,
+    CorrectVatIn,
     FinalPhaseOut,
+    InvoiceCountsOut,
     InvoiceCustomerOut,
     InvoiceDraftIn,
     InvoiceGuaranteeOut,
     InvoiceLineIn,
     InvoiceLineOut,
     InvoiceOut,
+    InvoicePageOut,
     InvoicePartyOut,
     InvoiceQuoteOut,
+    InvoiceReferenceOut,
+    InvoiceSummaryOut,
     InvoiceTaxRowOut,
     InvoiceTotalsOut,
     InvoiceWarningValue,
     IssueSummaryOut,
     MissingIssueFieldValue,
+    MovementIn,
+    MovementOut,
+    OverdueOut,
     PendingExcessOut,
     QuoteAdvanceIn,
     QuoteBillingInvoiceOut,
@@ -29,25 +52,51 @@ from kapataz.api.schemas.invoices import (
     QuoteLineBillingOut,
     QuotePhaseOut,
     QuoteProgressIn,
+    RectifiedInvoiceOut,
+    RelatedInvoiceOut,
     RemovedWorkOut,
+    SettlementOut,
 )
 from kapataz.api.schemas.professional import SeriesClashOut
 from kapataz.api.schemas.quote_mapping import money_in
+from kapataz.application.ports.receivables import (
+    InvoiceCursor,
+    InvoiceListItem,
+    InvoiceReference,
+    OverdueSummary,
+)
 from kapataz.application.use_cases.invoices.common import InvoiceView
+from kapataz.application.use_cases.invoices.corrections import CorrectionOptions
 from kapataz.application.use_cases.invoices.create_invoice_drafts import PhaseRequest
+from kapataz.application.use_cases.invoices.get_claim import Claim
 from kapataz.application.use_cases.invoices.issue_summary import IssueSummary
+from kapataz.application.use_cases.invoices.list_invoices import InvoicePage
+from kapataz.application.use_cases.invoices.movements import MovementInput
 from kapataz.application.use_cases.invoices.quote_billing import PhaseOption, QuoteBillingView
 from kapataz.application.use_cases.invoices.update_invoice_draft import (
     InvoiceDraftInput,
     InvoiceLineInput,
 )
-from kapataz.domain.billing.codes import BillingPhase, RecipientType
-from kapataz.domain.billing.ids import QuoteLineId
+from kapataz.domain.billing.balance import InvoiceBalance, substitutions
+from kapataz.domain.billing.codes import BillingPhase, InvoiceStatus, InvoiceType, RecipientType
+from kapataz.domain.billing.correction import (
+    CORRECTION_RULES,
+    CorrectionCause,
+    CorrectionRequest,
+    CorrectLine,
+    CorrectVat,
+)
+from kapataz.domain.billing.ids import InvoiceId, QuoteLineId
 from kapataz.domain.billing.invoice import CorrectiveInvoice, Guarantee, Invoice
 from kapataz.domain.billing.invoice_vat import InvoiceWarning
 from kapataz.domain.billing.line_item import LineItem
 from kapataz.domain.billing.money import Money, sum_money
 from kapataz.domain.billing.party import Party
+from kapataz.domain.billing.payment import (
+    PaymentKind,
+    PaymentMethod,
+    warns_payment_on_reduced_works,
+)
 from kapataz.domain.billing.phases import (
     CorrectionProposal,
     ExtraVat,
@@ -101,6 +150,8 @@ def invoice_out(view: InvoiceView) -> InvoiceOut:
         warnings=_warnings(view.warnings),
         pending_excess=_excess_out(view.excess),
         final=_final_out(view.final),
+        correction=_correction_info(invoice),
+        settlement=_settlement_out(view),
         missing=missing_out(view.missing),
         created_at=invoice.created_at,
         lock_version=invoice.lock_version,
@@ -133,6 +184,11 @@ def issue_summary_out(summary: IssueSummary) -> IssueSummaryOut:
             )
         ),
         demo=summary.is_demo,
+        balance_after=(
+            None
+            if summary.balance_after is None
+            else _balance_out(summary.balance_after, summary.issue_date)
+        ),
     )
 
 
@@ -327,7 +383,252 @@ def _percent(value: Percentage | None) -> str | None:
     return None if value is None else decimal_text(value.value)
 
 
+def _correction_info(invoice: Invoice) -> CorrectionOut | None:
+    if not isinstance(invoice, CorrectiveInvoice):
+        return None
+    return CorrectionOut(
+        type=invoice.correction_type.value,
+        invoice_class=corrective_class(invoice.invoice_type),
+        reason=invoice.reason,
+        rectified=[
+            RectifiedInvoiceOut(
+                invoice_id=item.invoice_id,
+                number=str(item.number),
+                issue_date=item.issue_date,
+                base=_money(item.rectified_base),
+                tax=_money(item.rectified_tax),
+            )
+            for item in invoice.rectified
+        ],
+    )
+
+
+def corrective_class(invoice_type: InvoiceType) -> CorrectiveClassValue:
+    # El dominio solo admite R1 a R4 en una rectificativa; pydantic lo comprueba.
+    return invoice_type.value  # type: ignore[return-value]
+
+
+def _balance_out(balance: InvoiceBalance, today: date) -> BalanceOut:
+    pending = Money.zero() if balance.pending.is_negative() else balance.pending
+    return BalanceOut(
+        status=balance.status.value,
+        collectible=str(balance.collectible.amount),
+        paid=str(balance.paid.amount),
+        pending=str(pending.amount),
+        refundable=str(balance.refundable.amount),
+        due_now=str(balance.due_now.amount),
+        overdue=str(balance.overdue.amount),
+        days_overdue=balance.days_overdue(today),
+        next_due=balance.next_due,
+    )
+
+
+def _settlement_out(view: InvoiceView) -> SettlementOut | None:
+    settlement = view.settlement
+    if settlement is None:
+        return None
+    by_id = {invoice.id: invoice for invoice in settlement.group}
+    substitute = substitutions(settlement.group).get(view.invoice.id)
+    return SettlementOut(
+        balance=_balance_out(settlement.balance, settlement.today),
+        movements=[
+            MovementOut(
+                id=movement.id,
+                kind=movement.kind.value,
+                amount=str(movement.amount.amount),
+                paid_at=movement.paid_at,
+                method=movement.method.value,
+                invoice=_reference_out(by_id[movement.invoice_id]),
+                voided_at=movement.voided_at,
+            )
+            for movement in settlement.movements
+        ],
+        shared_with=[
+            _related_out(invoice) for invoice in settlement.group if invoice.id != view.invoice.id
+        ],
+        substituted_by=None if substitute is None else _reference_out(by_id[substitute]),
+        warn_methods=[
+            method.value
+            for method in PaymentMethod
+            if warns_payment_on_reduced_works(view.invoice.treatment, method)
+        ],
+    )
+
+
+def _reference_out(invoice: Invoice) -> InvoiceReferenceOut:
+    return InvoiceReferenceOut(id=invoice.id, number=str(invoice.number))
+
+
+def _related_out(invoice: Invoice) -> RelatedInvoiceOut:
+    if invoice.issue_date is None:  # pragma: no cover - el saldo solo junta emitidas
+        msg = "Una emitida tiene fecha."
+        raise RuntimeError(msg)
+    corrective = invoice if isinstance(invoice, CorrectiveInvoice) else None
+    return RelatedInvoiceOut(
+        id=invoice.id,
+        number=str(invoice.number),
+        kind="invoice" if corrective is None else "corrective",
+        correction_type=None if corrective is None else corrective.correction_type.value,
+        issue_date=invoice.issue_date,
+        total=str(invoice.totals.total_amount.amount),
+    )
+
+
+def invoice_page_out(page: InvoicePage) -> InvoicePageOut:
+    return InvoicePageOut(
+        items=[_summary_out(item, page.today) for item in page.items],
+        next_cursor=None if page.next_cursor is None else cursor_text(page.next_cursor),
+        counts=InvoiceCountsOut(**{wanted.value: n for wanted, n in page.counts.items()}),
+    )
+
+
+def _summary_out(item: InvoiceListItem, today: date) -> InvoiceSummaryOut:
+    balance = item.balance if item.carries_balance else None
+    return InvoiceSummaryOut(
+        id=item.id,
+        kind="corrective" if item.is_corrective else "invoice",
+        status=item.status.value,
+        phase=None if item.phase is None else item.phase.value,
+        number=None if item.number is None else str(item.number),
+        customer=InvoiceCustomerOut(id=item.customer_id, name=item.customer_name),
+        description=item.description,
+        issue_date=item.issue_date,
+        due_date=item.due_date,
+        total=_money(item.total),
+        balance=None if balance is None else _balance_out(balance, today),
+        balance_with=_listed_reference(item.balance_of),
+        substituted_by=_listed_reference(item.substituted_by),
+    )
+
+
+def _listed_reference(reference: InvoiceReference | None) -> InvoiceReferenceOut | None:
+    if reference is None:
+        return None
+    return InvoiceReferenceOut(id=reference.id, number=str(reference.number))
+
+
+def overdue_out(summary: OverdueSummary) -> OverdueOut:
+    return OverdueOut(count=summary.count, amount=str(summary.amount.amount))
+
+
+def claim_out(claim: Claim) -> ClaimOut:
+    return ClaimOut(
+        text=claim.text,
+        overdue=str(claim.overdue.amount),
+        due_date=claim.due_date,
+        has_iban=claim.has_iban,
+    )
+
+
+def correction_options_out(options: CorrectionOptions) -> CorrectionOptionsOut:
+    return CorrectionOptionsOut(
+        draft_id=options.draft_id,
+        causes=[
+            CorrectionCauseOut(
+                cause=cause.value,
+                available=obstacle is None,
+                # El código lo fija el dominio; pydantic rechaza uno fuera del contrato.
+                reason=obstacle,  # type: ignore[arg-type]
+                correction_type=CORRECTION_RULES[cause].correction_type.value,
+                invoice_class=corrective_class(CORRECTION_RULES[cause].invoice_type),
+            )
+            for cause, obstacle in options.obstacles.items()
+        ],
+        lines=[
+            _correctable_line(position, options.invoice.lines[position - 1], invoiced)
+            for position, invoiced in options.lines.items()
+        ],
+        gross_amount=_money(options.gross),
+    )
+
+
+def _correctable_line(position: int, line: LineItem, invoiced: Money) -> CorrectableLineOut:
+    return CorrectableLineOut(
+        position=position,
+        description=line.description,
+        quantity=decimal_text(line.quantity.value),
+        unit=line.unit,
+        unit_price=str(line.unit_price.amount),
+        discount_pct=_percent(line.discount),
+        is_material=line.is_material,
+        outside_works=line.outside_works,
+        invoiced=str(invoiced.amount),
+    )
+
+
 # ---------------------------------------------------------------- entrada
+
+
+def movement_in(data: MovementIn) -> MovementInput:
+    return MovementInput(
+        kind=PaymentKind(data.kind),
+        amount=Money(Decimal(data.amount)),
+        paid_at=data.paid_at,
+        method=PaymentMethod(data.method),
+    )
+
+
+def correction_in(data: CorrectionIn) -> CorrectionRequest:
+    cause = CorrectionCause(data.cause)
+    reason = typed(data.reason)
+    if isinstance(data, CorrectDataIn):
+        return CorrectionRequest(
+            cause=cause,
+            reason=reason,
+            description=typed(data.description),
+            line_texts={line.position: line.description.strip() for line in data.lines},
+        )
+    if isinstance(data, CorrectAmountIn):
+        return CorrectionRequest(
+            cause=cause,
+            reason=reason,
+            lines=tuple(
+                CorrectLine(
+                    position=line.position,
+                    quantity=None if line.quantity is None else Quantity(Decimal(line.quantity)),
+                    unit_price=Money(Decimal(line.unit_price)),
+                    discount=_percent_in(line.discount_pct),
+                )
+                for line in data.lines
+            ),
+            gross_amount=money_in(data.gross_amount),
+        )
+    if isinstance(data, CorrectVatIn):
+        return CorrectionRequest(
+            cause=cause,
+            reason=reason,
+            vat=CorrectVat(
+                recipient_type=RecipientType(data.recipient_type),
+                dwelling_over_two_years=data.dwelling_over_two_years,
+                reverse_charge=data.reverse_charge,
+                lines={
+                    line.position: (line.is_material, line.outside_works) for line in data.lines
+                },
+            ),
+        )
+    return CorrectionRequest(cause=cause, reason=reason)
+
+
+_CURSOR_SEPARATOR = "|"
+
+
+def cursor_text(cursor: InvoiceCursor) -> str:
+    raw = _CURSOR_SEPARATOR.join((cursor.status.value, cursor.at.isoformat(), str(cursor.id)))
+    return base64.urlsafe_b64encode(raw.encode("ascii")).decode("ascii").rstrip("=")
+
+
+def cursor_in(text: str) -> InvoiceCursor:
+    try:
+        padded = text + "=" * (-len(text) % 4)
+        raw = base64.urlsafe_b64decode(padded.encode("ascii")).decode("ascii")
+        status, at_text, invoice_id = raw.split(_CURSOR_SEPARATOR)
+        at = datetime.fromisoformat(at_text)
+        cursor = InvoiceCursor(InvoiceStatus(status), at, InvoiceId(UUID(invoice_id)))
+    except (ValueError, UnicodeError, binascii.Error) as error:
+        raise InvalidCursorError("El cursor no es válido.") from error
+    if at.tzinfo is None:
+        raise InvalidCursorError("El cursor no es válido.")
+    return cursor
 
 
 def phase_in(data: QuoteInvoiceIn) -> PhaseRequest:

@@ -65,6 +65,14 @@ from kapataz.application.ports.embeddings import EmbeddingModel, Vector
 from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.pending_actions import PendingActionRepository
 from kapataz.application.ports.persistence import AccountRepository, UnitOfWork
+from kapataz.application.ports.receivables import (
+    InvoiceCursor,
+    InvoiceFilter,
+    InvoiceListItem,
+    InvoiceReference,
+    OverdueSummary,
+    Receivables,
+)
 from kapataz.application.ports.repositories import (
     BillingChainRepository,
     CatalogRepository,
@@ -98,7 +106,14 @@ from kapataz.domain.ai_usage.model import TokenCount
 from kapataz.domain.assistant.ids import ConversationId, PendingActionId
 from kapataz.domain.assistant.pending_action import PendingAction, PendingActionStatus
 from kapataz.domain.audit.model import AuditEvent, AuditEventId
+from kapataz.domain.billing.balance import (
+    PaymentStatus,
+    invoice_balance,
+    standing_invoices,
+    substitutions,
+)
 from kapataz.domain.billing.billing_record import BillingRecord
+from kapataz.domain.billing.codes import InvoiceStatus
 from kapataz.domain.billing.errors import (
     InvoiceAlreadyIssuedError,
     InvoiceModifiedError,
@@ -113,6 +128,8 @@ from kapataz.domain.billing.ids import (
     QuoteVersionId,
 )
 from kapataz.domain.billing.invoice import CorrectiveInvoice, Invoice
+from kapataz.domain.billing.invoice_vat import is_outside_only, works_decision
+from kapataz.domain.billing.money import sum_money
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.payment import Payment
 from kapataz.domain.billing.quote import Quote, QuoteStatus, QuoteVersion
@@ -154,6 +171,7 @@ class MemoryState:
     quotes: dict[QuoteId, Quote] = field(default_factory=dict)
     invoices: dict[InvoiceId, Invoice] = field(default_factory=dict)
     payments: dict[PaymentId, Payment] = field(default_factory=dict)
+    payment_voided_by: dict[PaymentId, UserId] = field(default_factory=dict)
     counters: dict[CounterKey, SeriesCounter] = field(default_factory=dict)
     chain_heads: dict[TenantId, BillingRecordId | None] = field(default_factory=dict)
     billing_records: dict[BillingRecordId, BillingRecord] = field(default_factory=dict)
@@ -1042,6 +1060,23 @@ class MemoryInvoices(_Scoped):
         ]
         return tuple(sorted(found, key=lambda i: (i.created_at, i.id)))
 
+    async def list_group(self, invoice_ids: Collection[InvoiceId]) -> tuple[Invoice, ...]:
+        issued = [i for i in self._s.invoices.values() if i.tenant_id == self._tenant]
+        issued = [i for i in issued if i.is_issued]
+        group = _linked(issued, set(invoice_ids))
+        return tuple(sorted(group, key=lambda i: (i.issued_at, i.id)))
+
+    async def corrective_draft(self, invoice_ids: Collection[InvoiceId]) -> InvoiceId | None:
+        drafts = [
+            i
+            for i in self._s.invoices.values()
+            if i.tenant_id == self._tenant
+            and not i.is_issued
+            and set(_rectified(i)) & set(invoice_ids)
+        ]
+        drafts.sort(key=lambda i: (i.created_at, i.id))
+        return drafts[0].id if drafts else None
+
     async def save_draft(self, invoice: Invoice) -> Invoice:
         self._check(invoice.tenant_id)
         if invoice.is_issued:
@@ -1089,23 +1124,152 @@ def _rectified(invoice: Invoice) -> tuple[InvoiceId, ...]:
     return ()
 
 
+def _linked(issued: list[Invoice], found: set[InvoiceId]) -> list[Invoice]:
+    """Las emitidas unidas por rectificativas a las de ``found``, incluidas."""
+    while True:
+        cited = [{i.id, *_rectified(i)} for i in issued]
+        linked = {id_ for ids in cited if ids & found for id_ in ids}
+        if linked <= found:
+            return [i for i in issued if i.id in found]
+        found = found | linked
+
+
 class MemoryPayments(_Scoped):
     async def add(self, payment: Payment) -> None:
         self._check(payment.tenant_id)
         self._s.payments[payment.id] = payment
 
-    async def list_for_invoice(self, invoice_id: InvoiceId) -> tuple[Payment, ...]:
+    async def void(self, payment_id: PaymentId, user_id: UserId, at: datetime) -> None:
+        payment = self._visible(self._s.payments.get(payment_id))
+        if payment is None or payment.is_voided:
+            msg = "FK o PK: el movimiento no es de la cuenta o ya está anulado."
+            raise MemoryIntegrityError(msg)
+        self._s.payments[payment_id] = replace(payment, voided_at=at)
+        self._s.payment_voided_by[payment_id] = user_id
+
+    async def list_for(self, invoice_ids: Collection[InvoiceId]) -> tuple[Payment, ...]:
         # El orden de SqlPaymentRepository: fecha de cobro, fecha de registro e id.
         return tuple(
             sorted(
                 (
                     p
                     for p in self._s.payments.values()
-                    if p.tenant_id == self._tenant and p.invoice_id == invoice_id
+                    if p.tenant_id == self._tenant and p.invoice_id in invoice_ids
                 ),
                 key=lambda p: (p.paid_at, p.created_at, p.id),
             )
         )
+
+
+class MemoryReceivables(_Scoped):
+    """Con las reglas del dominio; el SQL de verdad se compara con ellas en PostgreSQL."""
+
+    async def page(
+        self,
+        *,
+        wanted: InvoiceFilter,
+        search: str | None,
+        after: InvoiceCursor | None,
+        limit: int,
+        today: date,
+    ) -> tuple[InvoiceListItem, ...]:
+        items = [i for i in self._items(search, today) if _matches(i, wanted)]
+        items.sort(key=lambda i: _position(i.cursor))
+        if after is not None:
+            items = [i for i in items if _position(i.cursor) > _position(after)]
+        return tuple(items[:limit])
+
+    async def counts(self, *, search: str | None, today: date) -> Mapping[InvoiceFilter, int]:
+        items = self._items(search, today)
+        return {wanted: sum(_matches(i, wanted) for i in items) for wanted in InvoiceFilter}
+
+    async def overdue(self, *, today: date) -> OverdueSummary:
+        late = [i.balance for i in self._items(None, today) if _matches(i, InvoiceFilter.OVERDUE)]
+        return OverdueSummary(
+            count=len(late), amount=sum_money(b.overdue for b in late if b is not None)
+        )
+
+    def _items(self, search: str | None, today: date) -> list[InvoiceListItem]:
+        wanted = None if search is None else _key(search)
+        items = [
+            self._item(invoice, today)
+            for invoice in self._s.invoices.values()
+            if invoice.tenant_id == self._tenant
+        ]
+        return [
+            i
+            for i in items
+            if wanted is None
+            or wanted in _key(i.customer_name)
+            or wanted in _key(str(i.number or ""))
+        ]
+
+    def _item(self, invoice: Invoice, today: date) -> InvoiceListItem:
+        customer = self._s.customers[invoice.customer_id]
+        group = self._group(invoice)
+        substitute = substitutions(group).get(invoice.id)
+        balance, carrier = None, None
+        if invoice.is_issued and substitute is None:
+            ids = {i.id for i in group}
+            payments = [p for p in self._s.payments.values() if p.invoice_id in ids]
+            balance = invoice_balance(group, payments, today)
+            carrier = standing_invoices(group)[0].id
+        return InvoiceListItem(
+            id=invoice.id,
+            status=invoice.status,
+            is_corrective=isinstance(invoice, CorrectiveInvoice),
+            phase=invoice.phase_type,
+            number=invoice.number,
+            customer_id=invoice.customer_id,
+            customer_name=customer.name if invoice.recipient is None else invoice.recipient.name,
+            description=invoice.description,
+            issue_date=invoice.issue_date,
+            due_date=invoice.due_date,
+            total=None if _vat_is_pending(invoice) else invoice.totals.total_amount,
+            balance=balance,
+            balance_of=None if carrier == invoice.id else self._reference(carrier),
+            substituted_by=self._reference(substitute),
+            sorted_at=invoice.issued_at or invoice.created_at,
+        )
+
+    def _group(self, invoice: Invoice) -> list[Invoice]:
+        issued = [i for i in self._s.invoices.values() if i.tenant_id == self._tenant]
+        return _linked([i for i in issued if i.is_issued], {invoice.id})
+
+    def _reference(self, invoice_id: InvoiceId | None) -> InvoiceReference | None:
+        invoice = None if invoice_id is None else self._s.invoices[invoice_id]
+        if invoice is None or invoice.number is None:
+            return None
+        return InvoiceReference(invoice.id, invoice.number)
+
+
+def _position(cursor: InvoiceCursor) -> tuple[bool, float, int]:
+    return (cursor.status is InvoiceStatus.ISSUED, -cursor.at.timestamp(), -cursor.id.int)
+
+
+def _matches(item: InvoiceListItem, wanted: InvoiceFilter) -> bool:
+    if wanted is InvoiceFilter.ALL:
+        return True
+    if wanted is InvoiceFilter.DRAFT:
+        return item.status is InvoiceStatus.DRAFT
+    balance = item.balance
+    if balance is None or not item.carries_balance:
+        return False
+    return {
+        InvoiceFilter.UNPAID: balance.pending.is_positive(),
+        InvoiceFilter.OVERDUE: balance.is_overdue,
+        InvoiceFilter.PAID: balance.status is PaymentStatus.PAID,
+        InvoiceFilter.REFUND_DUE: balance.pending.is_negative(),
+    }[wanted]
+
+
+def _vat_is_pending(invoice: Invoice) -> bool:
+    if invoice.is_issued or invoice.quote_version_id is not None:
+        return False
+    return not is_outside_only(invoice.lines) and (
+        works_decision(invoice.lines, invoice.recipient_type, invoice.dwelling_over_two_years)
+        is None
+    )
 
 
 class MemorySeriesCounters(_Scoped):
@@ -1180,6 +1344,7 @@ class MemoryUnitOfWork:
         self._quotes = MemoryQuotes(self._working, self)
         self._invoices = MemoryInvoices(self._working, self)
         self._payments = MemoryPayments(self._working, self)
+        self._receivables = MemoryReceivables(self._working, self)
         self._series_counters = MemorySeriesCounters(self._working, self)
         self._billing_chain = MemoryBillingChain(self._working, self)
         self._documents = MemoryDocuments(self._working, self)
@@ -1218,6 +1383,10 @@ class MemoryUnitOfWork:
     @property
     def payments(self) -> PaymentRepository:
         return self._payments
+
+    @property
+    def receivables(self) -> Receivables:
+        return self._receivables
 
     @property
     def series_counters(self) -> SeriesCounterRepository:

@@ -4,6 +4,7 @@ Todos filtran por la cuenta fijada (``TenantScope``); RLS vuelve a hacerlo en
 la base de datos (ADR-024).
 """
 
+from collections.abc import Collection
 from dataclasses import replace
 from datetime import datetime
 
@@ -13,10 +14,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kapataz.domain.accounts.email_address import EmailAddress
-from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.billing.ids import InvoiceId, PaymentId
 from kapataz.domain.billing.numbering import Series
-from kapataz.domain.billing.payment import Payment, PaymentMethod
+from kapataz.domain.billing.payment import Payment, PaymentKind, PaymentMethod
 from kapataz.domain.catalog.concepts import DismissedSuggestion
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId, CatalogItemOrigin
 from kapataz.domain.customers.errors import DuplicateCustomerTaxIdError
@@ -32,6 +33,7 @@ from kapataz.infrastructure.persistence.tables import (
     CatalogSuggestionDismissalRow,
     CustomerRow,
     PaymentRow,
+    PaymentVoidRow,
     ProfessionalRow,
 )
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
@@ -393,16 +395,33 @@ class SqlPaymentRepository:
                 paid_at=payment.paid_at,
                 method=payment.method.value,
                 created_at=payment.created_at,
+                kind=payment.kind.value,
             )
         )
         await self._session.flush()
 
-    async def list_for_invoice(self, invoice_id: InvoiceId) -> tuple[Payment, ...]:
-        rows = await self._session.scalars(
-            select(PaymentRow)
+    async def void(self, payment_id: PaymentId, user_id: UserId, at: datetime) -> None:
+        self._session.add(
+            PaymentVoidRow(
+                payment_id=payment_id,
+                tenant_id=self._scope.tenant_id,
+                user_id=user_id,
+                voided_at=at,
+            )
+        )
+        await self._session.flush()
+
+    async def list_for(self, invoice_ids: Collection[InvoiceId]) -> tuple[Payment, ...]:
+        rows = await self._session.execute(
+            select(PaymentRow, PaymentVoidRow.voided_at)
+            .outerjoin(
+                PaymentVoidRow,
+                (PaymentVoidRow.tenant_id == PaymentRow.tenant_id)
+                & (PaymentVoidRow.payment_id == PaymentRow.id),
+            )
             .where(
                 PaymentRow.tenant_id == self._scope.tenant_id,
-                PaymentRow.invoice_id == invoice_id,
+                PaymentRow.invoice_id.in_(list(invoice_ids)),
             )
             .order_by(PaymentRow.paid_at, PaymentRow.created_at, PaymentRow.id)
         )
@@ -415,6 +434,8 @@ class SqlPaymentRepository:
                 paid_at=row.paid_at,
                 method=PaymentMethod(row.method),
                 created_at=row.created_at,
+                kind=PaymentKind(row.kind),
+                voided_at=voided_at,
             )
-            for row in rows
+            for row, voided_at in rows
         )

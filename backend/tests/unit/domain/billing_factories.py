@@ -5,7 +5,7 @@ pasa siempre de forma explícita.
 """
 
 import dataclasses
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import uuid4
@@ -155,6 +155,19 @@ def issue(
         recipient=RECIPIENT,
         last_issue_date=None,
         quote_version=version,
+    )
+
+
+def issue_at[T: Invoice](invoice: T, sequence: int, *, due: date | None = None) -> T:
+    """Emite ``invoice`` un minuto después de la anterior: ``sequence`` es su orden."""
+    dated = invoice.with_dates(operation_date=None, due_date=due)
+    return dated.issue(
+        number=DocumentNumber(invoice.series, TODAY.year, sequence),
+        issue_date=TODAY,
+        issued_at=NOW + timedelta(minutes=sequence),
+        issuer=ISSUER,
+        recipient=RECIPIENT,
+        last_issue_date=None,
     )
 
 

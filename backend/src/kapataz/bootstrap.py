@@ -84,13 +84,25 @@ from kapataz.application.use_cases.documents.watch_document_progress import (
 )
 from kapataz.application.use_cases.import_document import ImportDocument
 from kapataz.application.use_cases.ingest_document import IngestDocument
+from kapataz.application.use_cases.invoices.corrections import (
+    CorrectOverbilling,
+    CreateCorrection,
+    GetCorrectionOptions,
+    UpdateCorrectiveDraft,
+)
 from kapataz.application.use_cases.invoices.create_invoice_drafts import (
     CreateInvoiceDraft,
     InvoiceQuote,
 )
 from kapataz.application.use_cases.invoices.delete_invoice_draft import DeleteInvoiceDraft
+from kapataz.application.use_cases.invoices.get_claim import GetClaim
 from kapataz.application.use_cases.invoices.get_invoice import GetInvoice
 from kapataz.application.use_cases.invoices.issue_summary import GetIssueSummary
+from kapataz.application.use_cases.invoices.list_invoices import (
+    GetOverdueSummary,
+    ListInvoicesPage,
+)
+from kapataz.application.use_cases.invoices.movements import RegisterMovement, VoidMovement
 from kapataz.application.use_cases.invoices.quote_billing import CloseQuoteBilling, GetQuoteBilling
 from kapataz.application.use_cases.invoices.update_invoice_draft import UpdateInvoiceDraft
 from kapataz.application.use_cases.issue_invoice import IssueInvoice
@@ -323,6 +335,15 @@ def build_services(
         update_invoice_draft=UpdateInvoiceDraft(uow_factory, clock, subscriptions),
         delete_invoice_draft=DeleteInvoiceDraft(uow_factory, clock, subscriptions),
         get_issue_summary=GetIssueSummary(uow_factory, clock),
+        list_invoices=ListInvoicesPage(uow_factory, clock),
+        get_overdue_summary=GetOverdueSummary(uow_factory, clock),
+        register_movement=RegisterMovement(uow_factory, clock, subscriptions),
+        void_movement=VoidMovement(uow_factory, clock, subscriptions),
+        get_claim=GetClaim(uow_factory, clock),
+        get_correction_options=GetCorrectionOptions(uow_factory),
+        create_correction=CreateCorrection(uow_factory, clock, subscriptions),
+        correct_overbilling=CorrectOverbilling(uow_factory, clock, subscriptions),
+        update_corrective_draft=UpdateCorrectiveDraft(uow_factory, clock, subscriptions),
         issue_invoice=IssueInvoice(
             uow_factory,
             clock,

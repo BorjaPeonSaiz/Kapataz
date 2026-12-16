@@ -20,9 +20,13 @@ from kapataz.api.errors import (
     problem_openapi_responses,
 )
 from kapataz.api.invoice_errors import (
+    CorrectionNotAvailableProblem,
+    InvoiceSubstitutedProblem,
     IssueSummaryOutdatedProblem,
     MissingIssueDataProblem,
+    PaymentExceedsPendingProblem,
     PhaseNotAvailableProblem,
+    RefundExceedsOverpaidProblem,
     install_invoice_error_handlers,
 )
 from kapataz.api.middleware import (
@@ -166,6 +170,10 @@ def create_app(
                 MissingIssueDataProblem,
                 IssueSummaryOutdatedProblem,
                 PhaseNotAvailableProblem,
+                PaymentExceedsPendingProblem,
+                RefundExceedsOverpaidProblem,
+                InvoiceSubstitutedProblem,
+                CorrectionNotAvailableProblem,
                 ChatSourcesOut,
                 ChatStepOut,
                 ChatUsageOut,

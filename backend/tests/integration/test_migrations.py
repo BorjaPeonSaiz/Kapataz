@@ -897,3 +897,51 @@ def test_la_0021_no_se_deshace_si_hay_datos_de_facturacion_que_se_perderian(crea
     assert getattr(failure.value.orig, "sqlstate", None) == "KZF00"
     version = asyncio.run(_owner_sql(db, ("SELECT version_num FROM alembic_version", {})))
     assert version == [("0021_facturas",)]
+
+
+# ------------------------------------------------------------------ 0023
+
+_CITING_LINES = (
+    (
+        "INSERT INTO invoice_lines (id, tenant_id, invoice_id, position, description, quantity, "
+        "unit_price, is_material, outside_works) "
+        "VALUES (gen_random_uuid(), :demo, :invoice, 1, 'Mano de obra', 1, 1000, false, false)"
+    ),
+    (
+        "INSERT INTO invoice_lines (id, tenant_id, invoice_id, position, description, quantity, "
+        "unit_price, is_material, outside_works, rectified_invoice_id, "
+        "rectified_position) "
+        "VALUES (gen_random_uuid(), :demo, :invoice, 2, 'Mano de obra', 1, -100, false, false, "
+        ":invoice, 1)"
+    ),
+)
+_STATE_0023 = """
+SELECT
+    (SELECT count(*) FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'invoice_lines'
+       AND column_name IN ('rectified_invoice_id', 'rectified_position')),
+    to_regclass('public.ix_invoice_lines_rectified') IS NOT NULL,
+    (SELECT count(*) FROM pg_constraint
+     WHERE conname IN ('ck_invoice_lines_rectified', 'fk_invoice_lines_rectified')),
+    (SELECT count(*) FROM invoice_lines)
+"""
+
+
+@pytest.mark.req("RF-FA-04")
+def test_la_0023_va_y_vuelve_si_no_se_pierde_que_linea_corrige_cada_una(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0020_fragmentos_de_presupuestos")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_SEED_0020)))
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0022_fecha_de_expedicion")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_CITING_LINES[:1])))
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0023_rectificativas")))
+    assert asyncio.run(_owner_sql(db, (_STATE_0023, {}))) == [(2, True, 2, 1)]
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0022_fecha_de_expedicion")))
+    assert asyncio.run(_owner_sql(db, (_STATE_0023, {}))) == [(0, False, 0, 1)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0023_rectificativas")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_CITING_LINES[1:])))
+    with pytest.raises(DBAPIError) as failure:
+        asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0022_fecha_de_expedicion")))
+    assert getattr(failure.value.orig, "sqlstate", None) == "KZF00"

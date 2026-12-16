@@ -67,6 +67,25 @@ PhaseUnavailableValue = Literal[
 ]
 
 
+CorrectionTypeValue = Literal["substitution", "difference"]
+CorrectiveClassValue = Literal["R1", "R2", "R3", "R4"]
+CorrectionCauseValue = Literal["wrong_data", "wrong_amount", "work_changed", "wrong_vat", "not_due"]
+CorrectionObstacleValue = Literal[
+    "draft_exists",
+    "difference_corrective",
+    "guarantee",
+    "shared_correction",
+    "vat_increase",
+    "nothing_to_correct",
+    "exceeds_invoiced",
+    "not_overbilled",
+]
+PaymentStatusValue = Literal["pending", "partially_paid", "paid", "nothing_due", "refund_due"]
+PaymentMethodValue = Literal["cash", "card", "transfer", "bizum", "cheque", "deposit"]
+MovementKindValue = Literal["payment", "refund"]
+InvoiceFilterValue = Literal["all", "draft", "unpaid", "overdue", "paid", "refund_due"]
+
+
 class _Input(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -185,6 +204,86 @@ class FinalPhaseOut(BaseModel):
     removed_works: list[RemovedWorkOut] = Field(description="Solo con `overbilled`.")
 
 
+class InvoiceReferenceOut(BaseModel):
+    id: UUID
+    number: str
+
+
+class RectifiedInvoiceOut(BaseModel):
+    invoice_id: UUID
+    number: str
+    issue_date: date
+    base: MoneyText | None = Field(description="Base rectificada; solo por sustitución.")
+    tax: MoneyText | None = Field(description="Cuota rectificada; solo por sustitución.")
+
+
+class CorrectionOut(BaseModel):
+    """Lo que hace de una factura una rectificativa (RN-F-03)."""
+
+    type: CorrectionTypeValue
+    invoice_class: CorrectiveClassValue = Field(description="Clase de la AEAT.")
+    reason: str
+    rectified: list[RectifiedInvoiceOut]
+
+
+class BalanceOut(BaseModel):
+    """Saldo que comparten una factura y sus rectificativas (ADR-037)."""
+
+    status: PaymentStatusValue
+    collectible: MoneyText = Field(description="Lo que se cobra en total.")
+    paid: MoneyText = Field(description="Cobros menos devoluciones, sin los anulados.")
+    pending: MoneyText = Field(description="Lo que queda por cobrar; `0.00` si no queda nada.")
+    refundable: MoneyText = Field(description="Lo que hay que devolver; `0.00` si nada.")
+    due_now: MoneyText = Field(
+        description="De lo pendiente, lo que se cobra ya: sin la garantía que no ha vencido."
+    )
+    overdue: MoneyText = Field(description="Lo vencido hoy: nunca más que lo pendiente.")
+    days_overdue: int | None
+    next_due: date | None = Field(
+        description="Vencimiento de lo más antiguo sin cobrar, haya pasado o no."
+    )
+
+
+class MovementOut(BaseModel):
+    """Un cobro o una devolución. Uno anulado sigue a la vista, pero no cuenta."""
+
+    id: UUID
+    kind: MovementKindValue
+    amount: MoneyText
+    paid_at: date
+    method: PaymentMethodValue
+    invoice: InvoiceReferenceOut = Field(description="La factura en la que se apuntó.")
+    voided_at: datetime | None
+
+
+class RelatedInvoiceOut(BaseModel):
+    """Otra factura que comparte el saldo."""
+
+    id: UUID
+    number: str
+    kind: InvoiceKindValue
+    correction_type: CorrectionTypeValue | None
+    issue_date: date
+    total: MoneyText
+
+
+class SettlementOut(BaseModel):
+    """Cómo está el cobro de una factura emitida."""
+
+    balance: BalanceOut
+    movements: list[MovementOut] = Field(description="De todo el grupo, por fecha.")
+    shared_with: list[RelatedInvoiceOut] = Field(
+        description="Las demás facturas del mismo saldo, de la más antigua a la última."
+    )
+    substituted_by: InvoiceReferenceOut | None = Field(
+        description="Si la hay, se cobra y se corrige esa (`/problemas/factura-ya-sustituida`)."
+    )
+    warn_methods: list[PaymentMethodValue] = Field(
+        description="Formas de pago que pueden hacer perder el 10 % de IVA (RN-F-13). Se avisa; "
+        "no se impide."
+    )
+
+
 class InvoiceOut(BaseModel):
     """Una factura o un borrador, con lo que le falta para emitirse."""
 
@@ -221,6 +320,8 @@ class InvoiceOut(BaseModel):
         description="Solo en un borrador de un presupuesto que supera lo pendiente."
     )
     final: FinalPhaseOut | None = Field(description="Solo en un borrador de fase final.")
+    correction: CorrectionOut | None = Field(description="Solo en una rectificativa.")
+    settlement: SettlementOut | None = Field(description="Solo en una emitida.")
     missing: list[MissingIssueFieldValue] = Field(
         description="Lo que falta para emitir hoy; vacío si se puede o si ya está emitida."
     )
@@ -311,6 +412,102 @@ class IssueSummaryOut(BaseModel):
         description="La serie parece la de las facturas importadas de este año: no se puede emitir."
     )
     demo: bool = Field(description="Llevará la marca «Documento de demostración».")
+    balance_after: BalanceOut | None = Field(
+        description="En una rectificativa, el saldo que quedará al emitirla: si hay que devolver."
+    )
+
+
+class InvoiceSummaryOut(BaseModel):
+    """Una factura en el listado (``docs/08`` §7)."""
+
+    id: UUID
+    kind: InvoiceKindValue
+    status: InvoiceStatusValue
+    phase: InvoicePhaseValue | None
+    number: str | None
+    customer: InvoiceCustomerOut
+    description: str | None
+    issue_date: date | None
+    due_date: date | None
+    total: MoneyText | None = Field(
+        description="`null` en un borrador al que le faltan datos para decidir el IVA."
+    )
+    balance: BalanceOut | None = Field(
+        description="Solo en la factura más antigua sin sustituir de las que lo comparten: así "
+        "no se cuenta dos veces."
+    )
+    balance_with: InvoiceReferenceOut | None = Field(description="La que lleva su saldo.")
+    substituted_by: InvoiceReferenceOut | None
+
+
+class InvoiceCountsOut(BaseModel):
+    """Cuántas facturas hay en cada filtro, con la misma búsqueda."""
+
+    all: int
+    draft: int
+    unpaid: int
+    overdue: int
+    paid: int
+    refund_due: int
+
+
+class InvoicePageOut(BaseModel):
+    items: list[InvoiceSummaryOut]
+    next_cursor: str | None = Field(description="`null` en la última página.")
+    counts: InvoiceCountsOut
+
+
+class OverdueOut(BaseModel):
+    """Aviso de vencidas (RF-FA-14)."""
+
+    count: int
+    amount: MoneyText = Field(description="Lo vencido, no el total de las facturas.")
+
+
+class ClaimOut(BaseModel):
+    """Mensaje para reclamar lo vencido; lo edita y lo envía el usuario."""
+
+    text: str
+    overdue: MoneyText
+    due_date: date
+    has_iban: bool = Field(description="Sin IBAN en «Mis datos», el texto no dice dónde pagar.")
+
+
+class CorrectionCauseOut(BaseModel):
+    cause: CorrectionCauseValue
+    available: bool
+    reason: CorrectionObstacleValue | None = Field(description="Por qué no se puede usar.")
+    correction_type: CorrectionTypeValue
+    invoice_class: CorrectiveClassValue = Field(
+        description="Provisional, pendiente del asesor fiscal."
+    )
+
+
+class CorrectableLineOut(BaseModel):
+    position: int
+    description: str
+    quantity: QuantityText
+    unit: str | None
+    unit_price: MoneyText
+    discount_pct: PercentText | None
+    is_material: bool
+    outside_works: bool
+    invoiced: MoneyText = Field(
+        description="Base facturada hoy, con lo que ya ajustaron otras rectificativas."
+    )
+
+
+class CorrectionOptionsOut(BaseModel):
+    """Qué se puede corregir de una factura emitida (``docs/08`` §10.2)."""
+
+    draft_id: UUID | None = Field(
+        description="El borrador de rectificativa que ya hay: se abre ese, no se crea otro."
+    )
+    causes: list[CorrectionCauseOut]
+    lines: list[CorrectableLineOut] = Field(description="Vacía en un anticipo.")
+    gross_amount: MoneyText | None = Field(
+        description="En un anticipo, lo facturado hoy con IVA incluido."
+    )
 
 
 # ------------------------------------------------------------------ entrada
@@ -432,3 +629,119 @@ class InvoiceIssueIn(_Input):
     accepted_excess: MoneyText | None = Field(
         default=None, description="El `excess` que se ha aceptado, si lo había (RN-F-11)."
     )
+
+
+class MovementIn(_Input):
+    """Un cobro o una devolución."""
+
+    kind: MovementKindValue
+    amount: MoneyText = Field(description="Siempre en positivo.")
+    paid_at: date = Field(description="No puede ser posterior a hoy.")
+    method: PaymentMethodValue
+
+
+class _CorrectionIn(_Input):
+    reason: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_DESCRIPTION_LENGTH,
+        pattern=VISIBLE_TEXT,
+        description="Sin él, el que corresponde a lo que ha pasado.",
+    )
+
+
+def _check_positions(positions: list[int]) -> None:
+    if len(set(positions)) != len(positions):
+        msg = "Una línea solo va una vez."
+        raise ValueError(msg)
+
+
+class CorrectTextIn(_Input):
+    position: int = Field(ge=1)
+    description: str = Field(
+        min_length=1, max_length=MAX_LINE_DESCRIPTION_LENGTH, pattern=VISIBLE_TEXT
+    )
+
+
+class CorrectDataIn(_CorrectionIn):
+    """Un dato mal. El cliente, el NIF y el domicilio se corrigen en la ficha del cliente."""
+
+    cause: Literal["wrong_data"]
+    description: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_DESCRIPTION_LENGTH,
+        pattern=VISIBLE_TEXT,
+        description="La descripción correcta; sin ella, la que tenía.",
+    )
+    lines: list[CorrectTextIn] = Field(default_factory=list, max_length=MAX_INVOICE_LINES)
+
+    @model_validator(mode="after")
+    def _each_line_once(self) -> Self:
+        _check_positions([line.position for line in self.lines])
+        return self
+
+
+class CorrectLineIn(_Input):
+    """Cómo tenía que ser una línea: nadie escribe la diferencia."""
+
+    position: int = Field(ge=1)
+    quantity: QuantityText | None = Field(description="`null` si ese trabajo no se ha hecho.")
+    unit_price: MoneyText
+    discount_pct: PercentText | None = None
+
+
+class CorrectAmountIn(_CorrectionIn):
+    """Una cantidad o un precio equivocado, o un descuento, devolución o trabajo quitado."""
+
+    cause: Literal["wrong_amount", "work_changed"]
+    lines: list[CorrectLineIn] = Field(
+        default_factory=list, max_length=MAX_INVOICE_LINES, description="Solo las que cambian."
+    )
+    gross_amount: MoneyText | None = Field(
+        default=None, description="En un anticipo, en vez de las líneas: lo cobrado de verdad."
+    )
+
+
+class CorrectLineVatIn(_Input):
+    position: int = Field(ge=1)
+    is_material: bool
+    outside_works: bool
+
+
+class CorrectVatIn(_CorrectionIn):
+    """Los datos que deciden el IVA de la obra (RN-F-13)."""
+
+    cause: Literal["wrong_vat"]
+    recipient_type: RecipientTypeValue
+    dwelling_over_two_years: bool | None
+    reverse_charge: bool = False
+    lines: list[CorrectLineVatIn] = Field(default_factory=list, max_length=MAX_INVOICE_LINES)
+
+    @model_validator(mode="after")
+    def _each_line_once(self) -> Self:
+        _check_positions([line.position for line in self.lines])
+        return self
+
+
+class CorrectNotDueIn(_CorrectionIn):
+    """La factura no tenía que existir, o era para otro cliente."""
+
+    cause: Literal["not_due"]
+
+
+CorrectionIn = Annotated[
+    CorrectDataIn | CorrectAmountIn | CorrectVatIn | CorrectNotDueIn, Field(discriminator="cause")
+]
+
+
+class OverbillingCorrectionIn(_Input):
+    lock_version: int = Field(ge=0, description="El del borrador de la fase final.")
+
+
+class CorrectiveDraftIn(_Input):
+    """Lo único que se edita; para cambiar las cantidades se borra y se empieza de nuevo."""
+
+    lock_version: int = Field(ge=0, description="El `lock_version` que se leyó.")
+    reason: str = Field(min_length=1, max_length=MAX_DESCRIPTION_LENGTH, pattern=VISIBLE_TEXT)
+    description: str | None = Field(max_length=MAX_DESCRIPTION_LENGTH)

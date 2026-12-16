@@ -134,11 +134,34 @@ $$
 )
 
 
+# Lo mismo con la 0023: la 0022 no sabe qué línea corrige cada una ni guarda el
+# destinatario del borrador de una rectificativa de un presupuesto.
+_DROP_BILLING_OF_0023 = text(
+    """
+DO $$
+BEGIN
+    IF to_regclass('public.ix_invoice_lines_rectified') IS NOT NULL THEN
+        ALTER TABLE public.invoice_lines DISABLE TRIGGER USER;
+        UPDATE public.invoice_lines SET rectified_invoice_id = NULL, rectified_position = NULL
+            WHERE rectified_invoice_id IS NOT NULL;
+        ALTER TABLE public.invoice_lines ENABLE TRIGGER USER;
+        ALTER TABLE public.invoices DISABLE TRIGGER USER;
+        UPDATE public.invoices SET recipient_type = NULL, dwelling_over_two_years = NULL
+            WHERE status = 'draft' AND quote_version_id IS NOT NULL;
+        ALTER TABLE public.invoices ENABLE TRIGGER USER;
+    END IF;
+END
+$$
+"""
+)
+
+
 async def _downgrade_to_base(database: TestDatabase) -> None:
     engine = database.engine(OWNER_ROLE)
     async with engine.begin() as connection:
         await connection.execute(_DROP_DRAFTS_WITHOUT_RECIPIENT)
         await connection.execute(_DROP_BILLING_OF_0021)
+        await connection.execute(_DROP_BILLING_OF_0023)
     await engine.dispose()
     await run_alembic(database, lambda config: command.downgrade(config, "base"))
 

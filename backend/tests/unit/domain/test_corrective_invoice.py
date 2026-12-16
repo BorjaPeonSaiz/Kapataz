@@ -126,8 +126,16 @@ def test_una_rectificativa_no_es_una_fase_ni_lleva_garantia():
         dataclasses.replace(invoice, phase_type=BillingPhase.FULL)
     with pytest.raises(InvalidInvoiceError, match=r"^Una rectificativa no lleva garantía"):
         invoice.with_guarantee(Guarantee(rate=Percentage.of("5"), due_date=TODAY))
-    with pytest.raises(InvalidInvoiceError, match=r"^Una rectificativa no es una fase"):
-        dataclasses.replace(invoice, gross_amount=money("1.00"))
+
+
+@pytest.mark.req("RN-F-03")
+def test_la_que_corrige_un_anticipo_lleva_el_importe_con_iva():
+    # -121,00 € con IVA: 100,00 € de base.
+    invoice = corrective(line("-100.00"), rectified=(rectified(),))
+    with_gross = dataclasses.replace(invoice, gross_amount=money("-121.00"))
+    assert with_gross.totals.total_amount == money("-121.00")
+    with pytest.raises(InvalidInvoiceError, match=r"^Las líneas suman la base del importe"):
+        dataclasses.replace(invoice, gross_amount=money("-1.00"))
 
 
 @pytest.mark.req("RN-F-03")

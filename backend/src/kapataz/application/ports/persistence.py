@@ -12,6 +12,7 @@ from kapataz.application.ports.conversation_retention import ConversationRetenti
 from kapataz.application.ports.documents import HistoricalRepository, SourceDocumentRepository
 from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.pending_actions import PendingActionRepository
+from kapataz.application.ports.receivables import Receivables
 from kapataz.application.ports.repositories import (
     BillingChainRepository,
     CatalogRepository,
@@ -202,6 +203,11 @@ class UnitOfWork(Protocol):
     @property
     def billing_queries(self) -> BillingQueries:
         """Consultas de lectura sobre emitidas e histórico de la cuenta fijada (ADR-017)."""
+        ...
+
+    @property
+    def receivables(self) -> Receivables:
+        """Listado de facturas de la cuenta fijada con su saldo (ADR-037)."""
         ...
 
     @property

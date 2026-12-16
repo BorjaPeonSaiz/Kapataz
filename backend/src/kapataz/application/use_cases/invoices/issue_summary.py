@@ -11,6 +11,9 @@ coincide con la de facturas importadas de este año, no se emite con ella
 (Borja, 16/12/2026): podría haber dos facturas con el mismo número. Las
 rectificativas van en su propia serie.
 
+De una rectificativa dice también cómo queda el saldo al emitirla: lo que habrá
+que cobrar o devolver (``docs/08`` §10.2).
+
 De una fase final que ya no tiene nada que cobrar no hay resumen: se da la obra
 por facturada o se prepara una rectificativa (``docs/08`` §8.3).
 """
@@ -30,6 +33,7 @@ from kapataz.application.use_cases.invoices.common import (
 )
 from kapataz.application.use_cases.professional.common import SeriesClash, series_clash
 from kapataz.domain.accounts.model import TenantId, TenantKind
+from kapataz.domain.billing.balance import InvoiceBalance, balance_once_issued
 from kapataz.domain.billing.codes import BillingPhase
 from kapataz.domain.billing.ids import InvoiceId
 from kapataz.domain.billing.invoice import CorrectiveInvoice, Invoice
@@ -48,7 +52,8 @@ class IssueSummary:
 
     ``view`` lleva el borrador ya con la serie vigente y el vencimiento que sale
     del plazo de «Mis datos»; ``view.missing``, lo que falta. El emisor y el
-    destinatario son None mientras les falte algún dato.
+    destinatario son None mientras les falte algún dato. ``balance_after`` es el
+    saldo que dejaría una rectificativa; None en una factura.
     """
 
     view: InvoiceView
@@ -58,6 +63,7 @@ class IssueSummary:
     recipient: Party | None
     clash: SeriesClash | None
     is_demo: bool
+    balance_after: InvoiceBalance | None = None
 
     @property
     def draft(self) -> Invoice:
@@ -117,10 +123,8 @@ async def issue_summary(uow: UnitOfWork, draft: Invoice, *, issue_date: date) ->
     professional = await uow.professional.get()
     customer = await customer_of(uow, draft)
     series = series_to_issue(draft, professional)
-    due_date, clash = draft.due_date, None
+    due_date, clash = _due_date(draft, issue_date, professional), None
     if not isinstance(draft, CorrectiveInvoice):
-        if due_date is None and professional is not None:
-            due_date = issue_date + timedelta(days=professional.payment_days)
         printed = await uow.billing_queries.printed_invoice_numbers(issue_date.year)
         clash = series_clash(series, printed)
     ready = draft.with_series(series).with_dates(
@@ -136,7 +140,36 @@ async def issue_summary(uow: UnitOfWork, draft: Invoice, *, issue_date: date) ->
         recipient=None if missing_recipient_data(customer) else Party.recipient_from(customer),
         clash=clash,
         is_demo=tenant is not None and tenant.kind is TenantKind.DEMO,
+        balance_after=(
+            await _balance_after(uow, ready, issue_date)
+            if isinstance(ready, CorrectiveInvoice)
+            else None
+        ),
     )
+
+
+def _due_date(draft: Invoice, issue_date: date, professional: Professional | None) -> date | None:
+    """El vencimiento con el que saldría: el puesto a mano o el del plazo de «Mis datos».
+
+    Una rectificativa a la baja no se cobra, así que no vence. La que sustituye
+    a otra hereda su vencimiento, o vence hoy si ya había pasado.
+    """
+    if isinstance(draft, CorrectiveInvoice):
+        if not draft.totals.collectible.is_positive():
+            return None
+        if draft.due_date is not None:
+            return max(draft.due_date, issue_date)
+    if draft.due_date is not None or professional is None:
+        return draft.due_date
+    return issue_date + timedelta(days=professional.payment_days)
+
+
+async def _balance_after(
+    uow: UnitOfWork, draft: CorrectiveInvoice, issue_date: date
+) -> InvoiceBalance:
+    group = await uow.invoices.list_group([item.invoice_id for item in draft.rectified])
+    movements = await uow.payments.list_for([item.id for item in group])
+    return balance_once_issued(draft, group, movements, issue_date)
 
 
 class GetIssueSummary:

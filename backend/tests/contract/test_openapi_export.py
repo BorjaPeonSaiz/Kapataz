@@ -102,7 +102,16 @@ _BILLING_ROUTES = {
     ("post", "/api/quotes/{quote_id}/invoices"),
     ("get", "/api/quotes/{quote_id}/billing"),
     ("post", "/api/quotes/{quote_id}/close-billing"),
+    ("get", "/api/invoices"),
+    ("get", "/api/invoices/overdue"),
     ("get", "/api/invoices/{invoice_id}"),
+    ("post", "/api/invoices/{invoice_id}/payments"),
+    ("post", "/api/invoices/{invoice_id}/payments/{payment_id}/void"),
+    ("get", "/api/invoices/{invoice_id}/claim"),
+    ("get", "/api/invoices/{invoice_id}/corrections"),
+    ("post", "/api/invoices/{invoice_id}/corrections"),
+    ("post", "/api/invoices/{invoice_id}/overbilling-corrections"),
+    ("put", "/api/invoices/{invoice_id}/corrective-draft"),
     ("put", "/api/invoices/{invoice_id}/draft"),
     ("delete", "/api/invoices/{invoice_id}"),
     ("get", "/api/invoices/{invoice_id}/issue-summary"),
@@ -356,6 +365,9 @@ def test_el_422_de_enviar_publica_lo_que_falta_como_extension():
     assert "missing" in missing["required"]
 
 
+_INVOICE = "/api/invoices/{invoice_id}"
+
+
 @pytest.mark.req("RF-FA-02")
 @pytest.mark.parametrize(
     ("path", "status", "problem", "extension"),
@@ -364,6 +376,11 @@ def test_el_422_de_enviar_publica_lo_que_falta_como_extension():
         ("/api/invoices/{invoice_id}/issue", "422", "MissingIssueDataProblem", "missing"),
         ("/api/quotes/{quote_id}/invoices", "409", "PhaseNotAvailableProblem", "reason"),
         ("/api/quotes/{quote_id}/close-billing", "409", "PhaseNotAvailableProblem", "reason"),
+        (f"{_INVOICE}/payments", "409", "PaymentExceedsPendingProblem", "pending"),
+        (f"{_INVOICE}/payments", "409", "RefundExceedsOverpaidProblem", "refundable"),
+        (f"{_INVOICE}/payments", "409", "InvoiceSubstitutedProblem", "substituted_by"),
+        (f"{_INVOICE}/corrections", "409", "CorrectionNotAvailableProblem", "reason"),
+        (f"{_INVOICE}/corrections", "409", "CorrectionNotAvailableProblem", "extra_vat"),
     ],
 )
 def test_los_problemas_de_facturas_publican_su_extension(path, status, problem, extension):
@@ -410,6 +427,21 @@ def test_contrato_de_presupuestos_y_facturas_no_publica_importes_como_numeros():
         "QuoteBillingInvoiceOut",
         "QuoteLineBillingOut",
         "IssueSummaryOut",
+        "RectifiedInvoiceOut",
+        "BalanceOut",
+        "MovementOut",
+        "MovementIn",
+        "RelatedInvoiceOut",
+        "InvoiceSummaryOut",
+        "OverdueOut",
+        "ClaimOut",
+        "CorrectableLineOut",
+        "CorrectionOptionsOut",
+        "CorrectLineIn",
+        "CorrectAmountIn",
+        "PaymentExceedsPendingProblem",
+        "RefundExceedsOverpaidProblem",
+        "CorrectionNotAvailableProblem",
     )
     money_fields = {
         "unit_price",
@@ -444,6 +476,11 @@ def test_contrato_de_presupuestos_y_facturas_no_publica_importes_como_numeros():
         "difference",
         "certified",
         "remaining",
+        "collectible",
+        "paid",
+        "refundable",
+        "due_now",
+        "overdue",
     }
     numeric = sorted(
         f"{name}.{field}"

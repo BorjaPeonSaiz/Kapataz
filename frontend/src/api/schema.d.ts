@@ -936,7 +936,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Lista las facturas con su saldo
+         * @description Borradores primero y después las emitidas, de la más reciente a la más antigua. Con los filtros de cobro sale una por saldo (ADR-037). Búsqueda `q` en el número y el cliente (sin acentos ni mayúsculas) y paginación por `cursor`. `counts` da cuántas hay en cada filtro con esa búsqueda. 422 `/problemas/cursor-no-valido`.
+         */
+        get: operations["list_invoices_api_invoices_get"];
         put?: never;
         /**
          * Crea el borrador de una factura suelta
@@ -1003,6 +1007,26 @@ export interface paths {
          * @description Con el borrador de la fase final a 0,00 € (`settled`): lo borra y el presupuesto pasa a facturado, sin emitir nada. 409 `/problemas/fase-no-disponible` con `reason` si aún queda algo, si se ha facturado de más o si hay otro borrador de la obra. 404 `/problemas/presupuesto-no-encontrado`. 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
          */
         post: operations["close_quote_billing_api_quotes__quote_id__close_billing_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invoices/overdue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cuántas facturas han vencido y cuánto suma lo vencido
+         * @description Para el aviso al abrir la app (RF-FA-14).
+         */
+        get: operations["get_overdue_summary_api_invoices_overdue_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1093,6 +1117,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/invoices/{invoice_id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apunta un cobro o una devolución
+         * @description Con un cobro mayor que lo pendiente, 409 `/problemas/cobro-superior-al-pendiente` con `pending` (RN-F-10); con una devolución mayor que lo cobrado de más, 409 `/problemas/devolucion-superior-a-lo-cobrado-de-mas` con `refundable`. Los topes son los del saldo que comparte con sus rectificativas (ADR-037). 422 `/problemas/cobro-no-valido` si el importe no es mayor que cero o la fecha es futura. 409 `/problemas/factura-sin-emitir` si es un borrador. 409 `/problemas/factura-ya-sustituida` con `substituted_by`: se cobra y se corrige esa. 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["register_movement_api_invoices__invoice_id__payments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invoices/{invoice_id}/payments/{payment_id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Anula un cobro o una devolución mal apuntados
+         * @description Sigue a la vista, pero deja de contar. No tiene vuelta atrás: se apunta el bueno. 409 `/problemas/movimiento-ya-anulado`; 409 `/problemas/anulacion-no-permitida` si lo devuelto pasara a ser más que lo cobrado. 404 `/problemas/cobro-no-encontrado` si no es de las facturas que comparten el saldo. 409 `/problemas/factura-sin-emitir` si es un borrador. 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["void_movement_api_invoices__invoice_id__payments__payment_id__void_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invoices/{invoice_id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mensaje para reclamar lo vencido
+         * @description Texto sin IA que el usuario edita y envía; no se guarda. Pide lo vencido, no todo lo pendiente (RF-FA-14). 409 `/problemas/factura-no-vencida` si no hay nada vencido. 409 `/problemas/factura-sin-emitir` si es un borrador. 409 `/problemas/factura-ya-sustituida` con `substituted_by`: se cobra y se corrige esa. 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue).
+         */
+        get: operations["get_claim_api_invoices__invoice_id__claim_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invoices/{invoice_id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Qué se puede corregir de una factura emitida
+         * @description Cada cosa que puede haber pasado, con la clase y el tipo de rectificativa que le corresponden y, si no se puede usar, el motivo. 409 `/problemas/correccion-no-disponible` con `reason` `difference_corrective` si es una rectificativa por diferencias: se corrige la original. 409 `/problemas/factura-sin-emitir` si es un borrador. 409 `/problemas/factura-ya-sustituida` con `substituted_by`: se cobra y se corrige esa. 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue).
+         */
+        get: operations["get_correction_options_api_invoices__invoice_id__corrections_get"];
+        put?: never;
+        /**
+         * Prepara la rectificativa de una factura emitida
+         * @description Se manda qué ha pasado y cómo tenía que ser; la clase, el tipo y las diferencias los pone el servidor (RF-FA-04, RN-F-03). Sale un borrador, que se emite como los demás. 409 `/problemas/correccion-no-disponible` con `reason`; con `vat_increase`, también `extra_vat`, lo que tiene que ingresar el profesional (RN-F-13). 422 `/problemas/factura-no-valida` si lo que se manda no es de ese motivo o de esa factura. 409 `/problemas/factura-sin-emitir` si es un borrador. 409 `/problemas/factura-ya-sustituida` con `substituted_by`: se cobra y se corrige esa. 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["create_correction_api_invoices__invoice_id__corrections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invoices/{invoice_id}/overbilling-corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepara las rectificativas de una obra facturada de más
+         * @description Sobre el borrador de la fase final con `outcome` `overbilled` (RN-F-12). Sale un borrador por tipo de IVA, con lo que no se ha hecho en el motivo. 409 `/problemas/correccion-no-disponible` con `reason` `not_overbilled` o `draft_exists`. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        post: operations["correct_overbilling_api_invoices__invoice_id__overbilling_corrections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invoices/{invoice_id}/corrective-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Guarda el motivo y la descripción del borrador de una rectificativa
+         * @description Es lo único que se edita: para cambiar las cantidades se borra y se empieza de nuevo. 422 `/problemas/factura-no-valida` si no es una rectificativa. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         */
+        put: operations["update_corrective_draft_api_invoices__invoice_id__corrective_draft_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1132,6 +1280,54 @@ export interface components {
              * @description Cliente existente con el que enlazar (fusión propuesta confirmada). Null: el del NIF del documento o uno nuevo.
              */
             customer_id?: string | null;
+        };
+        /**
+         * BalanceOut
+         * @description Saldo que comparten una factura y sus rectificativas (ADR-037).
+         */
+        BalanceOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "partially_paid" | "paid" | "nothing_due" | "refund_due";
+            /**
+             * Collectible
+             * @description Lo que se cobra en total.
+             */
+            collectible: string;
+            /**
+             * Paid
+             * @description Cobros menos devoluciones, sin los anulados.
+             */
+            paid: string;
+            /**
+             * Pending
+             * @description Lo que queda por cobrar; `0.00` si no queda nada.
+             */
+            pending: string;
+            /**
+             * Refundable
+             * @description Lo que hay que devolver; `0.00` si nada.
+             */
+            refundable: string;
+            /**
+             * Due Now
+             * @description De lo pendiente, lo que se cobra ya: sin la garantía que no ha vencido.
+             */
+            due_now: string;
+            /**
+             * Overdue
+             * @description Lo vencido hoy: nunca más que lo pendiente.
+             */
+            overdue: string;
+            /** Days Overdue */
+            days_overdue: number | null;
+            /**
+             * Next Due
+             * @description Vencimiento de lo más antiguo sin cobrar, haya pasado o no.
+             */
+            next_due: string | null;
         };
         /** Body_upload_documents_api_documents_post */
         Body_upload_documents_api_documents_post: {
@@ -1272,6 +1468,178 @@ export interface components {
             /** Conversation Id */
             conversation_id?: string | null;
         };
+        /**
+         * ClaimOut
+         * @description Mensaje para reclamar lo vencido; lo edita y lo envía el usuario.
+         */
+        ClaimOut: {
+            /** Text */
+            text: string;
+            /** Overdue */
+            overdue: string;
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+            /**
+             * Has Iban
+             * @description Sin IBAN en «Mis datos», el texto no dice dónde pagar.
+             */
+            has_iban: boolean;
+        };
+        /**
+         * CorrectAmountIn
+         * @description Una cantidad o un precio equivocado, o un descuento, devolución o trabajo quitado.
+         */
+        CorrectAmountIn: {
+            /**
+             * Reason
+             * @description Sin él, el que corresponde a lo que ha pasado.
+             */
+            reason?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            cause: "wrong_amount" | "work_changed";
+            /**
+             * Lines
+             * @description Solo las que cambian.
+             */
+            lines?: components["schemas"]["CorrectLineIn"][];
+            /**
+             * Gross Amount
+             * @description En un anticipo, en vez de las líneas: lo cobrado de verdad.
+             */
+            gross_amount?: string | null;
+        };
+        /**
+         * CorrectDataIn
+         * @description Un dato mal. El cliente, el NIF y el domicilio se corrigen en la ficha del cliente.
+         */
+        CorrectDataIn: {
+            /**
+             * Reason
+             * @description Sin él, el que corresponde a lo que ha pasado.
+             */
+            reason?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            cause: "wrong_data";
+            /**
+             * Description
+             * @description La descripción correcta; sin ella, la que tenía.
+             */
+            description?: string | null;
+            /** Lines */
+            lines?: components["schemas"]["CorrectTextIn"][];
+        };
+        /**
+         * CorrectLineIn
+         * @description Cómo tenía que ser una línea: nadie escribe la diferencia.
+         */
+        CorrectLineIn: {
+            /** Position */
+            position: number;
+            /**
+             * Quantity
+             * @description `null` si ese trabajo no se ha hecho.
+             */
+            quantity: string | null;
+            /** Unit Price */
+            unit_price: string;
+            /** Discount Pct */
+            discount_pct?: string | null;
+        };
+        /** CorrectLineVatIn */
+        CorrectLineVatIn: {
+            /** Position */
+            position: number;
+            /** Is Material */
+            is_material: boolean;
+            /** Outside Works */
+            outside_works: boolean;
+        };
+        /**
+         * CorrectNotDueIn
+         * @description La factura no tenía que existir, o era para otro cliente.
+         */
+        CorrectNotDueIn: {
+            /**
+             * Reason
+             * @description Sin él, el que corresponde a lo que ha pasado.
+             */
+            reason?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            cause: "not_due";
+        };
+        /** CorrectTextIn */
+        CorrectTextIn: {
+            /** Position */
+            position: number;
+            /** Description */
+            description: string;
+        };
+        /**
+         * CorrectVatIn
+         * @description Los datos que deciden el IVA de la obra (RN-F-13).
+         */
+        CorrectVatIn: {
+            /**
+             * Reason
+             * @description Sin él, el que corresponde a lo que ha pasado.
+             */
+            reason?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            cause: "wrong_vat";
+            /**
+             * Recipient Type
+             * @enum {string}
+             */
+            recipient_type: "private" | "community" | "business" | "rented_dwelling";
+            /** Dwelling Over Two Years */
+            dwelling_over_two_years: boolean | null;
+            /**
+             * Reverse Charge
+             * @default false
+             */
+            reverse_charge: boolean;
+            /** Lines */
+            lines?: components["schemas"]["CorrectLineVatIn"][];
+        };
+        /** CorrectableLineOut */
+        CorrectableLineOut: {
+            /** Position */
+            position: number;
+            /** Description */
+            description: string;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit: string | null;
+            /** Unit Price */
+            unit_price: string;
+            /** Discount Pct */
+            discount_pct: string | null;
+            /** Is Material */
+            is_material: boolean;
+            /** Outside Works */
+            outside_works: boolean;
+            /**
+             * Invoiced
+             * @description Base facturada hoy, con lo que ya ajustaron otras rectificativas.
+             */
+            invoiced: string;
+        };
         /** CorrectedInvoiceOut */
         CorrectedInvoiceOut: {
             /**
@@ -1286,6 +1654,76 @@ export interface components {
              * @description Lo que se le quita, en negativo.
              */
             base: string;
+        };
+        /** CorrectionCauseOut */
+        CorrectionCauseOut: {
+            /**
+             * Cause
+             * @enum {string}
+             */
+            cause: "wrong_data" | "wrong_amount" | "work_changed" | "wrong_vat" | "not_due";
+            /** Available */
+            available: boolean;
+            /**
+             * Reason
+             * @description Por qué no se puede usar.
+             */
+            reason: ("draft_exists" | "difference_corrective" | "guarantee" | "shared_correction" | "vat_increase" | "nothing_to_correct" | "exceeds_invoiced" | "not_overbilled") | null;
+            /**
+             * Correction Type
+             * @enum {string}
+             */
+            correction_type: "substitution" | "difference";
+            /**
+             * Invoice Class
+             * @description Provisional, pendiente del asesor fiscal.
+             * @enum {string}
+             */
+            invoice_class: "R1" | "R2" | "R3" | "R4";
+        };
+        /**
+         * CorrectionOptionsOut
+         * @description Qué se puede corregir de una factura emitida (``docs/08`` §10.2).
+         */
+        CorrectionOptionsOut: {
+            /**
+             * Draft Id
+             * @description El borrador de rectificativa que ya hay: se abre ese, no se crea otro.
+             */
+            draft_id: string | null;
+            /** Causes */
+            causes: components["schemas"]["CorrectionCauseOut"][];
+            /**
+             * Lines
+             * @description Vacía en un anticipo.
+             */
+            lines: components["schemas"]["CorrectableLineOut"][];
+            /**
+             * Gross Amount
+             * @description En un anticipo, lo facturado hoy con IVA incluido.
+             */
+            gross_amount: string | null;
+        };
+        /**
+         * CorrectionOut
+         * @description Lo que hace de una factura una rectificativa (RN-F-03).
+         */
+        CorrectionOut: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "substitution" | "difference";
+            /**
+             * Invoice Class
+             * @description Clase de la AEAT.
+             * @enum {string}
+             */
+            invoice_class: "R1" | "R2" | "R3" | "R4";
+            /** Reason */
+            reason: string;
+            /** Rectified */
+            rectified: components["schemas"]["RectifiedInvoiceOut"][];
         };
         /**
          * CorrectionProposalOut
@@ -1303,6 +1741,21 @@ export interface components {
             tax: string;
             /** Invoices */
             invoices: components["schemas"]["CorrectedInvoiceOut"][];
+        };
+        /**
+         * CorrectiveDraftIn
+         * @description Lo único que se edita; para cambiar las cantidades se borra y se empieza de nuevo.
+         */
+        CorrectiveDraftIn: {
+            /**
+             * Lock Version
+             * @description El `lock_version` que se leyó.
+             */
+            lock_version: number;
+            /** Reason */
+            reason: string;
+            /** Description */
+            description: string | null;
         };
         /**
          * CustomerCandidatesOut
@@ -1695,6 +2148,24 @@ export interface components {
             filename: string;
             document: components["schemas"]["DocumentSummaryOut"];
         };
+        /**
+         * InvoiceCountsOut
+         * @description Cuántas facturas hay en cada filtro, con la misma búsqueda.
+         */
+        InvoiceCountsOut: {
+            /** All */
+            all: number;
+            /** Draft */
+            draft: number;
+            /** Unpaid */
+            unpaid: number;
+            /** Overdue */
+            overdue: number;
+            /** Paid */
+            paid: number;
+            /** Refund Due */
+            refund_due: number;
+        };
         /** InvoiceCreateIn */
         InvoiceCreateIn: {
             /**
@@ -1952,6 +2423,10 @@ export interface components {
             pending_excess: components["schemas"]["PendingExcessOut"] | null;
             /** @description Solo en un borrador de fase final. */
             final: components["schemas"]["FinalPhaseOut"] | null;
+            /** @description Solo en una rectificativa. */
+            correction: components["schemas"]["CorrectionOut"] | null;
+            /** @description Solo en una emitida. */
+            settlement: components["schemas"]["SettlementOut"] | null;
             /**
              * Missing
              * @description Lo que falta para emitir hoy; vacío si se puede o si ya está emitida.
@@ -1967,6 +2442,17 @@ export interface components {
              * @description Se devuelve tal cual al cambiarla; si otro la guardó antes, 409.
              */
             lock_version: number;
+        };
+        /** InvoicePageOut */
+        InvoicePageOut: {
+            /** Items */
+            items: components["schemas"]["InvoiceSummaryOut"][];
+            /**
+             * Next Cursor
+             * @description `null` en la última página.
+             */
+            next_cursor: string | null;
+            counts: components["schemas"]["InvoiceCountsOut"];
         };
         /**
          * InvoicePartyOut
@@ -1989,6 +2475,58 @@ export interface components {
             id: string;
             /** Number */
             number: string;
+        };
+        /** InvoiceReferenceOut */
+        InvoiceReferenceOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Number */
+            number: string;
+        };
+        /**
+         * InvoiceSummaryOut
+         * @description Una factura en el listado (``docs/08`` §7).
+         */
+        InvoiceSummaryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "invoice" | "corrective";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "issued";
+            /** Phase */
+            phase: ("full" | "advance" | "progress" | "final") | null;
+            /** Number */
+            number: string | null;
+            customer: components["schemas"]["InvoiceCustomerOut"];
+            /** Description */
+            description: string | null;
+            /** Issue Date */
+            issue_date: string | null;
+            /** Due Date */
+            due_date: string | null;
+            /**
+             * Total
+             * @description `null` en un borrador al que le faltan datos para decidir el IVA.
+             */
+            total: string | null;
+            /** @description Solo en la factura más antigua sin sustituir de las que lo comparten: así no se cuenta dos veces. */
+            balance: components["schemas"]["BalanceOut"] | null;
+            /** @description La que lleva su saldo. */
+            balance_with: components["schemas"]["InvoiceReferenceOut"] | null;
+            substituted_by: components["schemas"]["InvoiceReferenceOut"] | null;
         };
         /** InvoiceTaxRowOut */
         InvoiceTaxRowOut: {
@@ -2094,6 +2632,8 @@ export interface components {
              * @description Llevará la marca «Documento de demostración».
              */
             demo: boolean;
+            /** @description En una rectificativa, el saldo que quedará al emitirla: si hay que devolver. */
+            balance_after: components["schemas"]["BalanceOut"] | null;
         };
         /** LineValues */
         LineValues: {
@@ -2163,6 +2703,86 @@ export interface components {
             field: "lines" | "line_price" | "recipient_type" | "dwelling_over_two_years";
             /** Line Id */
             line_id: string | null;
+        };
+        /**
+         * MovementIn
+         * @description Un cobro o una devolución.
+         */
+        MovementIn: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "payment" | "refund";
+            /**
+             * Amount
+             * @description Siempre en positivo.
+             */
+            amount: string;
+            /**
+             * Paid At
+             * Format: date
+             * @description No puede ser posterior a hoy.
+             */
+            paid_at: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "cash" | "card" | "transfer" | "bizum" | "cheque" | "deposit";
+        };
+        /**
+         * MovementOut
+         * @description Un cobro o una devolución. Uno anulado sigue a la vista, pero no cuenta.
+         */
+        MovementOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "payment" | "refund";
+            /** Amount */
+            amount: string;
+            /**
+             * Paid At
+             * Format: date
+             */
+            paid_at: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "cash" | "card" | "transfer" | "bizum" | "cheque" | "deposit";
+            /** @description La factura en la que se apuntó. */
+            invoice: components["schemas"]["InvoiceReferenceOut"];
+            /** Voided At */
+            voided_at: string | null;
+        };
+        /** OverbillingCorrectionIn */
+        OverbillingCorrectionIn: {
+            /**
+             * Lock Version
+             * @description El del borrador de la fase final.
+             */
+            lock_version: number;
+        };
+        /**
+         * OverdueOut
+         * @description Aviso de vencidas (RF-FA-14).
+         */
+        OverdueOut: {
+            /** Count */
+            count: number;
+            /**
+             * Amount
+             * @description Lo vencido, no el total de las facturas.
+             */
+            amount: string;
         };
         /** PartyValues */
         PartyValues: {
@@ -3091,6 +3711,31 @@ export interface components {
              */
             kind: "factura" | "presupuesto";
         };
+        /** RectifiedInvoiceOut */
+        RectifiedInvoiceOut: {
+            /**
+             * Invoice Id
+             * Format: uuid
+             */
+            invoice_id: string;
+            /** Number */
+            number: string;
+            /**
+             * Issue Date
+             * Format: date
+             */
+            issue_date: string;
+            /**
+             * Base
+             * @description Base rectificada; solo por sustitución.
+             */
+            base: string | null;
+            /**
+             * Tax
+             * @description Cuota rectificada; solo por sustitución.
+             */
+            tax: string | null;
+        };
         /** RegisterRequest */
         RegisterRequest: {
             /**
@@ -3117,6 +3762,33 @@ export interface components {
             type: string;
             /** Title */
             title: string;
+        };
+        /**
+         * RelatedInvoiceOut
+         * @description Otra factura que comparte el saldo.
+         */
+        RelatedInvoiceOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Number */
+            number: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "invoice" | "corrective";
+            /** Correction Type */
+            correction_type: ("substitution" | "difference") | null;
+            /**
+             * Issue Date
+             * Format: date
+             */
+            issue_date: string;
+            /** Total */
+            total: string;
         };
         /**
          * RemovedWorkOut
@@ -3185,6 +3857,30 @@ export interface components {
              * @description Una serie libre, si se encuentra.
              */
             proposed_series: string | null;
+        };
+        /**
+         * SettlementOut
+         * @description Cómo está el cobro de una factura emitida.
+         */
+        SettlementOut: {
+            balance: components["schemas"]["BalanceOut"];
+            /**
+             * Movements
+             * @description De todo el grupo, por fecha.
+             */
+            movements: components["schemas"]["MovementOut"][];
+            /**
+             * Shared With
+             * @description Las demás facturas del mismo saldo, de la más antigua a la última.
+             */
+            shared_with: components["schemas"]["RelatedInvoiceOut"][];
+            /** @description Si la hay, se cobra y se corrige esa (`/problemas/factura-ya-sustituida`). */
+            substituted_by: components["schemas"]["InvoiceReferenceOut"] | null;
+            /**
+             * Warn Methods
+             * @description Formas de pago que pueden hacer perder el 10 % de IVA (RN-F-13). Se avisa; no se impide.
+             */
+            warn_methods: ("cash" | "card" | "transfer" | "bizum" | "cheque" | "deposit")[];
         };
         /**
          * SpaceRequest
@@ -3540,6 +4236,145 @@ export interface components {
              * @enum {string}
              */
             reason: "quote_not_accepted" | "quote_invoiced" | "already_prepared" | "already_issued" | "no_works" | "no_prior_phases" | "phase_not_issued" | "prior_invoices_changed" | "overbilled" | "nothing_to_invoice" | "still_to_invoice";
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PaymentExceedsPendingProblem
+         * @description 409 `/problemas/cobro-superior-al-pendiente`: lo que queda por cobrar (RN-F-10).
+         */
+        PaymentExceedsPendingProblem: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "/problemas/cobro-superior-al-pendiente";
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: 409;
+            /**
+             * Detail
+             * @default null
+             */
+            detail: string | null;
+            /**
+             * Errors
+             * @default null
+             */
+            errors: components["schemas"]["FieldError"][] | null;
+            /** Pending */
+            pending: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * RefundExceedsOverpaidProblem
+         * @description 409 `/problemas/devolucion-superior-a-lo-cobrado-de-mas`: lo que hay que devolver.
+         */
+        RefundExceedsOverpaidProblem: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "/problemas/devolucion-superior-a-lo-cobrado-de-mas";
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: 409;
+            /**
+             * Detail
+             * @default null
+             */
+            detail: string | null;
+            /**
+             * Errors
+             * @default null
+             */
+            errors: components["schemas"]["FieldError"][] | null;
+            /** Refundable */
+            refundable: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * InvoiceSubstitutedProblem
+         * @description 409 `/problemas/factura-ya-sustituida`: la que la sustituye.
+         */
+        InvoiceSubstitutedProblem: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "/problemas/factura-ya-sustituida";
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: 409;
+            /**
+             * Detail
+             * @default null
+             */
+            detail: string | null;
+            /**
+             * Errors
+             * @default null
+             */
+            errors: components["schemas"]["FieldError"][] | null;
+            /**
+             * Substituted By
+             * Format: uuid
+             */
+            substituted_by: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CorrectionNotAvailableProblem
+         * @description 409 `/problemas/correccion-no-disponible`: por qué no se puede preparar.
+         */
+        CorrectionNotAvailableProblem: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "/problemas/correccion-no-disponible";
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: 409;
+            /**
+             * Detail
+             * @default null
+             */
+            detail: string | null;
+            /**
+             * Errors
+             * @default null
+             */
+            errors: components["schemas"]["FieldError"][] | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "draft_exists" | "difference_corrective" | "guarantee" | "shared_correction" | "vat_increase" | "nothing_to_correct" | "exceeds_invoiced" | "not_overbilled";
+            /**
+             * Extra Vat
+             * @description Con `vat_increase`, el IVA que ingresa el profesional.
+             */
+            extra_vat: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -6971,6 +7806,49 @@ export interface operations {
             };
         };
     };
+    list_invoices_api_invoices_get: {
+        parameters: {
+            query?: {
+                state?: "all" | "draft" | "unpaid" | "overdue" | "paid" | "refund_due";
+                q?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoicePageOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     create_invoice_api_invoices_post: {
         parameters: {
             query?: never;
@@ -7240,6 +8118,35 @@ export interface operations {
             };
             /** @description Datos no válidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_overdue_summary_api_invoices_overdue_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverdueOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7580,6 +8487,510 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["MissingIssueDataProblem"] | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    register_movement_api_invoices__invoice_id__payments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MovementIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["PaymentExceedsPendingProblem"] | components["schemas"]["RefundExceedsOverpaidProblem"] | components["schemas"]["InvoiceSubstitutedProblem"] | components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    void_movement_api_invoices__invoice_id__payments__payment_id__void_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_claim_api_invoices__invoice_id__claim_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["InvoiceSubstitutedProblem"] | components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_correction_options_api_invoices__invoice_id__corrections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorrectionOptionsOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CorrectionNotAvailableProblem"] | components["schemas"]["InvoiceSubstitutedProblem"] | components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_correction_api_invoices__invoice_id__corrections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectDataIn"] | components["schemas"]["CorrectAmountIn"] | components["schemas"]["CorrectVatIn"] | components["schemas"]["CorrectNotDueIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CorrectionNotAvailableProblem"] | components["schemas"]["InvoiceSubstitutedProblem"] | components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    correct_overbilling_api_invoices__invoice_id__overbilling_corrections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverbillingCorrectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceDraftsOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["CorrectionNotAvailableProblem"] | components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_corrective_draft_api_invoices__invoice_id__corrective_draft_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectiveDraftIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

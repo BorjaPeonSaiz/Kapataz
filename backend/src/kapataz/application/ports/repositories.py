@@ -11,9 +11,9 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Final, Protocol
 
-from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.billing.billing_record import BillingRecord
-from kapataz.domain.billing.ids import InvoiceId, QuoteId, QuoteVersionId
+from kapataz.domain.billing.ids import InvoiceId, PaymentId, QuoteId, QuoteVersionId
 from kapataz.domain.billing.invoice import Invoice
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.payment import Payment
@@ -259,6 +259,17 @@ class InvoiceRepository(Protocol):
         """Facturas, rectificativas y borradores que citan el presupuesto, por antigüedad."""
         ...
 
+    async def list_group(self, invoice_ids: Collection[InvoiceId]) -> tuple[Invoice, ...]:
+        """Las emitidas que comparten saldo con esas, incluidas, por antigüedad (ADR-037).
+
+        Son las unidas por rectificativas emitidas, en cualquier sentido.
+        """
+        ...
+
+    async def corrective_draft(self, invoice_ids: Collection[InvoiceId]) -> InvoiceId | None:
+        """El borrador de rectificativa que corrige alguna de esas facturas, si lo hay."""
+        ...
+
     async def save_draft(self, invoice: Invoice) -> Invoice:
         """Sustituye un borrador. Una factura emitida no se toca (RN-F-02).
 
@@ -278,9 +289,17 @@ class InvoiceRepository(Protocol):
 
 
 class PaymentRepository(Protocol):
+    """Movimientos de las facturas: solo se añaden y, si están mal, se anulan (ADR-037)."""
+
     async def add(self, payment: Payment) -> None: ...
 
-    async def list_for_invoice(self, invoice_id: InvoiceId) -> tuple[Payment, ...]: ...
+    async def list_for(self, invoice_ids: Collection[InvoiceId]) -> tuple[Payment, ...]:
+        """Cobros y devoluciones de esas facturas, también los anulados, por fecha."""
+        ...
+
+    async def void(self, payment_id: PaymentId, user_id: UserId, at: datetime) -> None:
+        """Anula un movimiento de la cuenta. Quien llama comprueba que se puede."""
+        ...
 
 
 class SeriesCounterRepository(Protocol):

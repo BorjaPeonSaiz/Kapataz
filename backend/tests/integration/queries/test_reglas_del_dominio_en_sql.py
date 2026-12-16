@@ -3,9 +3,9 @@
 Dos reglas del dinero se repiten en SQL por rendimiento, para no leer cada
 factura con sus líneas y sus cobros:
 
-- ``unpaid_invoices`` filtra en la base de datos las facturas cuyos cobros no
-  llegan a lo cobrable, para que el ``LIMIT`` cuente solo las pendientes. La
-  regla es ``collectible_amount`` y ``pending_balance`` (``domain.billing``).
+- ``unpaid_invoices`` filtra en la base de datos los saldos con algo pendiente,
+  para que el ``LIMIT`` cuente solo esos. La regla es ``invoice_balance``
+  (``domain.billing.balance``); ``test_saldo_en_sql`` la compara entera.
 - ``invoiced_documents`` suma en SQL lo que sustituye cada rectificativa. La
   regla es ``CorrectiveInvoice.rectified_totals`` y el neto,
   ``Invoice.net_invoiced``.
@@ -28,6 +28,7 @@ import pytest
 from kapataz.application.ports.billing_queries import DateRange, SourceKind
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.billing.balance import InvoiceBalance, invoice_balance, standing_invoices
 from kapataz.domain.billing.codes import CorrectionType, InvoiceType, RecipientType
 from kapataz.domain.billing.ids import InvoiceId, PaymentId
 from kapataz.domain.billing.invoice import (
@@ -39,16 +40,11 @@ from kapataz.domain.billing.invoice import (
 from kapataz.domain.billing.line_item import LineItem
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import Series
-from kapataz.domain.billing.payment import (
-    Payment,
-    PaymentMethod,
-    pending_amount,
-    pending_balance,
-)
+from kapataz.domain.billing.payment import Payment, PaymentMethod
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.customers.model import CustomerId
 from tests.billing_support import GENERAL, SEED_AT
-from tests.integration.queries.conftest import ISSUE_AT, Scenario, issue
+from tests.integration.queries.conftest import ISSUE_AT, TODAY, Scenario, issue
 
 pytestmark = pytest.mark.req("RF-CO-04")
 
@@ -178,17 +174,15 @@ async def _issued_ids(factory: UnitOfWorkFactory, tenant_id: TenantId) -> set[In
 
 async def _pending_by_domain(
     factory: UnitOfWorkFactory, tenant_id: TenantId
-) -> dict[InvoiceId, tuple[Money, Money]]:
-    """Lo cobrable y lo pendiente de cada emitida, del agregado y sus cobros."""
+) -> dict[InvoiceId, InvoiceBalance]:
+    """El saldo de cada grupo, de los agregados y sus cobros, en la factura que lo lleva."""
     expected = {}
     for invoice_id in await _issued_ids(factory, tenant_id):
         async with factory() as uow:
             await uow.set_tenant(tenant_id)
-            invoice = await uow.invoices.get(invoice_id)
-            payments = await uow.payments.list_for_invoice(invoice_id)
-        assert invoice is not None
-        collectible = invoice.totals.collectible
-        expected[invoice_id] = (collectible, pending_amount(collectible, payments))
+            group = await uow.invoices.list_group([invoice_id])
+            payments = await uow.payments.list_for([invoice.id for invoice in group])
+        expected[standing_invoices(group)[0].id] = invoice_balance(group, payments, TODAY.date())
     return expected
 
 
@@ -200,20 +194,25 @@ def test_lo_pendiente_que_filtra_el_sql_es_el_del_dominio(app_factory, scenario,
     async def unpaid():
         async with app_factory() as uow:
             await uow.set_tenant(tenant_id)
-            return await uow.billing_queries.unpaid_invoices(customer_id=None, limit=LIMIT)
+            return await uow.billing_queries.unpaid_invoices(
+                customer_id=None, limit=LIMIT, today=TODAY.date()
+            )
 
     rows = asyncio.run(unpaid())
 
-    by_domain = {invoice_id for invoice_id, (_, owed) in expected.items() if owed.is_positive()}
-    assert {InvoiceId(row.ref.id) for row in rows} == by_domain
-    for row in rows:
-        collectible, pending = expected[InvoiceId(row.ref.id)]
-        assert row.collectible == collectible
-        assert pending_balance(row.collectible, row.paid) == pending
+    assert {InvoiceId(row.ref.id): row.balance for row in rows} == {
+        invoice_id: balance
+        for invoice_id, balance in expected.items()
+        if balance.pending.is_positive()
+    }
     # Los casos frontera están en los dos lados de la comparación.
-    assert extras.withholding_paid.id not in by_domain
-    assert expected[extras.withholding_partial.id] == (_money("2280.00"), _money("1280.00"))
-    assert expected[extras.guarantee.id] == (_money("1210.00"), _money("1210.00"))
+    assert expected[extras.withholding_paid.id].pending.is_zero()
+    partial, guarantee = expected[extras.withholding_partial.id], expected[extras.guarantee.id]
+    assert (partial.collectible, partial.pending) == (_money("2280.00"), _money("1280.00"))
+    assert (guarantee.collectible, guarantee.pending) == (_money("1210.00"), _money("1210.00"))
+    # F1 con su rectificativa por diferencias: un solo saldo.
+    assert expected[scenario.f1.id].collectible == _money("1210.00")
+    assert scenario.r1.id not in expected
 
 
 @pytest.mark.req("RN-F-03")

@@ -5439,14 +5439,14 @@
         "description": "Con el cliente y, si se quiere, la descripción; lo demás se rellena en el borrador. No gasta número. 422 `/problemas/cliente-no-encontrado` si el cliente no es de la cuenta. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
         "operationId": "create_invoice_api_invoices_post",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/InvoiceCreateIn"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -5491,6 +5491,112 @@
           },
           "409": {
             "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Lista las facturas con su saldo",
+        "description": "Borradores primero y después las emitidas, de la más reciente a la más antigua. Con los filtros de cobro sale una por saldo (ADR-037). Búsqueda `q` en el número y el cliente (sin acentos ni mayúsculas) y paginación por `cursor`. `counts` da cuántas hay en cada filtro con esa búsqueda. 422 `/problemas/cursor-no-valido`.",
+        "operationId": "list_invoices_api_invoices_get",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "draft",
+                "unpaid",
+                "overdue",
+                "paid",
+                "refund_due"
+              ],
+              "type": "string",
+              "default": "all",
+              "title": "State"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoicePageOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5810,6 +5916,38 @@
           },
           "422": {
             "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invoices/overdue": {
+      "get": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Cuántas facturas han vencido y cuánto suma lo vencido",
+        "description": "Para el aviso al abrir la app (RF-FA-14).",
+        "operationId": "get_overdue_summary_api_invoices_overdue_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverdueOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6274,6 +6412,733 @@
           }
         }
       }
+    },
+    "/api/invoices/{invoice_id}/payments": {
+      "post": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Apunta un cobro o una devolución",
+        "description": "Con un cobro mayor que lo pendiente, 409 `/problemas/cobro-superior-al-pendiente` con `pending` (RN-F-10); con una devolución mayor que lo cobrado de más, 409 `/problemas/devolucion-superior-a-lo-cobrado-de-mas` con `refundable`. Los topes son los del saldo que comparte con sus rectificativas (ADR-037). 422 `/problemas/cobro-no-valido` si el importe no es mayor que cero o la fecha es futura. 409 `/problemas/factura-sin-emitir` si es un borrador. 409 `/problemas/factura-ya-sustituida` con `substituted_by`: se cobra y se corrige esa. 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "register_movement_api_invoices__invoice_id__payments_post",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovementIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PaymentExceedsPendingProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RefundExceedsOverpaidProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvoiceSubstitutedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoice_id}/payments/{payment_id}/void": {
+      "post": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Anula un cobro o una devolución mal apuntados",
+        "description": "Sigue a la vista, pero deja de contar. No tiene vuelta atrás: se apunta el bueno. 409 `/problemas/movimiento-ya-anulado`; 409 `/problemas/anulacion-no-permitida` si lo devuelto pasara a ser más que lo cobrado. 404 `/problemas/cobro-no-encontrado` si no es de las facturas que comparten el saldo. 409 `/problemas/factura-sin-emitir` si es un borrador. 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "void_movement_api_invoices__invoice_id__payments__payment_id__void_post",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          },
+          {
+            "name": "payment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Payment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoice_id}/claim": {
+      "get": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Mensaje para reclamar lo vencido",
+        "description": "Texto sin IA que el usuario edita y envía; no se guarda. Pide lo vencido, no todo lo pendiente (RF-FA-14). 409 `/problemas/factura-no-vencida` si no hay nada vencido. 409 `/problemas/factura-sin-emitir` si es un borrador. 409 `/problemas/factura-ya-sustituida` con `substituted_by`: se cobra y se corrige esa. 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue).",
+        "operationId": "get_claim_api_invoices__invoice_id__claim_get",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvoiceSubstitutedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoice_id}/corrections": {
+      "get": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Qué se puede corregir de una factura emitida",
+        "description": "Cada cosa que puede haber pasado, con la clase y el tipo de rectificativa que le corresponden y, si no se puede usar, el motivo. 409 `/problemas/correccion-no-disponible` con `reason` `difference_corrective` si es una rectificativa por diferencias: se corrige la original. 409 `/problemas/factura-sin-emitir` si es un borrador. 409 `/problemas/factura-ya-sustituida` con `substituted_by`: se cobra y se corrige esa. 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue).",
+        "operationId": "get_correction_options_api_invoices__invoice_id__corrections_get",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionOptionsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CorrectionNotAvailableProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvoiceSubstitutedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Prepara la rectificativa de una factura emitida",
+        "description": "Se manda qué ha pasado y cómo tenía que ser; la clase, el tipo y las diferencias los pone el servidor (RF-FA-04, RN-F-03). Sale un borrador, que se emite como los demás. 409 `/problemas/correccion-no-disponible` con `reason`; con `vat_increase`, también `extra_vat`, lo que tiene que ingresar el profesional (RN-F-13). 422 `/problemas/factura-no-valida` si lo que se manda no es de ese motivo o de esa factura. 409 `/problemas/factura-sin-emitir` si es un borrador. 409 `/problemas/factura-ya-sustituida` con `substituted_by`: se cobra y se corrige esa. 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "create_correction_api_invoices__invoice_id__corrections_post",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CorrectDataIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CorrectAmountIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CorrectVatIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CorrectNotDueIn"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "cause",
+                  "mapping": {
+                    "wrong_data": "#/components/schemas/CorrectDataIn",
+                    "wrong_amount": "#/components/schemas/CorrectAmountIn",
+                    "work_changed": "#/components/schemas/CorrectAmountIn",
+                    "wrong_vat": "#/components/schemas/CorrectVatIn",
+                    "not_due": "#/components/schemas/CorrectNotDueIn"
+                  }
+                },
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CorrectionNotAvailableProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvoiceSubstitutedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoice_id}/overbilling-corrections": {
+      "post": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Prepara las rectificativas de una obra facturada de más",
+        "description": "Sobre el borrador de la fase final con `outcome` `overbilled` (RN-F-12). Sale un borrador por tipo de IVA, con lo que no se ha hecho en el motivo. 409 `/problemas/correccion-no-disponible` con `reason` `not_overbilled` o `draft_exists`. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "correct_overbilling_api_invoices__invoice_id__overbilling_corrections_post",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverbillingCorrectionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceDraftsOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CorrectionNotAvailableProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoice_id}/corrective-draft": {
+      "put": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Guarda el motivo y la descripción del borrador de una rectificativa",
+        "description": "Es lo único que se edita: para cambiar las cantidades se borra y se empieza de nuevo. 422 `/problemas/factura-no-valida` si no es una rectificativa. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).",
+        "operationId": "update_corrective_draft_api_invoices__invoice_id__corrective_draft_put",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectiveDraftIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6352,6 +7217,95 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ApproveRequest"
+      },
+      "BalanceOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "partially_paid",
+              "paid",
+              "nothing_due",
+              "refund_due"
+            ],
+            "title": "Status"
+          },
+          "collectible": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Collectible",
+            "description": "Lo que se cobra en total."
+          },
+          "paid": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Paid",
+            "description": "Cobros menos devoluciones, sin los anulados."
+          },
+          "pending": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Pending",
+            "description": "Lo que queda por cobrar; `0.00` si no queda nada."
+          },
+          "refundable": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Refundable",
+            "description": "Lo que hay que devolver; `0.00` si nada."
+          },
+          "due_now": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Due Now",
+            "description": "De lo pendiente, lo que se cobra ya: sin la garantía que no ha vencido."
+          },
+          "overdue": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Overdue",
+            "description": "Lo vencido hoy: nunca más que lo pendiente."
+          },
+          "days_overdue": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days Overdue"
+          },
+          "next_due": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Due",
+            "description": "Vencimiento de lo más antiguo sin cobrar, haya pasado o no."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "collectible",
+          "paid",
+          "pending",
+          "refundable",
+          "due_now",
+          "overdue",
+          "days_overdue",
+          "next_due"
+        ],
+        "title": "BalanceOut",
+        "description": "Saldo que comparten una factura y sus rectificativas (ADR-037)."
       },
       "Body_upload_documents_api_documents_post": {
         "properties": {
@@ -6661,6 +7615,414 @@
         ],
         "title": "ChatRequest"
       },
+      "ClaimOut": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "overdue": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Overdue"
+          },
+          "due_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Due Date"
+          },
+          "has_iban": {
+            "type": "boolean",
+            "title": "Has Iban",
+            "description": "Sin IBAN en «Mis datos», el texto no dice dónde pagar."
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "overdue",
+          "due_date",
+          "has_iban"
+        ],
+        "title": "ClaimOut",
+        "description": "Mensaje para reclamar lo vencido; lo edita y lo envía el usuario."
+      },
+      "CorrectAmountIn": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1,
+                "pattern": "[^\\s\\x00-\\x1f]"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Sin él, el que corresponde a lo que ha pasado."
+          },
+          "cause": {
+            "type": "string",
+            "enum": [
+              "wrong_amount",
+              "work_changed"
+            ],
+            "title": "Cause"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CorrectLineIn"
+            },
+            "type": "array",
+            "maxItems": 300,
+            "title": "Lines",
+            "description": "Solo las que cambian."
+          },
+          "gross_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Amount",
+            "description": "En un anticipo, en vez de las líneas: lo cobrado de verdad."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cause"
+        ],
+        "title": "CorrectAmountIn",
+        "description": "Una cantidad o un precio equivocado, o un descuento, devolución o trabajo quitado."
+      },
+      "CorrectDataIn": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1,
+                "pattern": "[^\\s\\x00-\\x1f]"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Sin él, el que corresponde a lo que ha pasado."
+          },
+          "cause": {
+            "type": "string",
+            "const": "wrong_data",
+            "title": "Cause"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1,
+                "pattern": "[^\\s\\x00-\\x1f]"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "La descripción correcta; sin ella, la que tenía."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CorrectTextIn"
+            },
+            "type": "array",
+            "maxItems": 300,
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cause"
+        ],
+        "title": "CorrectDataIn",
+        "description": "Un dato mal. El cliente, el NIF y el domicilio se corrigen en la ficha del cliente."
+      },
+      "CorrectLineIn": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Position"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity",
+            "description": "`null` si ese trabajo no se ha hecho."
+          },
+          "unit_price": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Unit Price"
+          },
+          "discount_pct": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Pct"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "position",
+          "quantity",
+          "unit_price"
+        ],
+        "title": "CorrectLineIn",
+        "description": "Cómo tenía que ser una línea: nadie escribe la diferencia."
+      },
+      "CorrectLineVatIn": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Position"
+          },
+          "is_material": {
+            "type": "boolean",
+            "title": "Is Material"
+          },
+          "outside_works": {
+            "type": "boolean",
+            "title": "Outside Works"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "position",
+          "is_material",
+          "outside_works"
+        ],
+        "title": "CorrectLineVatIn"
+      },
+      "CorrectNotDueIn": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1,
+                "pattern": "[^\\s\\x00-\\x1f]"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Sin él, el que corresponde a lo que ha pasado."
+          },
+          "cause": {
+            "type": "string",
+            "const": "not_due",
+            "title": "Cause"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cause"
+        ],
+        "title": "CorrectNotDueIn",
+        "description": "La factura no tenía que existir, o era para otro cliente."
+      },
+      "CorrectTextIn": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Position"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "pattern": "[^\\s\\x00-\\x1f]",
+            "title": "Description"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "position",
+          "description"
+        ],
+        "title": "CorrectTextIn"
+      },
+      "CorrectVatIn": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1,
+                "pattern": "[^\\s\\x00-\\x1f]"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Sin él, el que corresponde a lo que ha pasado."
+          },
+          "cause": {
+            "type": "string",
+            "const": "wrong_vat",
+            "title": "Cause"
+          },
+          "recipient_type": {
+            "type": "string",
+            "enum": [
+              "private",
+              "community",
+              "business",
+              "rented_dwelling"
+            ],
+            "title": "Recipient Type"
+          },
+          "dwelling_over_two_years": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dwelling Over Two Years"
+          },
+          "reverse_charge": {
+            "type": "boolean",
+            "title": "Reverse Charge",
+            "default": false
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CorrectLineVatIn"
+            },
+            "type": "array",
+            "maxItems": 300,
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cause",
+          "recipient_type",
+          "dwelling_over_two_years"
+        ],
+        "title": "CorrectVatIn",
+        "description": "Los datos que deciden el IVA de la obra (RN-F-13)."
+      },
+      "CorrectableLineOut": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$",
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_price": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Unit Price"
+          },
+          "discount_pct": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Pct"
+          },
+          "is_material": {
+            "type": "boolean",
+            "title": "Is Material"
+          },
+          "outside_works": {
+            "type": "boolean",
+            "title": "Outside Works"
+          },
+          "invoiced": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Invoiced",
+            "description": "Base facturada hoy, con lo que ya ajustaron otras rectificativas."
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "description",
+          "quantity",
+          "unit",
+          "unit_price",
+          "discount_pct",
+          "is_material",
+          "outside_works",
+          "invoiced"
+        ],
+        "title": "CorrectableLineOut"
+      },
       "CorrectedInvoiceOut": {
         "properties": {
           "invoice_id": {
@@ -6686,6 +8048,172 @@
           "base"
         ],
         "title": "CorrectedInvoiceOut"
+      },
+      "CorrectionCauseOut": {
+        "properties": {
+          "cause": {
+            "type": "string",
+            "enum": [
+              "wrong_data",
+              "wrong_amount",
+              "work_changed",
+              "wrong_vat",
+              "not_due"
+            ],
+            "title": "Cause"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "draft_exists",
+                  "difference_corrective",
+                  "guarantee",
+                  "shared_correction",
+                  "vat_increase",
+                  "nothing_to_correct",
+                  "exceeds_invoiced",
+                  "not_overbilled"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Por qué no se puede usar."
+          },
+          "correction_type": {
+            "type": "string",
+            "enum": [
+              "substitution",
+              "difference"
+            ],
+            "title": "Correction Type"
+          },
+          "invoice_class": {
+            "type": "string",
+            "enum": [
+              "R1",
+              "R2",
+              "R3",
+              "R4"
+            ],
+            "title": "Invoice Class",
+            "description": "Provisional, pendiente del asesor fiscal."
+          }
+        },
+        "type": "object",
+        "required": [
+          "cause",
+          "available",
+          "reason",
+          "correction_type",
+          "invoice_class"
+        ],
+        "title": "CorrectionCauseOut"
+      },
+      "CorrectionOptionsOut": {
+        "properties": {
+          "draft_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Id",
+            "description": "El borrador de rectificativa que ya hay: se abre ese, no se crea otro."
+          },
+          "causes": {
+            "items": {
+              "$ref": "#/components/schemas/CorrectionCauseOut"
+            },
+            "type": "array",
+            "title": "Causes"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CorrectableLineOut"
+            },
+            "type": "array",
+            "title": "Lines",
+            "description": "Vacía en un anticipo."
+          },
+          "gross_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Amount",
+            "description": "En un anticipo, lo facturado hoy con IVA incluido."
+          }
+        },
+        "type": "object",
+        "required": [
+          "draft_id",
+          "causes",
+          "lines",
+          "gross_amount"
+        ],
+        "title": "CorrectionOptionsOut",
+        "description": "Qué se puede corregir de una factura emitida (``docs/08`` §10.2)."
+      },
+      "CorrectionOut": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "substitution",
+              "difference"
+            ],
+            "title": "Type"
+          },
+          "invoice_class": {
+            "type": "string",
+            "enum": [
+              "R1",
+              "R2",
+              "R3",
+              "R4"
+            ],
+            "title": "Invoice Class",
+            "description": "Clase de la AEAT."
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "rectified": {
+            "items": {
+              "$ref": "#/components/schemas/RectifiedInvoiceOut"
+            },
+            "type": "array",
+            "title": "Rectified"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "invoice_class",
+          "reason",
+          "rectified"
+        ],
+        "title": "CorrectionOut",
+        "description": "Lo que hace de una factura una rectificativa (RN-F-03)."
       },
       "CorrectionProposalOut": {
         "properties": {
@@ -6729,6 +8257,44 @@
         ],
         "title": "CorrectionProposalOut",
         "description": "La rectificativa que corresponde si se ha facturado de más (RN-F-12)."
+      },
+      "CorrectiveDraftIn": {
+        "properties": {
+          "lock_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Lock Version",
+            "description": "El `lock_version` que se leyó."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "pattern": "[^\\s\\x00-\\x1f]",
+            "title": "Reason"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lock_version",
+          "reason",
+          "description"
+        ],
+        "title": "CorrectiveDraftIn",
+        "description": "Lo único que se edita; para cambiar las cantidades se borra y se empieza de nuevo."
       },
       "CustomerCandidatesOut": {
         "properties": {
@@ -7801,6 +9367,45 @@
         ],
         "title": "ImportedOut"
       },
+      "InvoiceCountsOut": {
+        "properties": {
+          "all": {
+            "type": "integer",
+            "title": "All"
+          },
+          "draft": {
+            "type": "integer",
+            "title": "Draft"
+          },
+          "unpaid": {
+            "type": "integer",
+            "title": "Unpaid"
+          },
+          "overdue": {
+            "type": "integer",
+            "title": "Overdue"
+          },
+          "paid": {
+            "type": "integer",
+            "title": "Paid"
+          },
+          "refund_due": {
+            "type": "integer",
+            "title": "Refund Due"
+          }
+        },
+        "type": "object",
+        "required": [
+          "all",
+          "draft",
+          "unpaid",
+          "overdue",
+          "paid",
+          "refund_due"
+        ],
+        "title": "InvoiceCountsOut",
+        "description": "Cuántas facturas hay en cada filtro, con la misma búsqueda."
+      },
       "InvoiceCreateIn": {
         "properties": {
           "customer_id": {
@@ -8549,6 +10154,28 @@
             ],
             "description": "Solo en un borrador de fase final."
           },
+          "correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo en una rectificativa."
+          },
+          "settlement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettlementOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo en una emitida."
+          },
           "missing": {
             "items": {
               "type": "string",
@@ -8608,12 +10235,47 @@
           "warnings",
           "pending_excess",
           "final",
+          "correction",
+          "settlement",
           "missing",
           "created_at",
           "lock_version"
         ],
         "title": "InvoiceOut",
         "description": "Una factura o un borrador, con lo que le falta para emitirse."
+      },
+      "InvoicePageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InvoiceSummaryOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "`null` en la última página."
+          },
+          "counts": {
+            "$ref": "#/components/schemas/InvoiceCountsOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor",
+          "counts"
+        ],
+        "title": "InvoicePageOut"
       },
       "InvoicePartyOut": {
         "properties": {
@@ -8657,6 +10319,179 @@
           "number"
         ],
         "title": "InvoiceQuoteOut"
+      },
+      "InvoiceReferenceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number"
+        ],
+        "title": "InvoiceReferenceOut"
+      },
+      "InvoiceSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "invoice",
+              "corrective"
+            ],
+            "title": "Kind"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "issued"
+            ],
+            "title": "Status"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "full",
+                  "advance",
+                  "progress",
+                  "final"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/InvoiceCustomerOut"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total",
+            "description": "`null` en un borrador al que le faltan datos para decidir el IVA."
+          },
+          "balance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BalanceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo en la factura más antigua sin sustituir de las que lo comparten: así no se cuenta dos veces."
+          },
+          "balance_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceReferenceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "La que lleva su saldo."
+          },
+          "substituted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceReferenceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "phase",
+          "number",
+          "customer",
+          "description",
+          "issue_date",
+          "due_date",
+          "total",
+          "balance",
+          "balance_with",
+          "substituted_by"
+        ],
+        "title": "InvoiceSummaryOut",
+        "description": "Una factura en el listado (``docs/08`` §7)."
       },
       "InvoiceTaxRowOut": {
         "properties": {
@@ -8956,6 +10791,17 @@
             "type": "boolean",
             "title": "Demo",
             "description": "Llevará la marca «Documento de demostración»."
+          },
+          "balance_after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BalanceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "En una rectificativa, el saldo que quedará al emitirla: si hay que devolver."
           }
         },
         "type": "object",
@@ -8974,7 +10820,8 @@
           "extra_vat",
           "missing",
           "series_clash",
-          "demo"
+          "demo",
+          "balance_after"
         ],
         "title": "IssueSummaryOut",
         "description": "Lo que se confirma antes de emitir (``docs/08`` §9). No cambia nada."
@@ -9172,6 +11019,156 @@
           "line_id"
         ],
         "title": "MissingDataOut"
+      },
+      "MovementIn": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "payment",
+              "refund"
+            ],
+            "title": "Kind"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Amount",
+            "description": "Siempre en positivo."
+          },
+          "paid_at": {
+            "type": "string",
+            "format": "date",
+            "title": "Paid At",
+            "description": "No puede ser posterior a hoy."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "card",
+              "transfer",
+              "bizum",
+              "cheque",
+              "deposit"
+            ],
+            "title": "Method"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "amount",
+          "paid_at",
+          "method"
+        ],
+        "title": "MovementIn",
+        "description": "Un cobro o una devolución."
+      },
+      "MovementOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "payment",
+              "refund"
+            ],
+            "title": "Kind"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "paid_at": {
+            "type": "string",
+            "format": "date",
+            "title": "Paid At"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "card",
+              "transfer",
+              "bizum",
+              "cheque",
+              "deposit"
+            ],
+            "title": "Method"
+          },
+          "invoice": {
+            "$ref": "#/components/schemas/InvoiceReferenceOut",
+            "description": "La factura en la que se apuntó."
+          },
+          "voided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voided At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "amount",
+          "paid_at",
+          "method",
+          "invoice",
+          "voided_at"
+        ],
+        "title": "MovementOut",
+        "description": "Un cobro o una devolución. Uno anulado sigue a la vista, pero no cuenta."
+      },
+      "OverbillingCorrectionIn": {
+        "properties": {
+          "lock_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Lock Version",
+            "description": "El del borrador de la fase final."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lock_version"
+        ],
+        "title": "OverbillingCorrectionIn"
+      },
+      "OverdueOut": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Amount",
+            "description": "Lo vencido, no el total de las facturas."
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "amount"
+        ],
+        "title": "OverdueOut",
+        "description": "Aviso de vencidas (RF-FA-14)."
       },
       "PartyValues": {
         "properties": {
@@ -11569,6 +13566,59 @@
         ],
         "title": "ReclassifyRequest"
       },
+      "RectifiedInvoiceOut": {
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Invoice Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "issue_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Issue Date"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base",
+            "description": "Base rectificada; solo por sustitución."
+          },
+          "tax": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax",
+            "description": "Cuota rectificada; solo por sustitución."
+          }
+        },
+        "type": "object",
+        "required": [
+          "invoice_id",
+          "number",
+          "issue_date",
+          "base",
+          "tax"
+        ],
+        "title": "RectifiedInvoiceOut"
+      },
       "RegisterRequest": {
         "properties": {
           "email": {
@@ -11621,6 +13671,63 @@
           "title"
         ],
         "title": "RejectedOut"
+      },
+      "RelatedInvoiceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "invoice",
+              "corrective"
+            ],
+            "title": "Kind"
+          },
+          "correction_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "substitution",
+                  "difference"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Type"
+          },
+          "issue_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Issue Date"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "correction_type",
+          "issue_date",
+          "total"
+        ],
+        "title": "RelatedInvoiceOut",
+        "description": "Otra factura que comparte el saldo."
       },
       "RemovedWorkOut": {
         "properties": {
@@ -11791,6 +13898,66 @@
         ],
         "title": "SeriesClashOut",
         "description": "La serie parece la de las facturas importadas de este año (D4)."
+      },
+      "SettlementOut": {
+        "properties": {
+          "balance": {
+            "$ref": "#/components/schemas/BalanceOut"
+          },
+          "movements": {
+            "items": {
+              "$ref": "#/components/schemas/MovementOut"
+            },
+            "type": "array",
+            "title": "Movements",
+            "description": "De todo el grupo, por fecha."
+          },
+          "shared_with": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedInvoiceOut"
+            },
+            "type": "array",
+            "title": "Shared With",
+            "description": "Las demás facturas del mismo saldo, de la más antigua a la última."
+          },
+          "substituted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceReferenceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Si la hay, se cobra y se corrige esa (`/problemas/factura-ya-sustituida`)."
+          },
+          "warn_methods": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "cash",
+                "card",
+                "transfer",
+                "bizum",
+                "cheque",
+                "deposit"
+              ]
+            },
+            "type": "array",
+            "title": "Warn Methods",
+            "description": "Formas de pago que pueden hacer perder el 10 % de IVA (RN-F-13). Se avisa; no se impide."
+          }
+        },
+        "type": "object",
+        "required": [
+          "balance",
+          "movements",
+          "shared_with",
+          "substituted_by",
+          "warn_methods"
+        ],
+        "title": "SettlementOut",
+        "description": "Cómo está el cobro de una factura emitida."
       },
       "SpaceRequest": {
         "properties": {
@@ -12672,6 +14839,269 @@
           "reason"
         ],
         "title": "PhaseNotAvailableProblem",
+        "type": "object"
+      },
+      "PaymentExceedsPendingProblem": {
+        "additionalProperties": true,
+        "description": "409 `/problemas/cobro-superior-al-pendiente`: lo que queda por cobrar (RN-F-10).",
+        "properties": {
+          "type": {
+            "const": "/problemas/cobro-superior-al-pendiente",
+            "title": "Type",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "status": {
+            "const": 409,
+            "title": "Status",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detail"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldError"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Errors"
+          },
+          "pending": {
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Pending",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "pending"
+        ],
+        "title": "PaymentExceedsPendingProblem",
+        "type": "object"
+      },
+      "RefundExceedsOverpaidProblem": {
+        "additionalProperties": true,
+        "description": "409 `/problemas/devolucion-superior-a-lo-cobrado-de-mas`: lo que hay que devolver.",
+        "properties": {
+          "type": {
+            "const": "/problemas/devolucion-superior-a-lo-cobrado-de-mas",
+            "title": "Type",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "status": {
+            "const": 409,
+            "title": "Status",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detail"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldError"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Errors"
+          },
+          "refundable": {
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Refundable",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "refundable"
+        ],
+        "title": "RefundExceedsOverpaidProblem",
+        "type": "object"
+      },
+      "InvoiceSubstitutedProblem": {
+        "additionalProperties": true,
+        "description": "409 `/problemas/factura-ya-sustituida`: la que la sustituye.",
+        "properties": {
+          "type": {
+            "const": "/problemas/factura-ya-sustituida",
+            "title": "Type",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "status": {
+            "const": 409,
+            "title": "Status",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detail"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldError"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Errors"
+          },
+          "substituted_by": {
+            "format": "uuid",
+            "title": "Substituted By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "substituted_by"
+        ],
+        "title": "InvoiceSubstitutedProblem",
+        "type": "object"
+      },
+      "CorrectionNotAvailableProblem": {
+        "additionalProperties": true,
+        "description": "409 `/problemas/correccion-no-disponible`: por qué no se puede preparar.",
+        "properties": {
+          "type": {
+            "const": "/problemas/correccion-no-disponible",
+            "title": "Type",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "status": {
+            "const": 409,
+            "title": "Status",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detail"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldError"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Errors"
+          },
+          "reason": {
+            "enum": [
+              "draft_exists",
+              "difference_corrective",
+              "guarantee",
+              "shared_correction",
+              "vat_increase",
+              "nothing_to_correct",
+              "exceeds_invoiced",
+              "not_overbilled"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "extra_vat": {
+            "anyOf": [
+              {
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Con `vat_increase`, el IVA que ingresa el profesional.",
+            "title": "Extra Vat"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "reason",
+          "extra_vat"
+        ],
+        "title": "CorrectionNotAvailableProblem",
         "type": "object"
       },
       "ChatEntityOut": {

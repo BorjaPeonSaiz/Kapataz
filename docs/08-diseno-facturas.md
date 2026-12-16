@@ -49,9 +49,14 @@ No fija la forma del JSON; es la información que hace falta. Los nombres de los
 | `faltan-datos-obligatorios` | 422 | RN-F-06, con la lista `missing` (ya existe en el dominio) |
 | `fase-no-disponible` | 409 | Esa fase no se puede preparar, emitir o cerrar ahora; lleva el motivo (`reason`, §8.3) |
 | `fase-no-valida` | 422 | Las líneas de la final no valen: los trabajos suman menos de cero o alguno no es de la obra |
-| `factura-ya-sustituida` | 409 | Corregir una que ya tiene sustituta (ADR-037) |
-| `cobro-superior-al-pendiente` | 409 | RN-F-10, con lo pendiente (ya existe en el dominio) |
-| `devolucion-superior-a-lo-cobrado-de-mas` | 409 | Con lo que hay que devolver |
+| `factura-ya-sustituida` | 409 | Cobrar, reclamar o corregir una que ya tiene sustituta (ADR-037). Lleva cuál (`substituted_by`) |
+| `factura-sin-emitir` | 409 | Cobrar, reclamar o corregir un borrador |
+| `factura-no-vencida` | 409 | Reclamar sin nada vencido |
+| `correccion-no-disponible` | 409 | Esa corrección no se puede preparar; lleva el motivo (`reason`, §10.2) |
+| `cobro-superior-al-pendiente` | 409 | RN-F-10, con lo pendiente (`pending`) |
+| `cobro-no-valido` | 422 | Importe que no es mayor que cero, o fecha futura |
+| `cobro-no-encontrado` | 404 | Anular un movimiento que no es de esa factura ni de las que comparten su saldo |
+| `devolucion-superior-a-lo-cobrado-de-mas` | 409 | Con lo que hay que devolver (`refundable`) |
 | `movimiento-ya-anulado` | 409 | Anular dos veces |
 | `anulacion-no-permitida` | 409 | Lo devuelto pasaría a ser más que lo cobrado |
 | `factura-no-encontrada` | 404 | No existe o es de otra cuenta (RN-10) |
@@ -204,7 +209,7 @@ Parte del boceto de `docs/02` §Diseño y de la mecánica de 07 §4 (tarjeta enl
 +--------------------------------------+
 ```
 
-- **Orden:** borradores primero, por última edición; después las emitidas, de la más reciente a la más antigua.
+- **Orden:** borradores primero, del más reciente al más antiguo según cuándo se crearon; después las emitidas, de la más reciente a la más antigua.
 - **Filtros** (`?estado=`): Todas, Borradores, Sin cobrar (incluye cobradas en parte y vencidas), Vencidas, Cobradas. Además, en su propia fila si hay alguna, «Hay que devolver».
 - **Aviso de vencidas (RF-FA-14):** arriba, con el número y el importe vencido, no el total de las facturas. Lo mismo, en una línea y con enlace, sobre el chat vacío, que es donde se abre la app: cumple «cuando abro la app veo un aviso».
 - **Facturas que comparten saldo:** lo pendiente se escribe solo en la más antigua sin sustituir; las demás dicen «Saldo con F-2026-0012». Así la suma que haga el usuario a ojo no cuenta dos veces.
@@ -283,7 +288,7 @@ El motivo llega como código y la pantalla pone el texto:
 | Caso | Qué se ve |
 |---|---|
 | Lo hecho es menos que lo facturado | Aviso y el primario pasa a «Preparar rectificativa». Se crea el borrador de la rectificativa, o uno por tipo de IVA, con lo que no se ha hecho detallado en el motivo |
-| Lo hecho es justo lo facturado | «No queda nada por facturar.» El primario es «Dar la obra por facturada»: pasa el presupuesto a «Facturado» sin emitir una factura de 0,00 €. Es también el último paso después de emitir la rectificativa del caso anterior. Se cierra con el borrador de la final a cero (`POST /api/quotes/{id}/close-billing`), que se borra |
+| Lo hecho es justo lo facturado | «No queda nada por facturar.» El primario es «Dar la obra por facturada»: pasa el presupuesto a «Facturado» sin emitir una factura de 0,00 €. Es también el último paso después de emitir la rectificativa del caso anterior; antes, la pantalla guarda otra vez el borrador de la final para poner al día sus restas (`prior_invoices_changed`). Se cierra con el borrador de la final a cero (`POST /api/quotes/{id}/close-billing`), que se borra |
 
 **Dos tipos de IVA (D8).** Antes de crear: «Se van a preparar dos facturas: la obra al 10 % y lo que solo vendes, al 21 %. Emites cada una por separado.» Al crear, se abre la de la obra, con enlace a la otra. Las líneas de fuera de la obra no se ofrecen en el anticipo ni en la certificación.
 
@@ -380,18 +385,34 @@ La correspondencia con R1 y R4 es provisional y va a la lista del asesor fiscal.
 Reglas:
 
 - Copia el destinatario, la vivienda, la inversión y la retención de la original.
-- Solo un borrador de rectificativa por factura; si ya existe, «Corregir» lo abre.
+- Solo un borrador de rectificativa entre las facturas que comparten saldo; si ya existe, «Corregir» lo abre.
+- Una segunda corrección parte de lo que dejó la primera: cada línea guarda cuál corrige, así que no se resta dos veces.
+- Un anticipo se corrige por lo cobrado de verdad, con IVA incluido, no por líneas.
+- Al sustituir, la nueva hereda el vencimiento; si ya pasó, vence el día en que se emite.
 - Una factura sustituida no se corrige: se enlaza la que la sustituye.
 - Con garantía, solo por diferencias (ADR-037). Si el error es de un dato, se explica y se remite a la gestoría.
-- **El IVA no se sube a un particular** (RN-F-13): si el cambio pasa del 10 % al 21 % y el destinatario es un particular, no se prepara la rectificativa. «A un particular no se le puede subir el IVA de una factura ya emitida. Te tocará ingresar a ti 110,00 €. Habla con tu gestoría.»
+- **El IVA no se sube a un particular** (RN-F-13): si el cambio pasa del 10 % al 21 % y el destinatario es un particular o una comunidad de propietarios, no se prepara la rectificativa. «A un particular no se le puede subir el IVA de una factura ya emitida. Te tocará ingresar a ti 110,00 €. Habla con tu gestoría.»
+
+El motivo por el que no se puede corregir llega como código, al abrir la pantalla y al crear el borrador:
+
+| `reason` | Qué pasa |
+|---|---|
+| `draft_exists` | Ya hay un borrador de rectificativa: se abre ese |
+| `difference_corrective` | Es una rectificativa por diferencias: se corrige la factura original |
+| `guarantee` | Tiene garantía y ese motivo la sustituiría |
+| `shared_correction` | Una rectificativa ya la corrigió junto con otras: solo admite cambios por diferencias |
+| `vat_increase` | Subiría el IVA a un particular o a una comunidad; `extra_vat` es lo que ingresa el profesional |
+| `nothing_to_correct` | Los valores nuevos son los que ya hay, o no queda nada facturado |
+| `exceeds_invoiced` | Quitaría más de lo que queda facturado |
+| `not_overbilled` | La fase final no está facturada de más (`POST /api/invoices/{id}/overbilling-corrections`) |
 
 ### 10.3 Reclamar (RF-FA-14)
 
 Hoja con el texto ya escrito por el servidor, editable, y los botones «Compartir» y «Copiar». Casilla «Adjuntar la factura», marcada, si el navegador admite compartir ficheros. Lo que se edite no se guarda. Plantilla:
 
-> Hola: te escribo por la factura F-2026-0012, del 11/11/2026, que venció el 11/12/2026. Quedan 480,00 € por pagar. Puedes hacer la transferencia a la cuenta ES00 0000 0000 0000 0000 0000. Si ya la has hecho, no tengas en cuenta este mensaje. Gracias. {nombre comercial o nombre}
+> Hola: te escribo por la factura F-2026-0012, del 11/11/2026, que venció el 11/12/2026. Quedan 480,00 € por pagar. Puedes hacer la transferencia a la cuenta ES00 0000 0000 0000 0000 0000. Si ya lo has pagado, no tengas en cuenta este mensaje. Gracias. {nombre comercial o nombre}
 
-Sin IBAN, se quita esa frase. El importe es lo vencido, no todo lo pendiente. El texto lleva datos personales: no va a los logs ni a Claude.
+Sin IBAN, se quita la frase de la cuenta. El importe es lo vencido, no todo lo pendiente. Si comparte saldo, se cita la factura que lo lleva en el listado. El texto lleva datos personales: no va a los logs ni a Claude.
 
 ### 10.4 Historial (RF-FA-08)
 
@@ -576,7 +597,7 @@ Prefijo CA-FA. Entre paréntesis, la fase que los cumple en la interfaz.
 
 ## 17. Lo que se ha decidido al escribir esto
 
-La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada. Borja confirmó E1, E2 y E3 el 16/12/2026; puede cambiar las demás antes de la fase indicada.
+La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada. Borja confirmó E1 a E5 el 16/12/2026; puede cambiar las demás antes de la fase indicada.
 
 | # | Decisión | Fase |
 |---|---|---|

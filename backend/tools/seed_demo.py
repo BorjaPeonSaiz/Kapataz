@@ -117,6 +117,7 @@ from kapataz.application.use_cases.demo_space import (
     DemoPendingReview,
     LoadedDemoSpace,
 )
+from kapataz.application.use_cases.invoices.movements import MovementInput, RegisterMovement
 from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.application.use_cases.quotes.send_quote import SendQuote
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
@@ -125,10 +126,10 @@ from kapataz.bootstrap import build_embeddings
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.billing.billing_record import SystemInfo
-from kapataz.domain.billing.ids import InvoiceId, PaymentId, QuoteId, QuoteLineId, QuoteVersionId
+from kapataz.domain.billing.ids import InvoiceId, QuoteId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import DocumentNumber, Series
-from kapataz.domain.billing.payment import Payment, check_payment
+from kapataz.domain.billing.payment import PaymentKind
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.quote import (
     PriceSource,
@@ -485,7 +486,7 @@ async def issue_demo_billing(
     Cada factura nace como borrador y se emite con ``IssueInvoice``, con un
     reloj fijo en su fecha de expedición: número del contador, registro de
     alta encadenado y comprobaciones del dominio (RN-F-01, RN-F-04, RN-F-06,
-    RN-F-07, RN-F-13). Los cobros pasan por ``check_payment`` (RN-F-10).
+    RN-F-07, RN-F-13). Los cobros se apuntan con ``RegisterMovement`` (RN-F-10).
     """
     for item in sorted(billing.invoices, key=lambda i: i.invoice.issue_date):
         await _issue(uow_factory, tenant_id, user_id, data, item)
@@ -529,26 +530,21 @@ async def _issue(
     if str(issued.number) != planned.number:
         msg = f"La factura de ejemplo salió con el número {issued.number}, no {planned.number}."
         raise DemoBillingError(msg)
-    if not item.payments:
-        return
-    async with uow_factory() as uow:
-        await uow.set_tenant(tenant_id)
-        payments = list(await uow.payments.list_for_invoice(issued.id))
-        for planned_payment in item.payments:
-            amount = Money(planned_payment.amount)
-            check_payment(issued.totals.collectible, payments, amount)
-            payment = Payment(
-                id=PaymentId(uuid4()),
-                tenant_id=tenant_id,
-                invoice_id=issued.id,
-                amount=amount,
+    for planned_payment in item.payments:
+        register = RegisterMovement(
+            uow_factory, FrozenClock(_at(planned_payment.paid_at)), FakeSubscriptions()
+        )
+        await register.execute(
+            tenant_id,
+            user_id,
+            issued.id,
+            MovementInput(
+                kind=PaymentKind.PAYMENT,
+                amount=Money(planned_payment.amount),
                 paid_at=planned_payment.paid_at,
                 method=planned_payment.method,
-                created_at=_at(planned_payment.paid_at),
-            )
-            await uow.payments.add(payment)
-            payments.append(payment)
-        await uow.commit()
+            ),
+        )
 
 
 def demo_history(trade: Trade, seed: int, clock: Clock) -> tuple[HistoryDocument, ...]:

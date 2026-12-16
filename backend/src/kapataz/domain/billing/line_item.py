@@ -15,6 +15,18 @@ MAX_LINE_DESCRIPTION_LENGTH = 1000
 
 
 @dataclass(frozen=True, slots=True)
+class RectifiedLine:
+    """Línea de una factura emitida que corrige otra de una rectificativa (RN-F-03)."""
+
+    invoice_id: InvoiceId
+    position: int
+
+    def __post_init__(self) -> None:
+        if self.position < 1:
+            raise InvalidLineItemError("Las líneas de una factura se numeran desde 1.")
+
+
+@dataclass(frozen=True, slots=True)
 class LineItem:
     """Concepto concreto con cantidad y precio dentro de una factura.
 
@@ -27,6 +39,8 @@ class LineItem:
       anterior en la fase final (``PRIOR_INVOICE``, RN-F-12).
     - ``unit`` es la que se imprime («ud», «m2», «h»), como en el presupuesto;
       puede faltar.
+    - ``rectifies`` es, en una rectificativa por diferencias, la línea que
+      corrige. Con ella, una segunda corrección sabe lo que ya se ajustó.
     """
 
     description: str
@@ -39,6 +53,7 @@ class LineItem:
     quote_line_id: QuoteLineId | None = None
     prior_invoice_id: InvoiceId | None = None
     unit: str | None = None
+    rectifies: RectifiedLine | None = None
 
     def __post_init__(self) -> None:
         _check_description(self.description)
@@ -55,7 +70,14 @@ class LineItem:
             msg = "Solo una línea que resta una factura anterior, y siempre, la cita."
             raise InvalidLineItemError(msg)
         if self.origin is LineOrigin.PRIOR_INVOICE:
-            _check_prior_invoice_line(self)
+            _check_single_amount(self)
+            if self.unit_price.is_positive():
+                raise InvalidLineItemError("La resta de una factura anterior no suma.")
+        if self.rectifies is not None:
+            if self.origin is not None:
+                msg = "Una diferencia corrige una línea; no viene del presupuesto."
+                raise InvalidLineItemError(msg)
+            _check_single_amount(self)
         # Una base que pasa del máximo de Money se rechaza al crear la línea.
         _ = self.base
 
@@ -86,16 +108,16 @@ def _check_description(description: str) -> None:
         raise InvalidLineItemError(msg)
 
 
-def _check_prior_invoice_line(line: LineItem) -> None:
-    # Resta la base entera de una factura ya emitida: una unidad a precio
-    # negativo, sin descuento ni marcas de obra que alteren el 40 %.
+def _check_single_amount(line: LineItem) -> None:
+    # La resta de una factura anterior o la diferencia de una línea es una
+    # base: una unidad a ese precio, sin descuento ni marcas de obra que
+    # alteren el 40 %.
     if (
         line.quantity != Quantity.one()
-        or line.unit_price.is_positive()
         or line.discount is not None
         or line.is_material
         or line.outside_works
         or line.unit is not None
     ):
-        msg = "La resta de una factura anterior es una unidad a precio no positivo, sin más."
+        msg = "Una resta o una diferencia es una unidad a su precio, sin más."
         raise InvalidLineItemError(msg)

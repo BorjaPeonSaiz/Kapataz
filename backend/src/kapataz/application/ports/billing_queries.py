@@ -57,6 +57,7 @@ from typing import Final, Protocol
 from uuid import UUID
 
 from kapataz.application.errors import ApplicationError
+from kapataz.domain.billing.balance import InvoiceBalance
 from kapataz.domain.billing.codes import CorrectionType
 from kapataz.domain.billing.ids import QuoteVersionId
 from kapataz.domain.billing.invoiced import NetInvoiced, net_invoiced
@@ -250,24 +251,18 @@ class QuoteSummary:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class UnpaidInvoice:
-    """Una factura emitida con cobros por debajo de lo cobrable (RF-FA-06).
+    """Una factura emitida con algo por cobrar (RF-FA-06).
 
-    ``collectible`` es el total menos la retención de IRPF (incluye la
-    garantía, que se cobra al vencer): el adaptador lo calcula con
-    ``calculation.collectible_amount`` sobre los importes guardados, la misma
-    regla que ``InvoiceTotals.collectible``. ``paid`` es la suma de sus
-    cobros. ``substituted`` dice si una rectificativa emitida por sustitución
-    la reemplaza, y ``corrected_by_difference``, si alguna por diferencias la
-    corrige.
+    ``balance`` es el que comparte con sus rectificativas (ADR-037): sale una
+    fila por saldo, la de la factura más antigua sin sustituir.
+    ``corrected_by_difference`` dice si alguna la corrige por diferencias, para
+    explicar por qué lo pendiente no es su total.
     """
 
     ref: SourceRef
     customer_id: CustomerId
     customer_name: str = field(repr=False)
-    collectible: Money
-    paid: Money
-    due_date: date | None
-    substituted: bool
+    balance: InvoiceBalance
     corrected_by_difference: bool
 
 
@@ -346,11 +341,11 @@ class BillingQueries(Protocol):
         ...
 
     async def unpaid_invoices(
-        self, *, customer_id: CustomerId | None, limit: int
+        self, *, customer_id: CustomerId | None, limit: int, today: date
     ) -> tuple[UnpaidInvoice, ...]:
-        """Facturas emitidas cuyos cobros no llegan a lo cobrable, por vencimiento.
+        """Facturas emitidas con algo por cobrar, por vencimiento; ``today``, en España.
 
-        Primero las que vencen antes (sin vencimiento, al final). El histórico
+        Primero lo que vence antes (sin vencimiento, al final). El histórico
         no sabe de cobros y no sale.
         """
         ...

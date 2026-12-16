@@ -217,9 +217,7 @@ def test_los_cobros_salen_por_fecha_de_cobro_de_registro_e_id(factory: Any) -> N
     for item in (late, early_registered_late, early):
         _in_tenant(factory, tenant_id, partial(_add_payment, item))
 
-    loaded = _in_tenant(
-        factory, tenant_id, lambda uow: uow.payments.list_for_invoice(issued.invoice.id)
-    )
+    loaded = _in_tenant(factory, tenant_id, lambda uow: uow.payments.list_for([issued.invoice.id]))
 
     assert loaded == (early, early_registered_late, late)
 

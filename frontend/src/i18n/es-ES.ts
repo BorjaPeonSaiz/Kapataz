@@ -137,6 +137,18 @@ export default {
         "Ya hay una factura de esta serie con una fecha posterior. No se ha emitido nada.",
       invoiceNegative: "El importe de una factura no puede ser negativo.",
       documentNumberInvalid: "El número de la factura no es válido.",
+      invoiceNotIssued: "Esta factura todavía no está emitida.",
+      invoiceSubstituted: "Esta factura ya la sustituye otra. Usa la nueva.",
+      invoiceNotOverdue: "Esta factura no tiene nada vencido.",
+      paymentNotFound: "Ese cobro no existe.",
+      paymentInvalid:
+        "El cobro no es válido. El importe tiene que ser mayor que cero y la fecha, de hoy o anterior.",
+      paymentExceedsPending: "Es más de lo que queda por cobrar.",
+      refundExceedsOverpaid: "Es más de lo que hay que devolver.",
+      paymentAlreadyVoided: "Ya estaba anulado.",
+      voidNotAllowed:
+        "No se puede anular: se habría devuelto más de lo cobrado. Anula antes la devolución.",
+      correctionUnavailable: "Ahora no se puede preparar esa corrección.",
       billingRule:
         "No se ha podido completar la acción y no se ha guardado nada. Inténtalo de nuevo; si sigue igual, escríbenos.",
       unknown:

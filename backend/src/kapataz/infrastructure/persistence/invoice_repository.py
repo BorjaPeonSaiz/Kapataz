@@ -15,12 +15,13 @@ pero no le vuelve a aplicar las reglas de emisión, para que una regla más
 estricta no impida leer lo que ya se emitió (RN-F-02).
 """
 
+from collections.abc import Collection
 from dataclasses import replace
 from decimal import Decimal
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, delete, select, update
+from sqlalchemy import ColumnElement, Select, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kapataz.domain.accounts.email_address import EmailAddress
@@ -46,7 +47,7 @@ from kapataz.domain.billing.invoice import (
     IssuedAmounts,
     RectifiedInvoice,
 )
-from kapataz.domain.billing.line_item import LineItem
+from kapataz.domain.billing.line_item import LineItem, RectifiedLine
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.party import IssuerContact, Party
 from kapataz.domain.billing.quantity import Percentage, Quantity
@@ -123,6 +124,57 @@ class SqlInvoiceRepository:
         # Pocas por presupuesto: una por fase y tipo de IVA.
         found = [await self.get(InvoiceId(invoice_id)) for invoice_id in ids.all()]
         return tuple(invoice for invoice in found if invoice is not None)
+
+    async def list_group(self, invoice_ids: Collection[InvoiceId]) -> tuple[Invoice, ...]:
+        found = set(invoice_ids)
+        # Una vuelta por cada eslabón de la cadena de rectificativas: una o dos.
+        while True:
+            rows = await self._session.execute(
+                self._corrections(InvoiceStatus.ISSUED).where(
+                    or_(
+                        InvoiceCorrectionRow.corrective_invoice_id.in_(list(found)),
+                        InvoiceCorrectionRow.rectified_invoice_id.in_(list(found)),
+                    )
+                )
+            )
+            linked = {InvoiceId(invoice_id) for row in rows for invoice_id in row}
+            if linked <= found:
+                break
+            found |= linked
+        invoices = [await self.get(invoice_id) for invoice_id in found]
+        return tuple(
+            sorted(
+                (invoice for invoice in invoices if invoice is not None and invoice.is_issued),
+                key=lambda invoice: (invoice.issued_at, invoice.id),
+            )
+        )
+
+    async def corrective_draft(self, invoice_ids: Collection[InvoiceId]) -> InvoiceId | None:
+        found = await self._session.scalar(
+            self._corrections(InvoiceStatus.DRAFT)
+            .where(InvoiceCorrectionRow.rectified_invoice_id.in_(list(invoice_ids)))
+            .order_by(InvoiceRow.created_at, InvoiceRow.id)
+            .limit(1)
+        )
+        return None if found is None else InvoiceId(found)
+
+    def _corrections(self, status: InvoiceStatus) -> Select[UUID, UUID]:
+        """Cada cita de las rectificativas en ese estado: la que corrige y la corregida."""
+        return (
+            select(
+                InvoiceCorrectionRow.corrective_invoice_id,
+                InvoiceCorrectionRow.rectified_invoice_id,
+            )
+            .join(
+                InvoiceRow,
+                (InvoiceRow.tenant_id == InvoiceCorrectionRow.tenant_id)
+                & (InvoiceRow.id == InvoiceCorrectionRow.corrective_invoice_id),
+            )
+            .where(
+                InvoiceCorrectionRow.tenant_id == self._scope.tenant_id,
+                InvoiceRow.status == status.value,
+            )
+        )
 
     async def save_draft(self, invoice: Invoice) -> Invoice:
         self._scope.check(invoice.tenant_id)
@@ -215,6 +267,10 @@ class SqlInvoiceRepository:
                     quote_line_id=line.quote_line_id,
                     prior_invoice_id=line.prior_invoice_id,
                     unit=line.unit,
+                    rectified_invoice_id=(
+                        None if line.rectifies is None else line.rectifies.invoice_id
+                    ),
+                    rectified_position=None if line.rectifies is None else line.rectifies.position,
                 )
             )
         await self._session.flush()
@@ -431,6 +487,13 @@ def _to_line(row: InvoiceLineRow) -> LineItem:
         quote_line_id=None if row.quote_line_id is None else QuoteLineId(row.quote_line_id),
         prior_invoice_id=None if row.prior_invoice_id is None else InvoiceId(row.prior_invoice_id),
         unit=row.unit,
+        rectifies=(
+            None
+            if row.rectified_invoice_id is None
+            else RectifiedLine(
+                InvoiceId(row.rectified_invoice_id), _required(row.rectified_position)
+            )
+        ),
     )
 
 

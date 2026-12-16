@@ -33,13 +33,25 @@ from kapataz.application.use_cases.documents.retry_document import RetryDocument
 from kapataz.application.use_cases.documents.watch_document_progress import (
     WatchDocumentProgress,
 )
+from kapataz.application.use_cases.invoices.corrections import (
+    CorrectOverbilling,
+    CreateCorrection,
+    GetCorrectionOptions,
+    UpdateCorrectiveDraft,
+)
 from kapataz.application.use_cases.invoices.create_invoice_drafts import (
     CreateInvoiceDraft,
     InvoiceQuote,
 )
 from kapataz.application.use_cases.invoices.delete_invoice_draft import DeleteInvoiceDraft
+from kapataz.application.use_cases.invoices.get_claim import GetClaim
 from kapataz.application.use_cases.invoices.get_invoice import GetInvoice
 from kapataz.application.use_cases.invoices.issue_summary import GetIssueSummary
+from kapataz.application.use_cases.invoices.list_invoices import (
+    GetOverdueSummary,
+    ListInvoicesPage,
+)
+from kapataz.application.use_cases.invoices.movements import RegisterMovement, VoidMovement
 from kapataz.application.use_cases.invoices.quote_billing import CloseQuoteBilling, GetQuoteBilling
 from kapataz.application.use_cases.invoices.update_invoice_draft import UpdateInvoiceDraft
 from kapataz.application.use_cases.issue_invoice import IssueInvoice
@@ -142,3 +154,12 @@ class AppServices:
     delete_invoice_draft: DeleteInvoiceDraft
     get_issue_summary: GetIssueSummary
     issue_invoice: IssueInvoice
+    list_invoices: ListInvoicesPage
+    get_overdue_summary: GetOverdueSummary
+    register_movement: RegisterMovement
+    void_movement: VoidMovement
+    get_claim: GetClaim
+    get_correction_options: GetCorrectionOptions
+    create_correction: CreateCorrection
+    correct_overbilling: CorrectOverbilling
+    update_corrective_draft: UpdateCorrectiveDraft

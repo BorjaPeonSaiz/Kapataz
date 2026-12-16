@@ -187,7 +187,9 @@ def test_una_rectificativa_va_en_su_serie_aunque_la_de_las_facturas_choque():
     asyncio.run(use_series(scene.factory, scene.tenant, Series("FK")))
 
     seen = scene.summary(corrective)
-    assert (str(seen.number), seen.clash, seen.draft.due_date) == ("R-2026-0001", None, None)
+    # Esta sube lo facturado, así que se cobra y tiene plazo.
+    assert (str(seen.number), seen.clash) == ("R-2026-0001", None)
+    assert seen.draft.due_date == date(2027, 1, 15)
     issued = scene.confirm(corrective, seen).invoice
     assert str(issued.number) == "R-2026-0001"
     event = list(scene.factory.state.audit_events.values())[-1]

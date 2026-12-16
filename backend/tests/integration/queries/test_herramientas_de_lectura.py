@@ -253,19 +253,19 @@ def test_pendientes_de_cobro(app_factory, scenario):
     use_case = ListOutstandingPayments(app_factory, FrozenClock(TODAY))
     result = asyncio.run(use_case.execute(scenario.a.tenant_id))
 
-    # F2 está sustituida por R2; R1 es negativa: no se cobra.
+    # F2 está sustituida por R2; R1 rebaja el saldo que comparte con F1.
     assert [item.ref.id for item in result.items] == [scenario.f1.id, scenario.r2.id]
     f1, r2 = result.items
     assert (f1.collectible, f1.paid, f1.pending) == (
-        _money("1512.50"),
+        _money("1210.00"),
         _money("500.00"),
-        _money("1012.50"),
+        _money("710.00"),
     )
     assert (f1.days_overdue, f1.corrected_by_difference) == (6, True)
     assert (r2.pending, r2.overdue) == (_money("968.00"), False)
     assert (result.total_pending, result.overdue_pending) == (
-        _money("1980.50"),
-        _money("1012.50"),
+        _money("1678.00"),
+        _money("710.00"),
     )
 
 

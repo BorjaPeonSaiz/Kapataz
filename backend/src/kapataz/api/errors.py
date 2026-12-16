@@ -3,6 +3,7 @@
 El frontend traduce cada ``type`` con i18n: los slugs no cambian sin avisar.
 """
 
+from collections.abc import Mapping
 from typing import Any, Literal
 
 import structlog
@@ -152,6 +153,20 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
         409,
         "Ya hay una factura de esta serie con una fecha posterior.",
     ),
+    # Cobros, reclamación y rectificativas (docs/08 §10, ADR-037).
+    "factura-sin-emitir": (409, "Esta factura todavía es un borrador."),
+    "factura-ya-sustituida": (409, "Esta factura ya se sustituyó por otra."),
+    "factura-no-vencida": (409, "Esta factura no tiene nada vencido."),
+    "cobro-no-encontrado": (404, "El cobro no existe."),
+    "cobro-no-valido": (422, "El importe o la fecha del cobro no son válidos."),
+    "cobro-superior-al-pendiente": (409, "El cobro es mayor que lo que queda por cobrar."),
+    "devolucion-superior-a-lo-cobrado-de-mas": (
+        409,
+        "La devolución es mayor que lo que hay que devolver.",
+    ),
+    "movimiento-ya-anulado": (409, "Ese movimiento ya está anulado."),
+    "anulacion-no-permitida": (409, "Antes hay que anular la devolución."),
+    "correccion-no-disponible": (409, "Esa corrección no se puede preparar."),
     "base-negativa": (422, "El importe de una factura no puede ser negativo."),
     "numero-no-valido": (422, "El número no es válido."),
     # Una regla de la base de datos (``KZF``): es la última red, un error nuestro.
@@ -348,14 +363,14 @@ def install_error_handlers(app: FastAPI) -> None:
 
 
 def problem_openapi_responses(
-    *statuses: int, extended: dict[int, str] | None = None
+    *statuses: int, extended: Mapping[int, str | tuple[str, ...]] | None = None
 ) -> dict[int | str, dict[str, Any]]:
     """Respuestas de error para el contrato OpenAPI, con ``application/problem+json``.
 
-    ``extended`` da, por estado, el esquema de un problema con miembros de
-    extensión (``ApprovalBlockedProblem``): ese estado admite el problema
-    extendido o el ``Problem`` de siempre, porque otros errores responden con
-    el mismo código.
+    ``extended`` da, por estado, el esquema o los esquemas de los problemas con
+    miembros de extensión (``ApprovalBlockedProblem``): ese estado admite uno de
+    ellos o el ``Problem`` de siempre, porque otros errores responden con el
+    mismo código.
     """
     extended = extended or {}
     descriptions = {
@@ -371,17 +386,19 @@ def problem_openapi_responses(
         503: "La consulta de precios ha tardado demasiado; no se ha guardado nada",
     }
     plain = {"$ref": "#/components/schemas/Problem"}
+
+    def schema(status: int) -> dict[str, Any]:
+        names = extended.get(status, ())
+        names = (names,) if isinstance(names, str) else names
+        if not names:
+            return plain
+        return {"anyOf": [*({"$ref": f"#/components/schemas/{name}"} for name in names), plain]}
+
     return {
         status: {
             "description": descriptions.get(status, "Error"),
             "content": {
-                PROBLEM_MEDIA_TYPE: {
-                    "schema": (
-                        {"anyOf": [{"$ref": f"#/components/schemas/{extended[status]}"}, plain]}
-                        if status in extended
-                        else plain
-                    )
-                }
+                PROBLEM_MEDIA_TYPE: {"schema": schema(status)},
             },
         }
         for status in statuses

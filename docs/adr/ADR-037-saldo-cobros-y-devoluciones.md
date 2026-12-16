@@ -93,6 +93,18 @@ Ejemplos, que son también casos de prueba:
 
 Cobrar, devolver y anular bloquean la cabeza de la cadena de la cuenta (`billing_chain_heads`), la misma fila que bloquea toda emisión (ADR-012). Así, ni dos cobros a la vez ni un cobro y una rectificativa a la vez calculan el saldo con datos viejos. Las operaciones de una cuenta se esperan entre sí, pero son pocas y cortas, y no se añade otro bloqueo que ordenar.
 
+### Precisiones de la fase 2.4 (16/12/2026)
+
+Al programarlo no cambia ninguna regla. Se fija lo que faltaba:
+
+- **Dónde se ve el saldo:** en el listado lo lleva la factura más antigua del grupo sin sustituir; las demás dicen con cuál lo comparten. Así cada saldo cuenta una vez en los filtros y en lo vencido.
+- **Anular** vale desde cualquier factura del grupo, también desde una sustituida, porque sus cobros siguen contando. Cobrar y devolver, no: se hace en la que la sustituye.
+- **Orden de los tramos:** si dos vencen el mismo día, la garantía se cobra la última.
+- **Segunda corrección de una línea** (migración 0023): cada línea de una rectificativa por diferencias guarda qué línea corrige. La siguiente parte de lo que quedó.
+- **Un solo borrador de rectificativa por grupo.** Crearlo bloquea también la cabeza de la cadena.
+- **Dos facturas corregidas por la misma rectificativa** solo admiten después correcciones por diferencias: no se sabe cuánto queda de cada una, y quitarla o sustituirla entera restaría de más.
+- **Cobros repetidos:** no llevan clave de idempotencia. Los limita lo pendiente, y uno repetido a la vista se anula.
+
 ## Consecuencias
 
 - **Positivas:**
@@ -100,7 +112,7 @@ Cobrar, devolver y anular bloquean la cabeza de la cadena de la cuenta (`billing
   - Los cobros no se mueven ni se editan nunca, tampoco al sustituir una factura.
   - El listado, la ficha, el agente (`pendientes_de_cobro`) y la reclamación usan la misma función.
 - **Negativas y mitigación:**
-  - Para dar el saldo de una factura hay que leer su grupo. Suelen ser una o dos facturas, y las consultas de listado lo resuelven en SQL; una prueba compara las dos vías sobre los mismos datos, como ya se hace con lo facturado (ADR-017).
+  - Para dar el saldo de una factura hay que leer su grupo. Suelen ser una o dos facturas, y las consultas de listado lo resuelven en SQL (`balance_sql`); una prueba (`test_saldo_en_sql`) compara las dos vías sobre los mismos datos, como ya se hace con lo facturado (ADR-017).
   - Dos fases corregidas por la misma rectificativa comparten saldo aunque una estuviera cobrada y la otra no. La ficha dice con qué facturas lo comparte.
   - Es la regla con más riesgo del bloque. Se prueba con propiedades y mutación.
 - **Qué haría reconsiderarla:** que el profesional necesite saber lo cobrado de cada fase por separado después de una rectificativa común, o que se concilien movimientos bancarios.
@@ -108,7 +120,7 @@ Cobrar, devolver y anular bloquean la cabeza de la cadena de la cuenta (`billing
 ## Verificación
 
 - Dominio, con `req("RN-F-10")`: los cuatro ejemplos de arriba, los topes de cobro y devolución, y las reglas de anulación.
-- Propiedades con hypothesis: el orden de las operaciones no cambia el saldo; anular deja el saldo como si el cobro no hubiera existido; lo vencido nunca supera lo pendiente; sin rectificativas, el resultado es el de `pending_amount`.
+- Propiedades con hypothesis: el orden de las operaciones no cambia el saldo; anular deja el saldo como si el cobro no hubiera existido; lo vencido nunca supera lo pendiente; sin rectificativas, lo pendiente es lo cobrable de la factura menos sus cobros.
 - Mutación sobre `domain/billing`, como el resto del módulo.
 - PostgreSQL: `KZF10`; solo inserción en las dos tablas; dos cobros a la vez que juntos pasan de lo pendiente dejan uno solo; un cobro y una rectificativa a la vez.
 - Escenarios «Cobro superior al pendiente», «Cobro mal apuntado» y «Factura cobrada que se rectifica a la baja», por la API.

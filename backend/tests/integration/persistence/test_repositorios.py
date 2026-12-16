@@ -406,7 +406,7 @@ def test_cobros_ida_y_vuelta(app_factory):
         _in_tenant(app_factory, tenant_id, lambda uow, p=payment: uow.payments.add(p))
 
     loaded = _in_tenant(
-        app_factory, tenant_id, lambda uow: uow.payments.list_for_invoice(issued.invoice.id)
+        app_factory, tenant_id, lambda uow: uow.payments.list_for([issued.invoice.id])
     )
     assert loaded == tuple(payments)
 
