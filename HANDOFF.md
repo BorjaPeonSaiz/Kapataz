@@ -18,15 +18,17 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **Demo de portafolio sin despliegue hasta el Bloque 12** (Borja, 17/11/2026; plan maestro §1.5, ADR-014): todo se construye y se prueba en local. La 1.0.0 es la demo que supera la Parte II, y publicarla no abre el registro mientras quede algún pendiente legal (RN-13).
 - **README para reclutadores:** su tabla de estado se actualiza al cerrar cada bloque, en un PR de documentación aparte desde `main`.
 - **Forma de trabajo (Borja, 15/12/2026; `CLAUDE.md` y plan maestro §6.3):** desarrolla el hilo principal; agentes solo para la revisión de seguridad y la de cierre, o para dos tareas grandes que no compartan ficheros; una fase por sesión, con `/clear` al cerrarla. Al cerrar cada fase, con la verificación en verde, se hace un commit local sin volver a pedir permiso; el push sigue necesitándolo. Medición: Engram `proceso/agentes-y-sesiones`.
-- **En curso: cierre documental del Bloque 7.** Rama `docs-cierre-bloque-07`, desde `main` (`a59c0ae`): README, este archivo y `docs/pendientes.md`.
+- **Cierre documental del Bloque 7:** PR #16 integrada (`6ce74f8`, 16/12/2026).
+- **Propuesta pendiente de Borja:** fotos de documentos y compras a proveedores, `docs/propuestas/01-fotos-y-compras.md`, en la rama `propuesta-fotos-y-compras`. No cambia la especificación, los ADR ni el plan hasta que la apruebe. No bloquea el Bloque 8.
 
 ## Siguiente acción
 
-1. Con permiso de Borja, push de `docs-cierre-bloque-07`, PR contra `main` e integración con el CI en verde.
+1. Borja decide D1 a D8 de la propuesta. Si la aprueba, se añade el bloque al plan maestro y a `docs/pendientes.md`, y se integra la rama con su PR.
 2. En una sesión nueva, **Bloque 8, facturas**: rama desde `main` y fase 1, propuesta de alcance, diseño y reparto en fases para que la apruebe Borja, sin código.
    - Alcance y criterio de terminado: plan maestro, «Bloque 8» (incluye cerrar ADR-033).
    - Leer antes `docs/pendientes.md`, «Bloques 7 y 8», y pasar lo que entre en el bloque a «Pendiente».
    - Borja (16/12/2026): los enlaces del chat a los presupuestos (RF-CO-03, CA-CH-25) van en este bloque, junto con los de las facturas.
+   - Decidir en la fase 1 cómo registra el profesional sus datos fiscales: hacen falta para emitir (RN-F-06) y la pantalla de RF-CF-01 está en el Bloque 10.
 
 ## Pendiente
 
