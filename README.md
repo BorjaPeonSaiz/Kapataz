@@ -4,7 +4,7 @@
 
 Proyecto de portafolio de **KodigoLab**, de Borja Peón Saiz. Fullstack: Python 3.12 + FastAPI + PostgreSQL/pgvector en el backend, Vue 3 + TypeScript en el frontend y la API de Claude como motor de IA.
 
-> **Estado (diciembre de 2026):** en construcción. Bloques 0 a 6 de 12 integrados en `main`; las evaluaciones con Claude real del agente y de la extracción están aplazadas por presupuesto, antes de la 1.0.0. Siguiente: presupuestos (Bloque 7). Es una demo de portafolio: todo se construye y se prueba en local, solo con datos sintéticos, hasta el primer despliegue del Bloque 12. Detalle en [Estado del proyecto](#estado-del-proyecto).
+> **Estado (diciembre de 2026):** en construcción. Bloques 0 a 7 de 12 integrados en `main`; las evaluaciones con Claude real del agente y de la extracción están aplazadas por presupuesto, antes de la 1.0.0. Siguiente: facturas (Bloque 8). Es una demo de portafolio: todo se construye y se prueba en local, solo con datos sintéticos, hasta el primer despliegue del Bloque 12. Detalle en [Estado del proyecto](#estado-del-proyecto).
 
 ## Contenido
 
@@ -36,14 +36,14 @@ Alcance de la versión 1 ([plan maestro](docs/00-plan-maestro.md), §1.3): impor
 
 ## Qué demuestra técnicamente
 
-- **IA aplicada con control humano.** Ya construido: clasificación y extracción estructurada de documentos con Claude, con validación aritmética por código y revisión manual, y un asistente de chat con streaming (SSE) que responde consultas de lectura: total facturado, ranking de clientes, facturas y búsqueda de trabajos parecidos. Es un bucle de agente propio sobre la Messages API, sin LangChain (ADR-006), con una lista blanca de herramientas por turno. El LLM nunca calcula importes: el servidor calcula las cifras, el modelo escribe marcadores que el servidor sustituye y una comprobación posterior verifica el resultado (ADR-009). Cada respuesta muestra sus fuentes y cómo se ha calculado. Las herramientas de escritura solo producen una propuesta (`PendingAction`, firmada, con caducidad) que el usuario confirma o descarta en la interfaz (ADR-018): la infraestructura y los endpoints de confirmación están hechos, pero todavía no hay escrituras; llegan con los presupuestos (Bloque 7) y las facturas (Bloque 8). El chat tiene límites de uso por cuenta y un tope global de consumo.
+- **IA aplicada con control humano.** Ya construido: clasificación y extracción estructurada de documentos con Claude, con validación aritmética por código y revisión manual, y un asistente de chat con streaming (SSE) que responde consultas de lectura: total facturado, ranking de clientes, facturas y búsqueda de trabajos parecidos. Es un bucle de agente propio sobre la Messages API, sin LangChain (ADR-006), con una lista blanca de herramientas por turno. El LLM nunca calcula importes: el servidor calcula las cifras, el modelo escribe marcadores que el servidor sustituye y una comprobación posterior verifica el resultado (ADR-009). Cada respuesta muestra sus fuentes y cómo se ha calculado. Las herramientas de escritura solo producen una propuesta (`PendingAction`, firmada, con caducidad) que el usuario confirma o descarta en la interfaz (ADR-018). La primera ya funciona: el agente propone un presupuesto, el servidor calcula los precios a partir del histórico y del catálogo, y solo «Confirmar» guarda el borrador; las de facturas llegan con el Bloque 8. El chat tiene límites de uso por cuenta y un tope global de consumo.
 - **Privacidad ante el proveedor de IA.** A Claude solo llega texto seudonimizado: diccionario de la cuenta, patrones (NIF, IBAN, email, teléfono) y Presidio con spaCy. Claude ve `[CLIENTE_1]`, no el nombre, y los datos reales se restituyen en el servidor (ADR-030). Lo mismo vale para el chat: la pregunta del usuario y los resultados de las herramientas se seudonimizan antes de llegar al modelo. Nunca sale un PDF, una imagen ni un audio: la lectura de PDF, el OCR (Tesseract) y los embeddings corren en nuestro servidor, y también lo hará la transcripción de voz (faster-whisper, Bloque 9).
 - **Defensa frente a inyección de instrucciones.** El contenido de un documento importado es dato, nunca instrucción (ADR-019). El dataset incluye PDF trampa con instrucciones inyectadas por cuatro técnicas distintas para comprobarlo. En el chat, los datos que devuelven las herramientas van marcados como dato, un documento sospechoso restringe las herramientas durante toda la conversación y ninguna escritura se ejecuta sin confirmación en la interfaz. La comprobación con el modelo real está aplazada (ver [Estado del proyecto](#estado-del-proyecto)).
 - **RAG híbrido local.** Búsqueda de texto de PostgreSQL en español más vectores con pgvector, fusionados con RRF; embeddings con un modelo abierto multilingüe en CPU (fastembed, ONNX), sin otro proveedor que trate datos (ADR-007). Evaluado con recall@5 y MRR sobre 100 consultas de referencia, 40 de ellas de prueba escritas a ciegas.
 - **Dominio fiscal riguroso.** Arquitectura hexagonal ligera con fronteras comprobadas por import-linter en el CI (ADR-001). Dinero en `Decimal`, nunca `float`. Numeración correlativa sin huecos con bloqueo de fila, factura inmutable una vez emitida (trigger en la base de datos) y registros de facturación encadenados según los esquemas de la AEAT.
 - **Multitenencia segura.** `tenant_id` en toda tabla de negocio y Row Level Security de PostgreSQL: el aislamiento entre cuentas no depende solo del código (ADR-024). La aplicación usa un rol sin `BYPASSRLS` y sin propiedad de tablas.
 - **Seguridad y calidad automatizadas.** Cada PR pasa ruff, mypy `--strict`, import-linter, bandit, pip-audit, npm audit, Semgrep, gitleaks y Trivy, con pruebas sobre PostgreSQL real. Pruebas de propiedades (hypothesis), de mutación (mutmut), de contrato de la API (schemathesis), de concurrencia y de aislamiento entre cuentas. El CI usa un LLM falso determinista: sin clave, sin coste y reproducible (ADR-008).
-- **Trazabilidad.** Toda prueba lleva el marcador del requisito que cubre, y `tools/traceability.py` lo comprueba contra la especificación. Las decisiones estructurales están en 33 ADR.
+- **Trazabilidad.** Toda prueba lleva el marcador del requisito que cubre, y `tools/traceability.py` lo comprueba contra la especificación. Las decisiones estructurales están en 35 ADR.
 - **Datos sintéticos deterministas.** Un generador propio con semilla produce 156 PDF realistas (cinco maquetaciones, escaneados, errores sembrados y trampas) con su verdad de referencia en JSON. En el repositorio no hay ningún dato real.
 
 ## Estado del proyecto
@@ -59,7 +59,7 @@ El proyecto avanza en 13 bloques (0 a 12). Cada uno va en su rama y su PR contra
 | 4 | Ingesta de documentos: lectura de PDF y OCR, seudonimización, clasificación y extracción con Claude, validación aritmética, cola de tareas y pantalla de revisión | Integrado (la evaluación con Claude real está aplazada por presupuesto, antes de la 1.0.0) |
 | 5 | Búsqueda híbrida (RAG): troceado, embeddings locales, búsqueda de texto y vectorial con RRF, evaluación de la recuperación | Integrado (el umbral de recall@5 se exige de extremo a extremo en el Bloque 6) |
 | 6 | Agente y consultas de lectura (total facturado, ranking de clientes, facturas, trabajos parecidos), cifras calculadas por el servidor, seudonimización y defensa frente a inyección en el chat, `PendingAction` sin escrituras, límites de uso y chat con streaming | Integrado (las evaluaciones con Claude real, de coste, latencia y recall de extremo a extremo, están aplazadas por presupuesto, antes de la 1.0.0) |
-| 7 | Presupuestos | Pendiente |
+| 7 | Presupuestos: estados, versiones y numeración por cuenta, propuesta de precios desde el histórico con su origen a la vista, catálogo de conceptos, PDF y compartir, propuesta del agente en el chat con confirmación, registro de eventos | Integrado (quedan el menú de compartir en un móvil real y la propuesta del agente con Claude real, antes de la 1.0.0) |
 | 8 | Facturas | Pendiente |
 | 9 | Voz | Pendiente |
 | 10 | Frontend completo, PWA y preparación de producción | Pendiente |
@@ -68,7 +68,7 @@ El proyecto avanza en 13 bloques (0 a 12). Cada uno va en su rama y su PR contra
 
 Algunas cifras:
 
-- Recuento del 10/12/2026, al integrar el Bloque 6: 4189 pruebas del backend con PostgreSQL y 291 pruebas del frontend con Vitest; cobertura de `domain/` del 99 %.
+- Recuento del 15/12/2026, en el cierre del Bloque 7: 4671 pruebas del backend con PostgreSQL y 631 pruebas del frontend con Vitest; cobertura de `domain/` del 99 %.
 - Búsqueda del Bloque 5, medida a ciegas sobre 40 consultas de prueba: recall@5 de 0,793 con `jina-embeddings-v2-base-es`, el modelo elegido, con la búsqueda sola.
 - Aplazado por presupuesto, antes de la 1.0.0 (excepción aprobada, [`docs/pendientes.md`](docs/pendientes.md)): las evaluaciones con Claude real. Son el recall@5 de extremo a extremo con la consulta reformulada por el agente (umbral de 0,85, sin medir), el coste medio por consulta, la latencia, el escenario de inyección con el modelo real y la evaluación de la extracción del Bloque 4. Los datasets y las herramientas de medida ya están (84 preguntas del agente y 40 consultas de recuperación escritas a ciegas), y el CI usa un LLM falso. Por eso este README no da cifras de coste ni de latencia: no se han medido.
 
@@ -117,7 +117,7 @@ En ejecución son tres contenedores: la api (FastAPI, que también sirve el buil
 
 ## Cómo se ha construido
 
-El desarrollo lo orquesta un hilo principal de Claude Code que delega en un equipo de diez agentes especializados (arquitectura Python y Vue, backend, IA, QA, plataforma, UI/UX, documentación, seguridad y revisión de código), definidos en [`.claude/agents/`](.claude/agents/). Los de seguridad y revisión son de solo lectura: registran hallazgos, no corrigen. Al cerrar cada bloque hay una revisión de seguridad (STRIDE, OWASP Top 10 y OWASP Top 10 para LLM) y una revisión de código. Ninguna regla de negocio, requisito ni ADR aceptado cambia sin propuesta explícita y aprobación del autor. Método completo en el [plan maestro](docs/00-plan-maestro.md), §6 y §7.
+El desarrollo se hace con Claude Code. Hasta mediados del Bloque 7, un hilo principal delegaba en diez agentes especializados (arquitectura Python y Vue, backend, IA, QA, plataforma, UI/UX, documentación, seguridad y revisión de código), definidos en [`.claude/agents/`](.claude/agents/). Al medir el gasto se vio que los que escriben código dedicaban el 19 % de sus tokens a ponerse al día y que el 63 % del tiempo solo trabajaba uno. Desde entonces desarrolla el hilo principal y los agentes se reservan para las revisiones, que necesitan una mirada independiente, o para dos tareas grandes que no compartan ficheros. Al cerrar cada bloque hay una revisión de seguridad (STRIDE, OWASP Top 10 y OWASP Top 10 para LLM) y una revisión de código; los agentes que las hacen son de solo lectura: registran hallazgos, no corrigen. Ninguna regla de negocio, requisito ni ADR aceptado cambia sin propuesta explícita y aprobación del autor. Método completo en el [plan maestro](docs/00-plan-maestro.md), §6 y §7.
 
 ## Arrancarlo en local
 
@@ -159,7 +159,7 @@ La documentación vive en [`docs/`](docs/):
 | [`02-arquitectura.md`](docs/02-arquitectura.md) | Arquitectura, modelo de datos, flujos y Definición de Terminado |
 | [`03-modelo-amenazas.md`](docs/03-modelo-amenazas.md) | Modelo de amenazas: STRIDE y OWASP Top 10 para LLM |
 | [`04-evaluacion-ia.md`](docs/04-evaluacion-ia.md) | Evaluación de la IA: métricas, datasets y resultados |
-| [`adr/`](docs/adr/) | Las 33 decisiones de arquitectura |
+| [`adr/`](docs/adr/) | Las 35 decisiones de arquitectura |
 | [`operacion/`](docs/operacion/) | Despliegue, HTTPS local, copias de seguridad |
 
 > Este README es provisional. El del portafolio completo (caso de estudio, capturas, demo y arquitectura) llega en el Bloque 11. La sección de datos sintéticos, en cambio, es definitiva: describe lo que cerró el Bloque 3.
@@ -353,7 +353,7 @@ uv run python tools/gen_synthetic.py --check
 
 Las pruebas que lo vigilan están en `backend/tests/unit/tools/`.
 
-**Alcance del determinismo.** La misma semilla, con las mismas versiones, produce el mismo dataset en cualquier máquina. Faker (`==40.54.0`), ReportLab (`==5.1.0`), pypdfium2 (`==5.15.2`) y Pillow (`==13.0.0`) están fijados en el grupo `dev` de `pyproject.toml`.
+**Alcance del determinismo.** La misma semilla, con las mismas versiones, produce el mismo dataset en cualquier máquina. Faker (`==40.54.0`), ReportLab (`==5.1.0`), pypdfium2 (`==5.15.2`) y Pillow (`==13.0.0`) están fijados en `pyproject.toml`: ReportLab y Pillow, entre las dependencias de la app, que los usa para el PDF de los presupuestos; los otros dos, en el grupo `dev`.
 
 | Salida | Cómo se compara |
 |---|---|
