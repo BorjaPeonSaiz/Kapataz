@@ -40,6 +40,7 @@ Ningún ADR aceptado cambia sin que `arquitecto-python` lo proponga y Borja lo a
 | [ADR-030](ADR-030-seudonimizacion-antes-de-claude.md) | Seudonimización antes de Claude | Aceptado | Campaña de evaluación de pago |
 | [ADR-031](ADR-031-zona-superadministracion.md) | Zona de superadministración | Aceptado | Bloque 0 |
 | [ADR-032](ADR-032-versionado-semantico.md) | Versionado semántico desde la 1.0.0 | Aceptado | Bloque 0 |
-| [ADR-033](ADR-033-facturacion-por-fases.md) | Facturación por fases y trabajos adicionales | Propuesto | Bloque 8 |
+| [ADR-033](ADR-033-facturacion-por-fases.md) | Facturación por fases y trabajos adicionales | Aceptado | Bloque 8; confirmación del asesor fiscal, pendiente legal |
 | [ADR-034](ADR-034-ciclo-de-vida-y-numeracion-del-presupuesto.md) | Ciclo de vida y numeración del presupuesto | Aceptado | Bloque 7 |
 | [ADR-035](ADR-035-registro-de-eventos-de-negocio.md) | Registro de eventos de negocio (`audit_events`) | Aceptado | Bloque 7 |
+| [ADR-037](ADR-037-saldo-cobros-y-devoluciones.md) | Saldo de una factura, anulación de cobros y devoluciones | Aceptado | Bloque 8 |

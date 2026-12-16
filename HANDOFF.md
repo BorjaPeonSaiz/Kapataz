@@ -20,19 +20,32 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **Forma de trabajo (Borja, 15/12/2026; `CLAUDE.md` y plan maestro §6.3):** desarrolla el hilo principal; agentes solo para la revisión de seguridad y la de cierre, o para dos tareas grandes que no compartan ficheros; una fase por sesión, con `/clear` al cerrarla. Al cerrar cada fase, con la verificación en verde, se hace un commit local sin volver a pedir permiso; el push sigue necesitándolo. Medición: Engram `proceso/agentes-y-sesiones`.
 - **Cierre documental del Bloque 7:** PR #16 integrada (`6ce74f8`, 16/12/2026).
 - **Bloque 9b nuevo:** fotos de documentos y compras a proveedores. Borja aprobó la propuesta `docs/propuestas/01-fotos-y-compras.md` el 16/12/2026, con D1 a D8 como se recomendaban. Va después del 9; la especificación y los ADR cambian en su fase 1. No bloquea el Bloque 8. Integrado en el plan con la PR #17 (`163ceb3`), que también arregló el fallo de Trivy del CI de `main` (falló el 55; el 57, en verde).
-- **Bloque 8, facturas, en curso** (rama `bloque-08-facturas`). Fase 1 cerrada: Borja aprobó `docs/propuestas/02-bloque-8-facturas.md` el 16/12/2026, con D1 a D12 como se recomendaban, incluida la dependencia nueva `XlsxWriter`. Sin código y sin push; un solo PR al final.
+- **Bloque 8, facturas, en curso** (rama `bloque-08-facturas`, sin push; un solo PR al final).
+  - Fase 1: Borja aprobó `docs/propuestas/02-bloque-8-facturas.md` el 16/12/2026, con D1 a D12 como se recomendaban, incluida la dependencia nueva `XlsxWriter`.
+  - Fase 2.0, cerrada el 16/12/2026, solo documentación: plan, especificación, ADR-033 «Aceptado», ADR-037 nuevo, precisiones en ADR-007, 010, 012, 018 y 035, `docs/08-diseno-facturas.md` (CA-FA-01 a 54) y `docs/pendientes.md`. `tools/traceability.py --check`, correcto, y en verde las 69 pruebas de las herramientas que leen la especificación; el resto no se ejecutó, porque no hay código.
 
 ## Siguiente acción
 
-Fase 2.0 del Bloque 8, en una sesión nueva y sin código: llevar los cambios de §6 de `docs/propuestas/02-bloque-8-facturas.md` al plan, la especificación y los ADR (033 a «Aceptado», 037 nuevo), escribir `docs/08-diseno-facturas.md` y pasar a «Pendiente» lo que el bloque resuelve de `docs/pendientes.md` (§4). Las fases siguientes, de la 2.1 a la 4, en §8.
+Fase 2.1 del Bloque 8, en una sesión nueva: migración 0021, API de «Mis datos», edición de clientes, entrada en la demostración e interruptor de emisión. Las pantallas van en la 2.6. Diseño en `docs/08` (§6, la demostración) y fases en §8 de la propuesta 02.
 
+- **Antes de programar, Borja confirma E1 y E2** (`docs/08` §17): el espacio vale para toda la sesión, y en la demostración se gasta el límite de IA de la cuenta normal. E3 a E7 se confirman antes de su fase (2.3 a 2.6).
 - El dominio de la facturación ya está hecho desde el Bloque 2; faltan casos de uso, API, PDF, pantallas, agente y exportación.
-- El RDL 29/2026 está convalidado y cambia el 10 % en obras desde el 01/12/2026 (pago bancario y vivienda alquilada): §3 de la propuesta.
-- Borja (16/12/2026): los enlaces del chat a los presupuestos (RF-CO-03, CA-CH-25) van en este bloque, junto con los de las facturas.
 
 ## Pendiente
 
 Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
+
+Reparto por fases de la sección «Bloque 8» de `docs/pendientes.md`, donde está el detalle. Cada fase borra de allí lo que resuelve.
+
+- **2.1:** entrada en la demostración (S3-09); claves foráneas del chat, que fallaría dentro de la demo; suscripción y límite de IA de la cuenta padre; serie `FK` en `seed_demo`; usuario de `audit_events` (S7-05, `KZA02`); `set_config` copiado (R6-09); unidad en las líneas; reindexado al editar un cliente; `rented_dwelling` y los comentarios que citan ADR-033. Documentos: modelo de datos (plan §4.5 y `docs/02` §5.2), ADR-024 y ADR-025.
+- **2.2:** conectar `IssueInvoice` con `SystemInfo`; errores `KZF`; estado del presupuesto al emitir; eventos (RF-FA-08); RN-F-04 entre años; S2-05; doble en memoria; lectura sin instantánea común (R7-B-03). Documento: `docs/02` §7.
+- **2.4:** cobros de la demo con el caso de uso; destinatario de la rectificativa.
+- **2.5:** PDF del presupuesto, con copia de las partes al enviar y el bloque «De».
+- **2.6:** historial en la ficha de la factura (`list_for_subject`).
+- **2.8:** indexado de facturas; enlaces del chat (RF-CO-03, CA-CH-25); emisión como paso aparte (S6-15).
+- **2.9:** schemathesis de las facturas; prueba de caos de ADR-018.
+
+Además:
 
 - CI, job `imagen`: el paso «Logs de Compose si algo falla» ya no falla si el job cae antes del arranque (en `main` desde `0bd455c`). Aún no se ha visto en una ejecución fallida con el arreglo; el fallo del 09/12/2026 fue en `deps-vue-i18n`, que no lo tenía.
 

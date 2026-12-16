@@ -7,53 +7,48 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Lo que aparezca y no sea del bloque en curso se añade aquí, en la sección del bloque que lo resuelve, con su origen (hallazgo, fecha, agente).
 - Lo que depende de terceros (asesor, abogado, Anthropic, proveedor de envío) está al final y en el plan maestro, §1.5.
 
-## Bloques 7 y 8 (presupuestos y facturación)
+## Bloque 8 (facturas), en curso
+
+El reparto por fases está en `HANDOFF.md`. Cada fase borra de aquí lo que resuelve. Revisado en la fase 2.0 (16/12/2026) con §4 de la propuesta 02.
 
 - R6-09 (revisión de cierre del Bloque 6, `revisor-codigo`, 09/12/2026), para el Bloque 8: el `set_config` de la cuenta y del `statement_timeout` está copiado entre adaptadores.
 - Búsqueda (Bloque 5; Borja, 01/12/2026, decisión 7), para el Bloque 8: indexar las facturas que emite la app. Sus fragmentos no pueden enlazar el núcleo fiscal por clave foránea (`test_historico_separado`). Los presupuestos ya se indexan (ADR-007, «Bloque 7»).
 - Búsqueda, al editar clientes (fase 2.6 del Bloque 7, 15/12/2026): el nombre del cliente va en el texto de los fragmentos. Hoy no se puede editar un cliente; cuando se pueda, hay que reindexar sus presupuestos en la misma operación.
 - Cobros de la demo (fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026): `tools/seed_demo.py` los registra con `check_payment` y el repositorio, porque aún no hay caso de uso de cobro. Cuando exista, pasar `seed_demo` a él.
 - Conectar `IssueInvoice` a `bootstrap` con `SystemInfo` configurable (NIF de KodigoLab y número de instalación).
+- Entrada en la demostración (S3-09, D1): el id sale siempre de la sesión, se comprueba `parent_tenant_id` y nunca se acepta uno del cliente. Diseño en `docs/08` §6.
+- El chat fallaría dentro de la demostración (visto en la fase 2.0 al leer la migración 0017; no reproducido): `fk_conversations_user` y `fk_agent_runs_user` exigen que el usuario sea de la misma cuenta, y en la demostración es de la cuenta padre. Cambiar esas claves en la 0021 y probar un turno y una propuesta dentro de la demo.
+- La suscripción y el límite de IA se comprueban con la cuenta en la que se trabaja: dentro de la demostración tienen que ser los de la cuenta padre (`docs/08` §6.2).
+- `seed_demo` tiene que dejar `FK` como serie de facturas en «Mis datos» de la demo, porque su histórico ocupa las otras (`tools/demo_billing.py`).
+- Los comentarios de `works_vat.py`, `phases.py` y `codes.py` citan «Pendiente para cerrar» de ADR-033 y la vivienda alquilada como pendiente: actualizarlos al tocar esos ficheros.
 - Actualizar el estado del presupuesto al emitir.
 - Traducir en la API los SQLSTATE de la migración 0003: `KZF00` (TRUNCATE), `KZF01` (numeración), `KZF02` (emitida inmutable), `KZF03` (rectificada no emitida), `KZF04` (fecha del contador que retrocede), `KZF07` (cadena) y `KZF12` (fase anterior no emitida).
-- Una sola emisión por transacción: el trigger diferido exige `contador = número`. Si un caso de uso emite dos facturas de la misma serie juntas (reparto 10 %/21 % de RN-F-13), habrá que pasar a `last_number >= number` (igual de seguro, porque el contador ya liga cada número a su factura); requiere aprobación.
-- Decidir si `payments.invoice_id` solo admite facturas emitidas (¿se cobra un anticipo antes de emitir?) y cómo se corrige un cobro mal apuntado (hoy `payments` no admite UPDATE ni DELETE).
 - RF-FA-08: la emisión aún no escribe en `audit_events`. La tabla existe desde la migración 0019, con los eventos de los presupuestos (ADR-035).
-- Lectura de lo emitido: los objetos de valor se siguen validando al leer (`TaxRate`, longitudes de líneas, partes, número y `SystemInfo`, dígito de control del NIF; `BillingRecord` se reconstruye con su constructor); endurecerlos rompería la lectura. Si cambia el cálculo de importes (ADR-009), las emitidas dejarán de cargarse: antes hará falta un ADR que haga de los importes guardados la fuente de verdad. Un borrador que incumpla una regla endurecida no se puede abrir: leerlo e informar de qué incumple. Revisar si `quote_repository.py` tiene el mismo patrón con las versiones enviadas.
 - S2-05: se puede construir a mano una `Invoice` «emitida» sin pasar por `issue`.
 - El doble en memoria (`tests/fakes/memory_uow.py`) no imita los triggers de S2-02 que atan la emisión al contador y al alta en la misma transacción; esas reglas solo se prueban contra PostgreSQL. Si los casos de uso de los Bloques 7 y 8 emiten de otra forma, añadir el caso a `tests/integration/persistence/test_doble_en_memoria.py`, que exige lo mismo al doble y a PostgreSQL (M-08, `qa-testing`, 30/11/2026).
 - RN-F-04 entre años: con SQL directo se puede abrir el contador de un año anterior con una fecha anterior a la última emitida de la serie, o emitir con fecha futura (el dominio sí lo impide); exigir en `series_counters_advance` el máximo de la serie en todos los años y un margen sobre `current_date`.
-- La base de datos no comprueba que el tipo de IVA encaje con el destinatario ni que la copia coincida con la versión del presupuesto (consultar al asesor antes de fijar la regla).
 - Una rectificativa sin presupuesto toma el destinatario de quien la crea; atarla al de la factura rectificada.
-- Vivienda alquilada en `recipient_type`, según el RDL 29/2026 (depende del asesor).
 - PDF del presupuesto (fase 2.4 del Bloque 7, 15/12/2026):
   - sin los datos del profesional (RF-CF-01, aún sin pantalla), el PDF sale sin el bloque «De». Decidir si eso debe impedir el envío;
   - el PDF de un presupuesto enviado se genera cada vez, así que cambia si después cambian los datos del cliente o del profesional. Valorar guardar una copia de las partes al enviar, como hace la factura al emitirse;
-  - validar el logotipo (formato, dimensiones y tamaño) cuando se pueda subir: hoy no hay pantalla que lo suba.
-- Inversión del sujeto pasivo en los presupuestos: `quote_totals` no la tiene en cuenta (ADR-034; `arquitecto-python`, 10/12/2026). Revisarla con el asesor junto con la de las facturas.
 - Unidad en las facturas emitidas: `LineItem` e `invoice_lines` no guardan la unidad, así que la propuesta de precios (ADR-023) no filtra por unidad sus muestras (`arquitecto-python`, 10/12/2026). Valorar añadirla en el Bloque 8.
-- Espacio de demostración (RN-13): los triggers impiden borrar sus facturas emitidas; la función de mantenimiento necesitará una excepción controlada.
 - RF-CO-03 completo: solo enlazan las fuentes que son documentos del histórico; las facturas, los presupuestos y los clientes que cita el chat se muestran sin enlace hasta que tengan vista en la SPA (Borja, 08/12/2026). Los presupuestos ya la tienen (`/presupuestos/:id`, fase 2.3 del Bloque 7): falta enlazarlos y cambiar CA-CH-25. Se hace en el Bloque 8, junto con las facturas (Borja, 16/12/2026).
 - S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026), lo que queda tras la fase 2.5 del Bloque 7:
   - la emisión de facturas lleva un paso explícito, distinto del del borrador (Bloque 8, con S6-12; consultarlo con la asesoría);
-  - rotación del secreto de firma sin que sigan valiendo las propuestas firmadas con el anterior;
   - prueba de caos de ADR-018: cierre del navegador con una propuesta abierta.
 - **schemathesis, caminos felices** (`qa-testing`, 30/11/2026), lo que queda tras la fase 2.7 del Bloque 7: las operaciones de facturas, cuando existan (Bloque 8). Las de documentos, presupuestos, catálogo y propuestas ya lo tienen, con datos reales de la cuenta (`tests/contract/test_openapi_schemathesis.py`). `/api/documents/events` sigue fuera, porque el flujo no termina.
 - S7-05 (revisión de seguridad del Bloque 7, `seguridad-ia`, 15/12/2026, baja), para el Bloque 8: la base de datos no comprueba que `audit_events.user_id` sea de la cuenta del evento. Hoy no es explotable, porque el id sale siempre de la sesión. Trigger `BEFORE INSERT` que exija un usuario de la cuenta o de su cuenta padre (la demo), con su prueba, antes de que la tabla registre la facturación (`backend-fastapi`).
 - Revisión de cierre del Bloque 7 (`revisor-codigo`, 15/12/2026; aplazado por Borja, mismo día):
   - R7-B-03: un presupuesto se lee en varias consultas sin una instantánea común, así que una lectura que coincide con un guardado puede mezclar dos estados (`quote_repository.py`). Leer en una sola consulta o en una transacción `REPEATABLE READ`;
-  - R7-B-04: que no haya dos conceptos activos con el mismo nombre solo lo comprueba la aplicación, comparando en minúsculas; dos altas a la vez pueden crear dos. Índice único parcial sobre los activos, con su migración;
-  - dos propuestas del agente con el mismo cliente nuevo, confirmadas a la vez, pueden crear dos clientes (`create_quote_from_proposal._customer`, comprobación sin bloqueo). Visto al leer el código; no reproducido;
-  - R7-F-25, en parte: la SPA repite dos reglas del servidor, el tipo reducido (compara con «10») y el mínimo de 3 muestras de RN-07. Que los dé la API;
   - `AuditEventRepository.list_for_subject` solo lo usan las pruebas: la historia de un presupuesto se guarda, pero ninguna pantalla la enseña (ADR-035). Decidirlo al diseñar la de las facturas (RF-FA-08).
-- Sugerencias del catálogo (misma revisión de seguridad, observación): pueden salir de un documento marcado como sospechoso y aprobado, y el texto pierde esa marca. Valorar no sugerir conceptos de esos documentos.
 
 ## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)
 
 - `gen_synthetic` exporta el contenido de la demo a un JSON empaquetado con la app y un adaptador lo carga sin Faker (Borja, 20/11/2026).
 - El endpoint. Además de `LoadDemoSpace`, tiene que llamar a `issue_demo_billing` (`tools/seed_demo.py`), que emite las facturas de la serie `FK` y registra sus cobros, cada factura en su propia transacción, porque el trigger admite una sola emisión por transacción. Si una emisión falla, el espacio queda cargado sin parte de la facturación; la función de vaciado tiene que poder borrar también las emitidas de una demo (RN-13). Origen: fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026.
-- La entrada de la sesión en el espacio: deriva siempre el id de la sesión, comprueba `parent_tenant_id` y nunca acepta un id del cliente (S3-09).
 - La función de vaciado: borra todo lo ligado al id (ficheros, `audit_events`, cola); `professional.tenant_id` no tiene `ON DELETE CASCADE`.
+- Espacio de demostración (RN-13): los triggers impiden borrar sus facturas emitidas; la función de mantenimiento necesitará una excepción controlada.
+- Los fragmentos de las facturas de la demo se enlazan sin clave foránea (ADR-007, «Bloque 8»): la función de vaciado los borra aparte.
 - `seed_demo` lanzado en el host guarda los PDF del histórico en el `UPLOADS_DIR` del host, no en el volumen `kapataz-uploads`; para que la app los vea hay que ejecutarlo en `kapataz-tools` con `samples/` y `evals/` montados en solo lectura (`plataforma-entrega`).
 - Cuentas de cortesía: hoy se crean como cuenta normal (`tenants.kind = 'standard'`; el CHECK de la migración 0001 solo admite `standard` y `demo`). El glosario (30/11/2026) recoge ese estado. Propuesta de `arquitecto-python`: añadir `courtesy` a `TenantKind` y al CHECK cuando llegue el paso al espacio de demostración (RN-13, RF-CF-04), con su migración, el trigger `tenants_check_hierarchy` (hoy el padre de un `demo` tiene que ser `standard`) y el glosario a la vez.
 - S7-04 (revisión de seguridad del Bloque 7, `seguridad-ia`, 15/12/2026, media): `KZQ02` impide borrar las versiones enviadas de un presupuesto y sus líneas, también en una demo, así que el vaciado fallaría en cuanto hubiera una. Necesita la misma excepción controlada que las facturas emitidas, con una prueba del vaciado con presupuestos enviados. Para el borrado de una cuenta, Bloque 10.
@@ -75,6 +70,13 @@ Alcance y decisiones aprobadas por Borja el 16/12/2026: `docs/propuestas/01-foto
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
 - Menores de la revisión de cierre del Bloque 6 (`revisor-codigo`, 09/12/2026; reparto de Borja, mismo día): R6-19, middlewares duplicados (con los límites del chat y la prueba de carga de RNF-16), y R6-13 (parte de la SPA), `accountId` → `userId` en `features/chat/storage.ts` y `stores/chat.ts`.
+- Aplazado del Bloque 8 (propuesta 02, §4; Borja, 16/12/2026), de la revisión de cierre del Bloque 7 (`revisor-codigo`, 15/12/2026) y de las de seguridad:
+  - R7-B-04: que no haya dos conceptos activos con el mismo nombre solo lo comprueba la aplicación, comparando en minúsculas; dos altas a la vez pueden crear dos. Índice único parcial sobre los activos, con su migración;
+  - dos propuestas del agente con el mismo cliente nuevo, confirmadas a la vez, pueden crear dos clientes (`create_quote_from_proposal._customer`, comprobación sin bloqueo). Visto al leer el código; no reproducido;
+  - R7-F-25, en parte: la SPA repite dos reglas del servidor, el tipo reducido (compara con «10») y el mínimo de 3 muestras de RN-07. Que los dé la API;
+  - S6-15: rotación del secreto de firma sin que sigan valiendo las propuestas firmadas con el anterior;
+  - sugerencias del catálogo (misma revisión de seguridad, observación): pueden salir de un documento marcado como sospechoso y aprobado, y el texto pierde esa marca. Valorar no sugerir conceptos de esos documentos.
+  - validar el logotipo (formato, dimensiones y tamaño) cuando se pueda subir: hoy no hay pantalla que lo suba.
 - Reindexado de la búsqueda para todas las cuentas (`--all`; Bloque 5, decisión 9): necesita enumerar cuentas bajo RLS con una función `SECURITY DEFINER` de metadatos; confirmar que cabe en ADR-024.
 - **F-03** (Borja, 23/11/2026): el registro enumera cuentas por el tiempo de respuesta, porque el SMTP es síncrono y solo se envía si el email es nuevo; con el registro cerrado, el 403 revela la lista de emails habilitados. Con la cola de procrastinate ya se puede enviar el email desde ella.
 - Límite de intentos de login y bloqueo creciente (ADR-025).
@@ -175,6 +177,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 
 ## En el bloque al que afecte cada una
 
+- Lectura de lo emitido: los objetos de valor se siguen validando al leer (`TaxRate`, longitudes de líneas, partes, número y `SystemInfo`, dígito de control del NIF; `BillingRecord` se reconstruye con su constructor); endurecerlos rompería la lectura. Si cambia el cálculo de importes (ADR-009), las emitidas dejarán de cargarse: antes hará falta un ADR que haga de los importes guardados la fuente de verdad. Un borrador que incumpla una regla endurecida no se puede abrir: leerlo e informar de qué incumple. Revisar si `quote_repository.py` tiene el mismo patrón con las versiones enviadas.
 - 17 propuestas de seguridad abiertas (`docs/03-modelo-amenazas.md` §8; P-14 ya resuelta, y P-06 y P-15 desde el cierre parcial de ADR-030, 09/12/2026).
 - Umbrales de evaluación sin fijar (`docs/04-evaluacion-ia.md`).
 - 13 preguntas de diseño abiertas (`docs/02-arquitectura.md`, §Diseño).
@@ -251,6 +254,10 @@ Detalle de los pendientes legales del plan maestro, §1.5. No bloquean ningún b
   - Reglas provisionales del generador sintético (`backend/tools/synthetic/fiscal.py`): inversión del sujeto pasivo solo en obras para constructoras y promotoras; 1 % de IRPF del albañil en estimación objetiva a empresas; retención de garantía del 5 % en cada certificación; lo que va fuera de la obra, al 21 % en la misma factura.
   - Fecha de expedición en Europe/Madrid (`domain/spain_time.py`, ADR-012): en Canarias solo cambiaría la fecha entre las 23:00 y las 00:00 de allí.
   - S2-07 (que las rectificativas vayan obligatoriamente en su propia serie) y S2-08 (cambio de NIF del profesional con facturas emitidas).
+  - Real Decreto-ley 29/2026 (ADR-033): si Bizum vale como transferencia; qué hacer si una obra facturada al 10 % se cobra en efectivo; qué pasa con las obras empezadas antes del 1 de diciembre de 2026.
+  - Clase de cada rectificativa (R1 o R4) según el motivo que elige el usuario (`docs/08` §10.2).
+  - Inversión del sujeto pasivo en los presupuestos: `quote_totals` no la tiene en cuenta (ADR-034; `arquitecto-python`, 10/12/2026). Revisarla junto con la de las facturas.
+  - Si la base de datos debe comprobar que el tipo de IVA encaja con el destinatario y que la copia coincide con la versión del presupuesto. Hoy lo comprueba el dominio.
   - Numeración del histórico importado (`F-2025-…`) frente a la serie que emite la app en el mismo espacio de demostración (S3-12).
   - Fotos de facturas en papel (Bloque 9b): que sigue vigente el art. 7 de la Orden EHA/962/2007 (la foto no sustituye al papel sin software homologado por la AEAT) y el texto del aviso al usuario.
 - **Abogado** (Bloque 10, antes de producción): condiciones de uso, contrato de encargo, política de privacidad, aviso de IA y plazos de conservación. Comprobar también la lista oficial del Marco de Privacidad.

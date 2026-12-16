@@ -3,6 +3,7 @@
 - **Estado:** Aceptado
 - **Fecha:** 2026-12-10
 - **Modificado:** 2026-12-15. Borja lo acepta al cerrar el Bloque 7 (fase 4), con el texto ajustado a lo construido: `result` es obligatorio y los eventos se guardan, pero aún no se enseñan.
+- **Modificado:** 2026-12-16. Se definen los eventos de la facturación y quién puede ser su usuario (propuesta 02, Bloque 8). Ver «Precisiones del Bloque 8». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-FA-08, RF-PR-04, RN-04, RN-09, RN-10 (ADR-015, ADR-018, ADR-024, ADR-034)
 - **Se cierra en:** Bloque 7 (presupuestos), cerrado el 15/12/2026; el Bloque 8 añade los eventos de la facturación
@@ -67,6 +68,28 @@ Se elige la opción 2.
 
 - `PendingAction.mark_executed(clock, result)` guarda `ExecutionResult(kind, id)`: qué creó la propuesta. El tipo (`ExecutionResultKind`: `quote`, `invoice`, `payment`) tiene que ser el de su herramienta (`RESULT_KIND_BY_TOOL`), y solo una propuesta ejecutada lleva resultado.
 - En `pending_actions` son dos columnas, `result_kind text` y `result_id uuid`, las dos nulas o las dos con valor, con `CHECK` del tipo y `CHECK (result_kind IS NULL OR status = 'executed')`. El trigger `KZR04` las deja escribir solo en la transición de confirmada a ejecutada.
+
+### Precisiones del Bloque 8 (16/12/2026)
+
+Se programan en las fases 2.1 a 2.4. Un solo tipo de sujeto nuevo, `invoice`: los cobros van en los detalles, para que la ficha de una factura lea su historia de una vez.
+
+| Evento | Actores | Detalles |
+|---|---|---|
+| `invoice_draft_created` | `user`, `agent_confirmed` | `source_quote_id` (opcional) |
+| `invoice_draft_deleted` | `user` | — |
+| `invoice_issued` | `user` | `phase_type`; `source_quote_id` (opcional) |
+| `corrective_issued` | `user` | `correction_type` |
+| `payment_registered` | `user`, `agent_confirmed` | `payment_id`, `method` |
+| `refund_registered` | `user` | `payment_id`, `method` |
+| `payment_voided` | `user` | `payment_id` (el cobro o la devolución que se anula) |
+| `quote_billing_closed` (sujeto `quote`) | `user` | `version` |
+
+- **Emitir solo admite `user`.** Es la comprobación en el registro de que el agente nunca emite (ADR-018).
+- **Sin importes en los detalles:** están en el cobro, que no se borra ni se edita (ADR-037).
+- `corrective_issued` se escribe en la rectificativa; la ficha de la original la enseña a través de la relación entre las dos.
+- El cambio de estado del presupuesto al facturarlo no tiene evento propio: lo explica el `source_quote_id` de la factura. Solo lo tiene cerrarlo a mano, sin factura (`quote_billing_closed`, ADR-033).
+- **El usuario es de la cuenta** (S7-05). Un trigger `BEFORE INSERT` (`KZA02`) exige que `user_id` sea de la cuenta del evento o, en un espacio de demostración, de su cuenta padre.
+- **Se enseña.** La ficha de la factura tiene una sección «Historial». La de los presupuestos sigue sin pantalla.
 
 ## Consecuencias
 

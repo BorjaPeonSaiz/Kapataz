@@ -7,6 +7,7 @@
 - **Modificado:** 2026-12-09 (cierre). Se cierra en la fase 4 del Bloque 6 la parte del bloque: la infraestructura de la propuesta. Lo que necesita herramientas de escritura llega con ellas en los Bloques 7 y 8. Ver «Cierre en el Bloque 6». Sigue aceptado.
 - **Modificado:** 2026-12-15. Se añade lo hecho en la fase 2.5 del Bloque 7: primer ejecutor, tarjeta y registro del evento. La decisión no cambia. Ver «Precisiones del Bloque 7 (fase 2.5)». Sigue aceptado.
 - **Modificado:** 2026-12-15 (cierre). Borja cierra la parte del Bloque 7. Ver «Cierre en el Bloque 7». Sigue aceptado.
+- **Modificado:** 2026-12-16. Borja aprueba qué hace el agente al confirmar una factura, una rectificativa o un cobro. Ver «Precisiones del Bloque 8». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-04, RN-05, RF-PR-03, RF-FA-01, RF-FA-08, RN-F-10, RN-F-11
 - **Se cierra en:** Bloque 6. Cerrado el 09/12/2026 en su parte del Bloque 6, la infraestructura (ver «Cierre en el Bloque 6»), y el 15/12/2026 en la del Bloque 7, `proponer_presupuesto` con su ejecutor, la tarjeta y `audit_events` (ver «Cierre en el Bloque 7»). Las herramientas de factura, cobro y rectificativa, en el Bloque 8.
@@ -135,3 +136,14 @@ Se cumple el criterio que fijó el cierre del Bloque 6: hay un ejecutor real, co
 - para el Bloque 8, los ejecutores de factura, cobro y rectificativa, con RN-F-10 y RN-F-11, y el paso explícito de la emisión;
 - sin bloque asignado, la prueba de caos del cierre del navegador con una propuesta abierta y la rotación del secreto de firma;
 - dos propuestas con el mismo cliente nuevo, confirmadas a la vez, pueden crear dos clientes.
+
+## Precisiones del Bloque 8 (16/12/2026)
+
+Aprobadas por Borja con D5 de la propuesta 02. No cambian la decisión. Se programan en la fase 2.8.
+
+- **Confirmar una factura o una rectificativa crea solo el borrador.** Emitir es siempre un paso aparte, en la pantalla de la factura, con su hoja de confirmación (RF-FA-01; S6-15). Ninguna herramienta emite, ni hay ejecutor que llame a `IssueInvoice`. Una propuesta confirmada con prisa no puede acabar en una factura que no se borra.
+- **Confirmar un cobro lo deja registrado.** Se puede anular (ADR-037). Devolver y anular solo se hace desde la ficha: el agente no tiene herramienta para ello.
+- **Importes.** El modelo no da precios: los de una factura directa salen de la regla de ADR-023, como en `proponer_presupuesto`, y los de una que sale de un presupuesto, de sus líneas. El importe de un anticipo o de un cobro sí lo da el usuario: el servidor solo lo acepta si esa cifra está en un mensaje suyo de la conversación; si no, la llamada se rechaza y el asistente pregunta. Un cobro sin importe es por todo lo pendiente, calculado por el servidor.
+- **Al confirmar se vuelve a validar:** el estado del presupuesto o de la factura, lo pendiente de cobro (RN-F-10) y lo pendiente de facturar (RN-F-11). Si ha cambiado, 409 `propuesta-desactualizada`.
+- **Aviso al superar lo presupuestado:** sale en la tarjeta, y se confirma otra vez al emitir.
+- **Resultado:** la factura y la rectificativa, `invoice`; el cobro, `payment`, con enlace a su factura. Un borrador se puede borrar después, así que la tarjeta tiene que saber decir que ya no existe.

@@ -3,6 +3,7 @@
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-11-29. Espacio de una subida (S4-01): 2 PDF por petición, 4 subidas a la vez y `TMPDIR` de 192 MiB; los huecos piden sesión y son como mucho 2 por cuenta (S4-13). Tope de texto enviado a Claude y tiempo máximo de la ingesta (S4-02).
+- **Modificado:** 2026-12-16. Borja aprueba que el PDF de un documento emitido o enviado no cambie después (D11 de la propuesta 02). Ver «Generación: precisiones del Bloque 8». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-IN-01, RF-IN-03, RF-IN-04, RF-IN-05, RF-IN-06, RF-PR-06, RF-FA-07, RN-11, RN-F-09, RNF-01, RNF-05, RNF-06
 
@@ -62,6 +63,16 @@ La decisión no cambia. Al escribir `ReportLabRenderer` se ha fijado esto:
 - **Fuera del bucle de eventos:** maquetar es CPU; va en un hilo, con dos documentos a la vez como mucho.
 - **El PDF no se guarda:** se genera en cada petición, también el de un presupuesto enviado. Si después cambian los datos del cliente o del profesional, el PDF cambia. Para los presupuestos se revisa en `docs/pendientes.md`; la factura se genera desde la copia de las partes que guarda al emitirse.
 - **Límite de accesibilidad:** ReportLab no genera etiquetas de estructura (PDF/UA). El PDF lleva texto real, título e idioma, y la alternativa accesible es la ficha del presupuesto en la app (`docs/07` §10.8).
+
+### Generación: precisiones del Bloque 8 (16/12/2026)
+
+La decisión no cambia. Lo que se fija, antes de programarlo en la fase 2.5:
+
+- **Un PDF emitido no cambia.** Al emitir, la factura copia también el nombre comercial, el teléfono, el email y el IBAN del profesional, además de las partes. Al enviar un presupuesto, la versión copia los datos del profesional y los del cliente. El PDF se sigue generando en cada petición, pero solo desde esas copias.
+- **Documentos anteriores a la migración 0021:** no tienen copia de esos datos. El de una factura sale sin ellos; el de un presupuesto, con los datos actuales, como hasta ahora.
+- **Sin menciones que aún no son ciertas.** Hasta el Bloque 12 no hay código QR ni la frase de VERI*FACTU. La maquetación deja el sitio, sin dibujar nada en él.
+- **La factura al 10 %** imprime las formas de pago con las que se conserva ese tipo (RN-F-13).
+- El aspecto está en `docs/07` §10.7 y `docs/08` §11.
 
 ## Consecuencias
 

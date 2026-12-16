@@ -6,6 +6,7 @@
 - **Modificado:** 2026-12-02 (cierre). Borja aprueba que el Bloque 5 se cierre con una excepción al umbral recall@5 ≥ 0,85: la búsqueda sola queda medida y anotada, y el umbral se exige de extremo a extremo en el Bloque 6, con la consulta reformulada por el agente. Elige `jina-embeddings-v2-base-es` como modelo de producción, con el límite de memoria del worker y de `kapataz-tools` en 2 GiB. Ver «Cierre en el Bloque 5».
 - **Modificado:** 2026-12-09. Medida del Bloque 6 (decisión D10): la api, con jina y spaCy cargados, no cabe en 1,5 GiB con margen y pasa a 2 GiB, como aprobó Borja el 04/12/2026 para ese caso (ver «Medida del Bloque 6»).
 - **Modificado:** 2026-12-15. «Bloque 7» recoge cómo se indexan los presupuestos que emite la app (decisión D10 del bloque, aprobada por Borja el 10/12/2026). No cambia la decisión ni los ajustes.
+- **Modificado:** 2026-12-16. «Bloque 8» recoge cómo se indexan las facturas que emite la app (propuesta 02, aprobada por Borja). No cambia la decisión ni los ajustes.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-CO-03, RF-CO-04, RF-CO-06, RF-PR-02, RN-06, RN-08, RN-10, RNF-01, RNF-13
 - **Se cierra en:** Bloque 5. Cerrado el 02/12/2026 (ver «Cierre en el Bloque 5»).
@@ -202,3 +203,15 @@ Fase 2.6 del Bloque 7 (15/12/2026, migración 0020). Aplica el ajuste 4 a los pr
 - **En los resultados** compiten con el histórico en las mismas listas. El agente los recibe con referencia de presupuesto (`p1`), válida como `presupuesto_parecido` en `proponer_presupuesto` (RF-PR-02).
 - **Contenido sospechoso:** un presupuesto de la app no tiene documento de origen, pero lleva el nombre del cliente. Se marca como sospechoso si el histórico de ese cliente viene de un documento sospechoso (S6-06).
 - **Sin medir:** los arneses de `docs/04` §4.3 siguen midiendo solo el histórico, porque sus consultas se escribieron contra él. Las cifras del cierre del Bloque 5 no dicen nada de la búsqueda con los dos orígenes juntos.
+
+## Bloque 8: facturas de la app
+
+Precisión del 16/12/2026 (propuesta 02, §4). Termina de aplicar el ajuste 4. Se programa en la fase 2.8.
+
+- **Solo las facturas completas y las finales.** Un anticipo no lleva trabajos, y una certificación repetiría los de la final. Las rectificativas tampoco se indexan.
+- **De la final, los trabajos realizados:** no se indexan las líneas que restan fases anteriores.
+- **Enlace sin clave foránea.** Las facturas son núcleo fiscal y sus fragmentos no pueden apuntar a ellas (`test_historico_separado`). `chunks` lleva el id de la factura en una columna sin FK. No queda huérfana, porque una emitida no se borra; el vaciado de un espacio de demostración tendrá que borrar también sus fragmentos.
+- **Cuándo:** la emisión encola el indexado en su transacción, y `kapataz-admin reindex` las incluye.
+- **Sustituida:** deja de salir. Se indexa la rectificativa que la sustituye solo si la original era completa o final.
+- **Al cambiar el nombre de un cliente** se encola, en la misma transacción, el reindexado de sus documentos: histórico, presupuestos y facturas.
+- **Sin decidir hasta la 2.8:** una obra presupuestada y facturada con la app sale dos veces, como presupuesto y como factura. Los dos hacen falta, porque `proponer_presupuesto` solo cita presupuestos; hay que ver si se agrupan al enseñarlos.
