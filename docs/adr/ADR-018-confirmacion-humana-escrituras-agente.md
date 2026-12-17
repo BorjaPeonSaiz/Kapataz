@@ -159,3 +159,9 @@ No cambian la decisión; concretan cómo se cumple en el Bloque 8.
 - **Cobro sin importe:** se propone por lo que vence ya (`due_now`), no por todo lo pendiente; si no vence nada, la llamada se rechaza.
 - **Al confirmar se recalcula todo** con la misma función que usa la pantalla y se compara con lo firmado: los borradores, el cambio de la rectificativa o lo que quedará pendiente tras el cobro. Si algo difiere, 409 `propuesta-desactualizada` y no queda nada hecho.
 - **Resultado en la API:** `result.exists` dice si lo creado sigue existiendo (un borrador borrado da `false`) y `result.invoice_id`, de qué factura es un cobro.
+
+## Prueba de caos (fase 2.9 del Bloque 8, 17/12/2026)
+
+Cierra la prueba de caos de «Verificación», que quedó sin bloque en el cierre del Bloque 7. No cambia la decisión.
+
+`tests/e2e_api/test_caos_cierre_del_navegador.py` pide un presupuesto en el chat y corta el flujo SSE en cuanto llega el evento `proposal`, antes de `done`, con las dos formas en que el servidor ASGI avisa de que el cliente se ha ido: `http.disconnect` (ASGI 2.3, la de uvicorn) y un `OSError` al escribir (2.4). Comprueba que no se escribe nada, que el turno queda como «cortada» y suelta su hueco (el siguiente mensaje no recibe un 429), que la propuesta se confirma una sola vez si se vuelve antes de 30 minutos y que, pasados, caduca sin escribir nada. Al cerrar el navegador se pierde el `sessionStorage` de la conversación, así que la tarjeta no vuelve: la propuesta queda huérfana hasta que caduca.

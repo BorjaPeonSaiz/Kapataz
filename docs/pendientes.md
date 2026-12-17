@@ -21,10 +21,7 @@ El reparto por fases está en `HANDOFF.md`. Cada fase borra de aquí lo que resu
 - Fase 2.8b (17/12/2026), para más adelante:
   - `proponer_factura` no lleva líneas adicionales ni garantía, ni `proponer_rectificativa` el motivo del IVA (ADR-018, fase 2.8b). Si las evaluaciones del Bloque 8 muestran que se piden a menudo, se valora añadirlos;
   - falta una prueba de integración con PostgreSQL de dos confirmaciones a la vez de la misma factura o del mismo cobro: hoy la cubren el bloqueo de la fila y la revalidación, probados en memoria.
-- S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026), lo que queda tras la fase 2.5 del Bloque 7:
-  - la emisión de facturas lleva un paso explícito, distinto del del borrador (Bloque 8, con S6-12; consultarlo con la asesoría);
-  - prueba de caos de ADR-018: cierre del navegador con una propuesta abierta.
-- **schemathesis, caminos felices** (`qa-testing`, 30/11/2026), lo que queda tras la fase 2.7 del Bloque 7: las operaciones de facturas, cuando existan (Bloque 8). Las de documentos, presupuestos, catálogo y propuestas ya lo tienen, con datos reales de la cuenta (`tests/contract/test_openapi_schemathesis.py`). `/api/documents/events` sigue fuera, porque el flujo no termina.
+- S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026), lo que queda tras la fase 2.9 del Bloque 8: la emisión de facturas lleva un paso explícito, distinto del del borrador (con S6-12; consultarlo con la asesoría). La prueba de caos de ADR-018 se hizo en la fase 2.9.
 - Revisión de cierre del Bloque 7 (`revisor-codigo`, 15/12/2026; aplazado por Borja, mismo día): la historia de un presupuesto se guarda, pero ninguna pantalla la enseña (ADR-035). Desde la fase 2.7a, `list_for_subject` da el historial de las facturas (`GET /api/invoices/{id}/history`); el de los presupuestos sigue sin pantalla.
 
 ## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)
