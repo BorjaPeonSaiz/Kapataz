@@ -42,7 +42,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-Resto de la fase 2.9 del Bloque 8 (propuesta 02, §8; plan maestro, Bloque 8). Falta, y `HANDOFF.md` no lo recogía: el verificador de la cadena `kapataz verify-billing-chain` (no existe; `verify_chain` sí, en `domain/billing/billing_record.py`), que detecte una alteración hecha por SQL (criterio de terminado, ADR-012); la prueba con PostgreSQL de dos confirmaciones a la vez de la misma factura o cobro; y la auditoría en navegador de las pantallas de facturas, con el criterio desde la interfaz (en la demostración, presupuesto aceptado → factura emitida, compartida y cobrada; la cuenta normal no emite). Propuesta, pendiente de Borja: 2.9b, verificador y concurrencia con PostgreSQL; 2.9c, auditoría en navegador. Sesión nueva.
+Resto de la fase 2.9 del Bloque 8 (propuesta 02, §8; plan maestro, Bloque 8). Falta, y `HANDOFF.md` no lo recogía: el verificador de la cadena `kapataz verify-billing-chain` (no existe; `verify_chain` sí, en `domain/billing/billing_record.py`), que detecte una alteración hecha por SQL (criterio de terminado, ADR-012); la prueba con PostgreSQL de dos confirmaciones a la vez de la misma factura o cobro; y la auditoría en navegador de las pantallas de facturas, con el criterio desde la interfaz (en la demostración, presupuesto aceptado → factura emitida, compartida y cobrada; la cuenta normal no emite). Borja aprobó dividirlo (17/12/2026): 2.9b, verificador y concurrencia con PostgreSQL; 2.9c, auditoría en navegador. Siguiente: la 2.9b, en sesión nueva.
 
 - Por decidir con Borja, sin bloquear la 2.9 (`docs/pendientes.md`, «Bloque 8»): la serie `R` frente a facturas `R-…` importadas; un presupuesto que sigue «facturado» tras rectificar entera su factura; el céntimo que puede quedar al quitar una factura ya corregida; y si enviar un presupuesto sin «Mis datos» se impide o solo se avisa.
 
@@ -52,7 +52,7 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 
 Reparto por fases de la sección «Bloque 8» de `docs/pendientes.md`, donde está el detalle. Cada fase borra de allí lo que resuelve.
 
-- **2.9b y 2.9c** (propuesta): verificador de la cadena y concurrencia con PostgreSQL; auditoría en navegador de las pantallas de facturas.
+- **2.9b y 2.9c** (Borja, 17/12/2026): verificador de la cadena y concurrencia con PostgreSQL; auditoría en navegador de las pantallas de facturas.
 - Visto en la 2.8c, sin tocar: `SignedAmount` (y los totales de la factura) dejan «menos» pegado al importe en el texto accesible («menos−49,50 €», con el signo oculto). Comprobarlo con un lector de pantalla en la revisión de cierre.
 
 Además:
