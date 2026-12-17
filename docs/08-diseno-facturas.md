@@ -519,6 +519,16 @@ Se aplica 07 §11. Lo propio de este bloque:
 - La banda de la demostración está en el orden de lectura, después del enlace de salto, y no tapa el foco (2.4.11).
 - Pares de color: los de `issued` ya están medidos en `docs/02` (10,69:1 y 13,11:1 en claro). No hay tokens nuevos. No se pone texto `primary` sobre `issued-bg` sin medirlo antes en la 2.6.
 
+### 13.1 Auditoría en navegador (fase 2.9c, 17/12/2026)
+
+Chromium con axe-core, con el build de la SPA y la API con datos en memoria, a 360 px, a 320 px en oscuro con movimiento reducido y a 1280 px. Pantallas: listado, nueva, borradores (uno con cliente y concepto largos sin espacios, y una final), ficha de una certificación cobrada en parte, de una vencida, de una rectificada y de su rectificativa, corregir, facturar un presupuesto (nuevo y por fases), PDF de una emitida y de un borrador, y «Mis datos», en la cuenta normal y en la demostración. Hojas: emitir, cobro, reclamar, exportar, entrar en la demostración y el menú de la ficha.
+
+- Sin infracciones de WCAG 2.2 AA, un solo `h1`, sin desplazamiento horizontal ni texto recortado, y objetivos de 44 × 44 px a 360 px, en todas.
+- Los únicos avisos son los tres de buenas prácticas del chat, ya apuntados para el Bloque 11.
+- Solo la barra inferior es fija; la banda de la demostración y la cabecera se van con el desplazamiento, así que a 320 × 640 queda sitio para el contenido.
+- Criterio de terminado, desde la interfaz y a 360 px: en la cuenta normal el borrador no ofrece emitir y la API lo rechaza (403 `emision-solo-en-demostracion`); en la demostración, el presupuesto aceptado pasa por «Facturar» y «Todo de una vez» a un borrador, se emite, se comparte su PDF (menú sustituido: Chromium sin ventana no tiene `navigator.share`) y se cobra entero, y el listado la da por «Cobrada» y el presupuesto por «Facturado».
+- Visto sin tocar: a 320 px, el botón de emitir parte el número por el guion («F-» / «2026-0004»). Impedirlo podría desbordar con una serie larga.
+
 ## 14. Microcopias
 
 Claves `invoices.*`, `payments.*`, `profile.*` y `demo.*`. Las que ya se han escrito arriba valen como texto final. El resto:

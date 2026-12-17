@@ -108,7 +108,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - Chat, resto de la auditoría en navegador de la fase 2.7 del Bloque 7 (15/12/2026; Chromium con axe-core). Son del Bloque 6:
   - a 320 px, la cabecera del chat con conversación abierta («+ Nueva» y «Cerrar sesión») mide 343 px y desplaza la página (CA-CH-38);
   - cuatro avisos moderados de axe de buenas prácticas, no de WCAG: el `h3` de «Fuentes» salta un nivel, hay dos `banner` sin nombre que los distinga y la caja de escribir queda fuera de las regiones.
-- Pasar a Playwright, con esa automatización, la auditoría que la fase 2.7 del Bloque 7 hizo con un guion suelto: axe, 44 px a 360 px, sin desbordes ni recortes a 320 px, `h1` único y movimiento reducido en las pantallas de presupuestos y catálogo (CA-PR-109, 113, 115, 116 y 119). Hoy no hay ninguna prueba automática que lo repita.
+- Pasar a Playwright, con esa automatización, la auditoría que la fase 2.7 del Bloque 7 hizo con un guion suelto: axe, 44 px a 360 px, sin desbordes ni recortes a 320 px, `h1` único y movimiento reducido en las pantallas de presupuestos y catálogo (CA-PR-109, 113, 115, 116 y 119). Hoy no hay ninguna prueba automática que lo repita. Lo mismo con la de facturas de la fase 2.9c del Bloque 8 (`docs/08` §13.1), que incluye el recorrido del criterio de terminado desde la interfaz.
 
 ## Bloque 12 (despliegue y VERI*FACTU)
 
