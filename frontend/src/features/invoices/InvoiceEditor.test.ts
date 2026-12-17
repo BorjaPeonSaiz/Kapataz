@@ -23,7 +23,12 @@ vi.mock("@/features/profile/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/profile/api")>()),
   ...profileApi,
 }));
-const customersApi = vi.hoisted(() => ({ getCustomer: vi.fn(), updateCustomer: vi.fn() }));
+const customersApi = vi.hoisted(() => ({
+  getCustomer: vi.fn(),
+  updateCustomer: vi.fn(),
+  searchCustomers: vi.fn(),
+  createCustomer: vi.fn(),
+}));
 vi.mock("@/features/customers/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/customers/api")>()),
   ...customersApi,
@@ -44,6 +49,7 @@ import {
 } from "./testing";
 
 let wrapper: VueWrapper | null = null;
+const OTHER_CUSTOMER = "c2222222-2222-4222-8222-222222222222";
 const ok = (data: Invoice): ApiResult<Invoice> => ({ ok: true, data });
 const settle = async () => {
   await vi.advanceTimersByTimeAsync(0);
@@ -109,6 +115,10 @@ beforeEach(() => {
   api.getIssueSummary.mockResolvedValue({ ok: true, data: issueSummary() });
   api.issueInvoice.mockResolvedValue({ ok: true, data: issuedInvoice() });
   profileApi.getProfessional.mockResolvedValue({ ok: true, data: professional() });
+  customersApi.searchCustomers.mockResolvedValue({
+    ok: true,
+    data: { items: [{ id: OTHER_CUSTOMER, name: "Bar Pepe", tax_id: null }] },
+  });
   customersApi.getCustomer.mockResolvedValue({
     ok: true,
     data: { id: CUSTOMER_ID, name: "Comunidad", tax_id: null, address: null, lock_version: 1 },
@@ -308,5 +318,26 @@ describe("editor del borrador de factura", () => {
     await settle();
     expect(router.currentRoute.value.name).toBe("invoice");
     expect(router.currentRoute.value.query).toEqual({ emitida: "1" });
+  });
+
+  it("una factura suelta cambia de cliente y se guarda con el nuevo req('RF-FA-01')", async () => {
+    const { w } = await mountEditor();
+    await buttonByText(w, "Cambiar de cliente")!.trigger("click");
+    await vi.advanceTimersByTimeAsync(300);
+    await w.get("[role=option]").trigger("click");
+    await w.get("[data-testid=sheet-confirm]").trigger("click");
+    await settle();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    const body = api.saveInvoiceDraft.mock.calls.at(-1)![1] as InvoiceDraftBody;
+    expect(body.customer_id).toBe(OTHER_CUSTOMER);
+    expect(customersApi.createCustomer).not.toHaveBeenCalled();
+  });
+
+  it("la de un presupuesto no ofrece cambiar de cliente req('RF-FA-03')", async () => {
+    const { w } = await mountEditor(
+      invoice({ quote: { id: "q1111111-1111-4111-8111-111111111111", number: "P-2026-0003" } }),
+    );
+    expect(buttonByText(w, "Cambiar de cliente")).toBeUndefined();
   });
 });

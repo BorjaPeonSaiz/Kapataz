@@ -1,27 +1,37 @@
 <script setup lang="ts">
 // Ficha de una factura emitida (docs/08 §10). Nada es editable: no hay «Editar» deshabilitado.
 // Candado con texto accesible, borde continuo y fondo `issued-bg` (CA-FA-14). El saldo lo da el
-// servidor y es el mismo en la factura y sus rectificativas (ADR-037). Los cobros, la reclamación
-// y «Corregir la factura» llegan en la fase 2.7; aquí se ven los cobros apuntados.
+// servidor y es el mismo en la factura y sus rectificativas (ADR-037). La acción principal sale
+// del saldo: apuntar un cobro, apuntar una devolución o, sin nada pendiente, compartir el PDF
+// (CA-FA-33). Una sustituida no se cobra: su saldo está en la nueva. En solo lectura (RN-12) se
+// ve todo, pero no se cobra ni se anula. «Corregir la factura» llega en la fase 2.7b.
 //
-// Sirve también, en solo lectura, para el borrador de una rectificativa: su editor es de la 2.7.
+// Sirve también, en solo lectura, para el borrador de una rectificativa: su editor es de la 2.7b.
 import { computed, nextTick, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import AmountTable, { type AmountRow } from "@/components/base/AmountTable.vue";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseBadge from "@/components/base/BaseBadge.vue";
+import BaseButton from "@/components/base/BaseButton.vue";
 import BaseDisclosure from "@/components/base/BaseDisclosure.vue";
 import LinkButton from "@/components/base/LinkButton.vue";
 import MoreMenu, { type MenuItem } from "@/components/base/MoreMenu.vue";
 import StickyBar from "@/components/base/StickyBar.vue";
 import { formatDate, formatMoney } from "@/lib/format";
+import { useQuotesStore } from "@/stores/quotes";
 import type { Invoice } from "./api";
 import InvoiceChips from "./InvoiceChips.vue";
+import InvoiceHistory from "./InvoiceHistory.vue";
+import InvoiceMovements from "./InvoiceMovements.vue";
 import InvoiceTotals from "./InvoiceTotals.vue";
+import PaymentSheet from "./PaymentSheet.vue";
+import ReminderSheet from "./ReminderSheet.vue";
 
 const props = defineProps<{ invoice: Invoice }>();
+const emit = defineEmits<{ updated: [invoice: Invoice] }>();
 const { t } = useI18n();
+const store = useQuotesStore();
 const route = useRoute();
 const router = useRouter();
 const title = ref<HTMLElement | null>(null);
@@ -48,6 +58,29 @@ const chipInput = computed(() => ({
 }));
 const sharedWith = computed(() => settlement.value?.shared_with ?? []);
 const substitutedBy = computed(() => settlement.value?.substituted_by ?? null);
+
+// Cobrar, devolver, reclamar y anular: solo una emitida sin sustituir y con suscripción.
+const canMove = computed(() => issued.value && !substitutedBy.value && !store.readOnly);
+const toCollect = computed(
+  () => balance.value?.status === "pending" || balance.value?.status === "partially_paid",
+);
+const toRefund = computed(() => balance.value?.status === "refund_due");
+const canClaim = computed(
+  () => canMove.value && balance.value !== null && balance.value.days_overdue !== null,
+);
+const sharePrimary = computed(() => !canMove.value || (!toCollect.value && !toRefund.value));
+const paymentSheet = ref<"payment" | "refund" | null>(null);
+const claimOpen = ref(false);
+const notice = ref("");
+const noticeEl = ref<HTMLElement | null>(null);
+
+async function onUpdated(updated: Invoice, message: string) {
+  paymentSheet.value = null;
+  emit("updated", updated);
+  notice.value = message;
+  await nextTick();
+  noticeEl.value?.focus();
+}
 
 const headline = computed(() => {
   const b = balance.value;
@@ -170,8 +203,18 @@ onMounted(async () => {
         >
           {{ t("invoices.issue.sharePdf") }}
         </LinkButton>
+        <BaseButton
+          v-if="inv.phase === 'advance' && canMove && toCollect"
+          variant="secondary"
+          @click="paymentSheet = 'payment'"
+        >
+          {{ t("invoices.issue.registerPayment") }}
+        </BaseButton>
       </template>
     </BaseAlert>
+    <div v-if="notice" ref="noticeEl" tabindex="-1" class="outline-none" data-testid="notice">
+      <BaseAlert tone="success" :title="notice" />
+    </div>
     <BaseAlert
       v-if="substitutedBy"
       tone="info"
@@ -211,38 +254,25 @@ onMounted(async () => {
           {{ r.number }}
         </RouterLink>
       </p>
+      <div v-if="canMove && (toCollect || toRefund || canClaim)" class="mt-2 flex flex-wrap gap-2">
+        <BaseButton v-if="toCollect" @click="paymentSheet = 'payment'">
+          {{ t("invoices.detail.registerPayment") }}
+        </BaseButton>
+        <BaseButton v-else-if="toRefund" @click="paymentSheet = 'refund'">
+          {{ t("invoices.detail.registerRefund") }}
+        </BaseButton>
+        <BaseButton v-if="canClaim" variant="secondary" @click="claimOpen = true">
+          {{ t("invoices.detail.claim") }}
+        </BaseButton>
+      </div>
     </section>
 
-    <section v-if="issued && settlement" class="flex flex-col gap-2" aria-labelledby="payments">
-      <h2 id="payments" class="font-display text-xl text-text">
-        {{ t("invoices.detail.payments") }}
-      </h2>
-      <p v-if="!settlement.movements.length" class="text-muted">
-        {{ t("invoices.detail.noPayments") }}
-      </p>
-      <ul v-else class="flex flex-col gap-1">
-        <li
-          v-for="m in settlement.movements"
-          :key="m.id"
-          class="flex flex-wrap items-baseline justify-between gap-2 text-text"
-          :class="m.voided_at ? 'text-muted' : ''"
-          data-testid="movement"
-        >
-          <span class="num">
-            {{ formatDate(m.paid_at) }} ·
-            {{
-              m.kind === "refund"
-                ? t("invoices.detail.refund")
-                : t(`invoices.detail.method.${m.method}`)
-            }}
-            <template v-if="m.voided_at">
-              · {{ t("invoices.detail.voided", { date: formatDate(m.voided_at) }) }}
-            </template>
-          </span>
-          <span class="num font-semibold">{{ formatMoney(m.amount) }}</span>
-        </li>
-      </ul>
-    </section>
+    <InvoiceMovements
+      v-if="issued && settlement"
+      :invoice="inv"
+      :can-void="canMove"
+      @updated="onUpdated"
+    />
 
     <BaseDisclosure :label="t('invoices.detail.lines')">
       <div class="flex flex-col gap-4">
@@ -250,6 +280,16 @@ onMounted(async () => {
         <InvoiceTotals :invoice="inv" />
       </div>
     </BaseDisclosure>
+    <InvoiceHistory :invoice-id="inv.id" />
+
+    <PaymentSheet
+      v-if="paymentSheet"
+      :invoice="inv"
+      :kind="paymentSheet"
+      @saved="onUpdated"
+      @cancel="paymentSheet = null"
+    />
+    <ReminderSheet v-if="claimOpen" :invoice="inv" @close="claimOpen = false" />
 
     <StickyBar :label="t('invoices.detail.actions')">
       <div class="flex w-full flex-wrap gap-2 lg:justify-end">
@@ -257,6 +297,7 @@ onMounted(async () => {
           v-if="issued"
           size="lg"
           class="flex-1 lg:flex-none"
+          :variant="sharePrimary ? 'primary' : 'secondary'"
           :to="{ name: 'invoice-pdf', params: { id: inv.id }, query: { compartir: '1' } }"
         >
           {{ t("invoices.detail.sharePdf") }}

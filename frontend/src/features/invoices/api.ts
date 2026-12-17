@@ -18,6 +18,13 @@ export type InvoiceTotals = S["InvoiceTotalsOut"];
 export type IssueSummary = S["IssueSummaryOut"];
 export type Balance = S["BalanceOut"];
 export type Overdue = S["OverdueOut"];
+export type Movement = S["MovementOut"];
+export type MovementBody = S["MovementIn"];
+export type PaymentMethod = MovementBody["method"];
+export type Claim = S["ClaimOut"];
+export type InvoiceEvent = S["InvoiceEventOut"];
+export type ExportSummary = S["InvoiceBookOut"];
+export type ExportFormat = S["InvoiceBookFormat"];
 export type InvoiceWarning = Invoice["warnings"][number];
 export type IssueMissing = Invoice["missing"][number];
 export type InvoiceRecipient = NonNullable<Invoice["recipient_type"]>;
@@ -108,4 +115,85 @@ export async function getInvoicePdf(id: string): Promise<ApiResult<Blob>> {
   } catch {
     return { ok: false, status: 0, offline: true };
   }
+}
+
+/** Fallo de un cobro: lleva lo que queda (`pending`) o lo que hay que devolver (`refundable`). */
+export type MovementFailure = ApiFailure & { pending?: string; refundable?: string };
+
+/** Apunta un cobro o una devolución (D6). Los topes los pone el servidor (RN-F-10). */
+export async function registerMovement(
+  id: string,
+  body: MovementBody,
+): Promise<{ ok: true; data: Invoice } | MovementFailure> {
+  try {
+    const r = await api.POST("/api/invoices/{invoice_id}/payments", {
+      params: { path: { invoice_id: id } },
+      body,
+    });
+    if (r.response.ok && r.data) return { ok: true, data: r.data };
+    const f: MovementFailure = failure(r.response.status, r.error);
+    const extra = (r.error ?? {}) as { pending?: unknown; refundable?: unknown };
+    if (typeof extra.pending === "string") f.pending = extra.pending;
+    if (typeof extra.refundable === "string") f.refundable = extra.refundable;
+    return f;
+  } catch {
+    return { ok: false, status: 0, offline: true };
+  }
+}
+
+/** Anula un cobro o una devolución: sigue a la vista, pero deja de contar. */
+export function voidMovement(id: string, paymentId: string): Promise<ApiResult<Invoice>> {
+  return call(() =>
+    api.POST("/api/invoices/{invoice_id}/payments/{payment_id}/void", {
+      params: { path: { invoice_id: id, payment_id: paymentId } },
+    }),
+  );
+}
+
+/** Texto para reclamar lo vencido. No se guarda ni sale de la app sin que el usuario lo envíe. */
+export function getClaim(id: string): Promise<ApiResult<Claim>> {
+  return call(() =>
+    api.GET("/api/invoices/{invoice_id}/claim", { params: { path: { invoice_id: id } } }),
+  );
+}
+
+/** Historial de la factura y de las que comparten su saldo, del más reciente (RF-FA-08). */
+export function getInvoiceHistory(id: string): Promise<ApiResult<{ items: InvoiceEvent[] }>> {
+  return call(() =>
+    api.GET("/api/invoices/{invoice_id}/history", { params: { path: { invoice_id: id } } }),
+  );
+}
+
+export type ExportPeriod = { start?: string; end?: string };
+
+/** Cuántas facturas entran en el libro y cuánto suman, antes de descargarlo. */
+export function getExportSummary(period: ExportPeriod): Promise<ApiResult<ExportSummary>> {
+  return call(() => api.GET("/api/invoices/export/summary", { params: { query: period } }));
+}
+
+/** El libro en Excel o CSV, con el nombre que pone el servidor. */
+export async function downloadExport(
+  period: ExportPeriod,
+  format: ExportFormat,
+): Promise<ApiResult<{ blob: Blob; filename: string }>> {
+  try {
+    const r = await api.GET("/api/invoices/export", {
+      params: { query: { ...period, format } },
+      parseAs: "blob",
+    });
+    if (r.response.ok && r.data) {
+      const blob = r.data as unknown as Blob;
+      return { ok: true, data: { blob, filename: attachmentName(r.response, format) } };
+    }
+    return failure(r.response.status, r.error);
+  } catch {
+    return { ok: false, status: 0, offline: true };
+  }
+}
+
+/** El `filename` de `Content-Disposition`; si no viene, uno genérico. */
+function attachmentName(response: Response, format: ExportFormat): string {
+  const header = response.headers.get("Content-Disposition") ?? "";
+  const match = /filename="?([^";]+)"?/i.exec(header);
+  return match?.[1] ?? `facturas.${format}`;
 }

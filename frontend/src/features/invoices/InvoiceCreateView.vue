@@ -2,110 +2,44 @@
 // Alta de una factura suelta (docs/08 §8.1): cliente y descripción. «Crear borrador» lleva al
 // editor y no gasta número. El cliente nuevo se crea con solo el nombre y no antes de ese momento,
 // para no dejar clientes sueltos si la persona abandona (como en docs/07 §5.1).
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { problemMessageKey } from "@/api/problem";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
-import ComboBox, { type ComboOption } from "@/components/base/ComboBox.vue";
+import ComboBox from "@/components/base/ComboBox.vue";
 import LinkButton from "@/components/base/LinkButton.vue";
-import { createCustomer, searchCustomers, type CustomerSummary } from "@/features/customers/api";
+import { useCustomerChoice } from "@/features/customers/useCustomerChoice";
 import { useQuotesStore } from "@/stores/quotes";
 import { createInvoice } from "./api";
-
-const NEW_ID = "__new__";
-const SEARCH_DELAY_MS = 250;
 
 const { t } = useI18n();
 const router = useRouter();
 const quotes = useQuotesStore();
+const customer = useCustomerChoice();
+const { text: customerText, chosen, pendingNew, error: customerError } = customer;
 
-const customerText = ref("");
 const description = ref("");
-const results = ref<CustomerSummary[]>([]);
-// Cliente existente elegido (o ya creado en un intento anterior).
-const chosen = ref<{ id: string; name: string } | null>(null);
-// Nombre de un cliente nuevo: se crea al pulsar «Crear borrador».
-const pendingNew = ref<string | null>(null);
-const customerError = ref("");
 const formError = ref("");
 const creating = ref(false);
 const combo = ref<InstanceType<typeof ComboBox> | null>(null);
-let timer: ReturnType<typeof setTimeout> | undefined;
-let seq = 0;
-
-watch(customerText, (text) => {
-  // Escribir otra cosa deshace la elección anterior.
-  if (chosen.value && text !== chosen.value.name) chosen.value = null;
-  if (pendingNew.value !== null && text.trim() !== pendingNew.value) pendingNew.value = null;
-  customerError.value = "";
-  clearTimeout(timer);
-  timer = setTimeout(() => void search(text.trim()), SEARCH_DELAY_MS);
-});
-onBeforeUnmount(() => clearTimeout(timer));
-void search("");
-
-async function search(q: string) {
-  const mine = ++seq;
-  const r = quotes.observe(await searchCustomers(q));
-  if (mine === seq && r.ok) results.value = r.data.items;
-}
-
-const options = computed<ComboOption[]>(() => {
-  const name = customerText.value.trim();
-  const list: ComboOption[] = results.value.map((c) => ({ id: c.id, label: c.name }));
-  const exact = results.value.some((c) => c.name.toLowerCase() === name.toLowerCase());
-  if (name && !exact) {
-    list.push({ id: NEW_ID, label: t("invoices.create.customerNewNamed", { name }) });
-  }
-  return list;
-});
-const resultsLabel = computed(() =>
-  t("invoices.create.customerResults", { count: options.value.length }, options.value.length),
-);
-
-function onSelect(option: ComboOption) {
-  customerError.value = "";
-  if (option.id === NEW_ID) {
-    pendingNew.value = customerText.value.trim();
-    chosen.value = null;
-    return;
-  }
-  chosen.value = { id: option.id, name: option.label };
-  pendingNew.value = null;
-  customerText.value = option.label;
-}
-
-const hasCustomer = computed(() => chosen.value !== null || pendingNew.value !== null);
 
 async function submit() {
   if (creating.value) return;
   formError.value = "";
-  if (!hasCustomer.value) {
-    customerError.value = t("invoices.create.customerRequired");
-    await nextTick();
-    combo.value?.focus();
-    return;
-  }
   creating.value = true;
   try {
-    if (!chosen.value && pendingNew.value !== null) {
-      const c = quotes.observe(await createCustomer({ name: pendingNew.value }));
-      if (!c.ok) {
-        customerError.value = t(problemMessageKey(c));
-        return;
-      }
-      // Si el alta del presupuesto falla, un reintento reutiliza este cliente.
-      chosen.value = { id: c.data.id, name: c.data.name };
-      pendingNew.value = null;
+    const picked = await customer.resolve();
+    if (!picked) {
+      await nextTick();
+      combo.value?.focus();
+      return;
     }
-    const customer = chosen.value;
-    if (!customer) return;
     const r = quotes.observe(
       await createInvoice({
-        customer_id: customer.id,
+        customer_id: picked.id,
         description: description.value.trim() || null,
       }),
     );
@@ -134,12 +68,12 @@ async function submit() {
         ref="combo"
         v-model="customerText"
         :label="t('invoices.create.customer')"
-        :options="options"
-        :results-label="resultsLabel"
+        :options="customer.options.value"
+        :results-label="customer.resultsLabel.value"
         :hint="t('invoices.create.customerHelp')"
         :error="customerError"
         :maxlength="200"
-        @select="onSelect"
+        @select="customer.select"
       />
       <p v-if="chosen" class="text-sm text-text" role="status">
         {{ t("invoices.create.customerChosen", { name: chosen.name }) }}

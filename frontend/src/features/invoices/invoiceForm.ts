@@ -38,6 +38,8 @@ export type LineForm = {
 };
 
 export type InvoiceForm = {
+  /** Solo cambia en una factura suelta: la de un presupuesto lleva el cliente del presupuesto. */
+  customerId: string;
   description: string;
   recipientType: InvoiceRecipient | null;
   dwelling: boolean | null;
@@ -99,6 +101,7 @@ export function emptyLine(): LineForm {
 
 export function formFromInvoice(inv: Invoice): InvoiceForm {
   return {
+    customerId: inv.customer.id,
     description: inv.description ?? "",
     recipientType: inv.recipient_type,
     dwelling: inv.dwelling_over_two_years,
@@ -202,7 +205,7 @@ export function lineBody(l: LineForm): InvoiceLineBody {
 
 /**
  * Cuerpo de `PUT /draft` (sin `lock_version`) y las claves de las líneas que lo componen, en
- * orden. El cliente, el anticipo y, si sale de un presupuesto, el destinatario y la vivienda se
+ * orden. El anticipo y, si sale de un presupuesto, el cliente, el destinatario y la vivienda se
  * devuelven tal cual: no se editan aquí.
  */
 export function draftBody(
@@ -221,7 +224,7 @@ export function draftBody(
   return {
     keys: lines.map((l) => l.key),
     body: {
-      customer_id: invoice.customer.id,
+      customer_id: invoice.quote ? invoice.customer.id : form.customerId,
       description: orNull(form.description),
       gross_amount: invoice.gross_amount,
       lines: lines.map(lineBody),

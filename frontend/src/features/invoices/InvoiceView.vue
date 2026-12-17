@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // /facturas/:id (docs/08 §3.1): el editor si es un borrador y la ficha si está emitida. En solo
 // lectura (RN-12) el editor no se abre. El borrador de una rectificativa se ve en la ficha hasta
-// que tenga su pantalla (fase 2.7).
+// que tenga su pantalla (fase 2.7b). Un cobro o una anulación devuelven la factura al día.
 import { computed, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useQuotesStore } from "@/stores/quotes";
@@ -40,5 +40,10 @@ watch(
     :invoice="invoice"
     @refresh="load(id)"
   />
-  <InvoiceDetail v-else :key="`${invoice.id}-${invoice.status}`" :invoice="invoice" />
+  <InvoiceDetail
+    v-else
+    :key="`${invoice.id}-${invoice.status}`"
+    :invoice="invoice"
+    @updated="invoice = $event"
+  />
 </template>

@@ -24,5 +24,5 @@ class AuditEventRepository(Protocol):
         ...
 
     async def list_for_subject(self, subject_id: UUID) -> tuple[AuditEvent, ...]:
-        """Los eventos de un presupuesto, del más antiguo al más reciente."""
+        """Los eventos de un presupuesto o de una factura, del más antiguo al más reciente."""
         ...

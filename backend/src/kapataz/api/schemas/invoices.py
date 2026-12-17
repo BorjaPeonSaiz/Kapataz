@@ -84,6 +84,16 @@ PaymentStatusValue = Literal["pending", "partially_paid", "paid", "nothing_due",
 PaymentMethodValue = Literal["cash", "card", "transfer", "bizum", "cheque", "deposit"]
 MovementKindValue = Literal["payment", "refund"]
 InvoiceFilterValue = Literal["all", "draft", "unpaid", "overdue", "paid", "refund_due"]
+AuditActorValue = Literal["user", "agent_confirmed", "system"]
+InvoiceEventValue = Literal[
+    "invoice_draft_created",
+    "invoice_draft_deleted",
+    "invoice_issued",
+    "corrective_issued",
+    "payment_registered",
+    "refund_registered",
+    "payment_voided",
+]
 
 
 class _Input(BaseModel):
@@ -444,6 +454,9 @@ class InvoiceSummaryOut(BaseModel):
     )
     balance_with: InvoiceReferenceOut | None = Field(description="La que lleva su saldo.")
     substituted_by: InvoiceReferenceOut | None
+    rectified: bool = Field(
+        description="La corrige una rectificativa emitida por diferencias: chip «Rectificada»."
+    )
 
 
 class InvoiceCountsOut(BaseModel):
@@ -477,6 +490,30 @@ class ClaimOut(BaseModel):
     overdue: MoneyText
     due_date: date
     has_iban: bool = Field(description="Sin IBAN en «Mis datos», el texto no dice dónde pagar.")
+
+
+class InvoiceEventOut(BaseModel):
+    """Un evento del historial (RF-FA-08). Sin importes ni nombres: solo qué, quién y cuándo."""
+
+    occurred_at: datetime
+    actor: AuditActorValue = Field(
+        description="`agent_confirmed`: una propuesta del asistente que el usuario confirmó."
+    )
+    event_type: InvoiceEventValue
+    invoice: InvoiceReferenceOut | None = Field(
+        description="La factura del grupo de la que es el evento, si no es la pedida."
+    )
+    phase: InvoicePhaseValue | None = Field(description="Solo al emitir una factura.")
+    correction_type: CorrectionTypeValue | None = Field(
+        description="Solo al emitir una rectificativa."
+    )
+    method: PaymentMethodValue | None = Field(description="Solo en un cobro o una devolución.")
+
+
+class InvoiceHistoryOut(BaseModel):
+    """Del más reciente al más antiguo, con los de las facturas que comparten su saldo."""
+
+    items: list[InvoiceEventOut]
 
 
 class CorrectionCauseOut(BaseModel):

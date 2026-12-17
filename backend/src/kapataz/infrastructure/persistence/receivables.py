@@ -47,6 +47,8 @@ listed AS (
                OR COALESCE((SELECT bool_and(l.outside_works) FROM public.invoice_lines l
                             WHERE l.tenant_id = i.tenant_id AND l.invoice_id = i.id), false)
                AS vat_known,
+           EXISTS (SELECT 1 FROM links k WHERE k.rectified = i.id
+                   AND k.correction_type = 'difference') AS rectified,
            m.substituted_by, b.carrier_id, b.pending, b.overdue, b.paid, {BALANCE_COLUMNS}
     FROM public.invoices i
     JOIN public.customers c ON c.tenant_id = i.tenant_id AND c.id = i.customer_id
@@ -163,6 +165,7 @@ def _to_item(row: Any) -> InvoiceListItem:  # noqa: ANN401 - fila de SQLAlchemy
         substituted_by=_reference(
             row.substituted_by, row.substitute_series, row.substitute_year, row.substitute_number
         ),
+        rectified=row.rectified,
         sorted_at=row.sorted_at,
     )
 

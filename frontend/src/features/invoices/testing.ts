@@ -135,6 +135,7 @@ export function summary(over: Partial<InvoiceSummary> = {}): InvoiceSummary {
     balance: balance(),
     balance_with: null,
     substituted_by: null,
+    rectified: false,
     ...over,
   };
 }

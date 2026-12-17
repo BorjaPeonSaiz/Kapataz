@@ -6950,6 +6950,70 @@
         }
       }
     },
+    "/api/invoices/{invoice_id}/history": {
+      "get": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Lo que se ha hecho con una factura y con las que comparten su saldo",
+        "description": "Del más reciente al más antiguo (RF-FA-08): preparar, emitir, cobrar, devolver y anular, también lo de sus rectificativas, y quién lo hizo. No exige la suscripción activa (RN-12). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue).",
+        "operationId": "get_invoice_history_api_invoices__invoice_id__history_get",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceHistoryOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/invoices/{invoice_id}/corrections": {
       "get": {
         "tags": [
@@ -9918,6 +9982,115 @@
         "title": "InvoiceDraftsOut",
         "description": "Los borradores que salen de un presupuesto: dos si algo solo se vende (D8)."
       },
+      "InvoiceEventOut": {
+        "properties": {
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          },
+          "actor": {
+            "type": "string",
+            "enum": [
+              "user",
+              "agent_confirmed",
+              "system"
+            ],
+            "title": "Actor",
+            "description": "`agent_confirmed`: una propuesta del asistente que el usuario confirmó."
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "invoice_draft_created",
+              "invoice_draft_deleted",
+              "invoice_issued",
+              "corrective_issued",
+              "payment_registered",
+              "refund_registered",
+              "payment_voided"
+            ],
+            "title": "Event Type"
+          },
+          "invoice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceReferenceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "La factura del grupo de la que es el evento, si no es la pedida."
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "full",
+                  "advance",
+                  "progress",
+                  "final"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase",
+            "description": "Solo al emitir una factura."
+          },
+          "correction_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "substitution",
+                  "difference"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Type",
+            "description": "Solo al emitir una rectificativa."
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "cash",
+                  "card",
+                  "transfer",
+                  "bizum",
+                  "cheque",
+                  "deposit"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method",
+            "description": "Solo en un cobro o una devolución."
+          }
+        },
+        "type": "object",
+        "required": [
+          "occurred_at",
+          "actor",
+          "event_type",
+          "invoice",
+          "phase",
+          "correction_type",
+          "method"
+        ],
+        "title": "InvoiceEventOut",
+        "description": "Un evento del historial (RF-FA-08). Sin importes ni nombres: solo qué, quién y cuándo."
+      },
       "InvoiceGuaranteeIn": {
         "properties": {
           "rate_pct": {
@@ -9958,6 +10131,23 @@
           "due_date"
         ],
         "title": "InvoiceGuaranteeOut"
+      },
+      "InvoiceHistoryOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InvoiceEventOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "InvoiceHistoryOut",
+        "description": "Del más reciente al más antiguo, con los de las facturas que comparten su saldo."
       },
       "InvoiceIssueIn": {
         "properties": {
@@ -10789,6 +10979,11 @@
                 "type": "null"
               }
             ]
+          },
+          "rectified": {
+            "type": "boolean",
+            "title": "Rectified",
+            "description": "La corrige una rectificativa emitida por diferencias: chip «Rectificada»."
           }
         },
         "type": "object",
@@ -10805,7 +11000,8 @@
           "total",
           "balance",
           "balance_with",
-          "substituted_by"
+          "substituted_by",
+          "rectified"
         ],
         "title": "InvoiceSummaryOut",
         "description": "Una factura en el listado (``docs/08`` §7)."

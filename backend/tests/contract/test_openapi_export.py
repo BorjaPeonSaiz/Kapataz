@@ -110,6 +110,7 @@ _BILLING_ROUTES = {
     ("post", "/api/invoices/{invoice_id}/payments"),
     ("post", "/api/invoices/{invoice_id}/payments/{payment_id}/void"),
     ("get", "/api/invoices/{invoice_id}/claim"),
+    ("get", "/api/invoices/{invoice_id}/history"),
     ("get", "/api/invoices/{invoice_id}/pdf"),
     ("get", "/api/invoices/{invoice_id}/corrections"),
     ("post", "/api/invoices/{invoice_id}/corrections"),

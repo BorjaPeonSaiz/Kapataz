@@ -18,18 +18,13 @@ El reparto por fases está en `HANDOFF.md`. Cada fase borra de aquí lo que resu
   - al quitar entera una factura que ya tenía una rectificativa por diferencias puede quedar un céntimo de IVA por el redondeo de cada una.
 - Enviar un presupuesto sin «Mis datos» no se impide, pero su PDF se queda sin el bloque «De» para siempre. Desde la fase 2.6 la hoja de envío lo avisa, con enlace a «Mis datos». Por decidir con Borja si debe impedirlo.
 - El borrador de una factura se ve, sin botones de compartir ni de descargar (E6, fase 2.6). El servidor lo sirve como `inline`, pero eso no impide guardarlo desde el navegador: lo protegen su marca y que no lleva número.
-- Pantallas, para la fase 2.7 (fase 2.6, 17/12/2026):
-  - el historial de la ficha (CA-FA-43), con los cobros, la reclamación, «Corregir la factura» y la exportación;
-  - el editor del borrador de una rectificativa: hasta entonces se ve en la ficha, en solo lectura;
-  - cambiar el cliente de un borrador que no sale de un presupuesto: ahora solo se editan sus datos;
-  - el chip «Rectificada» sale en la ficha, pero no en el listado: el resumen de la API no dice si una factura tiene rectificativas por diferencias.
+- Pantallas, para la fase 2.7b (fase 2.7a, 17/12/2026): «Corregir la factura» y el editor del borrador de una rectificativa, que hasta entonces se ve en la ficha, en solo lectura.
 - RF-CO-03 completo: solo enlazan las fuentes que son documentos del histórico; las facturas, los presupuestos y los clientes que cita el chat se muestran sin enlace hasta que tengan vista en la SPA (Borja, 08/12/2026). Los presupuestos ya la tienen (`/presupuestos/:id`, fase 2.3 del Bloque 7): falta enlazarlos y cambiar CA-CH-25. Se hace en el Bloque 8, junto con las facturas (Borja, 16/12/2026).
 - S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026), lo que queda tras la fase 2.5 del Bloque 7:
   - la emisión de facturas lleva un paso explícito, distinto del del borrador (Bloque 8, con S6-12; consultarlo con la asesoría);
   - prueba de caos de ADR-018: cierre del navegador con una propuesta abierta.
 - **schemathesis, caminos felices** (`qa-testing`, 30/11/2026), lo que queda tras la fase 2.7 del Bloque 7: las operaciones de facturas, cuando existan (Bloque 8). Las de documentos, presupuestos, catálogo y propuestas ya lo tienen, con datos reales de la cuenta (`tests/contract/test_openapi_schemathesis.py`). `/api/documents/events` sigue fuera, porque el flujo no termina.
-- Revisión de cierre del Bloque 7 (`revisor-codigo`, 15/12/2026; aplazado por Borja, mismo día):
-  - `AuditEventRepository.list_for_subject` solo lo usan las pruebas: la historia de un presupuesto se guarda, pero ninguna pantalla la enseña (ADR-035). Decidirlo al diseñar la de las facturas (RF-FA-08).
+- Revisión de cierre del Bloque 7 (`revisor-codigo`, 15/12/2026; aplazado por Borja, mismo día): la historia de un presupuesto se guarda, pero ninguna pantalla la enseña (ADR-035). Desde la fase 2.7a, `list_for_subject` da el historial de las facturas (`GET /api/invoices/{id}/history`); el de los presupuestos sigue sin pantalla.
 
 ## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)
 

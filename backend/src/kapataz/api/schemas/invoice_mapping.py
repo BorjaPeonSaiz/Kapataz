@@ -28,7 +28,9 @@ from kapataz.api.schemas.invoices import (
     InvoiceCountsOut,
     InvoiceCustomerOut,
     InvoiceDraftIn,
+    InvoiceEventOut,
     InvoiceGuaranteeOut,
+    InvoiceHistoryOut,
     InvoiceLineIn,
     InvoiceLineOut,
     InvoiceOut,
@@ -71,6 +73,7 @@ from kapataz.application.use_cases.invoices.common import InvoiceView
 from kapataz.application.use_cases.invoices.corrections import CorrectionOptions
 from kapataz.application.use_cases.invoices.create_invoice_drafts import PhaseRequest
 from kapataz.application.use_cases.invoices.get_claim import Claim
+from kapataz.application.use_cases.invoices.invoice_history import InvoiceHistoryEntry
 from kapataz.application.use_cases.invoices.issue_summary import IssueSummary
 from kapataz.application.use_cases.invoices.list_invoices import InvoicePage
 from kapataz.application.use_cases.invoices.movements import MovementInput
@@ -501,6 +504,7 @@ def _summary_out(item: InvoiceListItem, today: date) -> InvoiceSummaryOut:
         balance=None if balance is None else _balance_out(balance, today),
         balance_with=_listed_reference(item.balance_of),
         substituted_by=_listed_reference(item.substituted_by),
+        rectified=item.rectified,
     )
 
 
@@ -520,6 +524,27 @@ def claim_out(claim: Claim) -> ClaimOut:
         overdue=str(claim.overdue.amount),
         due_date=claim.due_date,
         has_iban=claim.has_iban,
+    )
+
+
+def invoice_history_out(entries: tuple[InvoiceHistoryEntry, ...]) -> InvoiceHistoryOut:
+    return InvoiceHistoryOut(items=[_event_out(entry) for entry in entries])
+
+
+def _event_out(entry: InvoiceHistoryEntry) -> InvoiceEventOut:
+    # Los valores salen de enumeraciones cerradas del dominio; pydantic los
+    # comprueba contra los ``Literal`` del contrato.
+    event, details = entry.event, entry.event.details
+    return InvoiceEventOut.model_validate(
+        {
+            "occurred_at": event.occurred_at,
+            "actor": event.actor.value,
+            "event_type": event.event_type.value,
+            "invoice": _listed_reference(entry.other),
+            "phase": details.get("phase_type"),
+            "correction_type": details.get("correction_type"),
+            "method": details.get("method"),
+        }
     )
 
 

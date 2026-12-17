@@ -224,9 +224,24 @@ def test_el_saldo_en_sql_es_el_del_dominio(account, today):
         }
         overdue = await uow.receivables.overdue(today=today)
         unpaid = await uow.billing_queries.unpaid_invoices(customer_id=None, limit=100, today=today)
-        return rows, await _expected(uow, invoices, today), counts, listed, overdue, unpaid
+        return (
+            rows,
+            await _expected(uow, invoices, today),
+            counts,
+            listed,
+            overdue,
+            unpaid,
+            {
+                item.invoice_id
+                for invoice in invoices
+                if isinstance(invoice, CorrectiveInvoice)
+                and invoice.is_issued
+                and invoice.correction_type is CorrectionType.DIFFERENCE
+                for item in invoice.rectified
+            },
+        )
 
-    rows, expected, counts, listed, overdue, unpaid = account.run(compare)
+    rows, expected, counts, listed, overdue, unpaid, rectified = account.run(compare)
 
     assert len(rows) == 20
     for row in rows:
@@ -234,6 +249,8 @@ def test_el_saldo_en_sql_es_el_del_dominio(account, today):
         assert row.balance == balance, row.number
         assert (None if row.balance_of is None else row.balance_of.id) == carrier
         assert (None if row.substituted_by is None else row.substituted_by.id) == substitute
+        assert row.rectified == (row.id in rectified), row.number
+    assert len(rectified) == 6
 
     # Cada saldo cuenta una vez, en la factura que lo lleva.
     carried = {

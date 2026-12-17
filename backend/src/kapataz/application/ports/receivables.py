@@ -61,6 +61,7 @@ class InvoiceListItem:
     ``total`` es None en un borrador al que le faltan datos para decidir el IVA.
     ``balance`` es None en un borrador y en una factura sustituida.
     ``balance_of`` es la que lleva el saldo, si no es ella misma.
+    ``rectified``: la corrige una rectificativa emitida por diferencias.
     """
 
     id: InvoiceId
@@ -77,6 +78,7 @@ class InvoiceListItem:
     balance: InvoiceBalance | None
     balance_of: InvoiceReference | None
     substituted_by: InvoiceReference | None
+    rectified: bool
     sorted_at: datetime
 
     @property

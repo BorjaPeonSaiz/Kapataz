@@ -30,6 +30,7 @@ from kapataz.api.schemas.invoice_mapping import (
     cursor_in,
     draft_in,
     invoice_book_out,
+    invoice_history_out,
     invoice_out,
     invoice_page_out,
     issue_summary_out,
@@ -49,6 +50,7 @@ from kapataz.api.schemas.invoices import (
     InvoiceDraftIn,
     InvoiceDraftsOut,
     InvoiceFilterValue,
+    InvoiceHistoryOut,
     InvoiceIssueIn,
     InvoiceOut,
     InvoicePageOut,
@@ -508,6 +510,25 @@ async def void_movement(
 async def get_claim(invoice_id: UUID, user: CurrentUser, services: Services) -> ClaimOut:
     _bind("get_claim")
     return claim_out(await services.get_claim.execute(user.tenant_id, InvoiceId(invoice_id)))
+
+
+@router.get(
+    "/invoices/{invoice_id}/history",
+    response_model=InvoiceHistoryOut,
+    summary="Lo que se ha hecho con una factura y con las que comparten su saldo",
+    description=(
+        "Del más reciente al más antiguo (RF-FA-08): preparar, emitir, cobrar, devolver y anular, "
+        "también lo de sus rectificativas, y quién lo hizo. No exige la suscripción activa "
+        f"(RN-12). {_NOT_FOUND}"
+    ),
+    responses=problem_openapi_responses(401, 404, 422),
+)
+async def get_invoice_history(
+    invoice_id: UUID, user: CurrentUser, services: Services
+) -> InvoiceHistoryOut:
+    _bind("get_invoice_history")
+    history = await services.get_invoice_history.execute(user.tenant_id, InvoiceId(invoice_id))
+    return invoice_history_out(history)
 
 
 @router.get(

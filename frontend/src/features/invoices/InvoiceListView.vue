@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Listado de facturas (docs/08 §7, RF-FA-06, RF-FA-14): aviso de vencidas, búsqueda y filtro en
 // la URL, «Ver más» por cursor y los estados de carga, vacío, error, sin conexión y solo lectura.
+// «Exportar» abre la hoja del libro (RF-FA-09).
 // El orden lo da el servidor: borradores primero y después las emitidas, de la más reciente.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -13,6 +14,7 @@ import StickyBar from "@/components/base/StickyBar.vue";
 import { listQuotes } from "@/features/quotes/api";
 import { useQuotesStore } from "@/stores/quotes";
 import type { ListState } from "./api";
+import ExportSheet from "./ExportSheet.vue";
 import InvoiceCard from "./InvoiceCard.vue";
 import OverdueNotice from "./OverdueNotice.vue";
 import { FILTER_KEYS, isListState } from "./status";
@@ -34,6 +36,8 @@ const search = ref(query.value);
 const listEl = ref<HTMLElement | null>(null);
 const readOnly = computed(() => store.readOnly);
 const hasAccepted = ref(false);
+// Se exporta también sin suscripción (RN-12).
+const exportOpen = ref(false);
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 // «Hay que devolver» va en su propia fila, solo si hay alguna.
@@ -123,14 +127,19 @@ watch(
   <main id="contenido" class="mx-auto flex max-w-column flex-col gap-4 p-4 pb-28 lg:pb-4">
     <header class="flex flex-wrap items-center justify-between gap-2">
       <h1 class="font-display text-2xl text-text">{{ t("invoices.list.title") }}</h1>
-      <LinkButton
-        v-if="!readOnly"
-        :to="{ name: 'invoice-new' }"
-        size="lg"
-        class="hidden lg:inline-flex"
-      >
-        {{ t("invoices.list.new") }}
-      </LinkButton>
+      <div class="flex flex-wrap gap-2">
+        <BaseButton variant="secondary" @click="exportOpen = true">
+          {{ t("invoices.export.action") }}
+        </BaseButton>
+        <LinkButton
+          v-if="!readOnly"
+          :to="{ name: 'invoice-new' }"
+          size="lg"
+          class="hidden lg:inline-flex"
+        >
+          {{ t("invoices.list.new") }}
+        </LinkButton>
+      </div>
     </header>
 
     <BaseAlert v-if="readOnly" tone="info" :title="t('invoices.readOnly')" quiet />
@@ -259,6 +268,8 @@ watch(
     >
       {{ t("invoices.list.more") }}
     </BaseButton>
+
+    <ExportSheet v-if="exportOpen" @close="exportOpen = false" />
 
     <StickyBar v-if="!readOnly" class="lg:hidden">
       <LinkButton :to="{ name: 'invoice-new' }" size="lg" block>

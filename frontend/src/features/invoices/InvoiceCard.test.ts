@@ -89,6 +89,11 @@ describe("tarjeta de una factura", () => {
     expect(card.attributes("href")).toBe("/facturas/f1111111-1111-4111-8111-111111111111");
   });
 
+  it("el listado dice «Rectificada» si una rectificativa por diferencias la corrige req('RF-FA-04')", async () => {
+    const w = await mountWith(InvoiceCard, { invoice: summary({ rectified: true }) });
+    expect(w.text()).toContain("Rectificada");
+  });
+
   it("CA-FA-12: dos facturas con el mismo saldo enseñan lo pendiente solo en una req('RF-FA-06')", async () => {
     const holder = await mountWith(InvoiceCard, {
       invoice: summary({ balance: balance({ pending: "100.00" }) }),

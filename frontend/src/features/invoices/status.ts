@@ -15,7 +15,7 @@ export type Chip = {
 };
 
 export type ChipInput = Pick<InvoiceSummary, "status" | "kind" | "balance" | "substituted_by"> & {
-  /** Tiene rectificativas por diferencias (solo se sabe en la ficha). */
+  /** Tiene rectificativas por diferencias: lo da el listado y, en la ficha, su saldo. */
   rectified?: boolean;
 };
 

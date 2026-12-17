@@ -426,6 +426,8 @@ def test_listado_con_saldo_filtros_y_busqueda():
         # El saldo que comparten sale una vez, en la original.
         by_id = {item["id"]: item for item in page["items"]}
         assert by_id[corrected["id"]]["balance"]["refundable"] == "121.00"
+        # «Rectificada» solo en la que corrige una rectificativa por diferencias.
+        assert [i["id"] for i in page["items"] if i["rectified"]] == [corrected["id"]]
         assert by_id[corrective["id"]]["balance"] is None
         assert by_id[corrective["id"]]["balance_with"]["id"] == corrected["id"]
         for state, expected in (
@@ -458,6 +460,85 @@ def test_paginacion_del_listado():
         assert_problem(response, 422, "cursor-no-valido")
 
 
+# ------------------------------------------------------------ historial
+
+
+def _history(h: Harness, invoice: dict[str, Any]) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = ok(h.client.get(f"/api/invoices/{invoice['id']}/history"))[
+        "items"
+    ]
+    return items
+
+
+def _seen(items: list[dict[str, Any]]) -> list[tuple[Any, ...]]:
+    return [
+        (
+            i["event_type"],
+            i["invoice"] and i["invoice"]["number"],
+            i["phase"],
+            i["correction_type"],
+            i["method"],
+        )
+        for i in items
+    ]
+
+
+@pytest.mark.req("RF-FA-08")
+def test_historial_de_la_factura_con_sus_rectificativas():
+    with _demo() as h:
+        invoice = _issued(h)
+        h.clock.advance(timedelta(minutes=1))
+        ok(_move(h, invoice, "1210.00"), 201)
+        h.clock.advance(timedelta(minutes=1))
+        draft = ok(_correct(h, invoice, "work_changed", lines=[_line("9")]), 201)
+        h.clock.advance(timedelta(minutes=1))
+        corrective = issue(h, draft["id"])
+        h.clock.advance(timedelta(minutes=1))
+        ok(_move(h, corrective, "121.00", kind="refund", method="card"), 201)
+        # Lo que no se apunta no sale.
+        too_much = _move(h, invoice, "1.00", kind="refund")
+        assert_problem(too_much, 409, "devolucion-superior-a-lo-cobrado-de-mas")
+
+        items = _history(h, invoice)
+
+        number = corrective["number"]
+        assert _seen(items)[:4] == [
+            ("refund_registered", number, None, None, "card"),
+            ("corrective_issued", number, None, "difference", None),
+            ("invoice_draft_created", number, None, None, None),
+            ("payment_registered", None, None, None, "transfer"),
+        ]
+        # Con el reloj parado, el borrador y su emisión llevan la misma hora.
+        assert set(_seen(items)[4:]) == {
+            ("invoice_issued", None, "full", None, None),
+            ("invoice_draft_created", None, None, None, None),
+        }
+        assert {i["actor"] for i in items} == {"user"}
+        times = [i["occurred_at"] for i in items]
+        assert times == sorted(times, reverse=True)
+        # Desde la rectificativa se ve lo mismo, con la original citada.
+        assert [i["event_type"] for i in _history(h, corrective)] == [
+            i["event_type"] for i in items
+        ]
+        assert _seen(_history(h, corrective))[3][1] == invoice["number"]
+
+
+@pytest.mark.req("RF-FA-08")
+def test_historial_de_un_borrador_y_de_un_cobro_anulado():
+    with _demo() as h:
+        draft = _draft(h)
+        assert _seen(_history(h, draft)) == [("invoice_draft_created", None, None, None, None)]
+        invoice = _of_500(h)
+        h.clock.advance(timedelta(minutes=1))
+        [movement] = ok(_move(h, invoice, "100.00"), 201)["settlement"]["movements"]
+        h.clock.advance(timedelta(minutes=1))
+        ok(_void(h, invoice, movement["id"]))
+        assert [i["event_type"] for i in _history(h, invoice)][:2] == [
+            "payment_voided",
+            "payment_registered",
+        ]
+
+
 # ------------------------------------------------------------ aislamiento y suscripción
 
 
@@ -475,6 +556,7 @@ def test_otra_cuenta_no_ve_ni_cobra_ni_corrige():
             _correct(h, invoice, "not_due"),
             h.client.get(f"{path}/corrections"),
             h.client.get(f"{path}/claim"),
+            h.client.get(f"{path}/history"),
             h.post(f"{path}/overbilling-corrections", {"lock_version": 0}),
             h.put(
                 f"{path}/corrective-draft",
@@ -502,3 +584,4 @@ def test_sin_suscripcion_se_consulta_pero_no_se_cobra_ni_se_corrige():
             assert_problem(response, 403, "suscripcion-inactiva")
         assert _balance(_get(h, invoice))["paid"] == "10.00"
         assert _list(h)["counts"]["all"] == 1
+        assert len(_history(h, invoice)) == 3

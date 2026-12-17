@@ -98,6 +98,7 @@ from kapataz.application.use_cases.invoices.delete_invoice_draft import DeleteIn
 from kapataz.application.use_cases.invoices.export_book import ExportInvoiceBook, GetInvoiceBook
 from kapataz.application.use_cases.invoices.get_claim import GetClaim
 from kapataz.application.use_cases.invoices.get_invoice import GetInvoice
+from kapataz.application.use_cases.invoices.invoice_history import GetInvoiceHistory
 from kapataz.application.use_cases.invoices.invoice_pdf import RenderInvoicePdf
 from kapataz.application.use_cases.invoices.issue_summary import GetIssueSummary
 from kapataz.application.use_cases.invoices.list_invoices import (
@@ -349,6 +350,7 @@ def build_services(
         register_movement=RegisterMovement(uow_factory, clock, subscriptions),
         void_movement=VoidMovement(uow_factory, clock, subscriptions),
         get_claim=GetClaim(uow_factory, clock),
+        get_invoice_history=GetInvoiceHistory(uow_factory),
         get_correction_options=GetCorrectionOptions(uow_factory),
         create_correction=CreateCorrection(uow_factory, clock, subscriptions),
         correct_overbilling=CorrectOverbilling(uow_factory, clock, subscriptions),

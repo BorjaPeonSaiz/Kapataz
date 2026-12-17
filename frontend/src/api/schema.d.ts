@@ -1237,6 +1237,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/invoices/{invoice_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lo que se ha hecho con una factura y con las que comparten su saldo
+         * @description Del más reciente al más antiguo (RF-FA-08): preparar, emitir, cobrar, devolver y anular, también lo de sus rectificativas, y quién lo hizo. No exige la suscripción activa (RN-12). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue).
+         */
+        get: operations["get_invoice_history_api_invoices__invoice_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/invoices/{invoice_id}/corrections": {
         parameters: {
             query?: never;
@@ -2335,6 +2355,45 @@ export interface components {
              */
             items: components["schemas"]["InvoiceOut"][];
         };
+        /**
+         * InvoiceEventOut
+         * @description Un evento del historial (RF-FA-08). Sin importes ni nombres: solo qué, quién y cuándo.
+         */
+        InvoiceEventOut: {
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /**
+             * Actor
+             * @description `agent_confirmed`: una propuesta del asistente que el usuario confirmó.
+             * @enum {string}
+             */
+            actor: "user" | "agent_confirmed" | "system";
+            /**
+             * Event Type
+             * @enum {string}
+             */
+            event_type: "invoice_draft_created" | "invoice_draft_deleted" | "invoice_issued" | "corrective_issued" | "payment_registered" | "refund_registered" | "payment_voided";
+            /** @description La factura del grupo de la que es el evento, si no es la pedida. */
+            invoice: components["schemas"]["InvoiceReferenceOut"] | null;
+            /**
+             * Phase
+             * @description Solo al emitir una factura.
+             */
+            phase: ("full" | "advance" | "progress" | "final") | null;
+            /**
+             * Correction Type
+             * @description Solo al emitir una rectificativa.
+             */
+            correction_type: ("substitution" | "difference") | null;
+            /**
+             * Method
+             * @description Solo en un cobro o una devolución.
+             */
+            method: ("cash" | "card" | "transfer" | "bizum" | "cheque" | "deposit") | null;
+        };
         /** InvoiceGuaranteeIn */
         InvoiceGuaranteeIn: {
             /** Rate Pct */
@@ -2354,6 +2413,14 @@ export interface components {
              * Format: date
              */
             due_date: string;
+        };
+        /**
+         * InvoiceHistoryOut
+         * @description Del más reciente al más antiguo, con los de las facturas que comparten su saldo.
+         */
+        InvoiceHistoryOut: {
+            /** Items */
+            items: components["schemas"]["InvoiceEventOut"][];
         };
         /**
          * InvoiceIssueIn
@@ -2626,6 +2693,11 @@ export interface components {
             /** @description La que lleva su saldo. */
             balance_with: components["schemas"]["InvoiceReferenceOut"] | null;
             substituted_by: components["schemas"]["InvoiceReferenceOut"] | null;
+            /**
+             * Rectified
+             * @description La corrige una rectificativa emitida por diferencias: chip «Rectificada».
+             */
+            rectified: boolean;
         };
         /** InvoiceTaxRowOut */
         InvoiceTaxRowOut: {
@@ -8925,6 +8997,55 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["InvoiceSubstitutedProblem"] | components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_invoice_history_api_invoices__invoice_id__history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceHistoryOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Datos no válidos */

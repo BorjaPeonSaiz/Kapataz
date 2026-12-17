@@ -27,7 +27,7 @@ No fija la forma del JSON; es la información que hace falta. Los nombres de los
 | Mis datos | `name`, `trade_name`, `tax_id`, `address`, `phone`, `email`, `iban`, `payment_days`, `invoice_series`, `lock_version`; `tax_id_locked` y `series_locked` con su motivo; si la serie choca con el histórico, la que se propone |
 | Cliente | Nombre, NIF, domicilio y `lock_version` |
 | Espacio | En la sesión: `space` (`own` o `demo`), `demo_available` y `can_issue` |
-| Listado | Por factura: id, número o «borrador», clase (factura, rectificativa), fase, cliente, descripción, fecha, total, vencimiento y saldo del grupo (estado, pendiente, vencido, días). Recuento por filtro y total vencido. Paginación por cursor |
+| Listado | Por factura: id, número o «borrador», clase (factura, rectificativa), fase, cliente, descripción, fecha, total, vencimiento, saldo del grupo (estado, pendiente, vencido, días) y si una rectificativa por diferencias la corrige (`rectified`, fase 2.7a). Recuento por filtro y total vencido. Paginación por cursor |
 | Borrador | Cliente, descripción, líneas (con unidad, `is_material`, `outside_works`, origen), destinatario, vivienda, inversión, retención, garantía, fechas, totales, decisión de IVA con sus motivos, lista `missing`, avisos y `lock_version` |
 | Facturar un presupuesto | Presupuestado, facturado, pendiente y diferencia; facturas y borradores de la obra con su fase; fases que se pueden preparar y, si no, por qué |
 | Resumen de emisión | `GET` sin efecto: número que tocaría, fecha, vencimiento, partes, totales, `missing`, avisos y cuáles exigen confirmación |
@@ -423,6 +423,8 @@ Sin IBAN, se quita la frase de la cuenta. El importe es lo vencido, no todo lo p
 
 Plegado. Una línea por evento, del más reciente al más antiguo: «16/12/2026, 10:42 · Cobro apuntado con el asistente». El actor se dice solo si no es el usuario desde el formulario. Incluye los de sus rectificativas.
 
+Fase 2.7a: `GET /api/invoices/{id}/history` junta los eventos de la factura y de las emitidas que comparten su saldo (ADR-037), con la factura de la que es cada uno si no es la pedida, la fase, el tipo de corrección y la forma de pago. Se pide al abrir el plegable. Un borrador solo enseña los suyos.
+
 ## 11. PDF y exportación
 
 ### 11.1 PDF de la factura
@@ -528,7 +530,8 @@ Claves `invoices.*`, `payments.*`, `profile.*` y `demo.*`. Las que ya se han esc
 | `DocumentLinesEditor` | Lo común del editor de líneas de presupuestos y facturas. Se extrae de `QuoteEditor` solo si no obliga a cambiar su comportamiento; si no, se copia lo mínimo y se anota. **Fase 2.6: se copió.** La línea de factura no tiene id, precio de referencia ni propuesta del catálogo, y el precio es obligatorio, así que extraerlo cambiaba `QuoteEditor`. `InvoiceLineCard` y `useInvoiceDraft` repiten lo mínimo |
 | `MissingDataPanel` | Sale de `features/quotes` a `components`; recibe los textos por código |
 | `ProposalCard` | Contenido según la herramienta |
-| Nuevos en `features/invoices` | `InvoiceTotals`, `BalancePanel`, `IssueSheet`, `PaymentSheet`, `ReminderSheet`, `ExportSheet`, `CorrectionForm`, `QuoteBillingView` |
+| Nuevos en `features/invoices` | `InvoiceTotals`, `BalancePanel`, `IssueSheet`, `PaymentSheet`, `ReminderSheet`, `ExportSheet`, `CorrectionForm`, `QuoteBillingView`. Fase 2.7a: el saldo se quedó en la ficha; además, `InvoiceMovements` (lista y anular), `InvoiceHistory` y `CustomerChangeSheet` |
+| `useCustomerChoice` (`features/customers`, fase 2.7a) | Buscar o crear el cliente con el combobox; lo usan el alta de una factura suelta y «Cambiar de cliente» |
 | Nuevos en otras | `CustomerSheet` (`features/customers`), `ProfileView` (`features/profile`), `useSpace` (`features/demo`) |
 
 ## 16. Criterios de aceptación

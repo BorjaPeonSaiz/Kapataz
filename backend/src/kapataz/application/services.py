@@ -47,6 +47,7 @@ from kapataz.application.use_cases.invoices.delete_invoice_draft import DeleteIn
 from kapataz.application.use_cases.invoices.export_book import ExportInvoiceBook, GetInvoiceBook
 from kapataz.application.use_cases.invoices.get_claim import GetClaim
 from kapataz.application.use_cases.invoices.get_invoice import GetInvoice
+from kapataz.application.use_cases.invoices.invoice_history import GetInvoiceHistory
 from kapataz.application.use_cases.invoices.invoice_pdf import RenderInvoicePdf
 from kapataz.application.use_cases.invoices.issue_summary import GetIssueSummary
 from kapataz.application.use_cases.invoices.list_invoices import (
@@ -164,6 +165,7 @@ class AppServices:
     register_movement: RegisterMovement
     void_movement: VoidMovement
     get_claim: GetClaim
+    get_invoice_history: GetInvoiceHistory
     get_correction_options: GetCorrectionOptions
     create_correction: CreateCorrection
     correct_overbilling: CorrectOverbilling

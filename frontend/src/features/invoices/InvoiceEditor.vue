@@ -28,6 +28,7 @@ import { formatMoney, formatQuantity } from "@/lib/format";
 import { useQuotesStore } from "@/stores/quotes";
 import { useSessionStore } from "@/stores/session";
 import { deleteInvoiceDraft, type Invoice } from "./api";
+import CustomerChangeSheet from "./CustomerChangeSheet.vue";
 import InvoiceLineCard from "./InvoiceLineCard.vue";
 import InvoiceTotals from "./InvoiceTotals.vue";
 import IssueSheet from "./IssueSheet.vue";
@@ -58,6 +59,7 @@ const dataOpen = ref(true);
 const optionsOpen = ref(false);
 const sheet = ref<"delete" | "leave" | "demo" | null>(null);
 const customerSheet = ref<{ focus?: CustomerField } | null>(null);
+const changeCustomer = ref(false);
 const actionError = ref("");
 const busy = ref(false);
 const paymentDays = ref<number | null>(null);
@@ -281,6 +283,15 @@ async function checkAgain() {
 }
 
 // --- Cliente ---------------------------------------------------------------------------------
+
+/** Otro cliente para una factura suelta: se guarda como cualquier otro cambio del borrador. */
+async function onCustomerChosen(customer: { id: string }) {
+  changeCustomer.value = false;
+  if (customer.id === inv.value.customer.id) return;
+  form.customerId = customer.id;
+  await draft.flush();
+  if (issue.phase.value === "missing") await issue.review();
+}
 
 async function onCustomerSaved() {
   customerSheet.value = null;
@@ -512,9 +523,12 @@ onMounted(async () => {
               <p v-if="inv.quote" class="text-sm text-muted">
                 {{ t("invoices.editor.customerFromQuote", { number: inv.quote.number }) }}
               </p>
-              <div v-if="!frozen && !store.readOnly">
+              <div v-if="!frozen && !store.readOnly" class="flex flex-wrap gap-2">
                 <BaseButton variant="secondary" @click="customerSheet = {}">
                   {{ t("customerSheet.edit") }}
+                </BaseButton>
+                <BaseButton v-if="!inv.quote" variant="ghost" @click="changeCustomer = true">
+                  {{ t("invoices.editor.customerChange") }}
                 </BaseButton>
               </div>
             </div>
@@ -948,6 +962,11 @@ onMounted(async () => {
       @cancel="answerLeave(false)"
     />
     <DemoEnterSheet v-if="sheet === 'demo'" @close="sheet = null" />
+    <CustomerChangeSheet
+      v-if="changeCustomer"
+      @chosen="onCustomerChosen"
+      @cancel="changeCustomer = false"
+    />
     <CustomerSheet
       v-if="customerSheet"
       :customer-id="inv.customer.id"

@@ -114,7 +114,7 @@ from kapataz.domain.billing.balance import (
     substitutions,
 )
 from kapataz.domain.billing.billing_record import BillingRecord
-from kapataz.domain.billing.codes import InvoiceStatus, RecipientType
+from kapataz.domain.billing.codes import CorrectionType, InvoiceStatus, RecipientType
 from kapataz.domain.billing.errors import (
     InvoiceAlreadyIssuedError,
     InvoiceModifiedError,
@@ -1287,6 +1287,13 @@ class MemoryReceivables(_Scoped):
             balance=balance,
             balance_of=None if carrier == invoice.id else self._reference(carrier),
             substituted_by=self._reference(substitute),
+            rectified=any(
+                i.is_issued
+                and isinstance(i, CorrectiveInvoice)
+                and i.correction_type is CorrectionType.DIFFERENCE
+                and invoice.id in _rectified(i)
+                for i in group
+            ),
             sorted_at=invoice.issued_at or invoice.created_at,
         )
 
