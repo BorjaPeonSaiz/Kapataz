@@ -217,4 +217,33 @@ describe("QuoteDetail", () => {
     expect(w.get("h1").text()).toContain("P-2026-0015");
     expect(w.text()).toContain("Enviado");
   });
+
+  it("CA-FA-26: «Facturar» es el primario de un aceptado o facturado en parte req('RF-PR-07') req('RF-FA-10')", async () => {
+    for (const status of ["accepted", "partially_invoiced"] as const) {
+      const { w } = await mountDetail(sentQuote({ status }));
+      const link = actions(w).get("[data-testid=invoice-quote]");
+      expect(link.text()).toBe("Facturar");
+      expect(link.attributes("href")).toBe(`/presupuestos/${QUOTE_ID}/facturar`);
+      const pdf = actions(w)
+        .findAll("a")
+        .find((a) => a.text() === "Ver PDF");
+      expect(pdf?.classes()).toContain("min-h-11");
+      wrapper?.unmount();
+    }
+  });
+
+  it("un facturado enlaza a lo facturado, sin ofrecer facturar req('RF-FA-11')", async () => {
+    const { w } = await mountDetail(sentQuote({ status: "invoiced" }));
+    expect(w.find("[data-testid=invoice-quote]").exists()).toBe(false);
+    const link = actions(w)
+      .findAll("a")
+      .find((a) => a.text() === "Ver lo facturado");
+    expect(link?.attributes("href")).toBe(`/presupuestos/${QUOTE_ID}/facturar`);
+  });
+
+  it("en solo lectura no se ofrece facturar req('RN-12')", async () => {
+    useQuotesStore().readOnly = true;
+    const { w } = await mountDetail(sentQuote({ status: "accepted" }));
+    expect(w.find("[data-testid=invoice-quote]").exists()).toBe(false);
+  });
 });

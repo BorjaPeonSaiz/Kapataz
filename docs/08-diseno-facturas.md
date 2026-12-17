@@ -297,6 +297,13 @@ El motivo llega como código y la pantalla pone el texto:
 
 **Dos tipos de IVA (D8).** Antes de crear: «Se van a preparar dos facturas: la obra al 10 % y lo que solo vendes, al 21 %. Emites cada una por separado.» Al crear, se abre la de la obra, con enlace a la otra. Las líneas de fuera de la obra no se ofrecen en el anticipo ni en la certificación.
 
+Fase 2.7b, al programarlo:
+
+- La pantalla prepara las fases sin inversión del sujeto pasivo: el resumen de la obra no trae el destinatario. Se marca después en el editor, que solo la ofrece con una empresa.
+- «Preparar rectificativa» y «Dar la obra por facturada» van en el editor del borrador de la final, que es donde se ve el resultado (`final.outcome`). Si al cerrar llega `prior_invoices_changed`, el editor guarda otra vez el borrador y repite.
+- En el borrador de un anticipo se cambian lo cobrado y el texto de la línea; la cantidad y el precio de la línea los pone el servidor.
+- Cada borrador de la obra enlaza a los otros borradores sin emitir de la misma obra, con lo que da `GET /api/quotes/{id}/billing`.
+
 ### 8.4 Avisos del borrador
 
 Van junto a los totales, en este orden, y salen de códigos del servidor:
@@ -386,6 +393,8 @@ La correspondencia con R1 y R4 es provisional y va a la lista del asesor fiscal.
 **Paso 2, cómo tenía que ser.** El usuario corrige cantidades y precios sobre las líneas originales. El servidor crea una línea por cada cambio, por la diferencia de base: «Alicatado de paredes: de 24 a 20 m²», −128,00 €. Nadie escribe un negativo. Si no hay diferencia, no se crea nada.
 
 **Paso 3, borrador de la rectificativa.** Editor en solo lectura, salvo el motivo (obligatorio, ya escrito a partir de la opción) y la descripción. Para cambiar las cantidades, «Empezar de nuevo», que borra el borrador. Se emite con la misma hoja, que dice además qué pasará con el dinero: «Después habrá que devolver 121,00 €.»
+
+Fase 2.7b, al programarlo: con «Hay un dato mal», los datos del cliente se corrigen en su hoja, porque la nueva los copia al emitirla; la pantalla solo manda la descripción y el texto de las líneas. «Empezar de nuevo» vuelve a «Corregir la factura» de la primera factura que rectifica. «El cliente no me paga» no es una opción del servidor: la añade la pantalla y no manda nada.
 
 Reglas:
 
@@ -530,7 +539,7 @@ Claves `invoices.*`, `payments.*`, `profile.*` y `demo.*`. Las que ya se han esc
 | `DocumentLinesEditor` | Lo común del editor de líneas de presupuestos y facturas. Se extrae de `QuoteEditor` solo si no obliga a cambiar su comportamiento; si no, se copia lo mínimo y se anota. **Fase 2.6: se copió.** La línea de factura no tiene id, precio de referencia ni propuesta del catálogo, y el precio es obligatorio, así que extraerlo cambiaba `QuoteEditor`. `InvoiceLineCard` y `useInvoiceDraft` repiten lo mínimo |
 | `MissingDataPanel` | Sale de `features/quotes` a `components`; recibe los textos por código |
 | `ProposalCard` | Contenido según la herramienta |
-| Nuevos en `features/invoices` | `InvoiceTotals`, `BalancePanel`, `IssueSheet`, `PaymentSheet`, `ReminderSheet`, `ExportSheet`, `CorrectionForm`, `QuoteBillingView`. Fase 2.7a: el saldo se quedó en la ficha; además, `InvoiceMovements` (lista y anular), `InvoiceHistory` y `CustomerChangeSheet` |
+| Nuevos en `features/invoices` | `InvoiceTotals`, `BalancePanel`, `IssueSheet`, `PaymentSheet`, `ReminderSheet`, `ExportSheet`, `CorrectionForm`, `QuoteBillingView`. Fase 2.7a: el saldo se quedó en la ficha; además, `InvoiceMovements` (lista y anular), `InvoiceHistory` y `CustomerChangeSheet`. Fase 2.7b: la corrección se reparte en `CorrectionView` (pasos 1 y 2) y `CorrectiveEditor` (paso 3) en vez de `CorrectionForm`, y `SignedAmount` lee «menos» en los importes negativos |
 | `useCustomerChoice` (`features/customers`, fase 2.7a) | Buscar o crear el cliente con el combobox; lo usan el alta de una factura suelta y «Cambiar de cliente» |
 | Nuevos en otras | `CustomerSheet` (`features/customers`), `ProfileView` (`features/profile`), `useSpace` (`features/demo`) |
 

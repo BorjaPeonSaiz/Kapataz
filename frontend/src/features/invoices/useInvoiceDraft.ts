@@ -11,6 +11,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { PROBLEM, problemMessageKey } from "@/api/problem";
+import { toInput } from "@/lib/decimal";
 import { formatMoney } from "@/lib/format";
 import { useQuotesStore } from "@/stores/quotes";
 import { getInvoice, saveInvoiceDraft, type Invoice } from "./api";
@@ -23,6 +24,7 @@ import {
   type InvoiceForm,
   type LineField,
   type LineForm,
+  type ScalarField,
 } from "./invoiceForm";
 
 export const AUTOSAVE_MS = 800;
@@ -91,9 +93,10 @@ export function useInvoiceDraft(initial: Invoice) {
       : t(`quotes.lines.error.${code}`);
   }
 
-  function scalarError(field: "withholding" | "guarantee" | "dueDate" | "operationDate"): string {
+  function scalarError(field: ScalarField): string {
     const code = errors.value.get(field);
     if (!code || !shown(field)) return "";
+    if (field === "grossAmount") return t("invoices.editor.advance.error");
     if (field === "withholding") return t("invoices.editor.withholding.error");
     if (field === "guarantee") return t("invoices.editor.guarantee.error");
     return t("invoices.editor.dateError");
@@ -130,6 +133,14 @@ export function useInvoiceDraft(initial: Invoice) {
     clearTimeout(timer);
     attempted.value = true;
     return save();
+  }
+
+  /** Guarda otra vez aunque no haya cambios: el servidor pone al día las restas de la final. */
+  async function resave(): Promise<boolean> {
+    if (readonly.value) return false;
+    dirty.value = true;
+    revision++;
+    return flush();
   }
 
   /** Espera al guardado en curso sin lanzar otro. */
@@ -220,6 +231,11 @@ export function useInvoiceDraft(initial: Invoice) {
           const line = form.lines.find((l) => l.key === keys[i]);
           if (!line) return;
           line.amount = serverLine.amount;
+          // En un anticipo, la cantidad y el precio de su línea salen de lo cobrado.
+          if (form.advance) {
+            line.quantity = toInput(serverLine.quantity);
+            line.unitPrice = toInput(serverLine.unit_price, 2);
+          }
           line.origin = serverLine.origin;
           line.quoteLineId = serverLine.quote_line_id;
         });
@@ -349,6 +365,7 @@ export function useInvoiceDraft(initial: Invoice) {
     touch,
     commit,
     saveNow,
+    resave,
     settle,
     flush,
     retry,

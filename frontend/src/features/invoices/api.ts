@@ -164,6 +164,121 @@ export function getInvoiceHistory(id: string): Promise<ApiResult<{ items: Invoic
   );
 }
 
+// --- Facturar un presupuesto por fases (docs/08 §8.3) ----------------------------------------
+
+export type QuoteBilling = S["QuoteBillingOut"];
+export type BillingPhase = S["QuotePhaseOut"];
+export type PhaseReason = NonNullable<BillingPhase["reason"]>;
+export type BillingLine = S["QuoteLineBillingOut"];
+export type QuoteInvoiceBody =
+  S["QuoteFullIn"] | S["QuoteAdvanceIn"] | S["QuoteProgressIn"] | S["QuoteFinalIn"];
+export type FinalPhase = NonNullable<Invoice["final"]>;
+
+/** Fallo que trae un código: el motivo de una fase o de una corrección que no se puede preparar. */
+export type ReasonFailure = ApiFailure & { reason?: string; extraVat?: string };
+
+async function withReason<T>(
+  run: () => Promise<{ data?: T; error?: unknown; response: Response }>,
+): Promise<{ ok: true; data: T } | ReasonFailure> {
+  try {
+    const r = await run();
+    if (r.response.ok && r.data !== undefined) return { ok: true, data: r.data };
+    const f: ReasonFailure = failure(r.response.status, r.error);
+    const extra = (r.error ?? {}) as { reason?: unknown; extra_vat?: unknown };
+    if (typeof extra.reason === "string") f.reason = extra.reason;
+    if (typeof extra.extra_vat === "string") f.extraVat = extra.extra_vat;
+    return f;
+  } catch {
+    return { ok: false, status: 0, offline: true };
+  }
+}
+
+/** Lo facturado de un presupuesto y qué fase se puede preparar ahora. */
+export function getQuoteBilling(quoteId: string): Promise<ApiResult<QuoteBilling>> {
+  return call(() =>
+    api.GET("/api/quotes/{quote_id}/billing", { params: { path: { quote_id: quoteId } } }),
+  );
+}
+
+/** Prepara la completa o una fase. Salen dos borradores si lo que se vende va aparte (D8). */
+export function invoiceQuote(quoteId: string, body: QuoteInvoiceBody) {
+  return withReason(() =>
+    api.POST("/api/quotes/{quote_id}/invoices", { params: { path: { quote_id: quoteId } }, body }),
+  );
+}
+
+/** «Dar la obra por facturada» con el borrador de la final a 0,00 € (E3). */
+export function closeQuoteBilling(quoteId: string, body: S["QuoteCloseBillingIn"]) {
+  return withReason(() =>
+    api.POST("/api/quotes/{quote_id}/close-billing", {
+      params: { path: { quote_id: quoteId } },
+      body,
+    }),
+  );
+}
+
+/** Las rectificativas de una obra facturada de más, desde el borrador de la final. */
+export function correctOverbilling(finalDraftId: string, lockVersion: number) {
+  return withReason(() =>
+    api.POST("/api/invoices/{invoice_id}/overbilling-corrections", {
+      params: { path: { invoice_id: finalDraftId } },
+      body: { lock_version: lockVersion },
+    }),
+  );
+}
+
+// --- Corregir una factura (docs/08 §10.2) ---------------------------------------------------
+
+export type CorrectionOptions = S["CorrectionOptionsOut"];
+export type CorrectionCause = S["CorrectionCauseOut"];
+export type CorrectableLine = S["CorrectableLineOut"];
+export type CorrectionBody =
+  S["CorrectDataIn"] | S["CorrectAmountIn"] | S["CorrectVatIn"] | S["CorrectNotDueIn"];
+
+/** Fallo al abrir «Corregir»: con `substitutedBy`, el id de la que la sustituyó. */
+export type OptionsFailure = ReasonFailure & { substitutedBy?: string };
+
+export async function getCorrectionOptions(
+  id: string,
+): Promise<{ ok: true; data: CorrectionOptions } | OptionsFailure> {
+  let raw: unknown;
+  const r: { ok: true; data: CorrectionOptions } | OptionsFailure = await withReason(async () => {
+    const out = await api.GET("/api/invoices/{invoice_id}/corrections", {
+      params: { path: { invoice_id: id } },
+    });
+    raw = out.error;
+    return out;
+  });
+  if (!r.ok) {
+    const by = (raw as { substituted_by?: unknown } | undefined)?.substituted_by;
+    if (typeof by === "string") r.substitutedBy = by;
+  }
+  return r;
+}
+
+/** Prepara la rectificativa: la clase, el tipo y las diferencias los pone el servidor (E4). */
+export function createCorrection(id: string, body: CorrectionBody) {
+  return withReason(() =>
+    api.POST("/api/invoices/{invoice_id}/corrections", {
+      params: { path: { invoice_id: id } },
+      body,
+    }),
+  );
+}
+
+/** El motivo y la descripción: lo único que se edita del borrador de una rectificativa. */
+export function saveCorrectiveDraft(
+  id: string,
+  body: S["CorrectiveDraftIn"],
+): Promise<ApiResult<Invoice>> {
+  return call(() =>
+    api.PUT("/api/invoices/{invoice_id}/corrective-draft", {
+      params: { path: { invoice_id: id } },
+      body,
+    }),
+  );
+}
+
 export type ExportPeriod = { start?: string; end?: string };
 
 /** Cuántas facturas entran en el libro y cuánto suman, antes de descargarlo. */

@@ -4,9 +4,8 @@
 // servidor y es el mismo en la factura y sus rectificativas (ADR-037). La acción principal sale
 // del saldo: apuntar un cobro, apuntar una devolución o, sin nada pendiente, compartir el PDF
 // (CA-FA-33). Una sustituida no se cobra: su saldo está en la nueva. En solo lectura (RN-12) se
-// ve todo, pero no se cobra ni se anula. «Corregir la factura» llega en la fase 2.7b.
-//
-// Sirve también, en solo lectura, para el borrador de una rectificativa: su editor es de la 2.7b.
+// ve todo, pero no se cobra, no se anula y no se corrige. «Corregir la factura» va en «Más» y lleva
+// a su pantalla (§10.2). Un borrador de rectificativa solo se ve aquí en solo lectura.
 import { computed, nextTick, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink, useRoute, useRouter } from "vue-router";
@@ -112,12 +111,17 @@ const rows = computed<AmountRow[]>(() =>
 
 const menuItems = computed<MenuItem[]>(() => {
   const items: MenuItem[] = [];
+  if (issued.value && !store.readOnly) {
+    items.push({ key: "correct", label: t("invoices.detail.correct") });
+  }
   if (issued.value) items.push({ key: "download", label: t("invoices.detail.download") });
   if (inv.value.quote) items.push({ key: "quote", label: t("invoices.detail.viewQuote") });
   return items;
 });
 function onMenu(key: string) {
-  if (key === "download") {
+  if (key === "correct") {
+    void router.push({ name: "invoice-correct", params: { id: inv.value.id } });
+  } else if (key === "download") {
     void router.push({ name: "invoice-pdf", params: { id: inv.value.id } });
   } else if (key === "quote" && inv.value.quote) {
     void router.push({ name: "quote", params: { id: inv.value.quote.id } });

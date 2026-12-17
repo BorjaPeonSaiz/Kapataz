@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Una línea del borrador de factura (docs/08 §8.2): la tarjeta de 07 §5.4 sin catálogo ni origen
 // del precio. «Editar» despliega los campos dentro de la misma tarjeta. «Trabajo adicional» solo
-// se ve aquí: no sale en la factura.
+// se ve aquí: no sale en la factura. En un anticipo (`textOnly`) solo se cambia el texto: el
+// importe sale de lo cobrado (docs/08 §8.3).
 import { computed, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import BaseButton from "@/components/base/BaseButton.vue";
@@ -21,6 +22,7 @@ const props = defineProps<{
   readonly: boolean;
   errors: Partial<Record<LineField, string>>;
   stale: boolean;
+  textOnly?: boolean;
 }>();
 const emit = defineEmits<{
   toggle: [];
@@ -106,101 +108,104 @@ const accessibleName = computed(() =>
           emit('commit');
         "
       />
-      <div class="grid grid-cols-2 gap-3">
-        <BaseField
-          v-model="line.quantity"
-          data-field="quantity"
-          :label="t('quotes.lines.quantity')"
-          inputmode="decimal"
-          autocomplete="off"
-          :error="errors.quantity"
-          :readonly="readonly"
-          @focusout="
-            emit('touch', 'quantity');
-            emit('commit');
-          "
-        />
-        <div class="flex flex-col gap-1" data-field="unit">
-          <label :for="`${titleId}-unit`" class="text-sm font-medium text-text">
-            {{ t("quotes.lines.unit") }}
-          </label>
-          <select
-            :id="`${titleId}-unit`"
-            v-model="line.unit"
-            :disabled="readonly"
-            class="focus-ring min-h-11 w-full rounded-md border-2 border-border-strong bg-surface px-3 font-sans text-base text-text"
-            @change="emit('commit')"
-          >
-            <option v-for="u in units" :key="u" :value="u">{{ unitText(u) }}</option>
-          </select>
+      <p v-if="textOnly" class="text-sm text-muted">{{ t("invoices.editor.advance.lineHelp") }}</p>
+      <template v-else>
+        <div class="grid grid-cols-2 gap-3">
+          <BaseField
+            v-model="line.quantity"
+            data-field="quantity"
+            :label="t('quotes.lines.quantity')"
+            inputmode="decimal"
+            autocomplete="off"
+            :error="errors.quantity"
+            :readonly="readonly"
+            @focusout="
+              emit('touch', 'quantity');
+              emit('commit');
+            "
+          />
+          <div class="flex flex-col gap-1" data-field="unit">
+            <label :for="`${titleId}-unit`" class="text-sm font-medium text-text">
+              {{ t("quotes.lines.unit") }}
+            </label>
+            <select
+              :id="`${titleId}-unit`"
+              v-model="line.unit"
+              :disabled="readonly"
+              class="focus-ring min-h-11 w-full rounded-md border-2 border-border-strong bg-surface px-3 font-sans text-base text-text"
+              @change="emit('commit')"
+            >
+              <option v-for="u in units" :key="u" :value="u">{{ unitText(u) }}</option>
+            </select>
+          </div>
+          <BaseField
+            v-model="line.unitPrice"
+            data-field="unitPrice"
+            :label="t('quotes.lines.price')"
+            inputmode="decimal"
+            autocomplete="off"
+            :error="errors.unitPrice"
+            :readonly="readonly"
+            @focusout="
+              emit('touch', 'unitPrice');
+              emit('commit');
+            "
+          />
+          <BaseField
+            v-model="line.discount"
+            data-field="discount"
+            :label="`${t('quotes.lines.discount')} (%)`"
+            inputmode="decimal"
+            autocomplete="off"
+            :error="errors.discount"
+            :readonly="readonly"
+            @focusout="
+              emit('touch', 'discount');
+              emit('commit');
+            "
+          />
         </div>
-        <BaseField
-          v-model="line.unitPrice"
-          data-field="unitPrice"
-          :label="t('quotes.lines.price')"
-          inputmode="decimal"
-          autocomplete="off"
-          :error="errors.unitPrice"
-          :readonly="readonly"
-          @focusout="
-            emit('touch', 'unitPrice');
-            emit('commit');
-          "
-        />
-        <BaseField
-          v-model="line.discount"
-          data-field="discount"
-          :label="`${t('quotes.lines.discount')} (%)`"
-          inputmode="decimal"
-          autocomplete="off"
-          :error="errors.discount"
-          :readonly="readonly"
-          @focusout="
-            emit('touch', 'discount');
-            emit('commit');
-          "
-        />
-      </div>
 
-      <label class="flex min-h-11 cursor-pointer items-center gap-3 text-text">
-        <input
-          v-model="line.isMaterial"
-          type="checkbox"
-          class="focus-ring h-5 w-5 shrink-0"
-          :disabled="readonly"
-          @change="emit('commit')"
-        />
-        {{ t("quotes.lines.material") }}
-      </label>
-
-      <BaseDisclosure :label="t('quotes.lines.moreOptions')">
         <label class="flex min-h-11 cursor-pointer items-center gap-3 text-text">
           <input
-            v-model="line.outsideWorks"
+            v-model="line.isMaterial"
             type="checkbox"
             class="focus-ring h-5 w-5 shrink-0"
             :disabled="readonly"
-            :aria-describedby="`${titleId}-outside`"
             @change="emit('commit')"
           />
-          {{ t("quotes.lines.outside") }}
+          {{ t("quotes.lines.material") }}
         </label>
-        <p :id="`${titleId}-outside`" class="text-sm text-muted">
-          {{ t("quotes.lines.outsideHelp") }}
-        </p>
-      </BaseDisclosure>
 
-      <div v-if="!readonly" class="flex flex-wrap gap-2">
-        <BaseButton variant="secondary" :disabled="index === 0" @click="emit('move', -1)">
-          {{ t("quotes.lines.up") }}
-        </BaseButton>
-        <BaseButton variant="secondary" :disabled="index === count - 1" @click="emit('move', 1)">
-          {{ t("quotes.lines.down") }}
-        </BaseButton>
-        <BaseButton variant="secondary" @click="emit('remove')">
-          {{ t("quotes.lines.remove") }}
-        </BaseButton>
-      </div>
+        <BaseDisclosure :label="t('quotes.lines.moreOptions')">
+          <label class="flex min-h-11 cursor-pointer items-center gap-3 text-text">
+            <input
+              v-model="line.outsideWorks"
+              type="checkbox"
+              class="focus-ring h-5 w-5 shrink-0"
+              :disabled="readonly"
+              :aria-describedby="`${titleId}-outside`"
+              @change="emit('commit')"
+            />
+            {{ t("quotes.lines.outside") }}
+          </label>
+          <p :id="`${titleId}-outside`" class="text-sm text-muted">
+            {{ t("quotes.lines.outsideHelp") }}
+          </p>
+        </BaseDisclosure>
+
+        <div v-if="!readonly" class="flex flex-wrap gap-2">
+          <BaseButton variant="secondary" :disabled="index === 0" @click="emit('move', -1)">
+            {{ t("quotes.lines.up") }}
+          </BaseButton>
+          <BaseButton variant="secondary" :disabled="index === count - 1" @click="emit('move', 1)">
+            {{ t("quotes.lines.down") }}
+          </BaseButton>
+          <BaseButton variant="secondary" @click="emit('remove')">
+            {{ t("quotes.lines.remove") }}
+          </BaseButton>
+        </div>
+      </template>
     </div>
   </li>
 </template>

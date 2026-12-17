@@ -50,14 +50,25 @@ export type InvoiceForm = {
   dueManual: boolean;
   dueDate: string;
   operationDate: string;
+  /** En un anticipo, lo cobrado con IVA incluido: de ahí salen la base y la cuota (RN-F-12). */
+  grossAmount: string;
+  advance: boolean;
   lines: LineForm[];
 };
 
 export type LineField = "description" | "quantity" | "unitPrice" | "discount";
-export type ScalarField = "withholding" | "guarantee" | "dueDate" | "operationDate";
+export type ScalarField = "withholding" | "guarantee" | "dueDate" | "operationDate" | "grossAmount";
 export type ErrorKey = ScalarField | `line:${string}:${LineField}`;
 export type ErrorCode =
-  "concept" | "quantity" | "price" | "discount" | "percent" | "guarantee" | "date" | DecimalProblem;
+  | "concept"
+  | "quantity"
+  | "price"
+  | "discount"
+  | "percent"
+  | "guarantee"
+  | "date"
+  | "amount"
+  | DecimalProblem;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -112,6 +123,8 @@ export function formFromInvoice(inv: Invoice): InvoiceForm {
     dueManual: inv.due_date !== null,
     dueDate: inv.due_date ?? "",
     operationDate: inv.operation_date ?? "",
+    grossAmount: toInput(inv.gross_amount, 2),
+    advance: inv.gross_amount !== null,
     lines: inv.lines.filter((l) => !isPriorLine(l)).map(lineFromServer),
   };
 }
@@ -166,6 +179,12 @@ function percentError(text: string): boolean {
 /** Todos los errores del formulario, en el orden de la pantalla. */
 export function formErrors(form: InvoiceForm): Map<ErrorKey, ErrorCode> {
   const out = new Map<ErrorKey, ErrorCode>();
+  if (form.advance) {
+    const amount = parseDecimal(form.grossAmount, MONEY);
+    if (negative(form.grossAmount) || amount === null || !(Number(amount) > 0)) {
+      out.set("grossAmount", "amount");
+    }
+  }
   if (!isBlank(form.withholding) && percentError(form.withholding))
     out.set("withholding", "percent");
   const hasGuarantee = !isBlank(form.guaranteeRate) || !isBlank(form.guaranteeDate);
@@ -226,7 +245,10 @@ export function draftBody(
     body: {
       customer_id: invoice.quote ? invoice.customer.id : form.customerId,
       description: orNull(form.description),
-      gross_amount: invoice.gross_amount,
+      gross_amount:
+        invoice.gross_amount === null
+          ? null
+          : (parseDecimal(form.grossAmount, MONEY) ?? invoice.gross_amount),
       lines: lines.map(lineBody),
       recipient_type: form.recipientType,
       dwelling_over_two_years: business || form.recipientType === null ? null : form.dwelling,

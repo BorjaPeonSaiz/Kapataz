@@ -76,6 +76,14 @@ const canModify = computed(() => isSent.value && !readOnly.value);
 const duplicateIsPrimary = computed(
   () => !readOnly.value && (state.value === "rejected" || state.value === "expired"),
 );
+// Facturar (docs/08 §8.3, CA-FA-26): el primario de un aceptado o facturado en parte.
+const canInvoice = computed(
+  () =>
+    !readOnly.value &&
+    inForce.value &&
+    (state.value === "accepted" || state.value === "partially_invoiced"),
+);
+const showBilling = computed(() => inForce.value && state.value === "invoiced");
 const menuItems = computed<MenuItem[]>(() =>
   readOnly.value || duplicateIsPrimary.value
     ? []
@@ -295,9 +303,24 @@ async function onDuplicated(copy: Quote) {
         {{ t("quotes.detail.duplicate") }}
       </BaseButton>
       <LinkButton
+        v-if="canInvoice"
+        size="lg"
+        :to="{ name: 'quote-billing', params: { id: quote.id } }"
+        data-testid="invoice-quote"
+      >
+        {{ t("quotes.detail.invoice") }}
+      </LinkButton>
+      <LinkButton
+        v-else-if="showBilling"
+        variant="secondary"
+        :to="{ name: 'quote-billing', params: { id: quote.id } }"
+      >
+        {{ t("quotes.detail.billing") }}
+      </LinkButton>
+      <LinkButton
         :to="pdfRoute"
-        :variant="canDecide || duplicateIsPrimary ? 'secondary' : 'primary'"
-        :size="canDecide || duplicateIsPrimary ? 'md' : 'lg'"
+        :variant="canDecide || duplicateIsPrimary || canInvoice ? 'secondary' : 'primary'"
+        :size="canDecide || duplicateIsPrimary || canInvoice ? 'md' : 'lg'"
       >
         {{ t("quotes.pdf.view") }}
       </LinkButton>

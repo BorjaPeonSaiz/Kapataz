@@ -187,6 +187,7 @@ export function testRouter(routes: RouteRecordRaw[] = []) {
     { path: "/presupuestos/nuevo", name: "quote-new", component: stub },
     { path: "/presupuestos/:id", name: "quote", component: stub },
     { path: "/presupuestos/:id/pdf", name: "quote-pdf", component: stub },
+    { path: "/presupuestos/:id/facturar", name: "quote-billing", component: stub },
     { path: "/presupuestos/:id/versiones/:n", name: "quote-version", component: stub },
     { path: "/catalogo", name: "catalog", component: stub },
     { path: "/mis-datos", name: "profile", component: stub },

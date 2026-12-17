@@ -4,16 +4,21 @@ import type { Professional } from "@/features/profile/api";
 import { testRouter as quotesRouter } from "@/features/quotes/testing";
 import type {
   Balance,
+  CorrectionOptions,
   Invoice,
   InvoiceLine,
   InvoiceSummary,
   InvoiceTotals,
   IssueSummary,
+  QuoteBilling,
 } from "./api";
 
 export const INVOICE_ID = "f1111111-1111-4111-8111-111111111111";
 export const OTHER_ID = "f2222222-2222-4222-8222-222222222222";
 export const CUSTOMER_ID = "c1111111-1111-4111-8111-111111111111";
+export const QUOTE_ID = "q1111111-1111-4111-8111-111111111111";
+export const QUOTE_LINE_ID = "l1111111-1111-4111-8111-111111111111";
+export const QUOTE_LINE_2 = "l2222222-2222-4222-8222-222222222222";
 
 export function invoiceLine(over: Partial<InvoiceLine> = {}): InvoiceLine {
   return {
@@ -192,7 +197,85 @@ export function testRouter(routes: RouteRecordRaw[] = []) {
     { path: "/facturas/nueva", name: "invoice-new", component: stub },
     { path: "/facturas/:id", name: "invoice", component: stub },
     { path: "/facturas/:id/pdf", name: "invoice-pdf", component: stub },
+    { path: "/facturas/:id/corregir", name: "invoice-correct", component: stub },
     { path: "/mis-datos", name: "profile", component: stub },
   ].filter((r) => !names.has(r.name));
   return quotesRouter([...base, ...routes]);
+}
+
+/** Lo facturado de un presupuesto aceptado, sin facturas todavía. */
+export function quoteBilling(over: Partial<QuoteBilling> = {}): QuoteBilling {
+  return {
+    quote_id: QUOTE_ID,
+    number: "P-2026-0015",
+    status: "accepted",
+    quoted: "1000.00",
+    invoiced: "0.00",
+    pending: "1000.00",
+    difference: "-1000.00",
+    works_rate: "10",
+    extra_vat: "0.00",
+    invoices: [],
+    phases: [
+      { phase: "full", available: true, reason: null, separate_outside: false },
+      { phase: "advance", available: true, reason: null, separate_outside: false },
+      { phase: "progress", available: true, reason: null, separate_outside: false },
+      { phase: "final", available: false, reason: "no_prior_phases", separate_outside: false },
+    ],
+    lines: [
+      {
+        quote_line_id: QUOTE_LINE_ID,
+        description: "Alicatado de paredes",
+        unit: "m²",
+        unit_price: "32.00",
+        quantity: "24.000",
+        certified: "10.000",
+        remaining: "14.000",
+      },
+      {
+        quote_line_id: QUOTE_LINE_2,
+        description: "Plato de ducha",
+        unit: "ud",
+        unit_price: "232.00",
+        quantity: "1.000",
+        certified: "0.000",
+        remaining: "1.000",
+      },
+    ],
+    ...over,
+  };
+}
+
+/** Qué se puede corregir de la factura emitida de prueba. */
+export function correctionOptions(over: Partial<CorrectionOptions> = {}): CorrectionOptions {
+  const cause = (
+    c: CorrectionOptions["causes"][number]["cause"],
+    invoice_class: "R1" | "R4",
+    correction_type: "substitution" | "difference",
+  ) => ({ cause: c, available: true, reason: null, correction_type, invoice_class });
+  return {
+    draft_id: null,
+    causes: [
+      cause("wrong_data", "R4", "substitution"),
+      cause("wrong_amount", "R4", "difference"),
+      cause("work_changed", "R1", "difference"),
+      cause("wrong_vat", "R1", "substitution"),
+      cause("not_due", "R4", "difference"),
+    ],
+    lines: [
+      {
+        position: 1,
+        description: "Punto de luz",
+        quantity: "3.0000",
+        unit: "ud",
+        unit_price: "45.00",
+        discount_pct: null,
+        is_material: false,
+        outside_works: false,
+        invoiced: "135.00",
+      },
+    ],
+    gross_amount: null,
+    ...over,
+  };
 }

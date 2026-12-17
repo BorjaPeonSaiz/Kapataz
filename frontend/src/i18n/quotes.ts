@@ -361,6 +361,8 @@ export default {
     modifyHelp: "Crea una versión nueva en borrador. La que ya enviaste no cambia.",
     continueVersion: "Seguir con la versión {n}",
     duplicate: "Duplicar",
+    invoice: "Facturar",
+    billing: "Ver lo facturado",
     blockedByDraft: "Tienes una versión nueva sin enviar. Envíala o descártala primero.",
     goDraft: "Ir a la versión nueva",
     recipient: {

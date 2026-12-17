@@ -7,6 +7,10 @@
 // Emitir: «Revisar y emitir» guarda, pide el resumen y, si falta algo, enseña la lista con su
 // «Completar» en vez de la hoja (CA-FA-20). En la cuenta normal no se emite: el botón fiscal está,
 // deshabilitado, con el motivo y el camino a la demostración (RN-13, CA-FA-09).
+//
+// Fases (§8.3): en un anticipo solo se cambian lo cobrado y el texto de su línea. En la final, si
+// lo hecho es menos que lo facturado, el primario es «Preparar rectificativa»; si es igual, «Dar
+// la obra por facturada» (CA-FA-31). Si la obra tiene otro borrador, se enlaza (CA-FA-32).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, RouterLink, useRouter } from "vue-router";
@@ -27,11 +31,19 @@ import { getProfessional } from "@/features/profile/api";
 import { formatMoney, formatQuantity } from "@/lib/format";
 import { useQuotesStore } from "@/stores/quotes";
 import { useSessionStore } from "@/stores/session";
-import { deleteInvoiceDraft, type Invoice } from "./api";
+import {
+  closeQuoteBilling,
+  correctOverbilling,
+  deleteInvoiceDraft,
+  getQuoteBilling,
+  type Invoice,
+  type QuoteBilling,
+} from "./api";
 import CustomerChangeSheet from "./CustomerChangeSheet.vue";
 import InvoiceLineCard from "./InvoiceLineCard.vue";
 import InvoiceTotals from "./InvoiceTotals.vue";
 import IssueSheet from "./IssueSheet.vue";
+import SignedAmount from "./SignedAmount.vue";
 import { isPriorLine, type LineForm } from "./invoiceForm";
 import { useInvoiceDraft } from "./useInvoiceDraft";
 import { useIssue } from "./useIssue";
@@ -325,6 +337,93 @@ async function deleteDraft() {
   await router.push({ name: "invoices" });
 }
 
+// --- Fases: anticipo, final y otros borradores de la obra -------------------------------------
+
+const isAdvance = computed(() => form.advance);
+const outcome = computed(() => inv.value.final?.outcome ?? null);
+// Lo facturado de más: la base negativa de la final, sin el signo (no es un cálculo).
+const overbilledBy = computed(() => formatMoney(inv.value.totals.base.replace(/^-/, "")));
+const corrections = computed(() => (inv.value.final?.corrections ?? []).flatMap((c) => c.invoices));
+const phaseAction = computed(() =>
+  store.readOnly || frozen.value
+    ? null
+    : outcome.value === "overbilled"
+      ? "correct"
+      : outcome.value === "settled"
+        ? "close"
+        : null,
+);
+const siblings = ref<QuoteBilling["invoices"]>([]);
+
+async function loadSiblings() {
+  const quote = inv.value.quote;
+  if (!quote) return;
+  const r = await getQuoteBilling(quote.id);
+  if (r.ok) {
+    siblings.value = r.data.invoices.filter((i) => i.status === "draft" && i.id !== inv.value.id);
+  }
+}
+
+function phaseFailure(r: { type?: string; reason?: string; offline?: true }) {
+  if (r.type === PROBLEM.invoiceModified) {
+    draft.conflict.value = "modified";
+    draft.saveState.value = "conflict";
+  } else if (r.reason) {
+    actionError.value =
+      r.type === PROBLEM.correctionUnavailable
+        ? t(`invoices.correct.reason.${r.reason}`)
+        : t(`invoices.billing.reason.${r.reason}`);
+  } else {
+    actionError.value = r.offline ? t("errors.network") : t(problemMessageKey(r));
+  }
+}
+
+/** Facturado de más: las rectificativas, una por tipo de IVA, en vez de la final (RN-F-12). */
+async function prepareCorrection() {
+  if (busy.value) return;
+  actionError.value = "";
+  if (!(await draft.flush())) return;
+  busy.value = true;
+  const r = await correctOverbilling(inv.value.id, draft.invoice.value.lock_version);
+  busy.value = false;
+  if (!r.ok) {
+    store.observe(r);
+    phaseFailure(r);
+    return;
+  }
+  const first = r.data.items[0];
+  if (!first) return;
+  leaving = true;
+  await router.push({ name: "invoice", params: { id: first.id } });
+}
+
+/** Lo hecho es justo lo facturado: el presupuesto pasa a facturado sin emitir nada (E3). */
+async function closeBilling() {
+  const quote = inv.value.quote;
+  if (busy.value || !quote) return;
+  actionError.value = "";
+  if (!(await draft.flush())) return;
+  busy.value = true;
+  const send = () =>
+    closeQuoteBilling(quote.id, {
+      final_draft_id: inv.value.id,
+      lock_version: draft.invoice.value.lock_version,
+    });
+  let r = await send();
+  // Una rectificativa emitida después cambia lo que resta: se guarda otra vez y se repite.
+  if (!r.ok && r.reason === "prior_invoices_changed" && (await draft.resave())) {
+    if (draft.invoice.value.final?.outcome === "settled") r = await send();
+  }
+  busy.value = false;
+  if (!r.ok) {
+    store.observe(r);
+    phaseFailure(r);
+    return;
+  }
+  leaving = true;
+  await router.push({ name: "quote-billing", params: { id: quote.id } });
+}
+
 // --- Conflicto -------------------------------------------------------------------------------
 
 async function reload() {
@@ -369,6 +468,7 @@ onMounted(async () => {
   const r = await getProfessional();
   if (r.ok) paymentDays.value = r.data.payment_days;
 });
+onMounted(loadSiblings);
 </script>
 
 <template>
@@ -465,6 +565,52 @@ onMounted(async () => {
         <template #actions>
           <BaseButton @click="emit('refresh')">{{ t("invoices.editor.conflict.view") }}</BaseButton>
         </template>
+      </BaseAlert>
+
+      <BaseAlert
+        v-if="siblings.length"
+        tone="info"
+        :title="t('invoices.editor.siblings', siblings.length)"
+        data-testid="siblings"
+      >
+        <template #actions>
+          <LinkButton
+            v-for="s in siblings"
+            :key="s.id"
+            variant="secondary"
+            :to="{ name: 'invoice', params: { id: s.id } }"
+          >
+            {{
+              s.kind === "corrective"
+                ? t("invoices.editor.siblingCorrective")
+                : t("invoices.editor.siblingPhase", {
+                    phase: t(`invoices.phase.${s.phase ?? "full"}`),
+                  })
+            }}
+          </LinkButton>
+        </template>
+      </BaseAlert>
+      <BaseAlert
+        v-if="outcome === 'overbilled'"
+        tone="warning"
+        :title="t('invoices.editor.final.overbilled', { amount: overbilledBy })"
+        data-testid="final-overbilled"
+      >
+        <p v-if="corrections.length">{{ t("invoices.editor.final.corrections") }}</p>
+        <ul v-if="corrections.length" class="mt-1 flex flex-col gap-1">
+          <li v-for="c in corrections" :key="c.invoice_id" class="flex justify-between gap-3">
+            <span class="num">{{ c.number }}</span>
+            <SignedAmount :value="c.base" />
+          </li>
+        </ul>
+      </BaseAlert>
+      <BaseAlert
+        v-if="outcome === 'settled'"
+        tone="info"
+        :title="t('invoices.editor.final.settled')"
+        data-testid="final-settled"
+      >
+        {{ t("invoices.editor.final.settledHelp") }}
       </BaseAlert>
 
       <BaseAlert
@@ -824,6 +970,22 @@ onMounted(async () => {
               </BaseButton>
             </template>
           </BaseAlert>
+          <BaseField
+            v-if="isAdvance"
+            v-model="form.grossAmount"
+            data-field="grossAmount"
+            :label="t('invoices.billing.advance.label')"
+            :hint="t('invoices.billing.advance.help')"
+            inputmode="decimal"
+            autocomplete="off"
+            :error="draft.scalarError('grossAmount')"
+            :readonly="frozen"
+            data-testid="advance-amount"
+            @focusout="
+              draft.touch('grossAmount');
+              draft.commit();
+            "
+          />
           <p v-if="!form.lines.length" class="text-muted">{{ t("invoices.editor.lines.empty") }}</p>
           <ul v-else class="flex flex-col gap-2" :aria-label="t('invoices.editor.lines.title')">
             <InvoiceLineCard
@@ -836,6 +998,7 @@ onMounted(async () => {
               :readonly="frozen"
               :errors="lineErrors(line)"
               :stale="draft.stale.value"
+              :text-only="isAdvance"
               @toggle="openKey = openKey === line.key ? null : line.key"
               @remove="removeLine(line.key)"
               @move="(d) => moveLine(line.key, d)"
@@ -844,7 +1007,12 @@ onMounted(async () => {
             />
           </ul>
           <div>
-            <BaseButton v-if="!frozen" ref="addButton" variant="secondary" @click="addLine">
+            <BaseButton
+              v-if="!frozen && !isAdvance"
+              ref="addButton"
+              variant="secondary"
+              @click="addLine"
+            >
               + {{ t("invoices.editor.lines.add") }}
             </BaseButton>
           </div>
@@ -893,7 +1061,25 @@ onMounted(async () => {
               {{ t("invoices.editor.preview") }}
             </LinkButton>
             <BaseButton
-              v-if="canIssue && !store.readOnly"
+              v-if="phaseAction === 'correct'"
+              size="lg"
+              :loading="busy"
+              data-testid="prepare-correction"
+              @click="prepareCorrection"
+            >
+              {{ t("invoices.editor.final.prepareCorrection") }}
+            </BaseButton>
+            <BaseButton
+              v-else-if="phaseAction === 'close'"
+              size="lg"
+              :loading="busy"
+              data-testid="close-billing"
+              @click="closeBilling"
+            >
+              {{ t("invoices.editor.final.close") }}
+            </BaseButton>
+            <BaseButton
+              v-else-if="canIssue && !store.readOnly"
               size="lg"
               :loading="issue.phase.value === 'loading'"
               :disabled="
@@ -917,7 +1103,7 @@ onMounted(async () => {
           </div>
         </div>
         <p
-          v-if="!canIssue && !store.readOnly"
+          v-if="!canIssue && !store.readOnly && !phaseAction"
           :id="`${uid}-cannot-issue`"
           class="flex flex-wrap items-center justify-end gap-2 text-sm text-text"
         >

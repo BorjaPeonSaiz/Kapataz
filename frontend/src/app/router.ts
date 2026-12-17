@@ -48,6 +48,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { requiresAuth: true },
       },
       {
+        path: "/presupuestos/:id/facturar",
+        name: "quote-billing",
+        component: () => import("@/features/invoices/QuoteBillingView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
         path: "/presupuestos/:id/versiones/:n",
         name: "quote-version",
         component: () => import("@/features/quotes/QuoteVersionView.vue"),
@@ -69,6 +75,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         path: "/facturas/:id",
         name: "invoice",
         component: () => import("@/features/invoices/InvoiceView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/facturas/:id/corregir",
+        name: "invoice-correct",
+        component: () => import("@/features/invoices/CorrectionView.vue"),
         meta: { requiresAuth: true },
       },
       {

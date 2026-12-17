@@ -112,6 +112,24 @@ export default {
     customerChangeCancel: "Dejar el que estaba",
     description: "Qué trabajo es",
     descriptionHelp: "Obligatorio para emitir. Hasta 500 caracteres.",
+    advance: {
+      lineHelp: "El importe sale de lo que te ha pagado el cliente: aquí solo se cambia el texto.",
+      error: "Pon lo que te ha pagado el cliente, con IVA incluido y más de 0 €.",
+    },
+    siblings:
+      "Esta obra tiene otro borrador sin emitir. | Esta obra tiene otros {n} borradores sin emitir.",
+    siblingPhase: "Abrir el borrador · {phase}",
+    siblingCorrective: "Abrir el borrador de la rectificativa",
+    final: {
+      overbilled:
+        "Has facturado {amount} más de lo que has hecho. En lugar de una factura final, hace falta una rectificativa.",
+      corrections: "Se preparará la rectificativa de estas facturas:",
+      settled: "No queda nada por facturar.",
+      settledHelp:
+        "Lo hecho es justo lo que ya has facturado. No hace falta una factura de 0,00 €: da la obra por facturada.",
+      prepareCorrection: "Preparar rectificativa",
+      close: "Dar la obra por facturada",
+    },
     recipient: {
       legend: "Para quién es la obra",
       private: "Un particular, en su vivienda",
@@ -275,6 +293,9 @@ export default {
       "No sabemos si se ha emitido: no hay conexión. Cuando vuelva, abre la factura para comprobarlo antes de intentarlo otra vez.",
     checkAgain: "Comprobar otra vez",
     failed: "No se ha emitido nada ni se ha gastado ningún número. Inténtalo de nuevo.",
+    afterRefund: "Después habrá que devolver {amount}.",
+    afterPending: "Después quedarán {amount} por cobrar.",
+    afterNothing: "Después no quedará nada por cobrar ni por devolver.",
     done: "Factura {number} emitida.",
     sharePdf: "Compartir PDF",
     registerPayment: "Apuntar el cobro",
@@ -289,6 +310,7 @@ export default {
     menuLabel: "Más acciones de la factura",
     download: "Descargar PDF",
     viewQuote: "Ver el presupuesto",
+    correct: "Corregir la factura",
     corrective: "Rectifica {numbers}",
     payments: "Cobros",
     noPayments: "Todavía no hay cobros apuntados.",
@@ -417,6 +439,159 @@ export default {
     download: "Descargar",
     cancel: "Volver",
     done: "Descargado: {filename}",
+  },
+  billing: {
+    title: "Facturar el presupuesto {number}",
+    back: "Presupuesto {number}",
+    summary: "Cómo va la obra",
+    quoted: "Presupuestado",
+    invoiced: "Facturado",
+    pending: "Pendiente",
+    difference: "Diferencia",
+    withoutVat: "Importes sin IVA. Lo facturado cuenta los borradores y las rectificativas.",
+    base: "sin IVA",
+    closed: "La obra está facturada.",
+    invoices: "Facturas de esta obra",
+    noInvoices: "Todavía no hay ninguna factura de esta obra.",
+    next: "¿Qué facturas ahora?",
+    option: {
+      full: "Todo de una vez",
+      advance: "Anticipo",
+      progress: "Certificación",
+      final: "Final",
+    },
+    help: {
+      full: "Una factura con todo el presupuesto.",
+      advance: "El cliente te ha pagado algo antes de empezar.",
+      progress: "Facturas lo que llevas hecho.",
+      final: "La obra está terminada. Se resta lo ya facturado.",
+    },
+    reason: {
+      quote_not_accepted: "El presupuesto no está aceptado.",
+      quote_invoiced: "La obra ya está facturada.",
+      already_prepared:
+        "Ya hay un borrador de la factura completa o de la final. Emítelo o bórralo primero.",
+      already_issued: "Ya has emitido la factura completa o la final de esta obra.",
+      no_works: "El presupuesto solo tiene cosas que vendes, sin obra.",
+      no_prior_phases: "No hay ningún anticipo ni certificación emitidos que restar.",
+      phase_not_issued: "Tienes una factura de esta obra sin emitir. Emítela o bórrala primero.",
+      prior_invoices_changed:
+        "Lo ya facturado ha cambiado. Abre el borrador de la final para ponerlo al día.",
+      overbilled: "Has facturado más de lo que has hecho: hace falta una rectificativa.",
+      nothing_to_invoice: "No queda nada por facturar.",
+      still_to_invoice: "Aún queda importe por facturar.",
+    },
+    advance: {
+      label: "¿Cuánto te ha pagado el cliente?",
+      help: "Con IVA incluido. La base y el IVA los calcula la app.",
+      error: "Pon lo que te ha pagado el cliente, con IVA incluido y más de 0 €.",
+    },
+    progress: {
+      intro: "Pon lo que has hecho desde la última certificación. Lo que dejes vacío no entra.",
+      quoted: "Presupuestado",
+      certified: "Certificado",
+      remaining: "Queda",
+      done: "Hecho ahora: {concept}",
+      all: "Todo lo que queda",
+      allLabel: "Todo lo que queda: {concept}",
+      lineError: "Pon una cantidad mayor que 0, o déjalo vacío.",
+      empty: "Pon lo hecho en al menos una línea.",
+      additional: "Los trabajos adicionales los añades después, en el borrador.",
+    },
+    final: {
+      intro:
+        "Se prepara con todo lo hecho: las líneas del presupuesto y los trabajos adicionales que ya certificaste. Corriges las cantidades en el borrador, y lo ya facturado se resta solo.",
+    },
+    split:
+      "Se van a preparar dos facturas: la obra al 10 % y lo que solo vendes, al 21 %. Emites cada una por separado.",
+    splitTitle: "Dos facturas",
+    splitConfirm: "Preparar las dos",
+    splitCancel: "Volver",
+    prepare: "Preparar el borrador",
+  },
+  correct: {
+    title: "Corregir la {number}",
+    intro:
+      "Una factura emitida no se cambia: se corrige con otra, una rectificativa. Primero dinos qué ha pasado.",
+    what: "¿Qué ha pasado?",
+    cause: {
+      wrong_data: "Hay un dato mal: cliente, NIF, domicilio o descripción",
+      wrong_amount: "Me equivoqué en una cantidad o en un precio",
+      work_changed: "He hecho un descuento, me han devuelto material o se ha quitado un trabajo",
+      wrong_vat: "El IVA está mal",
+      not_due: "Esta factura no tenía que existir, o era para otro cliente",
+      unpaid: "El cliente no me paga, o está en concurso",
+    },
+    unpaid: "No se prepara nada: tiene requisitos y plazos propios. Habla con tu gestoría.",
+    details: "Detalles para la gestoría",
+    detailsText: "Rectificativa {cls}, {type}.",
+    detailsHelp: "La correspondencia con R1 y R4 es provisional: confírmala con tu gestoría.",
+    type: {
+      substitution: "por sustitución",
+      difference: "por diferencias",
+    },
+    how: "¿Cómo tenía que ser?",
+    notDueTitle: "Se anula entera",
+    notDue: "Se prepara una rectificativa por el importe entero, en negativo.",
+    data: {
+      customerHelp:
+        "El nombre, el NIF y el domicilio del cliente se cambian en su ficha. La factura nueva los copia al emitirla.",
+      customer: "Corregir los datos de {name}",
+      line: "Texto de la línea {n}",
+      emptyLine: "Ninguna línea puede quedarse sin texto.",
+      nothing:
+        "No has cambiado la descripción ni el texto de ninguna línea. Si el error estaba en el cliente, corrige sus datos y prepara la rectificativa.",
+    },
+    amount: {
+      intro: "Escribe el valor correcto. La diferencia la calcula la app.",
+      invoiced: "Facturado hoy:",
+      notDone: "Este trabajo no se ha hecho",
+      gross: "¿Cuánto te pagó de verdad el cliente?",
+      grossError: "Pon lo que te pagó, con IVA incluido.",
+      quantityError: "Pon una cantidad mayor que 0, o marca que no se ha hecho.",
+      invalid: "Revisa los campos marcados.",
+      nothing: "No has cambiado nada: pon el valor correcto de lo que estaba mal.",
+      serverDiff:
+        "La rectificativa lleva una línea por cada cambio, por la diferencia. No hace falta escribir negativos.",
+    },
+    vat: {
+      recipientMissing: "Indica para quién es la obra.",
+      dwellingMissing: "Indica si la vivienda tiene más de dos años.",
+    },
+    pick: "Elige qué ha pasado.",
+    prepare: "Preparar la rectificativa",
+    substituted: "Esta factura se sustituyó por otra: se corrige esa.",
+    openSubstitute: "Abrir la que la sustituye",
+    openOriginal: "Abrir la {number}",
+    reason: {
+      draft_exists: "Ya hay un borrador de rectificativa de esta factura.",
+      difference_corrective:
+        "Es una rectificativa por diferencias: para corregirla, se corrige la factura original.",
+      guarantee:
+        "Tiene garantía, y este cambio la sustituiría entera. Si el error es de un dato, habla con tu gestoría.",
+      shared_correction:
+        "Una rectificativa ya la corrigió junto con otras: solo admite cambios de cantidades o precios.",
+      vat_increase:
+        "A un particular no se le puede subir el IVA de una factura ya emitida. Te tocará ingresar a ti {amount}. Habla con tu gestoría.",
+      vat_increaseShort:
+        "A un particular no se le puede subir el IVA de una factura ya emitida. Habla con tu gestoría.",
+      nothing_to_correct: "No hay nada que corregir: los valores son los que ya tiene.",
+      exceeds_invoiced: "Quitaría más de lo que queda facturado.",
+      not_overbilled: "La obra no está facturada de más: no hace falta una rectificativa.",
+    },
+  },
+  corrective: {
+    title: "Borrador de rectificativa",
+    rectifies: "Corrige la",
+    reason: "Motivo",
+    reasonHelp: "Sale en la factura. Ya viene escrito; cámbialo si quieres explicarlo mejor.",
+    reasonError: "Escribe el motivo: es obligatorio.",
+    linesHelp:
+      "Las cantidades no se cambian aquí. Si algo no está bien, empieza de nuevo desde «Corregir la factura».",
+    restart: "Empezar de nuevo",
+    restartTitle: "¿Empezar de nuevo?",
+    restartBody: "Se borra este borrador. No se ha emitido nada ni se pierde ningún número.",
+    restartConfirm: "Borrar y empezar de nuevo",
   },
   pdf: {
     title: "PDF de",

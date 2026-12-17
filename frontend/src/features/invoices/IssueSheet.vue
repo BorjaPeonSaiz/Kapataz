@@ -65,6 +65,18 @@ const rows = computed(() => {
   });
   return out;
 });
+// En una rectificativa, qué pasará con el dinero al emitirla (docs/08 §10.2).
+const afterText = computed(() => {
+  const after = s.value.balance_after;
+  if (!after) return "";
+  if (after.status === "refund_due") {
+    return t("invoices.issue.afterRefund", { amount: money(after.refundable) });
+  }
+  if (after.status === "pending" || after.status === "partially_paid") {
+    return t("invoices.issue.afterPending", { amount: money(after.pending) });
+  }
+  return t("invoices.issue.afterNothing");
+});
 const needsExcess = computed(() => s.value.pending_excess !== null);
 const blocked = computed(() => needsExcess.value && !accepted.value);
 const confirmLabel = computed(() =>
@@ -123,6 +135,9 @@ watch(
         </dd>
       </template>
     </dl>
+    <p v-if="afterText" class="mt-3 font-semibold text-text" data-testid="issue-after">
+      {{ afterText }}
+    </p>
     <p v-if="summary.demo" class="mt-3 text-sm text-text">{{ t("invoices.issue.demo") }}</p>
     <label
       v-if="needsExcess && summary.pending_excess"
