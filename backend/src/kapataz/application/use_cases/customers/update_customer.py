@@ -2,8 +2,8 @@
 
 Las facturas emitidas no cambian: llevan copiados los datos del destinatario
 (RN-F-02). Si cambia el nombre, que va en los fragmentos de la búsqueda, se
-encola en la misma transacción el indexado de sus documentos y de sus
-presupuestos enviados (ADR-007).
+encola en la misma transacción el indexado de sus documentos, de sus
+presupuestos enviados y de sus facturas emitidas (ADR-007).
 """
 
 from dataclasses import replace
@@ -55,3 +55,5 @@ async def _reindex(uow: UnitOfWork, customer: Customer) -> None:
         await uow.indexing_queue.enqueue(customer.tenant_id, document_id)
     for quote_id in await uow.search_index.indexable_quotes(customer.id):
         await uow.indexing_queue.enqueue_quote(customer.tenant_id, quote_id)
+    for invoice_id in await uow.search_index.indexable_invoices(customer.id):
+        await uow.indexing_queue.enqueue_invoice(customer.tenant_id, invoice_id)

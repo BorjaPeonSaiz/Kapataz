@@ -61,6 +61,7 @@ from kapataz.domain.settings.professional import Professional
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.queue.sql_queue import (
     INDEX_DOCUMENT_TASK,
+    INDEX_INVOICE_TASK,
     INDEX_QUOTE_TASK,
     INDEXING_QUEUE,
     tenant_lock,
@@ -608,8 +609,9 @@ def test_el_historico_entra_en_su_estado_con_sus_pdf_sin_tocar_la_serie(
         ("needs_review", in_review, True),
     ]
     # Nada encolado en la ingesta: la carga no llama a ninguna IA. Sí el
-    # indexado de cada aprobado para la búsqueda (ADR-007), como toda aprobación,
-    # y el de cada presupuesto, porque todos los de la demo se han enviado.
+    # indexado de cada aprobado para la búsqueda (ADR-007), como toda aprobación;
+    # el de cada presupuesto, porque todos los de la demo se han enviado, y el de
+    # cada factura emitida, que en la demo son todas completas (ADR-007, «Bloque 8»).
     jobs = run_sql(
         database,
         OWNER_ROLE,
@@ -619,6 +621,7 @@ def test_el_historico_entra_en_su_estado_con_sus_pdf_sin_tocar_la_serie(
     )
     assert jobs == [
         (INDEXING_QUEUE, INDEX_DOCUMENT_TASK, approved),
+        (INDEXING_QUEUE, INDEX_INVOICE_TASK, len(billing.invoices)),
         (INDEXING_QUEUE, INDEX_QUOTE_TASK, len(data.quotes) + len(billing.sent_quotes)),
     ]
     # El total impreso de cada aprobada es el de su PDF (en céntimos, ADR-009).

@@ -11,14 +11,13 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 El reparto por fases está en `HANDOFF.md`. Cada fase borra de aquí lo que resuelve. Revisado en la fase 2.0 (16/12/2026) con §4 de la propuesta 02.
 
-- Búsqueda (Bloque 5; Borja, 01/12/2026, decisión 7), para el Bloque 8: indexar las facturas que emite la app. Sus fragmentos no pueden enlazar el núcleo fiscal por clave foránea (`test_historico_separado`). Los presupuestos ya se indexan (ADR-007, «Bloque 7»).
 - Rectificativas (fase 2.4, 16/12/2026), por decidir con Borja:
   - la serie `R` no se compara con el histórico importado, y D4 la fija: si el profesional importó facturas `R-2026-…`, la app emitiría números repetidos. La de las facturas sí se comprueba;
   - un presupuesto sigue «facturado» aunque su factura completa o final se rectifique entera, así que no se puede volver a facturar;
   - al quitar entera una factura que ya tenía una rectificativa por diferencias puede quedar un céntimo de IVA por el redondeo de cada una.
 - Enviar un presupuesto sin «Mis datos» no se impide, pero su PDF se queda sin el bloque «De» para siempre. Desde la fase 2.6 la hoja de envío lo avisa, con enlace a «Mis datos». Por decidir con Borja si debe impedirlo.
 - El borrador de una factura se ve, sin botones de compartir ni de descargar (E6, fase 2.6). El servidor lo sirve como `inline`, pero eso no impide guardarlo desde el navegador: lo protegen su marca y que no lleva número.
-- RF-CO-03 completo: solo enlazan las fuentes que son documentos del histórico; las facturas, los presupuestos y los clientes que cita el chat se muestran sin enlace hasta que tengan vista en la SPA (Borja, 08/12/2026). Los presupuestos ya la tienen (`/presupuestos/:id`, fase 2.3 del Bloque 7): falta enlazarlos y cambiar CA-CH-25. Se hace en el Bloque 8, junto con las facturas (Borja, 16/12/2026).
+- RF-CO-03: desde la fase 2.8a, las fuentes del chat enlazan a la factura y al presupuesto. Los clientes siguen sin enlace hasta que tengan pantalla propia.
 - S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026), lo que queda tras la fase 2.5 del Bloque 7:
   - la emisión de facturas lleva un paso explícito, distinto del del borrador (Bloque 8, con S6-12; consultarlo con la asesoría);
   - prueba de caos de ADR-018: cierre del navegador con una propuesta abierta.

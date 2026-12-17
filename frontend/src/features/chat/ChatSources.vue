@@ -7,8 +7,9 @@ import BaseButton from "@/components/base/BaseButton.vue";
 import { formatDate } from "@/lib/format";
 import type { ChatEntity } from "./sse";
 
-// Fuentes de la respuesta (RF-CO-03). Solo el documento del histórico es un enlace: es lo
-// único que tiene pantalla propia; el resto es texto, para que no parezca un enlace roto.
+// Fuentes de la respuesta (RF-CO-03). El documento del histórico, la factura y el presupuesto
+// enlazan a su pantalla (CA-CH-24, CA-FA-54). El cliente no tiene pantalla propia: es texto,
+// para que no parezca un enlace roto.
 const props = defineProps<{ sources: ChatEntity[]; truncated?: boolean }>();
 
 const VISIBLE = 5;
@@ -49,6 +50,12 @@ function titleOf(e: ChatEntity): string {
   return number || t("chat.sources.document");
 }
 
+const LINKS: Partial<Record<ChatEntity["kind"], (id: string) => string>> = {
+  document: (id) => `/documentos/${id}`,
+  invoice: (id) => `/facturas/${id}`,
+  quote: (id) => `/presupuestos/${id}`,
+};
+
 const rows = computed<Row[]>(() =>
   shown.value.map((e) => {
     const detail =
@@ -56,16 +63,22 @@ const rows = computed<Row[]>(() =>
         ? ""
         : [e.customer_name ?? "", formatDate(e.issue_date)].filter(Boolean).join(" · ");
     const history = e.kind === "document";
+    const draft = e.kind === "quote" && e.quote_status === "draft";
     const title = titleOf(e);
     return {
       id: `${e.kind}-${e.id}`,
       title,
       detail,
-      link: history ? `/documentos/${e.id}` : null,
+      link: LINKS[e.kind]?.(e.id) ?? null,
       history,
-      draft: e.kind === "quote" && e.quote_status === "draft",
+      draft,
       icon: e.kind === "customer" ? "person" : e.kind === "invoice" ? "lock" : "file",
-      label: [title, detail.replace(" · ", ", "), history ? t("chat.sources.history") : ""]
+      label: [
+        title,
+        detail.replace(" · ", ", "),
+        history ? t("chat.sources.history") : "",
+        draft ? t("chat.sources.draft") : "",
+      ]
         .filter(Boolean)
         .join(", "),
     };
@@ -101,8 +114,11 @@ const ICONS = {
           <span class="flex min-w-0 flex-1 flex-col break-words" aria-hidden="true">
             <span class="text-primary underline">{{ row.title }}</span>
             <span v-if="row.detail" class="num text-sm text-muted">{{ row.detail }}</span>
-            <span class="mt-1"
+            <span v-if="row.history" class="mt-1"
               ><BaseBadge tone="neutral">{{ t("chat.sources.history") }}</BaseBadge></span
+            >
+            <span v-if="row.draft" class="mt-1"
+              ><BaseBadge tone="draft">{{ t("chat.sources.draft") }}</BaseBadge></span
             >
           </span>
           <svg

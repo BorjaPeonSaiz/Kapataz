@@ -114,7 +114,12 @@ from kapataz.domain.billing.balance import (
     substitutions,
 )
 from kapataz.domain.billing.billing_record import BillingRecord
-from kapataz.domain.billing.codes import CorrectionType, InvoiceStatus, RecipientType
+from kapataz.domain.billing.codes import (
+    BillingPhase,
+    CorrectionType,
+    InvoiceStatus,
+    RecipientType,
+)
 from kapataz.domain.billing.errors import (
     InvoiceAlreadyIssuedError,
     InvoiceModifiedError,
@@ -196,6 +201,8 @@ class MemoryState:
     queued_indexing: dict[int, tuple[TenantId, SourceDocumentId]] = field(default_factory=dict)
     # Lo mismo, de presupuestos enviados: (cuenta, presupuesto).
     queued_quote_indexing: dict[int, tuple[TenantId, QuoteId]] = field(default_factory=dict)
+    # Y de facturas emitidas: (cuenta, factura).
+    queued_invoice_indexing: dict[int, tuple[TenantId, InvoiceId]] = field(default_factory=dict)
 
     def copy(self) -> "MemoryState":
         # Las entidades son inmutables: basta con copiar los diccionarios.
@@ -689,6 +696,73 @@ class MemorySearchIndex(_Scoped):
             model=model,
         )
 
+    async def lock_invoice(
+        self, invoice_id: InvoiceId, *, replaces: Collection[InvoiceId] = ()
+    ) -> bool | None:
+        for locked in sorted({invoice_id, *replaces}, key=str):
+            self._uow.lock_log.append(f"invoice-index:{locked}")
+        invoice = self._visible(self._s.invoices.get(invoice_id))
+        if invoice is None or not invoice.is_issued:
+            return None
+        return any(
+            isinstance(other, CorrectiveInvoice)
+            and other.is_issued
+            and other.tenant_id == self._tenant
+            and other.correction_type is CorrectionType.SUBSTITUTION
+            and any(item.invoice_id == invoice_id for item in other.rectified)
+            for other in self._s.invoices.values()
+        )
+
+    async def indexable_invoices(
+        self, customer_id: CustomerId | None = None
+    ) -> tuple[InvoiceId, ...]:
+        return tuple(
+            sorted(
+                (
+                    i.id
+                    for i in self._s.invoices.values()
+                    if i.tenant_id == self._tenant
+                    and i.is_issued
+                    and customer_id in {None, i.customer_id}
+                    and (
+                        i.phase_type in {BillingPhase.FULL, BillingPhase.FINAL}
+                        or (
+                            isinstance(i, CorrectiveInvoice)
+                            and i.correction_type is CorrectionType.SUBSTITUTION
+                        )
+                    )
+                ),
+                key=str,
+            )
+        )
+
+    async def replace_invoice(
+        self,
+        invoice_id: InvoiceId,
+        chunks: Sequence[Chunk],
+        *,
+        vectors: Sequence[Vector] | None,
+        model: EmbeddingModel | None,
+        replaces: Collection[InvoiceId] = (),
+    ) -> None:
+        for chunk in chunks:
+            self._check(chunk.tenant_id)
+            assert chunk.invoice_id == invoice_id
+        assert (vectors is None) == (model is None)
+        assert vectors is None or len(vectors) == len(chunks)
+        # Sin clave foránea (ADR-017): no se comprueba que la factura exista.
+        for removed in (invoice_id, *replaces):
+            indexed = self._s.search_index.get(removed)
+            if indexed is not None and indexed.tenant_id == self._tenant:
+                del self._s.search_index[removed]
+        if chunks:
+            self._s.search_index[invoice_id] = IndexedDocument(
+                tenant_id=self._tenant,
+                chunks=tuple(chunks),
+                vectors=None if vectors is None else tuple(vectors),
+                model=model,
+            )
+
 
 class MemoryIndexingQueue(_Scoped):
     async def enqueue(self, tenant_id: TenantId, document_id: SourceDocumentId) -> None:
@@ -699,6 +773,11 @@ class MemoryIndexingQueue(_Scoped):
         self._check(tenant_id)
         queued = self._s.queued_quote_indexing
         queued[len(queued)] = (tenant_id, quote_id)
+
+    async def enqueue_invoice(self, tenant_id: TenantId, invoice_id: InvoiceId) -> None:
+        self._check(tenant_id)
+        queued = self._s.queued_invoice_indexing
+        queued[len(queued)] = (tenant_id, invoice_id)
 
 
 class MemoryAiUsage(_Scoped):

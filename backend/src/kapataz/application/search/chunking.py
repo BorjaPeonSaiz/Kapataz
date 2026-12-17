@@ -10,6 +10,10 @@ Qué se indexa (ADR-007, «Ajustes aprobados el 01/12/2026»; Borja, 01/12/2026)
   ofrecido. Con los mismos criterios y el mismo texto que uno del histórico,
   para que compitan en igualdad en la búsqueda. Las condiciones no entran: se
   repiten en todos y no describen el trabajo;
+- una factura **emitida** con la app (``chunk_invoice``; ADR-007, «Bloque 8»),
+  con el mismo texto: de una final, solo los trabajos, sin las líneas que
+  restan las fases anteriores. Qué facturas se indexan lo decide
+  ``IndexInvoice``;
 - **un fragmento por documento** (``line_position`` None): el tipo, el asunto, el cliente
   tal como figura en el papel y los textos de las líneas significativas, en
   ese orden, para que si el modelo de embeddings recorta el texto pierda las
@@ -48,6 +52,7 @@ __all__ = [
     "MAX_DOCUMENT_CHUNK_LENGTH",
     "MAX_LINE_CHUNKS",
     "chunk_historical",
+    "chunk_invoice",
     "chunk_quote",
     "is_significant_line_text",
     "tax_id_spans",
@@ -60,6 +65,8 @@ from dataclasses import dataclass, field
 from typing import Final
 
 from kapataz.application.ports.search import Chunk, ChunkKind
+from kapataz.domain.billing.invoice import Invoice
+from kapataz.domain.billing.money import sum_money
 from kapataz.domain.billing.quote import Quote, QuoteVersion
 from kapataz.domain.compatible_text import compatible_view, original_span
 from kapataz.domain.customers.model import Customer
@@ -155,6 +162,59 @@ def chunk_quote(quote: Quote, version: QuoteVersion, customer: Customer) -> tupl
             )
         )
     return tuple(chunks)
+
+
+def chunk_invoice(invoice: Invoice, customer: Customer) -> tuple[Chunk, ...]:
+    """Los fragmentos de una factura emitida con la app.
+
+    Solo sus trabajos: las líneas que restan una fase anterior
+    (``prior_invoice_id``) no describen nada nuevo. La fecha es la de
+    expedición y la base del documento, la suma de las líneas troceadas, que
+    calcula el dominio: en una final, lo que vale la obra y no lo que queda por
+    cobrar. El texto lleva el nombre de ahora del cliente, como un presupuesto,
+    y no el copiado en la factura: cambiar el nombre reindexa sus documentos.
+    Un borrador no se trocea: lanza ``ValueError``.
+    """
+    if not invoice.is_issued or invoice.issue_date is None:
+        msg = "Solo se indexa una factura emitida."
+        raise ValueError(msg)
+    works = [
+        (position, line)
+        for position, line in enumerate(invoice.lines)
+        if line.prior_invoice_id is None
+    ]
+    tax_ids = {
+        tax_id.value
+        for tax_id in (
+            customer.tax_id,
+            None if invoice.recipient is None else invoice.recipient.tax_id,
+        )
+        if tax_id is not None
+    }
+    pieces = _pieces(
+        DocumentKind.INVOICE,
+        subject=invoice.description,
+        customer=customer.name,
+        descriptions=[line.description for _, line in works],
+        scrub=_Scrubber(sorted(tax_ids)),
+    )
+    return tuple(
+        Chunk(
+            tenant_id=invoice.tenant_id,
+            invoice_id=invoice.id,
+            # La posición de la línea en la factura, no entre los trabajos.
+            line_position=None if piece.line_position is None else works[piece.line_position][0],
+            kind=piece.kind,
+            text=piece.text,
+            document_kind=DocumentKind.INVOICE,
+            customer_id=invoice.customer_id,
+            issue_date=invoice.issue_date,
+            amount=sum_money(line.base for _, line in works)
+            if piece.line_position is None
+            else works[piece.line_position][1].base,
+        )
+        for piece in pieces
+    )
 
 
 @dataclass(frozen=True, slots=True)

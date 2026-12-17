@@ -7,6 +7,7 @@
 - **Modificado:** 2026-12-09. Medida del Bloque 6 (decisión D10): la api, con jina y spaCy cargados, no cabe en 1,5 GiB con margen y pasa a 2 GiB, como aprobó Borja el 04/12/2026 para ese caso (ver «Medida del Bloque 6»).
 - **Modificado:** 2026-12-15. «Bloque 7» recoge cómo se indexan los presupuestos que emite la app (decisión D10 del bloque, aprobada por Borja el 10/12/2026). No cambia la decisión ni los ajustes.
 - **Modificado:** 2026-12-16. «Bloque 8» recoge cómo se indexan las facturas que emite la app (propuesta 02, aprobada por Borja). No cambia la decisión ni los ajustes.
+- **Modificado:** 2026-12-17. Fase 2.8a del Bloque 8: Borja decide que la obra presupuestada y facturada con la app sale dos veces, sin agrupar, y «Bloque 8» recoge cómo se ha programado (migración 0024). No cambia la decisión ni los ajustes.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-CO-03, RF-CO-04, RF-CO-06, RF-PR-02, RN-06, RN-08, RN-10, RNF-01, RNF-13
 - **Se cierra en:** Bloque 5. Cerrado el 02/12/2026 (ver «Cierre en el Bloque 5»).
@@ -214,4 +215,13 @@ Precisión del 16/12/2026 (propuesta 02, §4). Termina de aplicar el ajuste 4. S
 - **Cuándo:** la emisión encola el indexado en su transacción, y `kapataz-admin reindex` las incluye.
 - **Sustituida:** deja de salir. Se indexa la rectificativa que la sustituye solo si la original era completa o final.
 - **Al cambiar el nombre de un cliente** se encola, en la misma transacción, el reindexado de sus documentos: histórico, presupuestos y facturas.
-- **Sin decidir hasta la 2.8:** una obra presupuestada y facturada con la app sale dos veces, como presupuesto y como factura. Los dos hacen falta, porque `proponer_presupuesto` solo cita presupuestos; hay que ver si se agrupan al enseñarlos.
+- **La misma obra, dos veces** (Borja, 17/12/2026): una obra presupuestada y facturada con la app sale como presupuesto y como factura, sin agrupar. Los dos hacen falta, porque `proponer_presupuesto` solo cita presupuestos. La factura que viene de un presupuesto lleva en el resultado la referencia de ese presupuesto, para que el modelo vea que son la misma obra. A cambio, una obra puede ocupar dos de los cinco resultados.
+
+Fase 2.8a del Bloque 8 (17/12/2026, migración 0024):
+
+- **`chunks.invoice_id`**, sin FK, es el cuarto origen de un fragmento (`one_document`) y cuenta en `uq_chunks_position`; un fragmento de factura es de clase `factura`. `test_historico_separado` sigue igual.
+- **Mismo troceado** que un presupuesto, con el asunto de la factura, el nombre de ahora del cliente y sin NIF (ni el del cliente ni el copiado en la factura). La fecha es la de expedición. La base del documento es la suma de los trabajos: en una final, lo que vale la obra y no lo que queda por cobrar.
+- **Sustitución en cadena:** una rectificativa por sustitución se indexa si lo que sustituye se indexaba, también si es otra sustitución. Al escribirla se borran los fragmentos de las que sustituye.
+- **Concurrencia:** el indexado bloquea la factura y las que sustituye con `FOR NO KEY UPDATE`, por orden de id, y mira entonces si ya está sustituida. `FOR SHARE` no basta: dos `FOR SHARE` no se esperan, y quedarían los fragmentos de la sustituida. No choca con el `FOR KEY SHARE` de la clave foránea de un cobro.
+- **En los resultados** compiten con el histórico y los presupuestos en las mismas listas, con su número y referencia de factura (`f1`), y se marcan sospechosas con el mismo criterio que un presupuesto (S6-06).
+- Las facturas emitidas antes de la migración las recoge `kapataz-admin reindex`.

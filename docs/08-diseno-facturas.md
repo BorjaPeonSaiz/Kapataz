@@ -489,7 +489,11 @@ Si el borrador se borró después: «Ese borrador ya no existe.», sin enlace.
 
 ### 12.2 Enlaces del chat (RF-CO-03)
 
-Las fuentes que son una factura emitida o un presupuesto enlazan a su pantalla. Los clientes siguen sin enlace, porque no tienen vista. Sustituye a CA-CH-25 de `docs/06` cuando se haga la fase 2.8; hasta entonces sigue en vigor.
+Las fuentes que son una factura emitida o un presupuesto enlazan a su pantalla (`/facturas/:id`, `/presupuestos/:id`), con el chevron y el subrayado del documento del histórico y sin su insignia. Los clientes siguen sin enlace, porque no tienen vista. Hecho en la fase 2.8a; CA-CH-25 de `docs/06` ya lo recoge.
+
+### 12.3 Facturas en la búsqueda (ADR-007, «Bloque 8»)
+
+`buscar_trabajos_similares` encuentra también las facturas completas y finales emitidas con la app, como `f1`, igual que `listar_facturas`. Una obra presupuestada y facturada con la app sale dos veces, como presupuesto y como factura, sin agrupar; la factura que viene de un presupuesto lleva su referencia (`presupuesto: p1`), para que el modelo sepa que son la misma obra (Borja, 17/12/2026, fase 2.8a).
 
 ## 13. Accesibilidad y uso con una mano
 

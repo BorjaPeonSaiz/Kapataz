@@ -32,7 +32,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kapataz.domain.accounts.model import TenantId
-from kapataz.domain.billing.ids import QuoteId
+from kapataz.domain.billing.ids import InvoiceId, QuoteId
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
 
@@ -46,6 +46,8 @@ INDEXING_QUEUE = "indexado"
 INDEX_DOCUMENT_TASK = "kapataz.index_document"
 # Lo mismo, con la última versión enviada de un presupuesto de la app.
 INDEX_QUOTE_TASK = "kapataz.index_quote"
+# Y con una factura emitida con la app (ADR-007, «Bloque 8»).
+INDEX_INVOICE_TASK = "kapataz.index_invoice"
 
 _DEFER = text(
     """
@@ -77,6 +79,11 @@ def ingestion_args(tenant_id: TenantId, document_id: SourceDocumentId) -> dict[s
 def quote_indexing_args(tenant_id: TenantId, quote_id: QuoteId) -> dict[str, str]:
     """Argumentos del indexado de un presupuesto: solo identificadores (ADR-015)."""
     return {"tenant_id": str(tenant_id), "quote_id": str(quote_id)}
+
+
+def invoice_indexing_args(tenant_id: TenantId, invoice_id: InvoiceId) -> dict[str, str]:
+    """Argumentos del indexado de una factura: solo identificadores (ADR-015)."""
+    return {"tenant_id": str(tenant_id), "invoice_id": str(invoice_id)}
 
 
 class _SqlDocumentQueue:
@@ -114,10 +121,15 @@ class SqlIngestionQueue(_SqlDocumentQueue):
 
 
 class SqlIndexingQueue(_SqlDocumentQueue):
-    """``IndexingQueue``: fragmentos y vectores de un documento o un presupuesto (ADR-007)."""
+    """``IndexingQueue``: fragmentos y vectores de un documento, presupuesto o factura (ADR-007)."""
 
     queue = INDEXING_QUEUE
     task = INDEX_DOCUMENT_TASK
 
     async def enqueue_quote(self, tenant_id: TenantId, quote_id: QuoteId) -> None:
         await self._defer(INDEX_QUOTE_TASK, tenant_id, quote_indexing_args(tenant_id, quote_id))
+
+    async def enqueue_invoice(self, tenant_id: TenantId, invoice_id: InvoiceId) -> None:
+        await self._defer(
+            INDEX_INVOICE_TASK, tenant_id, invoice_indexing_args(tenant_id, invoice_id)
+        )

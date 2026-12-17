@@ -14,6 +14,9 @@ solo en un espacio de demostración (RN-13, ADR-012).
 4. si sale de un presupuesto, la fila del presupuesto: así lo pendiente no
    cambia mientras se comprueba (RN-F-11) y después se pone su estado.
 
+En la misma transacción se encola el indexado de la factura para la búsqueda,
+si es de las que se indexan (ADR-007, «Bloque 8»; ADR-026).
+
 Las emisiones simultáneas de una cuenta esperan en la cabeza de la cadena,
 aunque sean de series distintas; las de cuentas distintas no se esperan entre
 sí. Con el contador bloqueado se calcula el resumen de emisión, el mismo que
@@ -49,6 +52,7 @@ from kapataz.application.use_cases.invoices.issue_summary import (
     issue_summary,
     series_to_issue,
 )
+from kapataz.application.use_cases.search.index_invoice import may_be_indexed
 from kapataz.domain.accounts.model import TenantId, TenantKind, UserId
 from kapataz.domain.audit.model import AuditDetail, AuditEventType
 from kapataz.domain.billing.billing_record import BillingRecord, SystemInfo, registration_record
@@ -196,6 +200,9 @@ class IssueInvoice:
                 details=details,
             )
             view = await invoice_view(uow, issued, today=issue_date)
+
+            if may_be_indexed(issued):
+                await uow.indexing_queue.enqueue_invoice(tenant_id, issued.id)
 
             # Envío del registro: no hace nada hasta el Bloque 12 (ADR-012).
             await self._submission.submit(record)

@@ -142,6 +142,7 @@ from kapataz.application.use_cases.quotes.update_quote_draft import UpdateQuoteD
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.application.use_cases.register_account import RegisterAccount
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
+from kapataz.application.use_cases.search.index_invoice import IndexInvoice
 from kapataz.application.use_cases.search.index_quote import IndexQuote
 from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
 from kapataz.application.use_cases.verification_links import VerificationLinkBuilder
@@ -635,6 +636,7 @@ def build_admin_container(settings: Settings) -> AdminContainer:
             uow_factory,
             IndexHistoricalDocument(uow_factory, embeddings),
             IndexQuote(uow_factory, embeddings),
+            IndexInvoice(uow_factory, embeddings),
         ),
         engine=engine,
     )
@@ -701,7 +703,7 @@ def build_ingest_document(
 async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEARTBEAT_FILE) -> None:
     """El proceso ``python -m kapataz.worker``: procesa la cola hasta SIGTERM."""
     engine = create_engine(settings.database_url)
-    # Uno para los dos indexados: el modelo se carga una sola vez.
+    # Uno para los tres indexados: el modelo se carga una sola vez.
     embeddings = build_embeddings(settings)
     try:
         await run_worker(
@@ -711,6 +713,7 @@ async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEART
             heartbeat_path=heartbeat_path,
             index=IndexHistoricalDocument(SqlAlchemyUnitOfWorkFactory(engine), embeddings),
             index_quote=IndexQuote(SqlAlchemyUnitOfWorkFactory(engine), embeddings),
+            index_invoice=IndexInvoice(SqlAlchemyUnitOfWorkFactory(engine), embeddings),
             purge=PurgeExpiredConversations(SqlAlchemyUnitOfWorkFactory(engine), SystemClock()),
             expire=ExpireQuotes(SqlAlchemyUnitOfWorkFactory(engine), SystemClock()),
         )

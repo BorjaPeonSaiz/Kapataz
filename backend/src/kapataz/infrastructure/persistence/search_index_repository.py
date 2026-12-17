@@ -10,7 +10,7 @@ texto es su entrada estándar. Los componentes se escriben con ``repr`` de
 ``float``, que conserva el valor exacto.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 from uuid import uuid4
 
@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kapataz.application.ports.embeddings import EmbeddingModel, Vector
 from kapataz.application.ports.search import Chunk
-from kapataz.domain.billing.ids import QuoteId, QuoteVersionId
+from kapataz.domain.billing.ids import InvoiceId, QuoteId, QuoteVersionId
 from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import HistoricalInvoiceId, HistoricalQuoteId, SourceDocumentId
@@ -69,13 +69,39 @@ _DELETE_QUOTE_CHUNKS = text(
     "DELETE FROM chunks WHERE tenant_id = :tenant_id AND quote_version_id IN ("
     "SELECT id FROM quote_versions WHERE tenant_id = :tenant_id AND quote_id = :quote_id)"
 )
+# Las facturas de la app (migración 0024). FOR NO KEY UPDATE, y no FOR SHARE,
+# para que el indexado de una factura y el de la rectificativa que la sustituye
+# se esperen: dos FOR SHARE no se bloquean. No choca con el FOR KEY SHARE de la
+# clave foránea de un cobro. Por orden de id, para que dos indexados no se
+# bloqueen en cruz.
+_LOCK_INVOICES = text(
+    "SELECT id FROM invoices WHERE tenant_id = :tenant_id AND id = ANY(:ids) "
+    "ORDER BY id FOR NO KEY UPDATE"
+)
+# Una emitida a la que cita una rectificativa por sustitución también emitida.
+_INVOICE_STATE = text(
+    "SELECT i.status = 'issued' AS issued, EXISTS ("
+    "SELECT 1 FROM invoice_corrections ic "
+    "JOIN invoices c ON c.tenant_id = ic.tenant_id AND c.id = ic.corrective_invoice_id "
+    "WHERE ic.tenant_id = i.tenant_id AND ic.rectified_invoice_id = i.id "
+    "AND c.status = 'issued' AND c.correction_type = 'substitution') AS substituted "
+    "FROM invoices i WHERE i.tenant_id = :tenant_id AND i.id = :invoice_id"
+)
+_INDEXABLE_INVOICES = text(
+    "SELECT id FROM invoices WHERE tenant_id = :tenant_id AND status = 'issued' "
+    "AND (phase_type IN ('full', 'final') OR correction_type = 'substitution') "
+    "AND (CAST(:customer_id AS uuid) IS NULL OR customer_id = :customer_id) ORDER BY id"
+)
+_DELETE_INVOICE_CHUNKS = text(
+    "DELETE FROM chunks WHERE tenant_id = :tenant_id AND invoice_id = ANY(:ids)"
+)
 _INSERT_CHUNK = text(
     "INSERT INTO chunks (id, tenant_id, historical_invoice_id, historical_quote_id, "
-    "quote_version_id, document_kind, chunk_kind, line_position, customer_id, issue_date, "
-    "amount, content) "
+    "quote_version_id, invoice_id, document_kind, chunk_kind, line_position, customer_id, "
+    "issue_date, amount, content) "
     "VALUES (:id, :tenant_id, :historical_invoice_id, :historical_quote_id, "
-    ":quote_version_id, :document_kind, :chunk_kind, :line_position, :customer_id, "
-    ":issue_date, :amount, :content)"
+    ":quote_version_id, :invoice_id, :document_kind, :chunk_kind, :line_position, "
+    ":customer_id, :issue_date, :amount, :content)"
 )
 _INSERT_EMBEDDING = text(
     "INSERT INTO chunk_embeddings (tenant_id, chunk_id, model, embedding) "
@@ -160,6 +186,50 @@ class SqlSearchIndexRepository:
         )
         await self._insert(chunks, vectors, model)
 
+    async def lock_invoice(
+        self, invoice_id: InvoiceId, *, replaces: Collection[InvoiceId] = ()
+    ) -> bool | None:
+        tenant_id = self._scope.tenant_id
+        await self._session.execute(
+            _LOCK_INVOICES, {"tenant_id": tenant_id, "ids": [invoice_id, *replaces]}
+        )
+        # Después del bloqueo: si hubo que esperar, ya se ve lo que confirmó el otro.
+        row = (
+            await self._session.execute(
+                _INVOICE_STATE, {"tenant_id": tenant_id, "invoice_id": invoice_id}
+            )
+        ).one_or_none()
+        if row is None or not row.issued:
+            return None
+        return bool(row.substituted)
+
+    async def indexable_invoices(
+        self, customer_id: CustomerId | None = None
+    ) -> tuple[InvoiceId, ...]:
+        rows = await self._session.scalars(
+            _INDEXABLE_INVOICES, {"tenant_id": self._scope.tenant_id, "customer_id": customer_id}
+        )
+        return tuple(InvoiceId(row) for row in rows)
+
+    async def replace_invoice(
+        self,
+        invoice_id: InvoiceId,
+        chunks: Sequence[Chunk],
+        *,
+        vectors: Sequence[Vector] | None,
+        model: EmbeddingModel | None,
+        replaces: Collection[InvoiceId] = (),
+    ) -> None:
+        if any(chunk.invoice_id != invoice_id for chunk in chunks):
+            msg = "Todos los fragmentos son de la misma factura."
+            raise ValueError(msg)
+        self._check(chunks, vectors, model)
+        await self._session.execute(
+            _DELETE_INVOICE_CHUNKS,
+            {"tenant_id": self._scope.tenant_id, "ids": [invoice_id, *replaces]},
+        )
+        await self._insert(chunks, vectors, model)
+
     def _check(
         self,
         chunks: Sequence[Chunk],
@@ -212,6 +282,7 @@ def _chunk_values(chunk: Chunk) -> dict[str, Any]:
         "historical_invoice_id": chunk.historical_id if is_invoice else None,
         "historical_quote_id": None if is_invoice else chunk.historical_id,
         "quote_version_id": chunk.quote_version_id,
+        "invoice_id": chunk.invoice_id,
         "document_kind": chunk.document_kind.value,
         "chunk_kind": chunk.kind.value,
         "line_position": chunk.line_position,

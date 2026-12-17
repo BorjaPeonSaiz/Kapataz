@@ -1129,23 +1129,29 @@ _SEARCH_VECTOR = "to_tsvector('kapataz_es'::regconfig, content)"
 class ChunkRow(Base):
     """Fragmento de un documento del histórico: el documento entero o una línea.
 
-    De una factura o de un presupuesto del histórico, o de la última versión
-    enviada de un presupuesto de la app: de uno solo de los tres. Cliente,
-    fecha, clase e importe se copian para filtrar en SQL; el cliente lo mantiene
-    la clave ``ON UPDATE CASCADE`` si una fusión reasigna el histórico, y lo
-    demás no cambia porque ni el histórico ni una versión enviada cambian. Sin
-    NIF en ninguna columna.
+    De una factura o de un presupuesto del histórico, de la última versión
+    enviada de un presupuesto de la app o de una factura emitida con la app: de
+    uno solo de los cuatro. Cliente, fecha, clase e importe se copian para
+    filtrar en SQL; el cliente lo mantiene la clave ``ON UPDATE CASCADE`` si una
+    fusión reasigna el histórico, y lo demás no cambia porque ni el histórico,
+    ni una versión enviada, ni una factura emitida cambian. Sin NIF en ninguna
+    columna.
+
+    ``invoice_id`` no lleva clave foránea (migración 0024): las facturas son
+    núcleo fiscal y nada de fuera las apunta (ADR-017).
     """
 
     __tablename__ = "chunks"
     __table_args__ = (
         CheckConstraint(
-            "num_nonnulls(historical_invoice_id, historical_quote_id, quote_version_id) = 1",
+            "num_nonnulls(historical_invoice_id, historical_quote_id, quote_version_id, "
+            "invoice_id) = 1",
             name="one_document",
         ),
         CheckConstraint(
             "document_kind IN ('factura', 'presupuesto') "
-            "AND (document_kind = 'factura') = (historical_invoice_id IS NOT NULL)",
+            "AND (document_kind = 'factura') = "
+            "(historical_invoice_id IS NOT NULL OR invoice_id IS NOT NULL)",
             name="document_kind",
         ),
         CheckConstraint("chunk_kind IN ('document', 'line')", name="chunk_kind"),
@@ -1163,6 +1169,7 @@ class ChunkRow(Base):
             "historical_invoice_id",
             "historical_quote_id",
             "quote_version_id",
+            "invoice_id",
             "line_position",
             name="uq_chunks_position",
             postgresql_nulls_not_distinct=True,
@@ -1198,6 +1205,7 @@ class ChunkRow(Base):
         ),
         Index("ix_chunks_tenant_id_historical_quote_id", "tenant_id", "historical_quote_id"),
         Index("ix_chunks_tenant_id_quote_version_id", "tenant_id", "quote_version_id"),
+        Index("ix_chunks_tenant_id_invoice_id", "tenant_id", "invoice_id"),
         Index("ix_chunks_search_vector", "search_vector", postgresql_using="gin"),
     )
 
@@ -1206,6 +1214,7 @@ class ChunkRow(Base):
     historical_invoice_id: Mapped[UUID | None]
     historical_quote_id: Mapped[UUID | None]
     quote_version_id: Mapped[UUID | None]
+    invoice_id: Mapped[UUID | None]
     document_kind: Mapped[str] = mapped_column(String(16))
     chunk_kind: Mapped[str] = mapped_column(String(16))
     line_position: Mapped[int | None] = mapped_column(Integer)

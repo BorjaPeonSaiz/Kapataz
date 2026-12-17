@@ -50,29 +50,44 @@ describe("fuentes de la respuesta", () => {
     expect(link.classes()).toContain("focus-ring");
   });
 
-  it("CA-CH-25: factura emitida, presupuesto y cliente son texto plano, sin enlace ni chevron req('RF-CO-03')", async () => {
-    const w = await mountSources({ sources: [entity(), draftQuote, customer] });
+  it("CA-FA-54: la factura emitida y el presupuesto enlazan a su pantalla, sin la insignia del histórico req('RF-CO-03')", async () => {
+    const invoice = entity();
+    const w = await mountSources({ sources: [invoice, { ...draftQuote, quote_status: "sent" }] });
+    const links = w.findAll("a");
+    expect(links.map((a) => a.attributes("href"))).toEqual([
+      `/facturas/${invoice.id}`,
+      `/presupuestos/${draftQuote.id}`,
+    ]);
+    expect(links[0]!.attributes("aria-label")).toBe("Factura F-2026-0011, Marta López, 04/03/2026");
+    expect(links[1]!.attributes("aria-label")).toBe(
+      "Presupuesto P-2026-0003, Marta López, 04/03/2026",
+    );
+    expect(w.text()).not.toContain("Del histórico");
+    // Con el chevron del enlace, como el documento del histórico.
+    expect(w.findAll("svg.text-primary")).toHaveLength(2);
+  });
+
+  it("CA-FA-54: el cliente sigue siendo texto plano, sin enlace ni chevron req('RF-CO-03')", async () => {
+    const w = await mountSources({ sources: [customer] });
     expect(w.find("a").exists()).toBe(false);
     expect(w.find("[role='link']").exists()).toBe(false);
     expect(w.find("[tabindex]").exists()).toBe(false);
     expect(w.find(".cursor-pointer").exists()).toBe(false);
     expect(w.find(".underline").exists()).toBe(false);
-    // Solo el icono decorativo de cada tipo (en gris): ningún chevron de enlace.
-    const rows = w.findAll("[data-testid='source']");
     expect(w.findAll("svg.text-primary")).toHaveLength(0);
-    expect(rows.map((r) => r.findAll("svg.text-muted").length)).toEqual([1, 1, 1]);
-    expect(rows[0]!.text()).toContain("Factura F-2026-0011");
-    expect(rows[0]!.text()).toContain("Marta López · 04/03/2026");
-    expect(rows[1]!.text()).toContain("Presupuesto P-2026-0003");
-    expect(rows[2]!.text()).toBe("Cliente: Reformas López");
+    expect(w.findAll("svg.text-muted")).toHaveLength(1);
+    expect(w.get("[data-testid='source']").text()).toBe("Cliente: Reformas López");
   });
 
-  it("CA-CH-25: el presupuesto en borrador lleva la insignia «Borrador»; los demás no req('RF-CO-03')", async () => {
+  it("CA-CH-25: el presupuesto en borrador lleva la insignia «Borrador», también en su nombre accesible; los demás no req('RF-CO-03')", async () => {
     const w = await mountSources({
       sources: [draftQuote, { ...draftQuote, id: "q2", quote_status: "sent" }],
     });
     const rows = w.findAll("[data-testid='source']");
     expect(rows[0]!.text()).toContain("Borrador");
+    expect(rows[0]!.get("a").attributes("aria-label")).toBe(
+      "Presupuesto P-2026-0003, Marta López, 04/03/2026, Borrador",
+    );
     expect(rows[1]!.text()).not.toContain("Borrador");
   });
 

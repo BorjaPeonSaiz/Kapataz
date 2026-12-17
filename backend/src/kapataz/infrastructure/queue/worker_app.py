@@ -12,7 +12,9 @@ cuenta, y una tarea sin cuenta válida se rechaza sin tocar datos de negocio.
 La tarea de indexado (cola «indexado», ADR-007) trocea y vectoriza un
 documento aprobado (``IndexHistoricalDocument``), con los mismos argumentos y
 las mismas reglas de cuenta. En la misma cola, ``kapataz.index_quote`` hace lo
-mismo con un presupuesto que se acaba de enviar (``IndexQuote``).
+mismo con un presupuesto que se acaba de enviar (``IndexQuote``), y
+``kapataz.index_invoice``, con una factura que se acaba de emitir
+(``IndexInvoice``).
 
 La tarea periódica de retención (cola «mantenimiento», cada día) borra lo
 que pasa de 90 días de las conversaciones del chat, cuenta por cuenta y con
@@ -52,13 +54,15 @@ from kapataz.application.use_cases.search.index_document import (
     IndexHistoricalDocument,
     IndexingResult,
 )
+from kapataz.application.use_cases.search.index_invoice import IndexInvoice
 from kapataz.application.use_cases.search.index_quote import IndexQuote
 from kapataz.domain.accounts.model import TenantId
-from kapataz.domain.billing.ids import QuoteId
+from kapataz.domain.billing.ids import InvoiceId, QuoteId
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import FailureReason
 from kapataz.infrastructure.queue.sql_queue import (
     INDEX_DOCUMENT_TASK,
+    INDEX_INVOICE_TASK,
     INDEX_QUOTE_TASK,
     INDEXING_QUEUE,
     INGEST_DOCUMENT_TASK,
@@ -71,6 +75,7 @@ WORKER_QUEUES = (INGESTION_QUEUE, INDEXING_QUEUE, MAINTENANCE_QUEUE)
 INGEST_CONTEXT_KEY = "ingest_document"
 INDEX_CONTEXT_KEY = "index_document"
 INDEX_QUOTE_CONTEXT_KEY = "index_quote"
+INDEX_INVOICE_CONTEXT_KEY = "index_invoice"
 RETENTION_CONTEXT_KEY = "purge_conversations"
 PURGE_CONVERSATIONS_TASK = "kapataz.purge_conversations"
 # Cada día a las 3:17 UTC, de madrugada en España y fuera de la hora en punto.
@@ -199,6 +204,12 @@ def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> p
         pass_context=True,
         retry=INDEXING_RETRY,
     )(index_quote_task)
+    app.task(
+        name=INDEX_INVOICE_TASK,
+        queue=INDEXING_QUEUE,
+        pass_context=True,
+        retry=INDEXING_RETRY,
+    )(index_invoice_task)
     app.periodic(cron=PURGE_CONVERSATIONS_CRON, periodic_id="retencion-conversaciones")(
         app.task(
             name=PURGE_CONVERSATIONS_TASK,
@@ -307,6 +318,22 @@ async def index_quote_task(
         tenant_id,
         ("quote_id", quote_id),
         None if index is None else lambda t, i: index.execute(t, QuoteId(i)),
+    )
+
+
+async def index_invoice_task(
+    context: procrastinate.JobContext,
+    tenant_id: str | None = None,
+    invoice_id: str | None = None,
+) -> None:
+    """Una factura emitida con la app (``IndexInvoice``)."""
+    index: IndexInvoice | None = context.additional_context.get(INDEX_INVOICE_CONTEXT_KEY)
+    await _index(
+        context,
+        "IndexInvoice",
+        tenant_id,
+        ("invoice_id", invoice_id),
+        None if index is None else lambda t, i: index.execute(t, InvoiceId(i)),
     )
 
 
@@ -539,13 +566,15 @@ async def run_worker(
     install_signal_handlers: bool = True,
     index: IndexHistoricalDocument | None = None,
     index_quote: IndexQuote | None = None,
+    index_invoice: IndexInvoice | None = None,
     purge: PurgeExpiredConversations | None = None,
     expire: ExpireQuotes | None = None,
 ) -> None:
     """Procesa la cola hasta SIGTERM (o, con ``wait=False``, hasta vaciarla).
 
-    Sin ``index`` o sin ``index_quote``, sus tareas de indexado fallan: solo
-    los omiten las pruebas que no aprueban documentos ni envían presupuestos.
+    Sin ``index``, ``index_quote`` o ``index_invoice``, sus tareas de indexado
+    fallan: solo los omiten las pruebas que no aprueban documentos, ni envían
+    presupuestos, ni emiten facturas.
     """
     async with app.open_async():
         beating = asyncio.create_task(heartbeat(probe, heartbeat_path))
@@ -563,6 +592,7 @@ async def run_worker(
                     INGEST_CONTEXT_KEY: ingest,
                     INDEX_CONTEXT_KEY: index,
                     INDEX_QUOTE_CONTEXT_KEY: index_quote,
+                    INDEX_INVOICE_CONTEXT_KEY: index_invoice,
                     RETENTION_CONTEXT_KEY: purge,
                     EXPIRY_CONTEXT_KEY: expire,
                 },

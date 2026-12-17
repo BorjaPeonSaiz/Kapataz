@@ -945,3 +945,43 @@ def test_la_0023_va_y_vuelve_si_no_se_pierde_que_linea_corrige_cada_una(create_d
     with pytest.raises(DBAPIError) as failure:
         asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0022_fecha_de_expedicion")))
     assert getattr(failure.value.orig, "sqlstate", None) == "KZF00"
+
+
+# ------------------------------------------------------------------ 0024
+
+_INVOICE_CHUNK = (
+    "INSERT INTO chunks (id, tenant_id, invoice_id, document_kind, chunk_kind, "
+    "customer_id, issue_date, amount, content) VALUES (gen_random_uuid(), :demo, :invoice, "
+    "'factura', 'document', :customer, '2026-12-17', 9000, 'Punto de luz')"
+)
+# Con «[^_]», para no contar historical_invoice_id.
+_STATE_0024 = """
+SELECT
+    (SELECT count(*) FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'chunks' AND column_name = 'invoice_id'),
+    (SELECT pg_get_constraintdef(oid) ~ '[^_]invoice_id' FROM pg_constraint
+       WHERE conname = 'ck_chunks_one_document'),
+    (SELECT pg_get_constraintdef(oid) ~ '[^_]invoice_id' FROM pg_constraint
+       WHERE conname = 'ck_chunks_document_kind'),
+    (SELECT pg_get_constraintdef(oid) ~ '[^_]invoice_id' FROM pg_constraint
+       WHERE conname = 'uq_chunks_position'),
+    to_regclass('public.ix_chunks_tenant_id_invoice_id') IS NOT NULL,
+    (SELECT count(*) FROM chunks)
+"""
+
+
+@pytest.mark.req("RF-CO-04")
+@pytest.mark.req("RN-F-08")
+def test_la_0024_se_deshace_sin_los_fragmentos_de_facturas_y_se_rehace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0020_fragmentos_de_presupuestos")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_SEED_0020)))
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    asyncio.run(_owner_sql(db, (_INVOICE_CHUNK, _IDS_0021)))
+    assert asyncio.run(_owner_sql(db, (_STATE_0024, {}))) == [(1, True, True, True, True, 1)]
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0023_rectificativas")))
+    assert asyncio.run(_owner_sql(db, (_STATE_0024, {}))) == [(0, False, False, False, False, 0)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_STATE_0024, {}))) == [(1, True, True, True, True, 0)]

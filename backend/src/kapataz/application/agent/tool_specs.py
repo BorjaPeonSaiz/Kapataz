@@ -283,7 +283,7 @@ TOOL_SCHEMAS: Final[Mapping[ToolName, ToolSchema]] = MappingProxyType(
         ToolName.SEARCH_SIMILAR_WORK: ToolSchema(
             SimilarWorkArgs,
             "Busca los trabajos más parecidos a una descripción en el histórico importado y en "
-            "los presupuestos enviados con la app. "
+            "los presupuestos y las facturas de la app. "
             "Devuelve hasta 5 documentos con los fragmentos que coinciden. Reformula la "
             "petición del autónomo con palabras de oficio antes de llamarla. Si no hay "
             "ninguno parecido, lo dice.",
