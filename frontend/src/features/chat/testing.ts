@@ -1,6 +1,13 @@
 // Datos y servidor falso comunes de las pruebas del chat (solo los usan las pruebas).
 import { source, totals } from "@/features/quotes/testing";
-import type { Proposal, ProposedQuote } from "./proposal";
+import type {
+  Proposal,
+  ProposedCorrection,
+  ProposedInvoice,
+  ProposedInvoiceDraft,
+  ProposedPayment,
+  ProposedQuote,
+} from "./proposal";
 import type { ChatEntity, ChatStep } from "./sse";
 
 export const CONV_ID = "c0c0c0c0-c0c0-4c0c-8c0c-c0c0c0c0c0c0";
@@ -57,6 +64,99 @@ export function proposedQuote(over: Partial<ProposedQuote> = {}): ProposedQuote 
     subject: null,
     lines: [proposedLine()],
     totals: totals(),
+    ...over,
+  };
+}
+
+export const PROPOSED_INVOICE_ID = "f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1";
+
+/** El borrador de una factura completa de 135,00 € de base al 10 %. */
+export function proposedDraft(over: Partial<ProposedInvoiceDraft> = {}): ProposedInvoiceDraft {
+  return {
+    phase: "full",
+    lines: [
+      {
+        description: "Punto de luz",
+        quantity: "3",
+        unit: "ud",
+        unit_price: "45.00",
+        discount: null,
+        amount: "135.00",
+        price_source: null,
+      },
+    ],
+    base: "135.00",
+    tax: "13.50",
+    total: "148.50",
+    ...over,
+  };
+}
+
+export function proposedInvoice(over: Partial<ProposedInvoice> = {}): ProposedInvoice {
+  return {
+    title: "Preparar la factura para Ana Gil",
+    summary: "1 borrador. Total: 148,50 €, IVA incluido.",
+    customer: { id: "c1111111-1111-4111-8111-111111111111", name: "Ana Gil", is_new: false },
+    quote: { id: "b1111111-1111-4111-8111-111111111111", number: "P-2026-0015" },
+    phase: "full",
+    drafts: [proposedDraft()],
+    warnings: [],
+    ...over,
+  };
+}
+
+/** La rectificativa por diferencias de un punto de luz que no se hizo. */
+export function proposedCorrection(over: Partial<ProposedCorrection> = {}): ProposedCorrection {
+  return {
+    title: "Corregir la factura F-2026-0012",
+    summary: "Un punto de luz no se hizo.",
+    invoice: { id: PROPOSED_INVOICE_ID, number: "F-2026-0012" },
+    customer_name: "Ana Gil",
+    cause: "work_changed",
+    reason: "Un punto de luz no se hizo.",
+    correction_type: "difference",
+    changes: [
+      {
+        description: "Punto de luz",
+        quantity_before: "3",
+        unit_price_before: "45.00",
+        quantity_after: "2",
+        unit_price_after: "45.00",
+      },
+    ],
+    draft: proposedDraft({
+      phase: null,
+      lines: [
+        {
+          description: "Punto de luz",
+          quantity: "-1",
+          unit: "ud",
+          unit_price: "45.00",
+          discount: null,
+          amount: "-45.00",
+          price_source: null,
+        },
+      ],
+      base: "-45.00",
+      tax: "-4.50",
+      total: "-49.50",
+    }),
+    balance_after: { status: "pending", pending: "99.00", refundable: "0.00" },
+    ...over,
+  };
+}
+
+export function proposedPayment(over: Partial<ProposedPayment> = {}): ProposedPayment {
+  return {
+    title: "Apuntar un cobro de 100,00 €",
+    summary: "De la factura F-2026-0012.",
+    invoice: { id: PROPOSED_INVOICE_ID, number: "F-2026-0012" },
+    customer_name: "Ana Gil",
+    amount: "100.00",
+    paid_at: "2026-12-15",
+    method: "transfer",
+    pending_after: "48.50",
+    method_warning: false,
     ...over,
   };
 }

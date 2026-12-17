@@ -487,7 +487,17 @@ La `ProposalCard` de 07 §8, con los mismos estados. Botón `primary`, nunca `fi
 
 Si el borrador se borró después: «Ese borrador ya no existe.», sin enlace.
 
-El backend de las tres herramientas se hizo en la fase 2.8b, con el alcance y las reglas de ADR-018 («Precisiones de la fase 2.8b»): la factura sin líneas adicionales ni garantía, la rectificativa sin el motivo del IVA y el cobro sin importe por lo que vence ya. La API devuelve en `PendingActionOut` los campos `invoice`, `correction` y `payment`, y en `result`, `exists` e `invoice_id`. Las tarjetas son de la fase 2.8c.
+El backend de las tres herramientas se hizo en la fase 2.8b, con el alcance y las reglas de ADR-018 («Precisiones de la fase 2.8b»): la factura sin líneas adicionales ni garantía, la rectificativa sin el motivo del IVA y el cobro sin importe por lo que vence ya. La API devuelve en `PendingActionOut` los campos `invoice`, `correction` y `payment`, y en `result`, `exists` e `invoice_id`.
+
+Las tarjetas se hicieron en la fase 2.8c. Lo decidido al programarlas:
+
+- Es la misma `ProposalCard`, con un cuerpo por herramienta. La SPA solo acepta la carga de la herramienta de la propuesta, y solo si la entiende; si no, la tarjeta dice «Esta propuesta ya no está disponible.» y no tiene botones.
+- Mientras confirma: «Creando…» en la factura y la rectificativa, y «Apuntando…» en el cobro. Si falla: «No se ha podido crear el borrador…» o «No se ha podido apuntar el cobro…», siempre con «No se ha guardado nada».
+- La nota del cobro: «Se apunta al confirmar. Si te equivocas, lo anulas desde la factura.»
+- Factura: «Factura suelta» si no viene de un presupuesto, con el origen de cada precio y la frase «El IVA puede cambiar cuando digas en el borrador para quién es la obra.» (la suelta nace al tipo general). Con dos borradores (D8), cada uno con su total, como «Borrador 1 de 2»; al confirmar, «2 borradores de factura creados», sin sumar los totales, y «Revisar y emitir» abre el primero, que enlaza al otro (§8.3).
+- Rectificativa: el motivo, lo que ha pasado y cada cambio como «Punto de luz: era 3 × 45,00 €; tiene que ser 2 × 45,00 €.» (o «no se hizo»). Sin cambios de líneas, «Se anula entera, por el importe completo.» o «Se corrigen los datos de la factura; los importes no cambian.». El total se llama «Diferencia» en una por diferencias y «Total de la que la sustituye» en una por sustitución; la SPA no calcula la diferencia de esta última (RN-02). Lo que pasará con el saldo usa las frases de la hoja de emisión (§9).
+- Cobro: si no queda nada, «Con este cobro, la factura queda cobrada.»; el aviso de efectivo o Bizum es el de la hoja de cobro (§10.1), sin bloquear el botón.
+- Un presupuesto creado por el agente que ya no existe dice «Ese presupuesto ya no existe.», también sin enlace.
 
 ### 12.2 Enlaces del chat (RF-CO-03)
 

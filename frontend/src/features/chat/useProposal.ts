@@ -6,7 +6,7 @@ import { PROBLEM } from "@/api/problem";
 import type { ApiFailure } from "@/api/result";
 import { useChatStore } from "@/stores/chat";
 import { useQuotesStore } from "@/stores/quotes";
-import { decideProposal, getProposal, toProposal, type ProposalVerb } from "./proposal";
+import { contentOf, decideProposal, getProposal, toProposal, type ProposalVerb } from "./proposal";
 
 export type ProposalState =
   "checking" | "unreachable" | "gone" | "pending" | "stale" | "expired" | "created" | "discarded";
@@ -34,8 +34,8 @@ export function useProposal(id: string) {
     if (a?.status === "expired") return "expired";
     if (unusable.value) return unusable.value;
     if (!a) return "checking";
-    // Otra herramienta, o una carga que no se entiende: no hay nada que confirmar.
-    if (!a.quote) return "gone";
+    // Una carga que no se entiende: no hay nada que confirmar.
+    if (!contentOf(a)) return "gone";
     // Una petición en curso la decide el servidor, aunque llegue la hora mientras tanto.
     return timedOut.value && !working.value ? "expired" : "pending";
   });
