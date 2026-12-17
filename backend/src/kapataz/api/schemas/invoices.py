@@ -745,3 +745,20 @@ class CorrectiveDraftIn(_Input):
     lock_version: int = Field(ge=0, description="El `lock_version` que se leyó.")
     reason: str = Field(min_length=1, max_length=MAX_DESCRIPTION_LENGTH, pattern=VISIBLE_TEXT)
     description: str | None = Field(max_length=MAX_DESCRIPTION_LENGTH)
+
+
+class InvoiceBookOut(BaseModel):
+    """Lo que entra en la exportación de un periodo, antes de descargarla."""
+
+    start: date
+    end: date
+    count: int
+    base: MoneyText
+    tax: MoneyText
+    total: MoneyText = Field(
+        description=(
+            "Base más cuota. Como en lo facturado, una rectificativa por sustitución suma solo "
+            "la diferencia."
+        )
+    )
+    demo: bool

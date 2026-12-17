@@ -220,6 +220,7 @@ def send_summary_out(summary: QuoteSendSummary) -> QuoteSendSummaryOut:
         vat_status="pending" if totals.vat_pending else "resolved",
         valid_until=summary.valid_until,
         demo=summary.is_demo,
+        has_issuer=summary.has_issuer,
         missing=missing_out(summary.missing),
     )
 

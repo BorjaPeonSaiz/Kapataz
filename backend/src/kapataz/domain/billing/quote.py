@@ -51,6 +51,7 @@ from kapataz.domain.billing.ids import QuoteId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.line_item import MAX_LINE_DESCRIPTION_LENGTH, LineItem
 from kapataz.domain.billing.money import Money, sum_money
 from kapataz.domain.billing.numbering import DocumentNumber
+from kapataz.domain.billing.party import SentParties
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.tax import TaxRate, VatTreatment
 from kapataz.domain.billing.works_vat import (
@@ -340,6 +341,9 @@ class QuoteVersion:
     Con ``sent_at`` la versión es la que vio el cliente: tiene que estar
     completa (``missing_send_data`` vacío), y ``valid_until`` es el día del
     envío en España más esos días (D1 de ``docs/07``).
+
+    ``parties`` es la copia de las partes al enviarla (D11 del Bloque 8). Falta
+    en las enviadas antes de la migración 0021: su PDF usa los datos de hoy.
     """
 
     id: QuoteVersionId
@@ -355,6 +359,7 @@ class QuoteVersion:
     conditions: str | None = field(default=None, repr=False)
     validity_days: int = DEFAULT_VALIDITY_DAYS
     sent_at: datetime | None = None
+    parties: SentParties | None = None
 
     def __post_init__(self) -> None:
         if self.version < 1:
@@ -377,6 +382,8 @@ class QuoteVersion:
             self._check_sent(self.sent_at)
         elif self.valid_until is not None:
             raise InvalidQuoteError("La fecha de validez se fija al enviar (D1).")
+        elif self.parties is not None:
+            raise InvalidQuoteError("Las partes se copian al enviar.")
 
     def _check_sent(self, sent_at: datetime) -> None:
         if sent_at.tzinfo is None:
@@ -571,12 +578,13 @@ class Quote:
             return replace(self, versions=(*self.versions[:-1], version))
         return replace(self, versions=(*self.versions, version), status=QuoteStatus.DRAFT)
 
-    def send(self, *, clock: Clock) -> Self:
+    def send(self, *, clock: Clock, parties: SentParties | None = None) -> Self:
         """El usuario lo comparte o lo descarga: pasa a enviado (RF-PR-08, P4).
 
         Fija la versión actual con la hora del envío, que es la fecha del
         presupuesto, y su validez desde ese día en España (D1). No se revierte
-        (D2): para retocarlo se crea una versión nueva.
+        (D2): para retocarlo se crea una versión nueva. ``parties`` es la copia
+        con la que se imprimirá siempre esta versión.
         """
         self._require(QuoteStatus.DRAFT)
         now = clock.now()
@@ -585,7 +593,10 @@ class Quote:
         if missing:
             raise QuoteNotReadyToSendError(missing)
         sent = replace(
-            current, valid_until=current.valid_until_if_sent_on(spain_date(now)), sent_at=now
+            current,
+            valid_until=current.valid_until_if_sent_on(spain_date(now)),
+            sent_at=now,
+            parties=parties,
         )
         return replace(self, versions=(*self.versions[:-1], sent), status=QuoteStatus.SENT)
 

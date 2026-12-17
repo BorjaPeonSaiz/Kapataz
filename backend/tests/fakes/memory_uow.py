@@ -51,7 +51,7 @@ from kapataz.application.ports.ai_usage import (
     AiUsageTotals,
 )
 from kapataz.application.ports.audit import AuditEventRepository
-from kapataz.application.ports.billing_queries import BillingQueries
+from kapataz.application.ports.billing_queries import BillingQueries, DateRange
 from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import (
     DocumentCursor,
@@ -63,6 +63,7 @@ from kapataz.application.ports.documents import (
 )
 from kapataz.application.ports.embeddings import EmbeddingModel, Vector
 from kapataz.application.ports.ingestion import IngestionQueue
+from kapataz.application.ports.invoice_book import InvoiceBookEntry, InvoiceBookReader
 from kapataz.application.ports.pending_actions import PendingActionRepository
 from kapataz.application.ports.persistence import AccountRepository, UnitOfWork
 from kapataz.application.ports.receivables import (
@@ -1161,6 +1162,49 @@ class MemoryPayments(_Scoped):
         )
 
 
+class MemoryInvoiceBook(_Scoped):
+    async def entries(self, period: DateRange, *, limit: int) -> tuple[InvoiceBookEntry, ...]:
+        found = [
+            i
+            for i in self._s.invoices.values()
+            if i.tenant_id == self._tenant and i.issue_date is not None and i.issue_date in period
+        ]
+        found.sort(key=lambda i: (i.issue_date, i.series.code, i.number and i.number.sequence))
+        return tuple(self._entry(invoice) for invoice in found[:limit])
+
+    def _entry(self, invoice: Invoice) -> InvoiceBookEntry:
+        assert invoice.number is not None
+        assert invoice.issue_date is not None
+        assert invoice.recipient is not None
+        corrective = invoice if isinstance(invoice, CorrectiveInvoice) else None
+        rectified = None if corrective is None else corrective.rectified_totals
+        return InvoiceBookEntry(
+            number=invoice.number,
+            issue_date=invoice.issue_date,
+            operation_date=invoice.operation_date,
+            invoice_type=invoice.invoice_type,
+            customer_tax_id=invoice.recipient.tax_id.value,
+            customer_name=invoice.recipient.name,
+            description=invoice.description or "",
+            base=invoice.totals.base,
+            tax_rate=invoice.treatment.rate,
+            tax=invoice.totals.tax,
+            withholding_rate=invoice.withholding_rate,
+            withholding=invoice.totals.withholding,
+            total=invoice.totals.total_amount,
+            rectifies=() if corrective is None else tuple(r.number for r in corrective.rectified),
+            correction_type=None if corrective is None else corrective.correction_type,
+            rectified=rectified,
+            rectified_withholding=(
+                None
+                if rectified is None
+                else sum_money(
+                    self._s.invoices[cited].totals.withholding for cited in _rectified(invoice)
+                )
+            ),
+        )
+
+
 class MemoryReceivables(_Scoped):
     """Con las reglas del dominio; el SQL de verdad se compara con ellas en PostgreSQL."""
 
@@ -1345,6 +1389,7 @@ class MemoryUnitOfWork:
         self._invoices = MemoryInvoices(self._working, self)
         self._payments = MemoryPayments(self._working, self)
         self._receivables = MemoryReceivables(self._working, self)
+        self._invoice_book = MemoryInvoiceBook(self._working, self)
         self._series_counters = MemorySeriesCounters(self._working, self)
         self._billing_chain = MemoryBillingChain(self._working, self)
         self._documents = MemoryDocuments(self._working, self)
@@ -1387,6 +1432,10 @@ class MemoryUnitOfWork:
     @property
     def receivables(self) -> Receivables:
         return self._receivables
+
+    @property
+    def invoice_book(self) -> InvoiceBookReader:
+        return self._invoice_book
 
     @property
     def series_counters(self) -> SeriesCounterRepository:

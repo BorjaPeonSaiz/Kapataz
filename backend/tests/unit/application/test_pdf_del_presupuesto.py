@@ -138,7 +138,12 @@ def test_un_borrador_incompleto_se_puede_ver_sin_inventar_el_iva():
 
 def test_sin_los_datos_del_profesional_el_documento_no_lleva_emisor():
     scene = Scene(with_professional=False)
-    assert scene.document(scene.quote().id).issuer is None
+    quote_id = scene.quote().id
+    assert scene.document(quote_id).issuer is None
+    # La hoja de envío lo sabe: enviado así, el PDF se queda sin emisor.
+    assert not scene.summary(quote_id).has_issuer
+    with_data = Scene()
+    assert with_data.summary(with_data.quote().id).has_issuer
 
 
 @pytest.mark.req("RN-10")

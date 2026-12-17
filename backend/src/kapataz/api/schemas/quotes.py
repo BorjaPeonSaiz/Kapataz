@@ -156,6 +156,9 @@ class QuoteSendSummaryOut(BaseModel):
     vat_status: VatStatusValue
     valid_until: date = Field(description="Hasta cuándo vale si se envía hoy.")
     demo: bool = Field(description="El PDF lleva la marca «Documento de demostración».")
+    has_issuer: bool = Field(
+        description="Hay «Mis datos». Sin ellos, el PDF enviado no dice de quién es."
+    )
     missing: list[MissingDataOut]
 
 

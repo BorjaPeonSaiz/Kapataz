@@ -3,9 +3,9 @@
 - **El adaptador no calcula nada.** Recibe un ``CommercialDocument`` con todos
   los importes ya calculados por el dominio (``quote_totals``, los totales de
   la factura; RN-02) y con los textos ya decididos. Solo maqueta.
-- **Un mismo documento para presupuesto y factura:** el PDF de factura del
-  Bloque 8 reutiliza el adaptador (plan maestro, Bloque 7). Lo que solo tiene
-  uno de los dos va como opcional (la validez, el vencimiento, la retención).
+- **Un mismo documento para presupuesto y factura** (``docs/07`` §10.7 y
+  ``docs/08`` §11.1). Lo que solo tiene uno de los dos va como opcional (la
+  validez, el vencimiento, la retención, lo que rectifica).
 - **Marcas:** ``is_draft`` pinta «BORRADOR» en la vista previa de un borrador
   (P4) y ``is_demo`` la marca «Documento de demostración» del espacio de
   demostración, también en los presupuestos (P9, RN-13).
@@ -66,8 +66,42 @@ class DocumentTaxRow:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class DocumentWithholding:
+    """Retención de IRPF (RF-FA-05)."""
+
+    rate: Percentage
+    amount: Money
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DocumentGuarantee:
+    """Garantía: la parte que se cobra al vencer (RF-FA-15)."""
+
+    rate: Percentage
+    due_date: date
+    amount: Money
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DocumentCorrection:
+    """Lo que rectifica una rectificativa (RF-FA-04, RN-F-03).
+
+    ``replaced`` es la base y la cuota rectificadas, solo por sustitución; por
+    diferencias es None.
+    """
+
+    rectified: tuple[tuple[str, date], ...]
+    reason: str = field(repr=False)
+    replaced: tuple[Money, Money] | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class CommercialDocument:
     """Lo que se imprime en el PDF de un presupuesto o una factura.
+
+    ``number`` es None en el borrador de una factura. ``phase`` es el rótulo
+    pequeño de un anticipo o una certificación, y ``payment_notes``, lo que va
+    con el vencimiento y la cuenta. ``amount_due`` solo va si no es el total.
 
     ``tax_rows`` vacío y ``vat_pending`` en un borrador de presupuesto sin los
     datos del IVA de la obra: se imprime la base y el aviso, no un total.
@@ -76,7 +110,7 @@ class CommercialDocument:
     """
 
     kind: CommercialDocumentKind
-    number: str
+    number: str | None
     issue_date: date
     issuer: DocumentParty | None
     recipient: DocumentParty
@@ -88,13 +122,18 @@ class CommercialDocument:
     valid_until: date | None = None
     due_date: date | None = None
     subject: str | None = field(default=None, repr=False)
-    withholding: Money | None = None
+    phase: str | None = None
+    operation_date: date | None = None
+    correction: DocumentCorrection | None = None
+    withholding: DocumentWithholding | None = None
+    guarantee: DocumentGuarantee | None = None
     amount_due: Money | None = None
     vat_pending: bool = False
     totals_notes: tuple[str, ...] = ()
     legal_mentions: tuple[str, ...] = ()
     conditions: str | None = field(default=None, repr=False)
     iban: str | None = field(default=None, repr=False)
+    payment_notes: tuple[str, ...] = ()
     logo_png: bytes | None = field(default=None, repr=False)
     is_draft: bool = False
     is_demo: bool = False

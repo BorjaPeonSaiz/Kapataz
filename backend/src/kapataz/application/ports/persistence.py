@@ -11,6 +11,7 @@ from kapataz.application.ports.billing_queries import BillingQueries
 from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import HistoricalRepository, SourceDocumentRepository
 from kapataz.application.ports.ingestion import IngestionQueue
+from kapataz.application.ports.invoice_book import InvoiceBookReader
 from kapataz.application.ports.pending_actions import PendingActionRepository
 from kapataz.application.ports.receivables import Receivables
 from kapataz.application.ports.repositories import (
@@ -208,6 +209,11 @@ class UnitOfWork(Protocol):
     @property
     def receivables(self) -> Receivables:
         """Listado de facturas de la cuenta fijada con su saldo (ADR-037)."""
+        ...
+
+    @property
+    def invoice_book(self) -> InvoiceBookReader:
+        """Las emitidas de la cuenta fijada, para exportarlas (RF-FA-09)."""
         ...
 
     @property

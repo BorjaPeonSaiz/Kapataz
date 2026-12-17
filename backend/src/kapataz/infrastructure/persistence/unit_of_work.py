@@ -18,6 +18,7 @@ from kapataz.application.ports.billing_queries import BillingQueries
 from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import HistoricalRepository, SourceDocumentRepository
 from kapataz.application.ports.ingestion import IngestionQueue
+from kapataz.application.ports.invoice_book import InvoiceBookReader
 from kapataz.application.ports.pending_actions import PendingActionRepository
 from kapataz.application.ports.persistence import AccountRepository, UnitOfWork
 from kapataz.application.ports.receivables import Receivables
@@ -46,6 +47,7 @@ from kapataz.infrastructure.persistence.document_repository import (
     SqlHistoricalRepository,
     SqlSourceDocumentRepository,
 )
+from kapataz.infrastructure.persistence.invoice_book import SqlInvoiceBook
 from kapataz.infrastructure.persistence.invoice_repository import SqlInvoiceRepository
 from kapataz.infrastructure.persistence.master_data_repositories import (
     SqlCatalogRepository,
@@ -88,6 +90,7 @@ class SqlAlchemyUnitOfWork:
         self._ai_usage = SqlAiUsageRepository(session, self._scope)
         self._billing_queries = SqlBillingQueries(session, self._scope)
         self._receivables = SqlReceivables(session, self._scope)
+        self._invoice_book = SqlInvoiceBook(session, self._scope)
         self._conversation_retention = SqlConversationRetention(session, self._scope)
         self._pending_actions = SqlPendingActionRepository(session, self._scope)
         self._audit_events = SqlAuditEventRepository(session, self._scope)
@@ -159,6 +162,10 @@ class SqlAlchemyUnitOfWork:
     @property
     def receivables(self) -> Receivables:
         return self._receivables
+
+    @property
+    def invoice_book(self) -> InvoiceBookReader:
+        return self._invoice_book
 
     @property
     def conversation_retention(self) -> ConversationRetention:

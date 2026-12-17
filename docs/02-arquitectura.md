@@ -198,7 +198,7 @@ flowchart LR
 |---|---|---|---|
 | `domain/` | Entidades, objetos de valor, reglas RN, el puerto `Clock` | Biblioteca estándar | `application`, `infrastructure`, `api`, FastAPI, SQLAlchemy, SDK `anthropic`, librerías de E/S |
 | `application/` | Casos de uso, orquestador del agente, DTO, puertos de los adaptadores (`application/ports`) y funciones puras que no son reglas de negocio, como el troceado y la fusión RRF de la búsqueda (`application/search`) | `domain` | `infrastructure`, `api` |
-| `infrastructure/` | PostgreSQL y SQLAlchemy, búsqueda (texto de PostgreSQL y pgvector), Claude, seudonimización, embeddings (fastembed), Whisper, pdfplumber, Tesseract, ReportLab, ficheros, email, pagos, cola de tareas, Verifactu | `domain`, `application` (puertos) | `api` |
+| `infrastructure/` | PostgreSQL y SQLAlchemy, búsqueda (texto de PostgreSQL y pgvector), Claude, seudonimización, embeddings (fastembed), Whisper, pdfplumber, Tesseract, ReportLab, XlsxWriter, ficheros, email, pagos, cola de tareas, Verifactu | `domain`, `application` (puertos) | `api` |
 | `api/` | Routers, autenticación y contexto de cuenta, esquemas, errores RFC 9457, SSE | `application`, `infrastructure` | — |
 
 Reglas fijas:
@@ -221,6 +221,7 @@ import-linter hace cumplir estas fronteras en CI. La configuración está en `ba
 7. **La API no conoce la persistencia** (R4-08, S4-12): `kapataz.api` no importa `kapataz.infrastructure.persistence`, `sqlalchemy`, `asyncpg` ni `psycopg`.
 8. **Cada librería sensible, solo en su adaptador** (contratos `protected`, que valen para todo `kapataz`, también para otros adaptadores):
    - `pdfplumber`, `pdfminer`, `pypdfium2` y `reportlab`, solo en `kapataz.infrastructure.pdf` (ADR-010, T-42);
+   - `xlsxwriter`, solo en `kapataz.infrastructure.export` (RF-FA-09);
    - `anthropic`, solo en `kapataz.infrastructure.llm` (ADR-005, ADR-030);
    - `fastembed`, y lo que trae (`onnxruntime`, `huggingface_hub` y `tokenizers`, con un contrato `forbidden` aparte), solo en `kapataz.infrastructure.embeddings` (ADR-007, LLM03): el adaptador comprueba la huella del modelo antes de cargarlo y no usa la red;
    - `pgvector`, solo en `kapataz.infrastructure.persistence` (ADR-007), que declara la columna `vector` en `tables.py`. Los vectores viajan como texto en SQL (`vector_literal`), así que ni `HybridPostgresSearch` ni el repositorio del índice necesitan la librería. El contrato lo añade la fase 2.3 del Bloque 5;
@@ -289,6 +290,8 @@ Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 | `PdfTextPort` | `PdfPlumberReader`, `FakePdfText` | | `pdf` |
 | `OcrPort` | `TesseractOcr`, `FakeOcr` | Fotos de tiques | `pdf` |
 | `PdfRenderPort` (`render(CommercialDocument) -> bytes`; presupuesto, factura y rectificativa) | `ReportLabRenderer`, `FakePdfRender` | | `pdf` |
+| `InvoiceBookReader` (`uow.invoice_book`: las emitidas de un periodo, para exportarlas; RF-FA-09) | `SqlInvoiceBook`; en las pruebas unitarias, el doble en memoria | | `persistence` |
+| `InvoiceBookWriter` (`write(InvoiceBook, formato) -> bytes`) | `InvoiceBookFiles` (Excel y CSV) | | `export` |
 | `SearchPort` | `HybridPostgresSearch` (texto, pgvector y RRF); en las pruebas, el mismo adaptador sobre PostgreSQL con `FakeEmbeddings` | | `search` |
 | `BillingRecordSubmissionPort` | `NullBillingRecordSubmission` hasta el Bloque 12; después `VerifactuProviderSubmission` | `VerifactuAeatSubmission` (envío directo como colaborador social) | `fiscal` |
 | `SubscriptionPort` | `StripeSubscriptions`, `FakeSubscriptions` | Otra pasarela | `payments` |
@@ -303,8 +306,10 @@ Puntos de diseño:
 - `LlmPort` solo acepta `SanitizedPrompt`. Un texto sin seudonimizar no compila contra el puerto, y si la seudonimización falla no se envía nada (ADR-030).
 - `BillingRecordSubmissionPort` existe desde el Bloque 2. La emisión ya lo llama; el adaptador nulo no hace nada hasta el Bloque 12 (ADR-012).
 - Cambiar de proveedor de IA, de pasarela o de envío a la AEAT es cambiar un adaptador, no el dominio.
-- `PdfRenderPort` (`application/ports/pdf_render.py`, Bloque 7) recibe un `CommercialDocument` ya calculado: partes (`DocumentParty`, sin datos personales en el `repr`), líneas, base, filas de IVA (`DocumentTaxRow`, con el tipo pendiente como `None`), total, y lo propio de cada clase (validez y versión del presupuesto; vencimiento, retención, importe a pagar e IBAN de la factura). Lleva `is_draft` (marca «BORRADOR», P4) e `is_demo` (marca de demostración, P9). El adaptador no calcula ningún importe (RN-02): los trae el caso de uso desde `quote_totals` o la factura. `issuer` puede faltar (datos del profesional sin rellenar) y las líneas de un borrador pueden ir sin precio; `totals_notes` lleva las notas que van bajo los totales.
+- `PdfRenderPort` (`application/ports/pdf_render.py`, Bloque 7) recibe un `CommercialDocument` ya calculado: partes (`DocumentParty`, sin datos personales en el `repr`), líneas, base, filas de IVA (`DocumentTaxRow`, con el tipo pendiente como `None`), total, y lo propio de cada clase (validez y versión del presupuesto; vencimiento, fase, fecha de operación, retención, garantía, importe a pagar, IBAN y lo que rectifica, en la factura; el número falta en su borrador). Lleva `is_draft` (marca «BORRADOR», P4) e `is_demo` (marca de demostración, P9). El adaptador no calcula ningún importe (RN-02): los trae el caso de uso desde `quote_totals` o la factura. `issuer` puede faltar (datos del profesional sin rellenar) y las líneas de un borrador pueden ir sin precio; `totals_notes` lleva las notas que van bajo los totales.
   - Lo usan `RenderQuotePdf` (`GET /api/quotes/{id}/pdf?version=n`, una lectura: no cambia el estado) y, para la hoja previa al envío, `GetQuoteSendSummary` (`GET /api/quotes/{id}/send-summary`). Enviar es aparte: `POST /api/quotes/{id}/send`.
+  - Y `RenderInvoicePdf` (`GET /api/invoices/{id}/pdf`). Las partes de una factura emitida y de un presupuesto enviado salen siempre de su copia (`Invoice.issuer` y `recipient`, `QuoteVersion.parties`), no de los datos de hoy (ADR-010).
+- El libro de facturas (`GET /api/invoices/export` y `/export/summary`) lo arma `GetInvoiceBook` con los importes guardados; los totales usan la regla de lo facturado del dominio (`net_invoiced`, ADR-017), la misma que el chat. `InvoiceBookFiles` solo escribe, y guarda los textos como texto para que no se ejecuten como fórmulas.
 - `SearchPort` y `EmbeddingPort` (ADR-007, Bloque 5) se describen a continuación.
 
 #### `SearchPort` y `EmbeddingPort` (Bloque 5)

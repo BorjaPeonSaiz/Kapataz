@@ -149,6 +149,8 @@ export default {
       voidNotAllowed:
         "No se puede anular: se habría devuelto más de lo cobrado. Anula antes la devolución.",
       correctionUnavailable: "Ahora no se puede preparar esa corrección.",
+      periodInvalid: "Pon las dos fechas, y que la primera no sea posterior a la segunda.",
+      tooManyDocuments: "Hay demasiadas facturas en esas fechas. Elige un periodo más corto.",
       billingRule:
         "No se ha podido completar la acción y no se ha guardado nada. Inténtalo de nuevo; si sigue igual, escríbenos.",
       unknown:

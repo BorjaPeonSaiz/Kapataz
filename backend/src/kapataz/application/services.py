@@ -44,8 +44,10 @@ from kapataz.application.use_cases.invoices.create_invoice_drafts import (
     InvoiceQuote,
 )
 from kapataz.application.use_cases.invoices.delete_invoice_draft import DeleteInvoiceDraft
+from kapataz.application.use_cases.invoices.export_book import ExportInvoiceBook, GetInvoiceBook
 from kapataz.application.use_cases.invoices.get_claim import GetClaim
 from kapataz.application.use_cases.invoices.get_invoice import GetInvoice
+from kapataz.application.use_cases.invoices.invoice_pdf import RenderInvoicePdf
 from kapataz.application.use_cases.invoices.issue_summary import GetIssueSummary
 from kapataz.application.use_cases.invoices.list_invoices import (
     GetOverdueSummary,
@@ -155,6 +157,9 @@ class AppServices:
     get_issue_summary: GetIssueSummary
     issue_invoice: IssueInvoice
     list_invoices: ListInvoicesPage
+    render_invoice_pdf: RenderInvoicePdf
+    get_invoice_book: GetInvoiceBook
+    export_invoice_book: ExportInvoiceBook
     get_overdue_summary: GetOverdueSummary
     register_movement: RegisterMovement
     void_movement: VoidMovement

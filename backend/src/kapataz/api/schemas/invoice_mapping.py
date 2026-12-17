@@ -24,6 +24,7 @@ from kapataz.api.schemas.invoices import (
     CorrectiveClassValue,
     CorrectVatIn,
     FinalPhaseOut,
+    InvoiceBookOut,
     InvoiceCountsOut,
     InvoiceCustomerOut,
     InvoiceDraftIn,
@@ -59,6 +60,7 @@ from kapataz.api.schemas.invoices import (
 )
 from kapataz.api.schemas.professional import SeriesClashOut
 from kapataz.api.schemas.quote_mapping import money_in
+from kapataz.application.ports.invoice_book import InvoiceBook
 from kapataz.application.ports.receivables import (
     InvoiceCursor,
     InvoiceListItem,
@@ -691,3 +693,15 @@ def _line_in(line: InvoiceLineIn) -> InvoiceLineInput:
 
 def _percent_in(text: str | None) -> Percentage | None:
     return None if text is None else Percentage(Decimal(text))
+
+
+def invoice_book_out(book: InvoiceBook) -> InvoiceBookOut:
+    return InvoiceBookOut(
+        start=book.period.start,
+        end=book.period.end,
+        count=len(book.entries),
+        base=str(book.totals.base),
+        tax=str(book.totals.tax),
+        total=str(book.totals.total),
+        demo=book.is_demo,
+    )

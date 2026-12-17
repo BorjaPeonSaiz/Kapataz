@@ -3306,7 +3306,7 @@
           "presupuestos"
         ],
         "summary": "El PDF del presupuesto: la versión actual o la que se pida",
-        "description": "Se genera al pedirlo y no cambia nada: enviar es `POST /send`. Un borrador lleva la marca «BORRADOR» y las fechas que tendría si se enviara hoy; un enviado o posterior, no. En el espacio de demostración lleva siempre «Documento de demostración». El nombre del fichero es el número (`P-2026-0014.pdf`, y `-v2` desde la versión 2), sin datos del cliente. No exige la suscripción activa (RN-12). 404 `/problemas/version-no-encontrada` si no tiene esa versión. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue).",
+        "description": "Se genera al pedirlo y no cambia nada: enviar es `POST /send`. Un borrador lleva la marca «BORRADOR» y las fechas que tendría si se enviara hoy; un enviado o posterior, no, y sale con los datos del profesional y del cliente de cuando se envió. En el espacio de demostración lleva siempre «Documento de demostración». El nombre del fichero es el número (`P-2026-0014.pdf`, y `-v2` desde la versión 2), sin datos del cliente. No exige la suscripción activa (RN-12). 404 `/problemas/version-no-encontrada` si no tiene esa versión. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue).",
         "operationId": "get_quote_pdf_api_quotes__quote_id__pdf_get",
         "parameters": [
           {
@@ -5959,6 +5959,186 @@
         }
       }
     },
+    "/api/invoices/export": {
+      "get": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Descarga el libro de facturas emitidas, en Excel o CSV",
+        "description": "Por fecha de expedición, con los dos días incluidos; sin `start` ni `end`, el trimestre en curso en España. Solo las emitidas con la app: ni borradores ni facturas importadas. El Excel lleva una fila de totales, que es lo facturado; el CSV, no. No exige la suscripción activa (RN-12). 422 `/problemas/periodo-no-valido` si falta una de las dos fechas o están al revés, y `/problemas/consulta-demasiado-amplia` si hay demasiadas facturas para un solo fichero.",
+        "operationId": "export_invoice_book_api_invoices_export_get",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/InvoiceBookFormat",
+              "default": "xlsx"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Primer día del periodo.",
+              "title": "Start"
+            },
+            "description": "Primer día del periodo."
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Último día del periodo.",
+              "title": "End"
+            },
+            "description": "Último día del periodo."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El fichero, como descarga.",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invoices/export/summary": {
+      "get": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "Cuántas facturas entran en la exportación y cuánto suman",
+        "description": "Por fecha de expedición, con los dos días incluidos; sin `start` ni `end`, el trimestre en curso en España. Solo las emitidas con la app: ni borradores ni facturas importadas. 422 `/problemas/periodo-no-valido` si falta una de las dos fechas o están al revés, y `/problemas/consulta-demasiado-amplia` si hay demasiadas facturas para un solo fichero.",
+        "operationId": "get_export_summary_api_invoices_export_summary_get",
+        "parameters": [
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Primer día del periodo.",
+              "title": "Start"
+            },
+            "description": "Primer día del periodo."
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Último día del periodo.",
+              "title": "End"
+            },
+            "description": "Último día del periodo."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceBookOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/invoices/{invoice_id}": {
       "get": {
         "tags": [
@@ -6089,6 +6269,71 @@
           },
           "409": {
             "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoice_id}/pdf": {
+      "get": {
+        "tags": [
+          "facturas"
+        ],
+        "summary": "El PDF de una factura o la vista previa de su borrador",
+        "description": "Se genera al pedirlo y no cambia nada. El de una emitida sale de lo que se guardó al emitirla, así que es siempre el mismo. El de un borrador lleva la marca «BORRADOR» y no tiene número: es solo para verlo (`Content-Disposition: inline`), no para compartirlo ni descargarlo. En la demostración, los dos llevan «Documento de demostración». No exige la suscripción activa (RN-12). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue).",
+        "operationId": "get_invoice_pdf_api_invoices__invoice_id__pdf_get",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El PDF.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9366,6 +9611,64 @@
           "document"
         ],
         "title": "ImportedOut"
+      },
+      "InvoiceBookFormat": {
+        "type": "string",
+        "enum": [
+          "xlsx",
+          "csv"
+        ],
+        "title": "InvoiceBookFormat"
+      },
+      "InvoiceBookOut": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Base"
+          },
+          "tax": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Tax"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Total",
+            "description": "Base más cuota. Como en lo facturado, una rectificativa por sustitución suma solo la diferencia."
+          },
+          "demo": {
+            "type": "boolean",
+            "title": "Demo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "count",
+          "base",
+          "tax",
+          "total",
+          "demo"
+        ],
+        "title": "InvoiceBookOut",
+        "description": "Lo que entra en la exportación de un periodo, antes de descargarla."
       },
       "InvoiceCountsOut": {
         "properties": {
@@ -13051,6 +13354,11 @@
             "title": "Demo",
             "description": "El PDF lleva la marca «Documento de demostración»."
           },
+          "has_issuer": {
+            "type": "boolean",
+            "title": "Has Issuer",
+            "description": "Hay «Mis datos». Sin ellos, el PDF enviado no dice de quién es."
+          },
           "missing": {
             "items": {
               "$ref": "#/components/schemas/MissingDataOut"
@@ -13070,6 +13378,7 @@
           "vat_status",
           "valid_until",
           "demo",
+          "has_issuer",
           "missing"
         ],
         "title": "QuoteSendSummaryOut",

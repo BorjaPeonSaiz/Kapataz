@@ -508,7 +508,7 @@ export interface paths {
         };
         /**
          * El PDF del presupuesto: la versión actual o la que se pida
-         * @description Se genera al pedirlo y no cambia nada: enviar es `POST /send`. Un borrador lleva la marca «BORRADOR» y las fechas que tendría si se enviara hoy; un enviado o posterior, no. En el espacio de demostración lleva siempre «Documento de demostración». El nombre del fichero es el número (`P-2026-0014.pdf`, y `-v2` desde la versión 2), sin datos del cliente. No exige la suscripción activa (RN-12). 404 `/problemas/version-no-encontrada` si no tiene esa versión. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue).
+         * @description Se genera al pedirlo y no cambia nada: enviar es `POST /send`. Un borrador lleva la marca «BORRADOR» y las fechas que tendría si se enviara hoy; un enviado o posterior, no, y sale con los datos del profesional y del cliente de cuando se envió. En el espacio de demostración lleva siempre «Documento de demostración». El nombre del fichero es el número (`P-2026-0014.pdf`, y `-v2` desde la versión 2), sin datos del cliente. No exige la suscripción activa (RN-12). 404 `/problemas/version-no-encontrada` si no tiene esa versión. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue).
          */
         get: operations["get_quote_pdf_api_quotes__quote_id__pdf_get"];
         put?: never;
@@ -1033,6 +1033,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/invoices/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Descarga el libro de facturas emitidas, en Excel o CSV
+         * @description Por fecha de expedición, con los dos días incluidos; sin `start` ni `end`, el trimestre en curso en España. Solo las emitidas con la app: ni borradores ni facturas importadas. El Excel lleva una fila de totales, que es lo facturado; el CSV, no. No exige la suscripción activa (RN-12). 422 `/problemas/periodo-no-valido` si falta una de las dos fechas o están al revés, y `/problemas/consulta-demasiado-amplia` si hay demasiadas facturas para un solo fichero.
+         */
+        get: operations["export_invoice_book_api_invoices_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invoices/export/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cuántas facturas entran en la exportación y cuánto suman
+         * @description Por fecha de expedición, con los dos días incluidos; sin `start` ni `end`, el trimestre en curso en España. Solo las emitidas con la app: ni borradores ni facturas importadas. 422 `/problemas/periodo-no-valido` si falta una de las dos fechas o están al revés, y `/problemas/consulta-demasiado-amplia` si hay demasiadas facturas para un solo fichero.
+         */
+        get: operations["get_export_summary_api_invoices_export_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/invoices/{invoice_id}": {
         parameters: {
             query?: never;
@@ -1052,6 +1092,26 @@ export interface paths {
          * @description No se pierde ningún número. Si era de un presupuesto, se puede volver a facturar. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
          */
         delete: operations["delete_invoice_draft_api_invoices__invoice_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invoices/{invoice_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * El PDF de una factura o la vista previa de su borrador
+         * @description Se genera al pedirlo y no cambia nada. El de una emitida sale de lo que se guardó al emitirla, así que es siempre el mismo. El de un borrador lleva la marca «BORRADOR» y no tiene número: es solo para verlo (`Content-Disposition: inline`), no para compartirlo ni descargarlo. En la demostración, los dos llevan «Documento de demostración». No exige la suscripción activa (RN-12). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue).
+         */
+        get: operations["get_invoice_pdf_api_invoices__invoice_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2147,6 +2207,40 @@ export interface components {
             /** Filename */
             filename: string;
             document: components["schemas"]["DocumentSummaryOut"];
+        };
+        /**
+         * InvoiceBookFormat
+         * @enum {string}
+         */
+        InvoiceBookFormat: "xlsx" | "csv";
+        /**
+         * InvoiceBookOut
+         * @description Lo que entra en la exportación de un periodo, antes de descargarla.
+         */
+        InvoiceBookOut: {
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Count */
+            count: number;
+            /** Base */
+            base: string;
+            /** Tax */
+            tax: string;
+            /**
+             * Total
+             * @description Base más cuota. Como en lo facturado, una rectificativa por sustitución suma solo la diferencia.
+             */
+            total: string;
+            /** Demo */
+            demo: boolean;
         };
         /**
          * InvoiceCountsOut
@@ -3539,6 +3633,11 @@ export interface components {
              * @description El PDF lleva la marca «Documento de demostración».
              */
             demo: boolean;
+            /**
+             * Has Issuer
+             * @description Hay «Mis datos». Sin ellos, el PDF enviado no dice de quién es.
+             */
+            has_issuer: boolean;
             /** Missing */
             missing: components["schemas"]["MissingDataOut"][];
         };
@@ -8156,6 +8255,94 @@ export interface operations {
             };
         };
     };
+    export_invoice_book_api_invoices_export_get: {
+        parameters: {
+            query?: {
+                format?: components["schemas"]["InvoiceBookFormat"];
+                /** @description Primer día del periodo. */
+                start?: string | null;
+                /** @description Último día del periodo. */
+                end?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El fichero, como descarga. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_export_summary_api_invoices_export_summary_get: {
+        parameters: {
+            query?: {
+                /** @description Primer día del periodo. */
+                start?: string | null;
+                /** @description Último día del periodo. */
+                end?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceBookOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_invoice_api_invoices__invoice_id__get: {
         parameters: {
             query?: never;
@@ -8255,6 +8442,55 @@ export interface operations {
             };
             /** @description Conflicto con el estado actual */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_invoice_pdf_api_invoices__invoice_id__pdf_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El PDF. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -8,6 +8,10 @@
   (D1 de ``docs/07``). Enviarlo es ``SendQuote``, aparte.
 - ``GetQuoteSendSummary`` da lo que enseña la hoja de confirmación.
 
+- **Las partes** de una versión enviada son las que se copiaron al enviarla
+  (ADR-010): su PDF no cambia. Las de un borrador, y las de una enviada antes de
+  que existiera esa copia, son las de hoy.
+
 El nombre del fichero es el número del presupuesto, sin datos del cliente.
 """
 
@@ -18,26 +22,29 @@ from kapataz.application.ports.pdf_render import (
     CommercialDocument,
     CommercialDocumentKind,
     DocumentLine,
-    DocumentParty,
     DocumentTaxRow,
     PdfRenderPort,
 )
 from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
+from kapataz.application.use_cases.commercial_document import (
+    RenderedPdf,
+    document_party,
+    is_demo_space,
+    printed_discount,
+)
 from kapataz.application.use_cases.prices.samples import today_in_spain
 from kapataz.application.use_cases.quotes.common import (
     QuoteVersionNotFoundError,
     own_quote,
+    quote_customer,
 )
-from kapataz.domain.accounts.model import TenantId, TenantKind
+from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.codes import RecipientType
-from kapataz.domain.billing.errors import MissingQuoteData, QuoteNotFoundError
+from kapataz.domain.billing.errors import MissingQuoteData
 from kapataz.domain.billing.ids import QuoteId
-from kapataz.domain.billing.quantity import Percentage
+from kapataz.domain.billing.party import SentParties
 from kapataz.domain.billing.quote import Quote, QuoteTotals, QuoteVersion, quote_totals
 from kapataz.domain.clock import Clock
-from kapataz.domain.customers.model import Customer
-from kapataz.domain.settings.phone_number import PhoneNumber
-from kapataz.domain.settings.professional import Professional
 from kapataz.domain.spain_time import spain_date
 
 TWO_RATES_NOTE = "Las líneas al 21 % no forman parte de la obra y se facturarán por separado."
@@ -47,20 +54,14 @@ BUSINESS_VAT_NOTE = (
     "El IVA es el que se repercutiría. Si corresponde aplicar la inversión del sujeto pasivo, "
     "la factura irá sin IVA."
 )
-_SPANISH_PREFIX = "+34"
-
-
-@dataclass(frozen=True, slots=True)
-class QuotePdf:
-    filename: str = field(repr=False)
-    content: bytes = field(repr=False)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class QuoteSendSummary:
     """Lo que enseña la hoja «Pasar a «Enviado»» (``docs/07`` §6.2), calculado aquí.
 
-    ``valid_until`` es hasta cuándo vale si se envía hoy (en España).
+    ``valid_until`` es hasta cuándo vale si se envía hoy (en España). Sin «Mis
+    datos» (``has_issuer``), el PDF no dice de quién es, y al enviarlo se queda así.
     """
 
     quote: Quote
@@ -69,6 +70,7 @@ class QuoteSendSummary:
     totals: QuoteTotals
     valid_until: date
     is_demo: bool
+    has_issuer: bool
     missing: tuple[MissingQuoteData, ...]
 
 
@@ -81,8 +83,7 @@ def quote_document(
     quote: Quote,
     version: QuoteVersion,
     *,
-    customer: Customer,
-    professional: Professional | None,
+    parties: SentParties,
     is_demo: bool,
     today: date,
 ) -> CommercialDocument:
@@ -94,12 +95,12 @@ def quote_document(
         version=version.version,
         issue_date=issued,
         valid_until=_valid_until(version, today),
-        issuer=None if professional is None else _issuer(professional),
-        recipient=DocumentParty(
-            name=customer.name,
-            tax_id=None if customer.tax_id is None else customer.tax_id.value,
-            address=customer.address,
+        issuer=(
+            None
+            if parties.issuer is None
+            else document_party(parties.issuer, parties.issuer_contact)
         ),
+        recipient=document_party(parties.recipient),
         subject=version.subject,
         lines=tuple(
             DocumentLine(
@@ -107,7 +108,7 @@ def quote_document(
                 quantity=line.quantity,
                 unit=line.unit,
                 unit_price=line.unit_price,
-                discount=_discount(line.discount),
+                discount=printed_discount(line.discount),
                 amount=line.priced_base,
             )
             for line in version.lines
@@ -126,11 +127,6 @@ def quote_document(
     )
 
 
-def _discount(discount: Percentage | None) -> Percentage | None:
-    """Un descuento del 0 % no se imprime."""
-    return None if discount is None or discount.is_zero() else discount
-
-
 def _valid_until(version: QuoteVersion, today: date) -> date:
     return version.valid_until or version.valid_until_if_sent_on(today)
 
@@ -144,25 +140,6 @@ def _totals_notes(version: QuoteVersion, totals: QuoteTotals) -> tuple[str, ...]
     return tuple(notes)
 
 
-def _issuer(professional: Professional) -> DocumentParty:
-    return DocumentParty(
-        name=professional.name,
-        trade_name=professional.trade_name,
-        tax_id=None if professional.tax_id is None else professional.tax_id.value,
-        address=professional.address,
-        phone=None if professional.phone is None else _phone(professional.phone),
-        email=None if professional.email is None else professional.email.value,
-    )
-
-
-def _phone(phone: PhoneNumber) -> str:
-    """«600 000 000» si es español; si no, tal como se guarda."""
-    if not phone.value.startswith(_SPANISH_PREFIX):
-        return phone.value
-    digits = phone.value.removeprefix(_SPANISH_PREFIX)
-    return f"{digits[:3]} {digits[3:6]} {digits[6:]}"
-
-
 class RenderQuotePdf:
     def __init__(self, uow_factory: UnitOfWorkFactory, clock: Clock, render: PdfRenderPort) -> None:
         self._uow_factory = uow_factory
@@ -171,23 +148,23 @@ class RenderQuotePdf:
 
     async def execute(
         self, tenant_id: TenantId, quote_id: QuoteId, number: int | None = None
-    ) -> QuotePdf:
+    ) -> RenderedPdf:
         """El PDF de la versión ``number``, o de la actual. Uno de otra cuenta no existe (RN-10)."""
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
             quote = await own_quote(uow, quote_id)
             version = _version(quote, number)
+            parties = version.parties or await _current_parties(uow, quote)
             document = quote_document(
                 quote,
                 version,
-                customer=await _customer(uow, quote),
-                professional=await uow.professional.get(),
-                is_demo=await _is_demo(uow, tenant_id),
+                parties=parties,
+                is_demo=await is_demo_space(uow, tenant_id),
                 today=today_in_spain(self._clock),
             )
         # Fuera de la transacción: maquetar no necesita la base de datos.
         content = await self._render.render(document)
-        return QuotePdf(filename=quote_filename(quote, version), content=content)
+        return RenderedPdf(filename=quote_filename(quote, version), content=content)
 
 
 class GetQuoteSendSummary:
@@ -203,10 +180,11 @@ class GetQuoteSendSummary:
             return QuoteSendSummary(
                 quote=quote,
                 version=version,
-                customer_name=(await _customer(uow, quote)).name,
+                customer_name=(await quote_customer(uow, quote)).name,
                 totals=quote_totals(version),
                 valid_until=_valid_until(version, today_in_spain(self._clock)),
-                is_demo=await _is_demo(uow, tenant_id),
+                is_demo=await is_demo_space(uow, tenant_id),
+                has_issuer=await uow.professional.get() is not None,
                 missing=() if version.is_sent else version.missing_send_data(),
             )
 
@@ -220,13 +198,5 @@ def _version(quote: Quote, number: int | None) -> QuoteVersion:
     return found
 
 
-async def _customer(uow: UnitOfWork, quote: Quote) -> Customer:
-    customer = await uow.customers.get(quote.customer_id)
-    if customer is None:  # pragma: no cover - la clave foránea compuesta lo impide
-        raise QuoteNotFoundError("El presupuesto no existe.")
-    return customer
-
-
-async def _is_demo(uow: UnitOfWork, tenant_id: TenantId) -> bool:
-    tenant = await uow.accounts.get_tenant(tenant_id)
-    return tenant is not None and tenant.kind is TenantKind.DEMO
+async def _current_parties(uow: UnitOfWork, quote: Quote) -> SentParties:
+    return SentParties.of(await quote_customer(uow, quote), await uow.professional.get())

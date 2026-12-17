@@ -15,16 +15,24 @@ from PIL import Image
 from kapataz.application.ports.pdf_render import (
     CommercialDocument,
     CommercialDocumentKind,
+    DocumentCorrection,
+    DocumentGuarantee,
     DocumentLine,
     DocumentParty,
     DocumentTaxRow,
+    DocumentWithholding,
     PdfRenderError,
 )
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.tax import TaxRate
 from kapataz.infrastructure.pdf import reportlab_renderer
-from kapataz.infrastructure.pdf.reportlab_renderer import DEMO_MARK, DRAFT_MARK, ReportLabRenderer
+from kapataz.infrastructure.pdf.reportlab_renderer import (
+    DEMO_MARK,
+    DRAFT_MARK,
+    UNNUMBERED,
+    ReportLabRenderer,
+)
 
 pytestmark = pytest.mark.req("RF-PR-06")
 
@@ -262,19 +270,116 @@ def test_el_logotipo_ocupa_su_hueco_sin_deformarse_y_sustituye_al_nombre():
     assert "Reformas" not in first
 
 
+def invoice(**changes: Any) -> CommercialDocument:
+    values: dict[str, Any] = {
+        "kind": CommercialDocumentKind.INVOICE,
+        "number": "F-2026-0013",
+        "version": None,
+        "valid_until": None,
+        "due_date": date(2027, 1, 2),
+        "iban": "ES91 2100 0418 4502 0005 1332",
+    }
+    return document(**{**values, **changes})
+
+
+@pytest.mark.req("RF-FA-07")
 def test_la_factura_comparte_el_bastidor_con_su_rotulo_y_sin_validez():
-    doc = document(
-        kind=CommercialDocumentKind.INVOICE,
-        number="F-2026-0013",
-        version=None,
-        valid_until=None,
-        due_date=date(2027, 1, 2),
-    )
-    [text] = texts(doc)
+    [text] = texts(invoice())
     assert "FACTURA" in text
     assert "Fecha de expedición: 02/12/2026" in text
     assert "Vencimiento: 02/01/2027" in text
+    assert "ES91 2100 0418 4502 0005 1332" in text
     assert "válido hasta" not in text.lower()
+    assert "Fecha de operación" not in text
+
+
+@pytest.mark.req("RF-FA-07")
+def test_el_borrador_de_una_factura_no_lleva_numero_sino_su_marca():
+    doc = invoice(number=None, is_draft=True)
+    [text] = texts(doc)
+    assert UNNUMBERED in text
+    assert "None" not in text
+    assert marks(doc) == [DRAFT_MARK]
+    with pdfplumber.open(io.BytesIO(render(doc))) as pdf:
+        assert pdf.metadata["Title"] == "Factura (borrador)"
+
+
+@pytest.mark.req("RF-FA-10")
+def test_la_fase_y_la_fecha_de_operacion_van_en_la_cabecera():
+    [text] = texts(invoice(phase="Anticipo", operation_date=date(2026, 11, 30)))
+    assert "Anticipo" in text
+    assert "Fecha de operación: 30/11/2026" in text
+
+
+@pytest.mark.req("RF-FA-05", "RF-FA-15")
+def test_la_retencion_y_la_garantia_acaban_en_lo_que_se_paga_ahora():
+    [text] = texts(
+        invoice(
+            withholding=DocumentWithholding(rate=Percentage.of("15"), amount=Money.of("115.20")),
+            guarantee=DocumentGuarantee(
+                rate=Percentage.of("5"), due_date=date(2027, 12, 16), amount=Money.of("42.24")
+            ),
+            amount_due=Money.of("687.36"),
+        )
+    )
+    plain = text.replace("\N{THIN SPACE}", " ")
+    assert "Retención IRPF 15 %" in plain
+    assert "Garantía 5 %, hasta el 16/12/2027" in plain
+    assert "A pagar ahora 687,36 €" in plain
+
+
+@pytest.mark.req("RN-F-05", "RN-F-13")
+def test_las_menciones_legales_y_las_notas_de_pago_se_imprimen():
+    zero = DocumentTaxRow(rate=None, base=Money.of("768.00"), tax=Money.of("0.00"))
+    [text] = texts(
+        invoice(
+            tax_rows=(zero,),
+            total=Money.of("768.00"),
+            legal_mentions=("Mención de la inversión.",),
+            payment_notes=("Nota de las formas de pago.",),
+        )
+    )
+    assert "Cuota de IVA" in text
+    assert "0,00 €" in text
+    assert "Mención de la inversión." in text
+    assert "Nota de las formas de pago." in text
+
+
+@pytest.mark.req("RF-FA-04", "RN-F-03")
+@pytest.mark.parametrize("substitution", [True, False])
+def test_la_rectificativa_cita_lo_que_rectifica(substitution):
+    replaced = (Money.of("1000.00"), Money.of("210.00")) if substitution else None
+    [text] = texts(
+        invoice(
+            kind=CommercialDocumentKind.CORRECTIVE_INVOICE,
+            number="R-2026-0001",
+            correction=DocumentCorrection(
+                rectified=(("F-2026-0009", date(2026, 11, 2)),),
+                reason="Precio equivocado",
+                replaced=replaced,
+            ),
+        )
+    )
+    assert "FACTURA RECTIFICATIVA" in text
+    assert "Factura F-2026-0009 de 02/11/2026" in text
+    assert "Motivo: Precio equivocado" in text
+    assert ("por sustitución" in text) is substitution
+    assert ("Base rectificada: 1000,00 €. Cuota rectificada: 210,00 €." in text) is substitution
+
+
+@pytest.mark.req("RF-FA-07")
+def test_la_factura_no_lleva_qr_ni_verifactu_y_le_guarda_el_sitio():
+    """40 mm libres encima del pie de la primera página, también si está llena."""
+    for count in range(1, 45):
+        doc = invoice(lines=tuple(line(f"Partida {n}") for n in range(count)))
+        with pdfplumber.open(io.BytesIO(render(doc))) as pdf:
+            first = pdf.pages[0]
+            foot = first.height - 20 * 72 / 25.4
+            room = [w for w in first.extract_words() if foot - 40 * 72 / 25.4 < w["bottom"] < foot]
+            assert room == [], count
+            assert not any(page.images for page in pdf.pages)
+            text = "".join(page.extract_text() for page in pdf.pages).lower()
+        assert "verifactu" not in text.replace("*", "")
 
 
 def test_un_fallo_no_filtra_nada_del_documento(monkeypatch):

@@ -95,8 +95,10 @@ from kapataz.application.use_cases.invoices.create_invoice_drafts import (
     InvoiceQuote,
 )
 from kapataz.application.use_cases.invoices.delete_invoice_draft import DeleteInvoiceDraft
+from kapataz.application.use_cases.invoices.export_book import ExportInvoiceBook, GetInvoiceBook
 from kapataz.application.use_cases.invoices.get_claim import GetClaim
 from kapataz.application.use_cases.invoices.get_invoice import GetInvoice
+from kapataz.application.use_cases.invoices.invoice_pdf import RenderInvoicePdf
 from kapataz.application.use_cases.invoices.issue_summary import GetIssueSummary
 from kapataz.application.use_cases.invoices.list_invoices import (
     GetOverdueSummary,
@@ -154,6 +156,7 @@ from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.email.smtp_email import SmtpEmail
 from kapataz.infrastructure.embeddings.local_embeddings import LocalEmbeddings
+from kapataz.infrastructure.export.invoice_book_files import InvoiceBookFiles
 from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
 from kapataz.infrastructure.llm.claude_chat import ClaudeLlm
 from kapataz.infrastructure.llm.claude_structured import ClaudeStructuredLlm
@@ -250,6 +253,9 @@ def build_services(
         signer=signer,
         clock=clock,
     )
+    # Uno solo: su tope de PDF a la vez vale para presupuestos y facturas.
+    renderer = pdf_render or ReportLabRenderer()
+    invoice_book = GetInvoiceBook(uow_factory, clock)
     return AppServices(
         clock=clock,
         register_account=RegisterAccount(
@@ -301,7 +307,7 @@ def build_services(
         list_quotes=ListQuotesPage(uow_factory),
         get_quote=GetQuote(uow_factory),
         get_quote_version=GetQuoteVersion(uow_factory),
-        render_quote_pdf=RenderQuotePdf(uow_factory, clock, pdf_render or ReportLabRenderer()),
+        render_quote_pdf=RenderQuotePdf(uow_factory, clock, renderer),
         get_quote_send_summary=GetQuoteSendSummary(uow_factory, clock),
         create_quote_draft=CreateQuoteDraft(uow_factory, clock, subscriptions),
         update_quote_draft=UpdateQuoteDraft(uow_factory, clock, subscriptions),
@@ -336,6 +342,9 @@ def build_services(
         delete_invoice_draft=DeleteInvoiceDraft(uow_factory, clock, subscriptions),
         get_issue_summary=GetIssueSummary(uow_factory, clock),
         list_invoices=ListInvoicesPage(uow_factory, clock),
+        render_invoice_pdf=RenderInvoicePdf(uow_factory, clock, renderer),
+        get_invoice_book=invoice_book,
+        export_invoice_book=ExportInvoiceBook(invoice_book, InvoiceBookFiles()),
         get_overdue_summary=GetOverdueSummary(uow_factory, clock),
         register_movement=RegisterMovement(uow_factory, clock, subscriptions),
         void_movement=VoidMovement(uow_factory, clock, subscriptions),

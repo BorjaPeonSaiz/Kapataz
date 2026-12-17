@@ -42,6 +42,7 @@ _SEPARATORS = re.compile(r"[\s\-]")
 # Lo visible en ``repr``: el país y cuatro cifras bastan para reconocer la cuenta.
 _VISIBLE_HEAD: Final = 2
 _VISIBLE_TAIL: Final = 4
+_PRINTED_GROUP: Final = 4
 
 
 class InvalidIbanError(DomainError):
@@ -67,6 +68,13 @@ class Iban:
     @property
     def country(self) -> str:
         return self.value[:2]
+
+    @property
+    def printed(self) -> str:
+        """En grupos de cuatro, como se escribe en papel («ES91 2100 0418 …»)."""
+        return " ".join(
+            self.value[i : i + _PRINTED_GROUP] for i in range(0, len(self.value), _PRINTED_GROUP)
+        )
 
     def __str__(self) -> str:
         return self.value

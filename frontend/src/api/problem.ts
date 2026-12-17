@@ -104,6 +104,8 @@ export const PROBLEM = {
   voidNotAllowed: `${BASE}anulacion-no-permitida`,
   correctionUnavailable: `${BASE}correccion-no-disponible`,
   billingRule: `${BASE}regla-de-facturacion-incumplida`,
+  periodInvalid: `${BASE}periodo-no-valido`,
+  tooManyDocuments: `${BASE}consulta-demasiado-amplia`,
 } as const;
 
 // type → clave de i18n (errors.problem.*).
@@ -209,6 +211,8 @@ const MESSAGE_KEYS: Record<string, string> = {
   [PROBLEM.voidNotAllowed]: "errors.problem.voidNotAllowed",
   [PROBLEM.correctionUnavailable]: "errors.problem.correctionUnavailable",
   [PROBLEM.billingRule]: "errors.problem.billingRule",
+  [PROBLEM.periodInvalid]: "errors.problem.periodInvalid",
+  [PROBLEM.tooManyDocuments]: "errors.problem.tooManyDocuments",
 };
 
 export function problemType(error: unknown): string | undefined {

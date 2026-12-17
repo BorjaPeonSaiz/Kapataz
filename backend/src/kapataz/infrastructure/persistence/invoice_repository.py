@@ -24,7 +24,6 @@ from uuid import UUID, uuid4
 from sqlalchemy import ColumnElement, Select, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.codes import (
     BillingPhase,
@@ -49,13 +48,12 @@ from kapataz.domain.billing.invoice import (
 )
 from kapataz.domain.billing.line_item import LineItem, RectifiedLine
 from kapataz.domain.billing.numbering import DocumentNumber, Series
-from kapataz.domain.billing.party import IssuerContact, Party
+from kapataz.domain.billing.party import Party
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.tax import OperationClass, RegimeKey, TaxRate, VatTreatment
 from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.customers.tax_id import TaxId
-from kapataz.domain.settings.iban import Iban
-from kapataz.domain.settings.phone_number import PhoneNumber
+from kapataz.infrastructure.persistence.issuer_contact import contact_values, to_contact
 from kapataz.infrastructure.persistence.tables import (
     InvoiceCorrectionRow,
     InvoiceLineRow,
@@ -366,7 +364,7 @@ def _invoice_values(invoice: Invoice) -> dict[str, Any]:
     corrective = invoice if isinstance(invoice, CorrectiveInvoice) else None
     number = invoice.number
     rate = invoice.treatment.rate
-    issuer, recipient, contact = invoice.issuer, invoice.recipient, invoice.issuer_contact
+    issuer, recipient = invoice.issuer, invoice.recipient
     return {
         "id": invoice.id,
         "tenant_id": invoice.tenant_id,
@@ -408,10 +406,7 @@ def _invoice_values(invoice: Invoice) -> dict[str, Any]:
         "recipient_name": None if recipient is None else recipient.name,
         "recipient_tax_id": None if recipient is None else str(recipient.tax_id),
         "recipient_address": None if recipient is None else recipient.address,
-        "issuer_trade_name": None if contact is None else contact.trade_name,
-        "issuer_phone": None if contact is None else _text(contact.phone),
-        "issuer_email": None if contact is None else _text(contact.email),
-        "issuer_iban": None if contact is None else _text(contact.iban),
+        **contact_values(invoice.issuer_contact),
         "created_at": invoice.created_at,
         "lock_version": invoice.lock_version,
     }
@@ -470,7 +465,7 @@ def _common_fields(row: InvoiceRow, lines: tuple[LineItem, ...]) -> dict[str, An
         "issued_at": row.issued_at,
         "issuer": _party(row.issuer_name, row.issuer_tax_id, row.issuer_address),
         "recipient": _party(row.recipient_name, row.recipient_tax_id, row.recipient_address),
-        "issuer_contact": _contact(row),
+        "issuer_contact": to_contact(row),
         "lock_version": row.lock_version,
     }
 
@@ -507,23 +502,6 @@ def _party(name: str | None, tax_id: str | None, address: str | None) -> Party |
     if name is None or tax_id is None or address is None:
         return None
     return Party(name, TaxId(tax_id), address)
-
-
-def _contact(row: InvoiceRow) -> IssuerContact | None:
-    columns = (row.issuer_trade_name, row.issuer_phone, row.issuer_email, row.issuer_iban)
-    if all(value is None for value in columns):
-        return None
-    trade_name, phone, email, iban = columns
-    return IssuerContact(
-        trade_name=trade_name,
-        phone=None if phone is None else PhoneNumber(phone),
-        email=None if email is None else EmailAddress(email),
-        iban=None if iban is None else Iban(iban),
-    )
-
-
-def _text(value: PhoneNumber | EmailAddress | Iban | None) -> str | None:
-    return None if value is None else str(value)
 
 
 def _percentage(value: Percentage | None) -> Decimal | None:

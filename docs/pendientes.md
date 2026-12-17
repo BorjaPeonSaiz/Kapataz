@@ -16,9 +16,9 @@ El reparto por fases está en `HANDOFF.md`. Cada fase borra de aquí lo que resu
   - la serie `R` no se compara con el histórico importado, y D4 la fija: si el profesional importó facturas `R-2026-…`, la app emitiría números repetidos. La de las facturas sí se comprueba;
   - un presupuesto sigue «facturado» aunque su factura completa o final se rectifique entera, así que no se puede volver a facturar;
   - al quitar entera una factura que ya tenía una rectificativa por diferencias puede quedar un céntimo de IVA por el redondeo de cada una.
-- PDF del presupuesto (fase 2.4 del Bloque 7, 15/12/2026):
-  - sin los datos del profesional (RF-CF-01, aún sin pantalla), el PDF sale sin el bloque «De». Decidir si eso debe impedir el envío;
-  - el PDF de un presupuesto enviado se genera cada vez, así que cambia si después cambian los datos del cliente o del profesional. Valorar guardar una copia de las partes al enviar, como hace la factura al emitirse;
+- PDF y exportación, para las pantallas de la 2.6 y la 2.7 (fase 2.5, 17/12/2026):
+  - enviar un presupuesto sin «Mis datos» no se impide, pero su PDF se queda sin el bloque «De» para siempre. La hoja de envío tiene que avisarlo (`has_issuer` en `send-summary`). Por decidir con Borja si debe impedirlo;
+  - el borrador de una factura se ve, sin botones de compartir ni de descargar (E6). El servidor lo sirve como `inline`, pero eso no impide guardarlo desde el navegador: lo protegen su marca y que no lleva número.
 - RF-CO-03 completo: solo enlazan las fuentes que son documentos del histórico; las facturas, los presupuestos y los clientes que cita el chat se muestran sin enlace hasta que tengan vista en la SPA (Borja, 08/12/2026). Los presupuestos ya la tienen (`/presupuestos/:id`, fase 2.3 del Bloque 7): falta enlazarlos y cambiar CA-CH-25. Se hace en el Bloque 8, junto con las facturas (Borja, 16/12/2026).
 - S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026), lo que queda tras la fase 2.5 del Bloque 7:
   - la emisión de facturas lleva un paso explícito, distinto del del borrador (Bloque 8, con S6-12; consultarlo con la asesoría);

@@ -257,3 +257,8 @@ def test_el_telefono_sin_normalizar_no_se_construye(value):
 def test_el_email_del_profesional_usa_el_objeto_de_valor_de_cuentas(raw):
     with pytest.raises(InvalidEmailError):
         professional(email=EmailAddress.parse(raw))
+
+
+@pytest.mark.req("RF-CF-01")
+def test_el_iban_se_imprime_en_grupos_de_cuatro():
+    assert Iban("ES9121000418450200051332").printed == "ES91 2100 0418 4502 0005 1332"

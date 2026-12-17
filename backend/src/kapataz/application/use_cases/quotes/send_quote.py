@@ -2,9 +2,10 @@
 
 El dominio comprueba que no falta nada (422 ``faltan-datos-para-enviar`` con
 la lista ``missing``) y fija la versión con la hora del envío, que es la fecha
-del presupuesto. No se revierte. Deja el evento ``quote_sent`` (ADR-035) y
-encola su indexado en la misma transacción: desde que el worker lo procesa,
-sale al buscar trabajos parecidos (ADR-007, «Bloque 7»).
+del presupuesto. Con ella se copian las partes, para que el PDF que recibe el
+cliente no cambie después (D11, ADR-010). No se revierte. Deja el evento
+``quote_sent`` (ADR-035) y encola su indexado en la misma transacción: desde que
+el worker lo procesa, sale al buscar trabajos parecidos (ADR-007, «Bloque 7»).
 
 ``seed_demo`` usa este mismo caso de uso, con un reloj fijado en la fecha de
 cada presupuesto de la demostración.
@@ -18,6 +19,7 @@ from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.use_cases.documents.common import require_active_subscription
 from kapataz.application.use_cases.quotes.common import (
     QuoteView,
+    quote_customer,
     quote_for_change,
     quote_view,
     record_event,
@@ -25,6 +27,7 @@ from kapataz.application.use_cases.quotes.common import (
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.audit.model import AuditEventType
 from kapataz.domain.billing.ids import QuoteId
+from kapataz.domain.billing.party import SentParties
 from kapataz.domain.clock import Clock
 
 
@@ -48,7 +51,8 @@ class SendQuote:
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
             quote = await quote_for_change(uow, quote_id, lock_version)
-            saved = await uow.quotes.save(quote.send(clock=self._clock))
+            parties = SentParties.of(await quote_customer(uow, quote), await uow.professional.get())
+            saved = await uow.quotes.save(quote.send(clock=self._clock, parties=parties))
             await record_event(
                 uow,
                 tenant_id=tenant_id,

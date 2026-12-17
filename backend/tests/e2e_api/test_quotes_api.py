@@ -392,6 +392,7 @@ def test_el_resumen_antes_de_enviar_no_cambia_nada_y_dice_lo_que_falta():
         "vat_status": "resolved",
         "valid_until": "2026-12-12",
         "demo": False,
+        "has_issuer": False,
         "missing": [],
     }
     assert missing["total"] is None

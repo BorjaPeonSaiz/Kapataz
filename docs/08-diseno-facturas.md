@@ -35,6 +35,9 @@ No fija la forma del JSON; es la información que hace falta. Los nombres de los
 | Saldo | Cobrable, cobrado, pendiente, vencido, por devolver, facturas con las que se comparte, y los movimientos, también los anulados |
 | Rectificar | Motivos posibles, clase y tipo que salen de cada uno, y si hay ya un borrador |
 | Reclamación | Texto preparado por el servidor, sin IA |
+| PDF | Una emitida, como descarga con su número; un borrador, solo para verlo (`Content-Disposition: inline`) |
+| Exportar | Antes de descargar: periodo, cuántas facturas, base, cuota y total, y si es la demostración. Después, el fichero en Excel o CSV |
+| Enviar un presupuesto | La hoja de 07 §6 recibe además `has_issuer`: sin «Mis datos», el PDF enviado se queda para siempre sin decir de quién es |
 | Historial | Eventos de la factura y de las que la rectifican, con fecha, actor y tipo |
 
 **Errores nuevos** (slug → HTTP):
@@ -65,6 +68,8 @@ No fija la forma del JSON; es la información que hace falta. Los nombres de los
 | `tipo-de-iva-no-valido` | 422 | Inversión del sujeto pasivo sin una empresa como destinatario |
 | `fecha-anterior-a-la-ultima-emitida` | 409 | RN-F-04, si el reloj del servidor retrocede |
 | `base-negativa` | 422 | RN-F-12 |
+| `periodo-no-valido` | 422 | Exportar con una sola fecha o con las dos al revés |
+| `consulta-demasiado-amplia` | 422 | Exportar más de 5.000 facturas de una vez |
 | `regla-de-facturacion-incumplida` | 409 | Los `KZF` que siguen: un error nuestro |
 | `factura-emitida-descuadrada` | 500 | Los importes guardados de una emitida no cuadran (RN-F-02) |
 | `nif-con-facturas-emitidas` | 409 | Cambiar el NIF del profesional después de emitir |
@@ -429,12 +434,13 @@ Base en 07 §10 y cambios en 07 §10.7. Se precisa:
 | Rótulo | «FACTURA» o «FACTURA RECTIFICATIVA», filete en tinta. Un anticipo o una certificación lo dicen debajo, en pequeño |
 | Borrador | Marca «BORRADOR», sin número: «Sin número hasta que se emita» |
 | De / Para | De las copias guardadas al emitir, también el contacto y el IBAN (D11) |
+| Fechas | De expedición, de vencimiento y, si es otra, de operación |
 | Final | Los trabajos realizados y, debajo, una línea por factura anterior: «A deducir: factura F-2026-0009 de 02/11/2026» |
-| Totales | Base, tipo y cuota, total; después, si las hay, «Retención IRPF 15 %», «Garantía 5 %, hasta el 16/12/2027» y «A pagar ahora» en grande |
+| Totales | Base, tipo y cuota, total; después, si las hay, «Retención IRPF 15 %», «Garantía 5 %, hasta el 16/12/2027» y «A pagar ahora» en grande. En una rectificativa, «Total menos retención»: puede que ya esté cobrada o que haya que devolver |
 | Inversión | Cuota 0,00 € y «Inversión del sujeto pasivo, art. 84.Uno.2.º f) de la Ley 37/1992 del IVA» |
-| Pago | Vencimiento e IBAN. Al 10 %: «Para aplicar el 10 % de IVA, el pago tiene que hacerse con tarjeta, transferencia, cheque nominativo o ingreso en cuenta (Real Decreto-ley 29/2026).» |
+| Pago | Vencimiento e IBAN, en grupos de cuatro; si no hay nada que cobrar, sin IBAN. Al 10 %: «Para aplicar el 10 % de IVA, el pago tiene que hacerse con tarjeta, transferencia, cheque nominativo o ingreso en cuenta (Real Decreto-ley 29/2026).» |
 | Rectificativa | Facturas que rectifica, con fecha, motivo y si es por diferencias o por sustitución; en esta, la base y la cuota rectificadas |
-| Verifactu | Nada: ni QR ni frase, hasta el Bloque 12. Queda libre su sitio, 40 × 40 mm, en la primera página |
+| Verifactu | Nada: ni QR ni frase, hasta el Bloque 12. Queda libre su sitio, 40 × 40 mm, encima del pie de la primera página, también si está llena |
 | Lo interno | No salen «trabajo adicional», «es material» ni el aviso de IVA por ingresar |
 | Fichero | `F-2026-0013.pdf`; un borrador, `borrador-factura.pdf` |
 
@@ -448,11 +454,13 @@ Hoja desde el listado: periodo (trimestre en curso, anterior u otro año y trime
 |---|
 | Número · Fecha de expedición · Fecha de operación · Clase (F1, R1, R4) · NIF del cliente · Cliente · Descripción · Base · Tipo de IVA · Cuota · Inversión del sujeto pasivo · Retención (%) · Retención · Total · Rectifica a · Por sustitución o diferencias · Base rectificada · Cuota rectificada |
 
-- **Totales:** en Excel, una fila al final. Una rectificativa por sustitución suma su base menos la rectificada, como en lo facturado (ADR-017): sumar la columna «Base» sin más contaría dos veces.
+- **Periodo:** sin fechas, el trimestre en curso en España; con ellas, los dos días incluidos. No se recorta: con más de 5.000 facturas se pide un periodo más corto, porque un libro a medias daría una cifra falsa.
+- **Sin suscripción** también se exporta y se ve el PDF (RN-12).
+- **Totales:** en Excel, una fila al final, con valores ya calculados y no con fórmulas. Una rectificativa por sustitución suma su base menos la rectificada, como en lo facturado (ADR-017): sumar la columna «Base» sin más contaría dos veces. La retención, igual. Si hay alguna, una nota debajo lo explica.
 - **CSV:** UTF-8 con BOM, `;` como separador y coma decimal, que es lo que abre bien un Excel en español. Sin fila de totales.
 - **Textos peligrosos:** uno que empiece por `=`, `+`, `-`, `@`, tabulador o retorno se escribe con un apóstrofo delante. En Excel, además, los textos se guardan como texto, nunca como fórmula. Los importes son números y no pasan por esa regla, aunque sean negativos.
-- **Importes:** de `Decimal`, sin pasar por `float` en nuestro código. Se comprueba en la 2.5 cómo los escribe `XlsxWriter`.
-- **Nombre:** `facturas-2026-T4.xlsx`; en la demostración, `facturas-2026-T4-DEMOSTRACION.xlsx` y una primera fila en Excel que lo dice.
+- **Importes:** de `Decimal`, sin pasar por `float` en nuestro código. `XlsxWriter` escribe las cifras del `Decimal` tal cual, comprobado en la 2.5 leyendo el fichero de vuelta. Sus anotaciones no admiten `Decimal`, así que una versión nueva podría cambiarlo: la prueba lo detectaría.
+- **Nombre:** `facturas-2026-T4.xlsx`; un año entero, `facturas-2026.xlsx`; otro periodo, `facturas-2026-10-01-a-2026-10-31.xlsx`; en la demostración, `facturas-2026-T4-DEMOSTRACION.xlsx` y una primera fila en Excel que lo dice.
 
 ## 12. Agente y chat
 
@@ -597,7 +605,7 @@ Prefijo CA-FA. Entre paréntesis, la fase que los cumple en la interfaz.
 
 ## 17. Lo que se ha decidido al escribir esto
 
-La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada. Borja confirmó E1 a E5 el 16/12/2026; puede cambiar las demás antes de la fase indicada.
+La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada. Borja confirmó E1 a E5 el 16/12/2026 y E6 el 17/12/2026; puede cambiar E7 antes de la fase indicada.
 
 | # | Decisión | Fase |
 |---|---|---|

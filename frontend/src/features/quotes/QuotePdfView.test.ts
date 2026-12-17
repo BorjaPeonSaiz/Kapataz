@@ -41,6 +41,7 @@ const summary = (over: Partial<QuoteSendSummary> = {}): QuoteSendSummary => ({
   vat_status: "resolved",
   valid_until: "2027-01-14",
   demo: false,
+  has_issuer: true,
   missing: [],
   ...over,
 });

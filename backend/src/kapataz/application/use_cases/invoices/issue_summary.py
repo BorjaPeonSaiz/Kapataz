@@ -123,7 +123,7 @@ async def issue_summary(uow: UnitOfWork, draft: Invoice, *, issue_date: date) ->
     professional = await uow.professional.get()
     customer = await customer_of(uow, draft)
     series = series_to_issue(draft, professional)
-    due_date, clash = _due_date(draft, issue_date, professional), None
+    due_date, clash = due_date_to_issue(draft, issue_date, professional), None
     if not isinstance(draft, CorrectiveInvoice):
         printed = await uow.billing_queries.printed_invoice_numbers(issue_date.year)
         clash = series_clash(series, printed)
@@ -148,7 +148,9 @@ async def issue_summary(uow: UnitOfWork, draft: Invoice, *, issue_date: date) ->
     )
 
 
-def _due_date(draft: Invoice, issue_date: date, professional: Professional | None) -> date | None:
+def due_date_to_issue(
+    draft: Invoice, issue_date: date, professional: Professional | None
+) -> date | None:
     """El vencimiento con el que saldría: el puesto a mano o el del plazo de «Mis datos».
 
     Una rectificativa a la baja no se cobra, así que no vence. La que sustituye

@@ -201,6 +201,9 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
         "Ya no hay muestras suficientes para proponer ese precio.",
     ),
     "evento-de-auditoria-no-valido": (422, "El evento no es válido."),
+    # Exportar el libro de facturas (RF-FA-09).
+    "periodo-no-valido": (422, "El periodo no es válido."),
+    "consulta-demasiado-amplia": (422, "El periodo tiene demasiados documentos. Acórtalo."),
     # Una consulta de precios que pasa de su tiempo máximo (S6-14).
     "consulta-sin-tiempo": (503, "La consulta ha tardado demasiado. Inténtalo de nuevo."),
 }

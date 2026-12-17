@@ -61,6 +61,7 @@ class ReviseQuote:
                 created_at=self._clock.now(),
                 sent_at=None,
                 valid_until=None,
+                parties=None,
             )
             # El dominio decide si se puede (QuoteNotEditableError si ya no).
             saved = await uow.quotes.save(quote.revise(version))

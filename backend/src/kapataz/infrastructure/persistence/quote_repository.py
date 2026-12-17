@@ -34,6 +34,7 @@ from kapataz.domain.billing.errors import QuoteModifiedError
 from kapataz.domain.billing.ids import QuoteId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import DocumentNumber, Series
+from kapataz.domain.billing.party import PartyCopy, SentParties
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.quote import (
     PriceReferenceKind,
@@ -46,6 +47,8 @@ from kapataz.domain.billing.quote import (
     ReplacedProposal,
 )
 from kapataz.domain.customers.model import CustomerId
+from kapataz.domain.customers.tax_id import TaxId
+from kapataz.infrastructure.persistence.issuer_contact import contact_values, to_contact
 from kapataz.infrastructure.persistence.like import LIKE_ESCAPE, escape_like
 from kapataz.infrastructure.persistence.tables import (
     CustomerRow,
@@ -409,7 +412,7 @@ class SqlQuoteRepository:
                 QuoteVersionRow.tenant_id == self._scope.tenant_id,
                 QuoteVersionRow.id == version.id,
             )
-            .values(sent_at=version.sent_at, valid_until=version.valid_until)
+            .values(**_sent_values(version))
             .execution_options(synchronize_session=False)
         )
 
@@ -441,15 +444,52 @@ class SqlQuoteRepository:
 
 def _version_values(version: QuoteVersion, *, sent: bool) -> dict[str, Any]:
     """Columnas de la versión; sin el envío hasta que sus líneas están guardadas."""
-    return {
+    values: dict[str, Any] = {
         "recipient_type": None if version.recipient_type is None else version.recipient_type.value,
         "dwelling_over_two_years": version.dwelling_over_two_years,
         "subject": version.subject,
         "conditions": version.conditions,
         "validity_days": version.validity_days,
-        "sent_at": version.sent_at if sent else None,
-        "valid_until": version.valid_until if sent else None,
     }
+    return values | _sent_values(version) if sent else values
+
+
+def _sent_values(version: QuoteVersion) -> dict[str, Any]:
+    """Lo que fija el envío: la hora, la validez y la copia de las partes."""
+    values: dict[str, Any] = {"sent_at": version.sent_at, "valid_until": version.valid_until}
+    parties = version.parties
+    if parties is None:
+        return values
+    recipient, issuer = parties.recipient, parties.issuer
+    return {
+        **values,
+        "recipient_name": recipient.name,
+        "recipient_tax_id": None if recipient.tax_id is None else recipient.tax_id.value,
+        "recipient_address": recipient.address,
+        "issuer_name": None if issuer is None else issuer.name,
+        "issuer_tax_id": (None if issuer is None or issuer.tax_id is None else issuer.tax_id.value),
+        "issuer_address": None if issuer is None else issuer.address,
+        **contact_values(parties.issuer_contact),
+    }
+
+
+def _to_parties(row: QuoteVersionRow) -> SentParties | None:
+    """None en un borrador y en las enviadas antes de que se copiaran (migración 0021)."""
+    if row.recipient_name is None:
+        return None
+    return SentParties(
+        recipient=_party_copy(row.recipient_name, row.recipient_tax_id, row.recipient_address),
+        issuer=(
+            None
+            if row.issuer_name is None
+            else _party_copy(row.issuer_name, row.issuer_tax_id, row.issuer_address)
+        ),
+        issuer_contact=to_contact(row),
+    )
+
+
+def _party_copy(name: str, tax_id: str | None, address: str | None) -> PartyCopy:
+    return PartyCopy(name, None if tax_id is None else TaxId(tax_id), address)
 
 
 def _source_values(prefix: str, source: PriceSource) -> dict[str, Any]:
@@ -500,6 +540,7 @@ def _to_version(row: QuoteVersionRow, lines: list[QuoteLine]) -> QuoteVersion:
         conditions=row.conditions,
         validity_days=row.validity_days,
         sent_at=row.sent_at,
+        parties=_to_parties(row),
     )
 
 

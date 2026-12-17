@@ -1,4 +1,4 @@
-"""/api/invoices: borradores, emisión, cobros y rectificativas (RF-FA-01 a 08 y 14, ``docs/08``).
+"""/api/invoices: borradores, emisión, cobros, rectificativas, PDF y libro (``docs/08``).
 
 Toda ruta trabaja con la cuenta de la sesión: un id de otra cuenta responde
 404, igual que uno que no existe (RN-10). Las escrituras exigen la cabecera
@@ -7,20 +7,29 @@ CSRF (middleware) y la suscripción activa (RN-12), y llevan el
 uso; aquí solo se traducen formas.
 """
 
+from datetime import date
 from typing import Annotated, Final
 from uuid import UUID
 
 import structlog
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Response, status
 
 from kapataz.api.dependencies import CurrentUser, Services
 from kapataz.api.errors import problem_openapi_responses
+from kapataz.api.file_response import (
+    CSV_MEDIA_TYPE,
+    PDF_MEDIA_TYPE,
+    XLSX_MEDIA_TYPE,
+    file_openapi_response,
+    file_response,
+)
 from kapataz.api.schemas.invoice_mapping import (
     claim_out,
     correction_in,
     correction_options_out,
     cursor_in,
     draft_in,
+    invoice_book_out,
     invoice_out,
     invoice_page_out,
     issue_summary_out,
@@ -35,6 +44,7 @@ from kapataz.api.schemas.invoices import (
     CorrectionIn,
     CorrectionOptionsOut,
     CorrectiveDraftIn,
+    InvoiceBookOut,
     InvoiceCreateIn,
     InvoiceDraftIn,
     InvoiceDraftsOut,
@@ -51,6 +61,7 @@ from kapataz.api.schemas.invoices import (
     QuoteInvoiceIn,
 )
 from kapataz.api.schemas.quote_mapping import money_in
+from kapataz.application.ports.invoice_book import InvoiceBookFormat
 from kapataz.application.ports.receivables import MAX_INVOICE_SEARCH_LENGTH, InvoiceFilter
 from kapataz.application.use_cases.invoices.issue_summary import IssueConfirmation
 from kapataz.application.use_cases.invoices.list_invoices import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
@@ -217,6 +228,61 @@ async def get_overdue_summary(user: CurrentUser, services: Services) -> OverdueO
     return overdue_out(await services.get_overdue_summary.execute(user.tenant_id))
 
 
+_PERIOD: Final = (
+    "Por fecha de expedición, con los dos días incluidos; sin `start` ni `end`, el trimestre en "
+    "curso en España. Solo las emitidas con la app: ni borradores ni facturas importadas."
+)
+_BAD_PERIOD: Final = (
+    "422 `/problemas/periodo-no-valido` si falta una de las dos fechas o están al revés, y "
+    "`/problemas/consulta-demasiado-amplia` si hay demasiadas facturas para un solo fichero."
+)
+_StartDay = Annotated[date | None, Query(description="Primer día del periodo.")]
+_EndDay = Annotated[date | None, Query(description="Último día del periodo.")]
+_BOOK_MEDIA_TYPES: Final = {
+    InvoiceBookFormat.XLSX: XLSX_MEDIA_TYPE,
+    InvoiceBookFormat.CSV: CSV_MEDIA_TYPE,
+}
+
+
+@router.get(
+    "/invoices/export",
+    summary="Descarga el libro de facturas emitidas, en Excel o CSV",
+    description=(
+        f"{_PERIOD} El Excel lleva una fila de totales, que es lo facturado; el CSV, no. No "
+        f"exige la suscripción activa (RN-12). {_BAD_PERIOD}"
+    ),
+    response_class=Response,
+    responses={
+        200: file_openapi_response("El fichero, como descarga.", XLSX_MEDIA_TYPE, CSV_MEDIA_TYPE),
+        **problem_openapi_responses(401, 422),
+    },
+)
+async def export_invoice_book(
+    user: CurrentUser,
+    services: Services,
+    file_format: Annotated[InvoiceBookFormat, Query(alias="format")] = InvoiceBookFormat.XLSX,
+    start: _StartDay = None,
+    end: _EndDay = None,
+) -> Response:
+    _bind("export_invoice_book")
+    exported = await services.export_invoice_book.execute(user.tenant_id, file_format, start, end)
+    return file_response(exported.content, exported.filename, _BOOK_MEDIA_TYPES[file_format])
+
+
+@router.get(
+    "/invoices/export/summary",
+    response_model=InvoiceBookOut,
+    summary="Cuántas facturas entran en la exportación y cuánto suman",
+    description=f"{_PERIOD} {_BAD_PERIOD}",
+    responses=problem_openapi_responses(401, 422),
+)
+async def get_export_summary(
+    user: CurrentUser, services: Services, start: _StartDay = None, end: _EndDay = None
+) -> InvoiceBookOut:
+    _bind("get_export_summary")
+    return invoice_book_out(await services.get_invoice_book.execute(user.tenant_id, start, end))
+
+
 @router.get(
     "/invoices/{invoice_id}",
     response_model=InvoiceOut,
@@ -227,6 +293,30 @@ async def get_overdue_summary(user: CurrentUser, services: Services) -> OverdueO
 async def get_invoice(invoice_id: UUID, user: CurrentUser, services: Services) -> InvoiceOut:
     _bind("get_invoice")
     return invoice_out(await services.get_invoice.execute(user.tenant_id, InvoiceId(invoice_id)))
+
+
+@router.get(
+    "/invoices/{invoice_id}/pdf",
+    summary="El PDF de una factura o la vista previa de su borrador",
+    description=(
+        "Se genera al pedirlo y no cambia nada. El de una emitida sale de lo que se guardó al "
+        "emitirla, así que es siempre el mismo. El de un borrador lleva la marca «BORRADOR» y no "
+        "tiene número: es solo para verlo (`Content-Disposition: inline`), no para compartirlo "
+        "ni descargarlo. En la demostración, los dos llevan «Documento de demostración». No "
+        f"exige la suscripción activa (RN-12). {_NOT_FOUND}"
+    ),
+    response_class=Response,
+    responses={
+        200: file_openapi_response("El PDF.", PDF_MEDIA_TYPE),
+        **problem_openapi_responses(401, 404, 422),
+    },
+)
+async def get_invoice_pdf(invoice_id: UUID, user: CurrentUser, services: Services) -> Response:
+    _bind("render_invoice_pdf")
+    invoice = await services.render_invoice_pdf.execute(user.tenant_id, InvoiceId(invoice_id))
+    return file_response(
+        invoice.pdf.content, invoice.pdf.filename, PDF_MEDIA_TYPE, inline=invoice.is_draft
+    )
 
 
 @router.put(
