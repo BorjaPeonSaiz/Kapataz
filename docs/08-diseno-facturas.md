@@ -487,6 +487,8 @@ La `ProposalCard` de 07 §8, con los mismos estados. Botón `primary`, nunca `fi
 
 Si el borrador se borró después: «Ese borrador ya no existe.», sin enlace.
 
+El backend de las tres herramientas se hizo en la fase 2.8b, con el alcance y las reglas de ADR-018 («Precisiones de la fase 2.8b»): la factura sin líneas adicionales ni garantía, la rectificativa sin el motivo del IVA y el cobro sin importe por lo que vence ya. La API devuelve en `PendingActionOut` los campos `invoice`, `correction` y `payment`, y en `result`, `exists` e `invoice_id`. Las tarjetas son de la fase 2.8c.
+
 ### 12.2 Enlaces del chat (RF-CO-03)
 
 Las fuentes que son una factura emitida o un presupuesto enlazan a su pantalla (`/facturas/:id`, `/presupuestos/:id`), con el chevron y el subrayado del documento del histórico y sin su insignia. Los clientes siguen sin enlace, porque no tienen vista. Hecho en la fase 2.8a; CA-CH-25 de `docs/06` ya lo recoge.

@@ -29,7 +29,7 @@ const json = (data: unknown, status = 200) =>
 const executed = (over: Partial<Proposal> = {}) =>
   proposal({
     status: "executed",
-    result: { kind: "quote", id: QUOTE_ID, number: "P-2026-0015" },
+    result: { kind: "quote", id: QUOTE_ID, number: "P-2026-0015", exists: true, invoice_id: null },
     ...over,
   });
 

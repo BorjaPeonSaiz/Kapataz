@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from kapataz.application.agent.action_executors import PendingActionExecutors
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.assistant.pending_action import PENDING_ACTION_TTL
 from tests.pending_action_support import (
@@ -74,7 +75,8 @@ def test_doble_clic_en_confirmar_ejecuta_una_sola_vez():
 
 
 def test_sin_ejecutor_responde_409_con_su_tipo_y_se_puede_descartar():
-    with harness() as h:
+    # Desde el Bloque 8 todas las escrituras tienen ejecutor: la red sigue ahí.
+    with harness(action_executors=PendingActionExecutors()) as h:
         tenant_id, user_id = _logged_in(h)
         action = _proposed(h, tenant_id, user_id)
         confirm = h.post(f"/api/pending-actions/{action.id}/confirm")
@@ -222,6 +224,9 @@ def test_leer_una_propuesta_da_su_estado_y_lo_que_creo():
         "kind": "payment",
         "id": str(action.id),
         "number": None,
+        "exists": True,
+        # Su carga no es la de un cobro de verdad: no se sabe de qué factura es.
+        "invoice_id": None,
     }
 
 

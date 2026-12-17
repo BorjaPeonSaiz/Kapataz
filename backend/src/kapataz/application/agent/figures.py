@@ -148,6 +148,26 @@ def amounts_in(text: str) -> frozenset[Decimal]:
     return frozenset(found)
 
 
+_USER_NUMBER = re.compile(rf"(?<![\w.,/-])(?P<number>{_NUMBER})(?![0-9]|[.,/-][0-9])")
+
+
+def user_amounts(text: str) -> frozenset[Decimal]:
+    """Todas las cifras que ha escrito el usuario en ``text``, con o sin moneda.
+
+    Es más amplia que ``amounts_in`` a propósito: «cóbrale 480» es un importe
+    aunque no lleve «€». Sirve para comprobar que un importe que propone el
+    agente (un anticipo, un cobro, un precio corregido) lo ha dicho el usuario
+    (ADR-018, «Precisiones del Bloque 8»). No cuenta una cifra pegada a un
+    identificador o a una fecha («F-2026-0012», «17/12/2026»); una cifra de
+    más que no es un importe («3 puntos») solo deja pasar ese mismo valor.
+    """
+    found: set[Decimal] = set()
+    for match in _USER_NUMBER.finditer(text):
+        if (value := parse_amount(match.group("number"))) is not None:
+            found.add(abs(value))
+    return frozenset(found)
+
+
 class FigureBook:
     """Los importes que han devuelto las herramientas en el turno, con su marcador.
 

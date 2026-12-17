@@ -705,7 +705,13 @@ describe("propuesta del asistente en el chat", () => {
         ["done"],
       ]),
     );
-    const result = { kind: "quote", id: DOC_ID, number: "P-2026-0015" } as const;
+    const result = {
+      kind: "quote",
+      id: DOC_ID,
+      number: "P-2026-0015",
+      exists: true,
+      invoice_id: null,
+    } as const;
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify(proposal({ status: "executed", result })), {
         headers: { "content-type": "application/json" },

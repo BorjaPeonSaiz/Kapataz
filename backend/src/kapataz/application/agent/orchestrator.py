@@ -64,7 +64,12 @@ from kapataz.application.agent.events import (
     TurnStarted,
 )
 from kapataz.application.agent.executors import ToolContext, ToolExecutor, ToolRegistry
-from kapataz.application.agent.figures import FigureBook, FigureGuard, amounts_in
+from kapataz.application.agent.figures import (
+    FigureBook,
+    FigureGuard,
+    amounts_in,
+    user_amounts,
+)
 from kapataz.application.agent.llm_binding import LlmBinder
 from kapataz.application.agent.privacy import ChatPrivacy
 from kapataz.application.agent.prompts import agent_system_prompt
@@ -337,6 +342,14 @@ class AgentOrchestrator:
                 agent_run_id=run_id,
                 now=now,
                 today=spain_date(now),
+                user_amounts=frozenset().union(
+                    user_amounts(prepared.message),
+                    *(
+                        user_amounts(m.content)
+                        for m in prepared.history
+                        if m.role is MessageRole.USER
+                    ),
+                ),
             ),
         )
         yield TurnStarted(prepared.conversation_id, run_id)

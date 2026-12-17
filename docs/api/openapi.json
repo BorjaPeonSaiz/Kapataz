@@ -1148,6 +1148,704 @@
                                 ],
                                 "description": "De `proponer_presupuesto`. Null en las demás, o si no se puede leer: entonces la tarjeta no se puede confirmar."
                               },
+                              "invoice": {
+                                "anyOf": [
+                                  {
+                                    "properties": {
+                                      "title": {
+                                        "type": "string",
+                                        "title": "Title"
+                                      },
+                                      "summary": {
+                                        "type": "string",
+                                        "title": "Summary"
+                                      },
+                                      "customer": {
+                                        "properties": {
+                                          "id": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "format": "uuid"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ],
+                                            "title": "Id"
+                                          },
+                                          "name": {
+                                            "type": "string",
+                                            "title": "Name"
+                                          },
+                                          "is_new": {
+                                            "type": "boolean",
+                                            "title": "Is New"
+                                          }
+                                        },
+                                        "type": "object",
+                                        "required": [
+                                          "id",
+                                          "name",
+                                          "is_new"
+                                        ],
+                                        "title": "ProposedCustomerOut",
+                                        "description": "``id`` es null si el cliente es nuevo: se crea al confirmar, solo con el nombre (P5)."
+                                      },
+                                      "quote": {
+                                        "anyOf": [
+                                          {
+                                            "properties": {
+                                              "id": {
+                                                "type": "string",
+                                                "format": "uuid",
+                                                "title": "Id"
+                                              },
+                                              "number": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ],
+                                                "title": "Number"
+                                              }
+                                            },
+                                            "type": "object",
+                                            "required": [
+                                              "id",
+                                              "number"
+                                            ],
+                                            "title": "ProposedReferenceOut"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "description": "El presupuesto que se factura."
+                                      },
+                                      "phase": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "full",
+                                              "advance",
+                                              "progress",
+                                              "final"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "title": "Phase"
+                                      },
+                                      "drafts": {
+                                        "items": {
+                                          "properties": {
+                                            "phase": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "full",
+                                                    "advance",
+                                                    "progress",
+                                                    "final"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ],
+                                              "title": "Phase",
+                                              "description": "Null en una factura suelta."
+                                            },
+                                            "lines": {
+                                              "items": {
+                                                "properties": {
+                                                  "description": {
+                                                    "type": "string",
+                                                    "title": "Description"
+                                                  },
+                                                  "quantity": {
+                                                    "type": "string",
+                                                    "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$",
+                                                    "title": "Quantity"
+                                                  },
+                                                  "unit": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ],
+                                                    "title": "Unit"
+                                                  },
+                                                  "unit_price": {
+                                                    "type": "string",
+                                                    "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                                    "title": "Unit Price",
+                                                    "description": "Sin IVA."
+                                                  },
+                                                  "discount": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ],
+                                                    "title": "Discount",
+                                                    "description": "Porcentaje de descuento, si lo lleva."
+                                                  },
+                                                  "amount": {
+                                                    "type": "string",
+                                                    "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                                    "title": "Amount",
+                                                    "description": "Base de la línea."
+                                                  },
+                                                  "price_source": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "catalog",
+                                                          "history_median",
+                                                          "similar_quote",
+                                                          "manual",
+                                                          "none"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ],
+                                                    "title": "Price Source",
+                                                    "description": "De dónde sale el precio en una factura suelta (ADR-023); null si sale de un presupuesto."
+                                                  }
+                                                },
+                                                "type": "object",
+                                                "required": [
+                                                  "description",
+                                                  "quantity",
+                                                  "unit",
+                                                  "unit_price",
+                                                  "discount",
+                                                  "amount",
+                                                  "price_source"
+                                                ],
+                                                "title": "ProposedInvoiceLineOut"
+                                              },
+                                              "type": "array",
+                                              "title": "Lines"
+                                            },
+                                            "base": {
+                                              "type": "string",
+                                              "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                              "title": "Base"
+                                            },
+                                            "tax": {
+                                              "type": "string",
+                                              "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                              "title": "Tax"
+                                            },
+                                            "total": {
+                                              "type": "string",
+                                              "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                              "title": "Total"
+                                            }
+                                          },
+                                          "type": "object",
+                                          "required": [
+                                            "phase",
+                                            "lines",
+                                            "base",
+                                            "tax",
+                                            "total"
+                                          ],
+                                          "title": "ProposedInvoiceDraftOut",
+                                          "description": "Un borrador que saldría, con sus importes calculados por el dominio."
+                                        },
+                                        "type": "array",
+                                        "title": "Drafts",
+                                        "description": "Uno, o dos si lo que se vende aparte va a otro tipo de IVA (D8)."
+                                      },
+                                      "warnings": {
+                                        "items": {
+                                          "properties": {
+                                            "code": {
+                                              "type": "string",
+                                              "const": "exceeds_pending",
+                                              "title": "Code"
+                                            },
+                                            "pending": {
+                                              "type": "string",
+                                              "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                              "title": "Pending"
+                                            },
+                                            "excess": {
+                                              "type": "string",
+                                              "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                              "title": "Excess"
+                                            }
+                                          },
+                                          "type": "object",
+                                          "required": [
+                                            "code",
+                                            "pending",
+                                            "excess"
+                                          ],
+                                          "title": "ProposalWarningOut",
+                                          "description": "RN-F-11: supera lo que queda por facturar; se confirma otra vez al emitir."
+                                        },
+                                        "type": "array",
+                                        "title": "Warnings"
+                                      }
+                                    },
+                                    "type": "object",
+                                    "required": [
+                                      "title",
+                                      "summary",
+                                      "customer",
+                                      "quote",
+                                      "phase",
+                                      "drafts",
+                                      "warnings"
+                                    ],
+                                    "title": "ProposedInvoiceOut",
+                                    "description": "La factura que se prepararía, tal como está firmada. Al confirmar, solo el borrador."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "De `proponer_factura`; igual."
+                              },
+                              "correction": {
+                                "anyOf": [
+                                  {
+                                    "properties": {
+                                      "title": {
+                                        "type": "string",
+                                        "title": "Title"
+                                      },
+                                      "summary": {
+                                        "type": "string",
+                                        "title": "Summary"
+                                      },
+                                      "invoice": {
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "title": "Id"
+                                          },
+                                          "number": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ],
+                                            "title": "Number"
+                                          }
+                                        },
+                                        "type": "object",
+                                        "required": [
+                                          "id",
+                                          "number"
+                                        ],
+                                        "title": "ProposedReferenceOut"
+                                      },
+                                      "customer_name": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "title": "Customer Name"
+                                      },
+                                      "cause": {
+                                        "type": "string",
+                                        "enum": [
+                                          "wrong_data",
+                                          "wrong_amount",
+                                          "work_changed",
+                                          "wrong_vat",
+                                          "not_due"
+                                        ],
+                                        "title": "Cause"
+                                      },
+                                      "reason": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "title": "Reason"
+                                      },
+                                      "correction_type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "substitution",
+                                          "difference"
+                                        ],
+                                        "title": "Correction Type"
+                                      },
+                                      "changes": {
+                                        "items": {
+                                          "properties": {
+                                            "description": {
+                                              "type": "string",
+                                              "title": "Description"
+                                            },
+                                            "quantity_before": {
+                                              "type": "string",
+                                              "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$",
+                                              "title": "Quantity Before"
+                                            },
+                                            "unit_price_before": {
+                                              "type": "string",
+                                              "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                              "title": "Unit Price Before"
+                                            },
+                                            "quantity_after": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ],
+                                              "title": "Quantity After"
+                                            },
+                                            "unit_price_after": {
+                                              "type": "string",
+                                              "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                              "title": "Unit Price After"
+                                            }
+                                          },
+                                          "type": "object",
+                                          "required": [
+                                            "description",
+                                            "quantity_before",
+                                            "unit_price_before",
+                                            "quantity_after",
+                                            "unit_price_after"
+                                          ],
+                                          "title": "ProposedLineChangeOut",
+                                          "description": "Cómo era una línea y cómo tenía que ser. ``quantity_after`` null: no se hizo."
+                                        },
+                                        "type": "array",
+                                        "title": "Changes",
+                                        "description": "Las líneas que cambian; vacía si se anula entera o cambian los datos."
+                                      },
+                                      "draft": {
+                                        "properties": {
+                                          "phase": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "full",
+                                                  "advance",
+                                                  "progress",
+                                                  "final"
+                                                ]
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ],
+                                            "title": "Phase",
+                                            "description": "Null en una factura suelta."
+                                          },
+                                          "lines": {
+                                            "items": {
+                                              "properties": {
+                                                "description": {
+                                                  "type": "string",
+                                                  "title": "Description"
+                                                },
+                                                "quantity": {
+                                                  "type": "string",
+                                                  "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$",
+                                                  "title": "Quantity"
+                                                },
+                                                "unit": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ],
+                                                  "title": "Unit"
+                                                },
+                                                "unit_price": {
+                                                  "type": "string",
+                                                  "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                                  "title": "Unit Price",
+                                                  "description": "Sin IVA."
+                                                },
+                                                "discount": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ],
+                                                  "title": "Discount",
+                                                  "description": "Porcentaje de descuento, si lo lleva."
+                                                },
+                                                "amount": {
+                                                  "type": "string",
+                                                  "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                                  "title": "Amount",
+                                                  "description": "Base de la línea."
+                                                },
+                                                "price_source": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "catalog",
+                                                        "history_median",
+                                                        "similar_quote",
+                                                        "manual",
+                                                        "none"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ],
+                                                  "title": "Price Source",
+                                                  "description": "De dónde sale el precio en una factura suelta (ADR-023); null si sale de un presupuesto."
+                                                }
+                                              },
+                                              "type": "object",
+                                              "required": [
+                                                "description",
+                                                "quantity",
+                                                "unit",
+                                                "unit_price",
+                                                "discount",
+                                                "amount",
+                                                "price_source"
+                                              ],
+                                              "title": "ProposedInvoiceLineOut"
+                                            },
+                                            "type": "array",
+                                            "title": "Lines"
+                                          },
+                                          "base": {
+                                            "type": "string",
+                                            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                            "title": "Base"
+                                          },
+                                          "tax": {
+                                            "type": "string",
+                                            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                            "title": "Tax"
+                                          },
+                                          "total": {
+                                            "type": "string",
+                                            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                            "title": "Total"
+                                          }
+                                        },
+                                        "type": "object",
+                                        "required": [
+                                          "phase",
+                                          "lines",
+                                          "base",
+                                          "tax",
+                                          "total"
+                                        ],
+                                        "title": "ProposedInvoiceDraftOut",
+                                        "description": "Un borrador que saldría, con sus importes calculados por el dominio."
+                                      },
+                                      "balance_after": {
+                                        "properties": {
+                                          "status": {
+                                            "type": "string",
+                                            "enum": [
+                                              "pending",
+                                              "partially_paid",
+                                              "paid",
+                                              "nothing_due",
+                                              "refund_due"
+                                            ],
+                                            "title": "Status"
+                                          },
+                                          "pending": {
+                                            "type": "string",
+                                            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                            "title": "Pending"
+                                          },
+                                          "refundable": {
+                                            "type": "string",
+                                            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                            "title": "Refundable"
+                                          }
+                                        },
+                                        "type": "object",
+                                        "required": [
+                                          "status",
+                                          "pending",
+                                          "refundable"
+                                        ],
+                                        "title": "ProposedBalanceOut",
+                                        "description": "El saldo que quedaría al emitir la rectificativa (ADR-037)."
+                                      }
+                                    },
+                                    "type": "object",
+                                    "required": [
+                                      "title",
+                                      "summary",
+                                      "invoice",
+                                      "customer_name",
+                                      "cause",
+                                      "reason",
+                                      "correction_type",
+                                      "changes",
+                                      "draft",
+                                      "balance_after"
+                                    ],
+                                    "title": "ProposedCorrectionOut",
+                                    "description": "La rectificativa que se prepararía. Al confirmar, solo el borrador."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "De `proponer_rectificativa`; igual."
+                              },
+                              "payment": {
+                                "anyOf": [
+                                  {
+                                    "properties": {
+                                      "title": {
+                                        "type": "string",
+                                        "title": "Title"
+                                      },
+                                      "summary": {
+                                        "type": "string",
+                                        "title": "Summary"
+                                      },
+                                      "invoice": {
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "title": "Id"
+                                          },
+                                          "number": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ],
+                                            "title": "Number"
+                                          }
+                                        },
+                                        "type": "object",
+                                        "required": [
+                                          "id",
+                                          "number"
+                                        ],
+                                        "title": "ProposedReferenceOut"
+                                      },
+                                      "customer_name": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "title": "Customer Name"
+                                      },
+                                      "amount": {
+                                        "type": "string",
+                                        "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                        "title": "Amount"
+                                      },
+                                      "paid_at": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "title": "Paid At"
+                                      },
+                                      "method": {
+                                        "type": "string",
+                                        "enum": [
+                                          "cash",
+                                          "card",
+                                          "transfer",
+                                          "bizum",
+                                          "cheque",
+                                          "deposit"
+                                        ],
+                                        "title": "Method"
+                                      },
+                                      "pending_after": {
+                                        "type": "string",
+                                        "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                        "title": "Pending After",
+                                        "description": "Lo que quedará por cobrar; negativo, a devolver."
+                                      },
+                                      "method_warning": {
+                                        "type": "boolean",
+                                        "title": "Method Warning",
+                                        "description": "Efectivo o Bizum en una obra al 10 %: se avisa, no se impide (RN-F-13)."
+                                      }
+                                    },
+                                    "type": "object",
+                                    "required": [
+                                      "title",
+                                      "summary",
+                                      "invoice",
+                                      "customer_name",
+                                      "amount",
+                                      "paid_at",
+                                      "method",
+                                      "pending_after",
+                                      "method_warning"
+                                    ],
+                                    "title": "ProposedPaymentOut",
+                                    "description": "El cobro que se apuntaría. Al confirmar, queda apuntado."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "De `proponer_cobro`; igual."
+                              },
                               "result": {
                                 "anyOf": [
                                   {
@@ -1176,14 +1874,34 @@
                                           }
                                         ],
                                         "title": "Number",
-                                        "description": "Número del presupuesto creado; null en lo demás."
+                                        "description": "Número del presupuesto o de la factura, si ya lo tiene; null en un borrador de factura y en un cobro."
+                                      },
+                                      "exists": {
+                                        "type": "boolean",
+                                        "title": "Exists",
+                                        "description": "False si lo creado ya no existe: un borrador se puede borrar después (CA-FA-53). Entonces la tarjeta lo dice y no enlaza."
+                                      },
+                                      "invoice_id": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "uuid"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "title": "Invoice Id",
+                                        "description": "La factura a la que lleva la tarjeta: la creada o la del cobro. Null en un presupuesto y en una factura que ya no existe."
                                       }
                                     },
                                     "type": "object",
                                     "required": [
                                       "kind",
                                       "id",
-                                      "number"
+                                      "number",
+                                      "exists",
+                                      "invoice_id"
                                     ],
                                     "title": "PendingActionResultOut",
                                     "description": "Lo que creó la propuesta al confirmarla."
@@ -1207,6 +1925,9 @@
                               "resolved_at",
                               "executed_at",
                               "quote",
+                              "invoice",
+                              "correction",
+                              "payment",
                               "result"
                             ],
                             "title": "PendingActionOut",
@@ -11806,6 +12527,39 @@
             ],
             "description": "De `proponer_presupuesto`. Null en las demás, o si no se puede leer: entonces la tarjeta no se puede confirmar."
           },
+          "invoice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposedInvoiceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "De `proponer_factura`; igual."
+          },
+          "correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposedCorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "De `proponer_rectificativa`; igual."
+          },
+          "payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposedPaymentOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "De `proponer_cobro`; igual."
+          },
           "result": {
             "anyOf": [
               {
@@ -11830,6 +12584,9 @@
           "resolved_at",
           "executed_at",
           "quote",
+          "invoice",
+          "correction",
+          "payment",
           "result"
         ],
         "title": "PendingActionOut",
@@ -11861,14 +12618,34 @@
               }
             ],
             "title": "Number",
-            "description": "Número del presupuesto creado; null en lo demás."
+            "description": "Número del presupuesto o de la factura, si ya lo tiene; null en un borrador de factura y en un cobro."
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists",
+            "description": "False si lo creado ya no existe: un borrador se puede borrar después (CA-FA-53). Entonces la tarjeta lo dice y no enlaza."
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id",
+            "description": "La factura a la que lleva la tarjeta: la creada o la del cobro. Null en un presupuesto y en una factura que ya no existe."
           }
         },
         "type": "object",
         "required": [
           "kind",
           "id",
-          "number"
+          "number",
+          "exists",
+          "invoice_id"
         ],
         "title": "PendingActionResultOut",
         "description": "Lo que creó la propuesta al confirmarla."
@@ -12329,6 +13106,151 @@
         ],
         "title": "ProfessionalOut"
       },
+      "ProposalWarningOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "exceeds_pending",
+            "title": "Code"
+          },
+          "pending": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Pending"
+          },
+          "excess": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Excess"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "pending",
+          "excess"
+        ],
+        "title": "ProposalWarningOut",
+        "description": "RN-F-11: supera lo que queda por facturar; se confirma otra vez al emitir."
+      },
+      "ProposedBalanceOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "partially_paid",
+              "paid",
+              "nothing_due",
+              "refund_due"
+            ],
+            "title": "Status"
+          },
+          "pending": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Pending"
+          },
+          "refundable": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Refundable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "pending",
+          "refundable"
+        ],
+        "title": "ProposedBalanceOut",
+        "description": "El saldo que quedaría al emitir la rectificativa (ADR-037)."
+      },
+      "ProposedCorrectionOut": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "invoice": {
+            "$ref": "#/components/schemas/ProposedReferenceOut"
+          },
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
+          },
+          "cause": {
+            "type": "string",
+            "enum": [
+              "wrong_data",
+              "wrong_amount",
+              "work_changed",
+              "wrong_vat",
+              "not_due"
+            ],
+            "title": "Cause"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "correction_type": {
+            "type": "string",
+            "enum": [
+              "substitution",
+              "difference"
+            ],
+            "title": "Correction Type"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ProposedLineChangeOut"
+            },
+            "type": "array",
+            "title": "Changes",
+            "description": "Las líneas que cambian; vacía si se anula entera o cambian los datos."
+          },
+          "draft": {
+            "$ref": "#/components/schemas/ProposedInvoiceDraftOut"
+          },
+          "balance_after": {
+            "$ref": "#/components/schemas/ProposedBalanceOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "summary",
+          "invoice",
+          "customer_name",
+          "cause",
+          "reason",
+          "correction_type",
+          "changes",
+          "draft",
+          "balance_after"
+        ],
+        "title": "ProposedCorrectionOut",
+        "description": "La rectificativa que se prepararía. Al confirmar, solo el borrador."
+      },
       "ProposedCustomerOut": {
         "properties": {
           "id": {
@@ -12360,6 +13282,326 @@
         ],
         "title": "ProposedCustomerOut",
         "description": "``id`` es null si el cliente es nuevo: se crea al confirmar, solo con el nombre (P5)."
+      },
+      "ProposedInvoiceDraftOut": {
+        "properties": {
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "full",
+                  "advance",
+                  "progress",
+                  "final"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase",
+            "description": "Null en una factura suelta."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ProposedInvoiceLineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Base"
+          },
+          "tax": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Tax"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phase",
+          "lines",
+          "base",
+          "tax",
+          "total"
+        ],
+        "title": "ProposedInvoiceDraftOut",
+        "description": "Un borrador que saldría, con sus importes calculados por el dominio."
+      },
+      "ProposedInvoiceLineOut": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$",
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "unit_price": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Unit Price",
+            "description": "Sin IVA."
+          },
+          "discount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount",
+            "description": "Porcentaje de descuento, si lo lleva."
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Amount",
+            "description": "Base de la línea."
+          },
+          "price_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "catalog",
+                  "history_median",
+                  "similar_quote",
+                  "manual",
+                  "none"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Source",
+            "description": "De dónde sale el precio en una factura suelta (ADR-023); null si sale de un presupuesto."
+          }
+        },
+        "type": "object",
+        "required": [
+          "description",
+          "quantity",
+          "unit",
+          "unit_price",
+          "discount",
+          "amount",
+          "price_source"
+        ],
+        "title": "ProposedInvoiceLineOut"
+      },
+      "ProposedInvoiceOut": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/ProposedCustomerOut"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposedReferenceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "El presupuesto que se factura."
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "full",
+                  "advance",
+                  "progress",
+                  "final"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "drafts": {
+            "items": {
+              "$ref": "#/components/schemas/ProposedInvoiceDraftOut"
+            },
+            "type": "array",
+            "title": "Drafts",
+            "description": "Uno, o dos si lo que se vende aparte va a otro tipo de IVA (D8)."
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalWarningOut"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "summary",
+          "customer",
+          "quote",
+          "phase",
+          "drafts",
+          "warnings"
+        ],
+        "title": "ProposedInvoiceOut",
+        "description": "La factura que se prepararía, tal como está firmada. Al confirmar, solo el borrador."
+      },
+      "ProposedLineChangeOut": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "quantity_before": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$",
+            "title": "Quantity Before"
+          },
+          "unit_price_before": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Unit Price Before"
+          },
+          "quantity_after": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,5})(\\.[0-9]{1,3})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity After"
+          },
+          "unit_price_after": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Unit Price After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "description",
+          "quantity_before",
+          "unit_price_before",
+          "quantity_after",
+          "unit_price_after"
+        ],
+        "title": "ProposedLineChangeOut",
+        "description": "Cómo era una línea y cómo tenía que ser. ``quantity_after`` null: no se hizo."
+      },
+      "ProposedPaymentOut": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "invoice": {
+            "$ref": "#/components/schemas/ProposedReferenceOut"
+          },
+          "customer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Name"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Amount"
+          },
+          "paid_at": {
+            "type": "string",
+            "format": "date",
+            "title": "Paid At"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "card",
+              "transfer",
+              "bizum",
+              "cheque",
+              "deposit"
+            ],
+            "title": "Method"
+          },
+          "pending_after": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Pending After",
+            "description": "Lo que quedará por cobrar; negativo, a devolver."
+          },
+          "method_warning": {
+            "type": "boolean",
+            "title": "Method Warning",
+            "description": "Efectivo o Bizum en una obra al 10 %: se avisa, no se impide (RN-F-13)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "summary",
+          "invoice",
+          "customer_name",
+          "amount",
+          "paid_at",
+          "method",
+          "pending_after",
+          "method_warning"
+        ],
+        "title": "ProposedPaymentOut",
+        "description": "El cobro que se apuntaría. Al confirmar, queda apuntado."
       },
       "ProposedQuoteLineOut": {
         "properties": {
@@ -12482,6 +13724,32 @@
         ],
         "title": "ProposedQuoteOut",
         "description": "El presupuesto que se crearía, tal como está firmado. Los importes son del dominio."
+      },
+      "ProposedReferenceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number"
+        ],
+        "title": "ProposedReferenceOut"
       },
       "QuoteAdvanceIn": {
         "properties": {

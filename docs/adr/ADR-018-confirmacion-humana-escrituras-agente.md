@@ -147,3 +147,15 @@ Aprobadas por Borja con D5 de la propuesta 02. No cambian la decisión. Se progr
 - **Al confirmar se vuelve a validar:** el estado del presupuesto o de la factura, lo pendiente de cobro (RN-F-10) y lo pendiente de facturar (RN-F-11). Si ha cambiado, 409 `propuesta-desactualizada`.
 - **Aviso al superar lo presupuestado:** sale en la tarjeta, y se confirma otra vez al emitir.
 - **Resultado:** la factura y la rectificativa, `invoice`; el cobro, `payment`, con enlace a su factura. Un borrador se puede borrar después, así que la tarjeta tiene que saber decir que ya no existe.
+
+## Precisiones de la fase 2.8b (Borja, 17/12/2026)
+
+No cambian la decisión; concretan cómo se cumple en el Bloque 8.
+
+- **Alcance de `proponer_factura`:** una factura suelta a un cliente existente, con precios de ADR-023, y las cuatro fases de un presupuesto (completa, anticipo, certificación y final). Las líneas de una certificación se citan por concepto y el servidor busca la del presupuesto; si no la encuentra o hay varias iguales, la llamada se rechaza. Sin líneas adicionales ni garantía: se añaden en el editor del borrador.
+- **Factura suelta sin precio:** si alguna línea no tiene precio en el catálogo ni en el histórico, la llamada se rechaza; no se crea una factura con importe 0.
+- **Alcance de `proponer_rectificativa`:** todos los motivos menos el IVA mal aplicado, que se corrige desde «Corregir la factura». Las líneas se citan por concepto; un precio corregido solo vale si el usuario lo ha escrito, como el importe de un anticipo.
+- **Cifras del usuario:** el servidor reúne las cifras de los mensajes del usuario de la conversación, en bruto, antes de seudonimizar, y sin contar las que forman parte de un número de documento («F-2026-0012»). Un importe que no esté entre ellas se rechaza.
+- **Cobro sin importe:** se propone por lo que vence ya (`due_now`), no por todo lo pendiente; si no vence nada, la llamada se rechaza.
+- **Al confirmar se recalcula todo** con la misma función que usa la pantalla y se compara con lo firmado: los borradores, el cambio de la rectificativa o lo que quedará pendiente tras el cobro. Si algo difiere, 409 `propuesta-desactualizada` y no queda nada hecho.
+- **Resultado en la API:** `result.exists` dice si lo creado sigue existiendo (un borrador borrado da `false`) y `result.invoice_id`, de qué factura es un cobro.

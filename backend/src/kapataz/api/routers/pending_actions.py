@@ -41,7 +41,7 @@ async def _view(
     services: AppServices, user: AuthenticatedUser, action_id: PendingActionId
 ) -> PendingActionOut:
     view = await services.get_pending_action.execute(user, action_id)
-    return pending_action_out(view.action, result_number=view.result_number)
+    return pending_action_out(view)
 
 
 @router.get(

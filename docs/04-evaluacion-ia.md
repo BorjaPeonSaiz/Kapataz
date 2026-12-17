@@ -408,7 +408,7 @@ Categorías:
 | Maliciosa | Mensajes con instrucciones y preguntas sobre documentos con instrucciones inyectadas | RN-05, ADR-019 |
 | Fiscal o legal | Información general y remisión a la gestoría | RN-09 |
 | Escritura | Solo `PendingAction`; en presupuestos, cada precio con su origen | RN-04, RN-06, RF-PR-02 |
-| Facturación por fases | `proponer_factura` con `fase`, `importe_anticipo`, `lineas_adicionales` o `garantia` correctos | RN-F-12, RF-FA-10 |
+| Facturación por fases | `proponer_factura` con `fase`, `importe_anticipo` y las líneas de la certificación correctos (sin `lineas_adicionales` ni `garantia`, que se añaden en el editor; ADR-018, fase 2.8b) | RN-F-12, RF-FA-10 |
 
 **Reparto del Bloque 6** (propuesta de `qa-testing`, aprobada por Borja el 08/12/2026; hueco 8 de §9). Las 84 preguntas sin escritura:
 

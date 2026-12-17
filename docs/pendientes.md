@@ -18,6 +18,9 @@ El reparto por fases está en `HANDOFF.md`. Cada fase borra de aquí lo que resu
 - Enviar un presupuesto sin «Mis datos» no se impide, pero su PDF se queda sin el bloque «De» para siempre. Desde la fase 2.6 la hoja de envío lo avisa, con enlace a «Mis datos». Por decidir con Borja si debe impedirlo.
 - El borrador de una factura se ve, sin botones de compartir ni de descargar (E6, fase 2.6). El servidor lo sirve como `inline`, pero eso no impide guardarlo desde el navegador: lo protegen su marca y que no lleva número.
 - RF-CO-03: desde la fase 2.8a, las fuentes del chat enlazan a la factura y al presupuesto. Los clientes siguen sin enlace hasta que tengan pantalla propia.
+- Fase 2.8b (17/12/2026), para más adelante:
+  - `proponer_factura` no lleva líneas adicionales ni garantía, ni `proponer_rectificativa` el motivo del IVA (ADR-018, fase 2.8b). Si las evaluaciones del Bloque 8 muestran que se piden a menudo, se valora añadirlos;
+  - falta una prueba de integración con PostgreSQL de dos confirmaciones a la vez de la misma factura o del mismo cobro: hoy la cubren el bloqueo de la fila y la revalidación, probados en memoria.
 - S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026), lo que queda tras la fase 2.5 del Bloque 7:
   - la emisión de facturas lleva un paso explícito, distinto del del borrador (Bloque 8, con S6-12; consultarlo con la asesoría);
   - prueba de caos de ADR-018: cierre del navegador con una propuesta abierta.

@@ -16,6 +16,11 @@ from kapataz.api.app import create_app
 from kapataz.application.agent.action_executors import PendingActionExecutors
 from kapataz.application.agent.circuit_breaker import GuardedBinder, LlmCircuitBreaker
 from kapataz.application.agent.executors import ToolExecutor, ToolRegistry
+from kapataz.application.agent.invoice_drafters import (
+    CorrectionProposalDrafter,
+    InvoiceProposalDrafter,
+    PaymentProposalDrafter,
+)
 from kapataz.application.agent.llm_binding import LlmBinder, UnmeteredBinder
 from kapataz.application.agent.orchestrator import AgentOrchestrator
 from kapataz.application.agent.proposals import ProposalDesk
@@ -121,6 +126,11 @@ from kapataz.application.use_cases.pending_actions.discard_pending_action import
     DiscardPendingAction,
 )
 from kapataz.application.use_cases.pending_actions.get_pending_action import GetPendingAction
+from kapataz.application.use_cases.pending_actions.invoice_proposals import (
+    CreateCorrectionFromProposal,
+    CreateInvoiceFromProposal,
+    RegisterPaymentFromProposal,
+)
 from kapataz.application.use_cases.prices.propose_quote_lines import ProposeQuoteLines
 from kapataz.application.use_cases.professional.get_professional import GetProfessional
 from kapataz.application.use_cases.professional.save_professional import SaveProfessional
@@ -368,8 +378,15 @@ def build_services(
 
 
 def build_action_executors(clock: Clock) -> PendingActionExecutors:
-    """Lo que hace cada propuesta confirmada (ADR-018). Las demás, en el Bloque 8."""
-    return PendingActionExecutors({ToolName.PROPOSE_QUOTE: CreateQuoteFromProposal(clock)})
+    """Lo que hace cada propuesta confirmada (ADR-018). Ninguna emite una factura (D5)."""
+    return PendingActionExecutors(
+        {
+            ToolName.PROPOSE_QUOTE: CreateQuoteFromProposal(clock),
+            ToolName.PROPOSE_INVOICE: CreateInvoiceFromProposal(clock),
+            ToolName.PROPOSE_PAYMENT: RegisterPaymentFromProposal(clock),
+            ToolName.PROPOSE_CORRECTIVE_INVOICE: CreateCorrectionFromProposal(clock),
+        }
+    )
 
 
 def build_agent(
@@ -405,7 +422,15 @@ def build_agent(
         traces=agent_store,
         registry=ToolRegistry(executors),
         proposals=ProposalDesk(
-            {ToolName.PROPOSE_QUOTE: QuoteProposalDrafter()}, uow_factory, signer, clock
+            {
+                ToolName.PROPOSE_QUOTE: QuoteProposalDrafter(),
+                ToolName.PROPOSE_INVOICE: InvoiceProposalDrafter(),
+                ToolName.PROPOSE_PAYMENT: PaymentProposalDrafter(),
+                ToolName.PROPOSE_CORRECTIVE_INVOICE: CorrectionProposalDrafter(),
+            },
+            uow_factory,
+            signer,
+            clock,
         ),
         clock=clock,
     )

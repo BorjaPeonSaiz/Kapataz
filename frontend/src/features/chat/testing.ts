@@ -73,6 +73,9 @@ export function proposal(over: Partial<Proposal> = {}): Proposal {
     resolved_at: null,
     executed_at: null,
     quote: proposedQuote(),
+    invoice: null,
+    correction: null,
+    payment: null,
     result: null,
     ...over,
   };

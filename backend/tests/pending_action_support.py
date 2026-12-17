@@ -1,7 +1,7 @@
 """Propuestas del agente para las pruebas de confirmar y descartar (ADR-018).
 
-Para lo que no depende de la herramienta: la propuesta (un cobro, que aún no
-tiene ejecutor, Bloque 8) la crea
+Para lo que no depende de la herramienta: la propuesta (un cobro con una carga
+que no es la de su herramienta) la crea
 el dominio (``PendingAction.propose``) con la firma de la configuración de
 pruebas y se guarda directamente en el repositorio. ``RecordingExecutor`` hace
 de ejecutor de una herramienta de escritura y apunta cada ejecución.

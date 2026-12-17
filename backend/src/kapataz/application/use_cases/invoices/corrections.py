@@ -13,6 +13,7 @@ acaba de corregir.
 
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
@@ -28,6 +29,7 @@ from kapataz.application.use_cases.invoices.common import (
     source_quote,
 )
 from kapataz.domain.accounts.model import TenantId, UserId
+from kapataz.domain.assistant.ids import PendingActionId
 from kapataz.domain.audit.model import AuditEventType
 from kapataz.domain.billing.codes import BillingPhase, LineOrigin
 from kapataz.domain.billing.correction import (
@@ -121,22 +123,60 @@ class CreateCorrection:
         await require_active_subscription(self._subscriptions, tenant_id)
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
-            await uow.billing_chain.lock_head()
-            target, group = await _target(uow, invoice_id)
-            await _require_no_draft(uow, group)
-            quote = await source_quote(uow, target.invoice)
-            now = self._clock.now()
-            draft = prepare_correction(
-                target,
-                request,
-                new_id=InvoiceId(self._new_id()),
-                created_at=now,
-                quoted=() if quote is None else cited_version(quote, target.invoice).lines,
+            draft = await create_correction_in(
+                uow,
+                user_id=user_id,
+                invoice_id=invoice_id,
+                request=request,
+                clock=self._clock,
+                new_id=self._new_id,
             )
-            await _add(uow, draft, user_id, self._clock, self._new_id)
-            view = await invoice_view(uow, draft, today=spain_date(now))
+            view = await invoice_view(uow, draft, today=spain_date(self._clock.now()))
             await uow.commit()
         return view
+
+
+async def preview_correction(
+    uow: UnitOfWork,
+    invoice_id: InvoiceId,
+    request: CorrectionRequest,
+    *,
+    new_id: Callable[[], UUID],
+    now: datetime,
+) -> tuple[CorrectionTarget, CorrectiveInvoice]:
+    """La factura que se corrige y el borrador que saldría, sin guardar nada.
+
+    Los mismos errores que al crearlo: ``CorrectionNotAvailableError`` si ese
+    motivo no se puede usar o ya hay un borrador de rectificativa.
+    """
+    target, group = await _target(uow, invoice_id)
+    await _require_no_draft(uow, group)
+    quote = await source_quote(uow, target.invoice)
+    draft = prepare_correction(
+        target,
+        request,
+        new_id=InvoiceId(new_id()),
+        created_at=now,
+        quoted=() if quote is None else cited_version(quote, target.invoice).lines,
+    )
+    return target, draft
+
+
+async def create_correction_in(
+    uow: UnitOfWork,
+    *,
+    user_id: UserId,
+    invoice_id: InvoiceId,
+    request: CorrectionRequest,
+    clock: Clock,
+    new_id: Callable[[], UUID],
+    pending_action_id: PendingActionId | None = None,
+) -> CorrectiveInvoice:
+    """El borrador de la rectificativa en la transacción de ``uow``; sin ``commit``."""
+    await uow.billing_chain.lock_head()
+    _, draft = await preview_correction(uow, invoice_id, request, new_id=new_id, now=clock.now())
+    await _add(uow, draft, user_id, clock, new_id, pending_action_id)
+    return draft
 
 
 class CorrectOverbilling:
@@ -234,6 +274,7 @@ async def _add(
     user_id: UserId,
     clock: Clock,
     new_id: Callable[[], UUID],
+    pending_action_id: PendingActionId | None = None,
 ) -> None:
     await uow.invoices.add_draft(draft)
     await record_event(
@@ -243,4 +284,5 @@ async def _add(
         event_type=AuditEventType.INVOICE_DRAFT_CREATED,
         clock=clock,
         new_id=new_id,
+        pending_action_id=pending_action_id,
     )

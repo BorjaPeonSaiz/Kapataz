@@ -12,6 +12,7 @@ se vende aparte se prepara con la final.
 
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
@@ -20,6 +21,7 @@ from kapataz.application.use_cases.documents.common import require_active_subscr
 from kapataz.application.use_cases.invoices.common import InvoiceView, invoice_view, record_event
 from kapataz.application.use_cases.quotes.common import QuoteLineNotFoundError, require_customer
 from kapataz.domain.accounts.model import TenantId, UserId
+from kapataz.domain.assistant.ids import PendingActionId
 from kapataz.domain.audit.model import AuditEventType
 from kapataz.domain.billing.codes import BillingPhase
 from kapataz.domain.billing.errors import QuoteNotFoundError
@@ -85,7 +87,7 @@ class CreateInvoiceDraft:
                 created_at=self._clock.now(),
                 description=description,
             )
-            await _add(uow, draft, user_id, None, self._clock, self._new_id)
+            await add_draft(uow, draft, user_id, None, self._clock, self._new_id)
             view = await invoice_view(uow, draft, today=spain_date(self._clock.now()))
             await uow.commit()
         return view
@@ -135,71 +137,106 @@ class InvoiceQuote:
         await require_active_subscription(self._subscriptions, tenant_id)
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
-            quote = await uow.quotes.get_for_update(quote_id)
-            if quote is None:
-                raise QuoteNotFoundError("El presupuesto no existe.")
-            invoices = await uow.invoices.list_for_quote(quote_id)
-            require_phase(quote, invoices, request.phase)
-            drafts = self._drafts(quote, invoices, request)
-            for draft in drafts:
-                await _add(uow, draft, user_id, quote_id, self._clock, self._new_id)
+            drafts = await invoice_quote_in(
+                uow,
+                user_id=user_id,
+                quote_id=quote_id,
+                request=request,
+                clock=self._clock,
+                new_id=self._new_id,
+            )
             # Con todos ya guardados: cada uno cuenta para lo pendiente del otro.
             today = spain_date(self._clock.now())
             views = [await invoice_view(uow, draft, today=today) for draft in drafts]
             await uow.commit()
         return tuple(views)
 
-    def _drafts(
-        self, quote: Quote, invoices: Collection[Invoice], request: PhaseRequest
-    ) -> list[Invoice]:
-        version = quote.current_version
-        phase = request.phase
-        if phase is BillingPhase.FULL:
-            # El tipo de la obra sale del presupuesto entero; después se reparte.
-            treatment = _treatment(quote, BillingPhase.PROGRESS, (), request)
-            groups = split_by_vat(full_invoice_lines(quote, invoices), treatment)
-            return [self._draft(quote, phase, group.treatment, group.lines) for group in groups]
-        if phase is BillingPhase.FINAL:
-            realized = realized_lines(quote, invoices)
-            treatment = _treatment(quote, phase, realized, request)
-            drafts = [self._draft(quote, phase, treatment, final_lines(realized, invoices))]
-            if outside_is_pending(quote, invoices):
-                sold = tuple(x.to_invoice_line() for x in version.lines if x.outside_works)
-                drafts.append(self._draft(quote, BillingPhase.FULL, _GENERAL, sold))
-            return drafts
-        if request.gross_amount is not None:
-            treatment = _treatment(quote, phase, (), request)
-            subject = version.subject
-            text = "Anticipo" if subject is None else f"Anticipo de {subject}"
-            line = advance_line(request.gross_amount, treatment, text)
-            return [self._draft(quote, phase, treatment, (line,), request.gross_amount)]
-        if not request.done.keys() <= {line.id for line in version.lines}:
-            raise QuoteLineNotFoundError("La línea no es del presupuesto.")
-        lines = progress_lines(version, request.done)
-        return [self._draft(quote, phase, _treatment(quote, phase, lines, request), lines)]
 
-    def _draft(
-        self,
-        quote: Quote,
+async def invoice_quote_in(
+    uow: UnitOfWork,
+    *,
+    user_id: UserId,
+    quote_id: QuoteId,
+    request: PhaseRequest,
+    clock: Clock,
+    new_id: Callable[[], UUID],
+    pending_action_id: PendingActionId | None = None,
+) -> tuple[Invoice, ...]:
+    """Los borradores de la fase en la transacción de ``uow``, con la cuenta ya fijada.
+
+    Sin ``commit``. Con ``pending_action_id``, los prepara una propuesta del
+    agente ya confirmada (ADR-018).
+    """
+    quote = await uow.quotes.get_for_update(quote_id)
+    if quote is None:
+        raise QuoteNotFoundError("El presupuesto no existe.")
+    invoices = await uow.invoices.list_for_quote(quote_id)
+    drafts = phase_drafts(quote, invoices, request, new_id=new_id, now=clock.now())
+    for draft in drafts:
+        await add_draft(uow, draft, user_id, quote_id, clock, new_id, pending_action_id)
+    return tuple(drafts)
+
+
+def phase_drafts(
+    quote: Quote,
+    invoices: Collection[Invoice],
+    request: PhaseRequest,
+    *,
+    new_id: Callable[[], UUID],
+    now: datetime,
+) -> list[Invoice]:
+    """Los borradores de una fase del presupuesto, sin guardar: primero el de la obra.
+
+    ``PhaseNotAvailableError`` si esa fase no se puede preparar ahora. La usa
+    también la propuesta del agente, que no escribe nada.
+    """
+    require_phase(quote, invoices, request.phase)
+    version = quote.current_version
+    phase = request.phase
+
+    def draft(
         phase: BillingPhase,
         treatment: VatTreatment,
         lines: tuple[LineItem, ...],
         gross_amount: Money | None = None,
     ) -> Invoice:
-        version = quote.current_version
         return Invoice(
-            id=InvoiceId(self._new_id()),
+            id=InvoiceId(new_id()),
             tenant_id=quote.tenant_id,
             customer_id=quote.customer_id,
             series=Series.invoices(),
             treatment=treatment,
             lines=lines,
-            created_at=self._clock.now(),
+            created_at=now,
             description=version.subject,
             phase_type=phase,
             quote_version_id=version.id,
             gross_amount=gross_amount,
         )
+
+    if phase is BillingPhase.FULL:
+        # El tipo de la obra sale del presupuesto entero; después se reparte.
+        treatment = _treatment(quote, BillingPhase.PROGRESS, (), request)
+        groups = split_by_vat(full_invoice_lines(quote, invoices), treatment)
+        return [draft(phase, group.treatment, group.lines) for group in groups]
+    if phase is BillingPhase.FINAL:
+        realized = realized_lines(quote, invoices)
+        treatment = _treatment(quote, phase, realized, request)
+        drafts = [draft(phase, treatment, final_lines(realized, invoices))]
+        if outside_is_pending(quote, invoices):
+            sold = tuple(x.to_invoice_line() for x in version.lines if x.outside_works)
+            drafts.append(draft(BillingPhase.FULL, _GENERAL, sold))
+        return drafts
+    if request.gross_amount is not None:
+        treatment = _treatment(quote, phase, (), request)
+        subject = version.subject
+        text = "Anticipo" if subject is None else f"Anticipo de {subject}"
+        line = advance_line(request.gross_amount, treatment, text)
+        return [draft(phase, treatment, (line,), request.gross_amount)]
+    if not request.done.keys() <= {line.id for line in version.lines}:
+        raise QuoteLineNotFoundError("La línea no es del presupuesto.")
+    lines = progress_lines(version, request.done)
+    return [draft(phase, _treatment(quote, phase, lines, request), lines)]
 
 
 def _treatment(
@@ -216,14 +253,16 @@ def _treatment(
     ).treatment
 
 
-async def _add(
+async def add_draft(
     uow: UnitOfWork,
     draft: Invoice,
     user_id: UserId,
     source: QuoteId | None,
     clock: Clock,
     new_id: Callable[[], UUID],
+    pending_action_id: PendingActionId | None = None,
 ) -> None:
+    """Guarda el borrador con su evento, en la transacción de ``uow``."""
     await uow.invoices.add_draft(draft)
     await record_event(
         uow,
@@ -233,4 +272,5 @@ async def _add(
         clock=clock,
         new_id=new_id,
         details=None if source is None else {"source_quote_id": source},
+        pending_action_id=pending_action_id,
     )

@@ -25,6 +25,7 @@ from kapataz.application.use_cases.invoices.common import (
     settlement_of,
 )
 from kapataz.domain.accounts.model import TenantId, UserId
+from kapataz.domain.assistant.ids import PendingActionId
 from kapataz.domain.audit.model import AuditEventType
 from kapataz.domain.billing.balance import check_payment, check_refund, check_void, substitutions
 from kapataz.domain.billing.errors import (
@@ -80,44 +81,74 @@ class RegisterMovement:
         await require_active_subscription(self._subscriptions, tenant_id)
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
-            now = self._clock.now()
-            today = spain_date(now)
-            invoice, settlement = await _locked(uow, invoice_id, today=today)
-            substitute = substitutions(settlement.group).get(invoice_id)
-            if substitute is not None:
-                raise InvoiceSubstitutedError(substitute)
-            check_paid_at(data.paid_at, today)
-            movement = Payment(
-                id=PaymentId(self._new_id()),
-                tenant_id=tenant_id,
-                invoice_id=invoice_id,
-                amount=data.amount,
-                paid_at=data.paid_at,
-                method=data.method,
-                created_at=now,
-                kind=data.kind,
-            )
-            if movement.is_refund:
-                check_refund(settlement.balance, movement.amount)
-            else:
-                check_payment(settlement.balance, movement.amount)
-            await uow.payments.add(movement)
-            await record_event(
+            movement = await register_movement_in(
                 uow,
-                invoice=invoice,
+                tenant_id=tenant_id,
                 user_id=user_id,
-                event_type=(
-                    AuditEventType.REFUND_REGISTERED
-                    if movement.is_refund
-                    else AuditEventType.PAYMENT_REGISTERED
-                ),
+                invoice_id=invoice_id,
+                data=data,
                 clock=self._clock,
                 new_id=self._new_id,
-                details={"payment_id": movement.id, "method": movement.method.value},
             )
-            view = await invoice_view(uow, invoice, today=today)
+            invoice = await own_invoice(uow, movement.invoice_id)
+            view = await invoice_view(uow, invoice, today=spain_date(movement.created_at))
             await uow.commit()
         return view
+
+
+async def register_movement_in(
+    uow: UnitOfWork,
+    *,
+    tenant_id: TenantId,
+    user_id: UserId,
+    invoice_id: InvoiceId,
+    data: MovementInput,
+    clock: Clock,
+    new_id: Callable[[], UUID],
+    pending_action_id: PendingActionId | None = None,
+) -> Payment:
+    """Apunta el movimiento en la transacción de ``uow``, con los topes del saldo; sin ``commit``.
+
+    Con ``pending_action_id``, lo apunta una propuesta del agente ya confirmada
+    (ADR-018): las mismas reglas que el formulario (RN-F-10).
+    """
+    now = clock.now()
+    today = spain_date(now)
+    invoice, settlement = await _locked(uow, invoice_id, today=today)
+    substitute = substitutions(settlement.group).get(invoice_id)
+    if substitute is not None:
+        raise InvoiceSubstitutedError(substitute)
+    check_paid_at(data.paid_at, today)
+    movement = Payment(
+        id=PaymentId(new_id()),
+        tenant_id=tenant_id,
+        invoice_id=invoice_id,
+        amount=data.amount,
+        paid_at=data.paid_at,
+        method=data.method,
+        created_at=now,
+        kind=data.kind,
+    )
+    if movement.is_refund:
+        check_refund(settlement.balance, movement.amount)
+    else:
+        check_payment(settlement.balance, movement.amount)
+    await uow.payments.add(movement)
+    await record_event(
+        uow,
+        invoice=invoice,
+        user_id=user_id,
+        event_type=(
+            AuditEventType.REFUND_REGISTERED
+            if movement.is_refund
+            else AuditEventType.PAYMENT_REGISTERED
+        ),
+        clock=clock,
+        new_id=new_id,
+        details={"payment_id": movement.id, "method": movement.method.value},
+        pending_action_id=pending_action_id,
+    )
+    return movement
 
 
 class VoidMovement:

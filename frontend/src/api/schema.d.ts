@@ -3009,6 +3009,12 @@ export interface components {
             executed_at: string | null;
             /** @description De `proponer_presupuesto`. Null en las demás, o si no se puede leer: entonces la tarjeta no se puede confirmar. */
             quote: components["schemas"]["ProposedQuoteOut"] | null;
+            /** @description De `proponer_factura`; igual. */
+            invoice: components["schemas"]["ProposedInvoiceOut"] | null;
+            /** @description De `proponer_rectificativa`; igual. */
+            correction: components["schemas"]["ProposedCorrectionOut"] | null;
+            /** @description De `proponer_cobro`; igual. */
+            payment: components["schemas"]["ProposedPaymentOut"] | null;
             /** @description Lo que creó al ejecutarse (el presupuesto, la factura o el cobro). */
             result: components["schemas"]["PendingActionResultOut"] | null;
         };
@@ -3029,9 +3035,19 @@ export interface components {
             id: string;
             /**
              * Number
-             * @description Número del presupuesto creado; null en lo demás.
+             * @description Número del presupuesto o de la factura, si ya lo tiene; null en un borrador de factura y en un cobro.
              */
             number: string | null;
+            /**
+             * Exists
+             * @description False si lo creado ya no existe: un borrador se puede borrar después (CA-FA-53). Entonces la tarjeta lo dice y no enlaza.
+             */
+            exists: boolean;
+            /**
+             * Invoice Id
+             * @description La factura a la que lleva la tarjeta: la creada o la del cobro. Null en un presupuesto y en una factura que ya no existe.
+             */
+            invoice_id: string | null;
         };
         /**
          * PendingExcessOut
@@ -3182,6 +3198,68 @@ export interface components {
             series_clash: components["schemas"]["SeriesClashOut"] | null;
         };
         /**
+         * ProposalWarningOut
+         * @description RN-F-11: supera lo que queda por facturar; se confirma otra vez al emitir.
+         */
+        ProposalWarningOut: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "exceeds_pending";
+            /** Pending */
+            pending: string;
+            /** Excess */
+            excess: string;
+        };
+        /**
+         * ProposedBalanceOut
+         * @description El saldo que quedaría al emitir la rectificativa (ADR-037).
+         */
+        ProposedBalanceOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "partially_paid" | "paid" | "nothing_due" | "refund_due";
+            /** Pending */
+            pending: string;
+            /** Refundable */
+            refundable: string;
+        };
+        /**
+         * ProposedCorrectionOut
+         * @description La rectificativa que se prepararía. Al confirmar, solo el borrador.
+         */
+        ProposedCorrectionOut: {
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            invoice: components["schemas"]["ProposedReferenceOut"];
+            /** Customer Name */
+            customer_name: string | null;
+            /**
+             * Cause
+             * @enum {string}
+             */
+            cause: "wrong_data" | "wrong_amount" | "work_changed" | "wrong_vat" | "not_due";
+            /** Reason */
+            reason: string | null;
+            /**
+             * Correction Type
+             * @enum {string}
+             */
+            correction_type: "substitution" | "difference";
+            /**
+             * Changes
+             * @description Las líneas que cambian; vacía si se anula entera o cambian los datos.
+             */
+            changes: components["schemas"]["ProposedLineChangeOut"][];
+            draft: components["schemas"]["ProposedInvoiceDraftOut"];
+            balance_after: components["schemas"]["ProposedBalanceOut"];
+        };
+        /**
          * ProposedCustomerOut
          * @description ``id`` es null si el cliente es nuevo: se crea al confirmar, solo con el nombre (P5).
          */
@@ -3192,6 +3270,127 @@ export interface components {
             name: string;
             /** Is New */
             is_new: boolean;
+        };
+        /**
+         * ProposedInvoiceDraftOut
+         * @description Un borrador que saldría, con sus importes calculados por el dominio.
+         */
+        ProposedInvoiceDraftOut: {
+            /**
+             * Phase
+             * @description Null en una factura suelta.
+             */
+            phase: ("full" | "advance" | "progress" | "final") | null;
+            /** Lines */
+            lines: components["schemas"]["ProposedInvoiceLineOut"][];
+            /** Base */
+            base: string;
+            /** Tax */
+            tax: string;
+            /** Total */
+            total: string;
+        };
+        /** ProposedInvoiceLineOut */
+        ProposedInvoiceLineOut: {
+            /** Description */
+            description: string;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit: string | null;
+            /**
+             * Unit Price
+             * @description Sin IVA.
+             */
+            unit_price: string;
+            /**
+             * Discount
+             * @description Porcentaje de descuento, si lo lleva.
+             */
+            discount: string | null;
+            /**
+             * Amount
+             * @description Base de la línea.
+             */
+            amount: string;
+            /**
+             * Price Source
+             * @description De dónde sale el precio en una factura suelta (ADR-023); null si sale de un presupuesto.
+             */
+            price_source: ("catalog" | "history_median" | "similar_quote" | "manual" | "none") | null;
+        };
+        /**
+         * ProposedInvoiceOut
+         * @description La factura que se prepararía, tal como está firmada. Al confirmar, solo el borrador.
+         */
+        ProposedInvoiceOut: {
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            customer: components["schemas"]["ProposedCustomerOut"];
+            /** @description El presupuesto que se factura. */
+            quote: components["schemas"]["ProposedReferenceOut"] | null;
+            /** Phase */
+            phase: ("full" | "advance" | "progress" | "final") | null;
+            /**
+             * Drafts
+             * @description Uno, o dos si lo que se vende aparte va a otro tipo de IVA (D8).
+             */
+            drafts: components["schemas"]["ProposedInvoiceDraftOut"][];
+            /** Warnings */
+            warnings: components["schemas"]["ProposalWarningOut"][];
+        };
+        /**
+         * ProposedLineChangeOut
+         * @description Cómo era una línea y cómo tenía que ser. ``quantity_after`` null: no se hizo.
+         */
+        ProposedLineChangeOut: {
+            /** Description */
+            description: string;
+            /** Quantity Before */
+            quantity_before: string;
+            /** Unit Price Before */
+            unit_price_before: string;
+            /** Quantity After */
+            quantity_after: string | null;
+            /** Unit Price After */
+            unit_price_after: string;
+        };
+        /**
+         * ProposedPaymentOut
+         * @description El cobro que se apuntaría. Al confirmar, queda apuntado.
+         */
+        ProposedPaymentOut: {
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            invoice: components["schemas"]["ProposedReferenceOut"];
+            /** Customer Name */
+            customer_name: string | null;
+            /** Amount */
+            amount: string;
+            /**
+             * Paid At
+             * Format: date
+             */
+            paid_at: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "cash" | "card" | "transfer" | "bizum" | "cheque" | "deposit";
+            /**
+             * Pending After
+             * @description Lo que quedará por cobrar; negativo, a devolver.
+             */
+            pending_after: string;
+            /**
+             * Method Warning
+             * @description Efectivo o Bizum en una obra al 10 %: se avisa, no se impide (RN-F-13).
+             */
+            method_warning: boolean;
         };
         /** ProposedQuoteLineOut */
         ProposedQuoteLineOut: {
@@ -3236,6 +3435,16 @@ export interface components {
             /** Lines */
             lines: components["schemas"]["ProposedQuoteLineOut"][];
             totals: components["schemas"]["QuoteTotalsOut"];
+        };
+        /** ProposedReferenceOut */
+        ProposedReferenceOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Number */
+            number: string | null;
         };
         /**
          * QuoteAdvanceIn

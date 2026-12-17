@@ -23,6 +23,7 @@ from uuid import UUID
 
 from kapataz.application.ports.persistence import UnitOfWork
 from kapataz.domain.accounts.model import UserId
+from kapataz.domain.assistant.ids import PendingActionId
 from kapataz.domain.audit.model import (
     AuditActor,
     AuditDetail,
@@ -272,12 +273,20 @@ async def record_event(
     clock: Clock,
     new_id: Callable[[], UUID],
     details: Mapping[str, AuditDetail] | None = None,
+    pending_action_id: PendingActionId | None = None,
 ) -> None:
-    """Añade el evento de ``invoice`` a la transacción del cambio (RF-FA-08, ADR-035)."""
+    """Añade el evento de ``invoice`` a la transacción del cambio (RF-FA-08, ADR-035).
+
+    Con ``pending_action_id``, lo hizo el agente con la confirmación del
+    usuario (ADR-018): actor ``agent_confirmed`` y el id de la propuesta.
+    """
+    by_agent = pending_action_id is not None
+    if pending_action_id is not None:
+        details = {**(details or {}), "pending_action_id": pending_action_id}
     event = AuditEvent.record(
         id=AuditEventId(new_id()),
         tenant_id=invoice.tenant_id,
-        actor=AuditActor.USER,
+        actor=AuditActor.AGENT_CONFIRMED if by_agent else AuditActor.USER,
         user_id=user_id,
         event_type=event_type,
         subject_id=invoice.id,

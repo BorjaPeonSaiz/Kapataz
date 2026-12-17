@@ -51,6 +51,28 @@ def same_concept(first: str, second: str) -> bool:
     return concept_key(first) == concept_key(second)
 
 
+def find_concept(descriptions: Sequence[str], concept: str) -> int | None:
+    """La posición (desde 0) de la línea que es ``concept``, o None si no se sabe cuál.
+
+    Primero, la única que es el mismo concepto. Si no hay ninguna, la única que
+    contiene todas sus palabras, en cualquier orden («luz» no basta si hay dos
+    puntos de luz). Con duda, ninguna: no se adivina. La usa el agente, que
+    nombra las líneas de un presupuesto o de una factura sin verlas.
+    """
+    same = [n for n, text in enumerate(descriptions) if same_concept(text, concept)]
+    if len(same) == 1:
+        return same[0]
+    if same:
+        return None
+    words = set(concept_key(concept).split())
+    if not words:
+        return None
+    containing = [
+        n for n, text in enumerate(descriptions) if words <= set(concept_key(text).split())
+    ]
+    return containing[0] if len(containing) == 1 else None
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConceptLine:
     """Una línea facturada: su concepto tal como se escribió y su muestra de precio."""
