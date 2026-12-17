@@ -114,6 +114,7 @@ from kapataz.domain.billing.balance import (
     substitutions,
 )
 from kapataz.domain.billing.billing_record import BillingRecord
+from kapataz.domain.billing.chain_audit import StoredChain, StoredRecord
 from kapataz.domain.billing.codes import (
     BillingPhase,
     CorrectionType,
@@ -1189,6 +1190,11 @@ class MemoryInvoices(_Scoped):
     async def has_issued(self) -> bool:
         return any(i.tenant_id == self._tenant and i.is_issued for i in self._s.invoices.values())
 
+    async def issued_ids(self) -> frozenset[InvoiceId]:
+        return frozenset(
+            i.id for i in self._s.invoices.values() if i.tenant_id == self._tenant and i.is_issued
+        )
+
     async def mark_issued(self, invoice: Invoice) -> None:
         self._check(invoice.tenant_id)
         if not invoice.is_issued:
@@ -1473,6 +1479,16 @@ class MemoryBillingChain(_Scoped):
             chain.append(self._s.billing_records[current])
             current = self._s.previous_records[current]
         return tuple(reversed(chain))
+
+    async def stored(self) -> StoredChain:
+        return StoredChain(
+            head=self._s.chain_heads.get(self._tenant),
+            records=tuple(
+                StoredRecord.of(record, self._s.previous_records[record.id])
+                for record in self._s.billing_records.values()
+                if record.tenant_id == self._tenant
+            ),
+        )
 
 
 class MemoryUnitOfWork:

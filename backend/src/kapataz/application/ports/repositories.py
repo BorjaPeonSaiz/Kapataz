@@ -13,6 +13,7 @@ from typing import Final, Protocol
 
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.billing.billing_record import BillingRecord
+from kapataz.domain.billing.chain_audit import StoredChain
 from kapataz.domain.billing.ids import InvoiceId, PaymentId, QuoteId, QuoteVersionId
 from kapataz.domain.billing.invoice import Invoice
 from kapataz.domain.billing.numbering import DocumentNumber, Series
@@ -243,6 +244,10 @@ class InvoiceRepository(Protocol):
         """Si la cuenta ha emitido alguna factura: con ellas, el NIF no cambia (``docs/08`` §4)."""
         ...
 
+    async def issued_ids(self) -> frozenset[InvoiceId]:
+        """Las facturas que la cuenta tiene por emitidas, sin leerlas (verificador de la cadena)."""
+        ...
+
     async def get(self, invoice_id: InvoiceId) -> Invoice | None:
         """Borrador o emitida, con sus líneas y, si es rectificativa, lo que rectifica."""
         ...
@@ -357,4 +362,12 @@ class BillingChainRepository(Protocol):
 
     async def list_chain(self) -> tuple[BillingRecord, ...]:
         """La cadena completa de la cuenta, del primer registro al último."""
+        ...
+
+    async def stored(self) -> StoredChain:
+        """La cabeza y todos los registros de la cuenta tal como están guardados.
+
+        No construye ningún ``BillingRecord``, que no admite un registro
+        alterado: es lo que lee el verificador de la cadena (ADR-012).
+        """
         ...

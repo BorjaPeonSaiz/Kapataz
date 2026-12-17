@@ -101,6 +101,15 @@ class SqlInvoiceRepository:
         )
         return found is not None
 
+    async def issued_ids(self) -> frozenset[InvoiceId]:
+        rows = await self._session.scalars(
+            select(InvoiceRow.id).where(
+                InvoiceRow.tenant_id == self._scope.tenant_id,
+                InvoiceRow.status == InvoiceStatus.ISSUED.value,
+            )
+        )
+        return frozenset(InvoiceId(row) for row in rows)
+
     async def get(self, invoice_id: InvoiceId) -> Invoice | None:
         return await self._load(invoice_id, for_update=False)
 

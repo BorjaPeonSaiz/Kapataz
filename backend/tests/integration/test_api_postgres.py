@@ -13,6 +13,7 @@ from kapataz import admin_cli
 from kapataz.api.cookies import SESSION_COOKIE
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
+from kapataz.application.use_cases.admin.verify_billing_chain import VerifyBillingChain
 from kapataz.application.use_cases.password_change import replace_password
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
 from kapataz.bootstrap import AdminContainer
@@ -209,7 +210,10 @@ def test_cli_crea_cuenta_de_cortesia_en_postgresql(database, monkeypatch, capsys
         factory = SqlAlchemyUnitOfWorkFactory(engine)
         reindex = ReindexAccount(factory, IndexHistoricalDocument(factory, None))
         return AdminContainer(
-            create_courtesy_account=use_case, reindex_account=reindex, engine=engine
+            create_courtesy_account=use_case,
+            reindex_account=reindex,
+            verify_billing_chain=VerifyBillingChain(factory, SystemClock()),
+            engine=engine,
         )
 
     monkeypatch.setattr(admin_cli, "build_admin_container", container_for_tests)

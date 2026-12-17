@@ -24,6 +24,7 @@ from kapataz.domain.billing.billing_record import (
     SubmissionStatus,
     SystemInfo,
 )
+from kapataz.domain.billing.chain_audit import StoredChain, StoredLink, StoredRecord
 from kapataz.domain.billing.ids import BillingRecordId, InvoiceId
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.customers.tax_id import TaxId
@@ -198,6 +199,21 @@ class SqlBillingChainRepository:
         chain.reverse()
         return tuple(chain)
 
+    async def stored(self) -> StoredChain:
+        tenant_id = self._scope.tenant_id
+        head = await self._session.scalar(
+            select(BillingChainHeadRow.last_record_id).where(
+                BillingChainHeadRow.tenant_id == tenant_id
+            )
+        )
+        rows = await self._session.scalars(
+            select(BillingRecordRow).where(BillingRecordRow.tenant_id == tenant_id)
+        )
+        return StoredChain(
+            head=None if head is None else BillingRecordId(head),
+            records=tuple(_to_stored(row) for row in rows),
+        )
+
 
 def _record_values(record: BillingRecord) -> dict[str, object]:
     previous = record.previous
@@ -260,6 +276,40 @@ def _to_record(row: BillingRecordRow) -> BillingRecord:
         submission_csv=row.submission_csv,
         submitted_at=row.submitted_at,
         sent_with_incident=row.sent_with_incident,
+    )
+
+
+def _to_stored(row: BillingRecordRow) -> StoredRecord:
+    """El registro tal como está, sin comprobar nada: el verificador busca justo lo que falla."""
+    previous = (
+        None
+        if row.prev_issuer_tax_id is None
+        or row.prev_series_number is None
+        or row.prev_issue_date is None
+        or row.prev_hash is None
+        else StoredLink(
+            issuer_tax_id=row.prev_issuer_tax_id,
+            series_number=row.prev_series_number,
+            issue_date=row.prev_issue_date,
+            hash=row.prev_hash,
+        )
+    )
+    previous_id = row.previous_record_id
+    return StoredRecord(
+        id=BillingRecordId(row.id),
+        invoice_id=InvoiceId(row.invoice_id),
+        previous_id=None if previous_id is None else BillingRecordId(previous_id),
+        record_type=row.record_type,
+        is_correction=row.is_correction,
+        prior_rejection=row.prior_rejection,
+        issuer_tax_id=row.issuer_tax_id,
+        series_number=row.series_number,
+        issue_date=row.issue_date,
+        previous=previous,
+        generated_at=row.generated_at,
+        external_ref=row.external_ref,
+        canonical_json=row.canonical_json,
+        hash=row.hash,
     )
 
 

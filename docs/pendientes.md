@@ -18,9 +18,7 @@ El reparto por fases está en `HANDOFF.md`. Cada fase borra de aquí lo que resu
 - Enviar un presupuesto sin «Mis datos» no se impide, pero su PDF se queda sin el bloque «De» para siempre. Desde la fase 2.6 la hoja de envío lo avisa, con enlace a «Mis datos». Por decidir con Borja si debe impedirlo.
 - El borrador de una factura se ve, sin botones de compartir ni de descargar (E6, fase 2.6). El servidor lo sirve como `inline`, pero eso no impide guardarlo desde el navegador: lo protegen su marca y que no lleva número.
 - RF-CO-03: desde la fase 2.8a, las fuentes del chat enlazan a la factura y al presupuesto. Los clientes siguen sin enlace hasta que tengan pantalla propia.
-- Fase 2.8b (17/12/2026), para más adelante:
-  - `proponer_factura` no lleva líneas adicionales ni garantía, ni `proponer_rectificativa` el motivo del IVA (ADR-018, fase 2.8b). Si las evaluaciones del Bloque 8 muestran que se piden a menudo, se valora añadirlos;
-  - falta una prueba de integración con PostgreSQL de dos confirmaciones a la vez de la misma factura o del mismo cobro: hoy la cubren el bloqueo de la fila y la revalidación, probados en memoria.
+- Fase 2.8b (17/12/2026), para más adelante: `proponer_factura` no lleva líneas adicionales ni garantía, ni `proponer_rectificativa` el motivo del IVA (ADR-018, fase 2.8b). Si las evaluaciones del Bloque 8 muestran que se piden a menudo, se valora añadirlos.
 - S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026), lo que queda tras la fase 2.9 del Bloque 8: la emisión de facturas lleva un paso explícito, distinto del del borrador (con S6-12; consultarlo con la asesoría). La prueba de caos de ADR-018 se hizo en la fase 2.9.
 - Revisión de cierre del Bloque 7 (`revisor-codigo`, 15/12/2026; aplazado por Borja, mismo día): la historia de un presupuesto se guarda, pero ninguna pantalla la enseña (ADR-035). Desde la fase 2.7a, `list_for_subject` da el historial de las facturas (`GET /api/invoices/{id}/history`); el de los presupuestos sigue sin pantalla.
 
@@ -59,7 +57,7 @@ Alcance y decisiones aprobadas por Borja el 16/12/2026: `docs/propuestas/01-foto
   - S6-15: rotación del secreto de firma sin que sigan valiendo las propuestas firmadas con el anterior;
   - sugerencias del catálogo (misma revisión de seguridad, observación): pueden salir de un documento marcado como sospechoso y aprobado, y el texto pierde esa marca. Valorar no sugerir conceptos de esos documentos.
   - validar el logotipo (formato, dimensiones y tamaño) cuando se pueda subir: hoy no hay pantalla que lo suba.
-- Reindexado de la búsqueda para todas las cuentas (`--all`; Bloque 5, decisión 9): necesita enumerar cuentas bajo RLS con una función `SECURITY DEFINER` de metadatos; confirmar que cabe en ADR-024.
+- Reindexado de la búsqueda para todas las cuentas (`--all`; Bloque 5, decisión 9): necesita enumerar cuentas bajo RLS con una función `SECURITY DEFINER` de metadatos; confirmar que cabe en ADR-024. Lo mismo necesitará `kapataz-admin verify-billing-chain`, que desde la fase 2.9b del Bloque 8 verifica una cuenta por id, para correr de forma periódica sobre todas (Bloque 12, «Integridad visible»).
 - **F-03** (Borja, 23/11/2026): el registro enumera cuentas por el tiempo de respuesta, porque el SMTP es síncrono y solo se envía si el email es nuevo; con el registro cerrado, el 403 revela la lista de emails habilitados. Con la cola de procrastinate ya se puede enviar el email desde ella.
 - Límite de intentos de login y bloqueo creciente (ADR-025).
 - Cambio y recuperación de contraseña (RF-AC-03): deben pasar por `application/use_cases/password_change.py::replace_password`, que revoca todas las sesiones (limpieza, 30/11/2026).

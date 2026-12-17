@@ -1524,7 +1524,7 @@ Aprobado por Borja el 16/12/2026. Alcance, decisiones (D1 a D12) y fases: [propu
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Herramientas del agente** `proponer_factura`, `proponer_cobro`, `proponer_rectificativa`. Las de factura y rectificativa solo crean el borrador; emitir es siempre un paso aparte, en la pantalla de la factura.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Verificador de la cadena** de `BillingRecord` (`kapataz verify-billing-chain`). Comprueba las mismas clases de anomalía que define la AEAT en su esquema de eventos: huella que no corresponde al contenido, registro anterior o posterior que falta, huella anterior que no coincide, y fechas de generación desordenadas o posteriores a la hora actual.
+- [ ] **Verificador de la cadena** de `BillingRecord` (`kapataz-admin verify-billing-chain`). Comprueba las mismas clases de anomalía que define la AEAT en su esquema de eventos: huella que no corresponde al contenido, registro anterior o posterior que falta, huella anterior que no coincide, y fechas de generación desordenadas o posteriores a la hora actual.
   - 🤖 `backend-fastapi` · Opus 5.5
 - [ ] **Pantallas:** listado con filtros, detalle, emisión, facturación por fases con lo pendiente y la diferencia siempre visibles, trabajos adicionales, rectificación y cobro. ∥
   - 🤖 `arquitecto-vue` · Opus 5.5 + `ui-ux` · Sonnet 5.5

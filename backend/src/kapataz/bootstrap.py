@@ -57,6 +57,7 @@ from kapataz.application.services import AppServices
 from kapataz.application.use_cases.account_space import GetSpaceStatus, SwitchAccountSpace
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
+from kapataz.application.use_cases.admin.verify_billing_chain import VerifyBillingChain
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
 from kapataz.application.use_cases.catalog.archive_catalog_item import ArchiveCatalogItem
 from kapataz.application.use_cases.catalog.create_catalog_item import CreateCatalogItem
@@ -643,6 +644,7 @@ class AdminContainer:
 
     create_courtesy_account: CreateCourtesyAccount
     reindex_account: ReindexAccount
+    verify_billing_chain: VerifyBillingChain
     engine: AsyncEngine
 
     async def aclose(self) -> None:
@@ -663,6 +665,7 @@ def build_admin_container(settings: Settings) -> AdminContainer:
             IndexQuote(uow_factory, embeddings),
             IndexInvoice(uow_factory, embeddings),
         ),
+        verify_billing_chain=VerifyBillingChain(uow_factory, SystemClock()),
         engine=engine,
     )
 
