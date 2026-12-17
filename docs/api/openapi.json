@@ -10361,6 +10361,19 @@
             ],
             "title": "Withholding Pct"
           },
+          "last_withholding_pct": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Withholding Pct",
+            "description": "Solo en un borrador: la retención de la última factura emitida a una empresa, si la llevaba. Se ofrece, no se aplica."
+          },
           "guarantee": {
             "anyOf": [
               {
@@ -10529,6 +10542,7 @@
           "dwelling_over_two_years",
           "reverse_charge",
           "withholding_pct",
+          "last_withholding_pct",
           "guarantee",
           "operation_date",
           "due_date",

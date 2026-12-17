@@ -137,6 +137,7 @@ def invoice_out(view: InvoiceView) -> InvoiceOut:
         dwelling_over_two_years=view.dwelling_over_two_years,
         reverse_charge=invoice.treatment.is_reverse_charge,
         withholding_pct=_percent(invoice.withholding_rate),
+        last_withholding_pct=_percent(view.last_withholding),
         guarantee=(
             None
             if guarantee is None

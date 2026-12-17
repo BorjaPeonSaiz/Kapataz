@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// Datos que faltan para enviar (docs/07 §6.3, D5). Los textos salen del código del campo; nunca
-// del servidor. Un código desconocido da una frase genérica. No desaparece por tiempo: se retira
-// cuando el servidor deja de listar faltas.
+// Datos que faltan para enviar un presupuesto (docs/07 §6.3, D5). Los textos salen del código del
+// campo; nunca del servidor. Un código desconocido da una frase genérica.
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import BaseButton from "@/components/base/BaseButton.vue";
+import BasePanel from "@/components/base/MissingDataPanel.vue";
 import type { MissingItem } from "@/api/result";
 
 const props = defineProps<{
@@ -32,40 +32,23 @@ function label(item: MissingItem): string {
       return t("quotes.missing.unknown");
   }
 }
+
+const keyOf = (item: MissingItem, i: number) => `${item.field}-${item.line_id ?? i}`;
+const items = computed(() =>
+  props.missing.map((item, i) => ({ key: keyOf(item, i), label: label(item) })),
+);
+function complete(key: string) {
+  const item = props.missing.find((m, i) => keyOf(m, i) === key);
+  if (item) emit("complete", item);
+}
 </script>
 
 <template>
-  <section
-    v-if="missing.length"
-    role="alert"
-    class="flex flex-col gap-3 rounded-md border-l-4 border-warning bg-warning-bg p-4"
-    data-testid="missing-panel"
-  >
-    <h2 class="flex items-center gap-2 font-sans text-base font-semibold text-text">
-      <svg
-        class="h-5 w-5 shrink-0 text-warning"
-        viewBox="0 0 20 20"
-        fill="currentColor"
-        aria-hidden="true"
-      >
-        <path
-          d="M8.3 3.2a2 2 0 0 1 3.4 0l5.5 9.6A2 2 0 0 1 15.5 16h-11a2 2 0 0 1-1.7-3.2l5.5-9.6ZM10 7a1 1 0 0 0-1 1v3a1 1 0 1 0 2 0V8a1 1 0 0 0-1-1Zm0 7.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"
-        />
-      </svg>
-      {{ t("quotes.missing.title") }}
-    </h2>
-    <ul class="flex flex-col gap-2">
-      <li
-        v-for="(item, i) in missing"
-        :key="`${item.field}-${item.line_id ?? i}`"
-        class="flex flex-wrap items-center justify-between gap-2 text-text"
-      >
-        <span class="min-w-0 break-words">{{ label(item) }}</span>
-        <BaseButton variant="secondary" @click="emit('complete', item)">
-          {{ t("quotes.missing.complete") }}<span class="sr-only">: {{ label(item) }}</span>
-        </BaseButton>
-      </li>
-    </ul>
-    <p class="text-sm text-text">{{ t("quotes.missing.none") }}</p>
-  </section>
+  <BasePanel
+    :title="t('quotes.missing.title')"
+    :note="t('quotes.missing.none')"
+    :complete-label="t('quotes.missing.complete')"
+    :items="items"
+    @complete="complete"
+  />
 </template>

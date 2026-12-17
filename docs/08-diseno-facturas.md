@@ -244,7 +244,7 @@ El mismo de 07 §5: guardado automático, líneas plegables, «Deshacer» al qui
 | «Más» | Borrar borrador |
 
 - **El presupuesto gana también la opción del dueño de una vivienda alquilada** (07 §5.3), con el mismo texto.
-- **Retención de IRPF:** vacía por defecto. Si la última factura emitida a una empresa llevaba retención, se ofrece ese porcentaje con un botón: «La última vez pusiste un 15 %. [Usar 15 %]». Ayuda: «Si no sabes si te toca, pregunta a tu gestoría.» La app no lo decide.
+- **Retención de IRPF:** vacía por defecto. Si la última factura emitida a una empresa llevaba retención, se ofrece ese porcentaje con un botón: «La última vez pusiste un 15 %. [Usar 15 %]». Ayuda: «Si no sabes si te toca, pregunta a tu gestoría.» La app no lo decide. El servidor da ese porcentaje en `last_withholding_pct`, solo en un borrador y sin contar las rectificativas (fase 2.6).
 - **Inversión del sujeto pasivo:** casilla con ayuda: «Habitual en obras para otra empresa de la construcción. La factura va sin IVA y lleva la mención legal. Si dudas, pregunta a tu gestoría.»
 - **Garantía:** porcentaje y fecha, con atajos de 6, 12 y 24 meses. Enseña lo retenido y lo que se cobra ahora.
 - **Vencimiento:** «A 30 días de la emisión», del plazo de «Mis datos», o una fecha puesta a mano.
@@ -525,7 +525,7 @@ Claves `invoices.*`, `payments.*`, `profile.*` y `demo.*`. Las que ya se han esc
 | `BaseBadge` | Iconos `lock`, `circle`, `return`, `minus` |
 | `ConfirmSheet` | Variante fiscal: cabecera en tinta y botón `fiscal` |
 | `AppHeader` (sale de `App.vue`) | «Más» por debajo de 640 px y banda de la demostración |
-| `DocumentLinesEditor` | Lo común del editor de líneas de presupuestos y facturas. Se extrae de `QuoteEditor` solo si no obliga a cambiar su comportamiento; si no, se copia lo mínimo y se anota |
+| `DocumentLinesEditor` | Lo común del editor de líneas de presupuestos y facturas. Se extrae de `QuoteEditor` solo si no obliga a cambiar su comportamiento; si no, se copia lo mínimo y se anota. **Fase 2.6: se copió.** La línea de factura no tiene id, precio de referencia ni propuesta del catálogo, y el precio es obligatorio, así que extraerlo cambiaba `QuoteEditor`. `InvoiceLineCard` y `useInvoiceDraft` repiten lo mínimo |
 | `MissingDataPanel` | Sale de `features/quotes` a `components`; recibe los textos por código |
 | `ProposalCard` | Contenido según la herramienta |
 | Nuevos en `features/invoices` | `InvoiceTotals`, `BalancePanel`, `IssueSheet`, `PaymentSheet`, `ReminderSheet`, `ExportSheet`, `CorrectionForm`, `QuoteBillingView` |
@@ -605,7 +605,7 @@ Prefijo CA-FA. Entre paréntesis, la fase que los cumple en la interfaz.
 
 ## 17. Lo que se ha decidido al escribir esto
 
-La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada. Borja confirmó E1 a E5 el 16/12/2026 y E6 el 17/12/2026; puede cambiar E7 antes de la fase indicada.
+La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada. Borja confirmó E1 a E5 el 16/12/2026, y E6 y E7 el 17/12/2026.
 
 | # | Decisión | Fase |
 |---|---|---|

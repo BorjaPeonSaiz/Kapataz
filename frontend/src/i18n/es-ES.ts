@@ -1,10 +1,14 @@
 // Textos de usuario en español de España (RNF-11). Claves por funcionalidad.
 import quotes from "./quotes";
 import catalog from "./catalog";
+import invoices from "./invoices";
+import profile from "./profile";
 
 export default {
   quotes,
   catalog,
+  invoices,
+  ...profile,
   app: {
     name: "Kapataz",
     skipToContent: "Saltar al contenido",
@@ -13,11 +17,16 @@ export default {
       chat: "Chat",
       documents: "Documentos",
       quotes: "Presupuestos",
+      invoices: "Facturas",
+      more: "Más",
+      moreLabel: "Más secciones",
+      profile: "Mis datos",
     },
   },
   common: {
     loading: "Cargando…",
     optional: "opcional",
+    minus: "menos",
   },
   errors: {
     network: "No hay conexión. No se ha guardado nada. Inténtalo cuando vuelva.",

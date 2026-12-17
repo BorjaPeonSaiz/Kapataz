@@ -114,7 +114,7 @@ from kapataz.domain.billing.balance import (
     substitutions,
 )
 from kapataz.domain.billing.billing_record import BillingRecord
-from kapataz.domain.billing.codes import InvoiceStatus
+from kapataz.domain.billing.codes import InvoiceStatus, RecipientType
 from kapataz.domain.billing.errors import (
     InvoiceAlreadyIssuedError,
     InvoiceModifiedError,
@@ -133,6 +133,7 @@ from kapataz.domain.billing.invoice_vat import is_outside_only, works_decision
 from kapataz.domain.billing.money import sum_money
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.payment import Payment
+from kapataz.domain.billing.quantity import Percentage
 from kapataz.domain.billing.quote import Quote, QuoteStatus, QuoteVersion
 from kapataz.domain.catalog.concepts import DismissedSuggestion
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId
@@ -1077,6 +1078,19 @@ class MemoryInvoices(_Scoped):
         ]
         drafts.sort(key=lambda i: (i.created_at, i.id))
         return drafts[0].id if drafts else None
+
+    async def last_business_withholding(self) -> Percentage | None:
+        issued = [
+            i
+            for i in self._s.invoices.values()
+            if i.tenant_id == self._tenant
+            and i.is_issued
+            and i.recipient_type is RecipientType.BUSINESS
+            and not i.invoice_type.is_corrective
+        ]
+        if not issued:
+            return None
+        return max(issued, key=lambda i: (i.issued_at, i.id)).withholding_rate
 
     async def save_draft(self, invoice: Invoice) -> Invoice:
         self._check(invoice.tenant_id)

@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./schema";
 import { PROBLEM, problemType } from "./problem";
+import { currentSpace, SPACE_HEADER, spaceChanged } from "./space";
 
 // Con HTTPS la cookie lleva el prefijo __Host- (F-07); en local por http, con
 // COOKIE_SECURE=false, va sin él. Manda la del prefijo si están las dos.
@@ -61,8 +62,27 @@ const csrf: Middleware = {
   },
 };
 
+// Cada escritura dice en qué espacio cree estar la pestaña. Si la sesión está en otro, el servidor
+// no escribe nada (409 `espacio-cambiado`) y la pestaña lo enseña para que se recargue.
+const space: Middleware = {
+  onRequest({ request }) {
+    if (SAFE_METHODS.has(request.method)) return undefined;
+    request.headers.set(SPACE_HEADER, currentSpace.value);
+    return request;
+  },
+  async onResponse({ response }) {
+    if (response.status !== 409) return undefined;
+    const body: unknown = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (problemType(body) === PROBLEM.spaceChanged) spaceChanged.value = true;
+    return undefined;
+  },
+};
+
 export const api = createClient<paths>({
   baseUrl: globalThis.location?.origin ?? "",
   credentials: "same-origin",
 });
-api.use(csrf);
+api.use(space, csrf);

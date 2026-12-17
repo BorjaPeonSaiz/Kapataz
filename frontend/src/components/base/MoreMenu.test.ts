@@ -75,4 +75,15 @@ describe("MoreMenu", () => {
     expect(document.activeElement).toBe(w.get("button").element);
     w.unmount();
   });
+
+  it("como navegación, el botón dice con aria-current que la página está dentro req('RNF-10')", () => {
+    const inside = mount(MoreMenu, {
+      props: { label: "Más secciones", buttonLabel: "Más", items, current: true },
+    });
+    expect(inside.get("button").attributes("aria-current")).toBe("page");
+    const outside = mount(MoreMenu, {
+      props: { label: "Más secciones", buttonLabel: "Más", items },
+    });
+    expect(outside.get("button").attributes("aria-current")).toBeUndefined();
+  });
 });

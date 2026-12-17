@@ -2498,6 +2498,11 @@ export interface components {
             reverse_charge: boolean;
             /** Withholding Pct */
             withholding_pct: string | null;
+            /**
+             * Last Withholding Pct
+             * @description Solo en un borrador: la retención de la última factura emitida a una empresa, si la llevaba. Se ofrece, no se aplica.
+             */
+            last_withholding_pct: string | null;
             guarantee: components["schemas"]["InvoiceGuaranteeOut"] | null;
             /** Operation Date */
             operation_date: string | null;

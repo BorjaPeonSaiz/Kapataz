@@ -13,6 +13,11 @@ const props = defineProps<{
   /** Acción intermedia opcional (p. ej. «Guardar» entre «Salir sin guardar» y «Seguir editando»). */
   extraLabel?: string;
   danger?: boolean;
+  /** Emitir: cabecera en tinta y botón `fiscal` (docs/08 §1). */
+  fiscal?: boolean;
+  /** El botón de confirmar no se puede pulsar; `disabledReason` dice por qué (aria-describedby). */
+  confirmDisabled?: boolean;
+  disabledReason?: string;
   /** La confirmación está en curso: no se repite ni se cancela, porque la petición ya ha salido. */
   loading?: boolean;
 }>();
@@ -81,7 +86,15 @@ function onEnter(event: KeyboardEvent) {
       aria-labelledby="sheet-title"
       class="max-h-full w-full max-w-md overflow-y-auto rounded-lg bg-surface p-5 shadow-3"
     >
-      <h2 id="sheet-title" class="font-display text-xl text-text">{{ title }}</h2>
+      <h2
+        id="sheet-title"
+        class="font-display text-xl"
+        :class="
+          fiscal ? '-mx-5 -mt-5 rounded-t-lg bg-issued px-5 py-4 text-on-issued' : 'text-text'
+        "
+      >
+        {{ title }}
+      </h2>
       <p v-if="body" class="mt-2 text-text">{{ body }}</p>
       <div v-if="$slots.default" class="mt-3 text-text"><slot /></div>
       <div class="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -97,13 +110,25 @@ function onEnter(event: KeyboardEvent) {
           {{ extraLabel }}
         </BaseButton>
         <BaseButton
-          :variant="danger ? 'danger' : 'primary'"
+          :variant="fiscal ? 'fiscal' : danger ? 'danger' : 'primary'"
           :loading="loading"
+          :disabled="confirmDisabled"
+          :aria-describedby="
+            confirmDisabled && disabledReason ? 'sheet-disabled-reason' : undefined
+          "
+          data-testid="sheet-confirm"
           @click="emit('confirm')"
         >
           {{ confirmLabel }}
         </BaseButton>
       </div>
+      <p
+        v-if="confirmDisabled && disabledReason"
+        id="sheet-disabled-reason"
+        class="mt-2 text-sm text-muted sm:text-right"
+      >
+        {{ disabledReason }}
+      </p>
     </div>
   </div>
 </template>

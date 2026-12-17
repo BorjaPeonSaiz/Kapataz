@@ -54,6 +54,36 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { requiresAuth: true },
       },
       {
+        path: "/facturas",
+        name: "invoices",
+        component: () => import("@/features/invoices/InvoiceListView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/facturas/nueva",
+        name: "invoice-new",
+        component: () => import("@/features/invoices/InvoiceCreateView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/facturas/:id",
+        name: "invoice",
+        component: () => import("@/features/invoices/InvoiceView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/facturas/:id/pdf",
+        name: "invoice-pdf",
+        component: () => import("@/features/invoices/InvoicePdfView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/mis-datos",
+        name: "profile",
+        component: () => import("@/features/profile/ProfileView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
         path: "/catalogo",
         name: "catalog",
         component: () => import("@/features/catalog/CatalogView.vue"),

@@ -76,7 +76,7 @@ const pending = computed(() => totals.value.vat_status === "pending");
 const isNewVersion = computed(() => q.value.in_force_version !== null && version.value.version > 1);
 const prevVersion = computed(() => q.value.in_force_version ?? version.value.version - 1);
 const showDwelling = computed(
-  () => form.recipientType === "private" || form.recipientType === "community",
+  () => form.recipientType !== null && form.recipientType !== "business",
 );
 const totalLabel = computed(() =>
   pending.value ? t("quotes.totals.totalNoVat") : t("quotes.totals.total"),
@@ -521,7 +521,7 @@ onMounted(async () => {
                 <span aria-hidden="true">(!)</span> {{ t("quotes.missing.choose") }}
               </p>
               <label
-                v-for="r in ['private', 'community', 'business'] as const"
+                v-for="r in ['private', 'community', 'rented_dwelling', 'business'] as const"
                 :key="r"
                 class="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-text"
               >
@@ -537,6 +537,9 @@ onMounted(async () => {
                   {{ t(`quotes.editor.recipient.${r}`) }}
                   <span v-if="r === 'private'" class="text-sm text-muted">
                     {{ t("quotes.editor.recipient.privateHelp") }}
+                  </span>
+                  <span v-if="r === 'rented_dwelling'" class="text-sm text-muted">
+                    {{ t("quotes.editor.recipient.rented_dwellingHelp") }}
                   </span>
                 </span>
               </label>

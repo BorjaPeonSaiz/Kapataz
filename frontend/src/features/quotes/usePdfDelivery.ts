@@ -2,6 +2,7 @@
 // sistema (docs/07 §6, RF-PR-08). Aquí no se envía nada al cliente ni se cambia el estado.
 import { onBeforeUnmount, ref, shallowRef } from "vue";
 import { useQuotesStore } from "@/stores/quotes";
+import type { ApiResult } from "@/api/result";
 import { getQuotePdf } from "./api";
 
 export type DeliveryMode = "share" | "download";
@@ -44,7 +45,10 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-export function usePdfDelivery() {
+type PdfFetcher = (id: string, version?: number) => Promise<ApiResult<Blob>>;
+
+/** Por defecto, el PDF de un presupuesto; las facturas pasan el suyo. */
+export function usePdfDelivery(fetchPdf: PdfFetcher = getQuotePdf) {
   const quotes = useQuotesStore();
   const blob = shallowRef<Blob | null>(null);
   const state = ref<"idle" | "loading" | "ready" | "error">("idle");
@@ -65,7 +69,7 @@ export function usePdfDelivery() {
     const mine = ++seq;
     state.value = "loading";
     blob.value = null;
-    const r = quotes.observe(await getQuotePdf(id, version));
+    const r = quotes.observe(await fetchPdf(id, version));
     if (mine !== seq) return false;
     if (!r.ok) {
       state.value = "error";

@@ -17,6 +17,7 @@ from kapataz.domain.billing.ids import InvoiceId, PaymentId, QuoteId, QuoteVersi
 from kapataz.domain.billing.invoice import Invoice
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.payment import Payment
+from kapataz.domain.billing.quantity import Percentage
 from kapataz.domain.billing.quote import Quote, QuoteStatus, QuoteVersion
 from kapataz.domain.catalog.concepts import DismissedSuggestion
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId
@@ -268,6 +269,13 @@ class InvoiceRepository(Protocol):
 
     async def corrective_draft(self, invoice_ids: Collection[InvoiceId]) -> InvoiceId | None:
         """El borrador de rectificativa que corrige alguna de esas facturas, si lo hay."""
+        ...
+
+    async def last_business_withholding(self) -> Percentage | None:
+        """La retención de la última factura emitida a una empresa, si la llevaba.
+
+        Sin rectificativas. El editor la ofrece sin aplicarla (``docs/08`` §8.2).
+        """
         ...
 
     async def save_draft(self, invoice: Invoice) -> Invoice:

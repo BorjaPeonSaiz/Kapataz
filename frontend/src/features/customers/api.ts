@@ -17,3 +17,19 @@ export function searchCustomers(q: string): Promise<ApiResult<S["CustomerListOut
 export function createCustomer(body: S["CustomerIn"]): Promise<ApiResult<Customer>> {
   return call(() => api.POST("/api/customers", { body }));
 }
+
+export function getCustomer(id: string): Promise<ApiResult<Customer>> {
+  return call(() =>
+    api.GET("/api/customers/{customer_id}", { params: { path: { customer_id: id } } }),
+  );
+}
+
+/** Manda los tres datos. 409 `datos-modificados` o `cliente-con-nif-repetido`. */
+export function updateCustomer(
+  id: string,
+  body: S["CustomerUpdateIn"],
+): Promise<ApiResult<Customer>> {
+  return call(() =>
+    api.PUT("/api/customers/{customer_id}", { params: { path: { customer_id: id } }, body }),
+  );
+}

@@ -307,6 +307,12 @@ class InvoiceOut(BaseModel):
     dwelling_over_two_years: bool | None
     reverse_charge: bool
     withholding_pct: PercentText | None
+    last_withholding_pct: PercentText | None = Field(
+        description=(
+            "Solo en un borrador: la retención de la última factura emitida a una empresa, si la "
+            "llevaba. Se ofrece, no se aplica."
+        )
+    )
     guarantee: InvoiceGuaranteeOut | None
     operation_date: date | None
     due_date: date | None = Field(

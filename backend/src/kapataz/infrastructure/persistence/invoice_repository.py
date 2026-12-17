@@ -156,6 +156,24 @@ class SqlInvoiceRepository:
         )
         return None if found is None else InvoiceId(found)
 
+    async def last_business_withholding(self) -> Percentage | None:
+        row = (
+            await self._session.execute(
+                select(InvoiceRow.withholding_pct)
+                .where(
+                    InvoiceRow.tenant_id == self._scope.tenant_id,
+                    InvoiceRow.status == InvoiceStatus.ISSUED.value,
+                    InvoiceRow.recipient_type == RecipientType.BUSINESS.value,
+                    InvoiceRow.invoice_type.not_like("R%"),
+                )
+                .order_by(InvoiceRow.issued_at.desc(), InvoiceRow.id.desc())
+                .limit(1)
+            )
+        ).first()
+        return (
+            None if row is None or row.withholding_pct is None else Percentage(row.withholding_pct)
+        )
+
     def _corrections(self, status: InvoiceStatus) -> Select[UUID, UUID]:
         """Cada cita de las rectificativas en ese estado: la que corrige y la corregida."""
         return (

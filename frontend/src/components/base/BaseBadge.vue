@@ -3,7 +3,19 @@ import { computed } from "vue";
 
 type Tone = "neutral" | "progress" | "success" | "warning" | "danger" | "draft";
 
-type Icon = "pencil" | "send" | "check" | "x" | "clock" | "half" | "double-check" | "layers";
+type Icon =
+  | "pencil"
+  | "send"
+  | "check"
+  | "x"
+  | "clock"
+  | "half"
+  | "double-check"
+  | "layers"
+  | "lock"
+  | "circle"
+  | "return"
+  | "minus";
 
 const props = withDefaults(
   defineProps<{
@@ -27,6 +39,11 @@ const customIcons: Record<Icon, string> = {
     "M12.7 5.3a1 1 0 0 1 0 1.4l-6 6a1 1 0 0 1-1.4 0l-3-3a1 1 0 1 1 1.4-1.4L6 10.6l5.3-5.3a1 1 0 0 1 1.4 0Zm5 0a1 1 0 0 1 0 1.4l-6 6a1 1 0 0 1-1.4-1.4l6-6a1 1 0 0 1 1.4 0Z",
   layers:
     "M10 2 2 6l8 4 8-4-8-4ZM3.4 9.1 2 9.8l8 4 8-4-1.4-.7L10 12.4 3.4 9.1Zm0 3.8-1.4.7 8 4 8-4-1.4-.7L10 16.2l-6.6-3.3Z",
+  lock: "M10 2a4 4 0 0 0-4 4v2H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1h-1V6a4 4 0 0 0-4-4Zm2 6V6a2 2 0 1 0-4 0v2h4Z",
+  circle: "M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm0-2a6 6 0 1 1 0-12 6 6 0 0 1 0 12Z",
+  return:
+    "M8.7 3.3a1 1 0 0 1 0 1.4L6.4 7H12a5 5 0 0 1 0 10H9a1 1 0 1 1 0-2h3a3 3 0 0 0 0-6H6.4l2.3 2.3a1 1 0 0 1-1.4 1.4l-4-4a1 1 0 0 1 0-1.4l4-4a1 1 0 0 1 1.4 0Z",
+  minus: "M4 10a1 1 0 0 1 1-1h10a1 1 0 1 1 0 2H5a1 1 0 0 1-1-1Z",
 };
 
 // Siempre icono + texto: el estado nunca depende solo del color (RNF-10).

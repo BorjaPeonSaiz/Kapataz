@@ -21,6 +21,8 @@ const props = defineProps<{
   label?: string;
   /** Nombre del fichero si no se puede pintar y se ofrece la descarga. */
   downloadName?: string;
+  /** Sin descarga de respaldo: el borrador de una factura solo se ve (E6). */
+  noDownload?: boolean;
 }>();
 const page = defineModel<number>("page", { default: 1 });
 const emit = defineEmits<{ loaded: [pages: number]; error: [] }>();
@@ -153,7 +155,12 @@ watch([page, zoom], () => {
   if (state.value === "ready") void renderPage();
 });
 watch(state, (s) => {
-  if (s === "error" && !downloadUrl.value && typeof URL.createObjectURL === "function") {
+  if (
+    s === "error" &&
+    !props.noDownload &&
+    !downloadUrl.value &&
+    typeof URL.createObjectURL === "function"
+  ) {
     downloadUrl.value = URL.createObjectURL(props.file);
   }
 });

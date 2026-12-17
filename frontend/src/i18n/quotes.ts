@@ -121,6 +121,9 @@ export default {
       private: "Particular",
       privateHelp: "Persona que usa la vivienda para vivir, no para un negocio.",
       community: "Comunidad de propietarios",
+      rented_dwelling: "Dueño de una vivienda alquilada",
+      rented_dwellingHelp:
+        "Vivienda alquilada como vivienda habitual, sea el dueño una persona o una empresa. En vigor desde el 1 de diciembre de 2026.",
       business: "Empresa o profesional",
       why: "¿Por qué lo pregunto?",
       whyBody:
@@ -323,6 +326,9 @@ export default {
     noMark: "El PDF sale sin la marca «Borrador».",
     byYou: "Kapataz no se lo manda al cliente: lo compartes tú.",
     demo: "El PDF llevará la marca «Documento de demostración».",
+    noIssuer:
+      "Todavía no has rellenado «Mis datos»: el PDF saldrá sin tu nombre ni tu NIF, y se quedará así aunque los rellenes después.",
+    goProfile: "Rellenar Mis datos",
     customer: "Cliente",
     total: "Total",
     totalNoVat: "Total sin IVA",
@@ -360,6 +366,7 @@ export default {
     recipient: {
       private: "Particular",
       community: "Comunidad de propietarios",
+      rented_dwelling: "Dueño de una vivienda alquilada",
       business: "Empresa o profesional",
       pending: "Sin indicar para quién es la obra",
     },

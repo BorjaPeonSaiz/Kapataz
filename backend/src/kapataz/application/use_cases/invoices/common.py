@@ -45,6 +45,7 @@ from kapataz.domain.billing.invoice_vat import (
 from kapataz.domain.billing.numbering import DocumentNumber
 from kapataz.domain.billing.payment import Payment
 from kapataz.domain.billing.phases import FinalPhasePlan, OverbillingPlan, PendingExcess
+from kapataz.domain.billing.quantity import Percentage
 from kapataz.domain.billing.quote import Quote, QuoteVersion
 from kapataz.domain.billing.quote_billing import billed, final_plan, pending_excess
 from kapataz.domain.billing.works_vat import WorksVatDecision
@@ -81,8 +82,9 @@ class InvoiceView:
     si faltan datos para decidir el IVA o si todo va fuera de la obra.
 
     ``excess`` y ``final`` solo los lleva un borrador que sale de un presupuesto;
-    ``settlement``, una emitida. Una rectificativa no decide su IVA: lleva el de
-    la factura que corrige o el que se corrigió al prepararla.
+    ``settlement``, una emitida. ``last_withholding``, solo un borrador: la
+    retención que se ofrece sin aplicarla (``docs/08`` §8.2). Una rectificativa no decide su
+    IVA: lleva el de la factura que corrige o el que se corrigió al prepararla.
     """
 
     invoice: Invoice
@@ -96,6 +98,7 @@ class InvoiceView:
     excess: PendingExcess | None = None
     final: FinalPhasePlan | OverbillingPlan | None = None
     settlement: Settlement | None = None
+    last_withholding: Percentage | None = None
 
     @property
     def vat_pending(self) -> bool:
@@ -167,7 +170,9 @@ async def invoice_view(uow: UnitOfWork, invoice: Invoice, *, today: date) -> Inv
     )
     excess, final = await _against_quote(uow, invoice, quote, version)
     missing: tuple[str, ...] = ()
+    last_withholding = None
     if not invoice.is_issued:
+        last_withholding = await uow.invoices.last_business_withholding()
         professional = await uow.professional.get()
         # El vencimiento de una rectificativa lo pone la emisión, aunque haya pasado.
         to_check = (
@@ -196,6 +201,7 @@ async def invoice_view(uow: UnitOfWork, invoice: Invoice, *, today: date) -> Inv
         excess=excess,
         final=final,
         settlement=(await settlement_of(uow, invoice, today=today) if invoice.is_issued else None),
+        last_withholding=last_withholding,
     )
 
 

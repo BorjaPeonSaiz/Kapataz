@@ -603,7 +603,7 @@ describe("cierre de sesión con un turno en curso", () => {
     hangingFetch();
     const chat = setup();
     const sent = chat.send("hola");
-    await vi.waitFor(() => expect(chat.sending).toBe(true));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const signal = (fetchMock.mock.calls[0]![0] as Request).signal;
 
     useSessionStore().clear();
@@ -619,7 +619,7 @@ describe("cierre de sesión con un turno en curso", () => {
     fetchMock.mockImplementation(() => new Promise<Response>((resolve) => (release = resolve)));
     const chat = setup();
     const sent = chat.send("hola");
-    await vi.waitFor(() => expect(chat.sending).toBe(true));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
 
     useSessionStore().clear();
     release(ok());

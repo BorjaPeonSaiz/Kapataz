@@ -189,6 +189,7 @@ export function testRouter(routes: RouteRecordRaw[] = []) {
     { path: "/presupuestos/:id/pdf", name: "quote-pdf", component: stub },
     { path: "/presupuestos/:id/versiones/:n", name: "quote-version", component: stub },
     { path: "/catalogo", name: "catalog", component: stub },
+    { path: "/mis-datos", name: "profile", component: stub },
   ].filter((r) => !names.has(r.name));
   return createRouter({ history: createMemoryHistory(), routes: [...base, ...routes] });
 }

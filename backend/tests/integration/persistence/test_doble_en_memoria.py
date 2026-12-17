@@ -43,6 +43,7 @@ from kapataz.domain.billing.invoice import Invoice, RectifiedInvoice
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.payment import Payment, PaymentMethod
+from kapataz.domain.billing.quantity import Percentage
 from kapataz.domain.billing.quote import Quote, QuoteStatus
 from kapataz.domain.billing.tax import TaxRate, VatTreatment
 from kapataz.domain.catalog.concepts import DismissedSuggestion
@@ -62,7 +63,7 @@ from tests.billing_support import (
 )
 from tests.documents_support import add_approved
 from tests.fakes.memory_uow import MemoryIntegrityError, MemoryUnitOfWorkFactory
-from tests.integration.persistence.conftest import issue_new
+from tests.integration.persistence.conftest import ISSUE_AT, issue_new, issue_use_case
 from tests.quote_support import add_named_customer, add_quote, draft_version, quote_line
 
 IMMUTABLE = (
@@ -623,3 +624,39 @@ def test_la_unidad_de_una_linea_se_guarda_en_los_dos(factory: Any) -> None:
 
     assert stored is not None
     assert [line.unit for line in stored.lines] == ["h", None]
+
+
+@pytest.mark.req("RF-FA-02")
+def test_la_ultima_retencion_a_una_empresa_es_la_misma_en_los_dos(factory: Any) -> None:
+    tenant_id = asyncio.run(create_account(factory))
+    customer_id = asyncio.run(add_customer(factory, tenant_id))
+
+    def last() -> Percentage | None:
+        return _in_tenant(factory, tenant_id, lambda uow: uow.invoices.last_business_withholding())
+
+    def issue(minutes: int, **changes: Any) -> None:
+        draft = replace(draft_invoice(tenant_id, customer_id), **changes)
+        _in_tenant(factory, tenant_id, partial(_add_draft, draft))
+        use_case = issue_use_case(factory, ISSUE_AT + timedelta(minutes=minutes))
+        asyncio.run(use_case.execute(tenant_id, draft.id))
+
+    assert last() is None
+    issue(1)
+    assert last() is None
+    issue(2, withholding_rate=Percentage.of(15))
+    # Un borrador no cuenta, ni una factura a un particular, aunque sea posterior.
+    _in_tenant(
+        factory,
+        tenant_id,
+        partial(
+            _add_draft,
+            replace(draft_invoice(tenant_id, customer_id), withholding_rate=Percentage.of(7)),
+        ),
+    )
+    issue(
+        3,
+        recipient_type=RecipientType.PRIVATE,
+        dwelling_over_two_years=False,
+        withholding_rate=Percentage.of(19),
+    )
+    assert last() == Percentage.of(15)

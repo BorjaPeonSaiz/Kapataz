@@ -138,6 +138,24 @@ describe("QuotePdfView", () => {
     expect(device.shared).toEqual([]);
   });
 
+  it("sin «Mis datos» la hoja avisa de que el PDF saldrá sin ellos, con enlace, y deja enviar req('RF-PR-08') req('RF-CF-01')", async () => {
+    stubPdfDevice({ share: true });
+    api.getSendSummary.mockResolvedValue({ ok: true, data: summary({ has_issuer: false }) });
+    const { w } = await open(draft());
+    await press(w, "Compartir PDF");
+    const warning = w.get("[data-testid=no-issuer]");
+    expect(warning.text()).toContain("Todavía no has rellenado «Mis datos»");
+    expect(warning.get("a").attributes("href")).toBe("/mis-datos");
+    expect(w.get("[data-testid=sheet-confirm]").attributes("aria-disabled")).toBeUndefined();
+  });
+
+  it("con «Mis datos» no hay aviso req('RF-PR-08')", async () => {
+    stubPdfDevice({ share: true });
+    const { w } = await open(draft());
+    await press(w, "Compartir PDF");
+    expect(w.find("[data-testid=no-issuer]").exists()).toBe(false);
+  });
+
   it("sin IVA resuelto dice «Total sin IVA», y en la demo avisa de la marca req('RF-PR-08')", async () => {
     stubPdfDevice({ share: false });
     api.getSendSummary.mockResolvedValue({

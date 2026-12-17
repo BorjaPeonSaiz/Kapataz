@@ -403,3 +403,23 @@ def test_la_retencion_el_vencimiento_y_la_descripcion_se_guardan():
     assert view.invoice.totals.withholding == Money.of("15.00")
     assert view.invoice.due_date == date(2027, 1, 31)
     assert view.missing == ("description",)
+
+
+def test_se_ofrece_la_retencion_de_la_ultima_factura_a_una_empresa_sin_aplicarla():
+    scene = Scene()
+    assert scene.create().last_withholding is None
+    first = scene.update(
+        scene.create(),
+        lines=(_line(),),
+        recipient_type=RecipientType.BUSINESS,
+        withholding_rate=Percentage.of(15),
+    )
+    scene.issue(first)
+
+    view = scene.read(scene.create().invoice.id)
+
+    assert view.last_withholding == Percentage.of(15)
+    assert view.invoice.withholding_rate is None
+    assert view.invoice.totals.withholding == Money.zero()
+    # Una emitida no lo lleva: ya no se edita.
+    assert scene.read(first.invoice.id).last_withholding is None
