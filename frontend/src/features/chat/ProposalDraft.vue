@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Un borrador de factura tal como sale en una propuesta (docs/08 §12.1): líneas e importes del
-// dominio, ya calculados (RN-02). Una rectificativa puede traer importes negativos: se leen
+// Un borrador de factura tal como sale en una propuesta (docs/08 §12.1): descripción, líneas e
+// importes del dominio, ya calculados (RN-02). La descripción acaba en la factura (asunto del PDF
+// y del registro de alta), así que se ve antes de confirmar (S7-02, S8-01). Una rectificativa puede traer importes negativos: se leen
 // «menos» (docs/08 §13).
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
@@ -37,6 +38,13 @@ const allLines = computed(() =>
 
 <template>
   <div class="flex flex-col gap-3">
+    <p
+      v-if="draft.description"
+      class="text-text [overflow-wrap:anywhere]"
+      data-testid="proposal-description"
+    >
+      {{ t("chat.proposal.subject", { subject: draft.description }) }}
+    </p>
     <AmountTable v-if="rows.length" :rows="first" :caption="t('chat.proposal.invoice.lines')">
       <template #origin="{ row }">
         <p

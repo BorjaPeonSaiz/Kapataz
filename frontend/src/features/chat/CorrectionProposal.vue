@@ -25,12 +25,20 @@ const changes = computed(() =>
         });
   }),
 );
-// Sin cambios de líneas: o se anula entera o solo cambian los datos (ProposedCorrectionOut).
-const noChanges = computed(() =>
-  props.correction.cause === "not_due"
+// Sin cambios de líneas: un anticipo cambia lo cobrado (S8-02); si no, o se anula entera o solo
+// cambian los datos (ProposedCorrectionOut).
+const noChanges = computed(() => {
+  const { advance, cause } = props.correction;
+  if (advance) {
+    return t("chat.proposal.correction.advance", {
+      invoiced: formatMoney(advance.invoiced),
+      collected: formatMoney(advance.collected),
+    });
+  }
+  return cause === "not_due"
     ? t("chat.proposal.correction.whole")
-    : t("chat.proposal.correction.wrongData"),
-);
+    : t("chat.proposal.correction.wrongData");
+});
 const balance = computed(() => {
   const b = props.correction.balance_after;
   if (b.status === "refund_due") {

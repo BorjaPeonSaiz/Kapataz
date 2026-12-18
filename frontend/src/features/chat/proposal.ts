@@ -40,9 +40,12 @@ function isQuote(raw: unknown): boolean {
   );
 }
 
+const optionalText = (v: unknown) => v === null || typeof v === "string";
+
 function isDraft(raw: unknown): boolean {
   return (
     isObj(raw) &&
+    optionalText(raw.description) &&
     money(raw.base) &&
     money(raw.tax) &&
     money(raw.total) &&
@@ -71,6 +74,8 @@ function isCorrection(raw: unknown): boolean {
     isReference(raw.invoice) &&
     filled(raw.cause) &&
     Array.isArray(raw.changes) &&
+    (raw.advance === null ||
+      (isObj(raw.advance) && money(raw.advance.invoiced) && money(raw.advance.collected))) &&
     isDraft(raw.draft) &&
     isObj(raw.balance_after) &&
     filled(raw.balance_after.status)

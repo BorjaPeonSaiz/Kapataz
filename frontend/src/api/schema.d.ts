@@ -3213,6 +3213,16 @@ export interface components {
             excess: string;
         };
         /**
+         * ProposedAdvanceOut
+         * @description En la rectificativa de un anticipo: lo facturado hoy y lo cobrado de verdad, con IVA.
+         */
+        ProposedAdvanceOut: {
+            /** Invoiced */
+            invoiced: string;
+            /** Collected */
+            collected: string;
+        };
+        /**
          * ProposedBalanceOut
          * @description El saldo que quedaría al emitir la rectificativa (ADR-037).
          */
@@ -3253,9 +3263,11 @@ export interface components {
             correction_type: "substitution" | "difference";
             /**
              * Changes
-             * @description Las líneas que cambian; vacía si se anula entera o cambian los datos.
+             * @description Las líneas que cambian; vacía si se anula entera, cambian los datos o es un anticipo.
              */
             changes: components["schemas"]["ProposedLineChangeOut"][];
+            /** @description Solo en la de un anticipo por cantidad o trabajo cambiado. */
+            advance: components["schemas"]["ProposedAdvanceOut"] | null;
             draft: components["schemas"]["ProposedInvoiceDraftOut"];
             balance_after: components["schemas"]["ProposedBalanceOut"];
         };
@@ -3281,6 +3293,11 @@ export interface components {
              * @description Null en una factura suelta.
              */
             phase: ("full" | "advance" | "progress" | "final") | null;
+            /**
+             * Description
+             * @description De qué es: el asunto del PDF y la descripción del registro de alta. Sale en la tarjeta porque acaba en la factura (S7-02).
+             */
+            description: string | null;
             /** Lines */
             lines: components["schemas"]["ProposedInvoiceLineOut"][];
             /** Base */

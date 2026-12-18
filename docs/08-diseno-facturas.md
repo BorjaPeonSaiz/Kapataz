@@ -499,6 +499,11 @@ Las tarjetas se hicieron en la fase 2.8c. Lo decidido al programarlas:
 - Cobro: si no queda nada, «Con este cobro, la factura queda cobrada.»; el aviso de efectivo o Bizum es el de la hoja de cobro (§10.1), sin bloquear el botón.
 - Un presupuesto creado por el agente que ya no existe dice «Ese presupuesto ya no existe.», también sin enlace.
 
+Arreglos de la revisión de seguridad del Bloque 8 (fase 3, 18/12/2026):
+
+- S8-01: todo lo firmado que acaba en el borrador sale en la tarjeta, como el asunto del presupuesto (S7-02). Cada borrador de la carga lleva su descripción (el asunto del PDF y la `DescripcionOperacion` del registro de alta), que en la factura suelta escribe el modelo y en la de un presupuesto es su asunto; la tarjeta la enseña como «Asunto: …» y, como va en los borradores firmados, al confirmar se compara con lo que sale. La carga sube al formato 2 en la factura y en la rectificativa: una propuesta anterior no se entiende y no se confirma. Una prueba exige que cada dato firmado para volver a preparar la factura tenga su sitio en la tarjeta y que el borrador creado sea el que enseñaba.
+- S8-02: la rectificativa de un anticipo por cantidad o por trabajo cambiado no cambia ninguna línea, pero sí el importe. La carga lleva lo facturado hoy y lo cobrado de verdad (`advance`), y la tarjeta dice «Del anticipo se facturaron 500,00 €; lo cobrado de verdad es 400,00 €.», nunca «los importes no cambian».
+
 ### 12.2 Enlaces del chat (RF-CO-03)
 
 Las fuentes que son una factura emitida o un presupuesto enlazan a su pantalla (`/facturas/:id`, `/presupuestos/:id`), con el chevron y el subrayado del documento del histórico y sin su insignia. Los clientes siguen sin enlace, porque no tienen vista. Hecho en la fase 2.8a; CA-CH-25 de `docs/06` ya lo recoge.

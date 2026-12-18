@@ -97,6 +97,10 @@ class ProposedInvoiceDraftOut(BaseModel):
     """Un borrador que saldría, con sus importes calculados por el dominio."""
 
     phase: InvoicePhaseValue | None = Field(description="Null en una factura suelta.")
+    description: str | None = Field(
+        description="De qué es: el asunto del PDF y la descripción del registro de alta. Sale "
+        "en la tarjeta porque acaba en la factura (S7-02)."
+    )
     lines: list[ProposedInvoiceLineOut]
     base: MoneyText
     tax: MoneyText
@@ -148,6 +152,13 @@ class ProposedBalanceOut(BaseModel):
     refundable: MoneyText
 
 
+class ProposedAdvanceOut(BaseModel):
+    """En la rectificativa de un anticipo: lo facturado hoy y lo cobrado de verdad, con IVA."""
+
+    invoiced: MoneyText
+    collected: MoneyText
+
+
 class ProposedCorrectionOut(BaseModel):
     """La rectificativa que se prepararía. Al confirmar, solo el borrador."""
 
@@ -159,7 +170,11 @@ class ProposedCorrectionOut(BaseModel):
     reason: str | None
     correction_type: CorrectionTypeValue
     changes: list[ProposedLineChangeOut] = Field(
-        description="Las líneas que cambian; vacía si se anula entera o cambian los datos."
+        description="Las líneas que cambian; vacía si se anula entera, cambian los datos o es "
+        "un anticipo."
+    )
+    advance: ProposedAdvanceOut | None = Field(
+        description="Solo en la de un anticipo por cantidad o trabajo cambiado."
     )
     draft: ProposedInvoiceDraftOut
     balance_after: ProposedBalanceOut

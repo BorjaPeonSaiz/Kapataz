@@ -74,6 +74,7 @@ export const PROPOSED_INVOICE_ID = "f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1";
 export function proposedDraft(over: Partial<ProposedInvoiceDraft> = {}): ProposedInvoiceDraft {
   return {
     phase: "full",
+    description: "Reforma de baño",
     lines: [
       {
         description: "Punto de luz",
@@ -141,6 +142,7 @@ export function proposedCorrection(over: Partial<ProposedCorrection> = {}): Prop
       tax: "-4.50",
       total: "-49.50",
     }),
+    advance: null,
     balance_after: { status: "pending", pending: "99.00", refundable: "0.00" },
     ...over,
   };

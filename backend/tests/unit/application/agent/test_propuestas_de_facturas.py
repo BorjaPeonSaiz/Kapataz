@@ -8,7 +8,8 @@ con la unidad de trabajo en memoria:
 - un anticipo, un cobro o un precio corregido solo valen si el usuario ha
   escrito la cifra (CA-FA-52);
 - si el borrador creado se borra después, la propuesta lo sabe (CA-FA-53);
-- si algo ha cambiado desde que se preparó, no queda nada hecho (S6-15).
+- si algo ha cambiado desde que se preparó, no queda nada hecho (S6-15);
+- todo lo firmado que acaba en el borrador sale en la tarjeta (S7-02, S8-01).
 """
 
 import asyncio
@@ -19,6 +20,8 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from kapataz.api.schemas.pending_action_mapping import pending_action_out
+from kapataz.api.schemas.pending_actions import ProposedInvoiceDraftOut
 from kapataz.application.agent.executors import ToolContext
 from kapataz.application.agent.invoice_drafters import (
     AMOUNT_NOT_SAID,
@@ -207,8 +210,11 @@ class Scene:
 
     def issued_full_invoice(self) -> Invoice:
         """La factura completa del presupuesto, ya emitida."""
+        return self.issued(PhaseRequest(phase=BillingPhase.FULL))
+
+    def issued(self, request: PhaseRequest) -> Invoice:
+        """La factura de esa fase del presupuesto, ya emitida."""
         use_case = InvoiceQuote(self.factory, self.clock, FakeSubscriptions())
-        request = PhaseRequest(phase=BillingPhase.FULL)
         [view] = asyncio.run(
             use_case.execute(self.tenant, self.user.user_id, self.quote.id, request)
         )
@@ -221,6 +227,43 @@ class Scene:
             for event in self.factory.state.audit_events.values()
             if event.actor is AuditActor.AGENT_CONFIRMED
         ]
+
+
+def _shown(draft: ProposedInvoiceDraftOut) -> dict[str, Any]:
+    """Lo que enseña la tarjeta de un borrador."""
+    return {
+        "phase": draft.phase,
+        "description": draft.description,
+        "lines": [
+            (line.description, line.quantity, line.unit, line.unit_price, line.discount)
+            for line in draft.lines
+        ],
+        "totals": (draft.base, draft.tax, draft.total),
+    }
+
+
+def _created(invoice: Invoice) -> dict[str, Any]:
+    """Lo mismo, leído del borrador que creó Confirmar."""
+    totals = invoice.totals
+    return {
+        "phase": None if invoice.phase_type is None else invoice.phase_type.value,
+        "description": invoice.description,
+        "lines": [
+            (
+                line.description,
+                str(line.quantity),
+                line.unit,
+                str(line.unit_price.amount),
+                None if line.discount is None else str(line.discount.value),
+            )
+            for line in invoice.lines
+        ],
+        "totals": (
+            str(totals.base.amount),
+            str(totals.tax.amount),
+            str(totals.total_amount.amount),
+        ),
+    }
 
 
 def _rejected(call: Any) -> str:
@@ -343,6 +386,73 @@ def test_una_factura_suelta_lleva_los_precios_de_la_regla_y_ninguno_inventado():
     assert rejected == UNPRICED_LINE
 
 
+# Cada dato firmado para volver a preparar la factura y dónde lo ve el usuario
+# en la tarjeta. Si se firma uno nuevo, tiene que salir en ella (S8-01).
+_INVOICE_REQUEST_ON_CARD = {
+    "customer_id": "customer",
+    "description": "drafts[].description",
+    "quote_id": "quote",
+    "phase": "phase",
+    "gross_amount": "drafts[] (la línea del anticipo)",
+    "lines": "drafts[].lines",
+}
+
+
+@pytest.mark.req("RF-FA-10")
+@pytest.mark.parametrize(
+    ("amounts", "arguments"),
+    [
+        pytest.param(
+            (),
+            {
+                "cliente_id": "c1",
+                "descripcion": "Luces del salón",
+                "lineas": [{"concepto": LIGHT_POINT, "cantidad": "3", "unidad": "ud"}],
+            },
+            id="suelta",
+        ),
+        pytest.param((), {"presupuesto_id": "p1", "fase": "completa"}, id="completa"),
+        pytest.param(
+            ("500",),
+            {"presupuesto_id": "p1", "fase": "anticipo", "importe_anticipo": "500"},
+            id="anticipo",
+        ),
+        pytest.param(
+            (),
+            {
+                "presupuesto_id": "p1",
+                "fase": "certificacion",
+                "lineas": [{"concepto": "punto de luz", "cantidad": "2"}],
+            },
+            id="certificacion",
+        ),
+    ],
+)
+def test_todo_lo_que_la_propuesta_pone_en_el_borrador_sale_en_la_tarjeta(
+    amounts: tuple[str, ...], arguments: dict[str, Any]
+):
+    scene = Scene(history=True)
+    draft = scene.invoice_proposal(*amounts, **arguments)
+    assert set(_json(draft.payload)["request"]) == set(_INVOICE_REQUEST_ON_CARD)
+    action = scene.pending(ToolName.PROPOSE_INVOICE, draft)
+    card = pending_action_out(scene.view(action)).invoice
+    assert card is not None
+
+    scene.confirm(action)
+
+    created = sorted(scene.invoices(), key=lambda invoice: len(invoice.lines))
+    assert [_created(invoice) for invoice in created] == sorted(
+        (_shown(item) for item in card.drafts), key=lambda shown: len(shown["lines"])
+    )
+    assert {invoice.customer_id for invoice in created} == {card.customer.id}
+    if card.quote is None:
+        # La descripción la escribió el modelo: el usuario la ve antes de confirmar.
+        assert [item.description for item in card.drafts] == ["Luces del salón"]
+    else:
+        assert card.quote.id == scene.quote.id
+        assert {item.description for item in card.drafts} == {"Reforma de baño"}
+
+
 # ------------------------------------------------------------- rectificativas
 
 
@@ -391,6 +501,33 @@ def test_un_precio_corregido_solo_vale_si_lo_ha_escrito_el_usuario():
     # Sin las líneas, con ese motivo no hay corrección que preparar.
     missing = _rejected(lambda: scene.correction_proposal(issued.id, motivo="trabajo_cambiado"))
     assert missing == CORRECTION_DATA
+
+
+@pytest.mark.req("RF-FA-04")
+def test_la_rectificativa_de_un_anticipo_ensena_lo_facturado_y_lo_cobrado_de_verdad():
+    scene = Scene()
+    issued = scene.issued(PhaseRequest(phase=BillingPhase.ADVANCE, gross_amount=Money.of("500")))
+    draft = scene.correction_proposal(
+        issued.id, "400", motivo="cantidad_o_precio", importe_cobrado="400"
+    )
+    payload = _json(draft.payload)
+    # No cambia ninguna línea, pero sí el importe: la tarjeta no puede decir que no cambia (S8-02).
+    assert payload["changes"] == []
+    assert payload["advance"] == {"invoiced": "500.00", "collected": "400.00"}
+    assert set(payload["request"]) == {"invoice_id", "cause", "gross_amount", "lines"}
+    action = scene.pending(ToolName.PROPOSE_CORRECTIVE_INVOICE, draft)
+    card = pending_action_out(scene.view(action)).correction
+    assert card is not None
+    assert card.advance is not None
+    assert (card.advance.invoiced, card.advance.collected) == ("500.00", "400.00")
+
+    executed = scene.confirm(action)
+
+    assert executed.result is not None
+    corrective = scene.factory.state.invoices[InvoiceId(executed.result.id)]
+    assert _created(corrective) == _shown(card.draft)
+    # Se cobraron 100 € menos de lo facturado: la rectificativa los resta.
+    assert card.draft.total == "-100.00"
 
 
 @pytest.mark.req("RF-FA-04")

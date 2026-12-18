@@ -14,9 +14,10 @@ el dominio (``prepare_correction``). Motivos (Borja, 17/12/2026, fase 2.8b):
   preparador);
 - **el IVA** no: el agente remite a la pantalla.
 
-La carga firmada lleva lo que pinta la tarjeta (motivo, cambios línea a línea,
-el borrador con sus importes y el saldo que quedaría al emitirla) y lo que hace
-falta para volver a prepararla al confirmar (``request``).
+La carga firmada lleva lo que pinta la tarjeta (motivo, cambios línea a línea
+o, en un anticipo, lo facturado y lo cobrado de verdad, el borrador con sus
+importes y el saldo que quedaría al emitirla) y lo que hace falta para volver
+a prepararla al confirmar (``request``).
 """
 
 from collections.abc import Mapping
@@ -48,7 +49,8 @@ from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.catalog.concepts import find_concept
 from kapataz.domain.errors import DomainError
 
-PAYLOAD_FORMAT: Final = 1
+# El 2 añade la descripción del borrador (S8-01) y lo cobrado de un anticipo (S8-02).
+PAYLOAD_FORMAT: Final = 2
 
 # Los que propone el agente; el IVA, desde la pantalla.
 AGENT_CAUSES: Final = frozenset(
@@ -129,6 +131,12 @@ async def propose_correction(
             "correction_type": draft.correction_type.value,
             "request": request_payload(requested.invoice_id, request),
             "changes": changes,
+            "advance": None
+            if requested.gross_amount is None
+            else {
+                "invoiced": str((target.net_base + target.net_tax).amount),
+                "collected": str(requested.gross_amount.amount),
+            },
             "draft": drafts_payload((draft,))[0],
             "balance_after": _balance_payload(balance),
         }

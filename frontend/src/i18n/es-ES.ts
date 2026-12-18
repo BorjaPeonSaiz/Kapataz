@@ -362,6 +362,7 @@ export default {
         notDone: "{description}: era {before}; no se hizo.",
         wrongData: "Se corrigen los datos de la factura; los importes no cambian.",
         whole: "Se anula entera, por el importe completo.",
+        advance: "Del anticipo se facturaron {invoiced}; lo cobrado de verdad es {collected}.",
         difference: "Diferencia",
         substitution: "Total de la que la sustituye",
       },

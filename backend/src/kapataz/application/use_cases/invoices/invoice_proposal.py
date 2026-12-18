@@ -17,12 +17,14 @@ sin escribir nada. Hay dos clases (Borja, 17/12/2026, fase 2.8b):
 Los trabajos adicionales y la garantía no se proponen: se añaden después en
 el editor del borrador.
 
-**La carga firmada** lleva lo que pinta la tarjeta (borradores con sus líneas
-e importes, ya calculados por el dominio, y los avisos) y lo que hace falta
-para volver a prepararla al confirmar (``request_payload``). El ejecutor
-compara lo que sale entonces con lo firmado (``drafts_payload``): si difiere,
-la propuesta ya no está al día. Los importes van como texto, nunca en
-``float``.
+**La carga firmada** lleva lo que pinta la tarjeta (borradores con su
+descripción, sus líneas e importes, ya calculados por el dominio, y los
+avisos) y lo que hace falta para volver a prepararla al confirmar
+(``request_payload``). El ejecutor compara lo que sale entonces con lo firmado
+(``drafts_payload``): si difiere, la propuesta ya no está al día. Todo lo que
+acaba en el borrador sale en la tarjeta (S7-02, S8-01): la descripción es el
+asunto del PDF y la ``DescripcionOperacion`` del registro de alta. Los
+importes van como texto, nunca en ``float``.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -61,8 +63,8 @@ from kapataz.domain.errors import DomainError
 from kapataz.domain.money_format import format_euros
 
 # Formato de la carga. Si cambia, sube: una propuesta de otro formato no se
-# entiende y no se confirma.
-PAYLOAD_FORMAT: Final = 1
+# entiende y no se confirma. El 2 añade la descripción de cada borrador (S8-01).
+PAYLOAD_FORMAT: Final = 2
 
 _GENERAL = VatTreatment.taxed(TaxRate.general())
 
@@ -406,6 +408,7 @@ def _draft_payload(draft: Invoice, sources: Sequence[PriceSourceKind | None]) ->
     totals = draft.totals
     return {
         "phase": None if draft.phase_type is None else draft.phase_type.value,
+        "description": draft.description,
         "lines": [
             _line_payload(line, sources[n] if n < len(sources) else None)
             for n, line in enumerate(draft.lines)

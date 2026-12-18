@@ -1264,6 +1264,18 @@
                                               "title": "Phase",
                                               "description": "Null en una factura suelta."
                                             },
+                                            "description": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ],
+                                              "title": "Description",
+                                              "description": "De qué es: el asunto del PDF y la descripción del registro de alta. Sale en la tarjeta porque acaba en la factura (S7-02)."
+                                            },
                                             "lines": {
                                               "items": {
                                                 "properties": {
@@ -1365,6 +1377,7 @@
                                           "type": "object",
                                           "required": [
                                             "phase",
+                                            "description",
                                             "lines",
                                             "base",
                                             "tax",
@@ -1555,7 +1568,36 @@
                                         },
                                         "type": "array",
                                         "title": "Changes",
-                                        "description": "Las líneas que cambian; vacía si se anula entera o cambian los datos."
+                                        "description": "Las líneas que cambian; vacía si se anula entera, cambian los datos o es un anticipo."
+                                      },
+                                      "advance": {
+                                        "anyOf": [
+                                          {
+                                            "properties": {
+                                              "invoiced": {
+                                                "type": "string",
+                                                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                                "title": "Invoiced"
+                                              },
+                                              "collected": {
+                                                "type": "string",
+                                                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+                                                "title": "Collected"
+                                              }
+                                            },
+                                            "type": "object",
+                                            "required": [
+                                              "invoiced",
+                                              "collected"
+                                            ],
+                                            "title": "ProposedAdvanceOut",
+                                            "description": "En la rectificativa de un anticipo: lo facturado hoy y lo cobrado de verdad, con IVA."
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "description": "Solo en la de un anticipo por cantidad o trabajo cambiado."
                                       },
                                       "draft": {
                                         "properties": {
@@ -1576,6 +1618,18 @@
                                             ],
                                             "title": "Phase",
                                             "description": "Null en una factura suelta."
+                                          },
+                                          "description": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ],
+                                            "title": "Description",
+                                            "description": "De qué es: el asunto del PDF y la descripción del registro de alta. Sale en la tarjeta porque acaba en la factura (S7-02)."
                                           },
                                           "lines": {
                                             "items": {
@@ -1678,6 +1732,7 @@
                                         "type": "object",
                                         "required": [
                                           "phase",
+                                          "description",
                                           "lines",
                                           "base",
                                           "tax",
@@ -1730,6 +1785,7 @@
                                       "reason",
                                       "correction_type",
                                       "changes",
+                                      "advance",
                                       "draft",
                                       "balance_after"
                                     ],
@@ -13133,6 +13189,27 @@
         "title": "ProposalWarningOut",
         "description": "RN-F-11: supera lo que queda por facturar; se confirma otra vez al emitir."
       },
+      "ProposedAdvanceOut": {
+        "properties": {
+          "invoiced": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Invoiced"
+          },
+          "collected": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Collected"
+          }
+        },
+        "type": "object",
+        "required": [
+          "invoiced",
+          "collected"
+        ],
+        "title": "ProposedAdvanceOut",
+        "description": "En la rectificativa de un anticipo: lo facturado hoy y lo cobrado de verdad, con IVA."
+      },
       "ProposedBalanceOut": {
         "properties": {
           "status": {
@@ -13226,7 +13303,18 @@
             },
             "type": "array",
             "title": "Changes",
-            "description": "Las líneas que cambian; vacía si se anula entera o cambian los datos."
+            "description": "Las líneas que cambian; vacía si se anula entera, cambian los datos o es un anticipo."
+          },
+          "advance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProposedAdvanceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo en la de un anticipo por cantidad o trabajo cambiado."
           },
           "draft": {
             "$ref": "#/components/schemas/ProposedInvoiceDraftOut"
@@ -13245,6 +13333,7 @@
           "reason",
           "correction_type",
           "changes",
+          "advance",
           "draft",
           "balance_after"
         ],
@@ -13303,6 +13392,18 @@
             "title": "Phase",
             "description": "Null en una factura suelta."
           },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "De qué es: el asunto del PDF y la descripción del registro de alta. Sale en la tarjeta porque acaba en la factura (S7-02)."
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/ProposedInvoiceLineOut"
@@ -13329,6 +13430,7 @@
         "type": "object",
         "required": [
           "phase",
+          "description",
           "lines",
           "base",
           "tax",

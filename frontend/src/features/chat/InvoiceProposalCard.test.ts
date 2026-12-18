@@ -158,6 +158,22 @@ describe("proponer_factura", () => {
     ]);
   });
 
+  it("S8-01: enseña la descripción que acaba en la factura; sin ella, nada req('RN-04')", async () => {
+    const invoice = proposedInvoice({
+      quote: null,
+      phase: null,
+      drafts: [proposedDraft({ phase: null, description: "Luces del salón. Tel. 600 000 000" })],
+    });
+    const w = await mountCard(invoiceProposal({ invoice }));
+    expect(w.get("[data-testid='proposal-description']").text()).toBe(
+      "Asunto: Luces del salón. Tel. 600 000 000",
+    );
+    wrapper!.unmount();
+    const bare = proposedInvoice({ drafts: [proposedDraft({ description: null })] });
+    const v = await mountCard(invoiceProposal({ invoice: bare }));
+    expect(v.find("[data-testid='proposal-description']").exists()).toBe(false);
+  });
+
   it("avisa si supera lo que queda por facturar req('RN-F-11')", async () => {
     const invoice = proposedInvoice({
       warnings: [{ code: "exceeds_pending", pending: "100.00", excess: "35.00" }],
@@ -283,6 +299,19 @@ describe("proponer_rectificativa", () => {
     );
   });
 
+  it("S8-02: en un anticipo dice lo facturado y lo cobrado de verdad, no que nada cambia req('RF-FA-04')", async () => {
+    const correction = proposedCorrection({
+      cause: "wrong_amount",
+      changes: [],
+      advance: { invoiced: "500.00", collected: "400.00" },
+    });
+    const w = await mountCard(correctionProposal({ correction }));
+    expect(w.get("[data-testid='proposal-changes']").text()).toMatch(
+      /^Del anticipo se facturaron 500,00\s€; lo cobrado de verdad es 400,00\s€\.$/,
+    );
+    expect(text(w)).not.toContain("los importes no cambian");
+  });
+
   it("una línea que no se hizo lo dice así req('RF-FA-04')", async () => {
     const correction = proposedCorrection({
       changes: [
@@ -390,6 +419,12 @@ describe("cargas que no se entienden", () => {
     for (const raw of [
       paymentProposal({ payment: null, invoice: proposedInvoice() }),
       invoiceProposal({ invoice: proposedInvoice({ drafts: [] }) }),
+      // Una carga de antes de S8-01, sin la descripción del borrador.
+      invoiceProposal({
+        invoice: proposedInvoice({
+          drafts: [{ ...proposedDraft(), description: undefined } as never],
+        }),
+      }),
       correctionProposal({
         correction: { ...proposedCorrection(), balance_after: null } as never,
       }),

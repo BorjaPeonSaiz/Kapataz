@@ -20,6 +20,7 @@ El reparto por fases está en `HANDOFF.md`. Cada fase borra de aquí lo que resu
 - RF-CO-03: desde la fase 2.8a, las fuentes del chat enlazan a la factura y al presupuesto. Los clientes siguen sin enlace hasta que tengan pantalla propia.
 - Fase 2.8b (17/12/2026), para más adelante: `proponer_factura` no lleva líneas adicionales ni garantía, ni `proponer_rectificativa` el motivo del IVA (ADR-018, fase 2.8b). Si las evaluaciones del Bloque 8 muestran que se piden a menudo, se valora añadirlos.
 - S6-15 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026), lo que queda tras la fase 2.9 del Bloque 8: la emisión de facturas lleva un paso explícito, distinto del del borrador (con S6-12; consultarlo con la asesoría). La prueba de caos de ADR-018 se hizo en la fase 2.9.
+- Observación de la revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día: el texto de reclamación usa el IBAN actual de «Mis datos», no el de la copia de la factura emitida (D11). Si el profesional cambia de cuenta, la reclamación de una factura antigua pide el pago a la nueva. Decidir con Borja si es lo que se quiere.
 - Revisión de cierre del Bloque 7 (`revisor-codigo`, 15/12/2026; aplazado por Borja, mismo día): la historia de un presupuesto se guarda, pero ninguna pantalla la enseña (ADR-035). Desde la fase 2.7a, `list_for_subject` da el historial de las facturas (`GET /api/invoices/{id}/history`); el de los presupuestos sigue sin pantalla.
 
 ## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)
@@ -49,6 +50,7 @@ Alcance y decisiones aprobadas por Borja el 16/12/2026: `docs/propuestas/01-foto
 
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
+- Observación de la revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día: los `traced_parameters` de las propuestas de cobro guardan importe, fecha y forma de pago. No son datos de un cliente identificable por sí solos, pero van junto a la factura: incluirlos en el registro de actividades de tratamiento (RAT) con su plazo de conservación.
 - Menores de la revisión de cierre del Bloque 6 (`revisor-codigo`, 09/12/2026; reparto de Borja, mismo día): R6-19, middlewares duplicados (con los límites del chat y la prueba de carga de RNF-16), y R6-13 (parte de la SPA), `accountId` → `userId` en `features/chat/storage.ts` y `stores/chat.ts`.
 - Aplazado del Bloque 8 (propuesta 02, §4; Borja, 16/12/2026), de la revisión de cierre del Bloque 7 (`revisor-codigo`, 15/12/2026) y de las de seguridad:
   - R7-B-04: que no haya dos conceptos activos con el mismo nombre solo lo comprueba la aplicación, comparando en minúsculas; dos altas a la vez pueden crear dos. Índice único parcial sobre los activos, con su migración;
@@ -100,6 +102,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - **P3:** reintentar varios documentos a la vez, o reintentar solo los que fallaron por el límite de IA cuando este se renueve. Hoy se reintenta de uno en uno.
 - **P6:** número de documentos por estado en los filtros del listado.
 - **P7:** ver la extracción original junto a la corregida. No hace falta mientras nadie lo pida.
+- S8-06 (baja; revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día): el choque de la serie de la app con el histórico importado solo se comprueba al emitir. Si después se aprueba una factura importada con un número que la app ya ha emitido, nadie avisa. Comprobarlo también al aprobar una factura importada del año en curso.
 
 ## Bloque 11 (pulido y portafolio)
 
@@ -138,6 +141,9 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 ### Integridad fiscal y AEAT
 
 - S2-06: `billing_records` no comprueba que sus columnas coinciden con el contenido de la huella; la base de datos tampoco comprueba la huella ni la fecha real de emisión, así que un rol de app comprometido aún puede montar por SQL una emisión coherente con datos falsos (ya sin huecos, duplicados, retrocesos ni bifurcaciones).
+- S8-04 (baja; revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día): `verify-billing-chain` solo compara con la factura lo que va al registro de la AEAT. Un cambio por SQL en las líneas, los domicilios, el IBAN, la retención, la garantía o el vencimiento no se detecta, y el PDF se regenera con él. Propuesta: guardar al emitir una huella del contenido completo y que el verificador la compare.
+- S8-05 (baja; revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día): RN-13 (en la cuenta normal no se emite mientras quede un pendiente legal) solo está en el código (`issue_invoice.py`), no en el trigger `invoices_check_issue`. Llevarlo a la base de datos junto con la guarda estructural de S6-12.
+- Observación de la revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día: T-48 (`docs/03`) y `docs/plan-verificacion-kapataz.md` citan `test_a09_aviso_si_cadena_rota`, que no existe. Es la alerta periódica del verificador; hacerla con ella o corregir la cita.
 - S2-10: la vuelta atrás de la migración 0003 borraría facturas (DROP de las tablas fiscales); bloquearla con datos fiscales, con una vía de escape para las pruebas.
 - Contraste con los esquemas de la AEAT de las interpretaciones provisionales del Bloque 2 (`billing_record.py`): con inversión del sujeto pasivo (S2), `TipoImpositivo` y `CuotaRepercutida` van a `0.00`; `RechazoPrevio` se trata como S/N (la AEAT admite también X) y `SinRegistroPrevio` siempre es N; `FechaHoraHusoGenRegistro` se genera en UTC (`+00:00`).
 - Envío a la AEAT fuera de la transacción de emisión.
@@ -147,6 +153,8 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 
 ## Antes de la 1.0.0
 
+- S8-03 (baja; revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día): `user_amounts` (`application/agent/figures.py`) acepta como «dicho por el usuario» cualquier número de toda la conversación, también años, días o teléfonos. Acotarlo a los mensajes recientes y a las cifras con contexto de dinero, y documentarlo en ADR-018. Probarlo con la campaña de evaluaciones de pago, que ya incluye las herramientas de escritura.
+- Observación de la revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día: comprobar que el NIF ficticio de productor de la demo (`B39361134`, `bootstrap.py`) no es de una empresa real; si lo es, sacarlo del generador sintético como los de las pruebas.
 - Segmento 4 de la numeración de teléfonos sintéticos: contrastar con las atribuciones vigentes de la CNMC que sigue sin atribuir (`tools/synthetic/people.py`, ADR-020, decisión 8).
 - NIF de productor escritos a mano en las pruebas (`A58818501` en `tests/billing_support.py`, `tests/unit/domain/billing_factories.py`, `test_billing_record.py` y `test_repr_datos_personales.py`): pueden coincidir con una empresa real. Sacarlos del generador sintético, como el de la demo (`SYSTEM_PRODUCER_TAX_ID`; `qa-testing`, 08/12/2026).
 - DNI sintéticos: no hay rango reservado y casi todos los números están expedidos. Documentar el riesgo residual en docs/03 y consultarlo con el abogado. Sube la prioridad de P-07.
@@ -240,6 +248,7 @@ Detalle de los pendientes legales del plan maestro, §1.5. No bloquean ningún b
   - Inversión del sujeto pasivo en los presupuestos: `quote_totals` no la tiene en cuenta (ADR-034; `arquitecto-python`, 10/12/2026). Revisarla junto con la de las facturas.
   - Si la base de datos debe comprobar que el tipo de IVA encaja con el destinatario y que la copia coincide con la versión del presupuesto. Hoy lo comprueba el dominio.
   - Numeración del histórico importado (`F-2025-…`) frente a la serie que emite la app en el mismo espacio de demostración (S3-12).
+  - De la revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día: cambiar la serie a mitad de año; números repetidos con el histórico importado; la nota del RDL 29/2026 en el PDF; la R4 con los datos actuales del cliente; el margen de un día en la fecha futura; una fecha de operación posterior en los anticipos; y que la `DescripcionOperacion` la proponga el agente (desde la fase 3, el usuario la ve en la tarjeta antes de confirmar).
   - Fotos de facturas en papel (Bloque 9b): que sigue vigente el art. 7 de la Orden EHA/962/2007 (la foto no sustituye al papel sin software homologado por la AEAT) y el texto del aviso al usuario.
 - **Abogado** (Bloque 10, antes de producción): condiciones de uso, contrato de encargo, política de privacidad, aviso de IA y plazos de conservación. Comprobar también la lista oficial del Marco de Privacidad.
 - **Proveedores de envío VERI*FACTU** (Bloque 12): elección del proveedor, contrato y autorización de cada cliente; declaración responsable firmada.
