@@ -29,7 +29,9 @@ Bloque 9, voz, en la rama `bloque-09-voz`. Propuesta 03 aprobada por Borja el 22
 
 Fase 2.1 cerrada el 22/12/2026: backend con `FakeTranscription`. Migración 0026 (`transcriptions`, RLS, una en curso por usuario), dominio `speech` (WAV canónico, estados, tope diario), casos de uso (subir, consultar, cancelar, transcribir, limpiar), `POST/GET/DELETE /api/transcriptions`, almacén del audio en tmpfs (`TmpfsAudioStore`), cola «transcripcion» y `python -m kapataz.voice_worker` (`run_voice_worker`, concurrencia 1, sin reintentos), limpieza cada 5 minutos en «mantenimiento», `docs/02` §5.3 y `docs/api/openapi.json`. Variables nuevas: `VOICE_AUDIO_DIR` y `VOICE_DAILY_AUDIO_SECONDS`. El servicio `kapataz-voz` de Compose aún no existe. Verificación: 5325 pruebas con PostgreSQL y 6 fallos de la primera pasada (la lista de tablas de RLS y de claves hacia `users`, y el filtro de dos pruebas del worker), corregidos y repasados aparte. Cobertura de `domain/` del 99 %. El job de seguridad (gitleaks, Trivy, Semgrep y los audits) queda para antes del push.
 
-Siguiente, fase 2.2: adaptador `FasterWhisper` (dependencia `faster-whisper`, D12) en `infrastructure/speech`, con su contrato de import-linter, el prompt de vocabulario medido con el tokenizador (hoy se acota a 700 caracteres), el tiempo máximo de la transcripción (hoy 120 s), `build_transcriber` en `bootstrap.py` y la evaluación con las 40 frases de `evals/speech/` (antes, Borja tiene que grabarlas).
+Fase 2.2a cerrada el 22/12/2026 (la 2.2 se parte: sin las grabaciones no hay medida). Dependencia `faster-whisper==1.2.1` (trae `ctranslate2` 4.9.4 y `av` 19.1.0). `infrastructure/pinned_files.py`, común al fijado de embeddings y de Whisper (refactor de `embeddings/pinning.py` sin cambiar su API). `speech/pinned_models.toml` con `base`, `small` y `large-v3-turbo` (revisión y SHA-256; el repo de turbo es ahora `dropbox-dash/faster-whisper-large-v3-turbo`). Adaptador `FasterWhisper` en `speech/whisper_transcription.py`: huella antes de cargar, int8, `es`, VAD, sin condicionar en el trozo anterior, `beam_size` 5, muestras a `float32` con numpy sin PyAV, hilo propio que para entre trozos al cancelar, e import perezoso (la api no carga faster-whisper). El vocabulario se cuenta con el tokenizador del modelo al arrancar (máximo 223; hoy 109 con `base` y 103 con turbo). Ajustes `VOICE_BACKEND` (`fake` por defecto), `VOICE_MODEL`, `VOICE_MODEL_DIR` y `VOICE_CPU_THREADS`; `build_transcriber(settings, prompt)` carga el modelo al arrancar `kapataz-voz`. Contratos de import-linter nuevos (faster-whisper solo en `speech`; nadie importa `ctranslate2` ni `av`). Probado con `base` real en local: carga en 0,7 s y el silencio da texto vacío. Verificación: estáticas en verde, 5368 pruebas con PostgreSQL (17 saltadas: las 14 de siempre, `small` y turbo, que no están en local) y cobertura de `domain/` del 99 %. Frontend sin cambios.
+
+Siguiente, fase 2.2b (cuando Borja haya grabado las 40 frases en `evals/speech/audio/`): herramienta de evaluación en `tools/` (conversión con PyAV, normalización con las cifras a letra, WER, acierto en términos, con y sin prompt), medida de los tres modelos con 1 y 2 CPU, el tiempo máximo de la transcripción (hoy 120 s, `run_transcription.py`) según lo medido, y `docs/04` §4.6 con las cifras. Borja elige el modelo. Los modelos van en `models/speech/<directory>/` (git los ignora); hoy están los ficheros pequeños de los tres y el `model.bin` de `base`.
 
 ## Pendiente
 
@@ -37,7 +39,7 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 
 - De `docs/pendientes.md`, «Bloque 9» (ya pasado aquí): la memoria del worker con Whisper. La resuelve D1; queda medir la de `kapataz-voz` en la fase 2.3.
 - Con D13, la prueba del Bloque 1 con un móvil real (con el menú de compartir del PDF) se hace en la fase 2.5. Sigue en `docs/pendientes.md` hasta hacerla.
-- Borja confirmó V1 a V11 de `docs/09-diseno-voz.md` §12 el 22/12/2026. Le queda grabar las 40 frases de `evals/speech/` antes de la fase 2.2, y decir qué móviles hay para la 2.5.
+- Borja confirmó V1 a V11 de `docs/09-diseno-voz.md` §12 el 22/12/2026. Le queda grabar las 40 frases de `evals/speech/` antes de la fase 2.2b, y decir qué móviles hay para la 2.5.
 - Decisiones de la fase 2.1 que Borja tiene que confirmar (no estaban en `docs/09`):
   - 6 subidas por minuto y usuario (`MAX_TRANSCRIPTIONS_PER_MINUTE`).
   - El tope diario cuenta todo audio aceptado, también el cancelado y el fallido.
@@ -48,6 +50,11 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
   - Si el worker muere y la tarea vuelve a la cola, la transcripción queda fallida (`fallo-de-transcripcion`) en vez de repetirse.
   - Lista de alucinaciones conocidas de Whisper (`application/use_cases/speech/hallucinations.py`), que cuentan como `no-se-ha-entendido`.
   - `VOICE_AUDIO_DIR` por defecto `/run/kapataz-audio`.
+- Decisiones de la fase 2.2a que Borja tiene que confirmar:
+  - `VOICE_BACKEND=fake` por defecto, como `LLM_BACKEND`. En el Compose de la fase 2.3, `kapataz-voz` lleva `whisper`.
+  - numpy se usa directamente (pasar las muestras a `float32`) sin declararlo en `pyproject.toml`: llega con faster-whisper y fastembed.
+  - `beam_size` 5, el de faster-whisper; la evaluación lo anota y podría bajarse si no se llega a RNF-14.
+- Precisiones de ADR-022 «Bloque 9» al cerrar el bloque: las muestras se leen del WAV con la biblioteca estándar y se pasan a `float32` con numpy; la huella de Whisper la cubre `test_llm03_huella_modelos_whisper` (la del Dockerfile, en la 2.3); `ctranslate2` y `av` no los importa nadie, tampoco `speech`.
 - `docs/02` §5.3, «Agente»: dice que la de `conversations` es la única clave de una tabla de negocio hacia `users`, y ya no lo es (también `agent_runs`, `transcriptions` y otras). Corregir al cerrar el bloque.
 - Al empezar la próxima sesión, comprobar que se cargan `.claude/settings.json` (`/permissions`) y las reglas de `.claude/rules/` (`/memory`), que no se cargan en la sesión que los creó.
 

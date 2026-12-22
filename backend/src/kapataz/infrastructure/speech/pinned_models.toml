@@ -1,0 +1,111 @@
+# Modelos de Whisper fijados (ADR-011, ADR-022, LLM03).
+#
+# Candidatos del Bloque 9 (D10 de la propuesta 03; docs/04-evaluacion-ia.md §4.6):
+# base, small y large-v3-turbo, convertidos a CTranslate2. Se cargan en int8.
+# Para cada modelo: su nombre (VOICE_MODEL), la licencia, el repositorio de
+# Hugging Face con la revisión exacta (un commit, nunca una rama), su carpeta y
+# los ficheros que lee faster-whisper 1.2.1, con su tamaño en bytes y su SHA-256.
+#
+# - FasterWhisper comprueba estas huellas antes de cargar el modelo y se niega si
+#   falta un fichero o no coincide. Nunca descarga nada.
+# - La imagen de kapataz-voz los descarga de
+#   https://huggingface.co/<repository>/resolve/<revision>/<path> con
+#   ADD --checksum=sha256:<sha256> (fase 2.3).
+# - No se suben al repositorio: en local van en models/speech/<directory>/, que
+#   git ignora.
+#
+# Ficheros que lee faster-whisper 1.2.1 (transcribe.py, WhisperModel): el modelo
+# (model.bin), config.json y el vocabulario, que abre CTranslate2; tokenizer.json,
+# y preprocessor_config.json si está (large-v3 y derivados, 128 bandas mel).
+#
+# El repositorio de large-v3-turbo es el que nombra faster-whisper 1.2.1
+# (mobiuslabsgmbh/faster-whisper-large-v3-turbo); Hugging Face lo ha movido a
+# dropbox-dash, con el mismo contenido.
+
+schema_version = 1
+
+[[models]]
+name = "base"
+license = "MIT"
+repository = "Systran/faster-whisper-base"
+revision = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
+directory = "faster-whisper-base"
+
+[[models.files]]
+path = "model.bin"
+size = 145217532
+sha256 = "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9"
+
+[[models.files]]
+path = "config.json"
+size = 2309
+sha256 = "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a"
+
+[[models.files]]
+path = "tokenizer.json"
+size = 2203239
+sha256 = "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"
+
+[[models.files]]
+path = "vocabulary.txt"
+size = 459861
+sha256 = "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
+
+[[models]]
+name = "small"
+license = "MIT"
+repository = "Systran/faster-whisper-small"
+revision = "536b0662742c02347bc0e980a01041f333bce120"
+directory = "faster-whisper-small"
+
+[[models.files]]
+path = "model.bin"
+size = 483546902
+sha256 = "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671"
+
+[[models.files]]
+path = "config.json"
+size = 2370
+sha256 = "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828"
+
+[[models.files]]
+path = "tokenizer.json"
+size = 2203239
+sha256 = "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"
+
+[[models.files]]
+path = "vocabulary.txt"
+size = 459861
+sha256 = "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
+
+[[models]]
+name = "large-v3-turbo"
+license = "MIT"
+repository = "dropbox-dash/faster-whisper-large-v3-turbo"
+revision = "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
+directory = "faster-whisper-large-v3-turbo"
+
+[[models.files]]
+path = "model.bin"
+size = 1617884929
+sha256 = "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da"
+
+[[models.files]]
+path = "config.json"
+size = 2263
+sha256 = "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e"
+
+[[models.files]]
+path = "preprocessor_config.json"
+size = 340
+sha256 = "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711"
+
+[[models.files]]
+path = "tokenizer.json"
+size = 2710337
+sha256 = "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd"
+
+[[models.files]]
+path = "vocabulary.json"
+size = 1068114
+sha256 = "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1"

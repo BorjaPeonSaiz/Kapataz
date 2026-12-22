@@ -56,6 +56,7 @@ dependencies = [
     # Excel del libro de facturas (RF-FA-09, D10 de la propuesta 02), fijado: las
     # pruebas comprueban cómo escribe un Decimal. Solo lo importa infrastructure.export.
     "xlsxwriter==3.3.6",
+    "faster-whisper==1.2.1",
 ]
 
 [project.scripts]
@@ -215,6 +216,12 @@ ignore_missing_imports = true
 module = ["xlsxwriter", "xlsxwriter.*"]
 ignore_missing_imports = true
 
+# faster-whisper no publica tipos (sin py.typed): solo lo importa infrastructure.speech,
+# que tipa lo que usa con el protocolo WhisperEngine.
+[[tool.mypy.overrides]]
+module = ["faster_whisper", "faster_whisper.*"]
+ignore_missing_imports = true
+
 # asyncpg no publica tipos: solo tools/seed_demo.py lo importa, para capturar los
 # errores de conexión que SQLAlchemy no envuelve (S3-08).
 [[tool.mypy.overrides]]
@@ -282,6 +289,9 @@ forbidden_modules = [
     "xlsxwriter",
     "presidio_analyzer",
     "spacy",
+    "faster_whisper",
+    "ctranslate2",
+    "av",
 ]
 
 [[tool.importlinter.contracts]]
@@ -309,6 +319,9 @@ forbidden_modules = [
     "xlsxwriter",
     "presidio_analyzer",
     "spacy",
+    "faster_whisper",
+    "ctranslate2",
+    "av",
 ]
 
 # ADR-010: los lectores de PDF solo se usan dentro del adaptador, que los
@@ -361,6 +374,23 @@ ignore_imports = [
     "kapataz.infrastructure.embeddings.** -> tokenizers",
 ]
 unmatched_ignore_imports_alerting = "none"
+
+# ADR-011: el modelo de Whisper se carga solo en el adaptador, que comprueba su
+# huella antes (LLM03), no usa la red y nunca abre el audio con PyAV/FFmpeg
+# (A-06). ctranslate2 (el modelo) y av (PyAV) llegan con faster-whisper y nadie
+# los importa directamente; «forbidden», como arriba, porque no están en el grafo.
+[[tool.importlinter.contracts]]
+name = "Solo infrastructure.speech usa faster-whisper (ADR-011, LLM03)"
+type = "protected"
+protected_modules = ["faster_whisper"]
+allowed_importers = ["kapataz.infrastructure.speech"]
+
+[[tool.importlinter.contracts]]
+name = "Nadie usa ctranslate2 ni PyAV directamente (ADR-011, A-06)"
+type = "forbidden"
+source_modules = ["kapataz"]
+forbidden_modules = ["ctranslate2", "av"]
+allow_indirect_imports = true
 
 # ADR-007: el tipo «vector» de pgvector es de la persistencia (tablas y
 # repositorio del índice). La búsqueda y los embeddings pasan los vectores como

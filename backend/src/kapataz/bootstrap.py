@@ -219,6 +219,7 @@ from kapataz.infrastructure.settings import Settings
 from kapataz.infrastructure.speech.audio_store import TmpfsAudioStore
 from kapataz.infrastructure.speech.fake_transcription import FakeTranscription
 from kapataz.infrastructure.speech.vocabulary import load_trade_vocabulary
+from kapataz.infrastructure.speech.whisper_transcription import FasterWhisper
 from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage
 
 # Pausa entre trozos del FakeLlm fuera de las pruebas, para que el streaming se vea.
@@ -783,10 +784,22 @@ async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEART
         await engine.dispose()
 
 
-def build_transcriber(settings: Settings) -> TranscriptionPort:
-    """Whisper. Hasta la fase 2.2 del Bloque 9, ``FakeTranscription`` (ADR-011)."""
-    del settings
-    return FakeTranscription()
+def build_transcriber(settings: Settings, prompt: str) -> TranscriptionPort:
+    """Whisper con ``VOICE_BACKEND=whisper``; si no, ``FakeTranscription`` (ADR-011, ADR-008).
+
+    El modelo se carga aquí, al arrancar ``kapataz-voz``, tras comprobar su
+    huella. Si no está, no es el fijado o el vocabulario de oficio (``prompt``)
+    no cabe en su prompt inicial, el worker no arranca.
+    """
+    if settings.voice_backend == "fake" or settings.voice_model is None:
+        return FakeTranscription()
+    whisper = FasterWhisper.from_pinned(
+        settings.voice_model,
+        settings.voice_model_dir,
+        cpu_threads=settings.voice_cpu_threads,
+    )
+    whisper.require_prompt_fits(prompt)
+    return whisper
 
 
 async def run_voice_worker_process(
@@ -796,6 +809,7 @@ async def run_voice_worker_process(
     engine = create_engine(settings.database_url)
     clock = SystemClock()
     audio_store = build_audio_store(settings)
+    vocabulary = load_trade_vocabulary()
     try:
         await run_voice_worker(
             build_procrastinate_app(procrastinate_conninfo(settings.database_url)),
@@ -803,8 +817,8 @@ async def run_voice_worker_process(
                 SqlAlchemyUnitOfWorkFactory(engine),
                 clock,
                 audio_store,
-                build_transcriber(settings),
-                load_trade_vocabulary(),
+                build_transcriber(settings, vocabulary),
+                vocabulary,
             ),
             SweepOrphanAudio(audio_store, clock),
             SqlDatabaseProbe(engine),

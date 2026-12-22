@@ -17,6 +17,7 @@ from kapataz.domain.accounts.registration_policy import RegistrationPolicy
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.errors import DomainError
 from kapataz.infrastructure.embeddings.pinning import load_pinned_models
+from kapataz.infrastructure.speech.pinning import load_pinned_whisper_models
 
 MIN_SECRET_KEY_LENGTH = 32
 # El de HmacPendingActionSigner (MIN_SECRET_BYTES): 256 bits, en bytes UTF-8.
@@ -94,12 +95,37 @@ class Settings(BaseSettings):
     voice_audio_dir: Path = Path("/run/kapataz-audio")
     # Tope diario de audio por cuenta, en segundos (D7, T-43): 30 minutos.
     voice_daily_audio_seconds: int = Field(default=1800, gt=0)
+    # Motor de la transcripción en kapataz-voz: «fake» (FakeTranscription, sin modelo,
+    # ADR-008) o «whisper» (FasterWhisper), que necesita VOICE_MODEL: su nombre en
+    # infrastructure/speech/pinned_models.toml, con la carpeta de un subdirectorio por
+    # modelo. Los hilos, los mismos que CPU tenga el contenedor (propuesta 03, §6): con
+    # más, CTranslate2 se frena solo.
+    voice_backend: Literal["fake", "whisper"] = "fake"
+    voice_model: str | None = None
+    voice_model_dir: Path = Path("/opt/kapataz/models/speech")
+    voice_cpu_threads: int = Field(default=1, ge=1, le=64)
 
     @field_validator("embeddings_model")
     @classmethod
     def _embeddings_model_is_pinned(cls, value: str | None) -> str | None:
         if value is not None and value not in load_pinned_models():
             msg = "EMBEDDINGS_MODEL no es ningún modelo de pinned_models.toml."
+            raise ValueError(msg)
+        return value
+
+    @field_validator("voice_model")
+    @classmethod
+    def _voice_model_is_pinned(cls, value: str | None) -> str | None:
+        if value is not None and value not in load_pinned_whisper_models():
+            msg = "VOICE_MODEL no es ningún modelo de speech/pinned_models.toml."
+            raise ValueError(msg)
+        return value
+
+    @field_validator("voice_model_dir")
+    @classmethod
+    def _voice_model_dir_is_absolute(cls, value: Path) -> Path:
+        if not value.anchor:
+            msg = "VOICE_MODEL_DIR debe ser una ruta absoluta."
             raise ValueError(msg)
         return value
 
@@ -198,6 +224,9 @@ class Settings(BaseSettings):
             raise ValueError(msg)
         if self.email_backend == "smtp" and not (self.smtp_host and self.smtp_from):
             msg = "EMAIL_BACKEND=smtp necesita SMTP_HOST y SMTP_FROM."
+            raise ValueError(msg)
+        if self.voice_backend == "whisper" and self.voice_model is None:
+            msg = "VOICE_BACKEND=whisper necesita VOICE_MODEL."
             raise ValueError(msg)
         return self
 

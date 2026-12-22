@@ -2,16 +2,17 @@
 
 Un fichero versionado junto a este módulo, común a todas las cuentas. Una
 frase corta en español con los términos, que Whisper toma como contexto
-previo. Tiene que caber en los 224 tokens del prompt inicial: el tokenizador
-de Whisper llega con el adaptador en la fase 2.2, que lo comprueba; mientras,
-se acota por caracteres (unos 4 por token en español).
+previo. Tiene que caber entero en el prompt inicial: ``FasterWhisper`` lo
+cuenta con el tokenizador del modelo al arrancar y se niega si pasa de 223
+tokens (hoy, 109 con ``base`` y 103 con ``large-v3-turbo``). Aquí solo se acota
+por caracteres, como freno barato también con ``FakeTranscription``.
 """
 
 from importlib.resources import files
 from typing import Final
 
 VOCABULARY_RESOURCE: Final = "vocabulario_de_oficio.txt"
-# Cota provisional hasta contar tokens con el tokenizador de Whisper (fase 2.2).
+# Freno por caracteres; la cuenta exacta, en tokens, la hace FasterWhisper.
 MAX_VOCABULARY_CHARACTERS: Final = 700
 
 

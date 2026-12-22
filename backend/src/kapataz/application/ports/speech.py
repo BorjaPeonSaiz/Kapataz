@@ -1,6 +1,6 @@
 """Puertos de la voz: transcripción, audio en memoria, repositorio y cola (ADR-011, ADR-026).
 
-- ``TranscriptionPort``: Whisper. ``FasterWhisper`` en ``kapataz-voz`` (fase 2.2)
+- ``TranscriptionPort``: Whisper. ``FasterWhisper`` en ``kapataz-voz``
   y ``FakeTranscription`` en las pruebas y el CI.
 - ``AudioStore``: el audio mientras espera, en un tmpfs que comparten la api y
   ``kapataz-voz`` (D3). Nunca en ``kapataz-uploads`` ni en la base de datos. La
