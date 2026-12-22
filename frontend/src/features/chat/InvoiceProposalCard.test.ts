@@ -266,7 +266,9 @@ describe("proponer_rectificativa", () => {
     );
     expect(text(w)).toContain("Diferencia");
     // Un importe negativo se lee «menos», no solo con el signo (docs/08 §13).
-    expect(w.get("[data-testid='proposal-total'] .sr-only").text()).toBe("menos");
+    expect(w.get("[data-testid='proposal-total'] .sr-only").text().replace(/\s/g, " ")).toBe(
+      "menos 49,50 €",
+    );
     expect(w.get("[data-testid='proposal-total']").text()).toMatch(/−49,50\s€$/);
     expect(w.get("[data-testid='proposal-balance']").text()).toMatch(
       /^Después quedarán 99,00\s€ por cobrar\.$/,

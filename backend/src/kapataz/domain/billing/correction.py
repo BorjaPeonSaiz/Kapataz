@@ -183,12 +183,16 @@ class CorrectionTarget:
 
     ``phase`` es la de la factura original, también si se corrige la que la
     sustituye. ``differences`` son las rectificativas por diferencias emitidas
-    que la citan.
+    que la citan. ``inherited``, las que citan a las facturas a las que
+    sustituye: van copiadas en ella sin decir de qué línea son, así que una
+    línea se corrige desde lo que dejaron.
     """
 
     invoice: Invoice
     phase: BillingPhase
     differences: tuple[CorrectiveInvoice, ...]
+    inherited: tuple[CorrectiveInvoice, ...] = ()
+    replaced: frozenset[InvoiceId] = frozenset()
 
     @property
     def net_base(self) -> Money:
@@ -200,12 +204,28 @@ class CorrectionTarget:
 
     def line_base_today(self, position: int) -> Money:
         """Lo facturado de una línea con los ajustes que ya se le han hecho."""
-        return self.line(position).base + self.adjusted(position)
+        return self.line(position).base + self.adjusted(position) + self._inherited(position)
+
+    def corrected_before(self, position: int) -> bool:
+        """Si a esa línea ya la ha ajustado otra rectificativa, también antes de sustituirla."""
+        return not (self.adjusted(position).is_zero() and self._inherited(position).is_zero())
 
     def adjusted(self, position: int) -> Money:
+        """Lo que han ajustado la línea las diferencias que citan a esta factura."""
         cited = RectifiedLine(self.invoice.id, position)
         return sum_money(
             line.base for item in self.differences for line in item.lines if line.rectifies == cited
+        )
+
+    def _inherited(self, position: int) -> Money:
+        # La que sustituye conserva las posiciones de la sustituida.
+        return sum_money(
+            line.base
+            for item in self.inherited
+            for line in item.lines
+            if line.rectifies is not None
+            and line.rectifies.position == position
+            and line.rectifies.invoice_id in self.replaced
         )
 
     def line(self, position: int) -> LineItem:
@@ -251,16 +271,40 @@ def correction_target(invoice: Invoice, group: Collection[Invoice]) -> Correctio
         and invoice.correction_type is CorrectionType.DIFFERENCE
     ):
         raise CorrectionNotAvailableError(CorrectionNotAvailableError.DIFFERENCE_CORRECTIVE)
-    differences = tuple(
-        other
-        for other in group
-        if isinstance(other, CorrectiveInvoice)
-        and other.correction_type is CorrectionType.DIFFERENCE
-        and any(item.invoice_id == invoice.id for item in other.rectified)
-    )
+
+    def citing(ids: Collection[InvoiceId]) -> tuple[CorrectiveInvoice, ...]:
+        return tuple(
+            other
+            for other in group
+            if isinstance(other, CorrectiveInvoice)
+            and other.correction_type is CorrectionType.DIFFERENCE
+            and any(item.invoice_id in ids for item in other.rectified)
+        )
+
+    replaced = _replaced(invoice, group)
     return CorrectionTarget(
-        invoice=invoice, phase=_original_phase(invoice, group), differences=differences
+        invoice=invoice,
+        phase=_original_phase(invoice, group),
+        differences=citing({invoice.id}),
+        inherited=citing(replaced),
+        replaced=replaced,
     )
+
+
+def _replaced(invoice: Invoice, group: Collection[Invoice]) -> frozenset[InvoiceId]:
+    """Las facturas a las que sustituye ``invoice``, también las de antes."""
+    by_id = {item.id: item for item in group}
+    replaced: set[InvoiceId] = set()
+    current: Invoice | None = invoice
+    while (
+        isinstance(current, CorrectiveInvoice)
+        and current.correction_type is CorrectionType.SUBSTITUTION
+    ):
+        # La primera que cita es la factura que sustituye.
+        previous = current.rectified[0].invoice_id
+        replaced.add(previous)
+        current = by_id.get(previous)
+    return frozenset(replaced)
 
 
 def _original_phase(invoice: Invoice, group: Collection[Invoice]) -> BillingPhase:
@@ -408,7 +452,7 @@ def _changed_lines(
         difference = right - target.line_base_today(item.position)
         if difference.is_zero():
             continue
-        text = _change_text(original, item, first=target.adjusted(item.position).is_zero())
+        text = _change_text(original, item, first=not target.corrected_before(item.position))
         quantity = Decimal(0) if item.quantity is None else item.quantity.value
         lines.append(_difference_line(target, item.position, text, difference, quantity))
     return tuple(lines)

@@ -40,9 +40,11 @@ async function mountAt(path: string, { wide = true, space = "own" as "own" | "de
       { path: "/documentos/:id", name: "document-review", component: stub, meta: auth },
       { path: "/presupuestos", name: "quotes", component: stub, meta: auth },
       { path: "/presupuestos/:id", name: "quote", component: stub, meta: auth },
+      { path: "/presupuestos/:id/facturar", name: "quote-billing", component: stub, meta: auth },
       { path: "/catalogo", name: "catalog", component: stub, meta: auth },
       { path: "/facturas", name: "invoices", component: stub, meta: auth },
       { path: "/facturas/:id", name: "invoice", component: stub, meta: auth },
+      { path: "/facturas/:id/corregir", name: "invoice-correct", component: stub, meta: auth },
       { path: "/mis-datos", name: "profile", component: stub, meta: auth },
       { path: "/acceso", name: "login", component: stub },
     ],
@@ -115,7 +117,13 @@ describe("Cabecera de navegación", () => {
   });
 
   it("Presupuestos está activo en el listado, en el detalle y en el catálogo req('RF-PR-01')", async () => {
-    for (const path of ["/presupuestos", "/presupuestos/abc", "/catalogo"]) {
+    // R8-F-11: también al facturar uno.
+    for (const path of [
+      "/presupuestos",
+      "/presupuestos/abc",
+      "/catalogo",
+      "/presupuestos/abc/facturar",
+    ]) {
       const w = await mountAt(path);
       const links = w.findAll("nav a");
       expect(links[2]!.attributes("aria-current")).toBe("page");
@@ -124,7 +132,8 @@ describe("Cabecera de navegación", () => {
   });
 
   it("Facturas está activo en el listado y en la ficha req('RF-FA-01')", async () => {
-    for (const path of ["/facturas", "/facturas/abc"]) {
+    // R8-F-11: también al corregir una.
+    for (const path of ["/facturas", "/facturas/abc", "/facturas/abc/corregir"]) {
       const w = await mountAt(path);
       const links = w.findAll("nav a");
       expect(links[3]!.attributes("aria-current")).toBe("page");

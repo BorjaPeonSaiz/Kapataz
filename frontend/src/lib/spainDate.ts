@@ -34,3 +34,17 @@ export function quarterRange({ year, quarter }: Quarter): { start: string; end: 
   const first = String((quarter - 1) * 3 + 1).padStart(2, "0");
   return { start: `${year}-${first}-01`, end: `${year}-${LAST_DAY[quarter - 1]}` };
 }
+
+/**
+ * El mismo día `months` meses después; si ese mes es más corto, su último día (31 de agosto más
+ * 6 meses, 28 o 29 de febrero). Sin `Date`, para que no influya la zona horaria del dispositivo.
+ */
+export function addMonths(day: string, months: number): string {
+  const [year, month, date] = day.split("-").map(Number) as [number, number, number];
+  const index = year * 12 + (month - 1) + months;
+  const y = Math.floor(index / 12);
+  const m = (index % 12) + 1;
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${y}-${pad(m)}-${pad(Math.min(date, last))}`;
+}

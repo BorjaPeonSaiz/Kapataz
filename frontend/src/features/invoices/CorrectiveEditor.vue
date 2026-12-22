@@ -3,9 +3,9 @@
 // obligatorio y ya viene escrito, y la descripción (E4). Para cambiar las cantidades, «Empezar de
 // nuevo», que borra el borrador. Se emite con la misma hoja que el resto, que dice además qué
 // pasará con el dinero (`balance_after`).
-import { computed, nextTick, ref, useId } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
-import { RouterLink, useRouter } from "vue-router";
+import { onBeforeRouteLeave, RouterLink, useRouter } from "vue-router";
 import { PROBLEM, problemMessageKey } from "@/api/problem";
 import AmountTable, { type AmountRow } from "@/components/base/AmountTable.vue";
 import BaseAlert from "@/components/base/BaseAlert.vue";
@@ -43,7 +43,7 @@ const saveState = ref<"saved" | "saving" | "error">("saved");
 const conflict = ref(false);
 const actionError = ref("");
 const busy = ref(false);
-const sheet = ref<"restart" | "demo" | null>(null);
+const sheet = ref<"restart" | "demo" | "leave" | null>(null);
 const customerSheet = ref<{ focus?: CustomerField } | null>(null);
 const reasonError = ref("");
 const reasonEl = ref<HTMLTextAreaElement | null>(null);
@@ -78,8 +78,20 @@ const dirty = () =>
   reason.value.trim() !== (inv.value.correction?.reason ?? "") ||
   (description.value.trim() || null) !== inv.value.description;
 
+// El guardado en curso. Salir del campo y «Revisar y emitir» guardan a la vez: el segundo espera al
+// primero, para no mandar dos veces la misma `lock_version` (R8-F-02).
+let inflight: Promise<boolean> | null = null;
+
 /** Guarda el motivo y la descripción si han cambiado. Devuelve si quedó todo guardado. */
 async function save(): Promise<boolean> {
+  while (inflight) await inflight;
+  inflight = persist().finally(() => {
+    inflight = null;
+  });
+  return inflight;
+}
+
+async function persist(): Promise<boolean> {
   if (conflict.value || store.readOnly) return false;
   if (!reason.value.trim()) {
     reasonError.value = t("invoices.corrective.reasonError");
@@ -126,6 +138,7 @@ async function confirmIssue() {
     conflict.value = true;
     return;
   }
+  leaving = true;
   await router.push({
     name: "invoice",
     params: { id: outcome.issued.id },
@@ -137,6 +150,7 @@ async function confirmIssue() {
 async function checkAgain() {
   const outcome = await issue.check();
   if (outcome && "issued" in outcome) {
+    leaving = true;
     await router.push({ name: "invoice", params: { id: outcome.issued.id } });
     emit("refresh");
   }
@@ -178,10 +192,40 @@ async function restart() {
     return;
   }
   const first = rectified.value[0];
+  leaving = true;
   await router.push(
     first ? { name: "invoice-correct", params: { id: first.invoice_id } } : { name: "invoices" },
   );
 }
+
+// --- Salir con cambios sin guardar (R8-F-09) ---------------------------------------------------
+
+// Ya emitida o borrada: no queda nada que guardar.
+let leaving = false;
+let leaveResolve: ((leave: boolean) => void) | null = null;
+
+function askLeave(): Promise<boolean> {
+  sheet.value = "leave";
+  return new Promise((resolve) => {
+    leaveResolve = resolve;
+  });
+}
+function answerLeave(leave: boolean) {
+  sheet.value = null;
+  leaveResolve?.(leave);
+  leaveResolve = null;
+}
+async function canLeave(): Promise<boolean> {
+  if (leaving || conflict.value || store.readOnly || !dirty()) return true;
+  return (await save()) || askLeave();
+}
+onBeforeRouteLeave(canLeave);
+
+function onBeforeUnload(event: BeforeUnloadEvent) {
+  if (!leaving && !conflict.value && !store.readOnly && dirty()) event.preventDefault();
+}
+onMounted(() => window.addEventListener("beforeunload", onBeforeUnload));
+onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload));
 </script>
 
 <template>
@@ -384,6 +428,15 @@ async function restart() {
       :loading="busy"
       @confirm="restart"
       @cancel="sheet = null"
+    />
+    <ConfirmSheet
+      v-if="sheet === 'leave'"
+      :title="t('quotes.editor.leave.title')"
+      :body="t('quotes.editor.leave.body')"
+      :confirm-label="t('quotes.editor.leave.leave')"
+      :cancel-label="t('quotes.editor.leave.stay')"
+      @confirm="answerLeave(true)"
+      @cancel="answerLeave(false)"
     />
     <DemoEnterSheet v-if="sheet === 'demo'" @close="sheet = null" />
     <CustomerSheet

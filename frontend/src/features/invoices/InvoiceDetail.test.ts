@@ -85,6 +85,8 @@ describe("ficha de una factura emitida", () => {
     expect(document.activeElement).toBe(w.get("h1").element);
     const share = w.findAll("a").find((a) => a.text() === "Compartir PDF");
     expect(share?.attributes("href")).toBe(`/facturas/${INVOICE_ID}/pdf?compartir=1`);
+    // R8-F-15: el aviso sale una vez; al recargar o volver atrás ya no está en la dirección.
+    expect(w.vm.$router.currentRoute.value.query).toEqual({});
   });
 
   it("CA-FA-12: el saldo es el común y enlaza a la factura con la que cuenta req('RF-FA-06')", async () => {

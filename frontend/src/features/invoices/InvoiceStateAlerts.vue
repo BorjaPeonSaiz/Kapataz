@@ -1,19 +1,20 @@
 <script setup lang="ts">
-// Esqueleto, no encontrada, error y sin conexión de las pantallas de una factura.
+// Esqueleto, no encontrada, error y sin conexión de las pantallas de una factura. `title` es el
+// de la pantalla, sin el número, que todavía no se sabe.
 import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import LinkButton from "@/components/base/LinkButton.vue";
 import type { LoadState } from "./useLoadInvoice";
 
-defineProps<{ state: Exclude<LoadState, "ready"> }>();
+defineProps<{ state: Exclude<LoadState, "ready">; title: string }>();
 defineEmits<{ retry: [] }>();
 const { t } = useI18n();
 </script>
 
 <template>
   <main id="contenido" class="mx-auto flex max-w-column flex-col gap-4 p-4">
-    <h1 class="sr-only">{{ t("invoices.draftTitle") }}</h1>
+    <h1 class="sr-only">{{ title }}</h1>
     <div
       v-if="state === 'loading'"
       :aria-busy="true"

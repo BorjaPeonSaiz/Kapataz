@@ -54,6 +54,7 @@ async function deliver(mode: DeliveryMode) {
   <InvoiceStateAlerts
     v-if="state !== 'ready' || !invoice"
     :state="state === 'ready' ? 'loading' : state"
+    :title="t('invoices.stateTitle.pdf')"
     @retry="reload"
   />
   <main v-else id="contenido" class="mx-auto flex max-w-column flex-col gap-3 p-4 pb-32 lg:pb-6">

@@ -20,6 +20,11 @@ vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   ...api,
 }));
+const customers = vi.hoisted(() => ({ getCustomer: vi.fn() }));
+vi.mock("@/features/customers/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/customers/api")>()),
+  ...customers,
+}));
 
 import type { Invoice } from "./api";
 import CorrectionView from "./CorrectionView.vue";
@@ -115,6 +120,13 @@ afterEach(() => {
 });
 
 describe("corregir una factura emitida", () => {
+  it("R8-F-12: mientras carga, el título es el de la pantalla, no «Borrador de factura» req('RNF-10')", async () => {
+    api.getInvoice.mockReturnValue(new Promise(() => {}));
+    const { w } = await mountCorrection();
+    expect(w.find("[data-testid=skeleton]").exists()).toBe(true);
+    expect(w.get("h1").text()).toBe("Corregir la factura");
+  });
+
   it("CA-FA-39: pregunta qué ha pasado en lenguaje llano; R1 y R4 solo en «Detalles para la gestoría» req('RF-FA-04')", async () => {
     const { w } = await mountCorrection();
     const causes = w.get("[data-testid=causes]");
@@ -149,6 +161,41 @@ describe("corregir una factura emitida", () => {
       lines: [{ position: 1, quantity: "2", unit_price: "45.00", discount_pct: null }],
     });
     expect(router.currentRoute.value.fullPath).toBe(`/facturas/${OTHER_ID}`);
+  });
+
+  it("R8-F-03: un dato mal sin cambiar ningún texto se prepara si cambió el cliente req('RF-FA-04')", async () => {
+    const customer = (address: string) => ({
+      ok: true,
+      data: {
+        id: issuedInvoice().customer.id,
+        name: "Comunidad Calle Mayor 3",
+        tax_id: "H12345678",
+        address,
+        lock_version: 1,
+      },
+    });
+    api.getInvoice.mockResolvedValue({
+      ok: true,
+      data: issuedInvoice({
+        recipient: { name: "Comunidad Calle Mayor 3", tax_id: "H12345678", address: "C/ Mayor 3" },
+      }),
+    });
+    customers.getCustomer.mockResolvedValue(customer("C/ Mayor 3"));
+    const { w } = await mountCorrection();
+    await choose(w, "wrong_data");
+    await prepare(w).trigger("click");
+    await flushPromises();
+    expect(api.createCorrection).not.toHaveBeenCalled();
+    expect(w.text()).toContain("No has cambiado la descripción ni el texto de ninguna línea");
+
+    // El domicilio ya se corrigió en la ficha del cliente: la factura nueva lo copia.
+    customers.getCustomer.mockResolvedValue(customer("C/ Mayor 5"));
+    await prepare(w).trigger("click");
+    await flushPromises();
+    expect(api.createCorrection).toHaveBeenCalledWith(
+      INVOICE_ID,
+      expect.objectContaining({ cause: "wrong_data", lines: [] }),
+    );
   });
 
   it("un trabajo que no se hizo va sin cantidad req('RF-FA-04')", async () => {
@@ -308,5 +355,50 @@ describe("borrador de una rectificativa", () => {
     await flushPromises();
     expect(api.deleteInvoiceDraft).toHaveBeenCalledWith(OTHER_ID, 1);
     expect(router.currentRoute.value.fullPath).toBe(`/facturas/${INVOICE_ID}/corregir`);
+  });
+
+  it("R8-F-02: salir del motivo y «Revisar y emitir» a la vez guardan una sola vez req('RF-FA-04')", async () => {
+    let release!: (v: unknown) => void;
+    api.saveCorrectiveDraft.mockImplementation(
+      (_id: string, body: { reason: string }) =>
+        new Promise((r) => {
+          release = () =>
+            r({
+              ok: true,
+              data: correctiveDraft({
+                lock_version: 2,
+                correction: { ...correctiveDraft().correction!, reason: body.reason },
+              }),
+            });
+        }),
+    );
+    api.getIssueSummary.mockResolvedValue({ ok: true, data: issueSummary() });
+    const { w } = await mountCorrective();
+    const reason = w.get("[data-testid=corrective-reason]");
+    await reason.setValue("Se quitó un punto de luz");
+    await reason.trigger("focusout");
+    await w.get("[data-testid=review-issue]").trigger("click");
+    release(undefined);
+    await flushPromises();
+    expect(api.saveCorrectiveDraft).toHaveBeenCalledTimes(1);
+    expect(w.find("[data-testid=conflict]").exists()).toBe(false);
+    expect(w.get("[role=dialog]").text()).toContain("Emitir factura");
+  });
+
+  it("R8-F-09: al salir con el motivo sin guardar, guarda; si no puede, pregunta req('RF-FA-04')", async () => {
+    api.saveCorrectiveDraft.mockResolvedValue({ ok: false, status: 0, offline: true });
+    const { w, router } = await mountCorrective();
+    await w.get("[data-testid=corrective-reason]").setValue("Se quitó un punto de luz");
+    void router.push("/facturas");
+    await flushPromises();
+    expect(api.saveCorrectiveDraft).toHaveBeenCalledTimes(1);
+    const dialog = w.get("[role=dialog]");
+    expect(router.currentRoute.value.name).toBe("invoice");
+    await dialog
+      .findAll("button")
+      .find((b) => b.text() === "Seguir aquí")!
+      .trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("invoice");
   });
 });

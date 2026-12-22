@@ -4,6 +4,7 @@
 // (§10.2). En solo lectura (RN-12) no se abre ningún editor. Un cobro o una anulación devuelven la
 // factura al día.
 import { computed, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { useQuotesStore } from "@/stores/quotes";
 import CorrectiveEditor from "./CorrectiveEditor.vue";
@@ -12,6 +13,7 @@ import InvoiceEditor from "./InvoiceEditor.vue";
 import InvoiceStateAlerts from "./InvoiceStateAlerts.vue";
 import { useLoadInvoice } from "./useLoadInvoice";
 
+const { t } = useI18n();
 const route = useRoute();
 const store = useQuotesStore();
 const { invoice, state, load } = useLoadInvoice();
@@ -34,6 +36,7 @@ watch(
   <InvoiceStateAlerts
     v-if="state !== 'ready' || !invoice"
     :state="state === 'ready' ? 'loading' : state"
+    :title="t('invoices.stateTitle.invoice')"
     @retry="load(id)"
   />
   <InvoiceEditor

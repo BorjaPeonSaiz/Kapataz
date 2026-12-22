@@ -152,6 +152,7 @@ const failedTitle = computed(() => {
   if (!f) return "";
   if (f.kind === "subscription") return t("errors.problem.subscriptionInactive");
   if (f.kind === "offline") return t("chat.proposal.offline");
+  if (f.kind === "space") return t("errors.problem.spaceChanged");
   return t(f.verb === "confirm" ? texts.value.error : "chat.proposal.discardError");
 });
 const held = computed(() => waitSeconds.value !== null);

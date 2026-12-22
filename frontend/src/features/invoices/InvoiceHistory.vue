@@ -11,7 +11,11 @@ import { formatDate, formatTime } from "@/lib/format";
 import { useQuotesStore } from "@/stores/quotes";
 import { getInvoiceHistory, type InvoiceEvent } from "./api";
 
-const props = defineProps<{ invoiceId: string }>();
+const props = defineProps<{
+  invoiceId: string;
+  /** Cambia con cada cobro, devolución o anulación de la ficha (R8-F-13). */
+  revision?: number;
+}>();
 const { t } = useI18n();
 const quotes = useQuotesStore();
 
@@ -34,6 +38,13 @@ async function load() {
 watch(open, (isOpen) => {
   if (isOpen) void load();
 });
+// Abierto mientras se apunta un movimiento: se pone al día sin cerrarlo.
+watch(
+  () => props.revision,
+  () => {
+    if (open.value) void load();
+  },
+);
 
 function describe(e: InvoiceEvent): string {
   const event = t(`invoices.history.event.${e.event_type}`);

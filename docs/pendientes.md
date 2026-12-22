@@ -55,7 +55,7 @@ Alcance y decisiones aprobadas por Borja el 16/12/2026: `docs/propuestas/01-foto
 - Aplazado del Bloque 8 (propuesta 02, §4; Borja, 16/12/2026), de la revisión de cierre del Bloque 7 (`revisor-codigo`, 15/12/2026) y de las de seguridad:
   - R7-B-04: que no haya dos conceptos activos con el mismo nombre solo lo comprueba la aplicación, comparando en minúsculas; dos altas a la vez pueden crear dos. Índice único parcial sobre los activos, con su migración;
   - dos propuestas del agente con el mismo cliente nuevo, confirmadas a la vez, pueden crear dos clientes (`create_quote_from_proposal._customer`, comprobación sin bloqueo). Visto al leer el código; no reproducido;
-  - R7-F-25, en parte: la SPA repite dos reglas del servidor, el tipo reducido (compara con «10») y el mínimo de 3 muestras de RN-07. Que los dé la API;
+  - R7-F-25, en parte, y R8-F-25 (revisión de cierre del Bloque 8): la SPA repite reglas del servidor, el tipo reducido (compara con «10»), el mínimo de 3 muestras de RN-07 y otras de facturas. Que los dé la API;
   - S6-15: rotación del secreto de firma sin que sigan valiendo las propuestas firmadas con el anterior;
   - sugerencias del catálogo (misma revisión de seguridad, observación): pueden salir de un documento marcado como sospechoso y aprobado, y el texto pierde esa marca. Valorar no sugerir conceptos de esos documentos.
   - validar el logotipo (formato, dimensiones y tamaño) cuando se pueda subir: hoy no hay pantalla que lo suba.
@@ -112,6 +112,18 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
   - R8-B-08: `with_lines`, `add_line`, `with_description`, `with_treatment`, `with_withholding` y `with_guarantee` de `Invoice` (`invoice.py`) solo los usan las pruebas;
   - R8-B-12 (observación): una factura anulada entera con una rectificativa por diferencias sigue saliendo en la búsqueda. Decidir si deja de indexarse, como la sustituida;
   - R8-B-13 (observación): `balance_sql` repite bien el saldo del dominio, y `test_saldo_en_sql.py` lo contrasta. Ninguna acción mientras no cambie el dominio.
+- Revisión de cierre del Bloque 8, SPA (mismo reparto). Lo que no se arregló en la fase 4b (22/12/2026):
+  - R8-F-10: `AppHeader` usa `useSpace` sin estado compartido; si entrar o salir de la demostración falla desde «Más», el error no se ve;
+  - R8-F-17: algunas llamadas no pasan por `store.observe` (no detectan el modo de solo lectura), y «A 30 días» se ofrece aunque «Mis datos» tenga otro plazo;
+  - R8-F-18: faltan pruebas de `InvoiceListView`, `InvoiceCreateView` y `CustomerChangeSheet`;
+  - R8-F-19 (refactor): duplicación entre `InvoiceEditor` y `CorrectiveEditor`, `balanceAfterText` en tres sitios, los envoltorios de `api.ts` no leen `Retry-After` y `ProposalDraft` no enseña `PriceOrigin`;
+  - R8-F-20 (refactor): `InvoiceEditor.vue` pasa de 1100 líneas;
+  - R8-F-21 (observación): las lecturas no comprueban el espacio; solo las escrituras mandan `X-Kapataz-Space`;
+  - R8-F-22 (observación): «Descargar PDF» abre el visor, no descarga;
+  - R8-F-23 (observación): al emitir se descarta la factura que devuelve el servidor y se vuelve a pedir;
+  - R8-F-24 (observación): `useQuotesStore` hace de guardián global del modo de solo lectura, y `ReminderSheet` no sigue el patrón de reclamar del resto;
+  - R8-F-26 (observación): la copia del editor de líneas (`docs/08` §15) no ha divergido peligrosamente; extraerla con R8-F-19;
+  - resto de R8-F-06: con varios tipos de IVA, «IVA del 21 % sobre {base}» interpola la base con `formatMoney`, así que una rectificativa la pinta con guion. Y comprobar con un lector de pantalla real que «menos 15,00 €» se lee separado (en jsdom sí).
 - Invisibles Mn que `compatible_view` aún no quita, como U+17B4 y U+17B5 (vocales inherentes jemeres). SL2-03 se cerró en el Bloque 6 con una lista explícita de invisibles que no son Cf; ampliarla si aparece otro (`ingeniero-ia`, 09/12/2026, baja).
 - CA-CH-35 y CA-CH-38 del chat (`docs/06-diseno-chat.md`) con Playwright: elementos interactivos de al menos 44 × 44 px a 360 px de ancho, y sin desplazamiento horizontal a 320 px y zoom 200 % con un texto largo sin espacios. Se hacen junto con la automatización de los escenarios Gherkin con Playwright (plan maestro, Bloque 11). Aplazado por Borja el 08/12/2026, en la fase 2.3 del Bloque 6 (propuesta de `qa-testing`).
 - Chat, resto de la auditoría en navegador de la fase 2.7 del Bloque 7 (15/12/2026; Chromium con axe-core). Son del Bloque 6:

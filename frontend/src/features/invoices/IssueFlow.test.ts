@@ -125,6 +125,42 @@ describe("emitir una factura", () => {
     expect(row("due")).toBe("136,35 €");
   });
 
+  it("R8-F-04: en una rectificativa por diferencias, la retención y la garantía negativas también salen req('RF-FA-04') req('RF-FA-05') req('RF-FA-15')", async () => {
+    api.getIssueSummary.mockResolvedValue({
+      ok: true,
+      data: issueSummary({
+        totals: {
+          ...issueSummary().totals,
+          base: "-100.00",
+          tax: "-21.00",
+          total: "-121.00",
+          withholding: "-15.00",
+          guarantee: "-5.00",
+          amount_due: "-101.00",
+        },
+      }),
+    });
+    const w = await open();
+    const row = (key: string) => w.get(`[data-row=${key}]`);
+    const shown = (key: string) => money(row(key).get("[aria-hidden=true]").text());
+    const read = (key: string) => money(row(key).get(".sr-only").text());
+    // Se restaban; aquí se suman, sin «−-15,00 €».
+    expect(money(row("withholding").text())).toBe("15,00 €");
+    expect(money(row("guarantee").text())).toBe("5,00 €");
+    expect(shown("total")).toBe("−121,00 €");
+    expect(read("total")).toBe("menos 121,00 €");
+    expect(read("due")).toBe("menos 101,00 €");
+    expect(w.get("[data-testid=issue-summary]").text()).not.toContain("-");
+  });
+
+  it("R8-F-07: el número del botón de emitir no se parte por el guion req('RF-FA-02')", async () => {
+    const w = await open();
+    const number = w.get("[data-testid=sheet-confirm] [data-testid=issue-number]");
+    expect(number.text()).toBe(issueSummary().number);
+    expect(number.classes()).toContain("inline-block");
+    expect(confirmButton(w).text()).toBe(`Emitir factura ${issueSummary().number}`);
+  });
+
   it("CA-FA-22: con exceso sobre lo pendiente no se puede emitir sin marcar la casilla req('RF-FA-11')", async () => {
     api.getIssueSummary.mockResolvedValue({
       ok: true,
@@ -223,12 +259,39 @@ describe("emitir una factura", () => {
   });
 
   it("un error del servidor deja la hoja abierta con el motivo, sin gastar número req('RF-FA-02')", async () => {
-    api.issueInvoice.mockResolvedValue({ ok: false, status: 500 });
+    api.issueInvoice.mockResolvedValue({ ok: false, status: 500, type: PROBLEM.internal });
+    const w = await open();
+    await confirmButton(w).trigger("click");
+    await flushPromises();
+    expect(api.getInvoice).not.toHaveBeenCalled();
+    expect(w.find("[role=dialog]").exists()).toBe(true);
+    expect(w.text()).toContain("No se ha emitido nada ni se ha gastado ningún número");
+  });
+
+  it.each([
+    ["ya emitida", { ok: false, status: 409, type: PROBLEM.invoiceIssuedImmutable }],
+    ["una pasarela sin respuesta del servidor", { ok: false, status: 502 }],
+  ])(
+    "R8-F-01: %s se comprueba antes de decir que no se ha emitido req('RF-FA-02') req('RNF-08')",
+    async (_, failure) => {
+      api.issueInvoice.mockResolvedValue(failure);
+      api.getInvoice.mockResolvedValue({ ok: true, data: issuedInvoice() });
+      const w = await open();
+      await confirmButton(w).trigger("click");
+      await flushPromises();
+      expect(api.getInvoice).toHaveBeenCalledWith(INVOICE_ID);
+      expect(outcomes[0]).toEqual({ issued: issuedInvoice() });
+      expect(w.text()).not.toContain("No se ha emitido nada");
+    },
+  );
+
+  it("R8-F-05: con el espacio cambiado en otra pestaña, la hoja lo dice req('RF-FA-02')", async () => {
+    api.issueInvoice.mockResolvedValue({ ok: false, status: 409, type: PROBLEM.spaceChanged });
     const w = await open();
     await confirmButton(w).trigger("click");
     await flushPromises();
     expect(w.find("[role=dialog]").exists()).toBe(true);
-    expect(w.text()).toContain("No se ha emitido nada ni se ha gastado ningún número");
+    expect(w.text()).toContain("Has entrado o salido de la demostración en otra pestaña");
   });
 
   it("una factura cambiada en otro sitio devuelve el conflicto al editor req('RF-FA-01')", async () => {

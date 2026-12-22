@@ -12,6 +12,14 @@ export type IssuePhase =
   "idle" | "loading" | "missing" | "sheet" | "issuing" | "checking" | "unknown";
 export type IssueOutcome = { issued: Invoice } | { conflict: true } | null;
 
+// Fallos con su propio mensaje en la hoja. El de espacio cambiado también: el aviso de la página
+// queda debajo de la hoja (R8-F-05).
+const SAID_BY_SERVER = new Set<string>([
+  PROBLEM.issueOnlyInDemo,
+  PROBLEM.subscriptionInactive,
+  PROBLEM.spaceChanged,
+]);
+
 export function useIssue(invoiceId: () => string) {
   const { t } = useI18n();
   const store = useQuotesStore();
@@ -80,12 +88,15 @@ export function useIssue(invoiceId: () => string) {
       await review();
       return null;
     }
-    if (r.offline) return check();
+    // Sin respuesta clara no se dice que no se haya emitido: ya emitida (otra pestaña, o un primer
+    // intento que sí llegó) o una pasarela que corta sin decir nada (502, 503, 504).
+    if (r.offline || r.type === PROBLEM.invoiceIssuedImmutable || (r.status >= 500 && !r.type)) {
+      return check();
+    }
     phase.value = "sheet";
-    error.value =
-      r.type === PROBLEM.issueOnlyInDemo || r.type === PROBLEM.subscriptionInactive
-        ? t(problemMessageKey(r))
-        : t("invoices.issue.failed");
+    error.value = SAID_BY_SERVER.has(r.type ?? "")
+      ? t(problemMessageKey(r))
+      : t("invoices.issue.failed");
     return null;
   }
 

@@ -9,6 +9,7 @@ import { RouterLink } from "vue-router";
 import { formatDate, formatMoney } from "@/lib/format";
 import type { InvoiceSummary } from "./api";
 import InvoiceChips from "./InvoiceChips.vue";
+import SignedAmount from "./SignedAmount.vue";
 
 const props = defineProps<{ invoice: InvoiceSummary }>();
 const { t } = useI18n();
@@ -18,9 +19,6 @@ const phase = computed(() =>
   props.invoice.phase && props.invoice.phase !== "full"
     ? t(`invoices.phase.${props.invoice.phase}`)
     : "",
-);
-const amount = computed(() =>
-  props.invoice.total === null ? t("invoices.list.noAmount") : formatMoney(props.invoice.total),
 );
 const balanceText = computed(() => {
   const inv = props.invoice;
@@ -86,7 +84,10 @@ const balanceText = computed(() => {
       </template>
     </span>
     <span class="flex flex-col items-end gap-1 text-right">
-      <span class="num text-lg font-bold text-text">{{ amount }}</span>
+      <span class="num text-lg font-bold text-text">
+        <template v-if="invoice.total === null">{{ t("invoices.list.noAmount") }}</template>
+        <SignedAmount v-else :value="invoice.total" />
+      </span>
       <span v-if="balanceText" class="num text-sm font-semibold text-text">{{ balanceText }}</span>
     </span>
   </RouterLink>

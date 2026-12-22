@@ -29,6 +29,7 @@ import CustomerSheet, { type CustomerField } from "@/features/customers/Customer
 import DemoEnterSheet from "@/features/demo/DemoEnterSheet.vue";
 import { getProfessional } from "@/features/profile/api";
 import { formatMoney, formatQuantity } from "@/lib/format";
+import { addMonths, spainToday } from "@/lib/spainDate";
 import { useQuotesStore } from "@/stores/quotes";
 import { useSessionStore } from "@/stores/session";
 import {
@@ -242,11 +243,9 @@ function useLastWithholding() {
   draft.commit();
 }
 
+/** La garantía hasta dentro de unos meses, contados desde hoy en España (R8-F-14). */
 function guaranteeIn(months: number) {
-  const d = new Date();
-  d.setMonth(d.getMonth() + months);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  form.guaranteeDate = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  form.guaranteeDate = addMonths(spainToday(), months);
   draft.commit();
 }
 
@@ -382,8 +381,12 @@ function phaseFailure(r: { type?: string; reason?: string; offline?: true }) {
 async function prepareCorrection() {
   if (busy.value) return;
   actionError.value = "";
-  if (!(await draft.flush())) return;
+  // Ocupado ya durante el guardado: un segundo toque no prepara otra rectificativa (R8-F-08).
   busy.value = true;
+  if (!(await draft.flush())) {
+    busy.value = false;
+    return;
+  }
   const r = await correctOverbilling(inv.value.id, draft.invoice.value.lock_version);
   busy.value = false;
   if (!r.ok) {
@@ -402,8 +405,11 @@ async function closeBilling() {
   const quote = inv.value.quote;
   if (busy.value || !quote) return;
   actionError.value = "";
-  if (!(await draft.flush())) return;
   busy.value = true;
+  if (!(await draft.flush())) {
+    busy.value = false;
+    return;
+  }
   const send = () =>
     closeQuoteBilling(quote.id, {
       final_draft_id: inv.value.id,

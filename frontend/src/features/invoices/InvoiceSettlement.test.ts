@@ -365,4 +365,19 @@ describe("historial", () => {
     expect(lines[1]).toContain("Rectificativa emitida · R-2026-0001 · por diferencias");
     expect(lines[1]).not.toContain("asistente");
   });
+
+  it("R8-F-13: abierto, se pone al día tras apuntar un cobro req('RF-FA-08')", async () => {
+    api.getInvoiceHistory.mockResolvedValue({ ok: true, data: { items: [] } });
+    api.registerMovement.mockResolvedValue({ ok: true, data: withSettlement({}) });
+    const w = await mountDetail(withSettlement({}));
+    await button(w, "Historial")!.trigger("click");
+    await flushPromises();
+    expect(api.getInvoiceHistory).toHaveBeenCalledTimes(1);
+
+    await button(w, "Apuntar cobro")!.trigger("click");
+    await w.get("input[type=radio][value=card]").setValue(true);
+    await confirm(w);
+    await flushPromises();
+    expect(api.getInvoiceHistory).toHaveBeenCalledTimes(2);
+  });
 });

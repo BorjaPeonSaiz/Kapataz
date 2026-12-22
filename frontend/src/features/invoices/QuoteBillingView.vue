@@ -188,6 +188,7 @@ async function create() {
   <InvoiceStateAlerts
     v-if="state !== 'ready' || !b"
     :state="state === 'ready' ? 'loading' : state"
+    :title="t('invoices.stateTitle.billing')"
     @retry="load"
   />
   <main v-else id="contenido" class="mx-auto flex max-w-column flex-col gap-4 p-4 pb-32 lg:pb-6">

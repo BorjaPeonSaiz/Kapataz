@@ -10,7 +10,7 @@ import { contentOf, decideProposal, getProposal, toProposal, type ProposalVerb }
 
 export type ProposalState =
   "checking" | "unreachable" | "gone" | "pending" | "stale" | "expired" | "created" | "discarded";
-export type ProposalFailure = "error" | "offline" | "subscription";
+export type ProposalFailure = "error" | "offline" | "subscription" | "space";
 
 // Espera si el 429 no trae `Retry-After`: la ventana del servidor es de un minuto.
 const DEFAULT_WAIT_SECONDS = 60;
@@ -81,6 +81,8 @@ export function useProposal(id: string) {
     else if (f.status === 429) holdFor(f.retryAfter ?? DEFAULT_WAIT_SECONDS);
     else if (f.type === PROBLEM.pendingActionStale) unusable.value = "stale";
     else if (f.type === PROBLEM.pendingActionExpired) timedOut.value = true;
+    // Otra pestaña ha cambiado de espacio: no se ha escrito nada y la propuesta sigue valiendo.
+    else if (f.type === PROBLEM.spaceChanged) failed.value = { verb, kind: "space" };
     else if (f.status === 409) {
       // Ya se resolvió en otro sitio, o no se puede usar: manda lo que diga el servidor.
       await check();

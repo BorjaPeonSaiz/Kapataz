@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Hoja de confirmación (docs/05 §5.4 y §5.2, docs/07 §13): foco inicial en la acción segura,
 // Escape cancela, el foco queda atrapado dentro y vuelve al elemento que la abrió al cerrarse.
-// La ranura por defecto admite contenido propio (listas, resúmenes, campos).
+// La ranura por defecto admite contenido propio (listas, resúmenes, campos); la ranura `confirm`,
+// el texto del botón de confirmar con marcas propias (un número que no se parte).
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 
@@ -119,7 +120,7 @@ function onEnter(event: KeyboardEvent) {
           data-testid="sheet-confirm"
           @click="emit('confirm')"
         >
-          {{ confirmLabel }}
+          <slot name="confirm">{{ confirmLabel }}</slot>
         </BaseButton>
       </div>
       <p

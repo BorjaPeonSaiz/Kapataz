@@ -28,7 +28,12 @@ const reload = () => window.location.reload();
     {{ t("app.skipToContent") }}
   </a>
   <DemoBand v-if="inDemo" />
-  <div v-if="spaceChanged" class="px-4 pt-2 sm:px-6" data-testid="space-changed">
+  <!-- Por encima de las hojas (z-50): el aviso se ve aunque haya una abierta (R8-F-05). -->
+  <div
+    v-if="spaceChanged"
+    class="sticky top-0 z-[60] px-4 pt-2 sm:px-6"
+    data-testid="space-changed"
+  >
     <BaseAlert tone="danger" :title="t('demo.changed.title')">
       <template #actions>
         <BaseButton @click="reload">{{ t("demo.changed.reload") }}</BaseButton>

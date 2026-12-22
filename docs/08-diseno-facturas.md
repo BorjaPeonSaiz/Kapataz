@@ -396,6 +396,8 @@ La correspondencia con R1 y R4 es provisional y va a la lista del asesor fiscal.
 
 Fase 2.7b, al programarlo: con «Hay un dato mal», los datos del cliente se corrigen en su hoja, porque la nueva los copia al emitirla; la pantalla solo manda la descripción y el texto de las líneas. «Empezar de nuevo» vuelve a «Corregir la factura» de la primera factura que rectifica. «El cliente no me paga» no es una opción del servidor: la añade la pantalla y no manda nada.
 
+Fase 4b (R8-F-03): si no cambia ningún texto, la pantalla lee el cliente y solo prepara la rectificativa si sus datos ya no son los de la factura, corregidos en la hoja o en su ficha; si no puede leerlo, decide el servidor. El borrador de la rectificativa guarda en serie (salir del campo y «Revisar y emitir» no mandan la misma `lock_version` dos veces) y avisa al salir con el motivo sin guardar, como el editor de la factura (R8-F-02 y R8-F-09).
+
 Reglas:
 
 - Copia el destinatario, la vivienda, la inversión y la retención de la original.
@@ -519,7 +521,7 @@ Se aplica 07 §11. Lo propio de este bloque:
 - El candado lleva texto («Emitida») para lectores de pantalla; el borde doble del botón fiscal no es la única señal.
 - En la hoja de emisión, el resumen es una lista de definiciones (`<dl>`) y el botón deshabilitado tiene su motivo asociado.
 - Al cambiar el número con la hoja abierta, el aviso es `role="alert"` y recibe el foco: es información que cambia lo que se va a confirmar.
-- Los importes negativos se leen como «menos»; nunca van solo en rojo ni entre paréntesis.
+- Los importes negativos se leen como «menos»; nunca van solo en rojo ni entre paréntesis. `SignedAmount` da al lector la frase entera («menos 15,00 €») y pinta el signo menos tipográfico, no el guion. La retención y la garantía se restan; en una rectificativa por diferencias llegan negativas, salen igual y se suman (fase 4b, R8-F-04 y R8-F-06).
 - «Por devolver» y «Por cobrar» se distinguen por el texto, no por el signo.
 - La banda de la demostración está en el orden de lectura, después del enlace de salto, y no tapa el foco (2.4.11).
 - Pares de color: los de `issued` ya están medidos en `docs/02` (10,69:1 y 13,11:1 en claro). No hay tokens nuevos. No se pone texto `primary` sobre `issued-bg` sin medirlo antes en la 2.6.
@@ -532,7 +534,7 @@ Chromium con axe-core, con el build de la SPA y la API con datos en memoria, a 3
 - Los únicos avisos son los tres de buenas prácticas del chat, ya apuntados para el Bloque 11.
 - Solo la barra inferior es fija; la banda de la demostración y la cabecera se van con el desplazamiento, así que a 320 × 640 queda sitio para el contenido.
 - Criterio de terminado, desde la interfaz y a 360 px: en la cuenta normal el borrador no ofrece emitir y la API lo rechaza (403 `emision-solo-en-demostracion`); en la demostración, el presupuesto aceptado pasa por «Facturar» y «Todo de una vez» a un borrador, se emite, se comparte su PDF (menú sustituido: Chromium sin ventana no tiene `navigator.share`) y se cobra entero, y el listado la da por «Cobrada» y el presupuesto por «Facturado».
-- Visto sin tocar: a 320 px, el botón de emitir parte el número por el guion («F-» / «2026-0004»). Impedirlo podría desbordar con una serie larga.
+- Visto sin tocar: a 320 px, el botón de emitir parte el número por el guion («F-» / «2026-0004»). Arreglado en la fase 4b (R8-F-07): el número va en un bloque (`inline-block`) que baja entero a la línea siguiente; solo se parte si ni solo cabe, con una serie de 10 caracteres, para no desbordar.
 
 ## 14. Microcopias
 

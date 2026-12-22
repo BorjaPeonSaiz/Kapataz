@@ -39,7 +39,9 @@ const inv = computed(() => props.invoice);
 const issued = computed(() => inv.value.status === "issued");
 const settlement = computed(() => inv.value.settlement);
 const balance = computed(() => settlement.value?.balance ?? null);
-const justIssued = computed(() => issued.value && route.query.emitida === "1");
+// El aviso de recién emitida sale una vez: se quita de la dirección al abrir la ficha, para que no
+// vuelva al recargar ni al volver atrás (R8-F-15).
+const justIssued = ref(issued.value && route.query.emitida === "1");
 // Tiene rectificativas por diferencias: «Rectificada» (docs/08 §3.3).
 const rectified = computed(
   () =>
@@ -72,9 +74,11 @@ const paymentSheet = ref<"payment" | "refund" | null>(null);
 const claimOpen = ref(false);
 const notice = ref("");
 const noticeEl = ref<HTMLElement | null>(null);
+const revision = ref(0);
 
 async function onUpdated(updated: Invoice, message: string) {
   paymentSheet.value = null;
+  revision.value++;
   emit("updated", updated);
   notice.value = message;
   await nextTick();
@@ -130,6 +134,9 @@ function onMenu(key: string) {
 
 onMounted(async () => {
   if (!justIssued.value) return;
+  const query = { ...route.query };
+  delete query.emitida;
+  void router.replace({ query });
   await nextTick();
   title.value?.focus();
 });
@@ -284,7 +291,7 @@ onMounted(async () => {
         <InvoiceTotals :invoice="inv" />
       </div>
     </BaseDisclosure>
-    <InvoiceHistory :invoice-id="inv.id" />
+    <InvoiceHistory :invoice-id="inv.id" :revision="revision" />
 
     <PaymentSheet
       v-if="paymentSheet"

@@ -9,6 +9,7 @@ import BaseAlert from "@/components/base/BaseAlert.vue";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
 import { formatDate, formatMoney } from "@/lib/format";
 import type { IssueSummary } from "./api";
+import SignedAmount from "./SignedAmount.vue";
 
 const props = defineProps<{
   summary: IssueSummary;
@@ -23,9 +24,16 @@ const notice = ref<HTMLElement | null>(null);
 
 const s = computed(() => props.summary);
 const money = (v: string | null) => formatMoney(v);
+// Un importe va con su signo (SignedAmount); `subtract`, si se resta del total (R8-F-04).
+type Row = { key: string; label: string } & (
+  { value: string } | { amount: string | null; subtract?: boolean }
+);
 const rows = computed(() => {
   const totals = s.value.totals;
-  const out: { key: string; label: string; value: string; minus?: boolean }[] = [
+  // En una rectificativa por diferencias son negativas: también salen, y se suman.
+  const withheld = Number(totals.withholding) !== 0;
+  const guaranteed = Number(totals.guarantee) !== 0;
+  const out: Row[] = [
     { key: "customer", label: t("invoices.issue.customer"), value: s.value.customer_name },
   ];
   if (s.value.description) {
@@ -35,27 +43,27 @@ const rows = computed(() => {
       value: s.value.description,
     });
   }
-  out.push({ key: "base", label: t("invoices.issue.base"), value: money(totals.base) });
-  out.push({ key: "vat", label: t("invoices.issue.vat"), value: money(totals.tax) });
-  if (Number(totals.withholding) > 0) {
+  out.push({ key: "base", label: t("invoices.issue.base"), amount: totals.base });
+  out.push({ key: "vat", label: t("invoices.issue.vat"), amount: totals.tax });
+  if (withheld) {
     out.push({
       key: "withholding",
       label: t("invoices.issue.withholding"),
-      value: money(totals.withholding),
-      minus: true,
+      amount: totals.withholding,
+      subtract: true,
     });
   }
-  if (Number(totals.guarantee) > 0) {
+  if (guaranteed) {
     out.push({
       key: "guarantee",
       label: t("invoices.issue.guarantee"),
-      value: money(totals.guarantee),
-      minus: true,
+      amount: totals.guarantee,
+      subtract: true,
     });
   }
-  out.push({ key: "total", label: t("invoices.issue.total"), value: money(totals.total) });
-  if (Number(totals.withholding) > 0 || Number(totals.guarantee) > 0) {
-    out.push({ key: "due", label: t("invoices.issue.due"), value: money(totals.amount_due) });
+  out.push({ key: "total", label: t("invoices.issue.total"), amount: totals.total });
+  if (withheld || guaranteed) {
+    out.push({ key: "due", label: t("invoices.issue.due"), amount: totals.amount_due });
   }
   out.push({ key: "date", label: t("invoices.issue.date"), value: formatDate(s.value.issue_date) });
   out.push({
@@ -76,6 +84,14 @@ const afterText = computed(() => {
     return t("invoices.issue.afterPending", { amount: money(after.pending) });
   }
   return t("invoices.issue.afterNothing");
+});
+// El número no se parte por el guion en un móvil estrecho (R8-F-07): en un bloque baja entero a la
+// línea siguiente, y solo se parte si ni solo cabe (una serie de 10 caracteres a 320 px).
+const labelParts = computed(() => {
+  const label = confirmLabel.value;
+  const number = s.value.number;
+  const at = props.loading || !number ? -1 : label.indexOf(number);
+  return at < 0 ? null : ([label.slice(0, at), number, label.slice(at + number.length)] as const);
 });
 const needsExcess = computed(() => s.value.pending_excess !== null);
 const blocked = computed(() => needsExcess.value && !accepted.value);
@@ -108,6 +124,14 @@ watch(
     @confirm="emit('confirm')"
     @cancel="emit('cancel')"
   >
+    <!-- Un solo hijo: el botón separa sus hijos con un hueco. -->
+    <template v-if="labelParts" #confirm>
+      <span
+        >{{ labelParts[0]
+        }}<span class="inline-block" data-testid="issue-number">{{ labelParts[1] }}</span
+        >{{ labelParts[2] }}</span
+      >
+    </template>
     <div
       v-if="changed"
       ref="notice"
@@ -128,10 +152,8 @@ watch(
       <template v-for="row in rows" :key="row.key">
         <dt class="text-muted">{{ row.label }}</dt>
         <dd class="num break-words text-right font-semibold" :data-row="row.key">
-          <template v-if="row.minus">
-            <span class="sr-only">{{ t("common.minus") }} </span><span aria-hidden="true">−</span>
-          </template>
-          {{ row.value }}
+          <SignedAmount v-if="'amount' in row" :value="row.amount" :subtract="row.subtract" />
+          <template v-else>{{ row.value }}</template>
         </dd>
       </template>
     </dl>

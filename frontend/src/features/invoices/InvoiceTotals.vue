@@ -2,7 +2,8 @@
 // Totales de una factura (docs/08 §8.2 y §8.4, RN-02, RN-F-13). Todas las cifras vienen del
 // servidor: la SPA no calcula (CA-FA-19). El tipo de IVA es un resultado y se explica en «¿Por
 // qué?» (CA-FA-16). Las restas (retención, garantía) llevan «menos» para el lector de pantalla,
-// no solo el signo. Los avisos salen de códigos del servidor, en el orden de §8.4.
+// no solo el signo; en una rectificativa por diferencias son negativas y se suman (R8-F-04). Los
+// avisos salen de códigos del servidor, en el orden de §8.4.
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
@@ -10,6 +11,7 @@ import BaseButton from "@/components/base/BaseButton.vue";
 import BaseDisclosure from "@/components/base/BaseDisclosure.vue";
 import { formatDate, formatMoney, formatQuantity } from "@/lib/format";
 import type { Invoice } from "./api";
+import SignedAmount from "./SignedAmount.vue";
 
 const props = defineProps<{
   invoice: Pick<
@@ -29,8 +31,8 @@ const pending = computed(() => totals.value.vat_status === "pending");
 const manyRates = computed(() => totals.value.breakdown.length > 1);
 const rate = (value: string) => formatQuantity(value);
 const reverseCharge = computed(() => totals.value.breakdown.some((r) => r.rate === null));
-const withholding = computed(() => Number(totals.value.withholding) > 0);
-const guarantee = computed(() => Number(totals.value.guarantee) > 0);
+const withholding = computed(() => Number(totals.value.withholding) !== 0);
+const guarantee = computed(() => Number(totals.value.guarantee) !== 0);
 const reasons = computed(() => {
   if (totals.value.rate_reasons.length) return totals.value.rate_reasons;
   return totals.value.works_rate !== null && Number(totals.value.works_rate) === 10
@@ -86,7 +88,7 @@ const warnings = computed(() =>
     <dl class="flex flex-col gap-1" :class="calculating || stale ? 'opacity-60' : ''">
       <div class="flex items-baseline justify-between gap-3">
         <dt class="text-text">{{ t("invoices.totals.base") }}</dt>
-        <dd class="num text-text" data-testid="base">{{ formatMoney(totals.base) }}</dd>
+        <dd class="text-text" data-testid="base"><SignedAmount :value="totals.base" /></dd>
       </div>
 
       <div v-if="pending" class="flex items-baseline justify-between gap-3">
@@ -108,7 +110,7 @@ const warnings = computed(() =>
             </template>
             <template v-else>{{ t("invoices.totals.vat", { rate: rate(row.rate) }) }}</template>
           </dt>
-          <dd class="num text-text">{{ formatMoney(row.amount) }}</dd>
+          <dd class="text-text"><SignedAmount :value="row.amount" /></dd>
         </div>
       </template>
 
@@ -116,8 +118,8 @@ const warnings = computed(() =>
         <dt class="text-lg font-semibold text-text">
           {{ pending ? t("invoices.totals.totalNoVat") : t("invoices.totals.total") }}
         </dt>
-        <dd class="num text-2xl font-bold text-text" data-testid="total">
-          {{ formatMoney(pending ? totals.base : totals.total) }}
+        <dd class="text-2xl font-bold text-text" data-testid="total">
+          <SignedAmount :value="pending ? totals.base : totals.total" />
         </dd>
       </div>
 
@@ -126,9 +128,8 @@ const warnings = computed(() =>
           {{ t("invoices.totals.withholding") }}
           <template v-if="invoice.withholding_pct">{{ rate(invoice.withholding_pct) }} %</template>
         </dt>
-        <dd class="num text-text" data-testid="withholding">
-          <span class="sr-only">{{ t("common.minus") }} </span><span aria-hidden="true">−</span
-          >{{ formatMoney(totals.withholding) }}
+        <dd class="text-text" data-testid="withholding">
+          <SignedAmount :value="totals.withholding" subtract />
         </dd>
       </div>
       <div v-if="guarantee" class="flex items-baseline justify-between gap-3">
@@ -138,9 +139,8 @@ const warnings = computed(() =>
             {{ rate(invoice.guarantee.rate_pct) }} %, {{ formatDate(invoice.guarantee.due_date) }}
           </template>
         </dt>
-        <dd class="num text-text" data-testid="guarantee">
-          <span class="sr-only">{{ t("common.minus") }} </span><span aria-hidden="true">−</span
-          >{{ formatMoney(totals.guarantee) }}
+        <dd class="text-text" data-testid="guarantee">
+          <SignedAmount :value="totals.guarantee" subtract />
         </dd>
       </div>
       <div
@@ -148,8 +148,8 @@ const warnings = computed(() =>
         class="flex items-baseline justify-between gap-3"
       >
         <dt class="text-lg font-semibold text-text">{{ t("invoices.totals.due") }}</dt>
-        <dd class="num text-xl font-bold text-text" data-testid="amount-due">
-          {{ formatMoney(totals.amount_due) }}
+        <dd class="text-xl font-bold text-text" data-testid="amount-due">
+          <SignedAmount :value="totals.amount_due" />
         </dd>
       </div>
     </dl>

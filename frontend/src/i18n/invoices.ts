@@ -4,6 +4,13 @@ export default {
   back: "Facturas",
   more: "Más",
   draftTitle: "Borrador de factura",
+  // Título de la pantalla mientras carga o si falla, cuando aún no se sabe el número (R8-F-12).
+  stateTitle: {
+    invoice: "Factura",
+    billing: "Facturar el presupuesto",
+    correct: "Corregir la factura",
+    pdf: "PDF de la factura",
+  },
   draftTitlePhase: "Borrador · {phase}",
   noNumber: "Sin número hasta que se emita",
   issuedSr: "Emitida",

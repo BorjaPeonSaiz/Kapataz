@@ -14,6 +14,7 @@ import BaseButton from "@/components/base/BaseButton.vue";
 import BaseDisclosure from "@/components/base/BaseDisclosure.vue";
 import BaseField from "@/components/base/BaseField.vue";
 import LinkButton from "@/components/base/LinkButton.vue";
+import { getCustomer } from "@/features/customers/api";
 import CustomerSheet from "@/features/customers/CustomerSheet.vue";
 import { isBlank, MONEY, parseDecimal, PERCENT, QUANTITY, toInput } from "@/lib/decimal";
 import { formatMoney } from "@/lib/format";
@@ -209,10 +210,8 @@ function build(): CorrectionBody | string {
         .filter((l) => (texts[l.position] ?? "").trim() !== l.description)
         .map((l) => ({ position: l.position, description: (texts[l.position] ?? "").trim() }));
       if (changedTexts.some((l) => !l.description)) return t("invoices.correct.data.emptyLine");
+      // Sin cambios aquí puede bastar con el cliente: lo mira `prepare` (R8-F-03).
       const desc = description.value.trim();
-      if (desc === (inv.value?.description ?? "") && !changedTexts.length) {
-        return t("invoices.correct.data.nothing");
-      }
       return { cause: "wrong_data", description: desc || null, lines: changedTexts };
     }
     case "wrong_amount":
@@ -264,6 +263,32 @@ function build(): CorrectionBody | string {
   }
 }
 
+/** Lo que se manda no cambia nada de lo escrito en la factura. */
+function onlyCustomer(body: CorrectionBody): boolean {
+  return (
+    body.cause === "wrong_data" &&
+    !body.lines?.length &&
+    (body.description ?? "") === (inv.value?.description ?? "")
+  );
+}
+
+/**
+ * Los datos del cliente ya no son los de la factura: corregidos aquí o en su ficha. La factura
+ * nueva los copia al emitirla. Si no se pueden leer, decide el servidor.
+ */
+async function customerChanged(): Promise<boolean> {
+  const shown = inv.value?.recipient;
+  if (!inv.value || !shown) return true;
+  const r = store.observe(await getCustomer(inv.value.customer.id));
+  if (!r.ok) return true;
+  const now = r.data;
+  return (
+    now.name !== shown.name ||
+    (now.tax_id ?? "") !== shown.tax_id ||
+    (now.address ?? "") !== shown.address
+  );
+}
+
 async function showFailure(text: string) {
   failure.value = text;
   await nextTick();
@@ -280,6 +305,11 @@ async function prepare() {
     return;
   }
   busy.value = true;
+  if (onlyCustomer(body) && !(await customerChanged())) {
+    busy.value = false;
+    await showFailure(t("invoices.correct.data.nothing"));
+    return;
+  }
   const r = await createCorrection(id.value, body);
   busy.value = false;
   if (r.ok) {
@@ -314,6 +344,7 @@ async function onCustomerSaved() {
   <InvoiceStateAlerts
     v-if="state !== 'ready' || !inv"
     :state="state === 'ready' ? 'loading' : state"
+    :title="t('invoices.stateTitle.correct')"
     @retry="load"
   />
   <main v-else id="contenido" class="mx-auto flex max-w-column flex-col gap-4 p-4 pb-32 lg:pb-6">
@@ -566,7 +597,7 @@ async function onCustomerSaved() {
           {{ t("invoices.correct.notDue") }}
         </p>
 
-        <div v-if="failure" ref="failureEl" tabindex="-1" class="outline-none" role="alert">
+        <div v-if="failure" ref="failureEl" tabindex="-1" class="outline-none">
           <BaseAlert tone="danger" :title="failure" />
         </div>
         <div>

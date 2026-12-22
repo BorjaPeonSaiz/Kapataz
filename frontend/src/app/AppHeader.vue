@@ -27,12 +27,20 @@ const links = computed(() => [
   {
     name: "quotes",
     label: "app.nav.quotes",
-    names: ["quotes", "quote-new", "quote", "quote-pdf", "quote-version", "catalog"],
+    names: [
+      "quotes",
+      "quote-new",
+      "quote",
+      "quote-pdf",
+      "quote-version",
+      "quote-billing",
+      "catalog",
+    ],
   },
   {
     name: "invoices",
     label: "app.nav.invoices",
-    names: ["invoices", "invoice-new", "invoice", "invoice-pdf"],
+    names: ["invoices", "invoice-new", "invoice", "invoice-pdf", "invoice-correct"],
   },
 ]);
 

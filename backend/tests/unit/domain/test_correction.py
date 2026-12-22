@@ -301,6 +301,33 @@ def test_al_sustituir_se_citan_tambien_sus_diferencias(invoice):
 
 
 @pytest.mark.req("RF-FA-04")
+@pytest.mark.req("RN-F-03")
+def test_la_que_sustituye_se_corrige_desde_lo_que_dejaron_las_diferencias(invoice):
+    adjusted = issue_at(
+        correct(invoice, cause=CorrectionCause.WRONG_AMOUNT, lines=(quantities(1, "20", "32.00"),)),
+        2,
+    )
+    new = issue_at(correct(invoice, adjusted, cause=CorrectionCause.WRONG_DATA), 3, due=DUE)
+    group = (invoice, adjusted, new)
+
+    # Eran 18: solo faltan por quitar 2 m², no 6 desde los 24 de la original.
+    (only,) = correct(
+        new, *group[:2], cause=CorrectionCause.WRONG_AMOUNT, lines=(quantities(1, "18", "32.00"),)
+    ).lines
+    assert only.base == money("-64.00")
+    assert only.description == "Alicatado de paredes: queda en 18 a 32,00 €"
+    assert correction_target(new, group).line_base_today(1) == money("640.00")
+
+    # Y si la sustituta se vuelve a sustituir, también.
+    second = issue_at(correct(new, *group[:2], cause=CorrectionCause.WRONG_DATA), 4, due=DUE)
+    later = (*group, second)
+    assert correction_target(second, later).line_base_today(1) == money("640.00")
+    # Quitarla entera no resta dos veces lo que ya se ajustó.
+    removed = correct(second, *group, cause=CorrectionCause.NOT_DUE)
+    assert removed.totals.base == money("-840.00")
+
+
+@pytest.mark.req("RF-FA-04")
 def test_una_linea_sin_texto_no_vale(invoice):
     with pytest.raises(InvalidInvoiceError, match="necesita su texto"):
         correct(invoice, cause=CorrectionCause.WRONG_DATA, line_texts={1: "  "})
