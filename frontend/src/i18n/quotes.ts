@@ -326,9 +326,6 @@ export default {
     noMark: "El PDF sale sin la marca «Borrador».",
     byYou: "Kapataz no se lo manda al cliente: lo compartes tú.",
     demo: "El PDF llevará la marca «Documento de demostración».",
-    noIssuer:
-      "Todavía no has rellenado «Mis datos»: el PDF saldrá sin tu nombre ni tu NIF, y se quedará así aunque los rellenes después.",
-    goProfile: "Rellenar Mis datos",
     customer: "Cliente",
     total: "Total",
     totalNoVat: "Total sin IVA",
@@ -347,6 +344,7 @@ export default {
     recipient: "Para quién es la obra",
     dwelling: "Si la vivienda se terminó hace más de 2 años",
     lines: "Al menos una línea",
+    issuer: "Tus datos, en «Mis datos»: sin ellos, el PDF no dice de quién es",
     linePrice: "El precio de «{concept}»",
     linePriceUntitled: "El precio de una línea sin concepto",
     unknown: "Falta un dato: revisa el presupuesto.",

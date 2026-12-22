@@ -25,6 +25,7 @@ from kapataz.domain.billing.errors import (
 )
 from kapataz.domain.billing.ids import QuoteId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.numbering import DocumentNumber
+from kapataz.domain.billing.party import PartyCopy, SentParties
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.quote import (
     DEFAULT_VALIDITY_DAYS,
@@ -43,7 +44,7 @@ from kapataz.domain.billing.works_vat import VatRateReason, material_share
 from kapataz.domain.catalog.usual_price import usual_price
 from kapataz.domain.customers.model import CustomerId
 from kapataz.infrastructure.clock import FrozenClock
-from tests.unit.domain.billing_factories import money
+from tests.unit.domain.billing_factories import SENT_PARTIES, money
 
 # 18/11/2026 a las 10:00 en Madrid.
 NOW = datetime(2026, 11, 18, 9, tzinfo=UTC)
@@ -114,7 +115,7 @@ def clock(at: datetime = NOW) -> FrozenClock:
 
 @pytest.mark.req("RF-PR-04")
 def test_ciclo_completo_de_estados():
-    sent = draft().send(clock=clock())
+    sent = draft().send(clock=clock(), parties=SENT_PARTIES)
     assert sent.status is QuoteStatus.SENT
     accepted = sent.accept()
     assert accepted.is_billable
@@ -144,7 +145,7 @@ def test_solo_se_factura_un_presupuesto_aceptado(status):
     [
         (QuoteStatus.DRAFT, Quote.accept),
         (QuoteStatus.DRAFT, Quote.reject),
-        (QuoteStatus.SENT, lambda q: q.send(clock=clock())),
+        (QuoteStatus.SENT, lambda q: q.send(clock=clock(), parties=SENT_PARTIES)),
         (QuoteStatus.INVOICED, Quote.mark_partially_invoiced),
         (QuoteStatus.REJECTED, Quote.accept),
         (QuoteStatus.ACCEPTED, Quote.reject),
@@ -234,7 +235,7 @@ def test_enviar_fija_la_version_con_su_fecha_y_su_validez_desde_ese_dia():
     assert drafted.current_version.valid_until is None
     assert drafted.current_version.valid_until_if_sent_on(TODAY) == date(2026, 12, 3)
 
-    sent = drafted.send(clock=clock(later))
+    sent = drafted.send(clock=clock(later), parties=SENT_PARTIES)
 
     current = sent.current_version
     assert current.sent_at == later
@@ -272,7 +273,7 @@ def test_no_se_envia_sin_lo_que_falta_y_se_dice_que_falta():
     unpriced_a, unpriced_b = quote_line(None), quote_line(None, description="Enchufe")
     incomplete = draft(version(1, quote_line(), unpriced_a, unpriced_b, recipient_type=None))
     with pytest.raises(QuoteNotReadyToSendError) as raised:
-        incomplete.send(clock=clock())
+        incomplete.send(clock=clock(), parties=SENT_PARTIES)
     assert raised.value.missing == (
         MissingQuoteData(MissingQuoteData.LINE_PRICE, unpriced_a.id),
         MissingQuoteData(MissingQuoteData.LINE_PRICE, unpriced_b.id),
@@ -288,23 +289,40 @@ def test_no_se_envia_sin_lo_que_falta_y_se_dice_que_falta():
 def test_con_un_particular_hace_falta_la_vivienda_para_enviar():
     no_dwelling = draft(version(dwelling_over_two_years=None))
     with pytest.raises(QuoteNotReadyToSendError) as raised:
-        no_dwelling.send(clock=clock())
+        no_dwelling.send(clock=clock(), parties=SENT_PARTIES)
     assert raised.value.missing == (MissingQuoteData(MissingQuoteData.DWELLING),)
     business = draft(version(recipient_type=RecipientType.BUSINESS, dwelling_over_two_years=None))
-    assert business.send(clock=clock()).status is QuoteStatus.SENT
+    assert business.send(clock=clock(), parties=SENT_PARTIES).status is QuoteStatus.SENT
 
 
 @pytest.mark.req("RF-PR-04")
 def test_no_se_envia_un_presupuesto_sin_lineas():
     with pytest.raises(QuoteNotReadyToSendError) as raised:
-        draft(dataclasses.replace(version(), lines=())).send(clock=clock())
+        draft(dataclasses.replace(version(), lines=())).send(clock=clock(), parties=SENT_PARTIES)
     assert raised.value.missing == (MissingQuoteData(MissingQuoteData.LINES),)
+
+
+@pytest.mark.req("RF-PR-08")
+@pytest.mark.req("RF-CF-01")
+def test_sin_mis_datos_no_se_envia_y_el_emisor_sale_con_lo_que_falta():
+    # Sin emisor, el PDF enviado no diría nunca de quién es (docs/07 §6.2).
+    unpriced = quote_line(None)
+    incomplete = draft(version(1, unpriced))
+    no_issuer = SentParties(recipient=PartyCopy("Cliente Ejemplo"))
+    with pytest.raises(QuoteNotReadyToSendError) as raised:
+        incomplete.send(clock=clock(), parties=no_issuer)
+    assert raised.value.missing == (
+        MissingQuoteData(MissingQuoteData.LINE_PRICE, unpriced.id),
+        MissingQuoteData(MissingQuoteData.ISSUER),
+    )
+    assert incomplete.missing_to_send(has_issuer=True) == raised.value.missing[:1]
+    assert draft().missing_to_send(has_issuer=True) == ()
 
 
 @pytest.mark.req("RN-06")
 def test_un_precio_0_puesto_a_proposito_se_envia():
     free = draft(version(1, quote_line("0.00")))
-    assert free.send(clock=clock()).status is QuoteStatus.SENT
+    assert free.send(clock=clock(), parties=SENT_PARTIES).status is QuoteStatus.SENT
 
 
 @pytest.mark.req("RF-PR-04")
@@ -368,7 +386,7 @@ def test_solo_se_descarta_una_version_nueva_sobre_una_enviada(status):
 def test_enviar_la_version_nueva_la_hace_la_vigente():
     later = NOW + timedelta(days=2)
     revised = quote(QuoteStatus.SENT).revise(version(2, created_at=NOW + timedelta(hours=1)))
-    sent_again = revised.send(clock=clock(later))
+    sent_again = revised.send(clock=clock(later), parties=SENT_PARTIES)
     assert sent_again.status is QuoteStatus.SENT
     assert sent_again.current_version.sent_at == later
     assert not sent_again.has_unsent_version

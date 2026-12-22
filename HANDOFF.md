@@ -35,19 +35,18 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - Fase 3 (18/12/2026): revisión de seguridad, S8-01 a 06, ni críticos ni altos. S8-01 y S8-02, arreglados; el resto, en `docs/pendientes.md`.
   - Fase 4 (18/12/2026): revisión de cierre, R8-B-01 a 16 y R8-F-01 a 26, ningún bloqueante. La 4a (22/12/2026) arregló backend y docs (migración 0025) y la 4b (22/12/2026), la SPA. Lo aplazado, en `docs/pendientes.md`.
   - Documentación de cierre (22/12/2026), sin cambios de código: decisiones de Borja sobre lo que quedaba de la sección «Bloque 8» de `docs/pendientes.md`. La serie `R` frente a las importadas pasa al Bloque 12 y el presupuesto que sigue «facturado» tras rectificar, al 11; el IBAN actual en la reclamación y el céntimo del redondeo se aceptan (`docs/08` §17, E8 y E9); enviar sin «Mis datos» se impide (fase 4c). El resto, a su bloque.
-  - Última verificación completa (fase 4b): 5199 pruebas del backend con PostgreSQL y 14 saltadas, cobertura de `domain/` del 99 %, estáticas y trazabilidad en verde; frontend con type-check, eslint, Prettier, 788 pruebas y build en verde.
+  - Fase 4c (22/12/2026): un presupuesto no se envía sin «Mis datos» (basta el nombre). El 422 `faltan-datos-para-enviar` lleva el código nuevo `issuer`, que también da el resumen de envío; `has_issuer` desaparece de la API. En la SPA, el panel de lo que falta lleva a «Mis datos» y vuelve a la vista previa, y la hoja ya no avisa. `Quote.send` exige las partes. `docs/07` (§6.3, CA-PR-122) y `docs/08` (E10) al día. La sección «Bloque 8» de `docs/pendientes.md`, borrada.
+  - Última verificación completa (fase 4c): 5200 pruebas del backend con PostgreSQL y 14 saltadas (la suite entera dio 3 fallos de la regla nueva en dos ficheros de integración; arreglados, esos dos ficheros se repitieron en verde), cobertura de `domain/` del 99 %, estáticas, trazabilidad y OpenAPI en verde; frontend con type-check, eslint, Prettier, 787 pruebas y build en verde.
   - Puesta a punto de Claude Code (22/12/2026), sin cambios en la aplicación: comandos de `CLAUDE.md` iguales a los del CI, commit local por fase en `CLAUDE.md`, skill `kapataz-verificar` (eslint sin avisos, Prettier con `--end-of-line auto` y Trivy sobre una copia de lo versionado), descripciones de los agentes, `.claude/settings.json` (permisos) y `.claude/rules/` (backend, frontend, IA y pruebas). El plan ya no copia los agentes ni `CLAUDE.md`. Detalle en Engram `proceso/puesta-a-punto-claude-code`.
 - **Al desplegar el Bloque 8:** `REAL_INVOICING_ENABLED` se queda en `false`; con `true`, la aplicación no arranca. Variables nuevas: `SYSTEM_PRODUCER_NAME`, `SYSTEM_PRODUCER_TAX_ID` (vacía, se usa un NIF ficticio) e `INSTALLATION_NUMBER`. Tras la migración 0024, un `kapataz-admin reindex` por cuenta para indexar las facturas ya emitidas.
 
 ## Siguiente acción
 
-Fase 4c del Bloque 8: impedir enviar un presupuesto sin «Mis datos» (Borja, 22/12/2026; `docs/pendientes.md`, «Bloque 8»). El envío responde 409 si faltan los datos obligatorios del emisor y la hoja de envío lleva a «Mis datos» en lugar de solo avisar; con sus pruebas, `docs/07` al día y la verificación completa. Al cerrarla, borrar la sección «Bloque 8» de `docs/pendientes.md`. Después, un solo PR (el push lo pide Borja).
+Bloque 8 terminado en la rama. Falta el PR único contra `main`: el push lo pide Borja. Después, con el CI en verde, el PR de documentación del README (tabla de estado) desde `main`.
 
 ## Pendiente
 
 Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
-
-Reparto por fases de la sección «Bloque 8» de `docs/pendientes.md`, donde está el detalle. Cada fase borra de allí lo que resuelve.
 
 - Al empezar la próxima sesión, comprobar que se cargan `.claude/settings.json` (`/permissions`) y las reglas de `.claude/rules/` (`/memory`), que no se cargan en la sesión que los creó.
 

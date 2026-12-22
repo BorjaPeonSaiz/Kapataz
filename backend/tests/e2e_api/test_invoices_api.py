@@ -246,6 +246,7 @@ def test_el_borrador_se_guarda_entero_y_se_borra():
 def test_las_facturas_de_otra_cuenta_no_existen():
     with harness() as h:
         log_in(h, "otra@example.com")
+        save_issuer(h)
         foreign = ready_draft(h)
         foreign_quote = accepted_quote(h, customer=foreign["customer"]["id"])
         account = switch_to(h, EMAIL)

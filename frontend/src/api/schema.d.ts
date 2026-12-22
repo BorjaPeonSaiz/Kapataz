@@ -570,7 +570,7 @@ export interface paths {
         put?: never;
         /**
          * Marca el presupuesto como enviado (al compartirlo o descargarlo)
-         * @description Fija la versión con la hora del envío, que es la fecha del presupuesto, y su validez desde ese día en España. No se revierte. 422 `/problemas/faltan-datos-para-enviar` con `missing` (`lines`, `line_price` con `line_id`, `recipient_type`, `dwelling_over_two_years`). 409 `/problemas/cambio-de-estado-no-permitido` si no es un borrador. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/presupuesto-modificado`: otro cambio se guardó después de abrirlo; hay que volver a cargarlo. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         * @description Fija la versión con la hora del envío, que es la fecha del presupuesto, y su validez desde ese día en España. No se revierte. 422 `/problemas/faltan-datos-para-enviar` con `missing` (`lines`, `line_price` con `line_id`, `recipient_type`, `dwelling_over_two_years` e `issuer`, si no hay «Mis datos»). 409 `/problemas/cambio-de-estado-no-permitido` si no es un borrador. 404 `/problemas/presupuesto-no-encontrado`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/presupuesto-modificado`: otro cambio se guardó después de abrirlo; hay que volver a cargarlo. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
          */
         post: operations["send_quote_api_quotes__quote_id__send_post"];
         delete?: never;
@@ -2892,7 +2892,7 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "lines" | "line_price" | "recipient_type" | "dwelling_over_two_years";
+            field: "lines" | "line_price" | "recipient_type" | "dwelling_over_two_years" | "issuer";
             /** Line Id */
             line_id: string | null;
         };
@@ -3958,11 +3958,9 @@ export interface components {
              */
             demo: boolean;
             /**
-             * Has Issuer
-             * @description Hay «Mis datos». Sin ellos, el PDF enviado no dice de quién es.
+             * Missing
+             * @description Lo que daría el 422 de `POST /send`; `issuer` si no hay «Mis datos».
              */
-            has_issuer: boolean;
-            /** Missing */
             missing: components["schemas"]["MissingDataOut"][];
         };
         /**

@@ -1,9 +1,10 @@
 """Enviar un presupuesto: el usuario lo comparte o lo descarga (RF-PR-08, D1, D2).
 
 El dominio comprueba que no falta nada (422 ``faltan-datos-para-enviar`` con
-la lista ``missing``) y fija la versión con la hora del envío, que es la fecha
-del presupuesto. Con ella se copian las partes, para que el PDF que recibe el
-cliente no cambie después (D11, ADR-010). No se revierte. Deja el evento
+la lista ``missing``, también ``issuer`` si no hay «Mis datos») y fija la
+versión con la hora del envío, que es la fecha del presupuesto. Con ella se
+copian las partes, para que el PDF que recibe el cliente no cambie después
+(D11, ADR-010). No se revierte. Deja el evento
 ``quote_sent`` (ADR-035) y encola su indexado en la misma transacción: desde que
 el worker lo procesa, sale al buscar trabajos parecidos (ADR-007, «Bloque 7»).
 

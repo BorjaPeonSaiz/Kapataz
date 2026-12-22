@@ -41,6 +41,7 @@ from tests.quote_support import (
     draft_version,
     quote_line,
 )
+from tests.unit.domain.billing_factories import SENT_PARTIES
 
 ROLES = pytest.mark.parametrize("role", [APP_ROLE, OWNER_ROLE])
 
@@ -484,7 +485,9 @@ def test_un_enviado_guardado_en_una_vez_queda_enviado(app_factory):
         async with app_factory() as uow:
             await uow.set_tenant(tenant_id)
             saved = await uow.quotes.save(revised)
-            await uow.quotes.save(saved.send(clock=FrozenClock(SEED_AT + timedelta(days=1))))
+            await uow.quotes.save(
+                saved.send(clock=FrozenClock(SEED_AT + timedelta(days=1)), parties=SENT_PARTIES)
+            )
             await uow.commit()
         async with app_factory() as uow:
             await uow.set_tenant(tenant_id)

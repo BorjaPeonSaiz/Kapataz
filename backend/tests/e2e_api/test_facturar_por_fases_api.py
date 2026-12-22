@@ -444,6 +444,7 @@ def test_la_final_parte_tambien_de_los_adicionales_ya_certificados():
 def test_lo_facturado_de_un_presupuesto_de_otra_cuenta_no_existe():
     with harness() as h:
         log_in(h, EMAIL)
+        save_issuer(h)
         quote = accepted_quote(h, _works("100"))
         [draft] = _prepare(h, quote, "full")
         switch_to(h, "eva@example.com")

@@ -578,18 +578,27 @@ class Quote:
             return replace(self, versions=(*self.versions[:-1], version))
         return replace(self, versions=(*self.versions, version), status=QuoteStatus.DRAFT)
 
-    def send(self, *, clock: Clock, parties: SentParties | None = None) -> Self:
+    def missing_to_send(self, *, has_issuer: bool) -> tuple[MissingQuoteData, ...]:
+        """Qué falta para enviar la versión actual: lo suyo y, sin «Mis datos», el emisor.
+
+        El emisor se copia al enviar (D11): sin «Mis datos», el PDF enviado se
+        quedaría para siempre sin decir de quién es (``docs/07`` §6.2).
+        """
+        missing = self.current_version.missing_send_data()
+        return missing if has_issuer else (*missing, MissingQuoteData(MissingQuoteData.ISSUER))
+
+    def send(self, *, clock: Clock, parties: SentParties) -> Self:
         """El usuario lo comparte o lo descarga: pasa a enviado (RF-PR-08, P4).
 
         Fija la versión actual con la hora del envío, que es la fecha del
         presupuesto, y su validez desde ese día en España (D1). No se revierte
         (D2): para retocarlo se crea una versión nueva. ``parties`` es la copia
-        con la que se imprimirá siempre esta versión.
+        con la que se imprimirá siempre esta versión, y debe llevar emisor.
         """
         self._require(QuoteStatus.DRAFT)
         now = clock.now()
         current = self.current_version
-        missing = current.missing_send_data()
+        missing = self.missing_to_send(has_issuer=parties.issuer is not None)
         if missing:
             raise QuoteNotReadyToSendError(missing)
         sent = replace(

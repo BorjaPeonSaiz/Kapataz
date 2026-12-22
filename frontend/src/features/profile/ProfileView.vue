@@ -4,8 +4,8 @@
 // hace falta para emitir se exige al emitir (RN-F-06). El NIF y la serie se bloquean según diga
 // el servidor, y el aviso de la serie que choca con el histórico propone otra.
 //
-// Con `?campo=` se llega desde «Completar» de una factura: el foco va a ese campo y, con
-// `?volver=`, al guardar se vuelve a la factura.
+// Con `?campo=` se llega desde «Completar» de una factura o de un presupuesto: el foco va a ese
+// campo y, con `?volver=`, al guardar se vuelve allí.
 import { computed, nextTick, onMounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";

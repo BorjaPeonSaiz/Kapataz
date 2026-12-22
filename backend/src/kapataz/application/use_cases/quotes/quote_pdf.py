@@ -60,8 +60,8 @@ BUSINESS_VAT_NOTE = (
 class QuoteSendSummary:
     """Lo que enseña la hoja «Pasar a «Enviado»» (``docs/07`` §6.2), calculado aquí.
 
-    ``valid_until`` es hasta cuándo vale si se envía hoy (en España). Sin «Mis
-    datos» (``has_issuer``), el PDF no dice de quién es, y al enviarlo se queda así.
+    ``valid_until`` es hasta cuándo vale si se envía hoy (en España). ``missing``
+    es lo mismo que daría el envío, también ``issuer`` si no hay «Mis datos».
     """
 
     quote: Quote
@@ -70,7 +70,6 @@ class QuoteSendSummary:
     totals: QuoteTotals
     valid_until: date
     is_demo: bool
-    has_issuer: bool
     missing: tuple[MissingQuoteData, ...]
 
 
@@ -177,6 +176,7 @@ class GetQuoteSendSummary:
             await uow.set_tenant(tenant_id)
             quote = await own_quote(uow, quote_id)
             version = quote.current_version
+            has_issuer = await uow.professional.get() is not None
             return QuoteSendSummary(
                 quote=quote,
                 version=version,
@@ -184,8 +184,7 @@ class GetQuoteSendSummary:
                 totals=quote_totals(version),
                 valid_until=_valid_until(version, today_in_spain(self._clock)),
                 is_demo=await is_demo_space(uow, tenant_id),
-                has_issuer=await uow.professional.get() is not None,
-                missing=() if version.is_sent else version.missing_send_data(),
+                missing=() if version.is_sent else quote.missing_to_send(has_issuer=has_issuer),
             )
 
 

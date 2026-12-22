@@ -155,19 +155,28 @@ class MissingQuoteData:
     """Un dato que falta para enviar un presupuesto: su código y, si es de una línea, cuál.
 
     Los códigos son estables y la API los pasa tal cual en el 422 (D5 de
-    ``docs/07``): la pantalla decide el texto por el código.
+    ``docs/07``): la pantalla decide el texto por el código. ``issuer`` no es
+    del presupuesto sino de «Mis datos»: sin ellos, el PDF enviado no diría
+    nunca de quién es.
     """
 
     LINES: ClassVar[str] = "lines"
     LINE_PRICE: ClassVar[str] = "line_price"
     RECIPIENT_TYPE: ClassVar[str] = "recipient_type"
     DWELLING: ClassVar[str] = "dwelling_over_two_years"
+    ISSUER: ClassVar[str] = "issuer"
 
     field: str
     line_id: QuoteLineId | None = None
 
     def __post_init__(self) -> None:
-        if self.field not in {self.LINES, self.LINE_PRICE, self.RECIPIENT_TYPE, self.DWELLING}:
+        if self.field not in {
+            self.LINES,
+            self.LINE_PRICE,
+            self.RECIPIENT_TYPE,
+            self.DWELLING,
+            self.ISSUER,
+        }:
             raise ValueError(self.field)
         if (self.field == self.LINE_PRICE) != (self.line_id is not None):
             msg = "Solo el precio que falta es de una línea concreta."

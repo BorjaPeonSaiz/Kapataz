@@ -37,7 +37,7 @@ No fija la forma del JSON; es la información que hace falta. Los nombres de los
 | Reclamación | Texto preparado por el servidor, sin IA |
 | PDF | Una emitida, como descarga con su número; un borrador, solo para verlo (`Content-Disposition: inline`) |
 | Exportar | Antes de descargar: periodo, cuántas facturas, base, cuota y total, y si es la demostración. Después, el fichero en Excel o CSV |
-| Enviar un presupuesto | La hoja de 07 §6 recibe además `has_issuer`: sin «Mis datos», el PDF enviado se queda para siempre sin decir de quién es |
+| Enviar un presupuesto | Sin «Mis datos» no se envía: 422 `faltan-datos-para-enviar` con `issuer` (07 §6.3, E10), porque el PDF enviado se quedaría para siempre sin decir de quién es |
 | Historial | Eventos de la factura y de las que la rectifican, con fecha, actor y tipo |
 
 **Errores nuevos** (slug → HTTP):
@@ -652,7 +652,7 @@ Prefijo CA-FA. Entre paréntesis, la fase que los cumple en la interfaz.
 
 ## 17. Lo que se ha decidido al escribir esto
 
-La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada. Borja confirmó E1 a E5 el 16/12/2026, E6 y E7 el 17/12/2026, y E8 y E9 el 22/12/2026, al cerrar el bloque.
+La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada. Borja confirmó E1 a E5 el 16/12/2026, E6 y E7 el 17/12/2026, y E8 a E10 el 22/12/2026, al cerrar el bloque.
 
 | # | Decisión | Fase |
 |---|---|---|
@@ -665,5 +665,6 @@ La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba c
 | E7 | En móvil, «Documentos» pasa dentro de «Más» hasta el menú del Bloque 10 (§3.2) | 2.6 |
 | E8 | La reclamación usa el IBAN actual de «Mis datos», no el de la factura emitida (§10.3) | 4 |
 | E9 | El céntimo de IVA que puede quedar al quitar entera una factura ya corregida no se ajusta (§10.2) | 4 |
+| E10 | Un presupuesto no se envía sin «Mis datos»; basta el nombre (07 §6.3). Antes solo se avisaba | 4c |
 
 **Qué documentos cambian después.** El modelo de datos (§4.5 del plan y `docs/02` §5.2) se actualiza con la migración 0021, en la fase 2.1; ADR-024 y ADR-025, con la entrada en la demostración, en la misma; el flujo de emisión (`docs/02` §7), en la 2.2, con la migración 0022.

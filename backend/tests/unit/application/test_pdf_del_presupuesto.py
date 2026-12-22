@@ -140,10 +140,10 @@ def test_sin_los_datos_del_profesional_el_documento_no_lleva_emisor():
     scene = Scene(with_professional=False)
     quote_id = scene.quote().id
     assert scene.document(quote_id).issuer is None
-    # La hoja de envío lo sabe: enviado así, el PDF se queda sin emisor.
-    assert not scene.summary(quote_id).has_issuer
+    # Enviado así, el PDF se quedaría sin emisor: la hoja de envío lo pide (docs/07 §6.2).
+    assert scene.summary(quote_id).missing == (MissingQuoteData(MissingQuoteData.ISSUER),)
     with_data = Scene()
-    assert with_data.summary(with_data.quote().id).has_issuer
+    assert with_data.summary(with_data.quote().id).missing == ()
 
 
 @pytest.mark.req("RN-10")

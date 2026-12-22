@@ -41,7 +41,6 @@ const summary = (over: Partial<QuoteSendSummary> = {}): QuoteSendSummary => ({
   vat_status: "resolved",
   valid_until: "2027-01-14",
   demo: false,
-  has_issuer: true,
   missing: [],
   ...over,
 });
@@ -138,22 +137,25 @@ describe("QuotePdfView", () => {
     expect(device.shared).toEqual([]);
   });
 
-  it("sin «Mis datos» la hoja avisa de que el PDF saldrá sin ellos, con enlace, y deja enviar req('RF-PR-08') req('RF-CF-01')", async () => {
+  it("sin «Mis datos» no se envía: el panel lleva a rellenarlos y a volver aquí req('RF-PR-08') req('RF-CF-01')", async () => {
     stubPdfDevice({ share: true });
-    api.getSendSummary.mockResolvedValue({ ok: true, data: summary({ has_issuer: false }) });
-    const { w } = await open(draft());
+    api.getSendSummary.mockResolvedValue({
+      ok: true,
+      data: summary({ missing: [{ field: "issuer", line_id: null }] }),
+    });
+    const { w, router } = await open(draft());
     await press(w, "Compartir PDF");
-    const warning = w.get("[data-testid=no-issuer]");
-    expect(warning.text()).toContain("Todavía no has rellenado «Mis datos»");
-    expect(warning.get("a").attributes("href")).toBe("/mis-datos");
-    expect(w.get("[data-testid=sheet-confirm]").attributes("aria-disabled")).toBeUndefined();
-  });
-
-  it("con «Mis datos» no hay aviso req('RF-PR-08')", async () => {
-    stubPdfDevice({ share: true });
-    const { w } = await open(draft());
-    await press(w, "Compartir PDF");
-    expect(w.find("[data-testid=no-issuer]").exists()).toBe(false);
+    expect(w.find("[role=dialog]").exists()).toBe(false);
+    const panel = w.get("[data-testid=missing-panel]");
+    expect(panel.text()).toContain("Tus datos, en «Mis datos»");
+    await panel.get("button").trigger("click");
+    await flushPromises();
+    const { name, query } = router.currentRoute.value;
+    expect({ name, query }).toEqual({
+      name: "profile",
+      query: { campo: "name", volver: `/presupuestos/${QUOTE_ID}/pdf` },
+    });
+    expect(api.quoteAction).not.toHaveBeenCalled();
   });
 
   it("sin IVA resuelto dice «Total sin IVA», y en la demo avisa de la marca req('RF-PR-08')", async () => {

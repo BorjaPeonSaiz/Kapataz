@@ -20,7 +20,7 @@ from kapataz.domain.billing.quote import (
 )
 from kapataz.domain.customers.model import CustomerId
 from kapataz.infrastructure.clock import FrozenClock
-from tests.unit.domain.billing_factories import money
+from tests.unit.domain.billing_factories import SENT_PARTIES, money
 from tests.unit.domain.test_quote import draft, quote_line, sent_version, version
 
 NOW = datetime(2026, 11, 18, 9, tzinfo=UTC)
@@ -126,7 +126,7 @@ def test_rastro_no_valido(build):
 def test_duplicar_no_copia_el_rastro_porque_cita_el_presupuesto_de_origen():
     changed = quote_line("45.00", price_source=CATALOG).reprice(money("50.00"))
     source = draft(version(1, changed))
-    sent = source.send(clock=FrozenClock(NOW))
+    sent = source.send(clock=FrozenClock(NOW), parties=SENT_PARTIES)
 
     copy = sent.duplicate(
         id=QuoteId(uuid4()),

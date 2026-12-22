@@ -210,6 +210,29 @@ def _call(
     return response.json()
 
 
+def _save_professional(api_schema: Any, session: _Session) -> Any:
+    """«Mis datos» a medias, como los guarda quien aún no factura: basta para enviar."""
+    current = _call(api_schema, session, "GET", "/api/professional")
+    return _call(
+        api_schema,
+        session,
+        "PUT",
+        "/api/professional",
+        body={
+            "name": "Profesional del contrato",
+            "trade_name": None,
+            "tax_id": None,
+            "address": "Calle Inventada 1",
+            "phone": None,
+            "email": None,
+            "iban": None,
+            "payment_days": 30,
+            "invoice_series": current["invoice_series"],
+            "lock_version": current["lock_version"],
+        },
+    )
+
+
 @pytest.mark.req("RF-PR-01", "RF-PR-04", "RF-PR-08", "RF-CF-02")
 def test_presupuestos_y_catalogo_cumplen_el_contrato_en_su_camino_feliz(
     api_schema: Any, app_harness: tuple[Any, _Session, Harness]
@@ -217,6 +240,7 @@ def test_presupuestos_y_catalogo_cumplen_el_contrato_en_su_camino_feliz(
     """Con ids al azar solo se llega al 404: aquí, un presupuesto real de la cuenta."""
     _, session, _ = app_harness
     session.ensure_logged_in()
+    _save_professional(api_schema, session)
     item = _call(
         api_schema,
         session,
@@ -334,25 +358,7 @@ def test_mis_datos_y_la_edicion_de_clientes_cumplen_el_contrato_en_su_camino_fel
     """Con datos al azar casi todo acaba en 422 o 404: aquí se guarda de verdad."""
     _, session, _ = app_harness
     session.ensure_logged_in()
-    current = _call(api_schema, session, "GET", "/api/professional")
-    saved = _call(
-        api_schema,
-        session,
-        "PUT",
-        "/api/professional",
-        body={
-            "name": "Profesional del contrato",
-            "trade_name": None,
-            "tax_id": None,
-            "address": "Calle Inventada 1",
-            "phone": None,
-            "email": None,
-            "iban": None,
-            "payment_days": 30,
-            "invoice_series": current["invoice_series"],
-            "lock_version": current["lock_version"],
-        },
-    )
+    saved = _save_professional(api_schema, session)
     assert saved["name"] == "Profesional del contrato"
 
     customer = _call(

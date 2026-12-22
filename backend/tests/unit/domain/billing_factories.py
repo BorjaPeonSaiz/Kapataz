@@ -30,7 +30,7 @@ from kapataz.domain.billing.invoice import (
 from kapataz.domain.billing.line_item import LineItem
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import DocumentNumber, Series
-from kapataz.domain.billing.party import Party
+from kapataz.domain.billing.party import Party, PartyCopy, SentParties
 from kapataz.domain.billing.quantity import Quantity
 from kapataz.domain.billing.quote import QuoteVersion
 from kapataz.domain.billing.tax import TaxRate, VatTreatment
@@ -44,6 +44,10 @@ CUSTOMER = CustomerId(uuid4())
 # NIF sintéticos con el dígito de control correcto (ADR-020).
 ISSUER = Party("Reformas Ejemplo", TaxId("12345678Z"), "Calle Mayor 1, 28001 Madrid")
 RECIPIENT = Party("Cliente Ejemplo", TaxId("B12345674"), "Avenida del Puerto 2, 46021 Valencia")
+# Lo mínimo para enviar un presupuesto: hay «Mis datos» (docs/07 §6.2).
+SENT_PARTIES = SentParties(
+    recipient=PartyCopy("Cliente Ejemplo"), issuer=PartyCopy("Reformas Ejemplo")
+)
 GENERAL = VatTreatment.taxed(TaxRate.general())
 REDUCED = VatTreatment.taxed(TaxRate.reduced())
 SYSTEM = SystemInfo(

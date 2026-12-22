@@ -1,10 +1,9 @@
 <script setup lang="ts">
 // Hoja «Pasar a «Enviado»» (docs/07 §6.2): qué pasa al compartir o descargar un borrador, con el
 // resumen que calcula el servidor. El botón repite la acción para que no se pulse por inercia.
+// Solo se abre sin nada que falte: sin «Mis datos», lo pide el panel de lo que falta.
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { RouterLink } from "vue-router";
-import BaseAlert from "@/components/base/BaseAlert.vue";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
 import { formatDate, formatMoney } from "@/lib/format";
 import type { QuoteSendSummary } from "./api";
@@ -39,22 +38,6 @@ const rows = computed(() => [
     @confirm="emit('confirm')"
     @cancel="emit('cancel')"
   >
-    <!-- Sin «Mis datos» el PDF sale sin los datos del profesional: se avisa, no se impide. -->
-    <BaseAlert
-      v-if="!summary.has_issuer"
-      tone="warning"
-      quiet
-      :title="t('quotes.send.noIssuer')"
-      class="mb-3"
-      data-testid="no-issuer"
-    >
-      <RouterLink
-        :to="{ name: 'profile' }"
-        class="focus-ring inline-flex min-h-11 items-center font-semibold text-text underline"
-      >
-        {{ t("quotes.send.goProfile") }}
-      </RouterLink>
-    </BaseAlert>
     <ul class="flex list-disc flex-col gap-1 pl-5">
       <li>{{ t("quotes.send.noEdit") }}</li>
       <li>{{ t("quotes.send.noMark") }}</li>

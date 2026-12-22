@@ -232,7 +232,8 @@ async def update_quote_draft(
         "Fija la versión con la hora del envío, que es la fecha del presupuesto, y su validez "
         "desde ese día en España. No se revierte. 422 `/problemas/faltan-datos-para-enviar` con "
         "`missing` (`lines`, `line_price` con `line_id`, `recipient_type`, "
-        "`dwelling_over_two_years`). 409 `/problemas/cambio-de-estado-no-permitido` si no es un "
+        "`dwelling_over_two_years` e `issuer`, si no hay «Mis datos»). 409 "
+        "`/problemas/cambio-de-estado-no-permitido` si no es un "
         f"borrador. {_NOT_FOUND} {_CHANGED} {_INACTIVE}"
     ),
     responses=problem_openapi_responses(401, 403, 404, 409, 422, extended=_MISSING),

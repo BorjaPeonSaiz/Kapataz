@@ -55,6 +55,7 @@ from tests.billing_support import (
 )
 from tests.integration.conftest import OWNER_ROLE
 from tests.integration.persistence.conftest import issue_new, run_sql
+from tests.unit.domain.billing_factories import SENT_PARTIES
 
 REDUCED = VatTreatment.taxed(TaxRate.reduced())
 
@@ -228,7 +229,7 @@ def test_presupuesto_con_versiones_ida_y_vuelta(app_factory):
     assert _in_tenant(app_factory, tenant_id, lambda uow: uow.quotes.get(quote.id)) == revised
 
     # Enviado y modificado: versión nueva y la anterior se conserva.
-    sent = revised.send(clock=FrozenClock(SEED_AT))
+    sent = revised.send(clock=FrozenClock(SEED_AT), parties=SENT_PARTIES)
     sent = _in_tenant(app_factory, tenant_id, lambda uow: uow.quotes.save(sent))
     second = sent.revise(_version(2, _quote_line("31.00"), history))
     second = _in_tenant(app_factory, tenant_id, lambda uow: uow.quotes.save(second))

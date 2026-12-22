@@ -19,6 +19,7 @@ from kapataz.domain.billing.quote import PriceSource, Quote, QuoteLine, QuoteSta
 from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.infrastructure.clock import FrozenClock
 from tests.billing_support import SEED_AT
+from tests.unit.domain.billing_factories import SENT_PARTIES
 
 
 def quote_line(price: str | None = "24.50", **changes: Any) -> QuoteLine:
@@ -84,7 +85,7 @@ async def add_quote(
         tenant_id, customer_id, sequence=sequence, created_at=created_at, version=version
     )
     if sent_at is not None:
-        quote = quote.send(clock=FrozenClock(sent_at))
+        quote = quote.send(clock=FrozenClock(sent_at), parties=SENT_PARTIES)
     async with factory() as uow:
         await uow.set_tenant(tenant_id)
         await uow.quotes.add(quote)

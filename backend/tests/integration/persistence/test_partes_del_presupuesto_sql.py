@@ -15,6 +15,7 @@ from tests.billing_support import SEED_AT, add_customer, create_account
 from tests.integration.conftest import APP_ROLE
 from tests.integration.persistence.conftest import run_sql
 from tests.quote_support import add_quote, draft_version
+from tests.unit.domain.billing_factories import SENT_PARTIES
 
 pytestmark = pytest.mark.req("RF-PR-06")
 
@@ -31,15 +32,14 @@ def _run(factory, tenant_id, work):
 
 
 @pytest.mark.parametrize("contact", [True, False])
-@pytest.mark.parametrize("with_professional", [True, False])
-def test_se_guardan_al_enviar_y_se_leen_igual(app_factory, with_professional, contact):
-    tenant_id = asyncio.run(create_account(app_factory, with_professional=with_professional))
+def test_se_guardan_al_enviar_y_se_leen_igual(app_factory, contact):
+    tenant_id = asyncio.run(create_account(app_factory))
     customer_id = asyncio.run(add_customer(app_factory, tenant_id, tax_id=None))
     quote = asyncio.run(add_quote(app_factory, tenant_id, customer_id))
 
     async def send(uow):
         professional = await uow.professional.get()
-        if professional is not None and contact:
+        if contact:
             professional = replace(
                 professional,
                 trade_name="Reformas E.",
@@ -56,7 +56,28 @@ def test_se_guardan_al_enviar_y_se_leen_igual(app_factory, with_professional, co
     parties = _run(app_factory, tenant_id, send)
     found = _run(app_factory, tenant_id, lambda uow: uow.quotes.get(quote.id))
     assert found.current_version.parties == parties
-    assert (parties.issuer is not None) is with_professional
+    assert parties.issuer is not None
+
+
+def test_una_enviada_sin_emisor_se_lee_igual(app_factory):
+    """Hasta la fase 4c del Bloque 8 se enviaba sin «Mis datos»: esas siguen leyéndose."""
+    tenant_id = asyncio.run(create_account(app_factory, with_professional=False))
+    customer_id = asyncio.run(add_customer(app_factory, tenant_id, tax_id=None))
+    quote = asyncio.run(add_quote(app_factory, tenant_id, customer_id))
+
+    async def send_before_the_rule(uow):
+        parties = SentParties.of(await uow.customers.get(customer_id), None)
+        sent = (await uow.quotes.get(quote.id)).send(
+            clock=FrozenClock(SEED_AT), parties=SENT_PARTIES
+        )
+        legacy = replace(sent.current_version, parties=parties)
+        await uow.quotes.save(replace(sent, versions=(legacy,)))
+        return parties
+
+    parties = _run(app_factory, tenant_id, send_before_the_rule)
+    found = _run(app_factory, tenant_id, lambda uow: uow.quotes.get(quote.id))
+    assert found.current_version.parties == parties
+    assert parties.issuer is None
 
 
 def test_una_version_nueva_no_hereda_las_de_la_enviada(app_factory):

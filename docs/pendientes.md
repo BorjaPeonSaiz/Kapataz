@@ -7,12 +7,6 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Lo que aparezca y no sea del bloque en curso se añade aquí, en la sección del bloque que lo resuelve, con su origen (hallazgo, fecha, agente).
 - Lo que depende de terceros (asesor, abogado, Anthropic, proveedor de envío) está al final y en el plan maestro, §1.5.
 
-## Bloque 8 (facturas), en curso
-
-El reparto por fases está en `HANDOFF.md`. Cada fase borra de aquí lo que resuelve. Revisado en la fase 2.0 (16/12/2026) con §4 de la propuesta 02.
-
-- Enviar un presupuesto sin «Mis datos» deja su PDF sin el bloque «De» para siempre; desde la fase 2.6 la hoja de envío solo lo avisa, con enlace a «Mis datos». Borja, 22/12/2026: se impide. Fase 4c, antes del PR, con sus pruebas y `docs/07` al día.
-
 ## Bloque del botón «Cargar datos de ejemplo» (RF-CF-04)
 
 - `gen_synthetic` exporta el contenido de la demo a un JSON empaquetado con la app y un adaptador lo carga sin Faker (Borja, 20/11/2026).

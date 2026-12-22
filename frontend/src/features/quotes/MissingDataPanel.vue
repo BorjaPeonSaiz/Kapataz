@@ -22,6 +22,8 @@ function label(item: MissingItem): string {
       return t("quotes.missing.dwelling");
     case "lines":
       return t("quotes.missing.lines");
+    case "issuer":
+      return t("quotes.missing.issuer");
     case "line_price": {
       const concept = props.lines.find((l) => l.id === item.line_id)?.description.trim();
       return concept

@@ -32,7 +32,7 @@ No se fija la forma del JSON; es la información que hace falta. `arquitecto-pyt
 | Editor | Cabecera (`customer`, `subject`, `recipient_type`, `dwelling_over_two_years`, `valid_days`, `valid_until`, condiciones y notas), líneas (id, orden, concepto, cantidad, unidad, precio, descuento %, `is_material`, `outside_works`, importe de línea) y totales ya calculados. Un `revision` (o ETag) por presupuesto para el 409 |
 | Origen del precio | Por línea, `price_source`: `kind` (`catalog`, `history_median`, `similar_quote`, `manual`, `none`), `sample_count`, `min`, `max`, `excluded_count` (atípicos descartados, RN-07), referencia al documento (`reference_id` y `reference_kind`: `catalog_item`, `quote` o `historical_quote`, con el número si existe vista). Cuando el usuario cambia a mano un precio propuesto, la línea conserva, en columnas tipadas (sin `jsonb`), el **precio propuesto** y **su origen** (tipo y, según el caso, muestras, rango, excluidas o referencia); con eso se pinta «Cambiado por ti. Antes: …» |
 | Totales | Base, descuentos por línea ya aplicados, desglose por tipo de IVA (`rate`, `base`, `amount`), total, `vat_status` (`resolved` / `pending`), motivo (`recipient`, `dwelling`, `material_share`) y `material_share_pct` |
-| Faltan datos para enviar | Error 422 `faltan-datos-para-enviar` con lista `missing` de `{ field, line_id? }`; `field` solo puede valer `lines`, `line_price` (con `line_id`), `recipient_type` o `dwelling_over_two_years`; el cliente no puede faltar nunca (se elige al crear y no cambia, ADR-034). Una línea sin precio impide enviar; un precio 0 puesto a propósito no |
+| Faltan datos para enviar | Error 422 `faltan-datos-para-enviar` con lista `missing` de `{ field, line_id? }`; `field` solo puede valer `lines`, `line_price` (con `line_id`), `recipient_type`, `dwelling_over_two_years` o `issuer` (no hay «Mis datos»: el PDF enviado se quedaría para siempre sin decir de quién es; Borja, 22/12/2026); el cliente no puede faltar nunca (se elige al crear y no cambia, ADR-034). Una línea sin precio impide enviar; un precio 0 puesto a propósito no |
 | Enviar (compartir o descargar de un borrador) | Tres peticiones (fase 2.4): `GET /send-summary`, sin efecto, con lo que ve la hoja (cliente, total, `valid_until` si se envía hoy, marca de demostración, datos que faltan y `lock_version`); `POST /send`, que pasa a «Enviado»; y `GET /pdf`, que devuelve el PDF ya sin la marca y se puede repetir sin cambiar el estado (Safari/iOS) |
 | Versiones | Lista por presupuesto: número de versión, estado, fecha, total; cuál es la vigente; versión que sustituye a cuál |
 | Vista previa | `GET` del PDF con la sesión (sin URL pública). Borrador: con la marca «BORRADOR»; enviado y posteriores: sin ella. En la demo, con la marca de demostración siempre |
@@ -342,6 +342,7 @@ Si el presupuesto está incompleto, **no se abre la hoja**. La SPA comprueba lo 
 ```
 
 - Lista `<ul>`; cada punto, un botón o enlace «Completar» de 44 px que lleva al editor (si se está en la vista previa) y pone el foco en ese campo (`?campo=recipient_type` o `?linea={id}`), con el mensaje de error del campo.
+- `issuer` («Tus datos, en «Mis datos»: sin ellos, el PDF no dice de quién es») no es del presupuesto: solo sale en la vista previa, y «Completar» lleva a «Mis datos» con el foco en el nombre (`?campo=name&volver=…`); al guardarlos se vuelve a la vista previa. Basta el nombre: el NIF y el domicilio se exigen al emitir la factura (RN-F-06).
 - En el editor, además, los campos afectados quedan en error (`aria-invalid`, icono y texto), y el foco va al primero al pulsar compartir o descargar.
 - Los textos de cada punto salen del código del campo (12.4); nunca del servidor. Si llega un código desconocido: «Falta un dato: revisa el presupuesto.»
 - El panel se retira solo cuando se completan todos los datos (se vuelve a comprobar al guardar). No desaparece por tiempo.
@@ -1161,7 +1162,7 @@ Comprobables con pruebas de componente y de la vista (`qa-testing`) y, los de PD
 - CA-PR-53. En un presupuesto enviado o posterior, compartir y descargar no abren hoja ni cambian el estado.
 - CA-PR-54. Con un 422 `faltan-datos-para-enviar` (o la comprobación local) no se abre la hoja: se muestra «Falta esto para poder enviarlo» con una lista (un punto por dato) y «No se ha enviado nada.»
 - CA-PR-55. Cada punto de la lista tiene «Completar» (≥ 44 px) que lleva al campo en el editor y le pone el foco; los campos afectados quedan con `aria-invalid`, icono y mensaje.
-- CA-PR-56. Los puntos de la lista salen del código del campo (`lines`, `line_price`, `recipient_type`, `dwelling_over_two_years`; `customer` nunca falta); un código desconocido da «Falta un dato: revisa el presupuesto.» y nunca se pinta el `detail` del servidor.
+- CA-PR-56. Los puntos de la lista salen del código del campo (`lines`, `line_price`, `recipient_type`, `dwelling_over_two_years`, `issuer`; `customer` nunca falta); un código desconocido da «Falta un dato: revisa el presupuesto.» y nunca se pinta el `detail` del servidor.
 - CA-PR-57. El panel se retira cuando se completa todo y no desaparece por tiempo.
 - CA-PR-58. El archivo compartido o descargado se llama `{número}.pdf` (y `{número}-v{n}.pdf` desde la versión 2) y no incluye datos del cliente.
 - CA-PR-59. En la demo, el PDF lleva siempre la marca «Documento de demostración», también el enviado.
@@ -1237,6 +1238,7 @@ Comprobables con pruebas de componente y de la vista (`qa-testing`) y, los de PD
 - CA-PR-119. axe-core no da infracciones en listado, editor (con un presupuesto completo y con otro con avisos), vista previa, hoja de envío, tarjeta del chat y catálogo.
 - CA-PR-120. Todo el bloque, salvo la tarjeta del chat y la propuesta, funciona con la API de Claude caída (RNF-08).
 - CA-PR-121. La tarjeta pendiente enseña el asunto, si lo hay, y «Es material» en las líneas de material, también en las plegadas.
+- CA-PR-122. Sin «Mis datos» no se envía (422 con `issuer`, §6.3) y el panel lleva a rellenarlos y a volver a la vista previa.
 
 ## 15. Decisiones de Borja (10/12/2026)
 
