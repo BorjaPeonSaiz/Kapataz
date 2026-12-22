@@ -55,7 +55,7 @@ from kapataz.domain.billing.quote import (
 )
 from kapataz.domain.catalog.model import CatalogItemId
 from kapataz.domain.clock import Clock
-from kapataz.domain.customers.model import CustomerId
+from kapataz.domain.customers.model import Customer, CustomerId
 
 
 class QuoteLineNotFoundError(ApplicationError):
@@ -149,9 +149,7 @@ async def own_quote(uow: UnitOfWork, quote_id: QuoteId) -> Quote:
 
 
 async def quote_view(uow: UnitOfWork, quote: Quote) -> QuoteView:
-    customer = await uow.customers.get(quote.customer_id)
-    if customer is None:  # pragma: no cover - la clave foránea compuesta lo impide
-        raise QuoteNotFoundError("El presupuesto no existe.")
+    customer = await quote_customer(uow, quote)
     cited = {
         QuoteId(source.reference_id)
         for version in quote.versions
@@ -167,6 +165,13 @@ def _sources(line: QuoteLine) -> tuple[PriceSource, ...]:
     if line.replaced_proposal is None:
         return (line.price_source,)
     return (line.price_source, line.replaced_proposal.source)
+
+
+async def quote_customer(uow: UnitOfWork, quote: Quote) -> Customer:
+    customer = await uow.customers.get(quote.customer_id)
+    if customer is None:  # pragma: no cover - la clave foránea compuesta lo impide
+        raise QuoteNotFoundError("El presupuesto no existe.")
+    return customer
 
 
 async def require_customer(uow: UnitOfWork, customer_id: CustomerId) -> None:

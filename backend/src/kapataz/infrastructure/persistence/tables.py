@@ -83,12 +83,7 @@ class TenantRow(Base):
 
 class UserRow(Base):
     __tablename__ = "users"
-    __table_args__ = (
-        CheckConstraint("email = lower(btrim(email))", name="email_normalized"),
-        # Migración 0017: las conversaciones y las trazas del agente apuntan al
-        # usuario con la cuenta, (tenant_id, user_id), para que sea de la misma.
-        UniqueConstraint("tenant_id", "id", name="uq_users_tenant_id_id"),
-    )
+    __table_args__ = (CheckConstraint("email = lower(btrim(email))", name="email_normalized"),)
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     tenant_id: Mapped[UUID] = mapped_column(
@@ -112,6 +107,8 @@ class SessionRow(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Migración 0021 (ADR-024): la sesión trabaja en la demostración de la cuenta.
+    in_demo: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
 
 
 class EmailVerificationRow(Base):
@@ -143,7 +140,7 @@ class EmailVerificationRow(Base):
 # Ninguna tabla de facturación borra en cascada desde ``tenants``: las facturas
 # emitidas se conservan (RN-12) y su borrado no puede ser un efecto secundario.
 
-_RECIPIENT_TYPES = "('private', 'community', 'business')"
+_RECIPIENT_TYPES = "('private', 'community', 'business', 'rented_dwelling')"
 # Concepto de las líneas en español sin acentos, para ``precio_habitual``
 # (migración 0018). Las consultas usan ``billing_queries.description_vector``,
 # con ``public.kapataz_es``: es la misma configuración (el mismo OID). Aquí va
@@ -174,6 +171,13 @@ class ProfessionalRow(Base):
             name="email_normalized",
         ),
         CheckConstraint("iban ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'", name="iban_normalized"),
+        CheckConstraint("payment_days BETWEEN 0 AND 365", name="payment_days"),
+        # R y P están reservadas: rectificativas y presupuestos.
+        CheckConstraint(
+            "invoice_series ~ '^[A-Z][A-Z0-9]{0,9}$' AND invoice_series NOT IN ('P', 'R')",
+            name="invoice_series",
+        ),
+        CheckConstraint("lock_version >= 0", name="lock_version"),
     )
 
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
@@ -187,6 +191,10 @@ class ProfessionalRow(Base):
     phone: Mapped[str | None] = mapped_column(String(16))
     email: Mapped[str | None] = mapped_column(String(254))
     iban: Mapped[str | None] = mapped_column(String(34))
+    # Migración 0021 (RF-CF-01, RF-CF-04): plazo de pago y serie de las facturas.
+    payment_days: Mapped[int] = mapped_column(Integer, server_default=text("30"))
+    invoice_series: Mapped[str] = mapped_column(String(10), server_default=text("'F'"))
+    lock_version: Mapped[int] = mapped_column(Integer, server_default=text("0"))
 
 
 class CustomerRow(Base):
@@ -202,6 +210,7 @@ class CustomerRow(Base):
             "OR (tax_id IS NOT NULL AND tax_id_type = 'nif' AND tax_id_country = 'ES')",
             name="tax_id_spanish_nif",
         ),
+        CheckConstraint("lock_version >= 0", name="lock_version"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -212,6 +221,7 @@ class CustomerRow(Base):
     tax_id_country: Mapped[str | None] = mapped_column(String(2))
     address: Mapped[str | None] = mapped_column(String(250))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    lock_version: Mapped[int] = mapped_column(Integer, server_default=text("0"))
 
 
 # RF-IN-08 (migración 0005): candidatos a fusión por similitud de nombre, con
@@ -309,6 +319,12 @@ class QuoteVersionRow(Base):
         ),
         CheckConstraint("version >= 1", name="version_positive"),
         CheckConstraint(f"recipient_type IN {_RECIPIENT_TYPES}", name="recipient_type"),
+        CheckConstraint(
+            "sent_at IS NOT NULL OR num_nonnulls(issuer_name, issuer_tax_id, issuer_address, "
+            "issuer_trade_name, issuer_phone, issuer_email, issuer_iban, recipient_name, "
+            "recipient_tax_id, recipient_address) = 0",
+            name="sent_parties",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -326,6 +342,18 @@ class QuoteVersionRow(Base):
     validity_days: Mapped[int] = mapped_column(Integer, server_default=text("30"))
     # Con valor, la versión no cambia (trigger KZQ02).
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Migración 0021 (D11): copia de las partes al enviar. Vacía en un borrador y
+    # en las versiones enviadas antes, que siguen leyendo los datos de hoy.
+    issuer_name: Mapped[str | None] = mapped_column(String(120))
+    issuer_tax_id: Mapped[str | None] = mapped_column(String(9))
+    issuer_address: Mapped[str | None] = mapped_column(String(250))
+    issuer_trade_name: Mapped[str | None] = mapped_column(String(120))
+    issuer_phone: Mapped[str | None] = mapped_column(String(16))
+    issuer_email: Mapped[str | None] = mapped_column(String(254))
+    issuer_iban: Mapped[str | None] = mapped_column(String(34))
+    recipient_name: Mapped[str | None] = mapped_column(String(120))
+    recipient_tax_id: Mapped[str | None] = mapped_column(String(9))
+    recipient_address: Mapped[str | None] = mapped_column(String(250))
 
 
 class QuoteLineRow(Base):
@@ -433,8 +461,9 @@ class InvoiceRow(Base):
         # RN-F-13: el borrador que sale de un presupuesto toma el destinatario y
         # la vivienda de su versión, que los copia al emitir; una emitida los
         # lleva siempre, y la vivienda solo falta si el destinatario es empresa.
+        # El de una rectificativa guarda los de la factura que corrige (0023).
         CheckConstraint(
-            "(status = 'draft' AND (quote_version_id IS NULL "
+            "(status = 'draft' AND (quote_version_id IS NULL OR correction_type IS NOT NULL "
             "OR (recipient_type IS NULL AND dwelling_over_two_years IS NULL))) "
             "OR (status = 'issued' AND recipient_type IS NOT NULL "
             "AND (recipient_type = 'business' OR dwelling_over_two_years IS NOT NULL))",
@@ -463,6 +492,12 @@ class InvoiceRow(Base):
             "AND recipient_tax_id IS NOT NULL AND recipient_address IS NOT NULL)",
             name="issued_fields",
         ),
+        CheckConstraint(
+            "status = 'issued' OR num_nonnulls(issuer_trade_name, issuer_phone, "
+            "issuer_email, issuer_iban) = 0",
+            name="issuer_contact",
+        ),
+        CheckConstraint("lock_version >= 0", name="lock_version"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -505,6 +540,12 @@ class InvoiceRow(Base):
     recipient_tax_id: Mapped[str | None] = mapped_column(String(9))
     recipient_address: Mapped[str | None] = mapped_column(String(250))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    lock_version: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    # Migración 0021 (D11): contacto y cobro del emisor, copiados al emitir.
+    issuer_trade_name: Mapped[str | None] = mapped_column(String(120))
+    issuer_phone: Mapped[str | None] = mapped_column(String(16))
+    issuer_email: Mapped[str | None] = mapped_column(String(254))
+    issuer_iban: Mapped[str | None] = mapped_column(String(34))
 
 
 class InvoiceLineRow(Base):
@@ -527,6 +568,18 @@ class InvoiceLineRow(Base):
             ["invoices.tenant_id", "invoices.id"],
             name="fk_invoice_lines_prior_invoice",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "rectified_invoice_id", "rectified_position"],
+            ["invoice_lines.tenant_id", "invoice_lines.invoice_id", "invoice_lines.position"],
+            name="fk_invoice_lines_rectified",
+        ),
+        Index(
+            "ix_invoice_lines_rectified",
+            "tenant_id",
+            "rectified_invoice_id",
+            "rectified_position",
+            postgresql_where=text("rectified_invoice_id IS NOT NULL"),
+        ),
         Index("ix_invoice_lines_tenant_id_quote_line_id", "tenant_id", "quote_line_id"),
         Index("ix_invoice_lines_tenant_id_prior_invoice_id", "tenant_id", "prior_invoice_id"),
         Index(
@@ -544,6 +597,23 @@ class InvoiceLineRow(Base):
             "AND (origin IS NOT DISTINCT FROM 'prior_invoice') = (prior_invoice_id IS NOT NULL)",
             name="origin_reference",
         ),
+        CheckConstraint(
+            "unit IS NULL OR (char_length(unit) BETWEEN 1 AND 20 "
+            "AND unit = btrim(unit) AND unit !~ '[[:cntrl:]]')",
+            name="unit",
+        ),
+        # La línea que corrige una rectificativa por diferencias (migración 0023).
+        CheckConstraint(
+            "(rectified_invoice_id IS NULL) = (rectified_position IS NULL) "
+            "AND (rectified_invoice_id IS NULL OR origin IS NULL)",
+            name="rectified",
+        ),
+        # La cantidad con la que queda la línea corregida (migración 0025).
+        CheckConstraint(
+            "corrected_quantity IS NULL "
+            "OR (rectified_invoice_id IS NOT NULL AND corrected_quantity >= 0)",
+            name="corrected_quantity",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -559,6 +629,10 @@ class InvoiceLineRow(Base):
     origin: Mapped[str | None] = mapped_column(String(16))
     quote_line_id: Mapped[UUID | None]
     prior_invoice_id: Mapped[UUID | None]
+    unit: Mapped[str | None] = mapped_column(String(20))
+    rectified_invoice_id: Mapped[UUID | None]
+    rectified_position: Mapped[int | None] = mapped_column(Integer)
+    corrected_quantity: Mapped[Decimal | None] = mapped_column(_QUANTITY)
 
 
 class InvoiceCorrectionRow(Base):
@@ -716,8 +790,11 @@ class BillingChainHeadRow(Base):
 
 
 class PaymentRow(Base):
+    """Movimiento de una factura: cobro o devolución, de solo inserción (RF-FA-08, ADR-037)."""
+
     __tablename__ = "payments"
     __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_payments_tenant_id_id"),
         ForeignKeyConstraint(
             ["tenant_id", "invoice_id"],
             ["invoices.tenant_id", "invoices.id"],
@@ -728,6 +805,7 @@ class PaymentRow(Base):
         CheckConstraint(
             "method IN ('cash', 'card', 'transfer', 'bizum', 'cheque', 'deposit')", name="method"
         ),
+        CheckConstraint("kind IN ('payment', 'refund')", name="kind"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -737,6 +815,26 @@ class PaymentRow(Base):
     paid_at: Mapped[date] = mapped_column(Date)
     method: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    kind: Mapped[str] = mapped_column(String(8), server_default=text("'payment'"))
+
+
+class PaymentVoidRow(Base):
+    """Anulación de un movimiento mal anotado: una, y sin vuelta atrás (ADR-037)."""
+
+    __tablename__ = "payment_voids"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "payment_id"],
+            ["payments.tenant_id", "payments.id"],
+            name="fk_payment_voids_payment",
+        ),
+    )
+
+    payment_id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    # Sin la cuenta: en la demostración actúa el usuario de la cuenta padre (KZA02).
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    voided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 # ------------------------------------------------------------ ingesta e histórico
@@ -1038,23 +1136,29 @@ _SEARCH_VECTOR = "to_tsvector('kapataz_es'::regconfig, content)"
 class ChunkRow(Base):
     """Fragmento de un documento del histórico: el documento entero o una línea.
 
-    De una factura o de un presupuesto del histórico, o de la última versión
-    enviada de un presupuesto de la app: de uno solo de los tres. Cliente,
-    fecha, clase e importe se copian para filtrar en SQL; el cliente lo mantiene
-    la clave ``ON UPDATE CASCADE`` si una fusión reasigna el histórico, y lo
-    demás no cambia porque ni el histórico ni una versión enviada cambian. Sin
-    NIF en ninguna columna.
+    De una factura o de un presupuesto del histórico, de la última versión
+    enviada de un presupuesto de la app o de una factura emitida con la app: de
+    uno solo de los cuatro. Cliente, fecha, clase e importe se copian para
+    filtrar en SQL; el cliente lo mantiene la clave ``ON UPDATE CASCADE`` si una
+    fusión reasigna el histórico, y lo demás no cambia porque ni el histórico,
+    ni una versión enviada, ni una factura emitida cambian. Sin NIF en ninguna
+    columna.
+
+    ``invoice_id`` no lleva clave foránea (migración 0024): las facturas son
+    núcleo fiscal y nada de fuera las apunta (ADR-017).
     """
 
     __tablename__ = "chunks"
     __table_args__ = (
         CheckConstraint(
-            "num_nonnulls(historical_invoice_id, historical_quote_id, quote_version_id) = 1",
+            "num_nonnulls(historical_invoice_id, historical_quote_id, quote_version_id, "
+            "invoice_id) = 1",
             name="one_document",
         ),
         CheckConstraint(
             "document_kind IN ('factura', 'presupuesto') "
-            "AND (document_kind = 'factura') = (historical_invoice_id IS NOT NULL)",
+            "AND (document_kind = 'factura') = "
+            "(historical_invoice_id IS NOT NULL OR invoice_id IS NOT NULL)",
             name="document_kind",
         ),
         CheckConstraint("chunk_kind IN ('document', 'line')", name="chunk_kind"),
@@ -1072,6 +1176,7 @@ class ChunkRow(Base):
             "historical_invoice_id",
             "historical_quote_id",
             "quote_version_id",
+            "invoice_id",
             "line_position",
             name="uq_chunks_position",
             postgresql_nulls_not_distinct=True,
@@ -1107,6 +1212,7 @@ class ChunkRow(Base):
         ),
         Index("ix_chunks_tenant_id_historical_quote_id", "tenant_id", "historical_quote_id"),
         Index("ix_chunks_tenant_id_quote_version_id", "tenant_id", "quote_version_id"),
+        Index("ix_chunks_tenant_id_invoice_id", "tenant_id", "invoice_id"),
         Index("ix_chunks_search_vector", "search_vector", postgresql_using="gin"),
     )
 
@@ -1115,6 +1221,7 @@ class ChunkRow(Base):
     historical_invoice_id: Mapped[UUID | None]
     historical_quote_id: Mapped[UUID | None]
     quote_version_id: Mapped[UUID | None]
+    invoice_id: Mapped[UUID | None]
     document_kind: Mapped[str] = mapped_column(String(16))
     chunk_kind: Mapped[str] = mapped_column(String(16))
     line_position: Mapped[int | None] = mapped_column(Integer)
@@ -1283,12 +1390,6 @@ class ConversationRow(Base):
         UniqueConstraint(
             "tenant_id", "id", "user_id", name="uq_conversations_tenant_id_id_user_id"
         ),
-        ForeignKeyConstraint(
-            ["tenant_id", "user_id"],
-            ["users.tenant_id", "users.id"],
-            name="fk_conversations_user",
-            ondelete="CASCADE",
-        ),
         Index(
             "ix_conversations_tenant_id_user_id_last_message_at",
             "tenant_id",
@@ -1299,7 +1400,11 @@ class ConversationRow(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
-    user_id: Mapped[UUID]
+    # Sin la cuenta (migración 0021): en la demostración actúa el usuario de la
+    # cuenta padre. KZA02 exige que sea de la cuenta o de su padre.
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", name="fk_conversations_user", ondelete="CASCADE")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_message_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
@@ -1328,12 +1433,6 @@ class AgentRunRow(Base):
             name="fk_agent_runs_conversation",
             ondelete="SET NULL (conversation_id)",
         ),
-        ForeignKeyConstraint(
-            ["tenant_id", "user_id"],
-            ["users.tenant_id", "users.id"],
-            name="fk_agent_runs_user",
-            ondelete="SET NULL (user_id)",
-        ),
         Index("ix_agent_runs_tenant_id_started_at", "tenant_id", "started_at"),
         Index("ix_agent_runs_tenant_id_conversation_id", "tenant_id", "conversation_id", "user_id"),
         Index("ix_agent_runs_tenant_id_user_id", "tenant_id", "user_id"),
@@ -1341,7 +1440,9 @@ class AgentRunRow(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
-    user_id: Mapped[UUID | None]
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", name="fk_agent_runs_user", ondelete="SET NULL")
+    )
     conversation_id: Mapped[UUID | None]
     route: Mapped[str] = mapped_column(String(16))
     prompt_version: Mapped[str] = mapped_column(String(64))
@@ -1499,10 +1600,13 @@ class AuditEventRow(Base):
         CheckConstraint("(actor = 'system') = (user_id IS NULL)", name="system_user"),
         CheckConstraint(
             "event_type IN ('quote_created', 'quote_version_created', 'quote_sent', "
-            "'quote_accepted', 'quote_rejected', 'quote_expired')",
+            "'quote_accepted', 'quote_rejected', 'quote_expired', 'invoice_draft_created', "
+            "'invoice_draft_deleted', 'invoice_issued', 'corrective_issued', "
+            "'payment_registered', 'refund_registered', 'payment_voided', "
+            "'quote_billing_closed')",
             name="event_type",
         ),
-        CheckConstraint("subject_kind = 'quote'", name="subject_kind"),
+        CheckConstraint("subject_kind IN ('quote', 'invoice')", name="subject_kind"),
         CheckConstraint("jsonb_typeof(details) = 'object'", name="details"),
         CheckConstraint(
             "(actor = 'agent_confirmed') = (details ? 'pending_action_id')",

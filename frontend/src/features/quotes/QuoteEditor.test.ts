@@ -168,26 +168,34 @@ describe("QuoteEditor: cabecera y estado", () => {
 });
 
 describe("QuoteEditor: datos", () => {
-  it("el destinatario es un fieldset con tres opciones y legend req('RF-PR-02')", async () => {
+  it("CA-FA-15: el destinatario es un fieldset con cuatro opciones y legend req('RF-PR-02') req('RF-FA-05')", async () => {
     const { w } = await mountEditor();
 
     const fieldset = w.get("fieldset[data-field=recipient_type]");
     expect(fieldset.get("legend").text()).toBe("Para quién es la obra");
-    expect(fieldset.findAll("input[type=radio]")).toHaveLength(3);
+    const radios = fieldset.findAll<HTMLInputElement>("input[type=radio]");
+    expect(radios.map((r) => r.element.value)).toEqual([
+      "private",
+      "community",
+      "rented_dwelling",
+      "business",
+    ]);
     expect(w.text()).toContain("Persona que usa la vivienda para vivir");
+    expect(w.text()).toContain("Dueño de una vivienda alquilada");
   });
 
-  it("la pregunta de la vivienda sale con Particular y Comunidad, y se oculta con Empresa req('RF-PR-02')", async () => {
+  it("CA-FA-15: la pregunta de la vivienda sale con Particular, Comunidad y vivienda alquilada, y se oculta con Empresa req('RF-PR-02')", async () => {
     const { w } = await mountEditor();
-    expect(w.find("fieldset[data-field=dwelling_over_two_years]").exists()).toBe(false);
+    const dwelling = () => w.find("fieldset[data-field=dwelling_over_two_years]").exists();
+    expect(dwelling()).toBe(false);
 
     const radios = w.findAll("input[name=recipient]");
-    await radios[0]!.setValue(true);
-    expect(w.find("fieldset[data-field=dwelling_over_two_years]").exists()).toBe(true);
-    await radios[1]!.setValue(true);
-    expect(w.find("fieldset[data-field=dwelling_over_two_years]").exists()).toBe(true);
-    await radios[2]!.setValue(true);
-    expect(w.find("fieldset[data-field=dwelling_over_two_years]").exists()).toBe(false);
+    for (const i of [0, 1, 2]) {
+      await radios[i]!.setValue(true);
+      expect(dwelling()).toBe(true);
+    }
+    await radios[3]!.setValue(true);
+    expect(dwelling()).toBe(false);
   });
 
   it("elegir destinatario guarda enseguida, sin esperar req('RF-PR-02')", async () => {

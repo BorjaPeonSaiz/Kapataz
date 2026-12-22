@@ -10,6 +10,14 @@ const fetchMock = vi.hoisted(() => {
   return fn;
 });
 
+// El aviso de vencidas pide lo suyo al abrir el chat vacío; aquí no hay vencidas, para que no
+// consuma las respuestas preparadas para el chat (sus pruebas, en OverdueNotice.test.ts).
+const getOverdue = vi.hoisted(() => vi.fn());
+vi.mock("@/features/invoices/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/invoices/api")>()),
+  getOverdue,
+}));
+
 import { useChatStore } from "@/stores/chat";
 import { useSessionStore } from "@/stores/session";
 import ChatView from "./ChatView.vue";
@@ -25,8 +33,9 @@ import {
   proposedQuote,
   step,
 } from "./testing";
+import { testUser } from "@/test/user";
 
-const USER = { user_id: "u1", email: "a@b.c", tenant_id: "t1" };
+const USER = testUser();
 let wrapper: VueWrapper | null = null;
 
 async function mountChat() {
@@ -40,6 +49,7 @@ async function mountChat() {
       { path: "/documentos", name: "documents", component: { template: "<div />" } },
       { path: "/documentos/:id", name: "document-review", component: { template: "<div />" } },
       { path: "/presupuestos/:id", name: "quote", component: { template: "<div />" } },
+      { path: "/facturas", name: "invoices", component: { template: "<div />" } },
       { path: "/acceso", name: "login", component: { template: "<div />" } },
     ],
   });
@@ -80,6 +90,7 @@ const answer = (text: string, extra: Array<[string, unknown?]> = []) =>
 
 beforeEach(() => {
   fetchMock.mockReset();
+  getOverdue.mockResolvedValue({ ok: true, data: { count: 0, amount: "0.00" } });
   sessionStorage.clear();
   localStorage.clear();
   document.cookie = "kapataz_csrf=token";
@@ -87,6 +98,25 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount();
   wrapper = null;
+});
+
+describe("chat: aviso de vencidas", () => {
+  it("CA-FA-11: con facturas vencidas, el chat vacío enseña el aviso con enlace req('RF-FA-14')", async () => {
+    getOverdue.mockResolvedValue({ ok: true, data: { count: 1, amount: "80.00" } });
+    const w = await mountChat();
+    const notice = w.get("[data-testid=overdue-notice]");
+    expect(notice.text()).toContain("Tienes 1 factura vencida");
+    expect(notice.get("a").attributes("href")).toBe("/facturas?estado=overdue");
+  });
+
+  it("con mensajes en la conversación el aviso no está req('RF-FA-14')", async () => {
+    getOverdue.mockResolvedValue({ ok: true, data: { count: 1, amount: "80.00" } });
+    fetchMock.mockResolvedValue(answer("Hola"));
+    const w = await mountChat();
+    await say(w, "hola");
+    await vi.waitFor(() => expect(log(w).text()).toContain("Hola"));
+    expect(w.find("[data-testid=overdue-notice]").exists()).toBe(false);
+  });
 });
 
 describe("chat: un turno", () => {
@@ -675,7 +705,13 @@ describe("propuesta del asistente en el chat", () => {
         ["done"],
       ]),
     );
-    const result = { kind: "quote", id: DOC_ID, number: "P-2026-0015" } as const;
+    const result = {
+      kind: "quote",
+      id: DOC_ID,
+      number: "P-2026-0015",
+      exists: true,
+      invoice_id: null,
+    } as const;
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify(proposal({ status: "executed", result })), {
         headers: { "content-type": "application/json" },

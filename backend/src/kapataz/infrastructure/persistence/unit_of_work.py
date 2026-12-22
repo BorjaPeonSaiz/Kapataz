@@ -9,7 +9,6 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import structlog
-from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -19,8 +18,10 @@ from kapataz.application.ports.billing_queries import BillingQueries
 from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import HistoricalRepository, SourceDocumentRepository
 from kapataz.application.ports.ingestion import IngestionQueue
+from kapataz.application.ports.invoice_book import InvoiceBookReader
 from kapataz.application.ports.pending_actions import PendingActionRepository
 from kapataz.application.ports.persistence import AccountRepository, UnitOfWork
+from kapataz.application.ports.receivables import Receivables
 from kapataz.application.ports.repositories import (
     BillingChainRepository,
     CatalogRepository,
@@ -46,6 +47,7 @@ from kapataz.infrastructure.persistence.document_repository import (
     SqlHistoricalRepository,
     SqlSourceDocumentRepository,
 )
+from kapataz.infrastructure.persistence.invoice_book import SqlInvoiceBook
 from kapataz.infrastructure.persistence.invoice_repository import SqlInvoiceRepository
 from kapataz.infrastructure.persistence.master_data_repositories import (
     SqlCatalogRepository,
@@ -57,15 +59,12 @@ from kapataz.infrastructure.persistence.pending_action_repository import (
     SqlPendingActionRepository,
 )
 from kapataz.infrastructure.persistence.quote_repository import SqlQuoteRepository
+from kapataz.infrastructure.persistence.receivables import SqlReceivables
 from kapataz.infrastructure.persistence.search_index_repository import SqlSearchIndexRepository
+from kapataz.infrastructure.persistence.session_config import set_tenant
 from kapataz.infrastructure.persistence.sql_errors import database_rule_error
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
 from kapataz.infrastructure.queue.sql_queue import SqlIndexingQueue, SqlIngestionQueue
-
-# set_config(..., true) es SET LOCAL con parámetros: el valor vive solo hasta el
-# final de la transacción, así que una conexión reutilizada del pool no arrastra
-# la cuenta anterior. Las políticas RLS lo leen con current_setting.
-_SET_TENANT = text("SELECT set_config('app.tenant_id', :tenant_id, true)")
 
 _log = structlog.get_logger(__name__)
 
@@ -90,6 +89,8 @@ class SqlAlchemyUnitOfWork:
         self._indexing_queue = SqlIndexingQueue(session, self._scope)
         self._ai_usage = SqlAiUsageRepository(session, self._scope)
         self._billing_queries = SqlBillingQueries(session, self._scope)
+        self._receivables = SqlReceivables(session, self._scope)
+        self._invoice_book = SqlInvoiceBook(session, self._scope)
         self._conversation_retention = SqlConversationRetention(session, self._scope)
         self._pending_actions = SqlPendingActionRepository(session, self._scope)
         self._audit_events = SqlAuditEventRepository(session, self._scope)
@@ -159,6 +160,14 @@ class SqlAlchemyUnitOfWork:
         return self._billing_queries
 
     @property
+    def receivables(self) -> Receivables:
+        return self._receivables
+
+    @property
+    def invoice_book(self) -> InvoiceBookReader:
+        return self._invoice_book
+
+    @property
     def conversation_retention(self) -> ConversationRetention:
         return self._conversation_retention
 
@@ -171,7 +180,7 @@ class SqlAlchemyUnitOfWork:
         return self._audit_events
 
     async def set_tenant(self, tenant_id: TenantId) -> None:
-        await self._session.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})
+        await set_tenant(self._session, tenant_id)
         self._scope.set(tenant_id)
 
     async def commit(self) -> None:

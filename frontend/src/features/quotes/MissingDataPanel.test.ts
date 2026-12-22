@@ -33,6 +33,7 @@ describe("MissingDataPanel", () => {
         missing: [
           { field: "lines", line_id: null },
           { field: "dwelling_over_two_years", line_id: null },
+          { field: "issuer", line_id: null },
           { field: "campo_nuevo", line_id: "texto del servidor" },
         ],
       },
@@ -41,7 +42,8 @@ describe("MissingDataPanel", () => {
 
     expect(items[0]).toContain("Al menos una línea");
     expect(items[1]).toContain("Si la vivienda se terminó hace más de 2 años");
-    expect(items[2]).toContain("Falta un dato: revisa el presupuesto.");
+    expect(items[2]).toContain("Tus datos, en «Mis datos»");
+    expect(items[3]).toContain("Falta un dato: revisa el presupuesto.");
     expect(w.text()).not.toContain("texto del servidor");
   });
 

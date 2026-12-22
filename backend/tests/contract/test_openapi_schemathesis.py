@@ -11,8 +11,10 @@ que no termina (``ENDLESS_STREAMS``). Va con una sesión iniciada y su cabecera 
 así que llega a los casos de uso y no se queda en el 401.
 
 Con identificadores al azar, una operación con ``{id}`` solo responde 404 o 422: las de
-documentos, presupuestos, catálogo y propuestas tienen además su camino feliz, con datos
-reales de la cuenta. El del chat y el de verificar el email están en ``tests/e2e_api``.
+documentos, presupuestos, catálogo, propuestas y facturas tienen además su camino feliz,
+con datos reales de la cuenta. Emitir, cobrar y rectificar van en la demostración, la
+única cuenta que emite (RN-13). El del chat y el de verificar el email están en
+``tests/e2e_api``.
 
 Sin aleatoriedad: ``derandomize`` fija los ejemplos de hypothesis y el reloj está
 congelado (FrozenClock), así que dos ejecuciones generan las mismas peticiones.
@@ -21,7 +23,9 @@ congelado (FrozenClock), así que dos ejecuciones generan las mismas peticiones.
 from __future__ import annotations
 
 import asyncio
-from datetime import date
+from contextlib import contextmanager
+from datetime import date, timedelta
+from functools import partial
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -39,6 +43,7 @@ from schemathesis.specs.openapi.checks import (
 )
 
 from kapataz.api.csrf import CSRF_HEADER
+from kapataz.api.dependencies import SPACE_HEADER
 from kapataz.api.rate_limit import UserRateLimit
 from kapataz.application.ports.ingestion import (
     DiscardAsOther,
@@ -47,6 +52,7 @@ from kapataz.application.ports.ingestion import (
 )
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.source_document import FailureReason, OtherDocumentKind
+from tests.demo_support import add_demo_space
 from tests.documents_api_support import model_extraction, pdf_bytes, process
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.pending_action_support import RecordingExecutor, executors_with, proposal, store
@@ -54,7 +60,7 @@ from tests.price_support import price_sample
 from tests.support import STRONG_PASSWORD, Harness, harness, make_settings
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 BASE_URL = "http://testserver"
 EMAIL = "contrato@example.com"
@@ -181,17 +187,50 @@ def test_confirmar_y_descartar_cumplen_el_contrato_en_su_camino_feliz(
     assert response.json()["status"] == ("executed" if verb == "confirm" else "discarded")
 
 
-def _call(api_schema: Any, session: _Session, method: str, path: str, **parts: Any) -> Any:
+def _call(
+    api_schema: Any,
+    session: _Session,
+    method: str,
+    path: str,
+    *,
+    space: str | None = None,
+    **parts: Any,
+) -> Any:
+    """Llama y valida; ``space`` es el espacio que la pestaña cree tener (``X-Kapataz-Space``)."""
     operation = api_schema[path][method]
     case = operation.Case(**parts)
-    response = case.call_and_validate(
-        session=session.client, headers={CSRF_HEADER: session.csrf_token()}, checks=CHECKS
-    )
+    headers = {CSRF_HEADER: session.csrf_token()}
+    if space is not None:
+        headers[SPACE_HEADER] = space
+    response = case.call_and_validate(session=session.client, headers=headers, checks=CHECKS)
     assert response.status_code < 300, response.text
-    # Schemathesis da las cabeceras como listas de valores.
-    if not response.content or "application/pdf" in response.headers["content-type"]:
+    # Sin cuerpo, o un fichero (PDF, Excel o CSV): no hay JSON que devolver.
+    if not response.content or "json" not in str(response.headers["content-type"]):
         return None
     return response.json()
+
+
+def _save_professional(api_schema: Any, session: _Session) -> Any:
+    """«Mis datos» a medias, como los guarda quien aún no factura: basta para enviar."""
+    current = _call(api_schema, session, "GET", "/api/professional")
+    return _call(
+        api_schema,
+        session,
+        "PUT",
+        "/api/professional",
+        body={
+            "name": "Profesional del contrato",
+            "trade_name": None,
+            "tax_id": None,
+            "address": "Calle Inventada 1",
+            "phone": None,
+            "email": None,
+            "iban": None,
+            "payment_days": 30,
+            "invoice_series": current["invoice_series"],
+            "lock_version": current["lock_version"],
+        },
+    )
 
 
 @pytest.mark.req("RF-PR-01", "RF-PR-04", "RF-PR-08", "RF-CF-02")
@@ -201,6 +240,7 @@ def test_presupuestos_y_catalogo_cumplen_el_contrato_en_su_camino_feliz(
     """Con ids al azar solo se llega al 404: aquí, un presupuesto real de la cuenta."""
     _, session, _ = app_harness
     session.ensure_logged_in()
+    _save_professional(api_schema, session)
     item = _call(
         api_schema,
         session,
@@ -311,6 +351,139 @@ def test_presupuestos_y_catalogo_cumplen_el_contrato_en_su_camino_feliz(
     _call(api_schema, session, "GET", "/api/prices/usual", query={"concept": "alicatado"})
 
 
+@pytest.mark.req("RF-CF-01", "RN-F-06")
+def test_mis_datos_y_la_edicion_de_clientes_cumplen_el_contrato_en_su_camino_feliz(
+    api_schema: Any, app_harness: tuple[Any, _Session, Harness]
+) -> None:
+    """Con datos al azar casi todo acaba en 422 o 404: aquí se guarda de verdad."""
+    _, session, _ = app_harness
+    session.ensure_logged_in()
+    saved = _save_professional(api_schema, session)
+    assert saved["name"] == "Profesional del contrato"
+
+    customer = _call(
+        api_schema, session, "POST", "/api/customers", body={"name": "Cliente por editar"}
+    )
+    path = {"customer_id": customer["id"]}
+    read = _call(api_schema, session, "GET", "/api/customers/{customer_id}", path_parameters=path)
+    edited = _call(
+        api_schema,
+        session,
+        "PUT",
+        "/api/customers/{customer_id}",
+        path_parameters=path,
+        body={
+            "name": "Cliente editado",
+            "tax_id": None,
+            "address": None,
+            "lock_version": read["lock_version"],
+        },
+    )
+    assert edited["name"] == "Cliente editado"
+
+
+@pytest.mark.req("RF-FA-01", "RF-FA-02", "RF-PR-07")
+def test_facturas_cumplen_el_contrato_en_su_camino_feliz(
+    api_schema: Any, app_harness: tuple[Any, _Session, Harness]
+) -> None:
+    """Todo menos emitir, que en la cuenta normal está cerrado (RN-13).
+
+    La emisión de verdad está en ``tests/e2e_api/test_invoices_api.py``.
+    """
+    _, session, _ = app_harness
+    session.ensure_logged_in()
+    customer = _call(
+        api_schema, session, "POST", "/api/customers", body={"name": "Cliente facturado"}
+    )
+    line = {"description": "Alicatado", "quantity": "2.5", "unit_price": "31.00"}
+    draft = _call(
+        api_schema, session, "POST", "/api/invoices", body={"customer_id": customer["id"]}
+    )
+    path = {"invoice_id": draft["id"]}
+    draft = _call(
+        api_schema,
+        session,
+        "PUT",
+        "/api/invoices/{invoice_id}/draft",
+        path_parameters=path,
+        body={
+            "lock_version": draft["lock_version"],
+            "customer_id": customer["id"],
+            "description": "Reforma",
+            "lines": [line],
+            "recipient_type": "business",
+            "dwelling_over_two_years": None,
+            "reverse_charge": True,
+            "withholding_pct": "15",
+            "guarantee": {"rate_pct": "5", "due_date": "2027-06-01"},
+            "operation_date": None,
+            "due_date": "2027-01-31",
+        },
+    )
+    for url in ("/api/invoices/{invoice_id}", "/api/invoices/{invoice_id}/issue-summary"):
+        _call(api_schema, session, "GET", url, path_parameters=path)
+    _call(
+        api_schema,
+        session,
+        "DELETE",
+        "/api/invoices/{invoice_id}",
+        path_parameters=path,
+        query={"lock_version": draft["lock_version"]},
+    )
+
+    quote = _call(
+        api_schema,
+        session,
+        "POST",
+        "/api/quotes",
+        body={"customer_id": customer["id"], "recipient_type": "business", "lines": [line]},
+    )
+    quote_path = {"quote_id": quote["id"]}
+    for verb in ("send", "accept"):
+        quote = _call(
+            api_schema,
+            session,
+            "POST",
+            f"/api/quotes/{{quote_id}}/{verb}",
+            path_parameters=quote_path,
+            body={"lock_version": quote["lock_version"]},
+        )
+    drafts = _call(
+        api_schema,
+        session,
+        "POST",
+        "/api/quotes/{quote_id}/invoices",
+        path_parameters=quote_path,
+        body={"phase": "full"},
+    )
+    [draft] = drafts["items"]
+    _call(
+        api_schema,
+        session,
+        "DELETE",
+        "/api/invoices/{invoice_id}",
+        path_parameters={"invoice_id": draft["id"]},
+        query={"lock_version": draft["lock_version"]},
+    )
+    done = {"quote_line_id": quote["current_version"]["lines"][0]["id"], "quantity": "1"}
+    for phase in (
+        {"phase": "advance", "gross_amount": "121.00"},
+        {"phase": "progress", "lines": [done]},
+    ):
+        _call(
+            api_schema,
+            session,
+            "POST",
+            "/api/quotes/{quote_id}/invoices",
+            path_parameters=quote_path,
+            body=phase,
+        )
+    billing = _call(
+        api_schema, session, "GET", "/api/quotes/{quote_id}/billing", path_parameters=quote_path
+    )
+    assert {invoice["phase"] for invoice in billing["invoices"]} == {"advance", "progress"}
+
+
 @pytest.mark.req("RN-06", "RN-07", "RF-CF-02")
 def test_propuesta_de_precio_y_sugerencias_cumplen_el_contrato_en_su_camino_feliz(
     api_schema: Any, app_harness: tuple[Any, _Session, Harness]
@@ -414,3 +587,238 @@ def test_documentos_cumplen_el_contrato_en_su_camino_feliz(
     page = _call(api_schema, session, "GET", "/api/documents", query={"limit": 1})
     assert page["next_cursor"] is not None
     _call(api_schema, session, "GET", "/api/documents", query={"cursor": page["next_cursor"]})
+
+
+DEMO = "demo"
+WORK = {"description": "Mano de obra", "quantity": "10", "unit": "h", "unit_price": "100.00"}
+
+
+@contextmanager
+def _in_demo(api_schema: Any, session: _Session, h: Harness) -> Iterator[Callable[..., Any]]:
+    """Dentro de la demostración, la única cuenta que emite (RN-13); al salir, a la propia.
+
+    Da ``_call`` con la cabecera del espacio ya puesta.
+    """
+    session.ensure_logged_in()
+    me = session.client.get("/api/auth/me").json()
+    if not me["demo_available"]:
+        asyncio.run(add_demo_space(h.uow_factory, TenantId(UUID(me["tenant_id"]))))
+    _call(api_schema, session, "PUT", "/api/auth/space", body={"space": DEMO})
+    try:
+        yield partial(_call, api_schema, session, space=DEMO)
+    finally:
+        _call(api_schema, session, "PUT", "/api/auth/space", body={"space": "own"}, space=DEMO)
+
+
+def _issuer(call: Callable[..., Any], tax_id: str) -> str:
+    """Guarda «Mis datos» de la demostración y da un cliente con lo que pide una factura."""
+    current = call("GET", "/api/professional")
+    call(
+        "PUT",
+        "/api/professional",
+        body={
+            "name": "Reformas Ejemplo",
+            "trade_name": None,
+            "tax_id": "12345678Z",
+            "address": "Calle Mayor 1, 28001 Madrid",
+            "phone": None,
+            "email": None,
+            "iban": None,
+            "payment_days": 30,
+            "invoice_series": current["invoice_series"],
+            "lock_version": current["lock_version"],
+        },
+    )
+    customer = call(
+        "POST",
+        "/api/customers",
+        body={
+            "name": "Cliente Ejemplo",
+            "tax_id": tax_id,
+            "address": "Avenida del Puerto 2, 46021 Valencia",
+        },
+    )
+    return str(customer["id"])
+
+
+def _draft_body(invoice: dict[str, Any], **changes: Any) -> dict[str, Any]:
+    body = {
+        "lock_version": invoice["lock_version"],
+        "customer_id": invoice["customer"]["id"],
+        "description": invoice["description"],
+        "lines": [WORK],
+        "recipient_type": "business",
+        "dwelling_over_two_years": None,
+        "reverse_charge": False,
+        "withholding_pct": None,
+        "guarantee": None,
+        "operation_date": None,
+        "due_date": None,
+    }
+    return {**body, **changes}
+
+
+def _issue(call: Callable[..., Any], invoice_id: str) -> dict[str, Any]:
+    """Emite como la pantalla: con el resumen que acaba de leer."""
+    path = {"invoice_id": invoice_id}
+    summary = call("GET", "/api/invoices/{invoice_id}/issue-summary", path_parameters=path)
+    issued: dict[str, Any] = call(
+        "POST",
+        "/api/invoices/{invoice_id}/issue",
+        path_parameters=path,
+        body={
+            "lock_version": summary["lock_version"],
+            "number": summary["number"],
+            "issue_date": summary["issue_date"],
+            "due_date": summary["due_date"],
+            "issuer": summary["issuer"],
+            "recipient": summary["recipient"],
+            "accepted_excess": None,
+        },
+    )
+    return issued
+
+
+@pytest.mark.req("RF-FA-01", "RF-FA-02", "RF-FA-04", "RF-FA-06", "RF-FA-07", "RF-FA-08")
+@pytest.mark.req("RF-FA-09", "RF-FA-14", "RF-CF-04")
+def test_emitir_cobrar_reclamar_y_rectificar_cumplen_el_contrato_en_su_camino_feliz(
+    api_schema: Any, app_harness: tuple[Any, _Session, Harness]
+) -> None:
+    """En la cuenta normal la emisión está cerrada (RN-13): todo esto, en la demostración."""
+    _, session, h = app_harness
+    with _in_demo(api_schema, session, h) as call:
+        customer = _issuer(call, "B12345674")
+        today = h.clock.now().date().isoformat()
+        body = {"customer_id": customer, "description": "Reforma de baño"}
+        draft = call("POST", "/api/invoices", body=body)
+        path = {"invoice_id": draft["id"]}
+        # Vence hoy: mañana se puede reclamar.
+        draft = call(
+            "PUT",
+            "/api/invoices/{invoice_id}/draft",
+            path_parameters=path,
+            body=_draft_body(draft, due_date=today),
+        )
+        invoice = _issue(call, draft["id"])
+        assert invoice["number"] is not None
+        for url in ("/api/invoices/{invoice_id}/pdf", "/api/invoices/{invoice_id}/history"):
+            call("GET", url, path_parameters=path)
+        payments = "/api/invoices/{invoice_id}/payments"
+        paid = call(
+            "POST",
+            payments,
+            path_parameters=path,
+            body={"kind": "payment", "amount": "100.00", "paid_at": today, "method": "transfer"},
+        )
+        [movement] = paid["settlement"]["movements"]
+        call(
+            "POST",
+            f"{payments}/{{payment_id}}/void",
+            path_parameters={**path, "payment_id": movement["id"]},
+        )
+        page = call("GET", "/api/invoices", query={"state": "unpaid", "q": invoice["number"]})
+        assert [item["id"] for item in page["items"]] == [invoice["id"]]
+        call("GET", "/api/invoices/export/summary", query={"start": today, "end": today})
+        for file_format in ("xlsx", "csv"):
+            call(
+                "GET",
+                "/api/invoices/export",
+                query={"format": file_format, "start": today, "end": today},
+            )
+
+        h.clock.advance(timedelta(days=1))
+        assert call("GET", "/api/invoices/overdue")["count"] == 1
+        call("GET", "/api/invoices/{invoice_id}/claim", path_parameters=path)
+
+        options = call("GET", "/api/invoices/{invoice_id}/corrections", path_parameters=path)
+        assert options["draft_id"] is None
+        corrective = call(
+            "POST",
+            "/api/invoices/{invoice_id}/corrections",
+            path_parameters=path,
+            body={
+                "cause": "work_changed",
+                "lines": [{"position": 1, "quantity": "9", "unit_price": "100.00"}],
+            },
+        )
+        corrective = call(
+            "PUT",
+            "/api/invoices/{invoice_id}/corrective-draft",
+            path_parameters={"invoice_id": corrective["id"]},
+            body={
+                "lock_version": corrective["lock_version"],
+                "reason": "Eran nueve horas",
+                "description": "Reforma de baño",
+            },
+        )
+        issued = _issue(call, corrective["id"])
+    assert issued["totals"]["total"] == "-121.00"
+
+
+@pytest.mark.req("RF-FA-03", "RF-FA-10", "RN-F-12", "RF-FA-04")
+def test_obra_facturada_de_mas_y_cerrada_cumple_el_contrato_en_su_camino_feliz(
+    api_schema: Any, app_harness: tuple[Any, _Session, Harness]
+) -> None:
+    """La certificación, la final que factura de más, su rectificativa y cerrar la obra."""
+    _, session, h = app_harness
+    with _in_demo(api_schema, session, h) as call:
+        customer = _issuer(call, "A58818501")
+        quote = call(
+            "POST",
+            "/api/quotes",
+            body={
+                "customer_id": customer,
+                "subject": "Reforma de cocina",
+                "recipient_type": "business",
+                "lines": [{**WORK, "quantity": "100"}],
+            },
+        )
+        quote_path = {"quote_id": quote["id"]}
+        for verb in ("send", "accept"):
+            quote = call(
+                "POST",
+                f"/api/quotes/{{quote_id}}/{verb}",
+                path_parameters=quote_path,
+                body={"lock_version": quote["lock_version"]},
+            )
+        line_id = quote["current_version"]["lines"][0]["id"]
+        prepare = "/api/quotes/{quote_id}/invoices"
+        done = [{"quote_line_id": line_id, "quantity": "70"}]
+        [progress] = call(
+            "POST",
+            prepare,
+            path_parameters=quote_path,
+            body={"phase": "progress", "lines": done},
+        )["items"]
+        _issue(call, progress["id"])
+        [final] = call("POST", prepare, path_parameters=quote_path, body={"phase": "final"})[
+            "items"
+        ]
+        final_path = {"invoice_id": final["id"]}
+        # Al final solo se hicieron 60 de las 100 horas.
+        own = {**WORK, "quantity": "60", "quote_line_id": line_id}
+        body = _draft_body(final, lines=[own])
+        final = call(
+            "PUT", "/api/invoices/{invoice_id}/draft", path_parameters=final_path, body=body
+        )
+        assert final["final"]["outcome"] == "overbilled"
+        [corrective] = call(
+            "POST",
+            "/api/invoices/{invoice_id}/overbilling-corrections",
+            path_parameters=final_path,
+            body={"lock_version": final["lock_version"]},
+        )["items"]
+        _issue(call, corrective["id"])
+        # Las restas de la final ya no son lo facturado: se guarda otra vez.
+        body["lock_version"] = final["lock_version"]
+        final = call(
+            "PUT", "/api/invoices/{invoice_id}/draft", path_parameters=final_path, body=body
+        )
+        assert final["final"]["outcome"] == "settled"
+        closed = call(
+            "POST",
+            "/api/quotes/{quote_id}/close-billing",
+            path_parameters=quote_path,
+            body={"final_draft_id": final["id"], "lock_version": final["lock_version"]},
+        )
+    assert (closed["status"], closed["invoiced"]) == ("invoiced", "6000.00")

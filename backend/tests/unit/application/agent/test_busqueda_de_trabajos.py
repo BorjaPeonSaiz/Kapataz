@@ -34,7 +34,7 @@ from kapataz.application.ports.search import (
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.assistant.ids import AgentRunId, ConversationId
 from kapataz.domain.assistant.tools import ToolName
-from kapataz.domain.billing.ids import QuoteId
+from kapataz.domain.billing.ids import InvoiceId, QuoteId
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quote import QuoteStatus
 from kapataz.domain.customers.model import CustomerId
@@ -133,6 +133,33 @@ def test_devuelve_hasta_cinco_documentos_con_sus_fragmentos_como_dato():
     assert first["fragmentos"][0]["base_imponible"] == Money.of("1200.00")
     assert output.row_count == 5
     assert not output.suspicious
+
+
+@pytest.mark.req("RF-PR-02")
+@pytest.mark.req("RF-CO-03")
+def test_una_factura_de_la_app_sale_con_su_referencia_y_la_de_su_presupuesto():
+    invoice_id = InvoiceId(UUID(int=800))
+    quote_id = QuoteId(UUID(int=900))
+    hit = replace(
+        _hit(1),
+        document_id=invoice_id,
+        origin=SearchOrigin.APP_INVOICE,
+        invoice_number="F-2026-0012",
+        invoice_quote_id=quote_id,
+    )
+    loose = replace(hit, document_id=InvoiceId(UUID(int=801)), invoice_quote_id=None)
+
+    output = _execute(SimilarWorkExecutor(StubSearch((hit, loose)), InMemoryAgentStore()))
+
+    from_quote, alone = output.data["documentos"]
+    # La misma referencia que da listar_facturas.
+    assert from_quote["documento"] == EntityRef(RefKind.INVOICE, invoice_id)
+    assert from_quote["documento"].info.number == "F-2026-0012"
+    assert from_quote["tipo"] == "factura"
+    # La obra también puede salir como presupuesto (Borja, 17/12/2026): así se ve
+    # que es la misma, y el presupuesto vale como presupuesto_parecido.
+    assert from_quote["presupuesto"] == EntityRef(RefKind.QUOTE, quote_id)
+    assert "presupuesto" not in alone
 
 
 @pytest.mark.req("RN-05")

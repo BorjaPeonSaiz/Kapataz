@@ -15,6 +15,7 @@ from kapataz.application.agent.figures import (
     FigureGuard,
     amounts_in,
     parse_amount,
+    user_amounts,
 )
 from kapataz.domain.billing.money import MAX_ABS_AMOUNT, Money
 from kapataz.domain.money_format import format_euros
@@ -305,3 +306,28 @@ def test_lo_que_va_delante_de_la_cifra_cuenta_aunque_llegue_en_otro_trozo():
 
     assert shown == "Ref. A12,50 y B-1.234,56 sin más."
     assert guard.report.clean
+
+
+# ------------------------------------------- importes que ha escrito el usuario
+
+
+@pytest.mark.req("RN-04")
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("cóbrale 480 de la factura", {Decimal(480)}),
+        ("me pagó 1.250,50 € en efectivo", {Decimal("1250.50")}),
+        ("anticipo de 500€ y otros 120,5", {Decimal(500), Decimal("120.5")}),
+        ("el punto de luz era a 40, no a 45", {Decimal(40), Decimal(45)}),
+        ("sin cifras", set()),
+    ],
+)
+def test_las_cifras_del_usuario_se_leen_aunque_no_lleven_moneda(text, expected):
+    # ADR-018, Bloque 8: un importe que propone el agente tiene que estar aquí.
+    assert user_amounts(text) == expected
+
+
+@pytest.mark.req("RN-04")
+def test_una_cifra_pegada_a_un_identificador_no_es_un_importe_del_usuario():
+    assert Decimal(2026) not in user_amounts("la factura F-2026-0012")
+    assert Decimal(12) not in user_amounts("la referencia c12")

@@ -6,6 +6,7 @@ siguiente y si una fecha de expedición es admisible.
 """
 
 import re
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from datetime import date
 from typing import ClassVar, Self
@@ -54,6 +55,22 @@ class Series:
     @classmethod
     def quotes(cls) -> Self:
         return cls(cls.QUOTE)
+
+    @property
+    def is_reserved(self) -> bool:
+        """``R`` y ``P`` son de las rectificativas y los presupuestos."""
+        return self.code in {self.CORRECTIVE, self.QUOTE}
+
+    def clashes_with(self, printed_number: str) -> bool:
+        """Si un número impreso en otro programa parece de esta serie (D4).
+
+        Es prudente a propósito: «F-2026/12», «F2026-12» y «f 12» son de ``F``;
+        «FK-12» no. Cada programa escribe el número a su manera, y dos facturas
+        con el mismo número son un problema que no se puede deshacer.
+        """
+        printed = printed_number.strip().upper()
+        rest = printed.removeprefix(self.code)
+        return rest != printed and not rest[:1].isalpha()
 
     def __str__(self) -> str:
         return self.code
@@ -115,6 +132,25 @@ def next_number(series: Series, year: int, last: DocumentNumber | None) -> Docum
     if last.series != series or last.year != year:
         raise InvalidDocumentNumberError("El último número no es de esta serie y año.")
     return last.next()
+
+
+def _series_candidates() -> Iterator[Series]:
+    """``F`` y, si no, otras cortas y fáciles de dictar."""
+    letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    yield from (Series(code) for code in ("F", "FK", "K", "KF"))
+    yield from (Series(f"{first}{second}") for first in "FK" for second in letters)
+
+
+def free_series(printed_numbers: Collection[str]) -> Series | None:
+    """Una serie que no choca con ninguno de los números impresos (D4), o ``None``."""
+    return next(
+        (
+            series
+            for series in _series_candidates()
+            if not any(series.clashes_with(number) for number in printed_numbers)
+        ),
+        None,
+    )
 
 
 def check_issue_date(issue_date: date, last_issue_date: date | None) -> None:

@@ -13,6 +13,8 @@ import hmac
 import secrets
 
 CSRF_HEADER = "X-CSRF-Token"
+# Métodos que no cambian nada: no llevan CSRF ni el espacio de la pestaña.
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
 _NONCE_BYTES = 32
 
 

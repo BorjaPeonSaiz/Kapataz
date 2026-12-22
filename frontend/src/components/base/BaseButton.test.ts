@@ -48,4 +48,12 @@ describe("BaseButton", () => {
     await w.trigger("click");
     expect(w.emitted("click")).toHaveLength(1);
   });
+
+  it("la variante fiscal lleva tinta, borde doble y candado; cargando, sin candado req('RF-FA-02') req('RNF-10')", () => {
+    const w = mount(BaseButton, { props: { variant: "fiscal" }, slots: { default: "Emitir" } });
+    expect(w.classes()).toEqual(expect.arrayContaining(["bg-issued", "border-double"]));
+    expect(w.get("[data-testid=fiscal-lock]").attributes("aria-hidden")).toBe("true");
+    const busy = mount(BaseButton, { props: { variant: "fiscal", loading: true } });
+    expect(busy.find("[data-testid=fiscal-lock]").exists()).toBe(false);
+  });
 });

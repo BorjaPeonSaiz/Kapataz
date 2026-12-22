@@ -100,15 +100,20 @@ def test_llm02_la_traza_no_guarda_el_nombre_que_invento_el_modelo(requested):
 
 @pytest.mark.req("RN-04")
 @pytest.mark.req("RN-05")
-def test_el_chat_ofrece_las_consultas_y_solo_una_escritura_la_de_presupuestos():
+def test_el_chat_ofrece_las_consultas_y_las_cuatro_escrituras_al_final():
     offered = offered_tools(AgentRoute.CHAT)
     writes = [spec.name for spec in offered if spec.kind is ToolKind.WRITE]
-    assert {spec.name for spec in offered} == {*READ_TOOLS, ToolName.PROPOSE_QUOTE}
-    assert writes == [ToolName.PROPOSE_QUOTE]
+    assert {spec.name for spec in offered} == {*READ_TOOLS, *WRITE_TOOLS}
+    # Las del Bloque 8, detrás de la del 7: el prefijo de la caché cambia una vez.
+    assert writes == [
+        ToolName.PROPOSE_QUOTE,
+        ToolName.PROPOSE_INVOICE,
+        ToolName.PROPOSE_PAYMENT,
+        ToolName.PROPOSE_CORRECTIVE_INVOICE,
+    ]
     # Una escritura nunca se ejecuta en el bucle: solo se propone.
-    assert TurnToolPolicy.for_route(AgentRoute.CHAT).decide("proponer_presupuesto") is (
-        ToolDecision.PROPOSE
-    )
+    policy = TurnToolPolicy.for_route(AgentRoute.CHAT)
+    assert {policy.decide(name.value) for name in WRITE_TOOLS} == {ToolDecision.PROPOSE}
 
 
 @pytest.mark.req("RN-05")
@@ -140,7 +145,10 @@ def test_llm01_una_llamada_fuera_de_la_lista_blanca_se_rechaza(requested):
 @pytest.mark.req("RN-05")
 def test_la_lista_blanca_no_permite_lo_que_la_ruta_no_ofrece():
     with pytest.raises(InvalidToolPolicyError, match="no se ofrece"):
-        TurnToolPolicy.for_route(AgentRoute.CHAT, frozenset({ToolName.PROPOSE_INVOICE}))
+        TurnToolPolicy(
+            offered=(ToolName.SEARCH_CUSTOMERS,),
+            permitted=frozenset({ToolName.PROPOSE_INVOICE}),
+        )
     with pytest.raises(InvalidToolPolicyError, match="dos veces"):
         TurnToolPolicy(
             offered=(ToolName.USUAL_PRICE, ToolName.USUAL_PRICE),

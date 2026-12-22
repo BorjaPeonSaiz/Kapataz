@@ -98,7 +98,14 @@ def test_me_con_sesion_devuelve_usuario_y_cuenta():
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"user_id", "email", "tenant_id"}
+    assert set(body) == {
+        "user_id",
+        "email",
+        "tenant_id",
+        "space",
+        "demo_available",
+        "can_issue",
+    }
     assert body["email"] == EMAIL
 
 

@@ -11,7 +11,9 @@ from kapataz.application.ports.billing_queries import BillingQueries
 from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import HistoricalRepository, SourceDocumentRepository
 from kapataz.application.ports.ingestion import IngestionQueue
+from kapataz.application.ports.invoice_book import InvoiceBookReader
 from kapataz.application.ports.pending_actions import PendingActionRepository
+from kapataz.application.ports.receivables import Receivables
 from kapataz.application.ports.repositories import (
     BillingChainRepository,
     CatalogRepository,
@@ -25,6 +27,7 @@ from kapataz.application.ports.repositories import (
 from kapataz.application.ports.search import IndexingQueue, SearchIndexRepository
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import (
+    AccountSpace,
     EmailVerification,
     Session,
     SessionId,
@@ -104,6 +107,10 @@ class AccountRepository(Protocol):
 
     async def touch_session(self, session_id: SessionId, at: datetime) -> None: ...
 
+    async def set_session_space(self, session_id: SessionId, space: AccountSpace) -> None:
+        """Pasa la sesión a la cuenta del usuario o a su demostración (ADR-024)."""
+        ...
+
     async def revoke_session(self, session_id: SessionId, at: datetime) -> None: ...
 
     async def revoke_all_sessions(self, user_id: UserId, at: datetime) -> None:
@@ -123,7 +130,8 @@ class AccountRepository(Protocol):
 
         Las tareas que recorren las cuentas una a una (la retención de las
         conversaciones) parten de aquí y fijan cada cuenta en su transacción.
-        Una conversación siempre es de un usuario de su cuenta (migración 0017).
+        No incluye los espacios de demostración, que no tienen usuarios propios:
+        quien los necesite los deriva con ``demo_tenant_id``.
         """
         ...
 
@@ -196,6 +204,16 @@ class UnitOfWork(Protocol):
     @property
     def billing_queries(self) -> BillingQueries:
         """Consultas de lectura sobre emitidas e histórico de la cuenta fijada (ADR-017)."""
+        ...
+
+    @property
+    def receivables(self) -> Receivables:
+        """Listado de facturas de la cuenta fijada con su saldo (ADR-037)."""
+        ...
+
+    @property
+    def invoice_book(self) -> InvoiceBookReader:
+        """Las emitidas de la cuenta fijada, para exportarlas (RF-FA-09)."""
         ...
 
     @property

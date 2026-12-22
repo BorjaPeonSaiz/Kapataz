@@ -9,6 +9,7 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.aeat_limits import MAX_PARTY_NAME_LENGTH
 from kapataz.domain.customers.errors import InvalidCustomerError
 from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.errors import DataModifiedError
 from kapataz.domain.redaction import masked_repr, name_repr
 from kapataz.domain.text import is_trimmed, is_trimmed_text
 
@@ -43,6 +44,8 @@ class Customer:
     tax_id: TaxId | None
     address: str | None
     created_at: datetime
+    # Bloqueo optimista al editarlo (D3), como ``Quote.lock_version``.
+    lock_version: int = 0
 
     def __post_init__(self) -> None:
         if not is_trimmed(self.name):
@@ -58,6 +61,11 @@ class Customer:
             raise InvalidCustomerError(msg)
         if self.created_at.tzinfo is None:
             raise InvalidCustomerError("La fecha de alta debe llevar zona horaria.")
+
+    def ensure_lock_version(self, expected: int) -> None:
+        """Rechaza un cambio hecho sobre una copia antigua (bloqueo optimista)."""
+        if expected != self.lock_version:
+            raise DataModifiedError("El cliente ha cambiado desde que lo abriste.")
 
     def __repr__(self) -> str:
         # Política común de ``domain.redaction``; el NIF se oculta en su ``TaxId``.

@@ -16,6 +16,11 @@ from kapataz.api.app import create_app
 from kapataz.application.agent.action_executors import PendingActionExecutors
 from kapataz.application.agent.circuit_breaker import GuardedBinder, LlmCircuitBreaker
 from kapataz.application.agent.executors import ToolExecutor, ToolRegistry
+from kapataz.application.agent.invoice_drafters import (
+    CorrectionProposalDrafter,
+    InvoiceProposalDrafter,
+    PaymentProposalDrafter,
+)
 from kapataz.application.agent.llm_binding import LlmBinder, UnmeteredBinder
 from kapataz.application.agent.orchestrator import AgentOrchestrator
 from kapataz.application.agent.proposals import ProposalDesk
@@ -31,11 +36,13 @@ from kapataz.application.ai_usage.metering import (
 from kapataz.application.ai_usage.monthly_usage import MonthlyUsageReader
 from kapataz.application.interpretation.account_dictionary import UnitOfWorkAccountDictionary
 from kapataz.application.interpretation.interpreter import LlmDocumentInterpreter
+from kapataz.application.paying_account import PayingAccountSubscriptions
 from kapataz.application.ports.agent import AgentStore
 from kapataz.application.ports.document_changes import DocumentChangeFeed
 from kapataz.application.ports.email import EmailPort
 from kapataz.application.ports.embeddings import EmbeddingPort
 from kapataz.application.ports.file_storage import FileStoragePort
+from kapataz.application.ports.fiscal import BillingRecordSubmissionPort
 from kapataz.application.ports.ingestion import DocumentInterpreterPort
 from kapataz.application.ports.llm import LlmPort
 from kapataz.application.ports.pdf_render import PdfRenderPort
@@ -47,8 +54,10 @@ from kapataz.application.ports.structured_llm import AiSettingsPort, StructuredL
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.ports.suspicious_sources import SuspiciousSourcesPort
 from kapataz.application.services import AppServices
+from kapataz.application.use_cases.account_space import GetSpaceStatus, SwitchAccountSpace
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
+from kapataz.application.use_cases.admin.verify_billing_chain import VerifyBillingChain
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
 from kapataz.application.use_cases.catalog.archive_catalog_item import ArchiveCatalogItem
 from kapataz.application.use_cases.catalog.create_catalog_item import CreateCatalogItem
@@ -62,7 +71,9 @@ from kapataz.application.use_cases.catalog.suggestions import (
 from kapataz.application.use_cases.catalog.update_catalog_item import UpdateCatalogItem
 from kapataz.application.use_cases.check_health import CheckHealth
 from kapataz.application.use_cases.customers.create_customer import CreateCustomer
+from kapataz.application.use_cases.customers.get_customer import GetCustomer
 from kapataz.application.use_cases.customers.search_customers import SearchCustomers
+from kapataz.application.use_cases.customers.update_customer import UpdateCustomer
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
 from kapataz.application.use_cases.documents.correct_extraction import CorrectExtraction
 from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
@@ -79,6 +90,31 @@ from kapataz.application.use_cases.documents.watch_document_progress import (
 )
 from kapataz.application.use_cases.import_document import ImportDocument
 from kapataz.application.use_cases.ingest_document import IngestDocument
+from kapataz.application.use_cases.invoices.corrections import (
+    CorrectOverbilling,
+    CreateCorrection,
+    GetCorrectionOptions,
+    UpdateCorrectiveDraft,
+)
+from kapataz.application.use_cases.invoices.create_invoice_drafts import (
+    CreateInvoiceDraft,
+    InvoiceQuote,
+)
+from kapataz.application.use_cases.invoices.delete_invoice_draft import DeleteInvoiceDraft
+from kapataz.application.use_cases.invoices.export_book import ExportInvoiceBook, GetInvoiceBook
+from kapataz.application.use_cases.invoices.get_claim import GetClaim
+from kapataz.application.use_cases.invoices.get_invoice import GetInvoice
+from kapataz.application.use_cases.invoices.invoice_history import GetInvoiceHistory
+from kapataz.application.use_cases.invoices.invoice_pdf import RenderInvoicePdf
+from kapataz.application.use_cases.invoices.issue_summary import GetIssueSummary
+from kapataz.application.use_cases.invoices.list_invoices import (
+    GetOverdueSummary,
+    ListInvoicesPage,
+)
+from kapataz.application.use_cases.invoices.movements import RegisterMovement, VoidMovement
+from kapataz.application.use_cases.invoices.quote_billing import CloseQuoteBilling, GetQuoteBilling
+from kapataz.application.use_cases.invoices.update_invoice_draft import UpdateInvoiceDraft
+from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
 from kapataz.application.use_cases.pending_actions.confirm_pending_action import (
@@ -91,7 +127,14 @@ from kapataz.application.use_cases.pending_actions.discard_pending_action import
     DiscardPendingAction,
 )
 from kapataz.application.use_cases.pending_actions.get_pending_action import GetPendingAction
+from kapataz.application.use_cases.pending_actions.invoice_proposals import (
+    CreateCorrectionFromProposal,
+    CreateInvoiceFromProposal,
+    RegisterPaymentFromProposal,
+)
 from kapataz.application.use_cases.prices.propose_quote_lines import ProposeQuoteLines
+from kapataz.application.use_cases.professional.get_professional import GetProfessional
+from kapataz.application.use_cases.professional.save_professional import SaveProfessional
 from kapataz.application.use_cases.purge_expired_conversations import PurgeExpiredConversations
 from kapataz.application.use_cases.queries.usual_price import GetUsualPrice
 from kapataz.application.use_cases.quotes.accept_quote import AcceptQuote
@@ -110,18 +153,24 @@ from kapataz.application.use_cases.quotes.update_quote_draft import UpdateQuoteD
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.application.use_cases.register_account import RegisterAccount
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
+from kapataz.application.use_cases.search.index_invoice import IndexInvoice
 from kapataz.application.use_cases.search.index_quote import IndexQuote
 from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
 from kapataz.application.use_cases.verification_links import VerificationLinkBuilder
 from kapataz.application.use_cases.verify_email import VerifyEmail
+from kapataz.domain.aeat_limits import MAX_SYSTEM_VERSION_LENGTH
 from kapataz.domain.ai_usage.model import MonthlyTokenLimit
 from kapataz.domain.assistant.pending_action import PendingActionSigner
 from kapataz.domain.assistant.tools import ToolName
+from kapataz.domain.billing.billing_record import SystemInfo
 from kapataz.domain.clock import Clock
+from kapataz.domain.customers.tax_id import TaxId
 from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.email.smtp_email import SmtpEmail
 from kapataz.infrastructure.embeddings.local_embeddings import LocalEmbeddings
+from kapataz.infrastructure.export.invoice_book_files import InvoiceBookFiles
+from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
 from kapataz.infrastructure.llm.claude_chat import ClaudeLlm
 from kapataz.infrastructure.llm.claude_structured import ClaudeStructuredLlm
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
@@ -188,6 +237,7 @@ def build_services(
     llm: LlmPort,
     email: EmailPort,
     subscriptions: SubscriptionPort,
+    billing_submission: BillingRecordSubmissionPort,
     hasher: PasswordHasher,
     storage: FileStoragePort,
     document_changes: DocumentChangeFeed,
@@ -200,6 +250,8 @@ def build_services(
     chat_admission: ChatAdmission | None = None,
     pdf_render: PdfRenderPort | None = None,
 ) -> AppServices:
+    # En la demostración, la suscripción es la de la cuenta que paga (RN-12).
+    subscriptions = PayingAccountSubscriptions(subscriptions, uow_factory)
     # Una sola instancia: lo que firma el agente es lo que se comprueba al confirmar,
     # también con el secreto efímero de local.
     signer = build_pending_action_signer(settings)
@@ -214,6 +266,9 @@ def build_services(
         signer=signer,
         clock=clock,
     )
+    # Uno solo: su tope de PDF a la vez vale para presupuestos y facturas.
+    renderer = pdf_render or ReportLabRenderer()
+    invoice_book = GetInvoiceBook(uow_factory, clock)
     return AppServices(
         clock=clock,
         register_account=RegisterAccount(
@@ -228,6 +283,10 @@ def build_services(
         log_in=LogIn(uow_factory, hasher, clock),
         log_out=LogOut(uow_factory, clock),
         authenticate_session=AuthenticateSession(uow_factory, clock),
+        switch_account_space=SwitchAccountSpace(uow_factory),
+        get_space_status=GetSpaceStatus(
+            uow_factory, real_invoicing=settings.real_invoicing_enabled
+        ),
         stream_chat_reply=StreamChatReply(
             orchestrator,
             subscriptions,
@@ -261,7 +320,7 @@ def build_services(
         list_quotes=ListQuotesPage(uow_factory),
         get_quote=GetQuote(uow_factory),
         get_quote_version=GetQuoteVersion(uow_factory),
-        render_quote_pdf=RenderQuotePdf(uow_factory, clock, pdf_render or ReportLabRenderer()),
+        render_quote_pdf=RenderQuotePdf(uow_factory, clock, renderer),
         get_quote_send_summary=GetQuoteSendSummary(uow_factory, clock),
         create_quote_draft=CreateQuoteDraft(uow_factory, clock, subscriptions),
         update_quote_draft=UpdateQuoteDraft(uow_factory, clock, subscriptions),
@@ -283,12 +342,52 @@ def build_services(
         dismiss_catalog_suggestion=DismissCatalogSuggestion(uow_factory, clock, subscriptions),
         search_customers=SearchCustomers(uow_factory),
         create_customer=CreateCustomer(uow_factory, clock, subscriptions),
+        get_customer=GetCustomer(uow_factory),
+        update_customer=UpdateCustomer(uow_factory, subscriptions),
+        get_professional=GetProfessional(uow_factory, clock),
+        save_professional=SaveProfessional(uow_factory, clock, subscriptions),
+        create_invoice_draft=CreateInvoiceDraft(uow_factory, clock, subscriptions),
+        invoice_quote=InvoiceQuote(uow_factory, clock, subscriptions),
+        get_quote_billing=GetQuoteBilling(uow_factory),
+        close_quote_billing=CloseQuoteBilling(uow_factory, clock, subscriptions),
+        get_invoice=GetInvoice(uow_factory, clock),
+        update_invoice_draft=UpdateInvoiceDraft(uow_factory, clock, subscriptions),
+        delete_invoice_draft=DeleteInvoiceDraft(uow_factory, clock, subscriptions),
+        get_issue_summary=GetIssueSummary(uow_factory, clock),
+        list_invoices=ListInvoicesPage(uow_factory, clock),
+        render_invoice_pdf=RenderInvoicePdf(uow_factory, clock, renderer),
+        get_invoice_book=invoice_book,
+        export_invoice_book=ExportInvoiceBook(invoice_book, InvoiceBookFiles()),
+        get_overdue_summary=GetOverdueSummary(uow_factory, clock),
+        register_movement=RegisterMovement(uow_factory, clock, subscriptions),
+        void_movement=VoidMovement(uow_factory, clock, subscriptions),
+        get_claim=GetClaim(uow_factory, clock),
+        get_invoice_history=GetInvoiceHistory(uow_factory),
+        get_correction_options=GetCorrectionOptions(uow_factory),
+        create_correction=CreateCorrection(uow_factory, clock, subscriptions),
+        correct_overbilling=CorrectOverbilling(uow_factory, clock, subscriptions),
+        update_corrective_draft=UpdateCorrectiveDraft(uow_factory, clock, subscriptions),
+        issue_invoice=IssueInvoice(
+            uow_factory,
+            clock,
+            subscriptions,
+            billing_submission,
+            build_system_info(settings),
+            real_invoicing=settings.real_invoicing_enabled,
+        ),
     )
 
 
 def build_action_executors(clock: Clock) -> PendingActionExecutors:
-    """Lo que hace cada propuesta confirmada (ADR-018). Las demás, en el Bloque 8."""
-    return PendingActionExecutors({ToolName.PROPOSE_QUOTE: CreateQuoteFromProposal(clock)})
+    """Lo que hace cada propuesta confirmada (ADR-018). Ninguna emite una factura (D5)."""
+    return PendingActionExecutors(
+        {
+            ToolName.PROPOSE_QUOTE: CreateQuoteFromProposal(clock),
+            ToolName.PROPOSE_INVOICE: CreateInvoiceFromProposal(clock),
+            ToolName.PROPOSE_PAYMENT: RegisterPaymentFromProposal(clock),
+            ToolName.PROPOSE_CORRECTIVE_INVOICE: CreateCorrectionFromProposal(clock),
+        }
+    )
 
 
 def build_agent(
@@ -324,7 +423,15 @@ def build_agent(
         traces=agent_store,
         registry=ToolRegistry(executors),
         proposals=ProposalDesk(
-            {ToolName.PROPOSE_QUOTE: QuoteProposalDrafter()}, uow_factory, signer, clock
+            {
+                ToolName.PROPOSE_QUOTE: QuoteProposalDrafter(),
+                ToolName.PROPOSE_INVOICE: InvoiceProposalDrafter(),
+                ToolName.PROPOSE_PAYMENT: PaymentProposalDrafter(),
+                ToolName.PROPOSE_CORRECTIVE_INVOICE: CorrectionProposalDrafter(),
+            },
+            uow_factory,
+            signer,
+            clock,
         ),
         clock=clock,
     )
@@ -434,6 +541,54 @@ def build_email(settings: Settings) -> EmailPort:
             )
 
 
+def build_billing_submission(settings: Settings) -> BillingRecordSubmissionPort:
+    """Envío de los registros de facturación. Hasta el Bloque 12 no envía nada (ADR-012).
+
+    Con la emisión real abierta y sin envío a la AEAT, la app no arranca: así
+    no se puede abrir por error.
+    """
+    if settings.real_invoicing_enabled:
+        msg = (
+            "REAL_INVOICING_ENABLED=true necesita el envío a la AEAT, que llega en el "
+            "Bloque 12 (ADR-012)."
+        )
+        raise ValueError(msg)
+    return NullBillingRecordSubmission()
+
+
+# NIF ficticio del productor, el mismo que el de los datos de ejemplo
+# (``SYSTEM_PRODUCER_TAX_ID`` de ``tools/synthetic``). Sus registros no se envían.
+FICTITIOUS_PRODUCER_TAX_ID = "B39361134"
+# Nombre e identificador de la app en los registros de facturación (ADR-012).
+SYSTEM_NAME = "Kapataz"
+SYSTEM_ID = "KZ"
+
+
+def build_system_info(settings: Settings) -> SystemInfo:
+    """El bloque SistemaInformatico de cada registro: quién produce la app y qué versión es.
+
+    La versión es el commit hasta la 1.0.0 (ADR-032). Una factura real no sale
+    con un productor ficticio: sin su NIF, la app no arranca.
+    """
+    tax_id = settings.system_producer_tax_id
+    if tax_id is None:
+        if settings.real_invoicing_enabled:
+            msg = "REAL_INVOICING_ENABLED=true necesita SYSTEM_PRODUCER_TAX_ID (ADR-012)."
+            raise ValueError(msg)
+        tax_id = TaxId(FICTITIOUS_PRODUCER_TAX_ID)
+    return SystemInfo(
+        producer_name=settings.system_producer_name,
+        producer_tax_id=tax_id,
+        system_name=SYSTEM_NAME,
+        system_id=SYSTEM_ID,
+        version=settings.git_commit[:MAX_SYSTEM_VERSION_LENGTH],
+        installation_number=settings.installation_number,
+        only_verifactu=True,
+        multi_taxpayer=True,
+        has_multiple_taxpayers=True,
+    )
+
+
 def build_embeddings(settings: Settings) -> EmbeddingPort | None:
     """El modelo de embeddings en uso (ADR-007), sin cargarlo: se carga en el primer cálculo.
 
@@ -446,6 +601,8 @@ def build_embeddings(settings: Settings) -> EmbeddingPort | None:
 
 
 def build_container(settings: Settings) -> Container:
+    # Antes que nada: con la emisión real abierta sin envío, no hay app.
+    billing_submission = build_billing_submission(settings)
     engine = create_engine(settings.database_url)
     document_changes = PostgresDocumentChangeFeed(engine)
     uow_factory = SqlAlchemyUnitOfWorkFactory(engine)
@@ -462,6 +619,7 @@ def build_container(settings: Settings) -> Container:
         email=build_email(settings),
         # Hasta el Bloque 10 (Stripe) toda cuenta tiene la suscripción activa.
         subscriptions=FakeSubscriptions(),
+        billing_submission=billing_submission,
         hasher=Argon2PasswordHasher(),
         storage=build_file_storage(settings),
         document_changes=document_changes,
@@ -486,6 +644,7 @@ class AdminContainer:
 
     create_courtesy_account: CreateCourtesyAccount
     reindex_account: ReindexAccount
+    verify_billing_chain: VerifyBillingChain
     engine: AsyncEngine
 
     async def aclose(self) -> None:
@@ -504,7 +663,9 @@ def build_admin_container(settings: Settings) -> AdminContainer:
             uow_factory,
             IndexHistoricalDocument(uow_factory, embeddings),
             IndexQuote(uow_factory, embeddings),
+            IndexInvoice(uow_factory, embeddings),
         ),
+        verify_billing_chain=VerifyBillingChain(uow_factory, SystemClock()),
         engine=engine,
     )
 
@@ -570,7 +731,7 @@ def build_ingest_document(
 async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEARTBEAT_FILE) -> None:
     """El proceso ``python -m kapataz.worker``: procesa la cola hasta SIGTERM."""
     engine = create_engine(settings.database_url)
-    # Uno para los dos indexados: el modelo se carga una sola vez.
+    # Uno para los tres indexados: el modelo se carga una sola vez.
     embeddings = build_embeddings(settings)
     try:
         await run_worker(
@@ -580,6 +741,7 @@ async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEART
             heartbeat_path=heartbeat_path,
             index=IndexHistoricalDocument(SqlAlchemyUnitOfWorkFactory(engine), embeddings),
             index_quote=IndexQuote(SqlAlchemyUnitOfWorkFactory(engine), embeddings),
+            index_invoice=IndexInvoice(SqlAlchemyUnitOfWorkFactory(engine), embeddings),
             purge=PurgeExpiredConversations(SqlAlchemyUnitOfWorkFactory(engine), SystemClock()),
             expire=ExpireQuotes(SqlAlchemyUnitOfWorkFactory(engine), SystemClock()),
         )

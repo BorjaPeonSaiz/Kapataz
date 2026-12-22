@@ -17,6 +17,7 @@ from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from tests.documents_api_support import log_in, switch_to
 from tests.integration.conftest import APP_ROLE
 from tests.integration.persistence.conftest import run_sql
+from tests.invoices_api_support import save_issuer
 from tests.support import Harness, harness
 
 
@@ -80,6 +81,7 @@ def _draft(h: Harness) -> dict[str, Any]:
 def test_crear_enviar_modificar_aceptar_y_duplicar(database):
     with _app_harness(database) as h:
         tenant_id = log_in(h, "api-presupuestos-flujo@example.com")
+        save_issuer(h)
         draft = _draft(h)
         sent = _change(h, draft, "send")
         revised = _change(h, sent, "revise")

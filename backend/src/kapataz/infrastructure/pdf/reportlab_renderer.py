@@ -1,4 +1,4 @@
-"""ReportLabRenderer: el PDF de un presupuesto, listo para la factura (ADR-010, ``docs/07`` §10).
+"""ReportLabRenderer: el PDF de un presupuesto o una factura (``docs/07`` §10, ``docs/08`` §11).
 
 - **Sin cálculos:** imprime lo que trae el ``CommercialDocument`` (RN-02).
 - **Los textos son dato:** se dibujan con el lienzo, letra a letra. No se usa
@@ -9,6 +9,8 @@
   cuántas hay («Página 1 de 3»).
 - **Fuentes incrustadas:** Inter y Poppins de ``fonts/`` (SIL OFL 1.1), las de
   la app, con cifras tabulares (``tools/build_pdf_fonts.py``).
+- **Sitio del QR:** la primera página de una factura deja libres 40 × 40 mm al
+  pie, sin dibujar nada en ellos, hasta VERI*FACTU (Bloque 12).
 - **Fuera del bucle de eventos:** maquetar es CPU; va en un hilo, dos a la vez
   como mucho.
 """
@@ -69,6 +71,8 @@ _ROW_AIR: Final = 3 * mm
 _LEADING: Final = 1.22
 _THIN_SPACE: Final = "\N{THIN SPACE}"
 _MIN_SIZE: Final = 5.0
+# Pie de la primera página de una factura: 40 mm del QR y 2 de aire.
+_QR_ROOM: Final = 42 * mm
 
 _MAX_CONCURRENT: Final = 2
 # Filas que acompañan siempre a los totales (docs/07 §10.3).
@@ -91,6 +95,7 @@ _KIND_TITLES: Final = {
 }
 DEMO_MARK: Final = "Documento de demostración"
 DRAFT_MARK: Final = "BORRADOR"
+UNNUMBERED: Final = "Sin número hasta que se emita"
 
 _fonts_lock = threading.Lock()
 
@@ -210,17 +215,30 @@ def _percent(value: str) -> str:
 class _Pages:
     """Los trazos de cada página y la altura a la que va el siguiente (desde abajo)."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, first_page_foot: float = 0) -> None:
         self.pages: list[list[_Op]] = [[]]
         self.y = _TOP
+        self._first_page_foot = first_page_foot
 
     def new_page(self) -> None:
         self.pages.append([])
         self.y = _TOP
 
     @property
+    def bottom(self) -> float:
+        return _BOTTOM + (self._first_page_foot if len(self.pages) == 1 else 0)
+
+    @property
     def room(self) -> float:
-        return self.y - _BOTTOM
+        return self.y - self.bottom
+
+    def flow(self, lines: Iterable[str], size: float, step: float) -> None:
+        """Líneas de texto seguidas, que pasan de página si hace falta."""
+        for line in lines:
+            if self.room < step:
+                self.new_page()
+            self.y -= step
+            self.text(_LEFT, self.y, line, REGULAR, size)
 
     def add(self, op: _Op) -> None:
         self.pages[-1].append(op)
@@ -281,16 +299,18 @@ def _text_op(
 
 
 def _draw(document: CommercialDocument) -> bytes:
-    pages = _Pages()
+    is_quote = document.kind is CommercialDocumentKind.QUOTE
+    pages = _Pages(first_page_foot=0 if is_quote else _QR_ROOM)
     _header(pages, document)
     _parties(pages, document)
     _subject(pages, document)
+    _correction(pages, document)
     _lines_and_totals(pages, document)
     _conditions(pages, document)
 
     buffer = io.BytesIO()
     canvas = Canvas(buffer, pagesize=A4, pageCompression=1, lang="es-ES")
-    canvas.setTitle(f"{_KIND_TITLES[document.kind]} {document.number}")
+    canvas.setTitle(f"{_KIND_TITLES[document.kind]} {document.number or '(borrador)'}")
     canvas.setAuthor("" if document.issuer is None else document.issuer.name)
     canvas.setSubject("")
     canvas.setCreator("Kapataz")
@@ -312,12 +332,20 @@ def _header(pages: _Pages, document: CommercialDocument) -> None:
     is_quote = document.kind is CommercialDocumentKind.QUOTE
     label = _KIND_LABELS[document.kind]
     pages.text(_RIGHT, y, label, TITLE_BOLD, 20, align="right", max_width=85 * mm)
+    if document.phase is not None:
+        y -= 14
+        pages.text(_RIGHT, y, document.phase, REGULAR, 9.5, align="right")
     y -= 20
-    pages.text(_RIGHT, y, document.number, SEMIBOLD, 12, align="right")
+    if document.number is None:
+        pages.text(_RIGHT, y, UNNUMBERED, REGULAR, 9.5, align="right")
+    else:
+        pages.text(_RIGHT, y, document.number, SEMIBOLD, 12, align="right")
     if document.version is not None and document.version > 1:
         y -= 14
         pages.text(_RIGHT, y, f"Versión {document.version}", REGULAR, 9.5, align="right")
     dates = [("Fecha" if is_quote else "Fecha de expedición", document.issue_date)]
+    if document.operation_date is not None:
+        dates.append(("Fecha de operación", document.operation_date))
     if document.valid_until is not None:
         dates.append(("Válido hasta", document.valid_until))
     if document.due_date is not None:
@@ -400,6 +428,42 @@ def _subject(pages: _Pages, document: CommercialDocument) -> None:
         y -= 12 * 1.3
         pages.text(_LEFT, y, line, font, 12)
     pages.y = y - 6 * mm
+
+
+def _correction(pages: _Pages, document: CommercialDocument) -> None:
+    correction = document.correction
+    if correction is None:
+        return
+    cited = ", ".join(f"{number} de {_date(day)}" for number, day in correction.rectified)
+    several = len(correction.rectified) > 1
+    if correction.replaced is None:
+        kind = "Rectificación por diferencias: los importes son lo que cambia."
+        amounts: tuple[str, ...] = ()
+    else:
+        base, tax = correction.replaced
+        kind = "Rectificación por sustitución: los importes son los correctos."
+        amounts = (
+            f"Base rectificada: {format_euros(base)}. Cuota rectificada: {format_euros(tax)}.",
+        )
+    paragraphs = (
+        f"{'Facturas' if several else 'Factura'} {cited}",
+        f"Motivo: {correction.reason}",
+        kind,
+        *amounts,
+    )
+    pages.y -= 8
+    pages.text(_LEFT, pages.y, "Rectifica", SEMIBOLD, 8, color=_PRIMARY)
+    pages.y -= 2
+    pages.flow(_wrapped(paragraphs, 9.5), 9.5, 9.5 * 1.35)
+    pages.y -= 6 * mm
+
+
+def _wrapped(paragraphs: Iterable[str], size: float) -> list[str]:
+    return [
+        line
+        for paragraph in paragraphs
+        for line in _wrap(_clean(paragraph, REGULAR)[0], REGULAR, size, _USABLE)
+    ]
 
 
 # ---------------------------------------------------------------- tabla
@@ -544,51 +608,63 @@ class _TotalsBlock:
     rows: tuple[tuple[str, str], ...]
     grand: tuple[str, str]
     after: tuple[tuple[str, str], ...]
+    due: tuple[str, str] | None
     notes: tuple[str, ...]
 
     _WIDTH = 75 * mm
     _STEP = 15.0
+    _GRAND = 32.0
 
     @property
     def height(self) -> float:
         notes = len(self.notes) * 8.5 * 1.35
-        return 5 * mm + (len(self.rows) + len(self.after)) * self._STEP + 15 * mm + notes
+        due = 0 if self.due is None else self._GRAND
+        return 5 * mm + (len(self.rows) + len(self.after)) * self._STEP + 15 * mm + due + notes
 
     def draw(self, pages: _Pages) -> None:
-        left = _RIGHT - self._WIDTH
         y = pages.y - 5 * mm
         for row in self.rows:
             y = self._line(pages, y, row)
-        y -= 7
-        pages.rule(y, 1, _TEXT, left=left)
-        y -= 20
-        label, amount = self.grand
-        pages.text(left, y, label, BOLD, 14, max_width=34 * mm)
-        pages.text(
-            _RIGHT - _PAD, y, amount, BOLD, 14, align="right", max_width=self._WIDTH - 36 * mm
-        )
-        y -= 5
+        y = self._grand(pages, y, self.grand)
         for row in self.after:
             y = self._line(pages, y, row)
+        if self.due is not None:
+            y = self._grand(pages, y, self.due)
         for note in self.notes:
             y -= 8.5 * 1.35
             pages.text(_RIGHT, y, note, REGULAR, 8.5, color=_MUTED, align="right")
         pages.y = y - 4 * mm
 
+    def _grand(self, pages: _Pages, y: float, row: tuple[str, str]) -> float:
+        left = _RIGHT - self._WIDTH
+        y -= 7
+        pages.rule(y, 1, _TEXT, left=left)
+        y -= 20
+        label, amount = row
+        pages.text(left, y, label, BOLD, 14, max_width=34 * mm)
+        pages.text(
+            _RIGHT - _PAD, y, amount, BOLD, 14, align="right", max_width=self._WIDTH - 36 * mm
+        )
+        return y - 5
+
     def _line(self, pages: _Pages, y: float, row: tuple[str, str]) -> float:
         y -= self._STEP
         label, amount = row
         left = _RIGHT - self._WIDTH
-        pages.text(left, y, label, max_width=44 * mm)
-        pages.text(_RIGHT - _PAD, y, amount, align="right", max_width=29 * mm)
+        amount_width = min(_width(amount, REGULAR, 9.5), 29 * mm)
+        pages.text(left, y, label, max_width=self._WIDTH - amount_width - 2 * _PAD)
+        pages.text(_RIGHT - _PAD, y, amount, align="right", max_width=amount_width)
         return y
 
 
 def _totals_block(document: CommercialDocument) -> _TotalsBlock:
     rows = [("Base imponible", format_euros(document.base))]
     for row in document.tax_rows:
-        rate = "0" if row.rate is None else format_decimal(row.rate.percent)
-        label = f"IVA {_percent(rate)} sobre {format_euros(row.base)}"
+        label = (
+            "Cuota de IVA"
+            if row.rate is None
+            else f"IVA {_percent(format_decimal(row.rate.percent))} sobre {format_euros(row.base)}"
+        )
         rows.append((label, format_euros(row.tax)))
     if document.vat_pending or document.total is None:
         rows.append(("IVA", "por determinar"))
@@ -596,48 +672,48 @@ def _totals_block(document: CommercialDocument) -> _TotalsBlock:
     else:
         grand = ("Total", format_euros(document.total))
     after = []
-    if document.withholding is not None:
-        after.append(("Retención de IRPF", f"-{format_euros(document.withholding)}"))
+    if (withholding := document.withholding) is not None:
+        rate = _percent(format_decimal(withholding.rate.value))
+        after.append((f"Retención IRPF {rate}", format_euros(-withholding.amount)))
+    if (guarantee := document.guarantee) is not None:
+        rate = _percent(format_decimal(guarantee.rate.value))
+        label = f"Garantía {rate}, hasta el {_date(guarantee.due_date)}"
+        after.append((label, format_euros(-guarantee.amount)))
+    due = None
     if document.amount_due is not None:
-        after.append(("A pagar", format_euros(document.amount_due)))
-    notes = tuple(
-        line
-        for note in (*document.totals_notes, *document.legal_mentions)
-        for line in _wrap(_clean(note, REGULAR)[0], REGULAR, 8.5, _USABLE)
-    )
-    return _TotalsBlock(tuple(rows), grand, tuple(after), notes)
+        # Una rectificativa no dice «a pagar»: puede haberse cobrado ya, o restar.
+        corrective = document.kind is CommercialDocumentKind.CORRECTIVE_INVOICE
+        label = "Total menos retención" if corrective else "A pagar ahora"
+        due = (label, format_euros(document.amount_due))
+    notes = tuple(_wrapped((*document.totals_notes, *document.legal_mentions), 8.5))
+    return _TotalsBlock(tuple(rows), grand, tuple(after), due, notes)
 
 
 # ---------------------------------------------------------------- condiciones
 
 
 def _conditions(pages: _Pages, document: CommercialDocument) -> None:
+    """Las condiciones de un presupuesto o cómo se paga una factura."""
+    is_quote = document.kind is CommercialDocumentKind.QUOTE
     paragraphs = [] if document.conditions is None else document.conditions.split("\n")
+    if not is_quote and document.due_date is not None:
+        paragraphs.append(f"Vencimiento: {_date(document.due_date)}")
     if document.iban is not None:
         paragraphs.append(f"Cuenta de ingreso: {document.iban}")
-    if document.kind is CommercialDocumentKind.QUOTE and document.valid_until is not None:
+    paragraphs.extend(document.payment_notes)
+    if is_quote and document.valid_until is not None:
         paragraphs.append(f"Este presupuesto es válido hasta el {_date(document.valid_until)}.")
     if not paragraphs:
         return
     step = 8.5 * 1.4
-    lines = [
-        line
-        for paragraph in paragraphs
-        for line in _wrap(_clean(paragraph, REGULAR)[0], REGULAR, 8.5, _USABLE)
-    ]
+    lines = _wrapped(paragraphs, 8.5)
     heading = 6 * mm + 9
     if pages.room < heading + min(_LINES_WITH_HEADING, len(lines)) * step:
         pages.new_page()
         pages.y += 6 * mm
-    y = pages.y - heading
-    pages.text(_LEFT, y, "Condiciones", SEMIBOLD, 9)
-    for line in lines:
-        if y - step < _BOTTOM:
-            pages.new_page()
-            y = pages.y
-        y -= step
-        pages.text(_LEFT, y, line, REGULAR, 8.5)
-    pages.y = y
+    pages.y -= heading
+    pages.text(_LEFT, pages.y, "Condiciones" if is_quote else "Pago", SEMIBOLD, 9)
+    pages.flow(lines, 8.5, step)
 
 
 # ---------------------------------------------------------------- pie y marcas
@@ -649,7 +725,7 @@ def _footer(canvas: Canvas, document: CommercialDocument, page: int, total: int)
         parts.append(document.issuer.name)
         if document.issuer.tax_id:
             parts.append(f"NIF {document.issuer.tax_id}")
-    parts.append(document.number)
+    parts.append(document.number or "Borrador de factura")
     if document.version is not None and document.version > 1:
         parts.append(f"versión {document.version}")
     parts.append(f"Página {page} de {total}")

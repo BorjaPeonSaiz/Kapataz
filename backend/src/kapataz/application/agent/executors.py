@@ -19,6 +19,7 @@ reales. El ejecutor llama a su caso de uso y devuelve un ``ToolOutput``.
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from decimal import Decimal
 from types import MappingProxyType
 from typing import Protocol
 from uuid import UUID
@@ -39,6 +40,10 @@ class ToolContext:
     turno: cada llamada recibe su copia del contexto. ``calls`` cuenta las
     llamadas ejecutadas de cada herramienta en el turno (límites, S5-04) y es
     el mismo en todas.
+
+    ``user_amounts`` son las cifras que ha escrito el usuario en la
+    conversación (el mensaje del turno y los suyos del historial): un importe
+    que propone el agente tiene que estar entre ellas (ADR-018, Bloque 8).
     """
 
     tenant_id: TenantId
@@ -49,6 +54,7 @@ class ToolContext:
     today: date
     resolved: Mapping[str, UUID] = field(default_factory=dict)
     calls: dict[ToolName, int] = field(default_factory=dict)
+    user_amounts: frozenset[Decimal] = field(default=frozenset(), repr=False)
 
 
 class ToolExecutor(Protocol):

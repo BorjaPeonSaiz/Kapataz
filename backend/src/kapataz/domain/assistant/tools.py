@@ -109,9 +109,11 @@ TOOL_CATALOG: Final[Mapping[ToolName, ToolSpec]] = MappingProxyType(
             _read(ToolName.OUTSTANDING_PAYMENTS, "cliente_id", "solo_vencidas"),
             _read(ToolName.SEARCH_SIMILAR_WORK),
             _write(ToolName.PROPOSE_QUOTE, "cliente_id"),
-            _write(ToolName.PROPOSE_INVOICE, "presupuesto_id", "fase", "importe_anticipo"),
+            _write(
+                ToolName.PROPOSE_INVOICE, "cliente_id", "presupuesto_id", "fase", "importe_anticipo"
+            ),
             _write(ToolName.PROPOSE_PAYMENT, "factura_id", "importe", "fecha", "forma"),
-            _write(ToolName.PROPOSE_CORRECTIVE_INVOICE, "factura_id"),
+            _write(ToolName.PROPOSE_CORRECTIVE_INVOICE, "factura_id", "motivo", "importe_cobrado"),
         )
     }
 )

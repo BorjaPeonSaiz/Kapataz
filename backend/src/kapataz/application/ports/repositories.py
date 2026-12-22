@@ -11,12 +11,14 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Final, Protocol
 
-from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.billing.billing_record import BillingRecord
-from kapataz.domain.billing.ids import InvoiceId, QuoteId, QuoteVersionId
+from kapataz.domain.billing.chain_audit import StoredChain
+from kapataz.domain.billing.ids import InvoiceId, PaymentId, QuoteId, QuoteVersionId
 from kapataz.domain.billing.invoice import Invoice
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.payment import Payment
+from kapataz.domain.billing.quantity import Percentage
 from kapataz.domain.billing.quote import Quote, QuoteStatus, QuoteVersion
 from kapataz.domain.catalog.concepts import DismissedSuggestion
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId
@@ -52,8 +54,12 @@ class ProfessionalRepository(Protocol):
         """Datos del profesional de la cuenta, o None si aún no los ha dado."""
         ...
 
-    async def save(self, professional: Professional) -> None:
-        """Crea o sustituye la única fila de la cuenta."""
+    async def save(self, professional: Professional) -> Professional:
+        """Crea o sustituye la única fila de la cuenta y la devuelve con su ``lock_version``.
+
+        Bloqueo optimista: si otro la guardó después de leer
+        ``professional.lock_version``, lanza ``DataModifiedError``.
+        """
         ...
 
 
@@ -63,6 +69,15 @@ class CustomerRepository(Protocol):
         ...
 
     async def get(self, customer_id: CustomerId) -> Customer | None: ...
+
+    async def save(self, customer: Customer) -> Customer:
+        """Guarda nombre, NIF y domicilio, y lo devuelve con su ``lock_version`` nuevo.
+
+        Lanza ``DuplicateCustomerTaxIdError`` si el NIF es de otro cliente y
+        ``DataModifiedError`` si alguien lo guardó después de leer
+        ``customer.lock_version``.
+        """
+        ...
 
     async def get_by_tax_id(self, tax_id: TaxId) -> Customer | None:
         """El cliente de la cuenta con ese NIF (RF-IN-08): el NIF es único por cuenta."""
@@ -147,7 +162,21 @@ MAX_QUOTE_SEARCH_LENGTH: Final = 100
 class QuoteRepository(Protocol):
     async def add(self, quote: Quote) -> None: ...
 
-    async def get(self, quote_id: QuoteId) -> Quote | None: ...
+    async def get(self, quote_id: QuoteId) -> Quote | None:
+        """El presupuesto con sus versiones y líneas, leído de una sola vez."""
+        ...
+
+    async def get_for_update(self, quote_id: QuoteId) -> Quote | None:
+        """Como ``get``, bloqueando la fila hasta el final de la transacción.
+
+        La usa quien prepara una factura del presupuesto, la emite o borra su
+        borrador: los tres miran las demás facturas antes de decidir.
+        """
+        ...
+
+    async def quote_id_of(self, version_id: QuoteVersionId) -> QuoteId | None:
+        """De qué presupuesto es una versión."""
+        ...
 
     async def next_number(self, series: Series, year: int) -> DocumentNumber:
         """El número siguiente de la serie y el año en la cuenta (ADR-034).
@@ -211,6 +240,14 @@ class InvoiceRepository(Protocol):
         """Una factura nace como borrador (RF-FA-02): solo admite borradores."""
         ...
 
+    async def has_issued(self) -> bool:
+        """Si la cuenta ha emitido alguna factura: con ellas, el NIF no cambia (``docs/08`` §4)."""
+        ...
+
+    async def issued_ids(self) -> frozenset[InvoiceId]:
+        """Las facturas que la cuenta tiene por emitidas, sin leerlas (verificador de la cadena)."""
+        ...
+
     async def get(self, invoice_id: InvoiceId) -> Invoice | None:
         """Borrador o emitida, con sus líneas y, si es rectificativa, lo que rectifica."""
         ...
@@ -224,8 +261,35 @@ class InvoiceRepository(Protocol):
         """
         ...
 
-    async def save_draft(self, invoice: Invoice) -> None:
-        """Sustituye un borrador. Una factura emitida no se toca (RN-F-02)."""
+    async def list_for_quote(self, quote_id: QuoteId) -> tuple[Invoice, ...]:
+        """Facturas, rectificativas y borradores que citan el presupuesto, por antigüedad."""
+        ...
+
+    async def list_group(self, invoice_ids: Collection[InvoiceId]) -> tuple[Invoice, ...]:
+        """Las emitidas que comparten saldo con esas, incluidas, por antigüedad (ADR-037).
+
+        Son las unidas por rectificativas emitidas, en cualquier sentido.
+        """
+        ...
+
+    async def corrective_draft(self, invoice_ids: Collection[InvoiceId]) -> InvoiceId | None:
+        """El borrador de rectificativa que corrige alguna de esas facturas, si lo hay."""
+        ...
+
+    async def last_business_withholding(self) -> Percentage | None:
+        """La retención de la última factura emitida a una empresa, si la llevaba.
+
+        Sin rectificativas. El editor la ofrece sin aplicarla (``docs/08`` §8.2).
+        """
+        ...
+
+    async def save_draft(self, invoice: Invoice) -> Invoice:
+        """Sustituye un borrador. Una factura emitida no se toca (RN-F-02).
+
+        Bloqueo optimista: si otro lo guardó después de leer
+        ``invoice.lock_version``, lanza ``InvoiceModifiedError``. Devuelve la
+        factura con su ``lock_version`` nuevo.
+        """
         ...
 
     async def delete_draft(self, invoice_id: InvoiceId) -> None:
@@ -238,9 +302,17 @@ class InvoiceRepository(Protocol):
 
 
 class PaymentRepository(Protocol):
+    """Movimientos de las facturas: solo se añaden y, si están mal, se anulan (ADR-037)."""
+
     async def add(self, payment: Payment) -> None: ...
 
-    async def list_for_invoice(self, invoice_id: InvoiceId) -> tuple[Payment, ...]: ...
+    async def list_for(self, invoice_ids: Collection[InvoiceId]) -> tuple[Payment, ...]:
+        """Cobros y devoluciones de esas facturas, también los anulados, por fecha."""
+        ...
+
+    async def void(self, payment_id: PaymentId, user_id: UserId, at: datetime) -> None:
+        """Anula un movimiento de la cuenta. Quien llama comprueba que se puede."""
+        ...
 
 
 class SeriesCounterRepository(Protocol):
@@ -250,6 +322,10 @@ class SeriesCounterRepository(Protocol):
         Lo crea sin carreras: dos emisiones simultáneas no crean dos contadores.
         Se llama después de bloquear la cabeza de la cadena (RN-F-07).
         """
+        ...
+
+    async def get(self, series: Series, year: int) -> SeriesCounter:
+        """El contador tal como está, sin bloquearlo ni crearlo: para enseñarlo."""
         ...
 
     async def last_issue_date(self, series: Series) -> date | None:
@@ -286,4 +362,12 @@ class BillingChainRepository(Protocol):
 
     async def list_chain(self) -> tuple[BillingRecord, ...]:
         """La cadena completa de la cuenta, del primer registro al último."""
+        ...
+
+    async def stored(self) -> StoredChain:
+        """La cabeza y todos los registros de la cuenta tal como están guardados.
+
+        No construye ningún ``BillingRecord``, que no admite un registro
+        alterado: es lo que lee el verificador de la cadena (ADR-012).
+        """
         ...

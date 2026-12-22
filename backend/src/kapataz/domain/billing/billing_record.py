@@ -399,19 +399,9 @@ def cancellation_record(
     issued = _require_issued(invoice)
     _check_previous(invoice.tenant_id, previous, generated_at)
     link = None if previous is None else previous.as_link()
-    content: CanonicalContent = {
-        "IDVersion": ID_VERSION,
-        "IDFactura": {
-            "IDEmisorFacturaAnulada": str(issued.issuer_tax_id),
-            "NumSerieFacturaAnulada": issued.series_number,
-            "FechaExpedicionFacturaAnulada": _aeat_date(issued.issue_date),
-        },
-        "SinRegistroPrevio": "N",
-        "RechazoPrevio": _yes_no(prior_rejection),
-        **_tail(link, system, generated_at),
-    }
-    if external_ref is not None:
-        content["RefExterna"] = external_ref
+    content = _cancellation_content(
+        issued, link, system, generated_at, prior_rejection, external_ref
+    )
     return _build(
         record_id=record_id,
         issued=issued,
@@ -458,7 +448,52 @@ def verify_chain(records: Sequence[BillingRecord]) -> None:
         previous = record
 
 
+def content_from_invoice(
+    record_type: RecordType, content: CanonicalContent, invoice: Invoice
+) -> CanonicalContent:
+    """El contenido que daría hoy ``invoice`` con los datos de registro de ``content``.
+
+    La huella solo cubre unos pocos campos (algoritmo de la AEAT), así que el
+    verificador de la cadena compara además el contenido entero con la factura:
+    el enlace, el sistema, la hora, la subsanación, el rechazo previo y la
+    referencia externa salen del propio contenido; todo lo demás, de la
+    factura. Si alguien cambia por SQL la factura o el contenido, no coinciden.
+    """
+    issued = _require_issued(invoice)
+    link = _link_from(_mapping(content, "Encadenamiento"))
+    system = SystemInfo.from_canonical(_mapping(content, "SistemaInformatico"))
+    generated_at = datetime.fromisoformat(_text(content, "FechaHoraHusoGenRegistro"))
+    prior_rejection = _from_yes_no(_text(content, "RechazoPrevio"))
+    external_ref = content.get("RefExterna")
+    if external_ref is not None and not isinstance(external_ref, str):
+        raise InvalidBillingRecordError("Referencia externa mal formada.")
+    if record_type is RecordType.CANCELLATION:
+        return _cancellation_content(
+            issued, link, system, generated_at, prior_rejection, external_ref
+        )
+    is_correction = _from_yes_no(_text(content, "Subsanacion"))
+    return _registration_content(
+        issued, link, system, generated_at, is_correction, prior_rejection, external_ref
+    )
+
+
 # ---------------------------------------------------------------- internas
+
+
+def _link_from(chain: CanonicalContent) -> ChainLink | None:
+    """La inversa de ``_chain``."""
+    previous = chain.get("RegistroAnterior")
+    if previous is None:
+        if chain != {"PrimerRegistro": "S"}:
+            raise InvalidBillingRecordError("Encadenamiento mal formado.")
+        return None
+    data = _as_mapping(previous)
+    return ChainLink(
+        issuer_tax_id=TaxId(_text(data, "IDEmisorFactura")),
+        series_number=_text(data, "NumSerieFactura"),
+        issue_date=_from_aeat_date(_text(data, "FechaExpedicionFactura")),
+        hash=_text(data, "Huella"),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -549,6 +584,30 @@ def _registration_content(
         content["RefExterna"] = external_ref
     if isinstance(invoice, CorrectiveInvoice):
         content.update(_correction_fields(invoice, issued.issuer_tax_id))
+    return content
+
+
+def _cancellation_content(
+    issued: _IssuedData,
+    link: ChainLink | None,
+    system: SystemInfo,
+    generated_at: datetime,
+    prior_rejection: bool,  # noqa: FBT001
+    external_ref: str | None,
+) -> CanonicalContent:
+    content: CanonicalContent = {
+        "IDVersion": ID_VERSION,
+        "IDFactura": {
+            "IDEmisorFacturaAnulada": str(issued.issuer_tax_id),
+            "NumSerieFacturaAnulada": issued.series_number,
+            "FechaExpedicionFacturaAnulada": _aeat_date(issued.issue_date),
+        },
+        "SinRegistroPrevio": "N",
+        "RechazoPrevio": _yes_no(prior_rejection),
+        **_tail(link, system, generated_at),
+    }
+    if external_ref is not None:
+        content["RefExterna"] = external_ref
     return content
 
 
@@ -678,6 +737,13 @@ def _from_yes_no(value: str) -> bool:
 def _aeat_date(value: date) -> str:
     """Formato de fecha del registro de la AEAT: dd-mm-aaaa."""
     return value.strftime("%d-%m-%Y")
+
+
+def _from_aeat_date(value: str) -> date:
+    try:
+        return datetime.strptime(value, "%d-%m-%Y").date()  # noqa: DTZ007 - es una fecha
+    except ValueError as error:
+        raise InvalidBillingRecordError("Fecha mal formada.") from error
 
 
 def _to_seconds(value: datetime) -> datetime:

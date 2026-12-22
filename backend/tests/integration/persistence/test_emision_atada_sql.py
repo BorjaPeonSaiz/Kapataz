@@ -243,6 +243,40 @@ def test_el_contador_solo_avanza_con_cada_emision(
     _expect(rejection, sqlstate, rule)
 
 
+@pytest.mark.req("RN-F-04")
+@pytest.mark.owasp("A08")
+@ROLES
+@pytest.mark.parametrize(
+    ("year", "issue_date", "message"),
+    [
+        # Por SQL se podría abrir el contador de 2025 después de emitir en 2026.
+        (2025, date(2025, 12, 31), "RN-F-04: hay una factura posterior"),
+        (2099, date(2099, 1, 2), "RN-F-04: la fecha de expedición no puede ser futura"),
+    ],
+)
+def test_la_fecha_no_es_anterior_a_la_de_otro_ano_ni_futura(
+    app_factory, database, role, year, issue_date, message
+):
+    tenant_id, [_] = issue_new(app_factory)
+    params = {"t": tenant_id, "series": SERIES, "year": year, "d": issue_date}
+    advance = (
+        "UPDATE series_counters SET last_number = 1, last_issue_date = :d "
+        "WHERE tenant_id = :t AND series = :series AND year = :year"
+    )
+
+    rejection = attempt(
+        database,
+        role,
+        [
+            ("INSERT INTO series_counters VALUES (:t, :series, :year, 0, NULL)", params),
+            (advance, params),
+        ],
+        tenant_id=tenant_id,
+    )
+
+    _expect(rejection, "KZF04", message)
+
+
 # ------------------------------------------------------------------ cadena
 
 

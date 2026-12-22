@@ -1,6 +1,6 @@
 ---
 name: qa-testing
-description: Ingeniero de calidad experto en pytest, hypothesis, mutmut, schemathesis, Vitest, Playwright y k6. Úsalo para la estrategia de pruebas, trazabilidad de requisitos, datos sintéticos, escenarios Gherkin, pruebas de concurrencia y de aislamiento entre cuentas, E2E, accesibilidad automatizada y rendimiento.
+description: Ingeniero de calidad experto en pytest, hypothesis, mutmut, schemathesis, Vitest, Playwright y k6. Úsalo solo si hay dos tareas grandes e independientes que no compartan ficheros, para la estrategia de pruebas, trazabilidad de requisitos, datos sintéticos, escenarios Gherkin, pruebas de concurrencia y de aislamiento entre cuentas, E2E, accesibilidad automatizada y rendimiento.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: opus
 ---

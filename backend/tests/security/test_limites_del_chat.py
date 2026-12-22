@@ -8,6 +8,7 @@ turno de una cuenta sin cupo. Así una cuenta no deja sin chat a las demás.
 
 import asyncio
 import json
+from dataclasses import replace
 from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
@@ -26,7 +27,13 @@ from kapataz.application.ports.ai_usage import AiUsageEntry, AiUsageStatus
 from kapataz.application.ports.structured_llm import AiRouteSettings, Effort, LlmRoute
 from kapataz.bootstrap import build_ai_usage_policy
 from kapataz.domain.accounts.errors import NotAuthenticatedError
-from kapataz.domain.accounts.model import AuthenticatedUser, SessionId, TenantId, UserId
+from kapataz.domain.accounts.model import (
+    AuthenticatedUser,
+    SessionId,
+    TenantId,
+    UserId,
+    demo_tenant_id,
+)
 from kapataz.domain.ai_usage.model import TokenCount
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.llm.static_ai_settings import StaticAiSettings
@@ -177,6 +184,33 @@ def test_un_turno_en_curso_por_cuenta_y_otra_cuenta_sigue_entrando():
     assert other.messages == []
     assert app.calls == ["a", "b"]
     assert middleware._in_flight == {}
+
+
+@pytest.mark.req("RF-CF-04")
+def test_la_demostracion_gasta_los_limites_de_su_cuenta():
+    """Con límites propios, la demostración daría a cada cuenta el doble (docs/08 §6.2)."""
+    app = _App()
+    middleware, _ = _middleware(app)
+    account = TenantId(uuid5(NAMESPACE_URL, "a"))
+
+    class _InDemo(_Authenticate):
+        async def __call__(self, request: Request) -> AuthenticatedUser:
+            user = await super().__call__(request)
+            if user.tenant_id != account or request.headers.get("x-modo") == "esperar":
+                return user
+            return replace(user, tenant_id=demo_tenant_id(account), demo_of=account)
+
+    middleware._authenticate = _InDemo()
+
+    async def scenario() -> _Sent:
+        held = asyncio.create_task(_run(middleware, _scope("a", mode="esperar")))
+        await _settle()
+        in_demo = await asyncio.wait_for(_run(middleware, _scope("a")), 0.01)
+        app.release.set()
+        await held
+        return in_demo
+
+    _assert_429(asyncio.run(scenario()), b"5")
 
 
 def test_el_ritmo_por_cuenta_se_corta_y_vuelve_al_salir_de_la_ventana():

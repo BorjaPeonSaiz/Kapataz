@@ -58,6 +58,13 @@ tienen documento de origen, pero su texto lleva el nombre del cliente, que
 puede venir de uno sospechoso: cuenta el histórico de ese cliente, como en
 ``SqlSuspiciousSources`` (S6-06).
 
+**Facturas de la app** (Bloque 8, migración 0024): igual, con las completas,
+las finales y las rectificativas que las sustituyen. ``chunks.invoice_id`` no
+tiene clave foránea (ADR-017), pero el cruce con ``invoices`` es el mismo. Se
+agrupan por factura y traen su número y, si sale de un presupuesto, el id de
+ese presupuesto: la obra puede salir dos veces, como presupuesto y como
+factura, y así se ve que es la misma (Borja, 17/12/2026).
+
 ``candidate_lists`` da las dos listas sin fusionar, con la misma transacción y
 las mismas consultas que ``search``. No está en ``SearchPort``, que no tiene un
 modo «solo vectores» (docs/04 §4.3, fase 3): lo usa el arnés de medida
@@ -73,7 +80,7 @@ from typing import Any, Final
 from uuid import UUID
 
 import structlog
-from sqlalchemy import text
+from sqlalchemy import Row, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from kapataz.application.ports.embeddings import EmbeddingError, EmbeddingPort, Vector
@@ -90,6 +97,7 @@ from kapataz.application.ports.search import (
 )
 from kapataz.application.search.fusion import ChunkRef, FusedDocument, fuse
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.billing.ids import QuoteId
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.quote import QuoteStatus
 from kapataz.domain.customers.model import CustomerId
@@ -97,6 +105,7 @@ from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.infrastructure.persistence.money import cents_to_money
 from kapataz.infrastructure.persistence.search_index_repository import vector_literal
+from kapataz.infrastructure.persistence.session_config import set_statement_timeout, set_tenant
 
 # Candidatos de cada lista y fragmentos de un mismo documento entre ellos.
 CANDIDATES: Final = 100
@@ -109,15 +118,12 @@ STATEMENT_TIMEOUT: Final = "2s"
 
 _log = structlog.get_logger(__name__)
 
-_SET_TENANT = text("SELECT set_config('app.tenant_id', :tenant_id, true)")
 # Primera sentencia de la transacción: después ya no se puede cambiar.
 _SNAPSHOT = text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-# Literal: SET no admite parámetros.
-_TIMEOUT = text("SET LOCAL statement_timeout = '2s'")
 _WORD = re.compile(r"\w+(?:-\w+)*")
 
 # El documento de cada fragmento: el importado, por su factura o su presupuesto
-# del histórico, o el presupuesto de la app, por su versión.
+# del histórico; el presupuesto de la app, por su versión, o la factura de la app.
 _FROM_CHUNKS = """
     FROM chunks c
     LEFT JOIN historical_invoices hi
@@ -128,13 +134,20 @@ _FROM_CHUNKS = """
         ON qv.tenant_id = c.tenant_id AND qv.id = c.quote_version_id
     LEFT JOIN quotes q
         ON q.tenant_id = qv.tenant_id AND q.id = qv.quote_id
+    LEFT JOIN invoices inv
+        ON inv.tenant_id = c.tenant_id AND inv.id = c.invoice_id
 """
-_DOCUMENT_ID = "COALESCE(hi.source_document_id, hq.source_document_id, q.id)"
+_DOCUMENT_ID = "COALESCE(hi.source_document_id, hq.source_document_id, q.id, inv.id)"
 # Para desempatar: el trabajo más reciente primero (fecha y, el mismo día, número).
-# El de la app, con la secuencia rellena a siete cifras: solo se usa para ordenar.
+# Los de la app, con la secuencia rellena a siete cifras: solo se usa para ordenar.
+# Con CASE, porque ``concat`` de valores nulos no da NULL sino «--».
 _RECENCY = (
     "c.issue_date, COALESCE(hi.number, hq.number, "
-    "concat(q.series, '-', q.year, '-', lpad(q.number::text, 7, '0'))) AS number"
+    "CASE WHEN q.id IS NOT NULL "
+    "THEN concat(q.series, '-', q.year, '-', lpad(q.number::text, 7, '0')) END, "
+    "CASE WHEN inv.id IS NOT NULL "
+    "THEN concat(inv.series, '-', inv.issue_year, '-', lpad(inv.number::text, 7, '0')) END"
+    ") AS number"
 )
 _PER_DOCUMENT_TIES = "line_position NULLS FIRST, id"
 _TIES = "issue_date DESC, number DESC, document_id, line_position NULLS FIRST, id"
@@ -195,7 +208,9 @@ SELECT c.id, c.document_kind, c.chunk_kind, c.line_position,
        c.customer_id, c.issue_date, c.amount, c.content,
        q.series AS quote_series, q.year AS quote_year, q.number AS quote_number,
        q.status AS quote_status,
-       CASE WHEN c.quote_version_id IS NULL
+       inv.series AS invoice_series, inv.issue_year AS invoice_year,
+       inv.number AS invoice_number, iqv.quote_id AS invoice_quote_id,
+       CASE WHEN c.quote_version_id IS NULL AND c.invoice_id IS NULL
             THEN COALESCE(jsonb_array_length(sd.suspicious_content) > 0, false)
             ELSE EXISTS (
                 SELECT 1 FROM source_documents origin
@@ -219,6 +234,10 @@ SELECT c.id, c.document_kind, c.chunk_kind, c.line_position,
         ON qv.tenant_id = c.tenant_id AND qv.id = c.quote_version_id
     LEFT JOIN quotes q
         ON q.tenant_id = qv.tenant_id AND q.id = qv.quote_id
+    LEFT JOIN invoices inv
+        ON inv.tenant_id = c.tenant_id AND inv.id = c.invoice_id
+    LEFT JOIN quote_versions iqv
+        ON iqv.tenant_id = inv.tenant_id AND iqv.id = inv.quote_version_id
     LEFT JOIN source_documents sd
         ON sd.tenant_id = c.tenant_id
        AND sd.id = COALESCE(hi.source_document_id, hq.source_document_id)
@@ -254,6 +273,9 @@ class _Details:
     suspicious: bool
     quote_number: str | None = None
     quote_status: QuoteStatus | None = None
+    invoice_number: str | None = None
+    invoice_quote_id: QuoteId | None = None
+    origin: SearchOrigin = SearchOrigin.HISTORICAL
 
 
 class HybridPostgresSearch:
@@ -302,8 +324,8 @@ class HybridPostgresSearch:
         """Una transacción de solo lectura, en una sola instantánea, con la cuenta fijada."""
         async with self._engine.connect() as conn, conn.begin():
             await conn.execute(_SNAPSHOT)
-            await conn.execute(_TIMEOUT)
-            await conn.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})
+            await set_statement_timeout(conn, STATEMENT_TIMEOUT)
+            await set_tenant(conn, tenant_id)
             yield conn
 
     async def _rankings(
@@ -438,6 +460,7 @@ async def _details(
     rows = await conn.execute(text(_DETAILS), {"tenant_id": tenant_id, "ids": ids})
     return {
         row.id: _Details(
+            origin=_origin(row),
             document_kind=DocumentKind(row.document_kind),
             kind=ChunkKind(row.chunk_kind),
             line_position=row.line_position,
@@ -450,9 +473,25 @@ async def _details(
             if row.quote_number is None
             else str(DocumentNumber(Series(row.quote_series), row.quote_year, row.quote_number)),
             quote_status=None if row.quote_status is None else QuoteStatus(row.quote_status),
+            invoice_number=None
+            if row.invoice_number is None
+            else str(
+                DocumentNumber(Series(row.invoice_series), row.invoice_year, row.invoice_number)
+            ),
+            invoice_quote_id=None
+            if row.invoice_quote_id is None
+            else QuoteId(row.invoice_quote_id),
         )
         for row in rows
     }
+
+
+def _origin(row: Row[Any]) -> SearchOrigin:
+    if row.quote_status is not None:
+        return SearchOrigin.APP_QUOTE
+    if row.invoice_number is not None:
+        return SearchOrigin.APP_INVOICE
+    return SearchOrigin.HISTORICAL
 
 
 def _hit(
@@ -472,7 +511,7 @@ def _hit(
     first = chunks[0][1]
     return SearchHit(
         document_id=document.document_id,
-        origin=SearchOrigin.HISTORICAL if first.quote_status is None else SearchOrigin.APP_QUOTE,
+        origin=first.origin,
         document_kind=first.document_kind,
         customer_id=first.customer_id,
         issue_date=first.issue_date,
@@ -494,4 +533,6 @@ def _hit(
         suspicious=any(detail.suspicious for _, detail in chunks),
         quote_number=first.quote_number,
         quote_status=first.quote_status,
+        invoice_number=first.invoice_number,
+        invoice_quote_id=first.invoice_quote_id,
     )

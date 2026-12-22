@@ -123,7 +123,7 @@ Bajo el texto de cada respuesta que citó entidades; si no citó ninguna (una pr
 |                                            |
 | Fuentes                                    |
 |  [candado] Factura F-2026-0011             |
-|            Marta López · 04/03/2026        |
+|            Marta López · 04/03/2026      > |   <- enlace a /facturas/:id
 |  [archivo] Factura 2025-014                |
 |            Reformas López · 14/03/2025     |
 |            (Del histórico)               > |   <- enlace a /documentos/:id
@@ -134,8 +134,8 @@ Bajo el texto de cada respuesta que citó entidades; si no citó ninguna (una pr
 ```
 
 - Contenedor: `<section aria-label>` con `h3` visual «Fuentes» (`text-sm`, `text-muted`) y `<ul>` sin viñetas.
-- **Fila con enlace (solo documento del histórico).** `router-link` a `/documentos/:id`; toda la fila es el objetivo (≥ 44 px), texto `text-primary` con subrayado, chevron al final, `BaseBadge tone="neutral"` «Del histórico» (decisión 3 de 05). Nombre accesible: «Factura 2025-014, Reformas López, 14/03/2025, del histórico». Enfocar y pasar el puntero cambia el subrayado y el color de fondo (`surface-alt`) y muestra el anillo de foco.
-- **Fila sin enlace (factura emitida, presupuesto, cliente).** `<li>` con texto en `text-text`, sin subrayado, sin chevron, sin cambio al pasar el puntero ni al tocar, sin `tabindex`. Icono pequeño (`text-muted`, `aria-hidden`): candado para factura emitida con Kapataz (coherente con 05: el candado es de la factura emitida), documento para presupuesto, persona para cliente. Un presupuesto en borrador lleva `BaseBadge tone="draft"` «Borrador» (borde discontinuo, se entiende sin leer).
+- **Fila con enlace (documento del histórico, factura emitida y presupuesto).** `router-link` a `/documentos/:id`, `/facturas/:id` o `/presupuestos/:id`; toda la fila es el objetivo (≥ 44 px), texto `text-primary` con subrayado y chevron al final. El documento del histórico lleva además `BaseBadge tone="neutral"` «Del histórico» (decisión 3 de 05), y un presupuesto en borrador, `BaseBadge tone="draft"` «Borrador» (borde discontinuo, se entiende sin leer). Nombre accesible: «Factura 2025-014, Reformas López, 14/03/2025, Del histórico»; con la insignia «Borrador», también la dice. Enfocar y pasar el puntero cambia el subrayado y el color de fondo (`surface-alt`) y muestra el anillo de foco. La factura y el presupuesto enlazan desde la fase 2.8a del Bloque 8 (`docs/08` §12.2, CA-FA-54); hasta entonces no tenían pantalla y eran texto.
+- **Fila sin enlace (cliente).** `<li>` con texto en `text-text`, sin subrayado, sin chevron, sin cambio al pasar el puntero ni al tocar, sin `tabindex`. Icono pequeño (`text-muted`, `aria-hidden`), como en las filas con enlace: candado para factura emitida con Kapataz (coherente con 05: el candado es de la factura emitida), documento para presupuesto y documento del histórico, persona para cliente.
 - **Etiquetas:** «Factura {número}», «Presupuesto {número}», «Cliente: {nombre}»; segunda línea «{cliente} · {fecha}». Fecha `dd/mm/aaaa` con el módulo de formato (`lib/format`). Textos largos se parten en 2 líneas (`break-words`); nunca se recortan con puntos suspensivos.
 - **Límite visual:** se muestran 5. Si hay más, botón secundario de 44 px «Ver las {n} fuentes» (`aria-expanded`) que muestra el resto sin mover el foco. Si el servidor dice que ni siquiera envió todas: línea `text-muted` «Hay más documentos de los que se muestran aquí.»
 - **Orden:** el del servidor (aparición en el turno). Sin números `[1]` en el texto de la respuesta en este bloque: el modelo no escribe citas; el bloque «Fuentes» es la cita.
@@ -403,7 +403,7 @@ Comprobables con pruebas de componente y de la vista (`qa-testing`). Se citan co
 **Fuentes**
 - CA-CH-23. Cada respuesta con fuentes muestra «Fuentes» y una lista; sin fuentes, no hay encabezado ni lista.
 - CA-CH-24. Una fuente de documento del histórico es un `<a href="/documentos/{id}">` con su insignia «Del histórico»; su nombre accesible incluye número, cliente y fecha.
-- CA-CH-25. Una fuente de factura emitida, presupuesto o cliente no contiene `<a>`, no es enfocable, no tiene `role="link"` ni `cursor-pointer`, y no tiene chevron ni subrayado. Un presupuesto en borrador lleva la insignia «Borrador».
+- CA-CH-25. Una fuente de cliente no contiene `<a>`, no es enfocable, no tiene `role="link"` ni `cursor-pointer`, y no tiene chevron ni subrayado. Un presupuesto en borrador lleva la insignia «Borrador». Desde la fase 2.8a del Bloque 8, la factura emitida y el presupuesto enlazan a su pantalla (CA-FA-54 de `docs/08`).
 - CA-CH-26. Con más de 5 fuentes se ven 5 y «Ver las {n} fuentes» (`aria-expanded`) muestra el resto sin perder el foco; con `sources_truncated` aparece la línea de «Hay más documentos…».
 - CA-CH-27. Ni el texto de la respuesta ni las fuentes muestran referencias internas (`c1`, `d3`, `f2`, `p1`) ni UUID.
 

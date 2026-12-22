@@ -30,16 +30,16 @@ emitida y un histórico aprobado: nada de eso puede salir en las consultas de A.
 """
 
 import asyncio
+import itertools
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
 
 from kapataz.application.ports.persistence import UnitOfWorkFactory
-from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.codes import CorrectionType, InvoiceType, RecipientType
 from kapataz.domain.billing.ids import InvoiceId, PaymentId, QuoteId, QuoteLineId, QuoteVersionId
@@ -56,15 +56,17 @@ from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import ExtractionId
 from kapataz.domain.documents.source_document import SourceDocument, TextSource
 from kapataz.infrastructure.clock import FrozenClock
-from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
-from tests.billing_support import GENERAL, SEED_AT, SYSTEM, create_account, synthetic_dni
+from tests.billing_support import GENERAL, SEED_AT, DirectIssue, create_account, synthetic_dni
 from tests.documents_support import Historical, add_document, new_document
 from tests.integration.conftest import APP_ROLE, TestDatabase
 from tests.unit.domain.document_factories import ext_line, extraction, vat_row
 
 ISSUE_AT = datetime(2026, 11, 18, 10, 0, tzinfo=UTC)
 TODAY = datetime(2026, 12, 4, 10, 0, tzinfo=UTC)
+# Cada emisión, un milisegundo después de la anterior: el saldo lo lleva la más
+# antigua de las que lo comparten, y a la misma hora lo decidiría el UUID.
+_LATER = (timedelta(milliseconds=n) for n in itertools.count())
 CUADRO = "Cuadro eléctrico"
 
 
@@ -193,7 +195,7 @@ async def issue(factory: UnitOfWorkFactory, draft: Invoice) -> Invoice:
         await uow.set_tenant(draft.tenant_id)
         await uow.invoices.add_draft(draft)
         await uow.commit()
-    use_case = IssueInvoice(factory, FrozenClock(ISSUE_AT), NullBillingRecordSubmission(), SYSTEM)
+    use_case = DirectIssue(factory, FrozenClock(ISSUE_AT + next(_LATER)))
     return (await use_case.execute(draft.tenant_id, draft.id)).invoice
 
 

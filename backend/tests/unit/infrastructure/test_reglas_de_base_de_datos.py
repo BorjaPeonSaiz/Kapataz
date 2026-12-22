@@ -21,11 +21,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from kapataz.application.errors import (
     ApprovalHistoricalMismatchError,
+    BillingRuleError,
     DatabaseRuleError,
     HistoricalReadOnlyError,
     IssuedInvoiceImmutableError,
 )
-from kapataz.infrastructure.persistence.sql_errors import rule_of
+from kapataz.infrastructure.persistence.sql_errors import BILLING_RULES, rule_of
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
 
 _ROW = "Failing row contains (Construcciones Ruiz, B12345674)"
@@ -123,6 +124,20 @@ def test_la_regla_sale_como_error_de_la_aplicacion_con_su_slug(
     assert isinstance(error.__cause__, DBAPIError)
 
 
+@pytest.mark.req("RN-F-01")
+@pytest.mark.req("RN-F-04")
+@pytest.mark.req("RN-F-07")
+@pytest.mark.parametrize("sqlstate", BILLING_RULES)
+def test_las_reglas_de_facturacion_salen_con_un_solo_problema_generico(
+    engine: AsyncEngine, sqlstate: str
+) -> None:
+    # El dominio las comprueba antes: si salta una, es un error nuestro (docs/08 §2).
+    error = _raised_in_block(engine, sqlstate, "RN-F-01: un contador solo avanza de uno en uno.")
+
+    assert type(error) is BillingRuleError
+    assert (error.slug, error.sqlstate) == ("regla-de-facturacion-incumplida", sqlstate)
+
+
 @pytest.mark.req("RF-IN-09")
 @pytest.mark.owasp("A09")
 def test_el_log_lleva_el_sqlstate_sin_el_texto_de_postgresql(
@@ -138,7 +153,7 @@ def test_el_log_lleva_el_sqlstate_sin_el_texto_de_postgresql(
 
 
 @pytest.mark.req("RF-IN-09")
-@pytest.mark.parametrize("sqlstate", ["KZF07", "KZF99", "23505"])
+@pytest.mark.parametrize("sqlstate", ["KZF99", "23505"])
 def test_un_sqlstate_sin_traduccion_sigue_como_error_de_la_base_de_datos(
     engine: AsyncEngine, sqlstate: str
 ) -> None:

@@ -254,8 +254,8 @@ def test_la_misma_factura_a_la_vez_se_emite_una_vez_sin_consumir_numero(app_fact
     [
         pytest.param(ISSUE_AT, ISSUE_AT + timedelta(days=1), id="mismo-anio"),
         pytest.param(
-            datetime(2026, 12, 31, 12, 0, tzinfo=UTC),
-            datetime(2027, 1, 1, 12, 0, tzinfo=UTC),
+            datetime(2025, 12, 31, 12, 0, tzinfo=UTC),
+            datetime(2026, 1, 1, 12, 0, tzinfo=UTC),
             id="cambio-de-anio",
         ),
     ],

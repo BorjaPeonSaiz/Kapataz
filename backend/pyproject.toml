@@ -53,6 +53,9 @@ dependencies = [
     # logotipo. Solo los importa infrastructure.pdf.
     "pillow==13.0.0",
     "reportlab==5.1.0",
+    # Excel del libro de facturas (RF-FA-09, D10 de la propuesta 02), fijado: las
+    # pruebas comprueban cómo escribe un Decimal. Solo lo importa infrastructure.export.
+    "xlsxwriter==3.3.6",
 ]
 
 [project.scripts]
@@ -206,6 +209,12 @@ ignore_missing_imports = true
 module = ["fontTools", "fontTools.*"]
 ignore_missing_imports = true
 
+# xlsxwriter no publica tipos (sin py.typed), y sus anotaciones no admiten un
+# Decimal, que sí escribe: lo comprueba tests/unit/infrastructure/test_libro_de_facturas.py.
+[[tool.mypy.overrides]]
+module = ["xlsxwriter", "xlsxwriter.*"]
+ignore_missing_imports = true
+
 # asyncpg no publica tipos: solo tools/seed_demo.py lo importa, para capturar los
 # errores de conexión que SQLAlchemy no envuelve (S3-08).
 [[tool.mypy.overrides]]
@@ -270,6 +279,7 @@ forbidden_modules = [
     "pdfminer",
     "pypdfium2",
     "reportlab",
+    "xlsxwriter",
     "presidio_analyzer",
     "spacy",
 ]
@@ -296,6 +306,7 @@ forbidden_modules = [
     "pdfminer",
     "pypdfium2",
     "reportlab",
+    "xlsxwriter",
     "presidio_analyzer",
     "spacy",
 ]
@@ -307,6 +318,14 @@ name = "Solo infrastructure.pdf abre y genera PDF (ADR-010, T-42)"
 type = "protected"
 protected_modules = ["pdfplumber", "pdfminer", "pypdfium2", "reportlab"]
 allowed_importers = ["kapataz.infrastructure.pdf"]
+
+# RF-FA-09: la regla de los textos peligrosos de una hoja de cálculo vive en ese
+# adaptador; ningún otro módulo escribe un Excel.
+[[tool.importlinter.contracts]]
+name = "Solo infrastructure.export escribe hojas de cálculo (RF-FA-09)"
+type = "protected"
+protected_modules = ["xlsxwriter"]
+allowed_importers = ["kapataz.infrastructure.export"]
 
 # ADR-005 y ADR-030: el SDK de Anthropic solo se usa en el adaptador, que solo
 # acepta SanitizedPrompt. No hay otro camino hacia la API de Claude.

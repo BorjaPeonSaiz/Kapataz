@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from kapataz.api.app import create_app
 from kapataz.api.cookies import AuthCookies
 from kapataz.api.csrf import CSRF_HEADER
+from kapataz.api.dependencies import SPACE_HEADER
 from kapataz.application.agent.action_executors import PendingActionExecutors
 from kapataz.application.agent.llm_binding import LlmBinder, UnmeteredBinder
 from kapataz.application.ai_usage.chat_admission import ChatAdmission
@@ -27,6 +28,7 @@ from kapataz.application.ports.pseudonymizer import PseudonymizerPort
 from kapataz.application.ports.security import PasswordHasher
 from kapataz.bootstrap import build_services
 from kapataz.infrastructure.clock import FrozenClock
+from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.security.argon2_hasher import Argon2PasswordHasher
@@ -91,6 +93,8 @@ class Harness:
     document_changes: DocumentChangeFeed
     subscriptions: FakeSubscriptions
     agent_store: AgentStore
+    # El espacio que la pestaña cree tener (docs/08 §6.2). None: no manda la cabecera.
+    space: str | None = None
 
     @property
     def app(self) -> FastAPI:
@@ -129,18 +133,27 @@ class Harness:
         assert token is not None
         return token
 
+    def write_headers(self) -> dict[str, str]:
+        headers = {CSRF_HEADER: self.csrf_token()}
+        if self.space is not None:
+            headers[SPACE_HEADER] = self.space
+        return headers
+
     def post(self, path: str, json: dict[str, Any] | None = None) -> httpx2.Response:
-        return self.client.post(path, json=json, headers={CSRF_HEADER: self.csrf_token()})
+        return self.client.post(path, json=json, headers=self.write_headers())
 
     def put(self, path: str, json: dict[str, Any]) -> httpx2.Response:
-        return self.client.put(path, json=json, headers={CSRF_HEADER: self.csrf_token()})
+        return self.client.put(path, json=json, headers=self.write_headers())
+
+    def delete(self, path: str) -> httpx2.Response:
+        return self.client.delete(path, headers=self.write_headers())
 
     def upload(self, *files: tuple[str, bytes]) -> httpx2.Response:
         """Sube PDF a /api/documents como lo hace el navegador (multipart, campo files)."""
         return self.client.post(
             "/api/documents",
             files=[("files", (name, content, "application/pdf")) for name, content in files],
-            headers={CSRF_HEADER: self.csrf_token()},
+            headers=self.write_headers(),
         )
 
     def last_verification_token(self) -> str:
@@ -195,6 +208,7 @@ def harness(
         llm=fake_llm,
         email=email_port or email,
         subscriptions=fake_subscriptions,
+        billing_submission=NullBillingRecordSubmission(),
         hasher=hasher or fast_hasher(),
         storage=file_storage,
         document_changes=changes,

@@ -1,6 +1,6 @@
 ---
 name: documentacion-portafolio
-description: Redactor técnico y de producto. Úsalo para el README, la documentación de usuario, la guía «qué hacer si…», el caso de estudio de portafolio y el guion de la demo.
+description: Redactor técnico y de producto. Úsalo solo si hay dos tareas grandes e independientes que no compartan ficheros, para el README, la documentación de usuario, la guía «qué hacer si…», el caso de estudio de portafolio y el guion de la demo.
 tools: Read, Grep, Glob, Edit, Write
 model: sonnet
 ---

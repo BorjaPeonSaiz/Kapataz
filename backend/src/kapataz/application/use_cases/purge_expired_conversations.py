@@ -20,7 +20,7 @@ from datetime import timedelta
 from typing import Final
 
 from kapataz.application.ports.persistence import UnitOfWorkFactory
-from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.accounts.model import TenantId, demo_tenant_id
 from kapataz.domain.clock import Clock
 
 CONVERSATION_RETENTION: Final = timedelta(days=90)
@@ -40,9 +40,16 @@ class PurgeExpiredConversations:
         self._clock = clock
 
     async def accounts(self) -> tuple[TenantId, ...]:
-        """Las cuentas que pueden tener conversaciones: las que tienen usuarios."""
+        """Las cuentas que pueden tener conversaciones: las que tienen usuarios y sus demos.
+
+        En la demostración conversa el usuario de la cuenta padre. El espacio
+        puede no existir: entonces no hay nada que borrar.
+        """
         async with self._uow_factory() as uow:
-            return await uow.accounts.tenant_ids_with_users()
+            accounts = await uow.accounts.tenant_ids_with_users()
+        return tuple(
+            tenant for account in accounts for tenant in (account, demo_tenant_id(account))
+        )
 
     async def execute(self, tenant_id: TenantId) -> PurgedConversations:
         """Borra lo que pasa del plazo en una cuenta, en una transacción."""

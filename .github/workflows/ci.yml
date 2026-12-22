@@ -221,8 +221,13 @@ jobs:
       - name: pip-audit
         # Falla con cualquier vulnerabilidad conocida (pip-audit no filtra por
         # severidad). El propio paquete kapataz no está en PyPI y se omite.
+        # CVE-2026-137940 (Pillow 13.0.0, sin versión corregida): solo afecta a
+        # la división y el módulo de ImageMath, que Kapataz no usa. Borja,
+        # 22/12/2026; se quita al salir la corrección (docs/pendientes.md).
         working-directory: backend
-        run: uv run --frozen pip-audit --skip-editable --progress-spinner off
+        run: >-
+          uv run --frozen pip-audit --skip-editable --progress-spinner off
+          --ignore-vuln CVE-2026-137940
       - name: bandit
         working-directory: backend
         run: uv run --frozen bandit -c pyproject.toml -r src --severity-level high

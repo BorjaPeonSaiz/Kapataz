@@ -198,7 +198,7 @@ flowchart LR
 |---|---|---|---|
 | `domain/` | Entidades, objetos de valor, reglas RN, el puerto `Clock` | Biblioteca estándar | `application`, `infrastructure`, `api`, FastAPI, SQLAlchemy, SDK `anthropic`, librerías de E/S |
 | `application/` | Casos de uso, orquestador del agente, DTO, puertos de los adaptadores (`application/ports`) y funciones puras que no son reglas de negocio, como el troceado y la fusión RRF de la búsqueda (`application/search`) | `domain` | `infrastructure`, `api` |
-| `infrastructure/` | PostgreSQL y SQLAlchemy, búsqueda (texto de PostgreSQL y pgvector), Claude, seudonimización, embeddings (fastembed), Whisper, pdfplumber, Tesseract, ReportLab, ficheros, email, pagos, cola de tareas, Verifactu | `domain`, `application` (puertos) | `api` |
+| `infrastructure/` | PostgreSQL y SQLAlchemy, búsqueda (texto de PostgreSQL y pgvector), Claude, seudonimización, embeddings (fastembed), Whisper, pdfplumber, Tesseract, ReportLab, XlsxWriter, ficheros, email, pagos, cola de tareas, Verifactu | `domain`, `application` (puertos) | `api` |
 | `api/` | Routers, autenticación y contexto de cuenta, esquemas, errores RFC 9457, SSE | `application`, `infrastructure` | — |
 
 Reglas fijas:
@@ -221,6 +221,7 @@ import-linter hace cumplir estas fronteras en CI. La configuración está en `ba
 7. **La API no conoce la persistencia** (R4-08, S4-12): `kapataz.api` no importa `kapataz.infrastructure.persistence`, `sqlalchemy`, `asyncpg` ni `psycopg`.
 8. **Cada librería sensible, solo en su adaptador** (contratos `protected`, que valen para todo `kapataz`, también para otros adaptadores):
    - `pdfplumber`, `pdfminer`, `pypdfium2` y `reportlab`, solo en `kapataz.infrastructure.pdf` (ADR-010, T-42);
+   - `xlsxwriter`, solo en `kapataz.infrastructure.export` (RF-FA-09);
    - `anthropic`, solo en `kapataz.infrastructure.llm` (ADR-005, ADR-030);
    - `fastembed`, y lo que trae (`onnxruntime`, `huggingface_hub` y `tokenizers`, con un contrato `forbidden` aparte), solo en `kapataz.infrastructure.embeddings` (ADR-007, LLM03): el adaptador comprueba la huella del modelo antes de cargarlo y no usa la red;
    - `pgvector`, solo en `kapataz.infrastructure.persistence` (ADR-007), que declara la columna `vector` en `tables.py`. Los vectores viajan como texto en SQL (`vector_literal`), así que ni `HybridPostgresSearch` ni el repositorio del índice necesitan la librería. El contrato lo añade la fase 2.3 del Bloque 5;
@@ -289,6 +290,8 @@ Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 | `PdfTextPort` | `PdfPlumberReader`, `FakePdfText` | | `pdf` |
 | `OcrPort` | `TesseractOcr`, `FakeOcr` | Fotos de tiques | `pdf` |
 | `PdfRenderPort` (`render(CommercialDocument) -> bytes`; presupuesto, factura y rectificativa) | `ReportLabRenderer`, `FakePdfRender` | | `pdf` |
+| `InvoiceBookReader` (`uow.invoice_book`: las emitidas de un periodo, para exportarlas; RF-FA-09) | `SqlInvoiceBook`; en las pruebas unitarias, el doble en memoria | | `persistence` |
+| `InvoiceBookWriter` (`write(InvoiceBook, formato) -> bytes`) | `InvoiceBookFiles` (Excel y CSV) | | `export` |
 | `SearchPort` | `HybridPostgresSearch` (texto, pgvector y RRF); en las pruebas, el mismo adaptador sobre PostgreSQL con `FakeEmbeddings` | | `search` |
 | `BillingRecordSubmissionPort` | `NullBillingRecordSubmission` hasta el Bloque 12; después `VerifactuProviderSubmission` | `VerifactuAeatSubmission` (envío directo como colaborador social) | `fiscal` |
 | `SubscriptionPort` | `StripeSubscriptions`, `FakeSubscriptions` | Otra pasarela | `payments` |
@@ -303,8 +306,10 @@ Puntos de diseño:
 - `LlmPort` solo acepta `SanitizedPrompt`. Un texto sin seudonimizar no compila contra el puerto, y si la seudonimización falla no se envía nada (ADR-030).
 - `BillingRecordSubmissionPort` existe desde el Bloque 2. La emisión ya lo llama; el adaptador nulo no hace nada hasta el Bloque 12 (ADR-012).
 - Cambiar de proveedor de IA, de pasarela o de envío a la AEAT es cambiar un adaptador, no el dominio.
-- `PdfRenderPort` (`application/ports/pdf_render.py`, Bloque 7) recibe un `CommercialDocument` ya calculado: partes (`DocumentParty`, sin datos personales en el `repr`), líneas, base, filas de IVA (`DocumentTaxRow`, con el tipo pendiente como `None`), total, y lo propio de cada clase (validez y versión del presupuesto; vencimiento, retención, importe a pagar e IBAN de la factura). Lleva `is_draft` (marca «BORRADOR», P4) e `is_demo` (marca de demostración, P9). El adaptador no calcula ningún importe (RN-02): los trae el caso de uso desde `quote_totals` o la factura. `issuer` puede faltar (datos del profesional sin rellenar) y las líneas de un borrador pueden ir sin precio; `totals_notes` lleva las notas que van bajo los totales.
+- `PdfRenderPort` (`application/ports/pdf_render.py`, Bloque 7) recibe un `CommercialDocument` ya calculado: partes (`DocumentParty`, sin datos personales en el `repr`), líneas, base, filas de IVA (`DocumentTaxRow`, con el tipo pendiente como `None`), total, y lo propio de cada clase (validez y versión del presupuesto; vencimiento, fase, fecha de operación, retención, garantía, importe a pagar, IBAN y lo que rectifica, en la factura; el número falta en su borrador). Lleva `is_draft` (marca «BORRADOR», P4) e `is_demo` (marca de demostración, P9). El adaptador no calcula ningún importe (RN-02): los trae el caso de uso desde `quote_totals` o la factura. `issuer` puede faltar (datos del profesional sin rellenar) y las líneas de un borrador pueden ir sin precio; `totals_notes` lleva las notas que van bajo los totales.
   - Lo usan `RenderQuotePdf` (`GET /api/quotes/{id}/pdf?version=n`, una lectura: no cambia el estado) y, para la hoja previa al envío, `GetQuoteSendSummary` (`GET /api/quotes/{id}/send-summary`). Enviar es aparte: `POST /api/quotes/{id}/send`.
+  - Y `RenderInvoicePdf` (`GET /api/invoices/{id}/pdf`). Las partes de una factura emitida y de un presupuesto enviado salen siempre de su copia (`Invoice.issuer` y `recipient`, `QuoteVersion.parties`), no de los datos de hoy (ADR-010).
+- El libro de facturas (`GET /api/invoices/export` y `/export/summary`) lo arma `GetInvoiceBook` con los importes guardados; los totales usan la regla de lo facturado del dominio (`net_invoiced`, ADR-017), la misma que el chat. `InvoiceBookFiles` solo escribe, y guarda los textos como texto para que no se ejecuten como fórmulas.
 - `SearchPort` y `EmbeddingPort` (ADR-007, Bloque 5) se describen a continuación.
 
 #### `SearchPort` y `EmbeddingPort` (Bloque 5)
@@ -420,13 +425,22 @@ erDiagram
     billing_records |o--o| billing_records : "encadena con el anterior"
     billing_chain_heads |o--o| billing_records : "apunta al último"
     invoices ||--o{ payments : "se cobra con"
+    payments ||--o| payment_voids : "se anula con"
 
+    professional {
+        fk tenant_id PK "una fila por cuenta"
+        text iban
+        int payment_days "30 por defecto"
+        text invoice_series "F por defecto"
+        int lock_version
+    }
     customers {
         id id PK
         fk tenant_id FK
         text tax_id "único por cuenta cuando existe"
         enum tax_id_type
         text tax_id_country
+        int lock_version "bloqueo optimista"
     }
     catalog_items {
         id id PK
@@ -454,6 +468,7 @@ erDiagram
         int validity_days "30 por defecto"
         date valid_until "solo enviada"
         timestamptz sent_at "inmutable, KZQ02"
+        text issuer_y_recipient "copia al enviar"
     }
     quote_lines {
         id id PK
@@ -469,7 +484,9 @@ erDiagram
         fk tenant_id FK
         enum actor "user, agent_confirmed, system"
         enum event_type
+        enum subject_kind "quote, invoice"
         id subject_id "sin FK"
+        fk user_id FK "de la cuenta o de su padre, KZA02"
         jsonb details "sin texto libre"
     }
     invoices {
@@ -501,14 +518,19 @@ erDiagram
         cents total_amount "base más cuota"
         cents amount_due "importe a cobrar"
         date due_date
+        text issuer_contact "copia al emitir"
+        int lock_version "solo el borrador"
     }
     invoice_lines {
         id id PK
         fk tenant_id FK
         fk invoice_id FK
         enum origin "quote, additional, prior_invoice"
+        text unit
         bool is_material
         bool outside_works
+        fk rectified_invoice_id FK "por diferencias: la línea que corrige"
+        int rectified_position
     }
     invoice_corrections {
         fk tenant_id FK
@@ -544,8 +566,15 @@ erDiagram
         id id PK
         fk tenant_id FK
         fk invoice_id FK
+        enum kind "payment, refund"
         date paid_at
         enum method "cash, card, transfer, bizum, cheque, deposit"
+    }
+    payment_voids {
+        fk payment_id PK "una por movimiento"
+        fk tenant_id FK
+        fk user_id FK
+        timestamptz voided_at
     }
     submission_authorizations {
         id id PK
@@ -579,6 +608,25 @@ erDiagram
 - `audit_events`: columnas, `CHECK`, RLS y el trigger de solo inserción `KZA01` en ADR-035. `kapataz_app` solo tiene `SELECT` e `INSERT`.
 - `pending_actions`: `result_kind` (`CHECK IN ('quote', 'invoice', 'payment')`) y `result_id`, las dos nulas o las dos con valor, y solo con `status = 'executed'`; `KZR04` deja escribirlas solo en la transición de confirmada a ejecutada y `kapataz_app` gana `UPDATE (result_kind, result_id)`.
 - **Relleno de lo que cargó `seed_demo`:** en las versiones no actuales y en la actual de un presupuesto que no está en borrador, `sent_at = created_at`; `validity_days = valid_until − created_at::date` si cabe en 1..365, y si no, 30; en los borradores, `valid_until = NULL`. `seed_demo` no carga medianas: si hubiera alguna línea con mediana, la migración falla en vez de inventar su rango, como hizo la 0004 con `KZF14`.
+
+**Facturas, «Mis datos» y demostración (migración 0021, Bloque 8; ADR-024, ADR-033, ADR-035 y ADR-037).** Ninguna factura emitida ni versión enviada cambia: sus columnas nuevas quedan vacías.
+
+- `professional`: `payment_days` (de 0 a 365), `invoice_series` (nunca `P` ni `R`) y `lock_version`. En las demostraciones ya cargadas, la serie pasa a `FK`. `customers` e `invoices` ganan también `lock_version`. Guardar con uno antiguo da `DataModifiedError` (409, `datos-modificados`).
+- `sessions.in_demo`: en qué espacio trabaja la sesión (ADR-024, «Entrar en la demostración»).
+- `recipient_type` admite `rented_dwelling`, en presupuestos y facturas (ADR-033).
+- `invoices` guarda una copia del nombre comercial, el teléfono, el email y el IBAN del emisor, y `quote_versions`, de las dos partes enteras. Un `CHECK` impide rellenarlas en un borrador o en una versión sin enviar. Las rellenan las fases 2.2 y 2.5.
+- `invoice_lines.unit`, con las mismas reglas que la del presupuesto.
+- `payments.kind` y `payment_voids` (ADR-037): solo `SELECT` e `INSERT` para `kapataz_app`. `KZF10` rechaza un movimiento sobre una factura sin emitir.
+- `audit_events`: los eventos de la facturación y `subject_kind = 'invoice'`.
+- `KZA02` (`check_user_of_account`): el usuario de `conversations`, `agent_runs`, `audit_events` y `payment_voids` es de la cuenta de la fila o de su cuenta padre. Es `AFTER`, para que RLS rechace antes.
+- **Vuelta atrás:** se niega con `KZF00` si hay datos que el esquema anterior no sabe guardar.
+
+**Rectificativas (migración 0023, Bloque 8; ADR-037).** No toca ninguna fila.
+
+- `invoice_lines.rectified_invoice_id` y `rectified_position`: la línea que corrige cada una de una rectificativa por diferencias, con clave foránea dentro de la cuenta. Sin ellas, una segunda corrección restaría otra vez lo ya corregido.
+- `ck_invoices_works_recipient` deja que el borrador de una rectificativa guarde el destinatario y la vivienda de la factura que corrige, aunque cite un presupuesto.
+- La vuelta atrás se niega con `KZF00` si hay alguna rectificativa que use lo anterior.
+
 - `submission_authorizations` guarda la autorización de cada cuenta para enviar sus registros (RF-VF-07): a favor de quién, tipo de firma, documento firmado guardado con `FileStoragePort`, fecha de firma, revocación y fecha hasta la que se conserva bloqueada (RN-12). Se crea en el Bloque 12.
 
 ### 5.3 Documentos, búsqueda y agente
@@ -781,8 +829,8 @@ stateDiagram-v2
 - El trigger de inmutabilidad actúa en la BD: un `UPDATE` por SQL directo sobre una factura emitida falla, aunque no pase por el código.
 - El borrado de un espacio de demostración lo hace una función de mantenimiento que solo actúa sobre ese tipo de cuenta.
 - **Alta del espacio de demostración** (migración 0004, ADR-024): la cuenta padre fijada inserta su espacio por la política solo de `INSERT` `demo_space_from_parent`; el trigger `tenants_check_hierarchy` (`SECURITY INVOKER`) exige un padre visible y `standard` y deja inmutables `id`, `kind` y `parent_tenant_id`; el rol de la aplicación solo tiene `UPDATE (name)` en `tenants`. Antes de crear el índice único y el trigger, la migración bloquea `tenants` y falla con `KZF14` si alguna fila existente ya los incumple (S3-R-05).
-- **Códigos de error de los triggers** (SQLSTATE de clase `KZ`): `KZF00` es `TRUNCATE` y `KZFnn` sigue el número de la regla `RN-F-nn` (migración 0003). `KZF14` es el de `tenants_check_hierarchy` (migración 0004), el primero libre fuera del tramo de RN-F-01 a RN-F-13: una futura RN-F-14 tendrá que tomar otro código. `KZF08` (migración 0005) lleva dos reglas, RN-F-08 (el histórico y las extracciones no se modifican) y RN-08 (aprobado si y solo si tiene histórico); el mensaje de cada trigger empieza por la etiqueta de su regla (`RN-08:`, `RN-F-08:`). `KZR04` es el de `pending_actions_check_update` (RN-04, migración 0017) y `KZU28`, el de un periodo que no es el inicio de un mes en `global_ai_usage` (ADR-028). La migración 0019 añade `KZQ01` (número, serie, año o cliente de un presupuesto), `KZQ02` (versión enviada o sus líneas) y `KZA01` (`audit_events` solo de inserción).
-- **Traducción de los códigos:** la unidad de trabajo (`infrastructure/persistence/sql_errors.py`) convierte `KZF02`, `KZF08`, `KZR04`, `KZQ01`, `KZQ02` y `KZA01` en errores de la aplicación con su slug (`DatabaseRuleError` en `application/errors.py`): `factura-emitida-inmutable`, `historico-no-modificable` o, para RN-08, `cambio-de-estado-de-documento-no-permitido`. Del mensaje solo lee esa etiqueta, nunca el resto. Los demás códigos siguen como error interno. La API no importa la persistencia (contrato de import-linter; R4-08, S4-12).
+- **Códigos de error de los triggers** (SQLSTATE de clase `KZ`): `KZF00` es `TRUNCATE` y `KZFnn` sigue el número de la regla `RN-F-nn` (migración 0003). `KZF14` es el de `tenants_check_hierarchy` (migración 0004), el primero libre fuera del tramo de RN-F-01 a RN-F-13: una futura RN-F-14 tendrá que tomar otro código. `KZF08` (migración 0005) lleva dos reglas, RN-F-08 (el histórico y las extracciones no se modifican) y RN-08 (aprobado si y solo si tiene histórico); el mensaje de cada trigger empieza por la etiqueta de su regla (`RN-08:`, `RN-F-08:`). `KZR04` es el de `pending_actions_check_update` (RN-04, migración 0017) y `KZU28`, el de un periodo que no es el inicio de un mes en `global_ai_usage` (ADR-028). La migración 0019 añade `KZQ01` (número, serie, año o cliente de un presupuesto), `KZQ02` (versión enviada o sus líneas) y `KZA01` (`audit_events` solo de inserción). La 0021 añade `KZA02` (usuario de otra cuenta) y `KZF10` (cobro o devolución sobre una factura sin emitir, RN-F-10). La 0022 amplía `KZF04` a las fechas de otros años de la serie y a las futuras.
+- **Traducción de los códigos:** la unidad de trabajo (`infrastructure/persistence/sql_errors.py`) convierte en errores de la aplicación, con su slug (`DatabaseRuleError` en `application/errors.py`), `KZF02`, `KZF08`, `KZR04`, `KZQ01`, `KZQ02` y `KZA01`: `factura-emitida-inmutable`, `historico-no-modificable` o, para RN-08, `cambio-de-estado-de-documento-no-permitido`. Las demás reglas de facturación (`KZF00`, `KZF01`, `KZF03`, `KZF04`, `KZF07`, `KZF10` y `KZF12`) comparten `regla-de-facturacion-incumplida` desde el Bloque 8: el dominio las comprueba antes, así que ver una es un error nuestro. Del mensaje solo lee esa etiqueta, nunca el resto. Los demás códigos siguen como error interno. La API no importa la persistencia (contrato de import-linter; R4-08, S4-12).
 
 ---
 
@@ -906,7 +954,7 @@ Antes de la primera llamada, cada ejecución reserva su presupuesto. Si lo ya ga
 
 ## 7. Flujo de emisión de factura
 
-El caso de uso `IssueInvoice` (Bloque 2) convierte un borrador en una factura numerada e inmutable. Todo ocurre en **una sola transacción**: si algo falla, se deshace entero y no se consume número, así que no quedan huecos (RN-F-01). El diagrama es el flujo previsto con el router; hoy `IssueInvoice` existe y está probado, pero no está conectado en `bootstrap.py` ni tiene router: se conecta en los Bloques 7 y 8, con el `SystemInfo` configurable (NIF de KodigoLab y número de instalación).
+El caso de uso `IssueInvoice` (Bloque 2) convierte un borrador en una factura numerada e inmutable. Todo ocurre en **una sola transacción**: si algo falla, se deshace entero y no se consume número, así que no quedan huecos (RN-F-01). Desde la fase 2.2 del Bloque 8 se emite con `POST /api/invoices/{id}/issue`, y el bloque `SistemaInformatico` de cada registro (`SystemInfo`) sale de los ajustes: `SYSTEM_PRODUCER_NAME`, `SYSTEM_PRODUCER_TAX_ID`, `INSTALLATION_NUMBER` y el commit como versión (ADR-032). Sin el NIF del productor se usa uno ficticio, y la app no arranca así con la emisión real abierta.
 
 ```mermaid
 sequenceDiagram
@@ -919,9 +967,11 @@ sequenceDiagram
     participant RF as BillingRecordSubmissionPort
     participant K as Clock
 
-    U->>R: Emitir el borrador, tras la pantalla de confirmación
-    R->>UC: Identificador del borrador y contexto de cuenta
+    U->>R: Emitir el borrador, con el lock_version, el número y la fecha que vio en la hoja
+    R->>UC: Borrador, usuario y lo confirmado
+    UC->>UC: Suscripción activa (RN-12)
     UC->>DB: BEGIN y fijar la cuenta en la transacción
+    UC->>DB: Tipo de cuenta: con la emisión real cerrada, solo la demostración (RN-13)
     UC->>DB: SELECT ... FOR UPDATE del borrador, con RLS (bloqueo 1)
     alt El borrador no existe o es de otra cuenta
         DB-->>UC: Sin filas
@@ -933,10 +983,10 @@ sequenceDiagram
         UC->>DB: SELECT ... FOR UPDATE en series_counters por cuenta, serie y año (bloqueo 3)
         DB-->>UC: Fila del contador bloqueada y última fecha de expedición de la serie
         UC->>DB: Leer profesional, cliente y versión del presupuesto
-        UC->>D: missing_to_issue: todo lo que falta, de una vez (RN-F-06)
+        UC->>D: issue_summary: el mismo resumen que la hoja de confirmación
         UC->>D: issue con el siguiente número: RN-F-06, RN-F-04 y RN-F-13
-        alt Falta un dato, la fecha no vale o el IVA no encaja
-            D-->>UC: Error de dominio
+        alt Falta un dato, la serie choca, el número o la fecha ya no son los confirmados, la fecha no vale o el IVA no encaja
+            D-->>UC: Error, y si cambió lo confirmado, con el resumen nuevo
             UC->>DB: ROLLBACK y se liberan los bloqueos
             UC-->>R: problem+json con el motivo
         else Validación correcta
@@ -945,9 +995,10 @@ sequenceDiagram
             UC->>D: Crear BillingRecord de alta con contenido canónico y huella SHA-256 encadenada con el de la cabeza
             UC->>DB: Guardar el BillingRecord
             UC->>DB: Actualizar billing_chain_heads con el nuevo BillingRecord
+            UC->>DB: Si sale de un presupuesto, SELECT ... FOR UPDATE de su fila y nuevo estado (bloqueo 4)
+            UC->>DB: Evento de emisión en audit_events (RF-FA-08, ADR-035)
             UC->>RF: Registrar el BillingRecord
             Note over RF: NullBillingRecordSubmission no hace nada hasta el Bloque 12
-            UC->>DB: Evento de emisión en audit_events (pendiente, RF-FA-08)
             UC->>DB: COMMIT y se liberan los bloqueos
             UC-->>R: Factura emitida
         end
@@ -957,13 +1008,19 @@ sequenceDiagram
 Notas:
 
 - El número se asigna al emitir, nunca al crear el borrador (RF-FA-02).
-- Orden de los bloqueos: la fila del borrador, la cabeza de la cadena de la cuenta y el contador de la serie. Toda operación que añade un `BillingRecord` (alta, subsanación o anulación) bloquea la cabeza antes que el contador, siempre en ese orden y en la misma transacción (RN-F-07). Así, dos emisiones simultáneas no enlazan con el mismo registro anterior aunque sean de series distintas (F y R), y ninguna espera a otra en orden inverso.
-- Las comprobaciones se hacen con todo bloqueado y en un solo sitio, el dominio. RN-F-04 se comprueba con el contador ya bloqueado, para que una emisión simultánea no pueda colarse entre la comprobación y el número. La lista de datos que faltan (RN-F-06) sale de `missing_to_issue`, la misma que usará la pantalla de confirmación.
+- Orden de los bloqueos: la fila del borrador, la cabeza de la cadena de la cuenta, el contador de la serie y la fila del presupuesto. Toda operación que añade un `BillingRecord` (alta, subsanación o anulación) bloquea la cabeza antes que el contador, siempre en ese orden y en la misma transacción (RN-F-07). Así, dos emisiones simultáneas no enlazan con el mismo registro anterior aunque sean de series distintas (F y R), y ninguna espera a otra en orden inverso.
+- Las comprobaciones se hacen con todo bloqueado y en un solo sitio, el dominio. RN-F-04 se comprueba con el contador ya bloqueado, para que una emisión simultánea no pueda colarse entre la comprobación y el número. La lista de datos que faltan (RN-F-06) sale de `missing_to_issue`, la misma que enseña la pantalla de confirmación.
+- **Lo que se confirma es lo que se emite.** `GET /api/invoices/{id}/issue-summary` y la emisión usan la misma función (`issue_summary`). Si entre una y otra cambia el número, la fecha o el exceso aceptado sobre lo pendiente del presupuesto (RN-F-11), no se emite: 409 `resumen-de-emision-desactualizado` con el resumen nuevo. Un toque doble emite una vez; el segundo recibe 409 `factura-emitida-inmutable`.
+- **Serie.** Es la de «Mis datos» al emitir; el borrador no la compromete y una rectificativa va siempre en la suya. Si coincide con la de facturas importadas del mismo año, no se emite (Borja, 16/12/2026): 409 `serie-no-disponible`. «Mis datos» bloquea la cabeza de la cadena al guardar, así que la serie no cambia a media emisión.
+- **Facturas de un presupuesto.** La fila del presupuesto se bloquea antes de calcular el resumen: lo pendiente y lo que resta la fase final salen de sus otras facturas, que no pueden cambiar a media emisión. La final no se emite a cero ni en negativo, ni con restas que ya no coinciden con lo emitido: 409 `fase-no-disponible` con el motivo (`docs/08` §8.3).
+- **Estado del presupuesto** (RF-PR-04). Sale de sus facturas (`domain/billing/quote_billing.py`) y se recalcula al emitir una y al borrar un borrador. Sin factura final, lo cierra «Dar la obra por facturada», con el evento `quote_billing_closed` (ADR-035).
+- **Cobros y rectificativas** (ADR-037). Cobrar, devolver, anular y crear el borrador de una rectificativa bloquean la cabeza de la cadena, como la emisión: el saldo y lo que queda facturado no cambian mientras se comprueban. El saldo lo calcula el dominio (`invoice_balance`) y, para los listados, `balance_sql` con la misma regla; `test_saldo_en_sql` compara los dos.
+- **RN-F-04 en la base de datos** (migración 0022). El contador rechaza con `KZF04` una fecha anterior a la de otro año de la misma serie y una posterior a mañana. El día de margen cubre la diferencia entre el calendario español y el de la base de datos, que va en UTC.
 - La fecha de expedición es la del calendario español: la hora del `Clock` se pasa a `Europe/Madrid` (`spain_date`, en `domain/spain_time.py`) y de ahí salen el año del contador (RN-F-01) y la comparación de RN-F-04. Una factura emitida a las 00:30 en Madrid es de ese día aunque en UTC sea el anterior. Canarias queda pendiente del asesor fiscal (ADR-012).
 - Si la factura sale de un presupuesto, `IssueInvoice` lee su versión y el dominio copia de ella el tipo de destinatario y la antigüedad de la vivienda, igual que copia las partes. Con esos datos comprueba que el 10 % o la inversión del sujeto pasivo caben (RN-F-13); si no, la emisión se deshace como cualquier otro error de dominio.
 - Las emisiones concurrentes de la misma cuenta esperan a esos bloqueos. La prueba del Bloque 2 lanza 20 emisiones en paralelo, en una cuenta y en varias, y exige cero huecos y cero duplicados. También lanza emisiones simultáneas de las series F y R en la misma cuenta y exige que la cadena no se bifurque.
 - Tras el `COMMIT`, el trigger impide cualquier `UPDATE` o `DELETE` de los campos fiscales (RN-F-02). Corregir una factura es emitir una rectificativa (RN-F-03).
-- El `BillingRecord` usa desde el Bloque 2 los campos de `RegistroAlta`. La huella sigue desde el Bloque 2 el algoritmo oficial de la AEAT (ADR-012). El Bloque 12 lo convierte a XML y lo envía. `kapataz verify-billing-chain` (Bloque 8) comprueba la cadena.
+- El `BillingRecord` usa desde el Bloque 2 los campos de `RegistroAlta`. La huella sigue desde el Bloque 2 el algoritmo oficial de la AEAT (ADR-012). El Bloque 12 lo convierte a XML y lo envía. `kapataz-admin verify-billing-chain` (Bloque 8) comprueba la cadena y, además, que el contenido de cada registro cuadra con su factura.
 - Los importes del borrador ya vienen calculados por el dominio (RN-01 a RN-03). La emisión no recalcula con el LLM ni acepta totales externos.
 
 ---

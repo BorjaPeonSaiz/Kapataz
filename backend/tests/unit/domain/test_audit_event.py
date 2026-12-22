@@ -15,6 +15,8 @@ from kapataz.domain.audit.model import (
     AuditSubjectKind,
     details_from_json,
 )
+from kapataz.domain.billing.codes import BillingPhase, CorrectionType
+from kapataz.domain.billing.payment import PaymentMethod
 from kapataz.infrastructure.clock import FrozenClock
 
 pytestmark = pytest.mark.req("RF-FA-08")
@@ -161,4 +163,75 @@ def test_las_listas_cerradas():
         "quote_accepted",
         "quote_rejected",
         "quote_expired",
+        "quote_billing_closed",
+        "invoice_issued",
+        "corrective_issued",
+        "invoice_draft_created",
+        "invoice_draft_deleted",
+        "payment_registered",
+        "payment_voided",
+        "refund_registered",
     }
+
+
+# ------------------------------------------------------------------ facturación (Bloque 8)
+
+PAYMENT = uuid4()
+
+
+@pytest.mark.parametrize(
+    ("event_type", "details"),
+    [
+        (AuditEventType.INVOICE_DRAFT_CREATED, {}),
+        (AuditEventType.INVOICE_DRAFT_CREATED, {"source_quote_id": QUOTE}),
+        (AuditEventType.INVOICE_DRAFT_DELETED, {}),
+        (AuditEventType.INVOICE_ISSUED, {"phase_type": BillingPhase.ADVANCE}),
+        (AuditEventType.CORRECTIVE_ISSUED, {"correction_type": CorrectionType.SUBSTITUTION}),
+        (AuditEventType.PAYMENT_REGISTERED, {"payment_id": PAYMENT, "method": PaymentMethod.CASH}),
+        (AuditEventType.REFUND_REGISTERED, {"payment_id": PAYMENT, "method": PaymentMethod.CASH}),
+        (AuditEventType.PAYMENT_VOIDED, {"payment_id": PAYMENT}),
+    ],
+)
+def test_los_eventos_de_la_factura_van_y_vuelven_de_json(event_type, details):
+    event = record(event_type, details=details)
+    assert event.subject_kind is AuditSubjectKind.INVOICE
+    assert details_from_json(event_type, AuditActor.USER, event.details_json()) == details
+
+
+@pytest.mark.req("RN-04")
+@pytest.mark.parametrize(
+    ("event_type", "details"),
+    [
+        (AuditEventType.INVOICE_ISSUED, {"phase_type": BillingPhase.FULL}),
+        (AuditEventType.CORRECTIVE_ISSUED, {"correction_type": CorrectionType.DIFFERENCE}),
+        (AuditEventType.INVOICE_DRAFT_DELETED, {}),
+        (AuditEventType.PAYMENT_VOIDED, {"payment_id": PAYMENT}),
+    ],
+)
+def test_el_agente_no_emite_ni_borra_ni_anula(event_type, details):
+    with pytest.raises(InvalidAuditEventError):
+        record(
+            event_type,
+            AuditActor.AGENT_CONFIRMED,
+            details={**details, "pending_action_id": uuid4()},
+        )
+
+
+@pytest.mark.owasp("LLM02")
+@pytest.mark.parametrize(
+    ("event_type", "details"),
+    [
+        (AuditEventType.INVOICE_ISSUED, {}),
+        (AuditEventType.INVOICE_ISSUED, {"phase_type": "texto libre"}),
+        (AuditEventType.PAYMENT_REGISTERED, {"payment_id": PAYMENT, "method": "Ana Gil"}),
+        (AuditEventType.PAYMENT_VOIDED, {"payment_id": PAYMENT, "motivo": "se equivocó"}),
+    ],
+)
+def test_los_detalles_de_la_factura_tampoco_llevan_texto_libre(event_type, details):
+    with pytest.raises(InvalidAuditEventError):
+        record(event_type, details=details)
+
+
+def test_dar_por_facturada_la_obra_es_un_evento_del_presupuesto():
+    event = record(AuditEventType.QUOTE_BILLING_CLOSED, details={"version": 2})
+    assert event.subject_kind is AuditSubjectKind.QUOTE

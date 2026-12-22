@@ -129,6 +129,7 @@ def customer_out(customer: Customer) -> CustomerOut:
         name=customer.name,
         tax_id=None if customer.tax_id is None else str(customer.tax_id),
         address=customer.address,
+        lock_version=customer.lock_version,
     )
 
 

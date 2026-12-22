@@ -3,7 +3,8 @@ import { computed } from "vue";
 
 const props = withDefaults(
   defineProps<{
-    variant?: "primary" | "secondary" | "ghost" | "danger";
+    /** `fiscal` solo para Emitir y Rectificar (docs/02 §Diseño, docs/08 §1): tinta y candado. */
+    variant?: "primary" | "secondary" | "ghost" | "danger" | "fiscal";
     type?: "button" | "submit" | "reset";
     /** El botón principal mide 48 px; el resto, 44 px. */
     size?: "md" | "lg";
@@ -27,6 +28,9 @@ const variantClasses = {
     "bg-transparent text-primary border-2 border-transparent hover-hover:hover:bg-surface-alt active:bg-surface-alt",
   danger:
     "bg-danger text-on-danger border-2 border-transparent hover-hover:hover:opacity-90 active:opacity-90",
+  // Borde doble: la forma lo distingue del primario aunque no se vea el color (RNF-10).
+  fiscal:
+    "bg-issued text-on-issued border-[5px] border-double border-on-issued hover-hover:hover:opacity-90 active:opacity-90",
 } as const;
 
 function onClick(event: MouseEvent) {
@@ -66,6 +70,19 @@ function onClick(event: MouseEvent) {
         stroke="currentColor"
         stroke-width="3"
         stroke-linecap="round"
+      />
+    </svg>
+    <svg
+      v-else-if="variant === 'fiscal'"
+      class="h-5 w-5 shrink-0"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      aria-hidden="true"
+      data-testid="fiscal-lock"
+    >
+      <path
+        fill-rule="evenodd"
+        d="M10 2a4 4 0 0 0-4 4v2H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1h-1V6a4 4 0 0 0-4-4Zm2 6V6a2 2 0 1 0-4 0v2h4Z"
       />
     </svg>
     <slot />

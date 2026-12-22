@@ -188,6 +188,7 @@ def test_un_registro_no_se_borra_ni_como_propietario(app_factory, database):
         "series_counters",
         "billing_chain_heads",
         "payments",
+        "payment_voids",
     ],
 )
 def test_las_tablas_fiscales_no_se_vacian(database, table):
@@ -197,6 +198,26 @@ def test_las_tablas_fiscales_no_se_vacian(database, table):
         run_sql(database, OWNER_ROLE, f"TRUNCATE {table} CASCADE")
     assert getattr(raised.value.orig, "sqlstate", None) == "KZF00"
     assert "RN-F-02" not in str(raised.value)
+
+
+@pytest.mark.req("RN-F-10")
+@pytest.mark.req("RF-FA-08")
+@ROLES
+def test_no_se_anota_un_cobro_sobre_un_borrador(app_factory, database, role):
+    tenant_id = asyncio.run(create_account(app_factory))
+    customer_id = asyncio.run(add_customer(app_factory, tenant_id))
+    draft_id = asyncio.run(add_draft(app_factory, tenant_id, customer_id))
+
+    with pytest.raises(DBAPIError, match="RN-F-10") as raised:
+        run_sql(
+            database,
+            role,
+            "INSERT INTO payments (id, tenant_id, invoice_id, amount, paid_at, method, "
+            "created_at) VALUES (:id, :tenant, :invoice, 100, '2026-12-16', 'cash', now())",
+            {"id": uuid4(), "tenant": tenant_id, "invoice": draft_id},
+            tenant_id=tenant_id,
+        )
+    assert getattr(raised.value.orig, "sqlstate", None) == "KZF10"
 
 
 @pytest.mark.req("RN-F-07")
@@ -247,7 +268,7 @@ def test_el_rol_de_la_app_no_borra_lo_que_no_debe(database):
         APP_ROLE,
         "SELECT t, has_table_privilege(current_user, t, 'DELETE') "
         "FROM unnest(ARRAY['billing_records', 'invoice_corrections', 'series_counters', "
-        "'billing_chain_heads', 'payments', 'invoices', 'invoice_lines']) AS t",
+        "'billing_chain_heads', 'payments', 'payment_voids', 'invoices', 'invoice_lines']) AS t",
     )
     assert dict(rows) == {
         "billing_records": False,
@@ -255,6 +276,7 @@ def test_el_rol_de_la_app_no_borra_lo_que_no_debe(database):
         "series_counters": False,
         "billing_chain_heads": False,
         "payments": False,
+        "payment_voids": False,
         # Solo para borradores: el trigger impide borrar una emitida.
         "invoices": True,
         "invoice_lines": True,

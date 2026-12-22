@@ -5,7 +5,13 @@ import { nextTick, ref, useId } from "vue";
 
 export type MenuItem = { key: string; label: string };
 
-defineProps<{ label: string; buttonLabel: string; items: MenuItem[] }>();
+defineProps<{
+  label: string;
+  buttonLabel: string;
+  items: MenuItem[];
+  /** La página actual es una de las del menú (navegación): el botón lo dice con aria-current. */
+  current?: boolean;
+}>();
 const emit = defineEmits<{ select: [key: string] }>();
 
 const uid = useId();
@@ -68,6 +74,8 @@ function pick(key: string) {
       :aria-expanded="open"
       :aria-controls="open ? menuId : undefined"
       :aria-label="label"
+      :aria-current="current ? 'page' : undefined"
+      :class="current ? 'border-primary bg-surface-alt' : ''"
       @click="toggle"
     >
       {{ buttonLabel }}

@@ -4,12 +4,15 @@ Solo rellenan lo que cada prueba no necesita mirar; lo que se comprueba se
 pasa siempre de forma explícita.
 """
 
-from datetime import UTC, date, datetime
+import dataclasses
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import uuid4
 
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.billing_record import SystemInfo
+from kapataz.domain.billing.calculation import InvoiceTotals
 from kapataz.domain.billing.codes import (
     BillingPhase,
     CorrectionType,
@@ -18,11 +21,16 @@ from kapataz.domain.billing.codes import (
     RecipientType,
 )
 from kapataz.domain.billing.ids import InvoiceId, QuoteLineId, QuoteVersionId
-from kapataz.domain.billing.invoice import CorrectiveInvoice, Invoice, RectifiedInvoice
+from kapataz.domain.billing.invoice import (
+    CorrectiveInvoice,
+    Invoice,
+    IssuedAmounts,
+    RectifiedInvoice,
+)
 from kapataz.domain.billing.line_item import LineItem
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import DocumentNumber, Series
-from kapataz.domain.billing.party import Party
+from kapataz.domain.billing.party import Party, PartyCopy, SentParties
 from kapataz.domain.billing.quantity import Quantity
 from kapataz.domain.billing.quote import QuoteVersion
 from kapataz.domain.billing.tax import TaxRate, VatTreatment
@@ -36,6 +44,10 @@ CUSTOMER = CustomerId(uuid4())
 # NIF sintéticos con el dígito de control correcto (ADR-020).
 ISSUER = Party("Reformas Ejemplo", TaxId("12345678Z"), "Calle Mayor 1, 28001 Madrid")
 RECIPIENT = Party("Cliente Ejemplo", TaxId("B12345674"), "Avenida del Puerto 2, 46021 Valencia")
+# Lo mínimo para enviar un presupuesto: hay «Mis datos» (docs/07 §6.2).
+SENT_PARTIES = SentParties(
+    recipient=PartyCopy("Cliente Ejemplo"), issuer=PartyCopy("Reformas Ejemplo")
+)
 GENERAL = VatTreatment.taxed(TaxRate.general())
 REDUCED = VatTreatment.taxed(TaxRate.reduced())
 SYSTEM = SystemInfo(
@@ -148,6 +160,42 @@ def issue(
         last_issue_date=None,
         quote_version=version,
     )
+
+
+def issue_at[T: Invoice](invoice: T, sequence: int, *, due: date | None = None) -> T:
+    """Emite ``invoice`` un minuto después de la anterior: ``sequence`` es su orden."""
+    dated = invoice.with_dates(operation_date=None, due_date=due)
+    return dated.issue(
+        number=DocumentNumber(invoice.series, TODAY.year, sequence),
+        issue_date=TODAY,
+        issued_at=NOW + timedelta(minutes=sequence),
+        issuer=ISSUER,
+        recipient=RECIPIENT,
+        last_issue_date=None,
+    )
+
+
+def stored_amounts(totals: InvoiceTotals) -> IssuedAmounts:
+    return IssuedAmounts(
+        base=totals.base,
+        tax=totals.tax,
+        total_amount=totals.total_amount,
+        withholding=totals.withholding,
+        guarantee=totals.guarantee,
+        amount_due=totals.amount_due,
+    )
+
+
+def invoice_fields(invoice: Invoice) -> dict[str, Any]:
+    return {field.name: getattr(invoice, field.name) for field in dataclasses.fields(invoice)}
+
+
+def reload_issued[T: Invoice](
+    invoice: T, *, issued_amounts: IssuedAmounts | None = None, **changes: Any
+) -> T:
+    """Lo que hace el repositorio al leer una emitida: sus campos y sus importes guardados."""
+    stored = issued_amounts or stored_amounts(invoice.totals)
+    return type(invoice)(**(invoice_fields(invoice) | changes), issued_amounts=stored)
 
 
 def corrective(

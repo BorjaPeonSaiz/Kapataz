@@ -1,9 +1,13 @@
 """``buscar_trabajos_similares``: trabajos parecidos, con la búsqueda híbrida (RF-CO-04).
 
-Busca en el histórico importado y en los presupuestos enviados con la app. Uno
-de la app sale con su propia referencia (``p1``, no ``d1``), la misma que da
+Busca en el histórico importado, en los presupuestos enviados con la app y en
+las facturas completas y finales que ha emitido. Un presupuesto de la app sale
+con su propia referencia (``p1``, no ``d1``), la misma que da
 ``listar_presupuestos``, y sirve como ``presupuesto_parecido`` en
-``proponer_presupuesto`` (RF-PR-02).
+``proponer_presupuesto`` (RF-PR-02). Una factura de la app sale como ``f1``,
+igual que en ``listar_facturas``; si viene de un presupuesto, lleva también la
+referencia de ese presupuesto, para que el modelo sepa que son la misma obra y
+pueda usarlo en una propuesta (Borja, 17/12/2026).
 
 El orquestador ya ha validado la ``descripcion`` y le ha restituido los
 seudónimos de nombre y de lugar (P-06): aquí se busca con el texto real, en
@@ -74,7 +78,8 @@ TOO_MANY_IN_HOUR: Final = (
     "Dile al autónomo que lo intente más tarde."
 )
 NO_RESULTS: Final = (
-    "No hay ningún trabajo parecido en el histórico importado ni en los presupuestos enviados."
+    "No hay ningún trabajo parecido en el histórico importado ni en los presupuestos y las "
+    "facturas de la app."
 )
 
 _KINDS: Final = {"factura": "factura", "presupuesto": "presupuesto"}
@@ -82,6 +87,7 @@ _DOCUMENT_TYPES: Final = {"factura": DocumentType.INVOICE, "presupuesto": Docume
 _REF_KINDS: Final = {
     SearchOrigin.HISTORICAL: RefKind.DOCUMENT,
     SearchOrigin.APP_QUOTE: RefKind.QUOTE,
+    SearchOrigin.APP_INVOICE: RefKind.INVOICE,
 }
 _PARTS: Final = {ChunkKind.DOCUMENT: "documento", ChunkKind.LINE: "linea"}
 
@@ -161,15 +167,15 @@ def _document(hit: SearchHit) -> Mapping[str, ToolValue]:
         match = "texto"
     else:
         match = "significado"
-    return {
-        # El número, solo el de un presupuesto de la app: del importado la búsqueda
-        # no lo trae. El nombre del cliente sale del turno si otra herramienta lo
-        # devolvió (``RefTable.entities``).
+    document: dict[str, ToolValue] = {
+        # El número, solo el de un presupuesto o una factura de la app: del importado
+        # la búsqueda no lo trae. El nombre del cliente sale del turno si otra
+        # herramienta lo devolvió (``RefTable.entities``).
         "documento": EntityRef(
             _REF_KINDS[hit.origin],
             hit.document_id,
             EntityInfo(
-                number=hit.quote_number,
+                number=hit.quote_number or hit.invoice_number,
                 issue_date=hit.issue_date,
                 document_type=_DOCUMENT_TYPES.get(hit.document_kind.value),
                 customer_id=hit.customer_id,
@@ -190,3 +196,7 @@ def _document(hit: SearchHit) -> Mapping[str, ToolValue]:
             for chunk in hit.chunks[:MAX_FRAGMENTS]
         ],
     }
+    if hit.invoice_quote_id is not None:
+        # La misma obra puede salir también como presupuesto (Borja, 17/12/2026).
+        document["presupuesto"] = EntityRef(RefKind.QUOTE, hit.invoice_quote_id)
+    return document

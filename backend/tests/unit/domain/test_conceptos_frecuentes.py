@@ -16,6 +16,7 @@ from kapataz.domain.catalog.concepts import (
     DismissedSuggestion,
     FrequentConcept,
     concept_key,
+    find_concept,
     frequent_concepts,
     same_concept,
 )
@@ -208,3 +209,28 @@ def test_una_sugerencia_descartada_no_vuelve(concept, unit, left):
 def test_no_se_descarta_un_concepto_vacio():
     with pytest.raises(InvalidCatalogItemError):
         DismissedSuggestion.of(" .. ", "ud")
+
+
+# --------------------------------------------- la línea que nombra el agente
+
+
+@pytest.mark.req("RF-FA-10")
+@pytest.mark.parametrize(
+    ("concept", "expected"),
+    [
+        ("punto de luz", 1),  # el mismo concepto, sin mayúsculas
+        ("Alicatado.", 0),  # con la puntuación del final
+        ("baño alicatado", None),  # no contiene todas sus palabras en ninguna
+        ("luz", None),  # dos líneas la contienen: no se adivina
+        ("enchufe doble", 3),  # todas sus palabras, en otro orden
+        ("", None),
+    ],
+)
+def test_la_linea_que_nombra_el_agente_es_la_unica_que_encaja(concept, expected):
+    lines = ["Alicatado", "Punto de luz", "Punto de luz exterior", "Doble enchufe de superficie"]
+    assert find_concept(lines, concept) == expected
+
+
+@pytest.mark.req("RF-FA-10")
+def test_con_dos_lineas_que_se_llaman_igual_no_se_elige_ninguna():
+    assert find_concept(["Punto de luz", "punto de luz"], "Punto de luz") is None

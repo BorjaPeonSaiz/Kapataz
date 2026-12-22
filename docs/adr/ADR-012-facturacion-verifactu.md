@@ -3,6 +3,7 @@
 - **Estado:** Propuesto
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-11-18. Borja aprueba calcular la huella con el algoritmo oficial desde el Bloque 2, en vez de en el Bloque 12. Rutas de las pruebas actualizadas al cerrar el Bloque 2. 2026-11-19: se documenta que la fecha de expedición se calcula en `Europe/Madrid` y que Canarias queda pendiente del asesor (cierre del Bloque 2, aprobado por Borja).
+- **Modificado:** 2026-12-16. Borja aprueba dónde se puede emitir hasta el Bloque 12 (D1 de la propuesta 02). Ver «Dónde se puede emitir». Se actualiza la situación normativa con el Real Decreto-ley 43/2026.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-FA-02, RF-FA-04, RF-FA-08, RF-VF-01, RF-VF-02, RF-VF-03, RF-VF-04, RF-VF-05, RF-VF-06, RF-VF-07, RN-12, RN-13, RN-F-01, RN-F-02, RN-F-03, RN-F-04, RN-F-06, RN-F-07
 - **Se cierra en:** Bloque 12
@@ -15,9 +16,10 @@ Kapataz emite facturas válidas desde la primera factura real, con el sistema VE
 
 - Normas de referencia: Real Decreto 1007/2023, Orden HAC/1177/2024 y especificaciones técnicas de la AEAT.
 - Según el Real Decreto-ley 15/2025, los productores solo pueden ofrecer sistemas adaptados desde el 29 de julio de 2025. Las sociedades deben usarlos antes del 1 de enero de 2027, y el resto, autónomos incluidos, antes del 1 de julio de 2027.
-- El 5 de octubre de 2026, Hacienda publicó la previsión de aplazar las obligaciones pendientes de empresarios y profesionales a octubre de 2028. No hay norma en el BOE y la AEAT sigue citando las fechas de 2027.
+- El 5 de octubre de 2026, Hacienda publicó la previsión de aplazar las obligaciones pendientes de empresarios y profesionales a octubre de 2028. A 11 de noviembre no había norma en el BOE.
 - Entendemos que ese aplazamiento no afecta a los productores, cuya obligación ya es exigible. La nota no lo dice de forma expresa: está pendiente de confirmar con el asesor fiscal.
-- La misma nota anuncia una segunda modificación de los ámbitos de aplicación y de aspectos técnicos, para converger con la factura electrónica y con ViDA. Hay que revisar las especificaciones de la AEAT antes de empezar el Bloque 12.
+- El Real Decreto-ley 43/2026 (BOE-A-2026-24701) recoge ese aplazamiento y lo liga al calendario de la factura electrónica: octubre de 2028, según fuentes no oficiales. No cambia los requisitos técnicos y mantiene un plazo propio para los productores. A 16 de diciembre de 2026 no hemos encontrado su convalidación en el BOE.
+- La nota del 5 de octubre anuncia una segunda modificación de los ámbitos de aplicación y de aspectos técnicos, para converger con la factura electrónica y con ViDA. Hay que revisar las especificaciones de la AEAT antes de empezar el Bloque 12.
 
 **Garantía de lanzamiento.** Verifactu se construye al final, pero ningún cliente real emite facturas hasta cerrar el Bloque 12, con la declaración responsable firmada y la validación de un asesor fiscal. Para garantizarlo, el registro está cerrado mientras queden pendientes legales (RN-13, plan maestro §1.5) y las cuentas habilitadas solo emiten facturas con la marca de demostración (RN-F-09).
 
@@ -56,6 +58,19 @@ Kapataz emite facturas válidas desde la primera factura real, con el sistema VE
 - Exportación de registros a petición de la Administración (RF-VF-05).
 - **Autorización de cada cliente** antes de su primera factura (RF-VF-07), guardada en `submission_authorizations`: Anexo I de la Resolución de 18 de diciembre de 2024, a favor de quien envía con su certificado (el proveedor, o KodigoLab si se hace colaborador social). Firma manuscrita con copia del DNI, certificado cualificado o firma electrónica avanzada, dentro de la app. Aceptar unas condiciones no sirve. No hace falta ningún trámite en la sede de la AEAT. Se conserva mientras dure la relación y cuatro años después (art. 66 de la Ley General Tributaria) y queda bloqueada tras el borrado de la cuenta (RN-12). Mientras no la otorgue, el usuario puede usar el resto de la app.
 - El proveedor de envío es subencargado del tratamiento.
+
+## Dónde se puede emitir (Borja, 16/12/2026)
+
+RN-13 limita las facturas al espacio de demostración mientras quede un pendiente legal. Hasta ahora lo decía la especificación, pero no lo impedía nada. Desde el Bloque 8 lo impide el servidor:
+
+- **`IssueInvoice` rechaza la emisión en una cuenta normal** (slug `emision-solo-en-demostracion`) mientras el ajuste `REAL_INVOICING_ENABLED` esté a falso, que es su valor por defecto. Se comprueba en el caso de uso, antes de ningún bloqueo, así que vale para la API, el agente y cualquier vía futura, y no gasta número.
+- **No se puede abrir por error:** si el ajuste está a verdadero y el envío a la AEAT sigue siendo `NullBillingRecordSubmission`, la app no arranca.
+- El tipo de cuenta se lee de `tenants.kind` en la misma transacción, nunca de la petición.
+- En una cuenta normal sí se pueden preparar borradores.
+
+**Descartado:** marcar también las facturas de las cuentas normales mientras haya pendientes legales. Es más corto, pero dejaría facturas falsas dentro de la cadena fiscal de una cuenta que después será real, y contradice RN-F-09.
+
+Esto no impide que los registros de la demostración se envíen algún día a la AEAT: esa guarda es del Bloque 12 (S6-12, P-07).
 
 ## Pendiente para cerrar
 
@@ -104,7 +119,7 @@ Kapataz emite facturas válidas desde la primera factura real, con el sistema VE
   - `tests/unit/domain/test_billing_record.py` (`test_subsanacion_y_anulacion_se_encadenan_en_la_misma_cadena_que_las_altas`): una subsanación y una anulación se encadenan en la misma cadena que las altas. `@pytest.mark.req("RN-F-07")`.
   - `tests/unit/domain/test_billing_record.py`: los tres ejemplos de §6 de la especificación de la huella dan exactamente las huellas publicadas por la AEAT. `@pytest.mark.req("RN-F-07")`.
   - `tests/unit/application/test_issue_invoice.py` (`test_la_fecha_de_expedicion_es_la_del_calendario_espanol`): el 31/12/2026 a las 23:30 UTC ya es 1 de enero en Madrid y la factura se numera en 2027. `@pytest.mark.req("RN-F-01")`.
-- **Bloque 8:** `kapataz verify-billing-chain` detecta una alteración hecha por SQL.
+- **Bloque 8:** `kapataz-admin verify-billing-chain --account-id` detecta una alteración hecha por SQL (fase 2.9b): `tests/integration/persistence/test_verificar_cadena_sql.py` (`test_a08_cadena_alterada_detectada`, con los triggers saltados por el dueño de las tablas) y `tests/unit/domain/test_chain_audit.py`, una prueba por clase de anomalía de la AEAT. Como la huella solo cubre unos pocos campos, el verificador compara además el contenido entero del registro con su factura: un nombre o un importe cambiados por SQL no tocan la huella, pero se detectan. Sale con 2 si hay anomalías, para la alerta periódica del Bloque 12. `@pytest.mark.req("RN-F-07")`. Una cuenta normal no puede emitir por la API ni por el agente, y no gasta número; con el ajuste abierto y el envío simulado, la app no arranca. `@pytest.mark.req("RN-13")`.
 - **Bloque 12:**
   - Huella y QR contrastados con la especificación oficial. `@pytest.mark.req("RF-VF-01")` y `@pytest.mark.req("RF-VF-02")`.
   - Rechazo con motivo visible y reintento de envío fallido. `@pytest.mark.req("RF-VF-04")`.

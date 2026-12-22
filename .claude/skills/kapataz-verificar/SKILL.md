@@ -1,6 +1,6 @@
 ---
 name: kapataz-verificar
-description: Verificación completa de Kapataz antes de un commit o PR. Estáticas del backend, pytest con un PostgreSQL desechable con los roles del CI, cobertura de domain/, frontend y seguimiento del CI tras el push. Úsala al cerrar una fase, al verificar el trabajo de un agente o antes de un push.
+description: Verificación completa de Kapataz antes de un commit o PR. Estáticas del backend, pytest con un PostgreSQL desechable con los roles del CI, cobertura de domain/, frontend, el job de seguridad del CI (gitleaks, Trivy, Semgrep y audits) y seguimiento del CI tras el push. Úsala al cerrar una fase, al verificar el trabajo de un agente o antes de un push.
 ---
 
 # Verificación completa de Kapataz
@@ -50,7 +50,7 @@ uv run coverage report --include="src/kapataz/domain/*" | grep TOTAL   # ≥ 90 
 docker stop kapataz-it-main
 ```
 
-Para siempre el contenedor, aunque fallen las pruebas. Las 14 saltadas habituales son por Windows o por Tesseract.
+Para siempre el contenedor, aunque fallen las pruebas. Las 14 saltadas habituales son por Windows o por Tesseract. Sin `TEST_DATABASE_URL`, las de integración se saltan con su motivo: más de 700 saltadas quiere decir que no han llegado a la base.
 
 ## 4. Frontend
 
@@ -59,29 +59,46 @@ Con PowerShell, desde una ruta con la unidad en mayúscula. Desde `/d/...`, vite
 ```powershell
 Set-Location 'D:\Trabajo\Trabajos\Kapataz\frontend'
 npm run type-check
-npx eslint .
+npx eslint --max-warnings 0 .
+npx prettier --check --end-of-line auto .
 npm run test:unit
 npm run build
 ```
 
-`npm run lint` incluye Prettier, que en Windows falla en 9 ficheros de configuración por CRLF (trampa conocida). Cualquier otro fallo de Prettier es real.
+No uses `npm run lint` en Windows: Prettier falla por los CRLF de la copia de trabajo (`core.autocrlf=true`; en el índice y en el CI son LF). Con `--end-of-line auto`, cualquier fallo de Prettier es real. Para arreglarlo, `npx prettier --write` solo sobre los ficheros cambiados: sobre una carpeta pasa a LF ficheros que no se han tocado.
 
-## 5. Antes del push, si se han tocado dependencias o el Dockerfile
+## 5. Antes de cada push: el job `seguridad`
 
-El job `seguridad` se detiene en el primer fallo, así que conviene probarlo todo en local. Las imágenes están fijadas en `.github/workflows/ci.yml` (`GITLEAKS_IMAGE` y `TRIVY_IMAGE`).
+El job `seguridad` se detiene en el primer fallo, así que un fallo tapa los de detrás: pásalo entero en local antes de cada push. Las imágenes están fijadas en `.github/workflows/ci.yml` (`GITLEAKS_IMAGE`, `TRIVY_IMAGE` y `SEMGREP_IMAGE`), y las órdenes de Semgrep son las de sus pasos: si cambian allí, cámbialas aquí.
 
 ```bash
+cd "d:/Trabajo/Trabajos/Kapataz"
 IMG=$(grep -m1 "GITLEAKS_IMAGE:" .github/workflows/ci.yml | awk '{print $2}')
 MSYS_NO_PATHCONV=1 docker run --rm -v "D:/Trabajo/Trabajos/Kapataz:/repo" "$IMG" git /repo --redact --no-banner
+# Trivy, sobre una copia de lo versionado y lo nuevo sin ignorar (lo que ve el CI).
+# Sobre la carpeta de trabajo montada desde Windows agota el tiempo; así tarda medio minuto.
+EXP=$(mktemp -d)
+git ls-files -co --exclude-standard -z | tar --null -T - -cf - 2>/dev/null | tar -xf - -C "$EXP"
 IMG=$(grep -m1 "TRIVY_IMAGE:" .github/workflows/ci.yml | awk '{print $2}')
-MSYS_NO_PATHCONV=1 docker run --rm -v "D:/Trabajo/Trabajos/Kapataz:/src:ro" "$IMG" fs --scanners vuln,secret,misconfig \
-  --severity HIGH,CRITICAL --exit-code 1 --skip-dirs /src/backend/.venv --skip-dirs /src/frontend/node_modules \
-  --no-progress --skip-version-check /src
-(cd backend && uv run --frozen pip-audit --skip-editable --progress-spinner off)
+MSYS_NO_PATHCONV=1 docker run --rm -v "$(cygpath -m "$EXP"):/src:ro" "$IMG" fs --scanners vuln,secret,misconfig \
+  --severity HIGH,CRITICAL --exit-code 1 --no-progress --skip-version-check /src
+rm -rf "$EXP"
+IMG=$(grep -m1 "SEMGREP_IMAGE:" .github/workflows/ci.yml | awk '{print $2}')
+MSYS_NO_PATHCONV=1 docker run --rm -v "D:/Trabajo/Trabajos/Kapataz:/src" -w /src "$IMG" semgrep scan --metrics=off \
+  --error --severity ERROR --config .semgrep/ --config p/python --config p/fastapi --config p/typescript \
+  --config p/javascript --config p/dockerfile --config p/github-actions --config p/secrets \
+  --exclude backend/src/kapataz/static --exclude backend/.venv --exclude frontend/node_modules
+MSYS_NO_PATHCONV=1 docker run --rm -v "D:/Trabajo/Trabajos/Kapataz:/src" -w /src "$IMG" semgrep scan --test \
+  --metrics=off --config .semgrep/kapataz.yml .semgrep/kapataz.py
+(cd backend && uv run --frozen pip-audit --skip-editable --progress-spinner off --ignore-vuln CVE-2026-137940)
+(cd backend && uv run --frozen bandit -c pyproject.toml -r src --severity-level high)
+(cd frontend && npm audit --audit-level=high)
 ```
 
-- gitleaks revisa todas las ramas: un falso positivo se ignora por su huella en el `.gitleaksignore` de `main`.
-- Una CVE de Debian en la imagen se arregla cambiando la fecha de `DEBIAN_SECURITY_REFRESH` en el `Dockerfile`.
+- Semgrep marca `text()` de SQLAlchemy con SQL armado aunque solo se interpolen constantes. Si los datos van como parámetros, `# nosemgrep` al final de la línea que solo tiene el `text(...)`, con la justificación encima. Sin id: con él, la línea pasa de 100 columnas, y en línea propia ruff lo toma por código comentado (ERA001).
+- pip-audit ignora CVE-2026-137940 de Pillow hasta que salga la corrección (`docs/pendientes.md`). npm audit solo falla con severidad alta; las 5 moderadas de las herramientas de desarrollo son conocidas.
+- gitleaks revisa todas las ramas: un falso positivo en una rama de trabajo bloquea cualquier PR hasta que su huella esté en el `.gitleaksignore` de `main`.
+- Trivy del job `imagen` puede fallar sin cambios nuestros cuando Debian publica un parche, porque la capa de paquetes sale de la caché. Se arregla cambiando la fecha de `DEBIAN_SECURITY_REFRESH` en el `Dockerfile`. Por eso, mira también el CI de `main` después de cada integración.
 
 ## 6. Tras el push
 

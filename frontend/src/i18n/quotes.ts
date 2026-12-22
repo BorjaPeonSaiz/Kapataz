@@ -121,6 +121,9 @@ export default {
       private: "Particular",
       privateHelp: "Persona que usa la vivienda para vivir, no para un negocio.",
       community: "Comunidad de propietarios",
+      rented_dwelling: "Dueño de una vivienda alquilada",
+      rented_dwellingHelp:
+        "Vivienda alquilada como vivienda habitual, sea el dueño una persona o una empresa. En vigor desde el 1 de diciembre de 2026.",
       business: "Empresa o profesional",
       why: "¿Por qué lo pregunto?",
       whyBody:
@@ -341,6 +344,7 @@ export default {
     recipient: "Para quién es la obra",
     dwelling: "Si la vivienda se terminó hace más de 2 años",
     lines: "Al menos una línea",
+    issuer: "Tus datos, en «Mis datos»: sin ellos, el PDF no dice de quién es",
     linePrice: "El precio de «{concept}»",
     linePriceUntitled: "El precio de una línea sin concepto",
     unknown: "Falta un dato: revisa el presupuesto.",
@@ -355,11 +359,14 @@ export default {
     modifyHelp: "Crea una versión nueva en borrador. La que ya enviaste no cambia.",
     continueVersion: "Seguir con la versión {n}",
     duplicate: "Duplicar",
+    invoice: "Facturar",
+    billing: "Ver lo facturado",
     blockedByDraft: "Tienes una versión nueva sin enviar. Envíala o descártala primero.",
     goDraft: "Ir a la versión nueva",
     recipient: {
       private: "Particular",
       community: "Comunidad de propietarios",
+      rented_dwelling: "Dueño de una vivienda alquilada",
       business: "Empresa o profesional",
       pending: "Sin indicar para quién es la obra",
     },

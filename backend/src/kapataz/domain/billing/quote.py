@@ -51,6 +51,7 @@ from kapataz.domain.billing.ids import QuoteId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.line_item import MAX_LINE_DESCRIPTION_LENGTH, LineItem
 from kapataz.domain.billing.money import Money, sum_money
 from kapataz.domain.billing.numbering import DocumentNumber
+from kapataz.domain.billing.party import SentParties
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.tax import TaxRate, VatTreatment
 from kapataz.domain.billing.works_vat import (
@@ -60,7 +61,7 @@ from kapataz.domain.billing.works_vat import (
     material_share,
     requires_dwelling_age,
 )
-from kapataz.domain.catalog.model import MAX_UNIT_LENGTH
+from kapataz.domain.catalog.model import MAX_UNIT_LENGTH, is_unit_text
 from kapataz.domain.catalog.usual_price import MIN_SAMPLES, UsualPrice
 from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import CustomerId
@@ -222,11 +223,6 @@ class ReplacedProposal:
             raise InvalidQuoteError("El precio de la mediana está dentro de su rango (RN-07).")
 
 
-def is_unit_text(value: str) -> bool:
-    """Si ``value`` vale como unidad de una línea («ud», «m2», «h»)."""
-    return is_trimmed_text(value, MAX_UNIT_LENGTH) and value.isprintable()
-
-
 @dataclass(frozen=True, slots=True, kw_only=True)
 class QuoteLine:
     """Línea de presupuesto. Puede quedar sin precio si no hay origen (RN-06).
@@ -321,6 +317,7 @@ class QuoteLine:
             outside_works=self.outside_works,
             origin=LineOrigin.QUOTE,
             quote_line_id=self.id,
+            unit=self.unit,
         )
 
 
@@ -344,6 +341,9 @@ class QuoteVersion:
     Con ``sent_at`` la versión es la que vio el cliente: tiene que estar
     completa (``missing_send_data`` vacío), y ``valid_until`` es el día del
     envío en España más esos días (D1 de ``docs/07``).
+
+    ``parties`` es la copia de las partes al enviarla (D11 del Bloque 8). Falta
+    en las enviadas antes de la migración 0021: su PDF usa los datos de hoy.
     """
 
     id: QuoteVersionId
@@ -359,6 +359,7 @@ class QuoteVersion:
     conditions: str | None = field(default=None, repr=False)
     validity_days: int = DEFAULT_VALIDITY_DAYS
     sent_at: datetime | None = None
+    parties: SentParties | None = None
 
     def __post_init__(self) -> None:
         if self.version < 1:
@@ -381,6 +382,8 @@ class QuoteVersion:
             self._check_sent(self.sent_at)
         elif self.valid_until is not None:
             raise InvalidQuoteError("La fecha de validez se fija al enviar (D1).")
+        elif self.parties is not None:
+            raise InvalidQuoteError("Las partes se copian al enviar.")
 
     def _check_sent(self, sent_at: datetime) -> None:
         if sent_at.tzinfo is None:
@@ -575,21 +578,34 @@ class Quote:
             return replace(self, versions=(*self.versions[:-1], version))
         return replace(self, versions=(*self.versions, version), status=QuoteStatus.DRAFT)
 
-    def send(self, *, clock: Clock) -> Self:
+    def missing_to_send(self, *, has_issuer: bool) -> tuple[MissingQuoteData, ...]:
+        """Qué falta para enviar la versión actual: lo suyo y, sin «Mis datos», el emisor.
+
+        El emisor se copia al enviar (D11): sin «Mis datos», el PDF enviado se
+        quedaría para siempre sin decir de quién es (``docs/07`` §6.2).
+        """
+        missing = self.current_version.missing_send_data()
+        return missing if has_issuer else (*missing, MissingQuoteData(MissingQuoteData.ISSUER))
+
+    def send(self, *, clock: Clock, parties: SentParties) -> Self:
         """El usuario lo comparte o lo descarga: pasa a enviado (RF-PR-08, P4).
 
         Fija la versión actual con la hora del envío, que es la fecha del
         presupuesto, y su validez desde ese día en España (D1). No se revierte
-        (D2): para retocarlo se crea una versión nueva.
+        (D2): para retocarlo se crea una versión nueva. ``parties`` es la copia
+        con la que se imprimirá siempre esta versión, y debe llevar emisor.
         """
         self._require(QuoteStatus.DRAFT)
         now = clock.now()
         current = self.current_version
-        missing = current.missing_send_data()
+        missing = self.missing_to_send(has_issuer=parties.issuer is not None)
         if missing:
             raise QuoteNotReadyToSendError(missing)
         sent = replace(
-            current, valid_until=current.valid_until_if_sent_on(spain_date(now)), sent_at=now
+            current,
+            valid_until=current.valid_until_if_sent_on(spain_date(now)),
+            sent_at=now,
+            parties=parties,
         )
         return replace(self, versions=(*self.versions[:-1], sent), status=QuoteStatus.SENT)
 

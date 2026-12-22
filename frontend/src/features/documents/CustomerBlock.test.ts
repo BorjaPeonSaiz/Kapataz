@@ -8,6 +8,7 @@ const maria = {
   name: "María Ruiz",
   tax_id: "12345678Z",
   address: "Calle Mayor 1",
+  lock_version: 0,
 };
 
 const mountBlock = (props: {

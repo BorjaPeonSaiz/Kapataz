@@ -258,7 +258,8 @@ async def _professional_contact_state(db) -> tuple[object, ...]:
 def test_la_0009_se_deshace_y_se_rehace(create_database):
     db = create_database()
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
-    complete = ("email,iban,phone,trade_name", 4, 1, True)
+    # Cuatro CHECK de la 0009 y tres de la 0021: plazo de pago, serie y lock_version.
+    complete = ("email,iban,phone,trade_name", 7, 1, True)
     assert asyncio.run(_professional_contact_state(db)) == complete
 
     asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0008_uso_de_ia")))
@@ -497,7 +498,8 @@ SELECT
 @pytest.mark.req("RNF-13")
 def test_la_0017_se_deshace_y_se_rehace(create_database):
     db = create_database()
-    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    # Hasta la 0020: la 0021 quita la unicidad de users, que ya no usa ninguna clave.
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0020_fragmentos_de_presupuestos")))
     complete = [
         (
             "agent_runs,agent_steps,conversation_messages,conversations,pending_actions",
@@ -511,7 +513,7 @@ def test_la_0017_se_deshace_y_se_rehace(create_database):
     asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0016_tareas_atascadas")))
     assert asyncio.run(_owner_sql(db, (_AGENT_STATE, {}))) == [(None, 0, None, 0)]
 
-    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0020_fragmentos_de_presupuestos")))
     assert asyncio.run(_owner_sql(db, (_AGENT_STATE, {}))) == complete
 
 
@@ -768,3 +770,257 @@ def test_la_0020_se_deshace_sin_los_fragmentos_de_presupuestos_y_se_rehace(creat
 
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
     assert asyncio.run(_owner_sql(db, (_CHUNKS_0020, {}))) == [(1, True, True, 0)]
+
+
+# ------------------------------------------------------------------ 0021
+
+_PARENT, _DEMO = uuid4(), uuid4()
+_USER = uuid4()
+_IDS_0021: dict[str, object] = {
+    "parent": _PARENT,
+    "demo": _DEMO,
+    "user": _USER,
+    "conversation": uuid4(),
+    "run": uuid4(),
+    "invoice": uuid4(),
+    "customer": uuid4(),
+    "payment": uuid4(),
+}
+_SEED_0020 = (
+    (
+        "INSERT INTO tenants (id, name, kind, parent_tenant_id, created_at) VALUES "
+        "(:parent, NULL, 'standard', NULL, now()), (:demo, NULL, 'demo', :parent, now())"
+    ),
+    (
+        "INSERT INTO professional (tenant_id, name, updated_at) VALUES "
+        "(:parent, 'Cuenta Ejemplo', now()), (:demo, 'Demo Ejemplo', now())"
+    ),
+    (
+        "INSERT INTO users (id, tenant_id, email, password_hash, created_at) "
+        "VALUES (:user, :parent, 'usuario@ejemplo.test', 'x', now())"
+    ),
+    (
+        "INSERT INTO customers (id, tenant_id, name, created_at) "
+        "VALUES (:customer, :demo, 'Cliente Ejemplo', now())"
+    ),
+    (
+        "INSERT INTO invoices (id, tenant_id, customer_id, status, invoice_type, series, "
+        "regime_key, operation_class, tax_rate, base_total, tax_total, total_amount, "
+        "withholding_amount, guarantee_amount, amount_due, created_at) "
+        "VALUES (:invoice, :demo, :customer, 'draft', 'F1', 'F', '01', 'S1', 21, "
+        "0, 0, 0, 0, 0, 0, now())"
+    ),
+)
+_DEMO_CONVERSATION = (
+    (
+        "INSERT INTO conversations (id, tenant_id, user_id, created_at, last_message_at) "
+        "VALUES (:conversation, :demo, :user, now(), now())"
+    ),
+    (
+        "INSERT INTO agent_runs (id, tenant_id, user_id, conversation_id, route, "
+        "prompt_version, prompt_hash, started_at) "
+        "VALUES (:run, :demo, :user, :conversation, 'chat', 'v1', repeat('a', 64), now())"
+    ),
+)
+_STATE_0021 = """
+SELECT
+    to_regclass('public.payment_voids') IS NOT NULL,
+    (SELECT count(*) FROM pg_proc WHERE proname = 'check_user_of_account'),
+    (SELECT count(*) FROM pg_trigger WHERE tgname LIKE '%_check_user'),
+    (SELECT count(*) FROM pg_trigger WHERE tgname = 'payments_invoice_issued'),
+    (SELECT count(*) FROM pg_constraint WHERE conname = 'uq_users_tenant_id_id'),
+    (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'
+       AND (table_name, column_name) IN (
+         ('professional', 'payment_days'), ('professional', 'invoice_series'),
+         ('professional', 'lock_version'), ('customers', 'lock_version'),
+         ('invoices', 'lock_version'), ('invoices', 'issuer_iban'), ('invoice_lines', 'unit'),
+         ('quote_versions', 'recipient_name'), ('payments', 'kind'), ('sessions', 'in_demo'))),
+    (SELECT count(*) FROM conversations),
+    (SELECT count(*) FROM agent_runs WHERE user_id IS NOT NULL)
+"""
+
+
+def _with_ids_0021(statements):
+    return [(statement, _IDS_0021) for statement in statements]
+
+
+@pytest.mark.req("RF-CF-01")
+@pytest.mark.req("RF-CF-04")
+def test_la_0021_rellena_las_series_y_se_deshace_sin_las_conversaciones_de_la_demo(
+    create_database,
+):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0020_fragmentos_de_presupuestos")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_SEED_0020)))
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+    # La demostración ya cargada pasa a la serie que usa seed_demo.
+    series = (
+        "SELECT tenant_id, invoice_series, payment_days, lock_version FROM professional "
+        "ORDER BY tenant_id = :demo"
+    )
+    assert asyncio.run(_owner_sql(db, (series, _IDS_0021))) == [
+        (_PARENT, "F", 30, 0),
+        (_DEMO, "FK", 30, 0),
+    ]
+    # El usuario de la cuenta padre conversa en la demostración.
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_DEMO_CONVERSATION)))
+    assert asyncio.run(_owner_sql(db, (_STATE_0021, {}))) == [(True, 1, 4, 1, 0, 10, 1, 1)]
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0020_fragmentos_de_presupuestos")))
+    # La traza se queda, sin usuario ni conversación.
+    assert asyncio.run(_owner_sql(db, (_STATE_0021, {}))) == [(False, 0, 0, 0, 1, 0, 0, 0)]
+    assert asyncio.run(_owner_sql(db, ("SELECT count(*) FROM agent_runs", {}))) == [(1,)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_STATE_0021, {}))) == [(True, 1, 4, 1, 0, 10, 0, 0)]
+
+
+@pytest.mark.req("RF-FA-08")
+@pytest.mark.req("RN-F-10")
+def test_la_0021_no_se_deshace_si_hay_datos_de_facturacion_que_se_perderian(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0021_facturas")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_SEED_0020)))
+    # Un destinatario que la 0020 no conoce.
+    rented = (
+        "UPDATE invoices SET recipient_type = 'rented_dwelling', dwelling_over_two_years = true"
+    )
+    asyncio.run(_owner_sql(db, (rented, {})))
+
+    with pytest.raises(DBAPIError) as failure:
+        asyncio.run(
+            run_alembic(db, lambda c: command.downgrade(c, "0020_fragmentos_de_presupuestos"))
+        )
+
+    assert getattr(failure.value.orig, "sqlstate", None) == "KZF00"
+    version = asyncio.run(_owner_sql(db, ("SELECT version_num FROM alembic_version", {})))
+    assert version == [("0021_facturas",)]
+
+
+# ------------------------------------------------------------------ 0023
+
+_CITING_LINES = (
+    (
+        "INSERT INTO invoice_lines (id, tenant_id, invoice_id, position, description, quantity, "
+        "unit_price, is_material, outside_works) "
+        "VALUES (gen_random_uuid(), :demo, :invoice, 1, 'Mano de obra', 1, 1000, false, false)"
+    ),
+    (
+        "INSERT INTO invoice_lines (id, tenant_id, invoice_id, position, description, quantity, "
+        "unit_price, is_material, outside_works, rectified_invoice_id, "
+        "rectified_position) "
+        "VALUES (gen_random_uuid(), :demo, :invoice, 2, 'Mano de obra', 1, -100, false, false, "
+        ":invoice, 1)"
+    ),
+)
+_STATE_0023 = """
+SELECT
+    (SELECT count(*) FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'invoice_lines'
+       AND column_name IN ('rectified_invoice_id', 'rectified_position')),
+    to_regclass('public.ix_invoice_lines_rectified') IS NOT NULL,
+    (SELECT count(*) FROM pg_constraint
+     WHERE conname IN ('ck_invoice_lines_rectified', 'fk_invoice_lines_rectified')),
+    (SELECT count(*) FROM invoice_lines)
+"""
+
+
+@pytest.mark.req("RF-FA-04")
+def test_la_0023_va_y_vuelve_si_no_se_pierde_que_linea_corrige_cada_una(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0020_fragmentos_de_presupuestos")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_SEED_0020)))
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0022_fecha_de_expedicion")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_CITING_LINES[:1])))
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0023_rectificativas")))
+    assert asyncio.run(_owner_sql(db, (_STATE_0023, {}))) == [(2, True, 2, 1)]
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0022_fecha_de_expedicion")))
+    assert asyncio.run(_owner_sql(db, (_STATE_0023, {}))) == [(0, False, 0, 1)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0023_rectificativas")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_CITING_LINES[1:])))
+    with pytest.raises(DBAPIError) as failure:
+        asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0022_fecha_de_expedicion")))
+    assert getattr(failure.value.orig, "sqlstate", None) == "KZF00"
+
+
+# ------------------------------------------------------------------ 0024
+
+_INVOICE_CHUNK = (
+    "INSERT INTO chunks (id, tenant_id, invoice_id, document_kind, chunk_kind, "
+    "customer_id, issue_date, amount, content) VALUES (gen_random_uuid(), :demo, :invoice, "
+    "'factura', 'document', :customer, '2026-12-17', 9000, 'Punto de luz')"
+)
+# Con «[^_]», para no contar historical_invoice_id.
+_STATE_0024 = """
+SELECT
+    (SELECT count(*) FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'chunks' AND column_name = 'invoice_id'),
+    (SELECT pg_get_constraintdef(oid) ~ '[^_]invoice_id' FROM pg_constraint
+       WHERE conname = 'ck_chunks_one_document'),
+    (SELECT pg_get_constraintdef(oid) ~ '[^_]invoice_id' FROM pg_constraint
+       WHERE conname = 'ck_chunks_document_kind'),
+    (SELECT pg_get_constraintdef(oid) ~ '[^_]invoice_id' FROM pg_constraint
+       WHERE conname = 'uq_chunks_position'),
+    to_regclass('public.ix_chunks_tenant_id_invoice_id') IS NOT NULL,
+    (SELECT count(*) FROM chunks)
+"""
+
+
+@pytest.mark.req("RF-CO-04")
+@pytest.mark.req("RN-F-08")
+def test_la_0024_se_deshace_sin_los_fragmentos_de_facturas_y_se_rehace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0020_fragmentos_de_presupuestos")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_SEED_0020)))
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    asyncio.run(_owner_sql(db, (_INVOICE_CHUNK, _IDS_0021)))
+    assert asyncio.run(_owner_sql(db, (_STATE_0024, {}))) == [(1, True, True, True, True, 1)]
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0023_rectificativas")))
+    assert asyncio.run(_owner_sql(db, (_STATE_0024, {}))) == [(0, False, False, False, False, 0)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_STATE_0024, {}))) == [(1, True, True, True, True, 0)]
+
+
+# ------------------------------------------------------------------ 0025
+
+_CORRECTED_LINE = (
+    "INSERT INTO invoice_lines (id, tenant_id, invoice_id, position, description, quantity, "
+    "unit_price, is_material, outside_works, rectified_invoice_id, rectified_position, "
+    "corrected_quantity) "
+    "VALUES (gen_random_uuid(), :demo, :invoice, 3, 'Mano de obra', 1, -100, false, false, "
+    ":invoice, 1, 0)"
+)
+_STATE_0025 = """
+SELECT
+    (SELECT count(*) FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'invoice_lines'
+       AND column_name = 'corrected_quantity'),
+    (SELECT count(*) FROM pg_constraint WHERE conname = 'ck_invoice_lines_corrected_quantity'),
+    (SELECT count(*) FROM invoice_lines)
+"""
+
+
+@pytest.mark.req("RN-F-11")
+def test_la_0025_va_y_vuelve_si_no_se_pierde_ninguna_cantidad_corregida(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0020_fragmentos_de_presupuestos")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_SEED_0020)))
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0024_fragmentos_de_facturas")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_CITING_LINES)))
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0025_cantidad_corregida")))
+    assert asyncio.run(_owner_sql(db, (_STATE_0025, {}))) == [(1, 1, 2)]
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0024_fragmentos_de_facturas")))
+    assert asyncio.run(_owner_sql(db, (_STATE_0025, {}))) == [(0, 0, 2)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0025_cantidad_corregida")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021((_CORRECTED_LINE,))))
+    with pytest.raises(DBAPIError) as failure:
+        asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0024_fragmentos_de_facturas")))
+    assert getattr(failure.value.orig, "sqlstate", None) == "KZF00"

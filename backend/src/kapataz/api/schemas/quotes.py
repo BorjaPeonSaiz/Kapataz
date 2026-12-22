@@ -29,10 +29,12 @@ QuoteStatusValue = Literal[
     "draft", "sent", "accepted", "rejected", "expired", "partially_invoiced", "invoiced"
 ]
 VersionStateValue = Literal["draft", "sent", "superseded"]
-RecipientTypeValue = Literal["private", "community", "business"]
+RecipientTypeValue = Literal["private", "community", "business", "rented_dwelling"]
 PriceSourceKindValue = Literal["catalog", "history_median", "similar_quote", "manual", "none"]
 PriceReferenceKindValue = Literal["catalog_item", "quote", "historical_quote"]
-MissingFieldValue = Literal["lines", "line_price", "recipient_type", "dwelling_over_two_years"]
+MissingFieldValue = Literal[
+    "lines", "line_price", "recipient_type", "dwelling_over_two_years", "issuer"
+]
 VatStatusValue = Literal["resolved", "pending"]
 VatPendingReasonValue = Literal["recipient", "dwelling"]
 VatRateReasonValue = Literal["recipient_not_eligible", "dwelling_too_recent", "material_over_limit"]
@@ -156,7 +158,9 @@ class QuoteSendSummaryOut(BaseModel):
     vat_status: VatStatusValue
     valid_until: date = Field(description="Hasta cuándo vale si se envía hoy.")
     demo: bool = Field(description="El PDF lleva la marca «Documento de demostración».")
-    missing: list[MissingDataOut]
+    missing: list[MissingDataOut] = Field(
+        description="Lo que daría el 422 de `POST /send`; `issuer` si no hay «Mis datos»."
+    )
 
 
 class QuoteCustomerOut(BaseModel):
@@ -386,6 +390,15 @@ class CustomerIn(_Input):
     name: str = Field(min_length=1, max_length=MAX_PARTY_NAME_LENGTH)
     tax_id: str | None = Field(default=None, max_length=20)
     address: str | None = Field(default=None, max_length=MAX_ADDRESS_LENGTH)
+
+
+class CustomerUpdateIn(_Input):
+    """La edición manda los tres datos: un campo que falta no borra nada por descuido."""
+
+    name: str = Field(min_length=1, max_length=MAX_PARTY_NAME_LENGTH)
+    tax_id: str | None = Field(max_length=20)
+    address: str | None = Field(max_length=MAX_ADDRESS_LENGTH)
+    lock_version: int = Field(ge=0, description="El `lock_version` que se leyó.")
 
 
 # ------------------------------------------------------------------ precio habitual

@@ -5,10 +5,11 @@ igual que uno que no existe, y lo de otra cuenta no sale en los listados (RN-10)
 """
 
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
+from kapataz.domain.accounts.model import TenantId
 from tests.support import Harness, harness
 
 EMAIL = "ana@example.com"
@@ -193,3 +194,94 @@ def test_sin_sesion_responde_401(path):
         response = h.client.get(path)
 
     assert response.status_code == 401
+
+
+# ------------------------------------------------------------------ editar un cliente
+
+
+def _customer(h: Harness, name: str = "Ana Gil", tax_id: str | None = None) -> dict[str, Any]:
+    response = h.post("/api/customers", {"name": name, "tax_id": tax_id})
+    assert response.status_code == 201, response.text
+    customer: dict[str, Any] = response.json()
+    return customer
+
+
+def _edit(h: Harness, customer: dict[str, Any], **changes: Any) -> Any:
+    body = {key: customer[key] for key in ("name", "tax_id", "address", "lock_version")}
+    return h.put(f"/api/customers/{customer['id']}", {**body, **changes})
+
+
+@pytest.mark.req("RN-F-06")
+def test_un_cliente_se_lee_y_se_edita_con_bloqueo_optimista():
+    with harness() as h:
+        _logged_in(h)
+        customer = _customer(h)
+        edited = _edit(h, customer, name="Ana Gil Ruiz", tax_id="12345678-z", address="Calle 1")
+        stale = _edit(h, customer, name="Otro Nombre")
+        reread = h.client.get(f"/api/customers/{customer['id']}").json()
+
+    assert edited.status_code == 200, edited.text
+    assert edited.json() == {
+        "id": customer["id"],
+        "name": "Ana Gil Ruiz",
+        "tax_id": "12345678Z",
+        "address": "Calle 1",
+        "lock_version": customer["lock_version"] + 1,
+    }
+    _problem(stale, 409, "datos-modificados")
+    assert reread == edited.json()
+
+
+@pytest.mark.req("RN-F-06")
+def test_editar_con_un_nif_repetido_o_un_dato_no_valido_no_guarda_nada():
+    with harness() as h:
+        _logged_in(h)
+        _customer(h, "Beatriz Sanz", "12345678Z")
+        customer = _customer(h)
+        duplicate = _edit(h, customer, tax_id="12345678Z")
+        bad_tax_id = _edit(h, customer, tax_id="12345678A")
+        blank = _edit(h, customer, name="  ")
+        missing_field = h.put(
+            f"/api/customers/{customer['id']}", {"name": "Ana", "lock_version": 0}
+        )
+        reread = h.client.get(f"/api/customers/{customer['id']}").json()
+
+    _problem(duplicate, 409, "cliente-con-nif-repetido")
+    # Se dice que otro lo tiene, sin su nombre.
+    assert "Beatriz" not in duplicate.text
+    _problem(bad_tax_id, 422, "nif-no-valido")
+    _problem(blank, 422, "cliente-no-valido")
+    assert missing_field.status_code == 422
+    assert reread == customer
+
+
+@pytest.mark.req("RN-10")
+@pytest.mark.owasp("A01")
+def test_un_cliente_de_otra_cuenta_no_se_lee_ni_se_edita():
+    with harness() as h:
+        _logged_in(h, OTHER_EMAIL)
+        foreign = _customer(h)
+        _logged_in(h)
+        answers = [
+            h.client.get(f"/api/customers/{foreign['id']}"),
+            _edit(h, foreign, name="Robado"),
+            h.client.get(f"/api/customers/{uuid4()}"),
+            _edit(h, {**foreign, "id": str(uuid4())}),
+        ]
+
+    for answer in answers:
+        _problem(answer, 404, "no-encontrado")
+
+
+@pytest.mark.req("RN-12")
+def test_sin_suscripcion_el_cliente_se_lee_pero_no_se_edita():
+    with harness() as h:
+        _logged_in(h)
+        customer = _customer(h)
+        tenant_id = h.client.get("/api/auth/me").json()["tenant_id"]
+        h.subscriptions.deactivate(TenantId(UUID(tenant_id)))
+        read = h.client.get(f"/api/customers/{customer['id']}")
+        write = _edit(h, customer, name="Otro")
+
+    assert read.status_code == 200
+    _problem(write, 403, "suscripcion-inactiva")

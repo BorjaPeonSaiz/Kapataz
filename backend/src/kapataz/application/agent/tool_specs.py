@@ -40,6 +40,10 @@ from kapataz.domain.documents.extraction import MAX_SUBJECT_LENGTH
 # Lo que admite cada referencia, como lo escribe el modelo.
 CUSTOMER_REF: Final = r"^c[1-9][0-9]{0,3}$"
 QUOTE_REF: Final = r"^[dp][1-9][0-9]{0,3}$"
+APP_QUOTE_REF: Final = r"^p[1-9][0-9]{0,3}$"
+INVOICE_REF: Final = r"^f[1-9][0-9]{0,3}$"
+# Un importe como lo escribe el usuario, sin separador de miles: «480», «1250,50».
+AMOUNT_PATTERN: Final = r"^[0-9]{1,7}(?:[.,][0-9]{1,2})?$"
 MAX_LIST_LIMIT: Final = 50
 MAX_RANKING_LIMIT: Final = 20
 # Líneas de una propuesta: más no se revisan en una tarjeta, y así el contenido
@@ -222,6 +226,157 @@ class ProposeQuoteArgs(ToolArguments):
         return self
 
 
+InvoicePhaseValue = Literal["completa", "anticipo", "certificacion", "final"]
+
+
+class ProposeInvoiceArgs(ToolArguments):
+    cliente_id: str | None = Field(
+        default=None,
+        pattern=CUSTOMER_REF,
+        description="Solo en una factura suelta (sin presupuesto): referencia del cliente (c1…).",
+    )
+    presupuesto_id: str | None = Field(
+        default=None,
+        pattern=APP_QUOTE_REF,
+        description="Referencia del presupuesto de la app (p1…) que se factura. Sin él, suelta.",
+    )
+    fase: InvoicePhaseValue | None = Field(
+        default=None,
+        description=(
+            "Con presupuesto, qué se factura: completa (todo de una vez), anticipo, "
+            "certificacion (lo hecho hasta ahora) o final."
+        ),
+    )
+    importe_anticipo: str | None = Field(
+        default=None,
+        pattern=AMOUNT_PATTERN,
+        description=(
+            "Solo en un anticipo: lo cobrado, IVA incluido, tal como lo ha escrito el autónomo "
+            "(«500», «1250,50»). Si no lo ha dicho, pregúntaselo: no lo calcules."
+        ),
+    )
+    descripcion: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=MAX_SUBJECT_LENGTH,
+        description="Solo en una factura suelta: de qué es, en una línea.",
+    )
+    lineas: tuple[ProposedLineArgs, ...] = Field(
+        default=(),
+        max_length=MAX_PROPOSED_LINES,
+        description=(
+            "En una factura suelta, los trabajos con su cantidad, sin precios. En una "
+            "certificación, lo hecho ahora de cada línea del presupuesto, con el concepto como "
+            "se llama en el presupuesto. En las demás, ninguna."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        if (self.cliente_id is None) == (self.presupuesto_id is None):
+            msg = "Indica «presupuesto_id» o, en una factura suelta, «cliente_id»."
+            raise ValueError(msg)
+        if (self.presupuesto_id is None) != (self.fase is None):
+            msg = "Con «presupuesto_id» va la «fase», y sin él no."
+            raise ValueError(msg)
+        if (self.fase == "anticipo") != (self.importe_anticipo is not None):
+            msg = "El anticipo lleva «importe_anticipo», y solo él."
+            raise ValueError(msg)
+        if (self.presupuesto_id is None or self.fase == "certificacion") != bool(self.lineas):
+            msg = "Llevan «lineas» la factura suelta y la certificación, y solo ellas."
+            raise ValueError(msg)
+        if self.descripcion is not None and self.presupuesto_id is not None:
+            msg = "La «descripcion» es de una factura suelta."
+            raise ValueError(msg)
+        return self
+
+
+CorrectionCauseValue = Literal["no_correspondia", "datos", "cantidad_o_precio", "trabajo_cambiado"]
+
+
+class CorrectionLineArgs(ToolArguments):
+    concepto: str = Field(
+        min_length=2,
+        max_length=300,
+        description="La línea de la factura, con el concepto como se llama en ella.",
+    )
+    cantidad: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{1,6}(?:[.,][0-9]{1,3})?$",
+        description="La cantidad que tenía que ser; 0 si ese trabajo no se hizo. Sin ella, igual.",
+    )
+    precio: str | None = Field(
+        default=None,
+        pattern=AMOUNT_PATTERN,
+        description=(
+            "El precio por unidad que tenía que ser, sin IVA, tal como lo ha escrito el "
+            "autónomo. Sin él, el de la factura."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _something(self) -> Self:
+        if self.cantidad is None and self.precio is None:
+            msg = "Indica la «cantidad» o el «precio» correctos de la línea."
+            raise ValueError(msg)
+        return self
+
+
+class ProposeCorrectionArgs(ToolArguments):
+    factura_id: str = Field(
+        pattern=INVOICE_REF, description="Referencia de la factura emitida (f1…) que se corrige."
+    )
+    motivo: CorrectionCauseValue = Field(
+        description=(
+            "no_correspondia (no tenía que existir o era de otro cliente), datos (cliente, NIF o "
+            "domicilio: se toman los que tiene hoy el cliente), cantidad_o_precio (una cantidad "
+            "o un precio equivocados) o trabajo_cambiado (descuento, devolución de material o "
+            "trabajo que no se hizo)."
+        )
+    )
+    lineas: tuple[CorrectionLineArgs, ...] = Field(
+        default=(),
+        max_length=MAX_PROPOSED_LINES,
+        description=(
+            "Con cantidad_o_precio y trabajo_cambiado, solo las líneas que cambian. Con los "
+            "demás motivos, ninguna."
+        ),
+    )
+    importe_cobrado: str | None = Field(
+        default=None,
+        pattern=AMOUNT_PATTERN,
+        description=(
+            "Solo si la factura es un anticipo y el motivo es de importes: lo cobrado de verdad, "
+            "IVA incluido, tal como lo ha escrito el autónomo. Entonces, sin «lineas»."
+        ),
+    )
+
+
+PaymentMethodValue = Literal[
+    "transferencia", "tarjeta", "efectivo", "bizum", "cheque", "ingreso_en_cuenta"
+]
+
+
+class ProposePaymentArgs(ToolArguments):
+    factura_id: str = Field(
+        pattern=INVOICE_REF, description="Referencia de la factura emitida (f1…) que se cobra."
+    )
+    importe: str | None = Field(
+        default=None,
+        pattern=AMOUNT_PATTERN,
+        description=(
+            "Lo cobrado, tal como lo ha escrito el autónomo («480», «1250,50»). Sin él, lo que "
+            "queda por cobrar ahora, calculado por la aplicación. Nunca lo calcules tú."
+        ),
+    )
+    fecha: date | None = Field(
+        default=None, description="Día del cobro, si no es hoy. Nunca una fecha futura."
+    )
+    forma: PaymentMethodValue = Field(
+        description="Cómo se cobró. Si el autónomo no lo ha dicho, pregúntaselo."
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class ToolSchema:
     """Lo que necesita el orquestador de una herramienta, además de su ``ToolSpec``."""
@@ -283,7 +438,7 @@ TOOL_SCHEMAS: Final[Mapping[ToolName, ToolSchema]] = MappingProxyType(
         ToolName.SEARCH_SIMILAR_WORK: ToolSchema(
             SimilarWorkArgs,
             "Busca los trabajos más parecidos a una descripción en el histórico importado y en "
-            "los presupuestos enviados con la app. "
+            "los presupuestos y las facturas de la app. "
             "Devuelve hasta 5 documentos con los fragmentos que coinciden. Reformula la "
             "petición del autónomo con palabras de oficio antes de llamarla. Si no hay "
             "ninguno parecido, lo dice.",
@@ -308,6 +463,41 @@ TOOL_SCHEMAS: Final[Mapping[ToolName, ToolSchema]] = MappingProxyType(
                     "presupuesto_parecido": frozenset({RefKind.QUOTE, RefKind.DOCUMENT}),
                 }
             ),
+        ),
+        ToolName.PROPOSE_INVOICE: ToolSchema(
+            ProposeInvoiceArgs,
+            "Prepara el borrador de una factura y se lo enseña al autónomo en una tarjeta para "
+            "que lo confirme. No guarda nada, y al confirmarlo tampoco se emite: el autónomo la "
+            "revisa y la emite en la pantalla de la factura. De un presupuesto aceptado, por "
+            "fases; o suelta, con los trabajos y su cantidad: los precios los pone la "
+            "aplicación. Los trabajos adicionales y la garantía se añaden después en el "
+            "borrador. Una vez por turno.",
+            restore=MappingProxyType(
+                {
+                    "descripcion": NAME_KINDS | PLACE_KINDS,
+                    "lineas.concepto": NAME_KINDS | PLACE_KINDS,
+                }
+            ),
+            references=MappingProxyType(
+                {"cliente_id": _CUSTOMER_KINDS, "presupuesto_id": frozenset({RefKind.QUOTE})}
+            ),
+        ),
+        ToolName.PROPOSE_PAYMENT: ToolSchema(
+            ProposePaymentArgs,
+            "Prepara un cobro de una factura emitida y se lo enseña al autónomo en una tarjeta "
+            "para que lo confirme; al confirmarlo queda apuntado. No guarda nada. Para "
+            "devolver o anular un cobro, remite a la ficha de la factura. Una vez por turno.",
+            references=MappingProxyType({"factura_id": frozenset({RefKind.INVOICE})}),
+        ),
+        ToolName.PROPOSE_CORRECTIVE_INVOICE: ToolSchema(
+            ProposeCorrectionArgs,
+            "Prepara el borrador de una factura rectificativa de una factura emitida y se lo "
+            "enseña al autónomo en una tarjeta para que lo confirme. No guarda nada, y al "
+            "confirmarlo tampoco se emite. Los importes los calcula la aplicación. Para "
+            "corregir el IVA, remite al autónomo a «Corregir la factura» en la pantalla de la "
+            "factura. Una vez por turno.",
+            restore=MappingProxyType({"lineas.concepto": NAME_KINDS | PLACE_KINDS}),
+            references=MappingProxyType({"factura_id": frozenset({RefKind.INVOICE})}),
         ),
     }
 )

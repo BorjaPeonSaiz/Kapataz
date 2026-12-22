@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, readCsrfCookie } from "./client";
+import { currentSpace, SPACE_HEADER, spaceChanged } from "./space";
 
 const problem = (type: string, status: number) =>
   new Response(JSON.stringify({ type }), {
@@ -41,5 +42,39 @@ describe("cliente de API: CSRF", () => {
     // Si conviven, manda la del prefijo: es la única que el servidor lee con HTTPS.
     expect(readCsrfCookie("kapataz_csrf=colada; __Host-kapataz_csrf=seguro")).toBe("seguro");
     expect(readCsrfCookie("otra=1")).toBeUndefined();
+  });
+});
+
+describe("cliente de API: espacio de la pestaña", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    currentSpace.value = "own";
+    spaceChanged.value = false;
+  });
+
+  it("CA-FA-08: cada escritura manda X-Kapataz-Space y una lectura no req('RF-CF-04') req('RN-10')", async () => {
+    currentSpace.value = "demo";
+    const seen: Array<[string, string | null]> = [];
+    const fetchMock = vi.fn(async (r: Request) => {
+      seen.push([r.method, r.headers.get(SPACE_HEADER)]);
+      return new Response(null, { status: 204 });
+    });
+    await api.POST("/api/auth/logout", { fetch: fetchMock });
+    await api.GET("/api/auth/me", { fetch: fetchMock });
+    expect(seen).toEqual([
+      ["POST", "demo"],
+      ["GET", null],
+    ]);
+  });
+
+  it("CA-FA-08: un 409 espacio-cambiado avisa a la pestaña y otro 409 no req('RF-CF-04') req('RN-10')", async () => {
+    await api.POST("/api/auth/logout", {
+      fetch: async () => problem("/problemas/datos-modificados", 409),
+    });
+    expect(spaceChanged.value).toBe(false);
+    await api.POST("/api/auth/logout", {
+      fetch: async () => problem("/problemas/espacio-cambiado", 409),
+    });
+    expect(spaceChanged.value).toBe(true);
   });
 });

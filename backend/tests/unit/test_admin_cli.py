@@ -1,6 +1,7 @@
-"""CLI kapataz-admin: create-user (RN-13, RF-SA-04) y reindex (ADR-007)."""
+"""CLI kapataz-admin: create-user (RN-13, RF-SA-04), reindex (ADR-007) y verify-billing-chain."""
 
 import asyncio
+import dataclasses
 import io
 from typing import TYPE_CHECKING, cast
 from uuid import uuid4
@@ -12,12 +13,13 @@ from sqlalchemy.exc import IntegrityError
 from kapataz import admin_cli
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
+from kapataz.application.use_cases.admin.verify_billing_chain import VerifyBillingChain
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
 from kapataz.bootstrap import AdminContainer
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.embeddings.fake_embeddings import FakeEmbeddings
-from tests.billing_support import add_customer, create_account
+from tests.billing_support import DirectIssue, add_customer, create_account, issuable_drafts
 from tests.documents_support import add_approved
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.support import START, STRONG_PASSWORD, fast_hasher, harness, make_settings
@@ -45,6 +47,7 @@ def memory(monkeypatch):
         return AdminContainer(
             create_courtesy_account=use_case,
             reindex_account=ReindexAccount(factory, index),
+            verify_billing_chain=VerifyBillingChain(factory, FrozenClock(START)),
             engine=cast("AsyncEngine", _NoEngine()),
         )
 
@@ -122,6 +125,85 @@ def test_reindex_solo_admite_el_id_de_la_cuenta(memory, capsys, argv):
         admin_cli.main(argv)
 
     assert raised.value.code == 2
+
+
+def _issued_account(memory, count: int):
+    tenant_id, drafts = asyncio.run(issuable_drafts(memory, count))
+    issue = DirectIssue(memory, FrozenClock(START))
+    return tenant_id, [asyncio.run(issue.execute(tenant_id, draft)) for draft in drafts]
+
+
+@pytest.mark.req("RN-F-07")
+def test_verifica_una_cadena_integra(memory, capsys):
+    tenant_id, _ = _issued_account(memory, 2)
+
+    code = admin_cli.main(["verify-billing-chain", "--account-id", str(tenant_id)])
+
+    assert code == 0
+    assert capsys.readouterr().out == (
+        f"Cadena íntegra. tenant_id={tenant_id} registros=2 emitidas=2\n"
+    )
+
+
+@pytest.mark.req("RN-F-07")
+@pytest.mark.owasp("A08")
+@pytest.mark.owasp("A09")
+def test_una_cadena_alterada_sale_con_sus_anomalias_y_sin_datos(memory, capsys):
+    tenant_id, issued = _issued_account(memory, 2)
+    first, second = issued
+    # Alguien cambia el número guardado aparte del primer registro.
+    records = memory.state.billing_records
+    records[first.record.id] = dataclasses.replace(
+        records[first.record.id], series_number="F-2026-0099"
+    )
+
+    code = admin_cli.main(["verify-billing-chain", "--account-id", str(tenant_id)])
+
+    assert code == admin_cli.EXIT_CHAIN_BROKEN == 2
+    out = capsys.readouterr().out
+    assert out.splitlines() == [
+        f"Cadena con anomalías. tenant_id={tenant_id} registros=2 emitidas=2 anomalias=2",
+        (
+            f"anomalia=content_mismatch registro={first.record.id} factura={first.invoice.id} "
+            "El contenido no cuadra con lo guardado o con su factura."
+        ),
+        (
+            f"anomalia=previous_hash_mismatch registro={second.record.id} "
+            f"factura={second.invoice.id} El enlace no coincide con el registro anterior."
+        ),
+    ]
+    parties = [first.invoice.issuer, first.invoice.recipient]
+    for party in parties:
+        assert party is not None
+        assert party.name not in out
+        assert str(party.tax_id) not in out
+
+
+@pytest.mark.req("RN-F-07")
+def test_verificar_una_cuenta_que_no_existe(memory, capsys):
+    code = admin_cli.main(["verify-billing-chain", "--account-id", str(uuid4())])
+
+    assert code == 1
+    assert "No se ha verificado la cadena: La cuenta no existe." in capsys.readouterr().err
+
+
+@pytest.mark.req("RN-F-07")
+@pytest.mark.owasp("A09")
+def test_verificar_con_un_error_de_la_base_de_datos_sale_sin_su_detalle(
+    memory, monkeypatch, capsys
+):
+    async def fails(_settings, _tenant_id):
+        raise _database_error()
+
+    monkeypatch.setattr(admin_cli, "_verify", fails)
+
+    code = admin_cli.main(["verify-billing-chain", "--account-id", str(uuid4())])
+
+    assert code == 1
+    err = capsys.readouterr().err
+    assert "No se ha verificado la cadena: error inesperado." in err
+    assert LEAKED_NAME not in err
+    assert LEAKED_TAX_ID not in err
 
 
 def _database_error() -> Exception:

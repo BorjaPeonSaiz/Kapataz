@@ -6,6 +6,7 @@ import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
 import ChatBubble from "@/components/base/ChatBubble.vue";
+import OverdueNotice from "@/features/invoices/OverdueNotice.vue";
 import { formatDateLong } from "@/lib/format";
 import { useChatStore } from "@/stores/chat";
 import { useSessionStore } from "@/stores/session";
@@ -173,7 +174,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto flex h-[calc(100dvh-var(--app-header-h))] w-full max-w-chat flex-col">
+  <div
+    class="mx-auto flex h-[calc(100dvh-var(--app-header-h)-var(--demo-band-h,0px))] w-full max-w-chat flex-col"
+  >
     <header class="flex items-center justify-between gap-2 px-4 py-2 sm:px-6">
       <h1 class="text-xl">{{ t("chat.title") }}</h1>
       <div class="flex items-center gap-2">
@@ -209,12 +212,11 @@ onMounted(() => {
 
     <div class="relative flex min-h-0 flex-1 flex-col">
       <main id="contenido" ref="scroller" class="flex-1 overflow-y-auto px-4 pb-4 sm:px-6">
-        <p
-          v-if="chat.messages.length === 0 && chat.pending === null"
-          class="py-8 text-center text-muted"
-        >
-          {{ t("chat.empty") }}
-        </p>
+        <template v-if="chat.messages.length === 0 && chat.pending === null">
+          <!-- Vencidas, en una línea, donde se abre la app (CA-FA-11). -->
+          <OverdueNotice compact class="mt-4" />
+          <p class="py-8 text-center text-muted">{{ t("chat.empty") }}</p>
+        </template>
         <!-- Región viva: solo se añaden mensajes completos, así que el lector de pantalla
              los lee una vez y no token a token (el texto en curso va fuera, aria-hidden). -->
         <!-- role="log" va fuera de la lista: en el <ol> le quitaría su papel de lista a los <li>. -->

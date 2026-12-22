@@ -33,6 +33,16 @@ class IssuedInvoiceImmutableError(DatabaseRuleError):
     slug = "factura-emitida-inmutable"
 
 
+class BillingRuleError(DatabaseRuleError):
+    """Las demás reglas del núcleo fiscal: numeración, fechas, cadena y citas (``KZF``).
+
+    El dominio y los casos de uso ya las cumplen, así que saltar una es un error
+    nuestro: un solo problema, con su texto genérico (``docs/08`` §2).
+    """
+
+    slug = "regla-de-facturacion-incumplida"
+
+
 class HistoricalReadOnlyError(DatabaseRuleError):
     """``KZF08`` de RN-F-08: el histórico importado y las extracciones no se modifican."""
 

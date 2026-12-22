@@ -1,15 +1,12 @@
 """``pendientes_de_cobro(cliente_id?, solo_vencidas?)``: facturas emitidas sin cobrar (RF-FA-06).
 
-Las reglas son del dominio (``domain.billing.payment``): lo pendiente
-(``pending_balance``: lo cobrable menos sus cobros), qué factura sale
-(``is_outstanding``: la sustituida por una rectificativa emitida no sale) y
-cuántos días lleva vencida (``days_overdue``, con la fecha de hoy en España
-del ``Clock``, RF-FA-14). Aquí se filtra, se ordena y se suma.
+El saldo es el del dominio (``InvoiceBalance``, ADR-037): el que comparte una
+factura con sus rectificativas, en una sola fila. Vencido es solo lo vencido
+hoy en España, no toda la factura (RF-FA-14).
 
-Una factura corregida por diferencias sale con lo suyo y la marca
-``corrected_by_difference``, para que el agente lo diga: la diferencia no se
-reparte entre las facturas que corrige (provisional hasta el Bloque 8, como
-la regla de la sustituida; ``docs/pendientes.md``).
+Una factura corregida por diferencias lleva la marca
+``corrected_by_difference``, para que el agente diga por qué lo que queda no es
+su total.
 
 El histórico no sabe de cobros y no sale.
 """
@@ -23,7 +20,6 @@ from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.use_cases.queries.common import require_customer, today_in
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.money import Money, sum_money
-from kapataz.domain.billing.payment import days_overdue, is_outstanding, pending_balance
 from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import CustomerId
 
@@ -35,19 +31,22 @@ MAX_OUTSTANDING_ITEMS: Final = 50
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class OutstandingInvoice:
+    """``due_date`` es la de lo más antiguo sin cobrar, ya vencido o no."""
+
     ref: SourceRef
     customer_id: CustomerId
     customer_name: str = field(repr=False)
     collectible: Money
     paid: Money
     pending: Money
+    overdue_amount: Money
     due_date: date | None
     days_overdue: int | None
     corrected_by_difference: bool
 
     @property
     def overdue(self) -> bool:
-        return self.days_overdue is not None
+        return self.overdue_amount.is_positive()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -79,34 +78,29 @@ class ListOutstandingPayments:
             await uow.set_tenant(tenant_id)
             await require_customer(uow, customer_id)
             rows = await uow.billing_queries.unpaid_invoices(
-                customer_id=customer_id, limit=MAX_UNPAID_SCAN
+                customer_id=customer_id, limit=MAX_UNPAID_SCAN, today=today
             )
-        items = []
-        for row in rows:
-            pending = pending_balance(row.collectible, row.paid)
-            if not is_outstanding(pending, substituted=row.substituted):
-                continue
-            overdue_days = days_overdue(row.due_date, today)
-            if only_overdue and overdue_days is None:
-                continue
-            items.append(
-                OutstandingInvoice(
-                    ref=row.ref,
-                    customer_id=row.customer_id,
-                    customer_name=row.customer_name,
-                    collectible=row.collectible,
-                    paid=row.paid,
-                    pending=pending,
-                    due_date=row.due_date,
-                    days_overdue=overdue_days,
-                    corrected_by_difference=row.corrected_by_difference,
-                )
+        items = [
+            OutstandingInvoice(
+                ref=row.ref,
+                customer_id=row.customer_id,
+                customer_name=row.customer_name,
+                collectible=row.balance.collectible,
+                paid=row.balance.paid,
+                pending=row.balance.pending,
+                overdue_amount=row.balance.overdue,
+                due_date=row.balance.next_due,
+                days_overdue=row.balance.days_overdue(today),
+                corrected_by_difference=row.corrected_by_difference,
             )
+            for row in rows
+            if row.balance.is_overdue or not only_overdue
+        ]
         return OutstandingPaymentsResult(
             today=today,
             items=tuple(items[:MAX_OUTSTANDING_ITEMS]),
             invoice_count=len(items),
             total_pending=sum_money(item.pending for item in items),
-            overdue_pending=sum_money(item.pending for item in items if item.overdue),
+            overdue_pending=sum_money(item.overdue_amount for item in items),
             truncated=len(items) > MAX_OUTSTANDING_ITEMS or len(rows) >= MAX_UNPAID_SCAN,
         )

@@ -24,7 +24,7 @@ Las comprobaciones van en dos grupos:
 from collections.abc import Iterable
 from dataclasses import InitVar, dataclass, replace
 from datetime import date, datetime
-from typing import Self
+from typing import Final, Self
 
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.aeat_limits import MAX_DESCRIPTION_LENGTH
@@ -45,6 +45,7 @@ from kapataz.domain.billing.errors import (
     InvalidDocumentNumberError,
     InvalidInvoiceError,
     InvoiceAlreadyIssuedError,
+    InvoiceModifiedError,
     IssuedAmountsMismatchError,
     MissingIssueDataError,
     NegativeInvoiceBaseError,
@@ -54,7 +55,12 @@ from kapataz.domain.billing.invoiced import NetInvoiced, net_invoiced
 from kapataz.domain.billing.line_item import LineItem
 from kapataz.domain.billing.money import Money, sum_money
 from kapataz.domain.billing.numbering import DocumentNumber, Series, check_issue_date
-from kapataz.domain.billing.party import Party, missing_issuer_data, missing_recipient_data
+from kapataz.domain.billing.party import (
+    IssuerContact,
+    Party,
+    missing_issuer_data,
+    missing_recipient_data,
+)
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.quote import QuoteVersion
 from kapataz.domain.billing.tax import RegimeKey, TaxRate, VatTreatment
@@ -73,6 +79,17 @@ _GUARANTEE_PHASES = frozenset({BillingPhase.FULL, BillingPhase.FINAL})
 # Fases en las que las líneas son la obra entera y el 40 % se puede comprobar.
 # La certificación solo lleva una parte y el anticipo no lleva trabajos.
 _WHOLE_WORKS_PHASES = frozenset({BillingPhase.FULL, BillingPhase.FINAL})
+
+# Líneas de una factura: las de un presupuesto completo más los trabajos
+# adicionales y las restas de la fase final.
+MAX_INVOICE_LINES: Final = 300
+
+
+class _Issuing:
+    """Marca de que la emitida la construye ``issue`` (S2-05)."""
+
+
+_ISSUING: Final = _Issuing()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -141,6 +158,12 @@ class Invoice:
     pero no las reglas de emisión, que pueden haber cambiado desde que se
     emitió (RN-F-02). Sin él, la factura se valida entera con las reglas
     vigentes; así se crea y se edita el borrador, y así lo valida ``issue``.
+
+    Una emitida solo sale de ``issue`` o de una lectura con sus importes
+    (S2-05): construirla de otra forma se saltaría RN-F-04 y RN-F-06.
+
+    ``lock_version`` es el bloqueo optimista del borrador, como en ``Quote``: el
+    valor que se leyó. El repositorio lo incrementa en cada cambio.
     """
 
     id: InvoiceId
@@ -168,20 +191,25 @@ class Invoice:
     issued_at: datetime | None = None
     issuer: Party | None = None
     recipient: Party | None = None
+    issuer_contact: IssuerContact | None = None
+    lock_version: int = 0
     # InitVar y no campo: lo guardado solo sirve para comprobar la lectura. Si
     # fuera un campo, ``replace`` lo arrastraría y la factura tendría dos
     # fuentes de importes que podrían discrepar.
     issued_amounts: InitVar[IssuedAmounts | None] = None
+    issuing: InitVar[_Issuing | None] = None
 
-    def __post_init__(self, issued_amounts: IssuedAmounts | None) -> None:
+    def __post_init__(self, issued_amounts: IssuedAmounts | None, issuing: _Issuing | None) -> None:
         _check_structure(self)
         self._check_kind()
         _check_status(self)
         _check_amounts(self)
-        if issued_amounts is None:
-            self._check_issue_rules()
-        else:
+        if issued_amounts is not None:
             _check_reconstituted(self, issued_amounts)
+            return
+        if self.is_issued and issuing is not _ISSUING:
+            raise InvalidInvoiceError("Una emitida sale de ``issue`` o de su lectura (RN-F-02).")
+        self._check_issue_rules()
 
     @property
     def totals(self) -> InvoiceTotals:
@@ -209,7 +237,56 @@ class Invoice:
         """Trabajo adicional (RF-FA-12): se marca en la app, no en la factura."""
         return tuple(line for line in self.lines if line.is_additional_work)
 
+    def ensure_lock_version(self, expected: int) -> None:
+        """Rechaza un cambio hecho sobre una copia antigua (bloqueo optimista)."""
+        if expected != self.lock_version:
+            raise InvoiceModifiedError("La factura ha cambiado desde que la abriste.")
+
     # Edición del borrador: cada cambio devuelve otra factura y vuelve a validarla.
+
+    def edit(
+        self,
+        *,
+        customer_id: CustomerId,
+        description: str | None,
+        lines: Iterable[LineItem],
+        treatment: VatTreatment,
+        recipient_type: RecipientType | None,
+        dwelling_over_two_years: bool | None,
+        withholding_rate: Percentage | None,
+        guarantee: Guarantee | None,
+        operation_date: date | None,
+        due_date: date | None,
+        gross_amount: Money | None = None,
+    ) -> Self:
+        """Sustituye de una vez lo que se edita: los pasos intermedios podrían no valer.
+
+        El cliente solo cambia en una factura que no sale de un presupuesto.
+        ``gross_amount`` es lo cobrado, en un anticipo y solo en él.
+        """
+        self._ensure_draft()
+        if self.quote_version_id is not None and customer_id != self.customer_id:
+            msg = "El cliente de una factura que sale de un presupuesto es el del presupuesto."
+            raise InvalidInvoiceError(msg)
+        return replace(
+            self,
+            customer_id=customer_id,
+            description=description,
+            lines=tuple(lines),
+            treatment=treatment,
+            recipient_type=recipient_type,
+            dwelling_over_two_years=dwelling_over_two_years,
+            withholding_rate=withholding_rate,
+            guarantee=guarantee,
+            operation_date=operation_date,
+            due_date=due_date,
+            gross_amount=gross_amount,
+        )
+
+    def with_series(self, series: Series) -> Self:
+        """Un borrador no compromete la serie: se emite con la vigente (``docs/08`` §4)."""
+        self._ensure_draft()
+        return replace(self, series=series)
 
     def with_lines(self, lines: Iterable[LineItem]) -> Self:
         self._ensure_draft()
@@ -270,6 +347,7 @@ class Invoice:
         recipient: Party,
         last_issue_date: date | None,
         quote_version: QuoteVersion | None = None,
+        issuer_contact: IssuerContact | None = None,
     ) -> Self:
         """Emite el borrador con el número que da el contador ya bloqueado (RN-F-01).
 
@@ -303,8 +381,10 @@ class Invoice:
             issued_at=issued_at,
             issuer=issuer,
             recipient=recipient,
+            issuer_contact=issuer_contact,
             recipient_type=recipient_type,
             dwelling_over_two_years=dwelling_over_two_years,
+            issuing=_ISSUING,
         )
 
     def _works_recipient(
@@ -349,6 +429,8 @@ class Invoice:
             line.origin is LineOrigin.PRIOR_INVOICE for line in self.lines
         ):
             raise InvalidInvoiceError("Solo la fase final resta facturas anteriores (RN-F-12).")
+        if any(line.rectifies is not None for line in self.lines):
+            raise InvalidInvoiceError("Solo una rectificativa corrige líneas (RN-F-03).")
 
     def _check_issue_rules(self) -> None:
         _check_common_issue_rules(self)
@@ -379,15 +461,13 @@ class Invoice:
         Lleva una sola línea por la base calculada a partir del importe, con
         el tipo de la obra (RN-F-13). No admite garantía (RF-FA-15).
         """
-        base = totals_from_gross(gross_amount, treatment).base
-        line = LineItem(description=line_description, quantity=Quantity.one(), unit_price=base)
         return cls(
             id=id,
             tenant_id=tenant_id,
             customer_id=customer_id,
             series=series,
             treatment=treatment,
-            lines=(line,),
+            lines=(advance_line(gross_amount, treatment, line_description),),
             created_at=created_at,
             description=description,
             phase_type=BillingPhase.ADVANCE,
@@ -395,6 +475,12 @@ class Invoice:
             gross_amount=gross_amount,
             withholding_rate=withholding_rate,
         )
+
+
+def advance_line(gross_amount: Money, treatment: VatTreatment, description: str) -> LineItem:
+    """La única línea de un anticipo: la base del importe cobrado, con IVA incluido."""
+    base = totals_from_gross(gross_amount, treatment).base
+    return LineItem(description=description, quantity=Quantity.one(), unit_price=base)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -435,11 +521,15 @@ class CorrectiveInvoice(Invoice):
     son la diferencia y la base puede ser negativa. Por sustitución, sus líneas
     son el contenido correcto y guarda además la base y la cuota rectificadas.
 
-    El destinatario y la vivienda siguen las reglas de ``Invoice``: si cita la
-    versión del presupuesto (la que corrige fases de una obra), los copia de
-    ella al emitir; si no, lleva los suyos, que quien la crea toma de la
-    factura rectificada (toda emitida los guarda). Así su tipo de IVA se
-    comprueba igual que el de cualquier factura (RN-F-13).
+    El destinatario y la vivienda son los suyos, que quien la crea toma de la
+    factura rectificada (toda emitida los guarda), también si cita la versión
+    del presupuesto: el error puede estar justo en ellos. Si cita la versión y
+    no los lleva, los copia de ella al emitir. Así su tipo de IVA se comprueba
+    igual que el de cualquier factura (RN-F-13).
+
+    ``gross_amount`` solo lo lleva la que corrige un anticipo: lo cobrado con
+    IVA incluido, o la diferencia, para que el total cuadre al céntimo con el
+    anticipo que corrige (excepción de RN-03).
     """
 
     # Se redefinen sin el valor por defecto de Invoice: una rectificativa
@@ -456,7 +546,7 @@ class CorrectiveInvoice(Invoice):
     def _check_kind(self) -> None:
         if not self.invoice_type.is_corrective:
             raise InvalidInvoiceError("Una rectificativa de la v1 es de clase R1 a R4.")
-        if self.phase_type is not None or self.gross_amount is not None:
+        if self.phase_type is not None:
             raise InvalidInvoiceError("Una rectificativa no es una fase de facturación.")
         if not self.reason.strip():
             msg = f"El motivo es obligatorio y admite {MAX_DESCRIPTION_LENGTH} caracteres."
@@ -470,6 +560,27 @@ class CorrectiveInvoice(Invoice):
         if any((item.rectified_base is not None) != substitution for item in self.rectified):
             msg = "Solo la rectificativa por sustitución, y siempre, guarda lo rectificado."
             raise InvalidInvoiceError(msg)
+        corrected = {line.rectifies.invoice_id for line in self.lines if line.rectifies is not None}
+        if corrected and (substitution or not corrected <= set(ids)):
+            msg = "Una diferencia corrige una línea de una factura que cita la rectificativa."
+            raise InvalidInvoiceError(msg)
+        if self.gross_amount is not None and self.totals.base != sum_money(
+            line.base for line in self.lines
+        ):
+            msg = "Las líneas suman la base del importe con IVA incluido que se corrige."
+            raise InvalidInvoiceError(msg)
+
+    def edit_texts(self, *, reason: str, description: str | None) -> Self:
+        """Lo único que se cambia del borrador: las cantidades se empiezan de nuevo (E4)."""
+        self._ensure_draft()
+        return replace(self, reason=reason, description=description)
+
+    def _works_recipient(
+        self, quote_version: QuoteVersion | None
+    ) -> tuple[RecipientType | None, bool | None]:
+        if self.recipient_type is None:
+            return super(CorrectiveInvoice, self)._works_recipient(quote_version)
+        return self.recipient_type, self.dwelling_over_two_years
 
     def _check_issue_rules(self) -> None:
         _check_common_issue_rules(self)
@@ -503,21 +614,30 @@ class CorrectiveInvoice(Invoice):
 
 
 def missing_to_issue(
-    draft: Invoice, professional: Professional | None, customer: Customer
+    draft: Invoice, professional: Professional | None, customer: Customer, *, issue_date: date
 ) -> tuple[str, ...]:
-    """Todo lo que falta para emitir el borrador, de una vez (RN-F-06).
+    """Todo lo que falta para emitir el borrador ese día, de una vez (RN-F-06).
 
     Es la lista de la pantalla de confirmación y la de ``IssueInvoice``: las
-    dos la sacan de aquí para que nunca digan cosas distintas.
+    dos la sacan de aquí para que nunca digan cosas distintas. Un vencimiento
+    puesto a mano que ya pasó cuenta como que falta: hay que cambiarlo.
     """
+    guarantee = draft.guarantee
+    past_dates = (
+        ("due_date", draft.due_date),
+        ("guarantee_due_date", None if guarantee is None else guarantee.due_date),
+    )
     return (
         *draft.missing_issue_data(),
+        *(name for name, day in past_dates if day is not None and day < issue_date),
         *missing_issuer_data(professional),
         *missing_recipient_data(customer),
     )
 
 
 def _check_structure(invoice: Invoice) -> None:
+    if invoice.lock_version < 0:
+        raise InvalidInvoiceError("La versión de bloqueo empieza en 0.")
     if invoice.created_at.tzinfo is None:
         raise InvalidInvoiceError("La fecha de creación debe llevar zona horaria.")
     if invoice.withholding_rate is not None and (
@@ -541,8 +661,11 @@ def _check_works_recipient(invoice: Invoice) -> None:
     if not invoice.is_issued:
         # El borrador que sale de un presupuesto no los duplica: si los
         # guardara, podrían discrepar de la versión mientras se edita.
-        if invoice.quote_version_id is not None and (
-            recipient_type is not None or invoice.dwelling_over_two_years is not None
+        # Una rectificativa sí los lleva: los de la factura que corrige.
+        if (
+            invoice.quote_version_id is not None
+            and not isinstance(invoice, CorrectiveInvoice)
+            and (recipient_type is not None or invoice.dwelling_over_two_years is not None)
         ):
             msg = "Si la factura sale de un presupuesto, el destinatario y la vivienda están en él."
             raise InvalidInvoiceError(msg)
@@ -556,6 +679,9 @@ def _check_works_recipient(invoice: Invoice) -> None:
 
 def _check_common_issue_rules(invoice: Invoice) -> None:
     """Reglas de emisión comunes a facturas y rectificativas (RN-F-06, RN-F-13)."""
+    if len(invoice.lines) > MAX_INVOICE_LINES:
+        msg = f"Una factura tiene como mucho {MAX_INVOICE_LINES} líneas."
+        raise InvalidInvoiceError(msg)
     if invoice.description is not None and not is_trimmed_text(
         invoice.description, MAX_DESCRIPTION_LENGTH
     ):
@@ -592,7 +718,7 @@ def _check_treatment(invoice: Invoice) -> None:
     if invoice.treatment.rate == TaxRate.reduced() and recipient_obstacles(
         recipient_type, invoice.dwelling_over_two_years
     ):
-        msg = "El 10 % exige un particular o una comunidad y una vivienda de más de dos años."
+        msg = "El destinatario o la antigüedad de la vivienda no admiten el 10 % (RN-F-13)."
         raise InvalidInvoiceError(msg)
 
 
@@ -637,6 +763,7 @@ def _check_status(invoice: Invoice) -> None:
             invoice.issued_at,
             invoice.issuer,
             invoice.recipient,
+            invoice.issuer_contact,
         )
         if any(value is not None for value in issued_fields):
             raise InvalidInvoiceError("Un borrador no tiene número, fecha de emisión ni partes.")

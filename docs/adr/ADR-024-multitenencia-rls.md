@@ -5,6 +5,7 @@
 - **Modificado:** 2026-11-17. Borja confirma `email_verifications` en la lista cerrada de tablas globales sin RLS.
 - **Modificado:** 2026-11-20. Al cerrar el Bloque 3, Borja aprueba cómo se da de alta el espacio de demostración bajo RLS (migración 0004, ver «Espacio de demostración bajo RLS»).
 - **Modificado:** 2026-11-21. Borja aprueba las correcciones de la segunda revisión de seguridad: la carga desde la API solo para la cuenta de la sesión (S3-R-03) y la revisión de las filas existentes antes de la migración 0004 (S3-R-05).
+- **Modificado:** 2026-12-16. Entrada en la demostración (D1 de la propuesta 02 y E1 y E2 de `docs/08` §17, aprobadas por Borja; migración 0021). Ver «Entrar en la demostración». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-10, RNF-13, RF-AC-05, RF-CF-04, RN-13, RF-SA-05
 
@@ -101,7 +102,7 @@ Dos contratos de import-linter impiden que la API elija la cuenta:
 - `kapataz.api` no importa `admin/`;
 - tampoco importa directamente `demo_space_loader` («La API carga el espacio de demostración solo de la cuenta de la sesión (S3-R-03)»). Lleva `allow_indirect_imports = true` a propósito, porque la API sí llega al núcleo a través de `LoadDemoSpace`.
 
-Límite conocido: `AuthenticatedUser` es un dataclass que cualquiera puede construir con el `tenant_id` que quiera. El tipo no lo impide. Lo que protege es la convención de que la API solo lo obtiene de la dependencia `get_current_user`, que sale de la sesión (`api/dependencies.py`).
+Límite conocido: `AuthenticatedUser` es un dataclass que cualquiera puede construir con el `tenant_id` que quiera. El tipo no lo impide. Lo que protege es la convención de que la API solo lo obtiene de la sesión, con `session_user` y las dependencias que la usan (`api/dependencies.py`).
 
 Desde S3-R-08 la vigila una prueba AST, `tests/security/test_api_aislamiento_estructural.py` (RN-10, A01). La prueba comprueba que:
 
@@ -109,3 +110,17 @@ Desde S3-R-08 la vigila una prueba AST, `tests/security/test_api_aislamiento_est
 - nada en `api/` nombra el núcleo ni importa nombres privados o dinámicos de `kapataz`.
 
 `load_demo_space.py` importa el núcleo con un alias privado y declara `__all__ = ["LoadDemoSpace"]`, porque import-linter no ve las reexportaciones. Cuando exista la ruta del botón, se añade `test_a01_idor_todas_las_rutas`.
+
+## Entrar en la demostración
+
+Añadido en la fase 2.1 del Bloque 8 (16/12/2026). El comportamiento para el usuario está en `docs/08` §6.
+
+- **El espacio es un dato de la sesión** (`sessions.in_demo`, E1), no de la petición. Solo lo cambia `PUT /api/auth/space`, que recibe `own` o `demo` y nunca un id. Cada inicio de sesión crea una sesión con `own`.
+- **La cuenta de trabajo se deriva en cada petición** (S3-09). `AuthenticateSession` calcula `demo_tenant_id` con la cuenta del usuario, la fija, lee la fila de `tenants` y comprueba que es `demo` y que su padre es esa cuenta. Si no lo es, la sesión trabaja en la cuenta normal.
+- **`AuthenticatedUser.tenant_id` es la cuenta de trabajo** y `demo_of`, la del usuario cuando está en la demostración. Los casos de uso siguen recibiendo solo `tenant_id`: no distinguen un espacio de otro.
+- **`X-Kapataz-Space`:** cada escritura lleva el espacio que la pestaña cree tener; sin cabecera, `own`. `authenticate_request` solo lo compara: si no coincide, 409 `espacio-cambiado`. No elige la cuenta, así que falsificarla no da acceso a nada.
+- **Lo que se paga es de la cuenta del usuario** (E2, RN-12): la suscripción (`PayingAccountSubscriptions`), el límite mensual de IA (`usage_group`, que ya los juntaba) y los huecos y el ritmo del chat y de las subidas (`paying_tenant_id`).
+- **El usuario es de la cuenta padre.** `conversations.user_id` y `agent_runs.user_id` apuntan solo a `users`, y el trigger `check_user_of_account` (`KZA02`, ADR-035) exige que el usuario sea de la cuenta de la fila o de su cuenta padre. Antes, las claves compuestas `(tenant_id, user_id)` habrían hecho fallar el chat dentro de la demostración.
+- **Emitir** (RN-13, ADR-012): con `REAL_INVOICING_ENABLED=false`, `IssueInvoice` solo emite si la fila de `tenants` es `demo`. Lo comprueba antes de bloquear el contador, así que un intento no gasta número.
+
+**Verificación:** `tests/e2e_api/test_space_api.py` (entrar, salir, pestaña vieja, padre que cambia, suscripción), `tests/integration/test_api_demostracion.py` (un turno con propuesta confirmada dentro de la demostración, con RLS), `tests/integration/persistence/test_rls_facturacion.py::test_el_usuario_de_una_fila_es_de_la_cuenta_o_de_su_padre`, `tests/security/test_limites_del_chat.py` y `tests/unit/application/test_issue_invoice.py` (`req("RF-CF-04")`, `req("RN-10")`, `req("RN-12")`, `req("RN-13")`).

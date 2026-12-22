@@ -101,10 +101,87 @@ $$
 )
 
 
+# La 0021 tampoco se deshace con datos de facturación que la 0020 no sabe
+# guardar (KZF00). Solo aquí, en la base desechable de las pruebas, se quitan
+# con los triggers de inmutabilidad desactivados mientras dura la limpieza.
+_DROP_BILLING_OF_0021 = text(
+    """
+DO $$
+DECLARE
+    tbl text;
+BEGIN
+    IF to_regclass('public.payment_voids') IS NOT NULL THEN
+        FOREACH tbl IN ARRAY ARRAY['audit_events', 'invoices', 'quote_versions', 'payments',
+                                   'payment_voids'] LOOP
+            EXECUTE format('ALTER TABLE public.%I DISABLE TRIGGER USER', tbl);
+        END LOOP;
+        DELETE FROM public.payment_voids;
+        DELETE FROM public.payments WHERE kind <> 'payment';
+        DELETE FROM public.audit_events WHERE event_type NOT LIKE 'quote%'
+            OR event_type = 'quote_billing_closed';
+        UPDATE public.invoices SET recipient_type = 'private'
+            WHERE recipient_type = 'rented_dwelling';
+        UPDATE public.quote_versions SET recipient_type = 'private'
+            WHERE recipient_type = 'rented_dwelling';
+        FOREACH tbl IN ARRAY ARRAY['audit_events', 'invoices', 'quote_versions', 'payments',
+                                   'payment_voids'] LOOP
+            EXECUTE format('ALTER TABLE public.%I ENABLE TRIGGER USER', tbl);
+        END LOOP;
+    END IF;
+END
+$$
+"""
+)
+
+
+# Lo mismo con la 0023: la 0022 no sabe qué línea corrige cada una ni guarda el
+# destinatario del borrador de una rectificativa de un presupuesto.
+_DROP_BILLING_OF_0023 = text(
+    """
+DO $$
+BEGIN
+    IF to_regclass('public.ix_invoice_lines_rectified') IS NOT NULL THEN
+        ALTER TABLE public.invoice_lines DISABLE TRIGGER USER;
+        UPDATE public.invoice_lines SET rectified_invoice_id = NULL, rectified_position = NULL
+            WHERE rectified_invoice_id IS NOT NULL;
+        ALTER TABLE public.invoice_lines ENABLE TRIGGER USER;
+        ALTER TABLE public.invoices DISABLE TRIGGER USER;
+        UPDATE public.invoices SET recipient_type = NULL, dwelling_over_two_years = NULL
+            WHERE status = 'draft' AND quote_version_id IS NOT NULL;
+        ALTER TABLE public.invoices ENABLE TRIGGER USER;
+    END IF;
+END
+$$
+"""
+)
+
+
+# Y con la 0025: la 0024 no sabe con qué cantidad queda una línea corregida. Va
+# antes que la de la 0023, porque sin la línea que corrige no puede haber cantidad.
+_DROP_BILLING_OF_0025 = text(
+    """
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint
+               WHERE conname = 'ck_invoice_lines_corrected_quantity') THEN
+        ALTER TABLE public.invoice_lines DISABLE TRIGGER USER;
+        UPDATE public.invoice_lines SET corrected_quantity = NULL
+            WHERE corrected_quantity IS NOT NULL;
+        ALTER TABLE public.invoice_lines ENABLE TRIGGER USER;
+    END IF;
+END
+$$
+"""
+)
+
+
 async def _downgrade_to_base(database: TestDatabase) -> None:
     engine = database.engine(OWNER_ROLE)
     async with engine.begin() as connection:
         await connection.execute(_DROP_DRAFTS_WITHOUT_RECIPIENT)
+        await connection.execute(_DROP_BILLING_OF_0021)
+        await connection.execute(_DROP_BILLING_OF_0025)
+        await connection.execute(_DROP_BILLING_OF_0023)
     await engine.dispose()
     await run_alembic(database, lambda config: command.downgrade(config, "base"))
 

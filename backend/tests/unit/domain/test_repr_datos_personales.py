@@ -49,6 +49,7 @@ from kapataz.application.use_cases.documents.import_documents import (
     Imported,
     Rejected,
 )
+from kapataz.application.use_cases.invoices.issue_summary import ShownParty
 from kapataz.application.use_cases.log_in import IssuedSession
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import (
@@ -63,7 +64,7 @@ from kapataz.domain.accounts.model import (
 )
 from kapataz.domain.assistant.tools import ToolSpec
 from kapataz.domain.billing.billing_record import SystemInfo
-from kapataz.domain.billing.party import Party
+from kapataz.domain.billing.party import IssuerContact, Party, PartyCopy
 from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.content_hash import ContentHash
@@ -211,6 +212,14 @@ SAMPLES: tuple[object, ...] = (
     ),
     _customer(),
     Party(NAME, TaxId(NIF), ADDRESS),
+    ShownParty(name=NAME, tax_id=NIF, address=ADDRESS),
+    PartyCopy(NAME, TaxId(NIF), ADDRESS),
+    IssuerContact(
+        trade_name=TRADE_NAME,
+        phone=PhoneNumber("+34612345678"),
+        email=EmailAddress(EMAIL),
+        iban=Iban(IBAN),
+    ),
     Professional(
         tenant_id=TENANT,
         name=NAME,

@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import { defineStore } from "pinia";
 import { api } from "@/api/client";
+import { currentSpace } from "@/api/space";
 import type { paths } from "@/api/schema";
 import { clearChat } from "@/features/chat/storage";
 
@@ -14,6 +15,7 @@ export const useSessionStore = defineStore("session", () => {
     try {
       const { data } = await api.GET("/api/auth/me");
       user.value = data ?? null;
+      currentSpace.value = data?.space ?? "own";
     } catch {
       user.value = null;
     }
@@ -31,6 +33,7 @@ export const useSessionStore = defineStore("session", () => {
 
   function clear() {
     user.value = null;
+    currentSpace.value = "own";
     loaded.value = true;
     // La conversación del chat vive en sessionStorage; se borra aunque el store del chat no
     // se haya creado todavía (p. ej. tras una recarga) y sin esperar a que vuelva el mismo usuario.

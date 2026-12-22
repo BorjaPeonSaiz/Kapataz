@@ -11,8 +11,9 @@ const fetchMock = vi.hoisted(() => {
 import { saveChat } from "@/features/chat/storage";
 import { useChatStore } from "./chat";
 import { useSessionStore } from "./session";
+import { testUser } from "@/test/user";
 
-const USER = { user_id: "u1", email: "a@b.c", tenant_id: "t1" };
+const USER = testUser();
 const KEY = "kapataz.chat";
 const stored = { conversationId: null, messages: [{ id: 1, role: "user" as const, text: "hola" }] };
 

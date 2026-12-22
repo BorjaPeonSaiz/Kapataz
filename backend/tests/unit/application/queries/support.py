@@ -12,6 +12,7 @@ from kapataz.application.ports.billing_queries import (
     UnpaidInvoice,
 )
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.billing.balance import InvoiceBalance
 from kapataz.domain.billing.codes import CorrectionType
 from kapataz.domain.billing.money import Money
 from kapataz.domain.customers.model import Customer, CustomerId
@@ -61,18 +62,22 @@ def unpaid(
     collectible: str,
     paid: str = "0",
     *,
+    overdue: str = "0",
     due: date | None = None,
-    substituted: bool = False,
     corrected: bool = False,
 ) -> UnpaidInvoice:
+    total, done = money(collectible), money(paid)
     return UnpaidInvoice(
         ref=ref(),
         customer_id=CustomerId(uuid4()),
         customer_name="Cliente",
-        collectible=money(collectible),
-        paid=money(paid),
-        due_date=due,
-        substituted=substituted,
+        balance=InvoiceBalance(
+            collectible=total,
+            paid=done,
+            overdue=money(overdue),
+            next_due=due,
+            due_now=total - done,
+        ),
         corrected_by_difference=corrected,
     )
 

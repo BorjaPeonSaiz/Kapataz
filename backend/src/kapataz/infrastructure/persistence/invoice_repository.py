@@ -15,11 +15,13 @@ pero no le vuelve a aplicar las reglas de emisión, para que una regla más
 estricta no impida leer lo que ya se emitió (RN-F-02).
 """
 
+from collections.abc import Collection
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import ColumnElement, Select, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kapataz.domain.accounts.model import TenantId
@@ -31,8 +33,12 @@ from kapataz.domain.billing.codes import (
     LineOrigin,
     RecipientType,
 )
-from kapataz.domain.billing.errors import InvoiceAlreadyIssuedError, InvoiceNotFoundError
-from kapataz.domain.billing.ids import InvoiceId, QuoteLineId, QuoteVersionId
+from kapataz.domain.billing.errors import (
+    InvoiceAlreadyIssuedError,
+    InvoiceModifiedError,
+    InvoiceNotFoundError,
+)
+from kapataz.domain.billing.ids import InvoiceId, QuoteId, QuoteLineId, QuoteVersionId
 from kapataz.domain.billing.invoice import (
     CorrectiveInvoice,
     Guarantee,
@@ -40,17 +46,19 @@ from kapataz.domain.billing.invoice import (
     IssuedAmounts,
     RectifiedInvoice,
 )
-from kapataz.domain.billing.line_item import LineItem
+from kapataz.domain.billing.line_item import LineItem, RectifiedLine
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.party import Party
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.tax import OperationClass, RegimeKey, TaxRate, VatTreatment
 from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.customers.tax_id import TaxId
+from kapataz.infrastructure.persistence.issuer_contact import contact_values, to_contact
 from kapataz.infrastructure.persistence.tables import (
     InvoiceCorrectionRow,
     InvoiceLineRow,
     InvoiceRow,
+    QuoteVersionRow,
 )
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
 
@@ -82,18 +90,127 @@ class SqlInvoiceRepository:
                 )
             await self._session.flush()
 
+    async def has_issued(self) -> bool:
+        found = await self._session.scalar(
+            select(InvoiceRow.id)
+            .where(
+                InvoiceRow.tenant_id == self._scope.tenant_id,
+                InvoiceRow.status == InvoiceStatus.ISSUED.value,
+            )
+            .limit(1)
+        )
+        return found is not None
+
+    async def issued_ids(self) -> frozenset[InvoiceId]:
+        rows = await self._session.scalars(
+            select(InvoiceRow.id).where(
+                InvoiceRow.tenant_id == self._scope.tenant_id,
+                InvoiceRow.status == InvoiceStatus.ISSUED.value,
+            )
+        )
+        return frozenset(InvoiceId(row) for row in rows)
+
     async def get(self, invoice_id: InvoiceId) -> Invoice | None:
         return await self._load(invoice_id, for_update=False)
 
     async def get_for_update(self, invoice_id: InvoiceId) -> Invoice | None:
         return await self._load(invoice_id, for_update=True)
 
-    async def save_draft(self, invoice: Invoice) -> None:
+    async def list_for_quote(self, quote_id: QuoteId) -> tuple[Invoice, ...]:
+        tenant_id = self._scope.tenant_id
+        ids = await self._session.scalars(
+            select(InvoiceRow.id)
+            .join(
+                QuoteVersionRow,
+                (QuoteVersionRow.tenant_id == InvoiceRow.tenant_id)
+                & (QuoteVersionRow.id == InvoiceRow.quote_version_id),
+            )
+            .where(InvoiceRow.tenant_id == tenant_id, QuoteVersionRow.quote_id == quote_id)
+            .order_by(InvoiceRow.created_at, InvoiceRow.id)
+        )
+        # Pocas por presupuesto: una por fase y tipo de IVA.
+        found = [await self.get(InvoiceId(invoice_id)) for invoice_id in ids.all()]
+        return tuple(invoice for invoice in found if invoice is not None)
+
+    async def list_group(self, invoice_ids: Collection[InvoiceId]) -> tuple[Invoice, ...]:
+        found = set(invoice_ids)
+        # Una vuelta por cada eslabón de la cadena de rectificativas: una o dos.
+        while True:
+            rows = await self._session.execute(
+                self._corrections(InvoiceStatus.ISSUED).where(
+                    or_(
+                        InvoiceCorrectionRow.corrective_invoice_id.in_(list(found)),
+                        InvoiceCorrectionRow.rectified_invoice_id.in_(list(found)),
+                    )
+                )
+            )
+            linked = {InvoiceId(invoice_id) for row in rows for invoice_id in row}
+            if linked <= found:
+                break
+            found |= linked
+        invoices = [await self.get(invoice_id) for invoice_id in found]
+        return tuple(
+            sorted(
+                (invoice for invoice in invoices if invoice is not None and invoice.is_issued),
+                key=lambda invoice: (invoice.issued_at, invoice.id),
+            )
+        )
+
+    async def corrective_draft(self, invoice_ids: Collection[InvoiceId]) -> InvoiceId | None:
+        found = await self._session.scalar(
+            self._corrections(InvoiceStatus.DRAFT)
+            .where(InvoiceCorrectionRow.rectified_invoice_id.in_(list(invoice_ids)))
+            .order_by(InvoiceRow.created_at, InvoiceRow.id)
+            .limit(1)
+        )
+        return None if found is None else InvoiceId(found)
+
+    async def last_business_withholding(self) -> Percentage | None:
+        row = (
+            await self._session.execute(
+                select(InvoiceRow.withholding_pct)
+                .where(
+                    InvoiceRow.tenant_id == self._scope.tenant_id,
+                    InvoiceRow.status == InvoiceStatus.ISSUED.value,
+                    InvoiceRow.recipient_type == RecipientType.BUSINESS.value,
+                    InvoiceRow.invoice_type.not_like("R%"),
+                )
+                .order_by(InvoiceRow.issued_at.desc(), InvoiceRow.id.desc())
+                .limit(1)
+            )
+        ).first()
+        return (
+            None if row is None or row.withholding_pct is None else Percentage(row.withholding_pct)
+        )
+
+    def _corrections(self, status: InvoiceStatus) -> Select[UUID, UUID]:
+        """Cada cita de las rectificativas en ese estado: la que corrige y la corregida."""
+        return (
+            select(
+                InvoiceCorrectionRow.corrective_invoice_id,
+                InvoiceCorrectionRow.rectified_invoice_id,
+            )
+            .join(
+                InvoiceRow,
+                (InvoiceRow.tenant_id == InvoiceCorrectionRow.tenant_id)
+                & (InvoiceRow.id == InvoiceCorrectionRow.corrective_invoice_id),
+            )
+            .where(
+                InvoiceCorrectionRow.tenant_id == self._scope.tenant_id,
+                InvoiceRow.status == status.value,
+            )
+        )
+
+    async def save_draft(self, invoice: Invoice) -> Invoice:
         self._scope.check(invoice.tenant_id)
         _require_draft(invoice)
         # La cabecera primero: bloquea la fila antes de tocar las líneas, igual
         # que la emisión, y así dos cambios del mismo borrador no se cruzan.
-        await self._update_draft_row(invoice)
+        await self._update_draft_row(
+            invoice,
+            InvoiceRow.lock_version == invoice.lock_version,
+            lock_version=invoice.lock_version + 1,
+        )
         await self._session.execute(
             delete(InvoiceLineRow).where(
                 InvoiceLineRow.tenant_id == self._scope.tenant_id,
@@ -101,6 +218,7 @@ class SqlInvoiceRepository:
             )
         )
         await self._insert_lines(invoice)
+        return replace(invoice, lock_version=invoice.lock_version + 1)
 
     async def delete_draft(self, invoice_id: InvoiceId) -> None:
         result = await self._session.execute(
@@ -122,8 +240,10 @@ class SqlInvoiceRepository:
 
     # ------------------------------------------------------------ internas
 
-    async def _update_draft_row(self, invoice: Invoice) -> None:
-        values = _invoice_values(invoice)
+    async def _update_draft_row(
+        self, invoice: Invoice, *conditions: ColumnElement[bool], **changes: int
+    ) -> None:
+        values = _invoice_values(invoice) | changes
         for key in ("id", "tenant_id", "created_at"):
             values.pop(key)
         result = await self._session.execute(
@@ -132,6 +252,7 @@ class SqlInvoiceRepository:
                 InvoiceRow.tenant_id == self._scope.tenant_id,
                 InvoiceRow.id == invoice.id,
                 InvoiceRow.status == _DRAFT,
+                *conditions,
             )
             .values(**values)
             .execution_options(synchronize_session=False)
@@ -140,13 +261,16 @@ class SqlInvoiceRepository:
             await self._raise_not_draft(invoice.id)
 
     async def _raise_not_draft(self, invoice_id: InvoiceId) -> None:
-        exists = await self._session.scalar(
-            select(InvoiceRow.id).where(
+        """Por qué un cambio no ha encontrado su borrador."""
+        status = await self._session.scalar(
+            select(InvoiceRow.status).where(
                 InvoiceRow.tenant_id == self._scope.tenant_id, InvoiceRow.id == invoice_id
             )
         )
-        if exists is None:
+        if status is None:
             raise InvoiceNotFoundError("La factura no existe.")
+        if status == _DRAFT:
+            raise InvoiceModifiedError("La factura ha cambiado desde que la abriste.")
         msg = "Una factura emitida no se modifica; se corrige con una rectificativa."
         raise InvoiceAlreadyIssuedError(msg)
 
@@ -167,28 +291,45 @@ class SqlInvoiceRepository:
                     origin=None if line.origin is None else line.origin.value,
                     quote_line_id=line.quote_line_id,
                     prior_invoice_id=line.prior_invoice_id,
+                    unit=line.unit,
+                    rectified_invoice_id=(
+                        None if line.rectifies is None else line.rectifies.invoice_id
+                    ),
+                    rectified_position=None if line.rectifies is None else line.rectifies.position,
+                    corrected_quantity=line.corrected_quantity,
                 )
             )
         await self._session.flush()
 
     async def _load(self, invoice_id: InvoiceId, *, for_update: bool) -> Invoice | None:
         tenant_id = self._scope.tenant_id
-        statement = select(InvoiceRow).where(
-            InvoiceRow.tenant_id == tenant_id, InvoiceRow.id == invoice_id
-        )
         if for_update:
-            statement = statement.with_for_update()
-        row = (
-            await self._session.scalars(statement.execution_options(populate_existing=True))
-        ).one_or_none()
-        if row is None:
+            # Primero el bloqueo y después la lectura: si hubo que esperar, la
+            # sentencia que bloquea devolvería las líneas de antes.
+            await self._session.execute(
+                select(InvoiceRow.id)
+                .where(InvoiceRow.tenant_id == tenant_id, InvoiceRow.id == invoice_id)
+                .with_for_update()
+            )
+        # La cabecera y las líneas, en una sola sentencia: dos podrían mezclar lo
+        # de antes y lo de después de un guardado (R7-B-03).
+        rows = (
+            await self._session.execute(
+                select(InvoiceRow, InvoiceLineRow)
+                .outerjoin(
+                    InvoiceLineRow,
+                    (InvoiceLineRow.tenant_id == InvoiceRow.tenant_id)
+                    & (InvoiceLineRow.invoice_id == InvoiceRow.id),
+                )
+                .where(InvoiceRow.tenant_id == tenant_id, InvoiceRow.id == invoice_id)
+                .order_by(InvoiceLineRow.position)
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+        if not rows:
             return None
-        line_rows = await self._session.scalars(
-            select(InvoiceLineRow)
-            .where(InvoiceLineRow.tenant_id == tenant_id, InvoiceLineRow.invoice_id == invoice_id)
-            .order_by(InvoiceLineRow.position)
-        )
-        lines = tuple(_to_line(line_row) for line_row in line_rows)
+        row = rows[0][0]
+        lines = tuple(_to_line(line_row) for _, line_row in rows if line_row is not None)
         issued_amounts = _issued_amounts(row)
         if not InvoiceType(row.invoice_type).is_corrective:
             return Invoice(
@@ -293,7 +434,9 @@ def _invoice_values(invoice: Invoice) -> dict[str, Any]:
         "recipient_name": None if recipient is None else recipient.name,
         "recipient_tax_id": None if recipient is None else str(recipient.tax_id),
         "recipient_address": None if recipient is None else recipient.address,
+        **contact_values(invoice.issuer_contact),
         "created_at": invoice.created_at,
+        "lock_version": invoice.lock_version,
     }
 
 
@@ -350,6 +493,8 @@ def _common_fields(row: InvoiceRow, lines: tuple[LineItem, ...]) -> dict[str, An
         "issued_at": row.issued_at,
         "issuer": _party(row.issuer_name, row.issuer_tax_id, row.issuer_address),
         "recipient": _party(row.recipient_name, row.recipient_tax_id, row.recipient_address),
+        "issuer_contact": to_contact(row),
+        "lock_version": row.lock_version,
     }
 
 
@@ -364,6 +509,15 @@ def _to_line(row: InvoiceLineRow) -> LineItem:
         origin=None if row.origin is None else LineOrigin(row.origin),
         quote_line_id=None if row.quote_line_id is None else QuoteLineId(row.quote_line_id),
         prior_invoice_id=None if row.prior_invoice_id is None else InvoiceId(row.prior_invoice_id),
+        unit=row.unit,
+        rectifies=(
+            None
+            if row.rectified_invoice_id is None
+            else RectifiedLine(
+                InvoiceId(row.rectified_invoice_id), _required(row.rectified_position)
+            )
+        ),
+        corrected_quantity=row.corrected_quantity,
     )
 
 

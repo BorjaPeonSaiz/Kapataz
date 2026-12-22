@@ -14,4 +14,4 @@ Comprueba:
 - Comentarios que explican el porqué; código muerto; abstracciones que no ganan nada.
 - Pruebas que prueban algo y llevan su marcador de requisito.
 
-Formato de hallazgo: ID, severidad (🔴 BLOQUEANTE, 🟠 IMPORTANTE, 🟡 MENOR), fichero y línea, descripción, propuesta, agente dueño.
+Formato de hallazgo: ID, severidad (🔴 BLOQUEANTE, 🟠 IMPORTANTE, 🟡 MENOR), fichero y línea, descripción, propuesta.

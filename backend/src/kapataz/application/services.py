@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from kapataz.application.use_cases.account_space import GetSpaceStatus, SwitchAccountSpace
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
 from kapataz.application.use_cases.catalog.archive_catalog_item import ArchiveCatalogItem
 from kapataz.application.use_cases.catalog.create_catalog_item import CreateCatalogItem
@@ -15,7 +16,9 @@ from kapataz.application.use_cases.catalog.suggestions import (
 from kapataz.application.use_cases.catalog.update_catalog_item import UpdateCatalogItem
 from kapataz.application.use_cases.check_health import CheckHealth
 from kapataz.application.use_cases.customers.create_customer import CreateCustomer
+from kapataz.application.use_cases.customers.get_customer import GetCustomer
 from kapataz.application.use_cases.customers.search_customers import SearchCustomers
+from kapataz.application.use_cases.customers.update_customer import UpdateCustomer
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
 from kapataz.application.use_cases.documents.correct_extraction import CorrectExtraction
 from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
@@ -30,6 +33,31 @@ from kapataz.application.use_cases.documents.retry_document import RetryDocument
 from kapataz.application.use_cases.documents.watch_document_progress import (
     WatchDocumentProgress,
 )
+from kapataz.application.use_cases.invoices.corrections import (
+    CorrectOverbilling,
+    CreateCorrection,
+    GetCorrectionOptions,
+    UpdateCorrectiveDraft,
+)
+from kapataz.application.use_cases.invoices.create_invoice_drafts import (
+    CreateInvoiceDraft,
+    InvoiceQuote,
+)
+from kapataz.application.use_cases.invoices.delete_invoice_draft import DeleteInvoiceDraft
+from kapataz.application.use_cases.invoices.export_book import ExportInvoiceBook, GetInvoiceBook
+from kapataz.application.use_cases.invoices.get_claim import GetClaim
+from kapataz.application.use_cases.invoices.get_invoice import GetInvoice
+from kapataz.application.use_cases.invoices.invoice_history import GetInvoiceHistory
+from kapataz.application.use_cases.invoices.invoice_pdf import RenderInvoicePdf
+from kapataz.application.use_cases.invoices.issue_summary import GetIssueSummary
+from kapataz.application.use_cases.invoices.list_invoices import (
+    GetOverdueSummary,
+    ListInvoicesPage,
+)
+from kapataz.application.use_cases.invoices.movements import RegisterMovement, VoidMovement
+from kapataz.application.use_cases.invoices.quote_billing import CloseQuoteBilling, GetQuoteBilling
+from kapataz.application.use_cases.invoices.update_invoice_draft import UpdateInvoiceDraft
+from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
 from kapataz.application.use_cases.pending_actions.confirm_pending_action import (
@@ -40,6 +68,8 @@ from kapataz.application.use_cases.pending_actions.discard_pending_action import
 )
 from kapataz.application.use_cases.pending_actions.get_pending_action import GetPendingAction
 from kapataz.application.use_cases.prices.propose_quote_lines import ProposeQuoteLines
+from kapataz.application.use_cases.professional.get_professional import GetProfessional
+from kapataz.application.use_cases.professional.save_professional import SaveProfessional
 from kapataz.application.use_cases.queries.usual_price import GetUsualPrice
 from kapataz.application.use_cases.quotes.accept_quote import AcceptQuote
 from kapataz.application.use_cases.quotes.create_quote_draft import CreateQuoteDraft
@@ -67,6 +97,8 @@ class AppServices:
     log_in: LogIn
     log_out: LogOut
     authenticate_session: AuthenticateSession
+    switch_account_space: SwitchAccountSpace
+    get_space_status: GetSpaceStatus
     stream_chat_reply: StreamChatReply
     check_health: CheckHealth
     import_documents: ImportDocuments
@@ -110,3 +142,31 @@ class AppServices:
     dismiss_catalog_suggestion: DismissCatalogSuggestion
     search_customers: SearchCustomers
     create_customer: CreateCustomer
+    # Mis datos y edición de clientes (Bloque 8).
+    get_customer: GetCustomer
+    update_customer: UpdateCustomer
+    get_professional: GetProfessional
+    save_professional: SaveProfessional
+    # Facturas (Bloque 8).
+    create_invoice_draft: CreateInvoiceDraft
+    invoice_quote: InvoiceQuote
+    get_quote_billing: GetQuoteBilling
+    close_quote_billing: CloseQuoteBilling
+    get_invoice: GetInvoice
+    update_invoice_draft: UpdateInvoiceDraft
+    delete_invoice_draft: DeleteInvoiceDraft
+    get_issue_summary: GetIssueSummary
+    issue_invoice: IssueInvoice
+    list_invoices: ListInvoicesPage
+    render_invoice_pdf: RenderInvoicePdf
+    get_invoice_book: GetInvoiceBook
+    export_invoice_book: ExportInvoiceBook
+    get_overdue_summary: GetOverdueSummary
+    register_movement: RegisterMovement
+    void_movement: VoidMovement
+    get_claim: GetClaim
+    get_invoice_history: GetInvoiceHistory
+    get_correction_options: GetCorrectionOptions
+    create_correction: CreateCorrection
+    correct_overbilling: CorrectOverbilling
+    update_corrective_draft: UpdateCorrectiveDraft

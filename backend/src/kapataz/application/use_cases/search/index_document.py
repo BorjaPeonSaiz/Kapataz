@@ -38,8 +38,12 @@ class IndexingStatus(StrEnum):
     INDEXED = "indexado"
     # El documento no tiene histórico (no está aprobado o lo han excluido).
     NOT_APPROVED = "sin_historico"
-    # El presupuesto de la app no existe o nunca se ha enviado (``IndexQuote``).
+    # El presupuesto de la app no existe o nunca se ha enviado (``IndexQuote``), o
+    # la factura no existe o no está emitida (``IndexInvoice``).
     NOT_SENT = "sin_enviar"
+    # Una factura emitida de las que no se indexan: anticipo, certificación o
+    # rectificativa por diferencias (``IndexInvoice``).
+    NOT_INDEXED = "no_se_indexa"
     # Ha cambiado entre la lectura y la escritura (otro histórico u otra versión
     # enviada): otro indexado lo hará.
     SUPERSEDED = "sustituido"

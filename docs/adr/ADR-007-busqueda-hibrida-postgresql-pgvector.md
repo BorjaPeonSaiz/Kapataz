@@ -6,6 +6,8 @@
 - **Modificado:** 2026-12-02 (cierre). Borja aprueba que el Bloque 5 se cierre con una excepción al umbral recall@5 ≥ 0,85: la búsqueda sola queda medida y anotada, y el umbral se exige de extremo a extremo en el Bloque 6, con la consulta reformulada por el agente. Elige `jina-embeddings-v2-base-es` como modelo de producción, con el límite de memoria del worker y de `kapataz-tools` en 2 GiB. Ver «Cierre en el Bloque 5».
 - **Modificado:** 2026-12-09. Medida del Bloque 6 (decisión D10): la api, con jina y spaCy cargados, no cabe en 1,5 GiB con margen y pasa a 2 GiB, como aprobó Borja el 04/12/2026 para ese caso (ver «Medida del Bloque 6»).
 - **Modificado:** 2026-12-15. «Bloque 7» recoge cómo se indexan los presupuestos que emite la app (decisión D10 del bloque, aprobada por Borja el 10/12/2026). No cambia la decisión ni los ajustes.
+- **Modificado:** 2026-12-16. «Bloque 8» recoge cómo se indexan las facturas que emite la app (propuesta 02, aprobada por Borja). No cambia la decisión ni los ajustes.
+- **Modificado:** 2026-12-17. Fase 2.8a del Bloque 8: Borja decide que la obra presupuestada y facturada con la app sale dos veces, sin agrupar, y «Bloque 8» recoge cómo se ha programado (migración 0024). No cambia la decisión ni los ajustes.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-CO-03, RF-CO-04, RF-CO-06, RF-PR-02, RN-06, RN-08, RN-10, RNF-01, RNF-13
 - **Se cierra en:** Bloque 5. Cerrado el 02/12/2026 (ver «Cierre en el Bloque 5»).
@@ -202,3 +204,24 @@ Fase 2.6 del Bloque 7 (15/12/2026, migración 0020). Aplica el ajuste 4 a los pr
 - **En los resultados** compiten con el histórico en las mismas listas. El agente los recibe con referencia de presupuesto (`p1`), válida como `presupuesto_parecido` en `proponer_presupuesto` (RF-PR-02).
 - **Contenido sospechoso:** un presupuesto de la app no tiene documento de origen, pero lleva el nombre del cliente. Se marca como sospechoso si el histórico de ese cliente viene de un documento sospechoso (S6-06).
 - **Sin medir:** los arneses de `docs/04` §4.3 siguen midiendo solo el histórico, porque sus consultas se escribieron contra él. Las cifras del cierre del Bloque 5 no dicen nada de la búsqueda con los dos orígenes juntos.
+
+## Bloque 8: facturas de la app
+
+Precisión del 16/12/2026 (propuesta 02, §4). Termina de aplicar el ajuste 4. Se programa en la fase 2.8.
+
+- **Solo las facturas completas y las finales.** Un anticipo no lleva trabajos, y una certificación repetiría los de la final. Las rectificativas por diferencias tampoco se indexan; la que sustituye a una factura indexada, sí (abajo).
+- **De la final, los trabajos realizados:** no se indexan las líneas que restan fases anteriores.
+- **Enlace sin clave foránea.** Las facturas son núcleo fiscal y sus fragmentos no pueden apuntar a ellas (`test_historico_separado`). `chunks` lleva el id de la factura en una columna sin FK. No queda huérfana, porque una emitida no se borra; el vaciado de un espacio de demostración tendrá que borrar también sus fragmentos.
+- **Cuándo:** la emisión encola el indexado en su transacción, y `kapataz-admin reindex` las incluye.
+- **Sustituida:** deja de salir. Se indexa la rectificativa que la sustituye solo si la original era completa o final.
+- **Al cambiar el nombre de un cliente** se encola, en la misma transacción, el reindexado de sus documentos: histórico, presupuestos y facturas.
+- **La misma obra, dos veces** (Borja, 17/12/2026): una obra presupuestada y facturada con la app sale como presupuesto y como factura, sin agrupar. Los dos hacen falta, porque `proponer_presupuesto` solo cita presupuestos. La factura que viene de un presupuesto lleva en el resultado la referencia de ese presupuesto, para que el modelo vea que son la misma obra. A cambio, una obra puede ocupar dos de los cinco resultados.
+
+Fase 2.8a del Bloque 8 (17/12/2026, migración 0024):
+
+- **`chunks.invoice_id`**, sin FK, es el cuarto origen de un fragmento (`one_document`) y cuenta en `uq_chunks_position`; un fragmento de factura es de clase `factura`. `test_historico_separado` sigue igual.
+- **Mismo troceado** que un presupuesto, con el asunto de la factura, el nombre de ahora del cliente y sin NIF (ni el del cliente ni el copiado en la factura). La fecha es la de expedición. La base del documento es la suma de los trabajos: en una final, lo que vale la obra y no lo que queda por cobrar.
+- **Sustitución en cadena:** una rectificativa por sustitución se indexa si lo que sustituye se indexaba, también si es otra sustitución. Al escribirla se borran los fragmentos de las que sustituye.
+- **Concurrencia:** el indexado bloquea la factura y las que sustituye con `FOR NO KEY UPDATE`, por orden de id, y mira entonces si ya está sustituida. `FOR SHARE` no basta: dos `FOR SHARE` no se esperan, y quedarían los fragmentos de la sustituida. No choca con el `FOR KEY SHARE` de la clave foránea de un cobro.
+- **En los resultados** compiten con el histórico y los presupuestos en las mismas listas, con su número y referencia de factura (`f1`), y se marcan sospechosas con el mismo criterio que un presupuesto (S6-06).
+- Las facturas emitidas antes de la migración las recoge `kapataz-admin reindex`.

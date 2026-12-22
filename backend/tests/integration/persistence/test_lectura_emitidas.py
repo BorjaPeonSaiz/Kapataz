@@ -17,7 +17,9 @@ from uuid import uuid4
 
 import pytest
 
+from kapataz.domain.billing.codes import RecipientType
 from kapataz.domain.billing.errors import InvalidInvoiceError, IssuedAmountsMismatchError
+from kapataz.domain.billing.invoice_vat import works_decision
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.numbering import Series
 from kapataz.domain.billing.tax import TaxRate, VatTreatment
@@ -159,8 +161,11 @@ def test_una_emitida_que_hoy_incumple_una_regla_de_emision_se_sigue_leyendo(
     assert invoice.treatment == VatTreatment.taxed(TaxRate.reduced())
     assert all(line.is_material for line in invoice.lines)
     assert invoice.totals.tax == Money.of("125.00")
-    # Con las reglas vigentes no se podría crear: el 40 % de material la manda al 21 %.
-    with pytest.raises(InvalidInvoiceError, match="40 %"):
+    # Con las reglas vigentes iría al 21 %. Se lee, pero no se puede rehacer con otros datos.
+    decision = works_decision(invoice.lines, RecipientType.PRIVATE, True)
+    assert decision is not None
+    assert not decision.is_reduced
+    with pytest.raises(InvalidInvoiceError, match="RN-F-02"):
         dataclasses.replace(invoice)
 
 

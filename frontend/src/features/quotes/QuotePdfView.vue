@@ -126,6 +126,11 @@ async function send() {
 }
 
 function complete(item: MissingItem) {
+  // «Mis datos» no es del presupuesto: se rellenan allí y, al guardar, se vuelve aquí.
+  if (item.field === "issuer") {
+    void router.push({ name: "profile", query: { campo: "name", volver: route.fullPath } });
+    return;
+  }
   const query = item.line_id
     ? { faltan: "1", linea: item.line_id }
     : { faltan: "1", campo: item.field };

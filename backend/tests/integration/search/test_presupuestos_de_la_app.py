@@ -52,6 +52,7 @@ from tests.integration.persistence.conftest import run_sql
 from tests.integration.persistence.sql_support import attempt, run_transaction
 from tests.quote_support import add_quote, draft_version, quote_line
 from tests.search_support import INSERT_CHUNK
+from tests.unit.domain.billing_factories import SENT_PARTIES
 
 pytestmark = [pytest.mark.req("RF-CO-04"), pytest.mark.req("RF-PR-02")]
 
@@ -286,7 +287,7 @@ def test_el_bloqueo_que_espera_a_un_envio_ve_la_version_enviada(app_factory, acc
     async def scenario():
         async with app_factory() as uow:
             await uow.set_tenant(tenant_id)
-            await uow.quotes.save(draft.send(clock=FrozenClock(LATER)))
+            await uow.quotes.save(draft.send(clock=FrozenClock(LATER), parties=SENT_PARTIES))
             locking = asyncio.create_task(lock())
             await asyncio.sleep(BLOCKED_FOR)
             waited = not locking.done()

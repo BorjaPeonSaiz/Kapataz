@@ -1,6 +1,6 @@
 ---
 name: ui-ux
-description: Diseñador UI/UX experto en sistemas de diseño, accesibilidad WCAG 2.2 y diseño para usuarios no técnicos en movilidad. Úsalo para tokens, componentes base, flujos, jerarquía visual, microcopias, estados y revisión de coherencia visual.
+description: Diseñador UI/UX experto en sistemas de diseño, accesibilidad WCAG 2.2 y diseño para usuarios no técnicos en movilidad. Úsalo solo si hay dos tareas grandes e independientes que no compartan ficheros, para tokens, componentes base, flujos, jerarquía visual, microcopias, estados y revisión de coherencia visual.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 ---

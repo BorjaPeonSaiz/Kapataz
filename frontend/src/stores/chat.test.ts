@@ -21,8 +21,9 @@ import {
 } from "@/features/chat/testing";
 import { useChatStore } from "./chat";
 import { useSessionStore } from "./session";
+import { testUser } from "@/test/user";
 
-const USER = { user_id: "u1", email: "a@b.c", tenant_id: "t1" };
+const USER = testUser();
 const usage = (percent: number, over: Record<string, unknown> = {}) => ({
   percent_used: percent,
   near_limit: percent >= 80,
@@ -602,7 +603,7 @@ describe("cierre de sesión con un turno en curso", () => {
     hangingFetch();
     const chat = setup();
     const sent = chat.send("hola");
-    await vi.waitFor(() => expect(chat.sending).toBe(true));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const signal = (fetchMock.mock.calls[0]![0] as Request).signal;
 
     useSessionStore().clear();
@@ -618,7 +619,7 @@ describe("cierre de sesión con un turno en curso", () => {
     fetchMock.mockImplementation(() => new Promise<Response>((resolve) => (release = resolve)));
     const chat = setup();
     const sent = chat.send("hola");
-    await vi.waitFor(() => expect(chat.sending).toBe(true));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
 
     useSessionStore().clear();
     release(ok());

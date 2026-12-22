@@ -1,1 +1,1 @@
-"""Clientes desde el formulario de presupuestos: buscar y dar de alta (§5.1 de ``docs/07``)."""
+"""Clientes: buscar, dar de alta (``docs/07`` §5.1) y editar (``docs/08`` §5)."""

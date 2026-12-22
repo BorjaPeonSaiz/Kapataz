@@ -8,7 +8,7 @@ CSRF (middleware) y la suscripción activa (RN-12), y llevan el
 uso; aquí solo se traducen formas.
 """
 
-from typing import Annotated, Final
+from typing import Annotated
 from uuid import UUID
 
 import structlog
@@ -16,6 +16,7 @@ from fastapi import APIRouter, Path, Query, Response, status
 
 from kapataz.api.dependencies import CurrentUser, Services
 from kapataz.api.errors import problem_openapi_responses
+from kapataz.api.file_response import PDF_MEDIA_TYPE, file_openapi_response, file_response
 from kapataz.api.schemas.quote_mapping import (
     content_in,
     counts_out,
@@ -54,7 +55,6 @@ _CHANGED = (
 )
 _INACTIVE = "403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12)."
 _MISSING = {422: "MissingSendDataProblem"}
-PDF_MEDIA_TYPE: Final = "application/pdf"
 
 
 def _bind(use_case: str) -> None:
@@ -158,17 +158,15 @@ async def get_quote_version(
     description=(
         "Se genera al pedirlo y no cambia nada: enviar es `POST /send`. Un borrador lleva la "
         "marca «BORRADOR» y las fechas que tendría si se enviara hoy; un enviado o posterior, "
-        "no. En el espacio de demostración lleva siempre «Documento de demostración». El "
-        "nombre del fichero es el número (`P-2026-0014.pdf`, y `-v2` desde la versión 2), sin "
+        "no, y sale con los datos del profesional y del cliente de cuando se envió. En el "
+        "espacio de demostración lleva siempre «Documento de demostración». El nombre del "
+        "fichero es el número (`P-2026-0014.pdf`, y `-v2` desde la versión 2), sin "
         "datos del cliente. No exige la suscripción activa (RN-12). 404 "
         f"`/problemas/version-no-encontrada` si no tiene esa versión. {_NOT_FOUND}"
     ),
     response_class=Response,
     responses={
-        200: {
-            "description": "El PDF, como descarga.",
-            "content": {PDF_MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}}},
-        },
+        200: file_openapi_response("El PDF, como descarga.", PDF_MEDIA_TYPE),
         **problem_openapi_responses(401, 404, 422),
     },
 )
@@ -180,16 +178,7 @@ async def get_quote_pdf(
 ) -> Response:
     _bind("render_quote_pdf")
     pdf = await services.render_quote_pdf.execute(user.tenant_id, QuoteId(quote_id), version)
-    return Response(
-        pdf.content,
-        media_type=PDF_MEDIA_TYPE,
-        headers={
-            # El nombre es el número del presupuesto: ASCII y sin datos personales.
-            "Content-Disposition": f'attachment; filename="{pdf.filename}"',
-            "Cache-Control": "private, no-store",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+    return file_response(pdf.content, pdf.filename, PDF_MEDIA_TYPE)
 
 
 @router.get(
@@ -243,7 +232,8 @@ async def update_quote_draft(
         "Fija la versión con la hora del envío, que es la fecha del presupuesto, y su validez "
         "desde ese día en España. No se revierte. 422 `/problemas/faltan-datos-para-enviar` con "
         "`missing` (`lines`, `line_price` con `line_id`, `recipient_type`, "
-        "`dwelling_over_two_years`). 409 `/problemas/cambio-de-estado-no-permitido` si no es un "
+        "`dwelling_over_two_years` e `issuer`, si no hay «Mis datos»). 409 "
+        "`/problemas/cambio-de-estado-no-permitido` si no es un "
         f"borrador. {_NOT_FOUND} {_CHANGED} {_INACTIVE}"
     ),
     responses=problem_openapi_responses(401, 403, 404, 409, 422, extended=_MISSING),

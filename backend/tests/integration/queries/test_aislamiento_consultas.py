@@ -100,10 +100,12 @@ def test_rls_basta_aunque_el_codigo_filtrara_por_otra_cuenta(app_factory, scenar
                     include_historical=True,
                     limit=50,
                 ),
-                await queries.unpaid_invoices(customer_id=None, limit=50),
+                await queries.unpaid_invoices(customer_id=None, limit=50, today=date(2026, 12, 4)),
+                await queries.printed_invoice_numbers(2025),
+                await queries.printed_invoice_numbers(2026),
             )
 
-    assert asyncio.run(query_b_filtering_by_a()) == ((), (), (), (), (), ())
+    assert asyncio.run(query_b_filtering_by_a()) == ((), (), (), (), (), (), (), ())
 
 
 def test_sin_cuenta_fijada_no_se_consulta(app_factory):

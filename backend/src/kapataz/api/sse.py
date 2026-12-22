@@ -66,6 +66,7 @@ from kapataz.application.use_cases.documents.watch_document_progress import (
     ProgressReady,
     ProgressResync,
 )
+from kapataz.application.use_cases.pending_actions.get_pending_action import PendingActionView
 from kapataz.infrastructure.logging.exception_summary import exception_summary
 
 SSE_MEDIA_TYPE = "text/event-stream"
@@ -236,7 +237,8 @@ def _chat_event(event: AgentEvent) -> str | None:  # noqa: PLR0911 - un caso por
         case ToolStepDone():
             return format_event("step", step_out(event).model_dump(mode="json"))
         case ProposalCreated(action=action):
-            return format_event("proposal", pending_action_out(action).model_dump(mode="json"))
+            view = PendingActionView(action)
+            return format_event("proposal", pending_action_out(view).model_dump(mode="json"))
         case AnswerText(text=text):
             return format_event("token", {"text": text})
         case TurnFinished():

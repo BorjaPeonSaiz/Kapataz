@@ -14,6 +14,7 @@ import pdfplumber
 import pytest
 
 from kapataz.domain.accounts.model import TenantId
+from tests.invoices_api_support import save_issuer
 from tests.support import Harness, harness
 
 pytestmark = pytest.mark.req("RF-PR-04")
@@ -22,9 +23,12 @@ EMAIL = "ana@example.com"
 OTHER_EMAIL = "otra@example.com"
 
 
-def _logged_in(h: Harness, email: str = EMAIL) -> dict[str, Any]:
+def _logged_in(h: Harness, email: str = EMAIL, *, with_issuer: bool = True) -> dict[str, Any]:
+    """Entra con una cuenta nueva; con «Mis datos», salvo que se pida lo contrario."""
     h.register_and_verify(email)
     assert h.log_in(email).status_code == 204
+    if with_issuer:
+        save_issuer(h)
     me: dict[str, Any] = h.client.get("/api/auth/me").json()
     return me
 
@@ -397,6 +401,25 @@ def test_el_resumen_antes_de_enviar_no_cambia_nada_y_dice_lo_que_falta():
     assert missing["total"] is None
     assert [item["field"] for item in missing["missing"]] == ["lines", "recipient_type"]
     assert after == ready
+
+
+@pytest.mark.req("RF-PR-08")
+@pytest.mark.req("RF-CF-01")
+def test_sin_mis_datos_no_se_envia_y_el_resumen_lo_dice():
+    """Enviado sin «Mis datos», el PDF no diría nunca de quién es (docs/07 §6.2)."""
+    with harness() as h:
+        _logged_in(h, with_issuer=False)
+        ready = _ready(h, _customer(h))
+        summary = h.client.get(f"/api/quotes/{ready['id']}/send-summary").json()
+        response = _do(h, ready, "send")
+        save_issuer(h)
+        sent = _do(h, ready, "send")
+
+    assert summary["missing"] == [{"field": "issuer", "line_id": None}]
+    body = _problem(response, 422, "faltan-datos-para-enviar")
+    assert body["missing"] == [{"field": "issuer", "line_id": None}]
+    assert sent.status_code == 200, sent.text
+    assert sent.json()["status"] == "sent"
 
 
 @pytest.mark.req("RN-12")

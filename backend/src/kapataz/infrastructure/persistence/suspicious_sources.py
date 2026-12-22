@@ -28,12 +28,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kapataz.domain.accounts.model import TenantId
 from kapataz.infrastructure.persistence.billing_queries import STATEMENT_TIMEOUT
+from kapataz.infrastructure.persistence.session_config import set_statement_timeout, set_tenant
 from kapataz.infrastructure.persistence.tables import SourceDocumentRow
 
 # Primera sentencia de la transacción: después ya no se puede cambiar.
 _READ_ONLY = text("SET TRANSACTION READ ONLY")
-_SET_TIMEOUT = text("SELECT set_config('statement_timeout', :timeout, true)")
-_SET_TENANT = text("SELECT set_config('app.tenant_id', :tenant_id, true)")
 # Algún histórico de esos clientes viene de un documento sospechoso.
 _SUSPICIOUS_CUSTOMER = text(
     "SELECT EXISTS ("
@@ -69,8 +68,8 @@ class SqlSuspiciousSources:
             return False
         async with self._engine.connect() as conn, conn.begin():
             await conn.execute(_READ_ONLY)
-            await conn.execute(_SET_TIMEOUT, {"timeout": STATEMENT_TIMEOUT})
-            await conn.execute(_SET_TENANT, {"tenant_id": str(tenant_id)})
+            await set_statement_timeout(conn, STATEMENT_TIMEOUT)
+            await set_tenant(conn, tenant_id)
             if documents:
                 found = await conn.scalar(
                     select(

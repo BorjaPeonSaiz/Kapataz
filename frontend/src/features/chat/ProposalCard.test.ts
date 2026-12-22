@@ -10,12 +10,14 @@ const fetchMock = vi.hoisted(() => {
 });
 
 import { QUOTE_ID, source, testRouter, totals } from "@/features/quotes/testing";
+import { spaceChanged } from "@/api/space";
 import { formatTime } from "@/lib/format";
 import { useChatStore } from "@/stores/chat";
 import { useSessionStore } from "@/stores/session";
 import ProposalCard from "./ProposalCard.vue";
 import type { Proposal } from "./proposal";
 import { PROPOSAL_ID, problem, proposal, proposedLine, proposedQuote } from "./testing";
+import { testUser } from "@/test/user";
 
 const NOW = new Date("2026-12-15T10:00:00Z");
 let wrapper: VueWrapper | null = null;
@@ -28,7 +30,7 @@ const json = (data: unknown, status = 200) =>
 const executed = (over: Partial<Proposal> = {}) =>
   proposal({
     status: "executed",
-    result: { kind: "quote", id: QUOTE_ID, number: "P-2026-0015" },
+    result: { kind: "quote", id: QUOTE_ID, number: "P-2026-0015", exists: true, invoice_id: null },
     ...over,
   });
 
@@ -36,7 +38,7 @@ const executed = (over: Partial<Proposal> = {}) =>
 async function mountCard(known: Proposal | null = proposal()) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useSessionStore().user = { user_id: "u1", email: "a@b.c", tenant_id: "t1" };
+  useSessionStore().user = testUser();
   const chat = useChatStore();
   chat.messages = [{ id: 1, role: "assistant", text: "Texto.", proposalId: PROPOSAL_ID }];
   if (known) chat.setProposal(known);
@@ -71,6 +73,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount();
   wrapper = null;
+  spaceChanged.value = false;
   vi.useRealTimers();
 });
 
@@ -348,6 +351,16 @@ describe("confirmar y descartar", () => {
     const w = await mountCard();
     await press(w, "Confirmar");
     expect(w.get("[role='alert']").text()).toContain("Tu suscripción no está activa");
+    expect(state(w)).toBe("pending");
+  });
+
+  it("R8-F-05: con el espacio cambiado en otra pestaña lo dice y no la da por desactualizada req('RN-04')", async () => {
+    fetchMock.mockResolvedValue(problem(409, "espacio-cambiado"));
+    const w = await mountCard();
+    await press(w, "Confirmar");
+    expect(w.get("[role='alert']").text()).toContain(
+      "Has entrado o salido de la demostración en otra pestaña",
+    );
     expect(state(w)).toBe("pending");
   });
 });

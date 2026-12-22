@@ -48,9 +48,51 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { requiresAuth: true },
       },
       {
+        path: "/presupuestos/:id/facturar",
+        name: "quote-billing",
+        component: () => import("@/features/invoices/QuoteBillingView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
         path: "/presupuestos/:id/versiones/:n",
         name: "quote-version",
         component: () => import("@/features/quotes/QuoteVersionView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/facturas",
+        name: "invoices",
+        component: () => import("@/features/invoices/InvoiceListView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/facturas/nueva",
+        name: "invoice-new",
+        component: () => import("@/features/invoices/InvoiceCreateView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/facturas/:id",
+        name: "invoice",
+        component: () => import("@/features/invoices/InvoiceView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/facturas/:id/corregir",
+        name: "invoice-correct",
+        component: () => import("@/features/invoices/CorrectionView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/facturas/:id/pdf",
+        name: "invoice-pdf",
+        component: () => import("@/features/invoices/InvoicePdfView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
+        path: "/mis-datos",
+        name: "profile",
+        component: () => import("@/features/profile/ProfileView.vue"),
         meta: { requiresAuth: true },
       },
       {

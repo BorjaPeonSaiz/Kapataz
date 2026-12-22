@@ -10,6 +10,12 @@ total: es la medida de reindexado de ``docs/04-evaluacion-ia.md`` §4.3. Solo
 por id (decisión 9 de la fase 1 del Bloque 5), para no dejar un email en el
 historial de la consola. Solo muestra ids y conteos.
 
+``kapataz-admin verify-billing-chain --account-id <uuid>`` verifica la cadena
+de registros de facturación de una cuenta (RN-F-07, ADR-012) y escribe cada
+anomalía con su clase, el id del registro y el de la factura, sin datos de
+nadie. Sale con 0 si la cadena está íntegra, con 2 si tiene anomalías y con 1
+si no se ha podido verificar, para que quien la programe distinga los casos.
+
 Un error inesperado (de la base de datos, por ejemplo) se escribe como en los
 logs (S5-08, S6-R-04): la traza sin el mensaje de ninguna excepción (el
 ``DETAIL`` de PostgreSQL puede citar una fila con datos de un cliente), con
@@ -26,6 +32,7 @@ from typing import TextIO
 from uuid import UUID
 
 from kapataz.application.use_cases.admin.reindex_account import ReindexReport
+from kapataz.application.use_cases.admin.verify_billing_chain import ChainReport
 from kapataz.bootstrap import build_admin_container
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.errors import DomainError
@@ -35,6 +42,7 @@ from kapataz.infrastructure.settings import Settings
 
 EXIT_OK = 0
 EXIT_ERROR = 1
+EXIT_CHAIN_BROKEN = 2
 
 
 def _write_unexpected(action: str, error: Exception) -> None:
@@ -93,6 +101,36 @@ def _run_reindex(tenant_id: TenantId) -> int:
     return EXIT_OK
 
 
+async def _verify(settings: Settings, tenant_id: TenantId) -> ChainReport:
+    container = build_admin_container(settings)
+    try:
+        return await container.verify_billing_chain.execute(tenant_id)
+    finally:
+        await container.aclose()
+
+
+def _run_verify(tenant_id: TenantId) -> int:
+    try:
+        report = asyncio.run(_verify(Settings(), tenant_id))
+    except (DomainError, ValueError) as error:
+        sys.stderr.write(f"No se ha verificado la cadena: {error}\n")
+        return EXIT_ERROR
+    except Exception as error:  # noqa: BLE001 - se escribe sin datos y sale con error
+        _write_unexpected("No se ha verificado la cadena", error)
+        return EXIT_ERROR
+    counts = f"tenant_id={tenant_id} registros={report.records} emitidas={report.issued_invoices}"
+    if report.is_intact:
+        sys.stdout.write(f"Cadena íntegra. {counts}\n")
+        return EXIT_OK
+    sys.stdout.write(f"Cadena con anomalías. {counts} anomalias={len(report.anomalies)}\n")
+    for anomaly in report.anomalies:
+        sys.stdout.write(
+            f"anomalia={anomaly.kind.value} registro={anomaly.record_id or '-'} "
+            f"factura={anomaly.invoice_id or '-'} {anomaly.kind.description}\n"
+        )
+    return EXIT_CHAIN_BROKEN
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kapataz-admin", description="Administración de Kapataz")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -104,11 +142,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         "reindex", help="Reindexa la búsqueda de una cuenta con el modelo en uso (ADR-007)."
     )
     reindex.add_argument("--account-id", required=True, type=UUID)
+    verify = commands.add_parser(
+        "verify-billing-chain",
+        help="Verifica la cadena de registros de facturación de una cuenta (RN-F-07).",
+    )
+    verify.add_argument("--account-id", required=True, type=UUID)
     args = parser.parse_args(argv)
 
     configure_logging()
     if args.command == "reindex":
         return _run_reindex(TenantId(args.account_id))
+    if args.command == "verify-billing-chain":
+        return _run_verify(TenantId(args.account_id))
     try:
         password = _read_password(sys.stdin)
         settings = Settings()

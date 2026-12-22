@@ -103,4 +103,4 @@ class FakePdfRender:
 
     async def render(self, document: CommercialDocument) -> bytes:
         self.documents.append(document)
-        return b"%PDF-1.4 fake " + document.number.encode()
+        return b"%PDF-1.4 fake " + (document.number or "borrador").encode()

@@ -1,7 +1,8 @@
 # ADR-033 — Facturación por fases y trabajos adicionales
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-16. Borja lo acepta en la fase 2.0 del Bloque 8 (D7 y D12 de la propuesta 02) sin esperar al asesor: sus puntos quedan como pendientes legales. Se cierran las decisiones de diseño abiertas y se recoge el Real Decreto-ley 29/2026, ya convalidado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-PR-07, RF-FA-03, RF-FA-04, RF-FA-05, RF-FA-06, RF-FA-10, RF-FA-11, RF-FA-12, RF-FA-14, RF-FA-15, RN-F-02, RN-F-03, RN-F-10, RN-F-11, RN-F-12, RN-F-13 (historias HU-05, HU-06, HU-07, HU-08 y HU-21)
 - **Se cierra en:** Bloque 8
@@ -16,7 +17,7 @@ Cada fase es una factura emitida: inmutable (RN-F-02), con número correlativo (
 
 El tipo de IVA complica todo. Una reforma de vivienda puede ir al 10 % o al 21 % según quién es el destinatario, la antigüedad de la vivienda y el peso del material (RN-F-13). Si se equivoca, el autónomo tiene un problema con Hacienda o con el cliente (HU-08).
 
-En noviembre de 2026 se consultó a dos asesores. Coincidieron en lo principal, pero no en todo: uno propuso una factura final negativa cuando lo facturado supera lo hecho, y uno indicó el 21 % para el anticipo. El plan se aparta de esas dos respuestas, apoyándose en la Ley del IVA, el RD 1619/2012 y consultas de la DGT. Por eso este ADR queda en «Propuesto» hasta tener confirmación por escrito.
+En noviembre de 2026 se consultó a dos asesores. Coincidieron en lo principal, pero no en todo: uno propuso una factura final negativa cuando lo facturado supera lo hecho, y uno indicó el 21 % para el anticipo. El plan se aparta de esas dos respuestas, apoyándose en la Ley del IVA, el RD 1619/2012 y consultas de la DGT. Este ADR estuvo en «Propuesto» a la espera de una confirmación por escrito; desde el 16/12/2026 está aceptado y esa confirmación es un pendiente legal (plan maestro, §1.5).
 
 ## Opciones consideradas
 
@@ -67,7 +68,7 @@ En noviembre de 2026 se consultó a dos asesores. Coincidieron en lo principal, 
 
 ## Decisión
 
-Propuesta: A2, B2, C2, D2 y E2, tal como recogen RF-FA-10 a RF-FA-12, RF-FA-15 y RN-F-11 a RN-F-13.
+A2, B2, C2, D2 y E2, tal como recogen RF-FA-10 a RF-FA-12, RF-FA-15 y RN-F-11 a RN-F-13.
 
 **Fases (RF-FA-10, RN-F-12)**
 
@@ -96,12 +97,20 @@ Propuesta: A2, B2, C2, D2 y E2, tal como recogen RF-FA-10 a RF-FA-12, RF-FA-15 y
 **Tipo de IVA de la obra (RN-F-13)**
 
 - El tipo se decide para la obra entera, no por línea: material, mano de obra y anticipos llevan el mismo (arts. 90.Dos y 91.Uno.2.10º de la Ley del IVA; consultas V2662-13, V1392-26 y V0624-23).
-- Va al 10 % si el destinatario es una persona física que usa la vivienda para fines particulares o una comunidad de propietarios, la vivienda se terminó al menos dos años antes de empezar la obra y el material que aporta el autónomo no supera el 40 % de la base. Si no, al 21 %.
+- Va al 10 % si el destinatario es una persona física que usa la vivienda para fines particulares, una comunidad de propietarios o, desde el 1 de diciembre de 2026, el arrendador de una vivienda alquilada como vivienda habitual (persona o empresa); la vivienda se terminó al menos dos años antes de empezar la obra y el material que aporta el autónomo no supera el 40 % de la base. Si no, al 21 %.
 - La app pide los dos primeros datos en el presupuesto, o en la factura si no sale de un presupuesto (`recipient_type`, `dwelling_over_two_years`), y calcula el 40 % con las líneas marcadas como material (`is_material`).
+- El 40 % se calcula sobre la base de la obra: sin las líneas de fuera de la obra (`outside_works`) ni las que restan facturas anteriores. Se evalúa con las líneas del presupuesto en el anticipo y en la certificación, y con los trabajos realizados en la fase final y en la factura completa.
 - La app avisa antes de facturar al 10 % cuando el material llega al 35 % de la base.
-- Si al final el material supera el 40 %, toda la obra pasa al 21 %. Lo ya facturado al 10 % a un particular no se rectifica al alza: el autónomo ingresa la diferencia (art. 89.Tres y Cinco de la Ley del IVA; consulta V0624-23). La fase final va al 21 % y la app muestra el IVA que debe ingresar por lo ya facturado al 10 %.
-- Real Decreto-ley 29/2026: para el 10 % exige que la obra se pague con tarjeta, transferencia, cheque nominativo o ingreso en cuenta, y lo extiende a viviendas alquiladas como vivienda habitual. La app registra la forma de cada cobro (`payments.method`) y avisa si es en efectivo.
+- Si al final el material supera el 40 %, toda la obra pasa al 21 %. Lo ya facturado al 10 % a un particular no se rectifica al alza: el autónomo ingresa la diferencia (art. 89.Tres y Cinco de la Ley del IVA; consulta V0624-23). La fase final va al 21 % y la app muestra el IVA que debe ingresar por lo ya facturado al 10 %: un aviso con el importe en el borrador de la fase final, en la hoja de emisión y en el resumen de la obra, que remite a la gestoría. No sale en la factura.
+- Real Decreto-ley 29/2026 (BOE-A-2026-20823, convalidado el 12/11/2026), con efectos desde el 1 de diciembre de 2026: condiciona el 10 % a que la obra se pague con tarjeta, transferencia, cheque nominativo o ingreso en cuenta, y lo extiende a las viviendas alquiladas como vivienda habitual, sea quien sea el arrendador.
+  - La factura al 10 % imprime las formas de pago válidas.
+  - La app registra la forma de cada cobro (`payments.method`) y avisa, sin bloquear, si es en efectivo o por Bizum, que la norma no nombra.
+  - El arrendador es un valor nuevo de `recipient_type` (`rented_dwelling`, migración 0021). También se le pregunta la antigüedad de la vivienda y no admite inversión del sujeto pasivo.
 - Lo que no forma parte de la obra, como muebles o electrodomésticos que solo se venden sin instalarlos, va al 21 % (`outside_works`). Al facturar un presupuesto con líneas de los dos tipos, la app genera dos facturas.
+  - Se crean dos borradores a la vez y se emite cada uno con su confirmación (D8 de la propuesta 02): una transacción sigue emitiendo una sola factura.
+  - Por fases, lo que va fuera de la obra no entra en el anticipo ni en la certificación: su borrador se crea con la fase final, si no se ha facturado antes.
+  - El presupuesto queda «facturado» al emitir la completa o la final de la obra, si no le queda ningún borrador; hasta entonces, «facturado en parte». Si se borra el último borrador que quedaba, se vuelve a comprobar.
+  - Si lo facturado ya es justo lo realizado, por ejemplo tras la rectificativa de lo facturado de más, no se emite una final de 0,00 €: el usuario da la obra por facturada y el presupuesto queda «facturado» (E3 de `docs/08` §17).
 - Regla general: una factura emitida por la app lleva un solo tipo de IVA, y un borrador con líneas a tipos distintos genera una factura por tipo. El histórico importado conserva sus facturas como son.
 
 **Garantía (RF-FA-15)**
@@ -206,28 +215,24 @@ Escenario: Retención de garantía en la factura final
   - Más estados y cálculos en el dominio. Se mitiga con funciones puras, pruebas de propiedades y mutación sobre `domain/billing`.
   - Si el material supera el 40 % al final, el autónomo debe ingresar IVA que no cobró al cliente. La app no lo evita, pero avisa desde el 35 % y muestra el importe a ingresar.
   - Dos facturas cuando hay líneas fuera de la obra. Se explica en la pantalla de facturación.
-  - Varias decisiones dependen de criterios fiscales aún no confirmados por escrito. Por eso el ADR sigue en «Propuesto» y ninguna factura real se emite antes del Bloque 12.
-- **Qué haría reconsiderarla:** que un asesor fiscal confirme por escrito un criterio distinto en cualquiera de los puntos pendientes, un cambio normativo (en especial sobre el Real Decreto-ley 29/2026) o una nueva consulta de la DGT que cambie el tratamiento del anticipo, del material o de la garantía.
+  - Varias decisiones dependen de criterios fiscales aún no confirmados por escrito. Son pendientes legales: ninguna factura real se emite mientras quede uno abierto (RN-13, ADR-012).
+- **Qué haría reconsiderarla:** que un asesor fiscal confirme por escrito un criterio distinto en cualquiera de los puntos pendientes, un cambio normativo (en especial, del Real Decreto-ley 29/2026) o una nueva consulta de la DGT que cambie el tratamiento del anticipo, del material o de la garantía.
 
-## Pendiente para cerrar
+## Pendiente legal: lo que tiene que confirmar el asesor fiscal
 
-Antes de cerrar este ADR en el Bloque 8 hay que confirmar por escrito con un asesor fiscal:
+No bloquea el Bloque 8 ni la 1.0.0 (D12 de la propuesta 02; plan maestro, §1.5). Sí bloquea abrir el registro (RN-13). Hay que confirmarlo por escrito:
 
 1. **Tipo de IVA del anticipo.** Dos asesores dieron respuestas distintas. El plan sigue las consultas de la DGT V2662-13, V1392-26 y V0624-23: el anticipo lleva el tipo de la obra.
 2. **Material que supera el 40 % al final.** Confirmar que la fase final pasa al 21 %, que lo facturado al 10 % a un particular no se rectifica al alza y que el autónomo ingresa la diferencia (art. 89.Tres y Cinco de la Ley del IVA; consulta V0624-23). Falta saber cómo se declara esa diferencia y qué debe mostrar la app para que el autónomo o su gestoría la declaren.
 3. **Rectificativa frente a factura final negativa.** Confirmar la rectificativa por la diferencia (art. 80.Dos de la Ley del IVA y art. 15 del RD 1619/2012) y si corresponde la clase R1 cuando rectifica varias facturas a la vez (RN-F-03).
 4. **Retención de garantía.** Confirmar el tratamiento de la consulta V0942-16, que solo se ha leído en fuentes secundarias: base completa al entregar la obra, IVA devengado al pagar o al poner la obra a disposición, y garantía solo en la factura completa o en la fase final.
 5. **Separación en dos facturas de lo que no es obra.** Confirmar que lo que solo se vende, sin instalar, va en una segunda factura al 21 %, y qué líneas cuentan como fuera de la obra.
-6. **Real Decreto-ley 29/2026 (pago por banco).** Confirmar su convalidación, desde cuándo se aplica y su alcance. A 11 de noviembre de 2026 seguía sin votarse. Afecta a los cobros del Bloque 8 y hay que resolverlo antes de ese bloque. Incluye cómo se recoge la vivienda alquilada como vivienda habitual, porque `recipient_type` solo admite `private`, `community` y `business`.
-
-Decisiones de diseño que se cierran a la vez, con los datos anteriores:
-
-- Sobre qué base se calcula el 40 % cuando hay líneas `outside_works`, y en qué momento se evalúa en una obra por fases (el anticipo no tiene líneas).
-- Cómo se presenta en la app el IVA que el autónomo debe ingresar por lo facturado al 10 %.
+6. **Real Decreto-ley 29/2026 (pago por banco).** Convalidado y en vigor. Confirmar si Bizum vale como transferencia, qué hacer si una obra facturada al 10 % se cobra en efectivo, y qué pasa con las obras empezadas antes del 1 de diciembre de 2026.
+7. **Base del 40 % de material.** Confirmar que se calcula sin las líneas de fuera de la obra y que, por fases, se evalúa como dice la decisión.
 
 ## Verificación
 
-- Los doce escenarios de arriba automatizados en el Bloque 8 a través de la API y en verde, con su marcador: `@pytest.mark.req("RN-F-12")` para fases y rectificativa, `req("RN-F-13")` para el tipo de IVA y el cobro en efectivo, `req("RN-F-11")` y `req("RF-FA-12")` para lo pendiente y los trabajos adicionales, y `req("RF-FA-15")` para la garantía.
+- Los doce escenarios de arriba, y «Vivienda alquilada como vivienda habitual» (§5 de la especificación), automatizados en el Bloque 8 a través de la API y en verde, con su marcador: `@pytest.mark.req("RN-F-12")` para fases y rectificativa, `req("RN-F-13")` para el tipo de IVA y el cobro en efectivo, `req("RN-F-11")` y `req("RF-FA-12")` para lo pendiente y los trabajos adicionales, y `req("RF-FA-15")` para la garantía.
 - Prueba de propiedades con hypothesis: sin trabajos adicionales, la suma de las fases cuadra al céntimo con el presupuesto para cualquier reparto; la suma de bases y cuotas cuadra con el total (RN-03).
 - Prueba de que una factura emitida lleva un solo tipo de IVA y de que un borrador con dos tipos genera dos facturas (`req("RN-F-13")`).
 - Prueba de rectificativa de varias facturas: guarda la referencia a todas, su clase y su tipo (`req("RN-F-03")`).

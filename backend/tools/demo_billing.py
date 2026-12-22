@@ -491,6 +491,7 @@ def draft_invoice(
             LineItem(
                 description=line.description,
                 quantity=Quantity(line.quantity),
+                unit=line.unit,
                 unit_price=Money(line.unit_price),
                 discount=None if line.discount is None else Percentage(line.discount),
                 is_material=line.is_material,

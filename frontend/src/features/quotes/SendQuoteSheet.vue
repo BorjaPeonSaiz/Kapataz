@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Hoja «Pasar a «Enviado»» (docs/07 §6.2): qué pasa al compartir o descargar un borrador, con el
 // resumen que calcula el servidor. El botón repite la acción para que no se pulse por inercia.
+// Solo se abre sin nada que falte: sin «Mis datos», lo pide el panel de lo que falta.
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";

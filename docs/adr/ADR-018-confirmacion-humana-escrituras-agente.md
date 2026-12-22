@@ -7,6 +7,7 @@
 - **Modificado:** 2026-12-09 (cierre). Se cierra en la fase 4 del Bloque 6 la parte del bloque: la infraestructura de la propuesta. Lo que necesita herramientas de escritura llega con ellas en los Bloques 7 y 8. Ver «Cierre en el Bloque 6». Sigue aceptado.
 - **Modificado:** 2026-12-15. Se añade lo hecho en la fase 2.5 del Bloque 7: primer ejecutor, tarjeta y registro del evento. La decisión no cambia. Ver «Precisiones del Bloque 7 (fase 2.5)». Sigue aceptado.
 - **Modificado:** 2026-12-15 (cierre). Borja cierra la parte del Bloque 7. Ver «Cierre en el Bloque 7». Sigue aceptado.
+- **Modificado:** 2026-12-16. Borja aprueba qué hace el agente al confirmar una factura, una rectificativa o un cobro. Ver «Precisiones del Bloque 8». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-04, RN-05, RF-PR-03, RF-FA-01, RF-FA-08, RN-F-10, RN-F-11
 - **Se cierra en:** Bloque 6. Cerrado el 09/12/2026 en su parte del Bloque 6, la infraestructura (ver «Cierre en el Bloque 6»), y el 15/12/2026 en la del Bloque 7, `proponer_presupuesto` con su ejecutor, la tarjeta y `audit_events` (ver «Cierre en el Bloque 7»). Las herramientas de factura, cobro y rectificativa, en el Bloque 8.
@@ -135,3 +136,37 @@ Se cumple el criterio que fijó el cierre del Bloque 6: hay un ejecutor real, co
 - para el Bloque 8, los ejecutores de factura, cobro y rectificativa, con RN-F-10 y RN-F-11, y el paso explícito de la emisión;
 - sin bloque asignado, la prueba de caos del cierre del navegador con una propuesta abierta y la rotación del secreto de firma;
 - dos propuestas con el mismo cliente nuevo, confirmadas a la vez, pueden crear dos clientes.
+
+## Precisiones del Bloque 8 (16/12/2026)
+
+Aprobadas por Borja con D5 de la propuesta 02. No cambian la decisión. Se programan en la fase 2.8.
+
+- **Confirmar una factura o una rectificativa crea solo el borrador.** Emitir es siempre un paso aparte, en la pantalla de la factura, con su hoja de confirmación (RF-FA-01; S6-15). Ninguna herramienta emite, ni hay ejecutor que llame a `IssueInvoice`. Una propuesta confirmada con prisa no puede acabar en una factura que no se borra.
+- **Confirmar un cobro lo deja registrado.** Se puede anular (ADR-037). Devolver y anular solo se hace desde la ficha: el agente no tiene herramienta para ello.
+- **Importes.** El modelo no da precios: los de una factura directa salen de la regla de ADR-023, como en `proponer_presupuesto`, y los de una que sale de un presupuesto, de sus líneas. El importe de un anticipo o de un cobro sí lo da el usuario: el servidor solo lo acepta si esa cifra está en un mensaje suyo de la conversación; si no, la llamada se rechaza y el asistente pregunta. Un cobro sin importe lo calcula el servidor: es lo que vence ya (`due_now`), como concreta la fase 2.8b.
+- **Al confirmar se vuelve a validar:** el estado del presupuesto o de la factura, lo pendiente de cobro (RN-F-10) y lo pendiente de facturar (RN-F-11). Si ha cambiado, 409 `propuesta-desactualizada`.
+- **Aviso al superar lo presupuestado:** sale en la tarjeta, y se confirma otra vez al emitir.
+- **Resultado:** la factura y la rectificativa, `invoice`; el cobro, `payment`, con enlace a su factura. Un borrador se puede borrar después, así que la tarjeta tiene que saber decir que ya no existe.
+
+## Precisiones de la fase 2.8b (Borja, 17/12/2026)
+
+No cambian la decisión; concretan cómo se cumple en el Bloque 8.
+
+- **Alcance de `proponer_factura`:** una factura suelta a un cliente existente, con precios de ADR-023, y las cuatro fases de un presupuesto (completa, anticipo, certificación y final). Las líneas de una certificación se citan por concepto y el servidor busca la del presupuesto; si no la encuentra o hay varias iguales, la llamada se rechaza. Sin líneas adicionales ni garantía: se añaden en el editor del borrador.
+- **Factura suelta sin precio:** si alguna línea no tiene precio en el catálogo ni en el histórico, la llamada se rechaza; no se crea una factura con importe 0.
+- **Alcance de `proponer_rectificativa`:** todos los motivos menos el IVA mal aplicado, que se corrige desde «Corregir la factura». Las líneas se citan por concepto; un precio corregido solo vale si el usuario lo ha escrito, como el importe de un anticipo.
+- **Cifras del usuario:** el servidor reúne las cifras de los mensajes del usuario de la conversación, en bruto, antes de seudonimizar, y sin contar las que forman parte de un número de documento («F-2026-0012»). Un importe que no esté entre ellas se rechaza.
+- **Cobro sin importe:** se propone por lo que vence ya (`due_now`), no por todo lo pendiente; si no vence nada, la llamada se rechaza.
+- **Al confirmar se recalcula todo** con la misma función que usa la pantalla y se compara con lo firmado: los borradores, el cambio de la rectificativa o lo que quedará pendiente tras el cobro. Si algo difiere, 409 `propuesta-desactualizada` y no queda nada hecho.
+  - Lo que se compara es el contenido de lo que se crea: los borradores de la factura, el de la rectificativa y lo que quedará pendiente tras el cobro (R8-B-03, 22/12/2026). El aviso de superar lo presupuestado y el saldo que dejará la rectificativa no se comparan: son información de la tarjeta y no cambian lo que se crea. El aviso se vuelve a confirmar al emitir (`accepted_excess`); el saldo depende del día en que se calcula, y compararlo daría un 409 falso al cambiar de fecha.
+- **Resultado en la API:** `result.exists` dice si lo creado sigue existiendo (un borrador borrado da `false`) y `result.invoice_id`, de qué factura es un cobro.
+
+## Prueba de caos (fase 2.9 del Bloque 8, 17/12/2026)
+
+Cierra la prueba de caos de «Verificación», que quedó sin bloque en el cierre del Bloque 7. No cambia la decisión.
+
+`tests/e2e_api/test_caos_cierre_del_navegador.py` pide un presupuesto en el chat y corta el flujo SSE en cuanto llega el evento `proposal`, antes de `done`, con las dos formas en que el servidor ASGI avisa de que el cliente se ha ido: `http.disconnect` (ASGI 2.3, la de uvicorn) y un `OSError` al escribir (2.4). Comprueba que no se escribe nada, que el turno queda como «cortada» y suelta su hueco (el siguiente mensaje no recibe un 429), que la propuesta se confirma una sola vez si se vuelve antes de 30 minutos y que, pasados, caduca sin escribir nada. Al cerrar el navegador se pierde el `sessionStorage` de la conversación, así que la tarjeta no vuelve: la propuesta queda huérfana hasta que caduca.
+
+## Dos confirmaciones a la vez (fase 2.9b del Bloque 8, 17/12/2026)
+
+No cambia la decisión. `tests/integration/persistence/test_propuestas_de_facturas_a_la_vez.py` lo prueba con PostgreSQL y dos conexiones, con las dos transacciones abiertas a la vez (una barrera espera a que las dos hayan bloqueado su propuesta). Dos propuestas de cobro por todo lo pendiente de la misma factura: la cabeza de la cadena deja pasar una y la otra sale con 409 `propuesta-desactualizada`, sigue pendiente y no deja nada. Igual con dos propuestas de la factura completa de la misma obra, que bloquea el presupuesto: un solo borrador. Y la misma propuesta confirmada dos veces apunta un solo cobro. Sin el bloqueo de la cabeza, la prueba de los cobros falla: se apuntan los dos.

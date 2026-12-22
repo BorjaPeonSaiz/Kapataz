@@ -1,10 +1,14 @@
 // Textos de usuario en español de España (RNF-11). Claves por funcionalidad.
 import quotes from "./quotes";
 import catalog from "./catalog";
+import invoices from "./invoices";
+import profile from "./profile";
 
 export default {
   quotes,
   catalog,
+  invoices,
+  ...profile,
   app: {
     name: "Kapataz",
     skipToContent: "Saltar al contenido",
@@ -13,11 +17,16 @@ export default {
       chat: "Chat",
       documents: "Documentos",
       quotes: "Presupuestos",
+      invoices: "Facturas",
+      more: "Más",
+      moreLabel: "Más secciones",
+      profile: "Mis datos",
     },
   },
   common: {
     loading: "Cargando…",
     optional: "opcional",
+    minus: "menos",
   },
   errors: {
     network: "No hay conexión. No se ha guardado nada. Inténtalo cuando vuelva.",
@@ -105,6 +114,54 @@ export default {
       suggestionUnavailable:
         "Esta sugerencia ya no está disponible: tu histórico ha cambiado desde que la viste.",
       queryTimeout: "Consultar tus precios está tardando demasiado. Inténtalo de nuevo.",
+      spaceChanged:
+        "Has entrado o salido de la demostración en otra pestaña. Recarga esta para seguir. No se ha guardado nada.",
+      demoUnavailable: "Todavía no hay datos de ejemplo en tu cuenta.",
+      issueOnlyInDemo:
+        "Todavía no se pueden emitir facturas reales con Kapataz. Puedes probarlo en la demostración.",
+      dataModified: "Estos datos han cambiado en otro sitio. Carga lo último para seguir editando.",
+      professionalInvalid: "Tus datos no son válidos. Revísalos e inténtalo de nuevo.",
+      phoneInvalid: "El teléfono no es válido. Revisa que lo has escrito bien.",
+      ibanInvalid: "El IBAN no es válido. Revisa que lo has escrito bien.",
+      taxIdLocked:
+        "Ya hay facturas emitidas con tu NIF, así que no se puede cambiar. Consúltalo con tu gestoría.",
+      seriesInvalid:
+        "La serie no es válida. Usa de 1 a 10 letras o cifras, empezando por una letra.",
+      seriesUnavailable: "Esa serie no se puede usar. Elige otra.",
+      invoiceNotFound: "La factura no existe o ya se ha borrado.",
+      invoiceInvalid: "La factura no es válida. Revísala e inténtalo de nuevo.",
+      invoiceModified:
+        "Esta factura ha cambiado en otro sitio. Carga lo último para seguir editando.",
+      invoiceMismatch:
+        "Los importes guardados de esta factura no cuadran. No la uses y escríbenos.",
+      invoiceMixedVat:
+        "Lo que solo vendes, sin ser parte de la obra, lleva otro IVA. Quítalo y ponlo en otra factura.",
+      vatRateInvalid: "Ese IVA no se puede aplicar aquí. Revisa para quién es la obra.",
+      phaseUnavailable: "Ahora no se puede facturar eso de este presupuesto.",
+      phaseInvalid: "Revisa las líneas de la factura final: algo no encaja con la obra.",
+      missingIssueData: "Faltan datos para emitir la factura.",
+      issueSummaryOutdated:
+        "El número, la fecha o lo que queda por facturar han cambiado. Revisa la factura antes de emitirla.",
+      issueDateBeforeLast:
+        "Ya hay una factura de esta serie con una fecha posterior. No se ha emitido nada.",
+      invoiceNegative: "El importe de una factura no puede ser negativo.",
+      documentNumberInvalid: "El número de la factura no es válido.",
+      invoiceNotIssued: "Esta factura todavía no está emitida.",
+      invoiceSubstituted: "Esta factura ya la sustituye otra. Usa la nueva.",
+      invoiceNotOverdue: "Esta factura no tiene nada vencido.",
+      paymentNotFound: "Ese cobro no existe.",
+      paymentInvalid:
+        "El cobro no es válido. El importe tiene que ser mayor que cero y la fecha, de hoy o anterior.",
+      paymentExceedsPending: "Es más de lo que queda por cobrar.",
+      refundExceedsOverpaid: "Es más de lo que hay que devolver.",
+      paymentAlreadyVoided: "Ya estaba anulado.",
+      voidNotAllowed:
+        "No se puede anular: se habría devuelto más de lo cobrado. Anula antes la devolución.",
+      correctionUnavailable: "Ahora no se puede preparar esa corrección.",
+      periodInvalid: "Pon las dos fechas, y que la primera no sea posterior a la segunda.",
+      tooManyDocuments: "Hay demasiadas facturas en esas fechas. Elige un periodo más corto.",
+      billingRule:
+        "No se ha podido completar la acción y no se ha guardado nada. Inténtalo de nuevo; si sigue igual, escríbenos.",
       unknown:
         "No se ha podido completar la acción. Inténtalo de nuevo; si sigue igual, escríbenos.",
     },
@@ -262,6 +319,68 @@ export default {
       unreachable: "No se puede comprobar esta propuesta ahora.",
       gone: "Esta propuesta ya no está disponible.",
       retry: "Volver a intentarlo",
+      quoteGone: "Ese presupuesto ya no existe.",
+      // docs/08-diseno-facturas.md §12.1.
+      invoice: {
+        note: "Se guarda como borrador: no se emite.",
+        confirmingStatus: "Creando el borrador de la factura",
+        error: "No se ha podido crear el borrador. No se ha guardado nada. Inténtalo de nuevo.",
+        created: "Borrador de factura creado | {count} borradores de factura creados",
+        createdStatus: "Borrador de factura creado. | {count} borradores de factura creados.",
+        createdSummary: "{customer} · Total: {total}",
+        open: "Revisar y emitir",
+        gone: "Ese borrador ya no existe.",
+        customer: "Cliente",
+        quote: "Presupuesto",
+        kind: "Qué factura",
+        loose: "Factura suelta",
+        split:
+          "Salen dos borradores: la obra y lo que solo vendes van a distinto IVA. Emites cada uno por separado.",
+        draft: "Borrador {n} de {count}",
+        lines: "Líneas del borrador",
+        restLines: "Resto de líneas del borrador",
+        tax: "IVA",
+        vatHint: "El IVA puede cambiar cuando digas en el borrador para quién es la obra.",
+        origin: {
+          catalog: "Del catálogo",
+          history_median: "Según lo que has facturado otras veces",
+          similar_quote: "De un presupuesto parecido",
+          manual: "Precio que has dicho tú",
+          none: "Sin precio",
+        },
+      },
+      correction: {
+        confirmingStatus: "Creando el borrador de la rectificativa",
+        created: "Borrador de rectificativa creado",
+        createdStatus: "Borrador de rectificativa creado.",
+        createdSummary: "Corrige la {number}",
+        invoice: "Factura",
+        cause: "Qué ha pasado",
+        reason: "Motivo: {reason}",
+        changes: "Qué cambia",
+        change: "{description}: era {before}; tiene que ser {after}.",
+        notDone: "{description}: era {before}; no se hizo.",
+        wrongData: "Se corrigen los datos de la factura; los importes no cambian.",
+        whole: "Se anula entera, por el importe completo.",
+        advance: "Del anticipo se facturaron {invoiced}; lo cobrado de verdad es {collected}.",
+        difference: "Diferencia",
+        substitution: "Total de la que la sustituye",
+      },
+      payment: {
+        note: "Se apunta al confirmar. Si te equivocas, lo anulas desde la factura.",
+        confirming: "Apuntando…",
+        confirmingStatus: "Apuntando el cobro",
+        error: "No se ha podido apuntar el cobro. No se ha guardado nada. Inténtalo de nuevo.",
+        created: "Cobro apuntado",
+        createdStatus: "Cobro apuntado.",
+        createdSummary: "{amount} de la factura {number}",
+        open: "Ver la factura",
+        invoice: "Factura",
+        amount: "Importe",
+        date: "Fecha",
+        method: "Forma de pago",
+        paid: "Con este cobro, la factura queda cobrada.",
+      },
     },
     scrollEnd: "Ir al final",
     scrollEndLabel: "Ir al final de la conversación",

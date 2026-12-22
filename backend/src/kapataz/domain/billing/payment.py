@@ -1,18 +1,18 @@
-"""Cobros de facturas (``Payment``, RF-FA-06, RN-F-10, RN-F-13).
+"""Cobros y devoluciones de facturas (``Payment``, RF-FA-06, RN-F-10, RN-F-13, ADR-037).
 
-El estado de cobro es independiente del fiscal: sale de los cobros
-registrados, no de la factura, que una vez emitida no cambia (RN-F-02).
+El estado de cobro es independiente del fiscal: sale de los movimientos
+registrados, no de la factura, que una vez emitida no cambia (RN-F-02). Cuánto
+queda por cobrar o por devolver está en ``balance``.
 """
 
-from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
 
 from kapataz.domain.accounts.model import TenantId
-from kapataz.domain.billing.errors import InvalidPaymentError, PaymentExceedsPendingError
+from kapataz.domain.billing.errors import InvalidPaymentError
 from kapataz.domain.billing.ids import InvoiceId, PaymentId
-from kapataz.domain.billing.money import Money, sum_money
+from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.tax import TaxRate, VatTreatment
 
 
@@ -25,15 +25,23 @@ class PaymentMethod(StrEnum):
     DEPOSIT = "deposit"
 
 
-class PaymentStatus(StrEnum):
-    PENDING = "pending"
-    PARTIALLY_PAID = "partially_paid"
-    PAID = "paid"
+_NOT_NAMED_BY_THE_LAW = frozenset({PaymentMethod.CASH, PaymentMethod.BIZUM})
+
+
+class PaymentKind(StrEnum):
+    """Qué es un movimiento: dinero que entra o que se devuelve (ADR-037)."""
+
+    PAYMENT = "payment"
+    REFUND = "refund"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Payment:
-    """Cobro recibido de una factura, con fecha y forma de pago."""
+    """Movimiento de una factura: un cobro o una devolución, con fecha y forma de pago.
+
+    El importe es siempre positivo; ``kind`` dice el sentido. No se edita: uno
+    mal apuntado se anula (``voided_at``), sigue a la vista y deja de contar.
+    """
 
     id: PaymentId
     tenant_id: TenantId
@@ -42,78 +50,40 @@ class Payment:
     paid_at: date
     method: PaymentMethod
     created_at: datetime
+    kind: PaymentKind = PaymentKind.PAYMENT
+    voided_at: datetime | None = None
 
     def __post_init__(self) -> None:
         if not self.amount.is_positive():
             raise InvalidPaymentError("Un cobro es un importe mayor que cero.")
-        if self.created_at.tzinfo is None:
+        if self.created_at.tzinfo is None or (
+            self.voided_at is not None and self.voided_at.tzinfo is None
+        ):
             raise InvalidPaymentError("La fecha de registro debe llevar zona horaria.")
 
+    @property
+    def is_refund(self) -> bool:
+        return self.kind is PaymentKind.REFUND
 
-def pending_amount(collectible: Money, payments: Iterable[Payment]) -> Money:
-    """Lo que queda por cobrar: total menos retención, menos lo ya cobrado.
+    @property
+    def is_voided(self) -> bool:
+        return self.voided_at is not None
 
-    ``collectible`` es ``InvoiceTotals.collectible``: incluye la garantía,
-    que se cobra al vencer (RF-FA-15), pero no la retención de IRPF, que el
-    cliente ingresa en Hacienda.
+
+def check_paid_at(paid_at: date, today: date) -> None:
+    """No se apunta un cobro futuro; sí uno anterior a la factura, como el de un anticipo.
+
+    ``today`` es la fecha en España, del ``Clock`` de quien llama.
     """
-    return pending_balance(collectible, sum_money(payment.amount for payment in payments))
+    if paid_at > today:
+        raise InvalidPaymentError("La fecha del cobro no puede ser futura.")
 
 
-def pending_balance(collectible: Money, paid: Money) -> Money:
-    """Lo que queda por cobrar cuando los cobros ya llegan sumados.
-
-    Es la misma regla que ``pending_amount``: las consultas de lectura
-    (RF-FA-06) reciben la suma de los cobros de la base de datos, no cada
-    ``Payment``, y no deben repetir la resta por su cuenta.
-    """
-    return collectible - paid
-
-
-def is_outstanding(pending: Money, *, substituted: bool) -> bool:
-    """Si una factura emitida sale entre las pendientes de cobro (RF-FA-06).
-
-    Una factura sustituida por una rectificativa emitida no sale aunque le
-    falte por cobrar: lo que se cobra es la rectificativa, que sale con lo
-    suyo. Provisional hasta el Bloque 8, que decide cómo se cobra y se corrige
-    un cobro de una factura rectificada (``docs/pendientes.md``).
-    """
-    return not substituted and pending.is_positive()
-
-
-def days_overdue(due_date: date | None, today: date) -> int | None:
-    """Días que lleva vencida una factura, o None si no ha vencido (RF-FA-14).
-
-    Vence el día siguiente al del vencimiento: el mismo día aún está en
-    plazo. ``today`` lo pone quien llama, con el ``Clock`` y en la hora de
-    España; el dominio no lee la hora del sistema.
-    """
-    if due_date is None or due_date >= today:
-        return None
-    return (today - due_date).days
-
-
-def check_payment(collectible: Money, payments: Iterable[Payment], amount: Money) -> None:
-    """RN-F-10: rechaza un cobro mayor que lo pendiente, diciendo cuánto queda."""
-    pending = pending_amount(collectible, payments)
-    if amount > pending:
-        raise PaymentExceedsPendingError(pending)
-
-
-def payment_status(collectible: Money, payments: Iterable[Payment]) -> PaymentStatus:
-    pending = pending_amount(collectible, payments)
-    if not pending.is_positive():
-        return PaymentStatus.PAID
-    if pending == collectible:
-        return PaymentStatus.PENDING
-    return PaymentStatus.PARTIALLY_PAID
-
-
-def warns_cash_on_reduced_works(treatment: VatTreatment, method: PaymentMethod) -> bool:
+def warns_payment_on_reduced_works(treatment: VatTreatment, method: PaymentMethod) -> bool:
     """Aviso del RDL 29/2026 (RN-F-13): el 10 % de una obra exige pago bancario.
 
-    Exige tarjeta, transferencia, cheque nominativo o ingreso en cuenta. Solo
-    se avisa del efectivo, como dice la regla; la app no bloquea el cobro
-    mientras la convalidación del real decreto-ley siga pendiente.
+    Exige tarjeta, transferencia, cheque nominativo o ingreso en cuenta. Se
+    avisa del efectivo y de Bizum, que la norma no nombra; la app no bloquea
+    el cobro.
     """
-    return treatment.rate == TaxRate.reduced() and method is PaymentMethod.CASH
+    return treatment.rate == TaxRate.reduced() and method in _NOT_NAMED_BY_THE_LAW

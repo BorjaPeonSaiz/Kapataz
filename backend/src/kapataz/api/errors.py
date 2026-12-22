@@ -3,6 +3,7 @@
 El frontend traduce cada ``type`` con i18n: los slugs no cambian sin avisar.
 """
 
+from collections.abc import Mapping
 from typing import Any, Literal
 
 import structlog
@@ -13,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from kapataz.api.schemas.documents import ReviewReasonCodeValue, SeverityValue
-from kapataz.application.errors import ApplicationError
+from kapataz.application.errors import ApplicationError, BillingRuleError
 from kapataz.application.ports.security import PasswordHasherBusyError
 from kapataz.domain.accounts.password_policy import MIN_PASSWORD_LENGTH
 from kapataz.domain.billing.errors import QuoteNotReadyToSendError
@@ -76,6 +77,13 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "credenciales-incorrectas": (401, "Email o contraseña incorrectos."),
     "enlace-no-valido": (400, "El enlace no es válido o ha caducado."),
     "no-autenticado": (401, "Tienes que iniciar sesión."),
+    # Espacio de demostración y emisión (Bloque 8, docs/08 §2 y §6).
+    "espacio-cambiado": (409, "Has cambiado de espacio en otra pestaña. Recarga la página."),
+    "demostracion-no-disponible": (404, "Todavía no hay datos de ejemplo en tu cuenta."),
+    "emision-solo-en-demostracion": (
+        403,
+        "Todavía no se pueden emitir facturas reales. Puedes probarlo en la demostración.",
+    ),
     "suscripcion-inactiva": (403, "La suscripción no está activa."),
     "mensaje-no-valido": (422, "El mensaje no es válido."),
     "conversacion-no-encontrada": (404, "La conversación no existe."),
@@ -114,8 +122,55 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "cliente-no-valido": (422, "Los datos del cliente no son válidos."),
     "nif-no-valido": (422, "El NIF no es válido."),
     "cliente-con-nif-repetido": (409, "Ya hay un cliente con ese NIF."),
+    # «Mis datos» y edición de clientes (docs/08 §4 y §5).
+    "datos-modificados": (409, "Estos datos han cambiado desde que los abriste."),
+    "datos-del-profesional-no-validos": (422, "Tus datos no son válidos."),
+    "telefono-no-valido": (422, "El teléfono no es válido."),
+    "iban-no-valido": (422, "El IBAN no es válido."),
+    "nif-con-facturas-emitidas": (
+        409,
+        "El NIF no se puede cambiar: ya hay facturas emitidas con él.",
+    ),
+    "serie-no-valida": (422, "La serie no es válida."),
+    "serie-no-disponible": (409, "Esa serie no se puede usar ahora."),
     "cursor-no-valido": (422, "La posición de la página no es válida."),
+    # Facturas (docs/08 §2).
+    "factura-no-encontrada": (404, "La factura no existe."),
+    "factura-no-valida": (422, "La factura no es válida."),
+    "factura-modificada": (409, "La factura ha cambiado desde que la abriste."),
     "factura-emitida-inmutable": (409, "La factura emitida no se puede modificar."),
+    "factura-emitida-descuadrada": (500, "Los importes guardados de esta factura no cuadran."),
+    "lineas-con-otro-iva": (422, "Lo que no es obra lleva otro IVA y va en su propia factura."),
+    "tipo-de-iva-no-valido": (422, "Ese IVA no se puede aplicar a esta factura."),
+    "fase-no-disponible": (409, "Eso no se puede facturar ahora."),
+    "fase-no-valida": (422, "La factura de esa fase no es válida."),
+    "faltan-datos-obligatorios": (422, "Faltan datos para emitir la factura."),
+    "resumen-de-emision-desactualizado": (
+        409,
+        "El número o la fecha han cambiado. Revisa la factura antes de emitirla.",
+    ),
+    "fecha-anterior-a-la-ultima-emitida": (
+        409,
+        "Ya hay una factura de esta serie con una fecha posterior.",
+    ),
+    # Cobros, reclamación y rectificativas (docs/08 §10, ADR-037).
+    "factura-sin-emitir": (409, "Esta factura todavía es un borrador."),
+    "factura-ya-sustituida": (409, "Esta factura ya se sustituyó por otra."),
+    "factura-no-vencida": (409, "Esta factura no tiene nada vencido."),
+    "cobro-no-encontrado": (404, "El cobro no existe."),
+    "cobro-no-valido": (422, "El importe o la fecha del cobro no son válidos."),
+    "cobro-superior-al-pendiente": (409, "El cobro es mayor que lo que queda por cobrar."),
+    "devolucion-superior-a-lo-cobrado-de-mas": (
+        409,
+        "La devolución es mayor que lo que hay que devolver.",
+    ),
+    "movimiento-ya-anulado": (409, "Ese movimiento ya está anulado."),
+    "anulacion-no-permitida": (409, "Antes hay que anular la devolución."),
+    "correccion-no-disponible": (409, "Esa corrección no se puede preparar."),
+    "base-negativa": (422, "El importe de una factura no puede ser negativo."),
+    "numero-no-valido": (422, "El número no es válido."),
+    # Una regla de la base de datos (``KZF``): es la última red, un error nuestro.
+    "regla-de-facturacion-incumplida": (409, "No se ha guardado nada. Inténtalo de nuevo."),
     # Presupuestos, catálogo y clientes (Bloque 7, ADR-034, ADR-035).
     "presupuesto-no-encontrado": (404, "El presupuesto no existe."),
     "version-no-encontrada": (404, "Esa versión del presupuesto no existe."),
@@ -146,6 +201,9 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
         "Ya no hay muestras suficientes para proponer ese precio.",
     ),
     "evento-de-auditoria-no-valido": (422, "El evento no es válido."),
+    # Exportar el libro de facturas (RF-FA-09).
+    "periodo-no-valido": (422, "El periodo no es válido."),
+    "consulta-demasiado-amplia": (422, "El periodo tiene demasiados documentos. Acórtalo."),
     # Una consulta de precios que pasa de su tiempo máximo (S6-14).
     "consulta-sin-tiempo": (503, "La consulta ha tardado demasiado. Inténtalo de nuevo."),
 }
@@ -207,6 +265,8 @@ async def _domain_error(_request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, DomainError | ApplicationError):
         raise exc
     status, slug, title = domain_problem(exc)
+    if status >= 500 or isinstance(exc, BillingRuleError):  # noqa: PLR2004
+        _log.error("regla_interna_incumplida", problem=slug)
     return problem_response(status, slug, title)
 
 
@@ -306,14 +366,14 @@ def install_error_handlers(app: FastAPI) -> None:
 
 
 def problem_openapi_responses(
-    *statuses: int, extended: dict[int, str] | None = None
+    *statuses: int, extended: Mapping[int, str | tuple[str, ...]] | None = None
 ) -> dict[int | str, dict[str, Any]]:
     """Respuestas de error para el contrato OpenAPI, con ``application/problem+json``.
 
-    ``extended`` da, por estado, el esquema de un problema con miembros de
-    extensión (``ApprovalBlockedProblem``): ese estado admite el problema
-    extendido o el ``Problem`` de siempre, porque otros errores responden con
-    el mismo código.
+    ``extended`` da, por estado, el esquema o los esquemas de los problemas con
+    miembros de extensión (``ApprovalBlockedProblem``): ese estado admite uno de
+    ellos o el ``Problem`` de siempre, porque otros errores responden con el
+    mismo código.
     """
     extended = extended or {}
     descriptions = {
@@ -329,17 +389,19 @@ def problem_openapi_responses(
         503: "La consulta de precios ha tardado demasiado; no se ha guardado nada",
     }
     plain = {"$ref": "#/components/schemas/Problem"}
+
+    def schema(status: int) -> dict[str, Any]:
+        names = extended.get(status, ())
+        names = (names,) if isinstance(names, str) else names
+        if not names:
+            return plain
+        return {"anyOf": [*({"$ref": f"#/components/schemas/{name}"} for name in names), plain]}
+
     return {
         status: {
             "description": descriptions.get(status, "Error"),
             "content": {
-                PROBLEM_MEDIA_TYPE: {
-                    "schema": (
-                        {"anyOf": [{"$ref": f"#/components/schemas/{extended[status]}"}, plain]}
-                        if status in extended
-                        else plain
-                    )
-                }
+                PROBLEM_MEDIA_TYPE: {"schema": schema(status)},
             },
         }
         for status in statuses

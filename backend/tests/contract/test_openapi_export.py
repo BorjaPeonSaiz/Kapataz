@@ -92,6 +92,37 @@ _QUOTE_ROUTES = {
 }
 
 
+_BILLING_ROUTES = {
+    ("put", "/api/auth/space"),
+    ("get", "/api/professional"),
+    ("put", "/api/professional"),
+    ("get", "/api/customers/{customer_id}"),
+    ("put", "/api/customers/{customer_id}"),
+    ("post", "/api/invoices"),
+    ("post", "/api/quotes/{quote_id}/invoices"),
+    ("get", "/api/quotes/{quote_id}/billing"),
+    ("post", "/api/quotes/{quote_id}/close-billing"),
+    ("get", "/api/invoices"),
+    ("get", "/api/invoices/overdue"),
+    ("get", "/api/invoices/export"),
+    ("get", "/api/invoices/export/summary"),
+    ("get", "/api/invoices/{invoice_id}"),
+    ("post", "/api/invoices/{invoice_id}/payments"),
+    ("post", "/api/invoices/{invoice_id}/payments/{payment_id}/void"),
+    ("get", "/api/invoices/{invoice_id}/claim"),
+    ("get", "/api/invoices/{invoice_id}/history"),
+    ("get", "/api/invoices/{invoice_id}/pdf"),
+    ("get", "/api/invoices/{invoice_id}/corrections"),
+    ("post", "/api/invoices/{invoice_id}/corrections"),
+    ("post", "/api/invoices/{invoice_id}/overbilling-corrections"),
+    ("put", "/api/invoices/{invoice_id}/corrective-draft"),
+    ("put", "/api/invoices/{invoice_id}/draft"),
+    ("delete", "/api/invoices/{invoice_id}"),
+    ("get", "/api/invoices/{invoice_id}/issue-summary"),
+    ("post", "/api/invoices/{invoice_id}/issue"),
+}
+
+
 def _schema():
     return json.loads(_tool().OPENAPI_PATH.read_text(encoding="utf-8"))
 
@@ -118,6 +149,7 @@ def test_contrato_publica_las_rutas_de_la_ingesta():
         | {(m, p) for p in _BLOCK_1_PATHS for m in paths[p]}
         | _PENDING_ACTION_ROUTES
         | _QUOTE_ROUTES
+        | _BILLING_ROUTES
     )
     content_of = {
         (method, path): {
@@ -337,8 +369,34 @@ def test_el_422_de_enviar_publica_lo_que_falta_como_extension():
     assert "missing" in missing["required"]
 
 
+_INVOICE = "/api/invoices/{invoice_id}"
+
+
+@pytest.mark.req("RF-FA-02")
+@pytest.mark.parametrize(
+    ("path", "status", "problem", "extension"),
+    [
+        ("/api/invoices/{invoice_id}/issue", "409", "IssueSummaryOutdatedProblem", "summary"),
+        ("/api/invoices/{invoice_id}/issue", "422", "MissingIssueDataProblem", "missing"),
+        ("/api/quotes/{quote_id}/invoices", "409", "PhaseNotAvailableProblem", "reason"),
+        ("/api/quotes/{quote_id}/close-billing", "409", "PhaseNotAvailableProblem", "reason"),
+        (f"{_INVOICE}/payments", "409", "PaymentExceedsPendingProblem", "pending"),
+        (f"{_INVOICE}/payments", "409", "RefundExceedsOverpaidProblem", "refundable"),
+        (f"{_INVOICE}/payments", "409", "InvoiceSubstitutedProblem", "substituted_by"),
+        (f"{_INVOICE}/corrections", "409", "CorrectionNotAvailableProblem", "reason"),
+        (f"{_INVOICE}/corrections", "409", "CorrectionNotAvailableProblem", "extra_vat"),
+    ],
+)
+def test_los_problemas_de_facturas_publican_su_extension(path, status, problem, extension):
+    schema = _schema()
+    response = schema["paths"][path]["post"]["responses"][status]
+    refs = response["content"]["application/problem+json"]["schema"]["anyOf"]
+    assert {"$ref": f"#/components/schemas/{problem}"} in refs
+    assert extension in schema["components"]["schemas"][problem]["required"]
+
+
 @pytest.mark.req("RN-01")
-def test_contrato_de_presupuestos_no_publica_importes_como_numeros():
+def test_contrato_de_presupuestos_y_facturas_no_publica_importes_como_numeros():
     schemas = _schema()["components"]["schemas"]
     names = (
         "QuoteLineOut",
@@ -353,6 +411,41 @@ def test_contrato_de_presupuestos_no_publica_importes_como_numeros():
         "CatalogItemIn",
         "UsualPriceValueOut",
         "UsualPriceSampleOut",
+        "InvoiceLineOut",
+        "InvoiceLineIn",
+        "InvoiceTotalsOut",
+        "InvoiceTaxRowOut",
+        "InvoiceGuaranteeOut",
+        "InvoiceGuaranteeIn",
+        "InvoiceOut",
+        "InvoiceDraftIn",
+        "InvoiceIssueIn",
+        "PendingExcessOut",
+        "FinalPhaseOut",
+        "CorrectionProposalOut",
+        "CorrectedInvoiceOut",
+        "RemovedWorkOut",
+        "QuoteAdvanceIn",
+        "DoneLineIn",
+        "QuoteBillingOut",
+        "QuoteBillingInvoiceOut",
+        "QuoteLineBillingOut",
+        "IssueSummaryOut",
+        "RectifiedInvoiceOut",
+        "BalanceOut",
+        "MovementOut",
+        "MovementIn",
+        "RelatedInvoiceOut",
+        "InvoiceSummaryOut",
+        "OverdueOut",
+        "ClaimOut",
+        "CorrectableLineOut",
+        "CorrectionOptionsOut",
+        "CorrectLineIn",
+        "CorrectAmountIn",
+        "PaymentExceedsPendingProblem",
+        "RefundExceedsOverpaidProblem",
+        "CorrectionNotAvailableProblem",
     )
     money_fields = {
         "unit_price",
@@ -369,6 +462,29 @@ def test_contrato_de_presupuestos_no_publica_importes_como_numeros():
         "rate",
         "works_rate",
         "material_share_pct",
+        "withholding",
+        "withholding_pct",
+        "amount_due",
+        "rate_pct",
+        "gross_amount",
+        "accepted_excess",
+        "pending",
+        "excess",
+        "service_base",
+        "prior_base",
+        "extra_vat",
+        "quoted_base",
+        "realized_base",
+        "quoted",
+        "invoiced",
+        "difference",
+        "certified",
+        "remaining",
+        "collectible",
+        "paid",
+        "refundable",
+        "due_now",
+        "overdue",
     }
     numeric = sorted(
         f"{name}.{field}"
@@ -377,3 +493,17 @@ def test_contrato_de_presupuestos_no_publica_importes_como_numeros():
         if field in money_fields and _is_number(spec)
     )
     assert numeric == []
+
+
+@pytest.mark.req("RF-CF-04")
+def test_contrato_publica_el_409_de_espacio_cambiado_en_toda_escritura():
+    # Lo comprueba la autenticación, no cada ruta: una escritura nueva no puede
+    # quedarse sin publicarlo. Las rutas de la cuenta no comparan el espacio.
+    missing = sorted(
+        (method, path)
+        for path, operations in _schema()["paths"].items()
+        if not path.startswith("/api/auth/")
+        for method, operation in operations.items()
+        if method != "get" and "409" not in operation["responses"]
+    )
+    assert missing == []

@@ -11,14 +11,15 @@ texto libre:
   evento cita la propuesta (``pending_action_id``); con los otros dos, no.
 - **Qué actores puede tener cada evento:** aceptar o rechazar un presupuesto
   solo desde el formulario; caducar, solo el sistema; crearlo, el usuario o
-  el agente con confirmación (ADR-034).
+  el agente con confirmación (ADR-034). Emitir una factura, solo el usuario:
+  el agente nunca emite (ADR-018).
 - **Detalles:** cada evento declara qué claves admite y de qué tipo: un
   identificador, un entero o un valor de una enumeración. Ni nombres, ni
   conceptos, ni importes con texto: el registro se conserva y se exporta, y
   no puede llevar datos personales (ADR-015, RN-09).
 
-Los eventos de la facturación (emisión, rectificación y cobro, RF-FA-08) los
-añade el Bloque 8, con su migración, sobre esta misma estructura.
+El sujeto de los eventos de la facturación (RF-FA-08) es la factura, también en
+los cobros, que van en los detalles: así su historia se lee de una vez.
 """
 
 from collections.abc import Mapping
@@ -31,6 +32,8 @@ from uuid import UUID
 
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.audit.errors import InvalidAuditEventError
+from kapataz.domain.billing.codes import BillingPhase, CorrectionType
+from kapataz.domain.billing.payment import PaymentMethod
 from kapataz.domain.clock import Clock
 
 AuditEventId = NewType("AuditEventId", UUID)
@@ -48,9 +51,10 @@ class AuditActor(StrEnum):
 
 
 class AuditSubjectKind(StrEnum):
-    """De qué es el id del evento. El Bloque 8 añade facturas y cobros."""
+    """De qué es el id del evento."""
 
     QUOTE = "quote"
+    INVOICE = "invoice"
 
 
 class AuditEventType(StrEnum):
@@ -62,6 +66,15 @@ class AuditEventType(StrEnum):
     QUOTE_ACCEPTED = "quote_accepted"
     QUOTE_REJECTED = "quote_rejected"
     QUOTE_EXPIRED = "quote_expired"
+    INVOICE_DRAFT_CREATED = "invoice_draft_created"
+    INVOICE_DRAFT_DELETED = "invoice_draft_deleted"
+    INVOICE_ISSUED = "invoice_issued"
+    CORRECTIVE_ISSUED = "corrective_issued"
+    PAYMENT_REGISTERED = "payment_registered"
+    REFUND_REGISTERED = "refund_registered"
+    PAYMENT_VOIDED = "payment_voided"
+    # La obra se da por facturada a mano, sin otra factura (ADR-033).
+    QUOTE_BILLING_CLOSED = "quote_billing_closed"
 
 
 class _DetailKind(StrEnum):
@@ -83,14 +96,19 @@ class _EventSpec:
 
 _PENDING_ACTION_KEY: Final = "pending_action_id"
 _VERSION = {"version": _DetailKind.COUNT}
+_PAYMENT: Final[Mapping[str, _DetailType]] = {
+    "payment_id": _DetailKind.ID,
+    "method": PaymentMethod,
+}
 _FORM_ONLY = frozenset({AuditActor.USER})
+_FORM_OR_AGENT = frozenset({AuditActor.USER, AuditActor.AGENT_CONFIRMED})
 
 _SPECS: Final[Mapping[AuditEventType, _EventSpec]] = MappingProxyType(
     {
         # ``source_quote_id``: el presupuesto del que sale al duplicarlo.
         AuditEventType.QUOTE_CREATED: _EventSpec(
             AuditSubjectKind.QUOTE,
-            frozenset({AuditActor.USER, AuditActor.AGENT_CONFIRMED}),
+            _FORM_OR_AGENT,
             optional={"source_quote_id": _DetailKind.ID},
         ),
         AuditEventType.QUOTE_VERSION_CREATED: _EventSpec(
@@ -107,6 +125,35 @@ _SPECS: Final[Mapping[AuditEventType, _EventSpec]] = MappingProxyType(
         ),
         AuditEventType.QUOTE_EXPIRED: _EventSpec(
             AuditSubjectKind.QUOTE, frozenset({AuditActor.SYSTEM}), required=_VERSION
+        ),
+        # ``source_quote_id``: el presupuesto que se factura.
+        AuditEventType.INVOICE_DRAFT_CREATED: _EventSpec(
+            AuditSubjectKind.INVOICE,
+            _FORM_OR_AGENT,
+            optional={"source_quote_id": _DetailKind.ID},
+        ),
+        AuditEventType.INVOICE_DRAFT_DELETED: _EventSpec(AuditSubjectKind.INVOICE, _FORM_ONLY),
+        AuditEventType.INVOICE_ISSUED: _EventSpec(
+            AuditSubjectKind.INVOICE,
+            _FORM_ONLY,
+            required={"phase_type": BillingPhase},
+            optional={"source_quote_id": _DetailKind.ID},
+        ),
+        AuditEventType.CORRECTIVE_ISSUED: _EventSpec(
+            AuditSubjectKind.INVOICE, _FORM_ONLY, required={"correction_type": CorrectionType}
+        ),
+        AuditEventType.PAYMENT_REGISTERED: _EventSpec(
+            AuditSubjectKind.INVOICE, _FORM_OR_AGENT, required=_PAYMENT
+        ),
+        AuditEventType.REFUND_REGISTERED: _EventSpec(
+            AuditSubjectKind.INVOICE, _FORM_ONLY, required=_PAYMENT
+        ),
+        # ``payment_id``: el cobro o la devolución que se anula.
+        AuditEventType.PAYMENT_VOIDED: _EventSpec(
+            AuditSubjectKind.INVOICE, _FORM_ONLY, required={"payment_id": _DetailKind.ID}
+        ),
+        AuditEventType.QUOTE_BILLING_CLOSED: _EventSpec(
+            AuditSubjectKind.QUOTE, _FORM_ONLY, required=_VERSION
         ),
     }
 )

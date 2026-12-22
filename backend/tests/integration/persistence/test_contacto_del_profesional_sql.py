@@ -6,6 +6,7 @@ directo, la base de datos rechaza lo que el dominio no habría construido.
 """
 
 import asyncio
+from dataclasses import replace
 
 import pytest
 
@@ -33,14 +34,17 @@ def _professional(tenant_id, **contact) -> Professional:
     )
 
 
-def _save(factory, professional: Professional) -> None:
-    async def run():
+def _save(factory, professional: Professional) -> Professional:
+    async def run() -> Professional:
         async with factory() as uow:
             await uow.set_tenant(professional.tenant_id)
-            await uow.professional.save(professional)
+            current = await uow.professional.get()
+            version = 0 if current is None else current.lock_version
+            saved = await uow.professional.save(replace(professional, lock_version=version))
             await uow.commit()
+            return saved
 
-    asyncio.run(run())
+    return asyncio.run(run())
 
 
 def _get(factory, tenant_id) -> Professional | None:
@@ -64,15 +68,17 @@ def test_contacto_ida_y_vuelta_normalizado_y_vuelta_a_nulos(app_factory, databas
         email=EmailAddress.parse("Taller@Example.com"),
         iban=Iban.parse("ES91 2100 0418 4502 0005 1332"),
     )
-    _save(app_factory, full)
-    assert _get(app_factory, tenant_id) == full
+    saved = _save(app_factory, full)
+    assert saved == replace(full, lock_version=saved.lock_version)
+    assert _get(app_factory, tenant_id) == saved
     assert run_sql(database, OWNER_ROLE, _CONTACT, {"t": tenant_id}) == [
         ("Electricidad Ejemplo", "+34612345678", "taller@example.com", IBAN)
     ]
 
     cleared = _professional(tenant_id)
-    _save(app_factory, cleared)
-    assert _get(app_factory, tenant_id) == cleared
+    saved = _save(app_factory, cleared)
+    assert saved == replace(cleared, lock_version=saved.lock_version)
+    assert _get(app_factory, tenant_id) == saved
     assert run_sql(database, OWNER_ROLE, _CONTACT, {"t": tenant_id}) == [(None,) * 4]
 
 

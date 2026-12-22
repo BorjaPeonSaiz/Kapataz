@@ -32,7 +32,7 @@ que se guarda el borrador, así que al terminar cada consulta se repone el
 tiempo que había (``_bounded``): el límite no alcanza a ninguna escritura.
 """
 
-from collections.abc import Callable, Coroutine, Iterable
+from collections.abc import Callable, Coroutine, Iterable, Mapping
 from datetime import date, datetime, time, timedelta
 from functools import wraps
 from typing import Any, Concatenate, Final
@@ -44,9 +44,7 @@ from sqlalchemy import (
     String,
     and_,
     cast,
-    exists,
     func,
-    literal,
     literal_column,
     or_,
     select,
@@ -73,7 +71,6 @@ from kapataz.application.ports.billing_queries import (
     SourceRef,
     UnpaidInvoice,
 )
-from kapataz.domain.billing.calculation import collectible_amount
 from kapataz.domain.billing.codes import CorrectionType
 from kapataz.domain.billing.ids import QuoteVersionId
 from kapataz.domain.billing.money import Money
@@ -82,7 +79,13 @@ from kapataz.domain.billing.quantity import Quantity
 from kapataz.domain.billing.quote import QuoteStatus
 from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.spain_time import SPAIN_TIMEZONE, spain_date
-from kapataz.infrastructure.persistence.money import cents_to_money
+from kapataz.infrastructure.persistence.balance_sql import (
+    BALANCE_COLUMNS,
+    BALANCES_CTE,
+    balance_from_row,
+    balance_parameters,
+)
+from kapataz.infrastructure.persistence.session_config import set_statement_timeout
 from kapataz.infrastructure.persistence.sql_errors import sqlstate_of
 from kapataz.infrastructure.persistence.tables import (
     CustomerRow,
@@ -93,7 +96,6 @@ from kapataz.infrastructure.persistence.tables import (
     InvoiceCorrectionRow,
     InvoiceLineRow,
     InvoiceRow,
-    PaymentRow,
     QuoteRow,
     QuoteVersionRow,
     SourceDocumentRow,
@@ -113,8 +115,24 @@ STATEMENT_TIMEOUT: Final = "2s"
 # SQLSTATE de una sentencia cancelada por ``statement_timeout``.
 QUERY_CANCELED: Final = "57014"
 
+# Una fila por saldo pendiente: la de la factura que lo lleva (ADR-037).
+# Solo se interpolan constantes; los datos van como parámetros.
+_UNPAID = text(  # nosemgrep
+    f"""{BALANCES_CTE}
+    SELECT i.id, i.series, i.issue_year, i.number, i.issue_date, i.customer_id,
+           c.name AS customer_name, {BALANCE_COLUMNS},
+           EXISTS (SELECT 1 FROM links l
+                   WHERE l.rectified = i.id AND l.correction_type = 'difference')
+               AS corrected_by_difference
+    FROM balances b
+    JOIN public.invoices i ON i.tenant_id = :tenant AND i.id = b.carrier_id
+    JOIN public.customers c ON c.tenant_id = i.tenant_id AND c.id = i.customer_id
+    WHERE b.pending > 0
+      AND (CAST(:customer AS uuid) IS NULL OR i.customer_id = CAST(:customer AS uuid))
+    ORDER BY b.next_due ASC NULLS LAST, i.issue_date, i.id
+    LIMIT :limit"""  # noqa: S608 - solo se interpolan constantes
+)
 _TIMEOUT = text("SELECT current_setting('statement_timeout')")
-_SET_TIMEOUT = text("SELECT set_config('statement_timeout', :timeout, true)")
 
 _REGCONFIG: ColumnElement[Any] = literal_column(f"'{TEXT_SEARCH_CONFIG}'::regconfig")
 _ISSUED = "issued"
@@ -183,9 +201,9 @@ def _bounded[**P, T](
     async def bounded(self: "SqlBillingQueries", /, *args: P.args, **kwargs: P.kwargs) -> T:
         session = self._session
         previous = (await session.execute(_TIMEOUT)).scalar_one()
-        await session.execute(_SET_TIMEOUT, {"timeout": STATEMENT_TIMEOUT})
+        await set_statement_timeout(session, STATEMENT_TIMEOUT)
         result = await query(self, *args, **kwargs)
-        await session.execute(_SET_TIMEOUT, {"timeout": previous})
+        await set_statement_timeout(session, previous)
         return result
 
     return bounded
@@ -196,10 +214,12 @@ class SqlBillingQueries:
         self._session = session
         self._scope = scope
 
-    async def _run(self, statement: Executable) -> Result[Any]:
+    async def _run(
+        self, statement: Executable, parameters: Mapping[str, object] | None = None
+    ) -> Result[Any]:
         """Ejecuta ``statement``; si pasa de su tiempo, ``BillingQueryTimeoutError``."""
         try:
-            return await self._session.execute(statement)
+            return await self._session.execute(statement, parameters)
         except DBAPIError as error:
             if sqlstate_of(error) != QUERY_CANCELED:
                 raise
@@ -441,6 +461,7 @@ class SqlBillingQueries:
                 InvoiceLineRow.description,
                 InvoiceLineRow.unit_price,
                 InvoiceLineRow.quantity,
+                InvoiceLineRow.unit,
             )
             .join(
                 InvoiceRow,
@@ -470,7 +491,7 @@ class SqlBillingQueries:
                 description=row.description,
                 unit_price=row.unit_price,
                 quantity=Quantity(row.quantity),
-                unit=None,
+                unit=row.unit,
             )
             for row in rows
         ]
@@ -726,89 +747,34 @@ class SqlBillingQueries:
 
     @_bounded
     async def unpaid_invoices(
-        self, *, customer_id: CustomerId | None, limit: int
+        self, *, customer_id: CustomerId | None, limit: int, today: date
     ) -> tuple[UnpaidInvoice, ...]:
-        tenant_id = self._scope.tenant_id
-        # Lo cobrable y lo pendiente se filtran también aquí, en céntimos, para
-        # que el LIMIT cuente solo facturas sin cobrar: leerlas todas para
-        # filtrarlas fuera no escala. Repite ``collectible_amount`` y
-        # ``pending_balance`` del dominio; la aplicación vuelve a decidir con
-        # ellas y ``test_reglas_del_dominio_en_sql`` compara los dos caminos.
-        paid = (
-            select(func.sum(type_coerce(PaymentRow.amount, Integer)))
-            .where(
-                PaymentRow.tenant_id == InvoiceRow.tenant_id, PaymentRow.invoice_id == InvoiceRow.id
-            )
-            .scalar_subquery()
-        )
-        collectible = type_coerce(InvoiceRow.total_amount, Integer) - type_coerce(
-            InvoiceRow.withholding_amount, Integer
-        )
-        query = (
-            select(
-                InvoiceRow.id,
-                InvoiceRow.series,
-                InvoiceRow.issue_year,
-                InvoiceRow.number,
-                InvoiceRow.issue_date,
-                InvoiceRow.due_date,
-                InvoiceRow.customer_id,
-                CustomerRow.name.label("customer_name"),
-                InvoiceRow.total_amount,
-                InvoiceRow.withholding_amount,
-                paid.label("paid"),
-                self._corrected(CorrectionType.SUBSTITUTION).label("substituted"),
-                self._corrected(CorrectionType.DIFFERENCE).label("corrected_by_difference"),
-            )
-            .join(
-                CustomerRow,
-                and_(
-                    CustomerRow.tenant_id == InvoiceRow.tenant_id,
-                    CustomerRow.id == InvoiceRow.customer_id,
-                ),
-            )
-            .where(
-                InvoiceRow.tenant_id == tenant_id,
-                InvoiceRow.status == _ISSUED,
-                collectible > func.coalesce(paid, literal(0, Integer)),
-            )
-            .order_by(InvoiceRow.due_date.asc().nulls_last(), InvoiceRow.issue_date, InvoiceRow.id)
-            .limit(limit)
-        )
-        if customer_id is not None:
-            query = query.where(InvoiceRow.customer_id == customer_id)
+        parameters = balance_parameters(self._scope.tenant_id, today) | {
+            "customer": customer_id,
+            "limit": limit,
+        }
         return tuple(
             UnpaidInvoice(
                 ref=_issued_ref(row),
                 customer_id=CustomerId(row.customer_id),
                 customer_name=row.customer_name,
-                collectible=collectible_amount(row.total_amount, row.withholding_amount),
-                paid=Money.zero() if row.paid is None else cents_to_money(int(row.paid)),
-                due_date=row.due_date,
-                substituted=row.substituted,
+                balance=balance_from_row(row),
                 corrected_by_difference=row.corrected_by_difference,
             )
-            for row in await self._run(query)
+            for row in await self._run(_UNPAID, parameters)
         )
 
-    @staticmethod
-    def _corrected(kind: CorrectionType) -> Any:  # noqa: ANN401 - expresión EXISTS
-        """Si la cita una rectificativa emitida de esa clase (índice por factura rectificada)."""
-        corrective = aliased(InvoiceRow)
-        return exists(
-            select(1)
-            .select_from(InvoiceCorrectionRow)
-            .join(
-                corrective,
-                and_(
-                    corrective.tenant_id == InvoiceCorrectionRow.tenant_id,
-                    corrective.id == InvoiceCorrectionRow.corrective_invoice_id,
-                ),
-            )
+    # ---------------------------------------------------------------- numeración
+
+    @_bounded
+    async def printed_invoice_numbers(self, year: int) -> tuple[str, ...]:
+        header = HistoricalInvoiceRow
+        query = (
+            select(header.number)
             .where(
-                InvoiceCorrectionRow.tenant_id == InvoiceRow.tenant_id,
-                InvoiceCorrectionRow.rectified_invoice_id == InvoiceRow.id,
-                corrective.status == _ISSUED,
-                corrective.correction_type == kind.value,
+                header.tenant_id == self._scope.tenant_id,
+                header.issue_date.between(date(year, 1, 1), date(year, 12, 31)),
             )
+            .order_by(header.issue_date.desc(), header.number.desc())
         )
+        return tuple((await self._run(query)).scalars())

@@ -6,9 +6,10 @@ import structlog
 from fastapi import Depends, Request
 
 from kapataz.api.cookies import AuthCookies
-from kapataz.api.csrf import CsrfTokens
+from kapataz.api.csrf import SAFE_METHODS, CsrfTokens
 from kapataz.application.services import AppServices
-from kapataz.domain.accounts.model import AuthenticatedUser
+from kapataz.domain.accounts.errors import SpaceChangedError
+from kapataz.domain.accounts.model import AccountSpace, AuthenticatedUser
 from kapataz.infrastructure.settings import Settings
 
 if TYPE_CHECKING:
@@ -42,6 +43,8 @@ Cookies = Annotated[AuthCookies, Depends(get_auth_cookies)]
 
 
 _USER_STATE = "authenticated_user"
+# El espacio que la pestaña cree tener (docs/08 §6.2). Sin cabecera, el propio.
+SPACE_HEADER = "X-Kapataz-Space"
 
 
 async def authenticate_request(
@@ -53,7 +56,27 @@ async def authenticate_request(
     ``UploadSlotsMiddleware`` (S4-13). El usuario queda en el estado de la
     petición: la segunda vez no se vuelve a la base de datos, salvo con
     ``recheck``, que vuelve a validar la sesión aunque ya se conozca (S4-19).
+
+    En una escritura compara además el espacio de la sesión con el que la
+    pestaña cree tener: si otra pestaña lo ha cambiado, ``SpaceChangedError``.
+    Se compara siempre, también con el usuario ya conocido.
     """
+    user = await session_user(request, services, recheck=recheck)
+    if request.method not in SAFE_METHODS:
+        _ensure_same_space(request, user)
+    return user
+
+
+def _ensure_same_space(request: Request, user: AuthenticatedUser) -> None:
+    """Solo compara: la cabecera nunca elige en qué cuenta se escribe (E1)."""
+    if request.headers.get(SPACE_HEADER, AccountSpace.OWN.value) != user.space.value:
+        raise SpaceChangedError("La sesión trabaja en otro espacio que esta pestaña.")
+
+
+async def session_user(
+    request: Request, services: AppServices, *, recheck: bool = False
+) -> AuthenticatedUser:
+    """El usuario de la sesión, sin mirar en qué espacio cree estar la pestaña."""
     known = getattr(request.state, _USER_STATE, None)
     if isinstance(known, AuthenticatedUser) and not recheck:
         return known
@@ -70,6 +93,14 @@ async def get_current_user(request: Request, services: Services) -> Authenticate
 
 
 CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
+
+
+async def get_switching_user(request: Request, services: Services) -> AuthenticatedUser:
+    return await session_user(request, services)
+
+
+# Solo para cambiar de espacio: ahí la pestaña puede no saber en cuál está.
+SwitchingUser = Annotated[AuthenticatedUser, Depends(get_switching_user)]
 
 
 async def get_deciding_user(request: Request, user: CurrentUser) -> AuthenticatedUser:

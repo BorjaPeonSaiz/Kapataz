@@ -137,6 +137,27 @@ describe("QuotePdfView", () => {
     expect(device.shared).toEqual([]);
   });
 
+  it("sin «Mis datos» no se envía: el panel lleva a rellenarlos y a volver aquí req('RF-PR-08') req('RF-CF-01')", async () => {
+    stubPdfDevice({ share: true });
+    api.getSendSummary.mockResolvedValue({
+      ok: true,
+      data: summary({ missing: [{ field: "issuer", line_id: null }] }),
+    });
+    const { w, router } = await open(draft());
+    await press(w, "Compartir PDF");
+    expect(w.find("[role=dialog]").exists()).toBe(false);
+    const panel = w.get("[data-testid=missing-panel]");
+    expect(panel.text()).toContain("Tus datos, en «Mis datos»");
+    await panel.get("button").trigger("click");
+    await flushPromises();
+    const { name, query } = router.currentRoute.value;
+    expect({ name, query }).toEqual({
+      name: "profile",
+      query: { campo: "name", volver: `/presupuestos/${QUOTE_ID}/pdf` },
+    });
+    expect(api.quoteAction).not.toHaveBeenCalled();
+  });
+
   it("sin IVA resuelto dice «Total sin IVA», y en la demo avisa de la marca req('RF-PR-08')", async () => {
     stubPdfDevice({ share: false });
     api.getSendSummary.mockResolvedValue({

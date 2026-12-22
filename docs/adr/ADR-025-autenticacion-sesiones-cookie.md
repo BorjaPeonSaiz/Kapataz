@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-16. La sesión guarda si trabaja en la demostración (`docs/08` §6, migración 0021). Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-AC-01, RF-AC-02, RF-AC-03, RF-AC-04, RF-SA-01, RN-13, RNF-12
 
@@ -42,6 +43,7 @@ Se elige la opción 3.
 - **CSRF ligado a la sesión (F-07).** Doble envío: la cookie CSRF y la cabecera `X-CSRF-Token` tienen que coincidir, y el token es `nonce.firma`, con la firma HMAC de la clave del servidor sobre el nonce y el resumen de la cookie de sesión que había al emitirlo. Quien consiga fijar cookies en el navegador no puede fabricar uno válido, y uno obtenido con su propia sesión no sirve con la de la víctima. Al iniciar o cerrar sesión se entrega otro token ligado a la nueva.
 - **Cookies `__Host-` (F-08), solo con `COOKIE_SECURE=true`.** En producción la sesión y el CSRF van en `__Host-kapataz_session` y `__Host-kapataz_csrf`: el navegador solo las acepta con `Secure`, `Path=/` y sin `Domain`, así que un subdominio no puede sobrescribirlas. Con `COOKIE_SECURE=false` (la app por HTTP en la red local) el navegador rechazaría ese prefijo, y se usan `kapataz_session` y `kapataz_csrf`. Con `COOKIE_SECURE=true` no se leen las cookies sin prefijo.
 - **Contraseña guardada en el enlace de verificación (F-02).** El registro guarda el hash de la contraseña en el propio enlace, y la cuenta se activa con la del enlace que se abre. Si alguien registró antes el email de otra persona, el dueño del email se registra de nuevo, recibe otro enlace y la cuenta se queda con su contraseña. Riesgo residual aceptado: quien se registre después con el mismo email recibe un enlace que activaría la cuenta con su contraseña; el email avisa de que, si no se reconoce el registro, no se abra el enlace. Los enlaces caducados conservan el hash hasta que se purguen (pendiente del Bloque 10).
+- **Espacio de la sesión (Bloque 8, 16/12/2026).** `sessions.in_demo` dice si la sesión trabaja en la cuenta del usuario o en su demostración. Empieza siempre en la cuenta, es de cada sesión (otro dispositivo no cambia) y `PUT /api/auth/space` lo cambia con sesión y CSRF. Cómo sale de ahí la cuenta, en ADR-024, «Entrar en la demostración».
 
 ## Consecuencias
 

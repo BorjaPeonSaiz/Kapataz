@@ -14,6 +14,8 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.registration_policy import RegistrationPolicy
+from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.errors import DomainError
 from kapataz.infrastructure.embeddings.pinning import load_pinned_models
 
 MIN_SECRET_KEY_LENGTH = 32
@@ -61,6 +63,14 @@ class Settings(BaseSettings):
     # platform_settings en el Bloque 10, con el de cada cuenta (RF-SA-03).
     ai_global_monthly_token_limit: int = Field(default=25_000_000, gt=0)
     registration_open: bool = False
+    # RN-13, ADR-012: emitir facturas fuera de la demostración. A verdadero, la app no arranca
+    # mientras no haya envío a la AEAT (Bloque 12, bootstrap).
+    real_invoicing_enabled: bool = False
+    # Quién produce la app y qué instalación es, en cada registro de facturación (ADR-012). Sin
+    # el NIF se usa uno ficticio, que solo vale mientras no se emitan facturas reales (bootstrap).
+    system_producer_name: str = Field(default="KodigoLab", min_length=1, max_length=120)
+    system_producer_tax_id: TaxId | None = None
+    installation_number: str = Field(default="1", min_length=1, max_length=100)
     registration_allowlist: Annotated[tuple[EmailAddress, ...], NoDecode] = ()
     email_backend: Literal["fake", "smtp"] = "fake"
     smtp_host: str | None = None
@@ -101,6 +111,17 @@ class Settings(BaseSettings):
     def _parse_allowlist(cls, value: object) -> object:
         if isinstance(value, str):
             return tuple(EmailAddress.parse(item) for item in value.split(",") if item.strip())
+        return value
+
+    @field_validator("system_producer_tax_id", mode="before")
+    @classmethod
+    def _parse_producer_tax_id(cls, value: object) -> object:
+        if isinstance(value, str):
+            try:
+                return TaxId.parse(value)
+            except DomainError as error:
+                msg = "SYSTEM_PRODUCER_TAX_ID no es un NIF válido."
+                raise ValueError(msg) from error
         return value
 
     @field_validator("secret_key")

@@ -26,7 +26,9 @@ def share(works: str, material: str) -> MaterialShare:
 
 
 @pytest.mark.req("RN-F-13")
-@pytest.mark.parametrize("recipient", [RecipientType.PRIVATE, RecipientType.COMMUNITY])
+@pytest.mark.parametrize(
+    "recipient", [RecipientType.PRIVATE, RecipientType.COMMUNITY, RecipientType.RENTED_DWELLING]
+)
 def test_reforma_de_vivienda_al_10(recipient):
     decision = decide_works_vat(recipient, True, share("5000.00", "1000.00"))
     assert decision.rate == TaxRate.reduced()
@@ -112,6 +114,8 @@ def test_motivos_para_el_21(recipient, dwelling, reasons):
         # Un dato que aún falta no es un «no»: lo exige la emisión aparte.
         (RecipientType.PRIVATE, None, ()),
         (RecipientType.COMMUNITY, False, (VatRateReason.DWELLING_TOO_RECENT,)),
+        (RecipientType.RENTED_DWELLING, True, ()),
+        (RecipientType.RENTED_DWELLING, False, (VatRateReason.DWELLING_TOO_RECENT,)),
         (RecipientType.BUSINESS, None, (VatRateReason.RECIPIENT_NOT_ELIGIBLE,)),
     ],
 )
@@ -126,6 +130,8 @@ def test_motivos_del_destinatario_y_la_vivienda(recipient, dwelling, reasons):
     [
         (RecipientType.PRIVATE, True, False),
         (RecipientType.COMMUNITY, True, False),
+        # RDL 29/2026: quien la alquila como vivienda habitual, con la misma antigüedad.
+        (RecipientType.RENTED_DWELLING, True, False),
         (RecipientType.BUSINESS, False, True),
     ],
 )

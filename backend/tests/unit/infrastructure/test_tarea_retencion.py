@@ -19,7 +19,7 @@ from kapataz.application.use_cases.purge_expired_conversations import (
     CONVERSATION_RETENTION,
     PurgeExpiredConversations,
 )
-from kapataz.domain.accounts.model import TenantId, User, UserId
+from kapataz.domain.accounts.model import TenantId, User, UserId, demo_tenant_id
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.queue.worker_app import (
     PURGE_CONVERSATIONS_CRON,
@@ -78,10 +78,10 @@ def test_recorre_cada_cuenta_con_su_cuenta_fijada_y_el_plazo_del_reloj(captured_
 
     cutoff = now - CONVERSATION_RETENTION
     assert retention.calls == [
-        ("messages", first, cutoff),
-        ("conversations", first, cutoff),
-        ("messages", second, cutoff),
-        ("conversations", second, cutoff),
+        (what, tenant, cutoff)
+        # En la demostración conversa el usuario de la cuenta: se purga igual.
+        for tenant in (first, demo_tenant_id(first), second, demo_tenant_id(second))
+        for what in ("messages", "conversations")
     ]
     lines = [json.loads(raw) for raw in captured_logs.getvalue().splitlines()]
     assert [line["event"] for line in lines] == ["retencion_cuenta", "retencion_terminada"]
@@ -100,7 +100,7 @@ def test_el_fallo_de_una_cuenta_no_para_a_las_demas(captured_logs):
 
     _run(PurgeExpiredConversations(factory, FrozenClock(SEED_AT)))
 
-    assert [call[1] for call in retention.calls] == [healthy, healthy]
+    assert [call[1] for call in retention.calls if call[1] == healthy] == [healthy, healthy]
     lines = [json.loads(raw) for raw in captured_logs.getvalue().splitlines()]
     error = next(line for line in lines if line["event"] == "retencion_error")
     # Solo el tipo: el mensaje de un error podría llevar datos.

@@ -34,11 +34,11 @@ from kapataz.domain.billing.tax import VatTreatment
 # Texto de la línea que resta una fase anterior en la factura final. Es
 # contenido de la factura, no de la interfaz; si cambia, se cambia aquí.
 PRIOR_INVOICE_LINE_TEMPLATE = "A deducir: factura {number} de {issue_date}"
-# ADR-033, «Pendiente para cerrar», punto 3: clase provisional de la
-# rectificativa que corrige fases facturadas de más (art. 80.Dos de la Ley
-# del IVA), también cuando rectifica varias facturas.
+# Clase de la rectificativa que corrige fases facturadas de más (art. 80.Dos de
+# la Ley del IVA), también cuando rectifica varias facturas. La tiene que
+# confirmar el asesor fiscal (ADR-033, «Pendiente legal», punto 3).
 OVERBILLING_INVOICE_TYPE = InvoiceType.R1
-_PRIOR_PHASES = frozenset({BillingPhase.ADVANCE, BillingPhase.PROGRESS})
+PRIOR_PHASES = frozenset({BillingPhase.ADVANCE, BillingPhase.PROGRESS})
 _REALIZED_ORIGINS = frozenset({LineOrigin.QUOTE, LineOrigin.ADDITIONAL})
 
 
@@ -59,7 +59,7 @@ class PriorPhase:
     treatment: VatTreatment
 
     def __post_init__(self) -> None:
-        if self.phase_type not in _PRIOR_PHASES:
+        if self.phase_type not in PRIOR_PHASES:
             raise InvalidPhaseError("Solo un anticipo o una certificación preceden a la final.")
 
     def deduction_line(self) -> LineItem:
@@ -228,15 +228,14 @@ def plan_final_phase(
     if service_base.is_negative():
         raise InvalidPhaseError("El servicio prestado no puede tener base negativa.")
     if service_base >= prior_base:
-        deductions = tuple(prior.deduction_line() for prior in _chronological(prior_phases))
         return FinalPhasePlan(
             treatment=treatment,
-            lines=(*realized_lines, *deductions),
+            lines=(*realized_lines, *deduction_lines(prior_phases)),
             service_base=service_base,
             prior_base=prior_base,
             extra_vat=extra_vat_on_prior_phases(prior_phases, treatment),
         )
-    items = _allocate_excess(prior_base - service_base, prior_phases)
+    items = allocate_excess(prior_base - service_base, prior_phases)
     removed = removed_works(quote_lines, realized_lines)
     return OverbillingPlan(
         service_base=service_base,
@@ -335,15 +334,20 @@ def _check_final_inputs(
         raise InvalidPhaseError("Una fase anterior no se resta dos veces.")
 
 
-def _chronological(prior_phases: Iterable[PriorPhase]) -> list[PriorPhase]:
+def deduction_lines(prior_phases: Iterable[PriorPhase]) -> tuple[LineItem, ...]:
+    """Una resta por cada fase anterior, citándola, de la más antigua a la última."""
+    return tuple(prior.deduction_line() for prior in chronological(prior_phases))
+
+
+def chronological(prior_phases: Iterable[PriorPhase]) -> list[PriorPhase]:
     return sorted(prior_phases, key=lambda prior: (prior.issue_date, prior.number))
 
 
-def _allocate_excess(excess: Money, prior_phases: Sequence[PriorPhase]) -> list[CorrectionItem]:
+def allocate_excess(excess: Money, prior_phases: Sequence[PriorPhase]) -> list[CorrectionItem]:
     """Reparte lo facturado de más desde la última fase hacia atrás."""
     items: list[CorrectionItem] = []
     remaining = excess
-    for prior in reversed(_chronological(prior_phases)):
+    for prior in reversed(chronological(prior_phases)):
         if not remaining.is_positive():
             break
         if not prior.base.is_positive():

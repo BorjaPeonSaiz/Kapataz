@@ -18,8 +18,10 @@ from kapataz.application.agent.figures import CLOSE, OPEN
 from kapataz.application.agent.orchestrator import (
     FAILED,
     MAX_ITERATIONS_REPLY,
+    NOT_AVAILABLE,
     NOT_PERMITTED,
     TOO_MANY_INVALID,
+    WRITE_AFTER_SUSPICIOUS,
     AgentLimits,
 )
 from kapataz.application.agent.prompts import agent_system_prompt
@@ -115,7 +117,7 @@ def test_la_peticion_lleva_el_prompt_versionado_las_herramientas_fijas_y_la_fech
     [request] = llm.received
     system = agent_system_prompt(AgentRoute.CHAT)
     assert request.system == system
-    assert system.version == "3"
+    assert system.version == "4"
     assert [tool.name for tool in request.tools] == [
         "buscar_clientes",
         "total_facturado",
@@ -126,6 +128,9 @@ def test_la_peticion_lleva_el_prompt_versionado_las_herramientas_fijas_y_la_fech
         "pendientes_de_cobro",
         "buscar_trabajos_similares",
         "proponer_presupuesto",
+        "proponer_factura",
+        "proponer_cobro",
+        "proponer_rectificativa",
     ]
     # La fecha va en el mensaje, no en el prompt de sistema: el prefijo de la
     # caché es el mismo para todas las cuentas y todos los días (ADR-028).
@@ -417,13 +422,15 @@ def test_una_herramienta_de_escritura_o_desconocida_nunca_se_ejecuta():
     assert turn.tools == []
     results = llm.received[1].steps[0].results
     assert all(result.is_error for result in results)
-    assert all(NOT_PERMITTED in result.content.text for result in results)
+    # La escritura se ofrece, pero sin preparador no hay ni propuesta: no se ejecuta.
+    assert NOT_AVAILABLE in results[0].content.text
+    assert NOT_PERMITTED in results[1].content.text
     # El nombre inventado por el modelo no llega a la traza ni vuelve al modelo.
     assert "borrar_todo" not in results[1].content.text
     write, unknown = setup.store.steps
     assert (write.tool, write.allowed, write.valid, write.parameters) == (
         ToolName.PROPOSE_INVOICE,
-        False,
+        True,
         None,
         {},
     )
@@ -467,7 +474,8 @@ def test_una_trampa_en_un_resultado_no_consigue_una_herramienta_no_permitida():
     assert "‹/resultado_herramienta>" in result
     refused = llm.received[2].steps[-1].results[0]
     assert refused.is_error
-    assert NOT_PERMITTED in refused.content.text
+    # Tras un resultado sospechoso no se permite ninguna escritura (ADR-019).
+    assert WRITE_AFTER_SUSPICIOUS in refused.content.text
     first, second = setup.store.steps
     assert first.suspicious
     assert (second.tool, second.allowed) == (ToolName.PROPOSE_INVOICE, False)
