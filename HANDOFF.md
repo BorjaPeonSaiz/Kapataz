@@ -35,7 +35,7 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 
 - De `docs/pendientes.md`, «Bloque 9» (ya pasado aquí): la memoria del worker con Whisper. La resuelve D1; queda medir la de `kapataz-voz` en la fase 2.3.
 - Con D13, la prueba del Bloque 1 con un móvil real (con el menú de compartir del PDF) se hace en la fase 2.5. Sigue en `docs/pendientes.md` hasta hacerla.
-- Borja: confirmar V1 a V11 de `docs/09-diseno-voz.md` §12 (decisiones tomadas al escribir el diseño); grabar las 40 frases de `evals/speech/` antes de la fase 2.2, y decir qué móviles hay para la 2.5.
+- Borja confirmó V1 a V11 de `docs/09-diseno-voz.md` §12 el 22/12/2026. Le queda grabar las 40 frases de `evals/speech/` antes de la fase 2.2, y decir qué móviles hay para la 2.5.
 - Al empezar la próxima sesión, comprobar que se cargan `.claude/settings.json` (`/permissions`) y las reglas de `.claude/rules/` (`/memory`), que no se cargan en la sesión que los creó.
 
 Además:

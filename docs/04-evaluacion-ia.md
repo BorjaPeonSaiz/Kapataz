@@ -1153,9 +1153,9 @@ Valores que el plan no fija y que esta metodología deja abiertos. Los cierra el
 | 11 | Perfil de cuenta típica al mes y precio de la cuota para comparar el coste | 6 |
 | 12 | Latencia simulada por `FakeLlm` en la carga de RNF-16 | Fase 8 |
 | 13 | RNF-07 solo cita la selección de herramienta; el umbral de parámetros (≥ 90 %) está en la Fase 4 y en los criterios de salida, no en la especificación | 0 o 6 |
-| 14 | WER sin umbral (decisión abierta 3) y tratamiento de los números al normalizar. **Números, en el Bloque 9 (22/12/2026):** referencias en letra y las cifras de Whisper pasadas a letra (§4.6, pendiente de que Borja confirme V10). El WER sigue sin umbral: se anota y Borja elige el modelo con las cifras (D10) | 9 |
+| 14 | WER sin umbral (decisión abierta 3) y tratamiento de los números al normalizar. **Números, en el Bloque 9 (22/12/2026):** referencias en letra y las cifras de Whisper pasadas a letra (§4.6; V10, confirmada por Borja el 22/12/2026). El WER sigue sin umbral: se anota y Borja elige el modelo con las cifras (D10) | 9 |
 | 15 | ~~Dónde se guardan las grabaciones de voz del usuario~~ **Resuelto (22/12/2026, Borja, D11):** solo en local, en `evals/speech/audio/`, que git ignora | 9 |
-| 16 | Número de transcripciones en cola para medir RNF-14. **Propuesto en el Bloque 9 (22/12/2026):** 2, pendiente de que Borja confirme V11 | 9 |
+| 16 | ~~Número de transcripciones en cola para medir RNF-14~~. **Resuelto (22/12/2026, Borja, V11):** 2 | 9 |
 | 17 | Umbral de exclusión por MAD y tasa de detección de atípicos | 7 |
 | 18 | Dónde se guarda el detalle bruto de cada ejecución | 4 |
 | 19 | Con qué clave y espacio de trabajo de Anthropic se lanzan las evaluaciones manuales | 4 |

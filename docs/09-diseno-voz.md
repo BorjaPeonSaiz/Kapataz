@@ -241,7 +241,7 @@ Comprobables con pruebas de componente, de la vista y E2E. Se citan con el prefi
 
 ## 12. Lo que se ha decidido al escribir esto
 
-La propuesta 03 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada, a falta de que Borja lo confirme.
+La propuesta 03 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada. Borja confirmó V1 a V11 el 22/12/2026, tal como están.
 
 | # | Decisión | Fase |
 |---|---|---|
