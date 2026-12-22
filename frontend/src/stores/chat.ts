@@ -354,6 +354,15 @@ export const useChatStore = defineStore("chat", () => {
     persist();
   }
 
+  /**
+   * El servidor dice que no hay chat fuera de un turno (la voz, docs/09 §6): el chat pasa a su
+   * estado de límite o de suscripción y el campo se bloquea.
+   */
+  function blockAssistant(kind: "limit" | "subscription", periodEnd: string | null = null) {
+    if (kind === "limit") limitEnd.value = periodEnd;
+    fail(kind);
+  }
+
   function dismissUsageNotice() {
     const u = usage.value;
     if (!u) return;
@@ -409,6 +418,7 @@ export const useChatStore = defineStore("chat", () => {
     retry,
     startNew,
     undoNew,
+    blockAssistant,
     dismissUsageNotice,
     reset,
   };

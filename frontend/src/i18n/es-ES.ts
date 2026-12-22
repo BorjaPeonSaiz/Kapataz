@@ -160,6 +160,17 @@ export default {
       correctionUnavailable: "Ahora no se puede preparar esa corrección.",
       periodInvalid: "Pon las dos fechas, y que la primera no sea posterior a la segunda.",
       tooManyDocuments: "Hay demasiadas facturas en esas fechas. Elige un periodo más corto.",
+      audioNotSupported: "No se ha podido preparar el audio. Inténtalo otra vez o escríbelo.",
+      audioTooLarge: "No se ha podido preparar el audio. Inténtalo otra vez o escríbelo.",
+      audioTooLong: "No se ha podido preparar el audio. Inténtalo otra vez o escríbelo.",
+      audioTooShort: "La grabación es demasiado corta.",
+      transcriptionInProgress:
+        "Ya estás dictando en otra ventana. Termina allí o espera un momento.",
+      voiceDailyLimit:
+        "Has llegado al límite de dictado de hoy. Puedes seguir escribiendo; mañana vuelve a estar disponible.",
+      assistantUnavailable: "El asistente no está disponible ahora mismo.",
+      transcriptionNotFound: "La transcripción ya no está disponible. Vuelve a dictar.",
+      transcriptionStateChange: "La transcripción ya no está disponible. Vuelve a dictar.",
       billingRule:
         "No se ha podido completar la acción y no se ha guardado nada. Inténtalo de nuevo; si sigue igual, escríbenos.",
       unknown:
@@ -220,6 +231,38 @@ export default {
     retry: "Volver a intentarlo",
     progress: {
       slow: "Está tardando más de lo normal. Sigue trabajando en ello.",
+    },
+    // docs/09-diseno-voz.md §9. Sin «Whisper», «audio WAV» ni «transcripción automática».
+    voice: {
+      dictate: "Dictar",
+      stop: "Parar y transcribir",
+      busyLabel: "Transcribiendo",
+      cancel: "Cancelar",
+      recording: "Grabando",
+      remaining: "Quedan {seconds} s",
+      uploading: "Enviando el audio…",
+      queued: "En cola…",
+      transcribing: "Transcribiendo…",
+      slow: "Está tardando más de lo normal…",
+      announceRecording: "Grabando. Pulsa otra vez para parar.",
+      announceRemaining: "Quedan 10 segundos.",
+      announceQueued: "En cola.",
+      announceDone: "Texto añadido. Revísalo antes de enviarlo.",
+      tooShort: "La grabación es demasiado corta.",
+      cut: "Se ha cortado la grabación.",
+      permissionTitle: "Kapataz no puede usar el micrófono",
+      permissionBody: "Actívalo en los ajustes del navegador o escribe el mensaje.",
+      noDevice: "No hay ningún micrófono disponible. Puedes escribir el mensaje.",
+      busyDevice: "Otra aplicación está usando el micrófono. Ciérrala o escribe el mensaje.",
+      offline: "No hay conexión. El audio no se ha enviado.",
+      notUnderstood: "No he entendido el audio. Puedes repetirlo o escribirlo.",
+      failed: "No se ha podido transcribir. Inténtalo otra vez o escríbelo.",
+      prepareFailed: "No se ha podido preparar el audio. Inténtalo otra vez o escríbelo.",
+      inProgress: "Ya estás dictando en otra ventana. Termina allí o espera un momento.",
+      tooMany: "Has dictado muchas veces seguidas. Espera {seconds} s y vuelve a intentarlo.",
+      dailyLimit:
+        "Has llegado al límite de dictado de hoy. Puedes seguir escribiendo; mañana vuelve a estar disponible.",
+      gone: "La transcripción ya no está disponible. Vuelve a dictar.",
     },
     // Texto en vivo de «Consultando…» por herramienta del catálogo.
     tool: {

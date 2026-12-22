@@ -1321,6 +1321,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/transcriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sube un audio dictado y encola su transcripción
+         * @description El cuerpo es el audio, `audio/wav`: PCM de 16 bits, 16 kHz y un canal, con la cabecera canónica de 44 bytes, de 0,5 a 60 s y de 2 MiB como mucho. Responde 202 con el id y `queued`; la SPA consulta `GET /api/transcriptions/{id}` cada segundo. 415 `/problemas/audio-no-admitido`: no es ese WAV. 413 `/problemas/audio-demasiado-grande`. 422 `/problemas/audio-demasiado-largo` o `/problemas/audio-demasiado-corto`. 409 `/problemas/transcripcion-en-curso`: el usuario ya tiene una en cola o en curso. 409 `/problemas/asistente-no-disponible` (`AssistantUnavailableProblem`): sin chat no se transcribe. 429 `/problemas/limite-de-voz-alcanzado` (`VoiceDailyLimitProblem`): tope diario de audio de la cuenta. 429 `/problemas/demasiadas-peticiones` con `Retry-After`: más de 6 subidas por minuto.
+         */
+        post: operations["start_transcription_api_transcriptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transcriptions/{transcription_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estado de una transcripción; el texto se entrega una sola vez
+         * @description `queued` o `running` mientras espera; `done` con `text` o `failed` con `code`. Al responder `done` o `failed` el texto se borra del servidor (RF-VO-03). 404 `/problemas/transcripcion-no-encontrada`: no existe, es de otra cuenta o de otro usuario, ya se entregó, se canceló o tiene más de 15 minutos.
+         */
+        get: operations["get_transcription_api_transcriptions__transcription_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Cancela una transcripción en cola o en curso
+         * @description En cola, no se transcribe; en curso, el resultado se descarta. Libera al momento el hueco de «una en curso por usuario». Si ya había terminado, se descarta su texto. 404 `/problemas/transcripcion-no-encontrada`: no existe, es de otra cuenta o de otro usuario, ya se entregó, se canceló o tiene más de 15 minutos.
+         */
+        delete: operations["cancel_transcription_api_transcriptions__transcription_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4334,6 +4378,32 @@ export interface components {
             amount: string;
         };
         /**
+         * TranscriptionOut
+         * @description Estado de una transcripción. El texto o el motivo se entregan una sola vez.
+         */
+        TranscriptionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "done" | "failed";
+            /**
+             * Text
+             * @description Solo con `done`: lo transcrito, para añadirlo a la caja del chat. Después la transcripción responde 404.
+             */
+            text?: string | null;
+            /**
+             * Code
+             * @description Solo con `failed`: por qué no hay texto.
+             */
+            code?: ("no-se-ha-entendido" | "fallo-de-transcripcion") | null;
+        };
+        /**
          * UploadOut
          * @description Un resultado por fichero, en el orden en que se subieron.
          */
@@ -4796,6 +4866,86 @@ export interface components {
              * @description Con `vat_increase`, el IVA que ingresa el profesional.
              */
             extra_vat: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * VoiceDailyLimitProblem
+         * @description 429 `/problemas/limite-de-voz-alcanzado`: con la hora a la que se renueva el tope (D7).
+         */
+        VoiceDailyLimitProblem: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "/problemas/limite-de-voz-alcanzado";
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: 429;
+            /**
+             * Detail
+             * @default null
+             */
+            detail: string | null;
+            /**
+             * Errors
+             * @default null
+             */
+            errors: components["schemas"]["FieldError"][] | null;
+            /**
+             * Resets At
+             * Format: date-time
+             * @description Las 00:00 en España del día siguiente.
+             */
+            resets_at: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * AssistantUnavailableProblem
+         * @description 409 `/problemas/asistente-no-disponible`: sin chat no se transcribe (D7).
+         *
+         *     `reason` dice a qué estado del chat pasa la SPA: `limit_reached` (con
+         *     `period_end`, cuándo se renueva el límite de IA), `unavailable` o
+         *     `subscription_inactive`.
+         */
+        AssistantUnavailableProblem: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "/problemas/asistente-no-disponible";
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: 409;
+            /**
+             * Detail
+             * @default null
+             */
+            detail: string | null;
+            /**
+             * Errors
+             * @default null
+             */
+            errors: components["schemas"]["FieldError"][] | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "limit_reached" | "unavailable" | "subscription_inactive";
+            /**
+             * Period End
+             * @default null
+             */
+            period_end: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -9554,6 +9704,216 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_transcription_api_transcriptions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "audio/wav": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptionOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AssistantUnavailableProblem"] | components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Tipo de fichero o de audio no admitido */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["VoiceDailyLimitProblem"] | components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_transcription_api_transcriptions__transcription_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transcription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptionOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancel_transcription_api_transcriptions__transcription_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transcription_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Sin sesión o credenciales incorrectas */
             401: {

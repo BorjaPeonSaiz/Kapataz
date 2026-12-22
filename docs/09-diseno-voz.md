@@ -145,6 +145,7 @@ Convención: `chat.voice.*`. Tuteo, frases cortas, sin exclamaciones y sin «Whi
 |---|---|
 | `dictate` | Dictar |
 | `stop` | Parar y transcribir |
+| `busyLabel` | Transcribiendo (nombre del botón ocupado, §8) |
 | `cancel` | Cancelar |
 | `recording` | Grabando |
 | `remaining` | Quedan {seconds} s |
@@ -175,15 +176,18 @@ Convención: `chat.voice.*`. Tuteo, frases cortas, sin exclamaciones y sin «Whi
 
 ## 10. Componentes
 
-Ninguno base nuevo y ningún token nuevo. En `features/chat`:
+Ninguno base nuevo y ningún token nuevo. En `features/chat/voice` (fase 2.4: los dos composables previstos, `useVoiceRecorder` y `useTranscription`, quedaron en uno solo, `useVoice`, más los módulos que se cargan al pulsar «Dictar»):
 
 | Pieza | Qué hace |
 |---|---|
 | `VoiceButton.vue` | El botón de 56 px con sus estados (apartado 3) |
 | `VoiceStrip.vue` | La franja que sustituye al campo: tiempo o cuenta atrás, texto del estado y «Cancelar» |
-| `useVoiceRecorder` | Permiso, `MediaRecorder`, tiempo, parada a los 60 s, ocultar la pestaña y soltar el micrófono |
-| `wav.ts` | Conversión a WAV de 16 kHz y un canal: función pura |
-| `useTranscription` | Subida, consulta cada segundo, cancelación y reintento de la subida |
+| `VoiceNotice.vue` | El aviso de la voz en la zona de avisos del chat, con «Volver a intentarlo» tras un fallo de red |
+| `useVoice.ts` | Estados, tiempo, parada a los 60 s, pestaña oculta, subida, consulta cada segundo, cancelación y reintento. Solo importa los tipos de lo que sigue |
+| `engine.ts` | Lo que se carga con `import()` al pulsar «Dictar» la primera vez: `recorder.ts`, `wav.ts` y `transcription.ts` |
+| `recorder.ts` | Permiso, `MediaRecorder` y soltar el micrófono |
+| `wav.ts` | Conversión a WAV de 16 kHz y un canal; `encodeWav` y `mixToMono` son funciones puras |
+| `transcription.ts` | Llamadas a `/api/transcriptions` y traducción de cada código a su motivo |
 
 ## 11. Criterios de aceptación
 
