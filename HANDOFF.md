@@ -37,7 +37,9 @@ Siguiente, fase 2.2b, medida (cuando Borja haya grabado las 40 frases en `evals/
 
 Fase 2.4a cerrada el 22/12/2026 (SPA de la voz, adelantada porque aún no hay grabaciones; sin el E2E, que pasa a la 2.4b). En `frontend/src/features/chat/voice/`: `VoiceButton`, `VoiceStrip` y `VoiceNotice`; `useVoice` (estados, 60 s, cuenta atrás, pestaña oculta, consulta cada segundo, «tarda» a los 20 s, cancelar con `DELETE`, reintento de la subida con el mismo audio y cancelación al salir o cerrar sesión), y en `engine.ts`, cargado con `import()` al pulsar «Dictar» (trozo propio de 1,8 KB en gzip): `recorder.ts`, `wav.ts` y `transcription.ts`. `ChatView` pone el botón a la izquierda, la franja en lugar del campo y el aviso de la voz entre los del chat y el de uso. El store del chat gana `blockAssistant` (CA-VO-21). `schema.d.ts` regenerado (no tenía `/api/transcriptions`), y `PROBLEM` y `errors.problem` con los 9 tipos de la voz: `problem.test.ts` fallaba desde la 2.1 sin que se viera, porque el frontend no se pasó. `docs/09` §9 (`busyLabel`) y §10 (piezas reales). Cubiertos con pruebas de Vitest CA-VO-01 a 27 salvo 13 (comprobada en el código fuente y en el build) y 26 (solo clases; a 320 px, en la 2.5). Verificación: estáticas del backend en verde (sin cambios en el backend, sin repetir pytest), type-check, eslint, Prettier, 843 pruebas del frontend y build.
 
-Siguiente: fase 2.4b, E2E de CA-VO-28 con el micrófono falso de Chromium, si Borja aprueba la dependencia (Playwright no está en el proyecto; estaba previsto para el Bloque 11). Si no, la fase 2.3 (imagen y Compose de `kapataz-voz`) o la medida de la 2.2b cuando haya grabaciones.
+El E2E de CA-VO-28 se va al Bloque 11, con el resto de Playwright (Borja, 22/12/2026; `docs/pendientes.md`): no hay fase 2.4b.
+
+Siguiente: fase 2.3 (Borja, 22/12/2026), imagen y Compose: modelo fijado, servicio `kapataz-voz` (`VOICE_BACKEND=whisper`), tmpfs en `VOICE_AUDIO_DIR`, cola «transcripcion», arranque sin red, huella del modelo en el Dockerfile y memoria de `kapataz-voz` medida (`docs/02`, contenedor `kapataz-voz`; propuesta 03, D1). Sin decidir: qué modelo lleva la imagen mientras no haya medida (el definitivo lo elige Borja en la 2.2b); se le pregunta al empezar la fase. La medida de la 2.2b, cuando haya grabaciones.
 
 ## Pendiente
 
@@ -61,13 +63,12 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
   - numpy se usa directamente (pasar las muestras a `float32`) sin declararlo en `pyproject.toml`: llega con faster-whisper y fastembed.
   - `beam_size` 5, el de faster-whisper; la evaluación lo anota y podría bajarse si no se llega a RNF-14.
 - Decisiones de la fase 2.4a que Borja tiene que confirmar:
-  - E2E de CA-VO-28: añadir `@playwright/test` (dependencia de desarrollo, con Chromium) en la 2.4b o dejarlo para el Bloque 11 con el resto de Playwright.
   - `asistente-no-disponible` con `reason: unavailable` (tope global o modelo caído) da el aviso de la voz «No se ha podido transcribir»: el del chat lleva un «Volver a intentarlo» que reenvía el último mensaje.
   - Un 429 sin `Retry-After` dice «Espera 60 s».
   - Un corte de red al consultar el estado no se da por fallo: se sigue preguntando cada segundo hasta que el servidor responde (o la caduca) o el usuario cancela.
   - Un error del micrófono que no es permiso, falta de dispositivo ni dispositivo ocupado da «No se ha podido preparar el audio».
   - Se puede dictar mientras el asistente responde: el texto cae en el campo y se envía después.
-- Comprobar en la 2.5 con Safari en iOS que `OfflineAudioContext` de 16 kHz decodifica el MP4 grabado, y CA-VO-26 a 320 px y zoom 200 %.
+- Comprobar en la 2.5 con Safari en iOS que `OfflineAudioContext` de 16 kHz decodifica el MP4 grabado, y CA-VO-26 a 320 px y zoom 200 % a mano (el automático, en el Bloque 11).
 - Precisiones de ADR-022 «Bloque 9» al cerrar el bloque: las muestras se leen del WAV con la biblioteca estándar y se pasan a `float32` con numpy; la huella de Whisper la cubre `test_llm03_huella_modelos_whisper` (la del Dockerfile, en la 2.3); `ctranslate2` y `av` no los importa nadie, tampoco `speech`.
 - `docs/02` §5.3, «Agente»: dice que la de `conversations` es la única clave de una tabla de negocio hacia `users`, y ya no lo es (también `agent_runs`, `transcriptions` y otras). Corregir al cerrar el bloque.
 - Al empezar la próxima sesión, comprobar que se cargan `.claude/settings.json` (`/permissions`) y las reglas de `.claude/rules/` (`/memory`), que no se cargan en la sesión que los creó.
