@@ -34,15 +34,14 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - Fases 2.9a a 2.9c (17/12/2026): schemathesis y prueba de caos de ADR-018; `kapataz-admin verify-billing-chain` y confirmaciones a la vez; auditoría en navegador (`docs/08` §13.1).
   - Fase 3 (18/12/2026): revisión de seguridad, S8-01 a 06, ni críticos ni altos. S8-01 y S8-02, arreglados; el resto, en `docs/pendientes.md`.
   - Fase 4 (18/12/2026): revisión de cierre, R8-B-01 a 16 y R8-F-01 a 26, ningún bloqueante. La 4a (22/12/2026) arregló backend y docs (migración 0025) y la 4b (22/12/2026), la SPA. Lo aplazado, en `docs/pendientes.md`.
+  - Documentación de cierre (22/12/2026), sin cambios de código: decisiones de Borja sobre lo que quedaba de la sección «Bloque 8» de `docs/pendientes.md`. La serie `R` frente a las importadas pasa al Bloque 12 y el presupuesto que sigue «facturado» tras rectificar, al 11; el IBAN actual en la reclamación y el céntimo del redondeo se aceptan (`docs/08` §17, E8 y E9); enviar sin «Mis datos» se impide (fase 4c). El resto, a su bloque.
   - Última verificación completa (fase 4b): 5199 pruebas del backend con PostgreSQL y 14 saltadas, cobertura de `domain/` del 99 %, estáticas y trazabilidad en verde; frontend con type-check, eslint, Prettier, 788 pruebas y build en verde.
   - Puesta a punto de Claude Code (22/12/2026), sin cambios en la aplicación: comandos de `CLAUDE.md` iguales a los del CI, commit local por fase en `CLAUDE.md`, skill `kapataz-verificar` (eslint sin avisos, Prettier con `--end-of-line auto` y Trivy sobre una copia de lo versionado), descripciones de los agentes, `.claude/settings.json` (permisos) y `.claude/rules/` (backend, frontend, IA y pruebas). El plan ya no copia los agentes ni `CLAUDE.md`. Detalle en Engram `proceso/puesta-a-punto-claude-code`.
 - **Al desplegar el Bloque 8:** `REAL_INVOICING_ENABLED` se queda en `false`; con `true`, la aplicación no arranca. Variables nuevas: `SYSTEM_PRODUCER_NAME`, `SYSTEM_PRODUCER_TAX_ID` (vacía, se usa un NIF ficticio) e `INSTALLATION_NUMBER`. Tras la migración 0024, un `kapataz-admin reindex` por cuenta para indexar las facturas ya emitidas.
 
 ## Siguiente acción
 
-Documentación de cierre del Bloque 8: pasar a su bloque lo que quede en la sección «Bloque 8» de `docs/pendientes.md`. Después, un solo PR (el push lo pide Borja).
-
-- Por decidir con Borja antes del PR (`docs/pendientes.md`, «Bloque 8»): la serie `R` frente a facturas `R-…` importadas; un presupuesto que sigue «facturado» tras rectificar entera su factura; el céntimo que puede quedar al quitar una factura ya corregida; si enviar un presupuesto sin «Mis datos» se impide o solo se avisa; y si la reclamación usa el IBAN actual o el de la factura (observación de la revisión de seguridad).
+Fase 4c del Bloque 8: impedir enviar un presupuesto sin «Mis datos» (Borja, 22/12/2026; `docs/pendientes.md`, «Bloque 8»). El envío responde 409 si faltan los datos obligatorios del emisor y la hoja de envío lleva a «Mis datos» en lugar de solo avisar; con sus pruebas, `docs/07` al día y la verificación completa. Al cerrarla, borrar la sección «Bloque 8» de `docs/pendientes.md`. Después, un solo PR (el push lo pide Borja).
 
 ## Pendiente
 
@@ -51,7 +50,6 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 Reparto por fases de la sección «Bloque 8» de `docs/pendientes.md`, donde está el detalle. Cada fase borra de allí lo que resuelve.
 
 - Al empezar la próxima sesión, comprobar que se cargan `.claude/settings.json` (`/permissions`) y las reglas de `.claude/rules/` (`/memory`), que no se cargan en la sesión que los creó.
-- R8-F-07 sin ver en navegador: comprobar a 320 px que el número del botón de emitir baja entero, al pasar la auditoría a Playwright o en la prueba con el móvil real.
 
 Además:
 

@@ -408,6 +408,8 @@ Reglas:
 - Una factura sustituida no se corrige: se enlaza la que la sustituye.
 - Con garantía, solo por diferencias (ADR-037). Si el error es de un dato, se explica y se remite a la gestoría.
 - **El IVA no se sube a un particular** (RN-F-13): si el cambio pasa del 10 % al 21 % y el destinatario es un particular o una comunidad de propietarios, no se prepara la rectificativa. «A un particular no se le puede subir el IVA de una factura ya emitida. Te tocará ingresar a ti 110,00 €. Habla con tu gestoría.»
+- Cada factura redondea su propia cuota de IVA. Al quitar entera una factura que ya tenía una rectificativa por diferencias puede quedar un céntimo de IVA entre las dos: es correcto y no se ajusta (E9).
+- Rectificar entera la factura completa o la final no devuelve el presupuesto a «aceptado»: sigue «facturado» y no se puede volver a facturar. Hasta el Bloque 11 (`docs/pendientes.md`), se duplica el presupuesto y se factura el nuevo.
 
 El motivo por el que no se puede corregir llega como código, al abrir la pantalla y al crear el borrador:
 
@@ -428,7 +430,7 @@ Hoja con el texto ya escrito por el servidor, editable, y los botones «Comparti
 
 > Hola: te escribo por la factura F-2026-0012, del 11/11/2026, que venció el 11/12/2026. Quedan 480,00 € por pagar. Puedes hacer la transferencia a la cuenta ES00 0000 0000 0000 0000 0000. Si ya lo has pagado, no tengas en cuenta este mensaje. Gracias. {nombre comercial o nombre}
 
-Sin IBAN, se quita la frase de la cuenta. El importe es lo vencido, no todo lo pendiente. Si comparte saldo, se cita la factura que lo lleva en el listado. El texto lleva datos personales: no va a los logs ni a Claude.
+El IBAN es el actual de «Mis datos», no el de la copia guardada al emitir (D11): si el profesional cambió de cuenta, la antigua puede estar cerrada (E8). Sin IBAN, se quita la frase de la cuenta. El importe es lo vencido, no todo lo pendiente. Si comparte saldo, se cita la factura que lo lleva en el listado. El texto lleva datos personales: no va a los logs ni a Claude.
 
 ### 10.4 Historial (RF-FA-08)
 
@@ -457,7 +459,7 @@ Base en 07 §10 y cambios en 07 §10.7. Se precisa:
 | Lo interno | No salen «trabajo adicional», «es material» ni el aviso de IVA por ingresar |
 | Fichero | `F-2026-0013.pdf`; un borrador, `borrador-factura.pdf` |
 
-Compartir y descargar son los de 07 §6, sin hoja de confirmación: una emitida no cambia al compartirla. Un borrador se puede ver, pero no compartir ni descargar: su PDF no es una factura y podría confundirse con una.
+Compartir y descargar son los de 07 §6, sin hoja de confirmación: una emitida no cambia al compartirla. Un borrador se puede ver, pero no compartir ni descargar: su PDF no es una factura y podría confundirse con una. Servirlo como `inline` no impide guardarlo desde el navegador; lo protegen la marca «BORRADOR» y que no lleva número.
 
 ### 11.2 Exportar el libro (RF-FA-09, D10)
 
@@ -650,7 +652,7 @@ Prefijo CA-FA. Entre paréntesis, la fase que los cumple en la interfaz.
 
 ## 17. Lo que se ha decidido al escribir esto
 
-La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada. Borja confirmó E1 a E5 el 16/12/2026, y E6 y E7 el 17/12/2026.
+La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba con la opción recomendada. Borja confirmó E1 a E5 el 16/12/2026, E6 y E7 el 17/12/2026, y E8 y E9 el 22/12/2026, al cerrar el bloque.
 
 | # | Decisión | Fase |
 |---|---|---|
@@ -661,5 +663,7 @@ La propuesta 02 no lo decía y hace falta para programar. Está escrito arriba c
 | E5 | Una factura con garantía no se corrige por sustitución (§10.2, ADR-037) | 2.4 |
 | E6 | Un borrador de factura se ve, pero no se comparte ni se descarga (§11.1) | 2.5 |
 | E7 | En móvil, «Documentos» pasa dentro de «Más» hasta el menú del Bloque 10 (§3.2) | 2.6 |
+| E8 | La reclamación usa el IBAN actual de «Mis datos», no el de la factura emitida (§10.3) | 4 |
+| E9 | El céntimo de IVA que puede quedar al quitar entera una factura ya corregida no se ajusta (§10.2) | 4 |
 
 **Qué documentos cambian después.** El modelo de datos (§4.5 del plan y `docs/02` §5.2) se actualiza con la migración 0021, en la fase 2.1; ADR-024 y ADR-025, con la entrada en la demostración, en la misma; el flujo de emisión (`docs/02` §7), en la 2.2, con la migración 0022.
