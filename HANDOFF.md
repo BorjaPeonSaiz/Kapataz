@@ -25,16 +25,16 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-Bloque 9, voz, en la rama `bloque-09-voz`. La fase 1 está escrita: `docs/propuestas/03-bloque-9-voz.md`, con D1 a D13 y su recomendación, pendiente de que Borja la apruebe. Lo que más pesa: Whisper en un contenedor propio `kapataz-voz` (D1), WAV de 16 kHz convertido en el navegador para no decodificar audio en el servidor (D2), audio en un tmpfs (D3), modelo elegido por Borja con WER y RNF-14 medidos (D10) y la dependencia nueva `faster-whisper` (D12).
+Bloque 9, voz, en la rama `bloque-09-voz`. La fase 1 está escrita: `docs/propuestas/03-bloque-9-voz.md`, aprobada por Borja el 22/12/2026 con D1 a D13 como se recomendaban, incluida la dependencia `faster-whisper`. Lo que más pesa: Whisper en un contenedor propio `kapataz-voz` (D1), WAV de 16 kHz convertido en el navegador para no decodificar audio en el servidor (D2), audio en un tmpfs (D3), modelo elegido por Borja con WER y RNF-14 medidos (D10) y la dependencia nueva `faster-whisper` (D12).
 
-Con la propuesta aprobada, fase 2.0: los cambios de su §5 en el plan, la especificación, los ADR (011, 026, 022), `docs/02` y `docs/03`, el diseño `docs/09-diseno-voz.md` y las 40 frases de la evaluación, para que Borja las grabe.
+Siguiente, fase 2.0: los cambios de su §5 en el plan, la especificación, los ADR (011, 026, 022), `docs/02` y `docs/03`, el diseño `docs/09-diseno-voz.md` y las 40 frases de la evaluación, para que Borja las grabe.
 
 ## Pendiente
 
 Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
 
 - De `docs/pendientes.md`, «Bloque 9»: la memoria del worker con Whisper. La propuesta 03 la resuelve con D1.
-- Si D13 se aprueba, la prueba del Bloque 1 con un móvil real (con el menú de compartir del PDF) se hace en la fase 2.5.
+- Con D13, la prueba del Bloque 1 con un móvil real (con el menú de compartir del PDF) se hace en la fase 2.5.
 - Al empezar la próxima sesión, comprobar que se cargan `.claude/settings.json` (`/permissions`) y las reglas de `.claude/rules/` (`/memory`), que no se cargan en la sesión que los creó.
 
 Además:
