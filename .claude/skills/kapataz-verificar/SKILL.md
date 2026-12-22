@@ -82,7 +82,7 @@ IMG=$(grep -m1 "TRIVY_IMAGE:" .github/workflows/ci.yml | awk '{print $2}')
 MSYS_NO_PATHCONV=1 docker run --rm -v "$(cygpath -m "$EXP"):/src:ro" "$IMG" fs --scanners vuln,secret,misconfig \
   --severity HIGH,CRITICAL --exit-code 1 --no-progress --skip-version-check /src
 rm -rf "$EXP"
-(cd backend && uv run --frozen pip-audit --skip-editable --progress-spinner off)
+(cd backend && uv run --frozen pip-audit --skip-editable --progress-spinner off --ignore-vuln CVE-2026-137940)
 ```
 
 - gitleaks revisa todas las ramas: un falso positivo en una rama de trabajo bloquea cualquier PR hasta que su huella esté en el `.gitleaksignore` de `main`.

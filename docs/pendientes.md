@@ -177,6 +177,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - Umbrales de evaluación sin fijar (`docs/04-evaluacion-ia.md`).
 - 13 preguntas de diseño abiertas (`docs/02-arquitectura.md`, §Diseño).
 - npm: quedan 5 vulnerabilidades moderadas en herramientas de desarrollo (`@vue/test-utils` → `js-beautify` → `editorconfig`/`glob`/`minimatch`), que solo se arreglan con `npm audit fix --force` (30/11/2026; eran 14). Borja, 30/11/2026: sin `--force`. Se espera a una versión nueva de `@vue/test-utils` y se revisa en cada bloque.
+- pip-audit ignora CVE-2026-137940 (Pillow 13.0.0, sin versión corregida al 22/12/2026) en el CI y en la skill `kapataz-verificar`. Solo afecta a la división y el módulo de `ImageMath` con una imagen TIFF manipulada, y Kapataz no usa `ImageMath`. Borja, 22/12/2026: excepción aprobada. Al salir la versión corregida, subir Pillow y quitar `--ignore-vuln`. Si antes se empieza a usar `ImageMath`, revisarlo.
 
 ## Excepción aprobada: prueba del Bloque 1 con un móvil real
 
