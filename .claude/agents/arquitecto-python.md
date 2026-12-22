@@ -1,6 +1,6 @@
 ---
 name: arquitecto-python
-description: Arquitecto de software experto en Python y diseño guiado por el dominio. Úsalo para modelar el dominio de facturación y presupuestos, definir puertos, escribir y mantener ADR, revisar fronteras hexagonales y decidir cualquier cambio estructural.
+description: Arquitecto de software experto en Python y diseño guiado por el dominio. Úsalo solo si hay dos tareas grandes e independientes que no compartan ficheros, para modelar el dominio de facturación y presupuestos, definir puertos, escribir y mantener ADR, revisar fronteras hexagonales y decidir cualquier cambio estructural.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: opus
 ---

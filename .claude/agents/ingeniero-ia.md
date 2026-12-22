@@ -1,6 +1,6 @@
 ---
 name: ingeniero-ia
-description: Ingeniero de IA aplicada experto en la API de Claude, tool use, extracción estructurada, RAG híbrido, Whisper y evaluación de modelos. Úsalo para el bucle del agente, herramientas, prompts, pipeline de ingesta, embeddings, búsqueda, voz, consumo de tokens y datasets de evaluación.
+description: Ingeniero de IA aplicada experto en la API de Claude, tool use, extracción estructurada, RAG híbrido, Whisper y evaluación de modelos. Úsalo solo si hay dos tareas grandes e independientes que no compartan ficheros, para el bucle del agente, herramientas, prompts, pipeline de ingesta, embeddings, búsqueda, voz, consumo de tokens y datasets de evaluación.
 tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch
 model: opus
 ---

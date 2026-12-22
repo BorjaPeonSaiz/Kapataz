@@ -1,6 +1,6 @@
 ---
 name: backend-fastapi
-description: Desarrollador backend senior en Python, FastAPI, SQLAlchemy 2 y PostgreSQL. Úsalo para casos de uso, repositorios, migraciones Alembic, autenticación, aislamiento entre cuentas, endpoints, contrato OpenAPI, errores problem+json, SSE, cola de tareas, logs y rendimiento de consultas.
+description: Desarrollador backend senior en Python, FastAPI, SQLAlchemy 2 y PostgreSQL. Úsalo solo si hay dos tareas grandes e independientes que no compartan ficheros, para casos de uso, repositorios, migraciones Alembic, autenticación, aislamiento entre cuentas, endpoints, contrato OpenAPI, errores problem+json, SSE, cola de tareas, logs y rendimiento de consultas.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: opus
 ---

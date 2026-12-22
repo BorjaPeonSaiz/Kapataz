@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Read(./.env.production)",
+      "Read(./backend/.env)",
+      "Bash(docker network rm *kronoqr-app*)",
+      "PowerShell(docker network rm *kronoqr-app*)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "PowerShell(git push *)",
+      "Bash(* -m llm*)",
+      "PowerShell(* -m llm*)",
+      "Bash(*evaluar.sh*)",
+      "PowerShell(*evaluar.sh*)"
+    ]
+  }
+}

@@ -30,10 +30,11 @@ El uso general de `HANDOFF.md` y de Engram está en el `CLAUDE.md` global de Bor
 - Cuando Borja indique que va a terminar la sesión, responde con un resumen breve: qué se hizo, qué queda, ficheros tocados, problemas conocidos y siguiente acción.
 - **Sesiones cortas, una fase por sesión** (Borja, 15/12/2026). Releer el contexto acumulado es lo que más tokens gasta (cerca del 63 % del gasto medido en los Bloques 0 a 7), con agentes o sin ellos. Al cerrar cada fase, con `HANDOFF.md` y Engram al día, no empieces la siguiente en la misma sesión: avisa a Borja de que es el momento de lanzar `/clear`, que solo puede lanzar él.
 - Usa `/compact` solo si una fase no cabe en una sesión. Evita `/resume`: si `HANDOFF.md` está bien escrito, no hace falta.
+- Al cerrar cada fase, con la verificación en verde, haz un commit local sin volver a pedir permiso (Borja, 22/12/2026; excepción a su regla global). El push y el PR siguen necesitando su permiso.
 
 ### Engram
 
-- **Al empezar**, llama a `mem_context` o `mem_search` solo cuando `HANDOFF.md` remita a un razonamiento que no recoge, o antes de repetir un trabajo que puede haberse hecho ya.
+- **Al empezar**, llama a `mem_context` o `mem_search` solo cuando `HANDOFF.md` remita a un razonamiento que no recoge, o antes de repetir un trabajo que puede haberse hecho ya, aunque el plugin pida hacerlo siempre.
 - Los `topic_key` van por bloque o por área: `bloque-4/seudonimizacion`, `entorno/docker`.
 - Tampoco se guardan en Engram datos de proveedores ni NIF.
 
@@ -54,11 +55,12 @@ El uso general de `HANDOFF.md` y de Engram está en el `CLAUDE.md` global de Bor
 
 ## Comandos
 
-- Backend: cd backend && uv run pytest -m "not llm" · uv run ruff check · uv run mypy src · uv run lint-imports
+- Backend: cd backend && uv run pytest -m "not llm" · uv run ruff check · uv run mypy --strict src tools · uv run mypy tests · uv run lint-imports
 - Evaluaciones IA (API de Claude de pago, nunca en CI, con presupuesto aprobado): uv run pytest -m llm
 - Trazabilidad: uv run python tools/traceability.py --check
-- Frontend: cd frontend && npm run type-check && npm run lint && npm run test:unit && npm run build
+- Frontend, desde `D:\Trabajo\Trabajos\Kapataz\frontend` (con `/d/...` falla vitest): npm run type-check · npx eslint --max-warnings 0 . · npm run test:unit · npm run build
 - Entorno completo: docker compose up
+- Verificación completa antes de un commit o PR: skill `kapataz-verificar`.
 
 ## Idioma
 

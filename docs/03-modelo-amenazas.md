@@ -11,7 +11,7 @@
 - Cuando la mitigación ya está en el plan, se cita su RF, RN, RNF o ADR. Si un control no está en el plan, se marca como **«propuesta P-NN»** y se lista en §8. Las propuestas no son decisiones: las valora `arquitecto-python` y las aprueba Borja.
 - Las pruebas que se citan son las de la Fase 3 y la Fase 7 del plan de verificación. «Fase 3 · Sesiones» quiere decir la casilla «Sesiones» de esa fase. Un nombre `test_*` es una prueba que el plan ya nombra.
 - ⚖️ marca lo que necesita asesor fiscal o abogado. Este documento no da validación jurídica.
-- Formato de hallazgo (§6.4 del plan): ID, severidad (🔴 CRÍTICO, 🟠 ALTO, 🟡 MEDIO, ⚪ BAJO), ubicación, descripción, escenario de explotación, corrección propuesta y agente dueño. Los hallazgos van al registro del plan de verificación, no a este documento.
+- Formato de hallazgo (`.claude/agents/seguridad-ia.md`): ID, severidad (🔴 CRÍTICO, 🟠 ALTO, 🟡 MEDIO, ⚪ BAJO), ubicación, descripción, escenario de explotación y corrección propuesta. Los hallazgos van al registro del plan de verificación, no a este documento, y los corrige el hilo principal.
 
 ---
 
@@ -344,15 +344,15 @@ Los nombres son los de la edición 2025 del OWASP GenAI Security Project. Kapata
 
 | Parte | Papel | Datos | Fuente |
 |---|---|---|---|
-| Autónomo | Responsable | Sus clientes, presupuestos y facturas | §6.4 (`seguridad-ia`), Fase 7 · «Roles» |
+| Autónomo | Responsable | Sus clientes, presupuestos y facturas | `seguridad-ia`, Fase 7 · «Roles» |
 | KodigoLab | Encargado para los datos de negocio del autónomo. Responsable de los datos de sus suscriptores (cuenta y cobro) | Todo lo de A-01 a A-06; datos de la cuenta | Ídem. El papel de responsable para los suscriptores se deduce del de Stripe; conviene que la política de privacidad lo diga ⚖️ |
 | Anthropic Ireland, Limited | Subencargado, aunque reciba datos seudonimizados: siguen siendo datos personales (considerando 26) | Texto seudonimizado | ADR-029 |
-| Proveedor de Verifactu | Subencargado | Registros de facturación con datos del destinatario | §6.4, ADR-012 |
+| Proveedor de Verifactu | Subencargado | Registros de facturación con datos del destinatario | `seguridad-ia`, ADR-012 |
 | VPS, SMTP, destino de copias | Subencargados | Todo (VPS, copias) o emails de los usuarios (SMTP) | Fase 7 · «Roles» |
-| Stripe | Encargado para el cobro y responsable independiente para fraude y cumplimiento normativo | Solo datos de los suscriptores | §6.4 |
+| Stripe | Encargado para el cobro y responsable independiente para fraude y cumplimiento normativo | Solo datos de los suscriptores | `seguridad-ia` |
 | AEAT | Destinataria por obligación legal | Registros de facturación | RF-VF-03 |
 
-Contrato de encargo como anexo de las condiciones, lista de subencargados publicada, y cambios notificados al autónomo y aprobados por él (§6.4, Fase 7).
+Contrato de encargo como anexo de las condiciones, lista de subencargados publicada, y cambios notificados al autónomo y aprobados por él (`seguridad-ia`, Fase 7).
 
 **Huecos que propongo cubrir (§8):** registro de actividades como encargado (art. 30.2) y valorar con el abogado si procede una evaluación de impacto (P-18); procedimiento de aviso de brechas al responsable (art. 33.2) (P-17); plazos concretos de retención de logs, trazas, copias y conversaciones (P-15, P-16).
 
@@ -377,7 +377,7 @@ Las transferencias de Stripe también necesitan garantías (Fase 7, «Transferen
 
 ### 6.3 Reglamento de IA, art. 50
 
-- El usuario sabe que habla con una IA, y que Anthropic recibe texto seudonimizado, antes de usarla (RNF-01). El plan lo enlaza con el art. 50, aplicable desde el 2 de agosto de 2026 (§6.4).
+- El usuario sabe que habla con una IA, y que Anthropic recibe texto seudonimizado, antes de usarla (RNF-01). `seguridad-ia` lo enlaza con el art. 50, aplicable desde el 2 de agosto de 2026.
 - Prueba prevista: Fase 7 · RGPD · «Información al usuario».
 - ⚖️ Confirmar con el abogado: si KodigoLab actúa como proveedor o como responsable del despliegue; si aplica alguna obligación de marcado del contenido generado (los borradores del agente son texto que el usuario revisa); que el sistema no encaja en los usos de alto riesgo del anexo III; y que las fechas de aplicación no han cambiado.
 
@@ -440,7 +440,7 @@ Las transferencias de Stripe también necesitan garantías (Fase 7, «Transferen
 |---|---|---|
 | Bloque 4 | Ingesta, PDFs hostiles, seudonimización y RNF-17 medido (primera medición de ADR-030). §4.9, §4.11, LLM02 y LLM04. | `seguridad-ia` |
 | Bloque 6 | Agente, `PendingAction`, inyección, límites de consumo, seudonimización en el chat (revisión intermedia del plan; cierre de ADR-018, 019, 028 y 030). §4.8 y §5 completa. | `seguridad-ia` |
-| Bloque 8 | Facturas, rectificativas, exportaciones y verificador de la cadena. §4.10 y §6.4. | `seguridad-ia` |
+| Bloque 8 | Facturas, rectificativas, exportaciones y verificador de la cadena. §4.10 del plan y `seguridad-ia`. | `seguridad-ia` |
 | Bloque 10 | Producción: autenticación completa, pagos, superadministración, PWA, cabeceras, copias, observabilidad. §4.1 a §4.7 y §4.13. | `seguridad-ia` |
 | Bloque 12 | Proveedor de Verifactu, autorizaciones, envío y conciliación. §4.12, §6.4, R-11 y R-12. | `seguridad-ia` + `arquitecto-python` |
 | Parte II | Fase 7 completa contra este documento; en la Fase 11 se actualiza con lo encontrado. | `seguridad-ia` |

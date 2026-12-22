@@ -50,7 +50,7 @@ uv run coverage report --include="src/kapataz/domain/*" | grep TOTAL   # ≥ 90 
 docker stop kapataz-it-main
 ```
 
-Para siempre el contenedor, aunque fallen las pruebas. Las 14 saltadas habituales son por Windows o por Tesseract.
+Para siempre el contenedor, aunque fallen las pruebas. Las 14 saltadas habituales son por Windows o por Tesseract. Sin `TEST_DATABASE_URL`, las de integración se saltan con su motivo: más de 700 saltadas quiere decir que no han llegado a la base.
 
 ## 4. Frontend
 
@@ -59,12 +59,13 @@ Con PowerShell, desde una ruta con la unidad en mayúscula. Desde `/d/...`, vite
 ```powershell
 Set-Location 'D:\Trabajo\Trabajos\Kapataz\frontend'
 npm run type-check
-npx eslint .
+npx eslint --max-warnings 0 .
+npx prettier --check --end-of-line auto .
 npm run test:unit
 npm run build
 ```
 
-`npm run lint` incluye Prettier, que en Windows falla en 9 ficheros de configuración por CRLF (trampa conocida). Cualquier otro fallo de Prettier es real.
+No uses `npm run lint` en Windows: Prettier falla por los CRLF de la copia de trabajo (`core.autocrlf=true`; en el índice y en el CI son LF). Con `--end-of-line auto`, cualquier fallo de Prettier es real. Para arreglarlo, `npx prettier --write` solo sobre los ficheros cambiados: sobre una carpeta pasa a LF ficheros que no se han tocado.
 
 ## 5. Antes del push, si se han tocado dependencias o el Dockerfile
 
@@ -73,15 +74,19 @@ El job `seguridad` se detiene en el primer fallo, así que conviene probarlo tod
 ```bash
 IMG=$(grep -m1 "GITLEAKS_IMAGE:" .github/workflows/ci.yml | awk '{print $2}')
 MSYS_NO_PATHCONV=1 docker run --rm -v "D:/Trabajo/Trabajos/Kapataz:/repo" "$IMG" git /repo --redact --no-banner
+# Trivy, sobre una copia de lo versionado y lo nuevo sin ignorar (lo que ve el CI).
+# Sobre la carpeta de trabajo montada desde Windows agota el tiempo; así tarda medio minuto.
+EXP=$(mktemp -d)
+git ls-files -co --exclude-standard -z | tar --null -T - -cf - 2>/dev/null | tar -xf - -C "$EXP"
 IMG=$(grep -m1 "TRIVY_IMAGE:" .github/workflows/ci.yml | awk '{print $2}')
-MSYS_NO_PATHCONV=1 docker run --rm -v "D:/Trabajo/Trabajos/Kapataz:/src:ro" "$IMG" fs --scanners vuln,secret,misconfig \
-  --severity HIGH,CRITICAL --exit-code 1 --skip-dirs /src/backend/.venv --skip-dirs /src/frontend/node_modules \
-  --no-progress --skip-version-check /src
+MSYS_NO_PATHCONV=1 docker run --rm -v "$(cygpath -m "$EXP"):/src:ro" "$IMG" fs --scanners vuln,secret,misconfig \
+  --severity HIGH,CRITICAL --exit-code 1 --no-progress --skip-version-check /src
+rm -rf "$EXP"
 (cd backend && uv run --frozen pip-audit --skip-editable --progress-spinner off)
 ```
 
-- gitleaks revisa todas las ramas: un falso positivo se ignora por su huella en el `.gitleaksignore` de `main`.
-- Una CVE de Debian en la imagen se arregla cambiando la fecha de `DEBIAN_SECURITY_REFRESH` en el `Dockerfile`.
+- gitleaks revisa todas las ramas: un falso positivo en una rama de trabajo bloquea cualquier PR hasta que su huella esté en el `.gitleaksignore` de `main`.
+- Trivy del job `imagen` puede fallar sin cambios nuestros cuando Debian publica un parche, porque la capa de paquetes sale de la caché. Se arregla cambiando la fecha de `DEBIAN_SECURITY_REFRESH` en el `Dockerfile`. Por eso, mira también el CI de `main` después de cada integración.
 
 ## 6. Tras el push
 
