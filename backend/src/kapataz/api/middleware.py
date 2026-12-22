@@ -29,6 +29,7 @@ from kapataz.api.errors import (
     PROBLEM_MEDIA_TYPE,
     TOO_MANY_REQUESTS,
     domain_problem,
+    domain_title,
     problem_body,
 )
 from kapataz.domain.accounts.errors import NotAuthenticatedError, SpaceChangedError
@@ -221,19 +222,23 @@ class BodySizeLimitMiddleware:
         *,
         default_limit: int,
         limits: Mapping[str, int] | None = None,
+        problems: Mapping[str, str] | None = None,
     ) -> None:
         self.app = app
         self._default = default_limit
         self._limits = dict(limits or {})
+        # Ruta -> slug de su 413 propio (``audio-demasiado-grande``); sin él, el genérico.
+        self._problems = dict(problems or {})
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or not scope["path"].startswith("/api/"):
             await self.app(scope, receive, send)
             return
         limit = self._limits.get(scope["path"], self._default)
+        problem = self._problems.get(scope["path"])
         declared = Request(scope).headers.get("content-length")
         if declared is not None and (not declared.isdigit() or int(declared) > limit):
-            slug, title = BODY_TOO_LARGE
+            slug, title = BODY_TOO_LARGE if problem is None else (problem, domain_title(problem))
             await _send_problem(send, 413, slug, title)
             return
         received = 0
@@ -244,7 +249,8 @@ class BodySizeLimitMiddleware:
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
                 if received > limit:
-                    raise HTTPException(status_code=413)
+                    # El manejador de errores pone el tipo propio que va en ``detail``.
+                    raise HTTPException(status_code=413, detail=problem)
             return message
 
         await self.app(scope, limited_receive, send)

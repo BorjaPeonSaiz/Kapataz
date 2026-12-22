@@ -33,6 +33,7 @@ from kapataz.application.ports.repositories import (
     SeriesCounterRepository,
 )
 from kapataz.application.ports.search import IndexingQueue, SearchIndexRepository
+from kapataz.application.ports.speech import TranscriptionQueue, TranscriptionRepository
 from kapataz.domain.accounts.model import TenantId
 from kapataz.infrastructure.persistence.account_repository import SqlAccountRepository
 from kapataz.infrastructure.persistence.ai_usage_repository import SqlAiUsageRepository
@@ -64,7 +65,14 @@ from kapataz.infrastructure.persistence.search_index_repository import SqlSearch
 from kapataz.infrastructure.persistence.session_config import set_tenant
 from kapataz.infrastructure.persistence.sql_errors import database_rule_error
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
-from kapataz.infrastructure.queue.sql_queue import SqlIndexingQueue, SqlIngestionQueue
+from kapataz.infrastructure.persistence.transcription_repository import (
+    SqlTranscriptionRepository,
+)
+from kapataz.infrastructure.queue.sql_queue import (
+    SqlIndexingQueue,
+    SqlIngestionQueue,
+    SqlTranscriptionQueue,
+)
 
 _log = structlog.get_logger(__name__)
 
@@ -94,6 +102,8 @@ class SqlAlchemyUnitOfWork:
         self._conversation_retention = SqlConversationRetention(session, self._scope)
         self._pending_actions = SqlPendingActionRepository(session, self._scope)
         self._audit_events = SqlAuditEventRepository(session, self._scope)
+        self._transcriptions = SqlTranscriptionRepository(session, self._scope)
+        self._transcription_queue = SqlTranscriptionQueue(session, self._scope)
 
     @property
     def accounts(self) -> AccountRepository:
@@ -178,6 +188,14 @@ class SqlAlchemyUnitOfWork:
     @property
     def audit_events(self) -> AuditEventRepository:
         return self._audit_events
+
+    @property
+    def transcriptions(self) -> TranscriptionRepository:
+        return self._transcriptions
+
+    @property
+    def transcription_queue(self) -> TranscriptionQueue:
+        return self._transcription_queue
 
     async def set_tenant(self, tenant_id: TenantId) -> None:
         await set_tenant(self._session, tenant_id)

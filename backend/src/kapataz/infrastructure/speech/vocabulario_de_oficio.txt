@@ -1,0 +1,6 @@
+# Prompt inicial de Whisper (RF-VO-04, D8). Común a todas las cuentas.
+# Las líneas con # no entran. Cabe en 224 tokens (se comprueba en la fase 2.2).
+Presupuesto de reforma: diferencial, magnetotérmico, rozas, alicatado, solera,
+enlucido, tabiquería de pladur, plato de ducha, mampara, azulejo, rodapié,
+bajante, arqueta, fontanería, cuadro eléctrico, toma de tierra, regatas,
+enfoscado, impermeabilización, metros cuadrados, metros lineales, IVA.

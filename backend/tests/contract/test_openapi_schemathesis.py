@@ -118,6 +118,8 @@ def app_harness() -> Iterator[tuple[Any, _Session, Harness]]:
         app = h.app
         # Las peticiones generadas gastarían el cupo de decisiones del usuario (P10).
         app.state.decision_limit = UserRateLimit(100_000)
+        # Y el de las subidas de audio (D7).
+        app.state.voice_limit = UserRateLimit(100_000)
         asgi_app: Any = app  # FastAPI es una app ASGI; schemathesis la tipa más estrecha.
         with ASGIClient(asgi_app, base_url=BASE_URL) as client:
             session = _Session(client, (h.cookies.session_name, h.cookies.csrf_name))
@@ -136,6 +138,9 @@ def api_schema(app_session: tuple[Any, _Session]) -> Any:
     app, _ = app_session
     return schemathesis.openapi.from_asgi("/openapi.json", app)
 
+
+# El audio de /api/transcriptions es binario: se manda tal cual, como un fichero.
+schemathesis.serializer.alias("audio/wav", "application/octet-stream")
 
 schema = schemathesis.pytest.from_fixture("api_schema").exclude(path=ENDLESS_STREAMS)
 

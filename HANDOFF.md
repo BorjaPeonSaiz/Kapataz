@@ -27,7 +27,9 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 Bloque 9, voz, en la rama `bloque-09-voz`. Propuesta 03 aprobada por Borja el 22/12/2026 (D1 a D13). Fase 2.0 cerrada el 22/12/2026: RF-VO-01 a 03 y glosario en el plan y en `docs/01`; ADR-011, 022 y 026 con sus precisiones del Bloque 9; `docs/02` (contenedor `kapataz-voz`, tmpfs, cola «transcripcion», redes), `docs/03` (A-06, T-43 a T-45, P-05 retirada), `docs/04` §4.6; diseño `docs/09-diseno-voz.md`, y las 40 frases en `evals/speech/`.
 
-Siguiente, fase 2.1: backend con `FakeTranscription`. Migración de `transcriptions` con RLS, `TranscriptionPort`, endpoints (subir, consultar, cancelar), validación del WAV con la biblioteca estándar, cola «transcripcion», borrado del audio y del texto, límites (D5, D7) y los tipos de error de `docs/09` §2. Al terminar, `docs/02` §5.3 y `docs/api/openapi.json`.
+Fase 2.1 cerrada el 22/12/2026: backend con `FakeTranscription`. Migración 0026 (`transcriptions`, RLS, una en curso por usuario), dominio `speech` (WAV canónico, estados, tope diario), casos de uso (subir, consultar, cancelar, transcribir, limpiar), `POST/GET/DELETE /api/transcriptions`, almacén del audio en tmpfs (`TmpfsAudioStore`), cola «transcripcion» y `python -m kapataz.voice_worker` (`run_voice_worker`, concurrencia 1, sin reintentos), limpieza cada 5 minutos en «mantenimiento», `docs/02` §5.3 y `docs/api/openapi.json`. Variables nuevas: `VOICE_AUDIO_DIR` y `VOICE_DAILY_AUDIO_SECONDS`. El servicio `kapataz-voz` de Compose aún no existe. Verificación: 5325 pruebas con PostgreSQL y 6 fallos de la primera pasada (la lista de tablas de RLS y de claves hacia `users`, y el filtro de dos pruebas del worker), corregidos y repasados aparte. Cobertura de `domain/` del 99 %. El job de seguridad (gitleaks, Trivy, Semgrep y los audits) queda para antes del push.
+
+Siguiente, fase 2.2: adaptador `FasterWhisper` (dependencia `faster-whisper`, D12) en `infrastructure/speech`, con su contrato de import-linter, el prompt de vocabulario medido con el tokenizador (hoy se acota a 700 caracteres), el tiempo máximo de la transcripción (hoy 120 s), `build_transcriber` en `bootstrap.py` y la evaluación con las 40 frases de `evals/speech/` (antes, Borja tiene que grabarlas).
 
 ## Pendiente
 
@@ -36,6 +38,17 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 - De `docs/pendientes.md`, «Bloque 9» (ya pasado aquí): la memoria del worker con Whisper. La resuelve D1; queda medir la de `kapataz-voz` en la fase 2.3.
 - Con D13, la prueba del Bloque 1 con un móvil real (con el menú de compartir del PDF) se hace en la fase 2.5. Sigue en `docs/pendientes.md` hasta hacerla.
 - Borja confirmó V1 a V11 de `docs/09-diseno-voz.md` §12 el 22/12/2026. Le queda grabar las 40 frases de `evals/speech/` antes de la fase 2.2, y decir qué móviles hay para la 2.5.
+- Decisiones de la fase 2.1 que Borja tiene que confirmar (no estaban en `docs/09`):
+  - 6 subidas por minuto y usuario (`MAX_TRANSCRIPTIONS_PER_MINUTE`).
+  - El tope diario cuenta todo audio aceptado, también el cancelado y el fallido.
+  - Las filas se borran cuando se crearon antes del día anterior (hora de Madrid).
+  - Solo se admite la cabecera WAV canónica de 44 bytes.
+  - El 409 `asistente-no-disponible` lleva `reason` (`limit_reached`, `unavailable`, `subscription_inactive`) y `period_end`.
+  - Cancelar una transcripción ya terminada entrega su texto y lo descarta; una fallida también se entrega una sola vez.
+  - Si el worker muere y la tarea vuelve a la cola, la transcripción queda fallida (`fallo-de-transcripcion`) en vez de repetirse.
+  - Lista de alucinaciones conocidas de Whisper (`application/use_cases/speech/hallucinations.py`), que cuentan como `no-se-ha-entendido`.
+  - `VOICE_AUDIO_DIR` por defecto `/run/kapataz-audio`.
+- `docs/02` §5.3, «Agente»: dice que la de `conversations` es la única clave de una tabla de negocio hacia `users`, y ya no lo es (también `agent_runs`, `transcriptions` y otras). Corregir al cerrar el bloque.
 - Al empezar la próxima sesión, comprobar que se cargan `.claude/settings.json` (`/permissions`) y las reglas de `.claude/rules/` (`/memory`), que no se cargan en la sesión que los creó.
 
 Además:

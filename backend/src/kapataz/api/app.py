@@ -14,8 +14,10 @@ from kapataz.api.csrf import SAFE_METHODS, CsrfTokens
 from kapataz.api.dependencies import authenticate_request
 from kapataz.api.errors import (
     ApprovalBlockedProblem,
+    AssistantUnavailableProblem,
     FieldError,
     Problem,
+    VoiceDailyLimitProblem,
     install_error_handlers,
     problem_openapi_responses,
 )
@@ -50,6 +52,7 @@ from kapataz.api.routers import (
     prices,
     professional,
     quotes,
+    transcriptions,
 )
 from kapataz.api.schemas.chat import ChatErrorOut, ChatSourcesOut, ChatStepOut, ChatUsageOut
 from kapataz.api.schemas.documents import DocumentProgressOut
@@ -58,6 +61,8 @@ from kapataz.api.spa import DEFAULT_STATIC_DIR, install_spa
 from kapataz.application.services import AppServices
 from kapataz.domain.accounts.model import AuthenticatedUser
 from kapataz.domain.assistant.pending_action import MAX_DECISIONS_PER_MINUTE
+from kapataz.domain.speech.errors import AudioTooLargeError
+from kapataz.domain.speech.wav import MAX_AUDIO_BYTES
 from kapataz.infrastructure.settings import Settings
 
 API_TITLE = "Kapataz API"
@@ -114,6 +119,7 @@ def create_app(
     api.include_router(prices.router)
     api.include_router(professional.router)
     api.include_router(invoices.router)
+    api.include_router(transcriptions.router)
     app.include_router(api)
 
     install_spa(app, static_dir, reserved_paths=frozenset(p.lstrip("/") for p in _DOCS_PATHS))
@@ -123,6 +129,8 @@ def create_app(
 
     # Confirmar y descartar propuestas, por usuario (P10, ``DecidingUser``).
     app.state.decision_limit = UserRateLimit(MAX_DECISIONS_PER_MINUTE)
+    # Subidas de audio, por usuario (D7, ``VoiceUser``).
+    app.state.voice_limit = UserRateLimit(transcriptions.MAX_TRANSCRIPTIONS_PER_MINUTE)
 
     # El último que se añade es el más externo:
     # cabeceras > contexto > CSRF > tamaño > huecos de la subida > límites del chat.
@@ -146,7 +154,11 @@ def create_app(
     app.add_middleware(
         BodySizeLimitMiddleware,
         default_limit=DEFAULT_BODY_LIMIT_BYTES,
-        limits={documents.UPLOAD_PATH: documents.MAX_UPLOAD_BODY_BYTES},
+        limits={
+            documents.UPLOAD_PATH: documents.MAX_UPLOAD_BODY_BYTES,
+            transcriptions.TRANSCRIPTIONS_PATH: MAX_AUDIO_BYTES,
+        },
+        problems={transcriptions.TRANSCRIPTIONS_PATH: AudioTooLargeError.slug},
     )
     app.add_middleware(CsrfMiddleware, tokens=app.state.csrf_tokens, cookies=app.state.auth_cookies)
     app.add_middleware(RequestContextMiddleware)
@@ -174,6 +186,8 @@ def create_app(
                 RefundExceedsOverpaidProblem,
                 InvoiceSubstitutedProblem,
                 CorrectionNotAvailableProblem,
+                VoiceDailyLimitProblem,
+                AssistantUnavailableProblem,
                 ChatSourcesOut,
                 ChatStepOut,
                 ChatUsageOut,

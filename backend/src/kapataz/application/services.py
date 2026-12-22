@@ -84,6 +84,9 @@ from kapataz.application.use_cases.quotes.revise_quote import ReviseQuote
 from kapataz.application.use_cases.quotes.send_quote import SendQuote
 from kapataz.application.use_cases.quotes.update_quote_draft import UpdateQuoteDraft
 from kapataz.application.use_cases.register_account import RegisterAccount
+from kapataz.application.use_cases.speech.cancel_transcription import CancelTranscription
+from kapataz.application.use_cases.speech.get_transcription import GetTranscription
+from kapataz.application.use_cases.speech.start_transcription import StartTranscription
 from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
 from kapataz.application.use_cases.verify_email import VerifyEmail
 from kapataz.domain.clock import Clock
@@ -170,3 +173,7 @@ class AppServices:
     create_correction: CreateCorrection
     correct_overbilling: CorrectOverbilling
     update_corrective_draft: UpdateCorrectiveDraft
+    # Voz (Bloque 9, ADR-011).
+    start_transcription: StartTranscription
+    get_transcription: GetTranscription
+    cancel_transcription: CancelTranscription

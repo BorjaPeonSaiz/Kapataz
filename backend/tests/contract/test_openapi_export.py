@@ -122,6 +122,13 @@ _BILLING_ROUTES = {
     ("post", "/api/invoices/{invoice_id}/issue"),
 }
 
+# Voz (Bloque 9, docs/09 §2).
+_VOICE_ROUTES = {
+    ("post", "/api/transcriptions"),
+    ("get", "/api/transcriptions/{transcription_id}"),
+    ("delete", "/api/transcriptions/{transcription_id}"),
+}
+
 
 def _schema():
     return json.loads(_tool().OPENAPI_PATH.read_text(encoding="utf-8"))
@@ -150,6 +157,7 @@ def test_contrato_publica_las_rutas_de_la_ingesta():
         | _PENDING_ACTION_ROUTES
         | _QUOTE_ROUTES
         | _BILLING_ROUTES
+        | _VOICE_ROUTES
     )
     content_of = {
         (method, path): {
@@ -507,3 +515,10 @@ def test_contrato_publica_el_409_de_espacio_cambiado_en_toda_escritura():
         if method != "get" and "409" not in operation["responses"]
     )
     assert missing == []
+
+
+@pytest.mark.req("RF-VO-02")
+def test_contrato_publica_la_subida_de_audio_como_wav():
+    upload = _schema()["paths"]["/api/transcriptions"]["post"]
+    assert set(upload["requestBody"]["content"]) == {"audio/wav"}
+    assert {"202", "409", "413", "415", "422", "429"} <= set(upload["responses"])

@@ -657,6 +657,7 @@ erDiagram
     agent_runs ||--o{ conversation_messages : "produce"
     conversations ||--o{ pending_actions : "propone"
     agent_runs ||--o{ pending_actions : "propone"
+    users ||--o{ transcriptions : "dicta"
 
     source_documents {
         id id PK
@@ -749,6 +750,14 @@ erDiagram
         hex signature
         timestamptz expires_at
     }
+    transcriptions {
+        id id PK
+        fk tenant_id FK
+        fk user_id FK
+        enum status
+        int duration_ms
+        text text
+    }
 ```
 
 - `source_documents` guarda el hash del fichero, único por cuenta (RF-IN-07), la clase del documento y su estado. `extractions` solo se insertan: la del modelo y cada corrección de la revisión son filas nuevas (RF-IN-06). `extraction_fields` guarda cada campo con su ruta, su valor, su confianza (`high`, `medium`, `low`, RF-IN-04) y su posición opcional en el PDF.
@@ -823,6 +832,11 @@ stateDiagram-v2
   - `agent_steps`: cada llamada a una herramienta, con posición e iteración, la herramienta (una del catálogo o `desconocida`), si se permitió (lista blanca del turno), si los parámetros eran válidos, si el resultado fue sospechoso, los parámetros sin texto libre (`traced_arguments`), las filas y la duración. **Ningún texto, ningún resultado y ninguna tabla de equivalencias.** Tres `CHECK` lo vigilan en la base de datos: la herramienta es del catálogo, los parámetros son un objeto plano de escalares con claves en minúsculas, y sus cadenas solo pueden ser un UUID, una fecha, un número decimal o un valor de lista cerrada en minúsculas (el mismo patrón que `TRACEABLE_STRING` del dominio; una prueba de integración comprueba que coinciden). Una llamada no permitida o no válida no guarda parámetros.
   - `pending_actions`: la propuesta de una de las cuatro herramientas de escritura (ADR-018), ligada a la conversación y a su usuario con la clave `(tenant_id, conversation_id, user_id)`. El contenido es el JSON canónico que firma el dominio, en `text` y no en `jsonb` para que no cambie ni un byte; un `CHECK` exige que `content_hash` sea su SHA-256 y otro, que la caducidad no pase de 30 minutos. Estados y horas se atan con `CHECK` (pendiente sin resolución; caducada si y solo si se resolvió a partir de la caducidad; ejecutada con hora de ejecución), y el trigger `pending_actions_check_update` (`KZR04`, también para el propietario) deja el contenido inmutable y solo permite pendiente → confirmada → ejecutada y pendiente → descartada o caducada. El ejecutor pasa a ejecutada con `WHERE status = 'confirmed'`: dos ejecutores a la vez no ejecutan dos veces.
   - Permisos de `kapataz_app`: `conversations`, `SELECT`, `INSERT`, `DELETE` y `UPDATE (last_message_at)`; `conversation_messages`, `SELECT`, `INSERT` y `DELETE` (retención); `agent_runs`, `SELECT`, `INSERT` y `UPDATE` de las columnas que cierran el turno; `agent_steps`, `SELECT` e `INSERT`; `pending_actions`, `SELECT`, `INSERT` y `UPDATE (status, resolved_at, executed_at)`. Sin `DELETE` en trazas ni propuestas: se van en cascada con su conversación.
+- Voz (migración 0026, fase 2.1 del Bloque 9; ADR-011 y `docs/09-diseno-voz.md`):
+  - `transcriptions`: una fila por audio dictado. Cuenta, usuario (de la cuenta o de su padre, trigger `check_user_of_account`, `KZA02`; `ON DELETE CASCADE` hacia `users`), estado (`queued`, `running`, `done`, `failed` o `cancelled`), duración del audio en milisegundos (de 500 a 60.000), texto, motivo del fallo (`no-se-ha-entendido` o `fallo-de-transcripcion`) y horas de creación, de fin y de entrega. **El audio nunca entra en la base de datos**: espera en un tmpfs compartido por la API y `kapataz-voz`, y se borra al terminar el trabajo, pase lo que pase (D3).
+  - Los `CHECK` atan estados, texto y horas: solo una `done` tiene texto, una `failed` y solo ella lleva motivo, y una terminada tiene hora de fin. El texto se entrega una sola vez: al leerlo se borra y queda `delivered_at` (RF-VO-03). A los 15 minutos de crearla, una transcripción deja de verse; la limpieza periódica (cola «mantenimiento», cada 5 minutos) da por fallida la que siga en curso, borra el texto que no se recogió y borra las filas creadas antes del día anterior (hora de Madrid), que ya no cuentan para el tope diario.
+  - **Una en curso por usuario** (D7): índice único parcial `(tenant_id, user_id) WHERE status IN ('queued', 'running')`; la app lo comprueba antes, y el índice cierra la carrera de dos pestañas. El índice `(tenant_id, created_at)` sirve al tope diario de segundos de audio por cuenta y a la limpieza.
+  - Permisos de `kapataz_app`: `SELECT`, `INSERT`, `DELETE` (la limpieza) y `UPDATE (status, text, failure, finished_at, delivered_at)`. Política `tenant_isolation`, sin `FORCE`.
 
 ### 5.4 RLS, rol de aplicación e inmutabilidad
 

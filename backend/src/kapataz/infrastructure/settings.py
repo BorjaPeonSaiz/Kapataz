@@ -89,6 +89,11 @@ class Settings(BaseSettings):
     # reindexar. Sin modelo, la búsqueda va solo por texto.
     embeddings_model: str | None = None
     embeddings_model_dir: Path = Path("/opt/kapataz/models/embeddings")
+    # Voz (ADR-011, Bloque 9). El audio espera en un tmpfs que comparten la api y
+    # kapataz-voz (D3): nunca en UPLOADS_DIR ni en un volumen con disco.
+    voice_audio_dir: Path = Path("/run/kapataz-audio")
+    # Tope diario de audio por cuenta, en segundos (D7, T-43): 30 minutos.
+    voice_daily_audio_seconds: int = Field(default=1800, gt=0)
 
     @field_validator("embeddings_model")
     @classmethod
@@ -153,6 +158,14 @@ class Settings(BaseSettings):
             msg = "PUBLIC_BASE_URL debe ser una URL http(s) absoluta."
             raise ValueError(msg)
         return value.rstrip("/")
+
+    @field_validator("voice_audio_dir")
+    @classmethod
+    def _voice_audio_dir_is_absolute(cls, value: Path) -> Path:
+        if not value.anchor:
+            msg = "VOICE_AUDIO_DIR debe ser una ruta absoluta."
+            raise ValueError(msg)
+        return value
 
     @field_validator("uploads_dir")
     @classmethod

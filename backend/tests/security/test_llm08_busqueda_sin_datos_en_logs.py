@@ -116,7 +116,12 @@ def _index_in_worker(index_with, tmp_path: Path) -> tuple[list[str], dict[int, s
                 install_signal_handlers=False,
                 index=IndexHistoricalDocument(factory, index_with),
             )
-        return {job_id: job["status"] for job_id, job in connector.jobs.items()}
+        # Solo el indexado: las tareas periódicas del arranque no son de esta prueba.
+        return {
+            job_id: job["status"]
+            for job_id, job in connector.jobs.items()
+            if job["task_name"] == INDEX_DOCUMENT_TASK
+        }
 
     return texts, asyncio.run(scenario())
 

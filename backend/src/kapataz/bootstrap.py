@@ -50,6 +50,7 @@ from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFacto
 from kapataz.application.ports.pseudonymizer import PseudonymizerPort
 from kapataz.application.ports.search import SearchPort
 from kapataz.application.ports.security import PasswordHasher
+from kapataz.application.ports.speech import AudioStore, TranscriptionPort
 from kapataz.application.ports.structured_llm import AiSettingsPort, StructuredLlmPort
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.ports.suspicious_sources import SuspiciousSourcesPort
@@ -155,6 +156,14 @@ from kapataz.application.use_cases.register_account import RegisterAccount
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
 from kapataz.application.use_cases.search.index_invoice import IndexInvoice
 from kapataz.application.use_cases.search.index_quote import IndexQuote
+from kapataz.application.use_cases.speech.cancel_transcription import CancelTranscription
+from kapataz.application.use_cases.speech.get_transcription import GetTranscription
+from kapataz.application.use_cases.speech.purge_transcriptions import (
+    PurgeTranscriptions,
+    SweepOrphanAudio,
+)
+from kapataz.application.use_cases.speech.run_transcription import RunTranscription
+from kapataz.application.use_cases.speech.start_transcription import StartTranscription
 from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
 from kapataz.application.use_cases.verification_links import VerificationLinkBuilder
 from kapataz.application.use_cases.verify_email import VerifyEmail
@@ -165,6 +174,7 @@ from kapataz.domain.assistant.tools import ToolName
 from kapataz.domain.billing.billing_record import SystemInfo
 from kapataz.domain.clock import Clock
 from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.speech.quota import VoiceDailyQuota
 from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.email.smtp_email import SmtpEmail
@@ -193,8 +203,10 @@ from kapataz.infrastructure.privacy.presidio_pseudonymizer import (
 )
 from kapataz.infrastructure.queue.worker_app import (
     HEARTBEAT_FILE,
+    VOICE_HEARTBEAT_FILE,
     build_procrastinate_app,
     procrastinate_conninfo,
+    run_voice_worker,
     run_worker,
 )
 from kapataz.infrastructure.search.hybrid_postgres_search import HybridPostgresSearch
@@ -204,6 +216,9 @@ from kapataz.infrastructure.security.pending_action_signer import (
     HmacPendingActionSigner,
 )
 from kapataz.infrastructure.settings import Settings
+from kapataz.infrastructure.speech.audio_store import TmpfsAudioStore
+from kapataz.infrastructure.speech.fake_transcription import FakeTranscription
+from kapataz.infrastructure.speech.vocabulary import load_trade_vocabulary
 from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage
 
 # Pausa entre trozos del FakeLlm fuera de las pruebas, para que el streaming se vea.
@@ -249,6 +264,7 @@ def build_services(
     action_executors: PendingActionExecutors | None = None,
     chat_admission: ChatAdmission | None = None,
     pdf_render: PdfRenderPort | None = None,
+    audio_store: AudioStore | None = None,
 ) -> AppServices:
     # En la demostración, la suscripción es la de la cuenta que paga (RN-12).
     subscriptions = PayingAccountSubscriptions(subscriptions, uow_factory)
@@ -375,6 +391,16 @@ def build_services(
             build_system_info(settings),
             real_invoicing=settings.real_invoicing_enabled,
         ),
+        start_transcription=StartTranscription(
+            uow_factory,
+            clock,
+            audio_store or build_audio_store(settings),
+            subscriptions,
+            VoiceDailyQuota(settings.voice_daily_audio_seconds),
+            admission=chat_admission,
+        ),
+        get_transcription=GetTranscription(uow_factory, clock),
+        cancel_transcription=CancelTranscription(uow_factory, clock),
     )
 
 
@@ -680,6 +706,11 @@ def build_app(settings: Settings | None = None) -> FastAPI:
 # ---------------------------------------------------------------- worker (ADR-026)
 
 
+def build_audio_store(settings: Settings) -> AudioStore:
+    """El audio dictado mientras espera: en el tmpfs que comparten la api y kapataz-voz (D3)."""
+    return TmpfsAudioStore(settings.voice_audio_dir)
+
+
 def build_file_storage(settings: Settings) -> FileStoragePort:
     return LocalFileStorage(settings.uploads_dir)
 
@@ -744,6 +775,40 @@ async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEART
             index_invoice=IndexInvoice(SqlAlchemyUnitOfWorkFactory(engine), embeddings),
             purge=PurgeExpiredConversations(SqlAlchemyUnitOfWorkFactory(engine), SystemClock()),
             expire=ExpireQuotes(SqlAlchemyUnitOfWorkFactory(engine), SystemClock()),
+            purge_transcriptions=PurgeTranscriptions(
+                SqlAlchemyUnitOfWorkFactory(engine), SystemClock()
+            ),
+        )
+    finally:
+        await engine.dispose()
+
+
+def build_transcriber(settings: Settings) -> TranscriptionPort:
+    """Whisper. Hasta la fase 2.2 del Bloque 9, ``FakeTranscription`` (ADR-011)."""
+    del settings
+    return FakeTranscription()
+
+
+async def run_voice_worker_process(
+    settings: Settings, *, heartbeat_path: Path = VOICE_HEARTBEAT_FILE
+) -> None:
+    """El proceso ``python -m kapataz.voice_worker`` (``kapataz-voz``): la voz, hasta SIGTERM."""
+    engine = create_engine(settings.database_url)
+    clock = SystemClock()
+    audio_store = build_audio_store(settings)
+    try:
+        await run_voice_worker(
+            build_procrastinate_app(procrastinate_conninfo(settings.database_url)),
+            RunTranscription(
+                SqlAlchemyUnitOfWorkFactory(engine),
+                clock,
+                audio_store,
+                build_transcriber(settings),
+                load_trade_vocabulary(),
+            ),
+            SweepOrphanAudio(audio_store, clock),
+            SqlDatabaseProbe(engine),
+            heartbeat_path=heartbeat_path,
         )
     finally:
         await engine.dispose()
