@@ -493,6 +493,8 @@ forbidden_modules = [
     "measure_agent",
     "eval_spend",
     "estimate_eval_cost",
+    "measure_speech",
+    "speech_metrics",
 ]
 
 # Las herramientas de desarrollo (OpenAPI y trazabilidad) leen la app; la app

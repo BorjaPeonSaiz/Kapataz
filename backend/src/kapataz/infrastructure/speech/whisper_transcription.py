@@ -196,7 +196,9 @@ class FasterWhisper:
         segments, _info = self._engine.transcribe(
             samples,
             language=LANGUAGE,
-            initial_prompt=prompt,
+            # Un prompt vacío es «sin prompt»: con "", faster-whisper metería un
+            # espacio como contexto. Solo lo usa la evaluación (docs/04 §4.6).
+            initial_prompt=prompt if prompt.strip() else None,
             vad_filter=True,
             condition_on_previous_text=False,
             beam_size=self._beam_size,

@@ -599,9 +599,9 @@ Repeticiones: 3 para el nivel elegido. Semilla y versión del prompt: las de 4.1
 
 1. Comprobar el hash de las referencias (`manifest.json`) y anotar el de cada audio.
 2. Anotar el tamaño del modelo de Whisper, su huella, el tipo de cómputo, las CPU del contenedor y el prompt inicial.
-3. Convertir cada grabación del móvil a WAV de 16 kHz y un canal, como hace el navegador (la conversión, con PyAV, solo en la herramienta de evaluación y sobre audio propio), y transcribirlas todas con y sin prompt inicial por el caso de uso real.
+3. Convertir cada grabación del móvil a WAV de 16 kHz y un canal, como hace el navegador (la conversión, con PyAV, solo en la herramienta de evaluación y sobre audio propio), y transcribirlas todas con y sin prompt inicial por el adaptador de `kapataz-voz`, con el mismo tratamiento del resultado que el caso de uso (vacío o alucinación conocida, «no se ha entendido»). La base de datos y el tmpfs del caso de uso no cambian el texto y se dejan fuera. Herramienta: `backend/tools/measure_speech.py` (fase 2.2b del Bloque 9), con la normalización y las métricas en `backend/tools/speech_metrics.py`; deja el registro en `evals/speech/results/`. Sin prompt es sin prompt inicial, no un prompt vacío: con `""`, faster-whisper metería un espacio como contexto.
 4. Calcular WER y acierto en vocabulario.
-5. Medir RNF-14 con las frases largas, solo y con cola: en el portátil con los límites del contenedor (Bloque 9) y en el servidor de referencia (Bloque 12).
+5. Medir RNF-14 con las frases largas, solo y con cola: en el portátil con los límites del contenedor (Bloque 9) y en el servidor de referencia (Bloque 12). La herramienta da además una medida orientativa en el anfitrión, con los hilos de CTranslate2 como límite: cada larga sola y detrás de otras 2 largas pedidas a la vez, que el adaptador hace de una en una, como `kapataz-voz` con concurrencia 1. La que cuenta es la del contenedor (fase 2.3).
 6. Comprobar que el audio se borra al terminar, también si falla (RF-VO-03).
 7. Anotar el registro y los resultados.
 

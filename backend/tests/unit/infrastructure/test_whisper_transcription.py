@@ -83,6 +83,15 @@ def test_transcribe_en_espanol_con_el_vocabulario_y_sin_arrastrar_el_trozo_anter
     assert engine.samples[0].dtype == np.float32
 
 
+@pytest.mark.req("RF-VO-04")
+def test_un_prompt_vacio_es_transcribir_sin_prompt():
+    engine = _Engine((" Hola.",))
+
+    asyncio.run(_whisper(engine).transcribe(_audio(), prompt="  "))
+
+    assert engine.calls[0]["initial_prompt"] is None
+
+
 def test_sin_voz_devuelve_texto_vacio():
     assert asyncio.run(_whisper(_Engine()).transcribe(_audio(), prompt=PROMPT)) == ""
 

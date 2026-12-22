@@ -11,6 +11,7 @@ Como todo lo de `evals/`, es dato de prueba no confiable (ver el [README de eval
 | `references.json` | Las 40 frases: id, oficio, clase (presupuesto o consulta), longitud, condición de la grabación, texto y términos de oficio que contiene |
 | `manifest.json` | SHA-256 de `references.json`, que comprueba la evaluación antes de empezar |
 | `audio/` | Las grabaciones. **Solo en local:** git las ignora, porque son la voz de Borja |
+| `results/` | El registro de cada medida de `tools/measure_speech.py`: textos transcritos, métricas y tiempos |
 
 - Frases inventadas, sin datos reales: los nombres de clientes y la calle son ficticios.
 - 20 de electricista y 20 de albañil, con los conceptos de los catálogos sintéticos (ADR-020). 34 dictan un presupuesto y 6 son consultas.
@@ -32,3 +33,16 @@ Para Borja, antes de la fase 2.2.
 6. Al terminar, anota el modelo del móvil y cualquier incidencia (una frase con un ruido fuerte, por ejemplo) en `audio/notas.txt`, que tampoco va a git.
 
 Ninguna grabación sale del portátil: la evaluación corre en local, con Whisper en nuestro contenedor.
+
+## Cómo medir
+
+Con las 40 grabaciones en `audio/` y los modelos en `models/speech/<directory>/` (los de `pinned_models.toml`), desde `backend/`:
+
+```bash
+uv run python tools/measure_speech.py --model base --model small --model large-v3-turbo --threads 1 --threads 2
+```
+
+- Comprueba la huella de `references.json`, anota la de cada grabación y las convierte en memoria a WAV de 16 kHz y un canal. El audio no se copia a ningún sitio.
+- Por cada modelo y número de hilos, transcribe todo con el vocabulario de oficio como prompt inicial y sin él, dos veces (`--repeat`), y da el WER (con y sin pasar las cifras a letra), el acierto en términos y los tiempos, también de las largas con 2 en cola.
+- Deja el JSON en `results/`, con los textos transcritos. `--only frase-01` mide solo algunas.
+- Los tiempos son del anfitrión: los de RNF-14 se miden en el contenedor, en la fase 2.3.
