@@ -75,8 +75,21 @@ def ready_draft(h: Harness, customer: str | None = None, **changes: Any) -> dict
     return ok(h.put(f"/api/invoices/{created['id']}/draft", draft_body(created, **changes)))
 
 
+# Una emisión con la forma correcta pero sin haber visto ningún resumen: para
+# las pruebas cuyo error sale antes de comparar lo confirmado.
+BLIND_CONFIRMATION: dict[str, Any] = {
+    "lock_version": 1,
+    "number": "F-2026-0001",
+    "issue_date": "2026-11-12",
+    "due_date": None,
+    "issuer": None,
+    "recipient": None,
+}
+
+
 def confirmation(summary: dict[str, Any]) -> dict[str, Any]:
-    return {key: summary[key] for key in ("lock_version", "number", "issue_date")}
+    keys = ("lock_version", "number", "issue_date", "due_date", "issuer", "recipient")
+    return {key: summary[key] for key in keys}
 
 
 def accepted_quote(

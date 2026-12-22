@@ -297,6 +297,8 @@ def test_con_dos_tipos_de_iva_salen_dos_borradores_y_se_factura_en_dos_pasos():
     assert (works.invoice.treatment, outside.invoice.treatment) == (REDUCED, GENERAL)
     assert [line.description for line in outside.invoice.lines] == ["Lavadora"]
     assert not outside.vat_pending
+    # El de la obra va primero también al listarlos, que ordena por la fecha (R8-B-09).
+    assert works.invoice.created_at < outside.invoice.created_at
     scene.issue(works)
     assert scene.status(quote) is QuoteStatus.PARTIALLY_INVOICED
     scene.issue(outside)

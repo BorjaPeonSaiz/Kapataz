@@ -65,9 +65,7 @@ class Scene:
             real_invoicing=True,
         )
         user = asyncio.run(account_user(self.factory, self.tenant))
-        confirmed = IssueConfirmation(
-            lock_version=seen.draft.lock_version, number=seen.number, issue_date=seen.issue_date
-        )
+        confirmed = IssueConfirmation.of(seen)
         return asyncio.run(use_case.execute(self.tenant, user, invoice_id, confirmed))
 
     def issue_directly(self, invoice_id: InvoiceId) -> IssuedInvoice:
@@ -262,3 +260,49 @@ def test_en_la_demostracion_el_resumen_dice_que_lleva_la_marca():
     assert seen.is_demo
     assert seen.issuer is None
     assert seen.view.missing == ("issuer_name", "issuer_tax_id", "issuer_address")
+
+
+async def _change_professional(scene: Scene, **changes) -> None:
+    async with scene.factory() as uow:
+        await uow.set_tenant(scene.tenant)
+        professional = await uow.professional.get()
+        assert professional is not None
+        await uow.professional.save(replace(professional, **changes))
+        await uow.commit()
+
+
+async def _change_customer(scene: Scene, invoice_id: InvoiceId, **changes) -> None:
+    async with scene.factory() as uow:
+        await uow.set_tenant(scene.tenant)
+        invoice = await uow.invoices.get(invoice_id)
+        assert invoice is not None
+        customer = await uow.customers.get(invoice.customer_id)
+        assert customer is not None
+        await uow.customers.save(replace(customer, **changes))
+        await uow.commit()
+
+
+@pytest.mark.req("RN-F-06")
+@pytest.mark.parametrize(
+    "change",
+    [
+        # Otro plazo de cobro: vencería otro día.
+        lambda scene: _change_professional(scene, payment_days=60),
+        # Otro nombre del emisor.
+        lambda scene: _change_professional(scene, name="Reformas Nuevas"),
+        # Otro domicilio del cliente.
+        lambda scene: _change_customer(scene, scene.first, address="Calle Nueva 2, Madrid"),
+    ],
+    ids=["vencimiento", "emisor", "destinatario"],
+)
+def test_si_otra_pestana_cambia_mis_datos_o_el_cliente_no_se_emite(change):
+    """R8-B-10: no sale con un vencimiento o unas partes que no se vieron en la hoja."""
+    scene = Scene()
+    seen = scene.summary(scene.first)
+    asyncio.run(change(scene))
+
+    with pytest.raises(IssueSummaryOutdatedError) as error:
+        scene.confirm(scene.first, seen)
+
+    assert scene.nothing_issued()
+    assert scene.confirm(scene.first, error.value.summary).invoice.is_issued

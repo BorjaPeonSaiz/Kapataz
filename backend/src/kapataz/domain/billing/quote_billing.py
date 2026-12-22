@@ -16,11 +16,11 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
 
-from kapataz.domain.billing.codes import BillingPhase, LineOrigin
+from kapataz.domain.billing.codes import BillingPhase, CorrectionType, LineOrigin
 from kapataz.domain.billing.errors import PhaseNotAvailableError
-from kapataz.domain.billing.ids import QuoteLineId
+from kapataz.domain.billing.ids import InvoiceId, QuoteLineId
 from kapataz.domain.billing.invoice import CorrectiveInvoice, Invoice
-from kapataz.domain.billing.line_item import LineItem
+from kapataz.domain.billing.line_item import LineItem, RectifiedLine
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.net_phases import net_prior_phases
 from kapataz.domain.billing.phases import (
@@ -219,13 +219,56 @@ def line_progress(
 
 
 def certified_quantities(invoices: Collection[Invoice]) -> dict[QuoteLineId, Decimal]:
-    quantities: dict[QuoteLineId, Decimal] = {}
+    """Lo certificado de cada línea del presupuesto, con las rectificativas emitidas.
+
+    Una diferencia dice con qué cantidad queda la línea que corrige; manda la
+    última emitida. Si corrige la factura que sustituye a una certificación,
+    corrige la misma línea de la certificación.
+    """
+    certified: dict[RectifiedLine, tuple[QuoteLineId, Decimal]] = {}
     for invoice in _certifications(invoices):
-        for line in invoice.lines:
+        for position, line in enumerate(invoice.lines, start=1):
             if line.quote_line_id is not None:
-                done = quantities.get(line.quote_line_id, Decimal(0))
-                quantities[line.quote_line_id] = done + line.quantity.value
+                certified[RectifiedLine(invoice.id, position)] = (
+                    line.quote_line_id,
+                    line.quantity.value,
+                )
+    by_id = {invoice.id: invoice for invoice in invoices}
+    for corrective in _issued_differences(invoices):
+        for line in corrective.lines:
+            if line.rectifies is None or line.corrected_quantity is None:
+                continue
+            cited = _substituted_line(line.rectifies, by_id)
+            if cited in certified:
+                certified[cited] = (certified[cited][0], line.corrected_quantity)
+    quantities: dict[QuoteLineId, Decimal] = {}
+    for quote_line_id, quantity in certified.values():
+        if quantity:
+            quantities[quote_line_id] = quantities.get(quote_line_id, Decimal(0)) + quantity
     return quantities
+
+
+def _issued_differences(invoices: Iterable[Invoice]) -> list[CorrectiveInvoice]:
+    differences = [
+        invoice
+        for invoice in invoices
+        if isinstance(invoice, CorrectiveInvoice)
+        and invoice.is_issued
+        and invoice.correction_type is CorrectionType.DIFFERENCE
+    ]
+    return sorted(differences, key=lambda invoice: (invoice.issued_at, invoice.number))
+
+
+def _substituted_line(cited: RectifiedLine, by_id: Mapping[InvoiceId, Invoice]) -> RectifiedLine:
+    """La línea de la factura original: la que sustituye conserva sus posiciones."""
+    invoice = by_id.get(cited.invoice_id)
+    while (
+        isinstance(invoice, CorrectiveInvoice)
+        and invoice.correction_type is CorrectionType.SUBSTITUTION
+    ):
+        cited = RectifiedLine(invoice.rectified[0].invoice_id, cited.position)
+        invoice = by_id.get(cited.invoice_id)
+    return cited
 
 
 def billing_state(version: QuoteVersion, invoices: Iterable[Invoice]) -> QuoteBillingSummary:

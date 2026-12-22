@@ -22,10 +22,15 @@ from kapataz.api.schemas.quotes import (
     VatRateReasonValue,
     VatStatusValue,
 )
-from kapataz.domain.aeat_limits import MAX_DESCRIPTION_LENGTH, MAX_SERIES_NUMBER_LENGTH
+from kapataz.domain.aeat_limits import (
+    MAX_DESCRIPTION_LENGTH,
+    MAX_PARTY_NAME_LENGTH,
+    MAX_SERIES_NUMBER_LENGTH,
+)
 from kapataz.domain.billing.invoice import MAX_INVOICE_LINES
 from kapataz.domain.billing.line_item import MAX_LINE_DESCRIPTION_LENGTH
 from kapataz.domain.catalog.model import MAX_UNIT_LENGTH
+from kapataz.domain.customers.model import MAX_ADDRESS_LENGTH
 
 InvoiceStatusValue = Literal["draft", "issued"]
 InvoiceKindValue = Literal["invoice", "corrective"]
@@ -663,12 +668,27 @@ class InvoiceDraftIn(_Input):
     due_date: date | None
 
 
+# Un NIF como lo imprime el resumen, con holgura.
+_MAX_SHOWN_TAX_ID = 20
+
+
+class InvoicePartyIn(_Input):
+    """El emisor o el destinatario como se vio en la hoja."""
+
+    name: str = Field(max_length=MAX_PARTY_NAME_LENGTH)
+    tax_id: str = Field(max_length=_MAX_SHOWN_TAX_ID)
+    address: str = Field(max_length=MAX_ADDRESS_LENGTH)
+
+
 class InvoiceIssueIn(_Input):
     """Lo que el usuario vio en la hoja: si algo ha cambiado, no se emite."""
 
     lock_version: int = Field(ge=0)
     number: str = Field(min_length=1, max_length=MAX_SERIES_NUMBER_LENGTH)
     issue_date: date
+    due_date: date | None = Field(description="El `due_date` del resumen.")
+    issuer: InvoicePartyIn | None = Field(description="El `issuer` del resumen.")
+    recipient: InvoicePartyIn | None = Field(description="El `recipient` del resumen.")
     accepted_excess: MoneyText | None = Field(
         default=None, description="El `excess` que se ha aceptado, si lo había (RN-F-11)."
     )

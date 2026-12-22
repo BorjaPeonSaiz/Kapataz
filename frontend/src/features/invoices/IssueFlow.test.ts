@@ -141,9 +141,13 @@ describe("emitir una factura", () => {
     expect(confirmButton(w).attributes("aria-disabled")).toBeUndefined();
     await confirmButton(w).trigger("click");
     await flushPromises();
-    expect(api.issueInvoice.mock.calls[0]![1]).toMatchObject({
+    expect(api.issueInvoice.mock.calls[0]![1]).toEqual({
+      lock_version: 1,
       number: "F-2026-0007",
       issue_date: "2026-12-17",
+      due_date: "2027-01-16",
+      issuer: { name: "Electricidad Pérez", tax_id: "12345678Z", address: "C/ Uno 1" },
+      recipient: { name: "Comunidad Calle Mayor 3", tax_id: "H12345678", address: "C/ Mayor 3" },
       accepted_excess: "63.35",
     });
   });

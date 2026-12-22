@@ -246,11 +246,7 @@ def _ready_parties(
     if summary.clash is not None:
         msg = "Ya hay facturas importadas de este año con esa serie."
         raise SeriesNotAvailableError(msg)
-    if confirmed is not None and (
-        confirmed.number,
-        confirmed.issue_date,
-        confirmed.accepted_excess,
-    ) != (summary.number, summary.issue_date, summary.excess):
+    if confirmed is not None and not confirmed.is_still(summary):
         raise IssueSummaryOutdatedError(summary)
     if summary.issuer is None or summary.recipient is None:  # pragma: no cover
         msg = "Sin datos pendientes, el emisor y el destinatario están completos."

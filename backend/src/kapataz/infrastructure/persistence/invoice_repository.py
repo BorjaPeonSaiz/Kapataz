@@ -296,6 +296,7 @@ class SqlInvoiceRepository:
                         None if line.rectifies is None else line.rectifies.invoice_id
                     ),
                     rectified_position=None if line.rectifies is None else line.rectifies.position,
+                    corrected_quantity=line.corrected_quantity,
                 )
             )
         await self._session.flush()
@@ -516,6 +517,7 @@ def _to_line(row: InvoiceLineRow) -> LineItem:
                 InvoiceId(row.rectified_invoice_id), _required(row.rectified_position)
             )
         ),
+        corrected_quantity=row.corrected_quantity,
     )
 
 

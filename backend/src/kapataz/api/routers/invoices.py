@@ -54,6 +54,7 @@ from kapataz.api.schemas.invoices import (
     InvoiceIssueIn,
     InvoiceOut,
     InvoicePageOut,
+    InvoicePartyIn,
     IssueSummaryOut,
     MovementIn,
     OverbillingCorrectionIn,
@@ -65,7 +66,10 @@ from kapataz.api.schemas.invoices import (
 from kapataz.api.schemas.quote_mapping import money_in
 from kapataz.application.ports.invoice_book import InvoiceBookFormat
 from kapataz.application.ports.receivables import MAX_INVOICE_SEARCH_LENGTH, InvoiceFilter
-from kapataz.application.use_cases.invoices.issue_summary import IssueConfirmation
+from kapataz.application.use_cases.invoices.issue_summary import (
+    IssueConfirmation,
+    ShownParty,
+)
 from kapataz.application.use_cases.invoices.list_invoices import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
 from kapataz.domain.billing.ids import InvoiceId, PaymentId, QuoteId
 from kapataz.domain.billing.numbering import DocumentNumber
@@ -389,13 +393,18 @@ async def get_issue_summary(
     return issue_summary_out(summary)
 
 
+def _shown(party: InvoicePartyIn | None) -> ShownParty | None:
+    return None if party is None else ShownParty(**party.model_dump())
+
+
 @router.post(
     "/invoices/{invoice_id}/issue",
     response_model=InvoiceOut,
     summary="Emite la factura: le da número y ya no cambia",
     description=(
         "Lleva lo que el usuario confirmó, también lo que supera lo pendiente del presupuesto "
-        "(`accepted_excess`, RN-F-11). Si algo ya no es eso, no emite: 409 "
+        "(`accepted_excess`, RN-F-11), el vencimiento y las partes. Si algo ya no es eso, no "
+        "emite: 409 "
         "`/problemas/resumen-de-emision-desactualizado` con el `summary` nuevo. 422 "
         "`/problemas/faltan-datos-obligatorios` con `missing` (RN-F-06). 409 "
         "`/problemas/serie-no-disponible` si la serie parece la de las facturas importadas de "
@@ -420,6 +429,9 @@ async def issue_invoice(
         lock_version=body.lock_version,
         number=DocumentNumber.parse(body.number),
         issue_date=body.issue_date,
+        due_date=body.due_date,
+        issuer=_shown(body.issuer),
+        recipient=_shown(body.recipient),
         accepted_excess=money_in(body.accepted_excess),
     )
     issued = await services.issue_invoice.execute(

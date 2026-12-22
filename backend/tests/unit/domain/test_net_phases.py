@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from datetime import timedelta
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -9,24 +10,37 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from kapataz.domain.billing.codes import BillingPhase, CorrectionType
+from kapataz.domain.billing.correction import (
+    CorrectionCause,
+    CorrectionRequest,
+    CorrectLine,
+    correction_target,
+    prepare_correction,
+)
 from kapataz.domain.billing.errors import PhaseNotAvailableError
-from kapataz.domain.billing.ids import QuoteVersionId
+from kapataz.domain.billing.ids import InvoiceId, QuoteVersionId
 from kapataz.domain.billing.invoice import CorrectiveInvoice, Invoice, RectifiedInvoice
 from kapataz.domain.billing.money import sum_money
 from kapataz.domain.billing.net_phases import net_prior_phases
+from kapataz.domain.billing.quantity import Quantity
+from kapataz.domain.billing.quote import Quote
 from kapataz.domain.billing.quote_billing import (
     certified_quantities,
     close_billing,
     final_lines,
+    line_progress,
     phase_obstacle,
+    realized_lines,
     require_issuable_final,
 )
 from tests.unit.domain.billing_factories import (
+    NOW,
     REDUCED,
     TODAY,
     corrective,
     draft,
     issue,
+    issue_at,
     line,
     money,
 )
@@ -217,3 +231,82 @@ def test_una_certificacion_anulada_por_completo_no_cuenta_como_hecha():
 
     assert certified_quantities((certified,)) == {works.id: works.quantity.value}
     assert certified_quantities((certified, correction("-1000.00", 1, certified))) == {}
+
+
+def _tiled(quantity: str) -> tuple[Quote, Invoice]:
+    """10 m² presupuestados a 32,00 € y una certificación de ``quantity`` m²."""
+    source = quote()
+    [works] = source.current_version.lines
+    planned = replace(works, quantity=Quantity.of(10), unit_price=money("32.00"))
+    version = replace(source.current_version, lines=(planned,))
+    source = replace(source, versions=(version,))
+    certified = draft(
+        replace(planned.to_invoice_line(), quantity=Quantity.of(quantity)),
+        phase_type=BillingPhase.PROGRESS,
+        quote_version_id=version.id,
+    )
+    return source, issue(certified, version=version)
+
+
+def _corrected(
+    invoice: Invoice, group: tuple[Invoice, ...], sequence: int, cause: CorrectionCause, **data
+) -> Invoice:
+    fixed = prepare_correction(
+        correction_target(invoice, (invoice, *group)),
+        CorrectionRequest(cause=cause, **data),
+        new_id=InvoiceId(uuid4()),
+        created_at=NOW,
+    )
+    return issue_at(fixed, sequence)
+
+
+def _quantity(quantity: str | None) -> tuple[CorrectLine, ...]:
+    amount = None if quantity is None else Quantity.of(quantity)
+    return (CorrectLine(position=1, quantity=amount, unit_price=money("32.00")),)
+
+
+@pytest.mark.req("RN-F-11")
+def test_lo_certificado_es_lo_que_queda_tras_rectificarlo():
+    """R8-B-01: 12 m² certificados y rectificados a 10 dejan 10, no 12."""
+    source, certified = _tiled("12")
+    [planned] = source.current_version.lines
+    assert certified_quantities((certified,)) == {planned.id: Decimal(12)}
+
+    fixed = _corrected(certified, (), 2, CorrectionCause.WRONG_AMOUNT, lines=_quantity("10"))
+    invoices = (certified, fixed)
+
+    assert certified_quantities(invoices) == {planned.id: Decimal(10)}
+    [progress] = line_progress(source.current_version, invoices)
+    assert (progress.certified, progress.remaining) == (Decimal(10), Decimal(0))
+    # La final parte de lo presupuestado, no de lo que se certificó de más.
+    [realized] = realized_lines(source, invoices)
+    assert realized.quantity == Quantity.of(10)
+
+
+@pytest.mark.req("RN-F-11")
+def test_manda_la_ultima_correccion_y_no_realizado_deja_cero():
+    source, certified = _tiled("8")
+    [planned] = source.current_version.lines
+    first = _corrected(certified, (), 2, CorrectionCause.WRONG_AMOUNT, lines=_quantity("6"))
+    second = _corrected(certified, (first,), 3, CorrectionCause.WRONG_AMOUNT, lines=_quantity("7"))
+    undone = _corrected(
+        certified, (first, second), 4, CorrectionCause.WORK_CHANGED, lines=_quantity(None)
+    )
+
+    assert certified_quantities((certified, second, first)) == {planned.id: Decimal(7)}
+    assert certified_quantities((certified, first, second, undone)) == {}
+
+
+@pytest.mark.req("RN-F-11")
+def test_corregir_la_que_sustituye_corrige_la_certificacion():
+    source, certified = _tiled("12")
+    [planned] = source.current_version.lines
+    replaced = _corrected(
+        certified, (), 2, CorrectionCause.WRONG_DATA, line_texts={1: "Alicatado de paredes"}
+    )
+    fixed = _corrected(
+        replaced, (certified,), 3, CorrectionCause.WRONG_AMOUNT, lines=_quantity("10")
+    )
+
+    assert certified_quantities((certified, replaced)) == {planned.id: Decimal(12)}
+    assert certified_quantities((certified, replaced, fixed)) == {planned.id: Decimal(10)}

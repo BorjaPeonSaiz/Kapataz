@@ -12,6 +12,7 @@ import pytest
 from tests.demo_support import enter_demo
 from tests.documents_api_support import log_in, switch_to
 from tests.invoices_api_support import (
+    BLIND_CONFIRMATION,
     LINE,
     accepted_quote,
     assert_problem,
@@ -243,7 +244,7 @@ def test_si_se_ha_facturado_de_mas_no_sale_una_final_negativa_sino_una_rectifica
         summary = h.client.get(f"{path}/issue-summary")
         issued = h.post(
             f"{path}/issue",
-            {"lock_version": 1, "number": "F-2026-0003", "issue_date": progress["issue_date"]},
+            {**BLIND_CONFIRMATION, "number": "F-2026-0003", "issue_date": progress["issue_date"]},
         )
         closed = h.post(
             f"/api/quotes/{quote['id']}/close-billing",

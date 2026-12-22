@@ -156,11 +156,31 @@ $$
 )
 
 
+# Y con la 0025: la 0024 no sabe con qué cantidad queda una línea corregida. Va
+# antes que la de la 0023, porque sin la línea que corrige no puede haber cantidad.
+_DROP_BILLING_OF_0025 = text(
+    """
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint
+               WHERE conname = 'ck_invoice_lines_corrected_quantity') THEN
+        ALTER TABLE public.invoice_lines DISABLE TRIGGER USER;
+        UPDATE public.invoice_lines SET corrected_quantity = NULL
+            WHERE corrected_quantity IS NOT NULL;
+        ALTER TABLE public.invoice_lines ENABLE TRIGGER USER;
+    END IF;
+END
+$$
+"""
+)
+
+
 async def _downgrade_to_base(database: TestDatabase) -> None:
     engine = database.engine(OWNER_ROLE)
     async with engine.begin() as connection:
         await connection.execute(_DROP_DRAFTS_WITHOUT_RECIPIENT)
         await connection.execute(_DROP_BILLING_OF_0021)
+        await connection.execute(_DROP_BILLING_OF_0025)
         await connection.execute(_DROP_BILLING_OF_0023)
     await engine.dispose()
     await run_alembic(database, lambda config: command.downgrade(config, "base"))

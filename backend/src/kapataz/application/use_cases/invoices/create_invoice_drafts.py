@@ -12,7 +12,8 @@ se vende aparte se prepara con la final.
 
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
+from itertools import count
 from uuid import UUID, uuid4
 
 from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
@@ -193,6 +194,9 @@ def phase_drafts(
     require_phase(quote, invoices, request.phase)
     version = quote.current_version
     phase = request.phase
+    # Cada borrador, un instante después del anterior: el listado ordena por
+    # ``created_at`` y, a la par, por id, que es al azar (R8-B-09).
+    order = count()
 
     def draft(
         phase: BillingPhase,
@@ -207,7 +211,7 @@ def phase_drafts(
             series=Series.invoices(),
             treatment=treatment,
             lines=lines,
-            created_at=now,
+            created_at=now + timedelta(microseconds=next(order)),
             description=version.subject,
             phase_type=phase,
             quote_version_id=version.id,

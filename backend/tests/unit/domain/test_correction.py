@@ -6,6 +6,7 @@ IVA y lo facturado de más en una obra.
 """
 
 from datetime import date
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -136,6 +137,7 @@ def test_se_dice_el_valor_correcto_y_sale_la_diferencia(invoice, cause, invoice_
     assert only.description == "Alicatado de paredes: de 24 a 20"
     assert only.base == money("-128.00")
     assert only.rectifies == RectifiedLine(invoice.id, 1)
+    assert only.corrected_quantity == Decimal(20)
     assert (fixed.invoice_type, fixed.correction_type) == (invoice_type, CorrectionType.DIFFERENCE)
     assert [item.invoice_id for item in fixed.rectified] == [invoice.id]
     assert fixed.rectified[0].rectified_base is None
@@ -160,6 +162,8 @@ def test_el_texto_dice_que_ha_cambiado(invoice, correct_line, text, base):
     fixed = correct(invoice, cause=CorrectionCause.WRONG_AMOUNT, lines=(correct_line,))
     assert fixed.lines[0].description == f"Alicatado de paredes: {text}"
     assert fixed.lines[0].base == money(base)
+    left = Decimal(0) if correct_line.quantity is None else correct_line.quantity.value
+    assert fixed.lines[0].corrected_quantity == left
 
 
 @pytest.mark.req("RN-F-03")
@@ -243,6 +247,7 @@ def test_la_que_no_tenia_que_existir_se_quita_entera(invoice):
     removed = correct(invoice, adjusted, cause=CorrectionCause.NOT_DUE)
 
     assert [item.base for item in removed.lines] == [money("-640.00"), money("-200.00")]
+    assert [item.corrected_quantity for item in removed.lines] == [Decimal(0), Decimal(0)]
     assert removed.invoice_type is InvoiceType.R4
     # Quitada, ya no queda nada que quitar.
     done = issue_at(removed, 3)
@@ -291,6 +296,7 @@ def test_al_sustituir_se_citan_tambien_sus_diferencias(invoice):
     assert [item.invoice_id for item in fixed.rectified] == [invoice.id, adjusted.id]
     assert fixed.totals.base == money("840.00")
     assert all(item.rectifies is None for item in fixed.lines)
+    assert all(item.corrected_quantity is None for item in fixed.lines)
     assert fixed.net_invoiced.base.is_zero()
 
 

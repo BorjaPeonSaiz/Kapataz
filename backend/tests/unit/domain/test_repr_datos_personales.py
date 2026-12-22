@@ -49,6 +49,7 @@ from kapataz.application.use_cases.documents.import_documents import (
     Imported,
     Rejected,
 )
+from kapataz.application.use_cases.invoices.issue_summary import ShownParty
 from kapataz.application.use_cases.log_in import IssuedSession
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import (
@@ -211,6 +212,7 @@ SAMPLES: tuple[object, ...] = (
     ),
     _customer(),
     Party(NAME, TaxId(NIF), ADDRESS),
+    ShownParty(name=NAME, tax_id=NIF, address=ADDRESS),
     PartyCopy(NAME, TaxId(NIF), ADDRESS),
     IssuerContact(
         trade_name=TRADE_NAME,

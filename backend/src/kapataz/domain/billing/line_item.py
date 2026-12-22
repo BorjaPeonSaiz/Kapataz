@@ -1,6 +1,7 @@
 """Objeto de valor LineItem: una línea con precio de una factura."""
 
 from dataclasses import dataclass
+from decimal import Decimal
 
 from kapataz.domain.billing.calculation import line_base
 from kapataz.domain.billing.codes import LineOrigin
@@ -41,6 +42,10 @@ class LineItem:
       puede faltar.
     - ``rectifies`` es, en una rectificativa por diferencias, la línea que
       corrige. Con ella, una segunda corrección sabe lo que ya se ajustó.
+    - ``corrected_quantity`` es, en esa diferencia, la cantidad con la que
+      queda la línea corregida (cero si el trabajo no se hizo). Con ella se
+      sabe lo certificado de cada línea del presupuesto (RN-F-11). Falta en la
+      de un anticipo, que se corrige por el importe cobrado.
     """
 
     description: str
@@ -54,6 +59,7 @@ class LineItem:
     prior_invoice_id: InvoiceId | None = None
     unit: str | None = None
     rectifies: RectifiedLine | None = None
+    corrected_quantity: Decimal | None = None
 
     def __post_init__(self) -> None:
         _check_description(self.description)
@@ -78,6 +84,8 @@ class LineItem:
                 msg = "Una diferencia corrige una línea; no viene del presupuesto."
                 raise InvalidLineItemError(msg)
             _check_single_amount(self)
+        if self.corrected_quantity is not None:
+            _check_corrected_quantity(self.corrected_quantity, rectifies=self.rectifies)
         # Una base que pasa del máximo de Money se rechaza al crear la línea.
         _ = self.base
 
@@ -106,6 +114,15 @@ def _check_description(description: str) -> None:
     if len(description) > MAX_LINE_DESCRIPTION_LENGTH:
         msg = f"La descripción de una línea admite {MAX_LINE_DESCRIPTION_LENGTH} caracteres."
         raise InvalidLineItemError(msg)
+
+
+def _check_corrected_quantity(quantity: Decimal, *, rectifies: RectifiedLine | None) -> None:
+    if rectifies is None:
+        msg = "Solo la diferencia de una línea dice con qué cantidad queda esa línea."
+        raise InvalidLineItemError(msg)
+    # Cero es «no realizado»; si no, tiene que ser una cantidad válida.
+    if quantity != 0:
+        Quantity(quantity)
 
 
 def _check_single_amount(line: LineItem) -> None:

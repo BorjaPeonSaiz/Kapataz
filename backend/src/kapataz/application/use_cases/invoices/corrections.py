@@ -13,7 +13,7 @@ acaba de corregir.
 
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
@@ -215,11 +215,15 @@ class CorrectOverbilling:
             if not isinstance(plan, OverbillingPlan):
                 raise CorrectionNotAvailableError(CorrectionNotAvailableError.NOT_OVERBILLED)
             now = self._clock.now()
+            # Cada una, un instante después de la anterior, para listarlas en este orden.
             drafts = [
                 prepare_overbilling_correction(
-                    proposal, invoices, new_id=self._new_id, created_at=now
+                    proposal,
+                    invoices,
+                    new_id=self._new_id,
+                    created_at=now + timedelta(microseconds=index),
                 )
-                for proposal in plan.proposals
+                for index, proposal in enumerate(plan.proposals)
             ]
             cited = {item.invoice_id for draft in drafts for item in draft.rectified}
             group = await uow.invoices.list_group(cited)

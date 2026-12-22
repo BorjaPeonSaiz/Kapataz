@@ -9,6 +9,7 @@ vencida.
 import asyncio
 from collections import Counter
 from collections.abc import Iterable
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
@@ -98,8 +99,15 @@ class _Account:
         use_case = DirectIssue(self.factory, self.clock)
         return asyncio.run(use_case.execute(self.tenant_id, draft_id)).invoice
 
-    async def move(self, invoice: Invoice, amount: str, kind: PaymentKind = PaymentKind.PAYMENT):
-        use_case = RegisterMovement(self.factory, self.clock, FakeSubscriptions())
+    async def move(
+        self,
+        invoice: Invoice,
+        amount: str,
+        kind: PaymentKind = PaymentKind.PAYMENT,
+        *,
+        factory=None,
+    ):
+        use_case = RegisterMovement(factory or self.factory, self.clock, FakeSubscriptions())
         return await use_case.execute(
             self.tenant_id,
             self.user_id,
@@ -377,25 +385,68 @@ def test_otra_cuenta_no_ve_ni_cuenta_estas_facturas(account, app_factory):
     assert other.run(look) == ((), {0}, 0, ())
 
 
+def _telling_when_locked(factory, locked: asyncio.Event):
+    """Las mismas unidades de trabajo, que avisan al tener bloqueada la cabeza de la cadena."""
+
+    @asynccontextmanager
+    async def open_unit_of_work():
+        async with factory() as uow:
+            chain = uow.billing_chain
+            lock = chain.lock_head
+
+            async def lock_and_tell():
+                head = await lock()
+                locked.set()
+                return head
+
+            chain.lock_head = lock_and_tell
+            yield uow
+
+    return open_unit_of_work
+
+
 @pytest.mark.req("RN-F-10")
-def test_cobrar_y_rectificar_a_la_vez_se_esperan(account):
+@pytest.mark.parametrize(
+    ("first", "results", "pending"),
+    [
+        # Se cobra todo y después se rebaja: hay que devolver la rebaja.
+        ("cobro", ["ok", "ok"], "-121.00"),
+        # Rebajada, ya solo quedan 1.089,00 €: el cobro de 1.210,00 € no cabe.
+        ("rectificativa", ["ok", "PaymentExceedsPendingError"], "1089.00"),
+    ],
+)
+def test_cobrar_y_rectificar_a_la_vez_se_esperan(account, first, results, pending):
+    """R8-B-02: el segundo arranca con la cabeza ya bloqueada; le espera y ve lo que hizo."""
     invoice = account.issue(account.draft())
     draft = asyncio.run(account.correct(invoice, _price("900.00"))).invoice
     account.clock.advance(timedelta(minutes=1))
-    issue = DirectIssue(account.factory, account.clock)
 
-    results = _race(account.move(invoice, "1210.00"), issue.execute(account.tenant_id, draft.id))
+    def pay(factory):
+        return account.move(invoice, "1210.00", factory=factory)
+
+    def issue(factory):
+        return DirectIssue(factory, account.clock).execute(account.tenant_id, draft.id)
+
+    async def race():
+        locked = asyncio.Event()
+        start, then = (pay, issue) if first == "cobro" else (issue, pay)
+
+        async def after_the_lock():
+            await locked.wait()
+            return await then(account.factory)
+
+        async with asyncio.timeout(MAX_WAIT_S):
+            done = await asyncio.gather(
+                start(_telling_when_locked(account.factory, locked)),
+                after_the_lock(),
+                return_exceptions=True,
+            )
+        return [type(item).__name__ if isinstance(item, Exception) else "ok" for item in done]
 
     async def balance(uow):
         group = await uow.invoices.list_group([invoice.id])
         payments = await uow.payments.list_for([item.id for item in group])
         return invoice_balance(group, payments, DATES[0]).pending
 
-    # Quien llega segundo ve lo que hizo el primero: o se cobra todo y hay que
-    # devolver la rebaja, o se rechaza porque ya solo quedan 1.089,00 €.
-    pending = account.run(balance)
-    if results == {"ok": 2}:
-        assert pending == Money.of("-121.00")
-    else:
-        assert results == {"ok": 1, "PaymentExceedsPendingError": 1}
-        assert pending == Money.of("1089.00")
+    assert asyncio.run(race()) == results
+    assert account.run(balance) == Money.of(pending)

@@ -355,8 +355,9 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 | Retención | Retención de IRPF que se descuenta en la factura. No es la garantía | `Withholding` |
 | Garantía | Parte del importe de una factura cuyo cobro se aplaza hasta una fecha, como garantía de la obra | `Guarantee` |
 | Vencimiento | Fecha límite de cobro de una factura o de su garantía | `due_date` |
-| Cobro | Pago recibido de una factura emitida, con fecha y forma de pago. No se edita: si está mal, se anula (ADR-037) | `Payment`; su anulación, `PaymentVoid` |
-| Devolución | Dinero que el profesional devuelve al cliente porque se ha cobrado de más, casi siempre tras una rectificativa a la baja | `Refund` |
+| Movimiento | Cobro o devolución apuntado en una factura emitida, con fecha y forma de pago. No se edita: si está mal, se anula, sigue a la vista y deja de contar (ADR-037) | `Payment`, con su `PaymentKind`; la anulación, `Payment.voided_at` (tabla `payment_voids`) |
+| Cobro | Pago recibido de una factura emitida | `Payment` con `PaymentKind.PAYMENT` |
+| Devolución | Dinero que el profesional devuelve al cliente porque se ha cobrado de más, casi siempre tras una rectificativa a la baja | `Payment` con `PaymentKind.REFUND` |
 | Saldo | Lo que queda por cobrar, o por devolver, de una factura junto con sus rectificativas (RN-F-10, ADR-037) | `InvoiceBalance` |
 | Serie | Secuencia de numeración (`F`, `R`, `P`) | `Series` |
 | Documento fuente | PDF importado del histórico | `SourceDocument` |

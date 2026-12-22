@@ -2,6 +2,7 @@
 
 import dataclasses
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
@@ -32,7 +33,7 @@ from kapataz.domain.billing.invoice import (
     Invoice,
     missing_to_issue,
 )
-from kapataz.domain.billing.line_item import LineItem
+from kapataz.domain.billing.line_item import LineItem, RectifiedLine
 from kapataz.domain.billing.numbering import DocumentNumber, Series
 from kapataz.domain.billing.party import IssuerContact, Party
 from kapataz.domain.billing.quantity import Percentage, Quantity
@@ -644,6 +645,8 @@ def test_anticipo_al_tipo_de_la_obra():
             "unit_price": money("-1.00"),
             "outside_works": True,
         },
+        # Solo la diferencia de una línea dice con qué cantidad queda.
+        {"corrected_quantity": Decimal(10)},
     ],
 )
 def test_lineas_no_validas(kwargs):
@@ -889,3 +892,22 @@ def test_un_borrador_no_lleva_el_contacto_del_emisor():
     for invalid in (None, "", "x" * 121):
         with pytest.raises(InvalidInvoiceError):
             IssuerContact(trade_name=invalid)
+
+
+@pytest.mark.req("RN-F-11")
+@pytest.mark.parametrize(("quantity", "valid"), [("0", True), ("10.5", True), ("-1", False)])
+def test_la_diferencia_de_una_linea_dice_con_que_cantidad_queda(quantity, valid):
+    def difference() -> LineItem:
+        return LineItem(
+            description="Alicatado: de 12 a 10",
+            quantity=Quantity.one(),
+            unit_price=money("-64.00"),
+            rectifies=RectifiedLine(InvoiceId(uuid4()), 1),
+            corrected_quantity=Decimal(quantity),
+        )
+
+    if valid:
+        assert difference().corrected_quantity == Decimal(quantity)
+    else:
+        with pytest.raises(InvalidAmountError):
+            difference()

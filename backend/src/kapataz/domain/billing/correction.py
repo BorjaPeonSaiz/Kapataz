@@ -20,6 +20,7 @@ asesor fiscal. R2 y R3 (concurso e impago) no se ofrecen (D9).
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Final
@@ -408,7 +409,8 @@ def _changed_lines(
         if difference.is_zero():
             continue
         text = _change_text(original, item, first=target.adjusted(item.position).is_zero())
-        lines.append(_difference_line(target, item.position, text, difference))
+        quantity = Decimal(0) if item.quantity is None else item.quantity.value
+        lines.append(_difference_line(target, item.position, text, difference, quantity))
     return tuple(lines)
 
 
@@ -418,7 +420,7 @@ def _whole_amount(target: CorrectionTarget) -> tuple[LineItem, ...]:
     for position, line in enumerate(target.invoice.lines, start=1):
         today = line.base + target.adjusted(position)
         if not today.is_zero():
-            lines.append(_difference_line(target, position, line.description, -today))
+            lines.append(_difference_line(target, position, line.description, -today, Decimal(0)))
     # Lo que otra rectificativa quitó de la factura sin decir de qué línea.
     rest = target.net_base + sum_money(line.base for line in lines)
     if not rest.is_zero():
@@ -428,13 +430,15 @@ def _whole_amount(target: CorrectionTarget) -> tuple[LineItem, ...]:
 
 
 def _difference_line(
-    target: CorrectionTarget, position: int, text: str, difference: Money
+    target: CorrectionTarget, position: int, text: str, difference: Money, quantity: Decimal
 ) -> LineItem:
+    """La diferencia de una línea, con la cantidad con la que queda (RN-F-11)."""
     return LineItem(
         description=_fit(text),
         quantity=Quantity.one(),
         unit_price=difference,
         rectifies=RectifiedLine(target.invoice.id, position),
+        corrected_quantity=quantity,
     )
 
 
@@ -481,7 +485,9 @@ def _replacement(
         for position, line in enumerate(invoice.lines, start=1)
     )
     earlier = tuple(
-        replace(line, rectifies=None) for item in target.differences for line in item.lines
+        replace(line, rectifies=None, corrected_quantity=None)
+        for item in target.differences
+        for line in item.lines
     )
     content = _Content(
         lines=own + earlier,

@@ -608,6 +608,12 @@ class InvoiceLineRow(Base):
             "AND (rectified_invoice_id IS NULL OR origin IS NULL)",
             name="rectified",
         ),
+        # La cantidad con la que queda la línea corregida (migración 0025).
+        CheckConstraint(
+            "corrected_quantity IS NULL "
+            "OR (rectified_invoice_id IS NOT NULL AND corrected_quantity >= 0)",
+            name="corrected_quantity",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -626,6 +632,7 @@ class InvoiceLineRow(Base):
     unit: Mapped[str | None] = mapped_column(String(20))
     rectified_invoice_id: Mapped[UUID | None]
     rectified_position: Mapped[int | None] = mapped_column(Integer)
+    corrected_quantity: Mapped[Decimal | None] = mapped_column(_QUANTITY)
 
 
 class InvoiceCorrectionRow(Base):

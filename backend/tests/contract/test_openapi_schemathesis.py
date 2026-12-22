@@ -664,6 +664,9 @@ def _issue(call: Callable[..., Any], invoice_id: str) -> dict[str, Any]:
             "lock_version": summary["lock_version"],
             "number": summary["number"],
             "issue_date": summary["issue_date"],
+            "due_date": summary["due_date"],
+            "issuer": summary["issuer"],
+            "recipient": summary["recipient"],
             "accepted_excess": None,
         },
     )

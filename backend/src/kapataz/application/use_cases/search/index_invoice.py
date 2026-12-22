@@ -53,7 +53,7 @@ class IndexInvoice:
         if customer is None:  # pragma: no cover - la clave foránea lo impide
             return IndexingResult(IndexingStatus.NOT_SENT)
 
-        replaces = _substituted_by(invoice)
+        replaces = _replaced(invoice)
         chunks = chunk_invoice(invoice, customer)
         vectors, failure = await vectors_of(self._embeddings, [chunk.text for chunk in chunks])
         model = None if vectors is None or self._embeddings is None else self._embeddings.model
@@ -82,10 +82,10 @@ def may_be_indexed(invoice: Invoice) -> bool:
     Es lo mismo que ``SearchIndexRepository.indexable_invoices``. Si una
     sustitución se indexa de verdad lo decide después ``IndexInvoice``.
     """
-    return invoice.phase_type in _INDEXED_PHASES or bool(_substituted_by(invoice))
+    return invoice.phase_type in _INDEXED_PHASES or bool(_replaced(invoice))
 
 
-def _substituted_by(invoice: Invoice) -> tuple[InvoiceId, ...]:
+def _replaced(invoice: Invoice) -> tuple[InvoiceId, ...]:
     """Las facturas que sustituye, si es una rectificativa por sustitución."""
     if (
         isinstance(invoice, CorrectiveInvoice)
@@ -99,7 +99,7 @@ async def _is_indexed(uow: UnitOfWork, invoice: Invoice) -> bool:
     """Si es de las que se indexan: completa, final o sustitución de una que se indexa."""
     if not isinstance(invoice, CorrectiveInvoice):
         return invoice.phase_type in _INDEXED_PHASES
-    for rectified_id in _substituted_by(invoice):
+    for rectified_id in _replaced(invoice):
         rectified = await uow.invoices.get(rectified_id)
         if rectified is not None and await _is_indexed(uow, rectified):
             return True

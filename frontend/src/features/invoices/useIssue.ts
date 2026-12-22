@@ -46,7 +46,7 @@ export function useIssue(invoiceId: () => string) {
   /** Emite lo que se ve en la hoja. Un segundo toque mientras tanto no hace nada (CA-FA-25). */
   async function confirm(): Promise<IssueOutcome> {
     const shown = summary.value;
-    if (phase.value !== "sheet" || !shown) return null;
+    if (phase.value !== "sheet" || !shown?.issuer || !shown.recipient) return null;
     if (shown.pending_excess && !accepted.value) return null;
     phase.value = "issuing";
     error.value = "";
@@ -54,6 +54,10 @@ export function useIssue(invoiceId: () => string) {
       lock_version: shown.lock_version,
       number: shown.number,
       issue_date: shown.issue_date,
+      // También el vencimiento y las partes: si cambian en otra pestaña, no se emite.
+      due_date: shown.due_date,
+      issuer: shown.issuer,
+      recipient: shown.recipient,
       accepted_excess: shown.pending_excess && accepted.value ? shown.pending_excess.excess : null,
     });
     if (r.ok) {

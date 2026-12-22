@@ -1168,7 +1168,7 @@ export interface paths {
         put?: never;
         /**
          * Emite la factura: le da número y ya no cambia
-         * @description Lleva lo que el usuario confirmó, también lo que supera lo pendiente del presupuesto (`accepted_excess`, RN-F-11). Si algo ya no es eso, no emite: 409 `/problemas/resumen-de-emision-desactualizado` con el `summary` nuevo. 422 `/problemas/faltan-datos-obligatorios` con `missing` (RN-F-06). 409 `/problemas/serie-no-disponible` si la serie parece la de las facturas importadas de este año. 403 `/problemas/emision-solo-en-demostracion` fuera de la demostración (RN-13). Con un error no se gasta ningún número. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
+         * @description Lleva lo que el usuario confirmó, también lo que supera lo pendiente del presupuesto (`accepted_excess`, RN-F-11), el vencimiento y las partes. Si algo ya no es eso, no emite: 409 `/problemas/resumen-de-emision-desactualizado` con el `summary` nuevo. 422 `/problemas/faltan-datos-obligatorios` con `missing` (RN-F-06). 409 `/problemas/serie-no-disponible` si la serie parece la de las facturas importadas de este año. 403 `/problemas/emision-solo-en-demostracion` fuera de la demostración (RN-13). Con un error no se gasta ningún número. 409 `/problemas/factura-emitida-inmutable` si ya está emitida (RN-F-02). 404 `/problemas/factura-no-encontrada`: no existe o es de otra cuenta (no se distingue). 409 `/problemas/factura-modificada`: otro cambio se guardó después de abrirla; hay que volver a cargarla. 403 `/problemas/suscripcion-inactiva` sin suscripción activa (RN-12).
          */
         post: operations["issue_invoice_api_invoices__invoice_id__issue_post"];
         delete?: never;
@@ -2437,6 +2437,15 @@ export interface components {
              */
             issue_date: string;
             /**
+             * Due Date
+             * @description El `due_date` del resumen.
+             */
+            due_date: string | null;
+            /** @description El `issuer` del resumen. */
+            issuer: components["schemas"]["InvoicePartyIn"] | null;
+            /** @description El `recipient` del resumen. */
+            recipient: components["schemas"]["InvoicePartyIn"] | null;
+            /**
              * Accepted Excess
              * @description El `excess` que se ha aceptado, si lo había (RN-F-11).
              */
@@ -2619,6 +2628,18 @@ export interface components {
              */
             next_cursor: string | null;
             counts: components["schemas"]["InvoiceCountsOut"];
+        };
+        /**
+         * InvoicePartyIn
+         * @description El emisor o el destinatario como se vio en la hoja.
+         */
+        InvoicePartyIn: {
+            /** Name */
+            name: string;
+            /** Tax Id */
+            tax_id: string;
+            /** Address */
+            address: string;
         };
         /**
          * InvoicePartyOut

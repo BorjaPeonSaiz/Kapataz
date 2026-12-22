@@ -11,6 +11,7 @@ import pytest
 from tests.demo_support import enter_demo
 from tests.documents_api_support import log_in, switch_to
 from tests.invoices_api_support import (
+    BLIND_CONFIRMATION,
     LINE,
     accepted_quote,
     assert_problem,
@@ -250,7 +251,6 @@ def test_las_facturas_de_otra_cuenta_no_existen():
         account = switch_to(h, EMAIL)
         mine = new_customer(h)
         path = f"/api/invoices/{foreign['id']}"
-        confirmation = {"lock_version": 1, "number": "F-2026-0001", "issue_date": "2026-11-12"}
         missing = [
             h.client.get(path),
             h.client.get(f"{path}/issue-summary"),
@@ -261,7 +261,7 @@ def test_las_facturas_de_otra_cuenta_no_existen():
         quoted = h.post(f"/api/quotes/{foreign_quote['id']}/invoices", {"phase": "full"})
         with_their_customer = h.post("/api/invoices", {"customer_id": foreign["customer"]["id"]})
         enter_demo(h, account)
-        issued = h.post(f"{path}/issue", confirmation)
+        issued = h.post(f"{path}/issue", BLIND_CONFIRMATION)
 
     for response in (*missing, issued):
         assert_problem(response, 404, "factura-no-encontrada")
@@ -304,7 +304,7 @@ def test_sin_suscripcion_se_lee_pero_no_se_escribe():
             h.delete(f"{path}?lock_version=1"),
             h.post(
                 f"{path}/issue",
-                {"lock_version": 1, "number": "F-2026-0001", "issue_date": "2026-11-12"},
+                BLIND_CONFIRMATION,
             ),
             h.post(f"/api/quotes/{uuid4()}/invoices", {"phase": "full"}),
         ]

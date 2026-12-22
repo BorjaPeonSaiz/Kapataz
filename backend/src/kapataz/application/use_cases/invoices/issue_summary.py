@@ -18,8 +18,9 @@ De una fase final que ya no tiene nada que cobrar no hay resumen: se da la obra
 por facturada o se prepara una rectificativa (``docs/08`` §8.3).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
+from typing import Self
 
 from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
@@ -42,6 +43,7 @@ from kapataz.domain.billing.numbering import DocumentNumber, Series, next_number
 from kapataz.domain.billing.party import Party, missing_issuer_data, missing_recipient_data
 from kapataz.domain.billing.quote_billing import require_issuable_final
 from kapataz.domain.clock import Clock
+from kapataz.domain.redaction import masked_repr, name_repr, tax_id_repr
 from kapataz.domain.settings.professional import Professional
 from kapataz.domain.spain_time import spain_date
 
@@ -76,13 +78,57 @@ class IssueSummary:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ShownParty:
+    """Un emisor o un destinatario como se vio en la hoja."""
+
+    name: str
+    tax_id: str
+    address: str
+
+    def __repr__(self) -> str:
+        # Datos personales: la política común de ``domain.redaction``.
+        return masked_repr(self, name=name_repr, tax_id=tax_id_repr, address=name_repr)
+
+    @classmethod
+    def of(cls, party: Party | None) -> Self | None:
+        if party is None:
+            return None
+        return cls(name=party.name, tax_id=str(party.tax_id), address=party.address)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class IssueConfirmation:
-    """Lo que el usuario vio en la hoja antes de pulsar «Emitir factura»."""
+    """Lo que el usuario vio en la hoja antes de pulsar «Emitir factura».
+
+    También el vencimiento y las partes: si «Mis datos» o el cliente cambian en
+    otra pestaña, la factura no sale con datos que no se vieron (R8-B-10).
+    """
 
     lock_version: int
     number: DocumentNumber
     issue_date: date
+    due_date: date | None
+    issuer: ShownParty | None
+    recipient: ShownParty | None
     accepted_excess: Money | None = None
+
+    @classmethod
+    def of(cls, summary: IssueSummary, *, accepted_excess: Money | None = None) -> Self:
+        """Lo que se confirma al aceptar ``summary`` tal como está."""
+        return cls(
+            lock_version=summary.draft.lock_version,
+            number=summary.number,
+            issue_date=summary.issue_date,
+            due_date=summary.draft.due_date,
+            issuer=ShownParty.of(summary.issuer),
+            recipient=ShownParty.of(summary.recipient),
+            accepted_excess=accepted_excess,
+        )
+
+    def is_still(self, summary: IssueSummary) -> bool:
+        """Si ``summary`` es lo que se confirmó. La versión del borrador se mira al bloquearlo."""
+        now = IssueConfirmation.of(summary, accepted_excess=summary.excess)
+        return replace(self, lock_version=now.lock_version) == now
 
 
 class IssueSummaryOutdatedError(ApplicationError):

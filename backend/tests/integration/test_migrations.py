@@ -985,3 +985,42 @@ def test_la_0024_se_deshace_sin_los_fragmentos_de_facturas_y_se_rehace(create_da
 
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
     assert asyncio.run(_owner_sql(db, (_STATE_0024, {}))) == [(1, True, True, True, True, 0)]
+
+
+# ------------------------------------------------------------------ 0025
+
+_CORRECTED_LINE = (
+    "INSERT INTO invoice_lines (id, tenant_id, invoice_id, position, description, quantity, "
+    "unit_price, is_material, outside_works, rectified_invoice_id, rectified_position, "
+    "corrected_quantity) "
+    "VALUES (gen_random_uuid(), :demo, :invoice, 3, 'Mano de obra', 1, -100, false, false, "
+    ":invoice, 1, 0)"
+)
+_STATE_0025 = """
+SELECT
+    (SELECT count(*) FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'invoice_lines'
+       AND column_name = 'corrected_quantity'),
+    (SELECT count(*) FROM pg_constraint WHERE conname = 'ck_invoice_lines_corrected_quantity'),
+    (SELECT count(*) FROM invoice_lines)
+"""
+
+
+@pytest.mark.req("RN-F-11")
+def test_la_0025_va_y_vuelve_si_no_se_pierde_ninguna_cantidad_corregida(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0020_fragmentos_de_presupuestos")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_SEED_0020)))
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0024_fragmentos_de_facturas")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_CITING_LINES)))
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0025_cantidad_corregida")))
+    assert asyncio.run(_owner_sql(db, (_STATE_0025, {}))) == [(1, 1, 2)]
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0024_fragmentos_de_facturas")))
+    assert asyncio.run(_owner_sql(db, (_STATE_0025, {}))) == [(0, 0, 2)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0025_cantidad_corregida")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021((_CORRECTED_LINE,))))
+    with pytest.raises(DBAPIError) as failure:
+        asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0024_fragmentos_de_facturas")))
+    assert getattr(failure.value.orig, "sqlstate", None) == "KZF00"

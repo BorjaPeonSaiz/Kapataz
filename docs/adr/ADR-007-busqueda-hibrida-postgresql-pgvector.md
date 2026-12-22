@@ -209,7 +209,7 @@ Fase 2.6 del Bloque 7 (15/12/2026, migración 0020). Aplica el ajuste 4 a los pr
 
 Precisión del 16/12/2026 (propuesta 02, §4). Termina de aplicar el ajuste 4. Se programa en la fase 2.8.
 
-- **Solo las facturas completas y las finales.** Un anticipo no lleva trabajos, y una certificación repetiría los de la final. Las rectificativas tampoco se indexan.
+- **Solo las facturas completas y las finales.** Un anticipo no lleva trabajos, y una certificación repetiría los de la final. Las rectificativas por diferencias tampoco se indexan; la que sustituye a una factura indexada, sí (abajo).
 - **De la final, los trabajos realizados:** no se indexan las líneas que restan fases anteriores.
 - **Enlace sin clave foránea.** Las facturas son núcleo fiscal y sus fragmentos no pueden apuntar a ellas (`test_historico_separado`). `chunks` lleva el id de la factura en una columna sin FK. No queda huérfana, porque una emitida no se borra; el vaciado de un espacio de demostración tendrá que borrar también sus fragmentos.
 - **Cuándo:** la emisión encola el indexado en su transacción, y `kapataz-admin reindex` las incluye.
