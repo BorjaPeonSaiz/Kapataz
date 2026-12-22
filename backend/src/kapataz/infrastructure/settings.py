@@ -24,7 +24,15 @@ MIN_SECRET_KEY_LENGTH = 32
 MIN_PENDING_ACTION_SECRET_BYTES = 32
 
 
-class Settings(BaseSettings):
+class VoiceWorkerSettings(BaseSettings):
+    """Lo único que necesita ``kapataz-voz`` (D1 de la propuesta 03, ADR-011).
+
+    Solo transcribe: la base de datos y la voz. No pide la clave de sesión, la
+    firma de las propuestas, la de Claude ni la del SMTP, así que Compose no se
+    las da (docker-compose.yml no le pasa el ``.env``). ``Settings``, la de la
+    api y el worker, parte de esta.
+    """
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -40,6 +48,54 @@ class Settings(BaseSettings):
     app_env: Literal["local", "production"]
     # Rol de la aplicación (kapataz_app): sin BYPASSRLS ni propiedad de tablas.
     database_url: str
+    # Voz (ADR-011, Bloque 9). El audio espera en un tmpfs que comparten la api y
+    # kapataz-voz (D3): nunca en UPLOADS_DIR ni en un volumen con disco.
+    voice_audio_dir: Path = Path("/run/kapataz-audio")
+    # Motor de la transcripción en kapataz-voz: «fake» (FakeTranscription, sin modelo,
+    # ADR-008) o «whisper» (FasterWhisper), que necesita VOICE_MODEL: su nombre en
+    # infrastructure/speech/pinned_models.toml, con la carpeta de un subdirectorio por
+    # modelo. Los hilos, los mismos que CPU tenga el contenedor (propuesta 03, §6): con
+    # más, CTranslate2 se frena solo.
+    voice_backend: Literal["fake", "whisper"] = "fake"
+    voice_model: str | None = None
+    voice_model_dir: Path = Path("/opt/kapataz/models/speech")
+    voice_cpu_threads: int = Field(default=1, ge=1, le=64)
+
+    @field_validator("voice_model")
+    @classmethod
+    def _voice_model_is_pinned(cls, value: str | None) -> str | None:
+        if value is not None and value not in load_pinned_whisper_models():
+            msg = "VOICE_MODEL no es ningún modelo de speech/pinned_models.toml."
+            raise ValueError(msg)
+        return value
+
+    @field_validator("voice_model_dir")
+    @classmethod
+    def _voice_model_dir_is_absolute(cls, value: Path) -> Path:
+        if not value.anchor:
+            msg = "VOICE_MODEL_DIR debe ser una ruta absoluta."
+            raise ValueError(msg)
+        return value
+
+    @field_validator("voice_audio_dir")
+    @classmethod
+    def _voice_audio_dir_is_absolute(cls, value: Path) -> Path:
+        if not value.anchor:
+            msg = "VOICE_AUDIO_DIR debe ser una ruta absoluta."
+            raise ValueError(msg)
+        return value
+
+    @model_validator(mode="after")
+    def _voice_backend_has_model(self) -> Self:
+        if self.voice_backend == "whisper" and self.voice_model is None:
+            msg = "VOICE_BACKEND=whisper necesita VOICE_MODEL."
+            raise ValueError(msg)
+        return self
+
+
+class Settings(VoiceWorkerSettings):
+    """La configuración de la api, del worker y de las herramientas de operador."""
+
     # Rol propietario (kapataz_owner): solo lo usa Alembic.
     database_migration_url: str | None = None
     secret_key: SecretStr
@@ -90,42 +146,14 @@ class Settings(BaseSettings):
     # reindexar. Sin modelo, la búsqueda va solo por texto.
     embeddings_model: str | None = None
     embeddings_model_dir: Path = Path("/opt/kapataz/models/embeddings")
-    # Voz (ADR-011, Bloque 9). El audio espera en un tmpfs que comparten la api y
-    # kapataz-voz (D3): nunca en UPLOADS_DIR ni en un volumen con disco.
-    voice_audio_dir: Path = Path("/run/kapataz-audio")
-    # Tope diario de audio por cuenta, en segundos (D7, T-43): 30 minutos.
+    # Tope diario de audio por cuenta, en segundos (D7, T-43): 30 minutos. Lo aplica la api.
     voice_daily_audio_seconds: int = Field(default=1800, gt=0)
-    # Motor de la transcripción en kapataz-voz: «fake» (FakeTranscription, sin modelo,
-    # ADR-008) o «whisper» (FasterWhisper), que necesita VOICE_MODEL: su nombre en
-    # infrastructure/speech/pinned_models.toml, con la carpeta de un subdirectorio por
-    # modelo. Los hilos, los mismos que CPU tenga el contenedor (propuesta 03, §6): con
-    # más, CTranslate2 se frena solo.
-    voice_backend: Literal["fake", "whisper"] = "fake"
-    voice_model: str | None = None
-    voice_model_dir: Path = Path("/opt/kapataz/models/speech")
-    voice_cpu_threads: int = Field(default=1, ge=1, le=64)
 
     @field_validator("embeddings_model")
     @classmethod
     def _embeddings_model_is_pinned(cls, value: str | None) -> str | None:
         if value is not None and value not in load_pinned_models():
             msg = "EMBEDDINGS_MODEL no es ningún modelo de pinned_models.toml."
-            raise ValueError(msg)
-        return value
-
-    @field_validator("voice_model")
-    @classmethod
-    def _voice_model_is_pinned(cls, value: str | None) -> str | None:
-        if value is not None and value not in load_pinned_whisper_models():
-            msg = "VOICE_MODEL no es ningún modelo de speech/pinned_models.toml."
-            raise ValueError(msg)
-        return value
-
-    @field_validator("voice_model_dir")
-    @classmethod
-    def _voice_model_dir_is_absolute(cls, value: Path) -> Path:
-        if not value.anchor:
-            msg = "VOICE_MODEL_DIR debe ser una ruta absoluta."
             raise ValueError(msg)
         return value
 
@@ -185,14 +213,6 @@ class Settings(BaseSettings):
             raise ValueError(msg)
         return value.rstrip("/")
 
-    @field_validator("voice_audio_dir")
-    @classmethod
-    def _voice_audio_dir_is_absolute(cls, value: Path) -> Path:
-        if not value.anchor:
-            msg = "VOICE_AUDIO_DIR debe ser una ruta absoluta."
-            raise ValueError(msg)
-        return value
-
     @field_validator("uploads_dir")
     @classmethod
     def _uploads_dir_is_absolute(cls, value: Path) -> Path:
@@ -224,9 +244,6 @@ class Settings(BaseSettings):
             raise ValueError(msg)
         if self.email_backend == "smtp" and not (self.smtp_host and self.smtp_from):
             msg = "EMAIL_BACKEND=smtp necesita SMTP_HOST y SMTP_FROM."
-            raise ValueError(msg)
-        if self.voice_backend == "whisper" and self.voice_model is None:
-            msg = "VOICE_BACKEND=whisper necesita VOICE_MODEL."
             raise ValueError(msg)
         return self
 

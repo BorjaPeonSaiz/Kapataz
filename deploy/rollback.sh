@@ -10,7 +10,7 @@
 # a kapataz-db y kapataz-migrate. Si no, no vuelve atrás y la versión en
 # marcha sigue igual.
 #
-# Recrea solo kapataz y kapataz-worker; la base de datos sigue en marcha y no
+# Recrea solo kapataz, kapataz-worker y kapataz-voz; la base de datos sigue en marcha y no
 # se deshace ninguna migración. Por eso cada migración tiene que ser
 # compatible con la versión anterior. Si hay que deshacer datos, se restaura
 # una copia (docs/operacion/despliegue.md, «Restaurar una copia»).

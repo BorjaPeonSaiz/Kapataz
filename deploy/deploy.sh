@@ -15,7 +15,7 @@
 #   3. Copia cifrada de la base de datos (deploy/backup-db.sh), si ya existe.
 #   4. Migraciones con alembic upgrade head (servicio kapataz-migrate, el único
 #      con la URL del rol propietario).
-#   5. up -d de kapataz y kapataz-worker y espera a que estén sanos.
+#   5. up -d de kapataz, kapataz-worker y kapataz-voz y espera a que estén sanos.
 #   6. Comprueba /api/health desde la red kronoqr-app.
 # Si falla algo a partir del paso 2, vuelve al commit y a la etiqueta
 # anteriores. La versión anterior no se para hasta el paso 5, así que un

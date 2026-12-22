@@ -236,9 +236,9 @@ main() {
     local_compose up --detach --wait --wait-timeout "$KAPATAZ_WAIT_TIMEOUT" kapataz-db
     kapataz_log "aplicando migraciones"
     local_compose run --rm --no-deps kapataz-migrate
-    kapataz_log "arrancando kapataz y kapataz-worker"
+    kapataz_log "arrancando kapataz, kapataz-worker y kapataz-voz"
     local_compose up --detach --no-build --wait --wait-timeout "$KAPATAZ_WAIT_TIMEOUT" \
-        kapataz kapataz-worker
+        kapataz kapataz-worker kapataz-voz
 
     if [ -n "$https_ip" ]; then
         kapataz_log "arrancando $tls_container (FORWARDED_ALLOW_IPS=$KAPATAZ_LOCAL_FORWARDED_ALLOW_IPS)"

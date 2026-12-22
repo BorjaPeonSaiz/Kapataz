@@ -24,6 +24,7 @@ from kapataz.infrastructure.queue.worker_app import (
     HEARTBEAT_MAX_AGE_SECONDS,
     INGEST_CONTEXT_KEY,
     MAX_RETRIES,
+    VOICE_HEARTBEAT_FILE,
     InvalidJobError,
     beat,
     heartbeat_is_fresh,
@@ -190,7 +191,17 @@ def test_el_latido_solo_se_da_si_la_base_de_datos_responde(tmp_path):
 
 def test_el_healthcheck_de_compose_mira_el_latido_del_worker():
     compose = COMPOSE.read_text(encoding="utf-8")
-    worker = compose.split("  kapataz-worker:", 1)[1].split("\n  kapataz-tools:", 1)[0]
+    worker = compose.split("  kapataz-worker:", 1)[1].split("\n  kapataz-voz:", 1)[0]
+    worker = worker.split("\n  # Transcripción de la voz", 1)[0]
     assert str(HEARTBEAT_FILE.as_posix()) in worker
     assert f"< {int(HEARTBEAT_MAX_AGE_SECONDS)}" in worker
     assert "cmdline" not in worker
+
+
+@pytest.mark.req("RF-VO-02")
+def test_el_healthcheck_de_compose_mira_el_latido_de_kapataz_voz():
+    compose = COMPOSE.read_text(encoding="utf-8")
+    voice = compose.split("\n  kapataz-voz:", 1)[1].split("\n  # Herramientas de operador", 1)[0]
+    assert "kapataz.voice_worker" in voice
+    assert str(VOICE_HEARTBEAT_FILE.as_posix()) in voice
+    assert f"< {int(HEARTBEAT_MAX_AGE_SECONDS)}" in voice

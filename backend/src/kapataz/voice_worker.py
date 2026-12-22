@@ -13,7 +13,7 @@ import structlog
 from kapataz.bootstrap import run_voice_worker_process
 from kapataz.infrastructure.logging.setup import configure_logging
 from kapataz.infrastructure.security.process_hardening import make_process_non_dumpable
-from kapataz.infrastructure.settings import Settings
+from kapataz.infrastructure.settings import VoiceWorkerSettings
 
 
 def main() -> None:
@@ -22,7 +22,7 @@ def main() -> None:
     structlog.get_logger("kapataz.voice_worker").info(
         "worker_voz_arranca", no_volcable=non_dumpable
     )
-    asyncio.run(run_voice_worker_process(Settings()))
+    asyncio.run(run_voice_worker_process(VoiceWorkerSettings()))
 
 
 if __name__ == "__main__":

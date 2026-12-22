@@ -215,7 +215,7 @@ from kapataz.infrastructure.security.pending_action_signer import (
     MIN_SECRET_BYTES,
     HmacPendingActionSigner,
 )
-from kapataz.infrastructure.settings import Settings
+from kapataz.infrastructure.settings import Settings, VoiceWorkerSettings
 from kapataz.infrastructure.speech.audio_store import TmpfsAudioStore
 from kapataz.infrastructure.speech.fake_transcription import FakeTranscription
 from kapataz.infrastructure.speech.vocabulary import load_trade_vocabulary
@@ -707,7 +707,7 @@ def build_app(settings: Settings | None = None) -> FastAPI:
 # ---------------------------------------------------------------- worker (ADR-026)
 
 
-def build_audio_store(settings: Settings) -> AudioStore:
+def build_audio_store(settings: VoiceWorkerSettings) -> AudioStore:
     """El audio dictado mientras espera: en el tmpfs que comparten la api y kapataz-voz (D3)."""
     return TmpfsAudioStore(settings.voice_audio_dir)
 
@@ -784,7 +784,7 @@ async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEART
         await engine.dispose()
 
 
-def build_transcriber(settings: Settings, prompt: str) -> TranscriptionPort:
+def build_transcriber(settings: VoiceWorkerSettings, prompt: str) -> TranscriptionPort:
     """Whisper con ``VOICE_BACKEND=whisper``; si no, ``FakeTranscription`` (ADR-011, ADR-008).
 
     El modelo se carga aquí, al arrancar ``kapataz-voz``, tras comprobar su
@@ -803,7 +803,7 @@ def build_transcriber(settings: Settings, prompt: str) -> TranscriptionPort:
 
 
 async def run_voice_worker_process(
-    settings: Settings, *, heartbeat_path: Path = VOICE_HEARTBEAT_FILE
+    settings: VoiceWorkerSettings, *, heartbeat_path: Path = VOICE_HEARTBEAT_FILE
 ) -> None:
     """El proceso ``python -m kapataz.voice_worker`` (``kapataz-voz``): la voz, hasta SIGTERM."""
     engine = create_engine(settings.database_url)

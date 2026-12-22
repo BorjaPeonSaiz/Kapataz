@@ -166,13 +166,13 @@ for path in ("/openapi.json", "/docs"):
 '
 }
 
-# Pone en marcha la api y el worker con la etiqueta dada y espera a que estén
-# sanos. No toca la base de datos ni ejecuta migraciones.
+# Pone en marcha la api, el worker y kapataz-voz con la etiqueta dada y espera
+# a que estén sanos. No toca la base de datos ni ejecuta migraciones.
 kapataz_activate() {
-    kapataz_log "arrancando kapataz y kapataz-worker con kapataz:$1"
+    kapataz_log "arrancando kapataz, kapataz-worker y kapataz-voz con kapataz:$1"
     KAPATAZ_IMAGE_TAG=$1 kapataz_compose up --detach --no-build \
         --wait --wait-timeout "$KAPATAZ_WAIT_TIMEOUT" \
-        kapataz kapataz-worker \
+        kapataz kapataz-worker kapataz-voz \
         && kapataz_check_health "$1"
 }
 

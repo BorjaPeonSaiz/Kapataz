@@ -11,6 +11,11 @@
 #   EMBEDDINGS_MODEL_KEY entre los del fichero de fijado (tabla en el bloque
 #   «modelos de embeddings», más abajo). Para otro candidato:
 #   docker build --build-arg EMBEDDINGS_MODEL_KEY=<clave> -t kapataz:<etiqueta> .
+# - Lleva un solo modelo de Whisper (ADR-011, Bloque 9), el que elige
+#   VOICE_MODEL entre los de speech/pinned_models.toml (bloque «modelos de
+#   Whisper»). Solo lo carga kapataz-voz, pero va en la misma imagen (D1 de la
+#   propuesta 03). Para otro candidato:
+#   docker build --build-arg VOICE_MODEL=<nombre> -t kapataz:<etiqueta> .
 
 # Modelo de embeddings de la imagen: jina-embeddings-v2-base-es (768
 # dimensiones), elegido en la fase 3 del Bloque 5 midiendo los tres candidatos
@@ -18,6 +23,13 @@
 # deploy.sh no pasa otro. Cambiarlo se hace en un PR y obliga a reindexar
 # (docs/operacion/despliegue.md §12.2).
 ARG EMBEDDINGS_MODEL_KEY=jina-embeddings-v2-base-es
+
+# Modelo de Whisper de la imagen: base, provisional hasta medir los tres
+# candidatos con las grabaciones (fase 2.2b del Bloque 9, D10; Borja,
+# 22/12/2026). Es el más pequeño (145 MB) y el que menos engorda la imagen y
+# el CI. Cambiarlo se hace en un PR, con la memoria de kapataz-voz medida con
+# el nuevo (docs/operacion/despliegue.md §13).
+ARG VOICE_MODEL=base
 
 # ---------------------------------------------------------------- frontend
 FROM node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0 AS frontend
@@ -117,6 +129,7 @@ RUN groupadd --system --gid 10001 kapataz \
 # internet: ORT_DISABLE_TELEMETRY=1 no la deja arrancar (RNF-01).
 # HF_HUB_DISABLE_TELEMETRY=1 hace lo mismo con huggingface_hub (S5-05).
 ENV EMBEDDINGS_MODEL_DIR=/opt/kapataz/models/embeddings \
+    VOICE_MODEL_DIR=/opt/kapataz/models/speech \
     HF_HUB_OFFLINE=1 \
     HF_HUB_DISABLE_TELEMETRY=1 \
     TOKENIZERS_PARALLELISM=false \
@@ -188,11 +201,87 @@ ENV EMBEDDINGS_MODEL=minishlab/potion-multilingual-128M
 LABEL es.kodigolab.kapataz.embeddings-model="minishlab/potion-multilingual-128M@73908c3438cf03b6a01bcb9611d62b23d0726f08"
 # <<< modelos de embeddings
 
+# ---------------------------------------------------------------- modelos de Whisper
+# Igual que los de embeddings: cada fichero, de la revisión fijada con ADD
+# --checksum, de root y 0644 (LLM03, ADR-011, ADR-022). Aquí cada etapa solo
+# sirve para descargar: la final copia de la elegida el directorio de los
+# modelos («speech-model»), porque ya parte de la del modelo de embeddings.
+# >>> modelos de Whisper (generado por deploy/speech_dockerfile.py
+# desde backend/src/kapataz/infrastructure/speech/pinned_models.toml;
+# no se edita a mano: python3 deploy/speech_dockerfile.py --write).
+# VOICE_MODEL -> modelo (tamaño, licencia):
+#   base -> Systran/faster-whisper-base (148 MB, MIT)
+#   small -> Systran/faster-whisper-small (486 MB, MIT)
+#   large-v3-turbo -> dropbox-dash/faster-whisper-large-v3-turbo (1622 MB, MIT)
+
+FROM runtime-base AS speech-base
+RUN install -d -m 0755 /opt/kapataz/models/speech/faster-whisper-base
+ADD --checksum=sha256:d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9 --chmod=0644 \
+    https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/model.bin \
+    /opt/kapataz/models/speech/faster-whisper-base/model.bin
+ADD --checksum=sha256:56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a --chmod=0644 \
+    https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/config.json \
+    /opt/kapataz/models/speech/faster-whisper-base/config.json
+ADD --checksum=sha256:fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab --chmod=0644 \
+    https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/tokenizer.json \
+    /opt/kapataz/models/speech/faster-whisper-base/tokenizer.json
+ADD --checksum=sha256:34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913 --chmod=0644 \
+    https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/vocabulary.txt \
+    /opt/kapataz/models/speech/faster-whisper-base/vocabulary.txt
+
+FROM runtime-base AS speech-small
+RUN install -d -m 0755 /opt/kapataz/models/speech/faster-whisper-small
+ADD --checksum=sha256:3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671 --chmod=0644 \
+    https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/model.bin \
+    /opt/kapataz/models/speech/faster-whisper-small/model.bin
+ADD --checksum=sha256:b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828 --chmod=0644 \
+    https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/config.json \
+    /opt/kapataz/models/speech/faster-whisper-small/config.json
+ADD --checksum=sha256:fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab --chmod=0644 \
+    https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/tokenizer.json \
+    /opt/kapataz/models/speech/faster-whisper-small/tokenizer.json
+ADD --checksum=sha256:34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913 --chmod=0644 \
+    https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/vocabulary.txt \
+    /opt/kapataz/models/speech/faster-whisper-small/vocabulary.txt
+
+FROM runtime-base AS speech-large-v3-turbo
+RUN install -d -m 0755 /opt/kapataz/models/speech/faster-whisper-large-v3-turbo
+ADD --checksum=sha256:e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da --chmod=0644 \
+    https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/model.bin \
+    /opt/kapataz/models/speech/faster-whisper-large-v3-turbo/model.bin
+ADD --checksum=sha256:b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e --chmod=0644 \
+    https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/config.json \
+    /opt/kapataz/models/speech/faster-whisper-large-v3-turbo/config.json
+ADD --checksum=sha256:7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711 --chmod=0644 \
+    https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/preprocessor_config.json \
+    /opt/kapataz/models/speech/faster-whisper-large-v3-turbo/preprocessor_config.json
+ADD --checksum=sha256:297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd --chmod=0644 \
+    https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/tokenizer.json \
+    /opt/kapataz/models/speech/faster-whisper-large-v3-turbo/tokenizer.json
+ADD --checksum=sha256:c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1 --chmod=0644 \
+    https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/vocabulary.json \
+    /opt/kapataz/models/speech/faster-whisper-large-v3-turbo/vocabulary.json
+# <<< modelos de Whisper
+
+# La etapa del modelo de Whisper elegido (una de las speech-* de arriba; lo
+# comprueba deploy/speech_dockerfile.py --check).
+# hadolint ignore=DL3006
+FROM speech-${VOICE_MODEL} AS speech-model
+
 # ---------------------------------------------------------------- final
 # Parte de la etapa del modelo elegido (una de las embeddings-* de arriba; lo
 # comprueba deploy/embeddings_dockerfile.py --check), no de una imagen externa.
 # hadolint ignore=DL3006
 FROM embeddings-${EMBEDDINGS_MODEL_KEY} AS runtime
+
+# El modelo de Whisper, debajo de las capas de la app, como el de embeddings:
+# no cambia entre versiones de la imagen. VOICE_MODEL es la misma clave que
+# eligió la etapa: la imagen nunca anuncia un modelo que no lleva. Solo lo
+# usa kapataz-voz (VOICE_BACKEND=whisper en docker-compose.yml).
+ARG VOICE_MODEL
+COPY --from=speech-model /opt/kapataz/models/speech /opt/kapataz/models/speech
+ENV VOICE_MODEL=${VOICE_MODEL}
+LABEL es.kodigolab.kapataz.voice-model="${VOICE_MODEL}"
 
 ARG GIT_COMMIT=unknown
 
@@ -221,6 +310,16 @@ model = load_pinned_models()[os.environ['EMBEDDINGS_MODEL']]; \
 directory = verify_model_files(model, pathlib.Path(os.environ['EMBEDDINGS_MODEL_DIR'])); \
 assert not os.access(directory, os.W_OK), 'el modelo no debe ser modificable'; \
 print('modelo de embeddings:', model.embedding_model.id, model.dimension)"
+
+# Lo mismo con el de Whisper (VOICE_MODEL, en VOICE_MODEL_DIR): el que comprueba
+# FasterWhisper antes de cargarlo, aquí rompe el build. Sin importar
+# faster-whisper.
+RUN python -c "import os, pathlib; \
+from kapataz.infrastructure.speech.pinning import load_pinned_whisper_models, verify_whisper_files; \
+model = load_pinned_whisper_models()[os.environ['VOICE_MODEL']]; \
+directory = verify_whisper_files(model, pathlib.Path(os.environ['VOICE_MODEL_DIR'])); \
+assert not os.access(directory, os.W_OK), 'el modelo no debe ser modificable'; \
+print('modelo de Whisper:', model.id)"
 
 EXPOSE 8000
 

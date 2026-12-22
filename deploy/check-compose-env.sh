@@ -5,7 +5,9 @@
 # propietario, a kapataz-migrate, que no recibe nada más. kapataz,
 # kapataz-worker, kapataz-tools y cualquier otro servicio no deben recibirlas,
 # ni en producción ni en local. Comprueba también que esos tres contenedores
-# cargan los embeddings sin red y con el modelo que fija la imagen (ADR-007).
+# cargan los embeddings sin red y con el modelo que fija la imagen (ADR-007),
+# que kapataz-voz solo recibe lo que necesita, no sale a internet y lee el
+# audio de un tmpfs que solo comparte con la api (ADR-011, Bloque 9).
 # Y que la clave de evaluación (KAPATAZ_EVAL_ANTHROPIC_API_KEY) no está en el
 # .env ni la recibe ningún servicio: solo entra con «run -e» al medir.
 #
@@ -126,7 +128,7 @@ check_mode() {
 
     if check_errors=$(printf '%s\n' "$check_config" | run_rules); then
         [ "$check_failed" -eq 0 ] || return 1
-        kapataz_log "$check_mode_name: kapataz_owner solo llega a kapataz-db y kapataz-migrate, los embeddings van sin red y no hay clave de evaluación ($check_env_file)"
+        kapataz_log "$check_mode_name: kapataz_owner solo llega a kapataz-db y kapataz-migrate, los embeddings van sin red, kapataz-voz no recibe secretos ni sale a internet, el audio va en tmpfs y no hay clave de evaluación ($check_env_file)"
         return 0
     else
         check_status=$?

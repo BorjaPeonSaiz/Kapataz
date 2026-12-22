@@ -12,6 +12,7 @@ import pytest
 from pydantic import ValidationError
 
 from kapataz import bootstrap
+from kapataz.infrastructure.settings import VoiceWorkerSettings
 from kapataz.infrastructure.speech.fake_transcription import FakeTranscription
 from kapataz.infrastructure.speech.pinning import SpeechModelUnavailableError
 from kapataz.infrastructure.speech.whisper_transcription import MAX_PROMPT_TOKENS, FasterWhisper
@@ -39,6 +40,38 @@ def test_por_defecto_whisper_falso():
 def test_whisper_necesita_modelo():
     with pytest.raises(ValidationError, match="VOICE_MODEL"):
         make_settings(voice_backend="whisper")
+
+
+def test_kapataz_voz_se_configura_sin_los_secretos_de_la_app():
+    # D1: kapataz-voz solo transcribe. Compose no le pasa el .env y su
+    # configuración no pide la clave de sesión, la firma de las propuestas ni
+    # las claves de Claude o del SMTP, ni siquiera en producción.
+    settings = VoiceWorkerSettings(
+        _env_file=None,
+        app_env="production",
+        database_url="postgresql://kapataz_app:x@kapataz-db:5432/kapataz",
+        voice_backend="whisper",
+        voice_model="base",
+    )
+
+    assert settings.voice_model == "base"
+    assert not {
+        "secret_key",
+        "pending_action_secret",
+        "anthropic_api_key",
+        "smtp_password",
+        "database_migration_url",
+    } & set(VoiceWorkerSettings.model_fields)
+
+
+def test_kapataz_voz_con_whisper_necesita_modelo():
+    with pytest.raises(ValidationError, match="VOICE_MODEL"):
+        VoiceWorkerSettings(
+            _env_file=None,
+            app_env="local",
+            database_url="postgresql://kapataz_app:x@localhost:5432/kapataz",
+            voice_backend="whisper",
+        )
 
 
 @pytest.mark.owasp("LLM03")
