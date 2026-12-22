@@ -38,11 +38,12 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - Fase 4c (22/12/2026): un presupuesto no se envía sin «Mis datos» (basta el nombre). El 422 `faltan-datos-para-enviar` lleva el código nuevo `issuer`, que también da el resumen de envío; `has_issuer` desaparece de la API. En la SPA, el panel de lo que falta lleva a «Mis datos» y vuelve a la vista previa, y la hoja ya no avisa. `Quote.send` exige las partes. `docs/07` (§6.3, CA-PR-122) y `docs/08` (E10) al día. La sección «Bloque 8» de `docs/pendientes.md`, borrada.
   - Última verificación completa (fase 4c): 5200 pruebas del backend con PostgreSQL y 14 saltadas (la suite entera dio 3 fallos de la regla nueva en dos ficheros de integración; arreglados, esos dos ficheros se repitieron en verde), cobertura de `domain/` del 99 %, estáticas, trazabilidad y OpenAPI en verde; frontend con type-check, eslint, Prettier, 787 pruebas y build en verde.
   - Puesta a punto de Claude Code (22/12/2026), sin cambios en la aplicación: comandos de `CLAUDE.md` iguales a los del CI, commit local por fase en `CLAUDE.md`, skill `kapataz-verificar` (eslint sin avisos, Prettier con `--end-of-line auto` y Trivy sobre una copia de lo versionado), descripciones de los agentes, `.claude/settings.json` (permisos) y `.claude/rules/` (backend, frontend, IA y pruebas). El plan ya no copia los agentes ni `CLAUDE.md`. Detalle en Engram `proceso/puesta-a-punto-claude-code`.
+  - Al abrir el PR, el CI dio dos fallos de seguridad que no se ven en local con la skill: Semgrep (falsos positivos de `text()` con constantes, con `nosemgrep`) y pip-audit (CVE-2026-137940 de Pillow, sin corrección; excepción aprobada por Borja y apuntada en `docs/pendientes.md`).
 - **Al desplegar el Bloque 8:** `REAL_INVOICING_ENABLED` se queda en `false`; con `true`, la aplicación no arranca. Variables nuevas: `SYSTEM_PRODUCER_NAME`, `SYSTEM_PRODUCER_TAX_ID` (vacía, se usa un NIF ficticio) e `INSTALLATION_NUMBER`. Tras la migración 0024, un `kapataz-admin reindex` por cuenta para indexar las facturas ya emitidas.
 
 ## Siguiente acción
 
-Bloque 8 terminado en la rama. Falta el PR único contra `main`: el push lo pide Borja. Después, con el CI en verde, el PR de documentación del README (tabla de estado) desde `main`.
+PR #18 del Bloque 8 abierta contra `main`, con el CI en verde (`11876e0`). Falta que Borja la integre. Después, desde `main`, el PR de documentación del README (tabla de estado), que lleva también este `HANDOFF.md` al día con el Bloque 8 integrado.
 
 ## Pendiente
 
