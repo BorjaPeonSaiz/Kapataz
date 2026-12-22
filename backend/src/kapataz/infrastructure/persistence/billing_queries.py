@@ -116,7 +116,8 @@ STATEMENT_TIMEOUT: Final = "2s"
 QUERY_CANCELED: Final = "57014"
 
 # Una fila por saldo pendiente: la de la factura que lo lleva (ADR-037).
-_UNPAID = text(
+# Solo se interpolan constantes; los datos van como parámetros.
+_UNPAID = text(  # nosemgrep
     f"""{BALANCES_CTE}
     SELECT i.id, i.series, i.issue_year, i.number, i.issue_date, i.customer_id,
            c.name AS customer_name, {BALANCE_COLUMNS},

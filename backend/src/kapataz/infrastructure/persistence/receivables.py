@@ -104,7 +104,7 @@ class SqlReceivables:
                 "at": after.at,
                 "after_id": after.id,
             }
-        # Solo se interpolan las constantes de este módulo.
+        # Solo se interpolan las constantes de este módulo; los datos van como parámetros.
         query = f"""{_LISTED}
             SELECT l.*,
                    c.series AS carrier_series, c.issue_year AS carrier_year,
@@ -119,7 +119,8 @@ class SqlReceivables:
             ORDER BY l.section, l.sorted_at DESC, l.id DESC
             LIMIT :limit
         """  # noqa: S608
-        rows = await self._session.execute(text(query), parameters)
+        statement = text(query)  # nosemgrep
+        rows = await self._session.execute(statement, parameters)
         return tuple(_to_item(row) for row in rows)
 
     async def counts(self, *, search: str | None, today: date) -> Mapping[InvoiceFilter, int]:
@@ -128,16 +129,16 @@ class SqlReceivables:
             for wanted, condition in _CONDITIONS.items()
         )
         query = f"{_LISTED} SELECT {columns} FROM listed l"  # noqa: S608
-        row = (await self._session.execute(text(query), self._parameters(search, today))).one()
+        # Solo se interpolan las constantes de este módulo; los datos van como parámetros.
+        statement = text(query)  # nosemgrep
+        row = (await self._session.execute(statement, self._parameters(search, today))).one()
         return {wanted: getattr(row, f"{wanted.value}_count") for wanted in InvoiceFilter}
 
     async def overdue(self, *, today: date) -> OverdueSummary:
-        row = (
-            await self._session.execute(
-                text(f"{BALANCES_CTE} {_OVERDUE}"),
-                balance_parameters(self._scope.tenant_id, today),
-            )
-        ).one()
+        # Solo se interpolan constantes; los datos van como parámetros.
+        statement = text(f"{BALANCES_CTE} {_OVERDUE}")  # nosemgrep
+        parameters = balance_parameters(self._scope.tenant_id, today)
+        row = (await self._session.execute(statement, parameters)).one()
         return OverdueSummary(count=row.total, amount=cents_to_money(int(row.amount)))
 
     def _parameters(self, search: str | None, today: date) -> dict[str, object]:

@@ -201,7 +201,7 @@ def _upgrade_professional() -> None:
         sa.Column(
             "invoice_series",
             sa.String(length=10),
-            server_default=sa.text(f"'{DEFAULT_SERIES}'"),
+            server_default=DEFAULT_SERIES,
             nullable=False,
         ),
     )
