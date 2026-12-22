@@ -18,10 +18,6 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Cuentas de cortesía: hoy se crean como cuenta normal (`tenants.kind = 'standard'`; el CHECK de la migración 0001 solo admite `standard` y `demo`). El glosario (30/11/2026) recoge ese estado. Propuesta de `arquitecto-python`: añadir `courtesy` a `TenantKind` y al CHECK cuando llegue el paso al espacio de demostración (RN-13, RF-CF-04), con su migración, el trigger `tenants_check_hierarchy` (hoy el padre de un `demo` tiene que ser `standard`) y el glosario a la vez.
 - S7-04 (revisión de seguridad del Bloque 7, `seguridad-ia`, 15/12/2026, media): `KZQ02` impide borrar las versiones enviadas de un presupuesto y sus líneas, también en una demo, así que el vaciado fallaría en cuanto hubiera una. Necesita la misma excepción controlada que las facturas emitidas, con una prueba del vaciado con presupuestos enviados. Para el borrado de una cuenta, Bloque 10.
 
-## Bloque 9 (voz)
-
-- Memoria del worker con Whisper (`arquitecto-python`, cierre de ADR-007, 02/12/2026). Desde el Bloque 5, el worker carga jina (unos 0,7 GiB), spaCy y Tesseract, con un límite de 2 GiB. Hay que medir si Whisper cabe junto a ellos o si la transcripción va en un worker o una cola aparte (ADR-011, ADR-026).
-
 ## Bloque 9b (fotos de documentos y compras a proveedores)
 
 Alcance y decisiones aprobadas por Borja el 16/12/2026: `docs/propuestas/01-fotos-y-compras.md`.
@@ -173,9 +169,9 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 ## En el bloque al que afecte cada una
 
 - Lectura de lo emitido: los objetos de valor se siguen validando al leer (`TaxRate`, longitudes de líneas, partes, número y `SystemInfo`, dígito de control del NIF; `BillingRecord` se reconstruye con su constructor); endurecerlos rompería la lectura. Si cambia el cálculo de importes (ADR-009), las emitidas dejarán de cargarse: antes hará falta un ADR que haga de los importes guardados la fuente de verdad. Un borrador que incumpla una regla endurecida no se puede abrir: leerlo e informar de qué incumple. Revisar si `quote_repository.py` tiene el mismo patrón con las versiones enviadas.
-- 17 propuestas de seguridad abiertas (`docs/03-modelo-amenazas.md` §8; P-14 ya resuelta, y P-06 y P-15 desde el cierre parcial de ADR-030, 09/12/2026).
+- 16 propuestas de seguridad abiertas (`docs/03-modelo-amenazas.md` §8; P-14 ya resuelta, P-06 y P-15 desde el cierre parcial de ADR-030, 09/12/2026, y P-05 retirada en el Bloque 9, 22/12/2026).
 - Umbrales de evaluación sin fijar (`docs/04-evaluacion-ia.md`).
-- 13 preguntas de diseño abiertas (`docs/02-arquitectura.md`, §Diseño).
+- 12 preguntas de diseño abiertas (`docs/02-arquitectura.md`, §Diseño; la 11, de la voz, resuelta en el Bloque 9).
 - npm: quedan 5 vulnerabilidades moderadas en herramientas de desarrollo (`@vue/test-utils` → `js-beautify` → `editorconfig`/`glob`/`minimatch`), que solo se arreglan con `npm audit fix --force` (30/11/2026; eran 14). Borja, 30/11/2026: sin `--force`. Se espera a una versión nueva de `@vue/test-utils` y se revisa en cada bloque.
 - pip-audit ignora CVE-2026-137940 (Pillow 13.0.0, sin versión corregida al 22/12/2026) en el CI y en la skill `kapataz-verificar`. Solo afecta a la división y el módulo de `ImageMath` con una imagen TIFF manipulada, y Kapataz no usa `ImageMath`. Borja, 22/12/2026: excepción aprobada. Al salir la versión corregida, subir Pillow y quitar `--ignore-vuln`. Si antes se empieza a usar `ImageMath`, revisarlo.
 

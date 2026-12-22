@@ -195,9 +195,9 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 
 | ID | Requisito |
 |---|---|
-| RF-VO-01 | Botón de micrófono en el chat; el usuario mantiene pulsado o pulsa para empezar y parar. |
-| RF-VO-02 | La transcripción se hace en el servidor de Kapataz con Whisper y se muestra editable antes de enviarse. |
-| RF-VO-03 | El audio se borra del servidor al terminar la transcripción; no se conserva ni se envía a terceros. |
+| RF-VO-01 | Botón de micrófono en el chat: se pulsa para empezar a grabar y otra vez para parar, y se puede cancelar. Cada grabación dura como mucho 60 s, y el texto transcrito se añade al que ya hay en la caja. Si el chat no está disponible (cuenta en solo lectura o asistente en pausa), no se ofrece el micrófono. |
+| RF-VO-02 | La transcripción se hace en el servidor de Kapataz con Whisper, solo en español, y se muestra editable en la caja del chat; nunca se envía sola. El navegador sube el audio como WAV PCM de 16 kHz y un canal. |
+| RF-VO-03 | El audio espera en memoria, nunca en disco, y se borra del servidor al terminar la transcripción, también si falla; no se conserva ni se envía a terceros. El texto transcrito se borra del servidor al entregarlo o, como mucho, a los 15 minutos. |
 | RF-VO-04 | El sistema reconoce vocabulario de oficio (diferencial, magnetotérmico, rozas, alicatado, solera…) mediante un prompt inicial de Whisper configurable. |
 
 #### Configuración y datos del profesional (RF-CF)
@@ -379,6 +379,7 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 | Registro de facturación | Registro encadenado de cada emisión, según Verifactu | `BillingRecord` |
 | Herramienta | Función que el agente puede invocar, de lectura o de escritura (§4.6) | `ToolSpec`, con su nombre `ToolName`, en el catálogo `TOOL_CATALOG` |
 | Conversación | Mensajes entre un usuario y el agente, con su texto real; se guardan 90 días | tabla `conversations` y `conversation_messages` (`ConversationId`) |
+| Transcripción | Texto que Whisper saca de un audio dictado en el chat. Se entrega una sola vez, para que el usuario lo revise en la caja antes de enviarlo, y después se borra del servidor; de ella solo quedan la duración y el estado, que cuentan para el límite diario de audio (RF-VO-03, ADR-011) | `Transcription`, tabla `transcriptions`; el puerto, `TranscriptionPort` |
 | Turno del agente | Lo que hace el agente para responder un mensaje: llamadas al modelo y a herramientas, con su traza y su resultado | tabla `agent_runs` (`AgentRunId`, `AgentRunOutcome`); cada llamada a una herramienta, en `agent_steps` |
 | Lista blanca del turno | Herramientas que el servidor deja ejecutar en un turno, dentro de la lista fija que se ofrece en la ruta (ADR-019) | `TurnToolPolicy` |
 | Propuesta (acción pendiente) | Escritura que propone el agente y que solo se hace si el usuario la confirma en la interfaz; firmada y con caducidad (RN-04, ADR-018) | `PendingAction`; lo que creó al ejecutarse, `ExecutionResult` |

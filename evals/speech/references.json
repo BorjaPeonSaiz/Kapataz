@@ -1,0 +1,538 @@
+{
+  "schema_version": 1,
+  "language": "es",
+  "description": "Referencias de la evaluación de la voz (Bloque 9, docs/04-evaluacion-ia.md §4.6). Frases inventadas, sin datos reales: los nombres y la calle son ficticios. Los números van en letra, como se dicen. Los audios no están en el repositorio.",
+  "phrases": [
+    {
+      "id": "frase-01",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Hazme un presupuesto para Ana Gil: tres puntos de luz sencillos y dos bases de enchufe de dieciséis amperios en el salón.",
+      "trade_terms": [
+        "puntos de luz",
+        "bases de enchufe",
+        "amperios"
+      ]
+    },
+    {
+      "id": "frase-02",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Cambiar el diferencial del cuadro general por uno de cuarenta amperios y treinta miliamperios.",
+      "trade_terms": [
+        "diferencial",
+        "cuadro general",
+        "amperios",
+        "miliamperios"
+      ]
+    },
+    {
+      "id": "frase-03",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Añade cuatro magnetotérmicos de dieciséis amperios y uno de veinticinco para la placa de la cocina.",
+      "trade_terms": [
+        "magnetotérmicos",
+        "amperios"
+      ]
+    },
+    {
+      "id": "frase-04",
+      "trade": "electricista",
+      "kind": "consulta",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "¿Cuánto cobré el año pasado por los certificados de instalación eléctrica?",
+      "trade_terms": [
+        "certificados de instalación eléctrica"
+      ]
+    },
+    {
+      "id": "frase-05",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Abrir rozas en la pared del pasillo para pasar el tubo corrugado de veinte milímetros.",
+      "trade_terms": [
+        "rozas",
+        "tubo corrugado"
+      ]
+    },
+    {
+      "id": "frase-06",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Pon una toma de tierra con pica de dos metros y arqueta de registro.",
+      "trade_terms": [
+        "toma de tierra",
+        "pica",
+        "arqueta"
+      ]
+    },
+    {
+      "id": "frase-07",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Presupuesto de reforma eléctrica de cocina con línea independiente de seis milímetros cuadrados para el horno.",
+      "trade_terms": [
+        "línea independiente",
+        "milímetros cuadrados"
+      ]
+    },
+    {
+      "id": "frase-08",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Ocho focos empotrables LED en el falso techo del baño, con su caja de empotrar.",
+      "trade_terms": [
+        "focos empotrables",
+        "falso techo"
+      ]
+    },
+    {
+      "id": "frase-09",
+      "trade": "electricista",
+      "kind": "consulta",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "¿Qué precio suelo poner al punto de luz conmutado?",
+      "trade_terms": [
+        "punto de luz conmutado"
+      ]
+    },
+    {
+      "id": "frase-10",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Revisión de la instalación de la comunidad: cuadros, alumbrado de escalera y garaje.",
+      "trade_terms": [
+        "alumbrado"
+      ]
+    },
+    {
+      "id": "frase-11",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Sustituir la placa del portero automático de dos líneas con su alimentador y el abrepuertas.",
+      "trade_terms": [
+        "portero automático",
+        "alimentador",
+        "abrepuertas"
+      ]
+    },
+    {
+      "id": "frase-12",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Dos detectores de presencia en el rellano y en el cuarto de contadores.",
+      "trade_terms": [
+        "detectores de presencia",
+        "contadores"
+      ]
+    },
+    {
+      "id": "frase-13",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "ruido",
+      "text": "Treinta metros de cable de dos coma cinco y quince de seis, todo de cobre flexible.",
+      "trade_terms": [
+        "cobre flexible"
+      ]
+    },
+    {
+      "id": "frase-14",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "ruido",
+      "text": "Una hora y media de oficial y otra hora de ayudante para el tendido de la línea.",
+      "trade_terms": [
+        "oficial",
+        "ayudante",
+        "tendido"
+      ]
+    },
+    {
+      "id": "frase-15",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "ruido",
+      "text": "Seis paneles LED de sesenta por sesenta para la oficina, con su driver.",
+      "trade_terms": [
+        "paneles led",
+        "driver"
+      ]
+    },
+    {
+      "id": "frase-16",
+      "trade": "electricista",
+      "kind": "consulta",
+      "length": "corta",
+      "condition": "ruido",
+      "text": "¿Cuánto me debe todavía Reformas López de la factura de marzo?",
+      "trade_terms": []
+    },
+    {
+      "id": "frase-17",
+      "trade": "electricista",
+      "kind": "consulta",
+      "length": "corta",
+      "condition": "exterior",
+      "text": "El diferencial salta cuando enchufan la lavadora; apunta revisar el aislamiento del circuito.",
+      "trade_terms": [
+        "diferencial",
+        "aislamiento",
+        "circuito"
+      ]
+    },
+    {
+      "id": "frase-18",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "exterior",
+      "text": "Desplazamiento a domicilio y reparación de avería eléctrica en la cocina, sin material.",
+      "trade_terms": [
+        "desplazamiento",
+        "avería eléctrica"
+      ]
+    },
+    {
+      "id": "frase-19",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Presupuesto para Luis Moreno: demolición de tabique de ladrillo y retirada de escombros con contenedor.",
+      "trade_terms": [
+        "demolición",
+        "tabique",
+        "escombros",
+        "contenedor"
+      ]
+    },
+    {
+      "id": "frase-20",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Alicatado de paredes del baño, unos dieciocho metros cuadrados, con el azulejo que pone el cliente.",
+      "trade_terms": [
+        "alicatado",
+        "metros cuadrados",
+        "azulejo"
+      ]
+    },
+    {
+      "id": "frase-21",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Solado de gres porcelánico en la cocina, doce metros cuadrados, con cemento cola flexible.",
+      "trade_terms": [
+        "solado",
+        "gres porcelánico",
+        "metros cuadrados",
+        "cemento cola"
+      ]
+    },
+    {
+      "id": "frase-22",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Solera de hormigón de quince centímetros con mallazo electrosoldado en el patio.",
+      "trade_terms": [
+        "solera",
+        "hormigón",
+        "mallazo electrosoldado"
+      ]
+    },
+    {
+      "id": "frase-23",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Recrecido de mortero autonivelante de cuatro centímetros antes de poner el suelo.",
+      "trade_terms": [
+        "recrecido",
+        "mortero autonivelante"
+      ]
+    },
+    {
+      "id": "frase-24",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Enfoscado maestreado de las paredes del garaje con mortero de cemento.",
+      "trade_terms": [
+        "enfoscado maestreado",
+        "mortero"
+      ]
+    },
+    {
+      "id": "frase-25",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Trasdosado de placa de yeso laminado en la pared que da a la calle.",
+      "trade_terms": [
+        "trasdosado",
+        "yeso laminado"
+      ]
+    },
+    {
+      "id": "frase-26",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Levantar un tabique de ladrillo hueco doble para separar el dormitorio.",
+      "trade_terms": [
+        "tabique",
+        "ladrillo hueco doble"
+      ]
+    },
+    {
+      "id": "frase-27",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Impermeabilización de la terraza con lámina asfáltica de doble capa.",
+      "trade_terms": [
+        "impermeabilización",
+        "lámina asfáltica"
+      ]
+    },
+    {
+      "id": "frase-28",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Montar andamio tubular dos semanas para arreglar la fachada.",
+      "trade_terms": [
+        "andamio tubular",
+        "fachada"
+      ]
+    },
+    {
+      "id": "frase-29",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "Ayudas de albañilería al electricista: abrir y tapar rozas y recibir las cajas.",
+      "trade_terms": [
+        "ayudas de albañilería",
+        "rozas"
+      ]
+    },
+    {
+      "id": "frase-30",
+      "trade": "albanil",
+      "kind": "consulta",
+      "length": "corta",
+      "condition": "silencio",
+      "text": "¿Cuánto cobro normalmente por metro cuadrado de alicatado?",
+      "trade_terms": [
+        "metro cuadrado",
+        "alicatado"
+      ]
+    },
+    {
+      "id": "frase-31",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "ruido",
+      "text": "Diez sacos de cemento gris, un metro cúbico de arena de río y doscientos ladrillos.",
+      "trade_terms": [
+        "cemento gris",
+        "metro cúbico",
+        "arena de río"
+      ]
+    },
+    {
+      "id": "frase-32",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "ruido",
+      "text": "Colocación de bordillo de hormigón en la entrada, unos veinticinco metros lineales.",
+      "trade_terms": [
+        "bordillo",
+        "hormigón",
+        "metros lineales"
+      ]
+    },
+    {
+      "id": "frase-33",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "ruido",
+      "text": "Una jornada de oficial de primera y otra de peón para rejuntar el suelo del salón.",
+      "trade_terms": [
+        "oficial de primera",
+        "peón",
+        "rejuntar"
+      ]
+    },
+    {
+      "id": "frase-34",
+      "trade": "albanil",
+      "kind": "consulta",
+      "length": "corta",
+      "condition": "ruido",
+      "text": "¿Qué presupuestos tengo pendientes de aceptar del mes pasado?",
+      "trade_terms": []
+    },
+    {
+      "id": "frase-35",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "exterior",
+      "text": "Picar el alicatado viejo de la cocina y sanear la pared antes de alicatar.",
+      "trade_terms": [
+        "picar",
+        "alicatado",
+        "sanear",
+        "alicatar"
+      ]
+    },
+    {
+      "id": "frase-36",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "corta",
+      "condition": "exterior",
+      "text": "Reparar la grieta del muro de carga con malla y mortero de reparación.",
+      "trade_terms": [
+        "grieta",
+        "muro de carga",
+        "mortero"
+      ]
+    },
+    {
+      "id": "frase-37",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "larga",
+      "condition": "silencio",
+      "text": "Presupuesto para la comunidad de la calle del Pino: revisión completa del cuadro general, cambio de los dos diferenciales y de seis magnetotérmicos, ocho puntos de luz nuevos en la escalera con un detector de presencia en cada rellano, sustitución de la placa del portero automático y medición de la toma de tierra. Añade el certificado de instalación eléctrica y dos jornadas de oficial con su ayudante. Los precios, los de siempre.",
+      "trade_terms": [
+        "cuadro general",
+        "diferenciales",
+        "magnetotérmicos",
+        "puntos de luz",
+        "detector de presencia",
+        "portero automático",
+        "toma de tierra",
+        "certificado de instalación eléctrica",
+        "oficial",
+        "ayudante"
+      ]
+    },
+    {
+      "id": "frase-38",
+      "trade": "electricista",
+      "kind": "presupuesto",
+      "length": "larga",
+      "condition": "ruido",
+      "text": "Reforma eléctrica de un piso de setenta metros: cuadro nuevo de dieciocho módulos con interruptor general, diferencial y un magnetotérmico por circuito; veinte puntos de luz, de ellos cuatro conmutados; treinta bases de enchufe de dieciséis amperios y una toma de veinticinco para la placa, todo con tubo corrugado y cable libre de halógenos. Las rozas y el tapado van a cargo del albañil. Calcula también el desplazamiento y el boletín.",
+      "trade_terms": [
+        "módulos",
+        "interruptor general",
+        "diferencial",
+        "magnetotérmico",
+        "puntos de luz",
+        "conmutados",
+        "bases de enchufe",
+        "amperios",
+        "tubo corrugado",
+        "libre de halógenos",
+        "rozas",
+        "desplazamiento",
+        "boletín"
+      ]
+    },
+    {
+      "id": "frase-39",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "larga",
+      "condition": "silencio",
+      "text": "Reforma de baño para Marta Ruiz: demoler el alicatado y el suelo viejos, retirar los escombros con contenedor, recrecido de mortero autonivelante, impermeabilizar la zona de la ducha, solar con gres porcelánico unos cinco metros cuadrados y alicatar las paredes hasta el techo, unos veintidós metros. Incluye ayudas al fontanero y al electricista, cemento cola flexible y rejuntado. Calcula tres jornadas de oficial y dos de peón.",
+      "trade_terms": [
+        "alicatado",
+        "escombros",
+        "contenedor",
+        "recrecido",
+        "mortero autonivelante",
+        "impermeabilizar",
+        "gres porcelánico",
+        "metros cuadrados",
+        "alicatar",
+        "cemento cola",
+        "rejuntado",
+        "oficial",
+        "peón"
+      ]
+    },
+    {
+      "id": "frase-40",
+      "trade": "albanil",
+      "kind": "presupuesto",
+      "length": "larga",
+      "condition": "exterior",
+      "text": "Obra en el patio de una casa de pueblo: picar la solera vieja y hacer una nueva de hormigón de quince centímetros con mallazo, colocar bordillo en todo el perímetro, unos treinta metros lineales, y levantar un murete de ladrillo hueco doble con enfoscado por las dos caras. Pon también el andamio una semana para la fachada y la impermeabilización del tejadillo con lámina asfáltica. Y dime qué precio cobré la última vez por la solera.",
+      "trade_terms": [
+        "picar",
+        "solera",
+        "hormigón",
+        "mallazo",
+        "bordillo",
+        "metros lineales",
+        "murete",
+        "ladrillo hueco doble",
+        "enfoscado",
+        "andamio",
+        "fachada",
+        "impermeabilización",
+        "tejadillo",
+        "lámina asfáltica"
+      ]
+    }
+  ]
+}

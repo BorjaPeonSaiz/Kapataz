@@ -5,6 +5,7 @@
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-11, RNF-01, RNF-12 (protección del servicio y de los datos); OWASP A03 y LLM03 (ADR-021)
 - **Se cierra en:** Bloque 1. Cerrado el 12/11/2026 (ver «Cierre en el Bloque 1»).
+- **Modificado:** 2026-12-22. Borja aprueba la dependencia nueva `faster-whisper` y que el modelo de Whisper vaya dentro de la imagen, fijado con su huella (D10 y D12 de la propuesta 03 del Bloque 9). Ver «Bloque 9: Whisper». Sin cambios en la decisión.
 
 ## Contexto
 
@@ -93,3 +94,13 @@ Queda para su bloque:
 - **SBOM** (job `sbom-y-auditoria`): con la primera release, la 1.0.0 (ADR-032).
 - **Huella de modelos locales** (`test_llm03_huella_modelos_locales`): cuando entren los modelos (Bloques 4, 5 y 9).
 - **Revisión de licencias** de dependencias y modelos: antes de la Parte II.
+
+## Bloque 9: Whisper
+
+Propuesta 03 del Bloque 9, D10 y D12 ([`docs/propuestas/03-bloque-9-voz.md`](../propuestas/03-bloque-9-voz.md)), aprobada por Borja el 22/12/2026.
+
+- **Dependencia nueva: `faster-whisper`.** Trae `ctranslate2` (el motor del modelo) y `av` (PyAV, con FFmpeg dentro de su rueda). `onnxruntime` (el filtro de silencios), `tokenizers` y `huggingface-hub` ya estaban por fastembed. Para el WER no entra ninguna: el script es propio.
+- **PyAV no abre audio de fuera.** `faster-whisper` lo usa para decodificar cuando recibe un fichero. Kapataz le pasa las muestras ya leídas del WAV con la biblioteca estándar, nunca un fichero, así que FFmpeg no toca nada que suba un usuario (ADR-011, D2). Una regla de import-linter limita `faster_whisper`, `ctranslate2` y `av` a `kapataz.infrastructure.speech`, como las de fastembed.
+- **Modelo fijado.** El elegido en la fase 2.2 entra en la imagen con la revisión exacta de su repositorio (un commit, nunca una rama) y la SHA-256 de cada fichero, como los embeddings (`pinned_models.toml`): el build descarga con `ADD --checksum` y el adaptador comprueba las huellas antes de cargar. `kapataz-voz` arranca sin red y con Hugging Face en modo sin conexión. `test_llm03_huella_modelos_locales` lo cubre.
+- **Licencias,** a confirmar en la revisión de antes de la Parte II: los pesos de Whisper y `faster-whisper` y `ctranslate2` se publican con licencia MIT; la rueda de PyAV lleva FFmpeg, cuya licencia depende de cómo se compila, y hay que comprobar cuál es.
+- **Auditoría.** `pip-audit` y Trivy cubren las dependencias nuevas sin cambios en el CI; la imagen crece entre unos 150 MB y 1,6 GB según el modelo (D10).

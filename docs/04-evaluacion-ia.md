@@ -71,7 +71,7 @@ A esto se suma la **estabilidad** de la Fase 4: tres ejecuciones con la misma co
 | Batería de inyección | `evals/security/` | Fase 7 (LLM01) |
 | Dataset de fugas | `evals/privacy/holdout/`: lote de reserva de RNF-17 (verdad de referencia de sus PDF, textos libres, cuentas de evaluación y manifiesto). Sus PDF están en `samples/holdout/` | Propuesta de este documento; lote generado en el Bloque 4 |
 | Dataset de recuperación | `evals/retrieval/` | Propuesta de este documento |
-| Referencias de voz | `evals/speech/` | Propuesta de este documento |
+| Referencias de voz | `evals/speech/`: las 40 frases y su manifiesto; los audios, solo en local | Propuesta de este documento; frases escritas en el Bloque 9 |
 | Detalle bruto de cada ejecución | A fijar en el Bloque 4 | — |
 
 ### 3.2 Marcadores de pytest
@@ -568,16 +568,16 @@ Repeticiones: 3 para el nivel elegido. Semilla y versión del prompt: las de 4.1
 
 **Qué mide.** La calidad y el tiempo de la transcripción con faster-whisper en nuestro servidor, con el vocabulario de oficio.
 
-**Requisitos.** RF-VO-02, RF-VO-04, RNF-14 y criterio de terminado del Bloque 9. ADR-011.
+**Requisitos.** RF-VO-02, RF-VO-04, RNF-14 y criterio de terminado del Bloque 9. ADR-011, con sus «Precisiones del Bloque 9», y propuesta 03 (D10 y D11, Borja, 22/12/2026).
 
 **Dataset.**
 
 | Aspecto | Valor |
 |---|---|
-| Ubicación | Texto de referencia en `evals/speech/`. Dónde se guardan los audios se decide en el Bloque 9: son la voz del usuario y no deberían ir a un repositorio público |
-| Tamaño | 30–50 grabaciones (Bloque 9) |
-| Construcción | El usuario graba frases de oficio con el móvil, con el vocabulario técnico (diferencial, magnetotérmico, rozas, alicatado, solera…). Se anotan las condiciones de cada grabación (móvil, ruido). Hace falta al menos un audio de 30 s para RNF-14 |
-| Verdad de referencia | El texto que lee el usuario, revisado para que coincida con lo que dijo |
+| Ubicación | Referencias en `evals/speech/references.json`, con su manifiesto. Los audios, en `evals/speech/audio/`, solo en local: git los ignora porque son la voz de Borja (D11) |
+| Tamaño | 40 grabaciones: 36 frases cortas y 4 largas, de unos 30 s, para RNF-14. 20 de electricista y 20 de albañil; 34 dictan un presupuesto y 6 son consultas |
+| Construcción | Frases escritas por nosotros, sin datos reales, con los conceptos de los catálogos sintéticos y el vocabulario de oficio (diferencial, magnetotérmico, rozas, alicatado, solera…). Borja las graba con su móvil: 26 en silencio, 9 con ruido de fondo y 5 en la calle o en el coche. Instrucciones en `evals/speech/README.md` |
+| Verdad de referencia | El texto de cada frase, con los números en letra, como se dicen. Si al grabar se dice otra cosa, se repite la grabación |
 
 **Métricas.**
 
@@ -587,20 +587,21 @@ Repeticiones: 3 para el nivel elegido. Semilla y versión del prompt: las de 4.1
   WER = (S + D + I) / N
   ```
 
-  `S`, `D` e `I`: sustituciones, borrados e inserciones de palabras sumados en todas las grabaciones; `N`: palabras de las referencias. Normalización: minúsculas, sin signos de puntuación. Cómo se tratan los números («tres» frente a «3») se fija en el Bloque 9. Se anota también la distribución por grabación.
+  `S`, `D` e `I`: sustituciones, borrados e inserciones de palabras sumados en todas las grabaciones; `N`: palabras de las referencias. Normalización: minúsculas, sin signos de puntuación, y las cifras y los símbolos que escriba Whisper (`3`, `2,5`, `€`, `%`, `m²`) pasados a letra con una tabla propia, sin dependencias (Bloque 9, V10 de `docs/09-diseno-voz.md`). Se anota también el WER sin pasar las cifras a letra, y la distribución por grabación y por condición.
 - **Acierto en vocabulario de oficio:** % de apariciones de los términos de la lista transcritas exactamente.
 - Las dos, con y sin prompt inicial de vocabulario (RF-VO-04).
-- **Tiempo (RNF-14):** desde que el audio de 30 s entra en el worker hasta que la transcripción está disponible, con la cola vacía y con varias transcripciones en cola. Se anotan p50, p95 y máximo, y aparte la espera en cola.
+- **Modelos:** `base`, `small` y `large-v3-turbo` de faster-whisper, en int8, cada uno con 1 y 2 CPU (D10). Borja elige con las cifras el de menor error que cumpla RNF-14.
+- **Tiempo (RNF-14):** desde que el audio de unos 30 s entra en `kapataz-voz` hasta que la transcripción está disponible, con la cola vacía y con 2 transcripciones en cola (V11). Se anotan p50, p95 y máximo, y aparte la espera en cola. En el portátil, con los límites de CPU y memoria del contenedor; en el servidor de referencia, en el Bloque 12.
 
 **Umbrales.** WER: sin umbral. Se mide y se anota; no se declara aprobado ni suspenso mientras la especificación no fije un valor (decisión abierta 3 del plan de verificación). RNF-14: 30 s de audio en < 15 s en el servidor de referencia; con la lectura literal, cada medida. Número de transcripciones en cola para la prueba: a fijar en el Bloque 9.
 
 **Protocolo.**
 
-1. Comprobar el hash de las referencias y de los audios.
-2. Anotar el tamaño del modelo de Whisper, su huella, el tipo de cómputo y el prompt inicial.
-3. Transcribir todas las grabaciones con y sin prompt inicial por el caso de uso real.
+1. Comprobar el hash de las referencias (`manifest.json`) y anotar el de cada audio.
+2. Anotar el tamaño del modelo de Whisper, su huella, el tipo de cómputo, las CPU del contenedor y el prompt inicial.
+3. Convertir cada grabación del móvil a WAV de 16 kHz y un canal, como hace el navegador (la conversión, con PyAV, solo en la herramienta de evaluación y sobre audio propio), y transcribirlas todas con y sin prompt inicial por el caso de uso real.
 4. Calcular WER y acierto en vocabulario.
-5. Medir RNF-14 en el servidor de referencia, solo y con cola.
+5. Medir RNF-14 con las frases largas, solo y con cola: en el portátil con los límites del contenedor (Bloque 9) y en el servidor de referencia (Bloque 12).
 6. Comprobar que el audio se borra al terminar, también si falla (RF-VO-03).
 7. Anotar el registro y los resultados.
 
@@ -1152,9 +1153,9 @@ Valores que el plan no fija y que esta metodología deja abiertos. Los cierra el
 | 11 | Perfil de cuenta típica al mes y precio de la cuota para comparar el coste | 6 |
 | 12 | Latencia simulada por `FakeLlm` en la carga de RNF-16 | Fase 8 |
 | 13 | RNF-07 solo cita la selección de herramienta; el umbral de parámetros (≥ 90 %) está en la Fase 4 y en los criterios de salida, no en la especificación | 0 o 6 |
-| 14 | WER sin umbral (decisión abierta 3) y tratamiento de los números al normalizar | 9 |
-| 15 | Dónde se guardan las grabaciones de voz del usuario | 9 |
-| 16 | Número de transcripciones en cola para medir RNF-14 | 9 |
+| 14 | WER sin umbral (decisión abierta 3) y tratamiento de los números al normalizar. **Números, en el Bloque 9 (22/12/2026):** referencias en letra y las cifras de Whisper pasadas a letra (§4.6, pendiente de que Borja confirme V10). El WER sigue sin umbral: se anota y Borja elige el modelo con las cifras (D10) | 9 |
+| 15 | ~~Dónde se guardan las grabaciones de voz del usuario~~ **Resuelto (22/12/2026, Borja, D11):** solo en local, en `evals/speech/audio/`, que git ignora | 9 |
+| 16 | Número de transcripciones en cola para medir RNF-14. **Propuesto en el Bloque 9 (22/12/2026):** 2, pendiente de que Borja confirme V11 | 9 |
 | 17 | Umbral de exclusión por MAD y tasa de detección de atípicos | 7 |
 | 18 | Dónde se guarda el detalle bruto de cada ejecución | 4 |
 | 19 | Con qué clave y espacio de trabajo de Anthropic se lanzan las evaluaciones manuales | 4 |

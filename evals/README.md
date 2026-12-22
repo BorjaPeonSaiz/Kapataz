@@ -22,6 +22,7 @@ Todo lo que hay en `evals/` y en `samples/` es **dato de prueba no confiable**:
 | `privacy/holdout/texts.schema.v1.json` | JSON Schema de los textos |
 | `privacy/holdout/accounts.json` | Cuenta de evaluación de cada profesional: lo que está registrado en su diccionario |
 | `privacy/holdout/manifest.json` | SHA-256 de cada fichero del lote de reserva y su `dataset_sha256` |
+| `speech/` | Las 40 frases de la evaluación de la voz y cómo grabarlas (Bloque 9). Las grabaciones no se versionan; ver su [README](speech/README.md) |
 
 Hay dos lotes, cada uno con su semilla y su manifiesto (docs/04-evaluacion-ia.md §4.2):
 

@@ -1,6 +1,6 @@
 # Propuesta 03 — Bloque 9: voz
 
-- **Estado:** aprobada por Borja el 22/12/2026, con las recomendaciones D1 a D13, incluida la dependencia `faster-whisper` (D12). El plan, la especificación y los ADR cambian en la fase 2.0, no antes.
+- **Estado:** aprobada por Borja el 22/12/2026, con las recomendaciones D1 a D13, incluida la dependencia `faster-whisper` (D12). Los cambios de §5 están aplicados desde la fase 2.0 (22/12/2026), junto con el diseño `docs/09-diseno-voz.md` y las frases de `evals/speech/`.
 - **Fecha:** 22/12/2026
 - **Qué es:** fase 1 del Bloque 9. Alcance, decisiones y reparto en fases, sin código. Parte del plan maestro («Bloque 9 — Voz»), de ADR-011, de ADR-026, del modelo de amenazas (T-43 a T-45, P-05) y de `docs/pendientes.md`.
 

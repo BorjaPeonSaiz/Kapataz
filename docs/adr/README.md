@@ -18,7 +18,7 @@ Ningún ADR aceptado cambia sin que `arquitecto-python` lo proponga y Borja lo a
 | [ADR-008](ADR-008-llm-falso-en-ci.md) | LLM falso determinista en CI; evaluaciones con Claude real fuera de CI | Aceptado | Bloque 0 |
 | [ADR-009](ADR-009-representacion-del-dinero.md) | Representación del dinero | Aceptado | Bloque 0 |
 | [ADR-010](ADR-010-lectura-generacion-pdf.md) | Lectura y generación de PDF | Aceptado | Bloque 0 |
-| [ADR-011](ADR-011-voz-faster-whisper.md) | Voz con faster-whisper en nuestro servidor | Aceptado | Bloque 0 |
+| [ADR-011](ADR-011-voz-faster-whisper.md) | Voz con faster-whisper en nuestro servidor | Aceptado | Bloque 9; RNF-14 en el servidor de referencia, en el Bloque 12 |
 | [ADR-012](ADR-012-facturacion-verifactu.md) | Facturación conforme a Verifactu | Propuesto | Bloque 12 |
 | [ADR-013](ADR-013-vue-servido-por-fastapi.md) | Vue 3 servido por FastAPI detrás de un proxy TLS | Aceptado | Bloque 0 |
 | [ADR-014](ADR-014-despliegue-docker-compose-vps-ue.md) | Despliegue con Docker Compose en un VPS de la UE | Aceptado | Bloque 12 |
