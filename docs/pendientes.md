@@ -206,6 +206,41 @@ Borja, 23/12/2026: el Bloque 9 se cierra sin las grabaciones de las 40 frases y 
 - **En la medida** (observación de la revisión de seguridad del Bloque 9): con silencio o ruido, Whisper puede devolver tal cual el prompt inicial (el vocabulario de oficio), que no está entre las alucinaciones conocidas. Si sale, tratarlo como `no-se-ha-entendido` (`classify_transcript`).
 - **Móvil real (fase 2.5):** presupuesto por voz de extremo a extremo en Android y en iOS (ADR-011, «Verificación»; ADR-027), en la misma sesión que la prueba del Bloque 1 (sección anterior). En Safari de iOS, comprobar que `OfflineAudioContext` de 16 kHz decodifica el MP4 grabado (`docs/09` §7). CA-VO-26 a 320 px y zoom 200 %, a mano; el automático va con CA-VO-28 en el Bloque 11. Si solo se puede probar un sistema, el otro sigue en esta excepción (criterio de terminado del Bloque 9).
 
+## Bloque 9: decisiones de la voz por confirmar
+
+Decisiones que se tomaron al desarrollar el Bloque 9 sin estar en la propuesta 03 ni en `docs/09`, y que Borja aún no ha confirmado. Salen de «Pendiente» de `HANDOFF.md` al integrar el bloque (PR #20, 23/12/2026). Si alguna cambia, el cambio va en el bloque que toque esa parte; la confirmada se borra de aquí.
+
+- **Fase 2.1**:
+  - 6 subidas por minuto y usuario (`MAX_TRANSCRIPTIONS_PER_MINUTE`).
+  - El tope diario cuenta todo audio aceptado, también el cancelado y el fallido.
+  - Las filas se borran cuando se crearon antes del día anterior (hora de Madrid).
+  - Solo se admite la cabecera WAV canónica de 44 bytes.
+  - El 409 `asistente-no-disponible` lleva `reason` (`limit_reached`, `unavailable`, `subscription_inactive`) y `period_end`.
+  - Cancelar una transcripción ya terminada entrega su texto y lo descarta; una fallida también se entrega una sola vez.
+  - Si el worker muere y la tarea vuelve a la cola, la transcripción queda fallida (`fallo-de-transcripcion`) en vez de repetirse.
+  - Lista de alucinaciones conocidas de Whisper (`application/use_cases/speech/hallucinations.py`), que cuentan como `no-se-ha-entendido`.
+  - `VOICE_AUDIO_DIR` por defecto `/run/kapataz-audio`.
+- **Fase 2.2a**:
+  - `VOICE_BACKEND=fake` por defecto, como `LLM_BACKEND`. En el Compose de la fase 2.3, `kapataz-voz` lleva `whisper`.
+  - numpy se usa directamente (pasar las muestras a `float32`) sin declararlo en `pyproject.toml`: llega con faster-whisper y fastembed.
+  - `beam_size` 5, el de faster-whisper; la evaluación lo anota y podría bajarse si no se llega a RNF-14.
+- **Fase 2.4a**:
+  - `asistente-no-disponible` con `reason: unavailable` (tope global o modelo caído) da el aviso de la voz «No se ha podido transcribir»: el del chat lleva un «Volver a intentarlo» que reenvía el último mensaje.
+  - Un 429 sin `Retry-After` dice «Espera 60 s».
+  - Un corte de red al consultar el estado no se da por fallo: se sigue preguntando cada segundo hasta que el servidor responde (o la caduca) o el usuario cancela.
+  - Un error del micrófono que no es permiso, falta de dispositivo ni dispositivo ocupado da «No se ha podido preparar el audio».
+  - Se puede dictar mientras el asistente responde: el texto cae en el campo y se envía después.
+- **Fase 2.3**:
+  - `kapataz-voz` no recibe el `.env`, sino solo `APP_ENV`, `DATABASE_URL` y las `VOICE_*` (`VoiceWorkerSettings`, base de `Settings`): era la única forma de cumplir D1 («no recibe secretos que no necesita») sin que `Settings` exigiera `SECRET_KEY`.
+  - El argumento de construcción se llama `VOICE_MODEL` y no `VOICE_MODEL_KEY` como el de embeddings: es a la vez el valor de la variable de la imagen, y con `KEY` Docker avisaba de un posible secreto.
+  - tmpfs del audio de 64 MiB (unas 33 grabaciones de 60 s en cola). Lleno, desde la 3b, 503 `voz-ocupada` con `Retry-After` (S9-02).
+  - `kapataz-voz` con 1 CPU, 1024m (reserva de 128m), 128 procesos, `start_period` de 60 s y `stop_grace_period` de 30 s.
+  - La imagen lleva los dos modelos (embeddings y Whisper) en todos los contenedores, aunque solo `kapataz-voz` cargue Whisper (D1: misma imagen).
+- **Fase 3a**: el rol de la voz no lee la columna `text` (más estricto que lo aprobado, «SELECT de columnas»); `kapataz-voz` con su propia app de procrastinate, sin periódicas; `10-roles.sh` repetido en cada `deploy.sh` y `local-up.sh`, y `--no-unlogged-table-data` ya en `backup-db.sh`. Riesgo que queda: `kapataz_voice` puede tomar, terminar o borrar tareas de otras colas (solo llevan identificadores; sin RLS en `procrastinate` no se acota más).
+- **Fase 3b**: `Retry-After: 30` y reserva de 2 MiB en el tmpfs; 4 subidas de audio a la vez y 2 por cuenta, con 5 s de espera (el 429 de los huecos es `demasiadas-peticiones`, como el del ritmo, y la SPA dice igual «Has dictado muchas veces seguidas»); la comprobación de `fake` en producción en `build_transcriber` y no en los ajustes. No se ha hecho lo opcional de S9-02: que el worker pare entre trozos al ver la transcripción cancelada, y que la api rechace subidas con el latido de `kapataz-voz` viejo.
+- **Fase 4a**: R9-B-14 va en el Bloque 11, junto a R8-B-08, y no en el 12 como decía el reparto; en la evaluación, un texto de más de 4.000 caracteres cuenta como fallo, como en la app, pero su WER se calcula igual.
+- **Fase 4b**: el tope de 2 s de `logout` esperando el `DELETE`; R9-F-14 va al Bloque 9b, que añade el botón de adjuntar al chat (el reparto decía «después del Bloque 9», sin sección en `docs/pendientes.md`); el foco solo se mueve al bloquearse el chat si estaba en el botón o la franja. No se ha hecho: si se cierra sesión con la subida aún en vuelo, el `DELETE` de después ya va sin sesión (el servidor la caduca a los 15 minutos).
+
 ## Excepción aprobada: evaluación con Claude real del Bloque 4 (fase 6)
 
 Borja, 30/11/2026: aplazada por presupuesto, hasta que él avise de que se puede lanzar. Debe hacerse antes de la 1.0.0. Se junta con las evaluaciones de pago del Bloque 6 si para entonces ya existen.
