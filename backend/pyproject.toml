@@ -521,6 +521,7 @@ forbidden_modules = [
     "estimate_eval_cost",
     "measure_speech",
     "speech_metrics",
+    "measure_photos",
 ]
 
 # Las herramientas de desarrollo (OpenAPI y trazabilidad) leen la app; la app

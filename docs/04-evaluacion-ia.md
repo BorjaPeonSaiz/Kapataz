@@ -672,6 +672,17 @@ Bloque 9b. Plan escrito en la fase 1 (23/12/2026), según la §7 de la [propuest
 
 Si la lectura de fotos sale mal, se valora la corrección de perspectiva con OpenCV (D7), que es una dependencia nueva y se consulta a Borja.
 
+**Lectura de fotos: cómo se mide** (fijado el 23/12/2026, fase 3b, antes de medir; pendiente de que lo confirme Borja). Herramienta: `backend/tools/measure_photos.py`, sin Claude y con la misma ruta que la ingesta (`PillowPhotoConverter` en el proceso aislado y `ReadDocumentText` con Tesseract).
+
+- **Fotos simuladas:** las de `tools/synthetic/photo.py`, con semilla 20261223. Cinco perfiles (`buena`, `giro`, `desenfoque`, `sombra` y `poca_luz`) en dos grados (`leve` y `fuerte`), una foto de 12 Mpx por página. No se guardan: pesan megas y se regeneran con su semilla.
+- **Documentos:** 20 de los 156, dos por profesional y maquetación, sorteados con la misma semilla, entre las facturas y presupuestos vectoriales y sin trampa (los escaneados, las trampas y «otro» quedan fuera).
+- **Campos críticos:** los de §4.1 (número, fecha, NIF del emisor y del cliente, base, tipo y cuota de IVA y total; con varios tipos, los de cada fila del desglose). Un campo cuenta si su valor de la verdad de referencia aparece en el texto del OCR con alguna de sus formas impresas habituales, y solo si aparece así en el texto del PDF original: lo que no se encuentra ni en el original se informa aparte.
+- **Confianza de un documento:** la de su página peor, como en la ingesta. Una foto es **completa** si se leen todos sus campos críticos legibles.
+- **Umbral de «Repite la foto»:** el mayor entero por debajo del cual queda, como mucho, el 5 % de las fotos completas, para no pedir que se repita una foto que se ha leído bien. Se informa también cuántas fotos incompletas pasan con él.
+- **Acierto:** porcentaje de campos críticos leídos en las fotos que pasan el umbral. El mínimo exigible lo decide Borja con esta cifra.
+- **Tiempo:** de la conversión al texto, en las fotos de una página y una a una (`--concurrencia 1`). RNF-05 se lee como en §4.1: p95 < 30 s y máximo < 60 s.
+- Con las fotos simuladas, las cifras son provisionales (D8): las fijan las fotos reales de Borja (`--reales`), que se informan aparte.
+
 ---
 
 ## 5. Registro de cada ejecución
@@ -829,6 +840,7 @@ Umbrales del chat: primera respuesta < 3 s y completa < 15 s, también con 4G. P
 | `rag-dev-2026-12-02-contexto` | 02/12/2026, 12:20-13:50 (Europe/Madrid) | 4.3, solo desarrollo | `c6d5992` con los cambios de la fase 3 sin confirmar (troceado con contexto, sin el ajuste 2) | No aplica (sin Claude); los mismos tres modelos de embeddings | No aplica | No aplica | `evals/retrieval/queries.json` (60 de desarrollo), `acd78e981958c1feefb652a46cbfd96498617bdec394fbab7c2d8909f854e8c7`; semilla 20251120 | 0 € | Ver §7.4 | Anotado; la prueba a ciegas, en §7.5 | Ver 7.4 |
 | `rag-2026-12-02-contexto` | 02/12/2026, 13:53-13:56 (Europe/Madrid; hora de cada JSON) | 4.3, prueba final, medida una sola vez | `c6d5992` con los cambios de la fase 3 sin confirmar (desempate estable, troceado con contexto, sin el ajuste 2) | No aplica (sin Claude); los mismos tres modelos de embeddings | No aplica | No aplica | `evals/retrieval/queries-test.json` (40 de prueba, escritas a ciegas), `da9c25d7424294ece973e359e7c7048b869ba85fd2960a514bbcfd856c91d43a`, comprobada antes de medir; semilla 20251120; `evals/extraction` `2d3c9c5f…a739b4` | 0 € | Ver §7.5 | **No cumple** el umbral con la búsqueda sola (la mejor, jina: 0,793). Excepción aprobada: el umbral se exige de extremo a extremo en el Bloque 6 (Borja, 02/12/2026) | Ver 7.5 |
 | `rag-dev-2026-12-08-umbral` | 08/12/2026, 14:56 (Europe/Madrid; hora del JSON) | 4.3, solo desarrollo: umbral de «no hay datos» (hueco 22) | `cff604a` (rama `bloque-06-agente`) con los cambios de la fase 2.3 sin confirmar | No aplica (sin Claude); embeddings: jina-embeddings-v2-base-es | No aplica | No aplica | `evals/retrieval/queries.json` (60 de desarrollo), `acd78e981958c1feefb652a46cbfd96498617bdec394fbab7c2d8909f854e8c7`; semilla 20251120 | 0 € | No aplica | Umbral 0,13 con la regla fijada antes de medir; aprobado por Borja (08/12/2026) | Ver 7.6 |
+| `fotos-sim-2026-12-23` | 23/12/2026, tarde (Europe/Madrid) | 4.8, lectura de fotos simuladas (hueco 24), sin Claude | `bf476b1` (rama `bloque-09b-fotos-y-compras`) con los cambios de la fase 3b sin confirmar | No aplica (sin Claude) | No aplica | No aplica | 200 fotos simuladas de 20 documentos de `evals/extraction/` (`manifest.json`, `6a6df0a12bed28a293734e0997b15f8587744ccb9895fdc0b755ff14e129b040`); semilla 20261223 | 0 € | 1,6 s / 2,0 s (máximo 2,5 s), una foto de una página, conversión y lectura | RNF-05 cumple; umbral y acierto, anotados y provisionales (fase 3c) | Ver 7.9 |
 
 Entorno de `rnf17-2026-11-25`: contenedor `kapataz-pruebas-linux:bloque4b` (Python 3.12.16, Linux 6.18 sobre WSL2) en el portátil de desarrollo, con Tesseract 5.5.0 (`spa`), pdfplumber 0.11.11, Presidio 2.2.366, spaCy 3.8.18 y `es_core_news_md` 3.8.0. Orden: `python tools/measure_ingestion.py --lote reserva --detalle --json …` y `--lote ajuste-rnf17 --detalle --json …`, desde `backend/`. Repeticiones: una; la medición es determinista y da las mismas cifras que las dos ejecuciones anteriores sobre el mismo código (24/11/2026 y 25/11/2026, sin commit), salvo la métrica de conceptos, corregida el 25/11/2026 para no contar los datos personales sustituidos (aprobado por Borja).
 
@@ -1132,6 +1144,50 @@ Con los cuatro márgenes se detecta el 100 % de ×0,01, ×0,1, ×2, ×10 y ×100
 
 **Límite.** El generador varía los precios de −8 % a +10 % y los sube un 3 % el segundo año: es más regular que un histórico real. Conviene repetir la medida con las pruebas de Borja.
 
+### 7.9 Lectura de fotos simuladas (§4.8, hueco 24), ejecución `fotos-sim-2026-12-23`
+
+Medido el 23/12/2026 en la rama `bloque-09b-fotos-y-compras`, con los cambios de la fase 3b sin confirmar, con la metodología de §4.8 fijada antes de medir. Orden, desde la raíz del repositorio, en la imagen `ocr-test` (`docker build --target ocr-test -t kapataz-ocr-test:fase3b .`; Tesseract 5.5.0 con `spa`, Pillow 13.0.0, pdfplumber 0.11.11 y pypdfium2 5.15.2):
+
+```sh
+docker run --rm --network none --read-only --tmpfs /tmp:size=512m,mode=1777 \
+  -e PYTHONPATH=/repo/backend/tools:/repo/backend -v "$PWD:/repo:ro" -v "$SALIDA:/out" \
+  -w /repo/backend --entrypoint python kapataz-ocr-test:fase3b \
+  tools/measure_photos.py --concurrencia 1 --json /out/fotos-sim.json
+```
+
+Sin Claude: 0 €. 652 s en el portátil, con la pila local de Kapataz y la de KronoQR en marcha. Un solo campo no se encuentra ni en el original (una cuota de IVA de `albanil/doc-074`).
+
+**Por perfil** (20 fotos cada uno; campos críticos leídos de los legibles en el original):
+
+| Perfil | Leve | Fuerte | Confianza media (leve / fuerte) |
+|---|---|---|---|
+| `buena` | 99,3 % (19 completas) | 96,1 % (17) | 93,8 / 92,6 |
+| `desenfoque` | 85,6 % (11) | 4,6 % (0) | 91,0 / 41,9 |
+| `giro` | 61,4 % (3) | 9,2 % (0) | 90,1 / 55,7 |
+| `sombra` | 74,5 % (8) | 64,7 % (5) | 92,3 / 93,5 |
+| `poca_luz` | 96,7 % (16) | 0,7 % (0) | 93,5 / 22,7 |
+
+En total, 59,3 % de los campos (907 de 1.530) y 79 fotos completas de 200.
+
+**Umbral.** Con la regla de §4.8 sale **90**: rechaza 75 fotos, 2 de ellas completas, y las 125 que pasan leen el 82,4 % de los campos, pero entre ellas quedan 48 incompletas. Con el umbral provisional de 60, pasan 159, que leen el 73,8 %, y 80 incompletas. La confianza separa las fotos que el OCR no lee (desenfoque fuerte, poca luz fuerte), pero no las que lee a medias: con una sombra o un giro, Tesseract deja de devolver palabras, y la media de las que sí devuelve sigue por encima de 90 (77 de las 125 fotos con 90 o más son completas).
+
+**Tiempo** (RNF-05, la conversión y la lectura, una a una): p50 1,6 s, p95 2,0 s y máximo 2,5 s en las fotos de una página. La prueba `test_foto_una_pagina_rnf05.py`, de la subida al estado final con Presidio real y `FakeStructuredLlm`, tarda 5,6 s.
+
+**Experimento, sin dependencias nuevas** (mismos 20 documentos, solo algunos perfiles; código fuera del repositorio):
+
+| Cambio | `buena` leve | `desenfoque` leve | `giro` leve | `giro` fuerte | `sombra` leve | `sombra` fuerte |
+|---|---|---|---|---|---|---|
+| Ninguno (la medida de arriba) | 99,3 % | 85,6 % | 61,4 % | 9,2 % | 74,5 % | 64,7 % |
+| Tesseract con `thresholding_method=1` (Otsu adaptativo) | 32,7 % | 18,3 % | 16,3 % | 2,0 % | 26,8 % | 38,6 % |
+| Tesseract con `thresholding_method=2` (Sauvola) | 95,4 % | 83,7 % | 60,1 % | 13,1 % | 96,1 % | 96,1 % |
+| Enderezado con Pillow antes de convertir | 96,1 % | 79,7 % | 93,5 % | 89,5 % | 73,2 % | 67,3 % |
+
+El enderezado busca el ángulo de −15° a 15°, de medio en medio grado, que maximiza la varianza del perfil horizontal de la tinta, en la foto reducida a un cuarto, y la gira. Solo con giro, sin perspectiva, pasa del 72 % (leve) y el 2 % (fuerte) al 98 % y el 100 %. Con perspectiva, la que queda la absorbe Tesseract en buena parte: no hace falta OpenCV (D7) para el giro.
+
+**Decisión** (Borja, 23/12/2026): una fase 3c implementa el enderezado con Pillow en el proceso aislado y Sauvola solo para las fotos, se mide otra vez con esta metodología y se fijan entonces el umbral y el acierto mínimo. Hasta entonces, `MIN_PHOTO_OCR_CONFIDENCE` sigue en 60, provisional.
+
+**Límite.** Las fotos simuladas no deciden (D8): el papel no se curva, la luz es un degradado y la sombra, un polígono. Las cifras las fijan las fotos reales de Borja.
+
 ---
 
 ## 8. Política de escalado a Fable 5.2
@@ -1185,6 +1241,6 @@ Valores que el plan no fija y que esta metodología deja abiertos. Los cierra el
 | 20 | Cómo se juzgan las respuestas de texto libre (sin datos, fiscales): revisión manual u otro método | 6 |
 | 21 | Recuperación de extremo a extremo (§4.3; excepción del Bloque 5, Borja, 02/12/2026): qué consultas cuentan como prueba, porque las 40 de `queries-test.json` ya se han visto (§7.5); cómo se separa la reformulación del agente del resto de §4.4, y si las dos evaluaciones se juntan para compartir coste. **Las consultas, resuelto (08/12/2026):** 40 nuevas escritas a ciegas por `qa-testing` (Borja, 04/12/2026) en `evals/retrieval/queries-e2e-test.json`, huella `1b93280015b567ff0c82d4b0a1776b75e5d63c574a2cfe99ebccb5e4861c3ecb` (§4.3). La separación de la reformulación y el coste siguen abiertos | 6 |
 | 22 | ~~Cuándo `buscar_trabajos_similares` responde que no hay trabajos parecidos: la híbrida devuelve siempre 5 resultados, también sin ninguno relevante (§7.5). Umbral de similitud o calibración de «no hay datos» (RF-CO-06), sin perder las paráfrasis que solo traen los vectores.~~ **Resuelto (08/12/2026, Borja):** 0,13, medido con la regla fijada antes de medir (§7.6); ningún umbral separa los dos grupos con jina, así que el «no hay datos» se mide de punta a punta (§4.4 y §7.7) | 6 |
-| 24 | Umbral de confianza del OCR para «Repite la foto» y porcentaje mínimo de campos críticos bien leídos en las fotos (§4.8) | 9b |
+| 24 | Umbral de confianza del OCR para «Repite la foto» y porcentaje mínimo de campos críticos bien leídos en las fotos (§4.8). **Primera medida (23/12/2026, §7.9):** con la ruta actual, la regla da 90, pero la confianza no detecta el giro ni la sombra; se fija tras la fase 3c (enderezado y Sauvola) | 9b |
 | 25 | Cuántas preguntas de compras se añaden a `evals/agent/` y si cuentan dentro de las 100 de RNF-07 o aparte (§4.8) | 9b |
 | 23 | Servidor de referencia de los tiempos (reindexado < 2 min, RNF-14 y RNF-16): ningún documento lo define; hasta entonces, el reindexado se mide en el portátil con los límites del worker (§4.3) | 12 |

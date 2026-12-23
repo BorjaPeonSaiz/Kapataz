@@ -55,3 +55,8 @@ evals/speech/audio/
 # LLM03): nunca en el repositorio. Su huella está en
 # backend/src/kapataz/infrastructure/embeddings/pinned_models.toml.
 /models/
+
+# Fotos reales de documentos impresos (Bloque 9b, D8; ADR-020): el EXIF puede
+# llevar la ubicación y el móvil de Borja. Se miden con
+# tools/measure_photos.py --reales evals/photos/reales.
+evals/photos/reales/
