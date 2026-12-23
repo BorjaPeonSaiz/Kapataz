@@ -15,7 +15,8 @@ La tarea trae solo la cuenta y el id de la transcripción. En tres pasos:
 (RF-VO-03). Por eso no hay reintentos (V8): un fallo deja la transcripción
 fallida y el usuario vuelve a dictar.
 
-Un resultado vacío o que solo es una alucinación conocida es
+Lo que devuelve Whisper lo juzga ``classify_transcript``, la misma función
+que usa la evaluación: vacío o una alucinación conocida es
 ``no-se-ha-entendido``; cualquier otro fallo, ``fallo-de-transcripcion``. El
 resultado de vuelta lleva solo estados, tiempos y el tipo de un error: nunca
 el texto, que no va a los logs (ADR-015).
@@ -33,22 +34,21 @@ from kapataz.application.ports.speech import (
     TranscriptionFailedError,
     TranscriptionPort,
 )
-from kapataz.application.use_cases.speech.hallucinations import is_not_understood
+from kapataz.application.use_cases.speech.transcript import classify_transcript
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.clock import Clock
 from kapataz.domain.errors import DomainError
 from kapataz.domain.speech.ids import TranscriptionId
 from kapataz.domain.speech.transcription import (
-    MAX_TEXT_LENGTH,
     Transcription,
     TranscriptionFailure,
     TranscriptionStatus,
 )
 from kapataz.domain.speech.wav import WavAudio, parse_wav
 
-# Provisional hasta medir el modelo en la fase 2.2 (ADR-026, «Precisiones del
-# Bloque 9»). RNF-14 pide 15 s para 30 s de audio: 120 s solo se agotan si
-# algo se ha colgado.
+# Provisional hasta medir el modelo con las grabaciones, antes de la 1.0.0
+# (ADR-026, «Precisiones del Bloque 9»; docs/pendientes.md). RNF-14 pide 15 s
+# para 30 s de audio: 120 s solo se agotan si algo se ha colgado.
 DEFAULT_TIMEOUT_SECONDS: Final = 120.0
 
 
@@ -147,18 +147,16 @@ class RunTranscription:
 
         try:
             async with asyncio.timeout(self._timeout):
-                text = (await self._transcriber.transcribe(audio, prompt=self._prompt)).strip()
+                raw = await self._transcriber.transcribe(audio, prompt=self._prompt)
         except TimeoutError:
             return _Outcome(None, TranscriptionFailure.FAILED, elapsed_ms(), "TimeoutError")
         except TranscriptionFailedError:
             return _Outcome(None, TranscriptionFailure.FAILED, elapsed_ms(), "TranscriptionFailed")
         except Exception as error:  # noqa: BLE001 - cualquier fallo de Whisper deja la transcripción fallida
             return _Outcome(None, TranscriptionFailure.FAILED, elapsed_ms(), type(error).__name__)
-        if is_not_understood(text):
-            return _Outcome(None, TranscriptionFailure.NOT_UNDERSTOOD, elapsed_ms())
-        if len(text) > MAX_TEXT_LENGTH:
-            return _Outcome(None, TranscriptionFailure.FAILED, elapsed_ms(), "TextTooLong")
-        return _Outcome(text, None, elapsed_ms())
+        verdict = classify_transcript(raw)
+        text = verdict.text if verdict.failure is None else None
+        return _Outcome(text, verdict.failure, elapsed_ms(), verdict.error_type)
 
     async def _finish(
         self, tenant_id: TenantId, started: Transcription, outcome: _Outcome

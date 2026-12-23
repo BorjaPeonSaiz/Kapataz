@@ -46,7 +46,8 @@ class VoiceWorkerSettings(BaseSettings):
     # Obligatoria y sin valor por defecto (F-08): olvidarla en el servidor no
     # debe dejar la app en modo local, con /docs y /openapi.json publicados.
     app_env: Literal["local", "production"]
-    # Rol de la aplicación (kapataz_app): sin BYPASSRLS ni propiedad de tablas.
+    # Sin BYPASSRLS ni propiedad de tablas: kapataz_app en la api y el worker, y
+    # kapataz_voice en kapataz-voz (S9-01, migración 0027).
     database_url: str
     # Voz (ADR-011, Bloque 9). El audio espera en un tmpfs que comparten la api y
     # kapataz-voz (D3): nunca en UPLOADS_DIR ni en un volumen con disco.

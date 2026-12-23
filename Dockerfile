@@ -25,8 +25,8 @@
 ARG EMBEDDINGS_MODEL_KEY=jina-embeddings-v2-base-es
 
 # Modelo de Whisper de la imagen: base, provisional hasta medir los tres
-# candidatos con las grabaciones (fase 2.2b del Bloque 9, D10; Borja,
-# 22/12/2026). Es el más pequeño (145 MB) y el que menos engorda la imagen y
+# candidatos con las grabaciones (D10; Borja, 22/12/2026). El Bloque 9 se
+# cerró sin la medida, antes de la 1.0.0 (docs/pendientes.md). Es el más pequeño (145 MB) y el que menos engorda la imagen y
 # el CI. Cambiarlo se hace en un PR, con la memoria de kapataz-voz medida con
 # el nuevo (docs/operacion/despliegue.md §13).
 ARG VOICE_MODEL=base

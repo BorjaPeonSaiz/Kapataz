@@ -13,8 +13,9 @@ se bloquea con ``pg_advisory_xact_lock`` sobre la cuenta que paga (S9-03).
 """
 
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import Row, delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -83,7 +84,7 @@ class SqlTranscriptionRepository:
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-        return None if row is None else _to_domain(row)
+        return None if row is None else _to_domain(row, text=row.text)
 
     async def save(self, transcription: Transcription) -> None:
         self._scope.check(transcription.tenant_id)
@@ -109,19 +110,7 @@ class SqlTranscriptionRepository:
                 .with_for_update()
             )
         ).one_or_none()
-        if row is None:
-            return None
-        return Transcription(
-            id=TranscriptionId(row.id),
-            tenant_id=TenantId(row.tenant_id),
-            user_id=UserId(row.user_id),
-            status=TranscriptionStatus(row.status),
-            duration_ms=row.duration_ms,
-            created_at=row.created_at,
-            failure=None if row.failure is None else TranscriptionFailure(row.failure),
-            finished_at=row.finished_at,
-            delivered_at=row.delivered_at,
-        )
+        return None if row is None else _to_domain(row, text=None)
 
     async def save_run(self, transcription: Transcription) -> None:
         self._scope.check(transcription.tenant_id)
@@ -149,7 +138,7 @@ class SqlTranscriptionRepository:
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-        return tuple(_to_domain(row) for row in rows)
+        return tuple(_to_domain(row, text=row.text) for row in rows)
 
     async def lock_daily_quota(self, account_id: TenantId) -> None:
         await self._session.execute(_QUOTA_LOCK, {"key": f"kapataz.voice_quota:{account_id}"})
@@ -213,7 +202,8 @@ def _mutable_values(transcription: Transcription) -> dict[str, object]:
     }
 
 
-def _to_domain(row: TranscriptionRow) -> Transcription:
+def _to_domain(row: TranscriptionRow | Row[*tuple[Any, ...]], *, text: str | None) -> Transcription:
+    # ``row`` es la fila entera o solo ``_STATE_COLUMNS`` (``get_for_run``).
     return Transcription(
         id=TranscriptionId(row.id),
         tenant_id=TenantId(row.tenant_id),
@@ -221,7 +211,7 @@ def _to_domain(row: TranscriptionRow) -> Transcription:
         status=TranscriptionStatus(row.status),
         duration_ms=row.duration_ms,
         created_at=row.created_at,
-        text=row.text,
+        text=text,
         failure=None if row.failure is None else TranscriptionFailure(row.failure),
         finished_at=row.finished_at,
         delivered_at=row.delivered_at,

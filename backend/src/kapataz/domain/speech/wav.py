@@ -115,8 +115,8 @@ def parse_wav(content: bytes) -> WavAudio:
 def wav_bytes(samples: bytes) -> bytes:
     """La cabecera canónica delante de ``samples`` (PCM de 16 bits, 16 kHz, mono).
 
-    La usan las pruebas y ``FakeTranscription`` para fabricar audio válido;
-    es la misma cabecera que escribe la SPA.
+    La usan las pruebas y ``tools/measure_speech.py`` para fabricar audio
+    válido; es la misma cabecera que escribe la SPA.
     """
     header = _HEADER.pack(
         b"RIFF",

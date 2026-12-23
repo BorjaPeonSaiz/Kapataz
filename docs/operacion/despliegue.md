@@ -610,7 +610,7 @@ El dictado (ADR-011, Bloque 9) se transcribe en nuestro servidor con faster-whis
 | `small` | `Systran/faster-whisper-small` | 486 MB |
 | `large-v3-turbo` | `dropbox-dash/faster-whisper-large-v3-turbo` | 1.622 MB |
 
-`base` es el valor por defecto mientras no se midan los tres con las grabaciones (fase 2.2b del Bloque 9, D10; Borja, 22/12/2026): es el que menos engorda la imagen y el CI. El definitivo lo elige Borja con las cifras de WER y de tiempo.
+`base` es el valor por defecto mientras no se midan los tres con las grabaciones (D10; Borja, 22/12/2026). Borja cerró el Bloque 9 sin la medida, que se hace antes de la 1.0.0 (excepción aprobada el 23/12/2026, `docs/pendientes.md`). `base` es el que menos engorda la imagen y el CI. El definitivo lo elige Borja con las cifras de WER y de tiempo.
 
 ### 13.2 Cambiar de modelo
 

@@ -1268,17 +1268,21 @@ Aprobado por Borja el 16/12/2026. Alcance, decisiones (D1 a D12) y fases: [propu
 
 Aprobado por Borja el 22/12/2026. Alcance, decisiones (D1 a D13) y fases: [propuesta 03](./propuestas/03-bloque-9-voz.md). Pantalla: [docs/09](./09-diseno-voz.md). Lo desarrolla el hilo principal, una fase por sesión (§6.3).
 
-- [ ] **Especificación** (fase 2.0): RF-VO-01 a RF-VO-03 y glosario; cambios en ADR-011, 022 y 026, en `docs/02`, en el modelo de amenazas (P-05 retirada) y en `docs/04`; diseño de la pantalla y las 40 frases de la evaluación.
-- [ ] **Endpoint de transcripción** con `FakeTranscription` (fase 2.1): migración, puerto `TranscriptionPort`, cola `transcripcion`, validación del WAV, borrado del audio y del texto, y límites (RF-VO-02, RF-VO-03).
+- [x] **Especificación** (fase 2.0): RF-VO-01 a RF-VO-03 y glosario; cambios en ADR-011, 022 y 026, en `docs/02`, en el modelo de amenazas (P-05 retirada) y en `docs/04`; diseño de la pantalla y las 40 frases de la evaluación.
+- [x] **Endpoint de transcripción** con `FakeTranscription` (fase 2.1): migración, puerto `TranscriptionPort`, cola `transcripcion`, validación del WAV, borrado del audio y del texto, y límites (RF-VO-02, RF-VO-03).
 - [ ] **Adaptador `FasterWhisper` y evaluación** (fase 2.2): vocabulario de oficio (RF-VO-04); WER, acierto en los términos de oficio y tiempos de `base`, `small` y `large-v3-turbo`. Borja elige el modelo con las cifras.
-  - 👤 grabas las 40 frases de `evals/speech/` con el móvil antes de la fase 2.2
-- [ ] **Imagen y Compose** (fase 2.3): modelo dentro de la imagen, fijado con su huella; contenedor `kapataz-voz` sin salida a internet; audio en un tmpfs; arranque sin red y memoria medida (RNF-14).
-- [ ] **Botón de micrófono** (fase 2.4): grabación, conversión a WAV en el navegador, estados visibles, accesibilidad, texto editable y E2E con el audio falso de Chromium (RF-VO-01, RF-MO-02).
-- [ ] **Móvil real** (fase 2.5): presupuesto por voz de extremo a extremo y la prueba pendiente del Bloque 1, con el menú de compartir del PDF.
+  - Hechos el adaptador y la herramienta de evaluación (fases 2.2a y 2.2b, primera parte). La medida, sin grabaciones, queda en la excepción de abajo; mientras, `base` es el modelo provisional.
+  - 👤 grabas las 40 frases de `evals/speech/` con el móvil antes de la medida
+- [x] **Imagen y Compose** (fase 2.3): modelo dentro de la imagen, fijado con su huella; contenedor `kapataz-voz` sin salida a internet; audio en un tmpfs; arranque sin red y memoria medida (RNF-14).
+- [x] **Botón de micrófono** (fase 2.4): grabación, conversión a WAV en el navegador, estados visibles, accesibilidad y texto editable (RF-VO-01, RF-MO-02).
+  - El E2E con el audio falso de Chromium (CA-VO-28) va al Bloque 11, con el resto de Playwright (Borja, 22/12/2026; `docs/pendientes.md`).
+- [ ] **Móvil real** (fase 2.5): presupuesto por voz de extremo a extremo y la prueba pendiente del Bloque 1, con el menú de compartir del PDF. En la excepción de abajo.
   - 👤 dices qué móviles hay
-- [ ] **Revisión de seguridad** (fase 3) y **de cierre** (fase 4).
+- [x] **Revisión de seguridad** (fase 3) y **de cierre** (fase 4).
 
 **Criterio de terminado:** WER y acierto en los términos de oficio anotados con cada modelo medido; RNF-14 medido en el portátil con los límites del contenedor (en el servidor de referencia, en el Bloque 12); el escenario de presupuesto por voz funciona de extremo a extremo en el móvil de Borja. El sistema que no se pueda probar (Android o iOS) sigue en la excepción de antes de la 1.0.0.
+
+Excepción aprobada por Borja el 23/12/2026: el bloque se cierra sin la medida (no hay grabaciones) y sin la prueba en un móvil real (no hay móviles). Las dos van antes de la 1.0.0 (`docs/pendientes.md`). Hasta entonces, `base` es el modelo de la imagen y 120 s el tiempo máximo de la transcripción, los dos provisionales (ADR-011 y ADR-026). Sí se han medido, con voz sintética y solo como orientación, la memoria de `kapataz-voz` con los tres modelos y el tiempo con 1 CPU (`docs/operacion/despliegue.md` §13.5). El Bloque 9 se integra con la voz funcionando de extremo a extremo en la pila local con `base`.
 
 ---
 

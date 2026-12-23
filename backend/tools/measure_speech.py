@@ -19,9 +19,10 @@ Qué hace, por cada modelo y cada número de hilos:
 3. Transcribe todas las grabaciones con el vocabulario como prompt inicial y
    sin él (RF-VO-04), ``--repeat`` veces (2 por defecto: la segunda comprueba
    que da lo mismo). Por el mismo adaptador que ``RunTranscription``, con su
-   mismo tratamiento del resultado: el texto sin espacios de los lados, y vacío
-   o una alucinación conocida es «no se ha entendido». Sin la base de datos ni
-   el tmpfs, que no cambian el texto.
+   mismo tratamiento del resultado (``classify_transcript``): el texto sin
+   espacios de los lados; vacío o una alucinación conocida es «no se ha
+   entendido», y más largo que un mensaje del chat, un fallo. Sin la base de
+   datos, el tmpfs ni el tiempo máximo: el tiempo se anota aparte.
 4. Calcula el WER del corpus (con y sin pasar las cifras a letra), por
    condición y por grabación, y el acierto en vocabulario de oficio
    (``speech_metrics``).
@@ -60,8 +61,8 @@ import av
 import av.error
 
 from kapataz.application.ports.speech import TranscriptionFailedError, TranscriptionPort
-from kapataz.application.use_cases.speech.hallucinations import is_not_understood
 from kapataz.application.use_cases.speech.run_transcription import DEFAULT_TIMEOUT_SECONDS
+from kapataz.application.use_cases.speech.transcript import classify_transcript
 from kapataz.domain.speech.errors import (
     AudioNotSupportedError,
     AudioTooLargeError,
@@ -323,14 +324,17 @@ class Transcribed:
 async def transcribe(
     transcriber: TranscriptionPort, recording: Recording, prompt: str
 ) -> Transcribed:
-    """Una grabación, con el mismo tratamiento del resultado que ``RunTranscription``."""
+    """Una grabación, juzgada con ``classify_transcript`` como en ``RunTranscription``."""
     started = time.perf_counter()
     try:
-        text = (await transcriber.transcribe(recording.audio, prompt=prompt)).strip()
+        raw = await transcriber.transcribe(recording.audio, prompt=prompt)
     except TranscriptionFailedError:
         outcome, text = Outcome.FAILED, ""
     else:
-        outcome = Outcome.NOT_UNDERSTOOD if is_not_understood(text) else Outcome.TEXT
+        # Sin el tiempo máximo: la medida lo anota aparte (``over_current_timeout``).
+        verdict = classify_transcript(raw)
+        text = verdict.text
+        outcome = Outcome.TEXT if verdict.failure is None else Outcome(verdict.failure.value)
     elapsed_ms = (time.perf_counter() - started) * 1000
     return Transcribed(recording.phrase.id, outcome, text, elapsed_ms)
 

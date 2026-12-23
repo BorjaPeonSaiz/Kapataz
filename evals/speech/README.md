@@ -20,7 +20,7 @@ Como todo lo de `evals/`, es dato de prueba no confiable (ver el [README de eval
 
 ## Cómo grabarlas
 
-Para Borja, antes de la fase 2.2.
+Para Borja, antes de la medida (excepción del Bloque 9, en `docs/pendientes.md`: antes de la 1.0.0).
 
 1. Con la grabadora de voz del móvil, en el formato que use (M4A, por ejemplo). La evaluación lo convierte a WAV de 16 kHz y un canal, como el navegador.
 2. Un fichero por frase, con su id: `frase-01.m4a`, `frase-02.m4a`… Se dejan en `evals/speech/audio/`.

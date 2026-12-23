@@ -98,7 +98,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - Revisión de cierre del Bloque 8 (`revisor-codigo`, 18/12/2026; reparto de Borja, mismo día). Refactors que no cambian el comportamiento:
   - R8-B-06: el formato dd/mm/aaaa se repite en 5 sitios, y `_aeat_date` está duplicada en `chain_audit.py`;
   - R8-B-07: «pendiente a cero» se calcula en tres sitios; el IVA de la final se recalcula en la API; `_number` y `_required` están duplicadas en la persistencia;
-  - R8-B-08: `with_lines`, `add_line`, `with_description`, `with_treatment`, `with_withholding` y `with_guarantee` de `Invoice` (`invoice.py`) solo los usan las pruebas;
+  - R8-B-08: `with_lines`, `add_line`, `with_description`, `with_treatment`, `with_withholding` y `with_guarantee` de `Invoice` (`invoice.py`) solo los usan las pruebas. Con el mismo patrón, R9-B-14 (revisión de cierre del Bloque 9, `revisor-codigo`, 23/12/2026; reparto de Borja, mismo día): `PinnedWhisperModel.url` (`infrastructure/speech/pinning.py`) solo lo usan las pruebas;
   - R8-B-12 (observación): una factura anulada entera con una rectificativa por diferencias sigue saliendo en la búsqueda. Decidir si deja de indexarse, como la sustituida;
   - R8-B-13 (observación): `balance_sql` repite bien el saldo del dominio, y `test_saldo_en_sql.py` lo contrasta. Ninguna acción mientras no cambie el dominio.
 - Revisión de cierre del Bloque 8, SPA (mismo reparto). Lo que no se arregló en la fase 4b (22/12/2026):
@@ -123,6 +123,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 
 ## Bloque 12 (despliegue y VERI*FACTU)
 
+- R9-B-13 (observación de la revisión de cierre del Bloque 9, `revisor-codigo`, 23/12/2026; reparto de Borja, mismo día): en `api/errors.py`, el `resets_at` del tope diario de la voz sale en UTC y el `period_end` de `asistente-no-disponible`, con la zona con que llega. Normalizar las zonas de las fechas de los problemas a la vez que las del contrato del chat, que usa el mismo `period_end`.
 - **Límite de gasto en la consola de Anthropic** (ADR-028; Borja, 08/12/2026): fijarlo en el espacio de trabajo de producción antes del primer despliegue. Es la segunda barrera del tope global de consumo, que no bloquea entre cuentas: si varias reservan a la vez, el exceso queda acotado por esas reservas.
 
 ### Despliegue en el VPS (respuestas del administrador del 12/11/2026, recogidas en ADR-014)
@@ -164,7 +165,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 
 ## Antes de la 1.0.0
 
-- Observación de la revisión de seguridad del Bloque 9 (`seguridad-ia`, 23/12/2026; reparto de Borja, mismo día): PyAV, con FFmpeg dentro de su rueda, va en la imagen con `faster-whisper` aunque Kapataz no lo use (las muestras se leen del WAV con la biblioteca estándar). Dejarlo dicho en ADR-022 como superficie presente e inactiva, y seguir sus avisos de seguridad con los de la imagen; junto con su licencia (ADR-022, «Licencias»).
+- Observación de la revisión de seguridad del Bloque 9 (`seguridad-ia`, 23/12/2026; reparto de Borja, mismo día): PyAV, con FFmpeg dentro de su rueda, va en la imagen con `faster-whisper` aunque Kapataz no lo use (la cabecera del WAV se lee con `struct` y las muestras, con `numpy.frombuffer`). ADR-022 ya lo recoge como superficie presente e inactiva (cierre del Bloque 9). Falta seguir sus avisos de seguridad con los de la imagen y revisar su licencia (ADR-022, «Licencias»).
 - S8-03 (baja; revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día): `user_amounts` (`application/agent/figures.py`) acepta como «dicho por el usuario» cualquier número de toda la conversación, también años, días o teléfonos. Acotarlo a los mensajes recientes y a las cifras con contexto de dinero, y documentarlo en ADR-018. Probarlo con la campaña de evaluaciones de pago, que ya incluye las herramientas de escritura.
 - Observación de la revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día: comprobar que el NIF ficticio de productor de la demo (`B39361134`, `bootstrap.py`) no es de una empresa real; si lo es, sacarlo del generador sintético como los de las pruebas.
 - Segmento 4 de la numeración de teléfonos sintéticos: contrastar con las atribuciones vigentes de la CNMC que sigue sin atribuir (`tools/synthetic/people.py`, ADR-020, decisión 8).
@@ -190,6 +191,15 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - En el portátil funciona (`https://192.168.4.37:8443`); desde el móvil no abre. El cortafuegos activo es el de Bitdefender, que sustituye al de Windows, y la regla para `com.docker.backend.exe` con el puerto 8443 no bastó.
 - Por revisar: tipo de red de la Ethernet en Bitdefender (Hogar/Oficina) y modo oculto; que el móvil esté en `192.168.4.0/22` y no en una red de invitados; el error exacto del móvil; probar con el cortafuegos desactivado un momento. El portátil también tiene la Wi-Fi conectada (`192.168.4.33`).
 - En la misma prueba, compartir el PDF de un presupuesto con el menú real del móvil (RF-PR-08; fase 2.4 del Bloque 7, 15/12/2026). En el navegador solo se ha probado con un menú sustituido.
+
+## Excepción aprobada: medida de la voz y prueba en móvil del Bloque 9 (fases 2.2b y 2.5)
+
+Borja, 23/12/2026: el Bloque 9 se cierra sin las grabaciones de las 40 frases y sin móviles para probar. Las dos cosas, antes de la 1.0.0. Hasta entonces, el criterio de terminado del Bloque 9 se cumple a medias, y `base` y los 120 s del tiempo máximo son provisionales (ADR-011 y ADR-026, «Precisiones del Bloque 9»).
+
+- **Medida (fase 2.2b):** Borja graba las 40 frases de `evals/speech/` en `evals/speech/audio/`; se descargan los `model.bin` de `small` y `large-v3-turbo` de su revisión fijada en `models/speech/<directory>/`, y se lanza `uv run python tools/measure_speech.py --model base --model small --model large-v3-turbo --threads 1 --threads 2`, desde `backend/` (`docs/04` §4.6, «Cómo medir» en `evals/speech/README.md`). Queda sin medir: el WER y el acierto en los términos de oficio de cada modelo, y RNF-14 (15 s para 30 s de audio) en el portátil con los límites del contenedor. En el servidor de referencia se repite en el Bloque 12.
+- **Con las cifras:** Borja elige el modelo, el de menor error que cumpla RNF-14 (ADR-011, D10); se fija el tiempo máximo de la transcripción (`DEFAULT_TIMEOUT_SECONDS` de `run_transcription.py`, ADR-026), y se escriben `docs/04` §4.6 y §7 con el registro. Si elige `small` o turbo, en el mismo PR: `ARG VOICE_MODEL` del Dockerfile, el límite de memoria de `kapataz-voz` (`docker-compose.yml` y `despliegue.md` §13.5) y el `--memory` del paso de Whisper del job `imagen`.
+- **En la medida** (observación de la revisión de seguridad del Bloque 9): con silencio o ruido, Whisper puede devolver tal cual el prompt inicial (el vocabulario de oficio), que no está entre las alucinaciones conocidas. Si sale, tratarlo como `no-se-ha-entendido` (`classify_transcript`).
+- **Móvil real (fase 2.5):** presupuesto por voz de extremo a extremo en Android y en iOS (ADR-011, «Verificación»; ADR-027), en la misma sesión que la prueba del Bloque 1 (sección anterior). En Safari de iOS, comprobar que `OfflineAudioContext` de 16 kHz decodifica el MP4 grabado (`docs/09` §7). CA-VO-26 a 320 px y zoom 200 %, a mano; el automático va con CA-VO-28 en el Bloque 11. Si solo se puede probar un sistema, el otro sigue en esta excepción (criterio de terminado del Bloque 9).
 
 ## Excepción aprobada: evaluación con Claude real del Bloque 4 (fase 6)
 

@@ -6,12 +6,13 @@ usuario lo revise: esta ruta nunca envía nada al chat (RF-VO-02).
 
 - **Subir:** el cuerpo es el WAV (``audio/wav``), de 2 MiB como mucho. El
   límite del cuerpo corta antes de leer si ``Content-Length`` pasa de ahí; si
-  no lo trae, se leen como mucho 2 MiB y un byte. La sesión se comprueba antes
-  de leer nada (dependencia ``VoiceUser``), igual que el ritmo por minuto. Las
-  reglas (formato, duración, chat disponible, una en curso y tope diario) están
-  en ``StartTranscription``. Antes de leer el cuerpo, ``UploadSlotsMiddleware``
-  pone un máximo de subidas a la vez, en total y por cuenta (S9-07): cada una
-  ocupa en memoria hasta unas tres veces el audio mientras se lee y se copia.
+  no lo trae, se leen como mucho 2 MiB y un byte. Antes de leer nada,
+  ``UploadSlotsMiddleware`` comprueba la sesión y pone un máximo de subidas a
+  la vez, en total y por cuenta (S9-07): cada una ocupa en memoria hasta unas
+  tres veces el audio mientras se lee y se copia. Después, la dependencia
+  ``VoiceUser`` vuelve a mirar la sesión y el ritmo por minuto, aún sin leer el
+  cuerpo. Las reglas (formato, duración, chat disponible, una en curso y tope
+  diario) están en ``StartTranscription``.
 - **Consultar y cancelar:** de la cuenta y del usuario de la sesión; una de
   otra cuenta o de otro usuario, ya entregada, cancelada o caducada, responde
   404 sin decir cuál (RN-10).
@@ -108,7 +109,12 @@ def transcription_out(transcription: Transcription) -> TranscriptionOut:
 
 
 async def _read_audio(request: Request) -> bytes:
-    """El cuerpo, sin pasar de 2 MiB y un byte: lo demás ni se lee."""
+    """El cuerpo, sin pasar de 2 MiB y un byte: lo demás ni se lee.
+
+    Defensa en profundidad: con ``BodySizeLimitMiddleware`` delante, este corte
+    no debería saltar nunca; queda por si la ruta se monta sin él. ``parse_wav``
+    lo vuelve a mirar porque es la regla del dominio, también para el worker.
+    """
     content = bytearray()
     async for chunk in request.stream():
         content.extend(chunk)

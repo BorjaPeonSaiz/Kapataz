@@ -256,6 +256,16 @@ def test_vacio_o_alucinacion_es_no_se_ha_entendido_y_un_fallo_no_tiene_texto():
     assert results[2].text == ""
 
 
+def test_un_texto_demasiado_largo_cuenta_como_fallo_pero_se_puntua():
+    recording = _recording(_phrase("frase-01", "rozas", ("rozas",)), 1_001)
+    transcriber = _Transcriber({1_001: " rozas" * 1_000})
+
+    result = asyncio.run(transcribe(transcriber, recording, PROMPT))
+
+    assert result.outcome is Outcome.FAILED
+    assert result.text.startswith("rozas")
+
+
 @pytest.mark.req("RF-VO-04")
 def test_mide_con_y_sin_prompt_con_wer_terminos_y_repeticiones():
     short = _phrase("frase-01", "Abrir rozas para el tubo corrugado.", ("rozas", "tubo corrugado"))

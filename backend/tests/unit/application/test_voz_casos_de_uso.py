@@ -30,6 +30,7 @@ from kapataz.application.use_cases.speech.start_transcription import (
     AssistantUnavailableError,
     StartTranscription,
 )
+from kapataz.application.use_cases.speech.transcript import classify_transcript
 from kapataz.domain.accounts.model import (
     AuthenticatedUser,
     SessionId,
@@ -46,6 +47,7 @@ from kapataz.domain.speech.errors import (
 from kapataz.domain.speech.ids import TranscriptionId
 from kapataz.domain.speech.quota import VoiceDailyQuota
 from kapataz.domain.speech.transcription import (
+    MAX_TEXT_LENGTH,
     TEXT_LIFETIME,
     Transcription,
     TranscriptionFailure,
@@ -427,6 +429,25 @@ def test_vacio_o_alucinacion_es_no_se_ha_entendido(text):
 @pytest.mark.req("RF-VO-02")
 def test_una_alucinacion_dentro_de_un_dictado_no_se_toca():
     assert not is_not_understood("Gracias por ver el vídeo del baño, te mando el presupuesto")
+
+
+@pytest.mark.req("RF-VO-02")
+def test_un_texto_mas_largo_que_un_mensaje_del_chat_queda_fallido():
+    v = voice()
+    v.transcriber.text = "palabra " * 600
+    transcription = v.upload()
+
+    result = v.work(transcription)
+
+    assert (result.failure, result.error_type) == (TranscriptionFailure.FAILED, "TextTooLong")
+    assert v.poll(transcription).text is None
+
+
+@pytest.mark.req("RF-VO-02")
+def test_el_texto_se_juzga_sin_los_espacios_de_alrededor():
+    assert classify_transcript(f"  {'x' * MAX_TEXT_LENGTH}\n").failure is None
+    assert classify_transcript("x" * (MAX_TEXT_LENGTH + 1)).failure is TranscriptionFailure.FAILED
+    assert classify_transcript(" Una roza. ").text == "Una roza."
 
 
 @pytest.mark.req("RF-VO-03")
