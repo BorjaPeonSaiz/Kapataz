@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.ids import InvoiceId, QuoteId
 from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.speech.ids import TranscriptionId
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
 
 PROCRASTINATE_SCHEMA = "procrastinate"
@@ -132,4 +133,51 @@ class SqlIndexingQueue(_SqlDocumentQueue):
     async def enqueue_invoice(self, tenant_id: TenantId, invoice_id: InvoiceId) -> None:
         await self._defer(
             INDEX_INVOICE_TASK, tenant_id, invoice_indexing_args(tenant_id, invoice_id)
+        )
+
+
+# Voz (ADR-011, ADR-026, «Precisiones del Bloque 9»): la cola la atiende solo
+# kapataz-voz, de una en una. Sin cerrojo de la cuenta: no toca los datos de la
+# ingesta ni espera a un PDF de la misma cuenta. El reparto lo dan los límites
+# de la voz (una en curso por usuario, ritmo por minuto y tope diario).
+TRANSCRIPTION_QUEUE = "transcripcion"
+TRANSCRIBE_TASK = "kapataz.transcribe"
+
+_DEFER_UNLOCKED = text(
+    """
+SELECT unnest(procrastinate.procrastinate_defer_jobs_v2(ARRAY[ROW(
+    CAST(:queue AS varchar),
+    CAST(:task AS varchar),
+    0,
+    NULL::text,
+    NULL::text,
+    CAST(:args AS jsonb),
+    NULL::timestamptz,
+    NULL::procrastinate.procrastinate_lock_mode
+)::procrastinate.procrastinate_job_to_defer_v2]))
+"""
+)
+
+
+def transcription_args(tenant_id: TenantId, transcription_id: TranscriptionId) -> dict[str, str]:
+    """Argumentos de la tarea: solo identificadores; el audio espera en el tmpfs (ADR-015)."""
+    return {"tenant_id": str(tenant_id), "transcription_id": str(transcription_id)}
+
+
+class SqlTranscriptionQueue:
+    """``TranscriptionQueue``: encola en la transacción de la unidad de trabajo."""
+
+    def __init__(self, session: AsyncSession, scope: TenantScope) -> None:
+        self._session = session
+        self._scope = scope
+
+    async def enqueue(self, tenant_id: TenantId, transcription_id: TranscriptionId) -> None:
+        self._scope.check(tenant_id)
+        await self._session.execute(
+            _DEFER_UNLOCKED,
+            {
+                "queue": TRANSCRIPTION_QUEUE,
+                "task": TRANSCRIBE_TASK,
+                "args": json.dumps(transcription_args(tenant_id, transcription_id)),
+            },
         )

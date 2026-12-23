@@ -5,7 +5,10 @@
 # propietario, a kapataz-migrate, que no recibe nada más. kapataz,
 # kapataz-worker, kapataz-tools y cualquier otro servicio no deben recibirlas,
 # ni en producción ni en local. Comprueba también que esos tres contenedores
-# cargan los embeddings sin red y con el modelo que fija la imagen (ADR-007).
+# cargan los embeddings sin red y con el modelo que fija la imagen (ADR-007),
+# que kapataz-voz solo recibe lo que necesita, se conecta con su propio rol
+# (kapataz_voice, S9-01), no sale a internet y lee el audio de un tmpfs que
+# solo comparte con la api (ADR-011, Bloque 9).
 # Y que la clave de evaluación (KAPATAZ_EVAL_ANTHROPIC_API_KEY) no está en el
 # .env ni la recibe ningún servicio: solo entra con «run -e» al medir.
 #
@@ -126,7 +129,7 @@ check_mode() {
 
     if check_errors=$(printf '%s\n' "$check_config" | run_rules); then
         [ "$check_failed" -eq 0 ] || return 1
-        kapataz_log "$check_mode_name: kapataz_owner solo llega a kapataz-db y kapataz-migrate, los embeddings van sin red y no hay clave de evaluación ($check_env_file)"
+        kapataz_log "$check_mode_name: kapataz_owner solo llega a kapataz-db y kapataz-migrate, los embeddings van sin red, kapataz-voz va con kapataz_voice, no recibe secretos ni sale a internet, el audio va en tmpfs y no hay clave de evaluación ($check_env_file)"
         return 0
     else
         check_status=$?
@@ -150,6 +153,7 @@ template_copy() {
         -e 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=checksuperuser0000000000000000000/' \
         -e 's/^KAPATAZ_OWNER_DB_PASSWORD=.*/KAPATAZ_OWNER_DB_PASSWORD=checkowner00000000000000000000000/' \
         -e 's/^KAPATAZ_APP_DB_PASSWORD=.*/KAPATAZ_APP_DB_PASSWORD=checkapp0000000000000000000000000/' \
+        -e 's/^KAPATAZ_VOICE_DB_PASSWORD=.*/KAPATAZ_VOICE_DB_PASSWORD=checkvoice00000000000000000000000/' \
         -e 's/^SECRET_KEY=$/SECRET_KEY=checksecret000000000000000000000000/' \
         "$KAPATAZ_ROOT/$1" >"$check_tmp"
     template_copy_file=${check_tmp#"$KAPATAZ_ROOT"/}

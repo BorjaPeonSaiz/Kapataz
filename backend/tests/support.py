@@ -2,7 +2,7 @@
 
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -26,6 +26,7 @@ from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
 from kapataz.application.ports.pseudonymizer import PseudonymizerPort
 from kapataz.application.ports.security import PasswordHasher
+from kapataz.application.ports.speech import AudioStore
 from kapataz.bootstrap import build_services
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
@@ -34,6 +35,7 @@ from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.security.argon2_hasher import Argon2PasswordHasher
 from kapataz.infrastructure.settings import Settings
 from tests.fakes.agent_store import InMemoryAgentStore
+from tests.fakes.audio_store import MemoryAudioStore
 from tests.fakes.document_changes import MemoryDocumentChangeFeed
 from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
@@ -95,6 +97,8 @@ class Harness:
     agent_store: AgentStore
     # El espacio que la pestaña cree tener (docs/08 §6.2). None: no manda la cabecera.
     space: str | None = None
+    # El tmpfs del audio dictado (D3), en memoria.
+    audio_store: AudioStore = field(default_factory=MemoryAudioStore)
 
     @property
     def app(self) -> FastAPI:
@@ -190,6 +194,7 @@ def harness(
     action_executors: PendingActionExecutors | None = None,
     llm_binder: LlmBinder | None = None,
     chat_admission: ChatAdmission | None = None,
+    audio_store: AudioStore | None = None,
 ) -> Iterator[Harness]:
     resolved = settings or make_settings()
     clock = FrozenClock(START)
@@ -200,6 +205,7 @@ def harness(
     changes = document_changes or MemoryDocumentChangeFeed()
     fake_subscriptions = subscriptions or FakeSubscriptions()
     store = agent_store or InMemoryAgentStore()
+    audio = audio_store or MemoryAudioStore()
     services = build_services(
         resolved,
         uow_factory=factory,
@@ -218,6 +224,7 @@ def harness(
         suspicious_sources=InMemorySuspiciousSources(),
         action_executors=action_executors,
         chat_admission=chat_admission,
+        audio_store=audio,
     )
     if on_shutdown is None:
         app = create_app(resolved, services, static_dir=static_dir)
@@ -235,6 +242,7 @@ def harness(
             document_changes=changes,
             subscriptions=fake_subscriptions,
             agent_store=store,
+            audio_store=audio,
         )
 
 

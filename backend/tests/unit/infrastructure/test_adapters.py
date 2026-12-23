@@ -227,7 +227,14 @@ def test_worker_arranca_late_procesa_la_cola_y_para_al_cancelarlo(tmp_path, capt
     assert interpreter.saw_heartbeat
     assert heartbeat_is_fresh(heartbeat_path, now=time.time())
     lines = [json.loads(raw) for raw in captured_logs.getvalue().splitlines()]
-    events = [line["event"] for line in lines if line.get("logger") == "kapataz.worker"]
+    # Al arrancar, procrastinate encola las periódicas de los últimos minutos (la
+    # limpieza de transcripciones va cada 5): según el reloj, alguna corre antes de
+    # parar, y aquí no tiene su caso de uso. Lo que se mira es la ingesta.
+    events = [
+        line["event"]
+        for line in lines
+        if line.get("logger") == "kapataz.worker" and not line["event"].endswith("_sin_configurar")
+    ]
     assert events == ["worker_iniciado", "ingesta_terminada", "worker_detenido"]
 
 

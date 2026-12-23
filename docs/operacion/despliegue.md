@@ -8,6 +8,7 @@ Procedimiento de despliegue en producción (`https://kapataz.kodigolab.es`) y en
 |---|---|---|---|
 | `kapataz` | api (FastAPI + build de Vue), `uvicorn` en `0.0.0.0:8000` | `kapataz-internal`, `kapataz-egress`, `kronoqr-app` | ninguno |
 | `kapataz-worker` | `python -m kapataz.worker` | `kapataz-internal`, `kapataz-egress` | ninguno |
+| `kapataz-voz` | `python -m kapataz.voice_worker`: solo la cola «transcripcion», con Whisper cargado al arrancar (Bloque 9, sección 13) | `kapataz-internal` | ninguno |
 | `kapataz-db` | `pgvector/pgvector:pg16`, fijada por digest | `kapataz-internal` | ninguno |
 | `kapataz-tools` | misma imagen; solo con `run --rm`: `kapataz-admin`, con el rol de la app y los límites del worker | `kapataz-internal` | ninguno |
 | `kapataz-migrate` | misma imagen; solo con `run --rm` desde `deploy.sh` y `local-up.sh`: `alembic upgrade head` con el rol propietario | `kapataz-internal` | ninguno |
@@ -16,15 +17,17 @@ Procedimiento de despliegue en producción (`https://kapataz.kodigolab.es`) y en
   - `kapataz-internal` es `internal: true`: no tiene salida a internet y solo la ven nuestros servicios.
   - `kapataz-egress` da salida a internet a la api y al worker (API de Claude, SMTP).
   - `kronoqr-app` es la red del nginx de KronoQR. Es externa: la crea KronoQR, y solo se une `kapataz`.
-- **Volúmenes:** `kapataz-db-data` (PostgreSQL) y `kapataz-uploads` (ficheros, en `/data/uploads`). Tienen nombre fijo y no dependen del nombre del proyecto.
-- **Imagen:** `kapataz:<commit>` hasta la 1.0.0 y `kapataz:<versión>` después (ADR-032). Se construye en el propio servidor y nunca se descarga de un registro (`pull_policy: never`). Nunca se usa `latest`. Lleva dentro un modelo de embeddings, de solo lectura, que se carga sin red (sección 12).
-- **Roles de PostgreSQL** (`deploy/postgres-init/10-roles.sh`, se ejecuta al crear el volumen):
+- **Volúmenes:** `kapataz-db-data` (PostgreSQL), `kapataz-uploads` (ficheros, en `/data/uploads`) y `kapataz-audio` (el audio dictado en espera, un tmpfs que solo montan la api y `kapataz-voz`, en `/run/kapataz-audio`; sección 13.4). Tienen nombre fijo y no dependen del nombre del proyecto.
+- **Imagen:** `kapataz:<commit>` hasta la 1.0.0 y `kapataz:<versión>` después (ADR-032). Se construye en el propio servidor y nunca se descarga de un registro (`pull_policy: never`). Nunca se usa `latest`. Lleva dentro un modelo de embeddings y uno de Whisper, de solo lectura, que se cargan sin red (secciones 12 y 13).
+- **Roles de PostgreSQL** (`deploy/postgres-init/10-roles.sh`, se ejecuta al crear el volumen y, en cada despliegue, antes de las migraciones; crea los que falten y no toca los que existen, ni su contraseña):
   - `kapataz_owner` es propietario de la base de datos y del esquema; ejecuta las migraciones.
   - `kapataz_app` es el rol de la aplicación, sin `BYPASSRLS`, sin propiedad de tablas y sin permiso para crear objetos.
+  - `kapataz_voice` es el rol de `kapataz-voz` (Bloque 9, S9-01), como `kapataz_app` pero con menos permisos: leer el estado de `transcriptions` sin su texto, escribir el resultado y tomar y terminar sus tareas de la cola (migración 0027).
 - **Secretos:** solo en `/opt/kapataz/.env`, con permisos 600. Compose lo usa para interpolar `docker-compose.yml` y lo pasa a los contenedores de la app, con estas diferencias:
-  - `kapataz`, `kapataz-worker` y `kapataz-tools` reciben `DATABASE_URL` (rol `kapataz_app`) y el resto de la configuración de la app. Las tres contraseñas de PostgreSQL y `DATABASE_MIGRATION_URL` les llegan vacías: nunca tienen credenciales de `kapataz_owner`, que no está sujeto a RLS (ADR-024).
+  - `kapataz`, `kapataz-worker` y `kapataz-tools` reciben `DATABASE_URL` (rol `kapataz_app`) y el resto de la configuración de la app. Las cuatro contraseñas de PostgreSQL y `DATABASE_MIGRATION_URL` les llegan vacías: nunca tienen credenciales de `kapataz_owner`, que no está sujeto a RLS (ADR-024).
+  - `kapataz-voz` no recibe `.env` (D1 del Bloque 9): solo `APP_ENV`, `DATABASE_URL` con su propio rol, `kapataz_voice`, que `docker-compose.yml` compone con `KAPATAZ_VOICE_DB_PASSWORD` como la de `kapataz-migrate`, y sus variables `VOICE_*` y sin red. `deploy/check-compose-env.sh` comprueba que no lleva el rol ni la contraseña de `kapataz_app`, y que la de `kapataz_voice` no llega a otro servicio. Ni la clave de sesión, ni la firma de las propuestas, ni la de Claude, ni la del SMTP.
   - `kapataz-migrate` no recibe `.env` ni el volumen de ficheros: solo `DATABASE_MIGRATION_URL`, la URL de `kapataz_owner`, que `docker-compose.yml` compone con `KAPATAZ_OWNER_DB_PASSWORD` y que Alembic lee del entorno. Esa URL no va en `.env`. Ni la clave de sesión ni la de la API de Claude llegan al contenedor que tiene el rol propietario.
-  - `kapataz-db` no recibe `.env`: solo sus tres contraseñas.
+  - `kapataz-db` no recibe `.env`: solo sus cuatro contraseñas.
   - La clave del espacio de trabajo de evaluación (`KAPATAZ_EVAL_ANTHROPIC_API_KEY`) nunca va en un `.env` ni la recibe ningún servicio. Se exporta solo en la terminal de quien lanza una medida de pago y se pasa con `docker compose run -e KAPATAZ_EVAL_ANTHROPIC_API_KEY` (`backend/tools/measure_agent.py`).
   - Lo comprueba `sh deploy/check-compose-env.sh` (reglas en `deploy/check_compose_env.py`) en el CI, en modo local y en modo producción; `deploy.sh` en cada despliegue, con el `.env` real, antes de la copia y de las migraciones, y `rollback.sh` antes de cada vuelta atrás. Los scripts de `deploy/` usan siempre `/opt/kapataz/.env`, tanto para la comprobación como para `docker compose`: un `KAPATAZ_ENV_FILE` o un `COMPOSE_ENV_FILES` que traiga la terminal no tiene efecto. Del mismo modo, el proyecto de Compose es siempre `kapataz` (`--project-name`), en producción y en local: un `COMPOSE_PROJECT_NAME` en la terminal o en el `.env` no crea una segunda pila sobre los mismos volúmenes. En el servidor no hace falta jq ni python3: con `KAPATAZ_CHECK_IMAGE=kapataz:<etiqueta>` usa el Python de la imagen, en un contenedor sin red. Nunca imprime ningún valor. A mano: `KAPATAZ_CHECK_IMAGE=kapataz:"$(cat .deploy/current)" sh deploy/check-compose-env.sh production .env`.
 
@@ -48,6 +51,8 @@ docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.loc
 ```
 
 En local, la api publica `127.0.0.1:8000` y usa `APP_ENV=local`, `COOKIE_SECURE=false` y `EMAIL_BACKEND=fake`. Los contenedores reciben lo mismo que en producción (sección 1): solo `kapataz-migrate` tiene la URL de `kapataz_owner`. Un `.env.local` copiado de una plantilla anterior aún lleva la línea `DATABASE_MIGRATION_URL`; se puede borrar, y mientras tanto `kapataz`, `kapataz-worker` y `kapataz-tools` la reciben vacía, y `kapataz-migrate` no lee el `.env.local`.
+
+Un `.env.local` anterior al Bloque 9 no tiene `KAPATAZ_VOICE_DB_PASSWORD`, la contraseña del rol de `kapataz-voz`: sin ella, Compose no arranca. Se añade con el valor de la plantilla (`KAPATAZ_VOICE_DB_PASSWORD=local-voice-password`), y `local-up.sh` crea el rol en el volumen que ya existe antes de migrar.
 
 ### 2.1 HTTPS en la red local
 
@@ -113,7 +118,9 @@ cd /opt/kapataz
 sh deploy/deploy.sh <commit de main>
 ```
 
-En el primer despliegue no hay copia, porque la base de datos aún no existe. `kapataz-db` se crea, `10-roles.sh` crea los roles y después se aplican las migraciones.
+En el primer despliegue no hay copia, porque la base de datos aún no existe. `kapataz-db` se crea, `10-roles.sh` crea los roles y después se aplican las migraciones. En los siguientes, `deploy.sh` (y `local-up.sh` en local) vuelve a lanzar `10-roles.sh` dentro de `kapataz-db` antes de las migraciones: así un volumen anterior al Bloque 9 recibe `kapataz_voice` antes de la migración 0027, que le da permisos. Antes, `KAPATAZ_VOICE_DB_PASSWORD` tiene que estar en el `.env` (`openssl rand -hex 32`); sin ella, Compose no arranca.
+
+Las copias (`deploy/backup-db.sh`) se hacen con `--no-unlogged-table-data`: `transcriptions` es `UNLOGGED` (S9-04) y su texto, de vida corta, no entra en ellas. Al restaurar, la tabla queda vacía.
 
 ### 4.4 nginx
 
@@ -151,8 +158,8 @@ sh deploy/deploy.sh <commit>
 2. Construye `kapataz:<commit>` desde `git archive`, así que solo entra lo versionado. La versión en marcha sigue funcionando mientras tanto.
 3. Deja `/opt/kapataz` en ese commit, para que `docker-compose.yml` coincida con la imagen, y comprueba con `deploy/check-compose-env.sh` que el `.env` real y ese `docker-compose.yml` solo dan las credenciales de `kapataz_owner` a `kapataz-db` y `kapataz-migrate`. Si no, no despliega.
 4. Hace una copia cifrada de la base de datos (`deploy/backup-db.sh pre-deploy-<commit>`). Si falla, no despliega.
-5. Ejecuta `alembic upgrade head` con `kapataz-migrate`. Si falla, no despliega y la versión anterior sigue en marcha.
-6. `up -d` de `kapataz` y `kapataz-worker` con la nueva etiqueta, y espera a sus health checks.
+5. Lanza `10-roles.sh` dentro de `kapataz-db` (crea los roles que falten) y ejecuta `alembic upgrade head` con `kapataz-migrate`. Si falla, no despliega y la versión anterior sigue en marcha.
+6. `up -d` de `kapataz`, `kapataz-worker` y `kapataz-voz` con la nueva etiqueta, y espera a sus health checks.
 7. Pide `/api/health` desde un contenedor en `kronoqr-app`, por el nombre `kapataz`, como lo haría nginx. Exige que `kapataz` resuelva a un solo contenedor y que la versión que informa sea la desplegada.
 
 Si falla cualquier paso desde el 3, vuelve al commit y a la etiqueta anteriores. El estado queda en `.deploy/current`, `.deploy/previous` y `.deploy/history`.
@@ -183,7 +190,7 @@ sh deploy/rollback.sh              # a la etiqueta de .deploy/previous
 sh deploy/rollback.sh <etiqueta>   # a una etiqueta concreta (su imagen debe existir)
 ```
 
-`rollback.sh` deja el árbol en el commit de esa etiqueta y, antes de parar nada, pasa `deploy/check-compose-env.sh` sobre su `docker-compose.yml` y el `.env` real. Usa la comprobación del commit en marcha, copiada antes del checkout, y no la de la etiqueta destino, que puede ser más laxa o no existir. Si `kapataz_owner` llegara a otro servicio que no sea `kapataz-db` o `kapataz-migrate`, vuelve al commit anterior, apunta `rollback-rechazado` en `.deploy/history` y no toca la versión en marcha. Si pasa, recrea solo `kapataz` y `kapataz-worker`, con la misma espera de health checks y la comprobación desde `kronoqr-app`. La base de datos no se toca. Si la etiqueta destino no queda sana, vuelve a la que estaba.
+`rollback.sh` deja el árbol en el commit de esa etiqueta y, antes de parar nada, pasa `deploy/check-compose-env.sh` sobre su `docker-compose.yml` y el `.env` real. Usa la comprobación del commit en marcha, copiada antes del checkout, y no la de la etiqueta destino, que puede ser más laxa o no existir. Si `kapataz_owner` llegara a otro servicio que no sea `kapataz-db` o `kapataz-migrate`, vuelve al commit anterior, apunta `rollback-rechazado` en `.deploy/history` y no toca la versión en marcha. Si pasa, recrea solo `kapataz`, `kapataz-worker` y `kapataz-voz`, con la misma espera de health checks y la comprobación desde `kronoqr-app`. La base de datos no se toca. Si la etiqueta destino no queda sana, vuelve a la que estaba.
 
 Probado en local el 12/11/2026 con tres commits: despliegue inicial, despliegue con copia, despliegue roto que vuelve solo al anterior, y `rollback.sh`. La comprobación de credenciales de `rollback.sh` (SL-02) se ensayó en local el 01/12/2026, en un clon desechable, con `KAPATAZ_CHECK_IMAGE`. Se probó contra una etiqueta cuyo Compose daba la URL del propietario a la app y cuyas propias reglas, laxas, lo aceptaban. `rollback.sh` la rechazó con las reglas actuales, volvió al commit anterior y no tocó ningún contenedor. Antes del primer despliegue falta repetir, con la pila local parada, un despliegue y una vuelta atrás que sí se completen (`docs/pendientes.md`, Bloque 12).
 
@@ -205,12 +212,12 @@ Solo con la app parada y tras decidirlo de forma explícita: se pierde todo lo e
 
 ```sh
 cd /opt/kapataz
-sh deploy/compose.sh stop kapataz kapataz-worker
+sh deploy/compose.sh stop kapataz kapataz-worker kapataz-voz
 # Copia el .dump.age al portátil, descífralo allí y súbelo por un canal seguro;
 # la clave privada nunca va al servidor.
 sh deploy/compose.sh exec -T kapataz-db \
   pg_restore --username=postgres --dbname=kapataz --clean --if-exists --exit-on-error < kapataz.dump
-sh deploy/compose.sh up -d --wait kapataz kapataz-worker
+sh deploy/compose.sh up -d --wait kapataz kapataz-worker kapataz-voz
 shred -u kapataz.dump
 ```
 
@@ -583,3 +590,71 @@ Las dos demos quedan muy por debajo de 2 min en el portátil; el umbral cuenta e
 | potion | 1.092 MiB | 1.250 MiB | 1.734 MiB: no cabe |
 
 El pico (`memory.peak`) del reindexado con 1536 MiB fue de 0,86-0,92 GB con MiniLM, 1,42-1,43 GB con potion y 1,50-1,51 GB con jina, con la caché de página del fichero del modelo incluida.
+
+## 13. Modelo de Whisper y `kapataz-voz`
+
+El dictado (ADR-011, Bloque 9) se transcribe en nuestro servidor con faster-whisper, en un contenedor propio, `kapataz-voz`, con la misma imagen (D1 de la propuesta 03): un worker de procrastinate que solo atiende la cola «transcripcion», de una tarea en una, con el modelo cargado al arrancar.
+
+### 13.1 El modelo va dentro de la imagen
+
+- **Igual que los embeddings (sección 12.1).** `backend/src/kapataz/infrastructure/speech/pinned_models.toml` fija cada candidato con su repositorio, la revisión, los ficheros, su tamaño y su SHA-256. El Dockerfile tiene una etapa `speech-<nombre>` por candidato, que descarga cada fichero con `ADD --checksum=sha256:…`, y el argumento de construcción `VOICE_MODEL` elige cuál: BuildKit solo construye, y solo descarga, esa.
+- **Las etapas las genera `deploy/speech_dockerfile.py`** desde el fichero de fijado: `python3 deploy/speech_dockerfile.py --write` (en Windows, `uv run --no-project --python 3.12 python deploy/speech_dockerfile.py --write`). El job `lint · plataforma` lo comprueba con `--check`.
+- **Dónde queda.** La etapa final copia de la elegida `/opt/kapataz/models/speech/` (`VOICE_MODEL_DIR`), de root, con ficheros `0644` y directorios `0755`, debajo de las capas de la app. La misma clave se queda en `ENV VOICE_MODEL`: la imagen nunca anuncia un modelo que no lleva. El build comprueba la huella como el usuario 10001, y `FasterWhisper` la vuelve a comprobar al arrancar.
+- **Todos los contenedores llevan el modelo**, porque la imagen es una, pero solo lo carga `kapataz-voz` (`VOICE_BACKEND=whisper`); la api y el worker se quedan en `fake` y no importan faster-whisper.
+- **Sin red.** `kapataz-voz` solo está en `kapataz-internal`, que no sale a internet, y lleva `HF_HUB_OFFLINE=1` y el resto de variables sin red de la sección 12.1. Si algo intentara descargar, fallaría.
+- **El job `imagen` del CI** construye el modelo por defecto y pasa dentro de la imagen, sin red y con 1 CPU y el límite de `kapataz-voz`, las pruebas LLM03 de Whisper: carga el modelo, el vocabulario de oficio cabe en su prompt y el silencio no da texto.
+
+| `VOICE_MODEL` | Repositorio | Ficheros |
+|---|---|---|
+| `base` (por defecto, provisional) | `Systran/faster-whisper-base` | 148 MB |
+| `small` | `Systran/faster-whisper-small` | 486 MB |
+| `large-v3-turbo` | `dropbox-dash/faster-whisper-large-v3-turbo` | 1.622 MB |
+
+`base` es el valor por defecto mientras no se midan los tres con las grabaciones (D10; Borja, 22/12/2026). Borja cerró el Bloque 9 sin la medida, que se hace antes de la 1.0.0 (excepción aprobada el 23/12/2026, `docs/pendientes.md`). `base` es el que menos engorda la imagen y el CI. El definitivo lo elige Borja con las cifras de WER y de tiempo.
+
+### 13.2 Cambiar de modelo
+
+1. PR que cambia `ARG VOICE_MODEL` en el Dockerfile y, si hace falta, el límite de memoria de `kapataz-voz` en `docker-compose.yml` y `--memory` en el paso de Whisper del job `imagen` (sección 13.5).
+2. Despliegue normal (sección 5).
+
+No hay nada que reindexar: el texto transcrito no guarda el modelo y el audio no se conserva.
+
+### 13.3 Construir con otro candidato en local
+
+```sh
+VOICE_MODEL=small KAPATAZ_IMAGE_TAG=medir-voz-small sh deploy/local-up.sh
+# o solo la imagen:
+docker build --build-arg VOICE_MODEL=small -t kapataz:medir-voz-small .
+```
+
+`docker-compose.local.yml` pasa `VOICE_MODEL` al build solo si tiene valor (en la terminal o en `.env.local`); si no, vale el del Dockerfile. Borra las imágenes de medida al terminar.
+
+### 13.4 Configuración y audio en memoria
+
+- **`kapataz-voz` no recibe el `.env`** (sección 1): solo `APP_ENV`, `DATABASE_URL`, `VOICE_BACKEND=whisper`, `VOICE_AUDIO_DIR`, `VOICE_MODEL_DIR`, `VOICE_CPU_THREADS` y las variables sin red. Su configuración (`VoiceWorkerSettings`) no pide nada más.
+- **Hilos.** `VOICE_CPU_THREADS` igual a las CPU del contenedor (1): con más, CTranslate2 se frena solo.
+- **Audio.** El volumen `kapataz-audio` es un tmpfs de 64 MiB, del usuario 10001 y con modo `0700`, que solo montan la api (que escribe el audio subido) y `kapataz-voz` (que lo lee y lo borra), en `/run/kapataz-audio` (`VOICE_AUDIO_DIR`). Caben unas 33 grabaciones de 60 s en cola. Si tras el audio quedarían menos de 2 MiB libres (lo que ocupa el más largo), o la escritura da `ENOSPC`, la subida responde 503 `voz-ocupada` con `Retry-After: 30` y no se crea nada (S9-02); cancelar borra el audio al momento. Como mucho se leen 4 subidas a la vez, 2 por cuenta (S9-07). Lo que ocupa cuenta en la memoria de la api, que tiene unos 530 MiB de margen. Docker lo monta al arrancar el primer contenedor que lo usa y se vacía al parar el último.
+- **Swap.** Un tmpfs puede ir a la swap del anfitrión si falta memoria. En el servidor de referencia se comprueba en el Bloque 12 que no hay swap o que va cifrada.
+- `deploy/check-compose-env.sh` comprueba todo lo de esta sección en el CI, en cada despliegue y en cada vuelta atrás: lo que recibe `kapataz-voz`, su red, que la api y `kapataz-voz` montan el mismo tmpfs en la misma ruta y que nadie más lo monta.
+
+### 13.5 Memoria y CPU
+
+`kapataz-voz` tiene 1 CPU (la de la medida provisional de RNF-14, D10) y 1024 MiB, con una reserva de 128 MiB.
+
+**Medida de la fase 2.3** (22/12/2026, portátil). Contenedor con 1 CPU, sin red, de solo lectura y sin límite de memoria efectivo (3 GiB), que importa el arranque de la app, carga el modelo con su huella y transcribe, con el vocabulario de oficio, dos audios de 59,5 s y uno de 30 s de voz sintética (la voz en español de Windows leyendo las frases de `evals/speech/`). La voz sintética no sirve para el WER ni para RNF-14, que se miden en la fase 2.2b con las grabaciones; sí para la memoria y como orientación del tiempo:
+
+| Modelo | Carga | En reposo, cargado (contenedor) | Pico del contenedor (`memory.peak`) | Pico del proceso (VmHWM) | 30 s de audio | 59,5 s de audio |
+|---|---|---|---|---|---|---|
+| `base` | 0,6 s | 257 MiB | 460 MiB | 526 MiB | 3,8 s | 7,6 s |
+| `small` | 3,0 s | 1.115 MiB | 1.493 MiB | 911 MiB | 12,2-12,8 s | 18,2-21,0 s |
+| `large-v3-turbo` | 5,8 s | 2.422 MiB | 3.114 MiB | 1.766 MiB | 17,9 s | 46,4-48,3 s |
+
+El contenedor cuenta la caché de página del fichero del modelo, que el kernel devuelve cuando falta memoria; lo que manda es el pico del proceso. Con `small` y el límite de 1024 MiB, la misma prueba terminó sin OOM, pero el contenedor estuvo en el límite (pico del proceso, 921 MiB): no deja margen. Límite que corresponde a cada modelo, con unos 500 MiB sobre el pico del proceso:
+
+| Modelo | Límite de `kapataz-voz` |
+|---|---|
+| `base` | 1024 MiB (el actual) |
+| `small` | 1536 MiB |
+| `large-v3-turbo` | 2304 MiB; con 1 CPU, 30 s de voz sintética tardan 17,9 s, por encima de los 15 s de RNF-14 |
+
+De punta a punta con la pila local y `base` (subida por la api, tmpfs, cola, `kapataz-voz` y consulta cada segundo), 59,5 s de audio dieron el texto en 10,3 s, con 9,2 s de tarea; el tmpfs quedó vacío y el log no lleva el texto. En marcha, tras transcribir, `kapataz-voz` ocupaba 411 MiB.

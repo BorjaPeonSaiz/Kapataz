@@ -127,6 +127,10 @@ jobs:
         # se comprueba que nadie las ha cambiado a mano ni ha olvidado
         # regenerarlas: python3 deploy/embeddings_dockerfile.py --write.
         run: python3 --version && python3 deploy/embeddings_dockerfile.py --check
+      - name: Modelos de Whisper del Dockerfile = fichero de fijado (LLM03, ADR-011)
+        # Lo mismo con las etapas speech-* (speech/pinned_models.toml):
+        # python3 deploy/speech_dockerfile.py --write.
+        run: python3 deploy/speech_dockerfile.py --check
       - name: Imágenes y acciones fijadas (ADR-022)
         run: |
           status=0
@@ -139,13 +143,15 @@ jobs:
           fi
           # Todo FROM del Dockerfile, por digest, salvo los que parten de una
           # etapa anterior del propio Dockerfile («FROM runtime AS ocr-test»)
-          # y el que elige la etapa del modelo de embeddings, que
-          # embeddings_dockerfile.py --check exige que sea una de ellas.
+          # y los que eligen la etapa del modelo de embeddings y la del de
+          # Whisper, que embeddings_dockerfile.py --check y
+          # speech_dockerfile.py --check exigen que sean una de ellas.
           stages=$(sed -nE 's/^[[:space:]]*FROM[[:space:]].*[[:space:]][Aa][Ss][[:space:]]+([A-Za-z0-9_.-]+)[[:space:]]*$/\1/p' Dockerfile | paste -sd '|' -)
           if grep -nE '^[[:space:]]*FROM[[:space:]]' Dockerfile \
               | grep -vE '@sha256:[0-9a-f]{64}' \
               | grep -vE "FROM[[:space:]]+(${stages:-.^})([[:space:]]|\$)" \
-              | grep -vE 'FROM[[:space:]]+embeddings-\$\{EMBEDDINGS_MODEL_KEY\}[[:space:]]+AS[[:space:]]+runtime[[:space:]]*$'; then
+              | grep -vE 'FROM[[:space:]]+embeddings-\$\{EMBEDDINGS_MODEL_KEY\}[[:space:]]+AS[[:space:]]+runtime[[:space:]]*$' \
+              | grep -vE 'FROM[[:space:]]+speech-\$\{VOICE_MODEL\}[[:space:]]+AS[[:space:]]+speech-model[[:space:]]*$'; then
             echo "::error::Hay imágenes base sin digest en el Dockerfile"
             status=1
           fi
@@ -259,6 +265,7 @@ jobs:
       # Mismos roles que en producción (deploy/postgres-init/10-roles.sh).
       TEST_DATABASE_URL: postgresql+asyncpg://kapataz_app:app-ci@localhost:5432/kapataz_test
       TEST_DATABASE_MIGRATION_URL: postgresql+asyncpg://kapataz_owner:owner-ci@localhost:5432/kapataz_test
+      TEST_DATABASE_VOICE_URL: postgresql+asyncpg://kapataz_voice:voice-ci@localhost:5432/kapataz_test
       LLM_BACKEND: fake
       EMAIL_BACKEND: fake
       # Las pruebas de OCR y de RNF-17 con escaneados corren siempre en CI: si
@@ -284,7 +291,7 @@ jobs:
           sudo apt-get install --yes --no-install-recommends tesseract-ocr tesseract-ocr-spa
           tesseract --version
           tesseract --list-langs | grep -qx spa
-      - name: Roles de PostgreSQL (kapataz_owner y kapataz_app)
+      - name: Roles de PostgreSQL (kapataz_owner, kapataz_app y kapataz_voice)
         env:
           PGHOST: localhost
           PGPORT: "5432"
@@ -293,7 +300,12 @@ jobs:
           POSTGRES_DB: kapataz_test
           KAPATAZ_OWNER_DB_PASSWORD: owner-ci
           KAPATAZ_APP_DB_PASSWORD: app-ci
-        run: sh deploy/postgres-init/10-roles.sh
+          KAPATAZ_VOICE_DB_PASSWORD: voice-ci
+        # Dos veces: la segunda no debe fallar ni tocar nada (deploy.sh y
+        # local-up.sh lo repiten en cada arranque).
+        run: |
+          sh deploy/postgres-init/10-roles.sh
+          sh deploy/postgres-init/10-roles.sh
       - name: Dependencias (uv sync --locked)
         working-directory: backend
         run: uv sync --locked
@@ -470,6 +482,24 @@ jobs:
           'KAPATAZ_EMBEDDINGS_DIR="$EMBEDDINGS_MODEL_DIR" exec python -m pytest
           -p no:cacheprovider -m "not llm" -rs
           tests/security/test_llm03_huella_modelos_embeddings.py'
+      - name: Modelo de Whisper sin red dentro de la imagen (LLM03, ADR-011)
+        # Las pruebas LLM03 de Whisper, apuntando a los modelos de la imagen:
+        # test_modelo_real_cargado_sin_red carga el que lleva (VOICE_MODEL,
+        # base por defecto) sin red, con el uid 10001 y de solo lectura, y
+        # comprueba que el vocabulario de oficio cabe en su prompt y que el
+        # silencio no da texto. Los otros candidatos se saltan (-rs).
+        # --memory es el límite de kapataz-voz en docker-compose.yml.
+        run: >-
+          docker run --rm --network none --read-only
+          --cap-drop ALL --security-opt no-new-privileges:true
+          --cpus 1 --memory 1024m
+          --tmpfs /tmp:size=512m,mode=1777
+          --env HYPOTHESIS_STORAGE_DIRECTORY=/tmp/hypothesis
+          --volume "$PWD:/repo:ro" --workdir /repo/backend
+          --entrypoint sh "kapataz-ocr-test:$IMAGE_TAG" -c
+          'test -n "$VOICE_MODEL" && KAPATAZ_SPEECH_DIR="$VOICE_MODEL_DIR" exec python -m pytest
+          -p no:cacheprovider -m "not llm" -rs
+          tests/security/test_llm03_huella_modelos_whisper.py'
       - name: Trivy sobre la imagen
         # --ignore-unfixed: un CVE sin arreglo publicado no se puede corregir
         # en la imagen; se revisa en la Parte II (Fase 7).
@@ -491,12 +521,14 @@ jobs:
           sh deploy/local-up.sh
           curl --fail --silent --show-error --max-time 10 http://127.0.0.1:8000/api/health
       - name: Contenedores en marcha sin credenciales del propietario (ADR-024)
-        # Entorno real de kapataz y kapataz-worker; nunca imprime valores.
+        # Entorno real de kapataz, kapataz-worker y kapataz-voz; nunca imprime
+        # valores. kapataz-voz, además, sin la clave de sesión, la firma de las
+        # propuestas ni las claves de Claude o del SMTP (D1 del Bloque 9).
         # Sin -i: KAPATAZ_OWNER_DB_PASSWORD= (vacía) es válida; el rol va en
         # minúsculas en las URL.
         run: |
           status=0
-          for svc in kapataz kapataz-worker; do
+          for svc in kapataz kapataz-worker kapataz-voz; do
             id=$(docker compose --env-file .env.local \
               -f docker-compose.yml -f docker-compose.local.yml ps -q "$svc")
             [ -n "$id" ] || { echo "::error::$svc no está en marcha"; status=1; continue; }
@@ -506,6 +538,19 @@ jobs:
               status=1
             fi
           done
+          id=$(docker compose --env-file .env.local \
+            -f docker-compose.yml -f docker-compose.local.yml ps -q kapataz-voz)
+          if [ -n "$id" ] && docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$id" \
+              | grep -qE '^(SECRET_KEY|PENDING_ACTION_SECRET|ANTHROPIC_API_KEY|SMTP_PASSWORD)='; then
+            echo "::error::kapataz-voz recibe secretos que no necesita"
+            status=1
+          fi
+          # Con su propio rol (S9-01), nunca con el de la app.
+          if [ -n "$id" ] && ! docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$id" \
+              | grep -qE '^DATABASE_URL=postgresql\+asyncpg://kapataz_voice:'; then
+            echo "::error::kapataz-voz no se conecta con el rol kapataz_voice"
+            status=1
+          fi
           exit "$status"
       - name: Logs de Compose si algo falla
         # Si el job cae antes del arranque (Trivy, por ejemplo), .env.local

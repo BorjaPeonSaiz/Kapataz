@@ -11,6 +11,8 @@
 #   internet ni es accesible desde kronoqr-app.
 # - La imagen kapataz:<etiqueta> se construye en el propio servidor y nunca se
 #   descarga de un registro (pull_policy: never). Nunca latest.
+# - kapataz-voz (Bloque 9) también está solo en kapataz-internal: transcribe
+#   sin salida a internet.
 
 name: kapataz
 
@@ -70,6 +72,7 @@ x-kapataz-app-environment: &kapataz-app-environment
   POSTGRES_PASSWORD: ""
   KAPATAZ_OWNER_DB_PASSWORD: ""
   KAPATAZ_APP_DB_PASSWORD: ""
+  KAPATAZ_VOICE_DB_PASSWORD: ""
   DATABASE_MIGRATION_URL: ""
   EMBEDDINGS_MODEL_DIR: /opt/kapataz/models/embeddings
   HF_HUB_OFFLINE: "1"
@@ -78,7 +81,16 @@ x-kapataz-app-environment: &kapataz-app-environment
   # onnxruntime trae telemetría hacia Microsoft; apagada (Dockerfile, RNF-01).
   ORT_DISABLE_TELEMETRY: "1"
 
-# Límites del worker (OCR, embeddings y, desde el Bloque 9, Whisper). También
+# Voz (ADR-011, Bloque 9). El audio dictado espera en el volumen kapataz-audio,
+# un tmpfs que solo montan la api, que lo escribe, y kapataz-voz, que lo lee y
+# lo borra (D3): nunca toca el disco ni entra en las copias. La misma ruta en
+# los dos, y la carpeta de los modelos de Whisper, la de la imagen. Lo
+# comprueba deploy/check-compose-env.sh.
+x-kapataz-voice-paths: &kapataz-voice-paths
+  VOICE_AUDIO_DIR: /run/kapataz-audio
+  VOICE_MODEL_DIR: /opt/kapataz/models/speech
+
+# Límites del worker (OCR y embeddings; Whisper va en kapataz-voz). También
 # los tiene kapataz-tools: el reindexado de una cuenta (kapataz-admin) calcula
 # los mismos embeddings que el worker y no puede quedarse con la CPU de
 # KronoQR. Así, además, la medida del reindexado en local
@@ -107,6 +119,9 @@ x-kapataz-worker-resources: &kapataz-worker-resources
 services:
   kapataz:
     <<: *kapataz-app
+    volumes:
+      - kapataz-uploads:/data/uploads
+      - kapataz-audio:/run/kapataz-audio
     # Disco temporal de las subidas (ADR-010, S4-01). El parser multipart pasa
     # al disco cada PDF de más de 1 MiB, en TMPDIR. Como mucho hay 4 subidas a
     # la vez de 41 MiB (MAX_CONCURRENT_UPLOADS y MAX_UPLOAD_BODY_BYTES en
@@ -118,7 +133,7 @@ services:
       - /tmp:size=64m,mode=1777
       - /var/tmp:size=192m,mode=1777
     environment:
-      <<: *kapataz-app-environment
+      <<: [*kapataz-app-environment, *kapataz-voice-paths]
       TMPDIR: /var/tmp
     depends_on:
       kapataz-db:
@@ -185,11 +200,82 @@ services:
       retries: 3
       start_period: 20s
     stop_grace_period: 60s
-    # El VPS se comparte con KronoQR: el worker (OCR, embeddings y, desde el
-    # Bloque 9, Whisper) no puede quedarse con toda la CPU ni la memoria.
+    # El VPS se comparte con KronoQR: el worker (OCR y embeddings) no puede
+    # quedarse con toda la CPU ni la memoria.
     # Se revisan con las mediciones de RNF-14 y RNF-16.
     deploy:
       resources: *kapataz-worker-resources
+
+  # Transcripción de la voz (ADR-011, ADR-026; D1 de la propuesta 03): un
+  # worker de procrastinate con la misma imagen que solo atiende la cola
+  # «transcripcion», de una tarea en una, con Whisper cargado al arrancar
+  # (VOICE_MODEL lo fija la imagen, como EMBEDDINGS_MODEL). Como solo
+  # transcribe, no recibe el .env: ni la clave de sesión, ni la firma de las
+  # propuestas, ni la de Claude, ni la del SMTP; solo la URL de la base de
+  # datos con su propio rol, kapataz_voice (VoiceWorkerSettings). Solo está en
+  # kapataz-internal: llega a la base de datos y no sale a internet, así que
+  # un modelo que intentara descargar algo fallaría (HF_HUB_OFFLINE=1, además).
+  # Lo comprueba deploy/check-compose-env.sh.
+  kapataz-voz:
+    <<: *kapataz-image
+    restart: unless-stopped
+    command: ["python", "-m", "kapataz.voice_worker"]
+    environment:
+      <<: *kapataz-voice-paths
+      APP_ENV: "${APP_ENV:?Falta APP_ENV (local o production)}"
+      # Su propio rol, kapataz_voice (S9-01; migración 0027): sin el .env, la
+      # URL se compone aquí, como la de kapataz-migrate. Solo lee y cambia el
+      # estado de transcriptions, sin leer el texto, y toma y termina sus
+      # tareas de la cola. Lo comprueba deploy/check-compose-env.sh.
+      DATABASE_URL: "postgresql+asyncpg://kapataz_voice:${KAPATAZ_VOICE_DB_PASSWORD:?Falta KAPATAZ_VOICE_DB_PASSWORD}@kapataz-db:5432/kapataz"
+      VOICE_BACKEND: whisper
+      # Tantos hilos como CPU (deploy.resources, abajo): con más, CTranslate2
+      # se frena solo (propuesta 03, §6).
+      VOICE_CPU_THREADS: "1"
+      HF_HUB_OFFLINE: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      ORT_DISABLE_TELEMETRY: "1"
+    volumes:
+      - kapataz-audio:/run/kapataz-audio
+    depends_on:
+      kapataz-db:
+        condition: service_healthy
+    networks:
+      - kapataz-internal
+    # Latido (ADR-026): mientras su bucle está vivo y la base de datos
+    # responde, toca /tmp/kapataz-voz.heartbeat cada 15 s
+    # (infrastructure/queue/worker_app.py). Sin latido en 60 s, está caído.
+    # start_period cubre la carga del modelo al arrancar.
+    healthcheck:
+      test:
+        - CMD
+        - /app/.venv/bin/python
+        - -I
+        - -c
+        - "import os, sys, time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/kapataz-voz.heartbeat') < 60 else 1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    # Una transcripción dura como mucho 120 s (run_transcription.py); si no
+    # acaba a tiempo, queda fallida y el usuario vuelve a dictar.
+    stop_grace_period: 30s
+    # 1 CPU: la de la medida provisional de RNF-14 (D10); se revisa con la
+    # medida con las grabaciones, antes de la 1.0.0 (docs/pendientes.md).
+    # Memoria: 1024m con base, el modelo por defecto de la imagen. Medido en la fase 2.3 (22/12/2026), cargando el modelo y
+    # transcribiendo 60 s: pico del proceso de 526 MiB (contenedor, 460), unos
+    # 500 MiB de margen. Con small hace falta 1536m (pico de 911 MiB) y con
+    # large-v3-turbo, 2304m (1.766 MiB): cambia con el modelo, en el mismo PR
+    # (docs/operacion/despliegue.md §13.5).
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024m
+          pids: 128
+        reservations:
+          memory: 128m
 
   # Herramientas de operador con la misma imagen (kapataz-admin). No arranca
   # con «up»; se usa con «run --rm». Solo ve la base de datos, con el rol de
@@ -247,6 +333,7 @@ services:
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=trust"
       KAPATAZ_OWNER_DB_PASSWORD: ${KAPATAZ_OWNER_DB_PASSWORD:?Falta KAPATAZ_OWNER_DB_PASSWORD}
       KAPATAZ_APP_DB_PASSWORD: ${KAPATAZ_APP_DB_PASSWORD:?Falta KAPATAZ_APP_DB_PASSWORD}
+      KAPATAZ_VOICE_DB_PASSWORD: ${KAPATAZ_VOICE_DB_PASSWORD:?Falta KAPATAZ_VOICE_DB_PASSWORD}
     volumes:
       - kapataz-db-data:/var/lib/postgresql/data
       - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
@@ -291,3 +378,17 @@ volumes:
     name: kapataz-db-data
   kapataz-uploads:
     name: kapataz-uploads
+  # Audio dictado en espera (D3): tmpfs, en memoria. Solo lo montan kapataz y
+  # kapataz-voz, de root no: del usuario 10001 de la imagen y con modo 0700.
+  # Docker lo monta al arrancar el primer contenedor que lo usa y se vacía al
+  # pararse el último. Lo que ocupa cuenta en la memoria de quien lo escribe,
+  # la api. 64 MiB son unas 33 grabaciones de 60 s (1,9 MB cada una) en cola;
+  # lleno, la subida da 503 voz-ocupada con Retry-After (S9-02) y el usuario
+  # vuelve a dictar.
+  kapataz-audio:
+    name: kapataz-audio
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=64m,uid=10001,gid=10001,mode=0700,nosuid,nodev,noexec"

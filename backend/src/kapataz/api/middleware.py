@@ -29,6 +29,7 @@ from kapataz.api.errors import (
     PROBLEM_MEDIA_TYPE,
     TOO_MANY_REQUESTS,
     domain_problem,
+    domain_title,
     problem_body,
 )
 from kapataz.domain.accounts.errors import NotAuthenticatedError, SpaceChangedError
@@ -221,19 +222,23 @@ class BodySizeLimitMiddleware:
         *,
         default_limit: int,
         limits: Mapping[str, int] | None = None,
+        problems: Mapping[str, str] | None = None,
     ) -> None:
         self.app = app
         self._default = default_limit
         self._limits = dict(limits or {})
+        # Ruta -> slug de su 413 propio (``audio-demasiado-grande``); sin él, el genérico.
+        self._problems = dict(problems or {})
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or not scope["path"].startswith("/api/"):
             await self.app(scope, receive, send)
             return
         limit = self._limits.get(scope["path"], self._default)
+        problem = self._problems.get(scope["path"])
         declared = Request(scope).headers.get("content-length")
         if declared is not None and (not declared.isdigit() or int(declared) > limit):
-            slug, title = BODY_TOO_LARGE
+            slug, title = BODY_TOO_LARGE if problem is None else (problem, domain_title(problem))
             await _send_problem(send, 413, slug, title)
             return
         received = 0
@@ -244,7 +249,8 @@ class BodySizeLimitMiddleware:
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
                 if received > limit:
-                    raise HTTPException(status_code=413)
+                    # El manejador de errores pone el tipo propio que va en ``detail``.
+                    raise HTTPException(status_code=413, detail=problem)
             return message
 
         await self.app(scope, limited_receive, send)
@@ -254,11 +260,13 @@ Authenticate = Callable[[Request], Awaitable[AuthenticatedUser]]
 
 
 class UploadSlotsMiddleware:
-    """Huecos de la subida de documentos: quién lee el cuerpo y cuántas a la vez.
+    """Huecos de una subida: quién lee el cuerpo y cuántas a la vez.
 
-    Solo para ``POST`` a ``path``. El parser multipart lee el cuerpo entero al
-    disco temporal antes de que FastAPI resuelva ``CurrentUser``, así que aquí,
-    antes de leer nada:
+    Solo para ``POST`` a ``path``: la de documentos (S4-13) y la de audio
+    (S9-07), cada una con sus huecos. En la de documentos, el parser multipart
+    lee el cuerpo entero al disco temporal antes de que FastAPI resuelva
+    ``CurrentUser``; en la de audio, el cuerpo se lee a memoria. Aquí, antes
+    de leer nada:
 
     1. Sesión válida, con ``authenticate`` (lo mismo que ``CurrentUser``). Sin
        ella, 401 y el cuerpo sin leer: sin cuenta no se ocupa hueco (S4-13). El
@@ -272,9 +280,10 @@ class UploadSlotsMiddleware:
        429 con ``Retry-After`` (S4-01).
 
     Los huecos se liberan al terminar la petición, también si falla o se
-    corta. Así el disco temporal que llena el parser tiene un máximo fijo,
-    ``total`` × límite del cuerpo, que no depende de lo que mande el cliente
-    (ADR-010, T-42, T-54). Los máximos son por proceso: uvicorn corre con un
+    corta. Así lo que ocupan las subidas (el disco temporal que llena el
+    parser, o la memoria del audio) tiene un máximo fijo, ``total`` × límite
+    del cuerpo, que no depende de lo que mande el cliente (ADR-010, T-42,
+    T-54). Los máximos son por proceso: uvicorn corre con un
     solo proceso (Dockerfile).
     """
 

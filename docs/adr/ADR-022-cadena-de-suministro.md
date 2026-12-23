@@ -5,6 +5,8 @@
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-11, RNF-01, RNF-12 (protección del servicio y de los datos); OWASP A03 y LLM03 (ADR-021)
 - **Se cierra en:** Bloque 1. Cerrado el 12/11/2026 (ver «Cierre en el Bloque 1»).
+- **Modificado:** 2026-12-22. Borja aprueba la dependencia nueva `faster-whisper` y que el modelo de Whisper vaya dentro de la imagen, fijado con su huella (D10 y D12 de la propuesta 03 del Bloque 9). Ver «Bloque 9: Whisper». Sin cambios en la decisión.
+- **Modificado:** 2026-12-23. Precisiones del cierre del Bloque 9 en «Bloque 9: Whisper»: cómo se leen las muestras, qué limita import-linter, qué prueba la huella y el modelo provisional. Sin cambios en la decisión.
 
 ## Contexto
 
@@ -93,3 +95,15 @@ Queda para su bloque:
 - **SBOM** (job `sbom-y-auditoria`): con la primera release, la 1.0.0 (ADR-032).
 - **Huella de modelos locales** (`test_llm03_huella_modelos_locales`): cuando entren los modelos (Bloques 4, 5 y 9).
 - **Revisión de licencias** de dependencias y modelos: antes de la Parte II.
+
+## Bloque 9: Whisper
+
+Propuesta 03 del Bloque 9, D10 y D12 ([`docs/propuestas/03-bloque-9-voz.md`](../propuestas/03-bloque-9-voz.md)), aprobada por Borja el 22/12/2026.
+
+- **Dependencia nueva: `faster-whisper`.** Trae `ctranslate2` (el motor del modelo) y `av` (PyAV, con FFmpeg dentro de su rueda). `onnxruntime` (el filtro de silencios), `tokenizers` y `huggingface-hub` ya estaban por fastembed. Para el WER no entra ninguna: el script es propio.
+- **PyAV no abre audio de fuera.** `faster-whisper` lo usa para decodificar cuando recibe un fichero. Kapataz le pasa las muestras, nunca un fichero, así que FFmpeg no toca nada que suba un usuario (ADR-011, D2): la cabecera del WAV se comprueba con `struct` de la biblioteca estándar (`domain/speech/wav.py`), y las muestras se pasan a `float32` con `numpy.frombuffer` (`infrastructure/speech/whisper_transcription.py`). PyAV y su FFmpeg quedan en la imagen, presentes e inactivos: se siguen sus avisos de seguridad con los de la imagen (`docs/pendientes.md`, «Antes de la 1.0.0»).
+- **import-linter.** Dos contratos: `faster_whisper` está protegido y solo lo importa `kapataz.infrastructure.speech`; `ctranslate2` y `av` están prohibidos en todo `kapataz`, también en `speech`. Fuera del paquete, `tools/measure_speech.py` sí importa `av`: convierte las grabaciones propias de la evaluación (`docs/04` §4.6, paso 3), nunca audio de un usuario, y no entra en la imagen de la app.
+- **Modelo fijado.** Los tres candidatos (`base`, `small` y `large-v3-turbo`) están en `infrastructure/speech/pinned_models.toml` con la revisión exacta de su repositorio (un commit, nunca una rama) y la SHA-256 de cada fichero, como los embeddings. El build descarga el elegido con `ADD --checksum` (etapas generadas por `deploy/speech_dockerfile.py`) y comprueba su huella con un `RUN` que llama a `verify_whisper_files`; el adaptador la vuelve a comprobar antes de cargar. `kapataz-voz` arranca sin red y con Hugging Face en modo sin conexión. Lo cubren `test_llm03_huella_modelos_whisper` y el paso de Whisper del job `imagen` del CI, dentro de la imagen y sin red.
+- **Modelo provisional.** La imagen lleva `base` mientras no se mida con las grabaciones (`docs/04` §4.6): Borja cerró el Bloque 9 sin la medida, como excepción aprobada (23/12/2026, `docs/pendientes.md`). Si al medir elige otro, cambia `ARG VOICE_MODEL` del Dockerfile en ese PR.
+- **Licencias,** a confirmar en la revisión de antes de la Parte II: los pesos de Whisper y `faster-whisper` y `ctranslate2` se publican con licencia MIT; la rueda de PyAV lleva FFmpeg, cuya licencia depende de cómo se compila, y hay que comprobar cuál es.
+- **Auditoría.** `pip-audit` y Trivy cubren las dependencias nuevas sin cambios en el CI; la imagen crece entre unos 150 MB y 1,6 GB según el modelo (D10).

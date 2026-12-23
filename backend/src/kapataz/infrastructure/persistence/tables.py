@@ -1625,3 +1625,54 @@ class AuditEventRow(Base):
     subject_kind: Mapped[str] = mapped_column(String(16))
     subject_id: Mapped[UUID]
     details: Mapped[dict[str, object]] = mapped_column(JSONB)
+
+
+class TranscriptionRow(Base):
+    """Transcripción de un audio dictado: estado, duración y texto de vida corta (0026)."""
+
+    __tablename__ = "transcriptions"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'running', 'done', 'failed', 'cancelled')", name="status"
+        ),
+        CheckConstraint("duration_ms BETWEEN 500 AND 60000", name="duration_ms"),
+        CheckConstraint("text IS NULL OR status = 'done'", name="text"),
+        CheckConstraint(
+            "(failure IS NULL AND status <> 'failed') OR (status = 'failed' "
+            "AND failure IS NOT NULL AND failure IN "
+            "('no-se-ha-entendido', 'fallo-de-transcripcion'))",
+            name="failure",
+        ),
+        CheckConstraint(
+            "(finished_at IS NULL) = (status IN ('queued', 'running')) "
+            "AND (finished_at IS NULL OR finished_at >= created_at)",
+            name="finished_at",
+        ),
+        CheckConstraint(
+            "delivered_at IS NULL OR (status IN ('done', 'failed') "
+            "AND delivered_at >= finished_at)",
+            name="delivered_at",
+        ),
+        Index("ix_transcriptions_tenant_id_created_at", "tenant_id", "created_at"),
+        Index(
+            "uq_transcriptions_active_user",
+            "tenant_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    # Como en conversations (0021): en la demostración dicta el usuario de la cuenta padre.
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", name="fk_transcriptions_user", ondelete="CASCADE")
+    )
+    status: Mapped[str] = mapped_column(String(16))
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str | None] = mapped_column(String(4000))
+    failure: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

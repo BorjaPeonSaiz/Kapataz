@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
@@ -17,6 +17,10 @@ import ProposalCard from "./ProposalCard.vue";
 import { toolActivityKey } from "./tools";
 import { useChatScroll } from "./useChatScroll";
 import { useShortViewport } from "@/lib/useShortViewport";
+import VoiceButton from "./voice/VoiceButton.vue";
+import VoiceNotice from "./voice/VoiceNotice.vue";
+import VoiceStrip from "./voice/VoiceStrip.vue";
+import { appendDictation, canRecord, useVoice } from "./voice/useVoice";
 
 const { t } = useI18n();
 const router = useRouter();
@@ -26,6 +30,8 @@ const session = useSessionStore();
 const draft = ref("");
 const scroller = ref<HTMLElement | null>(null);
 const form = ref<HTMLFormElement | null>(null);
+const micButton = ref<InstanceType<typeof VoiceButton> | null>(null);
+const noticeZone = ref<HTMLElement | null>(null);
 const loggingOut = ref(false);
 // Texto de la región `status` (única): progreso del turno y «conversación recuperada».
 const statusText = ref("");
@@ -54,6 +60,27 @@ const notice = computed<{ kind: NoticeKind } | null>(() => {
       return chat.usageNotice && !shortViewport.value ? { kind: "usage" } : null;
   }
 });
+
+// Voz (docs/09-diseno-voz.md): sin chat o sin un navegador que grabe, no hay botón (D7).
+const recordable = canRecord();
+const voice = reactive(
+  useVoice({
+    onText: (text) => {
+      draft.value = appendDictation(draft.value, text);
+      void focusInputAtEnd();
+    },
+    announce: (text) => void announce(text),
+    onBlocked: (kind, periodEnd) => chat.blockAssistant(kind, periodEnd),
+    focusButton: () => void focusMicOrNotice(),
+  }),
+);
+const showMic = computed(() => recordable && !chat.blocked);
+// Prioridad de los avisos (docs/09 §4): los del chat, luego el de la voz y al final el de uso.
+const chatNotice = computed(() =>
+  notice.value && (notice.value.kind !== "usage" || !voice.notice) ? notice.value : null,
+);
+const voiceNotice = computed(() => (chatNotice.value ? null : voice.notice));
+
 // «Volver a intentarlo» vive en el aviso cuando lo hay; si no, junto al mensaje.
 const retryInNotice = computed(() =>
   ["unavailable", "offline", "failure"].includes(notice.value?.kind ?? ""),
@@ -76,9 +103,33 @@ function focusInput() {
   form.value?.querySelector("input")?.focus();
 }
 
+async function focusInputAtEnd() {
+  await nextTick();
+  const input = form.value?.querySelector("input");
+  if (!input) return;
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+
+// Una frase igual a la anterior no cambia la región y el lector no la repite (grabar dos veces
+// seguidas): se vacía antes (CA-VO-04).
+async function announce(text: string) {
+  statusText.value = "";
+  await nextTick();
+  statusText.value = text;
+}
+
+// Si el botón ya no está (el servidor dijo que no hay chat), el foco va a la zona de avisos.
+async function focusMicOrNotice() {
+  await nextTick();
+  if (micButton.value) micButton.value.focus();
+  else noticeZone.value?.focus();
+}
+
 async function submit() {
   const text = draft.value;
   if (!text.trim() || chat.sending || chat.blocked) return;
+  voice.dismissNotice();
   draft.value = "";
   focusInput();
   void toEnd();
@@ -103,6 +154,8 @@ function closeUsage() {
 
 async function logout() {
   loggingOut.value = true;
+  // El DELETE va antes que el logout, o saldría sin sesión y el audio se quedaría en cola.
+  await voice.dispose();
   try {
     await session.logout();
   } finally {
@@ -157,6 +210,22 @@ watch(
     chat.draftToRestore = null;
     await nextTick();
     focusInput();
+  },
+);
+
+// Escribir retira el aviso de la voz (docs/09 §4).
+watch(draft, () => {
+  if (voice.notice && !voice.active) voice.dismissNotice();
+});
+// Sin chat, nada de dictar a medias. El botón y la franja desaparecen: si el foco estaba en
+// ellos, va a la zona de avisos (CA-VO-23).
+watch(
+  () => chat.blocked,
+  (blocked) => {
+    if (!blocked) return;
+    const lostFocus = voice.phase !== "idle" && !!form.value?.contains(document.activeElement);
+    void voice.dispose();
+    if (lostFocus) void focusMicOrNotice();
   },
 );
 
@@ -308,9 +377,21 @@ onMounted(() => {
     <!-- Única región de estado del progreso: una frase por turno. -->
     <p role="status" aria-atomic="true" class="sr-only">{{ statusText }}</p>
 
-    <div v-if="notice" class="px-4 pb-2 sm:px-6">
+    <div
+      v-if="chatNotice || voiceNotice"
+      ref="noticeZone"
+      tabindex="-1"
+      class="px-4 pb-2 focus:outline-none sm:px-6"
+    >
+      <VoiceNotice
+        v-if="voiceNotice"
+        :notice="voiceNotice"
+        :can-retry="voice.canRetry"
+        @retry="voice.retry()"
+      />
       <ChatNotice
-        :kind="notice.kind"
+        v-else-if="chatNotice"
+        :kind="chatNotice.kind"
         :period-end="chat.problem === 'limit' ? chat.limitEnd : chat.usage?.period_end"
         :percent="chat.usage?.percent_used"
         :retry-after="chat.retryAfter"
@@ -324,20 +405,33 @@ onMounted(() => {
       ref="form"
       class="flex items-end gap-2 border-t border-border bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6"
       @submit.prevent="submit"
+      @keydown.esc="voice.cancel()"
     >
-      <div class="min-w-0 flex-1">
-        <BaseField
-          v-model="draft"
-          :label="t('chat.input')"
-          :placeholder="placeholder"
-          autocomplete="off"
-          :disabled="chat.blocked"
-          :describedby="chat.blocked ? 'chat-notice' : undefined"
-        />
-      </div>
-      <BaseButton type="submit" size="lg" :loading="chat.sending" :disabled="chat.blocked">
-        {{ chat.sending ? t("chat.sending") : t("chat.send") }}
-      </BaseButton>
+      <VoiceButton v-if="showMic" ref="micButton" :phase="voice.phase" @press="voice.press()" />
+      <!-- Mientras se dicta, la franja ocupa el sitio del campo; el borrador sigue en `draft`. -->
+      <VoiceStrip
+        v-if="voice.active"
+        :phase="voice.phase"
+        :elapsed="voice.elapsed"
+        :remaining="voice.remaining"
+        :slow="voice.slow"
+        @cancel="voice.cancel()"
+      />
+      <template v-else>
+        <div class="min-w-0 flex-1">
+          <BaseField
+            v-model="draft"
+            :label="t('chat.input')"
+            :placeholder="placeholder"
+            autocomplete="off"
+            :disabled="chat.blocked"
+            :describedby="chat.blocked ? 'chat-notice' : undefined"
+          />
+        </div>
+        <BaseButton type="submit" size="lg" :loading="chat.sending" :disabled="chat.blocked">
+          {{ chat.sending ? t("chat.sending") : t("chat.send") }}
+        </BaseButton>
+      </template>
     </form>
   </div>
 </template>

@@ -21,6 +21,19 @@ kapataz-tools:
   el .env lo cambiaran, la app buscaría un modelo que no tiene. Solo se admite
   vacío: sin embeddings, la búsqueda va solo por texto.
 
+Y para la voz (ADR-011, D1 y D3 de la propuesta 03 del Bloque 9), si existe
+kapataz-voz (una etiqueta anterior al Bloque 9 no lo tiene):
+- Solo recibe APP_ENV, DATABASE_URL, las VOICE_* y las cuatro variables sin
+  red de arriba: ni el .env, ni la clave de sesión, ni la de Claude, ni la del
+  SMTP. VOICE_BACKEND=whisper y VOICE_MODEL, como EMBEDDINGS_MODEL, lo fija
+  la imagen.
+- Su DATABASE_URL es la de su propio rol, kapataz_voice (S9-01), con la
+  contraseña que tiene kapataz-db, y no lleva la de kapataz_app. La de
+  kapataz_voice no llega a ningún otro servicio.
+- Solo está en kapataz-internal, que no sale a internet.
+- El audio: VOICE_AUDIO_DIR es la misma en kapataz y en kapataz-voz, los dos
+  montan ahí el mismo volumen, nadie más lo monta y es un tmpfs.
+
 Y para la clave de la API de Claude del espacio de trabajo de evaluación
 (KAPATAZ_EVAL_ANTHROPIC_API_KEY, backend/tools/measure_agent.py): ningún
 servicio la recibe, ni vacía. Solo entra con «docker compose run -e
@@ -53,6 +66,23 @@ OFFLINE = (
     ("ORT_DISABLE_TELEMETRY", "1"),
 )
 IMAGE_MODEL = "EMBEDDINGS_MODEL"
+# kapataz-voz: lo único que recibe y lo que tiene que valer.
+API = "kapataz"
+VOICE = "kapataz-voz"
+VOICE_ALLOWED = (
+    "APP_ENV",
+    "DATABASE_URL",
+    "VOICE_BACKEND",
+    "VOICE_AUDIO_DIR",
+    "VOICE_MODEL_DIR",
+    "VOICE_CPU_THREADS",
+    *(key for key, _ in OFFLINE),
+)
+VOICE_NETWORK = "kapataz-internal"
+AUDIO_DIR = "VOICE_AUDIO_DIR"
+VOICE_ROLE_VAR = "KAPATAZ_VOICE_DB_PASSWORD"
+APP_ROLE_VAR = "KAPATAZ_APP_DB_PASSWORD"
+VOICE_URL_PREFIX = "postgresql+asyncpg://kapataz_voice:"
 # Clave del espacio de trabajo de evaluación: nunca en Compose ni en un .env.
 EVAL_API_KEY = "KAPATAZ_EVAL_ANTHROPIC_API_KEY"
 
@@ -80,6 +110,82 @@ def _embedding_problems(services: dict[str, object]) -> list[str]:
             found.append(
                 f"{name}: {IMAGE_MODEL} lo fija la imagen; en Compose o en el .env, solo vacío"
             )
+    return found
+
+
+def _mounts(service: object) -> list[dict[str, object]]:
+    if not isinstance(service, dict):
+        return []
+    return [mount for mount in service.get("volumes") or [] if isinstance(mount, dict)]
+
+
+def _audio_volume(service: object, target: str) -> str:
+    """El volumen con nombre montado en ``target``, o vacío."""
+    for mount in _mounts(service):
+        if mount.get("type") == "volume" and mount.get("target") == target:
+            return str(mount.get("source") or "")
+    return ""
+
+
+def _voice_role_problems(services: dict[str, object]) -> list[str]:
+    """kapataz-voz con su rol, kapataz_voice, y la contraseña de ese rol solo en él y en la base."""
+    db = _environment(services.get(DB))
+    password = db.get(VOICE_ROLE_VAR, "")
+    app_password = db.get(APP_ROLE_VAR, "")
+    url = _environment(services[VOICE]).get("DATABASE_URL", "")
+    found: list[str] = []
+    if not password:
+        found.append(f"{DB}: {VOICE_ROLE_VAR} vacía o ausente")
+    elif not url.startswith(VOICE_URL_PREFIX + password + OWNER_URL_HOST):
+        found.append(f"{VOICE}: DATABASE_URL no es la del rol kapataz_voice (S9-01)")
+    if "kapataz_app" in url.lower() or (app_password and app_password in url):
+        found.append(f"{VOICE}: DATABASE_URL lleva credenciales de kapataz_app (S9-01)")
+    for name in sorted(services):
+        if name in (DB, VOICE):
+            continue
+        for key, value in sorted(_environment(services[name]).items()):
+            if (key == VOICE_ROLE_VAR and value != "") or (password and password in value):
+                found.append(f"{name}: {key} lleva la contraseña de kapataz_voice")
+    return found
+
+
+def _voice_problems(config: dict[str, object], services: dict[str, object]) -> list[str]:
+    """kapataz-voz sin secretos ni salida, y el audio en un tmpfs que solo comparte con la api."""
+    if VOICE not in services:
+        return []
+    found = _voice_role_problems(services)
+    voice = _environment(services[VOICE])
+    for key in sorted(voice):
+        if key not in VOICE_ALLOWED:
+            found.append(f"{VOICE}: recibe {key} y solo transcribe (D1)")
+    for key, expected in OFFLINE:
+        if voice.get(key) != expected:
+            found.append(f"{VOICE}: {key} debe valer {expected} (Whisper sin red)")
+    if voice.get("VOICE_BACKEND") != "whisper":
+        found.append(f"{VOICE}: VOICE_BACKEND debe valer whisper")
+    service = services[VOICE]
+    networks = service.get("networks") if isinstance(service, dict) else None
+    if not isinstance(networks, dict) or set(networks) != {VOICE_NETWORK}:
+        found.append(f"{VOICE}: solo puede estar en {VOICE_NETWORK} (sin salida a internet)")
+
+    directory = voice.get(AUDIO_DIR, "")
+    if not directory or _environment(services.get(API)).get(AUDIO_DIR) != directory:
+        found.append(f"{API} y {VOICE}: {AUDIO_DIR} tiene que ser la misma en los dos")
+        return found
+    volume = _audio_volume(services[VOICE], directory)
+    if not volume or _audio_volume(services.get(API), directory) != volume:
+        found.append(f"{API} y {VOICE}: tienen que montar el mismo volumen en {AUDIO_DIR}")
+        return found
+    for name in sorted(services):
+        if name not in (API, VOICE) and any(
+            mount.get("source") == volume for mount in _mounts(services[name])
+        ):
+            found.append(f"{name}: monta el volumen del audio y solo lo usan {API} y {VOICE}")
+    volumes = config.get("volumes")
+    definition = volumes.get(volume) if isinstance(volumes, dict) else None
+    options = definition.get("driver_opts") if isinstance(definition, dict) else None
+    if not isinstance(options, dict) or options.get("type") != "tmpfs":
+        found.append(f"volumen {volume}: el audio solo espera en un tmpfs (D3)")
     return found
 
 
@@ -121,6 +227,7 @@ def problems(config: dict[str, object]) -> list[str]:
                 found.append(f"{name}: {key} lleva credenciales del propietario o del superusuario")
 
     found += _embedding_problems(services)
+    found += _voice_problems(config, services)
     found += _eval_key_problems(services)
 
     if MIGRATE not in services:

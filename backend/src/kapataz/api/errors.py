@@ -4,6 +4,7 @@ El frontend traduce cada ``type`` con i18n: los slugs no cambian sin avisar.
 """
 
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 import structlog
@@ -16,10 +17,13 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from kapataz.api.schemas.documents import ReviewReasonCodeValue, SeverityValue
 from kapataz.application.errors import ApplicationError, BillingRuleError
 from kapataz.application.ports.security import PasswordHasherBusyError
+from kapataz.application.ports.speech import AudioStorageFullError
+from kapataz.application.use_cases.speech.start_transcription import AssistantUnavailableError
 from kapataz.domain.accounts.password_policy import MIN_PASSWORD_LENGTH
 from kapataz.domain.billing.errors import QuoteNotReadyToSendError
 from kapataz.domain.documents.errors import ApprovalBlockedError, DuplicateDocumentError
 from kapataz.domain.errors import DomainError
+from kapataz.domain.speech.errors import VoiceDailyLimitReachedError
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
 PROBLEM_TYPE_PREFIX = "/problemas/"
@@ -206,7 +210,29 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "consulta-demasiado-amplia": (422, "El periodo tiene demasiados documentos. Acórtalo."),
     # Una consulta de precios que pasa de su tiempo máximo (S6-14).
     "consulta-sin-tiempo": (503, "La consulta ha tardado demasiado. Inténtalo de nuevo."),
+    # Voz (docs/09-diseno-voz.md §2). La SPA pone el texto por el código.
+    "audio-no-admitido": (415, "El audio no es WAV PCM de 16 bits, 16 kHz y un canal."),
+    "audio-demasiado-grande": (413, "El audio pasa de 2 MiB."),
+    "audio-demasiado-largo": (422, "La grabación dura más de 60 s."),
+    "audio-demasiado-corto": (422, "La grabación dura menos de 0,5 s."),
+    "transcripcion-en-curso": (409, "Ya hay una transcripción en curso."),
+    "limite-de-voz-alcanzado": (429, "Has llegado al límite de dictado de hoy."),
+    "asistente-no-disponible": (409, "El asistente no está disponible."),
+    "transcripcion-no-encontrada": (404, "La transcripción no existe."),
+    "voz-ocupada": (503, "Ahora no se puede dictar. Inténtalo dentro de un momento."),
+    "cambio-de-estado-de-transcripcion-no-permitido": (
+        409,
+        "La transcripción no admite ese cambio.",
+    ),
 }
+
+# Los 413 con tipo propio: un límite de cuerpo por ruta los lleva en ``detail``
+# (``BodySizeLimitMiddleware``) cuando el cuerpo llega sin ``Content-Length``.
+BODY_TOO_LARGE_SLUGS = frozenset(
+    slug
+    for slug, (status, _title) in _DOMAIN_PROBLEMS.items()
+    if status == 413  # noqa: PLR2004
+)
 
 _HTTP_PROBLEMS: dict[int, tuple[str, str]] = {
     400: ("peticion-no-valida", "La petición no es válida."),
@@ -260,6 +286,11 @@ def domain_problem(exc: KnownError) -> tuple[int, str, str]:
     return status, exc.slug, title
 
 
+def domain_title(slug: str) -> str:
+    """El título del problema de un slug conocido."""
+    return _DOMAIN_PROBLEMS[slug][1]
+
+
 async def _domain_error(_request: Request, exc: Exception) -> JSONResponse:
     # El registro del manejador garantiza el tipo.
     if not isinstance(exc, DomainError | ApplicationError):
@@ -299,6 +330,62 @@ def duplicate_extra(exc: DuplicateDocumentError) -> dict[str, str]:
     }
 
 
+class VoiceDailyLimitProblem(Problem):
+    """429 `/problemas/limite-de-voz-alcanzado`: con la hora a la que se renueva el tope (D7)."""
+
+    type: Literal["/problemas/limite-de-voz-alcanzado"]
+    status: Literal[429]
+    resets_at: datetime = Field(description="Las 00:00 en España del día siguiente.")
+
+
+class AssistantUnavailableProblem(Problem):
+    """409 `/problemas/asistente-no-disponible`: sin chat no se transcribe (D7).
+
+    `reason` dice a qué estado del chat pasa la SPA: `limit_reached` (con
+    `period_end`, cuándo se renueva el límite de IA), `unavailable` o
+    `subscription_inactive`.
+    """
+
+    type: Literal["/problemas/asistente-no-disponible"]
+    status: Literal[409]
+    reason: Literal["limit_reached", "unavailable", "subscription_inactive"]
+    period_end: datetime | None = None
+
+
+async def _voice_daily_limit(_request: Request, exc: Exception) -> JSONResponse:
+    if not isinstance(exc, VoiceDailyLimitReachedError):
+        raise exc
+    status, slug, title = domain_problem(exc)
+    resets_at = exc.resets_at.astimezone(UTC).isoformat()
+    return problem_response(status, slug, title, extra={"resets_at": resets_at})
+
+
+async def _assistant_unavailable(_request: Request, exc: Exception) -> JSONResponse:
+    if not isinstance(exc, AssistantUnavailableError):
+        raise exc
+    status, slug, title = domain_problem(exc)
+    period_end = None if exc.period_end is None else exc.period_end.isoformat()
+    return problem_response(
+        status, slug, title, extra={"reason": exc.reason, "period_end": period_end}
+    )
+
+
+# Segundos que se piden esperar con el tmpfs de la voz lleno (S9-02): lo que
+# tarda kapataz-voz en transcribir unos cuantos audios de la cola.
+VOICE_BUSY_RETRY_AFTER_SECONDS = 30
+
+
+async def _voice_busy(_request: Request, exc: Exception) -> JSONResponse:
+    """S9-02: no queda sitio para el audio. No es un fallo nuestro: aviso, no error."""
+    if not isinstance(exc, AudioStorageFullError):
+        raise exc
+    _log.warning("audio_de_voz_sin_sitio")
+    status, slug, title = domain_problem(exc)
+    return problem_response(
+        status, slug, title, headers={"Retry-After": str(VOICE_BUSY_RETRY_AFTER_SECONDS)}
+    )
+
+
 async def _quote_not_ready(_request: Request, exc: Exception) -> JSONResponse:
     """D5 de ``docs/07``: el problema dice qué falta para enviar, con la línea si es de una."""
     if not isinstance(exc, QuoteNotReadyToSendError):
@@ -331,6 +418,8 @@ async def _http_error(_request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, StarletteHTTPException):
         raise exc
     slug, title = _HTTP_PROBLEMS.get(exc.status_code, ("error-http", "Error."))
+    if exc.status_code == 413 and exc.detail in BODY_TOO_LARGE_SLUGS:  # noqa: PLR2004
+        slug, title = exc.detail, _DOMAIN_PROBLEMS[exc.detail][1]
     headers = dict(exc.headers) if exc.headers else None
     return problem_response(exc.status_code, slug, title, headers=headers)
 
@@ -360,6 +449,9 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ApprovalBlockedError, _approval_blocked)
     app.add_exception_handler(DuplicateDocumentError, _duplicate_document)
     app.add_exception_handler(QuoteNotReadyToSendError, _quote_not_ready)
+    app.add_exception_handler(VoiceDailyLimitReachedError, _voice_daily_limit)
+    app.add_exception_handler(AssistantUnavailableError, _assistant_unavailable)
+    app.add_exception_handler(AudioStorageFullError, _voice_busy)
     app.add_exception_handler(PasswordHasherBusyError, _password_hasher_busy)
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
@@ -383,10 +475,10 @@ def problem_openapi_responses(
         404: "No existe",
         409: "Conflicto con el estado actual",
         413: "Demasiado grande",
-        415: "Tipo de fichero no admitido",
+        415: "Tipo de fichero o de audio no admitido",
         422: "Datos no válidos",
         429: "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
-        503: "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+        503: "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
     }
     plain = {"$ref": "#/components/schemas/Problem"}
 

@@ -5,6 +5,8 @@
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-10, RNF-05, RNF-14, RNF-16, RF-IN-01, RF-VO-02, RF-VO-03
 - **Se cierra en:** Bloque 4
+- **Modificado:** 2026-12-22. Borja aprueba que la transcripción vaya en su propia cola, `transcripcion`, atendida por un worker aparte, `kapataz-voz` (D1 de la propuesta 03, ADR-011). Ver «Precisiones del Bloque 9». Sigue aceptado.
+- **Modificado:** 2026-12-23. Cierre del Bloque 9: `kapataz-voz` con su propio rol y su propia app de procrastinate (S9-01), y el tiempo máximo de la transcripción, 120 s, provisional hasta la medida con grabaciones (excepción aprobada por Borja, `docs/pendientes.md`). Sigue aceptado.
 
 ## Contexto
 
@@ -35,7 +37,7 @@ Se elige la opción 3.
 - La tarea se encola en la misma transacción que crea el dato del que depende.
 - Un PDF que falla queda marcado con su motivo y no detiene la cola.
 - Ninguna cuenta acapara la cola: el reparto justo entre cuentas se concreta y se prueba en el Bloque 4.
-- La transcripción tiene concurrencia limitada para no agotar la CPU (ADR-011). El audio se borra al terminar, también si falla (RF-VO-03).
+- La transcripción tiene concurrencia limitada para no agotar la CPU (ADR-011): desde el Bloque 9, en su propia cola y su propio worker. El audio se borra al terminar, también si falla (RF-VO-03).
 - El progreso se informa al frontend por SSE.
 - El health check comprueba que el worker está vivo; hay alerta de cola atascada.
 
@@ -59,3 +61,14 @@ Se elige la opción 3.
 - Prueba de caos: worker parado con tareas en cola; al volver, se procesan.
 - Prueba de borrado del audio tras transcribir, también si falla (`req("RF-VO-03")`).
 - Tiempos de RNF-05 y RNF-14 medidos en el servidor de referencia.
+
+## Precisiones del Bloque 9 (Borja, 22/12/2026)
+
+Propuesta 03 del Bloque 9, D1 ([`docs/propuestas/03-bloque-9-voz.md`](../propuestas/03-bloque-9-voz.md)).
+
+- **Cola `transcripcion` en un worker aparte.** La atiende solo `kapataz-voz`, con la misma imagen, la misma base de datos y una tarea a la vez. El worker general sigue con «ingesta», «indexado» y «mantenimiento» y no la atiende: así una transcripción no espera detrás de un PDF con OCR, y Whisper no compite por la CPU y la memoria del worker general. `kapataz-voz` usa su propio rol, `kapataz_voice`, y su propia app de procrastinate, con solo las tareas de la voz y ninguna periódica: el rol puede tomar y terminar tareas, pero no encolarlas (S9-01, migración 0027; ADR-024).
+- **Sin cerrojo de la cuenta.** La transcripción no comparte el cerrojo `cuenta:<tenant_id>` de la ingesta y el indexado: no toca sus datos y no debe esperar a que acabe un PDF de la misma cuenta. El reparto lo dan los límites de ADR-011 (una en curso por usuario, ritmo por minuto y tope diario por cuenta).
+- **Solo identificadores.** La tarea lleva el `tenant_id` y el id de la transcripción, y fija la cuenta en su transacción como las demás. El audio no viaja en la tarea: espera en el tmpfs (ADR-011, D3).
+- **Sin reintentos automáticos.** Un fallo deja la transcripción como fallida, con su código, y el usuario vuelve a dictar: el audio se borra en el `finally`, así que no queda nada que reintentar. Tiempo máximo por tarea: 120 s (`DEFAULT_TIMEOUT_SECONDS`), muy por encima de los 15 s de RNF-14 para 30 s de audio, así que solo salta si algo se cuelga. Es provisional: se fija con el modelo medido, antes de la 1.0.0 (excepción del Bloque 9).
+- **Mantenimiento.** Una tarea periódica de la propia cola `transcripcion`, que la encola el worker general y la corre `kapataz-voz`, porque es el único worker que ve el tmpfs, barre el audio que deje un contenedor muerto a mitad. El texto no recogido lo borra una tarea periódica de la cola «mantenimiento», cada pocos minutos y cuenta por cuenta; además, la api no entrega un texto de más de 15 minutos (RF-VO-03).
+- **Latido.** `kapataz-voz` tiene su propio latido, como el worker general.

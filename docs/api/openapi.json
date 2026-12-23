@@ -3624,7 +3624,7 @@
             }
           },
           "503": {
-            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3926,7 +3926,7 @@
             }
           },
           "503": {
-            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4326,7 +4326,7 @@
             }
           },
           "503": {
-            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5149,7 +5149,7 @@
             }
           },
           "503": {
-            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5241,7 +5241,7 @@
             }
           },
           "503": {
-            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5979,7 +5979,7 @@
             }
           },
           "503": {
-            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6083,7 +6083,7 @@
             }
           },
           "503": {
-            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8172,6 +8172,282 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transcriptions": {
+      "post": {
+        "tags": [
+          "voz"
+        ],
+        "summary": "Sube un audio dictado y encola su transcripción",
+        "description": "El cuerpo es el audio, `audio/wav`: PCM de 16 bits, 16 kHz y un canal, con la cabecera canónica de 44 bytes, de 0,5 a 60 s y de 2 MiB como mucho. Responde 202 con el id y `queued`; la SPA consulta `GET /api/transcriptions/{id}` cada segundo. 415 `/problemas/audio-no-admitido`: no es ese WAV. 413 `/problemas/audio-demasiado-grande`. 422 `/problemas/audio-demasiado-largo` o `/problemas/audio-demasiado-corto`. 409 `/problemas/transcripcion-en-curso`: el usuario ya tiene una en cola o en curso. 409 `/problemas/asistente-no-disponible` (`AssistantUnavailableProblem`): sin chat no se transcribe. 429 `/problemas/limite-de-voz-alcanzado` (`VoiceDailyLimitProblem`): tope diario de audio de la cuenta. 429 `/problemas/demasiadas-peticiones` con `Retry-After`: más de 6 subidas por minuto, o demasiadas a la vez. 503 `/problemas/voz-ocupada` con `Retry-After`: no queda sitio para más audio en cola.",
+        "operationId": "start_transcription_api_transcriptions_post",
+        "requestBody": {
+          "content": {
+            "audio/wav": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssistantUnavailableProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Demasiado grande",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Tipo de fichero o de audio no admitido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/VoiceDailyLimitProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/transcriptions/{transcription_id}": {
+      "get": {
+        "tags": [
+          "voz"
+        ],
+        "summary": "Estado de una transcripción; el texto se entrega una sola vez",
+        "description": "`queued` o `running` mientras espera; `done` con `text` o `failed` con `code`. Al responder `done` o `failed` el texto se borra del servidor (RF-VO-03). 404 `/problemas/transcripcion-no-encontrada`: no existe, es de otra cuenta o de otro usuario, ya se entregó, se canceló o tiene más de 15 minutos.",
+        "operationId": "get_transcription_api_transcriptions__transcription_id__get",
+        "parameters": [
+          {
+            "name": "transcription_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Transcription Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "voz"
+        ],
+        "summary": "Cancela una transcripción en cola o en curso",
+        "description": "En cola, no se transcribe; en curso, el resultado se descarta. Libera al momento el hueco de «una en curso por usuario». Si ya había terminado, se descarta su texto. 404 `/problemas/transcripcion-no-encontrada`: no existe, es de otra cuenta o de otro usuario, ya se entregó, se canceló o tiene más de 15 minutos.",
+        "operationId": "cancel_transcription_api_transcriptions__transcription_id__delete",
+        "parameters": [
+          {
+            "name": "transcription_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Transcription Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "401": {
             "description": "Sin sesión o credenciales incorrectas",
@@ -15985,6 +16261,60 @@
         ],
         "title": "TaxRowOut"
       },
+      "TranscriptionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "Solo con `done`: lo transcrito, para añadirlo a la caja del chat. Después la transcripción responde 404."
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "no-se-ha-entendido",
+                  "fallo-de-transcripcion"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "description": "Solo con `failed`: por qué no hay texto."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "TranscriptionOut",
+        "description": "Estado de una transcripción. El texto o el motivo se entregan una sola vez."
+      },
       "UploadOut": {
         "properties": {
           "items": {
@@ -17053,6 +17383,144 @@
           "extra_vat"
         ],
         "title": "CorrectionNotAvailableProblem",
+        "type": "object"
+      },
+      "VoiceDailyLimitProblem": {
+        "additionalProperties": true,
+        "description": "429 `/problemas/limite-de-voz-alcanzado`: con la hora a la que se renueva el tope (D7).",
+        "properties": {
+          "type": {
+            "const": "/problemas/limite-de-voz-alcanzado",
+            "title": "Type",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "status": {
+            "const": 429,
+            "title": "Status",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detail"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldError"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Errors"
+          },
+          "resets_at": {
+            "description": "Las 00:00 en España del día siguiente.",
+            "format": "date-time",
+            "title": "Resets At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "resets_at"
+        ],
+        "title": "VoiceDailyLimitProblem",
+        "type": "object"
+      },
+      "AssistantUnavailableProblem": {
+        "additionalProperties": true,
+        "description": "409 `/problemas/asistente-no-disponible`: sin chat no se transcribe (D7).\n\n`reason` dice a qué estado del chat pasa la SPA: `limit_reached` (con\n`period_end`, cuándo se renueva el límite de IA), `unavailable` o\n`subscription_inactive`.",
+        "properties": {
+          "type": {
+            "const": "/problemas/asistente-no-disponible",
+            "title": "Type",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "status": {
+            "const": 409,
+            "title": "Status",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Detail"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldError"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Errors"
+          },
+          "reason": {
+            "enum": [
+              "limit_reached",
+              "unavailable",
+              "subscription_inactive"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Period End"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "reason"
+        ],
+        "title": "AssistantUnavailableProblem",
         "type": "object"
       },
       "ChatEntityOut": {

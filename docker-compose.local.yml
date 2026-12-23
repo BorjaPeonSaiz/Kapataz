@@ -22,6 +22,10 @@
 # docker-compose.yml, y EMBEDDINGS_MODEL, de la imagen. Para construir la
 # imagen con otro candidato, EMBEDDINGS_MODEL_KEY=<clave> en .env.local o en
 # la terminal (claves en el Dockerfile; docs/operacion/despliegue.md §12.3).
+#
+# Whisper (ADR-011): igual. kapataz-voz carga el modelo de la imagen
+# (VOICE_MODEL, argumento de construcción y variable de la imagen a la vez);
+# para otro candidato, VOICE_MODEL=<nombre> (docs/operacion/despliegue.md §13).
 
 services:
   kapataz:
@@ -34,6 +38,8 @@ services:
         # valor en .env.local ni en la terminal, no se pasa y vale el del
         # Dockerfile; así el valor por defecto está en un solo sitio.
         EMBEDDINGS_MODEL_KEY:
+        # Lo mismo con el modelo de Whisper.
+        VOICE_MODEL:
     # Solo en local y solo en el bucle local del portátil, en los dos modos.
     ports:
       - "127.0.0.1:8000:8000"

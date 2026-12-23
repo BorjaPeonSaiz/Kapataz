@@ -47,6 +47,10 @@ backend/runs/*
 # Certificados del HTTPS local (deploy/local-up.sh --https): nunca en el repositorio
 .local-tls/
 
+# Grabaciones de la evaluación de la voz (Bloque 9, D11): son la voz de Borja y
+# solo existen en local. Las referencias de evals/speech/ sí se versionan.
+evals/speech/audio/
+
 # Modelos de embeddings descargados en local para medir y probar (ADR-007,
 # LLM03): nunca en el repositorio. Su huella está en
 # backend/src/kapataz/infrastructure/embeddings/pinned_models.toml.

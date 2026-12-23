@@ -115,14 +115,14 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 | PDF entrada | **pdfplumber** para texto y tablas; **Tesseract** en nuestro servidor para los escaneados | El PDF nunca sale hacia Claude (ADR-010) |
 | Privacidad ante Claude | Seudonimización en el servidor: diccionario de la cuenta, patrones y **Presidio** con spaCy `es_core_news_md` | Claude ve `[CLIENTE_1]`, no el nombre (ADR-030) |
 | PDF salida | **ReportLab** | Sin dependencias nativas (ADR-010) |
-| Voz | **faster-whisper** en nuestro servidor | Claude no transcribe audio; así el audio no pasa a otro proveedor (ADR-011) |
+| Voz | **faster-whisper** en nuestro servidor, en un contenedor propio sin salida a internet | Claude no transcribe audio; así el audio no pasa a otro proveedor (ADR-011) |
 | Frontend | **Vue 3** + **Vite** + **TypeScript** + **Tailwind CSS** + **Pinia** + **Vue Router** | Ruta de aprendizaje y escaparate fullstack (ADR-013) |
 | Móvil | **PWA** instalable (`vite-plugin-pwa`) | Un solo código para portátil y móvil, sin tiendas (ADR-027) |
 | Servido | FastAPI sirve el build de Vue detrás de un proxy TLS: **mismo origen** para app y API | Sin CORS y con cookies sencillas (ADR-013) |
 | Autenticación | Sesión en cookie `HttpOnly`, contraseña con **Argon2id**, TOTP opcional y obligatorio para el superadministrador | Sin tokens en el navegador (ADR-025) |
 | Pagos | **Stripe** Checkout y Billing: tarjeta y PayPal | Los datos de tarjeta nunca pasan por nuestro servidor (ADR-016) |
 | Verifactu | Modalidad **VERI*FACTU** con envío mediante un proveedor externo por API | Evita la firma de registros y la custodia de claves; se puede cambiar detrás de `BillingRecordSubmissionPort` (ADR-012) |
-| Tareas en segundo plano | Cola en PostgreSQL (**procrastinate**) y proceso worker | Ingesta, embeddings y transcripción sin añadir Redis (ADR-026) |
+| Tareas en segundo plano | Cola en PostgreSQL (**procrastinate**) y procesos worker: el general y el de voz | Ingesta, embeddings y transcripción sin añadir Redis (ADR-026) |
 | Ficheros | `FileStoragePort`: disco del servidor en v1, almacenamiento S3 compatible en la UE después | PDFs separados por cuenta |
 | Email | SMTP transaccional con proveedor en la UE | Verificación y recuperación de contraseña |
 | Despliegue | **Docker Compose** en un VPS de la UE, detrás del **proxy del proveedor**, que termina TLS y enruta al puerto 8000 de la api; HSTS y cabeceras de seguridad las pone la app | Sencillo de operar. Un hosting compartido de webs y WordPress no sirve: no ejecuta procesos Python permanentes, PostgreSQL ni Whisper (ADR-014) |
@@ -253,9 +253,9 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 
 | ID | Requisito |
 |---|---|
-| RF-VO-01 | Botón de micrófono en el chat; el usuario mantiene pulsado o pulsa para empezar y parar. |
-| RF-VO-02 | La transcripción se hace en el servidor de Kapataz con Whisper y se muestra editable antes de enviarse. |
-| RF-VO-03 | El audio se borra del servidor al terminar la transcripción; no se conserva ni se envía a terceros. |
+| RF-VO-01 | Botón de micrófono en el chat: se pulsa para empezar a grabar y otra vez para parar, y se puede cancelar. Cada grabación dura como mucho 60 s, y el texto transcrito se añade al que ya hay en la caja. Si el chat no está disponible (cuenta en solo lectura o asistente en pausa), no se ofrece el micrófono. |
+| RF-VO-02 | La transcripción se hace en el servidor de Kapataz con Whisper, solo en español, y se muestra editable en la caja del chat; nunca se envía sola. El navegador sube el audio como WAV PCM de 16 kHz y un canal. |
+| RF-VO-03 | El audio espera en memoria, nunca en disco, y se borra del servidor al terminar la transcripción, también si falla; no se conserva ni se envía a terceros. El texto transcrito se borra del servidor al entregarlo o, como mucho, a los 15 minutos. |
 | RF-VO-04 | El sistema reconoce vocabulario de oficio (diferencial, magnetotérmico, rozas, alicatado, solera…) mediante un prompt inicial de Whisper configurable. |
 
 #### Configuración y datos del profesional (RF-CF)
@@ -435,6 +435,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | Registro de facturación | Registro encadenado de cada emisión, según Verifactu | `BillingRecord` |
 | Herramienta | Función que el agente puede invocar, de lectura o de escritura (§4.6) | `ToolSpec`, con su nombre `ToolName`, en el catálogo `TOOL_CATALOG` |
 | Conversación | Mensajes entre un usuario y el agente, con su texto real; se guardan 90 días | tabla `conversations` y `conversation_messages` (`ConversationId`) |
+| Transcripción | Texto que Whisper saca de un audio dictado en el chat. Se entrega una sola vez, para que el usuario lo revise en la caja antes de enviarlo, y después se borra del servidor; de ella solo quedan la duración y el estado, que cuentan para el límite diario de audio (RF-VO-03, ADR-011) | `Transcription`, tabla `transcriptions`; el puerto, `TranscriptionPort` |
 | Turno del agente | Lo que hace el agente para responder un mensaje: llamadas al modelo y a herramientas, con su traza y su resultado | tabla `agent_runs` (`AgentRunId`, `AgentRunOutcome`); cada llamada a una herramienta, en `agent_steps` |
 | Lista blanca del turno | Herramientas que el servidor deja ejecutar en un turno, dentro de la lista fija que se ofrece en la ruta (ADR-019) | `TurnToolPolicy` |
 | Propuesta (acción pendiente) | Escritura que propone el agente y que solo se hace si el usuario la confirma en la interfaz; firmada y con caducidad (RN-04, ADR-018) | `PendingAction`; lo que creó al ejecutarse, `ExecutionResult` |
@@ -809,6 +810,7 @@ kapataz/
 | `historical_invoices`, `historical_lines` | Histórico importado ya revisado, separado de `invoices` |
 | `chunks` | Texto para RAG con columnas `tsvector` y `vector` (pgvector) |
 | `conversations`, `conversation_messages` | Conversaciones del chat con su texto real, guardadas 90 días (migración 0017). La tabla de equivalencias de la seudonimización no se guarda (ADR-030) |
+| `transcriptions` | Una por audio dictado: usuario, estado, duración, texto (vacío desde que se entrega o a los 15 minutos), código de error y fechas. El audio no está aquí: espera en memoria (RF-VO-03, ADR-011). La duración cuenta para el límite diario de audio de la cuenta |
 | `agent_runs`, `agent_steps` | Trazas del agente (herramienta, si se permitió, parámetros sin texto libre, filas y duración), sin texto, sin resultados y sin contenido de documentos |
 | `pending_actions` | Propuestas de escritura del agente: contenido canónico, huella, firma HMAC, estado y caducidad de 30 minutos (ADR-018) |
 | `audit_events` | Eventos de negocio (emisión, rectificación, cobro, confirmaciones del agente) |
@@ -862,7 +864,7 @@ kapataz/
 | 008 | LLM falso determinista en CI; evaluaciones con Claude real fuera de CI | Pruebas reproducibles y sin clave en CI; `pytest -m llm` solo manual y con presupuesto aprobado | 0 |
 | 009 | Representación del dinero | `Decimal` en dominio, céntimos `INTEGER` en BD, ROUND_HALF_UP por línea; el LLM nunca calcula | 0 |
 | 010 | Lectura y generación de PDF | pdfplumber y Tesseract leen en nuestro servidor; el PDF nunca sale hacia Claude; ReportLab genera | 0 |
-| 011 | Voz con faster-whisper en nuestro servidor | Claude no transcribe audio. El audio no pasa a terceros y se borra al terminar; concurrencia limitada en el worker | 0 |
+| 011 | Voz con faster-whisper en nuestro servidor | Claude no transcribe audio. Whisper corre en un contenedor propio, sin salida a internet; el navegador sube WAV de 16 kHz y el audio espera en memoria hasta que se borra, al terminar | 9 |
 | 012 | Facturación conforme a Verifactu | Inmutabilidad, numeración sin huecos, rectificativas y `BillingRecord` encadenado desde el Bloque 2; solo modalidad VERI*FACTU, con envío mediante proveedor externo y autorización documentada de cada cliente; el proveedor concreto se elige en el Bloque 12 | **12** (Propuesto) |
 | 013 | Vue 3 servido por FastAPI detrás de un proxy TLS | Build estático en `backend/src/kapataz/static`; mismo origen para app y API | 0 |
 | 014 | Despliegue con Docker Compose en un VPS de la UE | Detrás del proxy del proveedor, que termina TLS y enruta al puerto 8000 de la api; HSTS y cabeceras en la app; imágenes versionadas y vuelta atrás probada; hosting compartido descartado; primer despliegue al cerrar el Bloque 12 | 12 |
@@ -1264,18 +1266,23 @@ Aprobado por Borja el 16/12/2026. Alcance, decisiones (D1 a D12) y fases: [propu
 
 ### Bloque 9 — Voz
 
-- [ ] **Endpoint de transcripción** con faster-whisper en el worker, prompt inicial con vocabulario de oficio (RF-VO-02, RF-VO-04). Puerto nuevo `TranscriptionPort`, con `FakeTranscription`.
-  - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Modelo de Whisper** incluido en la imagen o en un volumen, nunca descargado en ejecución; concurrencia limitada para no agotar la CPU del servidor (RNF-14).
-  - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Botón de micrófono** con MediaRecorder, estados visibles y transcripción editable, probado en Android y en iOS (RF-VO-01). ∥
-  - 🤖 `arquitecto-vue` · Opus 5.5 + `ui-ux` · Sonnet 5.5
-- [ ] **Borrado del audio** al terminar la transcripción, también si falla (RF-VO-03).
-  - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Evaluación de transcripción:** WER sobre 30–50 grabaciones tuyas con frases de oficio.
-  - 🤖 `ingeniero-ia` · Opus 5.5 + 👤 grabas las frases
+Aprobado por Borja el 22/12/2026. Alcance, decisiones (D1 a D13) y fases: [propuesta 03](./propuestas/03-bloque-9-voz.md). Pantalla: [docs/09](./09-diseno-voz.md). Lo desarrolla el hilo principal, una fase por sesión (§6.3).
 
-**Criterio de terminado:** WER anotado; RNF-14 medido; el escenario de presupuesto por voz funciona de extremo a extremo en el móvil.
+- [x] **Especificación** (fase 2.0): RF-VO-01 a RF-VO-03 y glosario; cambios en ADR-011, 022 y 026, en `docs/02`, en el modelo de amenazas (P-05 retirada) y en `docs/04`; diseño de la pantalla y las 40 frases de la evaluación.
+- [x] **Endpoint de transcripción** con `FakeTranscription` (fase 2.1): migración, puerto `TranscriptionPort`, cola `transcripcion`, validación del WAV, borrado del audio y del texto, y límites (RF-VO-02, RF-VO-03).
+- [ ] **Adaptador `FasterWhisper` y evaluación** (fase 2.2): vocabulario de oficio (RF-VO-04); WER, acierto en los términos de oficio y tiempos de `base`, `small` y `large-v3-turbo`. Borja elige el modelo con las cifras.
+  - Hechos el adaptador y la herramienta de evaluación (fases 2.2a y 2.2b, primera parte). La medida, sin grabaciones, queda en la excepción de abajo; mientras, `base` es el modelo provisional.
+  - 👤 grabas las 40 frases de `evals/speech/` con el móvil antes de la medida
+- [x] **Imagen y Compose** (fase 2.3): modelo dentro de la imagen, fijado con su huella; contenedor `kapataz-voz` sin salida a internet; audio en un tmpfs; arranque sin red y memoria medida (RNF-14).
+- [x] **Botón de micrófono** (fase 2.4): grabación, conversión a WAV en el navegador, estados visibles, accesibilidad y texto editable (RF-VO-01, RF-MO-02).
+  - El E2E con el audio falso de Chromium (CA-VO-28) va al Bloque 11, con el resto de Playwright (Borja, 22/12/2026; `docs/pendientes.md`).
+- [ ] **Móvil real** (fase 2.5): presupuesto por voz de extremo a extremo y la prueba pendiente del Bloque 1, con el menú de compartir del PDF. En la excepción de abajo.
+  - 👤 dices qué móviles hay
+- [x] **Revisión de seguridad** (fase 3) y **de cierre** (fase 4).
+
+**Criterio de terminado:** WER y acierto en los términos de oficio anotados con cada modelo medido; RNF-14 medido en el portátil con los límites del contenedor (en el servidor de referencia, en el Bloque 12); el escenario de presupuesto por voz funciona de extremo a extremo en el móvil de Borja. El sistema que no se pueda probar (Android o iOS) sigue en la excepción de antes de la 1.0.0.
+
+Excepción aprobada por Borja el 23/12/2026: el bloque se cierra sin la medida (no hay grabaciones) y sin la prueba en un móvil real (no hay móviles). Las dos van antes de la 1.0.0 (`docs/pendientes.md`). Hasta entonces, `base` es el modelo de la imagen y 120 s el tiempo máximo de la transcripción, los dos provisionales (ADR-011 y ADR-026). Sí se han medido, con voz sintética y solo como orientación, la memoria de `kapataz-voz` con los tres modelos y el tiempo con 1 CPU (`docs/operacion/despliegue.md` §13.5). El Bloque 9 se integra con la voz funcionando de extremo a extremo en la pila local con `base`.
 
 ---
 

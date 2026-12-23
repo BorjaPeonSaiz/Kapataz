@@ -826,7 +826,9 @@ _STATE_0021 = """
 SELECT
     to_regclass('public.payment_voids') IS NOT NULL,
     (SELECT count(*) FROM pg_proc WHERE proname = 'check_user_of_account'),
-    (SELECT count(*) FROM pg_trigger WHERE tgname LIKE '%_check_user'),
+    -- Los de la 0021; la 0026 añade el de transcriptions.
+    (SELECT count(*) FROM pg_trigger WHERE tgname LIKE '%_check_user'
+       AND tgname <> 'transcriptions_check_user'),
     (SELECT count(*) FROM pg_trigger WHERE tgname = 'payments_invoice_issued'),
     (SELECT count(*) FROM pg_constraint WHERE conname = 'uq_users_tenant_id_id'),
     (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'
@@ -1024,3 +1026,35 @@ def test_la_0025_va_y_vuelve_si_no_se_pierde_ninguna_cantidad_corregida(create_d
     with pytest.raises(DBAPIError) as failure:
         asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0024_fragmentos_de_facturas")))
     assert getattr(failure.value.orig, "sqlstate", None) == "KZF00"
+
+
+# ------------------------------------------------------------------ 0026
+
+_INSERT_TRANSCRIPTION = (
+    "INSERT INTO transcriptions (id, tenant_id, user_id, status, duration_ms, created_at) "
+    "VALUES (gen_random_uuid(), :demo, :user, 'queued', 3000, now())"
+)
+_STATE_0026 = """
+SELECT
+    to_regclass('public.transcriptions') IS NOT NULL,
+    (SELECT count(*) FROM pg_trigger WHERE tgname = 'transcriptions_check_user'),
+    (SELECT count(*) FROM pg_indexes WHERE indexname = 'uq_transcriptions_active_user'),
+    (SELECT count(*) FROM pg_policies WHERE tablename = 'transcriptions')
+"""
+
+
+@pytest.mark.req("RF-VO-03")
+def test_la_0026_crea_las_transcripciones_y_se_deshace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0020_fragmentos_de_presupuestos")))
+    asyncio.run(_owner_sql(db, *_with_ids_0021(_SEED_0020)))
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0026_transcripciones")))
+    # En la demostración dicta el usuario de la cuenta padre.
+    asyncio.run(_owner_sql(db, *_with_ids_0021((_INSERT_TRANSCRIPTION,))))
+    assert asyncio.run(_owner_sql(db, (_STATE_0026, {}))) == [(True, 1, 1, 1)]
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0025_cantidad_corregida")))
+    assert asyncio.run(_owner_sql(db, (_STATE_0026, {}))) == [(False, 0, 0, 0)]
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    assert asyncio.run(_owner_sql(db, (_STATE_0026, {}))) == [(True, 1, 1, 1)]

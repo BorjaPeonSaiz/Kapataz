@@ -8,18 +8,28 @@
 #   propiedad de tablas y sin permiso para crear objetos. Aquí solo recibe
 #   CONNECT y USAGE sobre el esquema: los permisos sobre cada tabla los da
 #   su migración, tabla a tabla (mínimo privilegio, ADR-024).
+# - kapataz_voice: rol del worker de la voz, kapataz-voz (Bloque 9, S9-01).
+#   Como kapataz_app, pero la migración 0027 solo le da lo que usa: leer y
+#   cambiar el estado de transcriptions (sin leer el texto) y tomar y
+#   terminar sus tareas de la cola.
 #
 # La imagen de PostgreSQL lo ejecuta una sola vez, al crear el volumen de
 # datos. También se puede lanzar a mano contra un servidor vacío (lo hace el
-# CI): usa las variables PG* de libpq para conectarse.
+# CI): usa las variables PG* de libpq para conectarse. Se puede repetir sobre
+# una base de datos que ya tiene los roles: uno que ya existe no se toca, ni
+# su contraseña. deploy/local-up.sh y deploy/deploy.sh lo repiten antes de
+# las migraciones, para que un volumen anterior al Bloque 9 reciba
+# kapataz_voice antes de la 0027.
 #
 # Variables:
 #   POSTGRES_USER                superusuario (por defecto, postgres)
 #   POSTGRES_DB                  base de datos de Kapataz (por defecto, kapataz)
 #   KAPATAZ_OWNER_DB_PASSWORD    contraseña de kapataz_owner
 #   KAPATAZ_APP_DB_PASSWORD      contraseña de kapataz_app
+#   KAPATAZ_VOICE_DB_PASSWORD    contraseña de kapataz_voice
 #
-# Las contraseñas pasan a psql como variables y se citan con :'var', así que
+# Las contraseñas pasan a psql como variables y se citan con :'var' dentro
+# de format(..., %L), que \gexec ejecuta solo si el rol no existe, así que
 # no hace falta escaparlas.
 #
 # Todo va en un subshell: si el fichero no tiene permiso de ejecución, la
@@ -31,6 +41,7 @@ set -eu
 
 : "${KAPATAZ_OWNER_DB_PASSWORD:?Falta KAPATAZ_OWNER_DB_PASSWORD}"
 : "${KAPATAZ_APP_DB_PASSWORD:?Falta KAPATAZ_APP_DB_PASSWORD}"
+: "${KAPATAZ_VOICE_DB_PASSWORD:?Falta KAPATAZ_VOICE_DB_PASSWORD}"
 
 kapataz_db=${POSTGRES_DB:-kapataz}
 kapataz_superuser=${POSTGRES_USER:-postgres}
@@ -40,14 +51,19 @@ psql --no-psqlrc --set=ON_ERROR_STOP=1 \
     --dbname "$kapataz_db" \
     --set=db_name="$kapataz_db" \
     --set=owner_password="$KAPATAZ_OWNER_DB_PASSWORD" \
-    --set=app_password="$KAPATAZ_APP_DB_PASSWORD" <<'SQL'
-CREATE ROLE kapataz_owner
-    LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
-    PASSWORD :'owner_password';
+    --set=app_password="$KAPATAZ_APP_DB_PASSWORD" \
+    --set=voice_password="$KAPATAZ_VOICE_DB_PASSWORD" <<'SQL'
+SELECT format('CREATE ROLE kapataz_owner LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE '
+              'NOREPLICATION NOBYPASSRLS PASSWORD %L', :'owner_password')
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'kapataz_owner') \gexec
 
-CREATE ROLE kapataz_app
-    LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
-    PASSWORD :'app_password';
+SELECT format('CREATE ROLE kapataz_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE '
+              'NOREPLICATION NOBYPASSRLS PASSWORD %L', :'app_password')
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'kapataz_app') \gexec
+
+SELECT format('CREATE ROLE kapataz_voice LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE '
+              'NOREPLICATION NOBYPASSRLS PASSWORD %L', :'voice_password')
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'kapataz_voice') \gexec
 
 -- pgvector necesita superusuario para instalarse; las migraciones solo
 -- comprueban que existe (CREATE EXTENSION IF NOT EXISTS).
@@ -59,15 +75,16 @@ REVOKE ALL ON DATABASE :"db_name" FROM PUBLIC;
 -- podría suplantarla en una consulta sin esquema (S2-01). La app no usa
 -- tablas temporales; la migración 0003 lo retira también en bases creadas
 -- de otra forma.
-GRANT CONNECT ON DATABASE :"db_name" TO kapataz_app;
+GRANT CONNECT ON DATABASE :"db_name" TO kapataz_app, kapataz_voice;
 
 -- Solo kapataz_owner crea objetos en public.
 ALTER SCHEMA public OWNER TO kapataz_owner;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
-GRANT USAGE ON SCHEMA public TO kapataz_app;
+GRANT USAGE ON SCHEMA public TO kapataz_app, kapataz_voice;
 
--- Sin ALTER DEFAULT PRIVILEGES: cada migración concede a kapataz_app solo
--- lo que necesita sobre sus tablas y secuencias (ADR-024). Así
--- alembic_version y las tablas de solo inserción no reciben UPDATE ni DELETE.
+-- Sin ALTER DEFAULT PRIVILEGES: cada migración concede a kapataz_app (y a
+-- kapataz_voice, desde la 0027) solo lo que necesita sobre sus tablas y
+-- secuencias (ADR-024). Así alembic_version y las tablas de solo inserción
+-- no reciben UPDATE ni DELETE.
 SQL
 )

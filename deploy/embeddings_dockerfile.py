@@ -202,15 +202,18 @@ def render(models: list[Model]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _split(dockerfile: str) -> tuple[str, str, str]:
-    """Antes, bloque y después. El bloque empieza en BEGIN y acaba en la línea de END."""
-    if dockerfile.count(BEGIN) != 1 or dockerfile.count(END) != 1:
-        msg = f"El Dockerfile debe tener una vez «{BEGIN}» y una vez «{END}»"
+def _split(dockerfile: str, begin: str = BEGIN, end_marker: str = END) -> tuple[str, str, str]:
+    """Antes, bloque y después: de ``begin`` hasta el final de la línea de ``end_marker``.
+
+    También lo usa deploy/speech_dockerfile.py, con los marcadores del bloque de Whisper.
+    """
+    if dockerfile.count(begin) != 1 or dockerfile.count(end_marker) != 1:
+        msg = f"El Dockerfile debe tener una vez «{begin}» y una vez «{end_marker}»"
         raise PinningError(msg)
-    start = dockerfile.index(BEGIN)
-    end = dockerfile.index(END) + len(END)
+    start = dockerfile.index(begin)
+    end = dockerfile.index(end_marker) + len(end_marker)
     if end < start or not dockerfile[end:].startswith("\n"):
-        msg = "Los marcadores del bloque de embeddings están desordenados"
+        msg = f"Los marcadores «{begin}» y «{end_marker}» están desordenados"
         raise PinningError(msg)
     return dockerfile[:start], dockerfile[start : end + 1], dockerfile[end + 1 :]
 

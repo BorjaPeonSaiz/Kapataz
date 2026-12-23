@@ -52,11 +52,14 @@ main() {
 
     kapataz_log "copia de la base de datos en $target"
     # POSIX sh no tiene pipefail: el estado de pg_dump se guarda aparte.
+    # Sin los datos de las tablas UNLOGGED (S9-04): transcriptions lleva el
+    # texto dictado, de vida corta, y no entra en las copias; se restaura vacía.
     {
         dump_rc=0
         KAPATAZ_IMAGE_TAG=unused kapataz_compose exec -T kapataz-db \
             pg_dump --username=postgres --dbname=kapataz \
-            --format=custom --compress=6 --no-password || dump_rc=$?
+            --format=custom --compress=6 --no-password \
+            --no-unlogged-table-data || dump_rc=$?
         printf '%s\n' "$dump_rc" >"$status_file"
     } | age --encrypt --recipients-file "$BACKUP_AGE_RECIPIENTS_FILE" --output "$partial"
 

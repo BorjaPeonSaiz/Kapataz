@@ -25,6 +25,7 @@ from kapataz.application.ports.repositories import (
     SeriesCounterRepository,
 )
 from kapataz.application.ports.search import IndexingQueue, SearchIndexRepository
+from kapataz.application.ports.speech import TranscriptionQueue, TranscriptionRepository
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import (
     AccountSpace,
@@ -229,6 +230,16 @@ class UnitOfWork(Protocol):
     @property
     def audit_events(self) -> AuditEventRepository:
         """Registro de eventos de la cuenta fijada, en esta transacción (ADR-035)."""
+        ...
+
+    @property
+    def transcriptions(self) -> TranscriptionRepository:
+        """Transcripciones de la voz de la cuenta fijada (ADR-011)."""
+        ...
+
+    @property
+    def transcription_queue(self) -> TranscriptionQueue:
+        """Encola la transcripción en esta transacción (ADR-026)."""
         ...
 
     async def set_tenant(self, tenant_id: TenantId) -> None:

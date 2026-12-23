@@ -106,6 +106,17 @@ export const PROBLEM = {
   billingRule: `${BASE}regla-de-facturacion-incumplida`,
   periodInvalid: `${BASE}periodo-no-valido`,
   tooManyDocuments: `${BASE}consulta-demasiado-amplia`,
+  // Voz (docs/09-diseno-voz.md §2). El chat pone sus propios avisos por el código (§6).
+  audioNotSupported: `${BASE}audio-no-admitido`,
+  audioTooLarge: `${BASE}audio-demasiado-grande`,
+  audioTooLong: `${BASE}audio-demasiado-largo`,
+  audioTooShort: `${BASE}audio-demasiado-corto`,
+  transcriptionInProgress: `${BASE}transcripcion-en-curso`,
+  voiceDailyLimit: `${BASE}limite-de-voz-alcanzado`,
+  assistantUnavailable: `${BASE}asistente-no-disponible`,
+  transcriptionNotFound: `${BASE}transcripcion-no-encontrada`,
+  transcriptionStateChange: `${BASE}cambio-de-estado-de-transcripcion-no-permitido`,
+  voiceBusy: `${BASE}voz-ocupada`,
 } as const;
 
 // type → clave de i18n (errors.problem.*).
@@ -213,6 +224,16 @@ const MESSAGE_KEYS: Record<string, string> = {
   [PROBLEM.billingRule]: "errors.problem.billingRule",
   [PROBLEM.periodInvalid]: "errors.problem.periodInvalid",
   [PROBLEM.tooManyDocuments]: "errors.problem.tooManyDocuments",
+  [PROBLEM.audioNotSupported]: "errors.problem.audioNotSupported",
+  [PROBLEM.audioTooLarge]: "errors.problem.audioTooLarge",
+  [PROBLEM.audioTooLong]: "errors.problem.audioTooLong",
+  [PROBLEM.audioTooShort]: "errors.problem.audioTooShort",
+  [PROBLEM.transcriptionInProgress]: "errors.problem.transcriptionInProgress",
+  [PROBLEM.voiceDailyLimit]: "errors.problem.voiceDailyLimit",
+  [PROBLEM.assistantUnavailable]: "errors.problem.assistantUnavailable",
+  [PROBLEM.transcriptionNotFound]: "errors.problem.transcriptionNotFound",
+  [PROBLEM.transcriptionStateChange]: "errors.problem.transcriptionStateChange",
+  [PROBLEM.voiceBusy]: "errors.problem.voiceBusy",
 };
 
 export function problemType(error: unknown): string | undefined {

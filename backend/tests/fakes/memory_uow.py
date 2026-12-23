@@ -90,6 +90,7 @@ from kapataz.application.ports.repositories import (
     TenantNotSetError,
 )
 from kapataz.application.ports.search import Chunk, IndexingQueue, SearchIndexRepository
+from kapataz.application.ports.speech import TranscriptionQueue, TranscriptionRepository
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import EmailAlreadyRegisteredError, TenantAlreadyExistsError
 from kapataz.domain.accounts.model import (
@@ -158,6 +159,9 @@ from kapataz.domain.documents.ids import (
 from kapataz.domain.documents.source_document import DocumentStatus, SourceDocument
 from kapataz.domain.errors import DataModifiedError
 from kapataz.domain.settings.professional import Professional
+from kapataz.domain.speech.errors import TranscriptionInProgressError
+from kapataz.domain.speech.ids import TranscriptionId
+from kapataz.domain.speech.transcription import Transcription, TranscriptionFailure
 from tests.fakes.billing_queries import ScriptedBillingQueries
 from tests.fakes.conversation_retention import ScriptedConversationRetention
 
@@ -204,6 +208,9 @@ class MemoryState:
     queued_quote_indexing: dict[int, tuple[TenantId, QuoteId]] = field(default_factory=dict)
     # Y de facturas emitidas: (cuenta, factura).
     queued_invoice_indexing: dict[int, tuple[TenantId, InvoiceId]] = field(default_factory=dict)
+    transcriptions: dict[TranscriptionId, Transcription] = field(default_factory=dict)
+    # Transcripciones encoladas, en orden: (cuenta, transcripción).
+    queued_transcriptions: dict[int, tuple[TenantId, TranscriptionId]] = field(default_factory=dict)
 
     def copy(self) -> "MemoryState":
         # Las entidades son inmutables: basta con copiar los diccionarios.
@@ -1491,6 +1498,80 @@ class MemoryBillingChain(_Scoped):
         )
 
 
+class MemoryTranscriptions(_Scoped):
+    """Como ``SqlTranscriptionRepository``: la cuenta fijada hace de RLS y el índice
+    parcial ``uq_transcriptions_active_user`` se comprueba al añadir."""
+
+    def _mine(self) -> list[Transcription]:
+        return [t for t in self._s.transcriptions.values() if t.tenant_id == self._tenant]
+
+    async def add(self, transcription: Transcription) -> None:
+        self._check(transcription.tenant_id)
+        if any(t.user_id == transcription.user_id and t.is_active for t in self._mine()):
+            msg = "Ya hay una transcripción en curso."
+            raise TranscriptionInProgressError(msg)
+        self._s.transcriptions[transcription.id] = transcription
+
+    async def get_for_update(self, transcription_id: TranscriptionId) -> Transcription | None:
+        self._uow.lock_log.append(f"transcription:{transcription_id}")
+        return self._visible(self._s.transcriptions.get(transcription_id))
+
+    async def save(self, transcription: Transcription) -> None:
+        self._check(transcription.tenant_id)
+        if self._visible(self._s.transcriptions.get(transcription.id)) is not None:
+            self._s.transcriptions[transcription.id] = transcription
+
+    async def get_for_run(self, transcription_id: TranscriptionId) -> Transcription | None:
+        # Como el SQL: sin el texto, que el rol del worker de la voz no puede leer.
+        self._uow.lock_log.append(f"transcription:{transcription_id}")
+        found = self._visible(self._s.transcriptions.get(transcription_id))
+        return None if found is None else replace(found, text=None)
+
+    async def save_run(self, transcription: Transcription) -> None:
+        self._check(transcription.tenant_id)
+        current = self._visible(self._s.transcriptions.get(transcription.id))
+        if current is not None and current.is_active:
+            self._s.transcriptions[transcription.id] = replace(
+                transcription, delivered_at=current.delivered_at
+            )
+
+    async def active_for_user(self, user_id: UserId) -> tuple[Transcription, ...]:
+        return tuple(t for t in self._mine() if t.user_id == user_id and t.is_active)
+
+    async def lock_daily_quota(self, account_id: TenantId) -> None:
+        self._uow.lock_log.append(f"voice_quota:{account_id}")
+
+    async def audio_ms_since(self, since: datetime) -> int:
+        return sum(t.duration_ms for t in self._mine() if t.created_at >= since)
+
+    async def fail_active_created_before(self, cutoff: datetime, at: datetime) -> int:
+        stale = [t for t in self._mine() if t.is_active and t.created_at <= cutoff]
+        for transcription in stale:
+            self._s.transcriptions[transcription.id] = transcription.fail(
+                TranscriptionFailure.FAILED, at
+            )
+        return len(stale)
+
+    async def clear_text_created_before(self, cutoff: datetime) -> int:
+        with_text = [t for t in self._mine() if t.text is not None and t.created_at <= cutoff]
+        for transcription in with_text:
+            self._s.transcriptions[transcription.id] = replace(transcription, text=None)
+        return len(with_text)
+
+    async def delete_created_before(self, cutoff: datetime) -> int:
+        old = [t for t in self._mine() if t.created_at < cutoff]
+        for transcription in old:
+            del self._s.transcriptions[transcription.id]
+        return len(old)
+
+
+class MemoryTranscriptionQueue(_Scoped):
+    async def enqueue(self, tenant_id: TenantId, transcription_id: TranscriptionId) -> None:
+        self._check(tenant_id)
+        queued = self._s.queued_transcriptions
+        queued[len(queued)] = (tenant_id, transcription_id)
+
+
 class MemoryUnitOfWork:
     def __init__(self, store: "MemoryUnitOfWorkFactory") -> None:
         self._store = store
@@ -1516,6 +1597,8 @@ class MemoryUnitOfWork:
         self._ai_usage = MemoryAiUsage(self._working, self)
         self._pending_actions = MemoryPendingActions(self._working, self)
         self._audit_events = MemoryAuditEvents(self._working, self)
+        self._transcriptions = MemoryTranscriptions(self._working, self)
+        self._transcription_queue = MemoryTranscriptionQueue(self._working, self)
 
     @property
     def accounts(self) -> AccountRepository:
@@ -1592,6 +1675,14 @@ class MemoryUnitOfWork:
     @property
     def audit_events(self) -> AuditEventRepository:
         return self._audit_events
+
+    @property
+    def transcriptions(self) -> TranscriptionRepository:
+        return self._transcriptions
+
+    @property
+    def transcription_queue(self) -> TranscriptionQueue:
+        return self._transcription_queue
 
     @property
     def conversation_retention(self) -> ConversationRetention:

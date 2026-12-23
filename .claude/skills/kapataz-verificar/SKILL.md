@@ -31,6 +31,7 @@ cd "d:/Trabajo/Trabajos/Kapataz"
 MSYS_NO_PATHCONV=1 docker run -d --rm --name kapataz-it-main -p 127.0.0.1:55440:5432 \
   -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres-ci -e POSTGRES_DB=kapataz_test \
   -e KAPATAZ_OWNER_DB_PASSWORD=owner-ci -e KAPATAZ_APP_DB_PASSWORD=app-ci \
+  -e KAPATAZ_VOICE_DB_PASSWORD=voice-ci \
   -v "D:/Trabajo/Trabajos/Kapataz/deploy/postgres-init/10-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro" \
   pgvector/pgvector:pg16
 # Hay que esperar al segundo «ready to accept connections»: el primero es el del servidor temporal de initdb.
@@ -44,6 +45,7 @@ Tarda unos 10 minutos: lánzalo en segundo plano.
 ```bash
 cd backend && TEST_DATABASE_URL=postgresql+asyncpg://kapataz_app:app-ci@127.0.0.1:55440/kapataz_test \
   TEST_DATABASE_MIGRATION_URL=postgresql+asyncpg://kapataz_owner:owner-ci@127.0.0.1:55440/kapataz_test \
+  TEST_DATABASE_VOICE_URL=postgresql+asyncpg://kapataz_voice:voice-ci@127.0.0.1:55440/kapataz_test \
   LLM_BACKEND=fake EMAIL_BACKEND=fake \
   uv run pytest -m "not llm" -q -p no:cacheprovider --cov --cov-report= 2>&1 | grep -E "passed|failed|error" | tail -3
 uv run coverage report --include="src/kapataz/domain/*" | grep TOTAL   # ≥ 90 % (ADR-033)

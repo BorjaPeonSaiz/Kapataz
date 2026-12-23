@@ -174,12 +174,16 @@ CI_COVERAGE: Final[Sequence[CiCoverage]] = (
     CiCoverage(
         "A02",
         "imagen",
-        "«Sin root» y «Contenedores en marcha sin credenciales del propietario» (ADR-024)",
+        "«Sin root» y «Contenedores en marcha sin credenciales del propietario» (ADR-024), "
+        "con kapataz-voz conectado como kapataz_voice y sin secretos que no necesita "
+        "(D1 y S9-01 del Bloque 9)",
     ),
     CiCoverage(
         "A02",
         "lint-plataforma",
-        "kapataz_owner solo en kapataz-db y kapataz-migrate (ADR-024)",
+        "kapataz_owner solo en kapataz-db y kapataz-migrate (ADR-024); kapataz-voz solo "
+        "con lo que necesita, la URL de kapataz_voice, sin salida y con el tmpfs del audio "
+        "que solo comparte con la api (D1, D3 y S9-01 del Bloque 9)",
     ),
     CiCoverage(
         "A03",
@@ -210,8 +214,9 @@ CI_COVERAGE: Final[Sequence[CiCoverage]] = (
         "lint-backend",
         "contratos de import-linter: capas, el SDK de Anthropic solo en "
         "infrastructure.llm, SanitizedPrompt solo desde el seudonimizador, la API "
-        "sin persistencia, fastembed solo en infrastructure.embeddings y pgvector "
-        "solo en infrastructure.persistence",
+        "sin persistencia, fastembed solo en infrastructure.embeddings, pgvector "
+        "solo en infrastructure.persistence, faster-whisper solo en "
+        "infrastructure.speech y nadie importa ctranslate2 ni PyAV",
         "los escenarios Gherkin del plan de verificación (Parte II)",
     ),
     CiCoverage(

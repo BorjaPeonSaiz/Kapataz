@@ -69,7 +69,9 @@ flowchart TB
 
     subgraph vps["VPS en la UE - Docker Compose"]
         api["api :8000<br/>FastAPI: API REST, SSE del chat,<br/>build estático de la SPA y HSTS"]
-        worker["worker<br/>procrastinate: ingesta, embeddings<br/>y transcripción"]
+        worker["worker<br/>procrastinate: ingesta y embeddings"]
+        voz["kapataz-voz<br/>procrastinate: transcripción<br/>sin salida a internet"]
+        audio[("Audio en memoria<br/>tmpfs, nunca en disco")]
         db[("PostgreSQL<br/>datos con RLS, pgvector<br/>y cola de procrastinate")]
         files[("Almacenamiento de ficheros<br/>disco del servidor en v1,<br/>separado por cuenta")]
     end
@@ -86,6 +88,9 @@ flowchart TB
     proxy -->|"HTTP interno con X-Forwarded-For y X-Forwarded-Proto"| api
     api -->|"SQL con la cuenta fijada"| db
     worker -->|"SQL con la cuenta fijada"| db
+    voz -->|"SQL con la cuenta fijada"| db
+    api -->|"WAV de 16 kHz"| audio
+    voz -->|"Lee y borra"| audio
     api -->|"Encola tareas con tenant_id"| db
     api --> files
     worker --> files
@@ -102,7 +107,9 @@ flowchart TB
 |---|---|---|
 | Proxy del proveedor (fuera de nuestro Compose) | Única entrada desde internet. Termina TLS, redirige HTTP a HTTPS y enruta al puerto 8000 de la api. La BD y los servicios internos no se exponen (RNF-12). Las condiciones que debe cumplir están en ADR-014. | ADR-014 |
 | api | FastAPI con uvicorn en el puerto 8000. Sirve la API, el SSE del chat y el build de Vue en el mismo origen: sin CORS y con cookies sencillas. Pone HSTS y las cabeceras de seguridad. Ejecuta el agente. | ADR-002, ADR-013, ADR-014 |
-| worker | Proceso aparte con procrastinate. Ingesta, embeddings y transcripción. Cada tarea lleva su `tenant_id`. Concurrencia limitada para Whisper. Colas en §8, «Colas del worker». | ADR-026, ADR-011, ADR-007 |
+| worker | Proceso aparte con procrastinate. Ingesta y embeddings. Cada tarea lleva su `tenant_id`. Colas en §8, «Colas del worker». | ADR-026, ADR-007 |
+| kapataz-voz | Worker de procrastinate con la misma imagen que solo atiende la cola `transcripcion`, una tarea a la vez, con Whisper cargado al arrancar (`python -m kapataz.voice_worker`). El modelo va en la imagen, fijado con su huella (`VOICE_MODEL`; `base` mientras no haya medida). Sin salida a internet y sin el `.env`: solo `APP_ENV`, `DATABASE_URL` y sus `VOICE_*`, ni la clave de sesión, ni la firma de las propuestas, ni la de Claude, ni la del SMTP (`VoiceWorkerSettings`; Bloque 9). 1 CPU y 1 GiB (`docs/operacion/despliegue.md` §13). | ADR-011, ADR-026 |
+| Audio en memoria | Volumen `kapataz-audio`, un tmpfs de 64 MiB que solo montan la api y `kapataz-voz`, del usuario 10001 y con modo 0700. El audio dictado espera ahí hasta que se transcribe y se borra; nunca toca el disco ni entra en las copias (RF-VO-03). | ADR-011 |
 | PostgreSQL | Datos de negocio con RLS, búsqueda de texto, pgvector y la cola de tareas. Sin Redis. | ADR-004, ADR-007, ADR-024 |
 | Almacenamiento de ficheros | PDFs separados por cuenta, detrás de `FileStoragePort`. Disco del servidor en v1; S3 compatible en la UE después. | — |
 
@@ -650,6 +657,7 @@ erDiagram
     agent_runs ||--o{ conversation_messages : "produce"
     conversations ||--o{ pending_actions : "propone"
     agent_runs ||--o{ pending_actions : "propone"
+    users ||--o{ transcriptions : "dicta"
 
     source_documents {
         id id PK
@@ -742,6 +750,14 @@ erDiagram
         hex signature
         timestamptz expires_at
     }
+    transcriptions {
+        id id PK
+        fk tenant_id FK
+        fk user_id FK
+        enum status
+        int duration_ms
+        text text
+    }
 ```
 
 - `source_documents` guarda el hash del fichero, único por cuenta (RF-IN-07), la clase del documento y su estado. `extractions` solo se insertan: la del modelo y cada corrección de la revisión son filas nuevas (RF-IN-06). `extraction_fields` guarda cada campo con su ruta, su valor, su confianza (`high`, `medium`, `low`, RF-IN-04) y su posición opcional en el PDF.
@@ -811,16 +827,23 @@ stateDiagram-v2
     - `SearchHit` lleva `origin` (`HISTORICAL` o `APP_QUOTE`) y, en los de la app, el número y el estado actual.
   - **El histórico se lee con SQL de texto** fuera de su repositorio, solo para leer: `SqlSearchIndexRepository` lo bloquea con `FOR SHARE` y lista los documentos indexables, y `HybridPostgresSearch` lo une con `chunks` para obtener el documento de origen. Nunca lo escriben (ADR-017; la guarda estructural rechaza escrituras de texto sobre `historical_*` fuera de su repositorio).
 - Agente (migración 0017, Bloque 6; ADR-018, ADR-019, ADR-028 y ADR-030 con sus precisiones del 04/12/2026):
-  - `conversations` y `conversation_messages`: el **texto real** de la conversación, con RLS, para enseñarla y para reconstruir en cada turno la tabla de equivalencias de la seudonimización, que nunca se guarda (ADR-030). Una conversación es de un usuario: clave `(tenant_id, user_id)` hacia `users`, que gana un `UNIQUE (tenant_id, id)`, con `ON DELETE CASCADE`. Es la única clave de una tabla de negocio hacia una tabla global, y lleva la cuenta: el usuario es de la misma cuenta, y con la cuenta de la fila fijada por RLS no dice nada de las demás. Cada mensaje tiene `position`, `role` (`user` o `assistant`), `content` (hasta 4.000 caracteres el del usuario, el tope de la API del chat, y 20.000 el del asistente) y `created_at`, con índice `(tenant_id, created_at)` para la **retención de 90 días**. La respuesta del asistente apunta a la traza de su turno (`agent_run_id`, para el panel «cómo lo he calculado», RF-CO-07).
+  - `conversations` y `conversation_messages`: el **texto real** de la conversación, con RLS, para enseñarla y para reconstruir en cada turno la tabla de equivalencias de la seudonimización, que nunca se guarda (ADR-030). Una conversación es de un usuario: clave `user_id` hacia `users`, con `ON DELETE CASCADE`. Desde la migración 0021 no lleva la cuenta, porque en la demostración actúa el usuario de la cuenta padre; el trigger `check_user_of_account` (`KZA02`) exige que el usuario sea de la cuenta de la fila o de su padre. No es la única clave de una tabla de negocio hacia `users`: también la tienen `transcriptions` (`ON DELETE CASCADE` y el mismo trigger), `agent_runs` (`ON DELETE SET NULL`), `audit_events` y `payment_voids` (sin `ON DELETE`). Cada mensaje tiene `position`, `role` (`user` o `assistant`), `content` (hasta 4.000 caracteres el del usuario, el tope de la API del chat, y 20.000 el del asistente) y `created_at`, con índice `(tenant_id, created_at)` para la **retención de 90 días**. La respuesta del asistente apunta a la traza de su turno (`agent_run_id`, para el panel «cómo lo he calculado», RF-CO-07).
   - `agent_runs`: un turno del agente. Cuenta, usuario, conversación, ruta, horas, versión y huella SHA-256 del prompt de sistema, modelo, `effort`, iteraciones (hasta 50 en la tabla; 6 por defecto en el bucle) y resultado (`AgentRunOutcome`; nulo mientras el turno sigue). **Ningún texto.** La traza sobrevive a la conversación y al usuario: si se borran, se sueltan (`SET NULL` solo de esa columna) y sigue sirviendo para medir coste y calidad.
   - `agent_steps`: cada llamada a una herramienta, con posición e iteración, la herramienta (una del catálogo o `desconocida`), si se permitió (lista blanca del turno), si los parámetros eran válidos, si el resultado fue sospechoso, los parámetros sin texto libre (`traced_arguments`), las filas y la duración. **Ningún texto, ningún resultado y ninguna tabla de equivalencias.** Tres `CHECK` lo vigilan en la base de datos: la herramienta es del catálogo, los parámetros son un objeto plano de escalares con claves en minúsculas, y sus cadenas solo pueden ser un UUID, una fecha, un número decimal o un valor de lista cerrada en minúsculas (el mismo patrón que `TRACEABLE_STRING` del dominio; una prueba de integración comprueba que coinciden). Una llamada no permitida o no válida no guarda parámetros.
   - `pending_actions`: la propuesta de una de las cuatro herramientas de escritura (ADR-018), ligada a la conversación y a su usuario con la clave `(tenant_id, conversation_id, user_id)`. El contenido es el JSON canónico que firma el dominio, en `text` y no en `jsonb` para que no cambie ni un byte; un `CHECK` exige que `content_hash` sea su SHA-256 y otro, que la caducidad no pase de 30 minutos. Estados y horas se atan con `CHECK` (pendiente sin resolución; caducada si y solo si se resolvió a partir de la caducidad; ejecutada con hora de ejecución), y el trigger `pending_actions_check_update` (`KZR04`, también para el propietario) deja el contenido inmutable y solo permite pendiente → confirmada → ejecutada y pendiente → descartada o caducada. El ejecutor pasa a ejecutada con `WHERE status = 'confirmed'`: dos ejecutores a la vez no ejecutan dos veces.
   - Permisos de `kapataz_app`: `conversations`, `SELECT`, `INSERT`, `DELETE` y `UPDATE (last_message_at)`; `conversation_messages`, `SELECT`, `INSERT` y `DELETE` (retención); `agent_runs`, `SELECT`, `INSERT` y `UPDATE` de las columnas que cierran el turno; `agent_steps`, `SELECT` e `INSERT`; `pending_actions`, `SELECT`, `INSERT` y `UPDATE (status, resolved_at, executed_at)`. Sin `DELETE` en trazas ni propuestas: se van en cascada con su conversación.
+- Voz (migración 0026, fase 2.1 del Bloque 9; ADR-011 y `docs/09-diseno-voz.md`):
+  - `transcriptions`: una fila por audio dictado. Cuenta, usuario (de la cuenta o de su padre, trigger `check_user_of_account`, `KZA02`; `ON DELETE CASCADE` hacia `users`), estado (`queued`, `running`, `done`, `failed` o `cancelled`), duración del audio en milisegundos (de 500 a 60.000), texto, motivo del fallo (`no-se-ha-entendido` o `fallo-de-transcripcion`) y horas de creación, de fin y de entrega. **El audio nunca entra en la base de datos**: espera en un tmpfs compartido por la API y `kapataz-voz`, y se borra al terminar el trabajo, pase lo que pase (D3).
+  - Los `CHECK` atan estados, texto y horas: solo una `done` tiene texto, una `failed` y solo ella lleva motivo, y una terminada tiene hora de fin. El texto se entrega una sola vez: al leerlo se borra y queda `delivered_at` (RF-VO-03). A los 15 minutos de crearla, una transcripción deja de verse; la limpieza periódica (cola «mantenimiento», cada 5 minutos) da por fallida la que siga en curso, borra el texto que no se recogió y borra las filas creadas antes del día anterior (hora de Madrid), que ya no cuentan para el tope diario.
+  - **Una en curso por usuario** (D7): índice único parcial `(tenant_id, user_id) WHERE status IN ('queued', 'running')`; la app lo comprueba antes, y el índice cierra la carrera de dos pestañas. El índice `(tenant_id, created_at)` sirve al tope diario de segundos de audio por cuenta y a la limpieza. El tope es de la cuenta que paga y suma su espacio de demostración, cada uno con el suyo fijado; antes de sumar, `pg_advisory_xact_lock` sobre la cuenta que paga, para que dos subidas a la vez no pasen las dos (S9-03).
+  - Permisos de `kapataz_app`: `SELECT`, `INSERT`, `DELETE` (la limpieza) y `UPDATE (status, text, failure, finished_at, delivered_at)`. Política `tenant_isolation`, sin `FORCE`.
+  - **`kapataz-voz` tiene su propio rol, `kapataz_voice`** (migración 0027, S9-01), sin `BYPASSRLS`: `SELECT` de todas las columnas de `transcriptions` menos `text`, y `UPDATE (status, text, failure, finished_at)`. Aunque un fallo nativo de Whisper lo comprometiera y fijara otra cuenta, no podría leer lo que otros han dictado ni ninguna otra tabla. En `procrastinate`, solo tomar y terminar tareas, registrarse y latir: no encola nada, porque su app de procrastinate (`build_voice_procrastinate_app`) no tiene periódicas y el barrido del audio lo encola el worker general.
+  - **La tabla es `UNLOGGED`** (0027, S9-04): el texto dictado no pasa por el WAL, ni por su archivado ni por una réplica, y `deploy/backup-db.sh` copia sin los datos de las tablas `UNLOGGED`. Si PostgreSQL se cae, la tabla queda vacía: se pierden las transcripciones en curso y el recuento del tope diario de ese día.
 
 ### 5.4 RLS, rol de aplicación e inmutabilidad
 
 - Toda tabla de negocio lleva `tenant_id` y una política RLS (ADR-024).
-- La aplicación se conecta con un rol **sin `BYPASSRLS`**. Sin cuenta fijada, una consulta no devuelve filas.
+- La aplicación se conecta con un rol **sin `BYPASSRLS`**. Sin cuenta fijada, una consulta no devuelve filas. El worker de la voz, `kapataz-voz`, usa otro rol igual de restringido y con menos permisos, `kapataz_voice` (§5.3, «Voz»).
 - La cuenta se fija en cada transacción (§8).
 - Algunas tablas se leen antes de saber de qué cuenta se trata: al iniciar sesión, al validar la cookie o al recibir un webhook de Stripe. Esas tablas globales no llevan RLS y forman una lista cerrada: `users`, `sessions`, `email_verifications`, `subscriptions`, `payment_events` y las de plataforma (`platform_settings`, `platform_admins`, `platform_audit_events`). Solo las consulta un repositorio de cuentas acotado.
 - Una prueba comprueba que toda tabla de negocio tiene política RLS, y falla si aparece una tabla sin RLS que no esté en esa lista.
@@ -1031,16 +1054,17 @@ Notas:
 
 **Cuenta en el worker.** Cada tarea de procrastinate lleva su `tenant_id` (ADR-026). El worker fija la cuenta en cada transacción, igual que la api. Una cuenta no acapara la cola y un PDF que falla no detiene los demás.
 
-**Colas del worker** (`infrastructure/queue`). Un solo proceso, con concurrencia 1, atiende tres colas:
+**Colas del worker** (`infrastructure/queue`). Un solo proceso, con concurrencia 1, atiende las tres primeras colas. La cuarta, desde el Bloque 9, la atiende solo `kapataz-voz`, también con concurrencia 1 (ADR-026, «Precisiones del Bloque 9»):
 
 | Cola | Tarea | Quién la encola | Reintentos y límite |
 |---|---|---|---|
 | «ingesta» | `kapataz.ingest_document`: lectura, OCR, clasificación y extracción de un PDF subido (Bloque 4) | La subida, el reintento y la reclasificación, en su transacción | 4 después del primero, con espera exponencial (unos 13 min en total); como mucho 15 min por tarea |
 | «indexado» | `kapataz.index_document`: fragmentos y vectores de un documento aprobado (ADR-007, Bloque 5). `kapataz.index_quote`: los de un presupuesto enviado (Bloque 7) | `ApproveDocument`, `SendQuote` y la carga del espacio de demostración, en su transacción | 1, a los 5 s, solo ante un fallo inesperado; como mucho 300 s por tarea |
 | «mantenimiento» | Reencolar las tareas atascadas (periódica, cada minuto), como mucho 2 veces cada una; a la tercera, la tarea pasa a fallida y, si es una ingesta, su documento también, con motivo interno (S5-01; contador en `procrastinate.kapataz_stalled_jobs`, migración 0016). Además, dos tareas diarias, cuenta por cuenta: `kapataz.purge_conversations`, la retención de 90 días del chat (ADR-030), y `kapataz.expire_quotes`, la caducidad de los presupuestos enviados (ADR-034) | procrastinate | — |
+| «transcripcion» | Transcribir un audio dictado con Whisper y borrarlo, también si falla (ADR-011, Bloque 9). Además, una periódica que barre el audio que deje un `kapataz-voz` muerto a mitad | La subida del audio, en su transacción | Ninguno: el audio ya se ha borrado y el usuario vuelve a dictar; como mucho 120 s por transcripción, provisional hasta medir el modelo con las grabaciones (excepción del Bloque 9, `docs/pendientes.md`) |
 
 - Las tareas de documento llevan solo identificadores (`tenant_id` y `document_id`, o `quote_id`): procrastinate escribe sus argumentos en el log (ADR-015). Una tarea sin cuenta, o sin documento o presupuesto válidos, se rechaza sin tocar datos de negocio.
-- La ingesta y el indexado **comparten el cerrojo de la cuenta** (`cuenta:<tenant_id>`, modo `mutex`) y el reparto justo de prioridad: como mucho una tarea de cada cuenta en curso a la vez, de cualquiera de las dos colas. Así tampoco corren a la vez dos indexados del mismo documento.
+- La ingesta y el indexado **comparten el cerrojo de la cuenta** (`cuenta:<tenant_id>`, modo `mutex`) y el reparto justo de prioridad: como mucho una tarea de cada cuenta en curso a la vez, de cualquiera de las dos colas. Así tampoco corren a la vez dos indexados del mismo documento. La transcripción no comparte ese cerrojo: no toca sus datos y no espera a un PDF de la misma cuenta; la limitan los topes por usuario y por cuenta de ADR-011.
 - Un modelo de embeddings caído no es un fallo del indexado: se indexa solo el texto y se registra `indexado_sin_vectores` con el tipo del error. El límite de 300 s solo se agota si algo se ha colgado.
 
 **Agente.** Las herramientas son casos de uso y heredan el mismo contexto. El agente de una cuenta no encuentra datos de otra (RN-10).
@@ -1067,7 +1091,7 @@ Notas:
 
 **Suscripción.** Su estado solo cambia por webhook de Stripe con firma verificada y sin efectos repetidos. Nunca por lo que diga el navegador (ADR-016). Sin suscripción activa, la cuenta pasa a solo lectura (RN-12).
 
-**Red y logs.** Solo el proxy del proveedor se expone a internet y enruta al puerto 8000 de la api; la BD y los servicios internos no (RNF-12). Solo el servicio `kapataz` está en la red compartida `kronoqr-app`, por la que llega el proxy; `kapataz-db` va solo en una red interna sin salida (`kapataz-internal`), y `kapataz` y `kapataz-worker` salen a internet por una red propia (`kapataz-egress`). uvicorn solo acepta las cabeceras `X-Forwarded-*` de la subred de `kronoqr-app` (ADR-014). Los logs son structlog JSON con `request_id`, `run_id`, `tenant_id`, `use_case` y duración. Nunca NIF, nombres de clientes ni contenido de documentos (ADR-015).
+**Red y logs.** Solo el proxy del proveedor se expone a internet y enruta al puerto 8000 de la api; la BD y los servicios internos no (RNF-12). Solo el servicio `kapataz` está en la red compartida `kronoqr-app`, por la que llega el proxy; `kapataz-db` va solo en una red interna sin salida (`kapataz-internal`), y `kapataz` y `kapataz-worker` salen a internet por una red propia (`kapataz-egress`). `kapataz-voz` (Bloque 9) solo está en `kapataz-internal`: llega a la base de datos y no sale a internet. uvicorn solo acepta las cabeceras `X-Forwarded-*` de la subred de `kronoqr-app` (ADR-014). Los logs son structlog JSON con `request_id`, `run_id`, `tenant_id`, `use_case` y duración. Nunca NIF, nombres de clientes ni contenido de documentos (ADR-015).
 
 **Trazas de error sin mensajes** (S2-03, S6-05 y S6-R-04; `infrastructure/logging/`). El mensaje de una excepción puede llevar datos de la cuenta: el `DETAIL` de PostgreSQL («Key (tenant_id, tax_id)=(…)»), el `input_value` de un `ValidationError` de Pydantic, un nombre o una dirección sin patrón reconocible. Por eso ninguna traza lleva mensajes. `traceback_without_messages` (`exception_summary.py`) forma la traza como la de Python (marcos, encadenamiento y grupos), pero de cada excepción solo da su tipo. De un error de la base de datos añade el SQLSTATE y los nombres de la restricción, la tabla, la columna y el esquema. Se usa en dos sitios:
 
@@ -1212,7 +1236,7 @@ Todos en `components/base/`, solo con tokens. Estados comunes a todos los intera
 | **Tarjeta de acción pendiente** (PendingAction) | Pendiente, confirmando (cargando), confirmada, descartada, caducada, con error. | Título con el efecto en lenguaje llano («Crear presupuesto para Ana Gil»), resumen y, si aplica, la consecuencia («No se emite nada: queda como borrador»). Botones `Confirmar` (primary, o `fiscal` si emite) y `Descartar` (secondary). Tras decidir, queda en el historial sin botones. |
 | **Chip de estado** | Estado fiscal: `Borrador`, `Emitida`, `Anulada`. Cobro: `Sin cobrar`, `Cobrada en parte`, `Cobrada`, `Vencida`. Presupuesto: `Enviado`, `Aceptado`, `Rechazado`, `Caducado`, `Facturado en parte`, `Facturado`. Revisión: `Requiere revisión`, `Revisado`. | Siempre icono + texto (nunca solo color); 28 px de alto visual, 44 px si es pulsable. Pareja `*-bg` + texto del mismo token. |
 | **Burbuja de chat** | Usuario (`surface-alt`, a la derecha), asistente (`surface`, borde, a la izquierda), asistente escribiendo (streaming, tres puntos con texto oculto «El asistente está escribiendo»), error, no disponible. | El asistente puede contener tarjetas de resultado, de acción pendiente, citas (`[1]`) y el botón «Ver cómo lo ha calculado» (RF-CO-07). |
-| **Botón de micrófono** | Inactivo, escuchando (pulso + temporizador), transcribiendo (spinner), error (permiso denegado o fallo). | 56 px. Alternancia por pulsar o mantener (RF-VO-01). Con `prefers-reduced-motion` el pulso es un anillo fijo. Cada estado tiene texto accesible («Dictar», «Escuchando, pulsa para parar», «Transcribiendo», «No se pudo grabar»). La transcripción aparece en el campo, editable, antes de enviar (RF-VO-02). |
+| **Botón de micrófono** | Inactivo, escuchando (pulso + temporizador), transcribiendo (spinner), error (permiso denegado o fallo). | 56 px. Pulsar para empezar y otra vez para parar, con «Cancelar» aparte; sin «mantener pulsado» (RF-VO-01, Bloque 9). Con `prefers-reduced-motion` el pulso es un anillo fijo. Cada estado tiene texto accesible («Dictar», «Grabando, pulsa para parar», «Transcribiendo», «No se pudo grabar»). La transcripción aparece en el campo, editable, antes de enviar (RF-VO-02). Diseño completo en [`09-diseno-voz.md`](./09-diseno-voz.md). |
 | **Hoja de confirmación** | Hoja inferior (móvil) o diálogo (portátil), con foco atrapado y cierre con Esc. | Para emitir, rectificar y descartar con pérdida. Resume y exige un gesto explícito en el botón; no se confirma con Intro por accidente (el foco inicial está en «Cancelar»). |
 | **Aviso (banner)** | Info, éxito, aviso, error, sin conexión, demostración. | Icono + título breve + acción. `role="status"` (info/éxito) o `role="alert"` (error); el de demostración es persistente. |
 | **Barra de consumo de IA** | Normal, ≥ 80 %, agotado. | Texto («Has usado 412 de 500 consultas este mes») además de la barra; con `role="progressbar"` y valores. |
@@ -1571,6 +1595,15 @@ El diseño completo (estados del turno, textos de «Consultando…» por herrami
 - «Cómo lo he calculado» es un desplegable bajo cada respuesta, no un panel lateral, y solo existe en vivo: tras recargar la pestaña no se reconstruye.
 - El límite de IA alcanzado se dibuja como aviso (`warning`), no como error, y deshabilita el campo con su motivo; un fallo temporal del asistente no lo deshabilita.
 
+#### Voz en el chat (Bloque 9)
+
+El diseño completo (estados del micrófono, franja de grabación, permiso, errores, conversión a WAV en el navegador, accesibilidad, microcopias y criterios de aceptación) está en [`09-diseno-voz.md`](./09-diseno-voz.md). Decisiones que afectan al sistema de diseño:
+
+- Sin componentes base ni tokens nuevos: el botón y la franja viven en `features/chat`.
+- Pulsar para empezar y para parar, con «Cancelar» aparte; sin «mantener pulsado».
+- Mientras se graba o se transcribe, una franja ocupa el sitio del campo y de «Enviar».
+- Sin chat disponible, o si el navegador no puede grabar, no hay botón.
+
 ### Microcopias clave
 
 Tono: tuteo, directo, sin tecnicismos, sin exclamaciones. Todos los textos van en los ficheros de i18n (`es-ES`), con claves por funcionalidad.
@@ -1631,7 +1664,7 @@ Objetivo: WCAG 2.2 AA (RNF-10). Se verifica con axe-core en Playwright en cada p
 
 - **Foco visible.** Anillo de 2 px de `--color-focus` con 2 px de separación sobre el elemento (`:focus-visible`), contraste ≥ 3:1 contra el fondo adyacente (5,90 en claro / 8,84 en oscuro sobre `bg`). Nunca `outline: none` sin sustituto. El foco no queda oculto bajo barras fijas (WCAG 2.4.11): barras y hojas dejan `scroll-padding` suficiente.
 - **Teclado.** Todo se hace con teclado, en orden lógico y sin trampas. Atajos opcionales y desactivables: ninguno de una sola tecla (2.1.4). Hojas y diálogos atrapan el foco, se cierran con Esc y devuelven el foco al elemento que los abrió. Se incluye un enlace «Saltar al contenido». Las tablas de importes usan `<table>` real con `<th scope>` en escritorio; en móvil la tarjeta apilada mantiene una lista con etiquetas visibles.
-- **Objetivos táctiles.** ≥ 44 × 44 px (supera el mínimo de 24 px de WCAG 2.5.8) con 8 px de separación; los gestos complejos tienen alternativa de un solo toque (2.5.1), y el micrófono funciona tanto con «mantener» como con «pulsar para empezar y parar».
+- **Objetivos táctiles.** ≥ 44 × 44 px (supera el mínimo de 24 px de WCAG 2.5.8) con 8 px de separación; los gestos complejos tienen alternativa de un solo toque (2.5.1), y el micrófono se usa con «pulsar para empezar y parar», sin gesto de mantener (Bloque 9).
 - **Lectores de pantalla en el chat.** La lista de mensajes es una región `role="log"` con `aria-live="polite"` y `aria-relevant="additions"`; el streaming no se anuncia token a token: se anuncia «El asistente está respondiendo» y, al terminar, el mensaje completo (una vez, con `aria-busy` durante el flujo). Las tarjetas de acción pendiente se anuncian como un grupo con nombre («Acción pendiente: Crear presupuesto para Ana Gil») y, al aparecer, el foco no se roba: el aviso `aria-live` dice «Hay una acción pendiente de confirmar» y «Confirmar» es alcanzable con Tab. Cuando se confirma, se anuncia el resultado. Los errores usan `role="alert"`. Cada cita `[1]` es un enlace con nombre completo («Factura F-2026-0007 de Construcciones Ruiz»).
 - **Estados y color.** Ningún estado se transmite solo con color: chips con icono y texto, borrador/emitida con borde y candado, campos con error con icono y mensaje enlazado por `aria-describedby`, y el foco de `aria-invalid` en el primer campo erróneo al enviar.
 - **Formularios.** Etiquetas visibles y asociadas, `autocomplete` correcto (nombre, email, dirección), `inputmode` según el dato, ayudas con `aria-describedby`. No se pide volver a introducir lo ya dado (3.3.7). La confirmación de emitir es un paso redundante a propósito, y se puede revisar antes de enviar (3.3.4).
@@ -1657,6 +1690,7 @@ Cosas que estas pantallas necesitan y que el plan no recoge de forma explícita.
    - **Resuelto:** `tenants.kind` (`standard`, `demo`) con `parent_tenant_id`; las facturas de un espacio `demo` llevan la marca de RN-F-09 (§4.5 del plan).
 10. **Estado de Verifactu en la factura (RF-VF-04).** `verifactu_status` (`pending` / `sent` / `accepted` / `rejected` / `error`), motivo y si es reintentable, más el QR en el PDF. La pantalla de factura lo mostrará junto al chip de estado.
 11. **Voz.** El endpoint de transcripción, ¿devuelve texto con idioma y confianza? La interfaz muestra la transcripción editable (RF-VO-02); no pide más.
+    - **Resuelto** (propuesta 03 del Bloque 9, D4 y D9): la subida responde 202 con un id y la SPA pregunta hasta tener el texto; sin idioma, porque solo hay español, y sin confianza. Detalle en [`09-diseno-voz.md`](./09-diseno-voz.md).
 12. **Historial del chat.** ¿Se conservan las conversaciones entre sesiones? Si sí, ¿cuánto tiempo y se pueden borrar? Afecta a la pantalla del chat y a la privacidad (RN-11, RGPD).
 13. **Listado de facturas.** Paginación por cursor, filtros (estado fiscal, estado de cobro, cliente, periodo, vencidas) y totales del filtro calculados por el servidor.
 14. **Solo lectura (RN-12).** Un campo de cuenta con `access_mode` (`full` / `read_only`) y `read_only_until` para mostrar la fecha límite de exportación en el aviso.

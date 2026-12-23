@@ -6,6 +6,7 @@
 - **Modificado:** 2026-11-20. Al cerrar el Bloque 3, Borja aprueba cómo se da de alta el espacio de demostración bajo RLS (migración 0004, ver «Espacio de demostración bajo RLS»).
 - **Modificado:** 2026-11-21. Borja aprueba las correcciones de la segunda revisión de seguridad: la carga desde la API solo para la cuenta de la sesión (S3-R-03) y la revisión de las filas existentes antes de la migración 0004 (S3-R-05).
 - **Modificado:** 2026-12-16. Entrada en la demostración (D1 de la propuesta 02 y E1 y E2 de `docs/08` §17, aprobadas por Borja; migración 0021). Ver «Entrar en la demostración». Sigue aceptado.
+- **Modificado:** 2026-12-23. Rol propio del worker de la voz, `kapataz_voice` (S9-01 de la revisión de seguridad del Bloque 9; migración 0027), con su riesgo residual. Ver «Precisiones del Bloque 9: el rol del worker de la voz». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-10, RNF-13, RF-AC-05, RF-CF-04, RN-13, RF-SA-05
 
@@ -124,3 +125,14 @@ Añadido en la fase 2.1 del Bloque 8 (16/12/2026). El comportamiento para el usu
 - **Emitir** (RN-13, ADR-012): con `REAL_INVOICING_ENABLED=false`, `IssueInvoice` solo emite si la fila de `tenants` es `demo`. Lo comprueba antes de bloquear el contador, así que un intento no gasta número.
 
 **Verificación:** `tests/e2e_api/test_space_api.py` (entrar, salir, pestaña vieja, padre que cambia, suscripción), `tests/integration/test_api_demostracion.py` (un turno con propuesta confirmada dentro de la demostración, con RLS), `tests/integration/persistence/test_rls_facturacion.py::test_el_usuario_de_una_fila_es_de_la_cuenta_o_de_su_padre`, `tests/security/test_limites_del_chat.py` y `tests/unit/application/test_issue_invoice.py` (`req("RF-CF-04")`, `req("RN-10")`, `req("RN-12")`, `req("RN-13")`).
+
+## Precisiones del Bloque 9: el rol del worker de la voz
+
+Añadido en la fase 3a del Bloque 9 (23/12/2026), por S9-01 de la revisión de seguridad del bloque. Aprobado por Borja el 23/12/2026.
+
+- **Un tercer rol, `kapataz_voice`**, para `kapataz-voz`: `LOGIN`, sin `BYPASSRLS`, sin propiedad de tablas y sin crear objetos, como `kapataz_app`. Lo crea `deploy/postgres-init/10-roles.sh`, que ahora se puede repetir sobre una base que ya tiene los roles, y `deploy.sh` y `local-up.sh` lo lanzan antes de migrar.
+- **Con RLS no basta para un proceso que fija la cuenta él mismo.** El worker de la voz recibe la cuenta en la tarea y la fija; comprometido, podría fijar cualquiera. Por eso su rol no puede leer el texto de `transcriptions` (`SELECT` de columnas, sin `text`), no tiene ninguna otra tabla de `public` y, en `procrastinate`, no puede insertar tareas. La migración 0027 lo concede, columna a columna.
+- **`kapataz-voz` usa su propia app de procrastinate**, sin periódicas (`build_voice_procrastinate_app`); el barrido del audio lo sigue encolando el worker general en la cola «transcripcion».
+- **Riesgo residual** (revisión de cierre del Bloque 9, R9-B-05). Comprometido, `kapataz-voz` puede fijar cualquier cuenta y, con el `UPDATE` de columnas que necesita para guardar el resultado, escribir el texto y el estado de cualquier transcripción aún no entregada: el usuario recibiría en la caja del chat un texto que no ha dictado, que revisa antes de enviarlo (RF-VO-02). En `procrastinate`, sin RLS, puede tomar, terminar o borrar tareas de todas las colas, no solo de la suya; solo llevan identificadores, así que no saca datos, pero puede hacer que una ingesta o un indexado no se ejecuten. No se acota más sin RLS en las tablas de la cola. Lo que no puede: leer el texto, leer o tocar otra tabla de `public` ni encolar tareas.
+
+**Verificación:** `tests/integration/speech/test_rol_de_la_voz.py`, `tests/integration/speech/test_prompt_inicial.py` (el worker real con `kapataz_voice`) y `deploy/check-compose-env.sh`, que exige la URL de `kapataz_voice` en `kapataz-voz`.

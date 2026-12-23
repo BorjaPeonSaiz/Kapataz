@@ -3,9 +3,10 @@
 Dos formas de configurarlo:
 
 1. **Roles ya creados** (CI, con ``deploy/postgres-init/10-roles.sh``):
-   ``TEST_DATABASE_URL`` con el rol de la app (``kapataz_app``) y
-   ``TEST_DATABASE_MIGRATION_URL`` con el propietario (``kapataz_owner``), sobre
-   la misma base de datos desechable. Al empezar se deja vacía (``downgrade
+   ``TEST_DATABASE_URL`` con el rol de la app (``kapataz_app``),
+   ``TEST_DATABASE_MIGRATION_URL`` con el propietario (``kapataz_owner``) y
+   ``TEST_DATABASE_VOICE_URL`` con el del worker de la voz (``kapataz_voice``),
+   sobre la misma base de datos desechable. Al empezar se deja vacía (``downgrade
    base``) y se migra a la última versión.
 2. **Solo un superusuario** (local, con un contenedor temporal):
    ``TEST_DATABASE_URL`` con el superusuario. Se crea una base de datos nueva
@@ -37,6 +38,7 @@ from kapataz.infrastructure.persistence.database import to_async_url
 
 OWNER_ROLE = "kapataz_owner"
 APP_ROLE = "kapataz_app"
+VOICE_ROLE = "kapataz_voice"
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
 
 _CREATE_ROLES = f"""
@@ -47,6 +49,9 @@ BEGIN
     END IF;
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{APP_ROLE}') THEN
         CREATE ROLE {APP_ROLE} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{VOICE_ROLE}') THEN
+        CREATE ROLE {VOICE_ROLE} NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
     END IF;
 END
 $$;
@@ -207,8 +212,15 @@ def create_database() -> Iterator[Callable[[], TestDatabase]]:
     raw_migration_url = os.environ.get("TEST_DATABASE_MIGRATION_URL")
 
     if raw_migration_url:
+        # Sin ella fallarían la migración 0027 y las pruebas del worker de la voz.
+        raw_voice_url = os.environ.get("TEST_DATABASE_VOICE_URL")
+        assert raw_voice_url, "TEST_DATABASE_VOICE_URL (rol kapataz_voice)"
         fixed = TestDatabase(
-            urls={APP_ROLE: to_async_url(raw_url), OWNER_ROLE: to_async_url(raw_migration_url)},
+            urls={
+                APP_ROLE: to_async_url(raw_url),
+                OWNER_ROLE: to_async_url(raw_migration_url),
+                VOICE_ROLE: to_async_url(raw_voice_url),
+            },
             set_role=False,
         )
 
@@ -231,7 +243,7 @@ def create_database() -> Iterator[Callable[[], TestDatabase]]:
         # deploy/postgres-init/10-roles.sh, y la migración 0015 solo comprueba
         # que existe.
         asyncio.run(_admin(url, _CREATE_VECTOR))
-        return TestDatabase(urls={APP_ROLE: url, OWNER_ROLE: url}, set_role=True)
+        return TestDatabase(urls={APP_ROLE: url, OWNER_ROLE: url, VOICE_ROLE: url}, set_role=True)
 
     yield create
     for name in created:

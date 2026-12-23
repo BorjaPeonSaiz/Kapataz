@@ -106,6 +106,8 @@ KNOWN_BUSINESS_TABLES = frozenset(
         "audit_events",
         # Sugerencias del catálogo descartadas (migración 0019).
         "catalog_suggestion_dismissals",
+        # Voz (migración 0026).
+        "transcriptions",
     }
 )
 
@@ -115,7 +117,8 @@ KNOWN_BUSINESS_TABLES = frozenset(
 ACCOUNT_LINKS = frozenset({"fk_tenants_parent_tenant_id_tenants"})
 
 # Única excepción a «nunca hacia una tabla global»: el usuario que conversa, el
-# de la traza del agente y el actor de un evento o de una anulación. Va sin la
+# de la traza del agente, el actor de un evento o de una anulación y el que
+# dicta una transcripción. Va sin la
 # cuenta (migración 0021): en el espacio de demostración actúa el usuario de la
 # cuenta padre. El trigger check_user_of_account (KZA02) exige que sea de la
 # cuenta de la fila o de su padre; se prueba en
@@ -126,6 +129,7 @@ USER_LINKS = frozenset(
         "fk_agent_runs_user",
         "fk_audit_events_user_id_users",
         "fk_payment_voids_user_id_users",
+        "fk_transcriptions_user",
     }
 )
 
@@ -282,6 +286,15 @@ def _seed_every_table(factory, database) -> SeededAccount:
         "INSERT INTO payment_voids (payment_id, tenant_id, user_id, voided_at) "
         "VALUES (:payment, :tenant, :user, now())",
         {"payment": voided.id, "tenant": tenant_id, "user": agent.user_id},
+    )
+    # transcriptions: un dictado terminado del mismo usuario.
+    run_sql(
+        database,
+        OWNER_ROLE,
+        "INSERT INTO transcriptions (id, tenant_id, user_id, status, duration_ms, text, "
+        "created_at, finished_at) VALUES (gen_random_uuid(), :tenant, :user, 'done', 3000, "
+        "'Alicatado del baño', now(), now())",
+        {"tenant": tenant_id, "user": agent.user_id},
     )
     return SeededAccount(
         tenant_id=tenant_id,
@@ -957,6 +970,12 @@ def test_el_usuario_de_una_fila_es_de_la_cuenta_o_de_su_padre(app_factory, datab
             columns["payment_voids"],
             "user_id = :a_user",
             f"'payment_id', CAST(:payment AS uuid), {user}",
+        ),
+        "transcriptions": _copy_row(
+            "transcriptions",
+            columns["transcriptions"],
+            "user_id = :a_user",
+            f"'id', gen_random_uuid(), {user}",
         ),
     }
 

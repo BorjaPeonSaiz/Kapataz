@@ -23,26 +23,31 @@ __all__ = [
     "verify_model_files",
 ]
 
-import hashlib
-import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from importlib import resources
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Final
 
 from kapataz.application.ports.embeddings import EmbeddingModel, EmbeddingModelUnavailableError
+from kapataz.infrastructure.pinned_files import (
+    DIRECTORY,
+    REPOSITORY,
+    REVISION,
+    FileProblem,
+    PinnedFile,
+    first_file_problem,
+    huggingface_url,
+    matching_string,
+    parse_files,
+    required_string,
+)
 
 PINNED_MODELS_FILE: Final = "pinned_models.toml"
 SCHEMA_VERSION: Final = 1
-_SHA256 = re.compile(r"[0-9a-f]{64}")
-_REVISION = re.compile(r"[0-9a-f]{40}")
-_REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*")
-_DIRECTORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-_HASH_BLOCK = 1 << 20
 
 
 class ModelRuntime(StrEnum):
@@ -50,15 +55,6 @@ class ModelRuntime(StrEnum):
 
     ONNX = "onnx"
     STATIC = "static"
-
-
-@dataclass(frozen=True, slots=True)
-class PinnedFile:
-    """Un fichero del modelo: ruta relativa a su directorio, tamaño en bytes y SHA-256."""
-
-    path: str
-    size: int
-    sha256: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -92,7 +88,7 @@ class PinnedModel:
 
     def url(self, file: PinnedFile) -> str:
         """De dónde se descarga ``file`` en la revisión fijada (etapa ``models`` del Dockerfile)."""
-        return f"https://huggingface.co/{self.repository}/resolve/{self.revision}/{file.path}"
+        return huggingface_url(self.repository, self.revision, file)
 
 
 def load_pinned_models(text: str | None = None) -> Mapping[str, PinnedModel]:
@@ -134,41 +130,27 @@ def verify_model_files(model: PinnedModel, models_dir: Path) -> Path:
     nunca lleva su contenido. No descarga nada.
     """
     directory = models_dir / model.directory
-    for file in model.files:
-        path = directory / file.path
-        if not path.is_file():
-            msg = (
-                f"Falta {file.path} del modelo de embeddings {model.name} en {directory}. "
-                "Los modelos no se descargan al arrancar: van en la imagen (etapa «models») "
-                "o se copian a mano desde la revisión fijada."
-            )
-            raise EmbeddingModelUnavailableError(msg)
-        if path.stat().st_size != file.size or _sha256(path) != file.sha256:
-            msg = (
-                f"{file.path} del modelo de embeddings {model.name} no es el fijado: "
-                f"su huella no coincide con {PINNED_MODELS_FILE} (LLM03). No se carga."
-            )
-            raise EmbeddingModelUnavailableError(msg)
-    return directory
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(_HASH_BLOCK), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    problem = first_file_problem(model.files, directory)
+    if problem is None:
+        return directory
+    file, kind = problem
+    if kind is FileProblem.MISSING:
+        msg = (
+            f"Falta {file.path} del modelo de embeddings {model.name} en {directory}. "
+            "Los modelos no se descargan al arrancar: van en la imagen (etapa «models») "
+            "o se copian a mano desde la revisión fijada."
+        )
+    else:
+        msg = (
+            f"{file.path} del modelo de embeddings {model.name} no es el fijado: "
+            f"su huella no coincide con {PINNED_MODELS_FILE} (LLM03). No se carga."
+        )
+    raise EmbeddingModelUnavailableError(msg)
 
 
 def _model(entry: Mapping[str, Any]) -> PinnedModel:
-    name = _string(entry, "name")
-    files = tuple(_file(name, item) for item in entry.get("files", []))
-    if not files:
-        msg = f"{PINNED_MODELS_FILE}: {name} no fija ningún fichero."
-        raise ValueError(msg)
-    if len({file.path for file in files}) != len(files):
-        msg = f"{PINNED_MODELS_FILE}: {name} repite un fichero."
-        raise ValueError(msg)
+    name = required_string(PINNED_MODELS_FILE, entry, "name")
+    files = parse_files(PINNED_MODELS_FILE, name, entry.get("files", []))
     dimension = entry.get("dimension")
     if type(dimension) is not int or dimension < 1:
         msg = f"{PINNED_MODELS_FILE}: {name} necesita una dimensión positiva."
@@ -176,42 +158,12 @@ def _model(entry: Mapping[str, Any]) -> PinnedModel:
     model = PinnedModel(
         name=name,
         dimension=dimension,
-        license=_string(entry, "license"),
-        runtime=ModelRuntime(_string(entry, "runtime")),
-        repository=_matching(entry, "repository", _REPOSITORY),
-        revision=_matching(entry, "revision", _REVISION),
-        directory=_matching(entry, "directory", _DIRECTORY),
+        license=required_string(PINNED_MODELS_FILE, entry, "license"),
+        runtime=ModelRuntime(required_string(PINNED_MODELS_FILE, entry, "runtime")),
+        repository=matching_string(PINNED_MODELS_FILE, entry, "repository", REPOSITORY),
+        revision=matching_string(PINNED_MODELS_FILE, entry, "revision", REVISION),
+        directory=matching_string(PINNED_MODELS_FILE, entry, "directory", DIRECTORY),
         files=files,
     )
     _ = model.embedding_model  # el identificador cabe en ``chunk_embeddings.model``
     return model
-
-
-def _file(model: str, entry: Mapping[str, Any]) -> PinnedFile:
-    path = _string(entry, "path")
-    pure = PurePosixPath(path)
-    # Ruta relativa y sin «..»: un fijado no puede apuntar fuera de su directorio.
-    if pure.is_absolute() or ".." in pure.parts or "\\" in path or str(pure) != path:
-        msg = f"{PINNED_MODELS_FILE}: ruta no válida en {model}."
-        raise ValueError(msg)
-    size = entry.get("size")
-    if type(size) is not int or size < 1:
-        msg = f"{PINNED_MODELS_FILE}: {model}/{path} necesita su tamaño."
-        raise ValueError(msg)
-    return PinnedFile(path=path, size=size, sha256=_matching(entry, "sha256", _SHA256))
-
-
-def _string(entry: Mapping[str, Any], key: str) -> str:
-    value = entry.get(key)
-    if not isinstance(value, str) or not value or value != value.strip():
-        msg = f"{PINNED_MODELS_FILE}: falta «{key}» o no es un texto."
-        raise ValueError(msg)
-    return value
-
-
-def _matching(entry: Mapping[str, Any], key: str, pattern: re.Pattern[str]) -> str:
-    value = _string(entry, key)
-    if pattern.fullmatch(value) is None:
-        msg = f"{PINNED_MODELS_FILE}: «{key}» no tiene la forma esperada."
-        raise ValueError(msg)
-    return value

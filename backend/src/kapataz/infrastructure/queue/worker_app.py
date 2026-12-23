@@ -25,6 +25,15 @@ La tarea periódica de caducidad (cola «mantenimiento», cada día) pasa a
 «Caducado» los presupuestos enviados cuya validez ya pasó, cuenta por cuenta
 y con el actor ``system`` en el registro (``ExpireQuotes``, ADR-034).
 
+La tarea de la voz (cola «transcripcion», ADR-011) la atiende solo el
+worker ``kapataz-voz`` (``run_voice_worker``): transcribe un audio con
+``RunTranscription`` y, cada pocos minutos, barre del tmpfs el audio que dejó
+un contenedor muerto (``SweepOrphanAudio``). ``kapataz-voz`` usa su propia app
+(``build_voice_procrastinate_app``), sin periódicas: el barrido lo encola el
+worker general, y el rol de la voz no encola nada (S9-01). El worker general limpia las
+transcripciones de cada cuenta en «mantenimiento» (``PurgeTranscriptions``).
+Ningún log lleva el texto transcrito.
+
 Los logs llevan la cuenta, el documento, el intento, el resultado y la
 duración; nunca el nombre del fichero ni nada del contenido (ADR-015). De un
 error inesperado se registra solo su tipo: su mensaje podría llevar datos.
@@ -40,6 +49,7 @@ from uuid import UUID
 import procrastinate
 import structlog
 from procrastinate.jobs import Job, Status
+from procrastinate.tasks import Task
 from sqlalchemy.engine import make_url
 
 from kapataz.application.ports.persistence import DatabaseProbe
@@ -56,10 +66,16 @@ from kapataz.application.use_cases.search.index_document import (
 )
 from kapataz.application.use_cases.search.index_invoice import IndexInvoice
 from kapataz.application.use_cases.search.index_quote import IndexQuote
+from kapataz.application.use_cases.speech.purge_transcriptions import (
+    PurgeTranscriptions,
+    SweepOrphanAudio,
+)
+from kapataz.application.use_cases.speech.run_transcription import RunTranscription
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.ids import InvoiceId, QuoteId
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import FailureReason
+from kapataz.domain.speech.ids import TranscriptionId
 from kapataz.infrastructure.queue.sql_queue import (
     INDEX_DOCUMENT_TASK,
     INDEX_INVOICE_TASK,
@@ -68,6 +84,8 @@ from kapataz.infrastructure.queue.sql_queue import (
     INGEST_DOCUMENT_TASK,
     INGESTION_QUEUE,
     PROCRASTINATE_SCHEMA,
+    TRANSCRIBE_TASK,
+    TRANSCRIPTION_QUEUE,
 )
 
 MAINTENANCE_QUEUE = "mantenimiento"
@@ -85,6 +103,16 @@ EXPIRE_QUOTES_TASK = "kapataz.expire_quotes"
 # Cada día a las 23:07 UTC: ya es el día siguiente en España (UTC+1 o +2), así
 # que caduca lo que venció ayer en cuanto el día empieza, y no a la hora en punto.
 EXPIRE_QUOTES_CRON = "7 23 * * *"
+# Voz (ADR-011): el texto no recogido se borra a los 15 minutos (RF-VO-03), así
+# que la limpieza pasa cada 5; la api tampoco entrega uno caducado.
+PURGE_TRANSCRIPTIONS_CONTEXT_KEY = "purge_transcriptions"
+PURGE_TRANSCRIPTIONS_TASK = "kapataz.purge_transcriptions"
+PURGE_TRANSCRIPTIONS_CRON = "*/5 * * * *"
+TRANSCRIBE_CONTEXT_KEY = "transcribe"
+SWEEP_AUDIO_CONTEXT_KEY = "sweep_audio"
+SWEEP_AUDIO_TASK = "kapataz.sweep_audio"
+SWEEP_AUDIO_CRON = "*/5 * * * *"
+VOICE_WORKER_QUEUES = (TRANSCRIPTION_QUEUE,)
 
 
 class IndexingFailedError(Exception):
@@ -139,6 +167,8 @@ INGESTION_TIMEOUT_SECONDS = 900.0
 HEARTBEAT_FILE = Path("/tmp/kapataz-worker.heartbeat")  # noqa: S108 - tmpfs propio del contenedor
 HEARTBEAT_INTERVAL_SECONDS = 15.0
 HEARTBEAT_MAX_AGE_SECONDS = 60.0
+# El de kapataz-voz: su propio fichero, en su propio /tmp (fase 2.3).
+VOICE_HEARTBEAT_FILE = Path("/tmp/kapataz-voz.heartbeat")  # noqa: S108 - tmpfs propio del contenedor
 # Una tarea en curso de un worker sin latido durante este tiempo se da por
 # atascada (el worker murió a mitad) y se vuelve a encolar.
 STALLED_AFTER_SECONDS = 120.0
@@ -175,17 +205,39 @@ def procrastinate_conninfo(database_url: str) -> str:
     return url.set(drivername="postgresql").render_as_string(hide_password=False)
 
 
-def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> procrastinate.App:
-    """App de procrastinate con su esquema en el ``search_path`` de cada conexión.
-
-    ``connection_options`` añade opciones de libpq (``-c role=…`` en las
-    pruebas que se conectan como superusuario).
-    """
+def _new_app(conninfo: str, connection_options: str) -> procrastinate.App:
     options = f"-c search_path={PROCRASTINATE_SCHEMA} {connection_options}".strip()
     connector = procrastinate.PsycopgConnector(
         conninfo=conninfo, kwargs={"options": options}, min_size=1, max_size=4
     )
-    app = procrastinate.App(connector=connector)
+    return procrastinate.App(connector=connector)
+
+
+def _voice_tasks(app: procrastinate.App) -> tuple[Task[Any, Any, Any], ...]:
+    """Las tareas de la cola «transcripcion». El barrido es periódico, pero lo
+    encola el worker general (``build_procrastinate_app``), no ``kapataz-voz``."""
+    # Sin reintentos (V8): el audio se borra en el ``finally`` de la tarea.
+    transcribe = app.task(name=TRANSCRIBE_TASK, queue=TRANSCRIPTION_QUEUE, pass_context=True)(
+        transcribe_task
+    )
+    sweep = app.task(
+        name=SWEEP_AUDIO_TASK,
+        queue=TRANSCRIPTION_QUEUE,
+        queueing_lock=SWEEP_AUDIO_TASK,
+        pass_context=True,
+    )(sweep_audio_task)
+    return transcribe, sweep
+
+
+def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> procrastinate.App:
+    """App de procrastinate con su esquema en el ``search_path`` de cada conexión.
+
+    La de la api, el worker general y las herramientas: todas las tareas, y
+    las periódicas, que encola el worker general. ``connection_options`` añade
+    opciones de libpq (``-c role=…`` en las pruebas que se conectan como
+    superusuario).
+    """
+    app = _new_app(conninfo, connection_options)
     app.task(
         name=INGEST_DOCUMENT_TASK,
         queue=INGESTION_QUEUE,
@@ -226,6 +278,16 @@ def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> p
             pass_context=True,
         )(expire_quotes_task)
     )
+    app.periodic(cron=PURGE_TRANSCRIPTIONS_CRON, periodic_id="limpieza-transcripciones")(
+        app.task(
+            name=PURGE_TRANSCRIPTIONS_TASK,
+            queue=MAINTENANCE_QUEUE,
+            queueing_lock=PURGE_TRANSCRIPTIONS_TASK,
+            pass_context=True,
+        )(purge_transcriptions_task)
+    )
+    _, sweep = _voice_tasks(app)
+    app.periodic(cron=SWEEP_AUDIO_CRON, periodic_id="barrido-audio")(sweep)
     app.periodic(cron="* * * * *", periodic_id="reencolar-atascadas")(
         app.task(
             name="kapataz.retry_stalled_jobs",
@@ -234,6 +296,19 @@ def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> p
             pass_context=True,
         )(retry_stalled_jobs)
     )
+    return app
+
+
+def build_voice_procrastinate_app(
+    conninfo: str, *, connection_options: str = ""
+) -> procrastinate.App:
+    """La app de ``kapataz-voz``: solo las tareas de la voz y ninguna periódica (S9-01).
+
+    Sin periódicas, su worker no encola nada, y su rol (``kapataz_voice``,
+    migración 0027) no necesita insertar tareas: solo tomarlas y terminarlas.
+    """
+    app = _new_app(conninfo, connection_options)
+    _voice_tasks(app)
     return app
 
 
@@ -460,6 +535,92 @@ async def expire_quotes_task(context: procrastinate.JobContext, timestamp: int) 
     )
 
 
+async def transcribe_task(
+    context: procrastinate.JobContext,
+    tenant_id: str | None = None,
+    transcription_id: str | None = None,
+) -> None:
+    """Una transcripción (``RunTranscription``). Nunca se reintenta: un fallo la deja fallida."""
+    job = context.job
+    log = _log.bind(use_case="RunTranscription", job_id=job.id)
+    try:
+        tenant = TenantId(UUID(str(tenant_id)))
+        transcription = TranscriptionId(UUID(str(transcription_id)))
+    except ValueError:
+        log.error("tarea_rechazada", motivo="sin cuenta o sin transcripción")  # noqa: TRY400 - sin traza: los argumentos no se registran
+        msg = "La tarea de transcripción no trae una cuenta y una transcripción válidas."
+        raise InvalidJobError(msg) from None
+    run: RunTranscription | None = context.additional_context.get(TRANSCRIBE_CONTEXT_KEY)
+    if run is None:
+        msg = "El worker no tiene la transcripción configurada."
+        raise InvalidJobError(msg)
+    log = log.bind(tenant_id=str(tenant), transcription_id=str(transcription))
+    started = time.perf_counter()
+    result = await run.execute(tenant, transcription)
+    if result.error_type is not None:
+        log.warning("transcripcion_fallo", error_type=result.error_type)
+    log.info(
+        "transcripcion_terminada",
+        estado=None if result.status is None else result.status.value,
+        motivo=None if result.failure is None else result.failure.value,
+        descartada=result.discarded,
+        audio_ms=result.duration_ms,
+        transcripcion_ms=result.transcribe_ms,
+        duracion_ms=round((time.perf_counter() - started) * 1000),
+    )
+
+
+async def sweep_audio_task(context: procrastinate.JobContext, timestamp: int) -> None:
+    """Barre del tmpfs el audio que dejó un contenedor muerto (D3). Solo en ``kapataz-voz``."""
+    del timestamp
+    sweep: SweepOrphanAudio | None = context.additional_context.get(SWEEP_AUDIO_CONTEXT_KEY)
+    log = _log.bind(use_case="SweepOrphanAudio", job_id=context.job.id)
+    if sweep is None:
+        log.error("barrido_audio_sin_configurar")
+        return
+    removed = await sweep.execute()
+    if removed:
+        log.warning("barrido_audio", ficheros=removed)
+
+
+async def purge_transcriptions_task(context: procrastinate.JobContext, timestamp: int) -> None:
+    """Limpieza de las transcripciones, cuenta por cuenta (RF-VO-03, ADR-024).
+
+    Como la retención: un fallo en una cuenta se registra con su tipo y no para
+    a las demás; la vuelta siguiente lo reintenta. Solo números en los logs.
+    """
+    del timestamp
+    purge: PurgeTranscriptions | None = context.additional_context.get(
+        PURGE_TRANSCRIPTIONS_CONTEXT_KEY
+    )
+    log = _log.bind(use_case="PurgeTranscriptions", job_id=context.job.id)
+    if purge is None:
+        log.error("limpieza_transcripciones_sin_configurar")
+        return
+    failed = 0
+    for tenant in await purge.accounts():
+        try:
+            purged = await purge.execute(tenant)
+        except Exception as error:  # noqa: BLE001 - solo el tipo; la vuelta siguiente lo reintenta
+            failed += 1
+            log.error(  # noqa: TRY400 - sin traza: podría llevar datos
+                "limpieza_transcripciones_error",
+                tenant_id=str(tenant),
+                error_type=type(error).__name__,
+            )
+            continue
+        if purged.any:
+            log.info(
+                "limpieza_transcripciones_cuenta",
+                tenant_id=str(tenant),
+                fallidas=purged.failed,
+                textos_borrados=purged.cleared,
+                filas_borradas=purged.deleted,
+            )
+    if failed:
+        log.warning("limpieza_transcripciones_terminada", fallidas=failed)
+
+
 async def retry_stalled_jobs(context: procrastinate.JobContext, timestamp: int) -> None:
     """Vuelve a encolar las tareas de un worker que murió a mitad, con tope (ADR-026, S5-01).
 
@@ -569,6 +730,7 @@ async def run_worker(
     index_invoice: IndexInvoice | None = None,
     purge: PurgeExpiredConversations | None = None,
     expire: ExpireQuotes | None = None,
+    purge_transcriptions: PurgeTranscriptions | None = None,
 ) -> None:
     """Procesa la cola hasta SIGTERM (o, con ``wait=False``, hasta vaciarla).
 
@@ -595,6 +757,7 @@ async def run_worker(
                     INDEX_INVOICE_CONTEXT_KEY: index_invoice,
                     RETENTION_CONTEXT_KEY: purge,
                     EXPIRY_CONTEXT_KEY: expire,
+                    PURGE_TRANSCRIPTIONS_CONTEXT_KEY: purge_transcriptions,
                 },
                 install_signal_handlers=install_signal_handlers,
                 delete_jobs="successful",
@@ -602,3 +765,39 @@ async def run_worker(
         finally:
             beating.cancel()
             _log.info("worker_detenido")
+
+
+async def run_voice_worker(
+    app: procrastinate.App,
+    run: RunTranscription,
+    sweep: SweepOrphanAudio,
+    probe: DatabaseProbe,
+    *,
+    heartbeat_path: Path = VOICE_HEARTBEAT_FILE,
+    wait: bool = True,
+    install_signal_handlers: bool = True,
+) -> None:
+    """El worker de la voz, ``kapataz-voz``: solo la cola «transcripcion» (ADR-011, D1).
+
+    Una tarea a la vez: Whisper ocupa toda la CPU del contenedor, y con dos
+    a la vez cada una tardaría el doble (RNF-14). Late en su propio fichero.
+    """
+    async with app.open_async():
+        beating = asyncio.create_task(heartbeat(probe, heartbeat_path))
+        _log.info("worker_voz_iniciado", colas=list(VOICE_WORKER_QUEUES))
+        try:
+            await app.run_worker_async(
+                queues=list(VOICE_WORKER_QUEUES),
+                name="kapataz-voz",
+                concurrency=1,
+                wait=wait,
+                additional_context={
+                    TRANSCRIBE_CONTEXT_KEY: run,
+                    SWEEP_AUDIO_CONTEXT_KEY: sweep,
+                },
+                install_signal_handlers=install_signal_handlers,
+                delete_jobs="successful",
+            )
+        finally:
+            beating.cancel()
+            _log.info("worker_voz_detenido")
