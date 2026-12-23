@@ -6,7 +6,7 @@
 - **Requisitos relacionados:** RF-IN-02, RF-IN-03, RF-IN-05, RF-IN-06, RF-CM-01, RF-CM-02, RF-CM-03, RF-CM-04, RF-CF-03, RN-06, RN-07, RN-08, RN-10, RN-14, RN-15, RN-16 (ADR-017, ADR-023, ADR-024, ADR-030)
 - **Se cierra en:** Bloque 9b
 
-> Recoge las decisiones D4 (compras aparte, con un ADR propio) y D5 (el precio de coste es el último de cada proveedor) de la [propuesta 01](../propuestas/01-fotos-y-compras.md), aprobadas por Borja el 16/12/2026. El detalle se escribe en la fase 1 del bloque y se revisa en la fase 2, al programarlo. Lo que no venía en la propuesta está en «Por confirmar».
+> Recoge las decisiones D4 (compras aparte, con un ADR propio) y D5 (el precio de coste es el último de cada proveedor) de la [propuesta 01](../propuestas/01-fotos-y-compras.md), aprobadas por Borja el 16/12/2026. El detalle se escribe en la fase 1 del bloque y se revisa en la fase 2, al programarlo. Lo que no venía en la propuesta está en «Decisiones de la fase 1», confirmadas por Borja el 23/12/2026.
 
 ## Contexto
 
@@ -101,9 +101,9 @@ Los proveedores entran en el diccionario de la cuenta como `[PROVEEDOR_n]` (`Ali
   - Un libro de gastos con IVA deducible (§1.4), que podría pedir otra forma de guardar las compras.
   - Que la comprobación por NIF mande a revisión demasiados documentos legítimos en la medida del bloque.
 
-## Por confirmar (Borja)
+## Decisiones de la fase 1 (confirmadas por Borja el 23/12/2026)
 
-Puntos que no venían en la propuesta y que se han fijado al escribir este ADR. Se aplican así salvo que Borja diga otra cosa.
+Puntos que no venían en la propuesta y que se fijaron al escribir este ADR. Borja los confirmó tal como están.
 
 1. Con el profesional sin NIF registrado, todo documento va a revisión con «emisor dudoso», también los propios. Hoy, sin «Mis datos», una factura propia no se marca por eso.
 2. El albarán cuenta como «pagado» en el precio de coste (lo dice RF-CM-04), aunque todavía no se haya facturado.

@@ -6,7 +6,7 @@
 - **Modificado:** 2026-11-21. Borja aprueba las correcciones de la segunda revisión de seguridad: teléfonos en el segmento 4 del plan de numeración (S3-R-02, decisión 8) y `content_sha256` sobre el PDF entero con la estructura validada (S3-R-01, «Alcance del determinismo»).
 - **Modificado:** 2026-11-24. Borja aprueba, en el Bloque 4, el esquema 1.1.0 de la verdad de referencia, el lote de reserva de RNF-17 y que los nombres de pila sueltos no cuenten (secciones «Esquema 1.1.0» y «Lote de reserva de RNF-17»).
 - **Modificado:** 2026-12-01. Borja aprueba, en el Bloque 5, que la verdad de referencia de `evals/extraction` lleve el asunto del trabajo (`subject`). Lo implementa `qa-testing` (ver «Ajuste del Bloque 5: asunto del trabajo»).
-- **Modificado:** 2026-12-23. Bloque 9b, fase 1: dataset nuevo de compras y fotos, aparte de los 156 documentos, y la nueva clase esperada de los cuatro documentos de proveedor de «Otros». Ver «Ajuste del Bloque 9b». Pendiente de que Borja lo confirme.
+- **Modificado:** 2026-12-23. Bloque 9b, fase 1: dataset nuevo de compras y fotos, aparte de los 156 documentos, y la nueva clase esperada de los cuatro documentos de proveedor de «Otros». Ver «Ajuste del Bloque 9b». Confirmado por Borja el mismo día.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-CF-04, RN-F-09, RN-13, RN-05, RNF-06, RNF-07, RNF-17, RF-IN-05; al cerrar, también RF-IN-02, RF-IN-03, RF-IN-09 y RN-F-06
 - **Se cierra en:** Bloque 3. Cerrado el 20/11/2026 (ver «Cierre en el Bloque 3»).
@@ -230,7 +230,7 @@ Son provisionales: van a la lista de preguntas para el asesor fiscal. Si alguna 
 - **Asesor fiscal:** las cuatro reglas provisionales.
 - **Abogado:** el riesgo de los DNI sintéticos (R-16).
 
-## Ajuste del Bloque 9b: compras y fotos (23/12/2026, por confirmar)
+## Ajuste del Bloque 9b: compras y fotos (confirmado por Borja el 23/12/2026)
 
 Recoge la propuesta 01 (§5, §7 y D8). Lo escribe el hilo principal en la fase 1; se construye en la fase 3.
 

@@ -2,7 +2,7 @@
 
 > Amplía §Diseño de [`02-arquitectura.md`](./02-arquitectura.md), que sigue mandando en paleta, tipografía, componentes y accesibilidad general, y el diseño de la importación de [`05-diseno-importacion.md`](./05-diseno-importacion.md): aquí solo se escribe lo que añaden las fotos, los documentos de proveedor, la confirmación rápida y la pantalla de compras. Alcance y decisiones D1 a D8, en la [propuesta 01](./propuestas/01-fotos-y-compras.md). Requisitos: RF-IN-01, RF-IN-02, RF-IN-05, RF-IN-06, RF-IN-10, RF-CM-01, RF-CM-02, RF-MO-02, RN-14, RN-15, RN-16, RNF-09, RNF-10. Fuera de alcance (D2): tiques, libro de gastos, IVA deducible, pagos a proveedores, tarifas en Excel o de más de 50 páginas, y el precio de coste en el editor de presupuestos (D6).
 
-Los puntos marcados **C1 a C9** son decisiones que se han tomado al escribir este diseño y que Borja no ha confirmado (apartado 12).
+Los puntos marcados **C1 a C9** son decisiones que se tomaron al escribir este diseño y que Borja confirmó tal como están el 23/12/2026 (apartado 12).
 
 ## 1. Decisiones que conviene conocer
 
@@ -23,7 +23,7 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 | Documento | El listado y el detalle añaden: `origin` (`pdf`, `scan`, `photo`), la clase nueva (`kind`: `factura`, `presupuesto`, `factura_proveedor`, `albaran_proveedor`, `oferta_proveedor`, `otro`), `quick_confirm` (si admite la confirmación rápida) y un resumen para la tarjeta (clase, emisor o proveedor, fecha y total impreso) |
 | Confirmación rápida | La misma acción de aprobar (`docs/05` §5.3). El servidor vuelve a comprobar que el documento la admite; si no, 409 `confirmacion-rapida-no-admitida` |
 | Cambiar la clase | La corrección de la extracción admite la clase. Pasar de propia a proveedor, o al revés, cambia el bloque de la parte (cliente ↔ proveedor) y se vuelve a validar |
-| Reclasificar un descartado | Acción sobre un `discarded`: con la clase elegida, se vuelve a extraer (consume IA, ADR-036, «Por confirmar» 5) |
+| Reclasificar un descartado | Acción sobre un `discarded`: con la clase elegida, se vuelve a extraer (consume IA, ADR-036, «Decisiones de la fase 1», 5) |
 | Compras | Listado paginado por cursor con filtros de proveedor, clase y periodo; cada fila con clase, proveedor, número, fecha, total impreso y enlace al documento. Totales del periodo filtrado (base, cuota y total), calculados por el servidor solo con facturas (RN-16) |
 | Proveedores | Búsqueda por nombre o NIF para el filtro de compras |
 
@@ -188,7 +188,7 @@ Pantalla nueva, ruta `/compras`. Entra por «Más» en el móvil y, hasta el men
 - El aviso del papel sale una sola vez por cuenta, en la primera foto.
 - Con el teclado solo, se hacen, ordenan y suben las fotos, y se confirma una compra.
 
-## 12. Por confirmar (Borja)
+## 12. Decisiones de la fase 1 (confirmadas por Borja el 23/12/2026)
 
 | # | Decisión tomada al escribir esto | Alternativa |
 |---|---|---|

@@ -28,8 +28,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Borja revisa lo que quedó por confirmar en la fase 1** (lista de «Pendiente»). Lo que no corrija se da por bueno.
-2. **Fase 2 del Bloque 9b:** dominio y base de datos de las compras (módulo `purchases`, `suppliers` y `purchase_*` con RLS y trigger de solo lectura, ADR-036 y `docs/02` §5.3), en la rama `bloque-09b-fotos-y-compras`. Incluye la regla «¿propio o de un proveedor?» (RN-14) como función pura en `domain/documents` y las clases nuevas de `DocumentKind`.
+**Fase 2 del Bloque 9b:** dominio y base de datos de las compras (módulo `purchases`, `suppliers` y `purchase_*` con RLS y trigger de solo lectura, ADR-036 y `docs/02` §5.3), en la rama `bloque-09b-fotos-y-compras`. Incluye la regla «¿propio o de un proveedor?» (RN-14) como función pura en `domain/documents` y las clases nuevas de `DocumentKind`.
 
 ## Pendiente
 
@@ -37,13 +36,7 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 
 **Bloque 9b, en curso.** Rama `bloque-09b-fotos-y-compras`. Fase 1 (especificación, ADR y diseño) cerrada el 23/12/2026; quedan las fases 2 a 7 de la propuesta 01 (§8).
 
-- **Por confirmar (Borja), de la fase 1:**
-  - Lo añadido a la especificación que no traía la propuesta: RF-IN-10 (conversión de las fotos, «Repite la foto» y aviso del papel), RNF-05 y RNF-17 ampliados a fotos y proveedores, RN-14 con la comprobación de los NIF dentro de la regla, y cuatro escenarios («Foto de una factura de proveedor», «Una compra no cuenta como venta», «Emisor dudoso», «Precio de coste de un material»).
-  - ADR-036, «Por confirmar» 1 a 5 (sin NIF en «Mis datos» todo va a revisión, albarán como «pagado», precio neto por proveedor y unidad, total sin restar retención, reclasificar consume IA).
-  - ADR-010: 50 megapíxeles por foto y 30 s de conversión; el hash del documento es el de sus fotos.
-  - ADR-020, «Ajuste del Bloque 9b»: esquema 1.3.0 con los cuatro documentos de proveedor de «Otros» reclasificados, dataset `samples/purchases/` y fotos reales fuera de git.
-  - `docs/10-diseno-compras.md` §12, C1 a C9.
-  - `docs/04` §9, huecos 24 y 25.
+- **Decisiones de la fase 1 confirmadas por Borja el 23/12/2026, tal como están:** lo añadido a la especificación (RF-IN-10, RNF-05, RNF-17, RN-14 con los NIF y los cuatro escenarios), ADR-036 «Decisiones de la fase 1» 1 a 5, las cifras de ADR-010 (50 Mpx, 30 s, hash de las fotos), el ajuste de ADR-020 (esquema 1.3.0, `samples/purchases/`, fotos reales fuera de git) y C1 a C9 de `docs/10-diseno-compras.md`. Los huecos 24 y 25 de `docs/04` §9 siguen abiertos: se cierran en las fases 3 y 6.
 - Comprobar con un iPhone real que Safari convierte a JPEG las fotos HEIC cuando el campo solo acepta `image/jpeg` (WebKit 303803 es un informe de error, no documentación).
 - Borja: unas 20 fotos con su móvil de documentos sintéticos impresos, para la fase 3 (D8).
 - Fijar el umbral de «Repite la foto» y el acierto mínimo con la primera medida (fase 3). Si sale mal, consultar a Borja la dependencia de OpenCV (D7).
