@@ -121,6 +121,11 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
         409,
         "El histórico importado no se modifica: se excluye y se vuelve a aprobar.",
     ),
+    # Compras (Bloque 9b, ADR-036).
+    "compra-no-modificable": (
+        409,
+        "Una compra no se modifica: se excluye y se vuelve a confirmar.",
+    ),
     "cliente-no-encontrado": (422, "El cliente no existe."),
     "cliente-no-coincide": (409, "El documento trae el NIF de otro cliente."),
     "cliente-no-valido": (422, "Los datos del cliente no son válidos."),

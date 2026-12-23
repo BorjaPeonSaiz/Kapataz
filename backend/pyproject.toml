@@ -340,6 +340,30 @@ type = "protected"
 protected_modules = ["xlsxwriter"]
 allowed_importers = ["kapataz.infrastructure.export"]
 
+# RN-15 y ADR-036: el precio de coste es interno. Nada de lo que acaba en un
+# documento para el cliente (PDF, libro de facturas, presupuestos, facturas,
+# precios propuestos ni catálogo) importa las compras, ni directa ni
+# indirectamente.
+[[tool.importlinter.contracts]]
+name = "Las compras no llegan a los documentos del cliente (RN-15)"
+type = "forbidden"
+source_modules = [
+    "kapataz.infrastructure.pdf",
+    "kapataz.infrastructure.export",
+    "kapataz.domain.billing",
+    "kapataz.domain.catalog",
+    "kapataz.application.use_cases.commercial_document",
+    "kapataz.application.use_cases.issue_invoice",
+    "kapataz.application.use_cases.invoices",
+    "kapataz.application.use_cases.quotes",
+    "kapataz.application.use_cases.prices",
+    "kapataz.api.schemas.invoices",
+    "kapataz.api.schemas.invoice_mapping",
+    "kapataz.api.schemas.quotes",
+    "kapataz.api.schemas.quote_mapping",
+]
+forbidden_modules = ["kapataz.domain.purchases"]
+
 # ADR-005 y ADR-030: el SDK de Anthropic solo se usa en el adaptador, que solo
 # acepta SanitizedPrompt. No hay otro camino hacia la API de Claude.
 [[tool.importlinter.contracts]]

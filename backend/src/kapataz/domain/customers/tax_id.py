@@ -121,6 +121,25 @@ def normalize_printed_tax_id(raw: str) -> str:
     return _SEPARATORS.sub("", raw).upper()
 
 
+# Prefijo de país de un NIF-IVA español («ESB12345674»): es el mismo NIF.
+SPAIN_VAT_PREFIX: Final = "ES"
+
+
+def domestic_tax_id(raw: str) -> str:
+    """El NIF impreso normalizado y sin el prefijo «ES» si lo que queda es un NIF válido.
+
+    Un proveedor puede imprimir su NIF o el del cliente como NIF-IVA
+    («ES B-12345674»). Para comparar dos NIF (RN-14) y deduplicar proveedores
+    (RF-CM-02), el NIF-IVA español y el NIF son el mismo. No valida: lo que no
+    es un NIF español se devuelve normalizado, sin más. Es idempotente.
+    """
+    value = normalize_printed_tax_id(raw)
+    rest = value.removeprefix(SPAIN_VAT_PREFIX)
+    if rest != value and TaxId.from_printed(rest) is not None:
+        return rest
+    return value
+
+
 def _kind_of(value: str) -> TaxIdKind | None:
     if len(value) != TAX_ID_LENGTH or not value.isascii():
         return None

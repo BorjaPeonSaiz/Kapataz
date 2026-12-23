@@ -42,9 +42,10 @@ from tests.billing_support import (
     create_account,
     draft_invoice,
 )
-from tests.documents_support import add_approved
+from tests.documents_support import add_approved, add_document, new_document
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import issue_new, issue_use_case, run_sql
+from tests.integration.persistence.purchases_support import add_purchase
 from tests.search_support import MODEL_A, add_chunk
 
 # Lista cerrada de tablas globales sin RLS, tal como la fijan la arquitectura
@@ -108,6 +109,11 @@ KNOWN_BUSINESS_TABLES = frozenset(
         "catalog_suggestion_dismissals",
         # Voz (migración 0026).
         "transcriptions",
+        # Compras (migración 0028).
+        "suppliers",
+        "purchase_documents",
+        "purchase_lines",
+        "purchase_vat_rows",
     }
 )
 
@@ -296,6 +302,9 @@ def _seed_every_table(factory, database) -> SeededAccount:
         "'Alicatado del baño', now(), now())",
         {"tenant": tenant_id, "user": agent.user_id},
     )
+    # suppliers y las tres tablas de la compra: una factura de proveedor.
+    purchase_document = asyncio.run(add_document(factory, new_document(tenant_id)))
+    add_purchase(database, tenant_id, purchase_document.id)
     return SeededAccount(
         tenant_id=tenant_id,
         customer_id=customer_id,

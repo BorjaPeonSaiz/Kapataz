@@ -1121,6 +1121,177 @@ class HistoricalLineRow(_HistoricalChildColumns, Base):
     vat_rate: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)
 
 
+# ------------------------------------------------------------------ compras
+#
+# Compras a proveedores (migración 0028, ADR-036), aparte de las ventas: ninguna
+# consulta de lo facturado, del precio habitual ni de la búsqueda las lee
+# (RN-14). De solo lectura como el histórico, con sus triggers (``KZC01``);
+# excluir el documento fuente las borra en cascada (RN-08).
+
+
+class SupplierRow(Base):
+    """Proveedor (``Supplier``), aparte de ``customers``: el mismo NIF puede estar en las dos."""
+
+    __tablename__ = "suppliers"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_suppliers_tenant_id_id"),
+        UniqueConstraint("tenant_id", "tax_id", name="uq_suppliers_tenant_id_tax_id"),
+        CheckConstraint("name = btrim(name) AND name <> ''", name="name_not_blank"),
+        # A diferencia de un cliente, el NIF puede ser extranjero (RF-CM-02).
+        CheckConstraint(
+            "(tax_id IS NULL AND tax_id_type IS NULL AND tax_id_country IS NULL) "
+            "OR (tax_id IS NOT NULL AND tax_id ~ '^[A-Z0-9]{1,20}$' AND ("
+            "(tax_id_type = 'nif' AND tax_id_country = 'ES' AND length(tax_id) = 9) "
+            "OR (tax_id_type = 'nif_iva' AND tax_id_country ~ '^[A-Z]{2}$' "
+            "AND tax_id_country <> 'ES') "
+            "OR (tax_id_type = 'otro' AND tax_id_country IS NULL)))",
+            name="tax_id",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    name: Mapped[str] = mapped_column(String(120))
+    tax_id: Mapped[str | None] = mapped_column(_PRINTED_TAX_ID)
+    tax_id_type: Mapped[str | None] = mapped_column(String(8))
+    tax_id_country: Mapped[str | None] = mapped_column(String(2))
+    address: Mapped[str | None] = mapped_column(String(250))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+# Como ``ix_customers_name_trgm``: la clase de operadores la pone la migración.
+Index("ix_suppliers_name_trgm", func.customer_name_key(SupplierRow.name), postgresql_using="gin")
+
+
+class PurchaseDocumentRow(Base):
+    """Compra (``PurchaseDocument``). Base y cuota se derivan de ``purchase_vat_rows``."""
+
+    __tablename__ = "purchase_documents"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_purchase_documents_tenant_id_id"),
+        UniqueConstraint(
+            "tenant_id", "source_document_id", name="uq_purchase_documents_source_document"
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "source_document_id"],
+            ["source_documents.tenant_id", "source_documents.id"],
+            name="fk_purchase_documents_source_document",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "supplier_id"],
+            ["suppliers.tenant_id", "suppliers.id"],
+            name="fk_purchase_documents_supplier",
+        ),
+        CheckConstraint("kind IN ('invoice', 'delivery_note', 'offer')", name="kind"),
+        CheckConstraint("line_count >= 1 AND vat_row_count >= 0", name="row_counts"),
+        CheckConstraint(
+            "kind <> 'invoice' "
+            "OR (number IS NOT NULL AND printed_total IS NOT NULL AND vat_row_count >= 1)",
+            name="invoice_complete",
+        ),
+        Index("ix_purchase_documents_tenant_id_supplier_id", "tenant_id", "supplier_id"),
+        Index("ix_purchase_documents_tenant_id_issue_date", "tenant_id", "issue_date"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    source_document_id: Mapped[UUID]
+    supplier_id: Mapped[UUID]
+    kind: Mapped[str] = mapped_column(String(16))
+    number: Mapped[str | None] = mapped_column(_PRINTED_TEXT)
+    issue_date: Mapped[date] = mapped_column(Date)
+    withholding_amount: Mapped[Money | None] = mapped_column(Cents())
+    printed_total: Mapped[Money | None] = mapped_column(Cents())
+    # El trigger comprueba al confirmar que no hay ni más ni menos filas.
+    line_count: Mapped[int] = mapped_column(Integer)
+    vat_row_count: Mapped[int] = mapped_column(Integer)
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+def _purchase_child_args(
+    table: str,
+) -> tuple[UniqueConstraint | ForeignKeyConstraint | CheckConstraint, ...]:
+    return (
+        UniqueConstraint(
+            "tenant_id", "purchase_document_id", "position", name=f"uq_{table}_position"
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "purchase_document_id"],
+            ["purchase_documents.tenant_id", "purchase_documents.id"],
+            name=f"fk_{table}_purchase_document",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("position >= 0", name="position"),
+    )
+
+
+class PurchaseLineRow(Base):
+    """Línea de una compra; precio e importe pueden faltar (un albarán sin valorar)."""
+
+    __tablename__ = "purchase_lines"
+    __table_args__ = (
+        *_purchase_child_args("purchase_lines"),
+        CheckConstraint("quantity IS NULL OR quantity > 0", name="quantity"),
+        CheckConstraint(
+            "(discount IS NULL OR discount BETWEEN 0 AND 100) "
+            "AND (vat_rate IS NULL OR vat_rate BETWEEN 0 AND 100)",
+            name="percentages",
+        ),
+        # Precio de coste (RF-CM-04): por las palabras del concepto, como el
+        # precio habitual, o por la referencia exacta del artículo.
+        Index(
+            "ix_purchase_lines_description_search",
+            text(_LINE_SEARCH_VECTOR),
+            postgresql_using="gin",
+        ),
+        Index(
+            "ix_purchase_lines_tenant_id_item_reference",
+            "tenant_id",
+            "item_reference",
+            postgresql_where=text("item_reference IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    purchase_document_id: Mapped[UUID]
+    position: Mapped[int] = mapped_column(Integer)
+    description: Mapped[str] = mapped_column(_PRINTED_TEXT)
+    item_reference: Mapped[str | None] = mapped_column(_PRINTED_TEXT)
+    quantity: Mapped[Decimal | None] = mapped_column(_QUANTITY)
+    unit: Mapped[str | None] = mapped_column(_PRINTED_TEXT)
+    unit_price: Mapped[Money | None] = mapped_column(Cents())
+    discount: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)
+    amount: Mapped[Money | None] = mapped_column(Cents())
+    vat_rate: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)
+
+
+class PurchaseVatRowRow(Base):
+    """Fila del desglose de IVA de una compra; ``rate`` None con inversión del sujeto pasivo."""
+
+    __tablename__ = "purchase_vat_rows"
+    __table_args__ = (
+        *_purchase_child_args("purchase_vat_rows"),
+        UniqueConstraint(
+            "tenant_id",
+            "purchase_document_id",
+            "rate",
+            name="uq_purchase_vat_rows_rate",
+            postgresql_nulls_not_distinct=True,
+        ),
+        CheckConstraint("rate IS NULL OR rate BETWEEN 0 AND 100", name="rate"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
+    purchase_document_id: Mapped[UUID]
+    position: Mapped[int] = mapped_column(Integer)
+    rate: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)
+    base: Mapped[Money] = mapped_column(Cents())
+    tax: Mapped[Money] = mapped_column(Cents())
+
+
 # ------------------------------------------------------------------ búsqueda
 #
 # Búsqueda híbrida (migración 0015, ADR-007 con los ajustes del 01/12/2026).
