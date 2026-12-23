@@ -72,6 +72,7 @@ x-kapataz-app-environment: &kapataz-app-environment
   POSTGRES_PASSWORD: ""
   KAPATAZ_OWNER_DB_PASSWORD: ""
   KAPATAZ_APP_DB_PASSWORD: ""
+  KAPATAZ_VOICE_DB_PASSWORD: ""
   DATABASE_MIGRATION_URL: ""
   EMBEDDINGS_MODEL_DIR: /opt/kapataz/models/embeddings
   HF_HUB_OFFLINE: "1"
@@ -211,7 +212,7 @@ services:
   # (VOICE_MODEL lo fija la imagen, como EMBEDDINGS_MODEL). Como solo
   # transcribe, no recibe el .env: ni la clave de sesión, ni la firma de las
   # propuestas, ni la de Claude, ni la del SMTP; solo la URL de la base de
-  # datos con el rol de la app (VoiceWorkerSettings). Solo está en
+  # datos con su propio rol, kapataz_voice (VoiceWorkerSettings). Solo está en
   # kapataz-internal: llega a la base de datos y no sale a internet, así que
   # un modelo que intentara descargar algo fallaría (HF_HUB_OFFLINE=1, además).
   # Lo comprueba deploy/check-compose-env.sh.
@@ -222,7 +223,11 @@ services:
     environment:
       <<: *kapataz-voice-paths
       APP_ENV: "${APP_ENV:?Falta APP_ENV (local o production)}"
-      DATABASE_URL: "${DATABASE_URL:?Falta DATABASE_URL}"
+      # Su propio rol, kapataz_voice (S9-01; migración 0027): sin el .env, la
+      # URL se compone aquí, como la de kapataz-migrate. Solo lee y cambia el
+      # estado de transcriptions, sin leer el texto, y toma y termina sus
+      # tareas de la cola. Lo comprueba deploy/check-compose-env.sh.
+      DATABASE_URL: "postgresql+asyncpg://kapataz_voice:${KAPATAZ_VOICE_DB_PASSWORD:?Falta KAPATAZ_VOICE_DB_PASSWORD}@kapataz-db:5432/kapataz"
       VOICE_BACKEND: whisper
       # Tantos hilos como CPU (deploy.resources, abajo): con más, CTranslate2
       # se frena solo (propuesta 03, §6).
@@ -328,6 +333,7 @@ services:
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=trust"
       KAPATAZ_OWNER_DB_PASSWORD: ${KAPATAZ_OWNER_DB_PASSWORD:?Falta KAPATAZ_OWNER_DB_PASSWORD}
       KAPATAZ_APP_DB_PASSWORD: ${KAPATAZ_APP_DB_PASSWORD:?Falta KAPATAZ_APP_DB_PASSWORD}
+      KAPATAZ_VOICE_DB_PASSWORD: ${KAPATAZ_VOICE_DB_PASSWORD:?Falta KAPATAZ_VOICE_DB_PASSWORD}
     volumes:
       - kapataz-db-data:/var/lib/postgresql/data
       - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro

@@ -13,8 +13,11 @@
 #      el servidor no necesita jq ni python3). El .env es siempre
 #      /opt/kapataz/.env, aunque la terminal traiga otro KAPATAZ_ENV_FILE.
 #   3. Copia cifrada de la base de datos (deploy/backup-db.sh), si ya existe.
-#   4. Migraciones con alembic upgrade head (servicio kapataz-migrate, el único
-#      con la URL del rol propietario).
+#   4. Roles de PostgreSQL (deploy/postgres-init/10-roles.sh dentro de
+#      kapataz-db: crea los que falten, como kapataz_voice en un volumen
+#      anterior al Bloque 9, y no toca los que existen) y migraciones con
+#      alembic upgrade head (servicio kapataz-migrate, el único con la URL del
+#      rol propietario).
 #   5. up -d de kapataz, kapataz-worker y kapataz-voz y espera a que estén sanos.
 #   6. Comprueba /api/health desde la red kronoqr-app.
 # Si falla algo a partir del paso 2, vuelve al commit y a la etiqueta
@@ -126,6 +129,13 @@ main() {
     if ! KAPATAZ_IMAGE_TAG=$commit kapataz_compose up --detach --no-build \
         --wait --wait-timeout "$KAPATAZ_WAIT_TIMEOUT" kapataz-db; then
         kapataz_log "kapataz-db no queda sana"
+        restore_previous
+        exit 1
+    fi
+    kapataz_log "roles de PostgreSQL (los que falten)"
+    if ! KAPATAZ_IMAGE_TAG=$commit kapataz_compose exec -T kapataz-db \
+        sh /docker-entrypoint-initdb.d/10-roles.sh; then
+        kapataz_log "los roles de PostgreSQL han fallado"
         restore_previous
         exit 1
     fi

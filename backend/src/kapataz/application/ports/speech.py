@@ -79,6 +79,23 @@ class TranscriptionRepository(Protocol):
         """Guarda el estado, el texto, el motivo y las horas."""
         ...
 
+    async def get_for_run(self, transcription_id: TranscriptionId) -> Transcription | None:
+        """Como ``get_for_update``, pero sin leer el texto (S9-01).
+
+        Es la lectura del worker de la voz, cuyo rol de la base de datos
+        (``kapataz_voice``) no puede leer lo que han dictado otros. La
+        transcripción vuelve con ``text=None``: solo sirve para cambiar su estado.
+        """
+        ...
+
+    async def save_run(self, transcription: Transcription) -> None:
+        """Lo que guarda el worker de la voz: estado, texto, motivo y hora de fin.
+
+        No toca ``delivered_at``, que su rol no puede escribir, y solo cambia
+        una transcripción que siga en cola o en curso: nunca pisa una terminada.
+        """
+        ...
+
     async def active_for_user(self, user_id: UserId) -> tuple[Transcription, ...]:
         """Las del usuario en cola o en curso, bloqueadas."""
         ...

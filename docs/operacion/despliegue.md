@@ -19,14 +19,15 @@ Procedimiento de despliegue en producción (`https://kapataz.kodigolab.es`) y en
   - `kronoqr-app` es la red del nginx de KronoQR. Es externa: la crea KronoQR, y solo se une `kapataz`.
 - **Volúmenes:** `kapataz-db-data` (PostgreSQL), `kapataz-uploads` (ficheros, en `/data/uploads`) y `kapataz-audio` (el audio dictado en espera, un tmpfs que solo montan la api y `kapataz-voz`, en `/run/kapataz-audio`; sección 13.4). Tienen nombre fijo y no dependen del nombre del proyecto.
 - **Imagen:** `kapataz:<commit>` hasta la 1.0.0 y `kapataz:<versión>` después (ADR-032). Se construye en el propio servidor y nunca se descarga de un registro (`pull_policy: never`). Nunca se usa `latest`. Lleva dentro un modelo de embeddings y uno de Whisper, de solo lectura, que se cargan sin red (secciones 12 y 13).
-- **Roles de PostgreSQL** (`deploy/postgres-init/10-roles.sh`, se ejecuta al crear el volumen):
+- **Roles de PostgreSQL** (`deploy/postgres-init/10-roles.sh`, se ejecuta al crear el volumen y, en cada despliegue, antes de las migraciones; crea los que falten y no toca los que existen, ni su contraseña):
   - `kapataz_owner` es propietario de la base de datos y del esquema; ejecuta las migraciones.
   - `kapataz_app` es el rol de la aplicación, sin `BYPASSRLS`, sin propiedad de tablas y sin permiso para crear objetos.
+  - `kapataz_voice` es el rol de `kapataz-voz` (Bloque 9, S9-01), como `kapataz_app` pero con menos permisos: leer el estado de `transcriptions` sin su texto, escribir el resultado y tomar y terminar sus tareas de la cola (migración 0027).
 - **Secretos:** solo en `/opt/kapataz/.env`, con permisos 600. Compose lo usa para interpolar `docker-compose.yml` y lo pasa a los contenedores de la app, con estas diferencias:
-  - `kapataz`, `kapataz-worker` y `kapataz-tools` reciben `DATABASE_URL` (rol `kapataz_app`) y el resto de la configuración de la app. Las tres contraseñas de PostgreSQL y `DATABASE_MIGRATION_URL` les llegan vacías: nunca tienen credenciales de `kapataz_owner`, que no está sujeto a RLS (ADR-024).
-  - `kapataz-voz` no recibe `.env` (D1 del Bloque 9): solo `APP_ENV` y `DATABASE_URL` (rol `kapataz_app`), que `docker-compose.yml` toma del `.env` al interpolar, y sus variables `VOICE_*` y sin red. Ni la clave de sesión, ni la firma de las propuestas, ni la de Claude, ni la del SMTP.
+  - `kapataz`, `kapataz-worker` y `kapataz-tools` reciben `DATABASE_URL` (rol `kapataz_app`) y el resto de la configuración de la app. Las cuatro contraseñas de PostgreSQL y `DATABASE_MIGRATION_URL` les llegan vacías: nunca tienen credenciales de `kapataz_owner`, que no está sujeto a RLS (ADR-024).
+  - `kapataz-voz` no recibe `.env` (D1 del Bloque 9): solo `APP_ENV`, `DATABASE_URL` con su propio rol, `kapataz_voice`, que `docker-compose.yml` compone con `KAPATAZ_VOICE_DB_PASSWORD` como la de `kapataz-migrate`, y sus variables `VOICE_*` y sin red. `deploy/check-compose-env.sh` comprueba que no lleva el rol ni la contraseña de `kapataz_app`, y que la de `kapataz_voice` no llega a otro servicio. Ni la clave de sesión, ni la firma de las propuestas, ni la de Claude, ni la del SMTP.
   - `kapataz-migrate` no recibe `.env` ni el volumen de ficheros: solo `DATABASE_MIGRATION_URL`, la URL de `kapataz_owner`, que `docker-compose.yml` compone con `KAPATAZ_OWNER_DB_PASSWORD` y que Alembic lee del entorno. Esa URL no va en `.env`. Ni la clave de sesión ni la de la API de Claude llegan al contenedor que tiene el rol propietario.
-  - `kapataz-db` no recibe `.env`: solo sus tres contraseñas.
+  - `kapataz-db` no recibe `.env`: solo sus cuatro contraseñas.
   - La clave del espacio de trabajo de evaluación (`KAPATAZ_EVAL_ANTHROPIC_API_KEY`) nunca va en un `.env` ni la recibe ningún servicio. Se exporta solo en la terminal de quien lanza una medida de pago y se pasa con `docker compose run -e KAPATAZ_EVAL_ANTHROPIC_API_KEY` (`backend/tools/measure_agent.py`).
   - Lo comprueba `sh deploy/check-compose-env.sh` (reglas en `deploy/check_compose_env.py`) en el CI, en modo local y en modo producción; `deploy.sh` en cada despliegue, con el `.env` real, antes de la copia y de las migraciones, y `rollback.sh` antes de cada vuelta atrás. Los scripts de `deploy/` usan siempre `/opt/kapataz/.env`, tanto para la comprobación como para `docker compose`: un `KAPATAZ_ENV_FILE` o un `COMPOSE_ENV_FILES` que traiga la terminal no tiene efecto. Del mismo modo, el proyecto de Compose es siempre `kapataz` (`--project-name`), en producción y en local: un `COMPOSE_PROJECT_NAME` en la terminal o en el `.env` no crea una segunda pila sobre los mismos volúmenes. En el servidor no hace falta jq ni python3: con `KAPATAZ_CHECK_IMAGE=kapataz:<etiqueta>` usa el Python de la imagen, en un contenedor sin red. Nunca imprime ningún valor. A mano: `KAPATAZ_CHECK_IMAGE=kapataz:"$(cat .deploy/current)" sh deploy/check-compose-env.sh production .env`.
 
@@ -50,6 +51,8 @@ docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.loc
 ```
 
 En local, la api publica `127.0.0.1:8000` y usa `APP_ENV=local`, `COOKIE_SECURE=false` y `EMAIL_BACKEND=fake`. Los contenedores reciben lo mismo que en producción (sección 1): solo `kapataz-migrate` tiene la URL de `kapataz_owner`. Un `.env.local` copiado de una plantilla anterior aún lleva la línea `DATABASE_MIGRATION_URL`; se puede borrar, y mientras tanto `kapataz`, `kapataz-worker` y `kapataz-tools` la reciben vacía, y `kapataz-migrate` no lee el `.env.local`.
+
+Un `.env.local` anterior al Bloque 9 no tiene `KAPATAZ_VOICE_DB_PASSWORD`, la contraseña del rol de `kapataz-voz`: sin ella, Compose no arranca. Se añade con el valor de la plantilla (`KAPATAZ_VOICE_DB_PASSWORD=local-voice-password`), y `local-up.sh` crea el rol en el volumen que ya existe antes de migrar.
 
 ### 2.1 HTTPS en la red local
 
@@ -115,7 +118,9 @@ cd /opt/kapataz
 sh deploy/deploy.sh <commit de main>
 ```
 
-En el primer despliegue no hay copia, porque la base de datos aún no existe. `kapataz-db` se crea, `10-roles.sh` crea los roles y después se aplican las migraciones.
+En el primer despliegue no hay copia, porque la base de datos aún no existe. `kapataz-db` se crea, `10-roles.sh` crea los roles y después se aplican las migraciones. En los siguientes, `deploy.sh` (y `local-up.sh` en local) vuelve a lanzar `10-roles.sh` dentro de `kapataz-db` antes de las migraciones: así un volumen anterior al Bloque 9 recibe `kapataz_voice` antes de la migración 0027, que le da permisos. Antes, `KAPATAZ_VOICE_DB_PASSWORD` tiene que estar en el `.env` (`openssl rand -hex 32`); sin ella, Compose no arranca.
+
+Las copias (`deploy/backup-db.sh`) se hacen con `--no-unlogged-table-data`: `transcriptions` es `UNLOGGED` (S9-04) y su texto, de vida corta, no entra en ellas. Al restaurar, la tabla queda vacía.
 
 ### 4.4 nginx
 
@@ -153,7 +158,7 @@ sh deploy/deploy.sh <commit>
 2. Construye `kapataz:<commit>` desde `git archive`, así que solo entra lo versionado. La versión en marcha sigue funcionando mientras tanto.
 3. Deja `/opt/kapataz` en ese commit, para que `docker-compose.yml` coincida con la imagen, y comprueba con `deploy/check-compose-env.sh` que el `.env` real y ese `docker-compose.yml` solo dan las credenciales de `kapataz_owner` a `kapataz-db` y `kapataz-migrate`. Si no, no despliega.
 4. Hace una copia cifrada de la base de datos (`deploy/backup-db.sh pre-deploy-<commit>`). Si falla, no despliega.
-5. Ejecuta `alembic upgrade head` con `kapataz-migrate`. Si falla, no despliega y la versión anterior sigue en marcha.
+5. Lanza `10-roles.sh` dentro de `kapataz-db` (crea los roles que falten) y ejecuta `alembic upgrade head` con `kapataz-migrate`. Si falla, no despliega y la versión anterior sigue en marcha.
 6. `up -d` de `kapataz`, `kapataz-worker` y `kapataz-voz` con la nueva etiqueta, y espera a sus health checks.
 7. Pide `/api/health` desde un contenedor en `kronoqr-app`, por el nombre `kapataz`, como lo haría nginx. Exige que `kapataz` resuelva a un solo contenedor y que la versión que informa sea la desplegada.
 

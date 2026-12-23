@@ -2,7 +2,9 @@
 
 Filtra por la cuenta de la unidad de trabajo y RLS lo vuelve a hacer. Las
 lecturas para cambiar el estado bloquean la fila (``FOR UPDATE``): la consulta
-de la SPA, la cancelación y el worker se ordenan entre sí.
+de la SPA, la cancelación y el worker se ordenan entre sí. El worker de la voz
+lee y guarda con ``get_for_run`` y ``save_run``, sin el texto ni
+``delivered_at``: su rol, ``kapataz_voice``, no los tiene (migración 0027).
 
 Índices: la clave primaria para las lecturas por id; ``uq_transcriptions_
 active_user`` (parcial, en cola o en curso) para «una por usuario»; y
@@ -29,6 +31,18 @@ from kapataz.infrastructure.persistence.tenant_scope import TenantScope
 
 _ACTIVE_USER_INDEX = "uq_transcriptions_active_user"
 _ACTIVE = tuple(status.value for status in ACTIVE_STATUSES)
+# Todas las columnas menos el texto: las que puede leer el worker de la voz.
+_STATE_COLUMNS = (
+    TranscriptionRow.id,
+    TranscriptionRow.tenant_id,
+    TranscriptionRow.user_id,
+    TranscriptionRow.status,
+    TranscriptionRow.duration_ms,
+    TranscriptionRow.created_at,
+    TranscriptionRow.failure,
+    TranscriptionRow.finished_at,
+    TranscriptionRow.delivered_at,
+)
 
 
 class SqlTranscriptionRepository:
@@ -77,6 +91,47 @@ class SqlTranscriptionRepository:
                 TranscriptionRow.id == transcription.id,
             )
             .values(**_mutable_values(transcription))
+            .execution_options(synchronize_session=False)
+        )
+
+    async def get_for_run(self, transcription_id: TranscriptionId) -> Transcription | None:
+        # Sin la columna del texto: kapataz_voice no tiene SELECT sobre ella (0027).
+        row = (
+            await self._session.execute(
+                select(*_STATE_COLUMNS)
+                .where(
+                    TranscriptionRow.tenant_id == self._scope.tenant_id,
+                    TranscriptionRow.id == transcription_id,
+                )
+                .with_for_update()
+            )
+        ).one_or_none()
+        if row is None:
+            return None
+        return Transcription(
+            id=TranscriptionId(row.id),
+            tenant_id=TenantId(row.tenant_id),
+            user_id=UserId(row.user_id),
+            status=TranscriptionStatus(row.status),
+            duration_ms=row.duration_ms,
+            created_at=row.created_at,
+            failure=None if row.failure is None else TranscriptionFailure(row.failure),
+            finished_at=row.finished_at,
+            delivered_at=row.delivered_at,
+        )
+
+    async def save_run(self, transcription: Transcription) -> None:
+        self._scope.check(transcription.tenant_id)
+        values = _mutable_values(transcription)
+        del values["delivered_at"]
+        await self._session.execute(
+            update(TranscriptionRow)
+            .where(
+                TranscriptionRow.tenant_id == self._scope.tenant_id,
+                TranscriptionRow.id == transcription.id,
+                TranscriptionRow.status.in_(_ACTIVE),
+            )
+            .values(**values)
             .execution_options(synchronize_session=False)
         )
 

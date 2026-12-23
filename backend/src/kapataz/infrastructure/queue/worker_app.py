@@ -28,7 +28,9 @@ y con el actor ``system`` en el registro (``ExpireQuotes``, ADR-034).
 La tarea de la voz (cola «transcripcion», ADR-011) la atiende solo el
 worker ``kapataz-voz`` (``run_voice_worker``): transcribe un audio con
 ``RunTranscription`` y, cada pocos minutos, barre del tmpfs el audio que dejó
-un contenedor muerto (``SweepOrphanAudio``). El worker general limpia las
+un contenedor muerto (``SweepOrphanAudio``). ``kapataz-voz`` usa su propia app
+(``build_voice_procrastinate_app``), sin periódicas: el barrido lo encola el
+worker general, y el rol de la voz no encola nada (S9-01). El worker general limpia las
 transcripciones de cada cuenta en «mantenimiento» (``PurgeTranscriptions``).
 Ningún log lleva el texto transcrito.
 
@@ -47,6 +49,7 @@ from uuid import UUID
 import procrastinate
 import structlog
 from procrastinate.jobs import Job, Status
+from procrastinate.tasks import Task
 from sqlalchemy.engine import make_url
 
 from kapataz.application.ports.persistence import DatabaseProbe
@@ -202,17 +205,39 @@ def procrastinate_conninfo(database_url: str) -> str:
     return url.set(drivername="postgresql").render_as_string(hide_password=False)
 
 
-def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> procrastinate.App:
-    """App de procrastinate con su esquema en el ``search_path`` de cada conexión.
-
-    ``connection_options`` añade opciones de libpq (``-c role=…`` en las
-    pruebas que se conectan como superusuario).
-    """
+def _new_app(conninfo: str, connection_options: str) -> procrastinate.App:
     options = f"-c search_path={PROCRASTINATE_SCHEMA} {connection_options}".strip()
     connector = procrastinate.PsycopgConnector(
         conninfo=conninfo, kwargs={"options": options}, min_size=1, max_size=4
     )
-    app = procrastinate.App(connector=connector)
+    return procrastinate.App(connector=connector)
+
+
+def _voice_tasks(app: procrastinate.App) -> tuple[Task[Any, Any, Any], ...]:
+    """Las tareas de la cola «transcripcion». El barrido es periódico, pero lo
+    encola el worker general (``build_procrastinate_app``), no ``kapataz-voz``."""
+    # Sin reintentos (V8): el audio se borra en el ``finally`` de la tarea.
+    transcribe = app.task(name=TRANSCRIBE_TASK, queue=TRANSCRIPTION_QUEUE, pass_context=True)(
+        transcribe_task
+    )
+    sweep = app.task(
+        name=SWEEP_AUDIO_TASK,
+        queue=TRANSCRIPTION_QUEUE,
+        queueing_lock=SWEEP_AUDIO_TASK,
+        pass_context=True,
+    )(sweep_audio_task)
+    return transcribe, sweep
+
+
+def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> procrastinate.App:
+    """App de procrastinate con su esquema en el ``search_path`` de cada conexión.
+
+    La de la api, el worker general y las herramientas: todas las tareas, y
+    las periódicas, que encola el worker general. ``connection_options`` añade
+    opciones de libpq (``-c role=…`` en las pruebas que se conectan como
+    superusuario).
+    """
+    app = _new_app(conninfo, connection_options)
     app.task(
         name=INGEST_DOCUMENT_TASK,
         queue=INGESTION_QUEUE,
@@ -261,16 +286,8 @@ def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> p
             pass_context=True,
         )(purge_transcriptions_task)
     )
-    # Sin reintentos (V8): el audio se borra en el ``finally`` de la tarea.
-    app.task(name=TRANSCRIBE_TASK, queue=TRANSCRIPTION_QUEUE, pass_context=True)(transcribe_task)
-    app.periodic(cron=SWEEP_AUDIO_CRON, periodic_id="barrido-audio")(
-        app.task(
-            name=SWEEP_AUDIO_TASK,
-            queue=TRANSCRIPTION_QUEUE,
-            queueing_lock=SWEEP_AUDIO_TASK,
-            pass_context=True,
-        )(sweep_audio_task)
-    )
+    _, sweep = _voice_tasks(app)
+    app.periodic(cron=SWEEP_AUDIO_CRON, periodic_id="barrido-audio")(sweep)
     app.periodic(cron="* * * * *", periodic_id="reencolar-atascadas")(
         app.task(
             name="kapataz.retry_stalled_jobs",
@@ -279,6 +296,19 @@ def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> p
             pass_context=True,
         )(retry_stalled_jobs)
     )
+    return app
+
+
+def build_voice_procrastinate_app(
+    conninfo: str, *, connection_options: str = ""
+) -> procrastinate.App:
+    """La app de ``kapataz-voz``: solo las tareas de la voz y ninguna periódica (S9-01).
+
+    Sin periódicas, su worker no encola nada, y su rol (``kapataz_voice``,
+    migración 0027) no necesita insertar tareas: solo tomarlas y terminarlas.
+    """
+    app = _new_app(conninfo, connection_options)
+    _voice_tasks(app)
     return app
 
 

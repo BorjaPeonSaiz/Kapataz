@@ -124,3 +124,13 @@ Añadido en la fase 2.1 del Bloque 8 (16/12/2026). El comportamiento para el usu
 - **Emitir** (RN-13, ADR-012): con `REAL_INVOICING_ENABLED=false`, `IssueInvoice` solo emite si la fila de `tenants` es `demo`. Lo comprueba antes de bloquear el contador, así que un intento no gasta número.
 
 **Verificación:** `tests/e2e_api/test_space_api.py` (entrar, salir, pestaña vieja, padre que cambia, suscripción), `tests/integration/test_api_demostracion.py` (un turno con propuesta confirmada dentro de la demostración, con RLS), `tests/integration/persistence/test_rls_facturacion.py::test_el_usuario_de_una_fila_es_de_la_cuenta_o_de_su_padre`, `tests/security/test_limites_del_chat.py` y `tests/unit/application/test_issue_invoice.py` (`req("RF-CF-04")`, `req("RN-10")`, `req("RN-12")`, `req("RN-13")`).
+
+## Precisiones del Bloque 9: el rol del worker de la voz
+
+Añadido en la fase 3a del Bloque 9 (23/12/2026), por S9-01 de la revisión de seguridad del bloque. Aprobado por Borja el 23/12/2026.
+
+- **Un tercer rol, `kapataz_voice`**, para `kapataz-voz`: `LOGIN`, sin `BYPASSRLS`, sin propiedad de tablas y sin crear objetos, como `kapataz_app`. Lo crea `deploy/postgres-init/10-roles.sh`, que ahora se puede repetir sobre una base que ya tiene los roles, y `deploy.sh` y `local-up.sh` lo lanzan antes de migrar.
+- **Con RLS no basta para un proceso que fija la cuenta él mismo.** El worker de la voz recibe la cuenta en la tarea y la fija; comprometido, podría fijar cualquiera. Por eso su rol no puede leer el texto de `transcriptions` (`SELECT` de columnas, sin `text`), no tiene ninguna otra tabla de `public` y, en `procrastinate`, no puede insertar tareas. La migración 0027 lo concede, columna a columna.
+- **`kapataz-voz` usa su propia app de procrastinate**, sin periódicas (`build_voice_procrastinate_app`); el barrido del audio lo sigue encolando el worker general en la cola «transcripcion».
+
+**Verificación:** `tests/integration/speech/test_rol_de_la_voz.py`, `tests/integration/speech/test_prompt_inicial.py` (el worker real con `kapataz_voice`) y `deploy/check-compose-env.sh`, que exige la URL de `kapataz_voice` en `kapataz-voz`.

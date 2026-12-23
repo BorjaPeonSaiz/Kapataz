@@ -30,6 +30,8 @@ Alcance y decisiones aprobadas por Borja el 16/12/2026: `docs/propuestas/01-foto
 
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
+- De S9-04 (revisión de seguridad del Bloque 9, `seguridad-ia`, 23/12/2026; reparto de Borja, mismo día): `transcriptions` es `UNLOGGED` y `deploy/backup-db.sh` ya copia con `--no-unlogged-table-data` (fase 3a). Al enviar las copias fuera del servidor y al archivar el WAL (RNF-15), mantenerlo: el texto dictado no entra en ninguna copia, y una restauración deja la tabla vacía.
+
 - Observación de la revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día: los `traced_parameters` de las propuestas de cobro guardan importe, fecha y forma de pago. No son datos de un cliente identificable por sí solos, pero van junto a la factura: incluirlos en el registro de actividades de tratamiento (RAT) con su plazo de conservación.
 - Menores de la revisión de cierre del Bloque 6 (`revisor-codigo`, 09/12/2026; reparto de Borja, mismo día): R6-19, middlewares duplicados (con los límites del chat y la prueba de carga de RNF-16), y R6-13 (parte de la SPA), `accountId` → `userId` en `features/chat/storage.ts` y `stores/chat.ts`.
 - Aplazado del Bloque 8 (propuesta 02, §4; Borja, 16/12/2026), de la revisión de cierre del Bloque 7 (`revisor-codigo`, 15/12/2026) y de las de seguridad:

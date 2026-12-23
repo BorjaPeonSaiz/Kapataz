@@ -205,6 +205,7 @@ from kapataz.infrastructure.queue.worker_app import (
     HEARTBEAT_FILE,
     VOICE_HEARTBEAT_FILE,
     build_procrastinate_app,
+    build_voice_procrastinate_app,
     procrastinate_conninfo,
     run_voice_worker,
     run_worker,
@@ -812,7 +813,7 @@ async def run_voice_worker_process(
     vocabulary = load_trade_vocabulary()
     try:
         await run_voice_worker(
-            build_procrastinate_app(procrastinate_conninfo(settings.database_url)),
+            build_voice_procrastinate_app(procrastinate_conninfo(settings.database_url)),
             RunTranscription(
                 SqlAlchemyUnitOfWorkFactory(engine),
                 clock,

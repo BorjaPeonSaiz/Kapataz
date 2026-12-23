@@ -108,20 +108,20 @@ class RunTranscription:
     ) -> Transcription | None:
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
-            transcription = await uow.transcriptions.get_for_update(transcription_id)
+            transcription = await uow.transcriptions.get_for_run(transcription_id)
             if transcription is None or not transcription.is_active:
                 return None
             if transcription.status is TranscriptionStatus.RUNNING:
                 # Sin reintentos, solo se vuelve a ejecutar si el worker murió a
                 # mitad (tarea atascada): el audio puede no estar ya. Se da por
                 # fallida para liberar el hueco del usuario al momento.
-                await uow.transcriptions.save(
+                await uow.transcriptions.save_run(
                     transcription.fail(TranscriptionFailure.FAILED, self._clock.now())
                 )
                 await uow.commit()
                 return None
             running = transcription.start()
-            await uow.transcriptions.save(running)
+            await uow.transcriptions.save_run(running)
             await uow.commit()
         return running
 
@@ -160,7 +160,7 @@ class RunTranscription:
     ) -> TranscriptionRun:
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
-            current = await uow.transcriptions.get_for_update(started.id)
+            current = await uow.transcriptions.get_for_run(started.id)
             if current is None or current.status is not TranscriptionStatus.RUNNING:
                 return TranscriptionRun(
                     status=None if current is None else current.status,
@@ -174,7 +174,7 @@ class RunTranscription:
                 finished = current.complete(outcome.text, now)
             else:
                 finished = current.fail(outcome.failure or TranscriptionFailure.FAILED, now)
-            await uow.transcriptions.save(finished)
+            await uow.transcriptions.save_run(finished)
             await uow.commit()
         return TranscriptionRun(
             status=finished.status,

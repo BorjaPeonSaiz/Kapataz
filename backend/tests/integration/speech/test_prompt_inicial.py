@@ -1,7 +1,8 @@
 """La cola «transcripcion» con un worker real y el vocabulario de oficio (RF-VO-04, ADR-026).
 
 Con PostgreSQL y procrastinate: la subida encola la tarea en su transacción,
-``run_voice_worker`` (el proceso de ``kapataz-voz``) la recoge de la cola
+``run_voice_worker`` (el proceso de ``kapataz-voz``, con su app de
+procrastinate y su rol, ``kapataz_voice``) la recoge de la cola
 «transcripcion» y el prompt de vocabulario del fichero versionado llega al
 adaptador. El worker general no atiende esa cola.
 
@@ -20,12 +21,12 @@ from kapataz.application.use_cases.speech.purge_transcriptions import SweepOrpha
 from kapataz.domain.speech.transcription import TranscriptionStatus
 from kapataz.infrastructure.queue.worker_app import (
     WORKER_QUEUES,
-    build_procrastinate_app,
+    build_voice_procrastinate_app,
     procrastinate_conninfo,
     run_voice_worker,
 )
 from kapataz.infrastructure.speech.vocabulary import load_trade_vocabulary
-from tests.integration.conftest import APP_ROLE, OWNER_ROLE
+from tests.integration.conftest import OWNER_ROLE, VOICE_ROLE
 from tests.integration.persistence.conftest import run_sql
 from tests.integration.speech.conftest import wav
 
@@ -42,9 +43,9 @@ class _AliveProbe:
 
 
 def _app(database) -> procrastinate.App:
-    url = database.urls[APP_ROLE].render_as_string(hide_password=False)
-    options = f"-c role={APP_ROLE}" if database.set_role else ""
-    return build_procrastinate_app(procrastinate_conninfo(url), connection_options=options)
+    url = database.urls[VOICE_ROLE].render_as_string(hide_password=False)
+    options = f"-c role={VOICE_ROLE}" if database.set_role else ""
+    return build_voice_procrastinate_app(procrastinate_conninfo(url), connection_options=options)
 
 
 def test_el_worker_de_la_voz_transcribe_con_el_vocabulario_de_oficio(database, voice, tmp_path):

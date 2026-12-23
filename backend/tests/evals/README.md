@@ -83,10 +83,10 @@ Va en un contenedor y en una red propios. Nunca uses la de desarrollo, que tiene
 
 ```powershell
 docker network create evaluacion-kapataz
-$super = [guid]::NewGuid().ToString('N'); $owner = [guid]::NewGuid().ToString('N'); $app = [guid]::NewGuid().ToString('N')
+$super = [guid]::NewGuid().ToString('N'); $owner = [guid]::NewGuid().ToString('N'); $app = [guid]::NewGuid().ToString('N'); $voice = [guid]::NewGuid().ToString('N')
 docker run -d --rm --name evaluacion-kapataz-pg --network evaluacion-kapataz `
   -e POSTGRES_PASSWORD=$super -e POSTGRES_DB=kapataz_eval `
-  -e KAPATAZ_OWNER_DB_PASSWORD=$owner -e KAPATAZ_APP_DB_PASSWORD=$app `
+  -e KAPATAZ_OWNER_DB_PASSWORD=$owner -e KAPATAZ_APP_DB_PASSWORD=$app -e KAPATAZ_VOICE_DB_PASSWORD=$voice `
   -v "${PWD}\deploy\postgres-init:/docker-entrypoint-initdb.d:ro" --tmpfs /var/lib/postgresql/data `
   pgvector/pgvector:pg16@sha256:0dd3149a06e4579a0d70d8fef9945636cd514005e7237deb27f9b67886f8dc4f
 do { Start-Sleep 1 } until (docker logs evaluacion-kapataz-pg 2>&1 | Select-String -Quiet 'init process complete')

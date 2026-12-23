@@ -1,8 +1,10 @@
 """Pruebas de la voz contra PostgreSQL real (ADR-011, ADR-024, ADR-026).
 
 Cada prueba crea sus cuentas y sus usuarios en la base de datos compartida de
-la sesión. El audio va a una carpeta temporal con ``TmpfsAudioStore``: el
-almacén de verdad, sobre disco en lugar de un tmpfs.
+la sesión. La api va con el rol de la app y ``RunTranscription``, con el del
+worker de la voz (``kapataz_voice``, migración 0027), como en Compose. El
+audio va a una carpeta temporal con ``TmpfsAudioStore``: el almacén de verdad,
+sobre disco en lugar de un tmpfs.
 """
 
 import asyncio
@@ -27,7 +29,7 @@ from kapataz.infrastructure.speech.audio_store import TmpfsAudioStore
 from kapataz.infrastructure.speech.fake_transcription import FakeTranscription
 from kapataz.infrastructure.speech.vocabulary import load_trade_vocabulary
 from tests.billing_support import add_account_user, create_account
-from tests.integration.conftest import APP_ROLE, TestDatabase
+from tests.integration.conftest import APP_ROLE, VOICE_ROLE, TestDatabase
 
 NOW = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)
 
@@ -44,9 +46,19 @@ def app_factory(database: TestDatabase) -> Iterator[SqlAlchemyUnitOfWorkFactory]
     asyncio.run(engine.dispose())
 
 
+@pytest.fixture
+def voice_factory(database: TestDatabase) -> Iterator[SqlAlchemyUnitOfWorkFactory]:
+    """Unidad de trabajo real con el rol del worker de la voz (``kapataz_voice``)."""
+    engine = database.engine(VOICE_ROLE)
+    yield SqlAlchemyUnitOfWorkFactory(engine)
+    asyncio.run(engine.dispose())
+
+
 @dataclass
 class VoiceSql:
     factory: SqlAlchemyUnitOfWorkFactory
+    # La de kapataz-voz: solo para RunTranscription.
+    voice_factory: SqlAlchemyUnitOfWorkFactory
     clock: FrozenClock
     audio: TmpfsAudioStore
     audio_dir: Path
@@ -73,7 +85,7 @@ class VoiceSql:
 
     def run(self) -> RunTranscription:
         return RunTranscription(
-            self.factory, self.clock, self.audio, self.transcriber, load_trade_vocabulary()
+            self.voice_factory, self.clock, self.audio, self.transcriber, load_trade_vocabulary()
         )
 
     def get(self) -> GetTranscription:
@@ -86,10 +98,15 @@ class VoiceSql:
 
 
 @pytest.fixture
-def voice(app_factory: SqlAlchemyUnitOfWorkFactory, tmp_path: Path) -> VoiceSql:
+def voice(
+    app_factory: SqlAlchemyUnitOfWorkFactory,
+    voice_factory: SqlAlchemyUnitOfWorkFactory,
+    tmp_path: Path,
+) -> VoiceSql:
     audio_dir = tmp_path / "audio"
     return VoiceSql(
         factory=app_factory,
+        voice_factory=voice_factory,
         clock=FrozenClock(NOW),
         audio=TmpfsAudioStore(audio_dir),
         audio_dir=audio_dir,

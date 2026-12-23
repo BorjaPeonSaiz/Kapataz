@@ -265,6 +265,7 @@ jobs:
       # Mismos roles que en producción (deploy/postgres-init/10-roles.sh).
       TEST_DATABASE_URL: postgresql+asyncpg://kapataz_app:app-ci@localhost:5432/kapataz_test
       TEST_DATABASE_MIGRATION_URL: postgresql+asyncpg://kapataz_owner:owner-ci@localhost:5432/kapataz_test
+      TEST_DATABASE_VOICE_URL: postgresql+asyncpg://kapataz_voice:voice-ci@localhost:5432/kapataz_test
       LLM_BACKEND: fake
       EMAIL_BACKEND: fake
       # Las pruebas de OCR y de RNF-17 con escaneados corren siempre en CI: si
@@ -290,7 +291,7 @@ jobs:
           sudo apt-get install --yes --no-install-recommends tesseract-ocr tesseract-ocr-spa
           tesseract --version
           tesseract --list-langs | grep -qx spa
-      - name: Roles de PostgreSQL (kapataz_owner y kapataz_app)
+      - name: Roles de PostgreSQL (kapataz_owner, kapataz_app y kapataz_voice)
         env:
           PGHOST: localhost
           PGPORT: "5432"
@@ -299,7 +300,12 @@ jobs:
           POSTGRES_DB: kapataz_test
           KAPATAZ_OWNER_DB_PASSWORD: owner-ci
           KAPATAZ_APP_DB_PASSWORD: app-ci
-        run: sh deploy/postgres-init/10-roles.sh
+          KAPATAZ_VOICE_DB_PASSWORD: voice-ci
+        # Dos veces: la segunda no debe fallar ni tocar nada (deploy.sh y
+        # local-up.sh lo repiten en cada arranque).
+        run: |
+          sh deploy/postgres-init/10-roles.sh
+          sh deploy/postgres-init/10-roles.sh
       - name: Dependencias (uv sync --locked)
         working-directory: backend
         run: uv sync --locked
@@ -537,6 +543,12 @@ jobs:
           if [ -n "$id" ] && docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$id" \
               | grep -qE '^(SECRET_KEY|PENDING_ACTION_SECRET|ANTHROPIC_API_KEY|SMTP_PASSWORD)='; then
             echo "::error::kapataz-voz recibe secretos que no necesita"
+            status=1
+          fi
+          # Con su propio rol (S9-01), nunca con el de la app.
+          if [ -n "$id" ] && ! docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$id" \
+              | grep -qE '^DATABASE_URL=postgresql\+asyncpg://kapataz_voice:'; then
+            echo "::error::kapataz-voz no se conecta con el rol kapataz_voice"
             status=1
           fi
           exit "$status"

@@ -27,6 +27,9 @@ kapataz-voz (una etiqueta anterior al Bloque 9 no lo tiene):
   red de arriba: ni el .env, ni la clave de sesión, ni la de Claude, ni la del
   SMTP. VOICE_BACKEND=whisper y VOICE_MODEL, como EMBEDDINGS_MODEL, lo fija
   la imagen.
+- Su DATABASE_URL es la de su propio rol, kapataz_voice (S9-01), con la
+  contraseña que tiene kapataz-db, y no lleva la de kapataz_app. La de
+  kapataz_voice no llega a ningún otro servicio.
 - Solo está en kapataz-internal, que no sale a internet.
 - El audio: VOICE_AUDIO_DIR es la misma en kapataz y en kapataz-voz, los dos
   montan ahí el mismo volumen, nadie más lo monta y es un tmpfs.
@@ -77,6 +80,9 @@ VOICE_ALLOWED = (
 )
 VOICE_NETWORK = "kapataz-internal"
 AUDIO_DIR = "VOICE_AUDIO_DIR"
+VOICE_ROLE_VAR = "KAPATAZ_VOICE_DB_PASSWORD"
+APP_ROLE_VAR = "KAPATAZ_APP_DB_PASSWORD"
+VOICE_URL_PREFIX = "postgresql+asyncpg://kapataz_voice:"
 # Clave del espacio de trabajo de evaluación: nunca en Compose ni en un .env.
 EVAL_API_KEY = "KAPATAZ_EVAL_ANTHROPIC_API_KEY"
 
@@ -121,11 +127,33 @@ def _audio_volume(service: object, target: str) -> str:
     return ""
 
 
+def _voice_role_problems(services: dict[str, object]) -> list[str]:
+    """kapataz-voz con su rol, kapataz_voice, y la contraseña de ese rol solo en él y en la base."""
+    db = _environment(services.get(DB))
+    password = db.get(VOICE_ROLE_VAR, "")
+    app_password = db.get(APP_ROLE_VAR, "")
+    url = _environment(services[VOICE]).get("DATABASE_URL", "")
+    found: list[str] = []
+    if not password:
+        found.append(f"{DB}: {VOICE_ROLE_VAR} vacía o ausente")
+    elif not url.startswith(VOICE_URL_PREFIX + password + OWNER_URL_HOST):
+        found.append(f"{VOICE}: DATABASE_URL no es la del rol kapataz_voice (S9-01)")
+    if "kapataz_app" in url.lower() or (app_password and app_password in url):
+        found.append(f"{VOICE}: DATABASE_URL lleva credenciales de kapataz_app (S9-01)")
+    for name in sorted(services):
+        if name in (DB, VOICE):
+            continue
+        for key, value in sorted(_environment(services[name]).items()):
+            if (key == VOICE_ROLE_VAR and value != "") or (password and password in value):
+                found.append(f"{name}: {key} lleva la contraseña de kapataz_voice")
+    return found
+
+
 def _voice_problems(config: dict[str, object], services: dict[str, object]) -> list[str]:
     """kapataz-voz sin secretos ni salida, y el audio en un tmpfs que solo comparte con la api."""
     if VOICE not in services:
         return []
-    found: list[str] = []
+    found = _voice_role_problems(services)
     voice = _environment(services[VOICE])
     for key in sorted(voice):
         if key not in VOICE_ALLOWED:

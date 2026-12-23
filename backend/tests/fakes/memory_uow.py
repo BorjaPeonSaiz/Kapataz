@@ -1521,6 +1521,20 @@ class MemoryTranscriptions(_Scoped):
         if self._visible(self._s.transcriptions.get(transcription.id)) is not None:
             self._s.transcriptions[transcription.id] = transcription
 
+    async def get_for_run(self, transcription_id: TranscriptionId) -> Transcription | None:
+        # Como el SQL: sin el texto, que el rol del worker de la voz no puede leer.
+        self._uow.lock_log.append(f"transcription:{transcription_id}")
+        found = self._visible(self._s.transcriptions.get(transcription_id))
+        return None if found is None else replace(found, text=None)
+
+    async def save_run(self, transcription: Transcription) -> None:
+        self._check(transcription.tenant_id)
+        current = self._visible(self._s.transcriptions.get(transcription.id))
+        if current is not None and current.is_active:
+            self._s.transcriptions[transcription.id] = replace(
+                transcription, delivered_at=current.delivered_at
+            )
+
     async def active_for_user(self, user_id: UserId) -> tuple[Transcription, ...]:
         return tuple(t for t in self._mine() if t.user_id == user_id and t.is_active)
 
