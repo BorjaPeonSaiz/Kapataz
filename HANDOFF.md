@@ -22,19 +22,33 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **README para reclutadores:** su tabla de estado se actualiza al cerrar cada bloque, en un PR de documentación aparte desde `main`.
 - **Forma de trabajo (Borja, 15/12/2026; `CLAUDE.md` y plan maestro §6.3):** desarrolla el hilo principal; agentes solo para la revisión de seguridad y la de cierre, o para dos tareas grandes que no compartan ficheros; una fase por sesión, con `/clear` al cerrarla, y commit local al cerrar cada fase (`CLAUDE.md`). Medición: Engram `proceso/agentes-y-sesiones`.
 - **Cierre documental:** el del Bloque 7, PR #16 (`6ce74f8`, 16/12/2026); el del Bloque 8, PR #19 (`22a9352`, 22/12/2026), y el del Bloque 9, en la PR de README y HANDOFF que sigue a la #20.
-- **Bloque 9b nuevo:** fotos de documentos y compras a proveedores. Borja aprobó la propuesta `docs/propuestas/01-fotos-y-compras.md` el 16/12/2026, con D1 a D8 como se recomendaban. Va después del 9; la especificación y los ADR cambian en su fase 1. Integrado en el plan con la PR #17 (`163ceb3`), que también arregló el fallo de Trivy del CI de `main` (falló el 55; el 57, en verde).
+- **Bloque 9b en curso:** fotos de documentos y compras a proveedores. Borja aprobó la propuesta `docs/propuestas/01-fotos-y-compras.md` el 16/12/2026, con D1 a D8 como se recomendaban. Fase 1 cerrada el 23/12/2026: especificación (RF-IN-01 a 03, 05, 06 y 10, RF-CM-01 a 04, RN-14 a 16, HU-22 y 23, RF-CF-03, RF-MO-02, RNF-05, RNF-17, §1.4 y glosario), ADR-036 nuevo, precisiones en ADR-010, 017, 019, 020, 023 y 030, diseño `docs/10-diseno-compras.md` y añadidos en `docs/02`, `03` (T-70 a T-73) y `04` (§4.8). Integrado en el plan con la PR #17 (`163ceb3`), que también arregló el fallo de Trivy del CI de `main` (falló el 55; el 57, en verde).
 - **Al desplegar el Bloque 8:** `REAL_INVOICING_ENABLED` se queda en `false`; con `true`, la aplicación no arranca. Variables nuevas: `SYSTEM_PRODUCER_NAME`, `SYSTEM_PRODUCER_TAX_ID` (vacía, se usa un NIF ficticio) e `INSTALLATION_NUMBER`. Tras la migración 0024, un `kapataz-admin reindex` por cuenta para indexar las facturas ya emitidas.
 - **Al desplegar el Bloque 9:** variable nueva `KAPATAZ_VOICE_DB_PASSWORD` (en `kapataz-db` y en `kapataz-voz`, vacía en la app); sin ella Compose no arranca. `deploy.sh` y `local-up.sh` crean el rol `kapataz_voice` con `10-roles.sh` antes de migrar. El `.env.local` del portátil aún no la tiene (`despliegue.md` §2).
 
 ## Siguiente acción
 
-Bloque 9b, fotos de documentos y compras a proveedores (plan maestro, «Bloque 9b»), en la rama `bloque-09b-fotos-y-compras` desde `main`. La propuesta 01 ya está aprobada (D1 a D8), así que no hay fase de propuesta. Fase 1, solo documentación: la especificación (RF-CM-01 a 04, RN-14 a 16, HU-22 y HU-23; cambios en RF-IN, RF-CF-03, RF-MO-02 y §1.4; glosario y diseño de pantallas), ADR-036 (compras separadas de las ventas) y los cambios en ADR-010, 017, 019, 020, 023 y 030. Al empezar, pasar a «Pendiente» la sección «Bloque 9b» de `docs/pendientes.md` (incluye R9-F-14).
+1. **Borja revisa lo que quedó por confirmar en la fase 1** (lista de «Pendiente»). Lo que no corrija se da por bueno.
+2. **Fase 2 del Bloque 9b:** dominio y base de datos de las compras (módulo `purchases`, `suppliers` y `purchase_*` con RLS y trigger de solo lectura, ADR-036 y `docs/02` §5.3), en la rama `bloque-09b-fotos-y-compras`. Incluye la regla «¿propio o de un proveedor?» (RN-14) como función pura en `domain/documents` y las clases nuevas de `DocumentKind`.
 
 ## Pendiente
 
 Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
 
-- Bloque 9b sin empezar: su sección de `docs/pendientes.md` se pasa aquí en la fase 1.
+**Bloque 9b, en curso.** Rama `bloque-09b-fotos-y-compras`. Fase 1 (especificación, ADR y diseño) cerrada el 23/12/2026; quedan las fases 2 a 7 de la propuesta 01 (§8).
+
+- **Por confirmar (Borja), de la fase 1:**
+  - Lo añadido a la especificación que no traía la propuesta: RF-IN-10 (conversión de las fotos, «Repite la foto» y aviso del papel), RNF-05 y RNF-17 ampliados a fotos y proveedores, RN-14 con la comprobación de los NIF dentro de la regla, y cuatro escenarios («Foto de una factura de proveedor», «Una compra no cuenta como venta», «Emisor dudoso», «Precio de coste de un material»).
+  - ADR-036, «Por confirmar» 1 a 5 (sin NIF en «Mis datos» todo va a revisión, albarán como «pagado», precio neto por proveedor y unidad, total sin restar retención, reclasificar consume IA).
+  - ADR-010: 50 megapíxeles por foto y 30 s de conversión; el hash del documento es el de sus fotos.
+  - ADR-020, «Ajuste del Bloque 9b»: esquema 1.3.0 con los cuatro documentos de proveedor de «Otros» reclasificados, dataset `samples/purchases/` y fotos reales fuera de git.
+  - `docs/10-diseno-compras.md` §12, C1 a C9.
+  - `docs/04` §9, huecos 24 y 25.
+- Comprobar con un iPhone real que Safari convierte a JPEG las fotos HEIC cuando el campo solo acepta `image/jpeg` (WebKit 303803 es un informe de error, no documentación).
+- Borja: unas 20 fotos con su móvil de documentos sintéticos impresos, para la fase 3 (D8).
+- Fijar el umbral de «Repite la foto» y el acierto mínimo con la primera medida (fase 3). Si sale mal, consultar a Borja la dependencia de OpenCV (D7).
+- R9-F-14 (revisión de cierre del Bloque 9): sacar de `ChatView.vue` la zona de avisos y el formulario a componentes propios al añadir el botón de adjuntar (fase 5), y retirar la guarda `getCurrentInstance` de `useVoice`.
+- La dependencia del NIF del profesional quedó resuelta con «Mis datos» (Bloque 8).
 
 Además:
 

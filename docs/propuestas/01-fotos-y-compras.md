@@ -1,6 +1,6 @@
 # Propuesta 01 — Fotos de documentos y compras a proveedores
 
-- **Estado:** aprobada por Borja el 16/12/2026, con las recomendaciones D1 a D8. Es el Bloque 9b del plan maestro. La especificación y los ADR cambian en la fase 1 del bloque, no antes.
+- **Estado:** aprobada por Borja el 16/12/2026, con las recomendaciones D1 a D8. Es el Bloque 9b del plan maestro. La especificación y los ADR cambiaron en la fase 1 del bloque (23/12/2026): ADR-036 y `docs/10-diseno-compras.md`.
 - **Fecha:** 16/12/2026
 - **Origen:** petición de Borja del 16/12/2026: subir cualquier factura, presupuesto o documento de precios, propio o de un proveedor, en PDF o con una foto; que la app lo identifique y lo guarde donde toca, con confirmación justo antes de guardar.
 

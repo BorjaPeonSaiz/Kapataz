@@ -71,7 +71,7 @@ Un asistente disponible en el portátil y en el móvil, al que se le habla como 
 | Varios usuarios por cuenta (equipos, gestoría) | `tenant_id` y `user_id` separados en el modelo; v1 tiene un usuario por cuenta |
 | App nativa en tiendas | La PWA cubre el móvil; el frontend no depende de nada que impida empaquetarla después |
 | Trabajo sin conexión | La PWA abre y avisa, pero no permite ni encola escrituras (ADR-027) |
-| Fotos de tiques | `OcrPort` ya existe para los PDF escaneados; falta la captura y el ajuste a tiques |
+| Tiques y libro de gastos | Desde el Bloque 9b existen la foto de documentos, que se convierte en PDF y pasa por `OcrPort`, y las compras a proveedores (RF-CM). Falta el ajuste a tiques, el libro de gastos y el IVA deducible |
 | Factura electrónica entre empresas (RD 238/2026 y Orden HAC/1028/2026, de 2 de octubre, sobre la solución pública de facturación electrónica; la HAC/1026/2026 que citó un asesor no aparece en el BOE) | Las facturas se guardan con datos estructurados, de los que se podrá generar el formato UBL/EN 16931. Se construye después de la 1.0.0 y debe estar lista antes de que sea exigible a los autónomos: octubre de 2028, a contrastar con el BOE |
 | Facturas simplificadas (tipos F2, F3 y R5 del registro de la AEAT) | `invoice_type` ya admite esos valores. La v1 solo emite facturas completas con destinatario identificado (RN-F-06), porque el tipo de IVA de la obra depende de quién es el destinatario (RN-F-13) |
 | Clientes sin NIF español (bloque `IDOtro` del registro de la AEAT) | `customers` guarda `tax_id_type` y `tax_id_country`. La v1 solo valida y admite NIF español, que incluye el NIE |
@@ -152,7 +152,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 |---|---|---|---|
 | HU-01 | Como autónomo de oficio, quiero hacer un presupuesto hablando con el móvil en casa del cliente o al salir de la obra, para tenerlo listo el mismo día y no dejarlo para la noche. | RF-PR-01, RF-PR-02, RF-PR-03, RF-VO-01 a RF-VO-04, RF-MO-02 | Presupuesto por voz con precios del histórico |
 | HU-02 | Como autónomo de oficio, quiero que el presupuesto use lo que suelo cobrar por cada trabajo, para no buscar precios ni equivocarme. | RF-PR-02, RF-CF-02, RF-CO-04 | Presupuesto por voz con precios del histórico |
-| HU-03 | Como autónomo de oficio, quiero subir mis presupuestos y facturas antiguos, para que la app conozca mis clientes y mis precios desde el primer día. | RF-IN-01 a RF-IN-09 | Extracción que no cuadra; Inyección de instrucciones en un PDF |
+| HU-03 | Como autónomo de oficio, quiero subir mis presupuestos y facturas antiguos, para que la app conozca mis clientes y mis precios desde el primer día. | RF-IN-01 a RF-IN-10 | Extracción que no cuadra; Inyección de instrucciones en un PDF |
 | HU-04 | Como autónomo de oficio, quiero preguntar qué le hice a un cliente o cuánto cobré por un trabajo parecido, para responder al momento. | RF-CO-01 a RF-CO-07 | Consulta de facturación con fuentes; Cliente ambiguo |
 | HU-05 | Como autónomo de oficio, quiero convertir un presupuesto aceptado en factura sin volver a escribirlo, para facturar en cuanto acabo. | RF-PR-04, RF-FA-01, RF-FA-03 | Factura por fases sin cambios sobre el presupuesto |
 | HU-06 | Como autónomo de oficio, quiero cobrar un anticipo y facturar la obra por partes, para no adelantar yo el dinero del material y de la mano de obra. | RF-PR-07, RF-FA-10, RF-FA-11, RN-F-11, RN-F-12 | Anticipo antes de empezar la obra; Fase superior a lo pendiente; Se factura menos de lo presupuestado; Se ha facturado más de lo que se ha hecho |
@@ -171,6 +171,8 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | HU-19 | Como autónomo de oficio, quiero mandar el presupuesto o la factura al cliente por WhatsApp desde el móvil, para que le llegue al momento por donde ya hablamos. | RF-PR-08, RF-FA-13 | Compartir un presupuesto desde el móvil |
 | HU-20 | Como autónomo de oficio, quiero que la app me avise de las facturas vencidas y me prepare el mensaje para reclamarlas, para cobrar sin tener que perseguir a nadie. | RF-FA-14 | Factura vencida sin cobrar |
 | HU-21 | Como autónomo de oficio, quiero dejar una parte de la obra como garantía y que la app me recuerde cobrarla cuando venza, para no olvidarla. | RF-FA-15 | Retención de garantía en la factura final |
+| HU-22 | Como autónomo de oficio, quiero hacer una foto a una factura en papel y que la app la lea, para no tener que escanearla ni copiarla. | RF-IN-01, RF-IN-06, RF-IN-10, RF-MO-02 | Foto de una factura de proveedor |
+| HU-23 | Como autónomo de oficio, quiero guardar lo que compro a mis proveedores, para saber cuánto gasto y a cuánto me sale el material. | RF-IN-02, RF-IN-03, RF-CM-01 a RF-CM-04, RN-14 a RN-16 | Foto de una factura de proveedor; Una compra no cuenta como venta; Emisor dudoso; Precio de coste de un material |
 
 **Fuentes de la investigación (consultadas en noviembre de 2026):**
 
@@ -194,15 +196,16 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 
 | ID | Requisito |
 |---|---|
-| RF-IN-01 | El usuario puede importar uno o varios PDF arrastrándolos a la app en el portátil o seleccionándolos desde el móvil. |
-| RF-IN-02 | El sistema clasifica cada documento como factura emitida, presupuesto u otro, y descarta los que no lo son con un motivo visible. |
-| RF-IN-03 | El sistema extrae de cada documento: emisor, cliente (nombre, NIF, dirección), número, fecha, asunto u obra si consta, líneas (concepto, cantidad, unidad, precio unitario, descuento), base, tipo y cuota de IVA, retención si existe y total. |
+| RF-IN-01 | El usuario puede importar uno o varios PDF, o fotos en JPEG o PNG, arrastrándolos a la app en el portátil, seleccionándolos o haciendo la foto desde el móvil. Varias fotos, hasta 5, pueden formar un solo documento, con una página por foto. |
+| RF-IN-02 | El sistema clasifica cada documento como factura o presupuesto propios (emitidos por el profesional); factura, albarán, presupuesto o tarifa de un proveedor; u otro. Solo descarta los de la última clase, con un motivo visible. |
+| RF-IN-03 | El sistema extrae de cada documento: emisor, cliente (nombre, NIF, dirección), número, fecha, asunto u obra si consta, líneas (concepto, cantidad, unidad, precio unitario, descuento), base, tipo y cuota de IVA, retención si existe y total. En los documentos de un proveedor, extrae el proveedor (nombre, NIF y dirección) en lugar del cliente y, si consta, la referencia del artículo en cada línea. |
 | RF-IN-04 | Cada campo extraído lleva un nivel de confianza; los de baja confianza se marcan para revisión. |
-| RF-IN-05 | El sistema valida la coherencia aritmética (suma de líneas, IVA, total) y marca para revisión, con un motivo legible, todo documento que no cuadre, toda factura sin el NIF del cliente (RN-F-06) y todo documento con contenido sospechoso (instrucciones dirigidas al sistema). |
-| RF-IN-06 | El usuario revisa y corrige la extracción en una pantalla con el PDF original al lado antes de que el documento cuente para consultas. |
+| RF-IN-05 | El sistema valida la coherencia aritmética (suma de líneas, IVA, total) y marca para revisión, con un motivo legible, todo documento que no cuadre, toda factura propia sin el NIF del cliente (RN-F-06), todo documento con contenido sospechoso (instrucciones dirigidas al sistema), todo posible duplicado (mismo emisor, número y fecha que otro documento de la cuenta) y todo documento de emisor dudoso (no está claro si es propio o de un proveedor, RN-14). |
+| RF-IN-06 | El documento cuenta para consultas cuando el usuario lo confirma. Si es un PDF con texto y no tiene ningún motivo de revisión, puede confirmarlo desde un resumen; en los demás casos, y siempre con las fotos y los escaneados, lo revisa y corrige en una pantalla con el original al lado. |
 | RF-IN-07 | Un documento importado dos veces en la misma cuenta (mismo hash de contenido) se detecta y no se duplica. |
 | RF-IN-08 | Los clientes se deduplican por NIF y, si no hay NIF, se proponen fusiones por similitud de nombre que el usuario confirma. |
 | RF-IN-09 | Los documentos importados son **histórico de solo lectura**: no se renumeran ni se mezclan con la serie de facturas emitidas por la app. |
+| RF-IN-10 | Las fotos se convierten en PDF en nuestro servidor, sin sus metadatos, y la foto original se borra al convertirla, también si falla. Si la foto no se lee bien, el documento queda fallido con el aviso «Repite la foto» y no se envía a Claude. Al subir la primera foto, la app avisa de que la copia no sustituye al papel. |
 
 #### Consulta (RF-CO)
 
@@ -249,6 +252,15 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | RF-FA-14 | Cada factura tiene fecha de vencimiento según las condiciones de pago del profesional (RF-CF-01). La app avisa de las facturas vencidas sin cobrar y prepara un mensaje de reclamación con el número, el importe pendiente y el vencimiento, que el usuario revisa y comparte él mismo (RF-FA-13). La app no reclama al cliente por su cuenta. |
 | RF-FA-15 | Al emitir la factura completa o la fase final, el usuario puede retener como garantía un porcentaje de la base imponible, con su fecha de vencimiento. La factura lleva el importe total con su IVA y dice cuánto se retiene y hasta cuándo, porque la garantía solo aplaza el cobro de esa parte. El importe retenido queda pendiente de cobro con su fecha y entra en los avisos de RF-FA-14 al vencer. Así lo indica la DGT: al entregar la obra, la base incluye los importes retenidos en garantía, y su IVA se devenga al pagarlos o, si es antes, al poner la obra a disposición del cliente (consulta V0942-16, leída en fuentes secundarias). Por eso la garantía solo se admite en la factura completa o en la fase final, no en anticipos ni certificaciones, donde la base sería solo lo cobrado (consultas V0846-07 y V0053-13). |
 
+#### Compras (RF-CM)
+
+| ID | Requisito |
+|---|---|
+| RF-CM-01 | El usuario ve sus compras por proveedor, tipo y periodo, cada una con su documento original. |
+| RF-CM-02 | Los proveedores se crean al confirmar una compra y se deduplican como los clientes (RF-IN-08). Un proveedor y un cliente con el mismo NIF son registros distintos. |
+| RF-CM-03 | El agente responde cuánto se ha comprado, por proveedor y periodo, solo con facturas de compra (RN-16) y citándolas. |
+| RF-CM-04 | El agente responde el precio de coste de un concepto: el último de cada proveedor, con su fecha, si es pagado (factura o albarán) u oferta (presupuesto o tarifa), y su documento. |
+
 #### Voz (RF-VO)
 
 | ID | Requisito |
@@ -264,7 +276,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 |---|---|
 | RF-CF-01 | Asistente de primer arranque: datos fiscales del profesional, logotipo, series, IVA por defecto y condiciones de pago. Los datos fiscales, la serie de las facturas y el plazo de pago se editan en la pantalla «Mis datos», que el asistente reutiliza. |
 | RF-CF-02 | Catálogo editable de conceptos habituales con precio de referencia, alimentado también por el histórico. |
-| RF-CF-03 | El usuario puede exportar todos sus datos (facturas, presupuestos, clientes y documentos) en un fichero desde la propia app. |
+| RF-CF-03 | El usuario puede exportar todos sus datos (facturas, presupuestos, clientes, compras, proveedores y documentos) en un fichero desde la propia app. |
 | RF-CF-04 | Modo demostración: una cuenta puede cargar datos sintéticos en un espacio separado que se vacía en un clic, sin tocar datos reales. |
 
 #### Cuentas y acceso (RF-AC)
@@ -283,7 +295,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | ID | Requisito |
 |---|---|
 | RF-MO-01 | La app se puede instalar como PWA en Android y en iOS. |
-| RF-MO-02 | Todas las funciones están disponibles en el móvil, incluidas la voz y la importación de PDF. |
+| RF-MO-02 | Todas las funciones están disponibles en el móvil, incluidas la voz, la importación de PDF y la foto de documentos. |
 | RF-MO-03 | Sin conexión, la PWA abre y lo avisa; no permite ni encola operaciones de escritura. |
 | RF-MO-04 | Cuando hay una versión nueva, la PWA lo avisa sin perder lo que el usuario esté escribiendo. |
 
@@ -344,6 +356,9 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | RN-11 | Antes de enviar nada a Claude, el servidor sustituye por seudónimos los nombres, NIF, direcciones y datos de contacto de clientes, proveedores y del propio profesional. A Claude nunca llega un PDF, una imagen ni un audio. Si la seudonimización falla, la petición no se envía. |
 | RN-12 | Sin suscripción activa, la cuenta queda 90 días en solo lectura: se puede consultar y exportar lo propio, pero no crear documentos ni usar la IA. Se pueden corregir y reenviar los registros rechazados de facturas ya emitidas, aunque la ley no lo exige: la subsanación no tiene plazo máximo y puede hacerse desde otro sistema. Pasado ese plazo, la cuenta se borra: la exportación cuenta como devolución de los datos (art. 28.3.g del RGPD), y el contrato lo dice de forma expresa. Antes de borrar, se avisa al usuario de que conservar sus facturas es obligación suya (art. 29.2.e de la Ley General Tributaria y art. 19 del RD 1619/2012). Los registros de Verifactu ya los tiene la AEAT. KodigoLab conserva bloqueada solo la autorización firmada mientras puedan exigirse responsabilidades (arts. 32 y 33.4 de la LOPDGDD). La baja voluntaria sigue el mismo camino que el impago. |
 | RN-13 | Mientras quede algún pendiente legal abierto (§1.5), el registro está cerrado, como excepción a RF-AC-01: solo existen las cuentas de cortesía que crea el superadministrador (RF-SA-04) y las que habilita para probar el pago (RF-SA-07). Esas cuentas solo emiten facturas en el espacio de demostración: el servidor rechaza la emisión en cualquier otro, venga de la interfaz, de la API o del agente (ADR-012). Así sus facturas llevan la marca de RN-F-09 y ninguna es una factura real. Publicar la 1.0.0 no abre el registro: el superadministrador lo abre cuando se han cerrado todos los pendientes legales. |
+| RN-14 | Las compras y las ventas no se mezclan: un documento de un proveedor no suma en lo facturado, no es muestra del precio habitual (RN-07) ni origen de un precio propuesto (RN-06), y no entra en la búsqueda de trabajos parecidos. Que un documento sea propio o de un proveedor no lo decide solo el modelo: el servidor compara el NIF del emisor y el del destinatario con el del profesional, y si no coinciden con la clase propuesta, o no se pueden comparar, el documento va a revisión y lo decide el usuario. |
+| RN-15 | El precio de coste es información interna: no aparece en ningún documento para el cliente. |
+| RN-16 | Solo las facturas de compra suman en el total comprado; los albaranes, presupuestos y tarifas, no. Un abono del proveedor, que es una factura de compra en negativo, resta. |
 | RN-F-01 | La numeración de facturas es correlativa por cuenta, serie y año, sin huecos ni duplicados, incluso con emisiones concurrentes. |
 | RN-F-02 | Una factura emitida es inmutable: ningún camino del código permite `UPDATE` ni `DELETE` sobre sus datos fiscales. |
 | RN-F-03 | Una rectificativa referencia siempre a la factura o facturas que rectifica e indica el motivo. Guarda su clase (R1 a R4 del registro de la AEAT, según el motivo) y si es por sustitución o por diferencias; la de sustitución guarda además la base y la cuota rectificadas. |
@@ -366,7 +381,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | RNF-02 | Del alta al primer uso en < 5 min, sin instalar nada. |
 | RNF-03 | Disponibilidad objetivo del 99,5 % mensual. |
 | RNF-04 | Consulta con una herramienta: primera respuesta visible (streaming) < 3 s y completa < 15 s, también con 4G en el móvil. |
-| RNF-05 | Ingesta de un PDF de una página < 30 s. |
+| RNF-05 | Ingesta de un PDF o una foto de una página < 30 s. |
 | RNF-06 | Precisión de extracción ≥ 95 % en campos críticos (número, fecha, NIF, base, IVA, total) sobre el dataset de evaluación. |
 | RNF-07 | Selección correcta de herramienta ≥ 90 % sobre el dataset de evaluación del agente. |
 | RNF-08 | Si la API de Claude no responde, todo lo que no usa IA sigue funcionando. |
@@ -378,7 +393,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | RNF-14 | Audio de 30 s transcrito en < 15 s en el servidor de referencia. |
 | RNF-15 | Copias de seguridad cifradas, fuera del servidor y en la UE, con RPO ≤ 15 min y RTO ≤ 4 h. |
 | RNF-16 | 100 cuentas activas a la vez en el servidor de referencia sin incumplir RNF-04, con la IA simulada. |
-| RNF-17 | En el dataset de evaluación, lo enviado a Claude contiene 0 NIF, emails, teléfonos, IBAN o nombres de clientes registrados, y se detecta ≥ 98 % de los nombres no registrados. |
+| RNF-17 | En el dataset de evaluación, lo enviado a Claude contiene 0 NIF, emails, teléfonos, IBAN o nombres de clientes o proveedores registrados, y se detecta ≥ 98 % de los nombres no registrados. |
 
 ### 3.4 Glosario (lenguaje ubicuo)
 
@@ -416,15 +431,25 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | Devolución | Dinero que el profesional devuelve al cliente porque se ha cobrado de más, casi siempre tras una rectificativa a la baja | `Payment` con `PaymentKind.REFUND` |
 | Saldo | Lo que queda por cobrar, o por devolver, de una factura junto con sus rectificativas (RN-F-10, ADR-037) | `InvoiceBalance` |
 | Serie | Secuencia de numeración (`F`, `R`, `P`) | `Series` |
-| Documento fuente | PDF importado del histórico | `SourceDocument` |
+| Documento fuente | PDF importado, propio o de un proveedor, o PDF generado a partir de las fotos que sube el usuario | `SourceDocument` |
+| Foto de documento | Imagen en JPEG o PNG de una hoja en papel. Se convierte en una página de PDF y se borra (RF-IN-10) | `DocumentPhoto` |
 | Extracción | Resultado estructurado de leer un documento fuente: lo impreso, campo a campo. Corregirla en la revisión crea otra | `Extraction` |
 | Confianza | Nivel de seguridad de un campo extraído: alta, media o baja. La baja manda el documento a revisión | `Confidence` |
-| Motivo de revisión | Razón legible por la que un documento queda en «requiere revisión»: cuenta que no cuadra, dato que falta, NIF del cliente ausente, confianza baja o contenido sospechoso | `ReviewReason` |
+| Motivo de revisión | Razón legible por la que un documento queda en «requiere revisión»: cuenta que no cuadra, dato que falta, NIF del cliente ausente, confianza baja, contenido sospechoso, posible duplicado o emisor dudoso | `ReviewReason` |
+| Confirmación rápida | Confirmar un documento desde su resumen, sin abrir la revisión. Solo para un PDF con texto sin ningún motivo de revisión (RF-IN-06) | `quick_confirm` |
+| Emisor dudoso | Motivo de revisión: no está claro si el documento es propio o de un proveedor, porque los NIF no coinciden con la clase propuesta o no se pueden comparar (RN-14) | `ReviewReasonCode.UNCERTAIN_ISSUER` |
+| Posible duplicado | Motivo de revisión: otro documento de la cuenta tiene el mismo emisor, número y fecha, aunque el fichero sea distinto (RF-IN-05) | `ReviewReasonCode.POSSIBLE_DUPLICATE` |
 | Contenido sospechoso | Texto de un documento con instrucciones dirigidas al sistema; se trata como dato | `SuspiciousContent` |
 | Factura histórica | Factura importada y aprobada; de solo lectura, sin serie ni registro de facturación | `HistoricalInvoice` |
 | Presupuesto histórico | Presupuesto importado y aprobado; de solo lectura, separado de los presupuestos que emite la app (ADR-017) | `HistoricalQuote` |
 | Línea histórica | Línea de una factura o un presupuesto históricos, con su importe impreso | `HistoricalLine` |
 | Total impreso | Total que figura en un documento importado: base + cuota − retención de IRPF | `printed_total` |
+| Proveedor | Quien vende material o servicios al profesional. Aparte de los clientes, aunque tenga el mismo NIF (RF-CM-02) | `Supplier` |
+| Compra | Documento de un proveedor confirmado por el usuario: factura, albarán, o presupuesto o tarifa. De solo lectura, como el histórico, y separado de las ventas (RN-14, ADR-036) | `PurchaseDocument`, con su clase `PurchaseKind` (`invoice`, `delivery_note`, `offer`) |
+| Línea de compra | Línea de una compra: concepto, referencia del artículo si consta, cantidad, unidad y precio, que puede faltar en un albarán | `PurchaseLine` |
+| Abono del proveedor | Factura de compra en negativo, que resta del total comprado (RN-16) | `PurchaseDocument` de clase `invoice` con importes negativos |
+| Total comprado | Suma de las facturas de compra de un periodo, por proveedor si se pide: base, cuota y total (RN-16, RF-CM-03) | `PurchaseTotals` |
+| Precio de coste | Último precio de un concepto en las compras de cada proveedor, con su fecha, si es pagado u oferta, y su documento. Se calcula al consultar, no se guarda (RN-15, RF-CM-04) | `CostPrice` |
 | Asunto | Trabajo al que se refiere un documento del histórico, tal como figura en el papel («Reforma de baño»); encabeza sus fragmentos de búsqueda | `subject` |
 | Fragmento | Trozo de un documento aprobado del histórico que se indexa para buscar: el del documento entero o el de una de sus líneas, siempre sin NIF | `Chunk` (`ChunkKind`: `document` o `line`) |
 | Resultado de búsqueda | Documento del histórico que encuentra una búsqueda, con los fragmentos que lo hicieron salir | `SearchHit` (con `MatchedChunk`) |
@@ -682,6 +707,34 @@ Escenario: Primer arranque
   Cuando completo el asistente de primer arranque con mis datos fiscales
   Entonces puedo crear mi primer presupuesto
   Y puedo cargar datos de ejemplo en un espacio separado de los míos
+
+Escenario: Foto de una factura de proveedor
+  Dado que mis datos llevan el NIF "12345678Z"
+  Cuando hago una foto a una factura de "Suministros Pérez" dirigida a ese NIF, con un total de 184,30 €
+  Entonces la foto se convierte en PDF y se borra
+  Y el documento queda para revisar como "Factura de proveedor" con el original al lado
+  Y al confirmarlo aparece en mis compras de "Suministros Pérez"
+
+Escenario: Una compra no cuenta como venta
+  Dado que he facturado 4.150,50 € este año
+  Y que he confirmado una factura de compra de 184,30 € de "Suministros Pérez"
+  Cuando pregunto "¿cuánto he facturado este año?"
+  Entonces la respuesta sigue siendo "4.150,50 €"
+  Y cuando pregunto "¿cuánto le he comprado a Suministros Pérez?" la respuesta es "184,30 €" y enlaza la factura
+
+Escenario: Emisor dudoso
+  Dado que mis datos llevan el NIF "12345678Z"
+  Cuando el clasificador propone "Factura propia" para un documento cuyo emisor tiene otro NIF
+  Entonces el documento va a revisión con el aviso de emisor dudoso
+  Y no cuenta en lo facturado hasta que yo elija su clase
+
+Escenario: Precio de coste de un material
+  Dado que "Suministros Pérez" me facturó el "cable 2,5 mm" a 0,62 € el 12/11/2026 y a 0,58 € el 03/09/2026
+  Y que "Electro Norte" me lo ofreció a 0,55 € en una tarifa del 01/12/2026
+  Cuando pregunto "¿a cuánto me sale el cable de 2,5?"
+  Entonces la respuesta da 0,62 € pagado a "Suministros Pérez" y 0,55 € en oferta de "Electro Norte", con sus fechas
+  Y enlaza los dos documentos
+  Y ningún presupuesto ni factura para el cliente muestra esos precios
 ```
 
 ---
@@ -710,6 +763,7 @@ api/  ──►  application/  ──►  domain/
 | `customers` | `Customer`, deduplicación, `TaxId` (validación de NIF/NIE/CIF) |
 | `catalog` | `CatalogItem`, precios de referencia |
 | `documents` | `SourceDocument`, `Extraction`, estados de revisión |
+| `purchases` | `Supplier`, `PurchaseDocument`, `PurchaseLine`, total comprado y precio de coste (Bloque 9b, ADR-036) |
 | `assistant` | Catálogo de herramientas (nombre y si son de lectura o de escritura), políticas de confirmación, transcripción. Los esquemas Pydantic que validan los parámetros de cada herramienta viven en `application/agent`, porque el dominio es Python puro |
 | `settings` | Perfil del profesional, perfil fiscal |
 | `accounts` | `Tenant`, `User`, `PlatformAdmin`, `Subscription`, sesiones, límites de consumo de IA |
@@ -723,7 +777,8 @@ api/  ──►  application/  ──►  domain/
 | `EmbeddingPort` | `LocalEmbeddings` (fastembed), `FakeEmbeddings` | |
 | `TranscriptionPort` | `FasterWhisper`, `FakeTranscription` | |
 | `PdfTextPort` | `PdfPlumberReader`, `FakePdfText` | |
-| `OcrPort` | `TesseractOcr`, `FakeOcr` | Fotos de tiques |
+| `OcrPort` | `TesseractOcr`, `FakeOcr` | Tiques |
+| `PhotoConverterPort` (fotos a PDF, Bloque 9b) | `PillowPhotoConverter`, `FakePhotoConverter` | Corrección de perspectiva (D7 de la propuesta 01) |
 | `PdfRenderPort` | `ReportLabRenderer`, `FakePdfRender` | |
 | `SearchPort` | `HybridPostgresSearch` (texto + pgvector + RRF) | |
 | `BillingRecordSubmissionPort` | `NullBillingRecordSubmission` hasta el Bloque 12; después `VerifactuProviderSubmission` | `VerifactuAeatSubmission` (envío directo como colaborador social) |
@@ -808,6 +863,8 @@ kapataz/
 | `payment_voids` | Anulación de un cobro o de una devolución, con quién y cuándo. Una por movimiento y sin vuelta atrás (ADR-037) |
 | `source_documents`, `extractions`, `extraction_fields` | Hash del fichero, estado, confianza por campo |
 | `historical_invoices`, `historical_lines` | Histórico importado ya revisado, separado de `invoices` |
+| `suppliers` | Proveedores de la cuenta (Bloque 9b). Deduplicados por NIF, que puede no ser español; aparte de `customers` (RF-CM-02, ADR-036) |
+| `purchase_documents`, `purchase_lines`, `purchase_vat_rows` | Compras confirmadas: clase (`invoice`, `delivery_note`, `offer`), proveedor, número, fecha e importes, que pueden ser negativos en un abono; líneas con precio opcional y referencia del artículo; desglose de IVA. Enlazadas con su `source_documents` y de solo lectura, como el histórico (RN-14, RN-16, ADR-036) |
 | `chunks` | Texto para RAG con columnas `tsvector` y `vector` (pgvector) |
 | `conversations`, `conversation_messages` | Conversaciones del chat con su texto real, guardadas 90 días (migración 0017). La tabla de equivalencias de la seudonimización no se guarda (ADR-030) |
 | `transcriptions` | Una por audio dictado: usuario, estado, duración, texto (vacío desde que se entrega o a los 15 minutos), código de error y fechas. El audio no está aquí: espera en memoria (RF-VO-03, ADR-011). La duración cuenta para el límite diario de audio de la cuenta |
@@ -841,6 +898,9 @@ kapataz/
 | `listar_presupuestos(filtros)` | Lectura |
 | `pendientes_de_cobro(cliente_id?, solo_vencidas?)` | Lectura |
 | `buscar_trabajos_similares(descripcion)` | Lectura (RAG híbrido) |
+| `buscar_proveedores(texto)` | Lectura (Bloque 9b) |
+| `total_comprado(proveedor_id?, desde, hasta, agrupar_por?)` | Lectura (Bloque 9b, RN-16) |
+| `precio_de_coste(concepto, proveedor_id?)` | Lectura (Bloque 9b, RN-15) |
 | `proponer_presupuesto(cliente, lineas[])` | Escritura → propuesta |
 | `proponer_factura(cliente, lineas[] \| presupuesto_id, fase?, importe_anticipo?, lineas_adicionales[]?, garantia?)` | Escritura → propuesta |
 | `proponer_cobro(factura_id, importe, fecha, forma)` | Escritura → propuesta |
@@ -1290,7 +1350,7 @@ Excepción aprobada por Borja el 23/12/2026: el bloque se cierra sin la medida (
 
 Aprobado por Borja el 16/12/2026. Alcance, decisiones (D1 a D8) y detalle técnico: [propuesta 01](./propuestas/01-fotos-y-compras.md). Se llama 9b para no renumerar los demás bloques. Lo desarrolla el hilo principal, una fase por sesión (§6.3).
 
-- [ ] **Especificación:** RF-CM-01 a RF-CM-04, RN-14 a RN-16, HU-22 y HU-23; cambios en RF-IN, RF-CF-03, RF-MO-02 y §1.4; glosario, diseño de pantallas y ADR-036 (compras separadas de las ventas), con los cambios en ADR-010, 017, 019, 020, 023 y 030.
+- [x] **Especificación:** RF-CM-01 a RF-CM-04, RN-14 a RN-16, HU-22 y HU-23; cambios en RF-IN, RF-CF-03, RF-MO-02 y §1.4; glosario, diseño de pantallas (`docs/10-diseno-compras.md`) y ADR-036 (compras separadas de las ventas), con los cambios en ADR-010, 017, 019, 020, 023 y 030. Además de lo que traía la propuesta: RF-IN-10 (conversión de las fotos, «Repite la foto» y aviso del papel), RNF-05 y RNF-17 ampliados a fotos y proveedores, y cuatro escenarios.
 - [ ] **Dominio y base de datos** de las compras: proveedores, documentos, líneas y desglose de IVA, con RLS.
 - [ ] **Fotos:** subida en JPEG o PNG, varias por documento, conversión a PDF en el proceso aislado del worker, borrado del original, OCR y aviso de «Repite la foto».
 - [ ] **Clasificación y extracción** de los documentos de proveedor, con comprobación del NIF en el servidor para no tomar una compra por una venta.

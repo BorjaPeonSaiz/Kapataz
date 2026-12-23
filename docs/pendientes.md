@@ -18,17 +18,6 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Cuentas de cortesía: hoy se crean como cuenta normal (`tenants.kind = 'standard'`; el CHECK de la migración 0001 solo admite `standard` y `demo`). El glosario (30/11/2026) recoge ese estado. Propuesta de `arquitecto-python`: añadir `courtesy` a `TenantKind` y al CHECK cuando llegue el paso al espacio de demostración (RN-13, RF-CF-04), con su migración, el trigger `tenants_check_hierarchy` (hoy el padre de un `demo` tiene que ser `standard`) y el glosario a la vez.
 - S7-04 (revisión de seguridad del Bloque 7, `seguridad-ia`, 15/12/2026, media): `KZQ02` impide borrar las versiones enviadas de un presupuesto y sus líneas, también en una demo, así que el vaciado fallaría en cuanto hubiera una. Necesita la misma excepción controlada que las facturas emitidas, con una prueba del vaciado con presupuestos enviados. Para el borrado de una cuenta, Bloque 10.
 
-## Bloque 9b (fotos de documentos y compras a proveedores)
-
-Alcance y decisiones aprobadas por Borja el 16/12/2026: `docs/propuestas/01-fotos-y-compras.md`.
-
-- Depende de que el profesional tenga su NIF registrado, para distinguir lo propio de lo del proveedor. Se espera resuelto en el Bloque 8; si no, entra aquí.
-- Comprobar con un iPhone real que Safari convierte a JPEG las fotos HEIC cuando el campo solo acepta `image/jpeg`. La fuente es un informe de error de WebKit, no documentación.
-- Borja: unas 20 fotos con su móvil de documentos sintéticos impresos, para la fase 3 (D8).
-- Fijar el umbral de acierto de la lectura de fotos con la primera medida. Si sale mal, consultar a Borja la dependencia de OpenCV para corregir la perspectiva (D7).
-- La extracción y la clasificación de compras con Claude real van en la campaña de pago, antes de la 1.0.0.
-- R9-F-14 (revisión de cierre del Bloque 9, `revisor-codigo`, 23/12/2026; reparto de Borja, mismo día): `ChatView.vue` pasa de 420 líneas, y el botón de adjuntar lo hará crecer. Sacar la zona de avisos y el formulario a componentes propios. Con ello, la guarda `getCurrentInstance` de `useVoice` sobra: solo lo usa `ChatView`.
-
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
 - De S9-04 (revisión de seguridad del Bloque 9, `seguridad-ia`, 23/12/2026; reparto de Borja, mismo día): `transcriptions` es `UNLOGGED` y `deploy/backup-db.sh` ya copia con `--no-unlogged-table-data` (fase 3a). Al enviar las copias fuera del servidor y al archivar el WAL (RNF-15), mantenerlo: el texto dictado no entra en ninguna copia, y una restauración deja la tabla vacía.
@@ -270,6 +259,7 @@ Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta 
   - **escribir el modelo y el `effort`** en `platform_settings` de la base de datos de medida, con la orden de administración que llega en el Bloque 10 (ver su sección). Los fija el superadministrador, y hoy no hay ninguna orden que lo haga. Requisito previo de la campaña (mismo origen; Borja, 09/12/2026).
 - Lo que añade el Bloque 7 (15/12/2026): `proponer_presupuesto` y el prompt versión 3 solo se han probado con `FakeLlm`; y los arneses de búsqueda solo miden el histórico, así que falta medirla con los presupuestos de la app en el mismo índice (ADR-007, «Bloque 7»).
 - Lo que añade el Bloque 8: `proponer_factura`, `proponer_rectificativa` y `proponer_cobro` solo se han probado con `FakeLlm`. `proponer_factura` no lleva líneas adicionales ni garantía, ni `proponer_rectificativa` el motivo del IVA (ADR-018, fase 2.8b, 17/12/2026); si la campaña muestra que se piden a menudo, se valora añadirlos.
+- Lo que añade el Bloque 9b (propuesta 01, §7; `docs/04` §4.8): la extracción y la clasificación de los documentos de proveedor y de las fotos (RNF-06, RF-IN-02) y las preguntas de compras del agente (`buscar_proveedores`, `total_comprado`, `precio_de_coste`), solo probadas con `FakeLlm`.
 - Al preparar la campaña, de la revisión de cierre del Bloque 6 (`revisor-codigo`, 09/12/2026; reparto de Borja, mismo día). Se hace aquí para probar el refactor una sola vez, con la medida:
   - R6-03: `measure_agent` repite `bootstrap.build_agent`;
   - R6-04: el control de gasto (`Spend` y el rechazo) está duplicado entre `measure_agent` y `extraction_eval`, y falla de forma distinta;

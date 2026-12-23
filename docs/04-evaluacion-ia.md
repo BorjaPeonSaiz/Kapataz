@@ -18,6 +18,7 @@
    - 4.5 [Latencia, coste y `effort` por ruta](#45-latencia-coste-y-effort-por-ruta)
    - 4.6 [Transcripción](#46-transcripción)
    - 4.7 [Precios de referencia](#47-precios-de-referencia)
+   - 4.8 [Fotos y compras](#48-fotos-y-compras)
 5. [Registro de cada ejecución](#5-registro-de-cada-ejecución)
 6. [Plantilla de resultados](#6-plantilla-de-resultados)
 7. [Resultados](#7-resultados)
@@ -651,6 +652,28 @@ Repeticiones: 1, más una segunda para comprobar que da lo mismo. Semilla: no ap
 
 ---
 
+### 4.8 Fotos y compras
+
+Bloque 9b. Plan escrito en la fase 1 (23/12/2026), según la §7 de la [propuesta 01](./propuestas/01-fotos-y-compras.md); se concreta en las fases 3, 4 y 6.
+
+**Qué mide.** Si las fotos se leen lo bastante bien para extraer los campos críticos, si ninguna compra se guarda como venta, si la extracción de los documentos de proveedor alcanza RNF-06 y si el agente distingue lo que se ha comprado de lo que se ha facturado.
+
+**Requisitos.** RF-IN-01, RF-IN-02, RF-IN-10, RF-CM-03, RF-CM-04, RN-14, RN-16, RNF-05, RNF-06, RNF-07 y RNF-17.
+
+| Qué | Cómo | Cuándo | Coste |
+|---|---|---|---|
+| Lectura de fotos | Porcentaje de campos críticos (número, fecha, NIF, base, IVA, total) que aparecen bien en el texto del OCR, sin Claude. Con las fotos simuladas y con las unas 20 de Borja (D8), por separado | Fase 3, en local | 0 € |
+| Umbral de «Repite la foto» | Con la misma medida: la confianza media del OCR por debajo de la cual faltan campos críticos. Se fija con esta primera medida, no antes | Fase 3 | 0 € |
+| Propio o proveedor | Cero compras guardadas como ventas, y cero ventas como compras, en el dataset de compras y en los 156, con el LLM falso dando la clase de la verdad de referencia y también la contraria, para probar la regla del servidor (RN-14) | Fase 4 | 0 € |
+| Tiempo | RNF-05: una foto de una página, de la subida al estado final, en menos de 30 s (p95, como en §4.1) | Fase 3 | 0 € |
+| Extracción y clasificación de compras | RNF-06 y la clasificación de RF-IN-02 con Claude real, sobre el dataset de compras y las fotos | Campaña de evaluación de pago | Se estima al prepararla |
+| Agente | Preguntas nuevas en `evals/agent/` para `buscar_proveedores`, `total_comprado` y `precio_de_coste`, con pares que solo cambian el sentido («¿cuánto me ha facturado Pérez?» frente a «¿cuánto le he facturado a Pérez?»), cuentan en RNF-07 | Fase 6 (dataset); campaña de pago (medida) | Se estima al prepararla |
+| Fugas | RNF-17 ampliado a los proveedores, sobre el dataset de compras, como en §4.2 | Fase 4 | 0 € con Presidio real |
+
+Si la lectura de fotos sale mal, se valora la corrección de perspectiva con OpenCV (D7), que es una dependencia nueva y se consulta a Borja.
+
+---
+
 ## 5. Registro de cada ejecución
 
 Cada ejecución, también las fallidas, deja una fila con estos campos. Es lo que lee el check de regresión de prompts (§2.8).
@@ -1162,4 +1185,6 @@ Valores que el plan no fija y que esta metodología deja abiertos. Los cierra el
 | 20 | Cómo se juzgan las respuestas de texto libre (sin datos, fiscales): revisión manual u otro método | 6 |
 | 21 | Recuperación de extremo a extremo (§4.3; excepción del Bloque 5, Borja, 02/12/2026): qué consultas cuentan como prueba, porque las 40 de `queries-test.json` ya se han visto (§7.5); cómo se separa la reformulación del agente del resto de §4.4, y si las dos evaluaciones se juntan para compartir coste. **Las consultas, resuelto (08/12/2026):** 40 nuevas escritas a ciegas por `qa-testing` (Borja, 04/12/2026) en `evals/retrieval/queries-e2e-test.json`, huella `1b93280015b567ff0c82d4b0a1776b75e5d63c574a2cfe99ebccb5e4861c3ecb` (§4.3). La separación de la reformulación y el coste siguen abiertos | 6 |
 | 22 | ~~Cuándo `buscar_trabajos_similares` responde que no hay trabajos parecidos: la híbrida devuelve siempre 5 resultados, también sin ninguno relevante (§7.5). Umbral de similitud o calibración de «no hay datos» (RF-CO-06), sin perder las paráfrasis que solo traen los vectores.~~ **Resuelto (08/12/2026, Borja):** 0,13, medido con la regla fijada antes de medir (§7.6); ningún umbral separa los dos grupos con jina, así que el «no hay datos» se mide de punta a punta (§4.4 y §7.7) | 6 |
+| 24 | Umbral de confianza del OCR para «Repite la foto» y porcentaje mínimo de campos críticos bien leídos en las fotos (§4.8) | 9b |
+| 25 | Cuántas preguntas de compras se añaden a `evals/agent/` y si cuentan dentro de las 100 de RNF-07 o aparte (§4.8) | 9b |
 | 23 | Servidor de referencia de los tiempos (reindexado < 2 min, RNF-14 y RNF-16): ningún documento lo define; hasta entonces, el reindexado se mide en el portátil con los límites del worker (§4.3) | 12 |

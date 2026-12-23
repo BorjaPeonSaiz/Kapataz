@@ -4,8 +4,9 @@
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-11-29. Espacio de una subida (S4-01): 2 PDF por petición, 4 subidas a la vez y `TMPDIR` de 192 MiB; los huecos piden sesión y son como mucho 2 por cuenta (S4-13). Tope de texto enviado a Claude y tiempo máximo de la ingesta (S4-02).
 - **Modificado:** 2026-12-16. Borja aprueba que el PDF de un documento emitido o enviado no cambie después (D11 de la propuesta 02). Ver «Generación: precisiones del Bloque 8». Sigue aceptado.
+- **Modificado:** 2026-12-23. Fotos de documentos (Bloque 9b, fase 1): formatos, límites, conversión a PDF en el worker y borrado del original. Ver «Lectura de fotos: precisiones del Bloque 9b». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
-- **Requisitos relacionados:** RF-IN-01, RF-IN-03, RF-IN-04, RF-IN-05, RF-IN-06, RF-PR-06, RF-FA-07, RN-11, RN-F-09, RNF-01, RNF-05, RNF-06
+- **Requisitos relacionados:** RF-IN-01, RF-IN-03, RF-IN-04, RF-IN-05, RF-IN-06, RF-IN-10, RF-PR-06, RF-FA-07, RN-11, RN-F-09, RNF-01, RNF-05, RNF-06
 
 ## Contexto
 
@@ -73,6 +74,29 @@ La decisión no cambia. Lo que se fija, antes de programarlo en la fase 2.5:
 - **Sin menciones que aún no son ciertas.** Hasta el Bloque 12 no hay código QR ni la frase de VERI*FACTU. La maquetación deja el sitio, sin dibujar nada en él.
 - **La factura al 10 %** imprime las formas de pago con las que se conserva ese tipo (RN-F-13).
 - El aspecto está en `docs/07` §10.7 y `docs/08` §11.
+
+### Lectura de fotos: precisiones del Bloque 9b (23/12/2026)
+
+La decisión no cambia: una foto se convierte en PDF en nuestro servidor y sigue el camino de los escaneados (OCR, seudonimización, extracción y revisión). A Claude solo llega texto (RN-11). Recoge la §5 de la [propuesta 01](../propuestas/01-fotos-y-compras.md), aprobada por Borja el 16/12/2026; las cifras son de partida y se ajustan con la medida de la fase 3.
+
+- **Captura:** el selector de ficheros del navegador, que en el móvil ofrece la cámara. No se usa la API de cámara, así que `Permissions-Policy: camera=()` no cambia.
+- **Formatos:** JPEG y PNG, comprobados por el contenido, no por la extensión ni por el `Content-Type`. HEIC no se admite: Safari convierte a JPEG las fotos del iPhone cuando el campo solo acepta `image/jpeg` ([WebKit 303803](https://bugs.webkit.org/show_bug.cgi?id=303803)). La fuente es un informe de error, no documentación: se comprueba con un iPhone real (`docs/pendientes.md`).
+- **Límites:** 5 fotos por documento y 8 MiB por foto. Una petición lleva un solo documento de fotos: 5 × 8 MiB + 1 MiB de cabeceras = 41 MiB, el mismo cuerpo máximo que 2 PDF. Los huecos de subida, las tandas y el `TMPDIR` de 192 MiB no cambian. Los PDF y las fotos no van en la misma petición.
+- **Reducción en la SPA:** cada foto baja a 3.000 px de lado mayor antes de subirla, en JPEG. Son unos 250 ppp en un A4, por encima de los 150 que necesita el OCR.
+- **Conversión en el worker**, dentro del proceso aislado que ya lee los PDF y con su límite de 512 MiB, con Pillow, que ya es dependencia de la app, detrás de un puerto nuevo (`PhotoConverterPort` → `PillowPhotoConverter`). Por orden:
+  1. comprueba las dimensiones en la cabecera antes de decodificar y rechaza más de **50 megapíxeles** por foto (por debajo del aviso de bomba de descompresión de Pillow, 89 Mpx);
+  2. aplica el giro de la etiqueta EXIF y reduce a 3.000 px si la foto llega mayor (por ejemplo, de una subida sin la SPA);
+  3. pasa a escala de grises y ajusta el contraste;
+  4. genera un PDF con una página por foto, en el orden en que el usuario las dejó, sin metadatos.
+  - Tiempo máximo de la conversión: 30 s por documento, aparte de los 60 s del OCR. Los dos caben en los 15 minutos de la tarea (ADR-026).
+- **Privacidad:** al recodificar se pierden los metadatos, incluida la ubicación GPS. Solo se conserva el PDF; las fotos se borran al convertirlas, también si la conversión falla.
+- **Duplicados:** el hash del documento (RF-IN-07) es el de sus fotos en orden, calculado al subirlas. Dos fotos de la misma factura son ficheros distintos, así que el motivo «posible duplicado» (RF-IN-05) es el que las detecta.
+- **Calidad:** Tesseract da una confianza por palabra. Si la media de la página queda por debajo de un umbral, el documento queda fallido con el motivo `photo_unreadable` («Repite la foto»), sin llamar a Claude y sin reintento automático. El umbral se fija con la primera medida (fase 3), no antes.
+- **Revisión:** un documento de fotos pasa siempre por la revisión completa, nunca por la confirmación rápida (D3), al menos hasta medir su acierto.
+- **Sin corrección de perspectiva** (D7). Si la medida sale mal, se consulta a Borja la dependencia de OpenCV.
+- **Aviso legal:** al subir la primera foto, la app avisa de que la copia no sustituye al papel (art. 7 de la Orden EHA/962/2007; pendiente del asesor, `docs/pendientes.md`).
+
+Verificación, en el bloque: una foto con GPS en el EXIF genera un PDF sin metadatos y la foto ya no está en el almacenamiento, también tras un fallo (`req("RF-IN-10")`); una foto de más de 50 Mpx y un PNG con una cabecera falsa se rechazan sin decodificarlos (`req("RF-IN-01")`); a `FakeLlm` solo llega texto también desde una foto (`req("RN-11")`); y una foto de una página se ingiere en menos de 30 s (`req("RNF-05")`).
 
 ## Consecuencias
 

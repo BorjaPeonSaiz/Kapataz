@@ -8,6 +8,7 @@
 - **Modificado:** 2026-12-01. Borja aprueba, en el Bloque 5, que el histórico guarde el asunto del trabajo (`subject`), que la búsqueda de trabajos parecidos necesita (ver «Ajuste del Bloque 5: asunto del trabajo»).
 - **Modificado:** 2026-12-02. Borja aprueba que la guarda proteja la escritura y no la lectura: fuera de su repositorio nadie escribe en las tablas del histórico (ver «Verificación»).
 - **Modificado:** 2026-12-09. Verificación completa: las dos pruebas del Bloque 6, `test_total_facturado_dos_fuentes.py` y `test_exclusion_recalcula.py` (`tests/integration/queries/`), están en verde, igual que las de base de datos del Bloque 4. Sin cambios en la decisión.
+- **Modificado:** 2026-12-23. Aclaración del Bloque 9b: las compras a proveedores no son histórico de ventas; van en sus propias tablas (ADR-036). Sin cambios en la decisión.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-IN-06, RF-IN-08, RF-IN-09, RF-CO-02, RF-CO-03, RF-CO-04, RN-07, RN-08, RN-F-01, RN-F-02, RN-F-07, RN-F-08, RN-F-13
 - **Se cierra en:** Bloque 4. Diseño cerrado el 23/11/2026 y verificación de base de datos con las migraciones del Bloque 4; las dos pruebas de las consultas que suman y excluyen las dos fuentes, en el Bloque 6 (fase 2.1). Verificado por completo el 09/12/2026.
@@ -169,3 +170,11 @@ Aprobado por Borja el 01/12/2026 (decisión 1 de la fase 1 del Bloque 5).
 - `backend/tests/unit/domain/test_repr_datos_personales.py`: el asunto no sale en claro en ningún `repr`. `req("RNF-01")`.
 - `backend/tests/e2e_api/test_documents_api.py`: corregir normaliza el asunto y aprobar lo copia al histórico. `req("RF-IN-06")`, `req("RF-IN-09")`.
 - `backend/tests/integration/documents/test_asunto_del_historico.py`: ida y vuelta en PostgreSQL y `CHECK` de la 0014. `req("RF-IN-09")`.
+
+## Aclaración del Bloque 9b: las compras no son histórico (23/12/2026)
+
+La decisión no cambia. Desde el Bloque 9b la ingesta guarda también documentos de proveedores (RF-IN-02), pero no en `historical_invoices`, `historical_quotes` ni `historical_lines`: van en sus propias tablas (ADR-036).
+
+- El histórico sigue teniendo solo documentos propios, emitidos por el profesional, y las consultas que agregan las dos fuentes de ventas (emitidas e histórico) no leen ninguna tabla de compras (RN-14).
+- Que un documento sea propio o de un proveedor no lo decide solo el clasificador: el servidor compara los NIF con el del profesional antes de que llegue al histórico (ADR-036, «¿Propio o de un proveedor?»).
+- Verificación: la prueba de integración de ADR-036 que comprueba que una compra confirmada no cambia `total_facturado`.

@@ -260,6 +260,7 @@ Cada módulo es una carpeta en `src/kapataz/domain/`. Los nombres siguen el glos
 | `settings` | Perfil del profesional, perfil fiscal |
 | `accounts` | `Tenant`, `User`, `PlatformAdmin`, `Subscription`, sesiones, límites de consumo de IA |
 | `audit` | `AuditEvent`: eventos de negocio con actor, tipo y detalles de listas cerradas (ADR-035) |
+| `purchases` | `Supplier`, `PurchaseDocument` con su `PurchaseKind`, `PurchaseLine`, total comprado y precio de coste (§5.3, ADR-036). Bloque 9b |
 
 Las reglas RN-01 a RN-06 y RN-F-01 a RN-F-13 viven en el dominio, no en la API.
 
@@ -839,6 +840,16 @@ stateDiagram-v2
   - Permisos de `kapataz_app`: `SELECT`, `INSERT`, `DELETE` (la limpieza) y `UPDATE (status, text, failure, finished_at, delivered_at)`. Política `tenant_isolation`, sin `FORCE`.
   - **`kapataz-voz` tiene su propio rol, `kapataz_voice`** (migración 0027, S9-01), sin `BYPASSRLS`: `SELECT` de todas las columnas de `transcriptions` menos `text`, y `UPDATE (status, text, failure, finished_at)`. Aunque un fallo nativo de Whisper lo comprometiera y fijara otra cuenta, no podría leer lo que otros han dictado ni ninguna otra tabla. En `procrastinate`, solo tomar y terminar tareas, registrarse y latir: no encola nada, porque su app de procrastinate (`build_voice_procrastinate_app`) no tiene periódicas y el barrido del audio lo encola el worker general.
   - **La tabla es `UNLOGGED`** (0027, S9-04): el texto dictado no pasa por el WAL, ni por su archivado ni por una réplica, y `deploy/backup-db.sh` copia sin los datos de las tablas `UNLOGGED`. Si PostgreSQL se cae, la tabla queda vacía: se pierden las transcripciones en curso y el recuento del tope diario de ese día.
+
+#### Compras a proveedores (Bloque 9b, diseño de la fase 1)
+
+Se crean en la fase 2 del bloque; el detalle, en ADR-036.
+
+- `suppliers`: proveedores de la cuenta, aparte de `customers` (el mismo NIF puede estar en las dos). NIF opcional y que puede ser extranjero, con `tax_id_type` y `tax_id_country`; único por cuenta cuando existe.
+- `purchase_documents`: una por documento fuente confirmado como compra (`source_document_id` único). Clase (`invoice`, `delivery_note`, `offer`), proveedor, número, fecha e importes en céntimos, que pueden ser negativos en un abono.
+- `purchase_lines` (precio e importe opcionales, referencia del artículo) y `purchase_vat_rows` (base y cuota por tipo).
+- Las cuatro con `tenant_id`, política `tenant_isolation`, claves foráneas compuestas y un trigger de solo lectura como el del histórico. Se borran solo al excluir el documento (RN-08). Ninguna consulta de ventas las lee (RN-14), y no generan `chunks`.
+- La foto no se guarda: se convierte en el PDF del documento fuente y se borra (RF-IN-10, ADR-010). `source_documents` guarda su origen (`pdf`, `scan` o `photo`).
 
 ### 5.4 RLS, rol de aplicación e inmutabilidad
 
@@ -1603,6 +1614,14 @@ El diseño completo (estados del micrófono, franja de grabación, permiso, erro
 - Pulsar para empezar y para parar, con «Cancelar» aparte; sin «mantener pulsado».
 - Mientras se graba o se transcribe, una franja ocupa el sitio del campo y de «Enviar».
 - Sin chat disponible, o si el navegador no puede grabar, no hay botón.
+
+#### Fotos y compras (Bloque 9b)
+
+El diseño completo (subida con «Hacer foto», hoja de fotos, «Repite la foto», confirmación rápida, revisión de un documento de proveedor, pantalla de compras, botón de adjuntar del chat, accesibilidad y criterios de aceptación) está en [`10-diseno-compras.md`](./10-diseno-compras.md). Decisiones que afectan al sistema de diseño:
+
+- Insignia «Compra», con icono de carrito, distinta de «Del histórico».
+- Ordenar las fotos con botones «Antes» y «Después», no solo arrastrando.
+- «Repite la foto» en tono warning: no es un error del usuario ni del sistema.
 
 ### Microcopias clave
 
