@@ -41,7 +41,29 @@ El E2E de CA-VO-28 se va al Bloque 11, con el resto de Playwright (Borja, 22/12/
 
 Fase 2.3 cerrada el 22/12/2026 (imagen y Compose; Borja eligió `base` como modelo provisional de la imagen). Dockerfile: `ARG VOICE_MODEL=base` (argumento de construcción y variable de la imagen a la vez; con `_KEY`, Docker avisaba de un posible secreto), una etapa `speech-<modelo>` por modelo de `speech/pinned_models.toml` con `ADD --checksum`, generadas por `deploy/speech_dockerfile.py` (`--write` y `--check`, reutiliza el troceado de `embeddings_dockerfile.py`), y la final copia el elegido a `/opt/kapataz/models/speech` (`VOICE_MODEL_DIR`) debajo de la app y comprueba su huella en el build. Compose: servicio `kapataz-voz` (`python -m kapataz.voice_worker`, `VOICE_BACKEND=whisper`, solo `kapataz-internal`, latido en `/tmp/kapataz-voz.heartbeat`, 1 CPU y 1024m) **sin el `.env`**: `VoiceWorkerSettings` nueva, base de `Settings`, con solo `APP_ENV`, `DATABASE_URL` y las `VOICE_*` (D1: ni `SECRET_KEY`, ni `PENDING_ACTION_SECRET`, ni Claude, ni SMTP). Volumen `kapataz-audio`, tmpfs de 64 MiB (uid 10001, 0700) que solo montan la api y `kapataz-voz`. `check_compose_env.py` comprueba lo que recibe `kapataz-voz`, su red y el tmpfs compartido; `deploy.sh`, `rollback.sh` y `local-up.sh` arrancan también `kapataz-voz`; CI: `speech_dockerfile.py --check`, las pruebas LLM03 de Whisper dentro de la imagen sin red y `kapataz-voz` sin secretos en marcha. `docs/operacion/despliegue.md` §1, 5, 6, 7 y §13 nueva; `docs/02`; `docs/pendientes.md` (Bloque 12: memoria y swap). Memoria medida con voz sintética de Windows (las frases de `evals/speech/`, solo para memoria y orientación del tiempo): pico del proceso de 526 MiB con `base`, 911 con `small` y 1.766 con turbo; 30 s de audio en 3,8 s, 12,2-12,8 s y 17,9 s con 1 CPU (§13.5). De punta a punta con la pila local y `base`: 59,5 s de audio, texto en 10,3 s, tmpfs vacío y el log sin texto. Verificación: estáticas en verde (también ShellCheck, actionlint y `check-compose-env.sh` en los dos modos), 5448 pruebas con PostgreSQL (17 saltadas, las mismas) y cobertura de `domain/` del 99 %. Frontend sin cambios. El job de seguridad, para antes del push. En la base local queda la cuenta de prueba `voz-prueba-2-3@example.test` (contraseña aleatoria no guardada), y la pila local corre con `kapataz:medir-voz-base`.
 
-Siguiente (Borja decide el orden, porque las dos dependen de él): la fase 2.2b, medida, cuando haya grabado las 40 frases (orden en el párrafo de la 2.2b; si elige `small` o turbo, en el mismo PR van `ARG VOICE_MODEL`, el límite de `kapataz-voz` de §13.5 y el `--memory` del paso de Whisper del job `imagen`), o la fase 2.5, móvil real, cuando diga qué móviles hay. Después, la fase 3 (revisión de seguridad) y la 4 (cierre).
+Fase 3, revisión de seguridad (`seguridad-ia`, 23/12/2026, sobre `b4e502f`), adelantada a la 2.2b y la 2.5 porque las dos esperan a Borja; sin cambios de código. Ni críticos ni altos. Los dos medios, comprobados también por el hilo principal. Detalle, observaciones y lo comprobado, en Engram `bloque-9/revision-seguridad`.
+
+- S9-01 (medio): `kapataz-voz` usa la `DATABASE_URL` de la api (rol `kapataz_app`). Comprometido por un fallo nativo de CTranslate2 u onnxruntime, fijaría cualquier cuenta y sacaría los datos por el `text` de su transcripción. T-44 y D1 dicen «sin secretos», y no es así.
+- S9-02 (medio): cancelar no borra el audio ni para a Whisper, y la subida no mira el espacio libre. Una cuenta llena el tmpfs de 64 MiB, y a partir de ahí todas reciben un 500.
+- Bajos: S9-03 (el tope diario es por espacio, así que la demostración lo dobla, y la suma tiene una carrera), S9-04 (el texto queda en el WAL, en el heap y en las copias más allá de los 15 minutos de RF-VO-03), S9-05 (un trozo nativo colgado para la voz sin que nadie lo detecte; patrón S5-01), S9-06 (`VOICE_BACKEND=fake` por defecto también en producción) y S9-07 (las subidas de audio no tienen tope global de lecturas a la vez).
+
+Reparto aprobado por Borja (23/12/2026). Se arregla en este bloque:
+
+- S9-01: rol propio `kapataz_voice` (`SELECT` y `UPDATE` de columnas solo en `transcriptions`, y lo mínimo de `procrastinate`), con su URL en `kapataz-voz`, `deploy/postgres-init` y `check_compose_env.py`.
+- S9-04: `transcriptions` como tabla `UNLOGGED`, y `--no-unlogged-table-data` anotado para las copias del Bloque 10.
+- S9-02: cancelar borra el audio; con poco espacio o ENOSPC, 503 `voz-ocupada` con `Retry-After`.
+- S9-03: el tope cuenta la cuenta entera, con su demostración, y lleva un advisory lock.
+- S9-06: un validador no deja arrancar en producción con `fake`, y el worker vuelve a pasar `parse_wav` (observación 2).
+- S9-07: semáforo global y por cuenta para las subidas de audio.
+
+Van a `docs/pendientes.md`: S9-05 (junto a S5-01) y las observaciones (`ON DELETE` de `transcriptions` para el borrado de cuenta; RGPD y asesoría sobre el audio, y que la voz no identifica a nadie; PyAV y FFmpeg presentes e inactivos, en ADR-022; el prompt devuelto tal cual con silencio). T-43 («reparto justo de la cola») y T-44 se ajustan a lo que hace el código.
+
+Siguiente, la fase 3 de arreglos, en dos sesiones:
+
+- 3a: S9-01 y S9-04, migración 0027, roles y despliegue.
+- 3b: S9-02, S9-03, S9-06, S9-07, la observación 2 y los pendientes.
+
+Después, la 2.2b (con las grabaciones), la 2.5 (con los móviles) y la 4 (cierre). Si en la 2.2b Borja elige `small` o turbo, en el mismo PR van `ARG VOICE_MODEL`, el límite de `kapataz-voz` de §13.5 y el `--memory` del paso de Whisper del job `imagen`.
 
 ## Pendiente
 
