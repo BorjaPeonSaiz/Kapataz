@@ -2,6 +2,11 @@
 
 Pasos, con el documento de la cuenta de la tarea (RLS, ADR-024):
 
+0. Si es un documento de fotos (RF-IN-10, ADR-010), convertirlas en su PDF con
+   ``PhotoConverterPort`` y borrarlas, también si la conversión falla. Después
+   sigue como un escaneado, y si alguna página se lee con una confianza media
+   por debajo de ``MIN_PHOTO_OCR_CONFIDENCE``, queda fallido con
+   ``photo_unreadable`` («Repite la foto») sin llamar a Claude.
 1. Leer el PDF de ``FileStoragePort`` y su texto con ``ReadDocumentText``
    (capa de texto u OCR). El documento pasa a ``read``.
 2. Interpretarlo con ``DocumentInterpreterPort``: descartarlo como «otro»
@@ -30,10 +35,17 @@ Fallos (RF-IN-01; un PDF que falla no detiene los demás):
   reintenta y, en el último intento, lo apunta con ``record_failure``.
 """
 
+import contextlib
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Final
 
-from kapataz.application.ports.file_storage import FileStoragePort, StoredFileNotFoundError
+from kapataz.application.photo_bundle import unpack_photos
+from kapataz.application.ports.file_storage import (
+    FileStoragePort,
+    StoredFileAlreadyExistsError,
+    StoredFileNotFoundError,
+)
 from kapataz.application.ports.ingestion import (
     DiscardAsOther,
     DocumentInterpreterPort,
@@ -47,16 +59,32 @@ from kapataz.application.ports.pdf import (
     PdfRejectionReason,
 )
 from kapataz.application.ports.persistence import UnitOfWorkFactory
-from kapataz.application.use_cases.import_document import source_file_key
+from kapataz.application.ports.photos import (
+    PhotoConverterPort,
+    PhotoRejectedError,
+    PhotoRejectionReason,
+)
+from kapataz.application.use_cases.import_document import photos_file_key, source_file_key
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import (
+    DocumentOrigin,
     DocumentStatus,
     FailureReason,
     SourceDocument,
     TextSource,
 )
+
+# Confianza media del OCR (0 a 100) por debajo de la cual una página de una
+# foto no se lee bien (RF-IN-10). Provisional: se fija con la primera medida
+# de la fase 3 del Bloque 9b (ADR-010, «Calidad»).
+MIN_PHOTO_OCR_CONFIDENCE: Final = 60.0
+
+_PHOTO_REJECTIONS = {
+    PhotoRejectionReason.TOO_LARGE: FailureReason.PHOTO_TOO_LARGE,
+    PhotoRejectionReason.INVALID: FailureReason.PHOTO_INVALID,
+}
 
 _PENDING = frozenset({DocumentStatus.UPLOADED, DocumentStatus.READ})
 
@@ -108,11 +136,18 @@ class IngestDocument:
         storage: FileStoragePort,
         read_text: ReadDocumentText,
         interpreter: DocumentInterpreterPort,
+        *,
+        photos: PhotoConverterPort | None = None,
+        min_photo_confidence: float = MIN_PHOTO_OCR_CONFIDENCE,
     ) -> None:
         self._uow_factory = uow_factory
         self._storage = storage
         self._read_text = read_text
         self._interpreter = interpreter
+        # Sin conversor (pruebas que solo usan PDF), un documento de fotos
+        # falla con ``internal`` y conserva sus fotos.
+        self._photos = photos
+        self._min_photo_confidence = min_photo_confidence
 
     async def execute(
         self, tenant_id: TenantId, document_id: SourceDocumentId, *, final_attempt: bool
@@ -168,17 +203,63 @@ class IngestDocument:
             return await uow.documents.get(document_id)
 
     async def _text(self, document: SourceDocument) -> DocumentText:
+        photo = document.origin is DocumentOrigin.PHOTO
+        if photo:
+            await self._convert_photos(document)
         try:
             content = await self._storage.read(source_file_key(document))
         except StoredFileNotFoundError as error:
-            raise _IngestionFailedError(FailureReason.INTERNAL) from error
+            # Un documento de fotos sin fotos ni PDF no se arregla repitiendo:
+            # la conversión se cortó y las fotos ya se borraron.
+            reason = FailureReason.PHOTO_INVALID if photo else FailureReason.INTERNAL
+            raise _IngestionFailedError(reason) from error
         try:
-            return await self._read_text(content)
+            text = await self._read_text(content)
         except PdfRejectedError as error:
             raise _IngestionFailedError(failure_for(error.reason)) from error
         except OcrError as error:
             # Sin binario, sin idioma o sin tiempo: puede salir bien otra vez.
             raise _IngestionFailedError(FailureReason.INTERNAL) from error
+        if photo and self._unreadable(text):
+            raise _IngestionFailedError(FailureReason.PHOTO_UNREADABLE)
+        return text
+
+    async def _convert_photos(self, document: SourceDocument) -> None:
+        """Fotos → PDF del documento, y fuera las fotos (RF-IN-10).
+
+        Si ya no están, ya se convirtieron en un intento anterior. Las fotos se
+        borran pase lo que pase con la conversión: un fallo no deja una foto
+        con su ubicación GPS en el disco.
+        """
+        key = photos_file_key(document)
+        try:
+            bundle = await self._storage.read(key)
+        except StoredFileNotFoundError:
+            return
+        if self._photos is None:
+            raise _IngestionFailedError(FailureReason.INTERNAL)
+        try:
+            try:
+                pdf = await self._photos.to_pdf(unpack_photos(bundle))
+            except ValueError as error:
+                raise _IngestionFailedError(FailureReason.PHOTO_INVALID) from error
+            except PhotoRejectedError as error:
+                raise _IngestionFailedError(_PHOTO_REJECTIONS[error.reason]) from error
+            # Si ya está, un intento anterior lo guardó y se cortó antes de
+            # borrar las fotos.
+            with contextlib.suppress(StoredFileAlreadyExistsError):
+                await self._storage.save(source_file_key(document), pdf)
+        finally:
+            await self._storage.delete(key)
+
+    def _unreadable(self, text: DocumentText) -> bool:
+        """Alguna página del OCR se lee con menos confianza de la mínima («Repite la foto»)."""
+        return any(
+            page.source is TextSource.OCR
+            and page.ocr_confidence is not None
+            and page.ocr_confidence < self._min_photo_confidence
+            for page in text.pages
+        )
 
     async def _change(
         self,

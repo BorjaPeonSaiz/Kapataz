@@ -1,0 +1,216 @@
+"""IngestDocument con un documento de fotos: conversión, borrado y «Repite la foto» (RF-IN-10).
+
+ADR-010: las fotos se convierten en el PDF del documento y se borran, también
+si la conversión falla; después sigue como un escaneado, y una página que el
+OCR lee con poca confianza deja el documento fallido sin llamar a Claude.
+"""
+
+import asyncio
+from uuid import uuid4
+
+import pytest
+
+from kapataz.application.ports.photos import PhotoRejectionReason
+from kapataz.application.use_cases.import_document import (
+    ImportDocument,
+    photos_file_key,
+    source_file_key,
+)
+from kapataz.application.use_cases.ingest_document import (
+    MIN_PHOTO_OCR_CONFIDENCE,
+    IngestDocument,
+    IngestionResult,
+    RetryIngestionError,
+)
+from kapataz.application.use_cases.read_document_text import ReadDocumentText
+from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.documents.source_document import (
+    DocumentOrigin,
+    DocumentStatus,
+    FailureReason,
+    TextSource,
+)
+from kapataz.infrastructure.clock import FrozenClock
+from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText, FakePhotoConverter
+from tests.billing_support import SEED_AT
+from tests.fakes.file_storage import MemoryFileStorage
+from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
+from tests.unit.application.test_ingest_document import ScriptedInterpreter
+
+pytestmark = pytest.mark.req("RF-IN-10")
+
+PHOTOS = (b"\xff\xd8\xff hoja 1", b"\xff\xd8\xff hoja 2")
+LOW = MIN_PHOTO_OCR_CONFIDENCE - 1
+
+
+class ExplodingConverter:
+    async def to_pdf(self, photos):
+        msg = "Fallo inesperado (simulado)."
+        raise RuntimeError(msg)
+
+
+class Setup:
+    def __init__(self, *, photos=None, ocr=None, pdf=None, converter="fake") -> None:
+        self.factory = MemoryUnitOfWorkFactory()
+        self.storage = MemoryFileStorage()
+        self.tenant_id = TenantId(uuid4())
+        self.interpreter = ScriptedInterpreter(None, None)
+        self.converter = FakePhotoConverter() if converter == "fake" else converter
+        importer = ImportDocument(self.factory, self.storage, FrozenClock(SEED_AT))
+        self.document = asyncio.run(importer.execute_photos(self.tenant_id, photos or PHOTOS))
+        self.ingest = IngestDocument(
+            self.factory,
+            self.storage,
+            ReadDocumentText(
+                pdf or FakePdfText(["", ""], scanned=[1, 2]),
+                ocr or FakeOcr({1: "FACTURA 2026-001", 2: "Total 121,00"}),
+            ),
+            self.interpreter,
+            photos=self.converter,
+        )
+
+    def run(self, *, tenant_id=None, final_attempt: bool = False):
+        return asyncio.run(
+            self.ingest.execute(
+                tenant_id or self.tenant_id, self.document.id, final_attempt=final_attempt
+            )
+        )
+
+    @property
+    def stored(self):
+        return self.factory.state.documents[self.document.id]
+
+    @property
+    def photos_left(self) -> bool:
+        return photos_file_key(self.document) in self.storage.files
+
+    @property
+    def pdf(self) -> bytes | None:
+        return self.storage.files.get(source_file_key(self.document))
+
+
+def test_las_fotos_se_convierten_en_el_pdf_se_borran_y_se_leen_con_ocr():
+    setup = Setup()
+
+    assert setup.run() == IngestionResult(DocumentStatus.READ)
+    assert setup.converter.received == [PHOTOS]
+    assert setup.pdf is not None
+    assert setup.pdf.startswith(b"%PDF-")
+    assert not setup.photos_left
+    assert setup.stored.origin is DocumentOrigin.PHOTO
+    assert setup.stored.text_source is TextSource.OCR
+    assert setup.interpreter.calls == [(DocumentStatus.READ, "FACTURA 2026-001\fTotal 121,00")]
+
+
+@pytest.mark.parametrize(
+    ("reason", "failure"),
+    [
+        (PhotoRejectionReason.TOO_LARGE, FailureReason.PHOTO_TOO_LARGE),
+        (PhotoRejectionReason.INVALID, FailureReason.PHOTO_INVALID),
+    ],
+)
+def test_una_foto_rechazada_falla_a_la_primera_y_se_borra(reason, failure):
+    setup = Setup(converter=FakePhotoConverter(reject=reason))
+
+    assert setup.run(final_attempt=False) == IngestionResult(DocumentStatus.FAILED, failure)
+    assert not setup.photos_left
+    assert setup.pdf is None
+    assert setup.interpreter.calls == []
+
+
+def test_un_fichero_de_fotos_danado_es_una_foto_no_valida_y_se_borra():
+    setup = Setup()
+    setup.storage.files[photos_file_key(setup.document)] = b"no son fotos"
+
+    assert setup.run() == IngestionResult(DocumentStatus.FAILED, FailureReason.PHOTO_INVALID)
+    assert not setup.photos_left
+    assert setup.converter.received == []
+
+
+def test_un_fallo_inesperado_al_convertir_tambien_borra_las_fotos():
+    setup = Setup(converter=ExplodingConverter())
+
+    with pytest.raises(RuntimeError):
+        setup.run()
+    assert not setup.photos_left
+    # El reintento no tiene ni fotos ni PDF: foto no válida, sin repetirlo más.
+    assert setup.run() == IngestionResult(DocumentStatus.FAILED, FailureReason.PHOTO_INVALID)
+
+
+@pytest.mark.parametrize("page", [1, 2])
+def test_una_pagina_que_no_se_lee_bien_es_repite_la_foto_sin_llamar_a_claude(page):
+    setup = Setup(ocr=FakeOcr({1: "FACT", 2: "T0tal"}, confidence={page: LOW}))
+
+    result = setup.run(final_attempt=False)
+
+    assert result == IngestionResult(DocumentStatus.FAILED, FailureReason.PHOTO_UNREADABLE)
+    assert setup.interpreter.calls == []
+    assert not setup.photos_left
+    assert not FailureReason.PHOTO_UNREADABLE.is_retriable
+
+
+def test_en_el_umbral_la_foto_se_lee():
+    setup = Setup(ocr=FakeOcr({1: "a", 2: "b"}, confidence={1: MIN_PHOTO_OCR_CONFIDENCE}))
+
+    assert setup.run().status is DocumentStatus.READ
+
+
+@pytest.mark.req("RF-IN-01")
+def test_un_pdf_escaneado_con_poca_confianza_no_es_repite_la_foto():
+    factory = MemoryUnitOfWorkFactory()
+    storage = MemoryFileStorage()
+    tenant_id = TenantId(uuid4())
+    importer = ImportDocument(factory, storage, FrozenClock(SEED_AT))
+    document = asyncio.run(importer.execute(tenant_id, "Escaneado.pdf", b"%PDF-1.7"))
+    ingest = IngestDocument(
+        factory,
+        storage,
+        ReadDocumentText(FakePdfText([""], scanned=[1]), FakeOcr({1: "x"}, confidence={1: 5.0})),
+        ScriptedInterpreter(None),
+        photos=FakePhotoConverter(),
+    )
+
+    result = asyncio.run(ingest.execute(tenant_id, document.id, final_attempt=False))
+
+    assert result == IngestionResult(DocumentStatus.READ)
+    assert factory.state.documents[document.id].origin is DocumentOrigin.SCAN
+
+
+def test_si_el_pdf_ya_estaba_guardado_se_borran_las_fotos_y_sigue():
+    """Un intento anterior guardó el PDF y se cortó antes de borrar las fotos."""
+    setup = Setup()
+    setup.storage.files[source_file_key(setup.document)] = b"%PDF-1.4 de antes"
+
+    assert setup.run().status is DocumentStatus.READ
+    assert setup.pdf == b"%PDF-1.4 de antes"
+    assert not setup.photos_left
+
+
+def test_ya_convertidas_no_se_vuelven_a_convertir():
+    setup = Setup()
+    setup.run()
+
+    # La tarea repetida (o el rescate de un descartado) vuelve a leer el documento.
+    assert setup.run().status is DocumentStatus.READ
+    assert setup.converter.received == [PHOTOS]
+
+
+def test_sin_conversor_falla_como_interno_y_conserva_las_fotos():
+    setup = Setup(converter=None)
+
+    with pytest.raises(RetryIngestionError):
+        setup.run(final_attempt=False)
+    assert setup.photos_left
+    assert setup.run(final_attempt=True) == IngestionResult(
+        DocumentStatus.FAILED, FailureReason.INTERNAL
+    )
+
+
+@pytest.mark.req("RN-10")
+def test_la_tarea_con_otra_cuenta_no_toca_el_documento_ni_sus_fotos():
+    setup = Setup()
+
+    assert setup.run(tenant_id=TenantId(uuid4())) == IngestionResult(None)
+    assert setup.photos_left
+    assert setup.converter.received == []
+    assert setup.stored.status is DocumentStatus.UPLOADED

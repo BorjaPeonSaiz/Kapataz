@@ -70,6 +70,7 @@ from kapataz.domain.documents.review import (
     review_reasons,
 )
 from kapataz.domain.redaction import masked_repr, name_repr
+from kapataz.domain.spain_time import spain_date
 
 # Nombre de fichero que se enseña en la lista y en la revisión. 255 es el
 # límite habitual de un nombre de fichero en los sistemas de ficheros.
@@ -102,6 +103,23 @@ class TextSource(StrEnum):
 
     PDF_TEXT = "pdf_text"
     OCR = "ocr"
+
+
+class DocumentOrigin(StrEnum):
+    """Cómo llegó el documento (RF-IN-01, ADR-010).
+
+    ``photo`` se fija al subir fotos (``DocumentPhoto``): el servidor las
+    convierte en el PDF del documento y las borra (RF-IN-10). Un PDF se sube
+    como ``pdf`` y pasa a ``scan`` al leerlo si su texto sale del OCR.
+    """
+
+    PDF = "pdf"
+    SCAN = "scan"
+    PHOTO = "photo"
+
+
+# Hojas de un documento de fotos (RF-IN-01): una foto por hoja.
+MAX_PHOTOS_PER_DOCUMENT = 5
 
 
 class OtherDocumentKind(StrEnum):
@@ -152,6 +170,15 @@ class FailureReason(StrEnum):
     AI_LIMIT_REACHED = "ai_limit_reached"
     INVALID_EXTRACTION = "invalid_extraction"
     INTERNAL = "internal"
+    # Solo de un documento de fotos (RF-IN-10). Definitivos: las fotos ya se
+    # han borrado y el usuario hace otra.
+    PHOTO_UNREADABLE = "photo_unreadable"
+    PHOTO_TOO_LARGE = "photo_too_large"
+    PHOTO_INVALID = "photo_invalid"
+
+    @property
+    def is_photo_failure(self) -> bool:
+        return self in _PHOTO_FAILURES
 
     @property
     def is_retriable(self) -> bool:
@@ -172,8 +199,12 @@ class FailureReason(StrEnum):
         return _FAILURE_MESSAGES[self]
 
 
-_PERMANENT_FAILURES = frozenset(
-    {FailureReason.ENCRYPTED, FailureReason.UNREADABLE, FailureReason.TOO_LARGE},
+_PHOTO_FAILURES = frozenset(
+    {FailureReason.PHOTO_UNREADABLE, FailureReason.PHOTO_TOO_LARGE, FailureReason.PHOTO_INVALID},
+)
+_PERMANENT_FAILURES = (
+    frozenset({FailureReason.ENCRYPTED, FailureReason.UNREADABLE, FailureReason.TOO_LARGE})
+    | _PHOTO_FAILURES
 )
 _NOT_RETRIED_AUTOMATICALLY = frozenset(
     {FailureReason.INVALID_EXTRACTION, FailureReason.AI_LIMIT_REACHED},
@@ -190,6 +221,9 @@ _FAILURE_MESSAGES = {
     FailureReason.AI_LIMIT_REACHED: "se ha agotado el límite de uso de IA de la cuenta",
     FailureReason.INVALID_EXTRACTION: "la IA no ha devuelto una extracción válida",
     FailureReason.INTERNAL: "ha fallado el procesado del documento",
+    FailureReason.PHOTO_UNREADABLE: "la foto no se lee bien: hay que repetirla",
+    FailureReason.PHOTO_TOO_LARGE: "la foto tiene demasiados píxeles",
+    FailureReason.PHOTO_INVALID: "la foto está dañada o no se puede abrir",
 }
 
 
@@ -213,6 +247,7 @@ class SourceDocument:
     content_hash: ContentHash
     uploaded_at: datetime
     status: DocumentStatus
+    origin: DocumentOrigin = DocumentOrigin.PDF
     kind: DocumentKind | None = None
     text_source: TextSource | None = None
     discarded_as: OtherDocumentKind | None = None
@@ -240,6 +275,7 @@ class SourceDocument:
             raise InvalidSourceDocumentError("Solo un descartado es de clase «otro».")
         if not self._kept(self.failure, DocumentStatus.FAILED):
             raise InvalidSourceDocumentError("Solo un fallido, y siempre, lleva su motivo.")
+        self._check_origin()
         if not self._kept(self.extraction, *_EXTRACTED):
             raise InvalidSourceDocumentError("Solo un documento extraído tiene extracción.")
         origins = (self.extraction, self.failure, self.discarded_as)
@@ -260,6 +296,16 @@ class SourceDocument:
         if self.approved_at is not None and self.approved_at.tzinfo is None:
             raise InvalidSourceDocumentError("La fecha de aprobación debe llevar zona horaria.")
 
+    def _check_origin(self) -> None:
+        if (
+            self.failure is not None
+            and self.failure.is_photo_failure
+            and self.origin is not DocumentOrigin.PHOTO
+        ):
+            raise InvalidSourceDocumentError("Solo un documento de fotos falla por una foto.")
+        if self.origin is DocumentOrigin.SCAN and self.text_source is TextSource.PDF_TEXT:
+            raise InvalidSourceDocumentError("Un escaneado se lee con OCR.")
+
     def _kept(self, value: object, *own: DocumentStatus) -> bool:
         """``value`` está en sus estados (``own``) y en ninguno más, salvo en un excluido.
 
@@ -278,8 +324,11 @@ class SourceDocument:
         filename: str,
         content_hash: ContentHash,
         at: datetime,
+        origin: DocumentOrigin = DocumentOrigin.PDF,
     ) -> Self:
         """Documento recién subido (RF-IN-01). El duplicado (RF-IN-07) lo detecta el caso de uso."""
+        if origin is DocumentOrigin.SCAN:
+            raise InvalidSourceDocumentError("Un escaneado se sube como PDF y se sabe al leerlo.")
         return cls(
             id=id,
             tenant_id=tenant_id,
@@ -287,11 +336,16 @@ class SourceDocument:
             content_hash=content_hash,
             uploaded_at=at,
             status=DocumentStatus.UPLOADED,
+            origin=origin,
         )
 
     def mark_read(self, text_source: TextSource) -> Self:
+        """Texto leído. Un PDF cuyo texto sale del OCR pasa a ser un escaneado."""
         self._require(DocumentStatus.UPLOADED)
-        return replace(self, status=DocumentStatus.READ, text_source=text_source)
+        origin = self.origin
+        if origin is DocumentOrigin.PDF and text_source is TextSource.OCR:
+            origin = DocumentOrigin.SCAN
+        return replace(self, status=DocumentStatus.READ, text_source=text_source, origin=origin)
 
     def fail(self, reason: FailureReason) -> Self:
         """Un fallo de un documento no detiene los demás: queda aquí con su motivo."""
@@ -445,6 +499,20 @@ class SourceDocument:
         if self.status not in allowed:
             msg = f"No se puede pasar desde el estado «{self.status}»."
             raise InvalidDocumentTransitionError(msg)
+
+
+def photo_document_filename(at: datetime, sheets: int) -> str:
+    """Nombre de un documento de fotos (``docs/10`` §4, C4): las de la cámara no traen uno útil.
+
+    «Foto del 23-12-2026, 2 hojas», con la fecha de España. Con guiones y no
+    con barras: el nombre no admite ``/`` (``_check_filename``), porque también
+    es el de la descarga del PDF.
+    """
+    if not 1 <= sheets <= MAX_PHOTOS_PER_DOCUMENT:
+        msg = f"Un documento lleva de 1 a {MAX_PHOTOS_PER_DOCUMENT} fotos."
+        raise InvalidSourceDocumentError(msg)
+    count = "1 hoja" if sheets == 1 else f"{sheets} hojas"
+    return f"Foto del {spain_date(at):%d-%m-%Y}, {count}"
 
 
 def _check_filename(filename: str) -> None:

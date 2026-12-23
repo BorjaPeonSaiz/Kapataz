@@ -12,6 +12,7 @@ from dataclasses import replace
 from uuid import UUID, uuid4
 
 from kapataz.application.ports.ingestion import ExtractedDocument, Interpretation
+from kapataz.application.ports.photos import PhotoConverterPort
 from kapataz.application.use_cases.ingest_document import IngestDocument, IngestionResult
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
@@ -30,6 +31,16 @@ PERSONAL_NIF = "12345678Z"
 def pdf_bytes(marker: str | None = None) -> bytes:
     """Un PDF (por la firma) distinto cada vez: el hash no se repite entre pruebas."""
     return f"%PDF-1.7\n% {marker or uuid4()}\n%%EOF\n".encode()
+
+
+def jpeg_bytes(marker: str | None = None) -> bytes:
+    """Una foto JPEG (por la firma) distinta cada vez. No se decodifica en la API."""
+    return b"\xff\xd8\xff\xe0" + f"{marker or uuid4()}".encode()
+
+
+def png_bytes(marker: str | None = None) -> bytes:
+    """Una foto PNG (por la firma) distinta cada vez."""
+    return b"\x89PNG\r\n\x1a\n" + f"{marker or uuid4()}".encode()
 
 
 def log_in(h: Harness, email: str) -> TenantId:
@@ -74,14 +85,18 @@ def process(
     tenant_id: TenantId,
     document_id: str,
     outcome: Interpretation | Exception | None = None,
+    *,
+    photos: PhotoConverterPort | None = None,
+    pdf: FakePdfText | None = None,
 ) -> IngestionResult:
     """Hace lo que haría el worker con la tarea del documento."""
     interpreted = outcome if outcome is not None else ExtractedDocument(model_extraction())
     ingest = IngestDocument(
         h.uow_factory,
         h.storage,
-        ReadDocumentText(FakePdfText(["FACTURA 2025-0042", "Total 1.210,00"]), FakeOcr()),
+        ReadDocumentText(pdf or FakePdfText(["FACTURA 2025-0042", "Total 1.210,00"]), FakeOcr()),
         ScriptedInterpreter(interpreted),
+        photos=photos,
     )
     return asyncio.run(
         ingest.execute(tenant_id, SourceDocumentId(UUID(document_id)), final_attempt=True)

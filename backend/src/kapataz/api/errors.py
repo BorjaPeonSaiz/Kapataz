@@ -109,6 +109,10 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "no-es-un-pdf": (415, "El fichero no es un PDF."),
     "pdf-demasiado-grande": (413, "El PDF pasa de 20 MiB."),
     "demasiados-ficheros": (422, "Se suben de 1 a 2 ficheros cada vez."),
+    # Fotos de documentos (Bloque 9b, docs/10 §2).
+    "foto-no-admitida": (415, "Solo se admiten fotos en JPEG o PNG."),
+    "foto-demasiado-grande": (413, "Una foto pasa de 8 MiB."),
+    "demasiadas-fotos": (422, "Un documento lleva de 1 a 5 fotos."),
     "cambio-de-estado-de-documento-no-permitido": (
         409,
         "El documento no admite ese cambio en su estado actual.",

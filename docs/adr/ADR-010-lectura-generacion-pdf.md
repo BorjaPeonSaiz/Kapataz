@@ -5,6 +5,7 @@
 - **Modificado:** 2026-11-29. Espacio de una subida (S4-01): 2 PDF por petición, 4 subidas a la vez y `TMPDIR` de 192 MiB; los huecos piden sesión y son como mucho 2 por cuenta (S4-13). Tope de texto enviado a Claude y tiempo máximo de la ingesta (S4-02).
 - **Modificado:** 2026-12-16. Borja aprueba que el PDF de un documento emitido o enviado no cambie después (D11 de la propuesta 02). Ver «Generación: precisiones del Bloque 8». Sigue aceptado.
 - **Modificado:** 2026-12-23. Fotos de documentos (Bloque 9b, fase 1): formatos, límites, conversión a PDF en el worker y borrado del original. Ver «Lectura de fotos: precisiones del Bloque 9b». Sigue aceptado.
+- **Modificado:** 2026-12-23. Lo que fijó la programación de las fotos (Bloque 9b, fase 3): ver «Lectura de fotos: lo que fijó la fase 3». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-IN-01, RF-IN-03, RF-IN-04, RF-IN-05, RF-IN-06, RF-IN-10, RF-PR-06, RF-FA-07, RN-11, RN-F-09, RNF-01, RNF-05, RNF-06
 
@@ -95,6 +96,16 @@ La decisión no cambia: una foto se convierte en PDF en nuestro servidor y sigue
 - **Revisión:** un documento de fotos pasa siempre por la revisión completa, nunca por la confirmación rápida (D3), al menos hasta medir su acierto.
 - **Sin corrección de perspectiva** (D7). Si la medida sale mal, se consulta a Borja la dependencia de OpenCV.
 - **Aviso legal:** al subir la primera foto, la app avisa de que la copia no sustituye al papel (art. 7 de la Orden EHA/962/2007; pendiente del asesor, `docs/pendientes.md`).
+
+### Lectura de fotos: lo que fijó la fase 3 (23/12/2026)
+
+La decisión no cambia. Al programarla se ha fijado esto:
+
+- **Subida:** `POST /api/documents/photos`, campo `photos`, de 1 a 5. Una foto que no vale (firma que no es JPEG ni PNG, más de 8 MiB) rechaza la subida entera con su problema (415, 413 o 422): sin una hoja, el documento estaría incompleto. Comparte los huecos de la subida de PDF (`UploadSlotsMiddleware` con `extra_paths`) y su cuerpo máximo es el mismo, así que el `TMPDIR` de 192 MiB sigue bastando.
+- **Hasta convertirlas,** las fotos se guardan juntas en un solo fichero de la cuenta (espacio `fotos`, formato propio en `application/photo_bundle.py`), que se guarda de forma atómica y se borra de una vez. El worker lo borra pase lo que pase con la conversión, también ante un error inesperado: entonces el documento acaba en `photo_invalid`, sin reintento, porque ya no hay fotos.
+- **Proceso aislado:** la operación `photos` de `sandbox.py`, lanzada con el mismo cliente que la lectura de PDF (`sandbox_client.py`). Pillow solo abre JPEG y PNG (`formats=`), así que la CVE-2026-137940 de TIFF no se alcanza; los píxeles se miran en la cabecera, y una cabecera de más de 100 Mpx (`DecompressionBombError` al abrirla) también es `photo_too_large`. El tiempo agotado o el proceso muerto por sus límites son `photo_invalid`. El PDF sale de Pillow sin `/Info` (ni fechas) ni XMP, a 300 ppp por página, y con una imagen nueva hecha solo con los píxeles. Pillow pasa a la lista de import-linter: solo lo importa `infrastructure.pdf`.
+- **Confianza:** la de una página es la media de la columna `conf` del TSV de Tesseract en las palabras con texto, y 0 si no reconoce ninguna. Solo se aplica a los documentos de fotos. El umbral provisional, hasta la primera medida, es 60 (`MIN_PHOTO_OCR_CONFIDENCE`).
+- **Origen:** `source_documents.origin` (`pdf`, `scan`, `photo`; migración 0029) y en el listado de la API. Nombre del documento: «Foto del 23-12-2026, 2 hojas», con guiones, porque el nombre no admite `/`.
 
 Verificación, en el bloque: una foto con GPS en el EXIF genera un PDF sin metadatos y la foto ya no está en el almacenamiento, también tras un fallo (`req("RF-IN-10")`); una foto de más de 50 Mpx y un PNG con una cabecera falsa se rechazan sin decodificarlos (`req("RF-IN-01")`); a `FakeLlm` solo llega texto también desde una foto (`req("RN-11")`); y una foto de una página se ingiere en menos de 30 s (`req("RNF-05")`).
 

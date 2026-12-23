@@ -49,7 +49,11 @@ FailureValue = Literal[
     "ai_limit_reached",
     "invalid_extraction",
     "internal",
+    "photo_unreadable",
+    "photo_too_large",
+    "photo_invalid",
 ]
+OriginValue = Literal["pdf", "scan", "photo"]
 ReviewReasonCodeValue = Literal[
     "linea_no_cuadra",
     "base_no_cuadra",
@@ -99,6 +103,12 @@ class DocumentSummaryOut(BaseModel):
     id: UUID
     filename: str
     status: DocumentStatusValue
+    origin: OriginValue = Field(
+        description=(
+            "Cómo llegó: `pdf`, `scan` (un PDF cuyo texto salió del OCR) o `photo` (fotos "
+            "convertidas en PDF en el servidor, RF-IN-10)."
+        )
+    )
     kind: DocumentKindValue | None
     uploaded_at: datetime
     approved_at: datetime | None

@@ -25,6 +25,7 @@ from kapataz.domain.documents.review import (
     SuspiciousContentSource,
 )
 from kapataz.domain.documents.source_document import (
+    DocumentOrigin,
     DocumentStatus,
     FailureReason,
     OtherDocumentKind,
@@ -298,7 +299,10 @@ def test_un_aprobado_no_se_corrige_se_excluye_y_se_reabre() -> None:
 def test_un_fallido_se_excluye_y_al_reabrirlo_vuelve_a_fallido(
     reason: FailureReason, *, before_reading: bool
 ) -> None:
-    failed = (uploaded() if before_reading else read()).fail(reason)
+    # Un fallo de foto solo lo tiene un documento de fotos, leído con OCR.
+    origin = DocumentOrigin.PHOTO if reason.is_photo_failure else DocumentOrigin.PDF
+    source = TextSource.OCR if reason.is_photo_failure else TextSource.PDF_TEXT
+    failed = (uploaded(origin=origin) if before_reading else read(source, origin)).fail(reason)
     excluded = failed.exclude()
     assert excluded.status is Status.EXCLUDED
     assert excluded.failure is reason

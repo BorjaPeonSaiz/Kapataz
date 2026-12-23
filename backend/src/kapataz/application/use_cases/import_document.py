@@ -1,4 +1,4 @@
-"""Importar un PDF: alta del documento, su fichero y su tarea de ingesta (RF-IN-01, RF-IN-07).
+"""Importar un PDF o unas fotos: alta del documento, su fichero y su ingesta (RF-IN-01, RF-IN-07).
 
 Una transacción: se comprueba el duplicado, se guarda el fichero, se da de
 alta el documento y se encola su ingesta (ADR-026). Si algo falla, no queda ni
@@ -13,10 +13,16 @@ cuenta, el mismo PDF es otro documento: la huella no se cruza entre cuentas.
 
 El nombre del fichero es dato: se valida en el dominio y se enseña, pero no
 forma la ruta del fichero (``FileStoragePort``).
+
+Unas fotos (ADR-010) son un documento: su huella es la de las fotos en orden
+y su nombre, «Foto del …, N hojas». Se guardan juntas en un fichero
+(``photo_bundle``) hasta que la ingesta las convierte en el PDF del documento.
 """
 
+from collections.abc import Sequence
 from uuid import uuid4
 
+from kapataz.application.photo_bundle import pack_photos
 from kapataz.application.ports.file_storage import FileKey, FileNamespace, FileStoragePort
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.domain.accounts.model import TenantId
@@ -24,12 +30,21 @@ from kapataz.domain.clock import Clock
 from kapataz.domain.documents.content_hash import ContentHash
 from kapataz.domain.documents.errors import DuplicateDocumentError
 from kapataz.domain.documents.ids import SourceDocumentId
-from kapataz.domain.documents.source_document import SourceDocument
+from kapataz.domain.documents.source_document import (
+    DocumentOrigin,
+    SourceDocument,
+    photo_document_filename,
+)
 
 
 def source_file_key(document: SourceDocument) -> FileKey:
     """Clave del PDF de un documento: su cuenta y su id, nunca su nombre."""
     return FileKey(document.tenant_id, FileNamespace.SOURCE_DOCUMENTS, document.id)
+
+
+def photos_file_key(document: SourceDocument) -> FileKey:
+    """Clave de las fotos de un documento, hasta que se convierten en su PDF."""
+    return FileKey(document.tenant_id, FileNamespace.SOURCE_PHOTOS, document.id)
 
 
 class ImportDocument:
@@ -48,7 +63,25 @@ class ImportDocument:
             content_hash=ContentHash.of(content),
             at=self._clock.now(),
         )
-        key = source_file_key(document)
+        return await self._store(document, source_file_key(document), content)
+
+    async def execute_photos(self, tenant_id: TenantId, photos: Sequence[bytes]) -> SourceDocument:
+        """Un documento de fotos, una por hoja y en orden. Las comprueba ``ImportPhotos``."""
+        now = self._clock.now()
+        document = SourceDocument.upload(
+            id=SourceDocumentId(uuid4()),
+            tenant_id=tenant_id,
+            filename=photo_document_filename(now, len(photos)),
+            content_hash=ContentHash.of_photos(photos),
+            at=now,
+            origin=DocumentOrigin.PHOTO,
+        )
+        return await self._store(document, photos_file_key(document), pack_photos(photos))
+
+    async def _store(
+        self, document: SourceDocument, key: FileKey, content: bytes
+    ) -> SourceDocument:
+        tenant_id = document.tenant_id
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
             existing = await uow.documents.find_by_hash(document.content_hash)

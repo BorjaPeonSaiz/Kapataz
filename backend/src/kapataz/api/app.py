@@ -146,6 +146,7 @@ def create_app(
     app.add_middleware(
         UploadSlotsMiddleware,
         path=documents.UPLOAD_PATH,
+        extra_paths=(documents.PHOTOS_UPLOAD_PATH,),
         total=documents.MAX_CONCURRENT_UPLOADS,
         per_account=documents.MAX_CONCURRENT_UPLOADS_PER_ACCOUNT,
         wait_seconds=documents.UPLOAD_SLOT_WAIT_SECONDS,
@@ -164,6 +165,7 @@ def create_app(
         default_limit=DEFAULT_BODY_LIMIT_BYTES,
         limits={
             documents.UPLOAD_PATH: documents.MAX_UPLOAD_BODY_BYTES,
+            documents.PHOTOS_UPLOAD_PATH: documents.MAX_PHOTOS_BODY_BYTES,
             transcriptions.TRANSCRIPTIONS_PATH: MAX_AUDIO_BYTES,
         },
         problems={transcriptions.TRANSCRIPTIONS_PATH: AudioTooLargeError.slug},

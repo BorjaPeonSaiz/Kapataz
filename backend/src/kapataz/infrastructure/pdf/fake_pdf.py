@@ -1,4 +1,4 @@
-"""FakePdfText, FakeOcr y FakePdfRender: PDF y OCR deterministas para pruebas (ADR-008)."""
+"""FakePdfText, FakeOcr, FakePdfRender y FakePhotoConverter: dobles deterministas (ADR-008)."""
 
 from collections.abc import Mapping, Sequence
 
@@ -14,6 +14,7 @@ from kapataz.application.ports.pdf import (
     TextWord,
 )
 from kapataz.application.ports.pdf_render import CommercialDocument
+from kapataz.application.ports.photos import PhotoRejectedError, PhotoRejectionReason
 
 FAKE_PNG_PREFIX = b"fake-png:"
 
@@ -72,7 +73,10 @@ class FakePdfText:
 
 
 class FakeOcr:
-    """Devuelve un texto fijo por página. ``fail`` simula un OCR que no responde."""
+    """Devuelve un texto fijo por página. ``fail`` simula un OCR que no responde.
+
+    ``confidence`` es la confianza de cada página (por defecto, 95).
+    """
 
     def __init__(
         self,
@@ -80,10 +84,12 @@ class FakeOcr:
         *,
         fail: bool = False,
         words: Mapping[int, Sequence[TextWord]] | None = None,
+        confidence: Mapping[int, float] | None = None,
     ) -> None:
         self._texts = dict(texts or {})
         self._fail = fail
         self._words = {number: tuple(items) for number, items in (words or {}).items()}
+        self._confidence = dict(confidence or {})
         self.received: list[int] = []
 
     async def recognize(self, image: PageImage) -> RecognizedText:
@@ -91,7 +97,9 @@ class FakeOcr:
         if self._fail:
             raise OcrError("FakeOcr: fallo simulado.")
         return RecognizedText(
-            self._texts.get(image.page_number, ""), self._words.get(image.page_number, ())
+            self._texts.get(image.page_number, ""),
+            self._words.get(image.page_number, ()),
+            self._confidence.get(image.page_number, 95.0),
         )
 
 
@@ -104,3 +112,17 @@ class FakePdfRender:
     async def render(self, document: CommercialDocument) -> bytes:
         self.documents.append(document)
         return b"%PDF-1.4 fake " + (document.number or "borrador").encode()
+
+
+class FakePhotoConverter:
+    """Guarda las fotos que recibe y devuelve un PDF de pega. ``reject`` simula un rechazo."""
+
+    def __init__(self, *, reject: PhotoRejectionReason | None = None) -> None:
+        self._reject = reject
+        self.received: list[tuple[bytes, ...]] = []
+
+    async def to_pdf(self, photos: Sequence[bytes]) -> bytes:
+        self.received.append(tuple(photos))
+        if self._reject is not None:
+            raise PhotoRejectedError(self._reject)
+        return b"%PDF-1.4 fake fotos " + str(len(photos)).encode()

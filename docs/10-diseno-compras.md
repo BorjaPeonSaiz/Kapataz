@@ -88,7 +88,7 @@ Se abre tras la primera foto. Una hoja inferior en el móvil y un diálogo en el
 ## 4. Listado
 
 - **Clase en la fila:** «Factura», «Presupuesto», «Factura de proveedor», «Albarán», «Presupuesto o tarifa de proveedor», «Otro». Los de proveedor llevan la insignia «Compra» al aprobarse, en lugar de «Del histórico».
-- **Origen:** las fotos llevan un icono de cámara junto al nombre, con texto oculto «Foto». El nombre de un documento de fotos es «Foto del 23/12/2026, 2 hojas» (C4), porque las fotos de la cámara no traen un nombre útil.
+- **Origen:** las fotos llevan un icono de cámara junto al nombre, con texto oculto «Foto». El nombre de un documento de fotos es «Foto del 23-12-2026, 2 hojas» (C4), porque las fotos de la cámara no traen un nombre útil. Con guiones: el nombre de un documento no admite `/`, porque también es el de la descarga del PDF (fase 3).
 - **«Repite la foto»:** un documento `failed` con `photo_unreadable` lleva el chip «Repite la foto» (tono warning, no danger: no es un error del usuario ni del sistema). Abierto, explica qué hacer (apartado 7) con el botón primario «Hacer otra foto», que abre la hoja de fotos. El documento fallido se puede quitar de la lista.
 - **Filtros:** se añade «Compras» a las fichas de filtro (documentos de proveedor en cualquier estado). Los demás no cambian.
 

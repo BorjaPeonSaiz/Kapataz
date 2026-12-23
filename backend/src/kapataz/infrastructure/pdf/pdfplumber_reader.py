@@ -1,19 +1,15 @@
 """PdfPlumberReader: texto con pdfplumber y rasterización con pypdfium2, en un proceso aislado.
 
 Cada lectura lanza ``kapataz.infrastructure.pdf.sandbox`` en un proceso nuevo
-con límites de tiempo y de memoria (T-42). Arrancarlo cuesta unas décimas de
-segundo, poco frente a los 30 s de RNF-05, y a cambio un PDF hostil no puede
-bloquear ni tumbar el worker. El proceso va en un grupo propio y, al agotar el
-tiempo o al cancelar, se mata el grupo entero (``untrusted_process.py``).
+con límites de tiempo y de memoria (T-42, ``sandbox_client.py``). Arrancarlo
+cuesta unas décimas de segundo, poco frente a los 30 s de RNF-05, y a cambio
+un PDF hostil no puede bloquear ni tumbar el worker. El proceso va en un grupo
+propio y, al agotar el tiempo o al cancelar, se mata el grupo entero
+(``untrusted_process.py``).
 """
 
-import asyncio
 import base64
 import binascii
-import json
-import math
-import os
-import sys
 from collections.abc import Sequence
 from dataclasses import asdict
 from typing import Any
@@ -30,18 +26,19 @@ from kapataz.application.ports.pdf import (
     PdfText,
     TextWord,
 )
-from kapataz.infrastructure.pdf.untrusted_process import NEW_SESSION, kill_process_group
+from kapataz.infrastructure.pdf.sandbox_client import (
+    SandboxCrashedError,
+    SandboxOutputError,
+    SandboxTimeoutError,
+    run_sandbox,
+)
 from kapataz.infrastructure.pdf.words import word_box
 
 _log = structlog.get_logger(__name__)
 
-SANDBOX_MODULE = "kapataz.infrastructure.pdf.sandbox"
 # La cabecera %PDF- puede ir precedida de basura; los lectores la buscan en el
 # primer KiB, como pdfminer y PDFium.
 _HEADER_WINDOW = 1024
-# Entorno mínimo del proceso aislado: no hereda los secretos de la app (clave
-# de la API de Claude, de sesión...). SYSTEMROOT lo necesita Python en Windows.
-_INHERITED_ENV = ("PATH", "SYSTEMROOT", "LANG", "LC_ALL")
 
 
 class PdfPlumberReader:
@@ -98,45 +95,20 @@ class PdfPlumberReader:
     async def _run(
         self, operation: str, data: bytes, limit_seconds: float, pages: list[int]
     ) -> dict[str, Any]:
-        limits = asdict(self._limits)
-        # El tiempo de CPU es un tope de respaldo del de reloj, que es el que manda.
-        limits["cpu_seconds"] = math.ceil(limit_seconds) + 1
-        request = json.dumps({"limits": limits, "pages": pages})
-        process = await asyncio.create_subprocess_exec(
-            sys.executable,
-            "-I",
-            "-m",
-            SANDBOX_MODULE,
-            operation,
-            request,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-            env={name: os.environ[name] for name in _INHERITED_ENV if name in os.environ},
-            start_new_session=NEW_SESSION,
-        )
         try:
-            stdout, _ = await asyncio.wait_for(process.communicate(data), limit_seconds)
-        except TimeoutError:
-            await kill_process_group(process)
+            result = await run_sandbox(
+                operation, data, asdict(self._limits), limit_seconds, pages=pages
+            )
+        except SandboxTimeoutError:
             _log.warning("pdf_rechazado", motivo="tiempo_agotado")
             raise PdfRejectedError(PdfRejectionReason.TOO_COMPLEX) from None
-        except BaseException:
-            # Cancelación de la tarea: ni el proceso ni nada de su grupo se
-            # quedan huérfanos.
-            await kill_process_group(process)
-            raise
-        if process.returncode != 0 or not stdout:
+        except SandboxCrashedError:
             # Muerto por RLIMIT_CPU, por falta de memoria al arrancar o por el
             # sistema: el PDF ha agotado los recursos.
             _log.warning("pdf_rechazado", motivo="proceso_terminado")
-            raise PdfRejectedError(PdfRejectionReason.TOO_COMPLEX)
-        try:
-            result = json.loads(stdout)
-        except ValueError:
+            raise PdfRejectedError(PdfRejectionReason.TOO_COMPLEX) from None
+        except SandboxOutputError:
             raise PdfRejectedError(PdfRejectionReason.MALFORMED) from None
-        if not isinstance(result, dict):
-            raise PdfRejectedError(PdfRejectionReason.MALFORMED)
         if "rejected" in result:
             reason = _parse_reason(result["rejected"])
             # Solo el motivo y el nombre de la excepción: nunca contenido del PDF.

@@ -57,6 +57,10 @@ from kapataz.application.use_cases.documents.import_documents import (
     ImportOutcome,
     Rejected,
 )
+from kapataz.application.use_cases.documents.import_photos import (
+    MAX_PHOTO_BYTES,
+    MAX_PHOTOS_PER_UPLOAD,
+)
 from kapataz.application.use_cases.documents.list_documents import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
@@ -89,6 +93,11 @@ UPLOAD_PATH: Final = "/api/documents"
 #   importar: si la han cerrado mientras la subida esperaba hueco, 401 y no se
 #   importa nada (S4-19, Borja, 30/11/2026).
 MAX_UPLOAD_BODY_BYTES: Final = MAX_FILES_PER_UPLOAD * MAX_PDF_BYTES + 1024 * 1024
+# Las fotos de un documento (ADR-010, Bloque 9b): 5 × 8 MiB + 1 MiB, el mismo
+# cuerpo máximo que dos PDF, y con los mismos huecos (UploadSlotsMiddleware),
+# así que el disco temporal no cambia.
+PHOTOS_UPLOAD_PATH: Final = "/api/documents/photos"
+MAX_PHOTOS_BODY_BYTES: Final = MAX_PHOTOS_PER_UPLOAD * MAX_PHOTO_BYTES + 1024 * 1024
 MAX_CONCURRENT_UPLOADS: Final = 4
 MAX_CONCURRENT_UPLOADS_PER_ACCOUNT: Final = 2
 UPLOAD_SLOT_WAIT_SECONDS: Final = 30.0
@@ -146,6 +155,41 @@ async def upload_documents(
         rechazados=sum(isinstance(o, Rejected) for o in outcomes),
     )
     return UploadOut(items=[_upload_item(outcome) for outcome in outcomes])
+
+
+@router.post(
+    "/photos",
+    response_model=UploadOut,
+    summary="Sube las fotos de un documento",
+    description=(
+        f"multipart/form-data con 1 a {MAX_PHOTOS_PER_UPLOAD} fotos en `photos`, en el orden "
+        "de las hojas: forman un solo documento, con una página por foto (RF-IN-01). Responde "
+        "como la subida de PDF, con un solo elemento: `imported` o `duplicate` (las mismas "
+        "fotos en el mismo orden, RF-IN-07). Una foto que no vale rechaza la subida entera: "
+        "`/problemas/foto-no-admitida` (415, no es JPEG ni PNG por su contenido), "
+        f"`/problemas/foto-demasiado-grande` (413, más de {MAX_PHOTO_BYTES} bytes) o "
+        "`/problemas/demasiadas-fotos` (422). El servidor convierte las fotos en el PDF del "
+        "documento, sin sus metadatos, y las borra (RF-IN-10). Comparte los huecos de la "
+        f"subida de PDF; un cuerpo de más de {MAX_PHOTOS_BODY_BYTES} bytes se corta sin "
+        "leerlo (413)."
+    ),
+    responses=problem_openapi_responses(401, 403, 413, 415, 422, 429),
+)
+async def upload_photos(
+    photos: Annotated[list[UploadFile], File(description="Las fotos, una por hoja y en orden.")],
+    request: Request,
+    services: Services,
+) -> UploadOut:
+    _bind("import_photos")
+    # Igual que la subida de PDF (S4-19): la sesión, otra vez con el cuerpo leído.
+    user = await authenticate_request(request, services, recheck=True)
+    outcome = await services.import_photos.execute(user.tenant_id, photos)
+    _log.info(
+        "fotos_subidas",
+        fotos=len(photos),
+        duplicado=isinstance(outcome, AlreadyImported),
+    )
+    return UploadOut(items=[_upload_item(outcome)])
 
 
 def _upload_item(outcome: ImportOutcome) -> UploadItemOut:

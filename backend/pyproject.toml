@@ -286,6 +286,7 @@ forbidden_modules = [
     "pdfminer",
     "pypdfium2",
     "reportlab",
+    "PIL",
     "xlsxwriter",
     "presidio_analyzer",
     "spacy",
@@ -316,6 +317,7 @@ forbidden_modules = [
     "pdfminer",
     "pypdfium2",
     "reportlab",
+    "PIL",
     "xlsxwriter",
     "presidio_analyzer",
     "spacy",
@@ -329,7 +331,7 @@ forbidden_modules = [
 [[tool.importlinter.contracts]]
 name = "Solo infrastructure.pdf abre y genera PDF (ADR-010, T-42)"
 type = "protected"
-protected_modules = ["pdfplumber", "pdfminer", "pypdfium2", "reportlab"]
+protected_modules = ["pdfplumber", "pdfminer", "pypdfium2", "reportlab", "PIL"]
 allowed_importers = ["kapataz.infrastructure.pdf"]
 
 # RF-FA-09: la regla de los textos peligrosos de una hoja de cálculo vive en ese

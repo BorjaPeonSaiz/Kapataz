@@ -18,6 +18,9 @@ class FileNamespace(StrEnum):
     """Tipo de fichero. El valor forma parte de la ruta: no se renombra."""
 
     SOURCE_DOCUMENTS = "documentos"
+    # Las fotos de un documento, juntas, hasta que el worker las convierte en
+    # su PDF y las borra (RF-IN-10).
+    SOURCE_PHOTOS = "fotos"
 
 
 @dataclass(frozen=True, slots=True)

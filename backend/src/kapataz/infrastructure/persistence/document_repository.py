@@ -42,6 +42,7 @@ from kapataz.domain.documents.ids import (
 )
 from kapataz.domain.documents.review import SuspiciousContent, SuspiciousContentSource
 from kapataz.domain.documents.source_document import (
+    DocumentOrigin,
     DocumentStatus,
     FailureReason,
     OtherDocumentKind,
@@ -174,6 +175,7 @@ class SqlSourceDocumentRepository:
             row.id,
             row.filename,
             row.status,
+            row.origin,
             row.kind,
             row.discarded_as,
             row.failure,
@@ -211,11 +213,13 @@ class SqlSourceDocumentRepository:
                 approved_at=approved_at,
                 extraction=None if extraction_id is None else extractions[extraction_id],
                 suspicious_content=_suspicious_content(suspicious_content),
+                origin=DocumentOrigin(origin),
             )
             for (
                 row_id,
                 filename,
                 status,
+                origin,
                 kind,
                 discarded_as,
                 failure,
@@ -460,6 +464,7 @@ def _document_values(document: SourceDocument) -> dict[str, Any]:
         "tenant_id": document.tenant_id,
         "content_hash": document.content_hash.value,
         "status": document.status.value,
+        "origin": document.origin.value,
         "kind": None if document.kind is None else document.kind.value,
         "text_source": None if document.text_source is None else document.text_source.value,
         "discarded_as": None if document.discarded_as is None else document.discarded_as.value,
@@ -482,6 +487,7 @@ def _to_document(row: SourceDocumentRow, extraction: Extraction | None) -> Sourc
         content_hash=ContentHash(row.content_hash),
         uploaded_at=row.uploaded_at,
         status=DocumentStatus(row.status),
+        origin=DocumentOrigin(row.origin),
         kind=None if row.kind is None else DocumentKind(row.kind),
         text_source=None if row.text_source is None else TextSource(row.text_source),
         discarded_as=None if row.discarded_as is None else OtherDocumentKind(row.discarded_as),

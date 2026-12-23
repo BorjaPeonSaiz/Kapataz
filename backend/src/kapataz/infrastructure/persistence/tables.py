@@ -890,6 +890,8 @@ class SourceDocumentRow(Base):
     filename: Mapped[str] = mapped_column(String(255))
     content_hash: Mapped[str] = mapped_column(CHAR(64))
     status: Mapped[str] = mapped_column(String(16))
+    # pdf, scan o photo (migración 0029).
+    origin: Mapped[str] = mapped_column(String(8))
     kind: Mapped[str | None] = mapped_column(String(16))
     text_source: Mapped[str | None] = mapped_column(String(16))
     discarded_as: Mapped[str | None] = mapped_column(String(32))

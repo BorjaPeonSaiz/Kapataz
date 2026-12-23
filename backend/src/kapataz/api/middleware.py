@@ -262,8 +262,9 @@ Authenticate = Callable[[Request], Awaitable[AuthenticatedUser]]
 class UploadSlotsMiddleware:
     """Huecos de una subida: quién lee el cuerpo y cuántas a la vez.
 
-    Solo para ``POST`` a ``path``: la de documentos (S4-13) y la de audio
-    (S9-07), cada una con sus huecos. En la de documentos, el parser multipart
+    Solo para ``POST`` a ``path`` y a ``extra_paths``, que comparten los mismos
+    huecos: la de documentos (S4-13) con la de fotos (ADR-010, Bloque 9b), y
+    la de audio (S9-07) con los suyos. En la de documentos, el parser multipart
     lee el cuerpo entero al disco temporal antes de que FastAPI resuelva
     ``CurrentUser``; en la de audio, el cuerpo se lee a memoria. Aquí, antes
     de leer nada:
@@ -296,9 +297,11 @@ class UploadSlotsMiddleware:
         per_account: int,
         wait_seconds: float,
         authenticate: Authenticate,
+        extra_paths: Iterable[str] = (),
     ) -> None:
         self.app = app
         self._path = path
+        self._paths = frozenset({path, *extra_paths})
         self._slots = asyncio.Semaphore(total)
         self._per_account = per_account
         self._by_account: dict[TenantId, int] = {}
@@ -306,7 +309,7 @@ class UploadSlotsMiddleware:
         self._authenticate = authenticate
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] != self._path:
+        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] not in self._paths:
             await self.app(scope, receive, send)
             return
         try:

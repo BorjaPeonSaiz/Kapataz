@@ -117,7 +117,9 @@ def parse_tsv_and_text(output: str, dpi: int) -> RecognizedText:
     """Separa la tabla TSV y el texto de una pasada con ``tsv txt``. ValueError si no cuadra.
 
     Las cajas del TSV van en píxeles de la imagen; se pasan a puntos PDF con
-    los ``dpi`` de la rasterización.
+    los ``dpi`` de la rasterización. La confianza de la página es la media de
+    la de sus palabras con texto (columna ``conf``, de 0 a 100; Tesseract da
+    -1 a lo que no es una palabra), y 0 si no reconoce ninguna.
     """
     if dpi <= 0:
         raise ValueError("dpi")
@@ -125,12 +127,16 @@ def parse_tsv_and_text(output: str, dpi: int) -> RecognizedText:
     if not lines or lines[0].rstrip("\r") != TSV_HEADER:
         raise ValueError("cabecera")
     words: list[TextWord] = []
+    confidences: list[float] = []
     index = 1
     while index < len(lines) and "\t" in lines[index]:
         columns = lines[index].rstrip("\r").split("\t")
         if len(columns) != _TSV_COLUMNS:
             raise ValueError("columnas")
         if columns[0] == _WORD_LEVEL:
+            confidence = float(columns[10])
+            if confidence >= 0 and columns[11].strip():
+                confidences.append(min(confidence, 100.0))
             left, top, width, height = (int(value) for value in columns[6:10])
             scale = _POINTS_PER_INCH / dpi
             word = word_box(
@@ -144,4 +150,5 @@ def parse_tsv_and_text(output: str, dpi: int) -> RecognizedText:
                 words.append(word)
         index += 1
     text = "\n".join(lines[index:])
-    return RecognizedText(text, tuple(words))
+    mean = sum(confidences) / len(confidences) if confidences else 0.0
+    return RecognizedText(text, tuple(words), round(mean, 2))

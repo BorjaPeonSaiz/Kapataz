@@ -1,4 +1,4 @@
-"""Proceso aislado que abre un PDF no confiable (T-42, LC-D).
+"""Proceso aislado que abre un PDF o unas fotos no confiables (T-42, LC-D).
 
 ``PdfPlumberReader`` lo lanza con ``python -m kapataz.infrastructure.pdf.sandbox``
 para cada documento: el PDF entra por la entrada estándar y el resultado sale en
@@ -17,6 +17,14 @@ esos límites; queda el tiempo de reloj que aplica el padre.
 Nunca escribe en la salida nada del contenido salvo el texto extraído, las
 cajas de sus palabras y los metadatos (``/Info`` y XMP, acotados), y los
 errores solo llevan el motivo tipado y el nombre de la excepción.
+
+Fotos (operación ``photos``, ADR-010, RF-IN-10)
+    Las fotos de un documento entran seguidas por la entrada estándar, con sus
+    longitudes en la petición, y sale el PDF que las sustituye: una página por
+    foto, en escala de grises, con el contraste ajustado, girada según su EXIF,
+    con ``max_side`` píxeles de lado mayor como mucho y sin metadatos (ni el
+    EXIF de la foto ni las fechas del PDF). Solo se abren JPEG y PNG, y antes
+    de decodificar se miran los píxeles que dice la cabecera.
 
 Criterio de página escaneada
     Una página necesita OCR si su capa de texto tiene menos de
@@ -50,6 +58,10 @@ _TOO_MANY_PAGES = "demasiadas_paginas"
 _PAGE_TOO_LARGE = "pagina_demasiado_grande"
 _TOO_MUCH_TEXT = "demasiado_texto"
 _TOO_COMPLEX = "demasiado_complejo"
+# Los de PhotoRejectionReason.
+_PHOTO_TOO_LARGE = "foto_demasiado_grande"
+_PHOTO_INVALID = "foto_no_valida"
+_PHOTO_FORMATS = ("JPEG", "PNG")
 
 
 class _RejectedError(Exception):
@@ -273,24 +285,94 @@ def _render(data: bytes, page_numbers: Sequence[int], limits: dict[str, Any]) ->
     return {"images": images}
 
 
-def run(operation: str, data: bytes, limits: dict[str, Any], page_numbers: Sequence[int]) -> str:
+def _split_photos(data: bytes, sizes: Sequence[int]) -> list[bytes]:
+    if not sizes or any(size <= 0 for size in sizes) or sum(sizes) != len(data):
+        raise _RejectedError(_PHOTO_INVALID)
+    photos, position = [], 0
+    for size in sizes:
+        photos.append(data[position : position + size])
+        position += size
+    return photos
+
+
+def _photo_page(data: bytes, limits: dict[str, Any]) -> Any:  # noqa: ANN401 - Image de Pillow
+    """Una foto como página: abierta solo si es JPEG o PNG y no pasa de ``max_pixels``."""
+    from PIL import Image, ImageOps  # noqa: PLC0415 - después de fijar los límites
+
+    # Si algo decodificara más de la cuenta, Pillow corta con
+    # DecompressionBombError al doble de esto.
+    Image.MAX_IMAGE_PIXELS = limits["max_pixels"]
+    try:
+        image = Image.open(io.BytesIO(data), formats=_PHOTO_FORMATS)
+    except Image.DecompressionBombError:
+        # Más del doble de ``max_pixels`` en la cabecera: tampoco se decodifica.
+        raise _RejectedError(_PHOTO_TOO_LARGE) from None
+    width, height = image.size
+    if width <= 0 or height <= 0:
+        raise _RejectedError(_PHOTO_INVALID)
+    if width * height > limits["max_pixels"]:
+        # Visto en la cabecera: la foto no se decodifica.
+        raise _RejectedError(_PHOTO_TOO_LARGE)
+    side = limits["max_side"]
+    # En un JPEG, decodifica ya reducida (1/2, 1/4 o 1/8) y en grises: menos
+    # memoria y menos CPU. En un PNG no hace nada.
+    image.draft("L", (side, side))
+    gray = ImageOps.exif_transpose(image.convert("L"))
+    gray.thumbnail((side, side))
+    gray = ImageOps.autocontrast(gray, cutoff=1)
+    # Una imagen nueva con solo los píxeles: nada del EXIF ni de los
+    # fragmentos de texto de la foto llega al PDF.
+    return Image.frombytes("L", gray.size, gray.tobytes())
+
+
+def _photos_to_pdf(data: bytes, sizes: Sequence[int], limits: dict[str, Any]) -> dict[str, Any]:
+    # Un fallo del decodificador lo convierte ``run`` en foto no válida, o
+    # demasiado grande si agota la memoria.
+    pages = [_photo_page(photo, limits) for photo in _split_photos(data, sizes)]
+    buffer = io.BytesIO()
+    pages[0].save(
+        buffer,
+        format="PDF",
+        save_all=True,
+        append_images=pages[1:],
+        resolution=float(limits["page_dpi"]),
+        # Sin fechas ni ningún otro dato en el diccionario /Info.
+        creationDate=None,
+        modDate=None,
+    )
+    return {"pdf": base64.b64encode(buffer.getvalue()).decode("ascii")}
+
+
+def run(
+    operation: str,
+    data: bytes,
+    limits: dict[str, Any],
+    page_numbers: Sequence[int],
+    sizes: Sequence[int] = (),
+) -> str:
     """Ejecuta la operación y devuelve el JSON de respuesta. Nunca lanza."""
+    photos = operation == "photos"
     try:
         if operation == "text":
             result = _read_text(data, limits)
         elif operation == "render":
             result = _render(data, page_numbers, limits)
+        elif photos:
+            result = _photos_to_pdf(data, sizes, limits)
         else:
             return json.dumps({"rejected": _MALFORMED, "detail": "operacion"})
     except _RejectedError as rejected:
         return json.dumps({"rejected": rejected.reason})
     except (MemoryError, RecursionError) as error:
-        return json.dumps({"rejected": _TOO_COMPLEX, "detail": type(error).__name__})
+        reason = _PHOTO_TOO_LARGE if photos else _TOO_COMPLEX
+        return json.dumps({"rejected": reason, "detail": type(error).__name__})
     except Exception as error:  # noqa: BLE001 - cualquier fallo del lector es un PDF ilegible
         exhausted = _resource_exhaustion(error)
         if exhausted is not None:
-            return json.dumps({"rejected": _TOO_COMPLEX, "detail": exhausted})
-        return json.dumps({"rejected": _MALFORMED, "detail": type(error).__name__})
+            reason = _PHOTO_TOO_LARGE if photos else _TOO_COMPLEX
+            return json.dumps({"rejected": reason, "detail": exhausted})
+        reason = _PHOTO_INVALID if photos else _MALFORMED
+        return json.dumps({"rejected": reason, "detail": type(error).__name__})
     return json.dumps(result, ensure_ascii=False)
 
 
@@ -320,7 +402,7 @@ def main() -> None:
     limits: dict[str, Any] = request["limits"]
     apply_resource_limits(limits["max_memory_bytes"], limits["cpu_seconds"])
     data = sys.stdin.buffer.read()
-    output = run(operation, data, limits, request.get("pages", []))
+    output = run(operation, data, limits, request.get("pages", []), request.get("sizes", []))
     sys.stdout.buffer.write(output.encode("utf-8"))
     sys.stdout.buffer.flush()
 

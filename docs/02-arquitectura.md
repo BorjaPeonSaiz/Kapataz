@@ -852,7 +852,7 @@ Migración 0028 (fase 2 del bloque); el detalle, en ADR-036.
 - **Solo lectura**, con su propio código `KZC01` (también para el propietario): un `UPDATE` de la compra falla salvo que solo cambie `supplier_id` (fusión, RF-CM-02); sus líneas y su desglose no se modifican ni se borran sueltos, y al confirmar la transacción la compra tiene exactamente las filas de `line_count` y `vat_row_count`. `TRUNCATE`, con `KZF00`.
 - Permisos de `kapataz_app`: `suppliers`, `SELECT` e `INSERT`; `purchase_documents`, `SELECT`, `INSERT`, `DELETE` y `UPDATE (supplier_id)`; líneas y desglose, `SELECT` e `INSERT`.
 - **En la fase 4**, con las clases nuevas de `DocumentKind`: el alta atada a un documento aprobado de una clase de proveedor, RN-08 ampliada (aprobado si y solo si tiene su histórico o su compra) y el repositorio. Hasta entonces nada escribe en estas tablas.
-- La foto no se guarda: se convierte en el PDF del documento fuente y se borra (RF-IN-10, ADR-010). `source_documents` guardará su origen (`pdf`, `scan` o `photo`) desde la fase 3.
+- La foto no se guarda: se convierte en el PDF del documento fuente y se borra (RF-IN-10, ADR-010). `source_documents` guarda su origen (`pdf`, `scan` o `photo`, migración 0029): un PDF pasa a `scan` si su texto sale del OCR. Las fotos esperan juntas en un fichero de la cuenta (espacio `fotos` de `FileStoragePort`) hasta que el worker las convierte.
 
 ### 5.4 RLS, rol de aplicación e inmutabilidad
 

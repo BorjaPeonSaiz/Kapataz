@@ -117,6 +117,11 @@ export const PROBLEM = {
   transcriptionNotFound: `${BASE}transcripcion-no-encontrada`,
   transcriptionStateChange: `${BASE}cambio-de-estado-de-transcripcion-no-permitido`,
   voiceBusy: `${BASE}voz-ocupada`,
+  // Fotos y compras (docs/10-diseno-compras.md §2 y §7).
+  photoNotAllowed: `${BASE}foto-no-admitida`,
+  photoTooLarge: `${BASE}foto-demasiado-grande`,
+  tooManyPhotos: `${BASE}demasiadas-fotos`,
+  purchaseReadOnly: `${BASE}compra-no-modificable`,
 } as const;
 
 // type → clave de i18n (errors.problem.*).
@@ -234,6 +239,10 @@ const MESSAGE_KEYS: Record<string, string> = {
   [PROBLEM.transcriptionNotFound]: "errors.problem.transcriptionNotFound",
   [PROBLEM.transcriptionStateChange]: "errors.problem.transcriptionStateChange",
   [PROBLEM.voiceBusy]: "errors.problem.voiceBusy",
+  [PROBLEM.photoNotAllowed]: "errors.problem.photoNotAllowed",
+  [PROBLEM.photoTooLarge]: "errors.problem.photoTooLarge",
+  [PROBLEM.tooManyPhotos]: "errors.problem.tooManyPhotos",
+  [PROBLEM.purchaseReadOnly]: "errors.problem.purchaseReadOnly",
 };
 
 export function problemType(error: unknown): string | undefined {
