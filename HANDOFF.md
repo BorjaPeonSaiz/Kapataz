@@ -64,7 +64,40 @@ Fase 3a cerrada el 23/12/2026. Rol `kapataz_voice` (S9-01): lo crea `10-roles.sh
 
 Fase 3b cerrada el 23/12/2026. S9-02: cancelar una en cola o en curso borra el audio al momento, tras confirmar (`CancelTranscription` recibe el `AudioStore`); `TmpfsAudioStore` mira el espacio libre antes de escribir (tienen que quedar 2 MiB tras el audio, `reserve_bytes`) y traduce `ENOSPC` a `AudioStorageFullError` (puerto de la voz, slug `voz-ocupada`), que la API da como 503 con `Retry-After: 30` y aviso en el log, no error. S9-03: el tope diario suma la cuenta que paga y su espacio de demostración, cada uno con el suyo fijado, tras `lock_daily_quota` (`pg_advisory_xact_lock` sobre la cuenta que paga, nuevo en el repositorio). S9-06: `build_transcriber` no arranca `kapataz-voz` en producción con `fake` (en `VoiceWorkerSettings` habría parado también la api y el worker general, que no llevan `VOICE_BACKEND`); observación 2: `RunTranscription` vuelve a pasar el audio del tmpfs por `parse_wav` antes de Whisper. S9-07: segundo `UploadSlotsMiddleware` para `/api/transcriptions` (4 a la vez, 2 por cuenta, 5 s de espera). SPA: `voz-ocupada` en `PROBLEM` y `errors.problem`, y el motivo `busy` con su aviso («Ahora no se puede dictar. Espera {n} s…», tono `info`). `docs/api/openapi.json` y `schema.d.ts` regenerados. Docs: T-43 en `docs/03` (la cola va por orden de llegada, sin reparto por cuenta), `docs/02` §5.3, `docs/09` §2 y §6, `despliegue.md` §13; S9-05 junto a S5-01, la clave sin `ON DELETE` y el RGPD del audio en `docs/pendientes.md` (Bloque 10), y PyAV y FFmpeg inactivos en «Antes de la 1.0.0». Verificación: estáticas en verde, 5468 pruebas con PostgreSQL (17 saltadas, las mismas) y cobertura de `domain/` del 99 %. Frontend: type-check, eslint, Prettier, 843 pruebas y build. El job de seguridad, para antes del push.
 
-Siguiente: la 2.2b (con las grabaciones), la 2.5 (con los móviles) y la 4 (cierre). Las tres esperan a Borja: las grabaciones, los móviles o el visto bueno para cerrar sin ellas. Si en la 2.2b Borja elige `small` o turbo, en el mismo PR van `ARG VOICE_MODEL`, el límite de `kapataz-voz` de §13.5 y el `--memory` del paso de Whisper del job `imagen`.
+Borja decidió el 23/12/2026 cerrar el bloque sin la 2.2b ni la 2.5. Pasan a excepción aprobada en `docs/pendientes.md` (fase 4a): la medida (WER, RNF-14, elección del modelo y los 120 s) y la voz en un móvil real, antes de la 1.0.0. Mientras tanto, `base` sigue como modelo provisional. Si al medir Borja elige `small` o turbo, en ese PR van `ARG VOICE_MODEL`, el límite de `kapataz-voz` de §13.5 y el `--memory` del paso de Whisper del job `imagen`.
+
+Fase 4, revisión de cierre (`revisor-codigo`, 23/12/2026, sobre `441db4a`): dos pasadas, una de backend, despliegue y docs, y otra de la SPA. Ningún fallo de comportamiento en el backend. El hilo principal comprobó en el código R9-B-01 a 05, R9-F-01 y R9-F-04. Detalle en Engram, `bloque-9/revision-cierre`. Borja aprobó el reparto tal cual el 23/12/2026:
+
+- **4a, backend y docs:**
+  - R9-B-01: escribir la excepción en `docs/pendientes.md`; plan maestro (criterio de terminado, casillas y la 2.4 sin E2E); ADR-011 y ADR-026 con `base` y 120 s provisionales; `docs/02`, Compose y `despliegue.md`, que hoy remiten a la 2.2b; y llevar allí lo de Safari y CA-VO-26 de «Pendiente».
+  - R9-B-02: precisiones de ADR-022 y `docs/pendientes.md:167`.
+  - R9-B-03: `docs/02` §5.3, claves hacia `users`.
+  - R9-B-04: función pura común del tratamiento del resultado, para `RunTranscription` y `tools/measure_speech.py`.
+  - R9-B-05: riesgo residual de `kapataz_voice` en T-44 y ADR-024.
+  - R9-B-06: comentarios desfasados.
+  - R9-B-07: el «500 genérico» de las decisiones de la 2.3, aquí abajo.
+  - R9-B-08: `tools/traceability.py`, A06 y A02.
+  - R9-B-09: cabeceras y límites de ADR-024, 011 y 026.
+  - R9-B-10: `docs/04:596`.
+  - R9-B-11: `get_for_run` con `_to_domain`.
+  - R9-B-12: comentario de defensa en profundidad en el tope de 2 MiB.
+  - Al cerrar la 4a también se resuelven los dos pendientes «al cerrar el bloque»: ADR-022 (R9-B-02) y `docs/02` §5.3 (R9-B-03).
+- **4b, SPA:**
+  - R9-F-01: foco al reintentar y aserción en la prueba de CA-VO-19.
+  - R9-F-02: foco si el chat se bloquea dictando.
+  - R9-F-03: volver a anunciar el mismo texto.
+  - R9-F-04: `logout` espera el `DELETE`, con un tope corto.
+  - R9-F-05: `transcription.ts` sobre `api/result.ts`.
+  - R9-F-06: sin rueda en `permission`.
+  - R9-F-07: `voice/limits.ts`.
+  - R9-F-10, 11 y 12: nombres y tipos.
+- **4c, cierre:** `HANDOFF.md`, verificación completa con el job de seguridad, y el push y el PR con permiso de Borja.
+- **A `docs/pendientes.md`** (en la 4a o la 4b, según el área):
+  - Bloque 12: R9-B-13 (zonas horarias de `resets_at` y `period_end`; tocan el contrato del chat) y R9-B-14 (junto a R8-B-08).
+  - Bloque 11: R9-F-08, 09 y 13.
+  - Después del Bloque 9: R9-F-14.
+
+Siguiente: fase 4a.
 
 ## Pendiente
 
