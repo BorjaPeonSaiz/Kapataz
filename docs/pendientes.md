@@ -27,6 +27,7 @@ Alcance y decisiones aprobadas por Borja el 16/12/2026: `docs/propuestas/01-foto
 - Borja: unas 20 fotos con su móvil de documentos sintéticos impresos, para la fase 3 (D8).
 - Fijar el umbral de acierto de la lectura de fotos con la primera medida. Si sale mal, consultar a Borja la dependencia de OpenCV para corregir la perspectiva (D7).
 - La extracción y la clasificación de compras con Claude real van en la campaña de pago, antes de la 1.0.0.
+- R9-F-14 (revisión de cierre del Bloque 9, `revisor-codigo`, 23/12/2026; reparto de Borja, mismo día): `ChatView.vue` pasa de 420 líneas, y el botón de adjuntar lo hará crecer. Sacar la zona de avisos y el formulario a componentes propios. Con ello, la guarda `getCurrentInstance` de `useVoice` sobra: solo lo usa `ChatView`.
 
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
@@ -120,6 +121,10 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
   - cuatro avisos moderados de axe de buenas prácticas, no de WCAG: el `h3` de «Fuentes» salta un nivel, hay dos `banner` sin nombre que los distinga y la caja de escribir queda fuera de las regiones.
 - Pasar a Playwright, con esa automatización, la auditoría que la fase 2.7 del Bloque 7 hizo con un guion suelto: axe, 44 px a 360 px, sin desbordes ni recortes a 320 px, `h1` único y movimiento reducido en las pantallas de presupuestos y catálogo (CA-PR-109, 113, 115, 116 y 119). Hoy no hay ninguna prueba automática que lo repita. Lo mismo con la de facturas de la fase 2.9c del Bloque 8 (`docs/08` §13.1), que incluye el recorrido del criterio de terminado desde la interfaz. Con ella, comprobar a 320 px que el número del botón de emitir baja entero (R8-F-07, arreglado en la fase 4b del Bloque 8 sin verlo en navegador).
 - CA-VO-28 de la voz (`docs/09-diseno-voz.md` §11) con Playwright: E2E en Chromium con el micrófono falso (`--use-fake-device-for-media-stream` y `--use-file-for-fake-audio-capture` con un WAV fijo) y `FakeTranscription`: dictar, ver el texto en el campo, editarlo y enviarlo; el chat responde con `FakeLlm`. Con él, CA-VO-26 a 320 px y zoom 200 % en todos los estados de la franja. Aplazado por Borja el 22/12/2026, al cerrar la fase 2.4a del Bloque 9, para no añadir `@playwright/test` antes de la automatización del Bloque 11.
+- Revisión de cierre del Bloque 9, SPA (`revisor-codigo`, 23/12/2026; reparto de Borja, mismo día). Observaciones que no se arreglaron en la fase 4b:
+  - R9-F-08: si el navegador corta la pista, `recorder.stop()` puede perder el último `dataavailable` (el trozo de menos de un segundo). Comprobarlo en Chromium y Safari con el E2E de CA-VO-28;
+  - R9-F-09: la región viva del aviso de la voz nace llena, igual que la de `ChatNotice`, y algunos lectores no leen una región que aparece ya con texto. Probarlo con NVDA y VoiceOver;
+  - R9-F-13: CA-VO-13 se comprueba buscando los `import` en `ChatView.vue` y `useVoice.ts`, no en el JS inicial que sale del build. Con Playwright, mirar que `engine` no se pide hasta pulsar «Dictar».
 
 ## Bloque 12 (despliegue y VERI*FACTU)
 

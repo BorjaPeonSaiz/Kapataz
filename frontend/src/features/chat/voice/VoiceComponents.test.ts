@@ -39,6 +39,7 @@ describe("VoiceButton", () => {
   it("ocupado, aria-busy, «Transcribiendo» y el clic no hace nada req('RF-VO-01') req('RNF-10')", async () => {
     for (const phase of ["uploading", "queued", "running"] as VoicePhase[]) {
       const w = mount(VoiceButton, { props: { phase } });
+      expect(w.find("svg.animate-spin").exists()).toBe(true);
       expect(w.attributes("aria-busy")).toBe("true");
       expect(w.attributes("aria-disabled")).toBe("true");
       expect(w.attributes("aria-label")).toBe("Transcribiendo");
@@ -48,6 +49,9 @@ describe("VoiceButton", () => {
     const asking = mount(VoiceButton, { props: { phase: "permission" } });
     expect(asking.attributes("aria-busy")).toBe("true");
     expect(asking.attributes("aria-label")).toBe("Dictar");
+    // docs/09 §3: pidiendo permiso, el micrófono sin rueda.
+    expect(asking.find("[data-testid=voice-mic-icon]").exists()).toBe(true);
+    expect(asking.find("svg.animate-spin").exists()).toBe(false);
   });
 
   it("inactivo o grabando, el clic emite press req('RF-VO-01')", async () => {

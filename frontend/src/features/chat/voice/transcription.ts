@@ -1,10 +1,12 @@
 // Llamadas a /api/transcriptions (docs/09-diseno-voz.md §2). Cada fallo se traduce a un motivo
 // de la SPA; el `detail` del servidor nunca se muestra (CA-VO-20).
 import { api } from "@/api/client";
-import { PROBLEM, problemType } from "@/api/problem";
+import { PROBLEM } from "@/api/problem";
+import { settle, type ApiFailure } from "@/api/result";
 import type { components } from "@/api/schema";
 
 export type TranscriptionOut = components["schemas"]["TranscriptionOut"];
+type AssistantUnavailable = components["schemas"]["AssistantUnavailableProblem"];
 
 /** Por qué no hay texto. `assistant` lleva el estado al que pasa el chat (CA-VO-21). */
 export type VoiceFailure =
@@ -27,65 +29,72 @@ const DEFAULT_WAIT_S = 60;
 // Sin Retry-After, lo que pide el servidor con el audio en cola lleno (503 `voz-ocupada`).
 const BUSY_WAIT_S = 30;
 
-function retryAfter(response: Response, fallback: number): number {
-  const wait = Number(response.headers.get("Retry-After"));
-  return wait > 0 ? Math.ceil(wait) : fallback;
+function wait(f: ApiFailure, fallback: number): number {
+  return f.retryAfter ? Math.ceil(f.retryAfter) : fallback;
 }
 
+/** Lee del 409 `asistente-no-disponible` lo que necesita el chat; lo que no encaje, se descarta. */
 function assistantFailure(problem: unknown): VoiceFailure {
-  const p = (typeof problem === "object" && problem !== null ? problem : {}) as {
-    reason?: unknown;
-    period_end?: unknown;
-  };
-  const periodEnd = typeof p.period_end === "string" ? p.period_end : null;
-  if (p.reason === "limit_reached") return { kind: "assistant", block: "limit", periodEnd };
-  if (p.reason === "subscription_inactive") {
-    return { kind: "assistant", block: "subscription", periodEnd: null };
+  const p = (typeof problem === "object" && problem !== null ? problem : {}) as Partial<
+    Record<keyof AssistantUnavailable, unknown>
+  >;
+  const reason = p.reason as AssistantUnavailable["reason"] | undefined;
+  switch (reason) {
+    case "limit_reached":
+      return {
+        kind: "assistant",
+        block: "limit",
+        periodEnd: typeof p.period_end === "string" ? p.period_end : null,
+      };
+    case "subscription_inactive":
+      return { kind: "assistant", block: "subscription", periodEnd: null };
+    default:
+      return { kind: "assistant", block: null, periodEnd: null };
   }
-  return { kind: "assistant", block: null, periodEnd: null };
 }
 
-export function failureOf(response: Response, problem: unknown): VoiceFailure {
-  const type = problemType(problem);
-  switch (response.status) {
+/** Traduce un fallo de la API (`f`, con el cuerpo del problema en `problem`) a su motivo. */
+export function failureOf(f: ApiFailure, problem: unknown): VoiceFailure {
+  if (f.offline) return { kind: "offline" };
+  switch (f.status) {
     case 401:
       return { kind: "signedOut" };
     case 403:
-      return type === PROBLEM.subscriptionInactive
+      return f.type === PROBLEM.subscriptionInactive
         ? { kind: "assistant", block: "subscription", periodEnd: null }
         : { kind: "failed" };
     case 404:
       return { kind: "gone" };
     case 409:
-      if (type === PROBLEM.transcriptionInProgress) return { kind: "inProgress" };
-      if (type === PROBLEM.assistantUnavailable) return assistantFailure(problem);
+      if (f.type === PROBLEM.transcriptionInProgress) return { kind: "inProgress" };
+      if (f.type === PROBLEM.assistantUnavailable) return assistantFailure(problem);
       return { kind: "failed" };
     // Solo un fallo de la propia SPA: el usuario no elige el formato (docs/09 §6).
     case 413:
     case 415:
     case 422:
       return { kind: "prepareFailed" };
-    case 429: {
-      if (type === PROBLEM.voiceDailyLimit) return { kind: "dailyLimit" };
-      return { kind: "tooMany", seconds: retryAfter(response, DEFAULT_WAIT_S) };
-    }
+    case 429:
+      if (f.type === PROBLEM.voiceDailyLimit) return { kind: "dailyLimit" };
+      return { kind: "tooMany", seconds: wait(f, DEFAULT_WAIT_S) };
     // No queda sitio para más audio en cola, en todo el servidor (S9-02).
     case 503:
-      return type === PROBLEM.voiceBusy
-        ? { kind: "busy", seconds: retryAfter(response, BUSY_WAIT_S) }
+      return f.type === PROBLEM.voiceBusy
+        ? { kind: "busy", seconds: wait(f, BUSY_WAIT_S) }
         : { kind: "failed" };
     default:
       return { kind: "failed" };
   }
 }
 
-async function settle<T>(
+// Como `call` de api/result.ts, pero el 409 del asistente necesita el cuerpo del problema.
+async function request<T>(
   run: () => Promise<{ data?: T; error?: unknown; response: Response }>,
 ): Promise<VoiceResult<T>> {
   try {
-    const { data, error, response } = await run();
-    if (response.ok && data !== undefined) return { ok: true, data };
-    return { ok: false, failure: failureOf(response, error) };
+    const r = await run();
+    const result = settle(r);
+    return result.ok ? result : { ok: false, failure: failureOf(result, r.error) };
   } catch {
     return { ok: false, failure: { kind: "offline" } };
   }
@@ -93,7 +102,7 @@ async function settle<T>(
 
 /** Sube el WAV tal cual, como `audio/wav` (CA-VO-12). */
 export function uploadAudio(wav: Blob): Promise<VoiceResult<TranscriptionOut>> {
-  return settle(() =>
+  return request(() =>
     api.POST("/api/transcriptions", {
       // El contrato declara el cuerpo como texto; va el Blob sin serializar.
       body: wav as unknown as string,
@@ -104,7 +113,7 @@ export function uploadAudio(wav: Blob): Promise<VoiceResult<TranscriptionOut>> {
 }
 
 export function fetchTranscription(id: string): Promise<VoiceResult<TranscriptionOut>> {
-  return settle(() =>
+  return request(() =>
     api.GET("/api/transcriptions/{transcription_id}", {
       params: { path: { transcription_id: id } },
     }),

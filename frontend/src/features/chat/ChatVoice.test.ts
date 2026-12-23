@@ -83,6 +83,14 @@ function fakeRecording(blob: Blob | null = new Blob(["webm"])) {
   return { rec, cut: () => onCut() };
 }
 
+const logoutCalls = () =>
+  fetchMock.mock.calls.filter((c) => String((c[0] as Request).url).includes("/api/auth/logout"));
+const clickLogout = (w: VueWrapper) =>
+  w
+    .findAll("button")
+    .find((b) => b.text() === "Cerrar sesión")!
+    .trigger("click");
+
 const ok = (data: TranscriptionOut) => ({ ok: true, data });
 const ko = (failure: VoiceFailure) => ({ ok: false, failure });
 
@@ -177,6 +185,23 @@ describe("ChatView: grabación", () => {
     expect(status(w).text()).toBe("Grabando. Pulsa otra vez para parar.");
     // CA-VO-23: el foco se queda en el botón, que sigue siendo el mismo.
     expect(document.activeElement).toBe(mic(w).element);
+  });
+
+  it("CA-VO-04: grabar otra vez vuelve a anunciarlo, aunque la frase sea la misma req('RF-VO-01') req('RNF-10')", async () => {
+    fakeRecording();
+    const w = await mountChat();
+    const said: string[] = [];
+    const region = status(w).element;
+    const observer = new MutationObserver(() => said.push(region.textContent ?? ""));
+    observer.observe(region, { childList: true, characterData: true, subtree: true });
+    await press(w);
+    await cancelButton(w).trigger("click");
+    await flushPromises();
+    await press(w);
+    observer.disconnect();
+    const recording = "Grabando. Pulsa otra vez para parar.";
+    expect(said.filter((text) => text === recording)).toHaveLength(2);
+    expect(status(w).text()).toBe(recording);
   });
 
   it("CA-VO-05: mientras graba no hay campo ni «Enviar», y el borrador se conserva req('RF-VO-01')", async () => {
@@ -290,13 +315,49 @@ describe("ChatView: grabación", () => {
     fakeRecording();
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
     const w = await mountChat();
+    let cancelled: () => void = () => {};
+    engine.cancelTranscription.mockReturnValue(new Promise<void>((r) => (cancelled = r)));
     await dictate(w);
-    await w
-      .findAll("button")
-      .find((b) => b.text() === "Cerrar sesión")!
-      .trigger("click");
+    await clickLogout(w);
     await flushPromises();
     expect(engine.cancelTranscription).toHaveBeenCalledWith(ID);
+    // El logout espera al DELETE: con la sesión ya cerrada, el servidor no lo aceptaría.
+    expect(logoutCalls()).toHaveLength(0);
+    cancelled();
+    await flushPromises();
+    expect(logoutCalls()).toHaveLength(1);
+    expect(router.currentRoute.value.name).toBe("login");
+  });
+
+  it("si el DELETE no responde, cerrar sesión sigue a los 2 s req('RF-VO-03')", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fakeRecording();
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    engine.cancelTranscription.mockReturnValue(new Promise<void>(() => {}));
+    const w = await mountChat();
+    await dictate(w);
+    await clickLogout(w);
+    vi.advanceTimersByTime(1_900);
+    await flushPromises();
+    expect(logoutCalls()).toHaveLength(0);
+    vi.advanceTimersByTime(100);
+    await flushPromises();
+    expect(logoutCalls()).toHaveLength(1);
+  });
+
+  it("si el chat se bloquea mientras se dicta, suelta el micrófono y el foco va a los avisos req('RF-VO-01') req('RNF-10')", async () => {
+    const { rec } = fakeRecording();
+    const w = await mountChat();
+    await press(w);
+    (mic(w).element as HTMLElement).focus();
+    useChatStore().blockAssistant("limit", PERIOD_END);
+    await flushPromises();
+    expect(rec.cancel).toHaveBeenCalledOnce();
+    expect(mic(w).exists()).toBe(false);
+    // CA-VO-23: el foco no se queda en el cuerpo de la página.
+    const focused = document.activeElement as HTMLElement;
+    expect(focused).not.toBe(document.body);
+    expect(focused.textContent).toContain("Has llegado al límite de IA de este mes");
   });
 });
 
@@ -448,17 +509,26 @@ describe("ChatView: errores de la voz", () => {
 
   it("CA-VO-19: sin red, «Volver a intentarlo» sube el mismo audio sin grabar otra vez req('RF-VO-01')", async () => {
     fakeRecording();
+    let release: (v: unknown) => void = () => {};
     engine.uploadAudio
       .mockResolvedValueOnce(ko({ kind: "offline" }))
-      .mockResolvedValueOnce(ok({ id: ID, status: "done", text: "hola" }));
+      .mockReturnValueOnce(new Promise((r) => (release = r)));
     const w = await mountChat();
     await dictate(w);
     expect(notice(w).text()).toContain("No hay conexión. El audio no se ha enviado.");
     expect(document.activeElement).toBe(mic(w).element);
-    await notice(w)
+    const again = notice(w)
       .findAll("button")
-      .find((b) => b.text() === "Volver a intentarlo")!
-      .trigger("click");
+      .find((b) => b.text() === "Volver a intentarlo")!;
+    (again.element as HTMLElement).focus();
+    await again.trigger("click");
+    await flushPromises();
+    // CA-VO-23: el aviso desaparece con el botón enfocado; el foco vuelve al micrófono, y con él
+    // Escape sigue cancelando (CA-VO-16).
+    expect(notice(w).exists()).toBe(false);
+    expect(strip(w).text()).toContain("Enviando el audio…");
+    expect(document.activeElement).toBe(mic(w).element);
+    release(ok({ id: ID, status: "done", text: "hola" }));
     await flushPromises();
     expect(engine.uploadAudio).toHaveBeenCalledTimes(2);
     expect(engine.uploadAudio.mock.calls[1]![0]).toBe(WAV);

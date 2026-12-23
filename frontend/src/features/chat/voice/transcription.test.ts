@@ -7,12 +7,19 @@ const fetchMock = vi.hoisted(() => {
   return fn;
 });
 
+import { settle, type ApiFailure } from "@/api/result";
 import { cancelTranscription, failureOf, fetchTranscription, uploadAudio } from "./transcription";
 
 const ID = "f0f0f0f0-f0f0-4f0f-8f0f-f0f0f0f0f0f0";
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const wav = () => new Blob([new Uint8Array(44)], { type: "audio/wav" });
+/** El motivo de una respuesta con error, como lo calcula la llamada. */
+const reasonOf = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  failureOf(
+    settle({ response: new Response(null, { status, headers }), error: body }) as ApiFailure,
+    body,
+  );
 
 describe("API de las transcripciones", () => {
   afterEach(() => {
@@ -84,22 +91,21 @@ describe("API de las transcripciones", () => {
     ];
     for (const [status, slug, headers, expected] of cases) {
       const body = { type: `/problemas/${slug}`, detail: "texto del servidor" };
-      expect(failureOf(new Response(null, { status, headers }), body), slug).toEqual(expected);
+      expect(reasonOf(status, body, headers), slug).toEqual(expected);
     }
   });
 
   it("CA-VO-21: asistente-no-disponible dice a qué estado pasa el chat req('RF-VO-01')", () => {
-    const res = new Response(null, { status: 409 });
     const type = "/problemas/asistente-no-disponible";
     expect(
-      failureOf(res, { type, reason: "limit_reached", period_end: "2027-01-01T00:00:00Z" }),
+      reasonOf(409, { type, reason: "limit_reached", period_end: "2027-01-01T00:00:00Z" }),
     ).toEqual({ kind: "assistant", block: "limit", periodEnd: "2027-01-01T00:00:00Z" });
-    expect(failureOf(res, { type, reason: "subscription_inactive" })).toEqual({
+    expect(reasonOf(409, { type, reason: "subscription_inactive" })).toEqual({
       kind: "assistant",
       block: "subscription",
       periodEnd: null,
     });
-    expect(failureOf(res, { type, reason: "unavailable" })).toEqual({
+    expect(reasonOf(409, { type, reason: "unavailable" })).toEqual({
       kind: "assistant",
       block: null,
       periodEnd: null,

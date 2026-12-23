@@ -69,9 +69,7 @@ const voice = reactive(
       draft.value = appendDictation(draft.value, text);
       void focusInputAtEnd();
     },
-    announce: (text) => {
-      statusText.value = text;
-    },
+    announce: (text) => void announce(text),
     onBlocked: (kind, periodEnd) => chat.blockAssistant(kind, periodEnd),
     focusButton: () => void focusMicOrNotice(),
   }),
@@ -113,6 +111,14 @@ async function focusInputAtEnd() {
   input.setSelectionRange(input.value.length, input.value.length);
 }
 
+// Una frase igual a la anterior no cambia la región y el lector no la repite (grabar dos veces
+// seguidas): se vacía antes (CA-VO-04).
+async function announce(text: string) {
+  statusText.value = "";
+  await nextTick();
+  statusText.value = text;
+}
+
 // Si el botón ya no está (el servidor dijo que no hay chat), el foco va a la zona de avisos.
 async function focusMicOrNotice() {
   await nextTick();
@@ -147,8 +153,9 @@ function closeUsage() {
 }
 
 async function logout() {
-  voice.dispose();
   loggingOut.value = true;
+  // El DELETE va antes que el logout, o saldría sin sesión y el audio se quedaría en cola.
+  await voice.dispose();
   try {
     await session.logout();
   } finally {
@@ -210,11 +217,15 @@ watch(
 watch(draft, () => {
   if (voice.notice && !voice.active) voice.dismissNotice();
 });
-// Sin chat, nada de dictar a medias.
+// Sin chat, nada de dictar a medias. El botón y la franja desaparecen: si el foco estaba en
+// ellos, va a la zona de avisos (CA-VO-23).
 watch(
   () => chat.blocked,
   (blocked) => {
-    if (blocked) voice.dispose();
+    if (!blocked) return;
+    const lostFocus = voice.phase !== "idle" && !!form.value?.contains(document.activeElement);
+    void voice.dispose();
+    if (lostFocus) void focusMicOrNotice();
   },
 );
 

@@ -1,8 +1,9 @@
 // Micrófono y MediaRecorder falsos para las pruebas de la voz (solo los usan las pruebas).
 import { vi } from "vitest";
+import { MIME_TYPES } from "./limits";
 
 export class FakeMediaRecorder {
-  static supported: readonly string[] = ["audio/webm;codecs=opus", "audio/mp4"];
+  static supported: readonly string[] = MIME_TYPES;
   static last: FakeMediaRecorder | null = null;
   static isTypeSupported(type: string) {
     return FakeMediaRecorder.supported.includes(type);
@@ -41,7 +42,7 @@ export interface FakeMicrophone {
 export function installFakeMicrophone(
   options: { supported?: readonly string[]; error?: unknown } = {},
 ): FakeMicrophone {
-  FakeMediaRecorder.supported = options.supported ?? ["audio/webm;codecs=opus", "audio/mp4"];
+  FakeMediaRecorder.supported = options.supported ?? MIME_TYPES;
   FakeMediaRecorder.last = null;
   const track = { stop: vi.fn(), onended: null as ((event: Event) => void) | null };
   const getUserMedia = vi.fn(async () => {

@@ -185,11 +185,12 @@ Ninguno base nuevo y ningún token nuevo. En `features/chat/voice` (fase 2.4: lo
 | `VoiceButton.vue` | El botón de 56 px con sus estados (apartado 3) |
 | `VoiceStrip.vue` | La franja que sustituye al campo: tiempo o cuenta atrás, texto del estado y «Cancelar» |
 | `VoiceNotice.vue` | El aviso de la voz en la zona de avisos del chat, con «Volver a intentarlo» tras un fallo de red |
-| `useVoice.ts` | Estados, tiempo, parada a los 60 s, pestaña oculta, subida, consulta cada segundo, cancelación y reintento. Solo importa los tipos de lo que sigue |
+| `useVoice.ts` | Estados, tiempo, parada a los 60 s, pestaña oculta, subida, consulta cada segundo, cancelación y reintento. Al salir o cerrar sesión, `dispose` devuelve el `DELETE` (con un tope de 2 s) para que el cierre de sesión lo espere. Solo importa los tipos de lo que sigue |
+| `limits.ts` | Los 60 s, los 50 s de la cuenta atrás, los 0,5 s mínimos y los formatos de `MediaRecorder`, comunes a `useVoice`, `recorder.ts`, `wav.ts` y las pruebas |
 | `engine.ts` | Lo que se carga con `import()` al pulsar «Dictar» la primera vez: `recorder.ts`, `wav.ts` y `transcription.ts` |
 | `recorder.ts` | Permiso, `MediaRecorder` y soltar el micrófono |
 | `wav.ts` | Conversión a WAV de 16 kHz y un canal; `encodeWav` y `mixToMono` son funciones puras |
-| `transcription.ts` | Llamadas a `/api/transcriptions` y traducción de cada código a su motivo |
+| `transcription.ts` | Llamadas a `/api/transcriptions` sobre `settle` de `api/result.ts` y traducción de cada código a su motivo |
 
 ## 11. Criterios de aceptación
 

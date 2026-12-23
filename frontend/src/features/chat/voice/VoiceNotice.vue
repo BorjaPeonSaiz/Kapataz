@@ -3,16 +3,23 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
-import type { VoiceNotice } from "./useVoice";
+import type { VoiceAlert } from "./useVoice";
 
 // Aviso de la voz en la zona de avisos del chat (docs/09 §5 y §6). El texto sale del motivo,
 // nunca de lo que escriba el servidor (CA-VO-20).
-const props = defineProps<{ notice: VoiceNotice; canRetry: boolean }>();
+const props = defineProps<{ notice: VoiceAlert; canRetry: boolean }>();
 defineEmits<{ retry: [] }>();
 
 const { t } = useI18n();
 
-const INFO = new Set(["notUnderstood", "inProgress", "tooMany", "busy", "gone", "tooShort"]);
+const INFO: ReadonlySet<VoiceAlert["kind"]> = new Set([
+  "notUnderstood",
+  "inProgress",
+  "tooMany",
+  "busy",
+  "gone",
+  "tooShort",
+]);
 const tone = computed(() => (INFO.has(props.notice.kind) ? "info" : "warning"));
 
 const title = computed(() => {

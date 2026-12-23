@@ -13,9 +13,12 @@ const button = ref<HTMLButtonElement | null>(null);
 
 const recording = computed(() => props.phase === "recording");
 const busy = computed(() => !recording.value && props.phase !== "idle");
+// Pidiendo permiso, el micrófono sigue igual, solo con `aria-busy` (docs/09 §3): la rueda y
+// «Transcribiendo», solo cuando ya hay audio.
+const working = computed(() => busy.value && props.phase !== "permission");
 const label = computed(() => {
   if (recording.value) return t("chat.voice.stop");
-  if (busy.value && props.phase !== "permission") return t("chat.voice.busyLabel");
+  if (working.value) return t("chat.voice.busyLabel");
   return t("chat.voice.dictate");
 });
 
@@ -61,7 +64,7 @@ defineExpose({ focus: () => button.value?.focus() });
     >
       <rect x="6" y="6" width="12" height="12" rx="2" />
     </svg>
-    <template v-else-if="busy">
+    <template v-else-if="working">
       <svg
         class="h-6 w-6 animate-spin motion-reduce:hidden"
         viewBox="0 0 24 24"

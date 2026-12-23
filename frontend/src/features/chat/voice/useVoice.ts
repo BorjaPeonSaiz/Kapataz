@@ -4,6 +4,7 @@
 import { computed, getCurrentInstance, onBeforeUnmount, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSessionStore } from "@/stores/session";
+import { MAX_SECONDS, MIN_SECONDS, WARN_AT_SECONDS } from "./limits";
 import type { Recording } from "./recorder";
 import type { TranscriptionOut, VoiceFailure } from "./transcription";
 
@@ -11,19 +12,18 @@ type Engine = typeof import("./engine");
 
 export type VoicePhase = "idle" | "permission" | "recording" | "uploading" | "queued" | "running";
 
-/** Aviso de la voz en la zona de avisos del chat (docs/09 §5 y §6). */
-export type VoiceNotice =
+/** Lo que dice el aviso de la voz en la zona de avisos del chat (docs/09 §5 y §6). */
+export type VoiceAlert =
   | { kind: "permission" | "noDevice" | "busyDevice" | "tooShort" | "cut" }
   | { kind: "offline" | "notUnderstood" | "failed" | "prepareFailed" | "inProgress" }
   | { kind: "dailyLimit" | "gone" }
   | { kind: "tooMany" | "busy"; seconds: number };
 
-export const MAX_SECONDS = 60;
-export const WARN_AT_SECONDS = 50;
-export const MIN_SECONDS = 0.5;
-export const POLL_MS = 1_000;
-export const SLOW_MS = 20_000;
+const POLL_MS = 1_000;
+const SLOW_MS = 20_000;
 const TICK_MS = 250;
+// Lo que espera `dispose` al `DELETE` antes de dejar seguir (cerrar sesión, CA-VO-10).
+const CANCEL_WAIT_MS = 2_000;
 
 export interface VoiceHooks {
   /** Texto transcrito, para añadirlo al campo. */
@@ -53,7 +53,7 @@ export function appendDictation(draft: string, text: string): string {
   return `${draft} ${dictated}`;
 }
 
-function micNotice(engine: Engine | null, error: unknown): VoiceNotice {
+function micNotice(engine: Engine | null, error: unknown): VoiceAlert {
   if (engine && error instanceof engine.MicrophoneError) {
     switch (error.failure) {
       case "denied":
@@ -74,7 +74,7 @@ export function useVoice(hooks: VoiceHooks) {
   const phase = ref<VoicePhase>("idle");
   const elapsed = ref(0);
   const slow = ref(false);
-  const notice = ref<VoiceNotice | null>(null);
+  const notice = ref<VoiceAlert | null>(null);
   // El WAV solo se guarda para reintentar una subida que falló por la red (V4).
   const audio = shallowRef<Blob | null>(null);
 
@@ -128,7 +128,7 @@ export function useVoice(hooks: VoiceHooks) {
   }
 
   /** Vuelve a inactivo con un aviso (o sin él) y el foco en el botón. */
-  function finish(next: VoiceNotice | null) {
+  function finish(next: VoiceAlert | null) {
     clearTimers();
     phase.value = "idle";
     elapsed.value = 0;
@@ -141,7 +141,7 @@ export function useVoice(hooks: VoiceHooks) {
     if (failure.kind !== "offline") audio.value = null;
     switch (failure.kind) {
       case "signedOut":
-        abort();
+        void abort();
         session.clear();
         return;
       case "assistant":
@@ -284,17 +284,22 @@ export function useVoice(hooks: VoiceHooks) {
     hooks.announce(t("chat.voice.announceDone"));
   }
 
-  /** Suelta el micrófono, deja de consultar y cancela en el servidor; sin avisos ni foco. */
-  function abort() {
+  /**
+   * Suelta el micrófono, deja de consultar y cancela en el servidor; sin avisos ni foco.
+   * Devuelve el `DELETE`, que nunca falla (sin red, el servidor la caduca igualmente).
+   */
+  function abort(): Promise<void> {
     run++;
     clearTimers();
     recording?.cancel();
     recording = null;
-    if (transcriptionId && engine) void engine.cancelTranscription(transcriptionId);
+    const cancelled =
+      transcriptionId && engine ? engine.cancelTranscription(transcriptionId) : Promise.resolve();
     transcriptionId = null;
     audio.value = null;
     phase.value = "idle";
     elapsed.value = 0;
+    return cancelled;
   }
 
   /** Botón: empieza o para. Ocupado, no hace nada. */
@@ -306,14 +311,16 @@ export function useVoice(hooks: VoiceHooks) {
   /** «Cancelar» y Escape: nada se sube y el campo no cambia (CA-VO-07 y CA-VO-16). */
   function cancel() {
     if (phase.value === "idle") return;
-    abort();
+    void abort();
     hooks.focusButton();
   }
 
   /** «Volver a intentarlo» tras un fallo de red: el mismo audio, sin grabar otra vez (V4). */
   function retry() {
     if (phase.value !== "idle" || !audio.value) return;
+    // El aviso, con el botón enfocado, desaparece: el foco vuelve al micrófono (CA-VO-23).
     notice.value = null;
+    hooks.focusButton();
     void upload(++run);
   }
 
@@ -323,13 +330,21 @@ export function useVoice(hooks: VoiceHooks) {
     audio.value = null;
   }
 
-  /** Al salir del chat o cerrar sesión se cancela todo (V5, CA-VO-10). */
-  function dispose() {
-    abort();
+  /**
+   * Al salir del chat o cerrar sesión se cancela todo (V5, CA-VO-10). La promesa acaba con el
+   * `DELETE` o a los 2 s: cerrar sesión la espera para que no salga ya sin sesión.
+   */
+  function dispose(): Promise<void> {
+    const cancelled = abort();
     notice.value = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, CANCEL_WAIT_MS);
+    });
+    return Promise.race([cancelled, limit]).finally(() => clearTimeout(timer));
   }
 
-  if (getCurrentInstance()) onBeforeUnmount(dispose);
+  if (getCurrentInstance()) onBeforeUnmount(() => void dispose());
 
   return {
     phase,

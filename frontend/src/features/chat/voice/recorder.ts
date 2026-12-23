@@ -1,5 +1,6 @@
 // Micrófono y `MediaRecorder` (docs/09-diseno-voz.md §5 y §7). El tiempo, la parada a los 60 s
 // y la pestaña oculta los lleva useVoice; aquí solo se graba y se suelta el micrófono.
+import { MIME_TYPES } from "./limits";
 
 export type MicrophoneFailure = "denied" | "noDevice" | "busyDevice" | "failed";
 
@@ -10,8 +11,6 @@ export class MicrophoneError extends Error {
   }
 }
 
-// Chrome y Edge graban WebM con Opus; Safari, MP4 con AAC.
-export const MIME_TYPES = ["audio/webm;codecs=opus", "audio/mp4"] as const;
 // Trozos de un segundo: si el navegador corta la pista, se conserva lo grabado hasta entonces.
 const TIMESLICE_MS = 1_000;
 
@@ -22,7 +21,7 @@ export interface Recording {
   cancel(): void;
 }
 
-function failureOf(error: unknown): MicrophoneFailure {
+function microphoneFailureOf(error: unknown): MicrophoneFailure {
   const name = error instanceof Error || error instanceof DOMException ? error.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") return "denied";
   if (name === "NotFoundError" || name === "OverconstrainedError") return "noDevice";
@@ -42,7 +41,7 @@ export async function startRecording(onCut: () => void): Promise<Recording> {
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
     });
   } catch (error) {
-    throw new MicrophoneError(failureOf(error));
+    throw new MicrophoneError(microphoneFailureOf(error));
   }
   const release = () => {
     for (const track of stream.getTracks()) {
