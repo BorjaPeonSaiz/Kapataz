@@ -15,6 +15,7 @@ export type VoiceFailure =
   | { kind: "prepareFailed" }
   | { kind: "inProgress" }
   | { kind: "tooMany"; seconds: number }
+  | { kind: "busy"; seconds: number }
   | { kind: "dailyLimit" }
   | { kind: "gone" }
   | { kind: "assistant"; block: "limit" | "subscription" | null; periodEnd: string | null };
@@ -23,6 +24,13 @@ export type VoiceResult<T> = { ok: true; data: T } | { ok: false; failure: Voice
 
 // Sin Retry-After, la ventana del límite por minuto.
 const DEFAULT_WAIT_S = 60;
+// Sin Retry-After, lo que pide el servidor con el audio en cola lleno (503 `voz-ocupada`).
+const BUSY_WAIT_S = 30;
+
+function retryAfter(response: Response, fallback: number): number {
+  const wait = Number(response.headers.get("Retry-After"));
+  return wait > 0 ? Math.ceil(wait) : fallback;
+}
 
 function assistantFailure(problem: unknown): VoiceFailure {
   const p = (typeof problem === "object" && problem !== null ? problem : {}) as {
@@ -59,9 +67,13 @@ export function failureOf(response: Response, problem: unknown): VoiceFailure {
       return { kind: "prepareFailed" };
     case 429: {
       if (type === PROBLEM.voiceDailyLimit) return { kind: "dailyLimit" };
-      const wait = Number(response.headers.get("Retry-After"));
-      return { kind: "tooMany", seconds: wait > 0 ? Math.ceil(wait) : DEFAULT_WAIT_S };
+      return { kind: "tooMany", seconds: retryAfter(response, DEFAULT_WAIT_S) };
     }
+    // No queda sitio para más audio en cola, en todo el servidor (S9-02).
+    case 503:
+      return type === PROBLEM.voiceBusy
+        ? { kind: "busy", seconds: retryAfter(response, BUSY_WAIT_S) }
+        : { kind: "failed" };
     default:
       return { kind: "failed" };
   }

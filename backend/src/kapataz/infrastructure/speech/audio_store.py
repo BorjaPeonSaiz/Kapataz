@@ -11,32 +11,51 @@ final, así el worker nunca lee un audio a medias. Sin ``fsync``: en un tmpfs
 no hay disco al que volcar, y el audio no tiene que sobrevivir a un reinicio.
 Permisos 0600: solo lo lee el usuario de la app.
 
+**Sin sitio** (S9-02): el tmpfs es común a todas las cuentas. Antes de
+escribir se mira el espacio libre, que tiene que dejar ``reserve_bytes`` tras
+el audio; si no, o si la escritura da ENOSPC, ``AudioStorageFullError`` sin
+dejar nada a medias. La reserva, por defecto lo que ocupa el audio más largo,
+deja que lo que ya está en cola termine sin que nada falle a mitad.
+
 El barrido compara la hora de modificación del fichero con la que da el
 ``Clock``; la del sistema de ficheros es la del reloj real, y la del ``Clock``
 también lo es fuera de las pruebas.
 """
 
 import asyncio
+import errno
 import os
+import shutil
 import tempfile
 from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
-from kapataz.application.ports.speech import StoredAudioNotFoundError
+from kapataz.application.ports.speech import AudioStorageFullError, StoredAudioNotFoundError
 from kapataz.domain.speech.ids import TranscriptionId
+from kapataz.domain.speech.wav import MAX_AUDIO_BYTES
 
 _SUFFIX = ".wav"
 _TEMPORARY_PREFIX = ".audio-"
 _DIRECTORY_MODE = 0o700
+_FULL = "No queda sitio para el audio."
+
+
+def _full_or(error: OSError) -> Exception:
+    """ENOSPC es «sin sitio»; cualquier otro fallo del sistema de ficheros sigue tal cual."""
+    return AudioStorageFullError(_FULL) if error.errno == errno.ENOSPC else error
 
 
 class TmpfsAudioStore:
-    def __init__(self, base_dir: Path) -> None:
+    def __init__(self, base_dir: Path, *, reserve_bytes: int = MAX_AUDIO_BYTES) -> None:
         if not base_dir.anchor:
             msg = "La ruta del audio (VOICE_AUDIO_DIR) tiene que ser absoluta."
             raise ValueError(msg)
+        if reserve_bytes < 0:
+            msg = "La reserva del tmpfs no puede ser negativa."
+            raise ValueError(msg)
         self._base = base_dir
+        self._reserve = reserve_bytes
 
     async def save(self, transcription_id: TranscriptionId, content: bytes) -> None:
         await asyncio.to_thread(self._save, self._path(transcription_id), content)
@@ -56,11 +75,18 @@ class TmpfsAudioStore:
 
     def _save(self, path: Path, content: bytes) -> None:
         path.parent.mkdir(mode=_DIRECTORY_MODE, parents=True, exist_ok=True)
-        descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=_TEMPORARY_PREFIX)
+        if shutil.disk_usage(path.parent).free < len(content) + self._reserve:
+            raise AudioStorageFullError(_FULL)
+        try:
+            descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=_TEMPORARY_PREFIX)
+        except OSError as error:
+            raise _full_or(error) from None
         try:
             with os.fdopen(descriptor, "wb") as handle:
                 handle.write(content)
             Path(temporary).replace(path)
+        except OSError as error:
+            raise _full_or(error) from None
         finally:
             Path(temporary).unlink(missing_ok=True)
 

@@ -16,7 +16,7 @@ export type VoiceNotice =
   | { kind: "permission" | "noDevice" | "busyDevice" | "tooShort" | "cut" }
   | { kind: "offline" | "notUnderstood" | "failed" | "prepareFailed" | "inProgress" }
   | { kind: "dailyLimit" | "gone" }
-  | { kind: "tooMany"; seconds: number };
+  | { kind: "tooMany" | "busy"; seconds: number };
 
 export const MAX_SECONDS = 60;
 export const WARN_AT_SECONDS = 50;
@@ -150,7 +150,8 @@ export function useVoice(hooks: VoiceHooks) {
         if (failure.block) hooks.onBlocked(failure.block, failure.periodEnd);
         return;
       case "tooMany":
-        finish({ kind: "tooMany", seconds: failure.seconds });
+      case "busy":
+        finish({ kind: failure.kind, seconds: failure.seconds });
         return;
       default:
         finish({ kind: failure.kind });

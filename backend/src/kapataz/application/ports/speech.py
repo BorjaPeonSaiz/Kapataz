@@ -13,6 +13,7 @@
 from datetime import datetime
 from typing import Protocol
 
+from kapataz.application.errors import ApplicationError
 from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.speech.ids import TranscriptionId
 from kapataz.domain.speech.transcription import Transcription
@@ -36,9 +37,22 @@ class StoredAudioNotFoundError(Exception):
     """No hay audio para esa transcripción: se borró o el contenedor se reinició."""
 
 
+class AudioStorageFullError(ApplicationError):
+    """No queda sitio para otro audio en el tmpfs (S9-02). La API responde 503 con Retry-After.
+
+    El tmpfs es común a todas las cuentas y se vacía a medida que el worker
+    transcribe lo que hay en cola: la subida se puede repetir al rato.
+    """
+
+    slug = "voz-ocupada"
+
+
 class AudioStore(Protocol):
     async def save(self, transcription_id: TranscriptionId, content: bytes) -> None:
-        """Guarda el audio entero o nada. Solo lo lee quien ejecuta el proceso."""
+        """Guarda el audio entero o nada. Solo lo lee quien ejecuta el proceso.
+
+        Lanza ``AudioStorageFullError`` si no queda sitio, sin dejar nada a medias.
+        """
         ...
 
     async def read(self, transcription_id: TranscriptionId) -> bytes:
@@ -100,8 +114,17 @@ class TranscriptionRepository(Protocol):
         """Las del usuario en cola o en curso, bloqueadas."""
         ...
 
+    async def lock_daily_quota(self, account_id: TenantId) -> None:
+        """Bloquea el tope diario de ``account_id`` hasta el final de la transacción (S9-03).
+
+        ``account_id`` es la cuenta que paga: la suya y la de su espacio de
+        demostración se esperan entre sí, así que dos subidas a la vez no
+        suman cada una sin ver la otra. No depende de la cuenta fijada.
+        """
+        ...
+
     async def audio_ms_since(self, since: datetime) -> int:
-        """Milisegundos de audio admitidos en la cuenta desde ``since`` (tope diario, D7)."""
+        """Milisegundos de audio admitidos en la cuenta fijada desde ``since`` (tope diario, D7)."""
         ...
 
     async def fail_active_created_before(self, cutoff: datetime, at: datetime) -> int:

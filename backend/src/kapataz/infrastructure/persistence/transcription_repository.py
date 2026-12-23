@@ -8,12 +8,13 @@ lee y guarda con ``get_for_run`` y ``save_run``, sin el texto ni
 
 Índices: la clave primaria para las lecturas por id; ``uq_transcriptions_
 active_user`` (parcial, en cola o en curso) para «una por usuario»; y
-``(tenant_id, created_at)`` para el tope diario y la limpieza.
+``(tenant_id, created_at)`` para el tope diario y la limpieza. El tope diario
+se bloquea con ``pg_advisory_xact_lock`` sobre la cuenta que paga (S9-03).
 """
 
 from datetime import datetime
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +31,8 @@ from kapataz.infrastructure.persistence.tables import TranscriptionRow
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
 
 _ACTIVE_USER_INDEX = "uq_transcriptions_active_user"
+# Bloqueo consultivo del tope diario: se suelta al terminar la transacción.
+_QUOTA_LOCK = text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
 _ACTIVE = tuple(status.value for status in ACTIVE_STATUSES)
 # Todas las columnas menos el texto: las que puede leer el worker de la voz.
 _STATE_COLUMNS = (
@@ -147,6 +150,9 @@ class SqlTranscriptionRepository:
             .execution_options(populate_existing=True)
         )
         return tuple(_to_domain(row) for row in rows)
+
+    async def lock_daily_quota(self, account_id: TenantId) -> None:
+        await self._session.execute(_QUOTA_LOCK, {"key": f"kapataz.voice_quota:{account_id}"})
 
     async def audio_ms_since(self, since: datetime) -> int:
         total = await self._session.scalar(

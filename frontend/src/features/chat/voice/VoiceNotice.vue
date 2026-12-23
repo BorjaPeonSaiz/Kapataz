@@ -12,13 +12,15 @@ defineEmits<{ retry: [] }>();
 
 const { t } = useI18n();
 
-const INFO = new Set(["notUnderstood", "inProgress", "tooMany", "gone", "tooShort"]);
+const INFO = new Set(["notUnderstood", "inProgress", "tooMany", "busy", "gone", "tooShort"]);
 const tone = computed(() => (INFO.has(props.notice.kind) ? "info" : "warning"));
 
 const title = computed(() => {
   const n = props.notice;
   if (n.kind === "permission") return t("chat.voice.permissionTitle");
-  if (n.kind === "tooMany") return t("chat.voice.tooMany", { seconds: n.seconds });
+  if (n.kind === "tooMany" || n.kind === "busy") {
+    return t(`chat.voice.${n.kind}`, { seconds: n.seconds });
+  }
   return t(`chat.voice.${n.kind}`);
 });
 </script>

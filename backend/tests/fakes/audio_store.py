@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from kapataz.application.ports.speech import StoredAudioNotFoundError
+from kapataz.application.ports.speech import AudioStorageFullError, StoredAudioNotFoundError
 from kapataz.domain.speech.ids import TranscriptionId
 
 
@@ -15,8 +15,13 @@ class MemoryAudioStore:
     deleted: list[TranscriptionId] = field(default_factory=list)
     # Hora que se anota al guardar; la fija la prueba.
     now: datetime | None = None
+    # Sin sitio en el tmpfs (S9-02): ``save`` falla sin guardar nada.
+    full: bool = False
 
     async def save(self, transcription_id: TranscriptionId, content: bytes) -> None:
+        if self.full:
+            msg = "No queda sitio para el audio."
+            raise AudioStorageFullError(msg)
         self.audio[transcription_id] = content
         if self.now is not None:
             self.saved_at[transcription_id] = self.now

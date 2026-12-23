@@ -116,6 +116,7 @@ export const PROBLEM = {
   assistantUnavailable: `${BASE}asistente-no-disponible`,
   transcriptionNotFound: `${BASE}transcripcion-no-encontrada`,
   transcriptionStateChange: `${BASE}cambio-de-estado-de-transcripcion-no-permitido`,
+  voiceBusy: `${BASE}voz-ocupada`,
 } as const;
 
 // type → clave de i18n (errors.problem.*).
@@ -232,6 +233,7 @@ const MESSAGE_KEYS: Record<string, string> = {
   [PROBLEM.assistantUnavailable]: "errors.problem.assistantUnavailable",
   [PROBLEM.transcriptionNotFound]: "errors.problem.transcriptionNotFound",
   [PROBLEM.transcriptionStateChange]: "errors.problem.transcriptionStateChange",
+  [PROBLEM.voiceBusy]: "errors.problem.voiceBusy",
 };
 
 export function problemType(error: unknown): string | undefined {

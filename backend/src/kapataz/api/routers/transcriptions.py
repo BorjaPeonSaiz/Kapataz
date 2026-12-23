@@ -9,7 +9,9 @@ usuario lo revise: esta ruta nunca envía nada al chat (RF-VO-02).
   no lo trae, se leen como mucho 2 MiB y un byte. La sesión se comprueba antes
   de leer nada (dependencia ``VoiceUser``), igual que el ritmo por minuto. Las
   reglas (formato, duración, chat disponible, una en curso y tope diario) están
-  en ``StartTranscription``.
+  en ``StartTranscription``. Antes de leer el cuerpo, ``UploadSlotsMiddleware``
+  pone un máximo de subidas a la vez, en total y por cuenta (S9-07): cada una
+  ocupa en memoria hasta unas tres veces el audio mientras se lee y se copia.
 - **Consultar y cancelar:** de la cuenta y del usuario de la sesión; una de
   otra cuenta o de otro usuario, ya entregada, cancelada o caducada, responde
   404 sin decir cuál (RN-10).
@@ -50,6 +52,13 @@ WAV_MEDIA_TYPE: Final = "audio/wav"
 # Ritmo por usuario (D7, T-43): más de lo que dicta una persona en tandas de
 # hasta 60 s, pero corta un bucle. Con el cupo gastado, 429 con Retry-After.
 MAX_TRANSCRIPTIONS_PER_MINUTE: Final = 6
+# Subidas de audio leyendo el cuerpo a la vez (S9-07, ``UploadSlotsMiddleware``):
+# unos 6 MiB de pico cada una. Por cuenta, dos: cada usuario tiene una en curso
+# como mucho, y la demostración gasta los huecos de la cuenta que paga.
+MAX_CONCURRENT_AUDIO_UPLOADS: Final = 4
+MAX_CONCURRENT_AUDIO_UPLOADS_PER_ACCOUNT: Final = 2
+# Lo que espera una subida su hueco antes del 429: 2 MiB se leen en menos.
+AUDIO_UPLOAD_SLOT_WAIT_SECONDS: Final = 5.0
 
 _log = structlog.get_logger(__name__)
 
@@ -125,7 +134,8 @@ async def _read_audio(request: Request) -> bytes:
         "(`AssistantUnavailableProblem`): sin chat no se transcribe. 429 "
         "`/problemas/limite-de-voz-alcanzado` (`VoiceDailyLimitProblem`): tope diario de audio "
         "de la cuenta. 429 `/problemas/demasiadas-peticiones` con `Retry-After`: más de "
-        f"{MAX_TRANSCRIPTIONS_PER_MINUTE} subidas por minuto."
+        f"{MAX_TRANSCRIPTIONS_PER_MINUTE} subidas por minuto, o demasiadas a la vez. 503 "
+        "`/problemas/voz-ocupada` con `Retry-After`: no queda sitio para más audio en cola."
     ),
     openapi_extra={
         "requestBody": {
@@ -141,6 +151,7 @@ async def _read_audio(request: Request) -> bytes:
         415,
         422,
         429,
+        503,
         extended={409: "AssistantUnavailableProblem", 429: "VoiceDailyLimitProblem"},
     ),
 )

@@ -64,6 +64,20 @@ def test_kapataz_voz_se_configura_sin_los_secretos_de_la_app():
     } & set(VoiceWorkerSettings.model_fields)
 
 
+@pytest.mark.owasp("A05")
+def test_en_produccion_kapataz_voz_no_arranca_con_whisper_falso():
+    # S9-06: con «fake», todo lo dictado daría el mismo texto. La api y el worker
+    # general, que no transcriben, sí arrancan en producción sin VOICE_BACKEND.
+    settings = VoiceWorkerSettings(
+        _env_file=None,
+        app_env="production",
+        database_url="postgresql://kapataz_voice:x@kapataz-db:5432/kapataz",
+    )
+
+    with pytest.raises(ValueError, match="VOICE_BACKEND=whisper"):
+        bootstrap.build_transcriber(settings, "rozas")
+
+
 def test_kapataz_voz_con_whisper_necesita_modelo():
     with pytest.raises(ValidationError, match="VOICE_MODEL"):
         VoiceWorkerSettings(

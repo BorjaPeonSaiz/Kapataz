@@ -4,6 +4,9 @@ El día es el de España (``spain_time``): el tope se renueva a las 00:00 de
 Madrid. Cuenta la duración de cada audio admitido ese día, también el de las
 transcripciones canceladas o fallidas: el audio ya se subió y ocupó la cola,
 y así cancelar no sirve para saltarse el tope.
+
+La cuenta es la que paga: su espacio de demostración gasta el mismo tope
+(S9-03). Qué audio se suma lo decide ``StartTranscription``.
 """
 
 from dataclasses import dataclass

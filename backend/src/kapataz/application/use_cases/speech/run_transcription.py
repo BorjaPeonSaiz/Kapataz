@@ -36,6 +36,7 @@ from kapataz.application.ports.speech import (
 from kapataz.application.use_cases.speech.hallucinations import is_not_understood
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.clock import Clock
+from kapataz.domain.errors import DomainError
 from kapataz.domain.speech.ids import TranscriptionId
 from kapataz.domain.speech.transcription import (
     MAX_TEXT_LENGTH,
@@ -43,7 +44,7 @@ from kapataz.domain.speech.transcription import (
     TranscriptionFailure,
     TranscriptionStatus,
 )
-from kapataz.domain.speech.wav import WavAudio
+from kapataz.domain.speech.wav import WavAudio, parse_wav
 
 # Provisional hasta medir el modelo en la fase 2.2 (ADR-026, «Precisiones del
 # Bloque 9»). RNF-14 pide 15 s para 30 s de audio: 120 s solo se agotan si
@@ -130,9 +131,13 @@ class RunTranscription:
             content = await self._audio.read(transcription.id)
         except StoredAudioNotFoundError:
             return _Outcome(None, TranscriptionFailure.FAILED, None, "StoredAudioNotFoundError")
-        return await self._call_whisper(
-            WavAudio(content=content, duration_ms=transcription.duration_ms)
-        )
+        try:
+            # El worker no se fía del tmpfs: lo que llega a Whisper vuelve a
+            # pasar por las mismas comprobaciones que la subida (S9-06).
+            audio = parse_wav(content)
+        except DomainError as error:
+            return _Outcome(None, TranscriptionFailure.FAILED, None, type(error).__name__)
+        return await self._call_whisper(audio)
 
     async def _call_whisper(self, audio: WavAudio) -> _Outcome:
         started = time.perf_counter()

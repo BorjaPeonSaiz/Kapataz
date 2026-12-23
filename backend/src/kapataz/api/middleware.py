@@ -260,11 +260,13 @@ Authenticate = Callable[[Request], Awaitable[AuthenticatedUser]]
 
 
 class UploadSlotsMiddleware:
-    """Huecos de la subida de documentos: quién lee el cuerpo y cuántas a la vez.
+    """Huecos de una subida: quién lee el cuerpo y cuántas a la vez.
 
-    Solo para ``POST`` a ``path``. El parser multipart lee el cuerpo entero al
-    disco temporal antes de que FastAPI resuelva ``CurrentUser``, así que aquí,
-    antes de leer nada:
+    Solo para ``POST`` a ``path``: la de documentos (S4-13) y la de audio
+    (S9-07), cada una con sus huecos. En la de documentos, el parser multipart
+    lee el cuerpo entero al disco temporal antes de que FastAPI resuelva
+    ``CurrentUser``; en la de audio, el cuerpo se lee a memoria. Aquí, antes
+    de leer nada:
 
     1. Sesión válida, con ``authenticate`` (lo mismo que ``CurrentUser``). Sin
        ella, 401 y el cuerpo sin leer: sin cuenta no se ocupa hueco (S4-13). El
@@ -278,9 +280,10 @@ class UploadSlotsMiddleware:
        429 con ``Retry-After`` (S4-01).
 
     Los huecos se liberan al terminar la petición, también si falla o se
-    corta. Así el disco temporal que llena el parser tiene un máximo fijo,
-    ``total`` × límite del cuerpo, que no depende de lo que mande el cliente
-    (ADR-010, T-42, T-54). Los máximos son por proceso: uvicorn corre con un
+    corta. Así lo que ocupan las subidas (el disco temporal que llena el
+    parser, o la memoria del audio) tiene un máximo fijo, ``total`` × límite
+    del cuerpo, que no depende de lo que mande el cliente (ADR-010, T-42,
+    T-54). Los máximos son por proceso: uvicorn corre con un
     solo proceso (Dockerfile).
     """
 

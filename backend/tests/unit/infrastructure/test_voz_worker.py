@@ -6,8 +6,10 @@ fichero del vocabulario de oficio.
 """
 
 import asyncio
+import errno
 import json
 import os
+import shutil
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -17,7 +19,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from kapataz.application.ports.speech import StoredAudioNotFoundError
+from kapataz.application.ports.speech import AudioStorageFullError, StoredAudioNotFoundError
 from kapataz.application.use_cases.speech.purge_transcriptions import PurgeTranscriptions
 from kapataz.application.use_cases.speech.run_transcription import RunTranscription
 from kapataz.application.use_cases.speech.start_transcription import StartTranscription
@@ -213,6 +215,71 @@ def test_el_barrido_borra_solo_el_audio_viejo_y_lo_suyo(tmp_path):
     )
 
 
+_STORE_MODULE = "kapataz.infrastructure.speech.audio_store"
+
+
+def _free_space(monkeypatch, free: int) -> None:
+    usage = shutil.disk_usage(Path.cwd())
+    monkeypatch.setattr(
+        f"{_STORE_MODULE}.shutil.disk_usage", lambda _path: usage._replace(free=free)
+    )
+
+
+@pytest.mark.req("RF-VO-01")
+@pytest.mark.owasp("LLM10")
+def test_sin_sitio_para_el_audio_y_su_reserva_no_se_escribe_nada(tmp_path, monkeypatch):
+    # S9-02: el tmpfs es común; lleno, la subida da 503 y lo que hay en cola sigue.
+    store = TmpfsAudioStore(tmp_path, reserve_bytes=100)
+    _free_space(monkeypatch, 149)
+
+    with pytest.raises(AudioStorageFullError):
+        asyncio.run(store.save(TranscriptionId(uuid4()), b"x" * 50))
+
+    assert list(tmp_path.iterdir()) == []
+    _free_space(monkeypatch, 150)
+    asyncio.run(store.save(TranscriptionId(uuid4()), b"x" * 50))
+
+
+@pytest.mark.req("RF-VO-01")
+@pytest.mark.owasp("LLM10")
+def test_enospc_al_escribir_es_sin_sitio_y_no_deja_temporales(tmp_path, monkeypatch):
+    store = TmpfsAudioStore(tmp_path)
+    real_fdopen = os.fdopen
+
+    class _Full:
+        def __init__(self, descriptor: int) -> None:
+            self._handle = real_fdopen(descriptor, "wb")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            self._handle.close()
+
+        def write(self, content: bytes) -> int:
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(f"{_STORE_MODULE}.os.fdopen", lambda descriptor, _mode: _Full(descriptor))
+
+    with pytest.raises(AudioStorageFullError):
+        asyncio.run(store.save(TranscriptionId(uuid4()), b"audio"))
+
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.infra("errores del almacén temporal del audio (S9-02)")
+def test_otro_fallo_del_sistema_de_ficheros_sigue_tal_cual(tmp_path, monkeypatch):
+    store = TmpfsAudioStore(tmp_path)
+
+    def denied(*_args: object, **_kwargs: object):
+        raise PermissionError(errno.EACCES, "Permission denied")
+
+    monkeypatch.setattr(f"{_STORE_MODULE}.tempfile.mkstemp", denied)
+
+    with pytest.raises(PermissionError):
+        asyncio.run(store.save(TranscriptionId(uuid4()), b"audio"))
+
+
 @pytest.mark.req("RF-VO-03")
 def test_el_barrido_sin_carpeta_no_falla(tmp_path):
     assert asyncio.run(TmpfsAudioStore(tmp_path / "no-existe").sweep(NOW)) == 0
@@ -222,6 +289,8 @@ def test_el_barrido_sin_carpeta_no_falla(tmp_path):
 def test_la_ruta_del_almacen_es_absoluta():
     with pytest.raises(ValueError, match="absoluta"):
         TmpfsAudioStore(Path("relativa"))
+    with pytest.raises(ValueError, match="negativa"):
+        TmpfsAudioStore(Path("/run/kapataz-audio"), reserve_bytes=-1)
 
 
 # ---------------------------------------------------------------- vocabulario

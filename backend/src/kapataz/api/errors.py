@@ -17,6 +17,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from kapataz.api.schemas.documents import ReviewReasonCodeValue, SeverityValue
 from kapataz.application.errors import ApplicationError, BillingRuleError
 from kapataz.application.ports.security import PasswordHasherBusyError
+from kapataz.application.ports.speech import AudioStorageFullError
 from kapataz.application.use_cases.speech.start_transcription import AssistantUnavailableError
 from kapataz.domain.accounts.password_policy import MIN_PASSWORD_LENGTH
 from kapataz.domain.billing.errors import QuoteNotReadyToSendError
@@ -218,6 +219,7 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "limite-de-voz-alcanzado": (429, "Has llegado al límite de dictado de hoy."),
     "asistente-no-disponible": (409, "El asistente no está disponible."),
     "transcripcion-no-encontrada": (404, "La transcripción no existe."),
+    "voz-ocupada": (503, "Ahora no se puede dictar. Inténtalo dentro de un momento."),
     "cambio-de-estado-de-transcripcion-no-permitido": (
         409,
         "La transcripción no admite ese cambio.",
@@ -368,6 +370,22 @@ async def _assistant_unavailable(_request: Request, exc: Exception) -> JSONRespo
     )
 
 
+# Segundos que se piden esperar con el tmpfs de la voz lleno (S9-02): lo que
+# tarda kapataz-voz en transcribir unos cuantos audios de la cola.
+VOICE_BUSY_RETRY_AFTER_SECONDS = 30
+
+
+async def _voice_busy(_request: Request, exc: Exception) -> JSONResponse:
+    """S9-02: no queda sitio para el audio. No es un fallo nuestro: aviso, no error."""
+    if not isinstance(exc, AudioStorageFullError):
+        raise exc
+    _log.warning("audio_de_voz_sin_sitio")
+    status, slug, title = domain_problem(exc)
+    return problem_response(
+        status, slug, title, headers={"Retry-After": str(VOICE_BUSY_RETRY_AFTER_SECONDS)}
+    )
+
+
 async def _quote_not_ready(_request: Request, exc: Exception) -> JSONResponse:
     """D5 de ``docs/07``: el problema dice qué falta para enviar, con la línea si es de una."""
     if not isinstance(exc, QuoteNotReadyToSendError):
@@ -433,6 +451,7 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(QuoteNotReadyToSendError, _quote_not_ready)
     app.add_exception_handler(VoiceDailyLimitReachedError, _voice_daily_limit)
     app.add_exception_handler(AssistantUnavailableError, _assistant_unavailable)
+    app.add_exception_handler(AudioStorageFullError, _voice_busy)
     app.add_exception_handler(PasswordHasherBusyError, _password_hasher_busy)
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
@@ -459,7 +478,7 @@ def problem_openapi_responses(
         415: "Tipo de fichero o de audio no admitido",
         422: "Datos no válidos",
         429: "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
-        503: "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+        503: "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
     }
     plain = {"$ref": "#/components/schemas/Problem"}
 

@@ -5,13 +5,14 @@ Las mismas piezas contra PostgreSQL, en ``tests/integration/speech/``.
 """
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
 
 from kapataz.application.ai_usage.chat_admission import ChatAdmission
+from kapataz.application.ports.speech import AudioStorageFullError
 from kapataz.application.ports.structured_llm import (
     GlobalLimitReachedError,
     LlmLimitReachedError,
@@ -29,7 +30,13 @@ from kapataz.application.use_cases.speech.start_transcription import (
     AssistantUnavailableError,
     StartTranscription,
 )
-from kapataz.domain.accounts.model import AuthenticatedUser, SessionId, TenantId, UserId
+from kapataz.domain.accounts.model import (
+    AuthenticatedUser,
+    SessionId,
+    TenantId,
+    UserId,
+    demo_tenant_id,
+)
 from kapataz.domain.speech.errors import (
     AudioNotSupportedError,
     TranscriptionInProgressError,
@@ -64,6 +71,11 @@ def _user(tenant: TenantId = TENANT, user: int = 11) -> AuthenticatedUser:
         email="voz@example.com",
         session_id=SessionId(uuid4()),
     )
+
+
+def _in_demo(account: TenantId = TENANT, user: int = 11) -> AuthenticatedUser:
+    """El usuario de ``account`` trabajando en su espacio de demostración."""
+    return replace(_user(demo_tenant_id(account), user), demo_of=account)
 
 
 USER = _user()
@@ -131,7 +143,7 @@ def voice(
             admission=admission,
         ),
         get=GetTranscription(factory, clock),
-        cancel=CancelTranscription(factory, clock),
+        cancel=CancelTranscription(factory, clock, audio),
         run=RunTranscription(factory, clock, audio, transcriber, PROMPT, timeout_seconds=timeout),
     )
 
@@ -199,9 +211,62 @@ def test_el_tope_diario_cuenta_todo_el_audio_de_la_cuenta_y_no_crea_nada_al_pasa
 
     assert raised.value.resets_at == datetime(2026, 12, 22, 23, 0, tzinfo=UTC)
     assert len(v.stored()) == 1
-    assert list(v.audio.audio) == [first.id]
+    # Ni fichero de la que no cabe: el de la cancelada ya se borró al cancelar.
+    assert v.audio.audio == {}
     # Otra cuenta tiene su propio tope.
     v.upload(wav(5), user=_user(OTHER_TENANT))
+
+
+@pytest.mark.req("RF-VO-01")
+@pytest.mark.owasp("LLM10")
+def test_el_tope_diario_suma_la_cuenta_y_su_demostracion():
+    # S9-03: la demostración no dobla el tope; gasta el de la cuenta que paga.
+    v = voice(daily_seconds=10)
+    v.upload(wav(6), user=_in_demo())
+
+    with pytest.raises(VoiceDailyLimitReachedError):
+        v.upload(wav(5))
+    with pytest.raises(VoiceDailyLimitReachedError):
+        v.upload(wav(5), user=_user(user=12))
+    v.upload(wav(4))
+
+    assert sorted(t.tenant_id for t in v.stored().values()) == sorted(
+        [TENANT, demo_tenant_id(TENANT)]
+    )
+    # Otra cuenta y su demostración, con su propio tope.
+    v.upload(wav(10), user=_in_demo(OTHER_TENANT))
+
+
+@pytest.mark.req("RF-VO-01")
+@pytest.mark.owasp("LLM10")
+def test_el_tope_diario_se_suma_con_la_cuenta_que_paga_bloqueada():
+    # S9-03: las subidas de la cuenta y de su demostración se esperan entre sí.
+    v = voice()
+    v.upload(user=_in_demo())
+    v.upload(user=_user(user=12))
+
+    assert [key for key in v.factory.lock_log if key.startswith("voice_quota:")] == [
+        f"voice_quota:{TENANT}",
+        f"voice_quota:{TENANT}",
+    ]
+    # La fila queda en el espacio de la sesión, no en el último que se sumó.
+    assert {t.tenant_id for t in v.stored().values()} == {TENANT, demo_tenant_id(TENANT)}
+
+
+@pytest.mark.req("RF-VO-01")
+@pytest.mark.owasp("LLM10")
+def test_sin_sitio_para_el_audio_no_crea_fila_ni_tarea():
+    # S9-02: el tmpfs lleno no deja nada a medias; la API responde 503.
+    v = voice()
+    v.audio.full = True
+
+    with pytest.raises(AudioStorageFullError):
+        v.upload()
+
+    assert v.stored() == {}
+    assert v.factory.state.queued_transcriptions == {}
+    v.audio.full = False
+    v.upload()
 
 
 @pytest.mark.req("RF-VO-01")
@@ -378,6 +443,24 @@ def test_sin_audio_en_el_tmpfs_queda_fallida():
     )
 
 
+@pytest.mark.req("RF-VO-02")
+@pytest.mark.owasp("LLM10")
+def test_el_worker_vuelve_a_comprobar_el_wav_antes_de_whisper():
+    # S9-06, observación 2: lo que hay en el tmpfs no llega a Whisper sin pasar parse_wav.
+    v = voice()
+    transcription = v.upload()
+    v.audio.audio[transcription.id] = b"RIFF y nada mas"
+
+    result = v.work(transcription)
+
+    assert (result.failure, result.error_type) == (
+        TranscriptionFailure.FAILED,
+        "AudioNotSupportedError",
+    )
+    assert v.transcriber.received == []
+    assert transcription.id not in v.audio.audio
+
+
 @pytest.mark.req("RF-VO-03")
 def test_una_tarea_vuelta_a_encolar_tras_morir_el_worker_queda_fallida():
     v = voice()
@@ -446,6 +529,41 @@ def test_cancelar_en_cola_no_transcribe_y_libera_el_hueco():
     assert transcription.id not in v.audio.audio
     with pytest.raises(TranscriptionNotFoundError):
         v.poll(transcription)
+
+
+@pytest.mark.req("RF-VO-01")
+@pytest.mark.req("RF-VO-03")
+def test_cancelar_borra_el_audio_en_el_momento():
+    # S9-02: sin esperar al worker ni al barrido, que con el worker caído no corre.
+    v = voice()
+    transcription = v.upload()
+
+    asyncio.run(v.cancel.execute(USER, transcription.id))
+
+    assert transcription.id not in v.audio.audio
+    assert v.audio.deleted == [transcription.id]
+
+
+@pytest.mark.req("RF-VO-01")
+def test_cancelar_en_curso_antes_de_leer_el_audio_lo_da_por_descartado():
+    # Borrar el audio de una en curso es seguro: el worker no lo encuentra y
+    # el resultado se descarta porque ya está cancelada.
+    v = voice()
+    transcription = v.upload()
+    read = v.audio.read
+
+    async def cancelled_before_reading(transcription_id):
+        await v.cancel.execute(USER, transcription.id)
+        return await read(transcription_id)
+
+    v.audio.read = cancelled_before_reading  # type: ignore[method-assign]
+
+    result = v.work(transcription)
+
+    assert result.discarded
+    assert result.error_type == "StoredAudioNotFoundError"
+    assert v.stored()[transcription.id].status is TranscriptionStatus.CANCELLED
+    assert v.transcriber.received == []
 
 
 @pytest.mark.req("RF-VO-01")

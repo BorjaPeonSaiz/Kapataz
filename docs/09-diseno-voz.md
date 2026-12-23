@@ -23,7 +23,7 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de los e
 |---|---|
 | Subir el audio | `POST` con el cuerpo `audio/wav`, como mucho 2 MiB. Responde 202 con el `id` de la transcripción y su estado (`queued`) |
 | Estado | `GET` por id, cada segundo: `queued`, `running`, `done` con el `text`, o `failed` con su `code`. El texto se entrega una sola vez: después, la transcripción responde 404, igual que a los 15 minutos o desde otra cuenta |
-| Cancelar | `DELETE` por id. Si aún estaba en cola, no se transcribe; si ya estaba en curso, el resultado se descarta. Deja libre el hueco de «una en curso por usuario» |
+| Cancelar | `DELETE` por id. Si aún estaba en cola, no se transcribe; si ya estaba en curso, el resultado se descarta. Deja libre el hueco de «una en curso por usuario» y borra el audio en el momento (S9-02) |
 | Disponibilidad | Ninguna pieza nueva: la SPA usa el estado del chat que ya tiene (`chat.blocked`). Si el servidor rechaza la subida por el límite de IA, la SPA pasa al estado de límite del chat |
 
 | Código | HTTP | Cuándo |
@@ -36,6 +36,7 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de los e
 | `limite-de-voz-alcanzado` | 429 | Tope diario de minutos de audio de la cuenta (D7); con la hora a la que se renueva |
 | `asistente-no-disponible` | 409 | Límite de IA alcanzado, tope global o suscripción terminada: sin chat, no se transcribe |
 | `transcripcion-no-encontrada` | 404 | Id de otra cuenta, ya entregada o caducada |
+| `voz-ocupada` | 503 | No queda sitio para más audio en cola, en todo el servidor (S9-02); con `Retry-After` |
 | `no-se-ha-entendido` | — | Estado `failed`: el resultado está vacío o era una alucinación conocida |
 | `fallo-de-transcripcion` | — | Estado `failed`: cualquier otro fallo, también el tiempo agotado |
 
@@ -105,10 +106,11 @@ Transcribiendo
 |---|---|---|---|
 | Sin conexión o la subida falla por la red | `warning` | No hay conexión. El audio no se ha enviado. | «Volver a intentarlo», que sube el mismo audio, guardado solo en memoria. Al cancelar o salir, se descarta |
 | `no-se-ha-entendido` | `info` | No he entendido el audio. Puedes repetirlo o escribirlo. | — |
-| `fallo-de-transcripcion` o 5xx | `warning` | No se ha podido transcribir. Inténtalo otra vez o escríbelo. | — |
+| `fallo-de-transcripcion` u otro 5xx | `warning` | No se ha podido transcribir. Inténtalo otra vez o escríbelo. | — |
 | `transcripcion-en-curso` | `info` | Ya estás dictando en otra ventana. Termina allí o espera un momento. | — |
 | `demasiadas-peticiones` | `info` | Has dictado muchas veces seguidas. Espera {n} s y vuelve a intentarlo. | — |
 | `limite-de-voz-alcanzado` | `warning` | Has llegado al límite de dictado de hoy. Puedes seguir escribiendo; mañana vuelve a estar disponible. | — |
+| `voz-ocupada` | `info` | Ahora no se puede dictar. Espera {n} s y vuelve a intentarlo, o escríbelo. | — |
 | `asistente-no-disponible` | — | El de límite alcanzado o suscripción terminada del chat (06 §5). El botón desaparece | — |
 | `transcripcion-no-encontrada` | `info` | La transcripción ya no está disponible. Vuelve a dictar. | — |
 | 415, 413 o 422 del audio | `warning` | No se ha podido preparar el audio. Inténtalo otra vez o escríbelo. | — |

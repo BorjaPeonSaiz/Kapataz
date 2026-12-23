@@ -171,6 +171,7 @@ export default {
       assistantUnavailable: "El asistente no está disponible ahora mismo.",
       transcriptionNotFound: "La transcripción ya no está disponible. Vuelve a dictar.",
       transcriptionStateChange: "La transcripción ya no está disponible. Vuelve a dictar.",
+      voiceBusy: "Ahora no se puede dictar. Inténtalo dentro de un momento o escríbelo.",
       billingRule:
         "No se ha podido completar la acción y no se ha guardado nada. Inténtalo de nuevo; si sigue igual, escríbenos.",
       unknown:
@@ -260,6 +261,7 @@ export default {
       prepareFailed: "No se ha podido preparar el audio. Inténtalo otra vez o escríbelo.",
       inProgress: "Ya estás dictando en otra ventana. Termina allí o espera un momento.",
       tooMany: "Has dictado muchas veces seguidas. Espera {seconds} s y vuelve a intentarlo.",
+      busy: "Ahora no se puede dictar. Espera {seconds} s y vuelve a intentarlo, o escríbelo.",
       dailyLimit:
         "Has llegado al límite de dictado de hoy. Puedes seguir escribiendo; mañana vuelve a estar disponible.",
       gone: "La transcripción ya no está disponible. Vuelve a dictar.",

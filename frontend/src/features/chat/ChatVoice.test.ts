@@ -471,6 +471,7 @@ describe("ChatView: errores de la voz", () => {
     const cases: Array<[unknown, unknown, string]> = [
       [ko({ kind: "inProgress" }), null, "Ya estás dictando en otra ventana."],
       [ko({ kind: "tooMany", seconds: 12 }), null, "Espera 12 s y vuelve a intentarlo."],
+      [ko({ kind: "busy", seconds: 30 }), null, "Ahora no se puede dictar. Espera 30 s"],
       [ko({ kind: "dailyLimit" }), null, "Has llegado al límite de dictado de hoy."],
       [ko({ kind: "prepareFailed" }), null, "No se ha podido preparar el audio."],
       [ko({ kind: "failed" }), null, "No se ha podido transcribir."],

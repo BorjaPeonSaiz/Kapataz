@@ -11,10 +11,14 @@ Antes de encolar, en este orden y sin crear fichero ni fila si algo falla:
 3. **Una en curso por usuario y tope diario de la cuenta** (D7), en la
    transacción. Antes se dan por fallidas las del usuario que llevan en cola o
    en curso más de 15 minutos: son de un worker que murió a mitad y ya no se
-   podrían entregar.
+   podrían entregar. El tope es de la cuenta que paga y suma también su
+   espacio de demostración, como el límite de IA (S9-03): si no, la
+   demostración lo doblaría. Se suma con el tope bloqueado, para que dos
+   subidas a la vez no pasen las dos.
 
 El audio se guarda en el tmpfs antes de confirmar, para que el worker lo
 encuentre en cuanto vea la tarea; si la transacción no se confirma, se borra.
+Sin sitio en el tmpfs, ``AudioStorageFullError`` (503, S9-02) y nada creado.
 El ritmo por minuto lo pone la ruta (``UserRateLimit``), como las decisiones.
 """
 
@@ -25,11 +29,11 @@ from uuid import uuid4
 from kapataz.application.ai_usage.chat_admission import ChatAdmission
 from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.llm import LlmUnavailableError
-from kapataz.application.ports.persistence import UnitOfWorkFactory
+from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
 from kapataz.application.ports.speech import AudioStore
 from kapataz.application.ports.structured_llm import GlobalLimitReachedError, LlmLimitReachedError
 from kapataz.application.ports.subscriptions import SubscriptionPort
-from kapataz.domain.accounts.model import AuthenticatedUser
+from kapataz.domain.accounts.model import AuthenticatedUser, demo_tenant_id
 from kapataz.domain.clock import Clock
 from kapataz.domain.speech.errors import TranscriptionInProgressError
 from kapataz.domain.speech.ids import TranscriptionId
@@ -63,6 +67,23 @@ def _ensure_none_active(active: tuple[Transcription, ...]) -> None:
         raise TranscriptionInProgressError(msg)
 
 
+async def _audio_ms_today(uow: UnitOfWork, user: AuthenticatedUser, now: datetime) -> int:
+    """El audio admitido hoy en la cuenta que paga y su demostración, con el tope bloqueado.
+
+    Cada espacio se suma con el suyo fijado, como exige RLS; al terminar deja
+    fijado otra vez el de la sesión.
+    """
+    account = user.paying_tenant_id
+    await uow.transcriptions.lock_daily_quota(account)
+    since = voice_day_start(now)
+    used = 0
+    for space in (account, demo_tenant_id(account)):
+        await uow.set_tenant(space)
+        used += await uow.transcriptions.audio_ms_since(since)
+    await uow.set_tenant(user.tenant_id)
+    return used
+
+
 class StartTranscription:
     def __init__(
         self,
@@ -94,7 +115,7 @@ class StartTranscription:
                 await uow.set_tenant(user.tenant_id)
                 await uow.transcriptions.fail_active_created_before(now - TEXT_LIFETIME, now)
                 _ensure_none_active(await uow.transcriptions.active_for_user(user.user_id))
-                used = await uow.transcriptions.audio_ms_since(voice_day_start(now))
+                used = await _audio_ms_today(uow, user, now)
                 self._quota.check(used, audio.duration_ms, now)
                 await uow.transcriptions.add(transcription)
                 await uow.transcription_queue.enqueue(user.tenant_id, transcription.id)

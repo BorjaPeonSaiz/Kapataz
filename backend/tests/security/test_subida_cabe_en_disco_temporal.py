@@ -94,10 +94,14 @@ def test_la_app_limita_las_subidas_simultaneas():
         middleware: list[Any] = list(h.app.user_middleware)
         stack = [m.cls for m in middleware]
         [limit] = [m for m in middleware if m.cls is BodySizeLimitMiddleware]
-        [slots] = [m for m in middleware if m.cls is UploadSlotsMiddleware]
+        # Hay otro para la subida de audio (S9-07, en tests/e2e_api/test_voz_api.py).
+        [slots] = [
+            m
+            for m in middleware
+            if m.cls is UploadSlotsMiddleware and m.kwargs["path"] == UPLOAD_PATH
+        ]
 
     assert limit.kwargs["limits"][UPLOAD_PATH] == MAX_UPLOAD_BODY_BYTES
-    assert slots.kwargs["path"] == UPLOAD_PATH
     assert slots.kwargs["total"] == MAX_CONCURRENT_UPLOADS
     assert slots.kwargs["per_account"] == MAX_CONCURRENT_UPLOADS_PER_ACCOUNT
     assert slots.kwargs["wait_seconds"] == UPLOAD_SLOT_WAIT_SECONDS

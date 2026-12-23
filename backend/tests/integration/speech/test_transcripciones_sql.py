@@ -3,17 +3,21 @@
 - RLS: una cuenta no ve ni toca las transcripciones de otra (RN-10).
 - Una en curso por usuario la garantiza el índice único parcial, también con
   dos subidas a la vez (otra pestaña).
-- El tope diario suma el audio de la cuenta del día.
+- El tope diario suma el audio de la cuenta del día y el de su espacio de
+  demostración, con el tope bloqueado: dos subidas a la vez no pasan las dos
+  (S9-03).
 - La app solo puede cambiar el estado, el texto, el motivo y las horas.
 - El usuario tiene que ser de la cuenta o de su cuenta padre (``KZA02``).
 """
 
 import asyncio
+from dataclasses import replace
 from datetime import timedelta
 from uuid import uuid4
 
 import pytest
 
+from kapataz.domain.accounts.model import Tenant, TenantId
 from kapataz.domain.speech.errors import (
     TranscriptionInProgressError,
     TranscriptionNotFoundError,
@@ -23,7 +27,7 @@ from kapataz.domain.speech.quota import voice_day_start
 from kapataz.domain.speech.transcription import TEXT_LIFETIME, TranscriptionStatus
 from tests.integration.conftest import APP_ROLE
 from tests.integration.persistence.sql_support import attempt
-from tests.integration.speech.conftest import wav
+from tests.integration.speech.conftest import NOW, wav
 
 pytestmark = pytest.mark.req("RF-VO-01")
 
@@ -81,6 +85,52 @@ def test_el_tope_diario_suma_el_audio_del_dia_de_la_cuenta(voice):
 
     assert asyncio.run(used()) == 3000
     asyncio.run(start.execute(voice.user(), wav(3)))  # otra cuenta, otro tope
+
+
+async def _demo_space(voice, parent: TenantId) -> TenantId:
+    """El espacio de ``parent``, dado de alta como lo hace la app (id derivado, ADR-024)."""
+    async with voice.factory() as uow:
+        await uow.set_tenant(parent)
+        tenant = await uow.accounts.get_tenant(parent)
+        assert tenant is not None
+        demo = Tenant.demo_of(tenant, NOW)
+        await uow.accounts.add_tenant(demo)
+        await uow.commit()
+    return demo.id
+
+
+@pytest.mark.owasp("LLM10")
+def test_el_tope_diario_suma_la_cuenta_y_su_demostracion_con_rls(voice):
+    # S9-03: cada espacio se suma con el suyo fijado; la demostración no dobla el tope.
+    owner = voice.user()
+    demo = asyncio.run(_demo_space(voice, owner.tenant_id))
+    in_demo = replace(owner, tenant_id=demo, demo_of=owner.tenant_id)
+    start = voice.start(daily_seconds=5)
+    in_demo_first = asyncio.run(start.execute(in_demo, wav(3)))
+    asyncio.run(voice.run().execute(demo, in_demo_first.id))
+
+    with pytest.raises(VoiceDailyLimitReachedError):
+        asyncio.run(start.execute(owner, wav(3)))
+
+    asyncio.run(start.execute(owner, wav(2)))
+
+
+@pytest.mark.owasp("LLM10")
+def test_dos_subidas_a_la_vez_de_la_cuenta_no_pasan_las_dos_el_tope(voice):
+    # S9-03: sin el bloqueo, cada una sumaría sin ver la otra y entrarían las dos.
+    first = voice.user()
+    second = voice.user(first.tenant_id)
+    start = voice.start(daily_seconds=5)
+
+    async def both():
+        return await asyncio.gather(
+            start.execute(first, wav(3)), start.execute(second, wav(3)), return_exceptions=True
+        )
+
+    results = asyncio.run(both())
+
+    assert sum(isinstance(r, VoiceDailyLimitReachedError) for r in results) == 1
+    assert len(voice.audio_files()) == 1
 
 
 def test_la_limpieza_falla_las_atascadas_y_borra_las_filas_viejas(voice):

@@ -1538,6 +1538,9 @@ class MemoryTranscriptions(_Scoped):
     async def active_for_user(self, user_id: UserId) -> tuple[Transcription, ...]:
         return tuple(t for t in self._mine() if t.user_id == user_id and t.is_active)
 
+    async def lock_daily_quota(self, account_id: TenantId) -> None:
+        self._uow.lock_log.append(f"voice_quota:{account_id}")
+
     async def audio_ms_since(self, since: datetime) -> int:
         return sum(t.duration_ms for t in self._mine() if t.created_at >= since)
 

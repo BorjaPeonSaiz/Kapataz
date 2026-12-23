@@ -67,6 +67,9 @@ describe("API de las transcripciones", () => {
       [429, "demasiadas-peticiones", { "Retry-After": "12" }, { kind: "tooMany", seconds: 12 }],
       [429, "demasiadas-peticiones", {}, { kind: "tooMany", seconds: 60 }],
       [429, "limite-de-voz-alcanzado", {}, { kind: "dailyLimit" }],
+      [503, "voz-ocupada", { "Retry-After": "30" }, { kind: "busy", seconds: 30 }],
+      [503, "voz-ocupada", {}, { kind: "busy", seconds: 30 }],
+      [503, "consulta-sin-tiempo", {}, { kind: "failed" }],
       [404, "transcripcion-no-encontrada", {}, { kind: "gone" }],
       [401, "no-autenticado", {}, { kind: "signedOut" }],
       [

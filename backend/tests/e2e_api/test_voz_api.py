@@ -7,12 +7,20 @@ simula con ``RunTranscription`` y ``FakeTranscription`` sobre el mismo estado.
 
 import asyncio
 from datetime import timedelta
+from typing import Any
 from uuid import UUID
 
 import pytest
 
 from kapataz.api.csrf import CSRF_HEADER
-from kapataz.api.routers.transcriptions import MAX_TRANSCRIPTIONS_PER_MINUTE
+from kapataz.api.errors import VOICE_BUSY_RETRY_AFTER_SECONDS
+from kapataz.api.middleware import BodySizeLimitMiddleware, UploadSlotsMiddleware
+from kapataz.api.routers.transcriptions import (
+    AUDIO_UPLOAD_SLOT_WAIT_SECONDS,
+    MAX_CONCURRENT_AUDIO_UPLOADS,
+    MAX_CONCURRENT_AUDIO_UPLOADS_PER_ACCOUNT,
+    MAX_TRANSCRIPTIONS_PER_MINUTE,
+)
 from kapataz.application.ports.structured_llm import LlmLimitReachedError
 from kapataz.application.use_cases.speech.run_transcription import RunTranscription
 from kapataz.domain.accounts.model import TenantId
@@ -21,6 +29,7 @@ from kapataz.domain.speech.transcription import TEXT_LIFETIME
 from kapataz.domain.speech.wav import MAX_AUDIO_BYTES, wav_bytes
 from kapataz.infrastructure.speech.fake_transcription import DEFAULT_FAKE_TEXT, FakeTranscription
 from tests.documents_api_support import log_in, switch_to
+from tests.fakes.audio_store import MemoryAudioStore
 from tests.support import Harness, harness, make_settings
 
 EMAIL = "voz@example.com"
@@ -278,6 +287,56 @@ def test_el_ritmo_por_minuto_responde_429_con_retry_after():
     assert limited.status_code == 429
     assert problem(limited) == "/problemas/demasiadas-peticiones"
     assert int(limited.headers["retry-after"]) >= 1
+
+
+@pytest.mark.req("RF-VO-01")
+@pytest.mark.owasp("LLM10")
+def test_sin_sitio_para_el_audio_503_voz_ocupada_con_retry_after():
+    # S9-02: el tmpfs común lleno ya no da un 500 a todas las cuentas.
+    with harness(audio_store=MemoryAudioStore(full=True)) as h:
+        log_in(h, EMAIL)
+        response = upload(h)
+
+    assert response.status_code == 503
+    assert problem(response) == "/problemas/voz-ocupada"
+    assert response.headers["retry-after"] == str(VOICE_BUSY_RETRY_AFTER_SECONDS)
+    assert h.memory_uow.state.transcriptions == {}
+
+
+@pytest.mark.req("RF-VO-01")
+@pytest.mark.owasp("LLM10")
+def test_cancelar_borra_el_audio_sin_esperar_al_worker():
+    # S9-02: con el worker caído nadie barre; el audio cancelado no ocupa el tmpfs.
+    with harness() as h:
+        log_in(h, EMAIL)
+        transcription_id = started(h)
+        stored = dict(h.audio_store.audio)  # type: ignore[attr-defined]
+        h.client.delete(f"{PATH}/{transcription_id}", headers=h.write_headers())
+        left = dict(h.audio_store.audio)  # type: ignore[attr-defined]
+
+    assert list(stored) == [UUID(transcription_id)]
+    assert left == {}
+
+
+@pytest.mark.req("RF-VO-01")
+@pytest.mark.owasp("LLM10")
+def test_la_subida_de_audio_tiene_sus_huecos_en_total_y_por_cuenta():
+    # S9-07: como la de documentos, pero con los suyos; el cuerpo se lee a memoria.
+    with harness() as h:
+        middleware: list[Any] = list(h.app.user_middleware)
+        stack = [m.cls for m in middleware]
+        [limit] = [m for m in middleware if m.cls is BodySizeLimitMiddleware]
+        [slots] = [
+            m for m in middleware if m.cls is UploadSlotsMiddleware and m.kwargs["path"] == PATH
+        ]
+
+    assert slots.kwargs["total"] == MAX_CONCURRENT_AUDIO_UPLOADS
+    assert slots.kwargs["per_account"] == MAX_CONCURRENT_AUDIO_UPLOADS_PER_ACCOUNT
+    assert slots.kwargs["wait_seconds"] == AUDIO_UPLOAD_SLOT_WAIT_SECONDS
+    assert 1 <= MAX_CONCURRENT_AUDIO_UPLOADS_PER_ACCOUNT < MAX_CONCURRENT_AUDIO_UPLOADS
+    # El 413 por Content-Length va antes de autenticar y de esperar hueco.
+    assert PATH in limit.kwargs["limits"]
+    assert stack.index(BodySizeLimitMiddleware) < stack.index(UploadSlotsMiddleware)
 
 
 @pytest.mark.req("RF-VO-01")

@@ -287,6 +287,8 @@ def build_services(
     # Uno solo: su tope de PDF a la vez vale para presupuestos y facturas.
     renderer = pdf_render or ReportLabRenderer()
     invoice_book = GetInvoiceBook(uow_factory, clock)
+    # El mismo tmpfs para subir y para borrar al cancelar (S9-02).
+    voice_audio = audio_store or build_audio_store(settings)
     return AppServices(
         clock=clock,
         register_account=RegisterAccount(
@@ -396,13 +398,13 @@ def build_services(
         start_transcription=StartTranscription(
             uow_factory,
             clock,
-            audio_store or build_audio_store(settings),
+            voice_audio,
             subscriptions,
             VoiceDailyQuota(settings.voice_daily_audio_seconds),
             admission=chat_admission,
         ),
         get_transcription=GetTranscription(uow_factory, clock),
-        cancel_transcription=CancelTranscription(uow_factory, clock),
+        cancel_transcription=CancelTranscription(uow_factory, clock, voice_audio),
     )
 
 
@@ -791,7 +793,15 @@ def build_transcriber(settings: VoiceWorkerSettings, prompt: str) -> Transcripti
     El modelo se carga aquí, al arrancar ``kapataz-voz``, tras comprobar su
     huella. Si no está, no es el fijado o el vocabulario de oficio (``prompt``)
     no cabe en su prompt inicial, el worker no arranca.
+
+    En producción, ``kapataz-voz`` no arranca con ``fake`` (S9-06): devolvería
+    un texto fijo a todo lo dictado. La comprobación va aquí y no en
+    ``VoiceWorkerSettings``, de la que parte ``Settings``: la api y el worker
+    general no transcriben y no llevan ``VOICE_BACKEND``.
     """
+    if settings.app_env == "production" and settings.voice_backend == "fake":
+        msg = "En producción kapataz-voz necesita VOICE_BACKEND=whisper (S9-06)."
+        raise ValueError(msg)
     if settings.voice_backend == "fake" or settings.voice_model is None:
         return FakeTranscription()
     whisper = FasterWhisper.from_pinned(

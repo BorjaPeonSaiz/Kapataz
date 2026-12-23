@@ -3624,7 +3624,7 @@
             }
           },
           "503": {
-            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3926,7 +3926,7 @@
             }
           },
           "503": {
-            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4326,7 +4326,7 @@
             }
           },
           "503": {
-            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5149,7 +5149,7 @@
             }
           },
           "503": {
-            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5241,7 +5241,7 @@
             }
           },
           "503": {
-            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5979,7 +5979,7 @@
             }
           },
           "503": {
-            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6083,7 +6083,7 @@
             }
           },
           "503": {
-            "description": "La consulta de precios ha tardado demasiado; no se ha guardado nada",
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8232,7 +8232,7 @@
           "voz"
         ],
         "summary": "Sube un audio dictado y encola su transcripción",
-        "description": "El cuerpo es el audio, `audio/wav`: PCM de 16 bits, 16 kHz y un canal, con la cabecera canónica de 44 bytes, de 0,5 a 60 s y de 2 MiB como mucho. Responde 202 con el id y `queued`; la SPA consulta `GET /api/transcriptions/{id}` cada segundo. 415 `/problemas/audio-no-admitido`: no es ese WAV. 413 `/problemas/audio-demasiado-grande`. 422 `/problemas/audio-demasiado-largo` o `/problemas/audio-demasiado-corto`. 409 `/problemas/transcripcion-en-curso`: el usuario ya tiene una en cola o en curso. 409 `/problemas/asistente-no-disponible` (`AssistantUnavailableProblem`): sin chat no se transcribe. 429 `/problemas/limite-de-voz-alcanzado` (`VoiceDailyLimitProblem`): tope diario de audio de la cuenta. 429 `/problemas/demasiadas-peticiones` con `Retry-After`: más de 6 subidas por minuto.",
+        "description": "El cuerpo es el audio, `audio/wav`: PCM de 16 bits, 16 kHz y un canal, con la cabecera canónica de 44 bytes, de 0,5 a 60 s y de 2 MiB como mucho. Responde 202 con el id y `queued`; la SPA consulta `GET /api/transcriptions/{id}` cada segundo. 415 `/problemas/audio-no-admitido`: no es ese WAV. 413 `/problemas/audio-demasiado-grande`. 422 `/problemas/audio-demasiado-largo` o `/problemas/audio-demasiado-corto`. 409 `/problemas/transcripcion-en-curso`: el usuario ya tiene una en cola o en curso. 409 `/problemas/asistente-no-disponible` (`AssistantUnavailableProblem`): sin chat no se transcribe. 429 `/problemas/limite-de-voz-alcanzado` (`VoiceDailyLimitProblem`): tope diario de audio de la cuenta. 429 `/problemas/demasiadas-peticiones` con `Retry-After`: más de 6 subidas por minuto, o demasiadas a la vez. 503 `/problemas/voz-ocupada` con `Retry-After`: no queda sitio para más audio en cola.",
         "operationId": "start_transcription_api_transcriptions_post",
         "requestBody": {
           "content": {
@@ -8346,6 +8346,16 @@
                       "$ref": "#/components/schemas/Problem"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }

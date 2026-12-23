@@ -1332,7 +1332,7 @@ export interface paths {
         put?: never;
         /**
          * Sube un audio dictado y encola su transcripción
-         * @description El cuerpo es el audio, `audio/wav`: PCM de 16 bits, 16 kHz y un canal, con la cabecera canónica de 44 bytes, de 0,5 a 60 s y de 2 MiB como mucho. Responde 202 con el id y `queued`; la SPA consulta `GET /api/transcriptions/{id}` cada segundo. 415 `/problemas/audio-no-admitido`: no es ese WAV. 413 `/problemas/audio-demasiado-grande`. 422 `/problemas/audio-demasiado-largo` o `/problemas/audio-demasiado-corto`. 409 `/problemas/transcripcion-en-curso`: el usuario ya tiene una en cola o en curso. 409 `/problemas/asistente-no-disponible` (`AssistantUnavailableProblem`): sin chat no se transcribe. 429 `/problemas/limite-de-voz-alcanzado` (`VoiceDailyLimitProblem`): tope diario de audio de la cuenta. 429 `/problemas/demasiadas-peticiones` con `Retry-After`: más de 6 subidas por minuto.
+         * @description El cuerpo es el audio, `audio/wav`: PCM de 16 bits, 16 kHz y un canal, con la cabecera canónica de 44 bytes, de 0,5 a 60 s y de 2 MiB como mucho. Responde 202 con el id y `queued`; la SPA consulta `GET /api/transcriptions/{id}` cada segundo. 415 `/problemas/audio-no-admitido`: no es ese WAV. 413 `/problemas/audio-demasiado-grande`. 422 `/problemas/audio-demasiado-largo` o `/problemas/audio-demasiado-corto`. 409 `/problemas/transcripcion-en-curso`: el usuario ya tiene una en cola o en curso. 409 `/problemas/asistente-no-disponible` (`AssistantUnavailableProblem`): sin chat no se transcribe. 429 `/problemas/limite-de-voz-alcanzado` (`VoiceDailyLimitProblem`): tope diario de audio de la cuenta. 429 `/problemas/demasiadas-peticiones` con `Retry-After`: más de 6 subidas por minuto, o demasiadas a la vez. 503 `/problemas/voz-ocupada` con `Retry-After`: no queda sitio para más audio en cola.
          */
         post: operations["start_transcription_api_transcriptions_post"];
         delete?: never;
@@ -6454,7 +6454,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            /** @description Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6651,7 +6651,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            /** @description Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6939,7 +6939,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            /** @description Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7567,7 +7567,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            /** @description Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7645,7 +7645,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            /** @description Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8215,7 +8215,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            /** @description Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8268,7 +8268,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description La consulta de precios ha tardado demasiado; no se ha guardado nada */
+            /** @description Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9844,6 +9844,15 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["VoiceDailyLimitProblem"] | components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

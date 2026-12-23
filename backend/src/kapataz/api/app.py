@@ -133,7 +133,7 @@ def create_app(
     app.state.voice_limit = UserRateLimit(transcriptions.MAX_TRANSCRIPTIONS_PER_MINUTE)
 
     # El último que se añade es el más externo:
-    # cabeceras > contexto > CSRF > tamaño > huecos de la subida > límites del chat.
+    # cabeceras > contexto > CSRF > tamaño > huecos de las subidas > límites del chat.
     app.add_middleware(
         ChatLimitsMiddleware,
         path=chat.CHAT_PATH,
@@ -149,6 +149,14 @@ def create_app(
         total=documents.MAX_CONCURRENT_UPLOADS,
         per_account=documents.MAX_CONCURRENT_UPLOADS_PER_ACCOUNT,
         wait_seconds=documents.UPLOAD_SLOT_WAIT_SECONDS,
+        authenticate=authenticate,
+    )
+    app.add_middleware(
+        UploadSlotsMiddleware,
+        path=transcriptions.TRANSCRIPTIONS_PATH,
+        total=transcriptions.MAX_CONCURRENT_AUDIO_UPLOADS,
+        per_account=transcriptions.MAX_CONCURRENT_AUDIO_UPLOADS_PER_ACCOUNT,
+        wait_seconds=transcriptions.AUDIO_UPLOAD_SLOT_WAIT_SECONDS,
         authenticate=authenticate,
     )
     app.add_middleware(
