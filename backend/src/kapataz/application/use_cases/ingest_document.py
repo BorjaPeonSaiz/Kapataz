@@ -137,17 +137,13 @@ class IngestDocument:
         read_text: ReadDocumentText,
         interpreter: DocumentInterpreterPort,
         *,
-        photos: PhotoConverterPort | None = None,
-        min_photo_confidence: float = MIN_PHOTO_OCR_CONFIDENCE,
+        photos: PhotoConverterPort,
     ) -> None:
         self._uow_factory = uow_factory
         self._storage = storage
         self._read_text = read_text
         self._interpreter = interpreter
-        # Sin conversor (pruebas que solo usan PDF), un documento de fotos
-        # falla con ``internal`` y conserva sus fotos.
         self._photos = photos
-        self._min_photo_confidence = min_photo_confidence
 
     async def execute(
         self, tenant_id: TenantId, document_id: SourceDocumentId, *, final_attempt: bool
@@ -220,7 +216,7 @@ class IngestDocument:
         except OcrError as error:
             # Sin binario, sin idioma o sin tiempo: puede salir bien otra vez.
             raise _IngestionFailedError(FailureReason.INTERNAL) from error
-        if photo and self._unreadable(text):
+        if photo and _unreadable(text):
             raise _IngestionFailedError(FailureReason.PHOTO_UNREADABLE)
         return text
 
@@ -236,8 +232,6 @@ class IngestDocument:
             bundle = await self._storage.read(key)
         except StoredFileNotFoundError:
             return
-        if self._photos is None:
-            raise _IngestionFailedError(FailureReason.INTERNAL)
         try:
             try:
                 pdf = await self._photos.to_pdf(unpack_photos(bundle))
@@ -251,15 +245,6 @@ class IngestDocument:
                 await self._storage.save(source_file_key(document), pdf)
         finally:
             await self._storage.delete(key)
-
-    def _unreadable(self, text: DocumentText) -> bool:
-        """Alguna página del OCR se lee con menos confianza de la mínima («Repite la foto»)."""
-        return any(
-            page.source is TextSource.OCR
-            and page.ocr_confidence is not None
-            and page.ocr_confidence < self._min_photo_confidence
-            for page in text.pages
-        )
 
     async def _change(
         self,
@@ -277,6 +262,16 @@ class IngestDocument:
             await uow.documents.save(changed)
             await uow.commit()
         return changed
+
+
+def _unreadable(text: DocumentText) -> bool:
+    """Alguna página del OCR se lee con menos confianza de la mínima («Repite la foto»)."""
+    return any(
+        page.source is TextSource.OCR
+        and page.ocr_confidence is not None
+        and page.ocr_confidence < MIN_PHOTO_OCR_CONFIDENCE
+        for page in text.pages
+    )
 
 
 def _interpreted(document: SourceDocument, interpretation: Interpretation) -> SourceDocument:

@@ -329,15 +329,23 @@ def test_forma_del_nif_del_proveedor(database, app_factory, tax_id, kind, countr
 
 
 @pytest.mark.req("RN-16")
-@pytest.mark.parametrize("column", ["number", "printed_total"], ids=["sin-numero", "sin-total"])
-def test_una_factura_de_compra_lleva_numero_total_y_desglose(app_factory, database, column):
+@pytest.mark.parametrize(
+    ("printed", "missing", "vat_rows"),
+    [("'2026/118'", "NULL", 1), ("14520", "NULL", 1), ("14520, 2, 1", "14520, 2, 0", 0)],
+    ids=["sin-numero", "sin-total", "sin-desglose"],
+)
+def test_una_factura_de_compra_lleva_numero_total_y_desglose(
+    app_factory, database, printed, missing, vat_rows
+):
     tenant_id, document_id = _new_account_document(app_factory)
     supplier_id, purchase_id = uuid4(), uuid4()
-    header, *rows = purchase_statements(
+    header, first_line, second_line, vat_row = purchase_statements(
         tenant_id, document_id, supplier_id, purchase_id, (uuid4(), uuid4()), uuid4()
     )
     statement, params = header
-    statement = statement.replace("'2026/118'" if column == "number" else "14520", "NULL", 1)
+    assert printed in statement
+    statement = statement.replace(printed, missing, 1)
+    rows = [first_line, second_line, *[vat_row] * vat_rows]
     rejection = attempt(
         database,
         APP_ROLE,

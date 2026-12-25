@@ -300,7 +300,6 @@ class UploadSlotsMiddleware:
         extra_paths: Iterable[str] = (),
     ) -> None:
         self.app = app
-        self._path = path
         self._paths = frozenset({path, *extra_paths})
         self._slots = asyncio.Semaphore(total)
         self._per_account = per_account
@@ -321,7 +320,7 @@ class UploadSlotsMiddleware:
         # La demostración gasta los límites de la cuenta que paga (docs/08 §6.2).
         account = user.paying_tenant_id
         if self._by_account.get(account, 0) >= self._per_account:
-            _log.warning("subidas_de_la_cuenta_al_maximo", path=self._path)
+            _log.warning("subidas_de_la_cuenta_al_maximo", path=scope["path"])
             await self._too_many(send)
             return
         self._by_account[account] = self._by_account.get(account, 0) + 1
@@ -329,7 +328,7 @@ class UploadSlotsMiddleware:
             try:
                 await asyncio.wait_for(self._slots.acquire(), timeout=self._wait_seconds)
             except TimeoutError:
-                _log.warning("subidas_simultaneas_al_maximo", path=self._path)
+                _log.warning("subidas_simultaneas_al_maximo", path=scope["path"])
                 await self._too_many(send)
                 return
             try:

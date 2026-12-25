@@ -175,6 +175,7 @@ export default {
       photoNotAllowed: "Solo se admiten fotos en JPEG o PNG.",
       photoTooLarge: "Una de las fotos es demasiado grande. Hazla otra vez desde la app.",
       tooManyPhotos: "Un documento lleva como mucho 5 fotos.",
+      documentWithoutPdf: "Este documento no tiene PDF: sus fotos no se han convertido.",
       purchaseReadOnly: "Una compra confirmada no se cambia: exclúyela y vuelve a confirmarla.",
       billingRule:
         "No se ha podido completar la acción y no se ha guardado nada. Inténtalo de nuevo; si sigue igual, escríbenos.",

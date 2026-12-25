@@ -48,7 +48,7 @@ Alcance de la versión 1 ([plan maestro](docs/00-plan-maestro.md), §1.3): impor
 
 ## Estado del proyecto
 
-El proyecto avanza en 14 bloques (0 a 12, más el 9b, añadido después). Cada uno va en su rama y su PR contra `main`, y solo se integra con el CI, las comprobaciones de seguridad y la revisión en verde. `main` está protegida.
+El proyecto avanza en 14 bloques (0 a 12, más el 9b, añadido después). Cada fase de un bloque va en su rama y su PR contra `main` (hasta el Bloque 9, un PR por bloque), y solo se integra con el CI, las comprobaciones de seguridad y la revisión en verde. `main` está protegida.
 
 | Bloque | Contenido | Estado |
 |---|---|---|

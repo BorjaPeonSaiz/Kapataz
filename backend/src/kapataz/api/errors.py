@@ -104,6 +104,7 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "email-ya-registrado": (409, "Ese email ya tiene cuenta."),
     # Ingesta de documentos (Bloque 4).
     "documento-no-encontrado": (404, "El documento no existe."),
+    "documento-sin-pdf": (404, "El documento no tiene PDF."),
     "documento-no-valido": (422, "El documento no es válido."),
     "documento-duplicado": (409, "Este PDF ya está importado."),
     "no-es-un-pdf": (415, "El fichero no es un PDF."),

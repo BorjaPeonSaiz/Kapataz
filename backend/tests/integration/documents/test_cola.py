@@ -33,7 +33,7 @@ from kapataz.application.use_cases.ingest_document import IngestDocument
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.documents.source_document import DocumentStatus, FailureReason
 from kapataz.infrastructure.clock import FrozenClock
-from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
+from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText, FakePhotoConverter
 from kapataz.infrastructure.queue.sql_queue import (
     INDEX_DOCUMENT_TASK,
     INDEXING_QUEUE,
@@ -121,6 +121,7 @@ class Queue:
             self.storage,
             ReadDocumentText(_RejectsEncrypted(), FakeOcr()),
             self.interpreter,
+            photos=FakePhotoConverter(),
         )
 
     def run_worker(self) -> None:

@@ -50,7 +50,7 @@ from kapataz.domain.documents.source_document import (
 )
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.llm.fake_structured import FakeStructuredLlm
-from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
+from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText, FakePhotoConverter
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
 from tests.billing_support import SEED_AT
 from tests.documents_support import new_document
@@ -313,6 +313,7 @@ def test_con_la_cola_un_total_que_no_cuadra_y_lo_sospechoso_quedan_en_revision()
         storage,
         ReadDocumentText(FakePdfText([INVOICE_PAGE]), FakeOcr()),
         LlmDocumentInterpreter(FakePseudonymizer(), llm, StaticDictionary(), FrozenClock(SEED_AT)),
+        photos=FakePhotoConverter(),
     )
 
     result = asyncio.run(ingest.execute(TENANT, document.id, final_attempt=False))
@@ -377,6 +378,7 @@ def test_un_400_en_la_extraccion_no_lo_reintenta_la_cola_sola():
         storage,
         ReadDocumentText(FakePdfText([INVOICE_PAGE]), FakeOcr()),
         LlmDocumentInterpreter(FakePseudonymizer(), llm, StaticDictionary(), FrozenClock(SEED_AT)),
+        photos=FakePhotoConverter(),
     )
 
     result = asyncio.run(ingest.execute(TENANT, document.id, final_attempt=False))

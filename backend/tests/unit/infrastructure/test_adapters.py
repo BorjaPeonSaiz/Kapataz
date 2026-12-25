@@ -22,7 +22,7 @@ from kapataz.infrastructure.clock import FrozenClock, SystemClock
 from kapataz.infrastructure.email.fake_email import FakeEmail
 from kapataz.infrastructure.llm.fake_llm import DEFAULT_REPLY, FakeLlm
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
-from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
+from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText, FakePhotoConverter
 from kapataz.infrastructure.persistence.database import to_async_url
 from kapataz.infrastructure.queue.sql_queue import INGEST_DOCUMENT_TASK
 from kapataz.infrastructure.queue.worker_app import (
@@ -188,7 +188,11 @@ def test_worker_arranca_late_procesa_la_cola_y_para_al_cancelarlo(tmp_path, capt
     heartbeat_path = tmp_path / "latido"
     interpreter = _WaitForHeartbeat(heartbeat_path)
     ingest = IngestDocument(
-        factory, storage, ReadDocumentText(FakePdfText(["Factura"]), FakeOcr()), interpreter
+        factory,
+        storage,
+        ReadDocumentText(FakePdfText(["Factura"]), FakeOcr()),
+        interpreter,
+        photos=FakePhotoConverter(),
     )
     probe = _CountingProbe()
     app = build_procrastinate_app("postgresql://kapataz@localhost/kapataz")

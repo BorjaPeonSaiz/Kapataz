@@ -121,6 +121,7 @@ export const PROBLEM = {
   photoNotAllowed: `${BASE}foto-no-admitida`,
   photoTooLarge: `${BASE}foto-demasiado-grande`,
   tooManyPhotos: `${BASE}demasiadas-fotos`,
+  documentWithoutPdf: `${BASE}documento-sin-pdf`,
   purchaseReadOnly: `${BASE}compra-no-modificable`,
 } as const;
 
@@ -242,6 +243,7 @@ const MESSAGE_KEYS: Record<string, string> = {
   [PROBLEM.photoNotAllowed]: "errors.problem.photoNotAllowed",
   [PROBLEM.photoTooLarge]: "errors.problem.photoTooLarge",
   [PROBLEM.tooManyPhotos]: "errors.problem.tooManyPhotos",
+  [PROBLEM.documentWithoutPdf]: "errors.problem.documentWithoutPdf",
   [PROBLEM.purchaseReadOnly]: "errors.problem.purchaseReadOnly",
 };
 

@@ -3,7 +3,12 @@
 Sin mediana: interesa lo que cuesta hoy, no lo que costaba de media. Por cada
 proveedor y unidad, el precio unitario de la línea más reciente por fecha del
 documento; a igual fecha, la del último confirmado. Es sin IVA y con el
-descuento de la línea aplicado (ADR-036, «Decisiones de la fase 1», 3).
+descuento de la línea aplicado (ADR-036, «Decisiones de la fase 1», 3). La
+unidad se compara en su forma normalizada, como en el precio habitual
+(ADR-023): «m», «M.» y «ml» son la misma.
+
+Una línea que resta (un abono, un descuento en línea aparte) no es un precio:
+devuelve lo que se pagó, no dice lo que cuesta.
 
 Qué líneas son «el mismo concepto» lo decide la consulta (las que contienen
 todas las palabras pedidas, o la referencia exacta), como en el precio
@@ -19,6 +24,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from kapataz.domain.billing.money import Money
+from kapataz.domain.catalog.units import normalize_unit
 from kapataz.domain.purchases.ids import PurchaseDocumentId, SupplierId
 from kapataz.domain.purchases.model import CostPriceKind, PurchaseDocument, PurchaseLine
 
@@ -53,11 +59,11 @@ def net_unit_price(line: PurchaseLine) -> Money | None:
 
 
 def cost_prices_of(document: PurchaseDocument) -> tuple[CostPrice, ...]:
-    """Un precio por cada línea del documento que lo trae, en el orden de las líneas."""
+    """Un precio por cada línea del documento que lo trae y no resta, en su orden."""
     prices: list[CostPrice] = []
     for position, line in enumerate(document.lines):
         price = net_unit_price(line)
-        if price is None:
+        if price is None or price.is_negative() or _is_refund(line):
             continue
         prices.append(
             CostPrice(
@@ -77,16 +83,22 @@ def cost_prices_of(document: PurchaseDocument) -> tuple[CostPrice, ...]:
 def latest_cost_prices(candidates: Iterable[CostPrice]) -> tuple[CostPrice, ...]:
     """El último precio de cada proveedor y unidad, del más reciente al más antiguo.
 
-    El documento y la posición solo desempatan para que el resultado no
-    dependa del orden de llegada.
+    ``unit`` sigue siendo la impresa en la línea elegida. El documento y la
+    posición solo desempatan para que el resultado no dependa del orden de
+    llegada.
     """
     latest: dict[tuple[SupplierId, str | None], CostPrice] = {}
     for candidate in candidates:
-        key = (candidate.supplier_id, candidate.unit)
+        key = (candidate.supplier_id, normalize_unit(candidate.unit))
         current = latest.get(key)
         if current is None or _recency(candidate) > _recency(current):
             latest[key] = candidate
     return tuple(sorted(latest.values(), key=_recency, reverse=True))
+
+
+def _is_refund(line: PurchaseLine) -> bool:
+    """Un abono puede imprimir el precio en positivo y solo el importe en negativo."""
+    return line.amount is not None and line.amount.is_negative()
 
 
 def _recency(price: CostPrice) -> tuple[date, datetime, str, int]:

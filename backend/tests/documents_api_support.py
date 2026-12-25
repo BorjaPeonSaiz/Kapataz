@@ -18,7 +18,7 @@ from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.extraction import Extraction
 from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
-from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
+from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText, FakePhotoConverter
 from tests.support import Harness
 from tests.unit.domain.document_factories import extraction
 
@@ -96,7 +96,7 @@ def process(
         h.storage,
         ReadDocumentText(pdf or FakePdfText(["FACTURA 2025-0042", "Total 1.210,00"]), FakeOcr()),
         ScriptedInterpreter(interpreted),
-        photos=photos,
+        photos=photos or FakePhotoConverter(),
     )
     return asyncio.run(
         ingest.execute(tenant_id, SourceDocumentId(UUID(document_id)), final_attempt=True)

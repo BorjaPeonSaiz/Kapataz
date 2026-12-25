@@ -108,7 +108,7 @@ class TextSource(StrEnum):
 class DocumentOrigin(StrEnum):
     """Cómo llegó el documento (RF-IN-01, ADR-010).
 
-    ``photo`` se fija al subir fotos (``DocumentPhoto``): el servidor las
+    ``photo`` se fija al subir fotos (``ImportPhotos``): el servidor las
     convierte en el PDF del documento y las borra (RF-IN-10). Un PDF se sube
     como ``pdf`` y pasa a ``scan`` al leerlo si su texto sale del OCR.
     """

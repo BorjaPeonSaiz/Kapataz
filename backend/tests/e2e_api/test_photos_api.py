@@ -252,6 +252,21 @@ def test_una_foto_rechazada_deja_el_documento_fallido_sin_reintento_y_sin_fotos(
     assert stored == {}
 
 
+@pytest.mark.req("RF-IN-10")
+@pytest.mark.parametrize("processed", [False, True], ids=["sin-convertir", "foto-no-valida"])
+def test_un_documento_de_fotos_sin_pdf_responde_404_con_su_problema(processed):
+    with harness() as h:
+        tenant_id = log_in(h, EMAIL)
+        document_id = _upload(h, jpeg_bytes()).json()["items"][0]["document"]["id"]
+        if processed:
+            rejected = FakePhotoConverter(reject=PhotoRejectionReason.INVALID)
+            process(h, tenant_id, document_id, photos=rejected)
+        response = h.client.get(f"/api/documents/{document_id}/file")
+
+    assert response.status_code == 404
+    assert response.json()["type"] == "/problemas/documento-sin-pdf"
+
+
 @pytest.mark.req("RNF-01")
 @pytest.mark.owasp("A09")
 def test_subir_y_convertir_fotos_no_deja_datos_personales_en_los_logs(captured_logs):

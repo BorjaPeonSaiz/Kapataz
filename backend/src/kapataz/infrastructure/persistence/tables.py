@@ -1128,7 +1128,7 @@ class HistoricalLineRow(_HistoricalChildColumns, Base):
 # Compras a proveedores (migración 0028, ADR-036), aparte de las ventas: ninguna
 # consulta de lo facturado, del precio habitual ni de la búsqueda las lee
 # (RN-14). De solo lectura como el histórico, con sus triggers (``KZC01``);
-# excluir el documento fuente las borra en cascada (RN-08).
+# al excluir el documento fuente las borrará el caso de uso (RN-08, fase 4).
 
 
 class SupplierRow(Base):

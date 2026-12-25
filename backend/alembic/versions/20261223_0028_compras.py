@@ -21,8 +21,9 @@ habitual ni de la búsqueda las lee.
 - **``purchase_vat_rows``**: desglose por tipo de IVA (base y cuota).
 
 Aislamiento (ADR-024): ``tenant_id``, la política ``tenant_isolation`` sin
-``FORCE`` y claves foráneas compuestas ``(tenant_id, …)``. Excluir el documento
-fuente borra su compra en cascada (RN-08).
+``FORCE`` y claves foráneas compuestas ``(tenant_id, …)``. Borrar una compra
+borra en cascada sus líneas y su desglose; al excluir el documento fuente la
+borrará el caso de uso, en la misma transacción (RN-08, fase 4).
 
 Solo lectura, como el histórico (ADR-017), con su propio código ``KZC01``
 (también para el propietario):

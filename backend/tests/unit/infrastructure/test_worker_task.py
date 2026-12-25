@@ -17,7 +17,7 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.source_document import DocumentStatus, FailureReason
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
-from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
+from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText, FakePhotoConverter
 from kapataz.infrastructure.queue import worker_app
 from kapataz.infrastructure.queue.worker_app import (
     HEARTBEAT_FILE,
@@ -72,6 +72,7 @@ def _setup(interpreter=None):
         storage,
         ReadDocumentText(FakePdfText(["Factura"]), FakeOcr()),
         interpreter or PendingInterpreter(),
+        photos=FakePhotoConverter(),
     )
     return factory, ingest, tenant_id, document
 

@@ -387,7 +387,7 @@ No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al 
 | Saldo | Lo que queda por cobrar, o por devolver, de una factura junto con sus rectificativas (RN-F-10, ADR-037) | `InvoiceBalance` |
 | Serie | Secuencia de numeración (`F`, `R`, `P`) | `Series` |
 | Documento fuente | PDF importado, propio o de un proveedor, o PDF generado a partir de las fotos que sube el usuario | `SourceDocument` |
-| Foto de documento | Imagen en JPEG o PNG de una hoja en papel. Se convierte en una página de PDF y se borra (RF-IN-10) | `DocumentPhoto` |
+| Foto de documento | Imagen en JPEG o PNG de una hoja en papel. Se convierte en una página de PDF y se borra (RF-IN-10) | `DocumentOrigin.PHOTO` |
 | Extracción | Resultado estructurado de leer un documento fuente: lo impreso, campo a campo. Corregirla en la revisión crea otra | `Extraction` |
 | Confianza | Nivel de seguridad de un campo extraído: alta, media o baja. La baja manda el documento a revisión | `Confidence` |
 | Motivo de revisión | Razón legible por la que un documento queda en «requiere revisión»: cuenta que no cuadra, dato que falta, NIF del cliente ausente, confianza baja, contenido sospechoso, posible duplicado o emisor dudoso | `ReviewReason` |

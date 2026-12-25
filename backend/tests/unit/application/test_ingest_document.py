@@ -28,7 +28,7 @@ from kapataz.domain.documents.source_document import (
     TextSource,
 )
 from kapataz.infrastructure.clock import FrozenClock
-from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
+from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText, FakePhotoConverter
 from tests.billing_support import SEED_AT
 from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
@@ -67,6 +67,7 @@ class Setup:
                 pdf or FakePdfText(["Factura F-1", "Total 1.210,00"]), ocr or FakeOcr()
             ),
             self.interpreter,
+            photos=FakePhotoConverter(),
         )
 
     def run(self, *, final_attempt: bool = False, tenant_id=None, document_id=None):

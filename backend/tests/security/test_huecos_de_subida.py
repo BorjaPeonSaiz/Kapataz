@@ -11,6 +11,7 @@ de importar: una sesión cerrada mientras la subida esperaba no importa nada
 """
 
 import asyncio
+import json
 from typing import Any
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
@@ -419,3 +420,28 @@ def test_las_fotos_y_los_pdf_comparten_los_huecos_de_la_cuenta():
 
     _assert_429(third, retry_after=b"5")
     assert app.peak == 2
+
+
+@pytest.mark.req("RF-IN-10")
+@pytest.mark.owasp("A09")
+def test_una_subida_de_fotos_rechazada_se_registra_con_su_ruta(captured_logs):
+    app = _App()
+
+    async def rejected(*, total: int, per_account: int) -> _Sent:
+        app.release = asyncio.Event()
+        middleware, _ = _middleware(app, total=total, per_account=per_account)
+        held = asyncio.create_task(_run(middleware, _scope("a", mode="esperar")))
+        await _settle()
+        sent = await _run(middleware, _scope("a", path=PHOTOS_UPLOAD_PATH))
+        app.release.set()
+        await held
+        return sent
+
+    assert asyncio.run(rejected(total=2, per_account=1)).status == 429
+    assert asyncio.run(rejected(total=1, per_account=2)).status == 429
+
+    logs = [json.loads(line) for line in captured_logs.getvalue().splitlines()]
+    assert [(log["event"], log["path"]) for log in logs] == [
+        ("subidas_de_la_cuenta_al_maximo", PHOTOS_UPLOAD_PATH),
+        ("subidas_simultaneas_al_maximo", PHOTOS_UPLOAD_PATH),
+    ]

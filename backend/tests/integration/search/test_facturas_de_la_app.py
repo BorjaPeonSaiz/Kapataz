@@ -36,7 +36,7 @@ from kapataz.domain.billing.money import Money
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.embeddings.fake_embeddings import FakeEmbeddings
 from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
-from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
+from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText, FakePhotoConverter
 from kapataz.infrastructure.queue.sql_queue import INDEX_INVOICE_TASK, INDEXING_QUEUE
 from kapataz.infrastructure.queue.worker_app import (
     build_procrastinate_app,
@@ -310,6 +310,7 @@ def test_emitir_encola_y_el_worker_indexa(database, app_factory, account, tmp_pa
         LocalFileStorage(tmp_path),
         ReadDocumentText(FakePdfText(), FakeOcr()),
         PendingInterpreter(),
+        photos=FakePhotoConverter(),
     )
     asyncio.run(
         run_worker(

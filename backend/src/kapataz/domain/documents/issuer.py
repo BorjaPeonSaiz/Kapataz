@@ -16,8 +16,9 @@ decide el usuario en la revisión. La tabla completa está en ADR-036:
 Un destinatario sin NIF no es dudoso: muchos albaranes no lo llevan.
 
 Los NIF se comparan con ``domestic_tax_id``: sin separadores, en mayúsculas y
-sin el prefijo «ES» de un NIF-IVA español. Un NIF impreso mal leído no
-coincide con nada, y eso basta para mandarlo a revisión.
+sin el prefijo «ES» de un NIF-IVA español. No se valida su control: un NIF mal
+leído no coincide con el del profesional, y eso es dudoso en un documento
+propio, pero en uno de un proveedor cuenta como «otro NIF».
 """
 
 from enum import StrEnum

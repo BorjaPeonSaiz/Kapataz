@@ -345,6 +345,39 @@ def test_el_ultimo_de_cada_proveedor_y_unidad_sin_mediana() -> None:
 
 
 @pytest.mark.req("RF-CM-04")
+@pytest.mark.parametrize(
+    ("kind", "refund"),
+    [
+        (PurchaseKind.INVOICE, _line(price="-1.20", amount="-24.00", quantity="20")),
+        # El precio impreso en positivo y solo el importe restando.
+        (PurchaseKind.INVOICE, _line(price="1.20", amount="-24.00", quantity="20")),
+        (PurchaseKind.INVOICE, _line(price=None, amount="-24.00", quantity="20")),
+        # Un albarán de devolución puede no llevar importe.
+        (PurchaseKind.DELIVERY_NOTE, _line(price="-1.20", amount=None)),
+    ],
+    ids=["todo-negativo", "solo-el-importe", "sin-precio", "sin-importe"],
+)
+def test_un_abono_no_es_el_precio_de_coste(kind: PurchaseKind, refund: PurchaseLine) -> None:
+    invoice = replace(_purchase(), issue_date=date(2026, 11, 1), lines=(_line(price="1.20"),))
+    credit_note = replace(_purchase(kind), issue_date=date(2026, 11, 15), lines=(refund,))
+
+    (latest,) = latest_cost_prices([*cost_prices_of(invoice), *cost_prices_of(credit_note)])
+
+    assert (latest.unit_price, latest.issue_date) == (Money.of("1.20"), date(2026, 11, 1))
+
+
+@pytest.mark.req("RF-CM-04")
+def test_la_misma_unidad_escrita_de_otra_forma_es_el_mismo_precio() -> None:
+    old = _price(SUPPLIER_A, "1.00", date(2026, 1, 10), unit="m")
+    middle = _price(SUPPLIER_A, "1.10", date(2026, 6, 1), unit="ml")
+    last = _price(SUPPLIER_A, "1.20", date(2026, 11, 1), unit="M.")
+    without_unit = _price(SUPPLIER_A, "9.00", date(2026, 2, 1), unit=None)
+
+    # Se conserva la unidad impresa; la que falta no se junta con ninguna.
+    assert latest_cost_prices([old, last, middle, without_unit]) == (last, without_unit)
+
+
+@pytest.mark.req("RF-CM-04")
 def test_a_igual_fecha_manda_el_ultimo_confirmado() -> None:
     first = _price(SUPPLIER_A, "1.00", date(2026, 11, 1))
     later = _price(

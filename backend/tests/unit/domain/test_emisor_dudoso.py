@@ -31,12 +31,13 @@ OWN, SUPPLIER = DocumentSide.OWN, DocumentSide.SUPPLIER
         (OWN, "12345678Z", None, None),
         (OWN, None, _OTHER_CUSTOMER, IssuerDoubt.ISSUER_TAX_ID_MISSING),
         (OWN, _SUPPLIER, "12345678Z", IssuerDoubt.ISSUER_IS_NOT_PROFESSIONAL),
-        # Un NIF mal leído no coincide con nada.
+        # Un NIF mal leído no coincide con el del profesional; de un proveedor es «otro».
         (OWN, "12345678A", None, IssuerDoubt.ISSUER_IS_NOT_PROFESSIONAL),
         # De un proveedor: emisor con otro NIF y destinatario, si consta, el profesional.
         (SUPPLIER, _SUPPLIER, "12345678Z", None),
         (SUPPLIER, _SUPPLIER, None, None),
         (SUPPLIER, "FR12345678901", "12345678Z", None),
+        (SUPPLIER, "12345678A", None, None),
         (SUPPLIER, None, "12345678Z", IssuerDoubt.ISSUER_TAX_ID_MISSING),
         (SUPPLIER, "12345678Z", None, IssuerDoubt.ISSUER_IS_PROFESSIONAL),
         (SUPPLIER, "12345678Z", _SUPPLIER, IssuerDoubt.ISSUER_IS_PROFESSIONAL),

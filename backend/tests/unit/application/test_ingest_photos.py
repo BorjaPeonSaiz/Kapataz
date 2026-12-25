@@ -20,7 +20,6 @@ from kapataz.application.use_cases.ingest_document import (
     MIN_PHOTO_OCR_CONFIDENCE,
     IngestDocument,
     IngestionResult,
-    RetryIngestionError,
 )
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
@@ -50,12 +49,12 @@ class ExplodingConverter:
 
 
 class Setup:
-    def __init__(self, *, photos=None, ocr=None, pdf=None, converter="fake") -> None:
+    def __init__(self, *, photos=None, ocr=None, pdf=None, converter=None) -> None:
         self.factory = MemoryUnitOfWorkFactory()
         self.storage = MemoryFileStorage()
         self.tenant_id = TenantId(uuid4())
         self.interpreter = ScriptedInterpreter(None, None)
-        self.converter = FakePhotoConverter() if converter == "fake" else converter
+        self.converter = converter or FakePhotoConverter()
         importer = ImportDocument(self.factory, self.storage, FrozenClock(SEED_AT))
         self.document = asyncio.run(importer.execute_photos(self.tenant_id, photos or PHOTOS))
         self.ingest = IngestDocument(
@@ -193,17 +192,6 @@ def test_ya_convertidas_no_se_vuelven_a_convertir():
     # La tarea repetida (o el rescate de un descartado) vuelve a leer el documento.
     assert setup.run().status is DocumentStatus.READ
     assert setup.converter.received == [PHOTOS]
-
-
-def test_sin_conversor_falla_como_interno_y_conserva_las_fotos():
-    setup = Setup(converter=None)
-
-    with pytest.raises(RetryIngestionError):
-        setup.run(final_attempt=False)
-    assert setup.photos_left
-    assert setup.run(final_attempt=True) == IngestionResult(
-        DocumentStatus.FAILED, FailureReason.INTERNAL
-    )
 
 
 @pytest.mark.req("RN-10")
