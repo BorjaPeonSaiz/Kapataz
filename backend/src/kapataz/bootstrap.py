@@ -87,6 +87,7 @@ from kapataz.application.use_cases.documents.propose_customers import ProposeCus
 from kapataz.application.use_cases.documents.reclassify_document import ReclassifyDocument
 from kapataz.application.use_cases.documents.reopen_document import ReopenDocument
 from kapataz.application.use_cases.documents.retry_document import RetryDocument
+from kapataz.application.use_cases.documents.sweep_orphan_photos import SweepOrphanPhotos
 from kapataz.application.use_cases.documents.watch_document_progress import (
     WatchDocumentProgress,
 )
@@ -718,7 +719,7 @@ def build_audio_store(settings: VoiceWorkerSettings) -> AudioStore:
     return TmpfsAudioStore(settings.voice_audio_dir)
 
 
-def build_file_storage(settings: Settings) -> FileStoragePort:
+def build_file_storage(settings: Settings) -> LocalFileStorage:
     return LocalFileStorage(settings.uploads_dir)
 
 
@@ -770,12 +771,13 @@ def build_ingest_document(
 async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEARTBEAT_FILE) -> None:
     """El proceso ``python -m kapataz.worker``: procesa la cola hasta SIGTERM."""
     engine = create_engine(settings.database_url)
+    storage = build_file_storage(settings)
     # Uno para los tres indexados: el modelo se carga una sola vez.
     embeddings = build_embeddings(settings)
     try:
         await run_worker(
             build_procrastinate_app(procrastinate_conninfo(settings.database_url)),
-            build_ingest_document(settings, engine, build_file_storage(settings)),
+            build_ingest_document(settings, engine, storage),
             SqlDatabaseProbe(engine),
             heartbeat_path=heartbeat_path,
             index=IndexHistoricalDocument(SqlAlchemyUnitOfWorkFactory(engine), embeddings),
@@ -786,6 +788,7 @@ async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEART
             purge_transcriptions=PurgeTranscriptions(
                 SqlAlchemyUnitOfWorkFactory(engine), SystemClock()
             ),
+            sweep_photos=SweepOrphanPhotos(storage, SystemClock()),
         )
     finally:
         await engine.dispose()

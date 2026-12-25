@@ -20,6 +20,7 @@ usuario de la app (10001), que es el mismo en la api y en el worker.
 import asyncio
 import os
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -28,6 +29,7 @@ from kapataz.application.ports.file_storage import (
     FileNamespace,
     StoredFileAlreadyExistsError,
     StoredFileNotFoundError,
+    SweepResult,
 )
 
 _DIRECTORY_MODE = 0o750
@@ -46,8 +48,14 @@ class LocalFileStorage:
     async def read(self, key: FileKey) -> bytes:
         return await asyncio.to_thread(self._read, self._path(key))
 
+    async def exists(self, key: FileKey) -> bool:
+        return await asyncio.to_thread(self._path(key).is_file)
+
     async def delete(self, key: FileKey) -> None:
         await asyncio.to_thread(self._path(key).unlink, missing_ok=True)
+
+    async def sweep(self, namespace: FileNamespace, older_than: datetime) -> SweepResult:
+        return await asyncio.to_thread(self._sweep, namespace, older_than.timestamp())
 
     def _path(self, key: FileKey) -> Path:
         # Se reconstruyen desde su tipo: un str con forma de UUID que no lo sea,
@@ -81,6 +89,21 @@ class LocalFileStorage:
         finally:
             Path(temporary).unlink(missing_ok=True)
         _sync_directory(path.parent)
+
+    def _sweep(self, namespace: FileNamespace, cutoff: float) -> SweepResult:
+        removed = failed = 0
+        # Con ``*`` entran también los temporales, que empiezan por punto.
+        for path in self._base.glob(f"*/{namespace.value}/*"):
+            try:
+                if path.stat().st_mtime < cutoff:
+                    path.unlink()
+                    removed += 1
+            except FileNotFoundError:
+                # Lo ha borrado la ingesta entre medias: es lo que se buscaba.
+                continue
+            except OSError:
+                failed += 1
+        return SweepResult(removed, failed)
 
     @staticmethod
     def _read(path: Path) -> bytes:

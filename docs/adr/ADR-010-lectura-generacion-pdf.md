@@ -7,6 +7,7 @@
 - **Modificado:** 2026-12-23. Fotos de documentos (Bloque 9b, fase 1): formatos, límites, conversión a PDF en el worker y borrado del original. Ver «Lectura de fotos: precisiones del Bloque 9b». Sigue aceptado.
 - **Modificado:** 2026-12-23. Lo que fijó la programación de las fotos (Bloque 9b, fase 3): ver «Lectura de fotos: lo que fijó la fase 3». Sigue aceptado.
 - **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
+- **Modificado:** 2026-12-25. Borrado de las fotos y subida repetida tras un fallo (S9b-01 y S9b-02, revisión del PR de las fases 1 a 3b; aprobado por Borja): ver «Lectura de fotos: lo que fijó la fase 3». Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-IN-01, RF-IN-03, RF-IN-04, RF-IN-05, RF-IN-06, RF-IN-10, RF-PR-06, RF-FA-07, RN-11, RN-F-09, RNF-01, RNF-05, RNF-06
 
@@ -91,7 +92,7 @@ La decisión no cambia: una foto se convierte en PDF en nuestro servidor y sigue
   3. pasa a escala de grises y ajusta el contraste;
   4. genera un PDF con una página por foto, en el orden en que el usuario las dejó, sin metadatos.
   - Tiempo máximo de la conversión: 30 s por documento, aparte de los 60 s del OCR. Los dos caben en los 15 minutos de la tarea (ADR-026).
-- **Privacidad:** al recodificar se pierden los metadatos, incluida la ubicación GPS. Solo se conserva el PDF; las fotos se borran al convertirlas, también si la conversión falla.
+- **Privacidad:** al recodificar se pierden los metadatos, incluida la ubicación GPS. Solo se conserva el PDF; las fotos se borran al convertirlas y también si el documento falla (el detalle, en «lo que fijó la fase 3»).
 - **Duplicados:** el hash del documento (RF-IN-07) es el de sus fotos en orden, calculado al subirlas. Dos fotos de la misma factura son ficheros distintos, así que el motivo «posible duplicado» (RF-IN-05) es el que las detecta.
 - **Calidad:** Tesseract da una confianza por palabra. Si la media de la página queda por debajo de un umbral, el documento queda fallido con el motivo `photo_unreadable` («Repite la foto»), sin llamar a Claude y sin reintento automático. El umbral se fija con la primera medida (fase 3), no antes.
 - **Revisión:** un documento de fotos pasa siempre por la revisión completa, nunca por la confirmación rápida (D3), al menos hasta medir su acierto.
@@ -103,12 +104,16 @@ La decisión no cambia: una foto se convierte en PDF en nuestro servidor y sigue
 La decisión no cambia. Al programarla se ha fijado esto:
 
 - **Subida:** `POST /api/documents/photos`, campo `photos`, de 1 a 5. Una foto que no vale (firma que no es JPEG ni PNG, más de 8 MiB) rechaza la subida entera con su problema (415, 413 o 422): sin una hoja, el documento estaría incompleto. Comparte los huecos de la subida de PDF (`UploadSlotsMiddleware` con `extra_paths`) y su cuerpo máximo es el mismo, así que el `TMPDIR` de 192 MiB sigue bastando.
-- **Hasta convertirlas,** las fotos se guardan juntas en un solo fichero de la cuenta (espacio `fotos`, formato propio en `application/photo_bundle.py`), que se guarda de forma atómica y se borra de una vez. El worker lo borra pase lo que pase con la conversión, también ante un error inesperado: entonces el documento acaba en `photo_invalid`, sin reintento, porque ya no hay fotos.
+- **Hasta convertirlas,** las fotos se guardan juntas en un solo fichero de la cuenta (espacio `fotos`, formato propio en `application/photo_bundle.py`), que se guarda de forma atómica y se borra de una vez. Desde el 25/12/2026:
+  - **Entre los reintentos automáticos se conservan.** Un fallo pasajero (el disco, un corte) no pierde las fotos: el siguiente intento las convierte. Los rechazos de la conversión siguen siendo definitivos a la primera.
+  - **Al dar el documento por fallido se borran siempre,** también si el worker murió o se agotó el tiempo (`IngestDocument.record_failure`), con el documento bloqueado. Si no llegó a haber PDF, el motivo es `photo_invalid`, porque un reintento no tendría de dónde leer.
+  - **Barrido:** cada hora, `SweepOrphanPhotos` borra del espacio `fotos` de todas las cuentas lo que lleve más de 24 h, incluidos los ficheros a medio escribir. Recoge lo de una subida cortada antes de dar de alta el documento. Uno que no se deje borrar no detiene a los demás y queda en el log como error. Un documento que siga en la cola pasado ese tiempo queda en `photo_invalid`. Corre en el worker: si está parado, las fotos esperan hasta que vuelva.
+  - **Volver a subirlas:** las mismas fotos de un documento fallido por ellas (`photo_unreadable`, `photo_too_large` o `photo_invalid`) no son un duplicado (RF-IN-07). Ese documento vuelve a la cola con las fotos nuevas y su PDF se hace otra vez. Si falló por otra cosa, ya tiene su PDF y se reintenta con su botón.
 - **Proceso aislado:** la operación `photos` de `sandbox.py`, lanzada con el mismo cliente que la lectura de PDF (`sandbox_client.py`). Pillow solo abre JPEG y PNG (`formats=`), así que la CVE-2026-137940 de TIFF no se alcanza; los píxeles se miran en la cabecera, y una cabecera de más de 100 Mpx (`DecompressionBombError` al abrirla) también es `photo_too_large`. El tiempo agotado o el proceso muerto por sus límites son `photo_invalid`. El PDF sale de Pillow sin `/Info` (ni fechas) ni XMP, a 300 ppp por página, y con una imagen nueva hecha solo con los píxeles. Pillow pasa a la lista de import-linter: solo lo importa `infrastructure.pdf`.
 - **Confianza:** la de una página es la media de la columna `conf` del TSV de Tesseract en las palabras con texto, y 0 si no reconoce ninguna. Solo se aplica a los documentos de fotos. El umbral provisional es 60 (`MIN_PHOTO_OCR_CONFIDENCE`). La primera medida (fase 3b, `docs/04` §7.9) mostró que la confianza no detecta el giro ni la sombra; Borja decidió el 23/12/2026 añadir en una fase 3c el enderezado con Pillow y la binarización Sauvola para las fotos, y fijar el umbral después.
 - **Origen:** `source_documents.origin` (`pdf`, `scan`, `photo`; migración 0029) y en el listado de la API. Nombre del documento: «Foto del 23-12-2026, 2 hojas», con guiones, porque el nombre no admite `/`.
 
-Verificación, en el bloque: una foto con GPS en el EXIF genera un PDF sin metadatos y la foto ya no está en el almacenamiento, también tras un fallo (`req("RF-IN-10")`); una foto de más de 50 Mpx y un PNG con una cabecera falsa se rechazan sin decodificarlos (`req("RF-IN-01")`); a `FakeLlm` solo llega texto también desde una foto (`req("RN-11")`); y una foto de una página se ingiere en menos de 30 s (`req("RNF-05")`).
+Verificación, en el bloque: una foto con GPS en el EXIF genera un PDF sin metadatos y la foto ya no está en el almacenamiento, también tras un fallo, con el worker muerto a mitad o pasadas 24 h (`req("RF-IN-10")`); una foto de más de 50 Mpx y un PNG con una cabecera falsa se rechazan sin decodificarlos (`req("RF-IN-01")`); a `FakeLlm` solo llega texto también desde una foto (`req("RN-11")`); y una foto de una página se ingiere en menos de 30 s (`req("RNF-05")`).
 
 ## Consecuencias
 

@@ -31,13 +31,22 @@ OWN, SUPPLIER = DocumentSide.OWN, DocumentSide.SUPPLIER
         (OWN, "12345678Z", None, None),
         (OWN, None, _OTHER_CUSTOMER, IssuerDoubt.ISSUER_TAX_ID_MISSING),
         (OWN, _SUPPLIER, "12345678Z", IssuerDoubt.ISSUER_IS_NOT_PROFESSIONAL),
-        # Un NIF mal leído no coincide con el del profesional; de un proveedor es «otro».
+        # Un NIF mal leído no coincide con nada.
         (OWN, "12345678A", None, IssuerDoubt.ISSUER_IS_NOT_PROFESSIONAL),
         # De un proveedor: emisor con otro NIF y destinatario, si consta, el profesional.
         (SUPPLIER, _SUPPLIER, "12345678Z", None),
         (SUPPLIER, _SUPPLIER, None, None),
         (SUPPLIER, "FR12345678901", "12345678Z", None),
-        (SUPPLIER, "12345678A", None, None),
+        (SUPPLIER, "ESB12345674", None, None),
+        # Ni español válido ni de la UE: puede ser el del profesional, mal leído.
+        (SUPPLIER, "12345678A", None, IssuerDoubt.ISSUER_TAX_ID_NOT_VALID),
+        (SUPPLIER, "12345678A", "12345678Z", IssuerDoubt.ISSUER_TAX_ID_NOT_VALID),
+        (SUPPLIER, "GB123456789", "12345678Z", IssuerDoubt.ISSUER_TAX_ID_NOT_VALID),
+        # S9b-10: con cifras leídas como letras parece de Eslovenia, Italia o Bulgaria.
+        (SUPPLIER, "SI234567X", None, IssuerDoubt.ISSUER_TAX_ID_NOT_VALID),
+        (SUPPLIER, "IT234567X", None, IssuerDoubt.ISSUER_TAX_ID_NOT_VALID),
+        (SUPPLIER, "BG2345674", None, IssuerDoubt.ISSUER_TAX_ID_NOT_VALID),
+        (SUPPLIER, "SIN NIF", None, IssuerDoubt.ISSUER_TAX_ID_NOT_VALID),
         (SUPPLIER, None, "12345678Z", IssuerDoubt.ISSUER_TAX_ID_MISSING),
         (SUPPLIER, "12345678Z", None, IssuerDoubt.ISSUER_IS_PROFESSIONAL),
         (SUPPLIER, "12345678Z", _SUPPLIER, IssuerDoubt.ISSUER_IS_PROFESSIONAL),

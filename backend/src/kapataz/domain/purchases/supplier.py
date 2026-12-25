@@ -13,7 +13,7 @@ from typing import Final, Self
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.aeat_limits import MAX_PARTY_NAME_LENGTH
 from kapataz.domain.customers.model import is_valid_address
-from kapataz.domain.customers.tax_id import TaxId, domestic_tax_id
+from kapataz.domain.customers.tax_id import TaxId, domestic_tax_id, eu_vat_country
 from kapataz.domain.documents.extraction import is_printed_tax_id
 from kapataz.domain.purchases.errors import InvalidSupplierError
 from kapataz.domain.purchases.ids import SupplierId
@@ -21,14 +21,6 @@ from kapataz.domain.redaction import masked_repr, name_repr, redacted_tax_id
 from kapataz.domain.text import is_trimmed_text
 
 SPAIN: Final = "ES"
-# Prefijos del NIF-IVA de los demás Estados de la UE (Reglamento 904/2010). Es
-# el código ISO 3166-1 del país salvo el de Grecia, que imprime «EL».
-_SAME_AS_COUNTRY: Final = (
-    "AT BE BG CY CZ DE DK EE FI FR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK"
-)
-_EU_VAT_PREFIXES: Final = {**{code: code for code in _SAME_AS_COUNTRY.split()}, "EL": "GR"}
-# Tras el prefijo, de 2 a 12 letras o cifras: el formato común del VIES.
-_EU_VAT_BODY_LENGTHS: Final = range(2, 13)
 
 
 class SupplierTaxIdType(StrEnum):
@@ -77,9 +69,8 @@ class SupplierTaxId:
 def _classify(value: str) -> tuple[SupplierTaxIdType, str | None]:
     if TaxId.from_printed(value) is not None:
         return SupplierTaxIdType.SPANISH_NIF, SPAIN
-    prefix, body = value[:2], value[2:]
-    country = _EU_VAT_PREFIXES.get(prefix)
-    if country is not None and len(body) in _EU_VAT_BODY_LENGTHS:
+    country = eu_vat_country(value)
+    if country is not None:
         return SupplierTaxIdType.EU_VAT_NUMBER, country
     return SupplierTaxIdType.OTHER, None
 

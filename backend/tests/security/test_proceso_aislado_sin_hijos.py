@@ -74,7 +74,7 @@ else:
 _SANDBOX_WITH_PROBE = (
     "import json, resource, sys\n"
     "from kapataz.infrastructure.pdf import sandbox\n"
-    "def probe(operation, data, limits, pages):\n"
+    "def probe(operation, data, limits, pages, sizes):\n"
     + "\n".join("    " + line for line in _TRY_CHILDREN.strip().splitlines())
     + "\n"
     "    result['nproc'] = list(resource.getrlimit(resource.RLIMIT_NPROC))\n"

@@ -5,6 +5,7 @@
 - **Decide:** hilo principal (aprueba: Borja)
 - **Requisitos relacionados:** RF-IN-02, RF-IN-03, RF-IN-05, RF-IN-06, RF-CM-01, RF-CM-02, RF-CM-03, RF-CM-04, RF-CF-03, RN-06, RN-07, RN-08, RN-10, RN-14, RN-15, RN-16 (ADR-017, ADR-023, ADR-024, ADR-030)
 - **Se cierra en:** Bloque 9b
+- **Modificado:** 2026-12-25. Revisión del PR de las fases 1 a 3b (aprobado por Borja): un NIF del emisor que no se reconoce en un documento de proveedor es «emisor dudoso»; los abonos y la unidad en el precio de coste; el total comprado es base más cuota; el precio unitario pasa a cuatro decimales en la fase 4. Sigue aceptado.
 
 > Recoge las decisiones D4 (compras aparte, con un ADR propio) y D5 (el precio de coste es el último de cada proveedor) de la [propuesta 01](../propuestas/01-fotos-y-compras.md), aprobadas por Borja el 16/12/2026. El detalle se escribe en la fase 1 del bloque y se revisa en la fase 2, al programarlo. Lo que no venía en la propuesta está en «Decisiones de la fase 1», confirmadas por Borja el 23/12/2026.
 
@@ -53,31 +54,34 @@ No lo decide solo el clasificador. Una función pura del dominio (`domain/docume
 | Clase propuesta | Coincide | Va a revisión con «emisor dudoso» |
 |---|---|---|
 | Propia (factura o presupuesto) | El emisor tiene el NIF del profesional | El NIF del emisor no se lee o es otro |
-| De un proveedor | El emisor tiene otro NIF y el destinatario, si consta, el del profesional | El NIF del emisor no se lee, es el del profesional, o el destinatario tiene otro NIF |
+| De un proveedor | El emisor tiene otro NIF, español válido o NIF-IVA de la UE, y el destinatario, si consta, el del profesional | El NIF del emisor no se lee, es el del profesional o no es ninguno de esos dos, o el destinatario tiene otro NIF |
 | Cualquiera | | El profesional no tiene NIF registrado |
 
 - Es un motivo de revisión más (`ReviewReasonCode.UNCERTAIN_ISSUER`), que impide la confirmación rápida (RF-IN-06). Lo resuelve el usuario al elegir la clase en la revisión; elegirla es la decisión, sin una casilla aparte.
+- Un NIF del emisor que no es español válido ni un NIF-IVA de la UE, con el formato de su país, puede ser el del profesional mal leído por el OCR, y por eso es dudoso. También lo es el de un proveedor de fuera de la UE: el usuario lo confirma en la revisión.
 - El documento no cuenta en ningún sitio, ni como venta ni como compra, hasta que se confirma.
 - Un albarán sin NIF del destinatario no es dudoso por eso: muchos no lo llevan.
 
 ### Tablas (migración de la fase 2)
 
 - **`suppliers`:** nombre, NIF (opcional), `tax_id_type` y `tax_id_country`, como en `customers`, pero aquí sí se admite un NIF extranjero, porque no se emite nada a un proveedor. Dirección opcional. Único por cuenta y NIF cuando existe. Se crean al confirmar una compra y se deduplican como los clientes (RF-IN-08): por NIF y, si no hay, con una fusión que propone la revisión y confirma el usuario.
-- **`purchase_documents`:** clase, proveedor, número, fecha, base, cuota, retención si consta y total impreso, en céntimos enteros (ADR-009), que pueden ser negativos. Una por documento fuente (`source_document_id` único).
-- **`purchase_lines`:** posición, concepto, referencia del artículo, cantidad, unidad, precio unitario, descuento e importe. Precio e importe pueden faltar (albaranes).
+- **`purchase_documents`:** clase, proveedor, número, fecha, retención si consta y total impreso, en céntimos enteros (ADR-009), que pueden ser negativos. La base y la cuota no son columnas: se suman del desglose, como en el histórico. Una por documento fuente (`source_document_id` único).
+- **`purchase_lines`:** posición, concepto, referencia del artículo, cantidad, unidad, precio unitario, descuento e importe. Precio e importe pueden faltar (albaranes). El precio unitario se guarda hoy en céntimos; la migración de la fase 4, con la tabla aún vacía, lo pasa a cuatro decimales, porque los proveedores imprimen precios como 0,1234 €/m.
 - **`purchase_vat_rows`:** desglose por tipo de IVA (base y cuota).
 - Todas con `tenant_id`, RLS (ADR-024) y claves foráneas compuestas con `tenant_id`, como el histórico. De solo lectura: un trigger impide `UPDATE` salvo el enlace al proveedor tras una fusión, y solo se borran al excluir el documento (RN-08), en la misma transacción.
 
 ### Precio de coste (D5)
 
 - **Qué es:** por cada proveedor y unidad, el último precio unitario de un concepto, sin IVA y con el descuento de la línea aplicado, con su fecha, su clase («pagado» u «oferta») y su documento. Sin mediana: interesa lo que cuesta hoy. A igual fecha, el último confirmado.
+- **La unidad** se compara en su forma normalizada, como en el precio habitual (ADR-023): «m», «ml» y «M.» son la misma. Se enseña la impresa.
+- **Un abono no es un precio:** una línea con el precio o el importe en negativo no fija el precio de coste.
 - **«El mismo concepto»:** la misma regla que el precio habitual (ADR-023, «Cierre en el Bloque 7»): las líneas que contienen todas las palabras pedidas, con la búsqueda de texto en español sin acentos. Si se pide por referencia de artículo, la referencia exacta.
 - **No se guarda:** se calcula al consultar, así que excluir un documento lo retira en la misma transacción (RN-08).
 - **Interno (RN-15):** solo lo devuelven la herramienta `precio_de_coste` y la pantalla de compras. Ningún renderizador de PDF ni esquema de presupuesto o factura lo recibe. El editor de presupuestos no lo enseña hasta después de la 1.0.0 (D6).
 
 ### Total comprado (RN-16)
 
-Suma de las compras de clase `invoice` cuya fecha cae en el periodo: base, cuota y total impreso, con los abonos restando. Se agrupa por proveedor o por mes si se pide. Cada cifra lleva los documentos que la forman (RF-CM-03).
+Suma de las compras de clase `invoice` cuya fecha cae en el periodo: base, cuota y total, que es base más cuota («Decisiones de la fase 1», 4) y no el total impreso, con los abonos restando. Se agrupa por proveedor o por mes si se pide. Cada cifra lleva los documentos que la forman (RF-CM-03).
 
 ### Lo que las compras no tocan
 

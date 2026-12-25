@@ -377,6 +377,30 @@ def test_un_pdf_cifrado_ilegible_o_enorme_no_se_reintenta(reason: FailureReason)
         _failed(reason).retry()
 
 
+@pytest.mark.req("RF-IN-10")
+@pytest.mark.parametrize("reason", [r for r in FailureReason if r.is_photo_failure])
+def test_un_documento_que_fallo_por_sus_fotos_se_reactiva_al_volver_a_subirlas(
+    reason: FailureReason,
+) -> None:
+    failed = replace(uploaded(), origin=DocumentOrigin.PHOTO).fail(reason)
+    assert failed.awaits_photos
+
+    again = failed.reupload_photos()
+
+    assert again == replace(uploaded(), id=failed.id, origin=DocumentOrigin.PHOTO)
+    assert not again.awaits_photos
+
+
+@pytest.mark.req("RF-IN-10")
+def test_solo_se_reactiva_un_fallido_por_sus_fotos() -> None:
+    photo = replace(uploaded(), origin=DocumentOrigin.PHOTO)
+    failed = photo.fail(FailureReason.PHOTO_INVALID)
+    for document in (photo, photo.fail(FailureReason.INTERNAL), failed.exclude()):
+        assert not document.awaits_photos
+        with pytest.raises(InvalidDocumentTransitionError, match="no espera"):
+            document.reupload_photos()
+
+
 @pytest.mark.req("RF-IN-01")
 @pytest.mark.parametrize("reason", list(FailureReason))
 def test_cada_fallo_tiene_su_mensaje(reason: FailureReason) -> None:

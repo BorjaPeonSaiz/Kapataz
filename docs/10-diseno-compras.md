@@ -19,7 +19,7 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 
 | Pieza | Información |
 |---|---|
-| Subir fotos | `POST` multipart con 1 a 5 imágenes en orden, que forman un documento. Responde como la subida de PDF (`items[].outcome`), con un solo elemento |
+| Subir fotos | `POST` multipart con 1 a 5 imágenes en orden, que forman un documento. Responde como la subida de PDF (`items[].outcome`), con un solo elemento. Si las mismas fotos ya eran un documento fallido por ellas, es `imported` con ese documento, otra vez en la cola |
 | Documento | El listado y el detalle añaden: `origin` (`pdf`, `scan`, `photo`), la clase nueva (`kind`: `factura`, `presupuesto`, `factura_proveedor`, `albaran_proveedor`, `oferta_proveedor`, `otro`), `quick_confirm` (si admite la confirmación rápida) y un resumen para la tarjeta (clase, emisor o proveedor, fecha y total impreso) |
 | Confirmación rápida | La misma acción de aprobar (`docs/05` §5.3). El servidor vuelve a comprobar que el documento la admite; si no, 409 `confirmacion-rapida-no-admitida` |
 | Cambiar la clase | La corrección de la extracción admite la clase. Pasar de propia a proveedor, o al revés, cambia el bloque de la parte (cliente ↔ proveedor) y se vuelve a validar |
@@ -32,13 +32,14 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 | `foto-no-admitida` | 415 | Una de las imágenes no es JPEG ni PNG por su contenido |
 | `foto-demasiado-grande` | 413 | Una imagen pasa de 8 MiB |
 | `demasiadas-fotos` | 422 | Más de 5 imágenes en un documento, o ninguna |
+| `documento-sin-pdf` | 404 | Se pide el PDF de un documento de fotos que no se han convertido |
 | `confirmacion-rapida-no-admitida` | 409 | El documento tiene motivos de revisión o no es un PDF con texto |
 
 | Fallo (`failure`) | Cuándo | Reintento |
 |---|---|---|
-| `photo_unreadable` | La confianza media del OCR queda por debajo del umbral | No: se repite la foto |
-| `photo_too_large` | Una foto pasa de 50 megapíxeles al decodificarla | No |
-| `photo_invalid` | La imagen está dañada o no se puede decodificar | No |
+| `photo_unreadable` | La confianza media del OCR queda por debajo del umbral | No: se repite la foto o se vuelve a subir |
+| `photo_too_large` | Una foto pasa de 50 megapíxeles al decodificarla | No: igual |
+| `photo_invalid` | La imagen está dañada o no se puede decodificar, o el servidor falló antes de convertirla | No: igual |
 
 ## 3. Pantalla Documentos: subida
 

@@ -3,7 +3,8 @@
 Pasos, con el documento de la cuenta de la tarea (RLS, ADR-024):
 
 0. Si es un documento de fotos (RF-IN-10, ADR-010), convertirlas en su PDF con
-   ``PhotoConverterPort`` y borrarlas, también si la conversión falla. Después
+   ``PhotoConverterPort`` y borrarlas. Solo se conservan entre los reintentos
+   automáticos: al dar el documento por fallido también se borran. Después
    sigue como un escaneado, y si alguna página se lee con una confianza media
    por debajo de ``MIN_PHOTO_OCR_CONFIDENCE``, queda fallido con
    ``photo_unreadable`` («Repite la foto») sin llamar a Claude.
@@ -184,12 +185,43 @@ class IngestDocument:
     async def record_failure(
         self, tenant_id: TenantId, document_id: SourceDocumentId, reason: FailureReason
     ) -> IngestionResult:
-        """Deja el documento en ``failed`` con su motivo, si aún estaba pendiente."""
-        return _result(
-            await self._change(
-                tenant_id, document_id, _PENDING, lambda current: current.fail(reason)
-            )
-        )
+        """Deja el documento en ``failed`` con su motivo, si aún estaba pendiente.
+
+        Las fotos sin convertir se borran con el documento bloqueado y antes de
+        confirmar: si el usuario las sube otra vez, no se borran las nuevas.
+        """
+        async with self._uow_factory() as uow:
+            await uow.set_tenant(tenant_id)
+            current = await uow.documents.get_for_update(document_id)
+            if current is None or current.status not in _PENDING:
+                return _result(current)
+            if current.origin is DocumentOrigin.PHOTO:
+                reason = await self._discard_photos(current, reason)
+            failed = current.fail(reason)
+            await uow.documents.save(failed)
+            await uow.commit()
+        return _result(failed)
+
+    async def _discard_photos(
+        self, document: SourceDocument, reason: FailureReason
+    ) -> FailureReason:
+        """Borra las fotos de un documento que falla y da el motivo que le queda (RF-IN-10).
+
+        Sin fotos ni PDF, reintentarlo no lleva a nada: el motivo pasa a ser
+        ``photo_invalid``, que se resuelve subiéndolas otra vez.
+        """
+        # Si el disco no deja borrarlas, el documento falla igual y las recoge
+        # ``SweepOrphanPhotos``.
+        with contextlib.suppress(OSError):
+            await self._storage.delete(photos_file_key(document))
+        if reason.is_photo_failure:
+            return reason
+        # Si el disco no responde, se da por perdido el PDF: volver a subir las
+        # fotos lo rehace, y el documento no se queda pendiente sin tarea.
+        with contextlib.suppress(OSError):
+            if await self._storage.exists(source_file_key(document)):
+                return reason
+        return FailureReason.PHOTO_INVALID
 
     async def _load(
         self, tenant_id: TenantId, document_id: SourceDocumentId
@@ -206,7 +238,7 @@ class IngestDocument:
             content = await self._storage.read(source_file_key(document))
         except StoredFileNotFoundError as error:
             # Un documento de fotos sin fotos ni PDF no se arregla repitiendo:
-            # la conversión se cortó y las fotos ya se borraron.
+            # esperó más de lo que viven sus fotos (``SweepOrphanPhotos``).
             reason = FailureReason.PHOTO_INVALID if photo else FailureReason.INTERNAL
             raise _IngestionFailedError(reason) from error
         try:
@@ -223,9 +255,10 @@ class IngestDocument:
     async def _convert_photos(self, document: SourceDocument) -> None:
         """Fotos → PDF del documento, y fuera las fotos (RF-IN-10).
 
-        Si ya no están, ya se convirtieron en un intento anterior. Las fotos se
-        borran pase lo que pase con la conversión: un fallo no deja una foto
-        con su ubicación GPS en el disco.
+        Si ya no están, ya se convirtieron en un intento anterior. Si la
+        conversión falla, siguen ahí para el reintento automático, y si no hay
+        otro, las borra ``record_failure``: un fallo no deja una foto con su
+        ubicación GPS en el disco.
         """
         key = photos_file_key(document)
         try:
@@ -233,18 +266,18 @@ class IngestDocument:
         except StoredFileNotFoundError:
             return
         try:
-            try:
-                pdf = await self._photos.to_pdf(unpack_photos(bundle))
-            except ValueError as error:
-                raise _IngestionFailedError(FailureReason.PHOTO_INVALID) from error
-            except PhotoRejectedError as error:
-                raise _IngestionFailedError(_PHOTO_REJECTIONS[error.reason]) from error
-            # Si ya está, un intento anterior lo guardó y se cortó antes de
-            # borrar las fotos.
-            with contextlib.suppress(StoredFileAlreadyExistsError):
-                await self._storage.save(source_file_key(document), pdf)
-        finally:
-            await self._storage.delete(key)
+            photos = unpack_photos(bundle)
+        except ValueError as error:
+            raise _IngestionFailedError(FailureReason.PHOTO_INVALID) from error
+        try:
+            pdf = await self._photos.to_pdf(photos)
+        except PhotoRejectedError as error:
+            raise _IngestionFailedError(_PHOTO_REJECTIONS[error.reason]) from error
+        # Si ya está, un intento anterior lo guardó y se cortó antes de borrar
+        # las fotos.
+        with contextlib.suppress(StoredFileAlreadyExistsError):
+            await self._storage.save(source_file_key(document), pdf)
+        await self._storage.delete(key)
 
     async def _change(
         self,

@@ -171,7 +171,8 @@ class FailureReason(StrEnum):
     INVALID_EXTRACTION = "invalid_extraction"
     INTERNAL = "internal"
     # Solo de un documento de fotos (RF-IN-10). Definitivos: las fotos ya se
-    # han borrado y el usuario hace otra.
+    # han borrado y el usuario hace otra, o vuelve a subir las mismas
+    # (``reupload_photos``).
     PHOTO_UNREADABLE = "photo_unreadable"
     PHOTO_TOO_LARGE = "photo_too_large"
     PHOTO_INVALID = "photo_invalid"
@@ -223,7 +224,7 @@ _FAILURE_MESSAGES = {
     FailureReason.INTERNAL: "ha fallado el procesado del documento",
     FailureReason.PHOTO_UNREADABLE: "la foto no se lee bien: hay que repetirla",
     FailureReason.PHOTO_TOO_LARGE: "la foto tiene demasiados píxeles",
-    FailureReason.PHOTO_INVALID: "la foto está dañada o no se puede abrir",
+    FailureReason.PHOTO_INVALID: "no se ha podido usar la foto",
 }
 
 
@@ -357,6 +358,21 @@ class SourceDocument:
         if self.failure is not None and not self.failure.is_retriable:
             msg = f"No se reintenta: {self.failure.message}."
             raise InvalidDocumentTransitionError(msg)
+        return replace(self, status=DocumentStatus.UPLOADED, failure=None, text_source=None)
+
+    @property
+    def awaits_photos(self) -> bool:
+        """Falló por sus fotos, que ya no están: subirlas otra vez lo reactiva (ADR-010)."""
+        return (
+            self.status is DocumentStatus.FAILED
+            and self.failure is not None
+            and self.failure.is_photo_failure
+        )
+
+    def reupload_photos(self) -> Self:
+        """El usuario sube otra vez las mismas fotos: el documento vuelve a empezar."""
+        if not self.awaits_photos:
+            raise InvalidDocumentTransitionError("El documento no espera otra vez sus fotos.")
         return replace(self, status=DocumentStatus.UPLOADED, failure=None, text_source=None)
 
     # ------------------------------------------------------------ clasificación (RF-IN-02)

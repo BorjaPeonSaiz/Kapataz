@@ -25,6 +25,9 @@ La tarea periódica de caducidad (cola «mantenimiento», cada día) pasa a
 «Caducado» los presupuestos enviados cuya validez ya pasó, cuenta por cuenta
 y con el actor ``system`` en el registro (``ExpireQuotes``, ADR-034).
 
+La tarea periódica de las fotos (cola «mantenimiento», cada hora) borra las
+que llevan más de un día sin convertir (``SweepOrphanPhotos``, RF-IN-10).
+
 La tarea de la voz (cola «transcripcion», ADR-011) la atiende solo el
 worker ``kapataz-voz`` (``run_voice_worker``): transcribe un audio con
 ``RunTranscription`` y, cada pocos minutos, barre del tmpfs el audio que dejó
@@ -53,6 +56,7 @@ from procrastinate.tasks import Task
 from sqlalchemy.engine import make_url
 
 from kapataz.application.ports.persistence import DatabaseProbe
+from kapataz.application.use_cases.documents.sweep_orphan_photos import SweepOrphanPhotos
 from kapataz.application.use_cases.ingest_document import (
     IngestDocument,
     IngestionResult,
@@ -108,6 +112,10 @@ EXPIRE_QUOTES_CRON = "7 23 * * *"
 PURGE_TRANSCRIPTIONS_CONTEXT_KEY = "purge_transcriptions"
 PURGE_TRANSCRIPTIONS_TASK = "kapataz.purge_transcriptions"
 PURGE_TRANSCRIPTIONS_CRON = "*/5 * * * *"
+# Fotos sin convertir (RF-IN-10): cada hora, fuera de la hora en punto.
+SWEEP_PHOTOS_CONTEXT_KEY = "sweep_photos"
+SWEEP_PHOTOS_TASK = "kapataz.sweep_photos"
+SWEEP_PHOTOS_CRON = "41 * * * *"
 TRANSCRIBE_CONTEXT_KEY = "transcribe"
 SWEEP_AUDIO_CONTEXT_KEY = "sweep_audio"
 SWEEP_AUDIO_TASK = "kapataz.sweep_audio"
@@ -285,6 +293,14 @@ def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> p
             queueing_lock=PURGE_TRANSCRIPTIONS_TASK,
             pass_context=True,
         )(purge_transcriptions_task)
+    )
+    app.periodic(cron=SWEEP_PHOTOS_CRON, periodic_id="barrido-fotos")(
+        app.task(
+            name=SWEEP_PHOTOS_TASK,
+            queue=MAINTENANCE_QUEUE,
+            queueing_lock=SWEEP_PHOTOS_TASK,
+            pass_context=True,
+        )(sweep_photos_task)
     )
     _, sweep = _voice_tasks(app)
     app.periodic(cron=SWEEP_AUDIO_CRON, periodic_id="barrido-audio")(sweep)
@@ -583,6 +599,21 @@ async def sweep_audio_task(context: procrastinate.JobContext, timestamp: int) ->
         log.warning("barrido_audio", ficheros=removed)
 
 
+async def sweep_photos_task(context: procrastinate.JobContext, timestamp: int) -> None:
+    """Borra las fotos que quedaron en disco sin convertir (RF-IN-10). Al log, solo números."""
+    del timestamp
+    sweep: SweepOrphanPhotos | None = context.additional_context.get(SWEEP_PHOTOS_CONTEXT_KEY)
+    log = _log.bind(use_case="SweepOrphanPhotos", job_id=context.job.id)
+    if sweep is None:
+        log.error("barrido_fotos_sin_configurar")
+        return
+    result = await sweep.execute()
+    if result.failed:
+        log.error("barrido_fotos_incompleto", ficheros=result.removed, sin_borrar=result.failed)
+    elif result.removed:
+        log.warning("barrido_fotos", ficheros=result.removed)
+
+
 async def purge_transcriptions_task(context: procrastinate.JobContext, timestamp: int) -> None:
     """Limpieza de las transcripciones, cuenta por cuenta (RF-VO-03, ADR-024).
 
@@ -731,6 +762,7 @@ async def run_worker(
     purge: PurgeExpiredConversations | None = None,
     expire: ExpireQuotes | None = None,
     purge_transcriptions: PurgeTranscriptions | None = None,
+    sweep_photos: SweepOrphanPhotos | None = None,
 ) -> None:
     """Procesa la cola hasta SIGTERM (o, con ``wait=False``, hasta vaciarla).
 
@@ -758,6 +790,7 @@ async def run_worker(
                     RETENTION_CONTEXT_KEY: purge,
                     EXPIRY_CONTEXT_KEY: expire,
                     PURGE_TRANSCRIPTIONS_CONTEXT_KEY: purge_transcriptions,
+                    SWEEP_PHOTOS_CONTEXT_KEY: sweep_photos,
                 },
                 install_signal_handlers=install_signal_handlers,
                 delete_jobs="successful",

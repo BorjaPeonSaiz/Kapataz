@@ -305,6 +305,7 @@ Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 | `BillingRecordSubmissionPort` | `NullBillingRecordSubmission` hasta el Bloque 12; después `VerifactuProviderSubmission` | `VerifactuAeatSubmission` (envío directo como colaborador social) | `fiscal` |
 | `SubscriptionPort` | `StripeSubscriptions`, `FakeSubscriptions` | Otra pasarela | `payments` |
 | `FileStoragePort` | `LocalFileStorage` | Almacenamiento S3 compatible en la UE | `storage` |
+| `FileSweepPort` (barrido por antigüedad de un espacio de ficheros, de todas las cuentas) | `LocalFileStorage` | Regla de caducidad del almacenamiento S3 | `storage` |
 | `EmailPort` | `SmtpEmail`, `FakeEmail` | | `email` |
 | `Clock` | `SystemClock`, `FrozenClock` | | — |
 
@@ -853,7 +854,7 @@ Migración 0028 (fase 2 del bloque); el detalle, en ADR-036.
 - **Solo lectura**, con su propio código `KZC01` (también para el propietario): un `UPDATE` de la compra falla salvo que solo cambie `supplier_id` (fusión, RF-CM-02); sus líneas y su desglose no se modifican ni se borran sueltos, y al confirmar la transacción la compra tiene exactamente las filas de `line_count` y `vat_row_count`. `TRUNCATE`, con `KZF00`.
 - Permisos de `kapataz_app`: `suppliers`, `SELECT` e `INSERT`; `purchase_documents`, `SELECT`, `INSERT`, `DELETE` y `UPDATE (supplier_id)`; líneas y desglose, `SELECT` e `INSERT`.
 - **En la fase 4**, con las clases nuevas de `DocumentKind`: el alta atada a un documento aprobado de una clase de proveedor, RN-08 ampliada (aprobado si y solo si tiene su histórico o su compra) y el repositorio. Hasta entonces nada escribe en estas tablas.
-- La foto no se guarda: se convierte en el PDF del documento fuente y se borra (RF-IN-10, ADR-010). `source_documents` guarda su origen (`pdf`, `scan` o `photo`, migración 0029): un PDF pasa a `scan` si su texto sale del OCR. Las fotos esperan juntas en un fichero de la cuenta (espacio `fotos` de `FileStoragePort`) hasta que el worker las convierte.
+- La foto no se guarda: se convierte en el PDF del documento fuente y se borra (RF-IN-10, ADR-010). `source_documents` guarda su origen (`pdf`, `scan` o `photo`, migración 0029): un PDF pasa a `scan` si su texto sale del OCR. Las fotos esperan juntas en un fichero de la cuenta (espacio `fotos` de `FileStoragePort`) hasta que el worker las convierte o da el documento por fallido; `SweepOrphanPhotos` borra cada hora las de más de 24 h.
 
 ### 5.4 RLS, rol de aplicación e inmutabilidad
 
@@ -1078,7 +1079,7 @@ Notas:
 |---|---|---|---|
 | «ingesta» | `kapataz.ingest_document`: lectura, OCR, clasificación y extracción de un PDF subido (Bloque 4) | La subida, el reintento y la reclasificación, en su transacción | 4 después del primero, con espera exponencial (unos 13 min en total); como mucho 15 min por tarea |
 | «indexado» | `kapataz.index_document`: fragmentos y vectores de un documento aprobado (ADR-007, Bloque 5). `kapataz.index_quote`: los de un presupuesto enviado (Bloque 7) | `ApproveDocument`, `SendQuote` y la carga del espacio de demostración, en su transacción | 1, a los 5 s, solo ante un fallo inesperado; como mucho 300 s por tarea |
-| «mantenimiento» | Reencolar las tareas atascadas (periódica, cada minuto), como mucho 2 veces cada una; a la tercera, la tarea pasa a fallida y, si es una ingesta, su documento también, con motivo interno (S5-01; contador en `procrastinate.kapataz_stalled_jobs`, migración 0016). Además, dos tareas diarias, cuenta por cuenta: `kapataz.purge_conversations`, la retención de 90 días del chat (ADR-030), y `kapataz.expire_quotes`, la caducidad de los presupuestos enviados (ADR-034) | procrastinate | — |
+| «mantenimiento» | Reencolar las tareas atascadas (periódica, cada minuto), como mucho 2 veces cada una; a la tercera, la tarea pasa a fallida y, si es una ingesta, su documento también, con motivo interno (S5-01; contador en `procrastinate.kapataz_stalled_jobs`, migración 0016). Además, dos tareas diarias, cuenta por cuenta: `kapataz.purge_conversations`, la retención de 90 días del chat (ADR-030), y `kapataz.expire_quotes`, la caducidad de los presupuestos enviados (ADR-034). Y cada hora, `kapataz.sweep_photos`, que borra las fotos sin convertir de más de 24 h (ADR-010) | procrastinate | — |
 | «transcripcion» | Transcribir un audio dictado con Whisper y borrarlo, también si falla (ADR-011, Bloque 9). Además, una periódica que barre el audio que deje un `kapataz-voz` muerto a mitad | La subida del audio, en su transacción | Ninguno: el audio ya se ha borrado y el usuario vuelve a dictar; como mucho 120 s por transcripción, provisional hasta medir el modelo con las grabaciones (excepción del Bloque 9, `docs/pendientes.md`) |
 
 - Las tareas de documento llevan solo identificadores (`tenant_id` y `document_id`, o `quote_id`): procrastinate escribe sus argumentos en el log (ADR-015). Una tarea sin cuenta, o sin documento o presupuesto válidos, se rechaza sin tocar datos de negocio.

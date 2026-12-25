@@ -1,8 +1,10 @@
 """IngestDocument con un documento de fotos: conversión, borrado y «Repite la foto» (RF-IN-10).
 
-ADR-010: las fotos se convierten en el PDF del documento y se borran, también
-si la conversión falla; después sigue como un escaneado, y una página que el
-OCR lee con poca confianza deja el documento fallido sin llamar a Claude.
+ADR-010: las fotos se convierten en el PDF del documento y se borran. Solo se
+conservan entre los reintentos automáticos: al darlo por fallido también se
+borran, y subirlas otra vez lo reactiva. Una vez convertidas, sigue como un
+escaneado, y una página que el OCR lee con poca confianza deja el documento
+fallido sin llamar a Claude.
 """
 
 import asyncio
@@ -23,6 +25,7 @@ from kapataz.application.use_cases.ingest_document import (
 )
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.documents.errors import DuplicateDocumentError
 from kapataz.domain.documents.source_document import (
     DocumentOrigin,
     DocumentStatus,
@@ -42,10 +45,19 @@ PHOTOS = (b"\xff\xd8\xff hoja 1", b"\xff\xd8\xff hoja 2")
 LOW = MIN_PHOTO_OCR_CONFIDENCE - 1
 
 
-class ExplodingConverter:
+class FlakyConverter(FakePhotoConverter):
+    """Falla de forma inesperada las primeras ``failures`` veces."""
+
+    def __init__(self, failures: int) -> None:
+        super().__init__()
+        self.failures = failures
+
     async def to_pdf(self, photos):
-        msg = "Fallo inesperado (simulado)."
-        raise RuntimeError(msg)
+        if self.failures:
+            self.failures -= 1
+            msg = "Fallo inesperado (simulado)."
+            raise RuntimeError(msg)
+        return await super().to_pdf(photos)
 
 
 class Setup:
@@ -55,8 +67,8 @@ class Setup:
         self.tenant_id = TenantId(uuid4())
         self.interpreter = ScriptedInterpreter(None, None)
         self.converter = converter or FakePhotoConverter()
-        importer = ImportDocument(self.factory, self.storage, FrozenClock(SEED_AT))
-        self.document = asyncio.run(importer.execute_photos(self.tenant_id, photos or PHOTOS))
+        self.importer = ImportDocument(self.factory, self.storage, FrozenClock(SEED_AT))
+        self.document = self.upload(photos or PHOTOS)
         self.ingest = IngestDocument(
             self.factory,
             self.storage,
@@ -67,6 +79,13 @@ class Setup:
             self.interpreter,
             photos=self.converter,
         )
+
+    def upload(self, photos=PHOTOS):
+        return asyncio.run(self.importer.execute_photos(self.tenant_id, photos))
+
+    def give_up(self, reason=FailureReason.INTERNAL):
+        """Lo que hace el worker tras el último intento, un corte o el tiempo agotado."""
+        return asyncio.run(self.ingest.record_failure(self.tenant_id, self.document.id, reason))
 
     def run(self, *, tenant_id=None, final_attempt: bool = False):
         return asyncio.run(
@@ -126,14 +145,114 @@ def test_un_fichero_de_fotos_danado_es_una_foto_no_valida_y_se_borra():
     assert setup.converter.received == []
 
 
-def test_un_fallo_inesperado_al_convertir_tambien_borra_las_fotos():
-    setup = Setup(converter=ExplodingConverter())
+def test_un_fallo_pasajero_al_convertir_conserva_las_fotos_para_el_reintento():
+    setup = Setup(converter=FlakyConverter(failures=1))
 
     with pytest.raises(RuntimeError):
         setup.run()
+    assert setup.photos_left
+
+    assert setup.run().status is DocumentStatus.READ
+    assert setup.converter.received == [PHOTOS]
     assert not setup.photos_left
-    # El reintento no tiene ni fotos ni PDF: foto no válida, sin repetirlo más.
+
+
+def test_un_fallo_al_guardar_el_pdf_conserva_las_fotos_para_el_reintento():
+    setup = Setup()
+    setup.storage.fail_on_save = True
+
+    with pytest.raises(OSError, match="Disco lleno"):
+        setup.run()
+    assert setup.photos_left
+
+    setup.storage.fail_on_save = False
+    assert setup.run().status is DocumentStatus.READ
+    assert not setup.photos_left
+
+
+def test_al_darlo_por_fallido_sin_convertir_borra_las_fotos_y_pide_otras():
+    """El worker murió o se agotaron los intentos: ni fotos en disco ni un reintento inútil."""
+    setup = Setup()
+
+    assert setup.give_up() == IngestionResult(DocumentStatus.FAILED, FailureReason.PHOTO_INVALID)
+    assert not setup.photos_left
+
+
+def test_ya_convertidas_un_fallo_interno_se_puede_reintentar():
+    setup = Setup()
+    setup.run()
+
+    assert setup.give_up() == IngestionResult(DocumentStatus.FAILED, FailureReason.INTERNAL)
+    assert setup.pdf is not None
+
+
+def test_si_el_disco_no_deja_borrar_las_fotos_el_documento_falla_igual():
+    setup = Setup()
+    setup.storage.fail_on_delete = True
+
+    assert setup.give_up().status is DocumentStatus.FAILED
+
+
+def test_si_el_disco_no_responde_al_darlo_por_fallido_no_se_queda_pendiente():
+    # S9b-11: pendiente y sin tarea no se podría ni reintentar ni volver a subir.
+    setup = Setup()
+    setup.storage.fail_on_delete = setup.storage.fail_on_exists = True
+
+    assert setup.give_up() == IngestionResult(DocumentStatus.FAILED, FailureReason.PHOTO_INVALID)
+
+
+def test_sin_fotos_ni_pdf_es_una_foto_no_valida():
+    """Esperó en la cola más de lo que viven sus fotos."""
+    setup = Setup()
+    setup.storage.files.clear()
+
     assert setup.run() == IngestionResult(DocumentStatus.FAILED, FailureReason.PHOTO_INVALID)
+
+
+@pytest.mark.req("RF-IN-07")
+def test_subir_otra_vez_las_fotos_de_un_documento_fallido_lo_reactiva():
+    setup = Setup(ocr=FakeOcr({1: "FACT", 2: "T0tal"}, confidence={1: LOW}))
+    assert setup.run().failure is FailureReason.PHOTO_UNREADABLE
+    assert source_file_key(setup.document) in setup.storage.files
+
+    again = setup.upload()
+
+    assert again.id == setup.document.id
+    assert (again.status, again.failure) == (DocumentStatus.UPLOADED, None)
+    assert setup.stored == again
+    assert setup.photos_left
+    # El PDF de antes se vuelve a hacer.
+    assert setup.pdf is None
+    assert len(setup.factory.state.queued) == 2
+    assert setup.run().failure is FailureReason.PHOTO_UNREADABLE
+    assert setup.converter.received == [PHOTOS, PHOTOS]
+
+
+@pytest.mark.req("RF-IN-07")
+def test_si_no_fallo_por_sus_fotos_sigue_siendo_un_duplicado():
+    setup = Setup()
+    with pytest.raises(DuplicateDocumentError):
+        setup.upload()
+
+    setup.run()
+    setup.give_up()
+    # Tiene su PDF: se reintenta con su botón, sin subir nada.
+    with pytest.raises(DuplicateDocumentError):
+        setup.upload()
+    assert len(setup.factory.state.queued) == 1
+
+
+def test_si_la_reactivacion_no_se_guarda_el_documento_sigue_fallido_y_sin_fotos(monkeypatch):
+    setup = Setup(converter=FakePhotoConverter(reject=PhotoRejectionReason.INVALID))
+    setup.run()
+
+    setup.storage.fail_on_save = True
+    with pytest.raises(OSError, match="Disco lleno"):
+        setup.upload()
+
+    assert setup.stored.failure is FailureReason.PHOTO_INVALID
+    assert not setup.photos_left
+    assert len(setup.factory.state.queued) == 1
 
 
 @pytest.mark.parametrize("page", [1, 2])

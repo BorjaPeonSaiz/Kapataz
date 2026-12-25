@@ -140,6 +140,56 @@ def domestic_tax_id(raw: str) -> str:
     return value
 
 
+# NIF-IVA de los demás Estados de la UE: prefijo y lo que va detrás, según el
+# formato de cada país. Con un formato común, un NIF español mal leído («SI234567X»
+# por «51234567X») pasaría por extranjero (S9b-10).
+_EU_VAT_BODIES: Final = {
+    prefix: re.compile(body, re.ASCII)
+    for prefix, body in {
+        "AT": r"U\d{8}",
+        "BE": r"\d{10}",
+        "BG": r"\d{9,10}",
+        "CY": r"\d{8}[A-Z]",
+        "CZ": r"\d{8,10}",
+        "DE": r"\d{9}",
+        "DK": r"\d{8}",
+        "EE": r"\d{9}",
+        "EL": r"\d{9}",
+        "FI": r"\d{8}",
+        "FR": r"[A-Z0-9]{2}\d{9}",
+        "HR": r"\d{11}",
+        "HU": r"\d{8}",
+        "IE": r"\d[A-Z0-9]\d{5}[A-Z]{1,2}",
+        "IT": r"\d{11}",
+        "LT": r"\d{9}|\d{12}",
+        "LU": r"\d{8}",
+        "LV": r"\d{11}",
+        "MT": r"\d{8}",
+        "NL": r"\d{9}B\d{2}",
+        "PL": r"\d{10}",
+        "PT": r"\d{9}",
+        "RO": r"\d{2,10}",
+        "SE": r"\d{12}",
+        "SI": r"\d{8}",
+        "SK": r"\d{10}",
+    }.items()
+}
+# El prefijo es el código ISO 3166-1 del país salvo el de Grecia, que imprime «EL».
+_COUNTRY_OF_PREFIX: Final = {"EL": "GR"}
+
+
+def eu_vat_country(value: str) -> str | None:
+    """El país (ISO 3166-1) de un NIF-IVA de otro Estado de la UE, o None si no lo parece.
+
+    ``value`` va normalizado. No se valida el control, distinto en cada país.
+    """
+    prefix, body = value[:2], value[2:]
+    pattern = _EU_VAT_BODIES.get(prefix)
+    if pattern is None or not pattern.fullmatch(body):
+        return None
+    return _COUNTRY_OF_PREFIX.get(prefix, prefix)
+
+
 def _kind_of(value: str) -> TaxIdKind | None:
     if len(value) != TAX_ID_LENGTH or not value.isascii():
         return None

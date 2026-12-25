@@ -40,8 +40,8 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - F-04 sin límite por IP (revisión de seguridad del PR #9, 01/12/2026): una sola IP puede ocupar los 8 huecos de Argon2 y dejar sin login a todo el mundo. Va con el límite de intentos de ADR-025.
 - F-02, riesgo residual (revisión de seguridad del PR #9, 01/12/2026): el aviso del email no ayuda si quien se registra recibe dos emails iguales y abre el del atacante. Para cerrarlo sin cambiar el modelo: pedir la contraseña en la página de verificación y compararla con `email_verifications.password_hash`. Con el registro cerrado (RN-13), riesgo bajo.
 - Service worker de la PWA (volver a añadir `vite-plugin-pwa` sin cachear `/api`).
-- Copias fuera del servidor, archivado de WAL y copia de `kapataz-uploads`.
-- Alerta de cola atascada (ADR-026), con el resto de la monitorización; umbral por fijar (Borja, 24/11/2026). Hasta entonces, el worker lo vigila solo el healthcheck de Compose.
+- Copias fuera del servidor, archivado de WAL y copia de `kapataz-uploads`, sin las carpetas `fotos`: las fotos llevan la ubicación GPS y no pueden durar lo que dure la copia (RF-IN-10, S9b-13).
+- Alerta de cola atascada (ADR-026), con el resto de la monitorización; umbral por fijar (Borja, 24/11/2026). Que avise también del worker parado, porque entonces no se borran las fotos caducadas (S9b-12), y de los documentos pendientes sin tarea viva: quedan así si la base de datos falla justo al darlos por fallidos (S9b-11). Hasta entonces, el worker lo vigila solo el healthcheck de Compose.
 - RNF-10: contrastes automáticos.
 - S4-10: sin tope de flujos SSE por cuenta; cada aviso relee la base de datos por cada suscripción y la sesión solo se comprueba al conectar. Tope por cuenta y sesión, y cortar los flujos al cerrar sesión.
 - S5-09 (RGPD, revisión de seguridad del cierre del Bloque 5, `seguridad-ia`, 02/12/2026), con el borrado de cuenta (RF-AC-06):

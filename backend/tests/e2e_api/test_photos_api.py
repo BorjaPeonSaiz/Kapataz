@@ -252,6 +252,28 @@ def test_una_foto_rechazada_deja_el_documento_fallido_sin_reintento_y_sin_fotos(
     assert stored == {}
 
 
+@pytest.mark.req("RF-IN-07")
+@pytest.mark.req("RF-IN-10")
+def test_subir_otra_vez_unas_fotos_que_fallaron_no_es_un_duplicado():
+    photo = jpeg_bytes()
+    with harness() as h:
+        tenant_id = log_in(h, EMAIL)
+        document_id = _upload(h, photo).json()["items"][0]["document"]["id"]
+        rejected = FakePhotoConverter(reject=PhotoRejectionReason.INVALID)
+        process(h, tenant_id, document_id, photos=rejected)
+        [again] = _upload(h, photo).json()["items"]
+        listed = h.client.get("/api/documents").json()["items"]
+        # Otra cuenta con la misma foto tiene su propio documento (RN-10).
+        switch_to(h, OTHER_EMAIL)
+        [foreign] = _upload(h, photo).json()["items"]
+
+    assert again["outcome"] == "imported"
+    assert again["document"]["id"] == document_id
+    assert again["document"]["status"] == "uploaded"
+    assert [doc["id"] for doc in listed] == [document_id]
+    assert foreign["document"]["id"] != document_id
+
+
 @pytest.mark.req("RF-IN-10")
 @pytest.mark.parametrize("processed", [False, True], ids=["sin-convertir", "foto-no-valida"])
 def test_un_documento_de_fotos_sin_pdf_responde_404_con_su_problema(processed):

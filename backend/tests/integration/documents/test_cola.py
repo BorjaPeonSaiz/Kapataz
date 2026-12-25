@@ -28,9 +28,14 @@ import pytest
 
 from kapataz.application.ports.pdf import PdfRejectedError, PdfRejectionReason, PdfText
 from kapataz.application.ports.repositories import TenantMismatchError
-from kapataz.application.use_cases.import_document import ImportDocument
+from kapataz.application.use_cases.import_document import (
+    ImportDocument,
+    photos_file_key,
+    source_file_key,
+)
 from kapataz.application.use_cases.ingest_document import IngestDocument
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
+from kapataz.domain.documents.errors import DuplicateDocumentError
 from kapataz.domain.documents.source_document import DocumentStatus, FailureReason
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText, FakePhotoConverter
@@ -426,6 +431,63 @@ def test_una_tarea_que_siempre_tumba_al_worker_deja_de_reencolarse(
     assert abandoned["motivo"] == "tope_de_reencolados"
     assert abandoned["reencolados"] == MAX_STALLED_REQUEUES
     assert "Factura.pdf" not in captured_logs.getvalue()
+
+
+@pytest.mark.req("RF-IN-10")
+@pytest.mark.req("RF-IN-07")
+def test_unas_fotos_que_tumban_al_worker_no_se_quedan_en_disco_y_se_pueden_volver_a_subir(
+    queue, app_factory
+):
+    # S9b-01 y S9b-02: el fallo llega por fuera de la conversión, y las fotos
+    # llevan la ubicación GPS del móvil.
+    tenant_id = asyncio.run(create_account(app_factory))
+    photos = [b"\xff\xd8\xff" + uuid4().bytes]
+    document = asyncio.run(queue.importer.execute_photos(tenant_id, photos))
+    key = photos_file_key(document)
+    lock = f"cuenta:{tenant_id}"
+    for _ in range(MAX_STALLED_REQUEUES + 1):
+        assert asyncio.run(queue.storage.exists(key))
+        _die_holding(queue, lock)
+        _maintenance(queue)
+
+    assert queue.status(tenant_id, document.id) == ("failed", FailureReason.PHOTO_INVALID.value)
+    assert not asyncio.run(queue.storage.exists(key))
+
+    again = asyncio.run(queue.importer.execute_photos(tenant_id, photos))
+    assert again.id == document.id
+    assert queue.status(tenant_id, document.id) == ("uploaded", None)
+
+    queue.run_worker()
+
+    assert queue.status(tenant_id, document.id) == ("read", None)
+    assert not asyncio.run(queue.storage.exists(key))
+    assert asyncio.run(queue.storage.exists(source_file_key(document)))
+
+
+@pytest.mark.req("RF-IN-07")
+def test_dos_subidas_a_la_vez_de_unas_fotos_que_fallaron_lo_reactivan_una_vez(queue, app_factory):
+    tenant_id = asyncio.run(create_account(app_factory))
+    photos = [b"\xff\xd8\xff" + uuid4().bytes]
+    document = asyncio.run(queue.importer.execute_photos(tenant_id, photos))
+    asyncio.run(queue.ingest().record_failure(tenant_id, document.id, FailureReason.PHOTO_INVALID))
+    jobs = len(queue.jobs(tenant_id))
+
+    async def both() -> list[object]:
+        return await asyncio.gather(
+            queue.importer.execute_photos(tenant_id, photos),
+            queue.importer.execute_photos(tenant_id, photos),
+            return_exceptions=True,
+        )
+
+    results = asyncio.run(both())
+
+    [restarted] = [result for result in results if not isinstance(result, BaseException)]
+    [duplicate] = [result for result in results if isinstance(result, BaseException)]
+    assert restarted.id == document.id  # type: ignore[attr-defined]
+    assert isinstance(duplicate, DuplicateDocumentError)
+    assert queue.status(tenant_id, document.id) == ("uploaded", None)
+    assert len(queue.jobs(tenant_id)) == jobs + 1
+    assert asyncio.run(queue.storage.exists(photos_file_key(document)))
 
 
 class _RecordsFailures:

@@ -5,9 +5,9 @@ Usa el mismo proceso aislado que lee los PDF (``sandbox.py``, operación
 ``PhotoLimits`` (ADR-010). Si una foto es hostil (bomba de descompresión,
 fallo del decodificador), solo cae ese proceso.
 
-Todo fallo es definitivo (``docs/10`` §2): las fotos se borran después de
-intentarlo (RF-IN-10), así que no hay segundo intento. Agotar el tiempo o
-morir por los límites es una foto no válida.
+Todo rechazo es definitivo (``docs/10`` §2): la ingesta no lo reintenta y borra
+las fotos (RF-IN-10). Agotar el tiempo o morir por los límites es una foto no
+válida; el usuario puede subirla otra vez.
 """
 
 import base64

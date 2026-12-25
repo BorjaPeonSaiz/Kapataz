@@ -7,6 +7,9 @@
 #   Si ya venía de un aviso de este hook, solo avisa: así no hay bucle.
 # - Si los cambios son los mismos que en la última pasada en verde, no repite nada.
 #
+# Comprueba con lo que ya está instalado: no sincroniza dependencias ni ejecuta
+# los scripts de package.json, que la sesión puede haber cambiado (S9b-06).
+#
 # No sustituye a la skill kapataz-verificar (pruebas, contratos y seguridad).
 set -uo pipefail
 
@@ -44,17 +47,18 @@ run() {
 
 check_backend() {
   local area=backend
+  local uv_run=(uv run --frozen --no-sync)
   cd backend || return
-  run "ruff check" uv run ruff check
-  run "ruff format --check" uv run ruff format --check
-  run "mypy --strict src tools" uv run mypy --strict src tools
-  run "mypy tests" uv run mypy tests
+  run "ruff check" "${uv_run[@]}" ruff check
+  run "ruff format --check" "${uv_run[@]}" ruff format --check
+  run "mypy --strict src tools" "${uv_run[@]}" mypy --strict src tools
+  run "mypy tests" "${uv_run[@]}" mypy tests
 }
 
 check_frontend() {
   local area=frontend
   cd frontend || return
-  run "npm run type-check" npm run --silent type-check
+  run "vue-tsc" node node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p tsconfig.json
 }
 
 [ -n "$backend" ] && check_backend &
