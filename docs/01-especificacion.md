@@ -422,8 +422,6 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 
 > Obligatorios. El Bloque 11 los tiene automatizados.
 
-> El Bloque 0 los vuelca a `docs/01-especificacion.md §5` y el Bloque 11 los tiene automatizados.
-
 ```gherkin
 Escenario: Consulta de facturación con fuentes
   Dado que existen 3 facturas a "Construcciones Ruiz" en 2026 por 1.200,00 €, 850,50 € y 2.100,00 €

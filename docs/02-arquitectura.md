@@ -11,7 +11,7 @@ Este documento describe cómo se construye Kapataz: contexto, contenedores, comp
 
 Si este documento contradice la especificación o un ADR, mandan ellos. Se corrige este documento.
 
-> **Aviso legal.** Las facturas son válidas y legales y el sistema es VERI\*FACTU. Aun así, ningún cliente real emite facturas hasta cerrar el Bloque 12, con la declaración responsable firmada y la validación de un asesor fiscal. Hasta publicar la 1.0.0 el registro está cerrado (RN-13) y las cuentas existentes solo trabajan en el espacio de demostración (RN-F-09).
+> **Aviso legal.** Las facturas son válidas y legales y el sistema es VERI\*FACTU. Aun así, ningún cliente real emite facturas hasta cerrar el Bloque 12, con la declaración responsable firmada y la validación de un asesor fiscal. Mientras quede algún pendiente legal, el registro está cerrado, también después de publicar la 1.0.0 (RN-13), y las cuentas existentes solo trabajan en el espacio de demostración (RN-F-09).
 
 Los diagramas usan Mermaid. Los de C4 se dibujan como `flowchart` para que se vean en GitHub sin extensiones.
 
@@ -297,6 +297,7 @@ Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 | `TranscriptionPort` | `FasterWhisper`, `FakeTranscription` | | `speech` |
 | `PdfTextPort` | `PdfPlumberReader`, `FakePdfText` | | `pdf` |
 | `OcrPort` | `TesseractOcr`, `FakeOcr` | Fotos de tiques | `pdf` |
+| `PhotoConverterPort` (fotos a PDF, Bloque 9b; ADR-010) | `PillowPhotoConverter`, `FakePhotoConverter` | Corrección de perspectiva | `pdf` |
 | `PdfRenderPort` (`render(CommercialDocument) -> bytes`; presupuesto, factura y rectificativa) | `ReportLabRenderer`, `FakePdfRender` | | `pdf` |
 | `InvoiceBookReader` (`uow.invoice_book`: las emitidas de un periodo, para exportarlas; RF-FA-09) | `SqlInvoiceBook`; en las pruebas unitarias, el doble en memoria | | `persistence` |
 | `InvoiceBookWriter` (`write(InvoiceBook, formato) -> bytes`) | `InvoiceBookFiles` (Excel y CSV) | | `export` |
@@ -982,6 +983,9 @@ Antes de la primera llamada, cada ejecución reserva su presupuesto. Si lo ya ga
 | `listar_presupuestos(filtros)` | Lectura |
 | `pendientes_de_cobro(cliente_id?, solo_vencidas?)` | Lectura |
 | `buscar_trabajos_similares(descripcion)` | Lectura (RAG híbrido) |
+| `buscar_proveedores(texto)` | Lectura (Bloque 9b, sin construir) |
+| `total_comprado(proveedor_id?, desde, hasta, agrupar_por?)` | Lectura (Bloque 9b, sin construir; RN-16) |
+| `precio_de_coste(concepto, proveedor_id?)` | Lectura (Bloque 9b, sin construir; RN-15) |
 | `proponer_presupuesto(cliente_id \| cliente_nuevo, asunto?, lineas[{concepto, cantidad, unidad?}], presupuesto_parecido?)` | Escritura → propuesta |
 | `proponer_factura(cliente, lineas[] \| presupuesto_id, fase?, importe_anticipo?, lineas_adicionales[]?, garantia?)` | Escritura → propuesta |
 | `proponer_cobro(factura_id, importe, fecha, forma)` | Escritura → propuesta |
@@ -1700,22 +1704,36 @@ Objetivo: WCAG 2.2 AA (RNF-10). Se verifica con axe-core en Playwright en cada p
 
 Cosas que estas pantallas necesitan y que el plan no recoge de forma explícita. No cambian requisitos; hay que confirmarlas antes de cerrar el contrato de la API.
 
+Revisadas el 25/12/2026 contra `docs/api/openapi.json` y el código: siguen abiertas la 7, la 8, la 10 y la 14. Las demás conservan el texto original de la pregunta y dicen cómo quedaron.
+
 1. **Origen del precio por línea (RN-06).** Cada línea de presupuesto debería devolver `price_source` con `kind` (`catalog` / `history_median` / `similar_quote` / `manual` / `none`), `sample_count`, `min`, `max` y la referencia al documento (`document_id`). Sin esto no se puede pintar «mediana de 12 facturas, rango 38-52 €».
+   - **Resuelto** (Bloque 7): `PriceSourceOut` en cada línea del presupuesto (ADR-023, ADR-034).
 2. **PendingAction.** Campos pedidos: `title` y `summary` en español llano generados en el servidor, `effect` (`creates_draft` / `issues` / `registers_payment` / …), `is_fiscal` (para el botón `fiscal`), `status`, `expires_at` si caduca, y resultado con enlace al documento. ¿Caduca una acción pendiente? ¿Qué pasa si el usuario edita el borrador antes de confirmar?
+   - **Resuelto** (Bloques 6 a 8): `PendingActionOut`, con `expires_at`; caduca a los 30 minutos como mucho (ADR-018).
 3. **Confianza y posición en la extracción (RF-IN-04/06).** Para resaltar un campo en el PDF, cada campo necesita `confidence`, `page` y `bbox`; y la API debe servir el PDF original de la cuenta con la sesión (sin URL pública).
+   - **Resuelto** (Bloque 4): `FieldOut` lleva la confianza y `FieldLocationOut`, la página y la posición; el PDF sale de `GET /api/documents/{id}/file`, con sesión.
 4. **Resumen de facturación del presupuesto (RF-FA-11).** Un endpoint (o campo) con `quoted_base`, `invoiced_base`, `pending_base`, `difference`, la lista de facturas con su fase, y el reparto de material (`material_share_pct`) para el aviso del 35 %/40 % (RN-F-13).
+   - **Resuelto** (Bloque 8): `GET /api/quotes/{id}/billing`, y `material_share_pct` en los totales.
 5. **Previsualización de emisión.** Un cálculo sin efecto (`dry-run`) que devuelva el número que se asignaría (aunque se confirme en la emisión real, que puede cambiar si otro borrador se emite antes), totales, fecha de expedición, vencimiento y lista de datos obligatorios que faltan (RN-F-06). La hoja de confirmación se apoya en eso. ¿Se puede editar la fecha de expedición (RN-F-04)?
+   - **Resuelto** (Bloque 8): `GET /api/invoices/{id}/issue-summary`; pantalla y fecha, en [`08-diseno-facturas.md`](./08-diseno-facturas.md).
 6. **Vencimientos y vencidas (RF-FA-14).** Campo `due_date`, `days_overdue`, importe pendiente y un filtro «vencidas» en el listado; el texto del mensaje de reclamación, ¿lo genera el servidor (plantilla i18n) o el cliente?
+   - **Resuelto** (Bloque 8): `due_date`, `days_overdue` y filtro en el listado; el texto de la reclamación lo genera el servidor (`domain/billing/claim.py`).
 7. **Consumo de IA (RF-UC-01).** `used`, `limit`, `period_end` y la unidad de medida visible al usuario (consultas, tokens o euros: el plan no lo dice). Propuesta de umbrales visibles: aviso al 80 % y bloqueo al 100 %, a confirmar. ¿Se ve el consumo en el chat o solo en Ajustes?
+   - **Abierto:** el chat ya avisa al 80 %; ver el consumo (`GET /api/usage`) va en el Bloque 10 (`docs/pendientes.md`).
 8. **Aceptación del aviso de IA (RNF-01).** Guardar `ai_notice_accepted_at` y la versión del texto por usuario para no repetir el aviso y poder demostrarlo.
+   - **Abierto:** Bloque 10, con el aviso de IA (S6-13, `docs/pendientes.md`).
 9. **Marca de demostración (RN-F-09).** `is_demo` en cuenta y documento, para pintar la banda en la app y la marca diagonal en el PDF (la dibuja ReportLab, no el cliente).
    - **Resuelto:** `tenants.kind` (`standard`, `demo`) con `parent_tenant_id`; las facturas de un espacio `demo` llevan la marca de RN-F-09 (§4.5 del plan).
 10. **Estado de Verifactu en la factura (RF-VF-04).** `verifactu_status` (`pending` / `sent` / `accepted` / `rejected` / `error`), motivo y si es reintentable, más el QR en el PDF. La pantalla de factura lo mostrará junto al chip de estado.
+    - **Abierto:** Bloque 12.
 11. **Voz.** El endpoint de transcripción, ¿devuelve texto con idioma y confianza? La interfaz muestra la transcripción editable (RF-VO-02); no pide más.
     - **Resuelto** (propuesta 03 del Bloque 9, D4 y D9): la subida responde 202 con un id y la SPA pregunta hasta tener el texto; sin idioma, porque solo hay español, y sin confianza. Detalle en [`09-diseno-voz.md`](./09-diseno-voz.md).
 12. **Historial del chat.** ¿Se conservan las conversaciones entre sesiones? Si sí, ¿cuánto tiempo y se pueden borrar? Afecta a la pantalla del chat y a la privacidad (RN-11, RGPD).
+    - **Resuelto** (Bloque 6): se guardan 90 días con RLS y las borra una tarea del worker (P-15 de `docs/03`). Listarlas y reabrirlas va en el Bloque 10.
 13. **Listado de facturas.** Paginación por cursor, filtros (estado fiscal, estado de cobro, cliente, periodo, vencidas) y totales del filtro calculados por el servidor.
+    - **Resuelto** (Bloque 8): `next_cursor`, filtros y `counts` en `GET /api/invoices`.
 14. **Solo lectura (RN-12).** Un campo de cuenta con `access_mode` (`full` / `read_only`) y `read_only_until` para mostrar la fecha límite de exportación en el aviso.
+    - **Abierto:** Bloque 10, con las suscripciones.
 
 ---
 

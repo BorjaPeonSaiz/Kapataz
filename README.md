@@ -43,7 +43,7 @@ Alcance de la versión 1 ([plan maestro](docs/00-plan-maestro.md), §1.3): impor
 - **Dominio fiscal riguroso.** Arquitectura hexagonal ligera con fronteras comprobadas por import-linter en el CI (ADR-001). Dinero en `Decimal`, nunca `float`. Numeración correlativa sin huecos con bloqueo de fila, factura inmutable una vez emitida (trigger en la base de datos) y registros de facturación encadenados según los esquemas de la AEAT.
 - **Multitenencia segura.** `tenant_id` en toda tabla de negocio y Row Level Security de PostgreSQL: el aislamiento entre cuentas no depende solo del código (ADR-024). La aplicación usa un rol sin `BYPASSRLS` y sin propiedad de tablas.
 - **Seguridad y calidad automatizadas.** Cada PR pasa ruff, mypy `--strict`, import-linter, bandit, pip-audit, npm audit, Semgrep, gitleaks y Trivy, con pruebas sobre PostgreSQL real. Pruebas de propiedades (hypothesis), de mutación (mutmut), de contrato de la API (schemathesis), de concurrencia y de aislamiento entre cuentas. El CI usa un LLM falso determinista: sin clave, sin coste y reproducible (ADR-008).
-- **Trazabilidad.** Toda prueba lleva el marcador del requisito que cubre, y `tools/traceability.py` lo comprueba contra la especificación. Las decisiones estructurales están en 36 ADR.
+- **Trazabilidad.** Toda prueba lleva el marcador del requisito que cubre, y `tools/traceability.py` lo comprueba contra la especificación. Las decisiones estructurales están en 37 ADR.
 - **Datos sintéticos deterministas.** Un generador propio con semilla produce 156 PDF realistas (cinco maquetaciones, escaneados, errores sembrados y trampas) con su verdad de referencia en JSON. En el repositorio no hay ningún dato real.
 
 ## Estado del proyecto

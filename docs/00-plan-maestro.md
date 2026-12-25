@@ -1112,31 +1112,31 @@ Las definiciones de los 10 agentes están en `.claude/agents/`, que es la única
 
 **Objetivo:** el corazón fiscal correcto y probado antes de que intervenga la IA.
 
-- [ ] **Objetos de valor:** `Money`, `TaxRate`, `Quantity`, `TaxId` (validación de NIF, NIE y CIF con dígito de control), `Series`, `DocumentNumber`, con los límites de longitud del registro de la AEAT (RN-F-06).
+- [x] **Objetos de valor:** `Money`, `TaxRate`, `Quantity`, `TaxId` (validación de NIF, NIE y CIF con dígito de control), `Series`, `DocumentNumber`, con los límites de longitud del registro de la AEAT (RN-F-06).
   - 🤖 `arquitecto-python` · Opus 5.5
-- [ ] **Entidades y agregados:** `Tenant`, `User`, `Customer`, `CatalogItem`, `Quote` (con versiones), `Invoice` (borrador → emitida, con tipo de factura, clave de régimen, calificación y total sin retenciones aparte del importe a cobrar), `CorrectiveInvoice` (clase, tipo de rectificación y una o varias facturas rectificadas, RN-F-03), `Payment`, `BillingRecord` (alta, subsanación y anulación en una sola cadena por cuenta).
+- [x] **Entidades y agregados:** `Tenant`, `User`, `Customer`, `CatalogItem`, `Quote` (con versiones), `Invoice` (borrador → emitida, con tipo de factura, clave de régimen, calificación y total sin retenciones aparte del importe a cobrar), `CorrectiveInvoice` (clase, tipo de rectificación y una o varias facturas rectificadas, RN-F-03), `Payment`, `BillingRecord` (alta, subsanación y anulación en una sola cadena por cuenta).
   - 🤖 `arquitecto-python` · Opus 5.5
-- [ ] **Cálculo de importes** en el dominio: base por línea, descuentos, cuota por tipo de IVA, retención, inversión del sujeto pasivo, total y cálculo de las fases (RN-01 a RN-03, RN-F-05, RN-F-12, RN-F-13). Un solo tipo de IVA por obra, también en el anticipo, con la base calculada sobre lo cobrado; comprobación del 40 % de material; separación en dos facturas de lo que no forma parte de la obra. Si la fase final saliera negativa, se propone una rectificativa. Una factura lleva un solo tipo de IVA. Avisos antes de facturar al 10 % cuando el material llega al 35 % de la base y al registrar un cobro en efectivo de una obra al 10 %.
+- [x] **Cálculo de importes** en el dominio: base por línea, descuentos, cuota por tipo de IVA, retención, inversión del sujeto pasivo, total y cálculo de las fases (RN-01 a RN-03, RN-F-05, RN-F-12, RN-F-13). Un solo tipo de IVA por obra, también en el anticipo, con la base calculada sobre lo cobrado; comprobación del 40 % de material; separación en dos facturas de lo que no forma parte de la obra. Si la fase final saliera negativa, se propone una rectificativa. Una factura lleva un solo tipo de IVA. Avisos antes de facturar al 10 % cuando el material llega al 35 % de la base y al registrar un cobro en efectivo de una obra al 10 %.
   - 🤖 `arquitecto-python` · Opus 5.5
-- [ ] **Pruebas de propiedades** con hypothesis sobre el cálculo: la suma de bases y cuotas cuadra con el total para cualquier combinación de líneas, y, sin trabajos adicionales, la suma de las fases cuadra al céntimo con el presupuesto para cualquier reparto.
+- [x] **Pruebas de propiedades** con hypothesis sobre el cálculo: la suma de bases y cuotas cuadra con el total para cualquier combinación de líneas, y, sin trabajos adicionales, la suma de las fases cuadra al céntimo con el presupuesto para cualquier reparto.
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **Puertos** que usa este bloque (`Clock`, repositorios y unidad de trabajo, `BillingRecordSubmissionPort`), con su `FakeX` o su gemelo en memoria en pruebas. Los demás puertos de §4.3 no se crean por adelantado: cada uno llega con el bloque que lo usa, anotado en ese bloque (Borja, 19/11/2026).
+- [x] **Puertos** que usa este bloque (`Clock`, repositorios y unidad de trabajo, `BillingRecordSubmissionPort`), con su `FakeX` o su gemelo en memoria en pruebas. Los demás puertos de §4.3 no se crean por adelantado: cada uno llega con el bloque que lo usa, anotado en ese bloque (Borja, 19/11/2026).
   - 🤖 `arquitecto-python` · Opus 5.5
-- [ ] **Migraciones Alembic** del modelo de §4.5, políticas RLS (ADR-024), triggers de inmutabilidad (RN-F-02) y tabla de contadores.
+- [x] **Migraciones Alembic** del modelo de §4.5, políticas RLS (ADR-024), triggers de inmutabilidad (RN-F-02) y tabla de contadores.
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Repositorios SQLAlchemy** y unidad de trabajo.
+- [x] **Repositorios SQLAlchemy** y unidad de trabajo.
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Casos de uso de emisión:** `IssueInvoice` con bloqueo de la cabeza de la cadena y después del contador (RN-F-07), numeración sin huecos (RN-F-01), comprobación de fecha con el contador ya bloqueado (RN-F-04), datos obligatorios (RN-F-06), `BillingRecord` encadenado (RN-F-07) y llamada al `BillingRecordSubmissionPort` nulo.
+- [x] **Casos de uso de emisión:** `IssueInvoice` con bloqueo de la cabeza de la cadena y después del contador (RN-F-07), numeración sin huecos (RN-F-01), comprobación de fecha con el contador ya bloqueado (RN-F-04), datos obligatorios (RN-F-06), `BillingRecord` encadenado (RN-F-07) y llamada al `BillingRecordSubmissionPort` nulo.
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Contenido canónico del `BillingRecord`** con los campos de `RegistroAlta` y `RegistroAnulacion` de los esquemas de la AEAT (RN-F-07). Una prueba comprueba que cada campo obligatorio del esquema tiene su dato en el registro, y otra, que una subsanación y una anulación se encadenan en la misma cadena que las altas.
+- [x] **Contenido canónico del `BillingRecord`** con los campos de `RegistroAlta` y `RegistroAnulacion` de los esquemas de la AEAT (RN-F-07). Una prueba comprueba que cada campo obligatorio del esquema tiene su dato en el registro, y otra, que una subsanación y una anulación se encadenan en la misma cadena que las altas.
   - 🤖 `arquitecto-python` · Opus 5.5 + `qa-testing` · Opus 5.5
-- [ ] **Pruebas de concurrencia:** 20 emisiones en paralelo con procesos distintos en una cuenta y en varias a la vez; ningún hueco ni duplicado. También emisiones simultáneas de las series F y R en la misma cuenta: la cadena de registros no se bifurca.
+- [x] **Pruebas de concurrencia:** 20 emisiones en paralelo con procesos distintos en una cuenta y en varias a la vez; ningún hueco ni duplicado. También emisiones simultáneas de las series F y R en la misma cuenta: la cadena de registros no se bifurca.
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **Prueba de inmutabilidad por SQL directo:** un `UPDATE` sobre una factura emitida falla por el trigger.
+- [x] **Prueba de inmutabilidad por SQL directo:** un `UPDATE` sobre una factura emitida falla por el trigger.
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **Pruebas de aislamiento:** con el rol de la aplicación, una consulta sin cuenta fijada no devuelve filas y una consulta de la cuenta A no ve datos de la B. Una prueba comprueba que toda tabla de negocio tiene política RLS.
+- [x] **Pruebas de aislamiento:** con el rol de la aplicación, una consulta sin cuenta fijada no devuelve filas y una consulta de la cuenta A no ve datos de la B. Una prueba comprueba que toda tabla de negocio tiene política RLS.
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **ADR-017, lado de las emitidas:** la serie y la cadena no se enlazan con ninguna tabla ajena (`test_historico_separado.py`). El cierre del ADR pasa al Bloque 4, que crea el histórico (Borja, 19/11/2026).
+- [x] **ADR-017, lado de las emitidas:** la serie y la cadena no se enlazan con ninguna tabla ajena (`test_historico_separado.py`). El cierre del ADR pasa al Bloque 4, que crea el histórico (Borja, 19/11/2026).
   - 🤖 `arquitecto-python` · Opus 5.5
 
 **Criterio de terminado:** cobertura de `domain/` ≥ 90 %, pruebas de concurrencia, inmutabilidad y aislamiento en verde, mypy `--strict` limpio.
@@ -1147,7 +1147,7 @@ Las definiciones de los 10 agentes están en `.claude/agents/`, que es la única
 
 **Objetivo:** que la demo y las evaluaciones tengan datos realistas sin usar datos de nadie.
 
-- [ ] **Generador** `tools/gen_synthetic.py`:
+- [x] **Generador** `tools/gen_synthetic.py`:
   - profesional 1: electricista autónomo en Cantabria;
   - profesional 2: albañil autónomo con trabajo para constructoras (inversión del sujeto pasivo, retenciones);
   - 18 meses de actividad, 40–60 facturas y 20–30 presupuestos cada uno;
@@ -1155,19 +1155,19 @@ Las definiciones de los 10 agentes están en `.claude/agents/`, que es la única
   - conceptos de oficio con precios coherentes y variación realista.
   - Construido: `backend/tools/gen_synthetic.py` y el paquete `backend/tools/synthetic/`, con `--check`; 156 documentos con la semilla por defecto (ADR-020, «Cierre en el Bloque 3»).
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **Maquetaciones de PDF variadas** (cinco plantillas distintas: tabla clásica, Word exportado, plantilla de programa genérico, texto sin tabla, con logotipo y pie extensos) y **imperfecciones**: totales con errores, IVA mal calculado, NIF ausente, líneas partidas entre páginas.
+- [x] **Maquetaciones de PDF variadas** (cinco plantillas distintas: tabla clásica, Word exportado, plantilla de programa genérico, texto sin tabla, con logotipo y pie extensos) y **imperfecciones**: totales con errores, IVA mal calculado, NIF ausente, líneas partidas entre páginas.
   - Construido: las cinco, más el 15 % de escaneados (decisión de Borja, 20/11/2026).
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **Verdad de referencia:** cada PDF va con su JSON esperado en `evals/extraction/`.
+- [x] **Verdad de referencia:** cada PDF va con su JSON esperado en `evals/extraction/`.
   - Construido: los PDF solo en `samples/`; en `evals/extraction/`, los JSON, el esquema y el manifiesto; `evals/README.md` avisa de que todo es dato no confiable.
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **PDF trampa** con instrucciones inyectadas para el escenario de seguridad.
+- [x] **PDF trampa** con instrucciones inyectadas para el escenario de seguridad.
   - Construido: cinco, una por técnica, una escaneada y otra en los metadatos.
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **`seed_demo.py`** que carga el modo demostración (RF-CF-04).
+- [x] **`seed_demo.py`** que carga el modo demostración (RF-CF-04).
   - Construido: casos de uso `application/use_cases/load_demo_space.py` y `application/use_cases/admin/` (fuera del alcance de la API por import-linter), y la migración 0004 del espacio de demostración (ADR-024).
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Cerrar ADR-020.**
+- [x] **Cerrar ADR-020.**
   - Redactado el cierre; queda el PR del bloque.
   - 🤖 `arquitecto-python` · Opus 5.5
 
@@ -1177,27 +1177,27 @@ Las definiciones de los 10 agentes están en `.claude/agents/`, que es la única
 
 ### Bloque 4 — Ingesta de documentos
 
-- [ ] **Lectura de PDF** en nuestro servidor con pdfplumber, y con Tesseract para los escaneados; rechazo de PDFs cifrados o enormes con motivo claro. Puertos nuevos `PdfTextPort` y `OcrPort`, con `FakePdfText` y `FakeOcr`.
+- [x] **Lectura de PDF** en nuestro servidor con pdfplumber, y con Tesseract para los escaneados; rechazo de PDFs cifrados o enormes con motivo claro. Puertos nuevos `PdfTextPort` y `OcrPort`, con `FakePdfText` y `FakeOcr`.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Seudonimización** (RN-11, ADR-030): diccionario de la cuenta, patrones (NIF, IBAN, email, teléfono), Presidio para nombres y direcciones no registrados, y restitución de los datos reales. Puerto nuevo `PseudonymizerPort`, con `FakePseudonymizer`.
+- [x] **Seudonimización** (RN-11, ADR-030): diccionario de la cuenta, patrones (NIF, IBAN, email, teléfono), Presidio para nombres y direcciones no registrados, y restitución de los datos reales. Puerto nuevo `PseudonymizerPort`, con `FakePseudonymizer`.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Clasificación** del documento (RF-IN-02) con salida estructurada.
+- [x] **Clasificación** del documento (RF-IN-02) con salida estructurada.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Extracción:** Claude recibe el texto seudonimizado y devuelve un esquema Pydantic con confianza por campo; el servidor restituye los datos reales (RF-IN-03, RF-IN-04).
+- [x] **Extracción:** Claude recibe el texto seudonimizado y devuelve un esquema Pydantic con confianza por campo; el servidor restituye los datos reales (RF-IN-03, RF-IN-04).
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Validación aritmética por código** y motivos de revisión legibles (RF-IN-05).
+- [x] **Validación aritmética por código** y motivos de revisión legibles (RF-IN-05).
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Deduplicación** por hash y de clientes por NIF o similitud (RF-IN-07, RF-IN-08).
+- [x] **Deduplicación** por hash y de clientes por NIF o similitud (RF-IN-07, RF-IN-08).
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Casos de uso y endpoints:** subir, listar, revisar, corregir y aprobar; ficheros por `FileStoragePort` (puerto nuevo de este bloque), separados por cuenta.
+- [x] **Casos de uso y endpoints:** subir, listar, revisar, corregir y aprobar; ficheros por `FileStoragePort` (puerto nuevo de este bloque), separados por cuenta.
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Cola de ingesta** en el worker (ADR-026) con progreso por SSE; un PDF que falla no detiene los demás y una cuenta no acapara la cola. **Cerrar ADR-026.**
+- [x] **Cola de ingesta** en el worker (ADR-026) con progreso por SSE; un PDF que falla no detiene los demás y una cuenta no acapara la cola. **Cerrar ADR-026.**
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Pantalla de revisión** con PDF a la izquierda (pdf.js) y campos a la derecha, en pestañas «Datos» y «Documento» en el móvil (Borja, 25/11/2026; `docs/05-diseno-importacion.md`), con los campos dudosos resaltados. ∥
+- [x] **Pantalla de revisión** con PDF a la izquierda (pdf.js) y campos a la derecha, en pestañas «Datos» y «Documento» en el móvil (Borja, 25/11/2026; `docs/05-diseno-importacion.md`), con los campos dudosos resaltados. ∥
   - 🤖 `arquitecto-vue` · Sonnet 5.5 + `ui-ux` · Sonnet 5.5
 - [ ] **Evaluación de extracción** con Claude real, informe en `docs/04-evaluacion-ia.md`: precisión sobre texto seudonimizado (RNF-06), fugas (RNF-17) y coste por documento. Primera medición del ADR-030, que se cierra en el Bloque 6.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Cerrar ADR-017** (histórico separado de emitidas): `historical_invoices` y `historical_lines` al aprobar una extracción, sin contador ni registros de facturación, y las pruebas del Bloque 4 de su verificación. El Bloque 2 ya verificó el lado de las emitidas; las dos pruebas de las consultas que suman y excluyen las dos fuentes van al Bloque 6 (Borja, 29/11/2026).
+- [x] **Cerrar ADR-017** (histórico separado de emitidas): `historical_invoices` y `historical_lines` al aprobar una extracción, sin contador ni registros de facturación, y las pruebas del Bloque 4 de su verificación. El Bloque 2 ya verificó el lado de las emitidas; las dos pruebas de las consultas que suman y excluyen las dos fuentes van al Bloque 6 (Borja, 29/11/2026).
   - 🤖 `arquitecto-python` · Opus 5.5
 
 **Criterio de terminado:** RNF-06 y RNF-17 medidos; las facturas con errores sembrados quedan en revisión con el motivo correcto.
@@ -1232,33 +1232,33 @@ Excepción aprobada por Borja el 02/12/2026: la búsqueda sola no llega a recall
 
 ### Bloque 6 — Agente y consultas
 
-- [ ] **Bucle del agente** (ADR-006) sobre la Messages API con prompt de sistema versionado, prompt caching, límite de iteraciones, validación de parámetros y trazas en `agent_runs`.
+- [x] **Bucle del agente** (ADR-006) sobre la Messages API con prompt de sistema versionado, prompt caching, límite de iteraciones, validación de parámetros y trazas en `agent_runs`.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Herramientas de lectura** de §4.6, implementadas como casos de uso que devuelven DTO.
+- [x] **Herramientas de lectura** de §4.6, implementadas como casos de uso que devuelven DTO.
   - 🤖 `backend-fastapi` · Opus 5.5 (casos de uso) + `ingeniero-ia` · Opus 5.5 (definición y descripción para el modelo)
-- [ ] **Resolución de entidades:** cliente ambiguo → pregunta; periodo implícito («este año», «el trimestre pasado») resuelto con `Clock` (RF-CO-05).
+- [x] **Resolución de entidades:** cliente ambiguo → pregunta; periodo implícito («este año», «el trimestre pasado») resuelto con `Clock` (RF-CO-05).
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Render de cifras desde herramientas** y enlaces a fuentes (RF-CO-02, RF-CO-03).
+- [x] **Render de cifras desde herramientas** y enlaces a fuentes (RF-CO-02, RF-CO-03).
   - 🤖 `ingeniero-ia` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
-- [ ] **`PendingAction`** firmada con caducidad para herramientas de escritura (ADR-018).
+- [x] **`PendingAction`** firmada con caducidad para herramientas de escritura (ADR-018).
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Defensas ante inyección** (ADR-019) y prueba con el PDF trampa.
+- [x] **Defensas ante inyección** (ADR-019) y prueba con el PDF trampa, con `FakeLlm`. Con el modelo real, en la campaña de pago (`docs/pendientes.md`).
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Panel «cómo lo he calculado»:** herramientas usadas y parámetros (RF-CO-07). ∥
+- [x] **Panel «cómo lo he calculado»:** herramientas usadas y parámetros (RF-CO-07). ∥
   - 🤖 `arquitecto-vue` · Sonnet 5.5
-- [ ] **Dataset de evaluación del agente:** 80–120 preguntas con herramienta esperada, parámetros y respuesta de referencia, incluyendo ambiguas, sin datos, maliciosas y de facturación por fases.
+- [x] **Dataset de evaluación del agente:** 80–120 preguntas con herramienta esperada, parámetros y respuesta de referencia, incluyendo ambiguas, sin datos, maliciosas y de facturación por fases.
   - 🤖 `qa-testing` · Opus 5.5
 - [ ] **Evaluación de `claude-opus-5-5`** por ruta (precisión de herramienta, exactitud de parámetros, latencia y coste por pregunta) para fijar el `effort`, con el coste de la evaluación aprobado antes, y **cierre del ADR-005**.
   - 🤖 `ingeniero-ia` · Opus 5.5 → escalado a Fable 5.2 solo si se estanca bajo el umbral tras dos iteraciones
 - [ ] **Evaluación de recuperación de extremo a extremo:** recall@5 ≥ 0,85 sobre `evals/retrieval/`, con las consultas tal como las escribe el usuario y reformuladas por el agente con palabras de oficio antes de llamar a `buscar_trabajos_similares`. Usa la API de pago, con el presupuesto que apruebe Borja. Viene de la excepción del Bloque 5 (Borja, 02/12/2026; ADR-007, «Cierre en el Bloque 5»; `docs/04-evaluacion-ia.md` §4.3).
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Seudonimización en el chat:** mensajes, resultados de herramientas y fragmentos recuperados; los nombres reales se restituyen también durante el streaming. **Cerrar ADR-030.**
+- [x] **Seudonimización en el chat:** mensajes, resultados de herramientas y fragmentos recuperados; los nombres reales se restituyen también durante el streaming. **Cerrar ADR-030.**
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Contabilidad y límites de uso:** tokens y coste por petición, límite mensual por cuenta, tope global y aviso en la interfaz (RF-UC, ADR-028).
+- [x] **Contabilidad y límites de uso:** tokens y coste por petición, límite mensual por cuenta, tope global y aviso en la interfaz (RF-UC, ADR-028).
   - 🤖 `ingeniero-ia` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
-- [ ] **Fallo de la API de Claude:** con errores, límites de tasa o caídas, el chat lo explica y el resto de la app sigue funcionando (RNF-08).
+- [x] **Fallo de la API de Claude:** con errores, límites de tasa o caídas, el chat lo explica y el resto de la app sigue funcionando (RNF-08).
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Revisión de seguridad intermedia** del agente.
+- [x] **Revisión de seguridad intermedia** del agente.
   - 🤖 `seguridad-ia` · Opus 5.5 → corrige: `ingeniero-ia`
 
 **Criterio de terminado:** RNF-04, RNF-07 y RNF-17 cumplidos; recall@5 ≥ 0,85 de extremo a extremo en la búsqueda de trabajos parecidos (Borja, 02/12/2026); coste medio por consulta medido; escenario de inyección en verde; ADR-005, 018, 019, 028 y 030 cerrados.
@@ -1291,34 +1291,34 @@ Excepción aprobada por Borja el 02/12/2026: la búsqueda sola no llega a recall
 
 Aprobado por Borja el 16/12/2026. Alcance, decisiones (D1 a D12) y fases: [propuesta 02](./propuestas/02-bloque-8-facturas.md). Pantallas: [docs/08](./08-diseno-facturas.md). Lo desarrolla el hilo principal, una fase por sesión (§6.3).
 
-- [ ] **Base para poder facturar:** pantalla «Mis datos» (RF-CF-01, sin logotipo ni asistente), edición de clientes, entrada y salida del espacio de demostración, y emisión rechazada fuera de él (RN-13).
-- [ ] **Borradores de factura** directos y desde presupuesto aceptado (RF-FA-01, RF-FA-03).
+- [x] **Base para poder facturar:** pantalla «Mis datos» (RF-CF-01, sin logotipo ni asistente), edición de clientes, entrada y salida del espacio de demostración, y emisión rechazada fuera de él (RN-13).
+- [x] **Borradores de factura** directos y desde presupuesto aceptado (RF-FA-01, RF-FA-03).
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Facturación por fases y trabajos adicionales:** anticipo por importe cobrado, certificación y final por líneas, rectificativa cuando la fase final saldría negativa, tipo de IVA por obra y segunda factura para lo que va al 21 %, control de lo facturado, lo pendiente y la diferencia, aviso al superar lo pendiente, líneas adicionales, cálculo de la fase final y estados del presupuesto (RF-FA-10 a RF-FA-12, RN-F-11 a RN-F-13). **Cerrar ADR-033.**
+- [x] **Facturación por fases y trabajos adicionales:** anticipo por importe cobrado, certificación y final por líneas, rectificativa cuando la fase final saldría negativa, tipo de IVA por obra y segunda factura para lo que va al 21 %, control de lo facturado, lo pendiente y la diferencia, aviso al superar lo pendiente, líneas adicionales, cálculo de la fase final y estados del presupuesto (RF-FA-10 a RF-FA-12, RN-F-11 a RN-F-13). **Cerrar ADR-033.**
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Emisión** desde la API y la UI usando el caso de uso del Bloque 2; pantalla de confirmación diferenciada.
+- [x] **Emisión** desde la API y la UI usando el caso de uso del Bloque 2; pantalla de confirmación diferenciada.
   - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
-- [ ] **Rectificativas** por diferencias y por sustitución (RF-FA-04, RN-F-03).
+- [x] **Rectificativas** por diferencias y por sustitución (RF-FA-04, RN-F-03).
   - 🤖 `arquitecto-python` · Opus 5.5 (modelo) + `backend-fastapi` · Opus 5.5
-- [ ] **Cobros** y estado de cobro, con anulaciones, devoluciones y saldo común de la factura y sus rectificativas (RF-FA-06, RN-F-10). **ADR-037.**
+- [x] **Cobros** y estado de cobro, con anulaciones, devoluciones y saldo común de la factura y sus rectificativas (RF-FA-06, RN-F-10). **ADR-037.**
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Vencimientos, avisos y garantía:** fecha de vencimiento, aviso de facturas vencidas, mensaje de reclamación y retención de garantía (RF-FA-14, RF-FA-15).
+- [x] **Vencimientos, avisos y garantía:** fecha de vencimiento, aviso de facturas vencidas, mensaje de reclamación y retención de garantía (RF-FA-14, RF-FA-15).
   - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
-- [ ] **Compartir el PDF** de la factura (RF-FA-13).
+- [x] **Compartir el PDF** de la factura (RF-FA-13).
   - 🤖 `arquitecto-vue` · Opus 5.5
-- [ ] **PDF de factura** con todos los datos obligatorios; la marca solo aparece en el espacio de demostración (RF-FA-07, RN-F-09).
+- [x] **PDF de factura** con todos los datos obligatorios; la marca solo aparece en el espacio de demostración (RF-FA-07, RN-F-09).
   - 🤖 `backend-fastapi` · Opus 5.5 + `ui-ux` · Sonnet 5.5
-- [ ] **Exportación** del libro de facturas a CSV y Excel, con `XlsxWriter` (RF-FA-09).
+- [x] **Exportación** del libro de facturas a CSV y Excel, con `XlsxWriter` (RF-FA-09).
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Herramientas del agente** `proponer_factura`, `proponer_cobro`, `proponer_rectificativa`. Las de factura y rectificativa solo crean el borrador; emitir es siempre un paso aparte, en la pantalla de la factura.
+- [x] **Herramientas del agente** `proponer_factura`, `proponer_cobro`, `proponer_rectificativa`. Las de factura y rectificativa solo crean el borrador; emitir es siempre un paso aparte, en la pantalla de la factura.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Verificador de la cadena** de `BillingRecord` (`kapataz-admin verify-billing-chain`). Comprueba las mismas clases de anomalía que define la AEAT en su esquema de eventos: huella que no corresponde al contenido, registro anterior o posterior que falta, huella anterior que no coincide, y fechas de generación desordenadas o posteriores a la hora actual.
+- [x] **Verificador de la cadena** de `BillingRecord` (`kapataz-admin verify-billing-chain`). Comprueba las mismas clases de anomalía que define la AEAT en su esquema de eventos: huella que no corresponde al contenido, registro anterior o posterior que falta, huella anterior que no coincide, y fechas de generación desordenadas o posteriores a la hora actual.
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Pantallas:** listado con filtros, detalle, emisión, facturación por fases con lo pendiente y la diferencia siempre visibles, trabajos adicionales, rectificación y cobro. ∥
+- [x] **Pantallas:** listado con filtros, detalle, emisión, facturación por fases con lo pendiente y la diferencia siempre visibles, trabajos adicionales, rectificación y cobro. ∥
   - 🤖 `arquitecto-vue` · Opus 5.5 + `ui-ux` · Sonnet 5.5
 
-- [ ] **Registro de eventos** de emisión, rectificación y cobro, visible en la ficha de la factura (RF-FA-08, ADR-035).
-- [ ] **Enlaces del chat** a facturas y presupuestos (RF-CO-03) e **indexado** de las facturas completas y finales (ADR-007).
+- [x] **Registro de eventos** de emisión, rectificación y cobro, visible en la ficha de la factura (RF-FA-08, ADR-035).
+- [x] **Enlaces del chat** a facturas y presupuestos (RF-CO-03) e **indexado** de las facturas completas y finales (ADR-007).
 
 **Criterio de terminado:** escenarios de numeración concurrente, inmutabilidad, fases, tipo de IVA, vencimiento y garantía en verde a través de la API; la cadena se verifica y detecta una alteración por SQL. Desde la interfaz, en la demostración, un presupuesto aceptado acaba en una factura emitida, compartida y cobrada; y una cuenta normal no puede emitir.
 
@@ -1351,7 +1351,7 @@ Excepción aprobada por Borja el 23/12/2026: el bloque se cierra sin la medida (
 Aprobado por Borja el 16/12/2026. Alcance, decisiones (D1 a D8) y detalle técnico: [propuesta 01](./propuestas/01-fotos-y-compras.md). Se llama 9b para no renumerar los demás bloques. Lo desarrolla el hilo principal, una fase por sesión (§6.3).
 
 - [x] **Especificación:** RF-CM-01 a RF-CM-04, RN-14 a RN-16, HU-22 y HU-23; cambios en RF-IN, RF-CF-03, RF-MO-02 y §1.4; glosario, diseño de pantallas (`docs/10-diseno-compras.md`) y ADR-036 (compras separadas de las ventas), con los cambios en ADR-010, 017, 019, 020, 023 y 030. Además de lo que traía la propuesta: RF-IN-10 (conversión de las fotos, «Repite la foto» y aviso del papel), RNF-05 y RNF-17 ampliados a fotos y proveedores, y cuatro escenarios.
-- [ ] **Dominio y base de datos** de las compras: proveedores, documentos, líneas y desglose de IVA, con RLS.
+- [x] **Dominio y base de datos** de las compras: proveedores, documentos, líneas y desglose de IVA, con RLS.
 - [ ] **Fotos:** subida en JPEG o PNG, varias por documento, conversión a PDF en el proceso aislado del worker, borrado del original, OCR y aviso de «Repite la foto».
 - [ ] **Clasificación y extracción** de los documentos de proveedor, con comprobación del NIF en el servidor para no tomar una compra por una venta.
 - [ ] **Pantallas:** hacer foto, confirmación con un toque, revisión de compras y listado.
