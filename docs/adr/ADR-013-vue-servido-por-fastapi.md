@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-MO-01, RF-MO-02, RF-MO-04, RF-AC-02, RNF-02, RNF-04, RNF-12
 
@@ -58,5 +59,5 @@ Opción 1.
 
 - **E2E con Playwright** contra la app servida por FastAPI con `FakeLlm`, en escritorio y con emulación de móvil. `req("RF-MO-02")` en el equivalente de Playwright.
 - `tests/e2e_api/test_spa.py`: una ruta de la SPA devuelve `index.html`, el manifiesto de la PWA se sirve en el mismo origen y una ruta inexistente bajo `/api` devuelve 404 como `application/problem+json`, no `index.html`. `@pytest.mark.req("RF-MO-01")`.
-- `tests/e2e_api/test_sin_cors.py`: las respuestas de la API no llevan cabeceras `Access-Control-Allow-Origin`. `@pytest.mark.req("RNF-12")`.
+- `test_sin_cors` (`tests/e2e_api/test_security_headers.py`): las respuestas de la API no llevan cabeceras `Access-Control-Allow-Origin`. Lleva `@pytest.mark.infra`, no un requisito.
 - **CI:** la imagen contiene el build y el job de E2E la arranca antes de ejecutar Playwright.

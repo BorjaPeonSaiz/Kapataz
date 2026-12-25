@@ -17,7 +17,7 @@ Asistente con IA para autónomos de oficio, disponible como servicio web multius
 - Lo repetitivo va en skills, como `kapataz-verificar`. Una skill no sustituye a la revisión independiente, y no se crea ninguna sin el visto bueno de Borja.
 - Los agentes de solo lectura (seguridad-ia, revisor-codigo) no corrigen; registran hallazgos.
 - No se cambia una RN, RF o ADR aceptado sin propuesta explícita y aprobación de Borja.
-- Cada bloque va en su propia rama y su propio PR contra main; no se integra sin CI, comprobaciones de seguridad y revisión en verde (plan maestro, §7).
+- Cada fase va en su propia rama y su propio PR contra main; no se integra sin CI, comprobaciones de seguridad y revisión en verde (plan maestro, §7). Integra Borja, o el hilo principal si Borja lo pide para ese PR.
 - Antes de la 1.0.0 no se publican versiones. Desde la 1.0.0, cada cambio de la app lleva versión, entrada en CHANGELOG.md y etiqueta (ADR-032).
 
 ## Trabajo entre sesiones
@@ -61,6 +61,7 @@ El uso general de `HANDOFF.md` y de Engram está en el `CLAUDE.md` global de Bor
 - Frontend, desde `D:\Trabajo\Trabajos\Kapataz\frontend` (con `/d/...` falla vitest): npm run type-check · npx eslint --max-warnings 0 . · npm run test:unit · npm run build
 - Entorno completo: docker compose up
 - Verificación completa antes de un commit o PR: skill `kapataz-verificar`.
+- El hook `Stop` (`.claude/hooks/stop-checks.sh`) pasa ruff, mypy y type-check si hay código sin commit. No sustituye a la verificación completa.
 
 ## Idioma
 

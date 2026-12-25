@@ -67,7 +67,7 @@ Un asistente disponible en el portátil y en el móvil, al que se le habla como 
 
 Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un producto con clientes (Borja, 17/11/2026):
 
-- **Todo se construye y se prueba en local** hasta cerrar el Bloque 12, con el mismo Compose que en el servidor. El primer despliegue en `https://kapataz.kodigolab.es` se hace entonces, para ejecutar la Parte II (ADR-014).
+- **Todo se construye y se prueba en local** hasta cerrar el Bloque 12, con el mismo Compose que en el servidor. El primer despliegue en `https://kapataz.kodigolab.es` se hace entonces, para ejecutar la Parte II (ADR-014). Borja lo confirmó el 25/12/2026, frente a la propuesta de adelantar un despliegue de prueba.
 - **La 1.0.0 es la demo que supera la Parte II.** Publicarla no abre el registro ni hace reales las facturas (RN-13).
 - **Pendientes legales:** lo que depende de un asesor, un abogado o un tercero queda marcado como pendiente legal. No bloquea ningún bloque ni la 1.0.0. Mientras quede alguno abierto, el registro sigue cerrado, solo hay cuentas de demostración y solo se usan datos sintéticos.
 
@@ -79,6 +79,17 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 | Condiciones de uso, contrato de encargo, política de privacidad, aviso de IA y plazos de conservación, revisados por un abogado | Bloque 10 |
 | Retención cero, evaluación de la transferencia y lista de subencargados de Anthropic (ADR-029) | Bloque 6 |
 | Pago real con tarjeta y con PayPal (Stripe en modo real) | Bloque 10 |
+
+### 1.6 Métricas de éxito
+
+Dos, para saber si Kapataz cumple lo que promete en §1.1 (Borja, 25/12/2026). Los RNF miden si funciona bien; estas, si sirve. Los umbrales son provisionales hasta la primera medida.
+
+| Métrica | Cómo se mide | Umbral |
+|---|---|---|
+| **Tiempo hasta el presupuesto:** desde que se pulsa el micrófono hasta que el PDF está listo para compartir | Prueba con un usuario de oficio (plan de verificación, Fase 12): un presupuesto de tres líneas, con el histórico cargado y sin ayuda | ≤ 5 min |
+| **Propuestas aceptadas:** parte de las propuestas del agente (`proponer_*`) que el usuario confirma, sobre todas las que se le enseñan | `pending_actions` en estado `executed` entre el total, en esa misma prueba. No hace falta código nuevo | ≥ 80 % |
+
+No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al umbral es un hallazgo que se valora antes de la 1.0.0.
 
 ---
 

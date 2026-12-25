@@ -74,7 +74,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 - Pruebas de seguridad que el plan de verificación nombra y no existen (análisis general, 25/12/2026):
   - una que recorra todas las rutas de la API y falle si una nueva no exige sesión o no aísla la cuenta. Hoy cada router tiene las suyas, y una lectura estática no encontró ninguna ruta sin proteger;
-  - `test_a05_busqueda_sintaxis_maliciosa` (operadores de búsqueda y comillas en la consulta) y `test_llm02_herramientas_minimizan_campos`;
+  - `test_llm02_herramientas_minimizan_campos`;
   - la que busca NIF, emails y teléfonos en los logs de toda la suite E2E (hoy, solo en los flujos de cuenta, documentos, fotos y «Mis datos»).
 
 ## Mejoras de la importación, sin bloque asignado (Borja, 25/11/2026)
@@ -109,7 +109,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
   - R8-F-26 (observación): la copia del editor de líneas (`docs/08` §15) no ha divergido peligrosamente; extraerla con R8-F-19;
   - resto de R8-F-06: con varios tipos de IVA, «IVA del 21 % sobre {base}» interpola la base con `formatMoney`, así que una rectificativa la pinta con guion. Y comprobar con un lector de pantalla real que «menos 15,00 €» se lee separado (en jsdom sí).
 - Duplicación medida en el análisis general, 25/12/2026 (ventana de 50 tokens): 1,5 % en `backend/src` y 12,3 % en `frontend/src` sin pruebas. Lo que no estaba anotado:
-  - SPA, con R8-F-19, R8-F-20 y R8-F-26: `useQuoteDraft` y `useInvoiceDraft`, `draftForm` e `invoiceForm`, `QuoteLineCard` e `InvoiceLineCard`, `QuoteTotals` e `InvoiceTotals`, los dos listados con su composable, `BaseAlert` y `BaseBadge`, y `BaseField` y `ComboBox`. `docs/08` §15 explica por qué se copió el guardado automático. Adelantarlo o no se decide antes de la fase 5 del Bloque 9b (`HANDOFF.md`);
+  - SPA, con R8-F-19, R8-F-20 y R8-F-26: `useQuoteDraft` y `useInvoiceDraft`, `draftForm` e `invoiceForm`, `QuoteLineCard` e `InvoiceLineCard`, `QuoteTotals` e `InvoiceTotals`, los dos listados con su composable, `BaseAlert` y `BaseBadge`, y `BaseField` y `ComboBox`. `docs/08` §15 explica por qué se copió el guardado automático. Los editores, las tarjetas, los totales y los listados se adelantan a antes de la fase 5 del Bloque 9b (Borja, 25/12/2026); aquí queda lo que no entre allí;
   - backend, menor: `embeddings/pinning.py` y `speech/pinning.py`; el esqueleto de aceptar, rechazar, revisar y enviar un presupuesto; las dos purgas periódicas, y el chat y la extracción en `ai_usage/metering.py`.
 - Funciones con demasiados argumentos (análisis general, 25/12/2026): `bootstrap.py:250` (20), `agent/orchestrator.py:235` (13) y `queue/worker_app.py:720` (12). Agruparlos en un objeto de dependencias si se tocan.
 - Documentación duplicada a mano (análisis general, 25/12/2026): `docs/01` repite §1 y §3 del plan maestro y hay que editar los dos a la vez. Dejar el texto solo en `docs/01` y enlazarlo desde el plan.
@@ -178,18 +178,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - DNI sintéticos: no hay rango reservado y casi todos los números están expedidos. Documentar el riesgo residual en docs/03 y consultarlo con el abogado. Sube la prioridad de P-07.
 
 - OWASP 2026 (análisis general, 25/12/2026). La lista web vigente sigue siendo la de 2025; las de 2026 son la de aplicaciones LLM y la de agentes. Las dos tareas ya están en `docs/plan-verificacion-kapataz.md` (Fase 7): migrar la numeración de LLM en un solo PR (ADR-021, `traceability.py`, marcadores, nombres de pruebas y `docs/03`) y decidir si se adopta la de agentes (decide Borja).
-- Los ADR 004, 006, 008 a 010, 013 a 016, 019, 021, 023 a 025, 028 y 031 citan pruebas o ficheros de prueba que no existen con ese nombre: unas son de bloques futuros y otras se hicieron con otro nombre (análisis general, 25/12/2026). `docs/03` y el plan de verificación ya están corregidos; los ADR no se han tocado, porque cambiarlos pide la aprobación de Borja.
-
-## Decisiones para Borja (análisis general, 25/12/2026)
-
-Salen de contrastar el proyecto con la estructura de fases que pasó Borja. Ninguna está decidida.
-
-- **Despliegue temprano.** La estructura pide desplegar en la fase de cimientos; aquí el primero es en el Bloque 12 y no hay staging (Borja, 12/11/2026 y 17/11/2026; ADR-014). Recomendación: adelantar un despliegue de prueba con datos sintéticos y el registro cerrado, porque hasta entonces no se prueban el proxy real, la IP del cliente, la memoria del servidor ni la vuelta atrás completa.
-- **PR más pequeñas.** Los PR de los Bloques 4 a 9 añaden entre 13.000 y 64.000 líneas cada uno. Recomendación: un PR por fase desde el Bloque 9b (cambia el plan maestro, §7, y `CLAUDE.md`).
-- **Quién integra.** La estructura reserva al humano leer el diff y fusionar; la PR #20 la integró Claude a petición de Borja. Decidir si vuelve a hacerse así.
-- **Hook `Stop` y sandbox de Claude Code.** `.claude/settings.json` no tiene ninguno. Recomendación: un hook con las comprobaciones rápidas (ruff, mypy y type-check), no la suite completa.
-- **Métrica de éxito del producto.** No hay ninguna escrita en el plan ni en la especificación. Definir una o dos.
-- **Evaluación mínima con Claude real.** La IA solo se ha probado con `FakeLlm`. Recomendación: lanzar antes el piloto (unos 1,2 $, «Excepción aprobada: evaluaciones de pago del Bloque 6»), con el gasto aprobado por Borja.
+- Los ADR 014, 016, 021, 024, 025 y 031 citan nueve pruebas que aún no existen. Al escribirlas, ponerles ese nombre o corregir el ADR: `test_transporte.py` (ADR-014, Bloque 12), y en el Bloque 10 las cuatro de pagos (ADR-016), las dos de la zona de superadministración (ADR-031), `test_a07_bloqueo_creciente` (ADR-025) y `test_a01_idor_todas_las_rutas` (ADR-021 y ADR-024). Los demás nombres se corrigieron el 25/12/2026 con la aprobación de Borja.
 
 ## Después de la 1.0.0
 
@@ -268,7 +257,7 @@ Borja, 30/11/2026: aplazada por presupuesto, hasta que él avise de que se puede
 
 ## Excepción aprobada: evaluaciones de pago del Bloque 6 (fase 3)
 
-Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta que él avise. Se junta con la fase 6 del Bloque 4 en una sola campaña de evaluación, antes de la 1.0.0. El Bloque 6 se cierra sin ellas.
+Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta que él avise. Se junta con la fase 6 del Bloque 4 en una sola campaña de evaluación, antes de la 1.0.0. El Bloque 6 se cierra sin ellas. El 25/12/2026 confirmó que tampoco se adelanta el piloto: todo espera al final.
 
 - Antes de lanzar nada:
   - confirmar en la consola de Anthropic el espacio de trabajo de evaluación con un límite de gasto de 70 $ y su clave propia (S6-01);

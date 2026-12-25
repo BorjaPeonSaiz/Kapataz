@@ -3,6 +3,7 @@
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-12-02. Borja aprueba precisar «un caso de uso, una transacción» para las tareas lentas del worker y las órdenes de administración (Bloque 5).
+- **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-01, RN-02, RN-04, RN-11, RN-F-01, RN-F-02, RN-F-07, RNF-08
 
@@ -65,4 +66,4 @@ Opción 1, según §4.1 del plan:
   - La lista completa de módulos prohibidos de cada contrato está en `backend/pyproject.toml` (`[tool.importlinter]`).
 - **ruff** (`flake8-tidy-imports.banned-api`) prohíbe `datetime.datetime.now` y `datetime.date.today`; solo `SystemClock` queda exceptuado.
 - **mypy `--strict`** sobre `domain` y `application`, en CI.
-- **Prueba unitaria sin E/S**, como la del Anexo C: `tests/unit/billing/test_invoice.py::test_factura_emitida_no_admite_cambios_en_lineas` con `@pytest.mark.req("RN-F-02")`. Las pruebas de `tests/unit` no usan base de datos ni red.
+- **Prueba unitaria sin E/S**, como la del Anexo C: `tests/unit/domain/test_invoice.py::test_factura_emitida_no_admite_cambios_en_lineas` con `@pytest.mark.req("RN-F-02")`. Las pruebas de `tests/unit` no usan base de datos ni red.

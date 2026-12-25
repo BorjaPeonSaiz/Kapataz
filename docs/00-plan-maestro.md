@@ -9,7 +9,7 @@
 > **Cómo usar este documento en VS Code con Claude Code:**
 > 1. Guárdalo como `docs/00-plan-maestro.md` en la raíz de un repo vacío.
 > 2. Pide al hilo principal: *«Ejecuta el Bloque 0 de `docs/00-plan-maestro.md`»*. Ese bloque genera `CLAUDE.md`, los agentes de `.claude/agents/`, la especificación, la arquitectura y todos los ADR a partir de las secciones 3, 4, 5 y 6 de este documento.
-> 3. Después, bloque a bloque: *«Ejecuta el Bloque N»*. El hilo principal desarrolla, lanza los agentes de revisión (§6.3), marca las casillas y entrega el bloque en su propio PR (§7, «Flujo de entrega y calidad por bloque»).
+> 3. Después, bloque a bloque: *«Ejecuta el Bloque N»*. El hilo principal desarrolla, lanza los agentes de revisión (§6.3), marca las casillas y entrega cada fase en su propio PR (§7, «Flujo de entrega y calidad por bloque»).
 > 4. Al terminar el Bloque 12, ejecuta [`docs/plan-verificacion-kapataz.md`](./plan-verificacion-kapataz.md) (Parte II). Al superarla se publica la 1.0.0 y empieza el versionado.
 
 ---
@@ -82,7 +82,7 @@ Un asistente disponible en el portátil y en el móvil, al que se le habla como 
 
 Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un producto con clientes (Borja, 17/11/2026):
 
-- **Todo se construye y se prueba en local** hasta cerrar el Bloque 12, con el mismo Compose que en el servidor. El primer despliegue en `https://kapataz.kodigolab.es` se hace entonces, para ejecutar la Parte II (ADR-014).
+- **Todo se construye y se prueba en local** hasta cerrar el Bloque 12, con el mismo Compose que en el servidor. El primer despliegue en `https://kapataz.kodigolab.es` se hace entonces, para ejecutar la Parte II (ADR-014). Borja lo confirmó el 25/12/2026, frente a la propuesta de adelantar un despliegue de prueba.
 - **La 1.0.0 es la demo que supera la Parte II.** Publicarla no abre el registro ni hace reales las facturas (RN-13).
 - **Pendientes legales:** lo que depende de un asesor, un abogado o un tercero queda marcado como pendiente legal. No bloquea ningún bloque ni la 1.0.0. Mientras quede alguno abierto, el registro sigue cerrado, solo hay cuentas de demostración y solo se usan datos sintéticos.
 
@@ -94,6 +94,17 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 | Condiciones de uso, contrato de encargo, política de privacidad, aviso de IA y plazos de conservación, revisados por un abogado | Bloque 10 |
 | Retención cero, evaluación de la transferencia y lista de subencargados de Anthropic (ADR-029) | Bloque 6 |
 | Pago real con tarjeta y con PayPal (Stripe en modo real) | Bloque 10 |
+
+### 1.6 Métricas de éxito
+
+Dos, para saber si Kapataz cumple lo que promete en §1.1 (Borja, 25/12/2026). Los RNF miden si funciona bien; estas, si sirve. Los umbrales son provisionales hasta la primera medida.
+
+| Métrica | Cómo se mide | Umbral |
+|---|---|---|
+| **Tiempo hasta el presupuesto:** desde que se pulsa el micrófono hasta que el PDF está listo para compartir | Prueba con un usuario de oficio (plan de verificación, Fase 12): un presupuesto de tres líneas, con el histórico cargado y sin ayuda | ≤ 5 min |
+| **Propuestas aceptadas:** parte de las propuestas del agente (`proponer_*`) que el usuario confirma, sobre todas las que se le enseñan | `pending_actions` en estado `executed` entre el total, en esa misma prueba. No hace falta código nuevo | ≥ 80 % |
+
+No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al umbral es un hallazgo que se valora antes de la 1.0.0.
 
 ---
 
@@ -1002,15 +1013,18 @@ Las definiciones de los 10 agentes están en `.claude/agents/`, que es la única
 
 ### Flujo de entrega y calidad por bloque
 
-- Cada bloque se implementa en su rama (`bloque-NN-nombre`, creada desde `main`) y se entrega en su **propio pull request (PR)**; no se agrupan varios bloques en un mismo PR. El PR debe incluir el código, la documentación y las pruebas correspondientes al bloque.
-- Antes de solicitar revisión, se ejecutan y superan todas las pruebas y comprobaciones aplicables: las definidas en el bloque, su criterio de terminado y la Definición de Terminado de `docs/02-arquitectura.md`. Lo que no corre en CI (evaluaciones con `pytest -m llm`, pruebas en móviles reales) se ejecuta aparte y su resultado se anota en la descripción del PR. El PR deja `HANDOFF.md` al día.
+- **Un PR por fase** (Borja, 25/12/2026; hasta el Bloque 9 era uno por bloque, y los de los Bloques 4 a 9 añadían entre 13.000 y 64.000 líneas). Cada fase se implementa en su rama (`bloque-NN-fase-X-nombre`, creada desde `main`) y se entrega en su **propio pull request (PR)**, con su código, su documentación y sus pruebas. No se agrupan fases ni bloques en un mismo PR. Una fase a medias no deja nada a la vista del usuario: lo que aún no se puede usar entero no se enlaza desde la interfaz.
+  - Excepción: las fases 1 a 3b del Bloque 9b ya estaban juntas en `bloque-09b-fotos-y-compras` y van en un solo PR. Desde la 3c, uno por fase.
+- La revisión de `revisor-codigo` y la de `seguridad-ia` se hacen en cada PR, acotadas a su diff. El PR de la última fase comprueba además el criterio de terminado del bloque.
+- Antes de solicitar revisión, se ejecutan y superan todas las pruebas y comprobaciones aplicables: las definidas en la fase, el criterio de terminado del bloque en su última fase y la Definición de Terminado de `docs/02-arquitectura.md`. Lo que no corre en CI (evaluaciones con `pytest -m llm`, pruebas en móviles reales) se ejecuta aparte y su resultado se anota en la descripción del PR. El PR deja `HANDOFF.md` al día.
 - Antes de integrar el PR, deben estar en verde el CI de GitHub y las comprobaciones de seguridad (`pip-audit`, `npm audit`, bandit, Semgrep, gitleaks y Trivy, sin hallazgos altos ni críticos), además de la revisión de `revisor-codigo`. No se integra un PR con comprobaciones fallidas o pendientes; cualquier excepción justificada debe quedar documentada y aprobada explícitamente.
+- **Quién integra** (Borja, 25/12/2026): el hilo principal puede integrar un PR cuando Borja lo pide para ese PR, como en la #20, y solo con todo lo anterior en verde. Sin esa petición, integra Borja.
 - El Bloque 0 solo aporta documentación y todavía no hay CI: sus comprobaciones se hacen en local y se integra con tu visto bueno. El Bloque 1 crea los workflows y la protección de `main`, y su propio PR ya debe pasarlos; desde ahí son obligatorios en todos los PR.
-- **Revisión de seguridad por bloque** (Borja, 21/11/2026). Al cerrar cada bloque, `seguridad-ia` revisa, acotado a lo que cambia el bloque:
+- **Revisión de seguridad** (Borja, 21/11/2026; por PR desde el 25/12/2026). Antes de integrar cada PR, `seguridad-ia` revisa, acotado a lo que cambia:
   - lo que aplique de la fase 7 del [plan de verificación](./plan-verificacion-kapataz.md): STRIDE, PDF no confiables, OWASP Top 10 y OWASP Top 10 para LLM, aislamiento entre cuentas, privacidad e integridad de las facturas;
   - y, después, el resultado de corregirlo.
 
-  Si las correcciones tocan seguridad (migraciones, permisos, triggers, RLS, autenticación, entradas no confiables o el agente), hay una segunda pasada solo sobre ellas antes del PR. Lo automatizado de la fase 7 ya lo cubre el CI. Los hallazgos que no entran en el PR del bloque van a `docs/pendientes.md`, en la sección del bloque en el que se resuelven. Lo aplican los bloques desde el 3.
+  Si las correcciones tocan seguridad (migraciones, permisos, triggers, RLS, autenticación, entradas no confiables o el agente), hay una segunda pasada solo sobre ellas antes del PR. Lo automatizado de la fase 7 ya lo cubre el CI. Los hallazgos que no entran en el PR van a `docs/pendientes.md`, en la sección del bloque en el que se resuelven. Lo aplican los bloques desde el 3.
 - Estas comprobaciones por PR no sustituyen a la Parte II, que repite la auditoría completa antes de la release.
 
 ### Mapa de dependencias
@@ -1354,6 +1368,7 @@ Aprobado por Borja el 16/12/2026. Alcance, decisiones (D1 a D8) y detalle técni
 - [x] **Dominio y base de datos** de las compras: proveedores, documentos, líneas y desglose de IVA, con RLS.
 - [ ] **Fotos:** subida en JPEG o PNG, varias por documento, conversión a PDF en el proceso aislado del worker, borrado del original, OCR y aviso de «Repite la foto».
 - [ ] **Clasificación y extracción** de los documentos de proveedor, con comprobación del NIF en el servidor para no tomar una compra por una venta.
+- [ ] **Base común de la SPA**, antes de las pantallas (Borja, 25/12/2026): extraer lo que comparten los editores, las tarjetas de línea, los totales y los listados de presupuestos y facturas, sin cambiar el comportamiento, para que las compras no lo copien por tercera vez (R8-F-19, R8-F-20 y R8-F-26).
 - [ ] **Pantallas:** hacer foto, confirmación con un toque, revisión de compras y listado.
 - [ ] **Herramientas de lectura del agente** `buscar_proveedores`, `total_comprado` y `precio_de_coste`, con sus preguntas de evaluación.
 - [ ] **QA, revisión de seguridad y cierre**, con la medida de lectura de fotos.

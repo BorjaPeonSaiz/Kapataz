@@ -1751,7 +1751,7 @@ Una tarea está terminada cuando cumple todo esto:
 
 ### Condiciones del flujo por PR
 
-Cada bloque se entrega en su propia rama y en su propio PR. Antes de integrarlo:
+Cada fase de un bloque se entrega en su propia rama y en su propio PR (plan maestro, §7). Antes de integrarlo:
 
 - [ ] CI de GitHub en verde.
 - [ ] Comprobaciones de seguridad en verde, sin hallazgos altos ni críticos: `pip-audit`, `npm audit`, bandit, Semgrep, gitleaks y Trivy.

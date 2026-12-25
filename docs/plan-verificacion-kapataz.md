@@ -58,10 +58,10 @@ Este es el plan que se ejecuta antes de una release. Es la **Parte II** de [`00-
 
 ## Flujo de entrega y bloqueo de PR
 
-Estas comprobaciones corren durante la construcción, en cada bloque. La verificación pre-release no las sustituye: repite la auditoría completa sobre la release.
+Estas comprobaciones corren durante la construcción, en cada PR. La verificación pre-release no las sustituye: repite la auditoría completa sobre la release.
 
-- Cada bloque (0–12) va en su rama `bloque-NN-nombre` y en su **propio PR** contra `main`, con código, documentación y pruebas, y con los requisitos afectados enlazados.
-- Antes de pedir revisión se ejecutan las pruebas del bloque, su criterio de terminado y la Definición de Terminado, y el PR deja `HANDOFF.md` al día.
+- Cada fase de un bloque va en su rama `bloque-NN-fase-X-nombre` y en su **propio PR** contra `main` (hasta el Bloque 9, un PR por bloque), con código, documentación y pruebas, y con los requisitos afectados enlazados.
+- Antes de pedir revisión se ejecutan las pruebas de la fase, el criterio de terminado del bloque en su última fase y la Definición de Terminado, y el PR deja `HANDOFF.md` al día.
 - Lo que no corre en CI (evaluaciones con `pytest -m llm`, pruebas en móviles reales) se ejecuta aparte y el PR anota resultado, modelo, versión del prompt, coste y fecha.
 - Para integrar deben estar en verde el CI de GitHub, las comprobaciones de seguridad (`pip-audit`, `npm audit`, bandit, Semgrep, gitleaks y Trivy, sin hallazgos altos ni críticos) y la revisión de `revisor-codigo`.
 - Un check fallido o pendiente bloquea la integración. Una excepción exige justificación en el PR, con riesgo, mitigación y tu aprobación. No se exceptúan defectos críticos de seguridad ni invariantes fiscales.
@@ -526,7 +526,7 @@ Revisa: 🤖 `seguridad-ia` · Opus 5.5 → corrige: el agente dueño. Automatiz
 | [ ] | **A02 · Configuración de seguridad incorrecta** | Documentación de la API, modo depuración o CORS abierto en producción; PostgreSQL o `/metrics` accesibles desde internet | HSTS, CSP sin `unsafe-inline`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy: microphone=(self)`, `/docs` desactivado en producción, sin CORS; las cabeceras las pone la app; solo el proxy del proveedor expuesto | RNF-12, ADR-013, ADR-014 | `test_toda_respuesta_lleva_las_cabeceras`, `test_docs_desactivado_en_produccion`, ZAP baseline contra producción antes de la 1.0.0, escaneo de puertos del servidor |
 | [ ] | **A03 · Fallos en la cadena de suministro de software** | Dependencia comprometida; imagen base alterada; acciones de CI secuestradas | `uv.lock` con hashes y `npm ci`; `pip-audit` y `npm audit`; Trivy; imágenes fijadas por digest; SBOM CycloneDX en cada release; acciones de GitHub fijadas por SHA | ADR-022 | Etapa de seguridad del CI; job `sbom-y-auditoria` (previsto con la 1.0.0, ADR-022) |
 | [ ] | **A04 · Fallos criptográficos** | Contraseñas débiles de guardar; firma de `PendingAction` falsificable; clave en el repo; copias sin cifrar | Argon2id; HMAC de 256 bits con clave en los secretos del servidor; `hmac.compare_digest`; SHA-256 para la cadena; TLS en todo; copias cifradas; ninguna criptografía casera | ADR-018, ADR-025, RNF-15 | `test_a04_firma_alterada_rechazada`, `test_a04_password_argon2id`, regla Semgrep `comparacion-de-firma-con-==` |
-| [ ] | **A05 · Inyección** | SQL construido con cadenas; búsqueda de texto inyectada desde el chat; **fórmulas en la exportación CSV/Excel** (`=HYPERLINK(...)` en el nombre de un cliente); **marcado de ReportLab** inyectado en conceptos (`<link>`, `<img>`); XSS en Vue | Consultas parametrizadas, sin `text()` con f-strings; `websearch_to_tsquery` para la búsqueda; celdas que empiezan por `= + - @ \t \r` se prefijan con `'`; todo texto de usuario se escapa antes de pasar a `Paragraph`; prohibido `v-html` | RF-FA-09, RF-PR-06 | `test_a05_busqueda_sintaxis_maliciosa` (sin hacer), `test_un_texto_que_parece_una_formula_no_se_ejecuta`, `test_las_etiquetas_de_un_texto_se_imprimen_tal_cual`, regla ESLint `vue/no-v-html`, regla Semgrep `sqlalchemy-text-fstring` |
+| [ ] | **A05 · Inyección** | SQL construido con cadenas; búsqueda de texto inyectada desde el chat; **fórmulas en la exportación CSV/Excel** (`=HYPERLINK(...)` en el nombre de un cliente); **marcado de ReportLab** inyectado en conceptos (`<link>`, `<img>`); XSS en Vue | Consultas parametrizadas, sin `text()` con f-strings; `websearch_to_tsquery` para la búsqueda; celdas que empiezan por `= + - @ \t \r` se prefijan con `'`; todo texto de usuario se escapa antes de pasar a `Paragraph`; prohibido `v-html` | RF-FA-09, RF-PR-06 | `test_las_trampas_del_generador_se_guardan_como_dato_y_no_cambian_el_sql`, `test_un_texto_que_parece_una_formula_no_se_ejecuta`, `test_las_etiquetas_de_un_texto_se_imprimen_tal_cual`, regla ESLint `vue/no-v-html`, regla Semgrep `sqlalchemy-text-fstring` |
 | [ ] | **A06 · Diseño inseguro** | El agente puede emitir facturas por su cuenta; una factura se puede editar después de emitida; el acceso se abre sin pago real | Modelo de amenazas antes del código (Bloque 0); `PendingAction` con confirmación humana; inmutabilidad en dominio **y** en BD; rectificativas; estado de suscripción solo por webhook | ADR-012, ADR-016, ADR-018, RN-04, RN-F-02 | Escenarios Gherkin «factura emitida inmutable», «inyección en un PDF» y «acceso tras pagar la cuota» |
 | [ ] | **A07 · Fallos de autenticación** | Fuerza bruta, enumeración de emails, sesión robada, enlace de recuperación reutilizable | Límite de intentos con bloqueo creciente, mensajes que no revelan si el email existe, cookies `HttpOnly`, `Secure` y `SameSite`, sesiones revocables con caducidad, enlaces de un solo uso, TOTP, sesión renovada tras iniciar sesión | RF-AC, ADR-025 | `test_a07_bloqueo_creciente` (prevista, Bloque 10), `test_login_incorrecto_responde_siempre_igual`, `test_email_ya_registrado_responde_igual_y_no_crea_otra_cuenta`, `test_login_correcto_fija_cookie_de_sesion_con_sus_flags`, `test_verificacion_activa_la_cuenta_y_el_enlace_es_de_un_solo_uso`, `test_logout_revoca_la_sesion_en_el_servidor` |
 | [ ] | **A08 · Fallos de integridad de software y datos** | Cadena de facturación alterada; webhook falsificado que activa una suscripción; despliegue sustituido; deserialización insegura | `verify-billing-chain` periódico; firma de webhooks verificada y eventos sin repetición; imágenes firmadas o fijadas por digest; prohibidos `pickle`, `yaml.load` y `eval` | RN-F-07, ADR-014, ADR-016 | `test_a08_cadena_alterada_detectada`, `test_a08_webhook_sin_firma_rechazado` (prevista, Bloque 10), `test_a08_webhook_repetido_sin_efecto` (prevista, Bloque 10), regla Semgrep `no-pickle` |
@@ -699,7 +699,7 @@ Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.5.
 - [ ] **Coherencia visual** entre pantallas y PDFs, con importes idénticos en ambos; `prefers-reduced-motion` respetado; modo oscuro completo.
   - 🤖 `ui-ux` · Sonnet 5.5
 - [ ] 👤 **Prueba en móviles reales:** un Android de gama media y un iPhone, con 4G, sol directo y ruido de fondo.
-- [ ] 👤 **Prueba con un usuario de oficio real:** que se registre, pague, cree un presupuesto por voz y lo convierta en factura sin ayuda. Anota dónde duda.
+- [ ] 👤 **Prueba con un usuario de oficio real:** que se registre, pague, cree un presupuesto por voz y lo convierta en factura sin ayuda. Anota dónde duda y las dos métricas de éxito (plan maestro, §1.6): el tiempo hasta el presupuesto y las propuestas aceptadas.
 
 ---
 
@@ -721,7 +721,7 @@ Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.5.
 ## ✅ Criterios de salida
 
 - [ ] Decisiones de «Antes de empezar» cerradas.
-- [ ] Todos los PR de bloque integrados con CI, seguridad y revisión en verde.
+- [ ] Todos los PR integrados con CI, seguridad y revisión en verde.
 - [ ] La candidata verificada es exactamente la que se publica como 1.0.0.
 - [ ] `traceability.py --check` en verde: ningún requisito ni categoría OWASP sin prueba.
 - [ ] Calidad de backend, frontend y scripts en verde; build e imágenes correctos.

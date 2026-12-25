@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-FA-02, RF-AC-05, RN-10, RN-F-01, RN-F-02, RN-F-04, RN-F-07, RNF-13, RNF-15, RNF-16
 
@@ -57,8 +58,8 @@ Opción 1. Una base de datos PostgreSQL compartida por todas las cuentas, con SQ
 ## Verificación
 
 - **CI** ejecuta las pruebas de integración contra un PostgreSQL real.
-- `tests/integration/billing/test_numeracion_concurrente.py`: 20 emisiones en paralelo con procesos distintos, en una cuenta y en varias; ni huecos ni duplicados. `@pytest.mark.req("RN-F-01")`. También emisiones simultáneas de las series F y R en la misma cuenta: la cadena de registros no se bifurca. `@pytest.mark.req("RN-F-07")`.
-- `tests/integration/billing/test_inmutabilidad_sql.py`: un `UPDATE` por SQL directo sobre una factura emitida falla por el trigger. `@pytest.mark.req("RN-F-02")`.
+- `tests/integration/persistence/test_emision_concurrente.py`: 20 emisiones en paralelo con procesos distintos, en una cuenta y en varias; ni huecos ni duplicados. `@pytest.mark.req("RN-F-01")`. También emisiones simultáneas de las series F y R en la misma cuenta: la cadena de registros no se bifurca. `@pytest.mark.req("RN-F-07")`.
+- `tests/integration/persistence/test_inmutabilidad_sql.py`: un `UPDATE` por SQL directo sobre una factura emitida falla por el trigger. `@pytest.mark.req("RN-F-02")`.
 - `tests/integration/test_rls.py`: con el rol de la aplicación, una consulta sin cuenta fijada no devuelve filas, la cuenta A no ve datos de la B y toda tabla de negocio tiene política RLS; falla si aparece una tabla sin RLS fuera de la lista cerrada de tablas globales. `@pytest.mark.req("RNF-13")`.
 - Cada migración Alembic se prueba con `upgrade` y `downgrade` en CI.
 - Restauración desde copia probada en el Bloque 10, con RPO y RTO medidos (RNF-15).

@@ -6,6 +6,7 @@
 - **Modificado:** 2026-12-16. Borja aprueba que el PDF de un documento emitido o enviado no cambie después (D11 de la propuesta 02). Ver «Generación: precisiones del Bloque 8». Sigue aceptado.
 - **Modificado:** 2026-12-23. Fotos de documentos (Bloque 9b, fase 1): formatos, límites, conversión a PDF en el worker y borrado del original. Ver «Lectura de fotos: precisiones del Bloque 9b». Sigue aceptado.
 - **Modificado:** 2026-12-23. Lo que fijó la programación de las fotos (Bloque 9b, fase 3): ver «Lectura de fotos: lo que fijó la fase 3». Sigue aceptado.
+- **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-IN-01, RF-IN-03, RF-IN-04, RF-IN-05, RF-IN-06, RF-IN-10, RF-PR-06, RF-FA-07, RN-11, RN-F-09, RNF-01, RNF-05, RNF-06
 
@@ -127,7 +128,7 @@ Verificación, en el bloque: una foto con GPS en el EXIF genera un PDF sin metad
 - **import-linter:** pdfplumber y ReportLab solo se importan desde `kapataz.infrastructure.pdf`.
 - **mypy `--strict`:** `LlmPort` no acepta `bytes`, solo `SanitizedPrompt`.
 - `tests/security/test_ingesta_sin_pdf_hacia_llm.py`: al importar un PDF de `samples/`, lo que captura `FakeLlm` es texto seudonimizado y no contiene el fichero. `@pytest.mark.req("RN-11")`.
-- `tests/integration/documents/test_pdf_rechazado.py`: un PDF cifrado se rechaza con motivo visible. `@pytest.mark.req("RF-IN-01")`.
+- `test_cifrado_con_contrasena_se_rechaza` (`tests/unit/infrastructure/pdf/test_pdfplumber_reader.py`) y `test_un_fallo_definitivo_se_excluye_y_al_reabrirlo_vuelve_a_fallido` (`tests/e2e_api/test_documents_api.py`): un PDF cifrado se rechaza con motivo visible. `@pytest.mark.req("RF-IN-01")`.
 - `tests/integration/pdf/test_pdf_factura.py`: se genera el PDF de una factura y, al leerlo con pdfplumber, contiene todos los datos obligatorios. `@pytest.mark.req("RF-FA-07")`.
 - `tests/integration/pdf/test_marca_demo.py`: la marca «Documento de demostración» solo aparece en el espacio de demostración. `@pytest.mark.req("RN-F-09")`.
 - **Medición** de RNF-05 y RNF-06 en el Bloque 4, con informe en `docs/04-evaluacion-ia.md`.

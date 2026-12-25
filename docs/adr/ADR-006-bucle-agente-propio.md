@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-CO-01, RF-CO-02, RF-CO-05, RF-CO-07, RF-PR-03, RN-02, RN-04, RN-05, RN-11, RNF-04, RNF-07, RNF-08
 
@@ -59,11 +60,11 @@ Cada ejecución se guarda en `agent_runs` y `agent_steps` (herramienta, parámet
 
 - **import-linter:** `kapataz.application` no importa `anthropic` (ADR-001); el bucle solo conoce `LlmPort`.
 - **Revisión de PR:** añadir un framework de agentes a `pyproject.toml` exige sustituir este ADR.
-- Pruebas en `tests/unit/agent/` con `FakeLlm`:
-  - `test_herramienta_de_escritura_solo_crea_pending_action`, `@pytest.mark.req("RN-04")`.
-  - `test_bucle_se_detiene_en_el_maximo_de_iteraciones`, `@pytest.mark.req("RF-CO-01")`.
-  - `test_parametros_invalidos_se_rechazan_con_reintento_acotado`, `@pytest.mark.req("RF-CO-01")`.
-  - `test_traza_guarda_herramienta_y_parametros_sin_contenido`, `@pytest.mark.req("RF-CO-07")`.
-  - `test_cifra_de_la_respuesta_sale_de_la_herramienta`, `@pytest.mark.req("RF-CO-02")`.
+- Pruebas en `tests/unit/application/agent/` con `FakeLlm` (`test_orquestador.py`, salvo la primera, en `test_propuesta_de_presupuesto.py`):
+  - `test_la_herramienta_de_escritura_deja_una_propuesta_firmada_y_ningun_presupuesto`, `@pytest.mark.req("RF-PR-03")`.
+  - `test_el_bucle_se_corta_en_el_maximo_de_iteraciones`, `@pytest.mark.req("RF-CO-01")`.
+  - `test_parametros_no_validos_vuelven_al_modelo_y_reintenta` y `test_las_llamadas_no_validas_tienen_tope_por_turno`, `@pytest.mark.req("RF-CO-01")`.
+  - `test_la_traza_no_lleva_texto_del_usuario_ni_del_modelo`, y `test_llm02_la_traza_solo_guarda_parametros_sin_texto_libre` en `tests/unit/domain/test_assistant_tools.py`, `@pytest.mark.req("RF-CO-07")`.
+  - `test_una_cifra_que_no_sale_de_una_herramienta_no_llega_al_usuario`, `@pytest.mark.req("RF-CO-02")`.
 - **Escenario «Inyección de instrucciones en un PDF»:** no se invoca ninguna herramienta de escritura. `@pytest.mark.req("RN-05")`.
 - **Evaluación** de selección de herramienta (RNF-07) con `pytest -m llm`, fuera de CI.
