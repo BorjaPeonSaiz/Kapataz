@@ -49,8 +49,8 @@ class PhotoLimits:
     max_photo_bytes: int = 8 * MIB
     # Por debajo del aviso de bomba de descompresión de Pillow (89 Mpx).
     max_pixels: int = 50_000_000
-    # Lado mayor tras la conversión: unos 250 ppp en un A4, por encima de los
-    # 150 que necesita el OCR.
+    # Lado mayor al reducirla: unos 250 ppp en un A4, por encima de los 150 que
+    # necesita el OCR. Enderezarla puede dejar una página algo mayor.
     max_side: int = 3000
     # Resolución con la que la foto se convierte en página: el lado mayor de
     # 3000 px a 300 ppp es una página de 25,4 cm, y el OCR la rasteriza otra

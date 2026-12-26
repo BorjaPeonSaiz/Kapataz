@@ -212,6 +212,10 @@ class OcrError(Exception):
     """
 
 
+class OcrTimeoutError(OcrError):
+    """El OCR ha agotado su tiempo con esta imagen."""
+
+
 @dataclass(frozen=True, slots=True)
 class RecognizedText:
     """Lo que devuelve el OCR de una página: el texto y sus palabras con caja en puntos PDF.
@@ -235,11 +239,16 @@ class RecognizedText:
 class OcrPort(Protocol):
     """Reconocimiento de texto en español sobre una imagen (``TesseractOcr``).
 
-    Sirve para las páginas escaneadas y, después de la v1, para fotos de tiques.
+    Sirve para las páginas escaneadas y para las fotos (RF-IN-10).
     """
 
-    async def recognize(self, image: PageImage) -> RecognizedText:
-        """Texto reconocido y sus palabras. Lanza ``OcrError`` si no se puede reconocer."""
+    async def recognize(self, image: PageImage, *, photo: bool = False) -> RecognizedText:
+        """Texto reconocido y sus palabras. Lanza ``OcrError`` si no se puede reconocer.
+
+        Si agota el tiempo, ``OcrTimeoutError``.
+
+        ``photo``: la página es una foto, con luz desigual, y no un escaneado.
+        """
         ...
 
 

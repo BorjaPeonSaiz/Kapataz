@@ -7,7 +7,8 @@ healthcheck, con el entorno del contenedor) para leer su
 ``/proc/<pid>/environ``. Dos barreras:
 
 - el proceso aislado fija ``RLIMIT_NPROC`` a 0 antes de importar los lectores,
-  y Tesseract se lanza con el mismo límite: no pueden crear procesos ni hilos;
+  y Tesseract se lanza con el mismo límite: no pueden crear procesos ni hilos
+  (y los dos, con la memoria limitada, S9b-15);
 - los dos van en un grupo propio, y al agotar el tiempo se mata el grupo.
 
 El límite de procesos solo se comprueba en Linux y sin root (root no está
@@ -111,7 +112,9 @@ def test_el_proceso_aislado_no_puede_crear_procesos_ni_hilos():
 @linux_without_root
 def test_tesseract_se_lanza_sin_poder_crear_procesos_ni_hilos():
     script = "import json\n" + _TRY_CHILDREN + "print(json.dumps(result))\n"
-    command = untrusted_process.without_children([sys.executable, "-I", "-c", script])
+    command = untrusted_process.confined(
+        [sys.executable, "-I", "-c", script], max_memory_bytes=512 * 2**20
+    )
     result = subprocess.run(  # noqa: S603 - el intérprete de las pruebas, sin shell
         command,
         capture_output=True,
@@ -121,6 +124,20 @@ def test_tesseract_se_lanza_sin_poder_crear_procesos_ni_hilos():
     )
 
     assert json.loads(result.stdout) == _DENIED
+
+
+@linux
+@pytest.mark.req("RF-IN-03")
+def test_tesseract_se_lanza_con_la_memoria_limitada():
+    script = "import resource\nprint(*resource.getrlimit(resource.RLIMIT_AS))\n"
+    command = untrusted_process.confined(
+        [sys.executable, "-I", "-c", script], max_memory_bytes=300 * 2**20
+    )
+    result = subprocess.run(  # noqa: S603 - el intérprete de las pruebas, sin shell
+        command, capture_output=True, text=True, timeout=60, check=True
+    )
+
+    assert result.stdout.split() == [str(300 * 2**20)] * 2
 
 
 # Hace de proceso aislado comprometido: crea un hijo que sobrevive a su padre,
@@ -231,4 +248,5 @@ def test_fuera_de_windows_se_lanza_en_un_grupo_propio(monkeypatch):
 @pytest.mark.skipif(sys.platform != "win32", reason="Solo en Windows.")
 def test_en_windows_se_lanza_como_antes():
     assert untrusted_process.NEW_SESSION is False
-    assert untrusted_process.without_children(["tesseract", "stdin"]) == ["tesseract", "stdin"]
+    command = ["tesseract", "stdin"]
+    assert untrusted_process.confined(command, max_memory_bytes=1) == command

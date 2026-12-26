@@ -8,18 +8,23 @@ como indica el informe del Bloque 4.
 """
 
 import asyncio
+import io
 import json
 import os
 import shutil
 import subprocess
+import sys
 
 import pytest
+from PIL import Image
 
-from kapataz.application.ports.pdf import OcrError, PageImage, TextWord
+from kapataz.application.ports.pdf import MIB, OcrError, OcrTimeoutError, PageImage, TextWord
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.documents.source_document import TextSource
 from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader
+from kapataz.infrastructure.pdf.photo_converter import PillowPhotoConverter
 from kapataz.infrastructure.pdf.tesseract_ocr import TSV_HEADER, TesseractOcr, parse_tsv_and_text
+from synthetic.photo import PhotoProfile, Severity, photograph_pdf
 from tests import pdf_support
 
 REQUIRED = os.environ.get("KAPATAZ_REQUIRE_TESSERACT") == "1"
@@ -73,6 +78,63 @@ def test_sin_binario_lanza_ocr_error():
     ocr._binary = None  # el constructor lo busca en el PATH; aquí se simula que no está
     with pytest.raises(OcrError, match="no está instalado"):
         asyncio.run(ocr.recognize(PageImage(page_number=1, png=b"", dpi=300)))
+
+
+def test_el_tiempo_agotado_se_distingue_de_los_demas_fallos():
+    # Cualquier programa vale: con un tiempo de 0 no llega a responder.
+    ocr = TesseractOcr(binary=sys.executable, timeout_seconds=0)
+    with pytest.raises(OcrTimeoutError):
+        asyncio.run(ocr.recognize(PageImage(page_number=1, png=b"", dpi=300)))
+
+
+@requires_tesseract
+@pytest.mark.owasp("A05")
+def test_sin_memoria_tesseract_falla_en_vez_de_agotar_la_del_worker():
+    buffer = io.BytesIO()
+    Image.new("L", (3000, 3000), 255).save(buffer, format="PNG")
+    image = PageImage(page_number=1, png=buffer.getvalue(), dpi=300)
+
+    assert asyncio.run(TesseractOcr().recognize(image)).words == ()
+    with pytest.raises(OcrError):
+        asyncio.run(TesseractOcr(max_memory_bytes=48 * MIB).recognize(image))
+
+
+@pytest.mark.req("RF-IN-10")
+@pytest.mark.parametrize("photo", [True, False])
+def test_solo_las_fotos_se_binarizan_por_zonas(monkeypatch, photo):
+    class _LaunchedError(Exception):
+        pass
+
+    async def launch(*command: str, **_kwargs: object) -> None:
+        raise _LaunchedError(*command)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", launch)
+    image = PageImage(page_number=1, png=b"", dpi=300)
+
+    with pytest.raises(_LaunchedError) as launched:
+        asyncio.run(TesseractOcr(binary="tesseract").recognize(image, photo=photo))
+
+    assert ("thresholding_method=2" in launched.value.args) is photo
+
+
+@requires_tesseract
+@pytest.mark.req("RF-IN-10")
+@pytest.mark.parametrize("profile", [PhotoProfile.GIRO, PhotoProfile.SOMBRA])
+def test_una_foto_muy_girada_o_con_sombra_se_lee(profile):
+    truth = json.loads(
+        (pdf_support.REPO_ROOT / "evals" / "extraction" / "electricista/doc-003.json").read_text(
+            "utf-8"
+        )
+    )
+    original = (pdf_support.SAMPLES / "electricista/doc-003.pdf").read_bytes()
+    photos = photograph_pdf(original, seed=1, profile=profile, severity=Severity.FUERTE)
+    pdf = asyncio.run(PillowPhotoConverter().to_pdf(photos))
+
+    document = asyncio.run(ReadDocumentText(PdfPlumberReader(), TesseractOcr())(pdf, photo=True))
+
+    text = _compact(document.text)
+    assert _compact(truth["extraction"]["number"]) in text
+    assert _compact(truth["extraction"]["issuer"]["tax_id"]) in text
 
 
 # ------------------------------------------------------------ texto y cajas en una pasada

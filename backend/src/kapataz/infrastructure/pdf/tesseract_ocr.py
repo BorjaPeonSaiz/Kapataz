@@ -6,8 +6,9 @@ temporales (el contenedor es de solo lectura y /tmp es pequeño). Cada página
 tiene un tiempo máximo y al agotarlo se mata el grupo del proceso.
 
 La imagen viene de un documento no confiable. Tesseract recibe un entorno
-mínimo (sin los secretos de la app), corre en un grupo propio y, en Unix, sin
-poder crear procesos ni hilos (``untrusted_process.py``); con
+mínimo (sin los secretos de la app), corre en un grupo propio y, en Unix, con
+la memoria limitada y sin poder crear procesos ni hilos
+(``untrusted_process.py``); con
 ``OMP_THREAD_LIMIT=1``, OpenMP trabaja en el hilo principal.
 
 Una sola pasada da el texto y las cajas de las palabras (para resaltar los
@@ -17,8 +18,9 @@ separadas por tabuladores, y después el texto, que nunca lleva tabuladores. El
 texto es el mismo que con ``txt`` solo (comprobado con Tesseract 5.5.0, el de
 la imagen). Si la salida no tiene esa forma, el OCR falla.
 
-La imagen la produce ``PdfPlumberReader`` con un tope de píxeles, así que la
-memoria de Tesseract también está acotada.
+El tope de píxeles de ``PdfPlumberReader`` no basta para acotar la memoria: con
+una página de 40 megapíxeles llena de texto diminuto, Tesseract pasa de 1 GiB
+(docs/operacion/despliegue.md §12.5).
 """
 
 import asyncio
@@ -28,11 +30,18 @@ from typing import Final
 
 import structlog
 
-from kapataz.application.ports.pdf import OcrError, PageImage, RecognizedText, TextWord
+from kapataz.application.ports.pdf import (
+    MIB,
+    OcrError,
+    OcrTimeoutError,
+    PageImage,
+    RecognizedText,
+    TextWord,
+)
 from kapataz.infrastructure.pdf.untrusted_process import (
     NEW_SESSION,
+    confined,
     kill_process_group,
-    without_children,
 )
 from kapataz.infrastructure.pdf.words import word_box
 
@@ -42,6 +51,9 @@ LANGUAGE = "spa"
 # Segmentación automática de la página sin detección de orientación: el modo
 # por defecto de Tesseract, explícito para que no cambie entre versiones.
 PAGE_SEGMENTATION_MODE = "3"
+# Binarización de Sauvola, con un umbral por zona: lee las fotos con sombras.
+# Solo para las fotos: en un escaneado, la de siempre (docs/04 §7.10).
+PHOTO_OPTIONS: Final = ("-c", "thresholding_method=2")
 # Lo único que necesita Tesseract del entorno (SYSTEMROOT, solo en Windows).
 _INHERITED_ENV = ("PATH", "TESSDATA_PREFIX", "SYSTEMROOT", "LANG", "LC_ALL")
 # Cabecera de la salida TSV de Tesseract 4 y 5.
@@ -54,20 +66,27 @@ _POINTS_PER_INCH: Final = 72
 
 
 class TesseractOcr:
-    def __init__(self, *, timeout_seconds: float = 60.0, binary: str | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        timeout_seconds: float = 60.0,
+        max_memory_bytes: int = 512 * MIB,
+        binary: str | None = None,
+    ) -> None:
         self._timeout = timeout_seconds
+        self._max_memory_bytes = max_memory_bytes
         self._binary = binary or shutil.which("tesseract")
 
     @property
     def available(self) -> bool:
         return self._binary is not None
 
-    async def recognize(self, image: PageImage) -> RecognizedText:
+    async def recognize(self, image: PageImage, *, photo: bool = False) -> RecognizedText:
         if self._binary is None:
             raise OcrError("Tesseract no está instalado.")
         # Un hilo por proceso: el worker tiene una CPU (docker-compose.yml) y
         # varios hilos de OpenMP solo compiten entre sí. Además, con
-        # ``without_children`` OpenMP no puede crear hilos.
+        # ``confined`` OpenMP no puede crear hilos.
         # Entorno mínimo: el proceso hijo no hereda los secretos de la app.
         env = {name: os.environ[name] for name in _INHERITED_ENV if name in os.environ}
         env["OMP_THREAD_LIMIT"] = "1"
@@ -79,11 +98,12 @@ class TesseractOcr:
             LANGUAGE,
             "--psm",
             PAGE_SEGMENTATION_MODE,
+            *(PHOTO_OPTIONS if photo else ()),
             "tsv",
             "txt",
         ]
         process = await asyncio.create_subprocess_exec(
-            *without_children(command),
+            *confined(command, max_memory_bytes=self._max_memory_bytes),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -95,7 +115,7 @@ class TesseractOcr:
         except TimeoutError:
             await kill_process_group(process)
             _log.warning("ocr_fallido", motivo="tiempo_agotado", pagina=image.page_number)
-            raise OcrError("El OCR ha superado el tiempo máximo.") from None
+            raise OcrTimeoutError("El OCR ha superado el tiempo máximo.") from None
         except BaseException:
             await kill_process_group(process)
             raise

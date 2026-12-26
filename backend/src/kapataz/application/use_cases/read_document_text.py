@@ -29,7 +29,8 @@ class ReadDocumentText:
         self._pdf = pdf
         self._ocr = ocr
 
-    async def __call__(self, data: bytes) -> DocumentText:
+    async def __call__(self, data: bytes, *, photo: bool = False) -> DocumentText:
+        """``photo``: el PDF sale de unas fotos, y el OCR lo tiene en cuenta (RF-IN-10)."""
         content = await self._pdf.read_text(data)
         recognized: dict[int, RecognizedText] = {}
         scanned = content.pages_needing_ocr
@@ -37,7 +38,7 @@ class ReadDocumentText:
             # Página a página: el OCR es lo más caro de la ingesta y el worker
             # tiene una sola CPU (docker-compose.yml).
             for image in await self._pdf.render_pages(data, scanned):
-                recognized[image.page_number] = await self._ocr.recognize(image)
+                recognized[image.page_number] = await self._ocr.recognize(image, photo=photo)
             if set(scanned) - recognized.keys():
                 # Una página escaneada sin texto no se da por leída en silencio.
                 raise OcrError("Falta el OCR de alguna página escaneada.")

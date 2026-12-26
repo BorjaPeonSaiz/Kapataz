@@ -85,6 +85,8 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - **P6:** número de documentos por estado en los filtros del listado.
 - **P7:** ver la extracción original junto a la corregida. No hace falta mientras nadie lo pida.
 
+De la revisión de seguridad de la fase 3c del Bloque 9b (S9b-14, 26/12/2026): un PDF escaneado que agota los 60 s del OCR se repite hasta 5 veces, como cualquier fallo interno. Con las fotos ya no pasa. Valorar un motivo definitivo también para los escaneados; el tiempo de la tarea (ADR-026) acota cada intento.
+
 ## Bloque 11 (pulido y portafolio)
 
 - Un presupuesto sigue «facturado» aunque su factura completa o final se rectifique entera, así que no se puede volver a facturar. Mientras, se duplica el presupuesto y se factura el nuevo (`docs/08` §10.2). Origen: fase 2.4 del Bloque 8, 16/12/2026; aplazado por Borja el 22/12/2026.

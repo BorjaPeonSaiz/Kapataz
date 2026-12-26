@@ -22,9 +22,10 @@ Fotos (operación ``photos``, ADR-010, RF-IN-10)
     Las fotos de un documento entran seguidas por la entrada estándar, con sus
     longitudes en la petición, y sale el PDF que las sustituye: una página por
     foto, en escala de grises, con el contraste ajustado, girada según su EXIF,
-    con ``max_side`` píxeles de lado mayor como mucho y sin metadatos (ni el
-    EXIF de la foto ni las fechas del PDF). Solo se abren JPEG y PNG, y antes
-    de decodificar se miran los píxeles que dice la cabecera.
+    reducida a ``max_side`` píxeles de lado mayor, enderezada (``_skew_angle``)
+    y sin metadatos (ni el EXIF de la foto ni las fechas del PDF). Solo se abren JPEG y PNG, y antes
+    de decodificar se miran los píxeles que dice la cabecera. Una foto que queda
+    con menos de ``_MIN_PHOTO_SIDE`` píxeles de lado menor se rechaza.
 
 Criterio de página escaneada
     Una página necesita OCR si su capa de texto tiene menos de
@@ -62,6 +63,21 @@ _TOO_COMPLEX = "demasiado_complejo"
 _PHOTO_TOO_LARGE = "foto_demasiado_grande"
 _PHOTO_INVALID = "foto_no_valida"
 _PHOTO_FORMATS = ("JPEG", "PNG")
+# Lado menor de una foto ya reducida: menos de 1 cm a 300 ppp no es una hoja, y
+# Tesseract falla con las de uno a tres píxeles.
+_MIN_PHOTO_SIDE = 100
+
+# Enderezado de las fotos (docs/04 §7.10). El ángulo se busca de -15° a 15°, de
+# medio en medio grado, en la foto reducida a un cuarto.
+_SKEW_REDUCTION = 4
+_SKEW_STEP_DEGREES = 0.5
+_SKEW_MAX_STEPS = 30
+# Tinta: al menos 20 niveles de gris más oscura que la media de su entorno. Con
+# un gris fijo, una mesa oscura o una sombra pasan por tinta.
+_INK_NEIGHBORHOOD = 12
+_INK_CONTRAST = 20
+# Gris de las esquinas que quedan vacías al girar.
+_SKEW_FILL = 128
 
 
 class _RejectedError(Exception):
@@ -295,6 +311,31 @@ def _split_photos(data: bytes, sizes: Sequence[int]) -> list[bytes]:
     return photos
 
 
+def _skew_angle(gray: Any) -> float:  # noqa: ANN401 - Image de Pillow
+    """Grados que hay que girar la foto para que sus renglones queden horizontales.
+
+    Es el ángulo que más separa los renglones de los huecos: el que da la mayor
+    varianza a la cantidad de tinta de cada fila. 0 si no hay tinta.
+    """
+    from PIL import Image, ImageChops, ImageFilter  # noqa: PLC0415 - después de los límites
+
+    small = gray.reduce(_SKEW_REDUCTION)
+    around = small.filter(ImageFilter.BoxBlur(_INK_NEIGHBORHOOD))
+    ink = ImageChops.subtract(around, small).point(
+        lambda value: 255 if value >= _INK_CONTRAST else 0
+    )
+
+    def separation(angle: float) -> float:
+        rotated = ink.rotate(angle, resample=Image.Resampling.BILINEAR)
+        rows = rotated.resize((1, ink.height), Image.Resampling.BOX).tobytes()
+        mean = sum(rows) / len(rows)
+        return sum((row - mean) ** 2 for row in rows)
+
+    # Del más pequeño al más grande: con empate, gana girar menos.
+    steps = sorted(range(-_SKEW_MAX_STEPS, _SKEW_MAX_STEPS + 1), key=abs)
+    return max((step * _SKEW_STEP_DEGREES for step in steps), key=separation)
+
+
 def _photo_page(data: bytes, limits: dict[str, Any]) -> Any:  # noqa: ANN401 - Image de Pillow
     """Una foto como página: abierta solo si es JPEG o PNG y no pasa de ``max_pixels``."""
     from PIL import Image, ImageOps  # noqa: PLC0415 - después de fijar los límites
@@ -319,6 +360,14 @@ def _photo_page(data: bytes, limits: dict[str, Any]) -> Any:  # noqa: ANN401 - I
     image.draft("L", (side, side))
     gray = ImageOps.exif_transpose(image.convert("L"))
     gray.thumbnail((side, side))
+    if min(gray.size) < _MIN_PHOTO_SIDE:
+        raise _RejectedError(_PHOTO_INVALID)
+    angle = _skew_angle(gray)
+    if angle:
+        # ``expand``: si la hoja llena la foto, no se pierde lo de las esquinas.
+        gray = gray.rotate(
+            angle, resample=Image.Resampling.BICUBIC, expand=True, fillcolor=_SKEW_FILL
+        )
     gray = ImageOps.autocontrast(gray, cutoff=1)
     # Una imagen nueva con solo los píxeles: nada del EXIF ni de los
     # fragmentos de texto de la foto llega al PDF.

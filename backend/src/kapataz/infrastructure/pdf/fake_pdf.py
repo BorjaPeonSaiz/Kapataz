@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 
 from kapataz.application.ports.pdf import (
     OcrError,
+    OcrTimeoutError,
     PageImage,
     PdfMetadata,
     PdfPageText,
@@ -73,7 +74,8 @@ class FakePdfText:
 
 
 class FakeOcr:
-    """Devuelve un texto fijo por página. ``fail`` simula un OCR que no responde.
+    """Devuelve un texto fijo por página. ``fail`` simula un OCR que falla y
+    ``timeout``, uno que agota el tiempo.
 
     ``confidence`` es la confianza de cada página (por defecto, 95).
     """
@@ -83,19 +85,27 @@ class FakeOcr:
         texts: Mapping[int, str] | None = None,
         *,
         fail: bool = False,
+        timeout: bool = False,
         words: Mapping[int, Sequence[TextWord]] | None = None,
         confidence: Mapping[int, float] | None = None,
     ) -> None:
         self._texts = dict(texts or {})
         self._fail = fail
+        self._timeout = timeout
         self._words = {number: tuple(items) for number, items in (words or {}).items()}
         self._confidence = dict(confidence or {})
         self.received: list[int] = []
+        # Páginas pedidas como foto.
+        self.photos: list[int] = []
 
-    async def recognize(self, image: PageImage) -> RecognizedText:
+    async def recognize(self, image: PageImage, *, photo: bool = False) -> RecognizedText:
         self.received.append(image.page_number)
+        if photo:
+            self.photos.append(image.page_number)
         if self._fail:
             raise OcrError("FakeOcr: fallo simulado.")
+        if self._timeout:
+            raise OcrTimeoutError("FakeOcr: tiempo agotado simulado.")
         return RecognizedText(
             self._texts.get(image.page_number, ""),
             self._words.get(image.page_number, ()),
