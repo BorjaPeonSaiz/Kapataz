@@ -20,6 +20,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
+- S9b-21 (media; revisión de la fase 4 del Bloque 9b, 26/12/2026; reparto de Borja, mismo día): editar, fusionar y borrar proveedores, junto a la exportación de datos y el cierre de cuenta. Hoy uno mal creado no se puede corregir, así que tampoco se puede atender una petición de rectificación o supresión (RGPD) sin tocar la base de datos.
 - De S9-04 (revisión de seguridad del Bloque 9, `seguridad-ia`, 23/12/2026; reparto de Borja, mismo día): `transcriptions` es `UNLOGGED` y `deploy/backup-db.sh` ya copia con `--no-unlogged-table-data` (fase 3a). Al enviar las copias fuera del servidor y al archivar el WAL (RNF-15), mantenerlo: el texto dictado no entra en ninguna copia, y una restauración deja la tabla vacía.
 
 - Observación de la revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día: los `traced_parameters` de las propuestas de cobro guardan importe, fecha y forma de pago. No son datos de un cliente identificable por sí solos, pero van junto a la factura: incluirlos en el registro de actividades de tratamiento (RAT) con su plazo de conservación.
@@ -89,7 +90,6 @@ De la revisión de seguridad de la fase 3c del Bloque 9b (S9b-14, 26/12/2026): u
 
 De las revisiones de la fase 4 del Bloque 9b (26/12/2026):
 
-- S9b-21 (media): un proveedor mal creado no se puede editar, fusionar ni borrar, así que tampoco se puede atender una petición de rectificación o supresión (RGPD) sin tocar la base de datos. Decidir dónde se hace (Borja).
 - S9b-25 (baja): el total comprado de un proveedor o periodo por encima de 21.474.836,47 € haría fallar el listado; sumar y contar en SQL con un tipo mayor.
 - S9b-26 (baja): un número de documento con forma de NIF-IVA («FI-20250001») se quita del texto que se indexa para la búsqueda.
 - S9b-27 (baja): dos comprobaciones más en los triggers de las tablas de compras, como segunda barrera.
