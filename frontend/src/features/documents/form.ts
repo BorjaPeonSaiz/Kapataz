@@ -19,7 +19,7 @@ export interface LineForm {
   discount: string;
   amount: string;
   vat_rate: string;
-  /** Referencia del artículo en un documento de un proveedor: aún no se edita, pero no se pierde. */
+  /** Referencia del artículo; solo se enseña en un documento de un proveedor. */
   item_reference: string;
 }
 export interface VatForm {

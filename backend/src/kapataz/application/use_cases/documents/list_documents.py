@@ -11,6 +11,7 @@ from typing import Final
 from kapataz.application.ports.documents import DocumentCursor, DocumentSummary
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.source_document import DocumentStatus
 
 DEFAULT_PAGE_SIZE: Final = 50
@@ -32,6 +33,7 @@ class ListDocuments:
         tenant_id: TenantId,
         *,
         statuses: frozenset[DocumentStatus] | None = None,
+        kinds: frozenset[DocumentKind] | None = None,
         after: DocumentCursor | None = None,
         limit: int = DEFAULT_PAGE_SIZE,
     ) -> DocumentPage:
@@ -41,7 +43,7 @@ class ListDocuments:
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
             rows = await uow.documents.list_page(
-                statuses=statuses or None, after=after, limit=limit + 1
+                statuses=statuses or None, kinds=kinds or None, after=after, limit=limit + 1
             )
         items = rows[:limit]
         if len(rows) <= limit:

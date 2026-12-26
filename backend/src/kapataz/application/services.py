@@ -20,6 +20,7 @@ from kapataz.application.use_cases.customers.get_customer import GetCustomer
 from kapataz.application.use_cases.customers.search_customers import SearchCustomers
 from kapataz.application.use_cases.customers.update_customer import UpdateCustomer
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
+from kapataz.application.use_cases.documents.check_photo_notice import CheckPhotoNotice
 from kapataz.application.use_cases.documents.correct_extraction import CorrectExtraction
 from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
 from kapataz.application.use_cases.documents.get_document import GetDocument
@@ -110,6 +111,7 @@ class AppServices:
     check_health: CheckHealth
     import_documents: ImportDocuments
     import_photos: ImportPhotos
+    check_photo_notice: CheckPhotoNotice
     list_documents: ListDocuments
     get_document: GetDocument
     get_document_file: GetDocumentFile

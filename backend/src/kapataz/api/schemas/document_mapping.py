@@ -81,6 +81,7 @@ def summary_out(summary: DocumentSummary | SourceDocument) -> DocumentSummaryOut
 
 def _card_out(extraction: Extraction) -> DocumentCardOut:
     return DocumentCardOut(
+        extraction_id=extraction.id,
         issuer=extraction.issuer.name.value,
         number=extraction.number.value,
         issue_date=extraction.issue_date.value,

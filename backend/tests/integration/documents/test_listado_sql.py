@@ -18,8 +18,10 @@ from sqlalchemy import event, text
 
 from kapataz.application.ports.documents import DocumentCursor
 from kapataz.domain.documents.content_hash import ContentHash
+from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
 from kapataz.domain.documents.source_document import (
+    DocumentOrigin,
     DocumentStatus,
     FailureReason,
     SourceDocument,
@@ -34,6 +36,7 @@ from tests.unit.domain.document_factories import PROFESSIONAL, extraction
 pytestmark = pytest.mark.req("RF-IN-06")
 
 INDEX = "ix_source_documents_tenant_id_uploaded_at"
+SUPPLIER_KINDS = frozenset(kind for kind in DocumentKind if kind.is_supplier)
 
 
 def _uploaded(tenant_id, minutes: int) -> SourceDocument:
@@ -205,6 +208,51 @@ def test_la_consulta_del_listado_recorre_el_indice_sin_ordenar(database, app_fac
         assert "Seq Scan" not in types
         [scan] = [node for node in nodes if node.get("Index Name") == INDEX]
         assert scan["Scan Direction"] == "Backward"
+
+
+@pytest.mark.req("RF-CM-01")
+@pytest.mark.req("RF-IN-10")
+def test_el_filtro_por_clase_y_la_primera_foto_van_por_un_indice_de_la_cuenta(
+    database, app_factory
+):
+    """El peor caso de las dos: ningún documento cumple y hay que mirar toda la cuenta."""
+
+    async def scenario():
+        tenant_id = await create_account(app_factory)
+        others = [await create_account(app_factory) for _ in range(9)]
+        await _seed_many(database, (tenant_id, *others), 500)
+        photo = replace(_uploaded(others[0], 1), origin=DocumentOrigin.PHOTO)
+        await add_document(app_factory, photo)
+        engine = database.engine(APP_ROLE)
+        captured: list[tuple[str, object]] = []
+        listener = _statements_on(engine, captured)
+        plans = []
+        try:
+            async with SqlAlchemyUnitOfWorkFactory(engine)() as uow:
+                await uow.set_tenant(tenant_id)
+                bought = await uow.documents.list_page(
+                    statuses=None, kinds=SUPPLIER_KINDS, after=None, limit=51
+                )
+                photos = await uow.documents.has_photos()
+            event.remove(engine.sync_engine, "before_cursor_execute", listener)
+            for statement, parameters in captured:
+                if "FROM source_documents" in statement:
+                    plans.append(await _explain(engine, tenant_id, statement, parameters))
+            async with SqlAlchemyUnitOfWorkFactory(engine)() as uow:
+                await uow.set_tenant(others[0])
+                other_photos = await uow.documents.has_photos()
+        finally:
+            await engine.dispose()
+        return bought, photos, other_photos, plans
+
+    bought, photos, other_photos, plans = asyncio.run(scenario())
+
+    assert (bought, photos, other_photos) == ((), False, True)
+    assert len(plans) == 2
+    for plan in plans:
+        nodes = list(_plan_nodes(plan))
+        assert "Seq Scan" not in [node["Node Type"] for node in nodes]
+        assert any("tenant_id" in node.get("Index Cond", "") for node in nodes)
 
 
 # ---------------------------------------------------------------- motivos de revisión (P2)

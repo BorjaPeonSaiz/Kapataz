@@ -109,6 +109,9 @@ class _Input(BaseModel):
 class DocumentCardOut(BaseModel):
     """Lo leído del documento, para reconocerlo sin abrirlo (``docs/10`` §5)."""
 
+    extraction_id: UUID = Field(
+        description="La extracción que resume; se manda al confirmar desde la tarjeta."
+    )
     issuer: str | None
     number: str | None
     issue_date: date | None
@@ -360,11 +363,12 @@ class ApproveRequest(_Input):
         default=None,
         description="Como `customer_id`, con el proveedor. Solo en un documento de un proveedor.",
     )
-    quick_confirm: bool = Field(
-        default=False,
+    quick_extraction_id: UUID | None = Field(
+        default=None,
         description=(
-            "Se confirma desde el listado, sin abrirlo. Si ya no lo admite, 409 "
-            "`/problemas/confirmacion-rapida-no-admitida`."
+            "Para confirmar desde el listado, sin abrirlo: el `card.extraction_id` que se ha "
+            "enseñado. Si el documento ya no admite la confirmación rápida o su extracción es "
+            "otra, 409 `/problemas/confirmacion-rapida-no-admitida`."
         ),
     )
 
@@ -421,6 +425,14 @@ class UploadOut(BaseModel):
     """Un resultado por fichero, en el orden en que se subieron."""
 
     items: list[UploadItemOut]
+
+
+class PhotoNoticeOut(BaseModel):
+    """El aviso de que la foto no sustituye al papel (``docs/10`` §3.1, C2)."""
+
+    pending: bool = Field(
+        description="Si toca enseñarlo: la cuenta no ha subido aún ninguna foto de un documento."
+    )
 
 
 # ---------------------------------------------------------------- progreso por SSE

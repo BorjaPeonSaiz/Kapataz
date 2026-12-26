@@ -3,11 +3,13 @@ import quotes from "./quotes";
 import catalog from "./catalog";
 import invoices from "./invoices";
 import profile from "./profile";
+import purchases from "./purchases";
 
 export default {
   quotes,
   catalog,
   invoices,
+  purchases,
   ...profile,
   app: {
     name: "Kapataz",
@@ -18,6 +20,7 @@ export default {
       documents: "Documentos",
       quotes: "Presupuestos",
       invoices: "Facturas",
+      purchases: "Compras",
       more: "Más",
       moreLabel: "Más secciones",
       profile: "Mis datos",
@@ -246,6 +249,8 @@ export default {
     progress: {
       slow: "Está tardando más de lo normal. Sigue trabajando en ello.",
     },
+    // docs/10 §9: lleva a Documentos; el asistente no ve lo adjuntado.
+    attach: "Adjuntar un documento",
     // docs/09-diseno-voz.md §9. Sin «Whisper», «audio WAV» ni «transcripción automática».
     voice: {
       dictate: "Dictar",
@@ -516,18 +521,23 @@ export default {
     title: "Documentos",
     upload: {
       title: "Importa tus documentos",
-      choose: "Elegir PDF",
-      dropHere: "Suelta aquí tus PDF o elige archivos",
-      hint: "Puedes elegir varios a la vez. Máximo 20 MB cada uno.",
+      photo: "Hacer foto",
+      pdf: "Subir PDF",
+      dropHere: "Sube facturas, presupuestos o tarifas, tuyos o de proveedores, o suéltalos aquí",
+      hint: "PDF de hasta 20 MB; fotos, 5 por documento.",
       uploading: "Subiendo 1 documento… | Subiendo {count} documentos…",
       batch: "Subiendo tanda {current} de {total}",
       imported: "{name}: subido. Ahora se lee.",
       duplicate: "{name} ya lo tenías: lo subiste el {date}. No se ha duplicado.",
+      duplicatePhotos: "Estas fotos ya las subiste el {date}. No se han duplicado.",
       duplicateLink: "Ver el que ya está",
       rejected: {
-        noPdf: "{name}: no es un PDF. Sube el archivo en formato PDF.",
+        noPdf: "{name}: no es un PDF ni una foto. Sube un PDF, o una foto en JPEG o PNG.",
         tooBig: "{name}: pesa más de 20 MB. Reduce el PDF o súbelo por partes.",
         other: "{name}: no se ha podido subir. Inténtalo de nuevo.",
+        photoNotAllowed: "Solo se admiten fotos en JPEG o PNG.",
+        photoTooLarge: "Una de las fotos es demasiado grande. Hazla otra vez desde la app.",
+        tooManyPhotos: "Un documento lleva como mucho 5 fotos.",
       },
       busy: {
         waiting: "Hay muchas subidas en curso. Seguimos en unos segundos…",
@@ -539,14 +549,54 @@ export default {
       dismiss: "Cerrar el resultado de la subida",
       // Propuesta (P5): aviso fijo, no se guarda que la persona lo haya aceptado.
       aiNotice:
-        "Para leer los documentos, Kapataz envía a Claude (IA de Anthropic) su texto con los datos personales sustituidos. El PDF original no sale de nuestros servidores.",
+        "Para leer los documentos, Kapataz envía a Claude (IA de Anthropic) su texto con los datos personales sustituidos. El PDF y las fotos no salen de nuestros servidores.",
       reviewCount: "1 aviso | {count} avisos",
+    },
+    photos: {
+      title: "Fotos de este documento ({n} de {max})",
+      add: "Añadir hoja",
+      full: "Como mucho {max} hojas por documento.",
+      tooMany: "Como mucho {max} hojas por documento. Las demás no se han añadido.",
+      notAPhoto: "Solo se admiten fotos en JPEG o PNG.",
+      cannotOpen: "No se ha podido abrir esta foto. Hazla otra vez.",
+      advice:
+        "Una foto por hoja, de cerca y con buena luz. Que se lea todo el texto. No fotografíes las caras en blanco.",
+      onlyHere: "Las fotos no se guardan hasta que las subes: si recargas la página, se pierden.",
+      alt: "Hoja {n} de {total}",
+      before: "Mover la hoja {n} antes",
+      after: "Mover la hoja {n} después",
+      remove: "Quitar la hoja {n}",
+      moved: "Hoja {from} movida a la posición {to}",
+      removed: "Hoja {n} quitada",
+      upload: "Subir documento",
+      uploading: "Subiendo las fotos…",
+      cancel: "Cancelar",
+      needOne: "Añade al menos una foto.",
+      preparing: "Preparando las fotos…",
+      retake: "Hacer otra foto",
+      offline: "Sin conexión. Las fotos siguen aquí: súbelas cuando vuelva.",
+      busy: "Hay demasiadas subidas en curso. Las fotos siguen aquí: inténtalo en un minuto.",
+      failed: "No se han podido subir. Las fotos siguen aquí: inténtalo de nuevo.",
+      discard: {
+        title: "¿Descartar 1 foto? | ¿Descartar {count} fotos?",
+        body: "No se han subido y se perderán.",
+        confirm: "Descartar",
+        cancel: "Seguir con ellas",
+      },
+      // Texto provisional: el definitivo depende del asesor (docs/pendientes.md).
+      paper: {
+        title: "Guarda el papel: esta copia no lo sustituye",
+        body: "La foto sirve para que Kapataz lea el documento. Conserva el original como hasta ahora.",
+        confirm: "Entendido",
+        cancel: "Volver a las fotos",
+      },
     },
     filter: {
       label: "Filtrar por estado",
       review: "Para revisar",
       processing: "En proceso",
       approved: "Aprobados",
+      purchases: "Compras",
       problems: "Con problemas",
       excluded: "Excluidos",
     },
@@ -557,6 +607,35 @@ export default {
       reviewFirst: "Revisar el primero",
       uploadedAt: "Subido el {date}",
       open: "Abrir {name}",
+      photo: "Foto",
+    },
+    // Confirmar desde la tarjeta, sin abrir el documento (docs/10 §5).
+    quick: {
+      confirm: "Confirmar",
+      confirmName: "Confirmar {name}",
+      review: "Revisar",
+      reviewName: "Revisar {name}",
+      confirmed: "Confirmado",
+      announce: {
+        confirm: "{name}: confirmado.",
+        undo: "{name}: excluido. No cuenta para nada.",
+        reopen: "{name}: otra vez para revisar.",
+      },
+    },
+    purchase: {
+      badge: "Compra",
+      note: "Es una compra: cuenta en lo que has comprado, no en lo que has facturado.",
+      approved: "Aprobado. Ya está en tus compras.",
+      exclude: "Quitar de las compras",
+      excludeBody: "Dejará de contar en lo que has comprado. Podrás volver a revisarlo.",
+    },
+    kindSelect: {
+      label: "Qué es este documento",
+      choose: "Elige qué es",
+      own: "Tuyo",
+      supplier: "De un proveedor",
+      other: "Otro (no se importa)",
+      otherHint: "Al guardar, el documento quedará excluido y no contará para nada.",
     },
     progress: {
       running: "Leyendo {done} de {total} documentos",
@@ -565,13 +644,14 @@ export default {
     },
     empty: {
       none: {
-        title: "Sube tus facturas y presupuestos antiguos",
-        body: "Kapataz aprende de ellos quiénes son tus clientes y qué precios cobras.",
+        title: "Sube tus facturas y presupuestos antiguos, y los de tus proveedores",
+        body: "Kapataz aprende de ellos quiénes son tus clientes, qué precios cobras y qué has comprado.",
         privacy:
-          "Los PDF no salen de nuestros servidores. A la IA solo llega el texto con los datos personales sustituidos.",
+          "Los PDF y las fotos no salen de nuestros servidores. A la IA solo llega el texto con los datos personales sustituidos.",
       },
       review: "No tienes documentos para revisar. Todo al día.",
       filter: "Aquí no hay nada todavía.",
+      purchases: "Todavía no tienes documentos de proveedores.",
     },
     loading: "Cargando documentos",
     error: {
@@ -605,14 +685,15 @@ export default {
       discarded: "No importado",
       excluded: "Excluido",
       failed: "No se ha podido leer",
+      retakePhoto: "Repite la foto",
     },
     kind: {
-      factura: "Factura emitida",
+      factura: "Factura",
       presupuesto: "Presupuesto",
-      factura_proveedor: "Factura de un proveedor",
-      albaran_proveedor: "Albarán de un proveedor",
-      oferta_proveedor: "Oferta de un proveedor",
-      otro: "Otro documento",
+      factura_proveedor: "Factura de proveedor",
+      albaran_proveedor: "Albarán",
+      oferta_proveedor: "Presupuesto o tarifa de proveedor",
+      otro: "Otro",
     },
     history: {
       badge: "Del histórico",
@@ -625,9 +706,9 @@ export default {
       desconocido: "No se importa: no es una factura, un presupuesto ni un albarán.",
     },
     reclassify: {
-      ask: "Si no es así, dinos qué es:",
-      invoice: "Es una factura",
-      quote: "Es un presupuesto",
+      ask: "Si no es así, dinos qué es",
+      hint: "Lo volveremos a leer con la IA.",
+      action: "Leer otra vez",
     },
     review: {
       back: "Documentos",
@@ -647,6 +728,8 @@ export default {
       allClear: "Todo revisado. Puedes aprobarlo.",
       reasonsTitle: "Para revisar",
       goToField: "Ir al dato",
+      chooseKind: "Elegir qué es",
+      seeDuplicate: "Ver el otro",
       seeOnPage: "Ver la página {page}",
       showInPdf: "Verlo en el documento",
       noLocation: "No hemos podido señalar este dato en el PDF; búscalo en el documento.",
@@ -719,9 +802,11 @@ export default {
       nif_no_validoGeneric:
         "Uno de los NIF no parece válido (el dígito de control no sale). Compáralo con el documento.",
       emisor_dudoso:
-        "No está claro si este documento es tuyo o de un proveedor. Comprueba el NIF de quien lo emite y el tuyo en «Mis datos».",
+        "No está claro si este documento es tuyo o de un proveedor. Elige qué es antes de confirmarlo.",
+      emisor_dudosoAddTaxId: "Añade tu NIF en Mis datos y no volverá a pasar",
       posible_duplicado:
         "Ya tienes otro documento del mismo emisor, con el mismo número y la misma fecha. Si es el mismo, exclúyelo.",
+      posible_duplicadoDetail: "{issuer}, número {number}, del {date}.",
       posible_duplicadoKeep: "No es el mismo",
       falta_dato: "Falta {field}. Complétalo para poder aprobar el documento.",
       falta_datoGeneric:
@@ -750,8 +835,20 @@ export default {
       refreshed: "Hemos vuelto a buscar clientes parecidos.",
       noTaxId: "sin NIF",
     },
+    supplier: {
+      title: "Proveedor",
+      existing: "Ya tienes a este proveedor: {name} ({taxId}). Este documento se unirá a su ficha.",
+      pick: "¿Es alguno de estos proveedores?",
+      new: "Es un proveedor nuevo",
+      willCreate: "Proveedor nuevo: se creará al aprobar.",
+      linked: "Proveedor: {name}",
+      refreshed: "Hemos vuelto a buscar proveedores parecidos.",
+      noTaxId: "sin NIF",
+    },
     field: {
       issuer: "Quién emite",
+      supplier: "Proveedor",
+      recipient: "A nombre de",
       customer: "Cliente",
       name: "Nombre",
       taxId: "NIF",
@@ -764,6 +861,7 @@ export default {
       subjectHelp: "Lo que el documento dice del trabajo u obra, si consta",
       lines: "Líneas",
       concept: "Concepto",
+      itemReference: "Referencia",
       quantity: "Cantidad",
       unit: "Unidad",
       unitPrice: "Precio unitario",
@@ -783,6 +881,7 @@ export default {
       guaranteeAmount: "Garantía",
       total: "Total",
       amountDue: "Líquido a cobrar",
+      amountToPay: "Líquido a pagar",
       empty: "No consta",
     },
     pdf: {
@@ -809,6 +908,10 @@ export default {
         "La IA no está disponible ahora mismo. Se reintentará sola; también puedes probar ahora.",
       ai_limit_reached:
         "Has usado todo el límite de IA de este mes. Este documento está guardado y se leerá cuando se renueve.",
+      photo_unreadable:
+        "No se lee bien la foto. Hazla otra vez: de cerca, con buena luz, sin sombras y con el papel plano. No fotografíes las caras en blanco.",
+      photo_too_large: "No se ha podido usar esta foto. Hazla otra vez con la cámara del móvil.",
+      photo_invalid: "No se ha podido usar esta foto. Hazla otra vez con la cámara del móvil.",
       invalid_extraction: "La IA no ha dado un resultado que podamos usar. Puedes probar de nuevo.",
       internal:
         "Algo ha ido mal por nuestra parte. Inténtalo de nuevo; si sigue igual, escríbenos.",

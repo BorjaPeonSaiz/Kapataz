@@ -2542,6 +2542,35 @@
             "description": "Filtra por uno o varios estados."
           },
           {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "factura",
+                      "presupuesto",
+                      "factura_proveedor",
+                      "albaran_proveedor",
+                      "oferta_proveedor",
+                      "otro"
+                    ],
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtra por una o varias clases, con cualquier estado.",
+              "title": "Kind"
+            },
+            "description": "Filtra por una o varias clases, con cualquier estado."
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -2708,6 +2737,38 @@
           },
           "429": {
             "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/photos/notice": {
+      "get": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "Si toca avisar de que la foto no sustituye al papel",
+        "description": "`pending` hasta que la cuenta sube su primer documento de fotos, desde cualquier dispositivo. Se enseña antes de subirlo.",
+        "operationId": "photo_notice_api_documents_photos_notice_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoNoticeOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3186,7 +3247,7 @@
           "documentos"
         ],
         "summary": "Aprueba el documento: el propio pasa al histórico y el de un proveedor, a compras",
-        "description": "Uno propio cuenta para las consultas de lo facturado; uno de un proveedor es una compra y no cuenta como venta (RN-14). Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con `pending_reasons` (código, gravedad y campo de cada uno; `ApprovalBlockedProblem`). Con `quick_confirm`, 409 `/problemas/confirmacion-rapida-no-admitida` si hay que revisarlo. Los demás 409 son un `Problem` sin extensiones.",
+        "description": "Uno propio cuenta para las consultas de lo facturado; uno de un proveedor es una compra y no cuenta como venta (RN-14). Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con `pending_reasons` (código, gravedad y campo de cada uno; `ApprovalBlockedProblem`). Con `quick_extraction_id`, 409 `/problemas/confirmacion-rapida-no-admitida` si hay que revisarlo o si su extracción ya es otra. Los demás 409 son un `Problem` sin extensiones.",
         "operationId": "approve_document_api_documents__document_id__approve_post",
         "parameters": [
           {
@@ -8974,11 +9035,18 @@
             "title": "Supplier Id",
             "description": "Como `customer_id`, con el proveedor. Solo en un documento de un proveedor."
           },
-          "quick_confirm": {
-            "type": "boolean",
-            "title": "Quick Confirm",
-            "description": "Se confirma desde el listado, sin abrirlo. Si ya no lo admite, 409 `/problemas/confirmacion-rapida-no-admitida`.",
-            "default": false
+          "quick_extraction_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quick Extraction Id",
+            "description": "Para confirmar desde el listado, sin abrirlo: el `card.extraction_id` que se ha enseñado. Si el documento ya no admite la confirmación rápida o su extracción es otra, 409 `/problemas/confirmacion-rapida-no-admitida`."
           }
         },
         "additionalProperties": false,
@@ -10490,6 +10558,12 @@
       },
       "DocumentCardOut": {
         "properties": {
+          "extraction_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Extraction Id",
+            "description": "La extracción que resume; se manda al confirmar desde la tarjeta."
+          },
           "issuer": {
             "anyOf": [
               {
@@ -10540,6 +10614,7 @@
         },
         "type": "object",
         "required": [
+          "extraction_id",
           "issuer",
           "number",
           "issue_date",
@@ -13881,6 +13956,21 @@
         ],
         "title": "PendingExcessOut",
         "description": "La factura supera lo que queda por facturar del presupuesto (RN-F-11)."
+      },
+      "PhotoNoticeOut": {
+        "properties": {
+          "pending": {
+            "type": "boolean",
+            "title": "Pending",
+            "description": "Si toca enseñarlo: la cuenta no ha subido aún ninguna foto de un documento."
+          }
+        },
+        "type": "object",
+        "required": [
+          "pending"
+        ],
+        "title": "PhotoNoticeOut",
+        "description": "El aviso de que la foto no sustituye al papel (``docs/10`` §3.1, C2)."
       },
       "PriceProposalOut": {
         "properties": {

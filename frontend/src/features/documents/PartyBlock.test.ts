@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import type { CustomerCandidates } from "./api";
-import CustomerBlock from "./CustomerBlock.vue";
+import PartyBlock from "./PartyBlock.vue";
 
 const maria = {
   id: "c1111111-1111-4111-8111-111111111111",
@@ -16,9 +16,9 @@ const mountBlock = (props: {
   modelValue?: string;
   refreshed?: boolean;
   readonly?: boolean;
-}) => mount(CustomerBlock, { props });
+}) => mount(PartyBlock, { props: { party: "customer", ...props } });
 
-describe("CustomerBlock", () => {
+describe("PartyBlock", () => {
   it("no pinta nada hasta tener candidatos req('RF-IN-08')", () => {
     expect(mountBlock({ candidates: null }).html()).toBe("<!--v-if-->");
   });

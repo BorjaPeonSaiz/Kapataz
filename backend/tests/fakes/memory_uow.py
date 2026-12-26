@@ -159,14 +159,18 @@ from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.content_hash import ContentHash
 from kapataz.domain.documents.errors import DuplicateDocumentError
-from kapataz.domain.documents.extraction import Extraction
+from kapataz.domain.documents.extraction import DocumentKind, Extraction
 from kapataz.domain.documents.ids import (
     ExtractionId,
     HistoricalInvoiceId,
     HistoricalQuoteId,
     SourceDocumentId,
 )
-from kapataz.domain.documents.source_document import DocumentStatus, SourceDocument
+from kapataz.domain.documents.source_document import (
+    DocumentOrigin,
+    DocumentStatus,
+    SourceDocument,
+)
 from kapataz.domain.errors import DataModifiedError
 from kapataz.domain.purchases.confirmation import PURCHASE_KINDS
 from kapataz.domain.purchases.errors import DuplicateSupplierTaxIdError
@@ -581,6 +585,7 @@ class MemoryDocuments(_Scoped):
         self,
         *,
         statuses: frozenset[DocumentStatus] | None,
+        kinds: frozenset[DocumentKind] | None = None,
         after: DocumentCursor | None,
         limit: int,
     ) -> tuple[DocumentSummary, ...]:
@@ -589,6 +594,7 @@ class MemoryDocuments(_Scoped):
             for d in self._s.documents.values()
             if d.tenant_id == self._tenant
             and (not statuses or d.status in statuses)
+            and (not kinds or d.kind in kinds)
             and (after is None or (d.uploaded_at, d.id) < (after.uploaded_at, after.id))
         ]
         newest = sorted(own, key=lambda d: (d.uploaded_at, d.id), reverse=True)[:limit]
@@ -609,6 +615,12 @@ class MemoryDocuments(_Scoped):
                 duplicate_of=d.duplicate_of,
             )
             for d in newest
+        )
+
+    async def has_photos(self) -> bool:
+        return any(
+            d.tenant_id == self._tenant and d.origin is DocumentOrigin.PHOTO
+            for d in self._s.documents.values()
         )
 
 

@@ -216,6 +216,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/photos/notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Si toca avisar de que la foto no sustituye al papel
+         * @description `pending` hasta que la cuenta sube su primer documento de fotos, desde cualquier dispositivo. Se enseña antes de subirlo.
+         */
+        get: operations["photo_notice_api_documents_photos_notice_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/events": {
         parameters: {
             query?: never;
@@ -335,7 +355,7 @@ export interface paths {
         put?: never;
         /**
          * Aprueba el documento: el propio pasa al histórico y el de un proveedor, a compras
-         * @description Uno propio cuenta para las consultas de lo facturado; uno de un proveedor es una compra y no cuenta como venta (RN-14). Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con `pending_reasons` (código, gravedad y campo de cada uno; `ApprovalBlockedProblem`). Con `quick_confirm`, 409 `/problemas/confirmacion-rapida-no-admitida` si hay que revisarlo. Los demás 409 son un `Problem` sin extensiones.
+         * @description Uno propio cuenta para las consultas de lo facturado; uno de un proveedor es una compra y no cuenta como venta (RN-14). Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con `pending_reasons` (código, gravedad y campo de cada uno; `ApprovalBlockedProblem`). Con `quick_extraction_id`, 409 `/problemas/confirmacion-rapida-no-admitida` si hay que revisarlo o si su extracción ya es otra. Los demás 409 son un `Problem` sin extensiones.
          */
         post: operations["approve_document_api_documents__document_id__approve_post"];
         delete?: never;
@@ -1493,11 +1513,10 @@ export interface components {
              */
             supplier_id?: string | null;
             /**
-             * Quick Confirm
-             * @description Se confirma desde el listado, sin abrirlo. Si ya no lo admite, 409 `/problemas/confirmacion-rapida-no-admitida`.
-             * @default false
+             * Quick Extraction Id
+             * @description Para confirmar desde el listado, sin abrirlo: el `card.extraction_id` que se ha enseñado. Si el documento ya no admite la confirmación rápida o su extracción es otra, 409 `/problemas/confirmacion-rapida-no-admitida`.
              */
-            quick_confirm: boolean;
+            quick_extraction_id?: string | null;
         };
         /**
          * BalanceOut
@@ -2108,6 +2127,12 @@ export interface components {
          * @description Lo leído del documento, para reconocerlo sin abrirlo (``docs/10`` §5).
          */
         DocumentCardOut: {
+            /**
+             * Extraction Id
+             * Format: uuid
+             * @description La extracción que resume; se manda al confirmar desde la tarjeta.
+             */
+            extraction_id: string;
             /** Issuer */
             issuer: string | null;
             /** Number */
@@ -3346,6 +3371,17 @@ export interface components {
              * @description Lo que lo supera: se manda al emitir para aceptarlo.
              */
             excess: string;
+        };
+        /**
+         * PhotoNoticeOut
+         * @description El aviso de que la foto no sustituye al papel (``docs/10`` §3.1, C2).
+         */
+        PhotoNoticeOut: {
+            /**
+             * Pending
+             * @description Si toca enseñarlo: la cuenta no ha subido aún ninguna foto de un documento.
+             */
+            pending: boolean;
         };
         /**
          * PriceProposalOut
@@ -5912,6 +5948,8 @@ export interface operations {
             query?: {
                 /** @description Filtra por uno o varios estados. */
                 status?: ("uploaded" | "read" | "needs_review" | "ready" | "approved" | "discarded" | "excluded" | "failed")[] | null;
+                /** @description Filtra por una o varias clases, con cualquier estado. */
+                kind?: ("factura" | "presupuesto" | "factura_proveedor" | "albaran_proveedor" | "oferta_proveedor" | "otro")[] | null;
                 /** @description `next_cursor` de la página anterior. */
                 cursor?: string | null;
                 limit?: number;
@@ -6125,6 +6163,35 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    photo_notice_api_documents_photos_notice_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoNoticeOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

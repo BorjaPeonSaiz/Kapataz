@@ -90,6 +90,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { requiresAuth: true },
       },
       {
+        path: "/compras",
+        name: "purchases",
+        component: () => import("@/features/purchases/PurchaseListView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
         path: "/mis-datos",
         name: "profile",
         component: () => import("@/features/profile/ProfileView.vue"),

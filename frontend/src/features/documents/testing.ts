@@ -16,6 +16,15 @@ export function reason(over: Partial<ReviewReason> = {}): ReviewReason {
   };
 }
 
+/** El resumen de una factura de proveedor para su tarjeta. */
+export const card: NonNullable<DocumentSummary["card"]> = {
+  extraction_id: "e2222222-2222-4222-8222-222222222222",
+  issuer: "Suministros Pérez",
+  number: "2026/118",
+  issue_date: "2026-11-12",
+  total: "184.30",
+};
+
 export function summary(id: string, over: Partial<DocumentSummary> = {}): DocumentSummary {
   return {
     id,

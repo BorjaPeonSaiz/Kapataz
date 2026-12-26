@@ -15,7 +15,8 @@ type Icon =
   | "lock"
   | "circle"
   | "return"
-  | "minus";
+  | "minus"
+  | "cart";
 
 const props = withDefaults(
   defineProps<{
@@ -43,6 +44,7 @@ const customIcons: Record<Icon, string> = {
   circle: "M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm0-2a6 6 0 1 1 0-12 6 6 0 0 1 0 12Z",
   return:
     "M8.7 3.3a1 1 0 0 1 0 1.4L6.4 7H12a5 5 0 0 1 0 10H9a1 1 0 1 1 0-2h3a3 3 0 0 0 0-6H6.4l2.3 2.3a1 1 0 0 1-1.4 1.4l-4-4a1 1 0 0 1 0-1.4l4-4a1 1 0 0 1 1.4 0Z",
+  cart: "M2 3a1 1 0 0 1 1-1h1.6a1 1 0 0 1 1 .8L5.8 4H17a1 1 0 0 1 1 1.2l-1.4 6.5a1 1 0 0 1-1 .8H7.5l.2 1H15a1 1 0 1 1 0 2H6.9a1 1 0 0 1-1-.8L3.8 4H3a1 1 0 0 1-1-1Zm5 15.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm8 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z",
   minus: "M4 10a1 1 0 0 1 1-1h10a1 1 0 1 1 0 2H5a1 1 0 0 1-1-1Z",
 };
 

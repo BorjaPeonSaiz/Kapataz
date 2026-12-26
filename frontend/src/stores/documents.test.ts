@@ -229,7 +229,7 @@ describe("store de documentos", () => {
       events: () => sseStream().response,
     });
     const store = useDocumentsStore();
-    await store.setFilter(["needs_review"]);
+    await store.setFilter({ status: ["needs_review"] });
     expect(
       new URL((calls("/api/documents")[0]![0] as Request).url).searchParams.getAll("status"),
     ).toEqual(["needs_review"]);
@@ -251,7 +251,7 @@ describe("store de documentos", () => {
     });
     const store = useDocumentsStore();
     const first = store.load();
-    await store.setFilter(["approved"]);
+    await store.setFilter({ status: ["approved"] });
     release(page([doc(ID_A)]));
     await first;
     expect(store.items.map((d) => d.id)).toEqual([ID_B]);
@@ -260,7 +260,7 @@ describe("store de documentos", () => {
   it("un documento que sale del filtro se quita del listado req('RF-IN-06')", async () => {
     route({ list: () => page([doc(ID_A)]), events: () => sseStream().response });
     const store = useDocumentsStore();
-    await store.setFilter(["needs_review"]);
+    await store.setFilter({ status: ["needs_review"] });
     const stream = sseStream();
     route({ list: () => page([doc(ID_A)]), events: () => stream.response });
     void store.connect();
@@ -327,7 +327,6 @@ describe("store de documentos", () => {
     });
     expect(done.ok).toBe(true);
     expect(bodies[1]).toEqual({
-      quick_confirm: false,
       acknowledged: ["total_no_cuadra"],
       customer_id: customer,
     });
@@ -377,7 +376,7 @@ describe("store de documentos", () => {
       events: () => stream.response,
     });
     const store = useDocumentsStore();
-    await store.setFilter(["needs_review", "ready"]);
+    await store.setFilter({ status: ["needs_review", "ready"] });
     await store.syncBatch();
 
     expect(store.items).toHaveLength(0);

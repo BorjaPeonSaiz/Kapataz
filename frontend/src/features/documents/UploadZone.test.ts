@@ -1,18 +1,27 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
+import { createPinia, setActivePinia } from "pinia";
 import { PROBLEM } from "@/api/problem";
 
-const api = vi.hoisted(() => ({ uploadDocuments: vi.fn() }));
+const api = vi.hoisted(() => ({
+  uploadDocuments: vi.fn(),
+  uploadPhotos: vi.fn(),
+  getPhotoNotice: vi.fn(),
+}));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   ...api,
+}));
+vi.mock("./photos", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./photos")>()),
+  shrinkPhoto: (f: File) => Promise.resolve(f),
 }));
 
 import UploadZone from "./UploadZone.vue";
 import { summary } from "./testing";
 
-async function mountZone() {
+async function mountZone(incoming?: File[]) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -21,7 +30,7 @@ async function mountZone() {
     ],
   });
   await router.push("/");
-  return mount(UploadZone, { global: { plugins: [router] } });
+  return mount(UploadZone, { props: { incoming }, global: { plugins: [router] } });
 }
 
 async function pick(w: Awaited<ReturnType<typeof mountZone>>, files: File[]) {
@@ -33,7 +42,21 @@ async function pick(w: Awaited<ReturnType<typeof mountZone>>, files: File[]) {
 
 const pdf = (name: string) => new File(["%PDF"], name, { type: "application/pdf" });
 
-beforeEach(() => vi.clearAllMocks());
+const photo = (name: string) => new File([name], name, { type: "image/jpeg" });
+type Zone = Awaited<ReturnType<typeof mountZone>>;
+async function uploadSheet(w: Zone) {
+  await w.get('[data-testid="sheet-confirm"]').trigger("click");
+  await flushPromises();
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia());
+  vi.clearAllMocks();
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:foto");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+  api.getPhotoNotice.mockResolvedValue({ ok: true, data: { pending: false } });
+});
+afterEach(() => vi.restoreAllMocks());
 
 describe("UploadZone", () => {
   it("avisa de que la IA lee el texto antes de subir req('RNF-01')", async () => {
@@ -135,6 +158,89 @@ describe("UploadZone", () => {
     await pick(w, [pdf("a.pdf")]);
 
     expect(w.get('[role="alert"]').text()).toContain("Sin conexión");
+  });
+
+  it("al soltar PDF y fotos, los PDF se suben y las fotos abren su hoja juntas req('RF-IN-01')", async () => {
+    api.uploadDocuments.mockResolvedValue({
+      ok: true,
+      data: { items: [{ outcome: "imported", filename: "a.pdf", document: summary("N1") }] },
+    });
+    api.uploadPhotos.mockResolvedValue({
+      ok: true,
+      data: {
+        items: [
+          {
+            outcome: "imported",
+            filename: "Foto del 26-12-2026, 2 hojas",
+            document: summary("F1"),
+          },
+        ],
+      },
+    });
+    const w = await mountZone();
+    await w.get(".border-dashed").trigger("drop", {
+      dataTransfer: { files: [pdf("a.pdf"), photo("1"), photo("2")] },
+    });
+    await flushPromises();
+
+    expect(api.uploadDocuments.mock.calls[0]![0].map((f: File) => f.name)).toEqual(["a.pdf"]);
+    expect(w.get('[role="dialog"]').text()).toContain("Fotos de este documento (2 de 5)");
+    await uploadSheet(w);
+
+    expect(w.find('[role="dialog"]').exists()).toBe(false);
+    const result = w.get('[data-testid="upload-result"]').text();
+    expect(result).toContain("a.pdf: subido. Ahora se lee.");
+    expect(result).toContain("Foto del 26-12-2026, 2 hojas: subido. Ahora se lee.");
+    expect(w.emitted("uploaded")).toEqual([[["N1"]], [["F1"]]]);
+  });
+
+  it("las fotos hechas en otra pantalla abren la hoja al entrar req('RF-IN-01')", async () => {
+    const w = await mountZone([photo("1")]);
+    await flushPromises();
+    expect(w.get('[role="dialog"]').text()).toContain("(1 de 5)");
+  });
+
+  it("unas fotos repetidas y unas que no valen se explican en el resultado req('RF-IN-07')", async () => {
+    api.uploadPhotos
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          items: [
+            {
+              outcome: "duplicate",
+              filename: "Fotos",
+              existing_document_id: "X9",
+              existing_uploaded_at: "2026-11-02T10:00:00Z",
+            },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({ ok: false, status: 415, type: PROBLEM.photoNotAllowed });
+    const w = await mountZone([photo("1")]);
+    await flushPromises();
+    await uploadSheet(w);
+    expect(w.get('[data-testid="upload-result"]').text()).toContain(
+      "Estas fotos ya las subiste el 02/11/2026",
+    );
+
+    const input = w.get('[data-testid="photo-input"]');
+    Object.defineProperty(input.element, "files", { value: [photo("2")], configurable: true });
+    await input.trigger("change");
+    await flushPromises();
+    await uploadSheet(w);
+    expect(w.get('[data-testid="upload-result"]').text()).toContain(
+      "Solo se admiten fotos en JPEG o PNG.",
+    );
+  });
+
+  it("en el móvil lo primero es la foto, y su campo abre la cámara trasera req('RF-IN-01')", async () => {
+    const w = await mountZone();
+    const labels = w.findAll('[data-testid^="upload-p"]').map((b) => b.text());
+    expect(labels).toEqual(["Hacer foto", "Subir PDF"]);
+    expect(w.get('[data-testid="photo-input"]').attributes()).toMatchObject({
+      accept: "image/jpeg,image/png",
+      capture: "environment",
+    });
   });
 
   describe("429 demasiadas-peticiones", () => {

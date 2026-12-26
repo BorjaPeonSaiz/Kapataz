@@ -1,17 +1,27 @@
 <script setup lang="ts">
 // Campos de la extracción en el orden de docs/05 §5.2. Lo que el documento no trae queda vacío
 // y editable; nada se rellena por inferencia ni se recalcula aquí.
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import BaseButton from "@/components/base/BaseButton.vue";
 import type { DocumentKind } from "./api";
 import { emptyLine, SUBJECT_MAX_LENGTH, type ExtractionForm } from "./form";
+import { isSupplierKind } from "./kinds";
 import ReviewField from "./ReviewField.vue";
 
-defineProps<{ kind: DocumentKind; readonly: boolean }>();
+const props = defineProps<{
+  kind: DocumentKind;
+  readonly: boolean;
+  /** Aún no se ha elegido si es propio o de un proveedor. */
+  uncertain?: boolean;
+}>();
 const form = defineModel<ExtractionForm>({ required: true });
 const emit = defineEmits<{ removed: [] }>();
 
 const { t } = useI18n();
+// En una compra, quien emite es el proveedor, y a quien va dirigida, el profesional. Mientras no se
+// sepa de quién es, los nombres son neutros (RN-14).
+const purchase = computed(() => isSupplierKind(props.kind));
 
 function addLine() {
   form.value.lines.push(emptyLine());
@@ -56,7 +66,10 @@ function removeLine(i: number) {
     </section>
 
     <fieldset class="flex flex-col gap-3">
-      <legend class="mb-2 font-display text-lg text-text">{{ t("documents.field.issuer") }}</legend>
+      <legend class="mb-2 font-display text-lg text-text">
+        {{ purchase && !uncertain ? t("documents.field.supplier") : t("documents.field.issuer") }}
+      </legend>
+      <slot v-if="purchase" name="party" />
       <ReviewField
         v-model="form.issuer.name"
         path="issuer.name"
@@ -76,9 +89,9 @@ function removeLine(i: number) {
 
     <fieldset class="flex flex-col gap-3">
       <legend class="mb-2 font-display text-lg text-text">
-        {{ t("documents.field.customer") }}
+        {{ purchase || uncertain ? t("documents.field.recipient") : t("documents.field.customer") }}
       </legend>
-      <slot name="customer" />
+      <slot v-if="!purchase" name="party" />
       <ReviewField
         v-model="form.customer.name"
         path="customer.name"
@@ -111,6 +124,12 @@ function removeLine(i: number) {
             v-model="line.concept"
             :path="`lines[${i}].concept`"
             :label="t('documents.field.concept')"
+          />
+          <ReviewField
+            v-if="purchase"
+            v-model="line.item_reference"
+            :path="`lines[${i}].item_reference`"
+            :label="t('documents.field.itemReference')"
           />
           <div class="grid grid-cols-2 gap-3">
             <ReviewField
@@ -226,7 +245,7 @@ function removeLine(i: number) {
         v-model="form.amount_due"
         path="amount_due"
         inputmode="decimal"
-        :label="`${t('documents.field.amountDue')} (€)`"
+        :label="`${t(purchase ? 'documents.field.amountToPay' : 'documents.field.amountDue')} (€)`"
       />
     </section>
   </div>

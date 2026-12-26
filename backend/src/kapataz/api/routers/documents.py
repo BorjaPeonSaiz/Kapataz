@@ -35,9 +35,11 @@ from kapataz.api.schemas.documents import (
     CorrectionRequest,
     CustomerCandidatesOut,
     DocumentDetailOut,
+    DocumentKindValue,
     DocumentPageOut,
     DocumentStatusValue,
     ImportedOut,
+    PhotoNoticeOut,
     ReclassifyRequest,
     RejectedOut,
     SupplierCandidatesOut,
@@ -70,7 +72,7 @@ from kapataz.application.use_cases.documents.list_documents import (
 from kapataz.domain.accounts.model import AuthenticatedUser
 from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.documents.extraction import DocumentKind
-from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
 from kapataz.domain.documents.review import ReviewReasonCode
 from kapataz.domain.documents.source_document import DocumentStatus
 from kapataz.domain.purchases.ids import SupplierId
@@ -195,6 +197,21 @@ async def upload_photos(
     return UploadOut(items=[_upload_item(outcome)])
 
 
+@router.get(
+    "/photos/notice",
+    response_model=PhotoNoticeOut,
+    summary="Si toca avisar de que la foto no sustituye al papel",
+    description=(
+        "`pending` hasta que la cuenta sube su primer documento de fotos, desde cualquier "
+        "dispositivo. Se enseña antes de subirlo."
+    ),
+    responses=problem_openapi_responses(401),
+)
+async def photo_notice(user: CurrentUser, services: Services) -> PhotoNoticeOut:
+    _bind("check_photo_notice")
+    return PhotoNoticeOut(pending=await services.check_photo_notice.execute(user.tenant_id))
+
+
 def _upload_item(outcome: ImportOutcome) -> UploadItemOut:
     match outcome:
         case Imported(filename=filename, document=document):
@@ -222,6 +239,10 @@ async def list_documents(
     status: Annotated[
         list[DocumentStatusValue] | None, Query(description="Filtra por uno o varios estados.")
     ] = None,
+    kind: Annotated[
+        list[DocumentKindValue] | None,
+        Query(description="Filtra por una o varias clases, con cualquier estado."),
+    ] = None,
     cursor: Annotated[
         str | None, Query(max_length=200, description="`next_cursor` de la página anterior.")
     ] = None,
@@ -231,6 +252,7 @@ async def list_documents(
     page = await services.list_documents.execute(
         user.tenant_id,
         statuses=frozenset(DocumentStatus(value) for value in status or ()),
+        kinds=frozenset(DocumentKind(value) for value in kind or ()),
         after=None if cursor is None else cursor_in(cursor),
         limit=limit,
     )
@@ -382,8 +404,8 @@ async def correct_extraction(
         "y no cuenta como venta (RN-14). "
         "Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con "
         "`pending_reasons` (código, gravedad y campo de cada uno; `ApprovalBlockedProblem`). "
-        "Con `quick_confirm`, 409 `/problemas/confirmacion-rapida-no-admitida` si hay que "
-        "revisarlo. "
+        "Con `quick_extraction_id`, 409 `/problemas/confirmacion-rapida-no-admitida` si hay que "
+        "revisarlo o si su extracción ya es otra. "
         "Los demás 409 son un `Problem` sin extensiones."
     ),
     responses=problem_openapi_responses(
@@ -400,7 +422,9 @@ async def approve_document(
         acknowledged=frozenset(ReviewReasonCode(code) for code in body.acknowledged),
         customer_id=None if body.customer_id is None else CustomerId(body.customer_id),
         supplier_id=None if body.supplier_id is None else SupplierId(body.supplier_id),
-        quick=body.quick_confirm,
+        quick=(
+            None if body.quick_extraction_id is None else ExtractionId(body.quick_extraction_id)
+        ),
     )
     return await _detail(services, user, document_id)
 

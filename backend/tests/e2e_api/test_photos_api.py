@@ -31,6 +31,7 @@ from tests.support import Harness, harness
 EMAIL = "fotos@example.com"
 OTHER_EMAIL = "fotos-otra@example.com"
 PATH = "/api/documents/photos"
+NOTICE = "/api/documents/photos/notice"
 
 
 def _upload(h: Harness, *photos: bytes, mime: str = "image/jpeg"):
@@ -71,6 +72,27 @@ def test_varias_fotos_son_un_documento_de_fotos_con_su_nombre_y_su_tarea():
     assert photos[0].index(first) < photos[0].index(second)
     assert pdfs == []
     assert queued == 1
+
+
+@pytest.mark.req("RF-IN-10")
+@pytest.mark.req("RN-10")
+@pytest.mark.owasp("A01")
+def test_el_aviso_del_papel_sale_hasta_la_primera_foto_de_cada_cuenta():
+    with harness() as h:
+        anonymous = h.client.get(NOTICE)
+        log_in(h, EMAIL)
+        h.upload(("Factura.pdf", pdf_bytes()))
+        before = h.client.get(NOTICE).json()
+        document_id = _upload(h, jpeg_bytes()).json()["items"][0]["document"]["id"]
+        after = h.client.get(NOTICE).json()
+        h.post(f"/api/documents/{document_id}/exclude")
+        still = h.client.get(NOTICE).json()
+        switch_to(h, OTHER_EMAIL)
+        other = h.client.get(NOTICE).json()
+
+    assert anonymous.status_code == 401
+    assert (before, after, still) == ({"pending": True}, {"pending": False}, {"pending": False})
+    assert other == {"pending": True}
 
 
 @pytest.mark.req("RF-IN-01")

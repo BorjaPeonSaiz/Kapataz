@@ -43,6 +43,7 @@ _BLOCK_1_PATHS = {
 _DOCUMENT_ROUTES = {
     ("post", "/api/documents"),
     ("post", "/api/documents/photos"),
+    ("get", "/api/documents/photos/notice"),
     ("get", "/api/documents"),
     ("get", "/api/documents/events"),
     ("get", "/api/documents/{document_id}"),

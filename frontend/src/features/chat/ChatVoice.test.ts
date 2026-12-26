@@ -65,7 +65,7 @@ const mic = (w: VueWrapper) => w.find("[data-testid=voice-button]");
 const strip = (w: VueWrapper) => w.find("[data-testid=voice-strip]");
 const notice = (w: VueWrapper) => w.find("[data-testid=voice-notice]");
 const status = (w: VueWrapper) => w.get("p.sr-only[role='status']");
-const input = (w: VueWrapper) => w.find("input");
+const input = (w: VueWrapper) => w.find<HTMLInputElement>("input:not([type=file])");
 const cancelButton = (w: VueWrapper) =>
   w
     .get("[data-testid=voice-strip]")
@@ -133,7 +133,8 @@ describe("ChatView: botón del micrófono", () => {
   it("CA-VO-01: «Dictar» va a la izquierda del campo req('RF-VO-01')", async () => {
     const w = await mountChat();
     const form = w.get("form").element;
-    expect(form.firstElementChild).toBe(mic(w).element);
+    expect(form.firstElementChild!.contains(mic(w).element)).toBe(true);
+    expect(form.firstElementChild!.contains(input(w).element)).toBe(false);
     expect(mic(w).attributes("aria-label")).toBe("Dictar");
     expect(input(w).exists()).toBe(true);
   });
