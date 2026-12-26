@@ -45,8 +45,9 @@ class AgentRoute(StrEnum):
 
 
 # Las de lectura (Bloque 6), ``proponer_presupuesto`` (Bloque 7) y las de
-# facturas, cobros y rectificativas (Bloque 8, fase 2.8b). Una nueva se añade
-# siempre al final: cambia el prefijo del caché una vez, no por turno.
+# facturas, cobros y rectificativas (Bloque 8, fase 2.8b) y las de compras (Bloque
+# 9b, ADR-036). Una nueva se añade siempre al final: cambia el prefijo del caché
+# una vez, no por turno.
 ROUTE_TOOLS: Final[Mapping[AgentRoute, tuple[ToolName, ...]]] = MappingProxyType(
     {
         AgentRoute.CHAT: (
@@ -62,6 +63,9 @@ ROUTE_TOOLS: Final[Mapping[AgentRoute, tuple[ToolName, ...]]] = MappingProxyType
             ToolName.PROPOSE_INVOICE,
             ToolName.PROPOSE_PAYMENT,
             ToolName.PROPOSE_CORRECTIVE_INVOICE,
+            ToolName.SEARCH_SUPPLIERS,
+            ToolName.TOTAL_PURCHASED,
+            ToolName.COST_PRICE,
         ),
     }
 )

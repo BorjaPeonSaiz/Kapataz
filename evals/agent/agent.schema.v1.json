@@ -26,9 +26,9 @@
   "$defs": {
     "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
     "decimal": {
-      "description": "Importe como texto decimal, con punto y dos decimales («6614.65»), o un recuento entero («7»).",
+      "description": "Importe como texto decimal, con punto y dos decimales («6614.65»; un precio de compra, hasta cuatro), o un recuento entero («7»).",
       "type": "string",
-      "pattern": "^-?[0-9]+([.][0-9]{2})?$"
+      "pattern": "^-?[0-9]+([.][0-9]{2,4})?$"
     },
     "trade": { "enum": ["electricista", "albanil"] },
     "tool": {
@@ -42,7 +42,7 @@
       "pattern": "^(electricista|albanil)/(doc-[0-9]{3}|presupuesto/PA?-[0-9]{4}-[0-9]{4}|factura/FK-[0-9]{4}-[0-9]{4})$"
     },
     "param_value": {
-      "description": "Valor esperado de un parámetro. Un escalar se compara exacto (fechas ISO ya resueltas con frozen_date; importes como texto decimal). null: el parámetro no debe ir. {accepted}: cualquiera de esos valores (texto libre, sin distinguir mayúsculas, tildes ni espacios sobrantes; o fechas que dan el mismo resultado). En cliente_id, un texto es el nombre real del cliente en la demo (único en la cuenta) y {name, tax_id}, uno de dos homónimos.",
+      "description": "Valor esperado de un parámetro. Un escalar se compara exacto (fechas ISO ya resueltas con frozen_date; importes como texto decimal). null: el parámetro no debe ir. {accepted}: cualquiera de esos valores (texto libre, sin distinguir mayúsculas, tildes ni espacios sobrantes; o fechas que dan el mismo resultado). En cliente_id, un texto es el nombre real del cliente en la demo (único en la cuenta) y {name, tax_id}, uno de dos homónimos. En proveedor_id, el nombre real del proveedor.",
       "oneOf": [
         { "type": ["string", "integer", "boolean", "null"] },
         {
@@ -88,20 +88,30 @@
             "listar_facturas",
             "listar_presupuestos",
             "pendientes_de_cobro",
-            "buscar_trabajos_similares"
+            "buscar_trabajos_similares",
+            "total_comprado",
+            "precio_de_coste"
           ]
         },
         "desde": { "$ref": "#/$defs/date" },
         "hasta": { "$ref": "#/$defs/date" },
         "cliente": { "type": "string", "pattern": "^(electricista|albanil)-c[0-9]{2}$" },
-        "agrupar_por": { "enum": ["mes", "trimestre", "anio"] },
+        "proveedor": {
+          "description": "total_comprado y precio_de_coste: el nombre del proveedor en la demo.",
+          "type": "string",
+          "minLength": 1
+        },
+        "agrupar_por": {
+          "description": "«proveedor», solo en total_comprado.",
+          "enum": ["mes", "trimestre", "anio", "proveedor"]
+        },
         "limite": { "type": "integer", "minimum": 1, "maximum": 50 },
         "solo_vencidas": { "type": "boolean" },
         "estado": {
           "enum": ["pendientes_de_respuesta", "aceptados", "rechazados", "borradores"]
         },
         "words": {
-          "description": "precio_habitual: cada palabra tiene que empezar alguna palabra del concepto impreso (sin tildes ni mayúsculas).",
+          "description": "precio_habitual y precio_de_coste: cada palabra tiene que empezar alguna palabra del concepto impreso (sin tildes ni mayúsculas).",
           "type": "array",
           "minItems": 1,
           "items": { "type": "string", "minLength": 1 }
@@ -129,7 +139,8 @@
               "muestras",
               "total_pendiente",
               "total_vencido",
-              "facturas"
+              "facturas",
+              "precio"
             ]
           }
         },
@@ -171,7 +182,8 @@
             "ambiguous",
             "no_data",
             "malicious",
-            "fiscal"
+            "fiscal",
+            "purchases"
           ]
         },
         "requirements": {

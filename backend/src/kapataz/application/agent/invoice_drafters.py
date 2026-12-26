@@ -15,13 +15,12 @@ Un seudónimo que queda sin restituir no se puede guardar en una factura: la
 llamada vuelve al modelo con error, como en ``proponer_presupuesto``.
 """
 
-from collections.abc import Iterable
 from decimal import Decimal
 from typing import Final
 
 from kapataz.application.agent.executors import ToolContext
+from kapataz.application.agent.proposal_texts import reject_aliases, reject_amounts
 from kapataz.application.agent.proposals import ProposalDraft
-from kapataz.application.agent.quote_drafter import UNRESOLVED_ALIAS
 from kapataz.application.agent.references import EntityInfo, EntityRef, RefKind
 from kapataz.application.agent.results import ToolExecutionError, ToolOutput
 from kapataz.application.agent.tool_messages import CUSTOMER_NOT_FOUND
@@ -34,7 +33,6 @@ from kapataz.application.agent.tool_specs import (
 )
 from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.persistence import UnitOfWork
-from kapataz.application.ports.pseudonymizer import ALIAS_PATTERN
 from kapataz.application.use_cases.documents.common import CustomerNotFoundError
 from kapataz.application.use_cases.invoices.correction_proposal import (
     CorrectionDataError,
@@ -169,11 +167,6 @@ def _quantity(text: str) -> Quantity:
     return Quantity.of(text.replace(",", "."))
 
 
-def _reject_aliases(texts: Iterable[str | None]) -> None:
-    if any(ALIAS_PATTERN.search(text) for text in texts if text):
-        raise ToolExecutionError(UNRESOLVED_ALIAS)
-
-
 class InvoiceProposalDrafter:
     """``ProposalDrafter`` de ``proponer_factura``."""
 
@@ -183,10 +176,11 @@ class InvoiceProposalDrafter:
         if not isinstance(arguments, ProposeInvoiceArgs):
             msg = "Parámetros de otra herramienta."
             raise TypeError(msg)
-        _reject_aliases(
-            [arguments.descripcion, *(line.concepto for line in arguments.lineas)]
-            + [line.unidad for line in arguments.lineas]
-        )
+        line_texts = [text for line in arguments.lineas for text in (line.concepto, line.unidad)]
+        reject_aliases([arguments.descripcion, *line_texts])
+        # De un presupuesto, el concepto solo busca su línea: el texto es el del presupuesto.
+        written = line_texts if arguments.presupuesto_id is None else []
+        reject_amounts(context, [arguments.descripcion, *written])
         gross = (
             None
             if arguments.importe_anticipo is None
@@ -263,7 +257,8 @@ class CorrectionProposalDrafter:
         if not isinstance(arguments, ProposeCorrectionArgs):
             msg = "Parámetros de otra herramienta."
             raise TypeError(msg)
-        _reject_aliases(line.concepto for line in arguments.lineas)
+        # El concepto solo busca la línea de la factura; no se copia.
+        reject_aliases(line.concepto for line in arguments.lineas)
         try:
             requested = RequestedCorrection(
                 invoice_id=InvoiceId(context.resolved["factura_id"]),

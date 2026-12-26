@@ -278,7 +278,7 @@ def test_un_concepto_de_un_documento_sospechoso_marca_el_resultado():
 
     assert output.suspicious
     assert 'contenido_sospechoso="si"' in _rendered(output)
-    [(tenant, documents, _)] = suspicious.queries
+    [(tenant, documents, _, _)] = suspicious.queries
     assert tenant == TENANT
     assert IMPORTED.id in documents
 

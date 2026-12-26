@@ -21,6 +21,7 @@ from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.invoice_book import InvoiceBookReader
 from kapataz.application.ports.pending_actions import PendingActionRepository
 from kapataz.application.ports.persistence import AccountRepository
+from kapataz.application.ports.purchase_queries import PurchaseQueries
 from kapataz.application.ports.purchases import (
     PurchaseRepository,
     PurchaseUnitOfWork,
@@ -64,6 +65,7 @@ from kapataz.infrastructure.persistence.master_data_repositories import (
 from kapataz.infrastructure.persistence.pending_action_repository import (
     SqlPendingActionRepository,
 )
+from kapataz.infrastructure.persistence.purchase_queries import SqlPurchaseQueries
 from kapataz.infrastructure.persistence.purchase_repository import (
     SqlPurchaseRepository,
     SqlSupplierRepository,
@@ -103,6 +105,7 @@ class SqlAlchemyUnitOfWork:
         self._historical = SqlHistoricalRepository(session, self._scope)
         self._suppliers = SqlSupplierRepository(session, self._scope)
         self._purchases = SqlPurchaseRepository(session, self._scope)
+        self._purchase_queries = SqlPurchaseQueries(session, self._scope)
         self._ingestion_queue = SqlIngestionQueue(session, self._scope)
         self._search_index = SqlSearchIndexRepository(session, self._scope)
         self._indexing_queue = SqlIndexingQueue(session, self._scope)
@@ -167,6 +170,10 @@ class SqlAlchemyUnitOfWork:
     @property
     def purchases(self) -> PurchaseRepository:
         return self._purchases
+
+    @property
+    def purchase_queries(self) -> PurchaseQueries:
+        return self._purchase_queries
 
     @property
     def ingestion_queue(self) -> IngestionQueue:

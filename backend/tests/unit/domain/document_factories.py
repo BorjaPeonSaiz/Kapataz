@@ -30,6 +30,8 @@ from kapataz.domain.documents.extraction import (
 from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
 from kapataz.domain.documents.source_document import DocumentOrigin, SourceDocument, TextSource
 from kapataz.domain.documents.unit_price import UnitPrice
+from kapataz.domain.purchases.cost_price import CostPrice, cost_price_of
+from kapataz.domain.purchases.model import PurchaseDocument
 
 NOW = datetime(2026, 11, 23, 10, 0, tzinfo=UTC)
 LATER = datetime(2026, 11, 23, 11, 0, tzinfo=UTC)
@@ -208,3 +210,20 @@ def in_review(extracted: Extraction | None = None) -> SourceDocument:
     return read().record_extraction(
         extraction() if extracted is None else extracted, professional_tax_id=PROFESSIONAL
     )
+
+
+def cost_prices_of(document: PurchaseDocument) -> tuple[CostPrice, ...]:
+    """El precio de coste de cada línea del documento que lo trae, en su orden."""
+    prices = (
+        cost_price_of(
+            line,
+            supplier_id=document.supplier_id,
+            kind=document.kind,
+            issue_date=document.issue_date,
+            approved_at=document.approved_at,
+            purchase_document_id=document.id,
+            line_position=position,
+        )
+        for position, line in enumerate(document.lines)
+    )
+    return tuple(price for price in prices if price is not None)

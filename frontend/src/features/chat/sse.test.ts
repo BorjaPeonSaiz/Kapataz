@@ -100,6 +100,17 @@ describe("toChatEvent", () => {
     expect(out).toEqual({ kind: "sources", sources: [a, b], truncated: true });
   });
 
+  it("sources admite proveedores y compras; una clase de documento desconocida va a null req('RF-CM-03')", () => {
+    const supplier = entity({ kind: "supplier", customer_name: null, supplier_name: "Pérez" });
+    const note = entity({ kind: "purchase", document_type: "delivery_note" });
+    const odd = { ...entity({ kind: "purchase" }), document_type: "otra" };
+    expect(toChatEvent(ev("sources", { sources: [supplier, note, odd] }))).toEqual({
+      kind: "sources",
+      sources: [supplier, note, { ...odd, document_type: null }],
+      truncated: false,
+    });
+  });
+
   it("usage trae porcentaje, aviso y renovación req('RF-UC-01')", () => {
     const usage = {
       percent_used: 83,

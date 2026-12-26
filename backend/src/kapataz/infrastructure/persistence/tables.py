@@ -143,7 +143,7 @@ class EmailVerificationRow(Base):
 
 _RECIPIENT_TYPES = "('private', 'community', 'business', 'rented_dwelling')"
 # Concepto de las líneas en español sin acentos, para ``precio_habitual``
-# (migración 0018). Las consultas usan ``billing_queries.description_vector``,
+# (migración 0018). Las consultas usan ``bounded_queries.description_vector``,
 # con ``public.kapataz_es``: es la misma configuración (el mismo OID). Aquí va
 # tal como la muestra PostgreSQL con ``public`` en la ruta, como la columna de
 # ``chunks``, para que Alembic compare el índice sin falsos avisos.
@@ -1583,7 +1583,8 @@ _WRITE_TOOLS = (
 )
 _READ_TOOLS = (
     "'buscar_clientes', 'total_facturado', 'ranking_clientes', 'precio_habitual', "
-    "'listar_facturas', 'listar_presupuestos', 'pendientes_de_cobro', 'buscar_trabajos_similares'"
+    "'listar_facturas', 'listar_presupuestos', 'pendientes_de_cobro', 'buscar_trabajos_similares', "
+    "'buscar_proveedores', 'total_comprado', 'precio_de_coste'"
 )
 
 

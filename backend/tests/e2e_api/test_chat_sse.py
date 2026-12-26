@@ -360,6 +360,7 @@ def test_cada_consulta_manda_su_paso_y_el_turno_sus_fuentes_antes_de_done():
         "number": None,
         "issue_date": None,
         "customer_name": "Marta López",
+        "supplier_name": None,
         "quote_status": None,
     }
     # El cliente va con su nombre restituido, nunca como «c1».
@@ -381,6 +382,7 @@ def test_cada_consulta_manda_su_paso_y_el_turno_sus_fuentes_antes_de_done():
                 "number": "2025-014",
                 "issue_date": "2025-03-14",
                 "customer_name": "Marta López",
+                "supplier_name": None,
                 "quote_status": None,
             },
         ],

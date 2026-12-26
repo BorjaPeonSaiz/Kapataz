@@ -39,6 +39,7 @@ from kapataz.domain.documents.extraction import MAX_SUBJECT_LENGTH
 
 # Lo que admite cada referencia, como lo escribe el modelo.
 CUSTOMER_REF: Final = r"^c[1-9][0-9]{0,3}$"
+SUPPLIER_REF: Final = r"^v[1-9][0-9]{0,3}$"
 QUOTE_REF: Final = r"^[dp][1-9][0-9]{0,3}$"
 APP_QUOTE_REF: Final = r"^p[1-9][0-9]{0,3}$"
 INVOICE_REF: Final = r"^f[1-9][0-9]{0,3}$"
@@ -377,6 +378,46 @@ class ProposePaymentArgs(ToolArguments):
     )
 
 
+class SearchSuppliersArgs(ToolArguments):
+    texto: str = Field(
+        min_length=1,
+        max_length=120,
+        description=(
+            "Nombre del proveedor, o parte de él, tal como lo dice el autónomo. Si el nombre "
+            "te llega como etiqueta ([PROVEEDOR_1], [ORGANIZACION_2]…), escribe la etiqueta "
+            "tal cual."
+        ),
+    )
+
+
+class TotalPurchasedArgs(_Period):
+    proveedor_id: str | None = Field(
+        default=None,
+        pattern=SUPPLIER_REF,
+        description="Referencia de un proveedor (v1, v2…) devuelta por otra herramienta. "
+        "Sin ella, el total de todos los proveedores.",
+    )
+    desde: date = Field(description="Primer día del periodo, incluido.")
+    hasta: date = Field(description="Último día del periodo, incluido.")
+    agrupar_por: Literal["mes", "trimestre", "anio", "proveedor"] | None = Field(
+        default=None, description="Desglose opcional del total."
+    )
+
+
+class CostPriceArgs(ToolArguments):
+    concepto: str = Field(
+        min_length=2,
+        max_length=120,
+        description=(
+            "El material, con palabras de oficio (p. ej. «cable 2,5 mm»), o la referencia del "
+            "artículo del proveedor, sola."
+        ),
+    )
+    proveedor_id: str | None = Field(
+        default=None, pattern=SUPPLIER_REF, description="Referencia de un proveedor (v1, v2…)."
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class ToolSchema:
     """Lo que necesita el orquestador de una herramienta, además de su ``ToolSpec``."""
@@ -392,6 +433,7 @@ class ToolSchema:
 
 _CUSTOMER_KINDS: Final = frozenset({RefKind.CUSTOMER})
 _CUSTOMER = MappingProxyType({"cliente_id": _CUSTOMER_KINDS})
+_SUPPLIER = MappingProxyType({"proveedor_id": frozenset({RefKind.SUPPLIER})})
 
 TOOL_SCHEMAS: Final[Mapping[ToolName, ToolSchema]] = MappingProxyType(
     {
@@ -498,6 +540,31 @@ TOOL_SCHEMAS: Final[Mapping[ToolName, ToolSchema]] = MappingProxyType(
             "factura. Una vez por turno.",
             restore=MappingProxyType({"lineas.concepto": NAME_KINDS | PLACE_KINDS}),
             references=MappingProxyType({"factura_id": frozenset({RefKind.INVOICE})}),
+        ),
+        ToolName.SEARCH_SUPPLIERS: ToolSchema(
+            SearchSuppliersArgs,
+            "Busca proveedores (a quienes compra el autónomo) por su nombre. Devuelve su "
+            "referencia (v1, v2…), que es lo que piden total_comprado y precio_de_coste. Si "
+            "salen varios parecidos, pregunta al autónomo cuál es. Para un cliente, usa "
+            "buscar_clientes.",
+            restore=MappingProxyType({"texto": NAME_KINDS}),
+        ),
+        ToolName.TOTAL_PURCHASED: ToolSchema(
+            TotalPurchasedArgs,
+            "Lo que el autónomo ha comprado o gastado en sus proveedores en un periodo (base "
+            "imponible, IVA y total), sumando sus facturas de compra; los abonos restan, y los "
+            "albaranes, presupuestos y tarifas no cuentan. Opcionalmente de un proveedor y con "
+            "desglose. Para lo que el autónomo ha facturado, usa total_facturado.",
+            references=_SUPPLIER,
+        ),
+        ToolName.COST_PRICE: ToolSchema(
+            CostPriceArgs,
+            "A cuánto compra el autónomo un material: el último precio de cada proveedor, sin "
+            "IVA, con su fecha, si es pagado (factura o albarán) u oferta (presupuesto o "
+            "tarifa) y su documento. Es información interna, no para el cliente. Para lo que "
+            "él cobra, usa precio_habitual.",
+            restore=MappingProxyType({"concepto": NAME_KINDS}),
+            references=_SUPPLIER,
         ),
     }
 )

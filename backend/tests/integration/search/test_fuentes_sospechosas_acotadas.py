@@ -17,7 +17,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kapataz.infrastructure.persistence import suspicious_sources as module
-from kapataz.infrastructure.persistence.billing_queries import QUERY_CANCELED, STATEMENT_TIMEOUT
+from kapataz.infrastructure.persistence.bounded_queries import QUERY_CANCELED, STATEMENT_TIMEOUT
 from kapataz.infrastructure.persistence.sql_errors import sqlstate_of
 from kapataz.infrastructure.persistence.suspicious_sources import SqlSuspiciousSources
 from tests.integration.conftest import APP_ROLE

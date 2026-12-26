@@ -540,7 +540,7 @@ class AgentOrchestrator:
             raise _RejectedCallError(TOO_MANY_INVALID)
         arguments, resolved = self._validated(turn, spec.name, call.arguments, step)
         step.parameters = traced_arguments(spec, {**arguments.model_dump(), **resolved})
-        context = replace(turn.context, resolved=resolved)
+        context = replace(turn.context, resolved=resolved, cost_prices=turn.book.unit_prices())
         return _AdmittedCall(spec.name, executor, arguments, context)
 
     async def _run_tool[T](

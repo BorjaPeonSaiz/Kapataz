@@ -9,6 +9,9 @@ const TOOL_KEYS: Record<string, string> = {
   listar_presupuestos: "listQuotes",
   pendientes_de_cobro: "outstandingPayments",
   buscar_trabajos_similares: "searchSimilarWork",
+  buscar_proveedores: "searchSuppliers",
+  total_comprado: "totalPurchased",
+  precio_de_coste: "costPrice",
 };
 
 /** Las herramientas de propuesta (Bloque 7) no tienen paso en el panel de cálculo. */

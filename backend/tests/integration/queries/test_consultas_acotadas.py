@@ -13,8 +13,9 @@ import pytest
 from sqlalchemy import text
 
 from kapataz.application.ports.billing_queries import BillingQueryTimeoutError, DateRange
-from kapataz.infrastructure.persistence import billing_queries as module
-from kapataz.infrastructure.persistence.billing_queries import STATEMENT_TIMEOUT, SqlBillingQueries
+from kapataz.infrastructure.persistence import bounded_queries as module
+from kapataz.infrastructure.persistence.billing_queries import SqlBillingQueries
+from kapataz.infrastructure.persistence.bounded_queries import STATEMENT_TIMEOUT
 
 pytestmark = [pytest.mark.req("RF-CO-04"), pytest.mark.owasp("LLM10")]
 
@@ -75,7 +76,7 @@ def test_una_consulta_que_pasa_de_su_tiempo_lanza_un_error_sin_el_texto_de_postg
     monkeypatch.setattr(module, "STATEMENT_TIMEOUT", "20ms")
     tenant_id = scenario.a.tenant_id
 
-    @module._bounded
+    @module.bounded
     async def slow(queries: SqlBillingQueries) -> None:
         await queries._run(text("SELECT pg_sleep(1)"))
 

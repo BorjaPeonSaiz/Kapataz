@@ -1,10 +1,11 @@
 """Referencias cortas a las entidades que devuelven las herramientas (ADR-019, RF-CO-03).
 
 El modelo no ve los UUID de la base de datos: ve ``c1`` (un cliente), ``d3``
-(un documento del histórico), ``f2`` (una factura emitida) o ``p1`` (un
-presupuesto). Así gasta menos tokens, no copia mal un UUID y, sobre todo,
-**solo puede citar lo que le ha devuelto una herramienta** en este turno: una
-referencia que no está en la tabla no se resuelve y la llamada no es válida
+(un documento del histórico), ``f2`` (una factura emitida), ``p1`` (un
+presupuesto), ``v1`` (un proveedor) o ``m2`` (una compra). Así gasta menos
+tokens, no copia mal un UUID y, sobre todo, **solo puede citar lo que le ha
+devuelto una herramienta** en este turno: una referencia que no está en la
+tabla no se resuelve y la llamada no es válida
 (ADR-019, «enlaces solo a identificadores que devolvió una herramienta»).
 
 La tabla es de la petición, como la de equivalencias (ADR-030): se crea al
@@ -34,16 +35,22 @@ class RefKind(StrEnum):
     DOCUMENT = "d"
     INVOICE = "f"
     QUOTE = "p"
+    SUPPLIER = "v"
+    # Aparte de ``DOCUMENT``, aunque también sea un documento importado: donde se
+    # admite uno del histórico (``presupuesto_parecido``), una compra no vale (RN-14).
+    PURCHASE = "m"
 
 
-REF_PATTERN: Final = re.compile(r"(?P<kind>[cdfp])(?P<number>[1-9][0-9]{0,3})")
+REF_PATTERN: Final = re.compile(r"(?P<kind>[cdfpvm])(?P<number>[1-9][0-9]{0,3})")
 
 
 class DocumentType(StrEnum):
-    """Si el documento citado es una factura o un presupuesto."""
+    """Qué es el documento citado. Un albarán o una oferta solo son de una compra."""
 
     INVOICE = "invoice"
     QUOTE = "quote"
+    DELIVERY_NOTE = "delivery_note"
+    OFFER = "offer"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -54,7 +61,8 @@ class EntityInfo:
     cliente; el de su cliente, si es un documento. ``customer_id`` sirve para
     completar ese nombre con lo que otra herramienta devolvió del cliente en
     el mismo turno. ``quote_status`` es el estado del presupuesto de la app
-    (``QuoteStatus``).
+    (``QuoteStatus``). ``supplier_id`` y ``supplier_name`` son lo mismo que los
+    del cliente, para un proveedor y sus compras.
     """
 
     number: str | None = None
@@ -63,6 +71,8 @@ class EntityInfo:
     customer_id: UUID | None = None
     customer_name: str | None = None
     quote_status: str | None = None
+    supplier_id: UUID | None = None
+    supplier_name: str | None = None
 
     def merged(self, other: "EntityInfo | None") -> Self:
         """Esta información, con los huecos rellenos con ``other``; lo ya sabido no cambia."""
@@ -141,16 +151,22 @@ class RefTable:
         """Las entidades citadas en el turno, en el orden en que aparecieron (fuentes, RF-CO-03).
 
         Cada una con todo lo que han dicho de ella las herramientas del turno;
-        el nombre del cliente de un documento sale del cliente si no lo traía.
+        el nombre del cliente o del proveedor de un documento sale de ellos si no lo traía.
         """
         return tuple(self._described(entity) for entity in self._by_entity)
 
     def _described(self, entity: EntityRef) -> EntityRef:
         info = self._info.get(self._by_entity[entity])
         if info is not None and info.customer_name is None and info.customer_id is not None:
-            customer = EntityRef(RefKind.CUSTOMER, info.customer_id)
-            known = self._by_entity.get(customer)
-            customer_info = None if known is None else self._info.get(known)
-            if customer_info is not None and customer_info.customer_name is not None:
-                info = replace(info, customer_name=customer_info.customer_name)
+            customer = self._known(RefKind.CUSTOMER, info.customer_id)
+            if customer is not None:
+                info = replace(info, customer_name=customer.customer_name)
+        if info is not None and info.supplier_name is None and info.supplier_id is not None:
+            supplier = self._known(RefKind.SUPPLIER, info.supplier_id)
+            if supplier is not None:
+                info = replace(info, supplier_name=supplier.supplier_name)
         return EntityRef(entity.kind, entity.id, info)
+
+    def _known(self, kind: RefKind, entity_id: UUID) -> EntityInfo | None:
+        ref = self._by_entity.get(EntityRef(kind, entity_id))
+        return None if ref is None else self._info.get(ref)

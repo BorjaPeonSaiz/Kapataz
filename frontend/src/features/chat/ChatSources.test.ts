@@ -37,7 +37,55 @@ const customer = entity({
   customer_name: "Reformas López",
 });
 
+const purchase = entity({
+  kind: "purchase",
+  id: DOC_ID,
+  document_type: "delivery_note",
+  number: "ALB-77",
+  issue_date: "2026-05-20",
+  customer_name: null,
+  supplier_name: "Suministros Pérez",
+});
+
 describe("fuentes de la respuesta", () => {
+  it("CA-CH-24b: la compra enlaza a su documento con el proveedor y la insignia «Compra», nunca «Del histórico» req('RF-CM-03')", async () => {
+    const w = await mountSources({ sources: [purchase] });
+    const link = w.get("a");
+    expect(link.attributes("href")).toBe(`/documentos/${DOC_ID}`);
+    expect(link.attributes("aria-label")).toBe(
+      "Albarán ALB-77, Suministros Pérez, 20/05/2026, Compra",
+    );
+    expect(link.text()).toContain("Compra");
+    expect(link.text()).toContain("Suministros Pérez · 20/05/2026");
+    expect(w.text()).not.toContain("Del histórico");
+  });
+
+  it("CA-CH-24c: cada clase de compra tiene su nombre, también sin número req('RF-CM-04')", async () => {
+    const titles = async (over: Partial<typeof purchase>) =>
+      (await mountSources({ sources: [{ ...purchase, ...over }] })).get("a span.underline").text();
+    expect(await titles({ document_type: "invoice" })).toBe("Factura ALB-77");
+    expect(await titles({ document_type: "offer" })).toBe("Presupuesto o tarifa ALB-77");
+    expect(await titles({ document_type: "offer", number: null })).toBe(
+      "Presupuesto o tarifa sin número",
+    );
+    expect(await titles({ number: null })).toBe("Albarán sin número");
+  });
+
+  it("CA-CH-25b: el proveedor es texto plano, como el cliente req('RF-CM-03')", async () => {
+    const supplier = { ...customer, kind: "supplier" as const, customer_name: null };
+    const w = await mountSources({
+      sources: [
+        { ...supplier, supplier_name: "Suministros Pérez" },
+        { ...supplier, id: "v2" },
+      ],
+    });
+    expect(w.find("a").exists()).toBe(false);
+    expect(w.findAll("[data-testid='source']").map((row) => row.text())).toEqual([
+      "Proveedor: Suministros Pérez",
+      "Proveedor",
+    ]);
+  });
+
   it("CA-CH-24: el documento del histórico es un enlace con su insignia y nombre accesible completo req('RF-CO-03')", async () => {
     const w = await mountSources({ sources: [history] });
     const link = w.get("a");
@@ -123,7 +171,7 @@ describe("fuentes de la respuesta", () => {
     });
     expect(w.text()).toContain("Presupuesto sin número");
     expect(w.text()).not.toContain(DOC_ID);
-    expect(w.text()).not.toMatch(/\b[cdfp]\d\b/);
+    expect(w.text()).not.toMatch(/\b[cdfpvm]\d\b/);
   });
 
   it("CA-CH-38: los textos largos sin espacios se parten en vez de desbordar req('RNF-10')", async () => {

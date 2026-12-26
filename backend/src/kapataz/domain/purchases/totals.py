@@ -9,10 +9,27 @@ de la fase 1», 4). Cada total lleva los documentos que lo forman, para citarlos
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Protocol
 
 from kapataz.domain.billing.money import Money, sum_money
 from kapataz.domain.purchases.ids import PurchaseDocumentId
-from kapataz.domain.purchases.model import PurchaseDocument
+from kapataz.domain.purchases.model import PurchaseKind
+
+
+class CountedPurchase(Protocol):
+    """Lo que hace falta de una compra para sumarla: la compra entera o su resumen."""
+
+    @property
+    def id(self) -> PurchaseDocumentId: ...
+
+    @property
+    def kind(self) -> PurchaseKind: ...
+
+    @property
+    def base(self) -> Money: ...
+
+    @property
+    def tax(self) -> Money: ...
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -28,7 +45,7 @@ class PurchaseTotals:
         return self.base + self.tax
 
 
-def purchase_totals(documents: Iterable[PurchaseDocument]) -> PurchaseTotals:
+def purchase_totals(documents: Iterable[CountedPurchase]) -> PurchaseTotals:
     """El total comprado de ``documents``, que quien llama ya ha filtrado por periodo.
 
     Agrupar por proveedor o por mes es llamarla con cada grupo.

@@ -23,6 +23,7 @@ import pytest
 from kapataz.api.schemas.pending_action_mapping import pending_action_out
 from kapataz.api.schemas.pending_actions import ProposedInvoiceDraftOut
 from kapataz.application.agent.executors import ToolContext
+from kapataz.application.agent.figures import CLOSE, OPEN
 from kapataz.application.agent.invoice_drafters import (
     AMOUNT_NOT_SAID,
     CORRECTION_DATA,
@@ -35,6 +36,7 @@ from kapataz.application.agent.invoice_drafters import (
     InvoiceProposalDrafter,
     PaymentProposalDrafter,
 )
+from kapataz.application.agent.proposal_texts import AMOUNT_IN_TEXT
 from kapataz.application.agent.proposals import ProposalDraft
 from kapataz.application.agent.results import ToolExecutionError
 from kapataz.application.agent.tool_specs import (
@@ -130,6 +132,9 @@ class Scene:
 
     # ------------------------------------------------------------ preparar
 
+    cost_prices: frozenset[Decimal] = frozenset()
+    """Los precios de coste que han salido en el turno."""
+
     def context(self, *amounts: str, **resolved: UUID) -> ToolContext:
         return ToolContext(
             tenant_id=self.tenant,
@@ -140,6 +145,7 @@ class Scene:
             today=NOW.date(),
             resolved=resolved,
             user_amounts=frozenset(Decimal(amount) for amount in amounts),
+            cost_prices=self.cost_prices,
         )
 
     def draft(self, drafter: Any, arguments: ToolArguments, context: ToolContext) -> ProposalDraft:
@@ -384,6 +390,46 @@ def test_una_factura_suelta_lleva_los_precios_de_la_regla_y_ninguno_inventado():
     bare = Scene()
     rejected = _rejected(lambda: bare.invoice_proposal(cliente_id="c1", lineas=lines))
     assert rejected == UNPRICED_LINE
+
+
+@pytest.mark.req("RN-15")
+@pytest.mark.owasp("LLM06")
+@pytest.mark.parametrize(
+    "texts",
+    [
+        {"descripcion": "Luces, con el cable a 0,1234 €/m"},
+        {"descripcion": "Luces, con el cable a 0,1234"},
+        {"concepto": f"{LIGHT_POINT} (coste 0,1234)"},
+        {"unidad": "ud a 12 €"},
+        {"descripcion": f"Luces {OPEN}r1.precios.1.precio_unitario_sin_iva{CLOSE}"},
+    ],
+)
+def test_un_precio_de_coste_no_entra_en_los_textos_de_una_factura(texts: dict[str, str]):
+    scene = Scene(history=True)
+    scene.cost_prices = frozenset({Decimal("0.1234")})
+    line = {"concepto": LIGHT_POINT, "cantidad": "3", "unidad": "ud"}
+    line |= {key: value for key, value in texts.items() if key in line}
+
+    rejected = _rejected(
+        lambda: scene.invoice_proposal(
+            cliente_id="c1", descripcion=texts.get("descripcion", "Luces"), lineas=[line]
+        )
+    )
+
+    assert rejected == AMOUNT_IN_TEXT
+
+
+@pytest.mark.req("RN-15")
+def test_un_importe_que_dijo_el_autonomo_si_entra_en_la_descripcion():
+    scene = Scene(history=True)
+    lines = [{"concepto": LIGHT_POINT, "cantidad": "3", "unidad": "ud"}]
+
+    draft = scene.invoice_proposal(
+        "300", cliente_id="c1", descripcion="Luces, cable de 2,5 mm, de 300 €", lineas=lines
+    )
+
+    [standalone] = _json(draft.payload)["drafts"]
+    assert standalone["description"] == "Luces, cable de 2,5 mm, de 300 €"
 
 
 # Cada dato firmado para volver a preparar la factura y dónde lo ve el usuario

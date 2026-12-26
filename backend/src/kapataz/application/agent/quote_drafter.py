@@ -6,12 +6,14 @@ en marcadores, RN-02), y que la propuesta solo está pendiente de confirmar.
 
 Un seudónimo que queda sin restituir (``[PERSONA_9]``, o un NIF en el nombre)
 no se puede guardar en un presupuesto: la llamada vuelve al modelo con error.
+Tampoco un importe en el texto, que podría ser un precio de coste (RN-15).
 """
 
 from collections.abc import Iterable, Mapping
 from typing import Final
 
 from kapataz.application.agent.executors import ToolContext
+from kapataz.application.agent.proposal_texts import reject_aliases, reject_amounts
 from kapataz.application.agent.proposals import ProposalDraft
 from kapataz.application.agent.references import EntityInfo, EntityRef, RefKind
 from kapataz.application.agent.results import (
@@ -25,7 +27,6 @@ from kapataz.application.agent.tool_specs import ProposeQuoteArgs, ToolArguments
 from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.billing_queries import BillingQueryTimeoutError
 from kapataz.application.ports.persistence import UnitOfWork
-from kapataz.application.ports.pseudonymizer import ALIAS_PATTERN
 from kapataz.application.use_cases.documents.common import CustomerNotFoundError
 from kapataz.application.use_cases.prices.propose_quote_lines import SimilarQuoteNotFoundError
 from kapataz.application.use_cases.quotes.quote_proposal import (
@@ -44,10 +45,6 @@ from kapataz.domain.errors import DomainError
 
 PENDING: Final = (
     "Propuesta preparada, sin guardar: el autónomo la ve en una tarjeta y decide si la confirma."
-)
-UNRESOLVED_ALIAS: Final = (
-    "Hay una etiqueta entre corchetes que no se puede usar en un presupuesto: "
-    "escribe solo nombres o lugares que haya dicho el autónomo, o quítala."
 )
 SIMILAR_CUSTOMER: Final = (
     "Ya hay algún cliente con un nombre parecido: búscalo con buscar_clientes y pregunta al "
@@ -78,8 +75,9 @@ class QuoteProposalDrafter:
         if not isinstance(arguments, ProposeQuoteArgs):
             msg = "Parámetros de otra herramienta."
             raise TypeError(msg)
-        if any(ALIAS_PATTERN.search(text) for text in _texts(arguments)):
-            raise ToolExecutionError(UNRESOLVED_ALIAS)
+        texts = tuple(_texts(arguments))
+        reject_aliases(texts)
+        reject_amounts(context, texts)
         try:
             proposal = await propose_quote(
                 uow, _requested(context, arguments), today=context.today, at=context.now

@@ -90,7 +90,7 @@ De la revisión de seguridad de la fase 3c del Bloque 9b (S9b-14, 26/12/2026): u
 
 De las revisiones de la fase 4 del Bloque 9b (26/12/2026):
 
-- S9b-25 (baja): el total comprado de un proveedor o periodo por encima de 21.474.836,47 € haría fallar el listado; sumar y contar en SQL con un tipo mayor.
+- S9b-25 (baja): el total comprado de un proveedor o periodo por encima de 21.474.836,47 € haría fallar el listado y, desde la fase 6, también la consulta `total_comprado` del agente; sumar y contar en SQL con un tipo mayor.
 - S9b-26 (baja): un número de documento con forma de NIF-IVA («FI-20250001») se quita del texto que se indexa para la búsqueda.
 - S9b-27 (baja): dos comprobaciones más en los triggers de las tablas de compras, como segunda barrera.
 - S9b-22 (resto, baja): un carácter nulo en `q` da un 500 y no un 422 en los listados de clientes, catálogo, facturas y presupuestos. En el de proveedores ya está corregido.
@@ -99,6 +99,11 @@ De la revisión de seguridad de la fase 5 del Bloque 9b (26/12/2026):
 
 - S9b-35 (baja, anterior a la fase): «Aprobar» desde la revisión no va ligado a los datos que se enseñan. Si otra pestaña los corrige y el documento sigue listo, se aprueban los nuevos. Mandar siempre la extracción enseñada, como en la confirmación rápida.
 - De S9b-30, anterior: con dos pestañas, si en una se cambia de cuenta, la otra sigue escribiendo como si fuera la primera. Una cabecera con la cuenta esperada, como la del espacio, lo cerraría.
+
+De las revisiones de la fase 6 del Bloque 9b (27/12/2026), anteriores a la fase:
+
+- `total_facturado` con `agrupar_por=cliente` no tiene tope de grupos. Ponerle el de `total_comprado` (50 y aviso).
+- `precio_habitual` no encuentra un concepto cuya marca se ha seudonimizado como nombre. Restituirlo como en `precio_de_coste`.
 
 ## Bloque 11 (pulido y portafolio)
 
@@ -181,6 +186,10 @@ De la revisión de seguridad de la fase 5 del Bloque 9b (26/12/2026):
 - Que el espacio de demostración y las facturas anteriores a la 1.0.0 nunca lleguen a la AEAT de producción (P-07).
   - S6-12 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026): los registros de facturación de la demo quedan pendientes de envío. Hace falta una guarda estructural, no solo una opción de configuración, que impida enviarlos a la AEAT (Borja, 09/12/2026).
 - Protección de las autorizaciones con copia del DNI (P-08).
+
+De la fase 6 del Bloque 9b (26/12/2026):
+
+- **Los índices GIN de texto y de trigramas no se usan con el rol de la app.** Con RLS, PostgreSQL no evalúa `@@`, `%` ni `LIKE` antes que la política, porque no son *leakproof*, y lee las filas de la cuenta. Medido en `purchase_lines` (30 ms con 25.000 líneas en una cuenta) y `suppliers`; por el mismo motivo debería pasar en `customers`, en las líneas de las facturas y en `chunks`, sin comprobar. Los `EXPLAIN` anteriores que se lanzaron como propietario no lo ven. Medir con el rol de la app y decidir si se quitan los índices que no sirven.
 
 ## Antes de la 1.0.0
 

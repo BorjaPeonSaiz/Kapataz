@@ -48,7 +48,8 @@ from decimal import Decimal, InvalidOperation
 from typing import Final
 
 from kapataz.domain.billing.money import Money
-from kapataz.domain.money_format import format_euros
+from kapataz.domain.documents.unit_price import UnitPrice
+from kapataz.domain.money_format import format_euros, format_unit_price
 
 OPEN: Final = "\N{MATHEMATICAL LEFT WHITE SQUARE BRACKET}"
 CLOSE: Final = "\N{MATHEMATICAL RIGHT WHITE SQUARE BRACKET}"
@@ -61,11 +62,12 @@ _KEY_PART = r"[a-z0-9_]{1,40}"
 _KEY = rf"r[1-9][0-9]{{0,2}}(?:\.{_KEY_PART}){{1,6}}"
 _CURRENCY = r"(?:€|(?i:euros?|eur)\b)"
 # Con moneda, también en inglés («1,234.56 €»): sin esa forma, de «1,500 €» solo
-# se comprobaba «500» (S6-R-05).
+# se comprobaba «500» (S6-R-05). Hasta cuatro decimales, los de un precio de
+# compra («0,1234 €», ``UnitPrice``).
 _NUMBER = (
-    rf"-?(?:[0-9]{{1,3}}(?:[.{_NBSP} ][0-9]{{3}})+(?:,[0-9]{{1,2}})?"
-    rf"|[0-9]{{1,3}}(?:,[0-9]{{3}})+(?:\.[0-9]{{1,2}})?"
-    rf"|[0-9]+(?:[.,][0-9]{{1,2}})?)"
+    rf"-?(?:[0-9]{{1,3}}(?:[.{_NBSP} ][0-9]{{3}})+(?:,[0-9]{{1,4}})?"
+    rf"|[0-9]{{1,3}}(?:,[0-9]{{3}})+(?:\.[0-9]{{1,4}})?"
+    rf"|[0-9]+(?:[.,][0-9]{{1,4}})?)"
 )
 # Con forma de importe y sin moneda (S6-08): con decimales o con separador de
 # miles, y que no sea parte de un identificador ni de una fecha (ni letra, ni
@@ -73,10 +75,10 @@ _NUMBER = (
 # detrás, como en un NIF con puntos).
 _BARE_NUMBER = (
     r"(?<![\w.,/-])(?:-(?=[0-9]))?"
-    r"(?:[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?"  # 1.234,56 · 12.500 · 1.234,5
-    r"|[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?"  # en inglés: 1,234.56 · 12,500 (S6-R-05)
-    r"|[0-9]+,[0-9]{1,2}"  # 234,50 · 1234,5 (S6-R-05)
-    r"|[0-9]+\.[0-9]{2})"  # 1234.56
+    r"(?:[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,4})?"  # 1.234,56 · 12.500 · 1.234,5
+    r"|[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,4})?"  # en inglés: 1,234.56 · 12,500 (S6-R-05)
+    r"|[0-9]+,[0-9]{1,4}"  # 234,50 · 1234,5 (S6-R-05) · 0,1234
+    r"|[0-9]+\.(?:[0-9]{4}|[0-9]{2}))"  # 1234.56 · 0.1234
     r"(?![0-9])(?![.,/-][0-9])(?!-?[^\W\d_])"
 )
 # Una cantidad con su unidad no es un importe: «2,50 horas», «12,75 m²», «21,00 %».
@@ -117,6 +119,15 @@ _PENDING_AMOUNT = re.compile(
 # Lo que, detrás de una cifra ya completa, aún puede alargarla o cambiarla.
 _PENDING_TAIL = re.compile(rf"[0-9.,{_NBSP} ]*[/-]?[^\W\d_]{{0,16}}\Z")
 _MAX_PENDING: Final = 160
+
+
+# Lo que lleva marcador: un importe o un precio unitario de compra (cuatro decimales).
+type Figure = Money | UnitPrice
+
+
+def format_figure(figure: Figure) -> str:
+    """La cifra con el formato de la pantalla: «1300,00 €», «0,1234 €»."""
+    return format_unit_price(figure) if isinstance(figure, UnitPrice) else format_euros(figure)
 
 
 def parse_amount(text: str) -> Decimal | None:
@@ -177,30 +188,34 @@ class FigureBook:
     """
 
     def __init__(self, *, allowed: Iterable[Decimal] = ()) -> None:
-        self._by_key: dict[str, Money] = {}
+        self._by_key: dict[str, Figure] = {}
         self._allowed: set[Decimal] = set(allowed)
         self._numbers: set[Decimal] = set()
 
     def __repr__(self) -> str:
         return f"FigureBook(figures={len(self._by_key)})"
 
-    def register(self, result_ref: str, path: Sequence[str | int], money: Money) -> str:
-        """El marcador del importe ``money`` del resultado ``result_ref`` en ``path``."""
+    def register(self, result_ref: str, path: Sequence[str | int], figure: Figure) -> str:
+        """El marcador de la cifra ``figure`` del resultado ``result_ref`` en ``path``."""
         parts = [str(part + 1) if isinstance(part, int) else part for part in path]
         key = ".".join([result_ref, *parts])
         if not _VALID_KEY.fullmatch(key):
             msg = "La ruta del importe no sirve como marcador."
             raise ValueError(msg)
-        self._by_key[key] = money
-        self._allowed.add(money.amount)
+        self._by_key[key] = figure
+        self._allowed.add(figure.value if isinstance(figure, UnitPrice) else figure.amount)
         return f"{OPEN}{key}{CLOSE}"
 
     def note_number(self, value: Decimal) -> None:
         """Un número de un resultado que no es un importe (una cantidad, un recuento)."""
         self._numbers.add(value)
 
-    def value_of(self, key: str) -> Money | None:
+    def value_of(self, key: str) -> Figure | None:
         return self._by_key.get(key)
+
+    def unit_prices(self) -> frozenset[Decimal]:
+        """Los precios de coste del turno: los únicos que llegan como ``UnitPrice`` (RN-15)."""
+        return frozenset(f.value for f in self._by_key.values() if isinstance(f, UnitPrice))
 
     def is_known(self, amount: Decimal) -> bool:
         return amount in self._allowed
@@ -283,12 +298,12 @@ class FigureGuard:
     def _replacement(self, match: re.Match[str]) -> str:
         key = match.group("key")
         if key is not None:
-            money = self._book.value_of(key) if _VALID_KEY.fullmatch(key) else None
-            if money is None:
+            figure = self._book.value_of(key) if _VALID_KEY.fullmatch(key) else None
+            if figure is None:
                 self._unknown += 1
                 return UNAVAILABLE_FIGURE
             self._markers += 1
-            return format_euros(money)
+            return format_figure(figure)
         bare = match.group("bare")
         value = parse_amount(bare or match.group("number") or match.group("prefixed"))
         known = value is not None and (

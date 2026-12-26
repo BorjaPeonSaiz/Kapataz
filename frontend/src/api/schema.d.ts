@@ -5334,10 +5334,10 @@ export interface components {
         ChatEntityOut: {
             /**
              * Kind
-             * @description `document`: documento importado del histórico (el único que se enlaza, a /documentos/{id}); `invoice`: factura emitida con la app; `quote`: presupuesto de la app; `customer`: cliente.
+             * @description `document`: documento importado del histórico; `purchase`: compra. Los dos se enlazan a /documentos/{id}. `invoice`: factura emitida con la app; `quote`: presupuesto de la app; `customer`: cliente; `supplier`: proveedor.
              * @enum {string}
              */
-            kind: "customer" | "document" | "invoice" | "quote";
+            kind: "customer" | "document" | "invoice" | "quote" | "supplier" | "purchase";
             /**
              * Id
              * Format: uuid
@@ -5350,9 +5350,9 @@ export interface components {
             imported: boolean;
             /**
              * Document Type
-             * @description De un documento: factura o presupuesto. Null en un cliente.
+             * @description De un documento: factura o presupuesto; de una compra, también albarán (`delivery_note`) u oferta (`offer`). Null en un cliente o un proveedor.
              */
-            document_type: ("invoice" | "quote") | null;
+            document_type: ("invoice" | "quote" | "delivery_note" | "offer") | null;
             /**
              * Number
              * @description Número tal como consta en el documento.
@@ -5365,6 +5365,11 @@ export interface components {
              * @description De un cliente, su nombre; de un documento, el de su cliente.
              */
             customer_name: string | null;
+            /**
+             * Supplier Name
+             * @description De un proveedor, su nombre; de una compra, el de su proveedor.
+             */
+            supplier_name: string | null;
             /**
              * Quote Status
              * @description Estado del presupuesto de la app, si lo devolvió una herramienta.
@@ -5391,8 +5396,8 @@ export interface components {
          *
          *     Los parámetros son los que recibió la herramienta, con los datos reales:
          *     fechas ISO, valores de lista por su código, textos como los escribió el
-         *     usuario y cada referencia a un cliente como su entidad (nunca `c1`). Los
-         *     vacíos no salen.
+         *     usuario y cada referencia a un cliente o a un proveedor como su entidad
+         *     (nunca `c1`). Los vacíos no salen.
          */
         ChatStepOut: {
             /**

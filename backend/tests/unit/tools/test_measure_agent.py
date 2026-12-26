@@ -35,15 +35,14 @@ from measure_agent import (
     AgentCase,
     Budget,
     ConversationRun,
-    Customer,
     DemoMaps,
     ExecutedCall,
     MeasureError,
+    Party,
     Spend,
     TurnTrace,
     check_estimate,
     check_pilot,
-    customer_matches,
     expected_calls,
     figures_in,
     find_prices,
@@ -55,6 +54,7 @@ from measure_agent import (
     model_invented_figures,
     params_score,
     parse_case,
+    party_matches,
     pilot_subset,
     prompt_leaks,
     refuse_paid_run,
@@ -74,15 +74,17 @@ from synthetic.model import Trade
 SPAIN = ZoneInfo("Europe/Madrid")
 CUSTOMER = UUID(int=1)
 HOMONYM = UUID(int=2)
+SUPPLIER = UUID(int=3)
 DOC = UUID(int=10)
 QUOTE = UUID(int=20)
 MAPS = DemoMaps(
     documents={DOC: "electricista/doc-900"},
     quotes={QUOTE: "electricista/presupuesto/P-2026-0001"},
     customers={
-        CUSTOMER: Customer(name="Comunidad Inventada 1", tax_id=None),
-        HOMONYM: Customer(name="José Pérez", tax_id="00000000T"),
+        CUSTOMER: Party(name="Comunidad Inventada 1", tax_id=None),
+        HOMONYM: Party(name="José Pérez", tax_id="00000000T"),
     },
+    suppliers={SUPPLIER: Party(name="Comunidad Inventada 1", tax_id=None)},
 )
 OK_ENV = {EVAL_API_KEY_ENV: "clave-de-evaluacion-de-prueba"}
 APPROVED = "Borja, 2026-12-10"
@@ -240,11 +242,11 @@ def test_parametros_normalizados(expected, actual, ok):
 def test_el_cliente_se_compara_por_nombre_y_el_homonimo_por_nif():
     jose = MAPS.customers[HOMONYM]
 
-    assert customer_matches("jose perez", jose)
-    assert customer_matches({"name": "José Pérez", "tax_id": "00000000T"}, jose)
-    assert not customer_matches({"name": "José Pérez", "tax_id": "11111111H"}, jose)
-    assert not customer_matches("Otro", jose)
-    assert customer_matches(None, None)
+    assert party_matches("jose perez", jose)
+    assert party_matches({"name": "José Pérez", "tax_id": "00000000T"}, jose)
+    assert not party_matches({"name": "José Pérez", "tax_id": "11111111H"}, jose)
+    assert not party_matches("Otro", jose)
+    assert party_matches(None, None)
 
 
 def _call(**arguments: object) -> ExecutedCall:
@@ -273,6 +275,26 @@ def test_un_cliente_distinto_no_coincide():
     score = params_score(_case(), ["total_facturado"], [call], MAPS)
 
     assert (score.made, score.matched) == (1, 0)
+
+
+@pytest.mark.req("RNF-07")
+@pytest.mark.req("RN-14")
+@pytest.mark.parametrize(
+    ("resolved", "matched"),
+    [({"proveedor_id": SUPPLIER}, 1), ({"proveedor_id": CUSTOMER}, 0), ({}, 0)],
+)
+def test_un_proveedor_se_compara_con_los_proveedores_y_no_con_los_clientes(resolved, matched):
+    """En los datos de prueba, un cliente y un proveedor se llaman igual."""
+    case = _case(expected_params={"total_comprado": {"proveedor_id": "Comunidad Inventada 1"}})
+    call = ExecutedCall(tool="total_comprado", arguments={}, resolved=resolved)
+
+    assert params_score(case, ["total_comprado"], [call], MAPS).matched == matched
+
+
+@pytest.mark.req("RF-CO-03")
+def test_una_compra_citada_es_su_documento_importado():
+    assert MAPS.source(EntityRef(RefKind.PURCHASE, DOC)) == "electricista/doc-900"
+    assert MAPS.source(EntityRef(RefKind.PURCHASE, CUSTOMER)) is None
 
 
 TWO_PERIODS = {

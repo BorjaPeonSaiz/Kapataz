@@ -24,6 +24,7 @@ from kapataz.application.agent.invoice_drafters import (
 from kapataz.application.agent.llm_binding import LlmBinder, UnmeteredBinder
 from kapataz.application.agent.orchestrator import AgentOrchestrator
 from kapataz.application.agent.proposals import ProposalDesk
+from kapataz.application.agent.purchase_tools import purchase_executors
 from kapataz.application.agent.query_tools import query_executors
 from kapataz.application.agent.quote_drafter import QuoteProposalDrafter
 from kapataz.application.agent.similar_work import SimilarWorkExecutor
@@ -455,6 +456,7 @@ def build_agent(
     executors: dict[ToolName, ToolExecutor] = dict(
         query_executors(uow_factory, clock, suspicious_sources)
     )
+    executors.update(purchase_executors(uow_factory, suspicious_sources))
     if search is not None:
         executors[ToolName.SEARCH_SIMILAR_WORK] = SimilarWorkExecutor(search, agent_store)
     return AgentOrchestrator(

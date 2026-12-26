@@ -20,7 +20,7 @@ Create Date: 2026-12-04
   - Texto en español sin acentos (``public.kapataz_es``, la configuración de
     la búsqueda, migración 0015) sobre ``invoice_lines.description`` y
     ``historical_lines.description``, con GIN, para ``precio_habitual``. La
-    expresión es la de ``billing_queries.description_vector``: si cambia en
+    expresión es la de ``bounded_queries.description_vector``: si cambia en
     un sitio y no en el otro, PostgreSQL deja de usar el índice.
 
 Sin cambios de permisos ni de RLS: las tablas ya tienen su política.

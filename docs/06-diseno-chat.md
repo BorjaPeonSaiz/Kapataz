@@ -135,8 +135,9 @@ Bajo el texto de cada respuesta que citó entidades; si no citó ninguna (una pr
 
 - Contenedor: `<section aria-label>` con `h3` visual «Fuentes» (`text-sm`, `text-muted`) y `<ul>` sin viñetas.
 - **Fila con enlace (documento del histórico, factura emitida y presupuesto).** `router-link` a `/documentos/:id`, `/facturas/:id` o `/presupuestos/:id`; toda la fila es el objetivo (≥ 44 px), texto `text-primary` con subrayado y chevron al final. El documento del histórico lleva además `BaseBadge tone="neutral"` «Del histórico» (decisión 3 de 05), y un presupuesto en borrador, `BaseBadge tone="draft"` «Borrador» (borde discontinuo, se entiende sin leer). Nombre accesible: «Factura 2025-014, Reformas López, 14/03/2025, Del histórico»; con la insignia «Borrador», también la dice. Enfocar y pasar el puntero cambia el subrayado y el color de fondo (`surface-alt`) y muestra el anillo de foco. La factura y el presupuesto enlazan desde la fase 2.8a del Bloque 8 (`docs/08` §12.2, CA-FA-54); hasta entonces no tenían pantalla y eran texto.
-- **Fila sin enlace (cliente).** `<li>` con texto en `text-text`, sin subrayado, sin chevron, sin cambio al pasar el puntero ni al tocar, sin `tabindex`. Icono pequeño (`text-muted`, `aria-hidden`), como en las filas con enlace: candado para factura emitida con Kapataz (coherente con 05: el candado es de la factura emitida), documento para presupuesto y documento del histórico, persona para cliente.
-- **Etiquetas:** «Factura {número}», «Presupuesto {número}», «Cliente: {nombre}»; segunda línea «{cliente} · {fecha}». Fecha `dd/mm/aaaa` con el módulo de formato (`lib/format`). Textos largos se parten en 2 líneas (`break-words`); nunca se recortan con puntos suspensivos.
+- **Compra** (Bloque 9b, RF-CM-03, RF-CM-04): enlaza a `/documentos/:id`, con «Factura», «Albarán» o «Presupuesto o tarifa» y su número, «{proveedor} · {fecha}» debajo y la insignia «Compra» de `docs/10` §4 (`tone="progress"`, carrito), nunca «Del histórico». Nombre accesible: «Albarán ALB-77, Suministros Pérez, 20/05/2026, Compra».
+- **Fila sin enlace (cliente y proveedor).** `<li>` con texto en `text-text`, sin subrayado, sin chevron, sin cambio al pasar el puntero ni al tocar, sin `tabindex`. Icono pequeño (`text-muted`, `aria-hidden`), como en las filas con enlace: candado para factura emitida con Kapataz (coherente con 05: el candado es de la factura emitida), documento para presupuesto y documento del histórico, persona para cliente.
+- **Etiquetas:** «Factura {número}», «Presupuesto {número}», «Cliente: {nombre}», «Proveedor: {nombre}»; segunda línea «{cliente} · {fecha}». Fecha `dd/mm/aaaa` con el módulo de formato (`lib/format`). Textos largos se parten en 2 líneas (`break-words`); nunca se recortan con puntos suspensivos.
 - **Límite visual:** se muestran 5. Si hay más, botón secundario de 44 px «Ver las {n} fuentes» (`aria-expanded`) que muestra el resto sin mover el foco. Si el servidor dice que ni siquiera envió todas: línea `text-muted` «Hay más documentos de los que se muestran aquí.»
 - **Orden:** el del servidor (aparición en el turno). Sin números `[1]` en el texto de la respuesta en este bloque: el modelo no escribe citas; el bloque «Fuentes» es la cita.
 - **Nunca** se pinta una fuente en un mensaje cortado ni en uno anterior a la recarga de la pestaña que no las guardó (ver 8).
@@ -161,14 +162,15 @@ Solo bajo respuestas con al menos una herramienta de consulta usada en este turn
 | Parámetro (herramientas) | Etiqueta | Valor |
 |---|---|---|
 | `cliente_id` (total_facturado, listar_facturas, listar_presupuestos, pendientes_de_cobro) | cliente | El **nombre** del cliente. Nunca `c1` ni un id. Si no hay nombre disponible: «un cliente». Ausente: no se muestra la fila (en `total_facturado` y `pendientes_de_cobro`, «todos los clientes») |
+| `proveedor_id` (total_comprado, precio_de_coste) | proveedor | Como el cliente: su **nombre**, nunca `v1`; sin nombre, «un proveedor». Ausente: «todos los proveedores» |
 | `desde`, `hasta` | periodo | `1 ene – 31 mar 2026`. Mismo año: el año una sola vez, al final. Distinto año: `15 nov 2025 – 31 mar 2026`. Solo `desde`: «desde el 1 ene 2026». Solo `hasta`: «hasta el 31 mar 2026». Ninguno: «todo el histórico». Meses abreviados con `Intl` es-ES; sin reglas especiales para meses o trimestres enteros |
-| `agrupar_por` | agrupado por | mes · trimestre · año · cliente (`anio` se muestra «año») |
+| `agrupar_por` | agrupado por | mes · trimestre · año · cliente · proveedor (`anio` se muestra «año») |
 | `limite` | cuántos | Ranking: «los {n} primeros». Listados: «hasta {n}» |
 | `origen` | de dónde | `emitidas` → «emitidas con Kapataz»; `historico` → «importadas de tu histórico». Ausente: «todas» |
 | `estado` (presupuestos) | estado | `pendientes_de_respuesta` → «pendientes de respuesta»; `aceptados` → «aceptados»; `rechazados` → «rechazados»; `borradores` → «borradores» |
 | `solo_vencidas` | solo | «las vencidas» si es verdadero; falso o ausente: no se muestra |
-| `texto` (buscar_clientes) | nombre buscado | Texto entre comillas angulares: «Reformas Lóp». Sin recortar; 2 líneas con `break-words` |
-| `concepto` (precio_habitual) | trabajo o material | Texto entre comillas angulares |
+| `texto` (buscar_clientes, buscar_proveedores) | nombre buscado | Texto entre comillas angulares: «Reformas Lóp». Sin recortar; 2 líneas con `break-words` |
+| `concepto` (precio_habitual, precio_de_coste) | trabajo o material | Texto entre comillas angulares |
 | `descripcion` (trabajos parecidos) | trabajo buscado | Texto entre comillas angulares |
 | Importes (herramientas de escritura, Bloque 7) | según la etiqueta del campo | Con el módulo de formato (`Intl` es-ES, `tabular-nums`, sufijo « €», millares a partir de cinco cifras como en 05); la SPA no calcula ni redondea |
 
@@ -257,6 +259,9 @@ Convención: `chat.*`, que amplía el bloque actual. Tuteo, frases cortas, sin e
 | `chat.tool.listQuotes` | Consultando tus presupuestos… |
 | `chat.tool.outstandingPayments` | Consultando lo que te deben… |
 | `chat.tool.searchSimilarWork` | Buscando trabajos parecidos… |
+| `chat.tool.searchSuppliers` | Buscando en tus proveedores… |
+| `chat.tool.totalPurchased` | Consultando tus compras… |
+| `chat.tool.costPrice` | Consultando lo que pagas… |
 | `chat.tool.propose` | Preparando una propuesta… |
 | `chat.tool.unknown` | Consultando tus datos… |
 | `chat.unanswered` | No se ha podido responder a este mensaje. |
@@ -306,6 +311,9 @@ Convención: `chat.*`, que amplía el bloque actual. Tuteo, frases cortas, sin e
 | `chat.sources.invoice` | Factura {number} |
 | `chat.sources.quote` | Presupuesto {number} |
 | `chat.sources.customer` | Cliente: {name} |
+| `chat.sources.supplier` | Proveedor: {name} |
+| `chat.sources.deliveryNote` | Albarán {number} |
+| `chat.sources.offer` | Presupuesto o tarifa {number} |
 | `chat.sources.history` | Del histórico |
 | `chat.sources.draft` | Borrador |
 | `chat.sources.more` | Ver las {count} fuentes |
@@ -323,10 +331,16 @@ Convención: `chat.*`, que amplía el bloque actual. Tuteo, frases cortas, sin e
 | `chat.calc.step.listQuotes` | Lista de presupuestos |
 | `chat.calc.step.outstandingPayments` | Pendiente de cobro |
 | `chat.calc.step.searchSimilarWork` | Trabajos parecidos |
+| `chat.calc.step.searchSuppliers` | Búsqueda de proveedores |
+| `chat.calc.step.totalPurchased` | Total comprado |
+| `chat.calc.step.costPrice` | Precio de coste |
 | `chat.calc.step.unknown` | Consulta |
 | `chat.calc.param.customer` | cliente |
 | `chat.calc.param.customerAll` | todos los clientes |
 | `chat.calc.param.customerUnknown` | un cliente |
+| `chat.calc.param.supplier` | proveedor |
+| `chat.calc.param.supplierAll` | todos los proveedores |
+| `chat.calc.param.supplierUnknown` | un proveedor |
 | `chat.calc.param.period` | periodo |
 | `chat.calc.param.periodFrom` | desde el {date} |
 | `chat.calc.param.periodTo` | hasta el {date} |
@@ -336,6 +350,7 @@ Convención: `chat.*`, que amplía el bloque actual. Tuteo, frases cortas, sin e
 | `chat.calc.param.groupBy.quarter` | trimestre |
 | `chat.calc.param.groupBy.year` | año |
 | `chat.calc.param.groupBy.customer` | cliente |
+| `chat.calc.param.groupBy.supplier` | proveedor |
 | `chat.calc.param.limit` | cuántos |
 | `chat.calc.param.limitTop` | los {n} primeros |
 | `chat.calc.param.limitUpTo` | hasta {n} |
@@ -403,9 +418,10 @@ Comprobables con pruebas de componente y de la vista (`qa-testing`). Se citan co
 **Fuentes**
 - CA-CH-23. Cada respuesta con fuentes muestra «Fuentes» y una lista; sin fuentes, no hay encabezado ni lista.
 - CA-CH-24. Una fuente de documento del histórico es un `<a href="/documentos/{id}">` con su insignia «Del histórico»; su nombre accesible incluye número, cliente y fecha.
-- CA-CH-25. Una fuente de cliente no contiene `<a>`, no es enfocable, no tiene `role="link"` ni `cursor-pointer`, y no tiene chevron ni subrayado. Un presupuesto en borrador lleva la insignia «Borrador». Desde la fase 2.8a del Bloque 8, la factura emitida y el presupuesto enlazan a su pantalla (CA-FA-54 de `docs/08`).
+- CA-CH-24b. Una fuente de compra es un enlace a `/documentos/{id}` con su clase, su proveedor y la insignia «Compra», y nunca lleva «Del histórico» (Bloque 9b).
+- CA-CH-25. Una fuente de cliente o de proveedor no contiene `<a>`, no es enfocable, no tiene `role="link"` ni `cursor-pointer`, y no tiene chevron ni subrayado. Un presupuesto en borrador lleva la insignia «Borrador». Desde la fase 2.8a del Bloque 8, la factura emitida y el presupuesto enlazan a su pantalla (CA-FA-54 de `docs/08`).
 - CA-CH-26. Con más de 5 fuentes se ven 5 y «Ver las {n} fuentes» (`aria-expanded`) muestra el resto sin perder el foco; con `sources_truncated` aparece la línea de «Hay más documentos…».
-- CA-CH-27. Ni el texto de la respuesta ni las fuentes muestran referencias internas (`c1`, `d3`, `f2`, `p1`) ni UUID.
+- CA-CH-27. Ni el texto de la respuesta ni las fuentes muestran referencias internas (`c1`, `d3`, `f2`, `p1`, `v1`, `m2`) ni UUID.
 
 **Panel**
 - CA-CH-28. Una respuesta con una o más herramientas usadas en esta carga muestra «Cómo lo he calculado», plegado (`aria-expanded="false"`) y sin contenido en el DOM. Una respuesta sin herramientas no lo muestra.

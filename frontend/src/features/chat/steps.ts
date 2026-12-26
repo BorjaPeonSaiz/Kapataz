@@ -1,5 +1,5 @@
 // «Cómo lo he calculado» (RF-CO-07): convierte los eventos `step` en filas legibles.
-// Solo presenta lo que el servidor ya resolvió (fechas ISO, códigos, el cliente por su nombre);
+// Solo presenta lo que el servidor ya resolvió (fechas ISO, códigos, el cliente o el proveedor por su nombre);
 // no calcula nada ni muestra nombres técnicos de herramienta o de parámetro.
 import { formatDateMedium, formatDateRange } from "@/lib/format";
 import type { ChatEntity, ChatStep } from "./sse";
@@ -20,6 +20,7 @@ export interface StepView {
 }
 
 const TOOLS_WITH_ALL_CUSTOMERS = new Set(["total_facturado", "pendientes_de_cobro"]);
+const TOOLS_WITH_ALL_SUPPLIERS = new Set(["total_comprado", "precio_de_coste"]);
 const TOOLS_WITH_PERIOD = new Set([
   "total_facturado",
   "ranking_clientes",
@@ -32,6 +33,7 @@ const GROUP_BY: Record<string, string> = {
   trimestre: "quarter",
   anio: "year",
   cliente: "customer",
+  proveedor: "supplier",
 };
 const ORIGIN: Record<string, string> = { emitidas: "issued", historico: "historical" };
 const STATUS: Record<string, string> = {
@@ -64,6 +66,15 @@ function rowsOf(step: ChatStep, t: Translate): StepRow[] {
     rows.push({ label: p("customer"), value: name || p("customerUnknown") });
   } else if (TOOLS_WITH_ALL_CUSTOMERS.has(step.tool)) {
     rows.push({ label: p("customer"), value: p("customerAll") });
+  }
+
+  // proveedor
+  const supplier = args.proveedor_id;
+  if (supplier !== undefined) {
+    const name = isEntity(supplier) ? supplier.supplier_name : null;
+    rows.push({ label: p("supplier"), value: name || p("supplierUnknown") });
+  } else if (TOOLS_WITH_ALL_SUPPLIERS.has(step.tool)) {
+    rows.push({ label: p("supplier"), value: p("supplierAll") });
   }
 
   // periodo

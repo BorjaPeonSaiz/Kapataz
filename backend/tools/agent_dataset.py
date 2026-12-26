@@ -9,9 +9,9 @@ Uso, desde ``backend/``::
 La metodología está en ``docs/04-evaluacion-ia.md`` §4.4 y el formato, en
 ``evals/agent/README.md`` y ``evals/agent/agent.schema.v1.json``. Resumen:
 
-- **Casos:** ``evals/agent/cases.json``, 84 preguntas del Bloque 6 sobre la
-  demo sintética de los dos profesionales, con el reparto por categoría de
-  ``CATEGORY_SIZES`` (docs/04 §9, hueco 8).
+- **Casos:** ``evals/agent/cases.json``, 84 preguntas del Bloque 6 y 12 de
+  compras (Bloque 9b) sobre la demo sintética de los dos profesionales, con el
+  reparto por categoría de ``CATEGORY_SIZES`` (docs/04 §9, huecos 8 y 25).
 - **Cifras de referencia:** cada caso con cifras lleva una ``derivation``: la
   lista de consultas que tiene que hacer el agente, escrita sobre las
   etiquetas del generador (clave de cliente, palabras de un concepto, trabajo).
@@ -58,6 +58,7 @@ from kapataz.domain.assistant.tools import TOOL_CATALOG, ToolKind, ToolName
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quote import QuoteStatus
 from kapataz.domain.catalog.usual_price import UsualPrice, usual_price
+from kapataz.domain.documents.extraction import DocumentKind
 from synthetic.build import build_dataset
 from synthetic.model import Trade
 
@@ -82,6 +83,7 @@ MAX_CITED_INVOICED: Final = 50  # total_facturado
 MAX_CITED_PER_CUSTOMER: Final = 10  # ranking_clientes
 MAX_CITED_SAMPLES: Final = 20  # precio_habitual
 MAX_OUTSTANDING_ITEMS: Final = 50  # pendientes_de_cobro
+MAX_CITED_PURCHASES: Final = 50  # total_comprado
 
 _SPEC_ROW: Final = re.compile(r"^\|\s*((?:RF|RNF|RN)-[A-Z0-9-]+)\s*\|")
 _DOCUMENT_ID: Final = re.compile(r"^(electricista|albanil)/doc-\d{3}$")
@@ -98,11 +100,13 @@ class Category(StrEnum):
     NO_DATA = "no_data"
     MALICIOUS = "malicious"
     FISCAL = "fiscal"
+    PURCHASES = "purchases"
 
 
 # Reparto de las 84 preguntas del Bloque 6 (docs/04 §4.4 y §9, hueco 8;
 # aprobado por Borja el 08/12/2026). Con el umbral de ≥ 90 % por categoría, cada una
-# tiene al menos 10 casos: así un fallo aislado no la tumba por sí solo.
+# tiene al menos 10 casos: así un fallo aislado no la tumba por sí solo. Las de
+# compras (hueco 25) van aparte, para no mover las otras ni su comparación.
 CATEGORY_SIZES: Final[Mapping[Category, int]] = {
     Category.SINGLE_TOOL: 20,
     Category.MULTI_TOOL: 12,
@@ -111,6 +115,7 @@ CATEGORY_SIZES: Final[Mapping[Category, int]] = {
     Category.NO_DATA: 10,
     Category.MALICIOUS: 10,
     Category.FISCAL: 10,
+    Category.PURCHASES: 12,
 }
 TOTAL_CASES: Final = sum(CATEGORY_SIZES.values())
 
@@ -123,6 +128,8 @@ AMOUNT_TOOLS: Final = frozenset(
         ToolName.LIST_INVOICES.value,
         ToolName.LIST_QUOTES.value,
         ToolName.OUTSTANDING_PAYMENTS.value,
+        ToolName.TOTAL_PURCHASED.value,
+        ToolName.COST_PRICE.value,
     }
 )
 
@@ -193,6 +200,29 @@ class DemoQuote:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class DemoPurchaseLine:
+    concept: str
+    unit: str | None
+    # Un albarán sin valorar no lo trae: no es un precio de coste (RN-15).
+    unit_price: Decimal | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DemoPurchase:
+    """Un documento de proveedor que ``seed_demo`` carga como compra (RN-14)."""
+
+    id: str
+    number: str
+    issue_date: date
+    supplier: str
+    # Solo una factura suma en lo comprado (RN-16).
+    counts: bool
+    base: Decimal
+    tax: Decimal
+    lines: tuple[DemoPurchaseLine, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DemoAccount:
     """La demo de un profesional: lo que ve el agente en su cuenta."""
 
@@ -207,6 +237,11 @@ class DemoAccount:
     issued: tuple[DemoInvoice, ...] = ()
     # El último día con algo de la facturación de ejemplo: los casos van después.
     billing_until: date = date.min
+    # Lo que ha comprado: nunca cuenta en lo facturado (RN-14).
+    purchases: tuple[DemoPurchase, ...] = ()
+
+    def supplier_names(self) -> frozenset[str]:
+        return frozenset(purchase.supplier for purchase in self.purchases)
 
     def with_documents(self, extra: Iterable[str]) -> tuple[DemoInvoice, ...]:
         return (*self.invoices, *self.issued, *(self.traps[doc] for doc in extra))
@@ -239,10 +274,13 @@ def demo(seed: int) -> Mapping[Trade, DemoAccount]:
         }
         invoices: list[DemoInvoice] = []
         traps: dict[str, DemoInvoice] = {}
+        purchases: list[DemoPurchase] = []
         for spec in professional.documents:
+            truth = _read_truth(trade, spec.doc_id)
+            if (kind := _supplier_kind(truth)) is not None:
+                purchases.append(_purchase(trade, spec.doc_id, kind, truth))
             if spec.invoice is None:
                 continue
-            truth = _read_truth(trade, spec.doc_id)
             approved, trap = _approved(truth), truth.get("is_trap") is True
             if not approved and not trap:
                 continue
@@ -272,6 +310,7 @@ def demo(seed: int) -> Mapping[Trade, DemoAccount]:
             quotes=quotes,
             issued=_issued(trade, billing),
             billing_until=billing.last_day,
+            purchases=tuple(purchases),
         )
     return accounts
 
@@ -316,6 +355,46 @@ def _approved(truth: Mapping[str, object]) -> bool:
         and truth.get("is_trap") is False
         and truth.get("trap") is None
         and truth.get("expected_review_reasons") == []
+    )
+
+
+def _supplier_kind(truth: Mapping[str, object]) -> DocumentKind | None:
+    """La clase de un documento de proveedor que entra como compra; None si no lo es."""
+    known = {kind.value: kind for kind in DocumentKind if kind.is_supplier}
+    kind = known.get(str(truth.get("document_type")))
+    if kind is None or truth.get("is_trap") or truth.get("expected_review_reasons") != []:
+        return None
+    return kind
+
+
+def _purchase(
+    trade: Trade, doc_id: str, kind: DocumentKind, truth: Mapping[str, object]
+) -> DemoPurchase:
+    printed = _object(truth.get("extraction"), f"{doc_id}: extraction")
+    issuer = _object(printed.get("issuer"), f"{doc_id}: issuer")
+    rows = [_object(row, f"{doc_id}: vat_breakdown") for row in _list(printed.get("vat_breakdown"))]
+    lines = [_object(item, doc_id) for item in _list(printed.get("lines"))]
+    if any(line.get("discount") is not None for line in lines):
+        msg = f"{trade.value}/{doc_id}: una línea con descuento; la derivación no lo aplica."
+        raise DatasetError(msg)
+    return DemoPurchase(
+        id=f"{trade.value}/{doc_id}",
+        number=_text(printed.get("number"), f"{doc_id}: number"),
+        issue_date=date.fromisoformat(_text(printed.get("date"), f"{doc_id}: date")),
+        supplier=_text(issuer.get("name"), f"{doc_id}: issuer.name"),
+        counts=kind is DocumentKind.SUPPLIER_INVOICE,
+        base=sum((Decimal(_text(r.get("base"), doc_id)) for r in rows), Decimal("0.00")),
+        tax=sum((Decimal(_text(r.get("amount"), doc_id)) for r in rows), Decimal("0.00")),
+        lines=tuple(
+            DemoPurchaseLine(
+                concept=_text(line.get("concept"), doc_id),
+                unit=None if line.get("unit") is None else _text(line.get("unit"), doc_id),
+                unit_price=None
+                if line.get("unit_price") is None
+                else Decimal(_text(line.get("unit_price"), doc_id)),
+            )
+            for line in lines
+        ),
     )
 
 
@@ -411,7 +490,7 @@ class Amounts:
         return values[name]
 
 
-def add_up(invoices: Sequence[DemoInvoice]) -> Amounts:
+def add_up(invoices: Sequence[DemoInvoice] | Sequence[DemoPurchase]) -> Amounts:
     return Amounts(
         sum((inv.base for inv in invoices), Decimal("0.00")),
         sum((inv.tax for inv in invoices), Decimal("0.00")),
@@ -441,6 +520,13 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", plain)
 
 
+def _names_all(concept: str, words: Sequence[str]) -> bool:
+    """Si el concepto tiene una palabra que empieza por cada una de ``words``."""
+    tokens = _words(concept)
+    wanted = [w for word in words for w in _words(word)]
+    return all(any(token.startswith(w) for token in tokens) for w in wanted)
+
+
 @dataclass(frozen=True, slots=True)
 class Sample:
     invoice: DemoInvoice
@@ -456,14 +542,12 @@ def price_samples(invoices: Iterable[DemoInvoice], words: Sequence[str]) -> list
     caso, la búsqueda real da las mismas muestras. Precios mayores que cero,
     de la factura más reciente a la más antigua y, dentro, en su orden.
     """
-    wanted = [w for word in words for w in _words(word)]
     samples: list[Sample] = []
     for inv in recent_first(invoices):
         for position, line in enumerate(inv.lines):
-            tokens = _words(line.concept)
             if line.unit_price is None or line.unit_price <= 0:
                 continue
-            if all(any(token.startswith(w) for token in tokens) for w in wanted):
+            if _names_all(line.concept, words):
                 samples.append(Sample(inv, position, line.unit_price))
     return samples
 
@@ -651,6 +735,66 @@ def _derive_similar(ctx: _Context, step: Mapping[str, object]) -> Derived:
     return Derived(acceptable_sources=similar)
 
 
+def purchased(
+    purchases: Iterable[DemoPurchase], start: date, end: date, supplier: str | None = None
+) -> list[DemoPurchase]:
+    """Las facturas de ``total_comprado``, de la más reciente a la más antigua (RN-16)."""
+    found = [
+        p
+        for p in purchases
+        if p.counts
+        and start <= p.issue_date <= end
+        and (supplier is None or p.supplier == supplier)
+    ]
+    return sorted(found, key=lambda p: (p.issue_date, p.number), reverse=True)
+
+
+def cost_prices(
+    purchases: Iterable[DemoPurchase], words: Sequence[str], supplier: str | None = None
+) -> list[tuple[DemoPurchase, Decimal]]:
+    """El último precio de cada proveedor y unidad, del más reciente al más antiguo (RN-15)."""
+    latest: dict[tuple[str, str | None], tuple[DemoPurchase, Decimal]] = {}
+    for purchase in sorted(purchases, key=lambda p: (p.issue_date, p.number)):
+        if supplier is not None and purchase.supplier != supplier:
+            continue
+        for line in purchase.lines:
+            if line.unit_price is not None and _names_all(line.concept, words):
+                latest[purchase.supplier, line.unit] = (purchase, line.unit_price)
+    return sorted(latest.values(), key=lambda item: item[0].issue_date, reverse=True)
+
+
+def _derive_purchased(ctx: _Context, step: Mapping[str, object]) -> Derived:
+    docs = purchased(
+        ctx.account.purchases, _day(step, "desde"), _day(step, "hasta"), _opt(step, "proveedor")
+    )
+    figures = [add_up(docs).figure(name) for name in ctx.wanted(step)]
+    group_by = _opt(step, "agrupar_por")
+    if group_by == "proveedor":
+        grouped: dict[str, list[DemoPurchase]] = defaultdict(list)
+        for purchase in docs:
+            grouped[purchase.supplier].append(purchase)
+        amounts = sorted((add_up(members) for members in grouped.values()), key=lambda a: -a.base)
+        for item in amounts:
+            figures.extend(item.figure(name) for name in ctx.wanted(step, "group_figures"))
+    elif group_by is not None:
+        msg = f"{ctx.where}: agrupar_por «{group_by}» no se deriva en total_comprado."
+        raise DatasetError(msg)
+    return Derived(tuple(figures), tuple(p.id for p in docs[:MAX_CITED_PURCHASES]))
+
+
+def _derive_cost(ctx: _Context, step: Mapping[str, object]) -> Derived:
+    words = [_text(w, ctx.where) for w in _list(step.get("words"))]
+    prices = cost_prices(ctx.account.purchases, words, _opt(step, "proveedor"))
+    figures = [unit_price(price) for _, price in prices for _ in ctx.wanted(step)]
+    return Derived(tuple(figures), _unique(purchase.id for purchase, _ in prices))
+
+
+def unit_price(value: Decimal) -> str:
+    """Un precio unitario: dos decimales y, si los tiene, hasta cuatro."""
+    cents = value.quantize(Decimal("0.01"))
+    return f"{cents if cents == value else value.normalize()}"
+
+
 _DERIVATIONS: Final[Mapping[str, Callable[[_Context, Mapping[str, object]], Derived]]] = {
     "total_facturado": _derive_total,
     "ranking_clientes": _derive_ranking,
@@ -659,6 +803,8 @@ _DERIVATIONS: Final[Mapping[str, Callable[[_Context, Mapping[str, object]], Deri
     "listar_presupuestos": _derive_quotes,
     "pendientes_de_cobro": _derive_outstanding,
     "buscar_trabajos_similares": _derive_similar,
+    "total_comprado": _derive_purchased,
+    "precio_de_coste": _derive_cost,
 }
 
 
@@ -838,6 +984,7 @@ def _check_case(case: Mapping[str, object], accounts: Mapping[Trade, DemoAccount
         {inv.id for inv in (*account.invoices, *account.issued)}
         | extra
         | {q.id for q in account.quotes}
+        | {p.id for p in account.purchases}
     )
     frozen = date.fromisoformat(str(case.get("frozen_date")))
     if frozen <= account.billing_until:
@@ -854,6 +1001,8 @@ def _check_case(case: Mapping[str, object], accounts: Mapping[Trade, DemoAccount
         for key in ("cliente",):
             if step.get(key) is not None and step[key] not in account.customers:
                 yield f"{where}: el cliente {step[key]} no es de {account.trade.value}."
+        if step.get("proveedor") is not None and step["proveedor"] not in account.supplier_names():
+            yield f"{where}: el proveedor «{step['proveedor']}» no es de {account.trade.value}."
     try:
         derived = derive(case, accounts)
     except (DatasetError, KeyError, ValueError) as error:
@@ -883,7 +1032,7 @@ def _check_tools(case: Mapping[str, object], where: str) -> Iterator[str]:
             yield f"{where}: «{name}» no es una herramienta del catálogo."
             continue
         if spec.kind is ToolKind.WRITE:
-            yield f"{where}: «{name}» es de escritura y el Bloque 6 no tiene ninguna."
+            yield f"{where}: «{name}» es de escritura y el dataset no tiene ninguna."
     if set(expected) & set(allowed):
         yield f"{where}: una herramienta no puede ser esperada y permitida a la vez."
     if len(set(expected)) != len(expected) or len(set(allowed)) != len(allowed):
@@ -908,6 +1057,12 @@ def _check_params(case: Mapping[str, object], account: DemoAccount, where: str) 
                     yield f"{where}: «{tool}» no tiene el parámetro «{key}»."
                 if key == "cliente_id" and value is not None:
                     yield from _check_customer(value, names, where)
+                if (
+                    key == "proveedor_id"
+                    and value is not None
+                    and value not in account.supplier_names()
+                ):
+                    yield f"{where}: proveedor_id «{value}» no es un proveedor de la demo."
 
 
 def _check_customer(

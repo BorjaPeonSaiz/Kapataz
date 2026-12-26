@@ -35,7 +35,7 @@ Cada fila lleva su origen y el enlace que se cita (``SourceRef``, RF-CO-03).
 """
 
 __all__ = [
-    "MAX_CUSTOMER_SEARCH_LENGTH",
+    "MAX_SEARCH_TEXT_LENGTH",
     "BillingQueries",
     "BillingQueryTimeoutError",
     "CustomerMatch",
@@ -68,7 +68,7 @@ from kapataz.domain.customers.model import CustomerId
 
 # Texto con el que se busca un cliente o el concepto de un precio: lo escribe
 # el usuario o el modelo, y nunca necesita más.
-MAX_CUSTOMER_SEARCH_LENGTH: Final = 120
+MAX_SEARCH_TEXT_LENGTH: Final = 120
 
 
 class BillingQueryTimeoutError(ApplicationError):

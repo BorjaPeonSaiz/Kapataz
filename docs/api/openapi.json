@@ -499,10 +499,12 @@
                                             "customer",
                                             "document",
                                             "invoice",
-                                            "quote"
+                                            "quote",
+                                            "supplier",
+                                            "purchase"
                                           ],
                                           "title": "Kind",
-                                          "description": "`document`: documento importado del histórico (el único que se enlaza, a /documentos/{id}); `invoice`: factura emitida con la app; `quote`: presupuesto de la app; `customer`: cliente."
+                                          "description": "`document`: documento importado del histórico; `purchase`: compra. Los dos se enlazan a /documentos/{id}. `invoice`: factura emitida con la app; `quote`: presupuesto de la app; `customer`: cliente; `supplier`: proveedor."
                                         },
                                         "id": {
                                           "type": "string",
@@ -520,7 +522,9 @@
                                               "type": "string",
                                               "enum": [
                                                 "invoice",
-                                                "quote"
+                                                "quote",
+                                                "delivery_note",
+                                                "offer"
                                               ]
                                             },
                                             {
@@ -528,7 +532,7 @@
                                             }
                                           ],
                                           "title": "Document Type",
-                                          "description": "De un documento: factura o presupuesto. Null en un cliente."
+                                          "description": "De un documento: factura o presupuesto; de una compra, también albarán (`delivery_note`) u oferta (`offer`). Null en un cliente o un proveedor."
                                         },
                                         "number": {
                                           "anyOf": [
@@ -566,6 +570,18 @@
                                           "title": "Customer Name",
                                           "description": "De un cliente, su nombre; de un documento, el de su cliente."
                                         },
+                                        "supplier_name": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "title": "Supplier Name",
+                                          "description": "De un proveedor, su nombre; de una compra, el de su proveedor."
+                                        },
                                         "quote_status": {
                                           "anyOf": [
                                             {
@@ -598,6 +614,7 @@
                                         "number",
                                         "issue_date",
                                         "customer_name",
+                                        "supplier_name",
                                         "quote_status"
                                       ],
                                       "title": "ChatEntityOut",
@@ -644,7 +661,7 @@
                               "failed"
                             ],
                             "title": "ChatStepOut",
-                            "description": "Evento `step`: una consulta terminada, para «cómo lo he calculado» (RF-CO-07).\n\nLos parámetros son los que recibió la herramienta, con los datos reales:\nfechas ISO, valores de lista por su código, textos como los escribió el\nusuario y cada referencia a un cliente como su entidad (nunca `c1`). Los\nvacíos no salen."
+                            "description": "Evento `step`: una consulta terminada, para «cómo lo he calculado» (RF-CO-07).\n\nLos parámetros son los que recibió la herramienta, con los datos reales:\nfechas ISO, valores de lista por su código, textos como los escribió el\nusuario y cada referencia a un cliente o a un proveedor como su entidad\n(nunca `c1`). Los vacíos no salen."
                           }
                         },
                         "retry": {
@@ -2052,10 +2069,12 @@
                                         "customer",
                                         "document",
                                         "invoice",
-                                        "quote"
+                                        "quote",
+                                        "supplier",
+                                        "purchase"
                                       ],
                                       "title": "Kind",
-                                      "description": "`document`: documento importado del histórico (el único que se enlaza, a /documentos/{id}); `invoice`: factura emitida con la app; `quote`: presupuesto de la app; `customer`: cliente."
+                                      "description": "`document`: documento importado del histórico; `purchase`: compra. Los dos se enlazan a /documentos/{id}. `invoice`: factura emitida con la app; `quote`: presupuesto de la app; `customer`: cliente; `supplier`: proveedor."
                                     },
                                     "id": {
                                       "type": "string",
@@ -2073,7 +2092,9 @@
                                           "type": "string",
                                           "enum": [
                                             "invoice",
-                                            "quote"
+                                            "quote",
+                                            "delivery_note",
+                                            "offer"
                                           ]
                                         },
                                         {
@@ -2081,7 +2102,7 @@
                                         }
                                       ],
                                       "title": "Document Type",
-                                      "description": "De un documento: factura o presupuesto. Null en un cliente."
+                                      "description": "De un documento: factura o presupuesto; de una compra, también albarán (`delivery_note`) u oferta (`offer`). Null en un cliente o un proveedor."
                                     },
                                     "number": {
                                       "anyOf": [
@@ -2119,6 +2140,18 @@
                                       "title": "Customer Name",
                                       "description": "De un cliente, su nombre; de un documento, el de su cliente."
                                     },
+                                    "supplier_name": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "title": "Supplier Name",
+                                      "description": "De un proveedor, su nombre; de una compra, el de su proveedor."
+                                    },
                                     "quote_status": {
                                       "anyOf": [
                                         {
@@ -2151,6 +2184,7 @@
                                     "number",
                                     "issue_date",
                                     "customer_name",
+                                    "supplier_name",
                                     "quote_status"
                                   ],
                                   "title": "ChatEntityOut",
@@ -18726,12 +18760,14 @@
         "description": "Una entidad de la cuenta que ha usado el turno, con lo que ya se sabe de ella.\n\nTodo sale de lo que devolvieron las herramientas en el turno, sin otra\nconsulta: lo que ninguna dijo va a null.",
         "properties": {
           "kind": {
-            "description": "`document`: documento importado del histórico (el único que se enlaza, a /documentos/{id}); `invoice`: factura emitida con la app; `quote`: presupuesto de la app; `customer`: cliente.",
+            "description": "`document`: documento importado del histórico; `purchase`: compra. Los dos se enlazan a /documentos/{id}. `invoice`: factura emitida con la app; `quote`: presupuesto de la app; `customer`: cliente; `supplier`: proveedor.",
             "enum": [
               "customer",
               "document",
               "invoice",
-              "quote"
+              "quote",
+              "supplier",
+              "purchase"
             ],
             "title": "Kind",
             "type": "string"
@@ -18751,7 +18787,9 @@
               {
                 "enum": [
                   "invoice",
-                  "quote"
+                  "quote",
+                  "delivery_note",
+                  "offer"
                 ],
                 "type": "string"
               },
@@ -18759,7 +18797,7 @@
                 "type": "null"
               }
             ],
-            "description": "De un documento: factura o presupuesto. Null en un cliente.",
+            "description": "De un documento: factura o presupuesto; de una compra, también albarán (`delivery_note`) u oferta (`offer`). Null en un cliente o un proveedor.",
             "title": "Document Type"
           },
           "number": {
@@ -18798,6 +18836,18 @@
             "description": "De un cliente, su nombre; de un documento, el de su cliente.",
             "title": "Customer Name"
           },
+          "supplier_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "De un proveedor, su nombre; de una compra, el de su proveedor.",
+            "title": "Supplier Name"
+          },
           "quote_status": {
             "anyOf": [
               {
@@ -18828,6 +18878,7 @@
           "number",
           "issue_date",
           "customer_name",
+          "supplier_name",
           "quote_status"
         ],
         "title": "ChatEntityOut",
@@ -18875,7 +18926,7 @@
       },
       "ChatStepOut": {
         "additionalProperties": false,
-        "description": "Evento `step`: una consulta terminada, para «cómo lo he calculado» (RF-CO-07).\n\nLos parámetros son los que recibió la herramienta, con los datos reales:\nfechas ISO, valores de lista por su código, textos como los escribió el\nusuario y cada referencia a un cliente como su entidad (nunca `c1`). Los\nvacíos no salen.",
+        "description": "Evento `step`: una consulta terminada, para «cómo lo he calculado» (RF-CO-07).\n\nLos parámetros son los que recibió la herramienta, con los datos reales:\nfechas ISO, valores de lista por su código, textos como los escribió el\nusuario y cada referencia a un cliente o a un proveedor como su entidad\n(nunca `c1`). Los vacíos no salen.",
         "properties": {
           "tool": {
             "description": "Nombre del catálogo, el mismo del evento `tool`.",

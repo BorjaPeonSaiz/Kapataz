@@ -62,6 +62,9 @@ class ToolName(StrEnum):
     PROPOSE_INVOICE = "proponer_factura"
     PROPOSE_PAYMENT = "proponer_cobro"
     PROPOSE_CORRECTIVE_INVOICE = "proponer_rectificativa"
+    SEARCH_SUPPLIERS = "buscar_proveedores"
+    TOTAL_PURCHASED = "total_comprado"
+    COST_PRICE = "precio_de_coste"
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +117,9 @@ TOOL_CATALOG: Final[Mapping[ToolName, ToolSpec]] = MappingProxyType(
             ),
             _write(ToolName.PROPOSE_PAYMENT, "factura_id", "importe", "fecha", "forma"),
             _write(ToolName.PROPOSE_CORRECTIVE_INVOICE, "factura_id", "motivo", "importe_cobrado"),
+            _read(ToolName.SEARCH_SUPPLIERS),
+            _read(ToolName.TOTAL_PURCHASED, "proveedor_id", "desde", "hasta", "agrupar_por"),
+            _read(ToolName.COST_PRICE, "proveedor_id"),
         )
     }
 )

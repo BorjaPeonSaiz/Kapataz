@@ -1215,6 +1215,94 @@ def test_la_0030_no_se_deshace_con_documentos_de_proveedor(create_database):
     assert version == [("0030_compras_confirmadas",)]
 
 
+# --------------------------------------------- consultas de compras del agente (migración 0032)
+
+
+@pytest.mark.req("RF-CO-07")
+@pytest.mark.req("RF-CM-03")
+def test_la_0032_admite_las_consultas_de_compras_en_la_traza_y_se_deshace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0031_posible_duplicado")))
+    tenant_id, user_id, conversation_id, run_id = (uuid4() for _ in range(4))
+    ids: dict[str, object] = {
+        "t": tenant_id,
+        "u": user_id,
+        "c": conversation_id,
+        "r": run_id,
+    }
+
+    def step(position, tool):
+        return (
+            (
+                "INSERT INTO agent_steps (id, tenant_id, agent_run_id, position, iteration, tool, "
+                "allowed, valid, duration_ms, started_at) VALUES (gen_random_uuid(), :t, :r, "
+                ":p, 1, :tool, true, true, 1, now())"
+            ),
+            {"t": tenant_id, "r": run_id, "p": position, "tool": tool},
+        )
+
+    asyncio.run(
+        _owner_sql(
+            db,
+            _insert_tenant(tenant_id, "standard", None),
+            (
+                (
+                    "INSERT INTO users (id, tenant_id, email, password_hash, created_at) "
+                    "VALUES (:u, :t, 'usuario@ejemplo.test', 'x', now())"
+                ),
+                ids,
+            ),
+            (
+                (
+                    "INSERT INTO conversations (id, tenant_id, user_id, created_at, "
+                    "last_message_at) VALUES (:c, :t, :u, now(), now())"
+                ),
+                ids,
+            ),
+            (
+                (
+                    "INSERT INTO agent_runs (id, tenant_id, user_id, conversation_id, route, "
+                    "prompt_version, prompt_hash, started_at) "
+                    "VALUES (:r, :t, :u, :c, 'chat', 'v1', repeat('a', 64), now())"
+                ),
+                ids,
+            ),
+            step(0, "total_facturado"),
+        )
+    )
+    with pytest.raises(DBAPIError, match="ck_agent_steps_tool"):
+        asyncio.run(_owner_sql(db, step(1, "total_comprado")))
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0032_consultas_de_compras")))
+    added = ("buscar_proveedores", "total_comprado", "precio_de_coste")
+    asyncio.run(_owner_sql(db, *(step(n, tool) for n, tool in enumerate(added, start=1))))
+    with pytest.raises(DBAPIError, match="ck_agent_steps_tool"):
+        asyncio.run(_owner_sql(db, step(9, "otra")))
+
+    # Una con un resultado sospechoso: cierra las escrituras de su conversación (S6-06).
+    asyncio.run(
+        _owner_sql(
+            db,
+            (
+                (
+                    "UPDATE agent_steps SET suspicious = true, "
+                    """parameters = '{"desde": "2026-01-01"}' WHERE tool = 'precio_de_coste'"""
+                ),
+                {},
+            ),
+        )
+    )
+
+    # Al volver atrás se van las llamadas que la versión anterior no conoce, menos esa.
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0031_posible_duplicado")))
+    kept = "SELECT tool, suspicious, parameters::text FROM agent_steps ORDER BY position"
+    assert asyncio.run(_owner_sql(db, (kept, {}))) == [
+        ("total_facturado", False, "{}"),
+        ("listar_facturas", True, "{}"),
+    ]
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+
 # ------------------------------------- posible duplicado y listado de compras (migración 0031)
 
 

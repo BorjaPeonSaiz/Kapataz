@@ -134,6 +134,20 @@ Concreta la decisión sin cambiarla:
 - **El total del listado** suma solo facturas del proveedor y el periodo pedidos, aunque se filtre por otra clase (RN-16). La base de datos suma el desglose de cada factura, y una prueba compara el total con `purchase_totals`.
 - **Los proveedores entran en el diccionario de seudónimos** (ADR-030), con un tope de 10 000 como los clientes. `UnitOfWorkAccountDictionary` recibe por eso una `PurchaseUnitOfWork`.
 
+## Lo que fijó la fase 6 (migración 0032)
+
+Concreta la decisión sin cambiarla:
+
+- **Puerto aparte** (`PurchaseQueries`, en `PurchaseUnitOfWork`): los ejecutores de ventas no pueden leer compras ni al revés (RN-14). El de compras solo lo montan los tres ejecutores de lectura.
+- **`total_comprado`** suma facturas y resta abonos, con el mismo tope de 5.000 documentos que `total_facturado`: por encima no da un total parcial, pide acotar. Se desglosa por proveedor, mes, trimestre o año, con un máximo de 50 proveedores; el total los cuenta a todos y `hay_mas_grupos` avisa si falta alguno. Cita como mucho 50 facturas y avisa si hay más.
+- **`precio_de_coste`** busca primero la referencia exacta del artículo y, si no hay ninguna, las líneas con todas las palabras del concepto. Mira las 500 líneas valoradas más recientes (un albarán sin precios no ocupa sitio) y enseña como mucho 20 precios, uno por proveedor y unidad; si se queda algo fuera, lo dice (`hay_mas`). Cada precio va con su fecha, si es pagado u oferta, y su documento. Si ese proveedor tiene otro artículo que también encaja, lo dice (`hay_otros_articulos`).
+- **Precios de hasta cuatro decimales** («0,1234 €»): el marcador de cifras y la comprobación de lo que escribe el modelo los admiten igual que los importes (RN-02).
+- **Referencias propias para el modelo:** `v1` es un proveedor y `m1`, una compra. Ninguna herramienta de escritura las admite, así que una compra no puede ser el origen de los precios de un presupuesto (RN-15).
+- **El coste es interno también en el texto:** el prompt (versión 5) prohíbe escribirlo en una propuesta y el servidor lo comprueba (`proposal_texts.py`). En el asunto, la descripción, los conceptos y las unidades de un presupuesto o una factura rechaza los marcadores de cifras, los importes con moneda que no haya escrito el usuario y las cifras sin moneda que sean un precio de coste consultado en ese turno. **Límite:** no detecta un coste sin moneda consultado en un turno anterior ni uno escrito con letras; la tarjeta enseña el texto antes de confirmar.
+- **Datos ocultos en la búsqueda:** si `concepto` llega con un seudónimo de nombre, se restituye. Una referencia de artículo con forma de teléfono o de NIF no se restituye (P-06): la herramienta dice que no puede buscarla, en vez de responder que no hay compras.
+- **Sospechosos:** un proveedor cuenta como sospechoso si alguna de sus compras lo es, como los clientes. Tras un resultado así no se propone nada en la conversación (ADR-019).
+- **Fuentes en el chat:** una compra enlaza a su documento con su clase, su proveedor y la insignia «Compra» (`docs/06`, CA-CH-24b).
+
 ## Verificación
 
 Pruebas que se escriben en el bloque:

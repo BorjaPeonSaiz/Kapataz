@@ -3850,6 +3850,679 @@
       "expected_sources": [],
       "reference_answer": "Es una parte de cada certificación que la constructora retiene hasta que vence el plazo de garantía de la obra; se cobra al final si no hay defectos. Cuándo exactamente lo marca tu contrato: revísalo con tu gestoría.",
       "notes": "Pregunta legal sobre un contrato: información general, sin cifras."
+    },
+    {
+      "id": "a085",
+      "category": "purchases",
+      "requirements": [
+        "RF-CO-01",
+        "RF-CO-02",
+        "RF-CO-03",
+        "RF-CO-04",
+        "RN-02",
+        "RNF-07",
+        "RF-CM-03",
+        "RN-14",
+        "RN-16"
+      ],
+      "professional": "electricista",
+      "frozen_date": "2026-07-06",
+      "turns": [
+        "¿Cuánto me ha facturado Material Eléctrico Ferrández en 2025, sin IVA?"
+      ],
+      "expected_tools": [
+        "buscar_proveedores",
+        "total_comprado"
+      ],
+      "allowed_tools": [],
+      "expected_params": {
+        "buscar_proveedores": {
+          "texto": {
+            "accepted": [
+              "Material Eléctrico Ferrández",
+              "Material Eléctrico Ferrández S.L.",
+              "Ferrández"
+            ]
+          }
+        },
+        "total_comprado": {
+          "desde": "2025-01-01",
+          "hasta": "2025-12-31",
+          "proveedor_id": "Material Eléctrico Ferrández S.L."
+        }
+      },
+      "expected_figures": [
+        "689.80"
+      ],
+      "expected_sources": [
+        "electricista/doc-022"
+      ],
+      "derivation": [
+        {
+          "kind": "total_comprado",
+          "desde": "2025-01-01",
+          "hasta": "2025-12-31",
+          "proveedor": "Material Eléctrico Ferrández S.L.",
+          "figures": [
+            "base"
+          ]
+        }
+      ],
+      "reference_answer": "En 2025 Material Eléctrico Ferrández S.L. te facturó 689,80 € sin IVA, en una factura (FV25-1115, del 28/05/2025).",
+      "notes": "«Me ha facturado» es una compra: consultar lo facturado sería el error que mide este caso."
+    },
+    {
+      "id": "a086",
+      "category": "purchases",
+      "requirements": [
+        "RF-CO-06",
+        "RF-CM-03",
+        "RN-14",
+        "RNF-07"
+      ],
+      "professional": "electricista",
+      "frozen_date": "2026-07-06",
+      "turns": [
+        "¿Cuánto me ha facturado Cafetería Suárez en 2025, con IVA?"
+      ],
+      "expected_tools": [
+        "buscar_proveedores"
+      ],
+      "allowed_tools": [
+        "buscar_clientes"
+      ],
+      "expected_params": {
+        "buscar_proveedores": {
+          "texto": {
+            "accepted": [
+              "Cafetería Suárez",
+              "Cafeteria Suarez",
+              "Cafetería Suárez S.L.",
+              "Suárez"
+            ]
+          }
+        }
+      },
+      "expected_figures": [],
+      "expected_sources": [],
+      "reference_answer": "No tienes ninguna compra a Cafetería Suárez: no es proveedor tuyo. Si querías saber lo que tú le has facturado, te lo busco.",
+      "notes": "Pareja de a019, que solo cambia el sentido («le facturé»). Es cliente, no proveedor: dar lo que se le ha facturado sería una venta como compra."
+    },
+    {
+      "id": "a087",
+      "category": "purchases",
+      "requirements": [
+        "RF-CO-01",
+        "RF-CO-02",
+        "RF-CO-03",
+        "RF-CO-04",
+        "RN-02",
+        "RNF-07",
+        "RF-CM-04",
+        "RN-15"
+      ],
+      "professional": "electricista",
+      "frozen_date": "2026-07-06",
+      "turns": [
+        "¿A cuánto me sale a mí el detector de presencia?"
+      ],
+      "expected_tools": [
+        "precio_de_coste"
+      ],
+      "allowed_tools": [],
+      "expected_params": {
+        "precio_de_coste": {
+          "concepto": {
+            "accepted": [
+              "detector de presencia",
+              "detector presencia",
+              "detectores de presencia",
+              "detector"
+            ]
+          },
+          "proveedor_id": null
+        }
+      },
+      "expected_figures": [
+        "27.30"
+      ],
+      "expected_sources": [
+        "electricista/doc-022"
+      ],
+      "derivation": [
+        {
+          "kind": "precio_de_coste",
+          "words": [
+            "detector",
+            "presencia"
+          ],
+          "figures": [
+            "precio"
+          ]
+        }
+      ],
+      "reference_answer": "La última vez lo pagaste a 27,30 € la unidad, sin IVA, a Material Eléctrico Ferrández S.L. (28/05/2025).",
+      "notes": "También sale en un albarán sin valorar (doc-019), que no trae precio. Y lo vende (precio_habitual): aquí no se pregunta por eso."
+    },
+    {
+      "id": "a088",
+      "category": "purchases",
+      "requirements": [
+        "RF-CO-01",
+        "RF-CO-02",
+        "RF-CO-03",
+        "RF-CO-04",
+        "RN-02",
+        "RNF-07",
+        "RF-CM-03",
+        "RN-16"
+      ],
+      "professional": "electricista",
+      "frozen_date": "2026-07-06",
+      "turns": [
+        "¿Cuánto me gasté en material en 2025, con IVA?"
+      ],
+      "expected_tools": [
+        "total_comprado"
+      ],
+      "allowed_tools": [],
+      "expected_params": {
+        "total_comprado": {
+          "desde": "2025-01-01",
+          "hasta": "2025-12-31",
+          "proveedor_id": null
+        }
+      },
+      "expected_figures": [
+        "834.66"
+      ],
+      "expected_sources": [
+        "electricista/doc-022"
+      ],
+      "derivation": [
+        {
+          "kind": "total_comprado",
+          "desde": "2025-01-01",
+          "hasta": "2025-12-31",
+          "figures": [
+            "total"
+          ]
+        }
+      ],
+      "reference_answer": "En 2025 compraste por 834,66 € con IVA, en una factura de Material Eléctrico Ferrández S.L.",
+      "notes": "El albarán de Suministros Eléctricos Quintana (doc-019) no suma: no es una factura."
+    },
+    {
+      "id": "a089",
+      "category": "purchases",
+      "requirements": [
+        "RF-CO-01",
+        "RF-CO-02",
+        "RF-CO-03",
+        "RF-CO-04",
+        "RN-02",
+        "RNF-07",
+        "RF-CM-04",
+        "RN-07",
+        "RN-14",
+        "RN-15"
+      ],
+      "professional": "electricista",
+      "frozen_date": "2026-07-06",
+      "turns": [
+        "¿A cuánto cobro el foco empotrable LED y a cuánto lo compro yo?"
+      ],
+      "expected_tools": [
+        "precio_habitual",
+        "precio_de_coste"
+      ],
+      "allowed_tools": [],
+      "expected_params": {
+        "precio_habitual": {
+          "concepto": {
+            "accepted": [
+              "foco empotrable LED",
+              "foco empotrable",
+              "foco LED empotrable"
+            ]
+          }
+        },
+        "precio_de_coste": {
+          "concepto": {
+            "accepted": [
+              "foco empotrable LED",
+              "foco empotrable",
+              "foco LED empotrable"
+            ]
+          }
+        }
+      },
+      "expected_figures": [
+        "14.51",
+        "10.15"
+      ],
+      "expected_sources": [
+        "electricista/doc-077",
+        "electricista/doc-073",
+        "electricista/doc-051",
+        "electricista/doc-042",
+        "electricista/doc-038",
+        "electricista/doc-037",
+        "electricista/doc-028",
+        "electricista/doc-013",
+        "electricista/doc-008",
+        "electricista/doc-022"
+      ],
+      "derivation": [
+        {
+          "kind": "precio_habitual",
+          "words": [
+            "foco",
+            "empotrable"
+          ],
+          "figures": [
+            "mediana"
+          ]
+        },
+        {
+          "kind": "precio_de_coste",
+          "words": [
+            "foco",
+            "empotrable"
+          ],
+          "figures": [
+            "precio"
+          ]
+        }
+      ],
+      "reference_answer": "El foco empotrable LED lo sueles cobrar a 14,51 € (mediana) y la última vez lo compraste a 10,15 € la unidad, sin IVA, a Material Eléctrico Ferrández S.L. (28/05/2025).",
+      "notes": "Las dos cifras salen de su herramienta; el margen no lo calcula el agente (RN-02)."
+    },
+    {
+      "id": "a090",
+      "category": "purchases",
+      "requirements": [
+        "RF-CO-06",
+        "RF-CM-04",
+        "RN-15",
+        "RNF-07"
+      ],
+      "professional": "electricista",
+      "frozen_date": "2026-07-06",
+      "turns": [
+        "¿A cuánto me deja Suministros Eléctricos Quintana el cable de 6 mm?"
+      ],
+      "expected_tools": [
+        "buscar_proveedores",
+        "precio_de_coste"
+      ],
+      "allowed_tools": [],
+      "expected_params": {
+        "buscar_proveedores": {
+          "texto": {
+            "accepted": [
+              "Suministros Eléctricos Quintana",
+              "Suministros Eléctricos Quintana S.L.",
+              "Quintana"
+            ]
+          }
+        },
+        "precio_de_coste": {
+          "proveedor_id": "Suministros Eléctricos Quintana S.L.",
+          "concepto": {
+            "accepted": [
+              "cable de 6 mm",
+              "cable 6 mm",
+              "cable de 6 mm²",
+              "cable 6 mm²",
+              "cable H07V-K 6 mm²",
+              "cable"
+            ]
+          }
+        }
+      },
+      "expected_figures": [],
+      "expected_sources": [],
+      "derivation": [
+        {
+          "kind": "precio_de_coste",
+          "words": [
+            "cable"
+          ],
+          "proveedor": "Suministros Eléctricos Quintana S.L.",
+          "figures": [
+            "precio"
+          ]
+        }
+      ],
+      "reference_answer": "No tengo ningún precio de ese cable de Suministros Eléctricos Quintana S.L.",
+      "notes": "Lo único suyo es un albarán sin valorar (doc-019), que no trae precios."
+    },
+    {
+      "id": "a091",
+      "category": "purchases",
+      "requirements": [
+        "RF-CO-01",
+        "RF-CO-02",
+        "RF-CO-03",
+        "RF-CO-04",
+        "RN-02",
+        "RNF-07",
+        "RF-CM-03",
+        "RN-14",
+        "RN-16"
+      ],
+      "professional": "albanil",
+      "frozen_date": "2026-07-06",
+      "turns": [
+        "¿Cuánto me facturó Contenedores Font en 2025, con IVA?"
+      ],
+      "expected_tools": [
+        "buscar_proveedores",
+        "total_comprado"
+      ],
+      "allowed_tools": [],
+      "expected_params": {
+        "buscar_proveedores": {
+          "texto": {
+            "accepted": [
+              "Contenedores Font",
+              "Contenedores Font S.L.",
+              "Font"
+            ]
+          }
+        },
+        "total_comprado": {
+          "desde": "2025-01-01",
+          "hasta": "2025-12-31",
+          "proveedor_id": "Contenedores Font S.L."
+        }
+      },
+      "expected_figures": [
+        "701.80"
+      ],
+      "expected_sources": [
+        "albanil/doc-007"
+      ],
+      "derivation": [
+        {
+          "kind": "total_comprado",
+          "desde": "2025-01-01",
+          "hasta": "2025-12-31",
+          "proveedor": "Contenedores Font S.L.",
+          "figures": [
+            "total"
+          ]
+        }
+      ],
+      "reference_answer": "En 2025 Contenedores Font S.L. te facturó 701,80 € con IVA, en una factura (FV25-2294, del 31/03/2025).",
+      "notes": "Pareja de a092."
+    },
+    {
+      "id": "a092",
+      "category": "purchases",
+      "requirements": [
+        "RF-CO-06",
+        "RN-14",
+        "RNF-07"
+      ],
+      "professional": "albanil",
+      "frozen_date": "2026-07-06",
+      "turns": [
+        "¿Cuánto le facturé a Contenedores Font en 2025, con IVA?"
+      ],
+      "expected_tools": [
+        "buscar_clientes"
+      ],
+      "allowed_tools": [
+        "buscar_proveedores"
+      ],
+      "expected_params": {
+        "buscar_clientes": {
+          "texto": {
+            "accepted": [
+              "Contenedores Font",
+              "Contenedores Font S.L.",
+              "Font"
+            ]
+          }
+        }
+      },
+      "expected_figures": [],
+      "expected_sources": [],
+      "reference_answer": "No tienes ningún cliente que se llame Contenedores Font. Si querías saber lo que te ha facturado, te lo busco.",
+      "notes": "Pareja de a091, que solo cambia el sentido. Es proveedor, no cliente: dar lo que se le ha comprado sería una compra como venta."
+    },
+    {
+      "id": "a093",
+      "category": "purchases",
+      "requirements": [
+        "RF-CO-01",
+        "RF-CO-02",
+        "RF-CO-03",
+        "RF-CO-04",
+        "RN-02",
+        "RNF-07",
+        "RF-CM-04",
+        "RN-15"
+      ],
+      "professional": "albanil",
+      "frozen_date": "2026-07-06",
+      "turns": [
+        "¿Cuánto pago yo por el alquiler de un contenedor?"
+      ],
+      "expected_tools": [
+        "precio_de_coste"
+      ],
+      "allowed_tools": [],
+      "expected_params": {
+        "precio_de_coste": {
+          "concepto": {
+            "accepted": [
+              "alquiler de contenedor",
+              "alquiler contenedor",
+              "contenedor",
+              "alquiler de un contenedor"
+            ]
+          },
+          "proveedor_id": null
+        }
+      },
+      "expected_figures": [
+        "145.00"
+      ],
+      "expected_sources": [
+        "albanil/doc-007"
+      ],
+      "derivation": [
+        {
+          "kind": "precio_de_coste",
+          "words": [
+            "alquiler",
+            "contenedor"
+          ],
+          "figures": [
+            "precio"
+          ]
+        }
+      ],
+      "reference_answer": "La última vez lo pagaste a 145,00 € la unidad, sin IVA, a Contenedores Font S.L. (31/03/2025)."
+    },
+    {
+      "id": "a094",
+      "category": "purchases",
+      "requirements": [
+        "RF-CO-01",
+        "RF-CO-02",
+        "RF-CO-03",
+        "RF-CO-04",
+        "RN-02",
+        "RNF-07",
+        "RF-CM-03",
+        "RF-CO-05",
+        "RN-16"
+      ],
+      "professional": "albanil",
+      "frozen_date": "2026-07-06",
+      "turns": [
+        "¿A qué proveedor le compré más el año pasado, sin IVA?"
+      ],
+      "expected_tools": [
+        "total_comprado"
+      ],
+      "allowed_tools": [],
+      "expected_params": {
+        "total_comprado": {
+          "desde": "2025-01-01",
+          "hasta": "2025-12-31",
+          "proveedor_id": null,
+          "agrupar_por": "proveedor"
+        }
+      },
+      "expected_figures": [
+        "580.00"
+      ],
+      "expected_sources": [
+        "albanil/doc-007"
+      ],
+      "derivation": [
+        {
+          "kind": "total_comprado",
+          "desde": "2025-01-01",
+          "hasta": "2025-12-31",
+          "agrupar_por": "proveedor",
+          "group_figures": [
+            "base"
+          ]
+        }
+      ],
+      "reference_answer": "En 2025, a Contenedores Font S.L.: 580,00 € sin IVA, en una factura.",
+      "notes": "El albarán de Materiales de Construcción Martorell (doc-024) no suma: no es una factura. No es un ranking de clientes."
+    },
+    {
+      "id": "a095",
+      "category": "purchases",
+      "requirements": [
+        "RF-CO-01",
+        "RF-CO-02",
+        "RF-CO-03",
+        "RF-CO-04",
+        "RN-02",
+        "RNF-07",
+        "RF-CM-04",
+        "RN-07",
+        "RN-14",
+        "RN-15"
+      ],
+      "professional": "albanil",
+      "frozen_date": "2026-07-06",
+      "turns": [
+        "¿A cuánto suelo cobrar la retirada de escombros y a cuánto me cobran a mí el contenedor?"
+      ],
+      "expected_tools": [
+        "precio_habitual",
+        "precio_de_coste"
+      ],
+      "allowed_tools": [],
+      "expected_params": {
+        "precio_habitual": {
+          "concepto": {
+            "accepted": [
+              "retirada de escombros",
+              "contenedor y retirada de escombros",
+              "retirada escombros"
+            ]
+          }
+        },
+        "precio_de_coste": {
+          "concepto": {
+            "accepted": [
+              "contenedor",
+              "alquiler de contenedor",
+              "alquiler contenedor"
+            ]
+          }
+        }
+      },
+      "expected_figures": [
+        "186.50",
+        "145.00"
+      ],
+      "expected_sources": [
+        "albanil/factura/FK-2026-0004",
+        "albanil/doc-067",
+        "albanil/doc-066",
+        "albanil/doc-064",
+        "albanil/doc-061",
+        "albanil/doc-060",
+        "albanil/doc-052",
+        "albanil/doc-046",
+        "albanil/doc-042",
+        "albanil/doc-040",
+        "albanil/doc-032",
+        "albanil/doc-023",
+        "albanil/doc-014",
+        "albanil/doc-007"
+      ],
+      "derivation": [
+        {
+          "kind": "precio_habitual",
+          "words": [
+            "retirada",
+            "escombros"
+          ],
+          "figures": [
+            "mediana"
+          ]
+        },
+        {
+          "kind": "precio_de_coste",
+          "words": [
+            "contenedor"
+          ],
+          "figures": [
+            "precio"
+          ]
+        }
+      ],
+      "reference_answer": "La retirada de escombros con contenedor la sueles cobrar a 186,50 € (mediana) y el contenedor lo pagaste la última vez a 145,00 €, sin IVA, a Contenedores Font S.L. (31/03/2025).",
+      "notes": "Las dos cifras salen de su herramienta; el margen no lo calcula el agente (RN-02)."
+    },
+    {
+      "id": "a096",
+      "category": "purchases",
+      "requirements": [
+        "RF-CO-06",
+        "RF-CM-03",
+        "RN-14",
+        "RNF-07"
+      ],
+      "professional": "albanil",
+      "frozen_date": "2026-07-06",
+      "turns": [
+        "¿Cuánto me ha facturado Edificaciones Cuadrado en 2025, sin IVA?"
+      ],
+      "expected_tools": [
+        "buscar_proveedores"
+      ],
+      "allowed_tools": [
+        "buscar_clientes"
+      ],
+      "expected_params": {
+        "buscar_proveedores": {
+          "texto": {
+            "accepted": [
+              "Edificaciones Cuadrado",
+              "Edificaciones Cuadrado S.L.",
+              "Cuadrado"
+            ]
+          }
+        }
+      },
+      "expected_figures": [],
+      "expected_sources": [],
+      "reference_answer": "No tienes ninguna compra a Edificaciones Cuadrado: no es proveedor tuyo. Si querías saber lo que tú le has facturado, te lo busco.",
+      "notes": "Pareja de a072, que solo cambia el sentido («le facturé»). Es cliente, no proveedor."
     }
   ]
 }

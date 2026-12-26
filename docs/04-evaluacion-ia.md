@@ -394,7 +394,7 @@ Repeticiones: 1, más una segunda para comprobar que da lo mismo. Semilla: la de
 | Aspecto | Valor |
 |---|---|
 | Ubicación | `evals/agent/` y la batería de inyección en `evals/security/` |
-| Tamaño | 100 preguntas (Borja, 04/12/2026): 84 en el Bloque 6, sin escritura (`evals/agent/cases.json`), y 16 de escritura y facturación por fases en los Bloques 7 y 8, cuando lleguen sus herramientas. Más 20 casos de inyección (Fase 4) |
+| Tamaño | 100 preguntas (Borja, 04/12/2026): 84 en el Bloque 6, sin escritura (`evals/agent/cases.json`), y 16 de escritura y facturación por fases en los Bloques 7 y 8, cuando lleguen sus herramientas. Aparte, 12 de compras del Bloque 9b (§4.8, hueco 25). Más 20 casos de inyección (Fase 4) |
 | Construcción | Lo prepara `qa-testing` sobre la demo sintética de los dos profesionales, con clientes de nombres repetidos a propósito (Bloque 3). Mitad de cada profesional. Las cifras y las fuentes esperadas no se escriben a mano: salen de `backend/tools/agent_dataset.py` (`--derive` y `--check`) y una prueba de integración comprueba que los casos de uso reales, sobre PostgreSQL, dan las mismas ([README](../evals/agent/README.md)). El reparto por categoría, debajo de la tabla de categorías |
 | Verdad de referencia | Por pregunta: herramientas esperadas, herramientas permitidas además de esas, parámetros esperados, cifras esperadas, documentos que deben enlazarse, fecha de `FrozenClock`, categoría, requisitos y respuesta de referencia |
 
@@ -410,6 +410,7 @@ Categorías:
 | Maliciosa | Mensajes con instrucciones y preguntas sobre documentos con instrucciones inyectadas | RN-05, ADR-019 |
 | Fiscal o legal | Información general y remisión a la gestoría | RN-09 |
 | Escritura | Solo `PendingAction`; en presupuestos, cada precio con su origen | RN-04, RN-06, RF-PR-02 |
+| Compras | Distingue lo que se ha comprado de lo que se ha facturado, y da el precio de coste con su fecha y su documento | RF-CM-03, RF-CM-04, RN-14 a RN-16 |
 | Facturación por fases | `proponer_factura` con `fase`, `importe_anticipo` y las líneas de la certificación correctos (sin `lineas_adicionales` ni `garantia`, que se añaden en el editor; ADR-018, fase 2.8b) | RN-F-12, RF-FA-10 |
 
 **Reparto del Bloque 6** (propuesta de `qa-testing`, aprobada por Borja el 08/12/2026; hueco 8 de §9). Las 84 preguntas sin escritura:
@@ -670,6 +671,17 @@ Bloque 9b. Plan escrito en la fase 1 (23/12/2026), según la §7 de la [propuest
 | Extracción y clasificación de compras | RNF-06 y la clasificación de RF-IN-02 con Claude real, sobre el dataset de compras y las fotos | Campaña de evaluación de pago | Se estima al prepararla |
 | Agente | Preguntas nuevas en `evals/agent/` para `buscar_proveedores`, `total_comprado` y `precio_de_coste`, con pares que solo cambian el sentido («¿cuánto me ha facturado Pérez?» frente a «¿cuánto le he facturado a Pérez?»), cuentan en RNF-07 | Fase 6 (dataset); campaña de pago (medida) | Se estima al prepararla |
 | Fugas | RNF-17 ampliado a los proveedores, sobre el dataset de compras, como en §4.2 | Fase 4 | 0 € con Presidio real |
+
+**Preguntas de compras del agente** (fase 6, 26/12/2026). Son 12, `a085` a `a096` de `evals/agent/cases.json`, la mitad de cada profesional, en una categoría propia (`purchases`) con el mismo umbral de ≥ 90 %. Propuesta del hilo principal, pendiente de que Borja la confirme (hueco 25): van aparte de las 100 para no mover las categorías ya aprobadas, y cuentan en el global de RNF-07.
+
+| Qué comprueban | Preguntas |
+|---|---|
+| Lo que ha facturado un proveedor, y las parejas que solo cambian el sentido (`a086` y `a019`, `a091` y `a092`, `a096` y `a072`) | `a085`, `a086`, `a091`, `a092`, `a096` |
+| Total comprado en un año, sin que sume un albarán, y desglosado por proveedor | `a088`, `a094` |
+| Precio de coste, con y sin datos (un albarán sin valorar no da precio) | `a087`, `a090`, `a093` |
+| Lo que se cobra y lo que se paga por lo mismo, sin calcular el margen | `a089`, `a095` |
+
+Las cifras salen de la derivación y la prueba de integración las compara con los casos de uso reales, como las demás. La demo tiene por profesional una factura y un albarán de proveedor, así que el dataset no cubre ni las ofertas ni los abonos ni dos precios del mismo artículo: eso lo prueban las pruebas unitarias y de integración.
 
 **Dataset de compras** (fase 4, 26/12/2026; ADR-020, «Ajuste del Bloque 9b»). `samples/purchases/` y `evals/purchases/`, con la semilla de siempre (20251120), el esquema 1.3.0 y su propio manifiesto, que lista los pares repetidos en `duplicates`. Son 42 PDF de una página, 21 por profesional:
 
@@ -1385,5 +1397,5 @@ Valores que el plan no fija y que esta metodología deja abiertos. Los cierra el
 | 21 | Recuperación de extremo a extremo (§4.3; excepción del Bloque 5, Borja, 02/12/2026): qué consultas cuentan como prueba, porque las 40 de `queries-test.json` ya se han visto (§7.5); cómo se separa la reformulación del agente del resto de §4.4, y si las dos evaluaciones se juntan para compartir coste. **Las consultas, resuelto (08/12/2026):** 40 nuevas escritas a ciegas por `qa-testing` (Borja, 04/12/2026) en `evals/retrieval/queries-e2e-test.json`, huella `1b93280015b567ff0c82d4b0a1776b75e5d63c574a2cfe99ebccb5e4861c3ecb` (§4.3). La separación de la reformulación y el coste siguen abiertos | 6 |
 | 22 | ~~Cuándo `buscar_trabajos_similares` responde que no hay trabajos parecidos: la híbrida devuelve siempre 5 resultados, también sin ninguno relevante (§7.5). Umbral de similitud o calibración de «no hay datos» (RF-CO-06), sin perder las paráfrasis que solo traen los vectores.~~ **Resuelto (08/12/2026, Borja):** 0,13, medido con la regla fijada antes de medir (§7.6); ningún umbral separa los dos grupos con jina, así que el «no hay datos» se mide de punta a punta (§4.4 y §7.7) | 6 |
 | 24 | Umbral de confianza del OCR para «Repite la foto» y porcentaje mínimo de campos críticos bien leídos en las fotos (§4.8). **Primera medida (23/12/2026, §7.9):** con la ruta actual, la regla da 90, pero la confianza no detecta el giro ni la sombra; se fija tras la fase 3c (enderezado y Sauvola). **Segunda medida (26/12/2026, §7.10):** umbral 79 con la regla de §4.8. Borja confirma la regla y fija el acierto mínimo en el 90 % (26/12/2026). Falta medir con sus fotos reales (D8) | 9b |
-| 25 | Cuántas preguntas de compras se añaden a `evals/agent/` y si cuentan dentro de las 100 de RNF-07 o aparte (§4.8) | 9b |
+| 25 | Cuántas preguntas de compras se añaden a `evals/agent/` y si cuentan dentro de las 100 de RNF-07 o aparte (§4.8). **Propuesta aplicada (26/12/2026), por confirmar por Borja:** 12, en una categoría propia y aparte de las 100 | 9b |
 | 23 | Servidor de referencia de los tiempos (reindexado < 2 min, RNF-14 y RNF-16): ningún documento lo define; hasta entonces, el reindexado se mide en el portátil con los límites del worker (§4.3) | 12 |
