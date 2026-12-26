@@ -593,9 +593,11 @@ def test_documentos_cumplen_el_contrato_en_su_camino_feliz(
     bought = upload()
     process(h, tenant_id, bought, ExtractedDocument(model_supplier_extraction()))
     values = {**call(bought, "GET")["extraction"]["values"], "kind": "factura_proveedor"}
-    assert call(bought, "PUT", "/extraction", body=values)["status"] == "ready"
+    corrected = call(bought, "PUT", "/extraction", body=values)
+    assert corrected["status"] == "ready"
     call(bought, "GET", "/supplier-candidates")
-    purchase = call(bought, "POST", "/approve", body={"quick_confirm": True})
+    quick = {"quick_extraction_id": corrected["card"]["extraction_id"]}
+    purchase = call(bought, "POST", "/approve", body=quick)
     assert purchase["supplier"]["name"] == "Suministros Ejemplo"
     assert purchase["customer"] is None
     listed = _call(

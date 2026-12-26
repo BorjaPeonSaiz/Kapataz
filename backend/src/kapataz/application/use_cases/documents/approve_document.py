@@ -30,7 +30,9 @@ búsqueda de trabajos parecidos (RN-14).
 
 Con ``quick`` (confirmar desde el resumen, sin abrir la revisión), solo vale
 para un PDF con texto y sin ningún motivo. Se vuelve a comprobar aquí: el
-documento puede haber cambiado en otra pestaña.
+documento puede haber cambiado en otra pestaña. Por lo mismo, ``quick`` es la
+extracción que enseñó el resumen: si la vigente es otra, el usuario confirmaría
+unos datos que no ha visto (S9b-23).
 
 Aprobar cambia los datos de la cuenta: hace falta la suscripción activa (RN-12).
 """
@@ -57,7 +59,7 @@ from kapataz.application.use_cases.documents.common import (
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.clock import Clock
 from kapataz.domain.customers.model import Customer, CustomerId
-from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
 from kapataz.domain.documents.review import ReviewReasonCode
 from kapataz.domain.documents.source_document import SourceDocument
 from kapataz.domain.purchases.confirmation import purchase_from
@@ -81,14 +83,18 @@ class ApproveDocument:
         acknowledged: frozenset[ReviewReasonCode] = frozenset(),
         customer_id: CustomerId | None = None,
         supplier_id: SupplierId | None = None,
-        quick: bool = False,
+        quick: ExtractionId | None = None,
     ) -> SourceDocument:
         await require_active_subscription(self._subscriptions, tenant_id)
         now = self._clock.now()
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
             document = await recheck(uow, await document_for_update(uow, document_id))
-            if quick and not document.quick_confirm:
+            if quick is not None and not (
+                document.quick_confirm
+                and document.extraction is not None
+                and document.extraction.id == quick
+            ):
                 raise QuickConfirmNotAllowedError("Este documento hay que revisarlo.")
             if document.kind is not None and document.kind.is_supplier:
                 if customer_id is not None:

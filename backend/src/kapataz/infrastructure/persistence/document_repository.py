@@ -182,10 +182,23 @@ class SqlSourceDocumentRepository:
             for row_id, status, kind, discarded_as, failure in rows
         )
 
+    async def has_photos(self) -> bool:
+        # Por los índices de la cuenta; solo se pregunta al abrir la hoja de fotos.
+        found = await self._session.scalar(
+            select(SourceDocumentRow.id)
+            .where(
+                SourceDocumentRow.tenant_id == self._scope.tenant_id,
+                SourceDocumentRow.origin == DocumentOrigin.PHOTO.value,
+            )
+            .limit(1)
+        )
+        return found is not None
+
     async def list_page(
         self,
         *,
         statuses: frozenset[DocumentStatus] | None,
+        kinds: frozenset[DocumentKind] | None = None,
         after: DocumentCursor | None,
         limit: int,
     ) -> tuple[DocumentSummary, ...]:
@@ -212,6 +225,8 @@ class SqlSourceDocumentRepository:
         ).where(row.tenant_id == self._scope.tenant_id)
         if statuses:
             statement = statement.where(row.status.in_(sorted(status.value for status in statuses)))
+        if kinds:
+            statement = statement.where(row.kind.in_(sorted(kind.value for kind in kinds)))
         if after is not None:
             statement = statement.where(
                 tuple_(row.uploaded_at, row.id) < tuple_(after.uploaded_at, after.id)

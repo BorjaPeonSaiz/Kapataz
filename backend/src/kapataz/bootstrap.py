@@ -77,6 +77,7 @@ from kapataz.application.use_cases.customers.get_customer import GetCustomer
 from kapataz.application.use_cases.customers.search_customers import SearchCustomers
 from kapataz.application.use_cases.customers.update_customer import UpdateCustomer
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
+from kapataz.application.use_cases.documents.check_photo_notice import CheckPhotoNotice
 from kapataz.application.use_cases.documents.correct_extraction import CorrectExtraction
 from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
 from kapataz.application.use_cases.documents.get_document import GetDocument
@@ -325,6 +326,7 @@ def build_services(
             ImportDocument(uow_factory, storage, clock), subscriptions
         ),
         import_photos=ImportPhotos(ImportDocument(uow_factory, storage, clock), subscriptions),
+        check_photo_notice=CheckPhotoNotice(uow_factory),
         list_documents=ListDocuments(uow_factory),
         get_document=GetDocument(uow_factory),
         get_document_file=GetDocumentFile(uow_factory, storage),

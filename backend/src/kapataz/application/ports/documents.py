@@ -154,14 +154,20 @@ class SourceDocumentRepository(Protocol):
         self,
         *,
         statuses: frozenset[DocumentStatus] | None,
+        kinds: frozenset[DocumentKind] | None = None,
         after: DocumentCursor | None,
         limit: int,
     ) -> tuple[DocumentSummary, ...]:
         """Documentos de la cuenta, del más reciente al más antiguo, como mucho ``limit``.
 
-        ``statuses`` filtra por estado (None, todos). ``after`` es el último
-        documento de la página anterior: se devuelven los que van detrás.
+        ``statuses`` filtra por estado y ``kinds``, por clase (None, todos).
+        ``after`` es el último documento de la página anterior: se devuelven
+        los que van detrás.
         """
+        ...
+
+    async def has_photos(self) -> bool:
+        """Si la cuenta ha subido alguna vez fotos de un documento (RF-IN-10)."""
         ...
 
 
