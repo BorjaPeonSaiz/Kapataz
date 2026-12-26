@@ -1,9 +1,10 @@
 """Resultado de una herramienta: datos estructurados, delimitados y marcados como dato (ADR-019).
 
 Una herramienta de lectura devuelve un ``ToolOutput``: un árbol de valores
-simples (texto, números, fechas, sí o no), importes (``Money``), referencias a
-entidades (``EntityRef``) y texto de terceros (``UntrustedText``: lo que salió
-de un documento importado o lo escribió alguien que no es el autónomo).
+simples (texto, números, fechas, sí o no), importes (``Money``), precios de
+compra (``UnitPrice``), referencias a entidades (``EntityRef``) y texto de
+terceros (``UntrustedText``: lo que salió de un documento importado o lo
+escribió alguien que no es el autónomo).
 
 ``render_result`` lo convierte en lo que ve el modelo:
 
@@ -30,13 +31,13 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Final
 
-from kapataz.application.agent.figures import FigureBook
+from kapataz.application.agent.figures import FigureBook, format_figure
 from kapataz.application.agent.references import EntityRef, RefTable
 from kapataz.application.data_tags import neutralize_tags as neutralize_data_tags
 from kapataz.application.data_tags import tag_lookalike
 from kapataz.application.ports.structured_llm import DOCUMENT_TAG, PAGE_TAG
 from kapataz.domain.billing.money import Money
-from kapataz.domain.money_format import format_euros
+from kapataz.domain.documents.unit_price import UnitPrice
 
 RESULT_TAG: Final = "resultado_herramienta"
 TODAY_TAG: Final = "fecha_de_hoy"
@@ -68,6 +69,7 @@ type ToolValue = (
     | date
     | Decimal
     | Money
+    | UnitPrice
     | EntityRef
     | UntrustedText
     | Sequence[ToolValue]
@@ -156,9 +158,9 @@ def _value(  # noqa: PLR0911 - un caso por tipo de valor
             # Un número que no es un importe: el modelo puede escribirlo (S6-08).
             figures.note_number(Decimal(value))
             return value
-        case Money():
+        case Money() | UnitPrice():
             marker = figures.register(result_ref, path, value)
-            return f"{marker} ({format_euros(value)})"
+            return f"{marker} ({format_figure(value)})"
         case Decimal():
             figures.note_number(value)
             return format(value, "f")

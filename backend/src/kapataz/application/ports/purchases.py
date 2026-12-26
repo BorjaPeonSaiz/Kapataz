@@ -13,6 +13,7 @@ from typing import Protocol
 
 from kapataz.application.ports.billing_queries import DateRange
 from kapataz.application.ports.persistence import UnitOfWork
+from kapataz.application.ports.purchase_queries import PurchaseQueries
 from kapataz.domain.billing.money import Money
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.purchases.ids import PurchaseDocumentId, SupplierId
@@ -128,6 +129,9 @@ class PurchaseUnitOfWork(UnitOfWork, Protocol):
 
     @property
     def purchases(self) -> PurchaseRepository: ...
+
+    @property
+    def purchase_queries(self) -> PurchaseQueries: ...
 
 
 class PurchaseUnitOfWorkFactory(Protocol):

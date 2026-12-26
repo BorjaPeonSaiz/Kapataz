@@ -8,7 +8,7 @@ Con más de un candidato, el agente pregunta cuál es en lugar de suponer
 from dataclasses import dataclass
 from typing import Final
 
-from kapataz.application.ports.billing_queries import MAX_CUSTOMER_SEARCH_LENGTH, CustomerMatch
+from kapataz.application.ports.billing_queries import MAX_SEARCH_TEXT_LENGTH, CustomerMatch
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.use_cases.queries.common import check_limit
 from kapataz.domain.accounts.model import TenantId
@@ -33,8 +33,8 @@ class SearchCustomers:
     ) -> CustomerSearchResult:
         check_limit(limit, MAX_CUSTOMER_MATCHES)
         wanted = " ".join(text.split())
-        if not 1 <= len(wanted) <= MAX_CUSTOMER_SEARCH_LENGTH:
-            msg = f"El texto del cliente tiene de 1 a {MAX_CUSTOMER_SEARCH_LENGTH} caracteres."
+        if not 1 <= len(wanted) <= MAX_SEARCH_TEXT_LENGTH:
+            msg = f"El texto del cliente tiene de 1 a {MAX_SEARCH_TEXT_LENGTH} caracteres."
             raise ValueError(msg)
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)

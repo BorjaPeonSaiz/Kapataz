@@ -45,9 +45,12 @@ def _policy_with_everything(*, permitted: frozenset[ToolName] | None = None) -> 
 
 @pytest.mark.req("RF-CO-01")
 @pytest.mark.req("RF-CO-04")
-def test_el_catalogo_tiene_las_doce_herramientas_de_la_v1():
+@pytest.mark.req("RF-CM-03")
+@pytest.mark.req("RF-CM-04")
+def test_el_catalogo_tiene_las_quince_herramientas_de_la_v1():
     assert set(TOOL_CATALOG) == set(ToolName)
-    assert len(READ_TOOLS) == 8
+    assert len(READ_TOOLS) == 11
+    assert {"buscar_proveedores", "total_comprado", "precio_de_coste"} <= set(READ_TOOLS)
     assert set(WRITE_TOOLS) == {
         ToolName.PROPOSE_QUOTE,
         ToolName.PROPOSE_INVOICE,
@@ -100,7 +103,7 @@ def test_llm02_la_traza_no_guarda_el_nombre_que_invento_el_modelo(requested):
 
 @pytest.mark.req("RN-04")
 @pytest.mark.req("RN-05")
-def test_el_chat_ofrece_las_consultas_y_las_cuatro_escrituras_al_final():
+def test_el_chat_ofrece_las_consultas_y_las_cuatro_escrituras():
     offered = offered_tools(AgentRoute.CHAT)
     writes = [spec.name for spec in offered if spec.kind is ToolKind.WRITE]
     assert {spec.name for spec in offered} == {*READ_TOOLS, *WRITE_TOOLS}
@@ -111,6 +114,12 @@ def test_el_chat_ofrece_las_consultas_y_las_cuatro_escrituras_al_final():
         ToolName.PROPOSE_PAYMENT,
         ToolName.PROPOSE_CORRECTIVE_INVOICE,
     ]
+    # Las de compras (Bloque 9b), detrás de todas, por lo mismo.
+    assert ROUTE_TOOLS[AgentRoute.CHAT][-3:] == (
+        ToolName.SEARCH_SUPPLIERS,
+        ToolName.TOTAL_PURCHASED,
+        ToolName.COST_PRICE,
+    )
     # Una escritura nunca se ejecuta en el bucle: solo se propone.
     policy = TurnToolPolicy.for_route(AgentRoute.CHAT)
     assert {policy.decide(name.value) for name in WRITE_TOOLS} == {ToolDecision.PROPOSE}

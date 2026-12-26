@@ -212,7 +212,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | RF-IN-03 | El sistema extrae de cada documento: emisor, cliente (nombre, NIF, dirección), número, fecha, asunto u obra si consta, líneas (concepto, cantidad, unidad, precio unitario, descuento), base, tipo y cuota de IVA, retención si existe y total. En los documentos de un proveedor, extrae el proveedor (nombre, NIF y dirección) en lugar del cliente y, si consta, la referencia del artículo en cada línea. |
 | RF-IN-04 | Cada campo extraído lleva un nivel de confianza; los de baja confianza se marcan para revisión. |
 | RF-IN-05 | El sistema valida la coherencia aritmética (suma de líneas, IVA, total) y marca para revisión, con un motivo legible, todo documento que no cuadre, toda factura propia sin el NIF del cliente (RN-F-06), todo documento con contenido sospechoso (instrucciones dirigidas al sistema), todo posible duplicado (mismo emisor, número y fecha que otro documento de la cuenta) y todo documento de emisor dudoso (no está claro si es propio o de un proveedor, RN-14). |
-| RF-IN-06 | El documento cuenta para consultas cuando el usuario lo confirma. Si es un PDF con texto y no tiene ningún motivo de revisión, puede confirmarlo desde un resumen; en los demás casos, y siempre con las fotos y los escaneados, lo revisa y corrige en una pantalla con el original al lado. |
+| RF-IN-06 | El documento cuenta para consultas cuando el usuario lo confirma. Si es un PDF con texto, no tiene ningún motivo de revisión y lleva el NIF del cliente o del proveedor, puede confirmarlo desde un resumen; en los demás casos, y siempre con las fotos y los escaneados, lo revisa y corrige en una pantalla con el original al lado. |
 | RF-IN-07 | Un documento importado dos veces en la misma cuenta (mismo hash de contenido) se detecta y no se duplica. |
 | RF-IN-08 | Los clientes se deduplican por NIF y, si no hay NIF, se proponen fusiones por similitud de nombre que el usuario confirma. |
 | RF-IN-09 | Los documentos importados son **histórico de solo lectura**: no se renumeran ni se mezclan con la serie de facturas emitidas por la app. |
@@ -447,7 +447,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | Extracción | Resultado estructurado de leer un documento fuente: lo impreso, campo a campo. Corregirla en la revisión crea otra | `Extraction` |
 | Confianza | Nivel de seguridad de un campo extraído: alta, media o baja. La baja manda el documento a revisión | `Confidence` |
 | Motivo de revisión | Razón legible por la que un documento queda en «requiere revisión»: cuenta que no cuadra, dato que falta, NIF del cliente ausente, confianza baja, contenido sospechoso, posible duplicado o emisor dudoso | `ReviewReason` |
-| Confirmación rápida | Confirmar un documento desde su resumen, sin abrir la revisión. Solo para un PDF con texto sin ningún motivo de revisión (RF-IN-06) | `quick_confirm` |
+| Confirmación rápida | Confirmar un documento desde su resumen, sin abrir la revisión. Solo para un PDF con texto, sin ningún motivo de revisión y con el NIF del cliente o del proveedor (RF-IN-06) | `quick_confirm` |
 | Emisor dudoso | Motivo de revisión: no está claro si el documento es propio o de un proveedor, porque los NIF no coinciden con la clase propuesta o no se pueden comparar (RN-14) | `ReviewReasonCode.UNCERTAIN_ISSUER` |
 | Posible duplicado | Motivo de revisión: otro documento de la cuenta tiene el mismo emisor, número y fecha, aunque el fichero sea distinto (RF-IN-05) | `ReviewReasonCode.POSSIBLE_DUPLICATE` |
 | Contenido sospechoso | Texto de un documento con instrucciones dirigidas al sistema; se trata como dato | `SuspiciousContent` |
@@ -1369,8 +1369,8 @@ Aprobado por Borja el 16/12/2026. Alcance, decisiones (D1 a D8) y detalle técni
 - [ ] **Fotos:** subida en JPEG o PNG, varias por documento, conversión a PDF en el proceso aislado del worker, borrado del original, OCR y aviso de «Repite la foto».
 - [x] **Clasificación y extracción** de los documentos de proveedor, con comprobación del NIF en el servidor para no tomar una compra por una venta.
 - [x] **Base común de la SPA**, antes de las pantallas (Borja, 25/12/2026): extraer lo que comparten los editores, las tarjetas de línea, los totales y los listados de presupuestos y facturas, sin cambiar el comportamiento, para que las compras no lo copien por tercera vez (R8-F-19, R8-F-20 y R8-F-26).
-- [ ] **Pantallas:** hacer foto, confirmación con un toque, revisión de compras y listado.
-- [ ] **Herramientas de lectura del agente** `buscar_proveedores`, `total_comprado` y `precio_de_coste`, con sus preguntas de evaluación.
+- [x] **Pantallas:** hacer foto, confirmación con un toque, revisión de compras y listado.
+- [x] **Herramientas de lectura del agente** `buscar_proveedores`, `total_comprado` y `precio_de_coste`, con sus preguntas de evaluación.
 - [ ] **QA, revisión de seguridad y cierre**, con la medida de lectura de fotos.
   - 👤 haces unas 20 fotos con el móvil de documentos sintéticos impresos (D8)
 

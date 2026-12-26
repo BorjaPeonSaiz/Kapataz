@@ -7,9 +7,9 @@ import BaseButton from "@/components/base/BaseButton.vue";
 import { formatDate } from "@/lib/format";
 import type { ChatEntity } from "./sse";
 
-// Fuentes de la respuesta (RF-CO-03). El documento del histórico, la factura y el presupuesto
-// enlazan a su pantalla (CA-CH-24, CA-FA-54). El cliente no tiene pantalla propia: es texto,
-// para que no parezca un enlace roto.
+// Fuentes de la respuesta (RF-CO-03, RF-CM-03). El documento del histórico, la compra, la
+// factura y el presupuesto enlazan a su pantalla (CA-CH-24, CA-FA-54). El cliente y el proveedor
+// no tienen pantalla propia: son texto, para que no parezcan enlaces rotos.
 const props = defineProps<{ sources: ChatEntity[]; truncated?: boolean }>();
 
 const VISIBLE = 5;
@@ -26,6 +26,7 @@ interface Row {
   detail: string;
   link: string | null;
   history: boolean;
+  purchase: boolean;
   draft: boolean;
   icon: "lock" | "file" | "person";
   label: string;
@@ -38,31 +39,38 @@ function titleOf(e: ChatEntity): string {
       ? t("chat.sources.customer", { name: e.customer_name })
       : t("chat.sources.customerUnknown");
   }
-  const isQuote = e.kind === "quote" || (e.kind === "document" && e.document_type === "quote");
-  const isInvoice =
-    e.kind === "invoice" || (e.kind === "document" && e.document_type === "invoice");
-  if (isQuote) {
-    return number ? t("chat.sources.quote", { number }) : t("chat.sources.quoteNoNumber");
+  if (e.kind === "supplier") {
+    return e.supplier_name
+      ? t("chat.sources.supplier", { name: e.supplier_name })
+      : t("chat.sources.supplierUnknown");
   }
-  if (isInvoice) {
-    return number ? t("chat.sources.invoice", { number }) : t("chat.sources.invoiceNoNumber");
-  }
-  return number || t("chat.sources.document");
+  const type = e.kind === "quote" || e.kind === "invoice" ? e.kind : e.document_type;
+  if (!type) return number || t("chat.sources.document");
+  const key = TITLES[type];
+  return number ? t(`chat.sources.${key}`, { number }) : t(`chat.sources.${key}NoNumber`);
 }
+
+const TITLES: Record<NonNullable<ChatEntity["document_type"]>, string> = {
+  invoice: "invoice",
+  quote: "quote",
+  delivery_note: "deliveryNote",
+  offer: "offer",
+};
 
 const LINKS: Partial<Record<ChatEntity["kind"], (id: string) => string>> = {
   document: (id) => `/documentos/${id}`,
+  purchase: (id) => `/documentos/${id}`,
   invoice: (id) => `/facturas/${id}`,
   quote: (id) => `/presupuestos/${id}`,
 };
 
 const rows = computed<Row[]>(() =>
   shown.value.map((e) => {
-    const detail =
-      e.kind === "customer"
-        ? ""
-        : [e.customer_name ?? "", formatDate(e.issue_date)].filter(Boolean).join(" · ");
+    const party = e.kind === "customer" || e.kind === "supplier";
+    const name = e.kind === "purchase" ? e.supplier_name : e.customer_name;
+    const detail = party ? "" : [name ?? "", formatDate(e.issue_date)].filter(Boolean).join(" · ");
     const history = e.kind === "document";
+    const purchase = e.kind === "purchase";
     const draft = e.kind === "quote" && e.quote_status === "draft";
     const title = titleOf(e);
     return {
@@ -71,12 +79,14 @@ const rows = computed<Row[]>(() =>
       detail,
       link: LINKS[e.kind]?.(e.id) ?? null,
       history,
+      purchase,
       draft,
-      icon: e.kind === "customer" ? "person" : e.kind === "invoice" ? "lock" : "file",
+      icon: party ? "person" : e.kind === "invoice" ? "lock" : "file",
       label: [
         title,
         detail.replace(" · ", ", "),
         history ? t("chat.sources.history") : "",
+        purchase ? t("documents.purchase.badge") : "",
         draft ? t("chat.sources.draft") : "",
       ]
         .filter(Boolean)
@@ -116,6 +126,11 @@ const ICONS = {
             <span v-if="row.detail" class="num text-sm text-muted">{{ row.detail }}</span>
             <span v-if="row.history" class="mt-1"
               ><BaseBadge tone="neutral">{{ t("chat.sources.history") }}</BaseBadge></span
+            >
+            <span v-if="row.purchase" class="mt-1"
+              ><BaseBadge tone="progress" icon="cart">{{
+                t("documents.purchase.badge")
+              }}</BaseBadge></span
             >
             <span v-if="row.draft" class="mt-1"
               ><BaseBadge tone="draft">{{ t("chat.sources.draft") }}</BaseBadge></span

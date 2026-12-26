@@ -15,6 +15,7 @@ from decimal import Decimal
 from typing import Final
 
 from kapataz.domain.billing.money import Money
+from kapataz.domain.documents.unit_price import UnitPrice
 
 # Desde cinco cifras enteras (CLDR es-ES, «minimumGroupingDigits» = 2).
 _MIN_GROUPED: Final = 10_000
@@ -25,6 +26,13 @@ def format_euros(amount: Money) -> str:
     sign = "-" if amount.is_negative() else ""
     units, cents = f"{abs(amount.amount):.2f}".split(".")
     return f"{sign}{_grouped(units)},{cents} €"
+
+
+def format_unit_price(price: UnitPrice) -> str:
+    """Un precio de compra, con los decimales que tenga a partir de dos: «0,1234 €», «10,00 €»."""
+    sign = "-" if price.is_negative() else ""
+    units, decimals = str(price).removeprefix("-").split(".")
+    return f"{sign}{_grouped(units)},{decimals} €"
 
 
 def format_decimal(value: Decimal) -> str:

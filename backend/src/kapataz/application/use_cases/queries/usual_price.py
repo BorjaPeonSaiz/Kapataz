@@ -16,7 +16,7 @@ pasa unidad (su herramienta no la tiene): cuentan todas.
 from dataclasses import dataclass, field
 from typing import Final
 
-from kapataz.application.ports.billing_queries import MAX_CUSTOMER_SEARCH_LENGTH, SourceRef
+from kapataz.application.ports.billing_queries import MAX_SEARCH_TEXT_LENGTH, SourceRef
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.use_cases.prices.samples import (
     concept_samples,
@@ -31,7 +31,7 @@ from kapataz.domain.clock import Clock
 
 # Muestras que se citan, de la más reciente a la más antigua.
 MAX_CITED_SAMPLES: Final = 20
-MAX_CONCEPT_LENGTH: Final = MAX_CUSTOMER_SEARCH_LENGTH
+MAX_CONCEPT_LENGTH: Final = MAX_SEARCH_TEXT_LENGTH
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

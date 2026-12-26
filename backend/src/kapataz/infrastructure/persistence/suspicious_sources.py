@@ -27,7 +27,7 @@ from sqlalchemy import ColumnElement, bindparam, exists, func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kapataz.domain.accounts.model import TenantId
-from kapataz.infrastructure.persistence.billing_queries import STATEMENT_TIMEOUT
+from kapataz.infrastructure.persistence.bounded_queries import STATEMENT_TIMEOUT
 from kapataz.infrastructure.persistence.session_config import set_statement_timeout, set_tenant
 from kapataz.infrastructure.persistence.tables import SourceDocumentRow
 
@@ -48,6 +48,16 @@ _SUSPICIOUS_CUSTOMER = text(
     ")"
 ).bindparams(bindparam("customers", expanding=True))
 
+# Alguna compra de esos proveedores viene de un documento sospechoso.
+_SUSPICIOUS_SUPPLIER = text(
+    "SELECT EXISTS ("
+    "SELECT 1 FROM purchase_documents p JOIN source_documents d "
+    "ON d.tenant_id = p.tenant_id AND d.id = p.source_document_id "
+    "WHERE p.tenant_id = :tenant_id AND p.supplier_id IN :suppliers "
+    "AND coalesce(jsonb_array_length(d.suspicious_content), 0) > 0"
+    ")"
+).bindparams(bindparam("suppliers", expanding=True))
+
 
 def _suspicious() -> ColumnElement[bool]:
     return func.coalesce(func.jsonb_array_length(SourceDocumentRow.suspicious_content), 0) > 0
@@ -63,8 +73,9 @@ class SqlSuspiciousSources:
         *,
         documents: Collection[UUID],
         customers: Collection[UUID],
+        suppliers: Collection[UUID] = (),
     ) -> bool:
-        if not documents and not customers:
+        if not documents and not customers and not suppliers:
             return False
         async with self._engine.connect() as conn, conn.begin():
             await conn.execute(_READ_ONLY)
@@ -86,6 +97,13 @@ class SqlSuspiciousSources:
                 found = await conn.scalar(
                     _SUSPICIOUS_CUSTOMER,
                     {"tenant_id": tenant_id, "customers": sorted(customers)},
+                )
+                if found:
+                    return True
+            if suppliers:
+                found = await conn.scalar(
+                    _SUSPICIOUS_SUPPLIER,
+                    {"tenant_id": tenant_id, "suppliers": sorted(suppliers)},
                 )
                 return bool(found)
         return False

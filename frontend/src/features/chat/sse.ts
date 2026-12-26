@@ -26,7 +26,20 @@ export type ChatEvent =
 
 const UNKNOWN: ChatEvent = { kind: "unknown" };
 const ERROR_CODES: readonly string[] = ["limit_reached", "unavailable", "other"];
-const ENTITY_KINDS: readonly string[] = ["customer", "document", "invoice", "quote"];
+const ENTITY_KINDS: readonly string[] = [
+  "customer",
+  "document",
+  "invoice",
+  "quote",
+  "supplier",
+  "purchase",
+] satisfies ChatEntity["kind"][];
+const DOCUMENT_TYPES: readonly string[] = [
+  "invoice",
+  "quote",
+  "delivery_note",
+  "offer",
+] satisfies ChatEntity["document_type"][];
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -35,16 +48,20 @@ const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 function toEntity(raw: unknown): ChatEntity | null {
   if (!isObj(raw)) return null;
   const id = str(raw.id);
+  const documentType = str(raw.document_type);
   if (!id || typeof raw.kind !== "string" || !ENTITY_KINDS.includes(raw.kind)) return null;
   return {
     kind: raw.kind as ChatEntity["kind"],
     id,
     imported: raw.imported === true,
     document_type:
-      raw.document_type === "invoice" || raw.document_type === "quote" ? raw.document_type : null,
+      documentType && DOCUMENT_TYPES.includes(documentType)
+        ? (documentType as ChatEntity["document_type"])
+        : null,
     number: str(raw.number),
     issue_date: str(raw.issue_date),
     customer_name: str(raw.customer_name),
+    supplier_name: str(raw.supplier_name),
     quote_status: str(raw.quote_status) as ChatEntity["quote_status"],
   };
 }

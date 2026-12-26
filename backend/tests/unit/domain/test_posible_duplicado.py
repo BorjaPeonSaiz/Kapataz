@@ -137,3 +137,22 @@ def test_solo_un_pdf_con_texto_y_sin_motivos_admite_la_confirmacion_rapida():
     assert [d.quick_confirm for d in (photo, scan, informative)] == [False] * 3
     assert not ready.with_duplicate(OTHER).quick_confirm
     assert not ready.confirm(at=LATER)[0].quick_confirm
+
+
+@pytest.mark.req("RF-IN-06")
+@pytest.mark.req("RF-IN-08")
+@pytest.mark.parametrize("kind", [DocumentKind.INVOICE, DocumentKind.QUOTE])
+def test_un_documento_propio_sin_nif_del_cliente_no_se_confirma_rapido(kind):
+    # S9b-32: crearía un cliente nuevo sin proponer la fusión con uno del mismo nombre.
+    with_tax_id = in_review(extraction(kind=kind))
+    without = in_review(extraction(kind=kind, customer=party("Construcciones Ruiz", None)))
+
+    assert with_tax_id.quick_confirm
+    assert not without.quick_confirm
+
+
+@pytest.mark.req("RF-IN-06")
+def test_un_presupuesto_sin_nif_del_cliente_sigue_listo_para_aprobar():
+    # No es un motivo de revisión: solo hay que abrirlo con el original al lado.
+    quote = in_review(extraction(kind=DocumentKind.QUOTE, customer=party(tax_id=None)))
+    assert (quote.status, quote.review_reasons) == (DocumentStatus.READY, ())

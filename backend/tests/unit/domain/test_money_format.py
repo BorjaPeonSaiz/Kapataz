@@ -5,7 +5,8 @@ from decimal import Decimal
 import pytest
 
 from kapataz.domain.billing.money import Money
-from kapataz.domain.money_format import format_decimal, format_euros
+from kapataz.domain.documents.unit_price import UnitPrice
+from kapataz.domain.money_format import format_decimal, format_euros, format_unit_price
 
 pytestmark = pytest.mark.req("RNF-11")
 
@@ -48,6 +49,22 @@ def test_formato_espanol_con_millares_desde_cinco_cifras(amount: str, expected: 
 )
 def test_una_cantidad_va_sin_ceros_de_mas(value: str, expected: str) -> None:
     assert format_decimal(Decimal(value)) == expected
+
+
+@pytest.mark.req("RF-CM-04")
+@pytest.mark.parametrize(
+    ("price", "expected"),
+    [
+        ("0.1234", "0,1234 €"),
+        ("0.1250", "0,125 €"),
+        ("10", "10,00 €"),
+        ("9999.5", "9999,50 €"),
+        ("12345.6789", "12.345,6789 €"),
+        ("-0.0617", "-0,0617 €"),
+    ],
+)
+def test_un_precio_de_compra_lleva_de_dos_a_cuatro_decimales(price: str, expected: str) -> None:
+    assert format_unit_price(UnitPrice.of(price)) == expected
 
 
 def test_el_espacio_ante_el_simbolo_es_normal() -> None:

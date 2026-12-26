@@ -25,7 +25,7 @@ el id real que resolvió el orquestador desde una referencia del turno
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Final
 from uuid import UUID
@@ -38,7 +38,11 @@ from kapataz.application.agent.results import (
     ToolValue,
     UntrustedText,
 )
-from kapataz.application.agent.tool_messages import CUSTOMER_NOT_FOUND, FEW_SAMPLES
+from kapataz.application.agent.tool_messages import (
+    CUSTOMER_NOT_FOUND,
+    FEW_SAMPLES,
+    SUPPLIER_NOT_FOUND,
+)
 from kapataz.application.agent.tool_specs import (
     CustomerRankingArgs,
     ListInvoicesArgs,
@@ -58,6 +62,7 @@ from kapataz.application.ports.billing_queries import (
 )
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.ports.suspicious_sources import SuspiciousSourcesPort
+from kapataz.application.use_cases.documents.common import SupplierNotFoundError
 from kapataz.application.use_cases.queries.common import (
     CustomerNotFoundError,
     InvoicedGrouping,
@@ -92,7 +97,7 @@ NO_CUSTOMERS: Final = "Ningún cliente se llama así."
 NO_PRICE: Final = "No hay ninguna línea facturada de ese concepto."
 TOO_MANY_DOCUMENTS: Final = (
     "Hay demasiados documentos en ese periodo para sumarlos de una vez: "
-    "acota el periodo (por años) o el cliente."
+    "acota el periodo (por años), el cliente o el proveedor."
 )
 QUERY_TIMEOUT: Final = "La consulta ha tardado demasiado; prueba con un periodo más corto."
 
@@ -125,7 +130,7 @@ class SearchCustomersExecutor:
         self._use_case = use_case
 
     async def execute(self, context: ToolContext, arguments: ToolArguments) -> ToolOutput:
-        args = _expect(arguments, SearchCustomersArgs)
+        args = expect_arguments(arguments, SearchCustomersArgs)
         result = await self._use_case.execute(context.tenant_id, args.texto)
         if not result.matches:
             return ToolOutput({"resultado": NO_CUSTOMERS, "clientes": []})
@@ -148,7 +153,7 @@ class TotalInvoicedExecutor:
         self._use_case = use_case
 
     async def execute(self, context: ToolContext, arguments: ToolArguments) -> ToolOutput:
-        args = _expect(arguments, TotalInvoicedArgs)
+        args = expect_arguments(arguments, TotalInvoicedArgs)
         customer_id = _resolved_customer(context)
         result = await self._use_case.execute(
             context.tenant_id,
@@ -157,7 +162,7 @@ class TotalInvoicedExecutor:
             group_by=None if args.agrupar_por is None else InvoicedGrouping(args.agrupar_por),
         )
         data: dict[str, ToolValue] = {
-            "periodo": _period(result.period),
+            "periodo": period_value(result.period),
             "facturado": _breakdown(result.amounts),
         }
         if result.customer_id is not None:
@@ -165,7 +170,7 @@ class TotalInvoicedExecutor:
         if result.groups:
             data["desglose"] = [
                 {
-                    **({"periodo": _period(group.period)} if group.period is not None else {}),
+                    **({"periodo": period_value(group.period)} if group.period is not None else {}),
                     **(
                         {
                             "cliente": _customer(group.customer_id, group.customer_name),
@@ -190,13 +195,13 @@ class CustomerRankingExecutor:
         self._use_case = use_case
 
     async def execute(self, context: ToolContext, arguments: ToolArguments) -> ToolOutput:
-        args = _expect(arguments, CustomerRankingArgs)
+        args = expect_arguments(arguments, CustomerRankingArgs)
         result = await self._use_case.execute(
             context.tenant_id, period=DateRange(args.desde, args.hasta), limit=args.limite
         )
         return ToolOutput(
             {
-                "periodo": _period(result.period),
+                "periodo": period_value(result.period),
                 "clientes_con_facturacion": result.customer_count,
                 "ranking": [
                     {
@@ -222,7 +227,7 @@ class UsualPriceExecutor:
         self._use_case = use_case
 
     async def execute(self, context: ToolContext, arguments: ToolArguments) -> ToolOutput:
-        args = _expect(arguments, UsualPriceArgs)
+        args = expect_arguments(arguments, UsualPriceArgs)
         result = await self._use_case.execute(context.tenant_id, args.concepto)
         if result.price is None:
             return ToolOutput({"resultado": NO_PRICE, "muestras": []})
@@ -261,7 +266,7 @@ class ListInvoicesExecutor:
         self._use_case = use_case
 
     async def execute(self, context: ToolContext, arguments: ToolArguments) -> ToolOutput:
-        args = _expect(arguments, ListInvoicesArgs)
+        args = expect_arguments(arguments, ListInvoicesArgs)
         filters = InvoiceFilters(
             period=_open_period(args.desde, args.hasta),
             customer_id=_resolved_customer(context),
@@ -301,7 +306,7 @@ class ListQuotesExecutor:
         self._use_case = use_case
 
     async def execute(self, context: ToolContext, arguments: ToolArguments) -> ToolOutput:
-        args = _expect(arguments, ListQuotesArgs)
+        args = expect_arguments(arguments, ListQuotesArgs)
         filters = QuoteFilters(
             period=_open_period(args.desde, args.hasta),
             customer_id=_resolved_customer(context),
@@ -339,7 +344,7 @@ class OutstandingPaymentsExecutor:
         self._use_case = use_case
 
     async def execute(self, context: ToolContext, arguments: ToolArguments) -> ToolOutput:
-        args = _expect(arguments, OutstandingPaymentsArgs)
+        args = expect_arguments(arguments, OutstandingPaymentsArgs)
         result = await self._use_case.execute(
             context.tenant_id,
             customer_id=_resolved_customer(context),
@@ -378,7 +383,7 @@ class OutstandingPaymentsExecutor:
         )
 
 
-def _expect[A: ToolArguments](arguments: ToolArguments, kind: type[A]) -> A:
+def expect_arguments[A: ToolArguments](arguments: ToolArguments, kind: type[A]) -> A:
     if not isinstance(arguments, kind):
         msg = "Parámetros de otra herramienta."
         raise TypeError(msg)
@@ -395,7 +400,7 @@ def _customer(customer_id: CustomerId, name: str | None = None) -> EntityRef:
     return EntityRef(RefKind.CUSTOMER, customer_id, info)
 
 
-def _period(period: DateRange) -> Mapping[str, ToolValue]:
+def period_value(period: DateRange) -> Mapping[str, ToolValue]:
     return {"desde": period.start, "hasta": period.end}
 
 
@@ -466,7 +471,7 @@ def _breakdown(breakdown: InvoicedBreakdown) -> Mapping[str, ToolValue]:
 class BoundedQueryExecutor:
     """Traduce para el modelo los errores esperados de una consulta.
 
-    Un cliente que ya no existe, y una consulta que no cabe o no termina a
+    Un cliente o un proveedor que ya no existe, y una consulta que no cabe o no termina a
     tiempo (S6-14), con lo que puede hacer para acotarla.
 
     ``TooManyDocumentsError`` y ``BillingQueryTimeoutError`` no llevan datos
@@ -481,6 +486,8 @@ class BoundedQueryExecutor:
             return await self._inner.execute(context, arguments)
         except CustomerNotFoundError:
             raise ToolExecutionError(CUSTOMER_NOT_FOUND) from None
+        except SupplierNotFoundError:
+            raise ToolExecutionError(SUPPLIER_NOT_FOUND) from None
         except TooManyDocumentsError:
             raise ToolExecutionError(TOO_MANY_DOCUMENTS) from None
         except BillingQueryTimeoutError:
@@ -488,12 +495,13 @@ class BoundedQueryExecutor:
 
 
 class SuspicionMarkingExecutor:
-    """Marca como sospechoso el resultado que cita un documento o un cliente sospechoso (S6-06).
+    """Marca como sospechoso el resultado que cita algo de un documento sospechoso (S6-06).
 
-    Mira las referencias del resultado: los documentos del histórico
-    (``RefKind.DOCUMENT``) y los clientes (``RefKind.CUSTOMER`` y el cliente de
-    cada documento). Si la comprobación falla, la herramienta falla: el
-    resultado no llega al modelo sin saber si es sospechoso (fallo cerrado).
+    Mira las referencias del resultado: los documentos importados
+    (``RefKind.DOCUMENT`` y ``RefKind.PURCHASE``), los clientes y los
+    proveedores, también los de cada documento. Si la comprobación falla, la
+    herramienta falla: el resultado no llega al modelo sin saber si es
+    sospechoso (fallo cerrado).
     """
 
     def __init__(self, inner: ToolExecutor, sources: SuspiciousSourcesPort) -> None:
@@ -504,35 +512,55 @@ class SuspicionMarkingExecutor:
         output = await self._inner.execute(context, arguments)
         if output.suspicious:
             return output
-        documents: set[UUID] = set()
-        customers: set[UUID] = set()
-        _collect_origins(output.data, documents, customers)
-        if not documents and not customers:
+        origins = _Origins()
+        origins.collect(output.data)
+        if not (origins.documents or origins.customers or origins.suppliers):
             return output
         suspicious = await self._sources.any_suspicious(
-            context.tenant_id, documents=documents, customers=customers
+            context.tenant_id,
+            documents=origins.documents,
+            customers=origins.customers,
+            suppliers=origins.suppliers,
         )
         return replace(output, suspicious=True) if suspicious else output
 
 
-def _collect_origins(value: ToolValue, documents: set[UUID], customers: set[UUID]) -> None:
-    """Los documentos del histórico y los clientes que cita un resultado, a cualquier nivel."""
-    match value:
-        case EntityRef(kind=kind, id=entity_id, info=info):
-            if kind is RefKind.DOCUMENT:
-                documents.add(entity_id)
-            elif kind is RefKind.CUSTOMER:
-                customers.add(entity_id)
-            if info is not None and info.customer_id is not None:
-                customers.add(info.customer_id)
-        case Mapping():
-            for item in value.values():
-                _collect_origins(item, documents, customers)
-        case Sequence() if not isinstance(value, str):
-            for item in value:
-                _collect_origins(item, documents, customers)
-        case _:
-            pass
+@dataclass(slots=True)
+class _Origins:
+    """Los documentos importados, los clientes y los proveedores que cita un resultado."""
+
+    documents: set[UUID] = field(default_factory=set)
+    customers: set[UUID] = field(default_factory=set)
+    suppliers: set[UUID] = field(default_factory=set)
+
+    def collect(self, value: ToolValue) -> None:
+        """Los de ``value``, a cualquier nivel."""
+        match value:
+            case EntityRef():
+                self._add(value)
+            case Mapping():
+                for item in value.values():
+                    self.collect(item)
+            case Sequence() if not isinstance(value, str):
+                for item in value:
+                    self.collect(item)
+            case _:
+                pass
+
+    def _add(self, entity: EntityRef) -> None:
+        match entity.kind:
+            case RefKind.DOCUMENT | RefKind.PURCHASE:
+                self.documents.add(entity.id)
+            case RefKind.CUSTOMER:
+                self.customers.add(entity.id)
+            case RefKind.SUPPLIER:
+                self.suppliers.add(entity.id)
+            case RefKind.INVOICE | RefKind.QUOTE:
+                pass
+        if entity.info is not None and entity.info.customer_id is not None:
+            self.customers.add(entity.info.customer_id)
+        if entity.info is not None and entity.info.supplier_id is not None:
+            self.suppliers.add(entity.info.supplier_id)
 
 
 def query_executors(

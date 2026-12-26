@@ -9,7 +9,7 @@ Los puntos marcados **C1 a C9** son decisiones que se tomaron al escribir este d
 1. **El usuario no dice qué es.** Sube un PDF o hace una foto; la app lo clasifica (RF-IN-02) y él lo confirma o lo cambia. No hay una pantalla «Subir factura de proveedor».
 2. **Una foto por hoja, un documento por factura.** Las fotos de una misma factura se juntan en una hoja antes de subirlas (apartado 3.2). Cada subida de fotos es un solo documento.
 3. **Lo dudoso no se enseña como si fuera cierto.** Una foto que no se lee bien no llega a la revisión: queda fallida con «Repite la foto» (RF-IN-10). Un documento de emisor dudoso no lleva clase preseleccionada como «propia» ni «de proveedor»: el usuario la elige (RN-14).
-4. **Confirmar rápido solo si no hay nada que mirar (D3).** Un PDF con texto sin ningún motivo de revisión se confirma desde su tarjeta del listado. Una foto, un escaneado o un documento con avisos se abre siempre en la revisión con el original al lado.
+4. **Confirmar rápido solo si no hay nada que mirar (D3).** Un PDF con texto, sin ningún motivo de revisión y con el NIF de la otra parte se confirma desde su tarjeta del listado. Una foto, un escaneado o un documento con avisos o sin ese NIF se abre siempre en la revisión con el original al lado.
 5. **Compras y ventas nunca se parecen.** La insignia de un documento de proveedor es «Compra», con otro icono (carrito) y otro tono que «Del histórico». La revisión de una compra dice «Proveedor», no «Cliente», y el precio de coste no aparece en ninguna pantalla de presupuestos ni facturas (RN-15).
 6. **Textos por código**, como en 05 a 09: clases (`kind`), motivos (`code`) y fallos (`failure`) se traducen en `es-ES`; el `detail` del servidor solo se usa con un código desconocido. Los importes llegan calculados de la API (la SPA no suma).
 
@@ -35,7 +35,7 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 | `foto-demasiado-grande` | 413 | Una imagen pasa de 8 MiB |
 | `demasiadas-fotos` | 422 | Más de 5 imágenes en un documento, o ninguna |
 | `documento-sin-pdf` | 404 | Se pide el PDF de un documento de fotos que no se han convertido |
-| `confirmacion-rapida-no-admitida` | 409 | El documento tiene motivos de revisión, no es un PDF con texto o sus datos ya no son los que se enseñaron |
+| `confirmacion-rapida-no-admitida` | 409 | El documento tiene motivos de revisión, no es un PDF con texto, no lleva el NIF del cliente o del proveedor, o sus datos ya no son los que se enseñaron |
 
 | Fallo (`failure`) | Cuándo | Reintento |
 |---|---|---|
@@ -112,6 +112,7 @@ En la fila de un documento con `quick_confirm`, la tarjeta se amplía con el res
 
 - **«Confirmar»** aprueba el documento sin abrirlo. Es reversible con «Excluir», como aprobar en la revisión (`docs/05` §1, decisión 2), así que no pide una segunda confirmación. Tras confirmar, la fila muestra «Confirmado» con «Deshacer» (excluir), que no desaparece solo.
 - **«Revisar»** abre la revisión con el original al lado, como hoy.
+- **Sin el NIF del cliente o del proveedor** solo sale «Revisar», aunque no haya ningún aviso: confirmarlo crearía o enlazaría uno solo por el nombre, sin que se vea. En la revisión sale la propuesta de fusión (S9b-23, S9b-32).
 - El resumen dice siempre la clase en palabras: es lo que más daño hace si está mal (RN-14).
 - Con varios documentos listos, no hay «Confirmar todos» (C5): cada uno se confirma mirando su resumen.
 - Si el servidor responde 409 `confirmacion-rapida-no-admitida` (el documento cambió en otra pestaña), se relee la fila y se ofrece solo «Revisar».

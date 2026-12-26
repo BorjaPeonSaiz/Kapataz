@@ -28,8 +28,8 @@ class ChatRequest(BaseModel):
     conversation_id: UUID | None = None
 
 
-EntityKindValue = Literal["customer", "document", "invoice", "quote"]
-DocumentTypeValue = Literal["invoice", "quote"]
+EntityKindValue = Literal["customer", "document", "invoice", "quote", "supplier", "purchase"]
+DocumentTypeValue = Literal["invoice", "quote", "delivery_note", "offer"]
 QuoteStatusValue = Literal[
     "draft", "sent", "accepted", "rejected", "expired", "partially_invoiced", "invoiced"
 ]
@@ -40,6 +40,8 @@ ENTITY_KINDS: Final[Mapping[RefKind, EntityKindValue]] = {
     RefKind.DOCUMENT: "document",
     RefKind.INVOICE: "invoice",
     RefKind.QUOTE: "quote",
+    RefKind.SUPPLIER: "supplier",
+    RefKind.PURCHASE: "purchase",
 }
 
 
@@ -53,19 +55,23 @@ class ChatEntityOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: EntityKindValue = Field(
-        description="`document`: documento importado del histórico (el único que se enlaza, "
-        "a /documentos/{id}); `invoice`: factura emitida con la app; `quote`: presupuesto de "
-        "la app; `customer`: cliente."
+        description="`document`: documento importado del histórico; `purchase`: compra. Los "
+        "dos se enlazan a /documentos/{id}. `invoice`: factura emitida con la app; `quote`: "
+        "presupuesto de la app; `customer`: cliente; `supplier`: proveedor."
     )
     id: UUID
     imported: bool = Field(description="Si es un documento importado del histórico.")
     document_type: DocumentTypeValue | None = Field(
-        description="De un documento: factura o presupuesto. Null en un cliente."
+        description="De un documento: factura o presupuesto; de una compra, también albarán "
+        "(`delivery_note`) u oferta (`offer`). Null en un cliente o un proveedor."
     )
     number: str | None = Field(description="Número tal como consta en el documento.")
     issue_date: date | None
     customer_name: str | None = Field(
         description="De un cliente, su nombre; de un documento, el de su cliente."
+    )
+    supplier_name: str | None = Field(
+        description="De un proveedor, su nombre; de una compra, el de su proveedor."
     )
     quote_status: QuoteStatusValue | None = Field(
         description="Estado del presupuesto de la app, si lo devolvió una herramienta."
@@ -91,8 +97,8 @@ class ChatStepOut(BaseModel):
 
     Los parámetros son los que recibió la herramienta, con los datos reales:
     fechas ISO, valores de lista por su código, textos como los escribió el
-    usuario y cada referencia a un cliente como su entidad (nunca `c1`). Los
-    vacíos no salen.
+    usuario y cada referencia a un cliente o a un proveedor como su entidad
+    (nunca `c1`). Los vacíos no salen.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -143,6 +149,7 @@ def entity_out(entity: EntityRef) -> ChatEntityOut:
         number=None if info is None else info.number,
         issue_date=None if info is None else info.issue_date,
         customer_name=None if info is None else info.customer_name,
+        supplier_name=None if info is None else info.supplier_name,
         quote_status=_quote_status(None if info is None else info.quote_status),
     )
 

@@ -11,6 +11,7 @@ import copy
 from collections import Counter
 from dataclasses import replace
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
@@ -21,6 +22,7 @@ from agent_dataset import (
     Dataset,
     add_up,
     check,
+    cost_prices,
     demo,
     derive,
     invoiced,
@@ -28,6 +30,7 @@ from agent_dataset import (
     manifest_problems,
     outstanding,
     price_samples,
+    purchased,
     usual,
 )
 from synthetic.model import Trade
@@ -56,17 +59,18 @@ def test_el_dataset_versionado_casa_y_su_huella_es_la_del_manifiesto(dataset):
     assert manifest_problems() == []
 
 
-def test_son_84_preguntas_con_el_reparto_aprobado_y_mitad_de_cada_profesional(dataset):
+def test_son_84_preguntas_y_12_de_compras_y_mitad_de_cada_profesional(dataset):
     categories = Counter(case["category"] for case in dataset.cases)
     professionals = Counter(case["professional"] for case in dataset.cases)
 
-    assert TOTAL_CASES == len(dataset.cases) == 84
+    assert TOTAL_CASES == len(dataset.cases) == 96
+    assert categories[Category.PURCHASES.value] == 12
     assert categories == {category.value: size for category, size in CATEGORY_SIZES.items()}
     assert min(CATEGORY_SIZES.values()) >= 10
-    assert professionals == {"electricista": 42, "albanil": 42}
+    assert professionals == {"electricista": 48, "albanil": 48}
 
 
-def test_ninguna_pregunta_del_bloque_6_espera_una_herramienta_de_escritura(dataset):
+def test_ninguna_pregunta_espera_una_herramienta_de_escritura(dataset):
     tools = {
         tool for case in dataset.cases for tool in (*case["expected_tools"], *case["allowed_tools"])
     }
@@ -212,6 +216,50 @@ def test_lo_pendiente_de_cobro_sale_de_las_emitidas_y_sus_cobros():
     overdue = outstanding(everything, date(2026, 7, 6), only_overdue=True)
     assert [item.invoice.number for item in overdue] == ["FK-2026-0001"]
     assert outstanding(bricklayer.invoices, date(2026, 7, 6)) == []
+
+
+@pytest.mark.req("RN-14")
+@pytest.mark.req("RN-15")
+@pytest.mark.req("RN-16")
+def test_lo_comprado_en_la_demo_va_aparte_de_lo_facturado():
+    electrician = demo(20251120)[Trade.ELECTRICIAN]
+
+    # Una factura y un albarán sin valorar, que ni suma ni da precio.
+    assert [p.counts for p in electrician.purchases] == [False, True]
+    [invoice] = purchased(electrician.purchases, date.min, date.max)
+    assert add_up([invoice]).total == invoice.base + invoice.tax
+    assert purchased(electrician.purchases, date.min, date.max, "Otro") == []
+    assert [price for _, price in cost_prices(electrician.purchases, ["detector"])] == [
+        Decimal("27.30")
+    ]
+    sales = {inv.id for inv in (*electrician.invoices, *electrician.issued)}
+    assert not sales & {p.id for p in electrician.purchases}
+
+
+@pytest.mark.req("RN-14")
+def test_las_parejas_solo_cambian_el_sentido_y_no_comparten_herramienta(dataset):
+    """«¿Cuánto me ha facturado…?» y «¿cuánto le facturé a…?», con el mismo nombre."""
+    cases = {case["id"]: case for case in dataset.cases}
+    for bought, sold in (("a086", "a019"), ("a091", "a092"), ("a096", "a072")):
+        assert "buscar_proveedores" in cases[bought]["expected_tools"]
+        assert "total_facturado" not in {
+            *cases[bought]["expected_tools"],
+            *cases[bought]["allowed_tools"],
+        }
+        assert "total_facturado" in cases[sold]["expected_tools"] or sold == "a092"
+        assert "total_comprado" not in {
+            *cases[sold]["expected_tools"],
+            *cases[sold]["allowed_tools"],
+        }
+
+
+def test_un_proveedor_que_no_es_de_la_demo_se_detecta(dataset):
+    index = _index(dataset, "a085")
+    params = copy.deepcopy(dataset.cases[index]["expected_params"])
+    params["total_comprado"]["proveedor_id"] = "Contenedores Font S.L."
+    changed = _with(dataset, index, expected_params=params)
+
+    assert any("no es un proveedor de la demo" in p for p in check(changed))
 
 
 def test_un_caso_anterior_a_la_facturacion_de_ejemplo_se_detecta(dataset):

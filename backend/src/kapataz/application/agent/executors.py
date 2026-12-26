@@ -44,6 +44,8 @@ class ToolContext:
     ``user_amounts`` son las cifras que ha escrito el usuario en la
     conversación (el mensaje del turno y los suyos del historial): un importe
     que propone el agente tiene que estar entre ellas (ADR-018, Bloque 8).
+    ``cost_prices`` son los precios de coste que han salido en el turno: no
+    pueden ir en el texto de una propuesta (RN-15).
     """
 
     tenant_id: TenantId
@@ -55,6 +57,7 @@ class ToolContext:
     resolved: Mapping[str, UUID] = field(default_factory=dict)
     calls: dict[ToolName, int] = field(default_factory=dict)
     user_amounts: frozenset[Decimal] = field(default=frozenset(), repr=False)
+    cost_prices: frozenset[Decimal] = field(default=frozenset(), repr=False)
 
 
 class ToolExecutor(Protocol):

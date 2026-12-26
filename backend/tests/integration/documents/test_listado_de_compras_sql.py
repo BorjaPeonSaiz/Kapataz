@@ -5,37 +5,34 @@ mismo (M-08). Los planes son de las consultas que lanza el repositorio.
 """
 
 import asyncio
-import json
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import text
 
 from kapataz.application.ports.billing_queries import DateRange
 from kapataz.application.ports.purchases import PurchaseCursor
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import TextSource
-from kapataz.domain.purchases.confirmation import purchase_from
-from kapataz.domain.purchases.ids import PurchaseDocumentId, SupplierId
+from kapataz.domain.purchases.ids import PurchaseDocumentId
 from kapataz.domain.purchases.model import PurchaseKind
-from kapataz.domain.purchases.supplier import Supplier, SupplierTaxId
+from kapataz.domain.purchases.supplier import SupplierTaxId
 from kapataz.domain.purchases.totals import purchase_totals
-from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
-from tests.billing_support import SEED_AT, create_account
+from tests.billing_support import create_account
 from tests.documents_api_support import model_supplier_extraction
-from tests.documents_support import add_document, new_document
+from tests.documents_support import new_document
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
+from tests.integration.plans import query_plan
+from tests.purchases_support import CREDIT_NOTE, add_supplier, buy, in_tenant, reviewed
 from tests.unit.domain.document_factories import (
     PROFESSIONAL,
     SUPPLIER_NIF,
-    ext_line,
     money,
     ok,
-    vat_row,
 )
 
 MARCH = DateRange(date(2026, 3, 1), date(2026, 3, 31))
@@ -48,86 +45,20 @@ def factory(request):
     return request.getfixturevalue("app_factory")
 
 
-def _in_tenant(factory, tenant_id, action):
-    async def run():
-        async with factory() as uow:
-            await uow.set_tenant(tenant_id)
-            result = await action(uow)
-            await uow.commit()
-            return result
-
-    return asyncio.run(run())
-
-
-def _add_supplier(factory, tenant_id, name="Suministros Pérez", tax_id=None):
-    supplier = Supplier(
-        id=SupplierId(uuid4()),
-        tenant_id=tenant_id,
-        name=name,
-        tax_id=None if tax_id is None else SupplierTaxId(tax_id),
-        address=None,
-        created_at=SEED_AT,
-    )
-    _in_tenant(factory, tenant_id, lambda uow: uow.suppliers.add(supplier))
-    return supplier
-
-
-def _reviewed(factory, tenant_id, *, minutes=0, kind=DocumentKind.SUPPLIER_INVOICE, **changes):
-    document = replace(new_document(tenant_id), uploaded_at=SEED_AT + timedelta(minutes=minutes))
-    asyncio.run(add_document(factory, document))
-    reviewed = document.mark_read(TextSource.PDF_TEXT).record_extraction(
-        model_supplier_extraction(kind, **changes), professional_tax_id=PROFESSIONAL
-    )
-    _in_tenant(factory, tenant_id, lambda uow: uow.documents.save(reviewed))
-    return reviewed
-
-
-def _buy(factory, supplier, number, day, **changes):
-    tenant_id = supplier.tenant_id
-    changes = {"number": ok(number), "issue_date": ok(day), **changes}
-    approved, extraction = _reviewed(factory, tenant_id, **changes).confirm(at=SEED_AT)
-    purchase = purchase_from(
-        extraction,
-        purchase_id=PurchaseDocumentId(uuid4()),
-        tenant_id=tenant_id,
-        source_document_id=approved.id,
-        supplier_id=supplier.id,
-        approved_at=SEED_AT,
-    )
-
-    async def save(uow):
-        await uow.documents.save(approved)
-        await uow.purchases.add(purchase)
-
-    _in_tenant(factory, tenant_id, save)
-    return purchase
-
-
-_CREDIT_NOTE = {
-    "lines": (
-        ext_line("Devolución", "1", "-50.00", "-50.00"),
-        ext_line("Devolución de libros", "1", "-50.00", "-50.00", rate="10"),
-    ),
-    "vat_breakdown": (vat_row("21", "-50.00", "-10.50"), vat_row("10", "-50.00", "-5.00")),
-    "total": ok(money("-115.50")),
-    "amount_due": ok(money("-115.50")),
-}
-
-
 @pytest.mark.req("RF-CM-01")
 @pytest.mark.req("RN-16")
 def test_la_pagina_y_el_total_son_los_del_dominio(factory):
     tenant_id = asyncio.run(create_account(factory))
-    perez, other = (_add_supplier(factory, tenant_id, name) for name in ("Pérez", "Otro"))
+    perez, other = (add_supplier(factory, tenant_id, name) for name in ("Pérez", "Otro"))
     march = [
-        _buy(factory, perez, "F-1", date(2026, 3, 1)),
+        buy(factory, perez, "F-1", date(2026, 3, 1)),
         # Dos el mismo día: decide el id.
-        _buy(factory, perez, "F-2", date(2026, 3, 2)),
-        _buy(factory, other, "O-1", date(2026, 3, 2)),
-        _buy(factory, perez, "A-1", date(2026, 3, 9), kind=DocumentKind.SUPPLIER_DELIVERY_NOTE),
-        _buy(factory, perez, "AB-1", date(2026, 3, 31), **_CREDIT_NOTE),
+        buy(factory, perez, "F-2", date(2026, 3, 2)),
+        buy(factory, other, "O-1", date(2026, 3, 2)),
+        buy(factory, perez, "A-1", date(2026, 3, 9), kind=DocumentKind.SUPPLIER_DELIVERY_NOTE),
+        buy(factory, perez, "AB-1", date(2026, 3, 31), **CREDIT_NOTE),
     ]
-    april = _buy(factory, perez, "F-3", date(2026, 4, 1))
+    april = buy(factory, perez, "F-3", date(2026, 4, 1))
     everything = [*march, april]
 
     async def page(uow, **changes):
@@ -141,7 +72,7 @@ def test_la_pagina_y_el_total_son_los_del_dominio(factory):
         return [p.id for p in sorted(purchases, key=lambda p: (p.issue_date, p.id), reverse=True)]
 
     def read(**changes):
-        return _in_tenant(factory, tenant_id, lambda uow: page(uow, **changes))
+        return in_tenant(factory, tenant_id, lambda uow: page(uow, **changes))
 
     rows = read()
     assert ids(rows) == newest(everything)
@@ -168,7 +99,7 @@ def test_la_pagina_y_el_total_son_los_del_dominio(factory):
             if (supplier_id is None or p.supplier_id == supplier_id)
             and (period is None or p.issue_date in period)
         ]
-        totals = _in_tenant(
+        totals = in_tenant(
             factory,
             tenant_id,
             lambda uow, s=supplier_id, p=period: uow.purchases.totals(supplier_id=s, period=p),
@@ -180,9 +111,9 @@ def test_la_pagina_y_el_total_son_los_del_dominio(factory):
 @pytest.mark.owasp("A01")
 def test_otra_cuenta_no_ve_ni_suma_las_compras_ni_encuentra_al_proveedor(factory):
     mine, other = (asyncio.run(create_account(factory)) for _ in range(2))
-    supplier = _add_supplier(factory, mine, tax_id=SUPPLIER_NIF)
-    purchase = _buy(factory, supplier, "F-1", date(2026, 3, 1))
-    twin = _reviewed(factory, other, minutes=5, number=ok("F-1"), issue_date=ok(date(2026, 3, 1)))
+    supplier = add_supplier(factory, mine, tax_id=SUPPLIER_NIF)
+    purchase = buy(factory, supplier, "F-1", date(2026, 3, 1))
+    twin = reviewed(factory, other, minutes=5, number=ok("F-1"), issue_date=ok(date(2026, 3, 1)))
 
     async def from_other(uow):
         return (
@@ -194,9 +125,9 @@ def test_otra_cuenta_no_ve_ni_suma_las_compras_ni_encuentra_al_proveedor(factory
             await uow.documents.find_duplicate(twin),
         )
 
-    assert _in_tenant(factory, other, from_other) == ((), purchase_totals(()), (), None)
+    assert in_tenant(factory, other, from_other) == ((), purchase_totals(()), (), None)
     # La dueña sí ve todo eso: lo vacío de antes no es que la consulta no encuentre nada.
-    page, totals, suppliers, _ = _in_tenant(factory, mine, from_other)
+    page, totals, suppliers, _ = in_tenant(factory, mine, from_other)
     assert ([item.id for item in page], totals, [s.id for s in suppliers]) == (
         [purchase.id],
         purchase_totals((purchase,)),
@@ -208,10 +139,10 @@ def test_otra_cuenta_no_ve_ni_suma_las_compras_ni_encuentra_al_proveedor(factory
 def test_la_busqueda_de_proveedores_no_usa_comodines_y_encuentra_por_nif(factory):
     tenant_id = asyncio.run(create_account(factory))
     for name, tax_id in (("Suministros Pérez", SUPPLIER_NIF), ("Almacén 100%", None)):
-        _add_supplier(factory, tenant_id, name, tax_id)
+        add_supplier(factory, tenant_id, name, tax_id)
 
     def names(wanted, tax_id=None, limit=5):
-        found = _in_tenant(
+        found = in_tenant(
             factory,
             tenant_id,
             lambda uow: uow.suppliers.search(wanted, tax_id=tax_id, limit=limit),
@@ -232,18 +163,18 @@ def test_la_busqueda_de_proveedores_no_usa_comodines_y_encuentra_por_nif(factory
 @pytest.mark.req("RF-IN-05")
 def test_avisa_el_que_se_subio_despues_y_el_aprobado_siempre_cuenta(factory):
     tenant_id = asyncio.run(create_account(factory))
-    first, second = (_reviewed(factory, tenant_id, minutes=m) for m in (1, 2))
-    unrelated = _reviewed(factory, tenant_id, minutes=0, number=ok("2025-0099"))
+    first, second = (reviewed(factory, tenant_id, minutes=m) for m in (1, 2))
+    unrelated = reviewed(factory, tenant_id, minutes=0, number=ok("2025-0099"))
 
     def find(document):
-        return _in_tenant(factory, tenant_id, lambda uow: uow.documents.find_duplicate(document))
+        return in_tenant(factory, tenant_id, lambda uow: uow.documents.find_duplicate(document))
 
     assert [find(d) for d in (first, second, unrelated)] == [None, first.id, None]
 
     flagged = second.with_duplicate(first.id)
-    _in_tenant(factory, tenant_id, lambda uow: uow.documents.save(flagged))
-    stored = _in_tenant(factory, tenant_id, lambda uow: uow.documents.get(second.id))
-    [summary, *_] = _in_tenant(
+    in_tenant(factory, tenant_id, lambda uow: uow.documents.save(flagged))
+    stored = in_tenant(factory, tenant_id, lambda uow: uow.documents.get(second.id))
+    [summary, *_] = in_tenant(
         factory,
         tenant_id,
         lambda uow: uow.documents.list_page(statuses=None, after=None, limit=5),
@@ -252,7 +183,7 @@ def test_avisa_el_que_se_subio_despues_y_el_aprobado_siempre_cuenta(factory):
     assert (summary.id, summary.duplicate_of, summary.quick_confirm) == (second.id, first.id, False)
 
     # Un excluido no cuenta: ya no hay otro.
-    _in_tenant(factory, tenant_id, lambda uow: uow.documents.save(first.exclude()))
+    in_tenant(factory, tenant_id, lambda uow: uow.documents.save(first.exclude()))
     assert find(second) is None
 
 
@@ -324,36 +255,6 @@ async def _seed(database):
         await engine.dispose()
 
 
-async def _plan(engine, tenant_id, marker, action):
-    """Los nodos del plan de la consulta con ``marker`` que lanza ``action``."""
-    captured = []
-
-    def capture(_conn, _cursor, statement, parameters, _context, _many):
-        if marker in statement:
-            captured.append((statement, parameters))
-
-    event.listen(engine.sync_engine, "before_cursor_execute", capture)
-    async with SqlAlchemyUnitOfWorkFactory(engine)() as uow:
-        await uow.set_tenant(tenant_id)
-        await action(uow)
-    event.remove(engine.sync_engine, "before_cursor_execute", capture)
-    [(statement, parameters)] = captured
-    async with engine.connect() as conn:
-        await conn.execute(
-            text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tenant_id)}
-        )
-        driver = (await conn.get_raw_connection()).driver_connection
-        plan = await driver.fetchval(f"EXPLAIN (FORMAT JSON) {statement}", *parameters)
-    decoded = json.loads(plan) if isinstance(plan, str) else plan
-    return list(_nodes(decoded[0]["Plan"]))
-
-
-def _nodes(node):
-    yield node
-    for child in node.get("Plans", ()):
-        yield from _nodes(child)
-
-
 @pytest.mark.req("RF-CM-01")
 @pytest.mark.req("RF-IN-05")
 def test_las_consultas_de_compras_y_duplicados_van_por_indice(database):
@@ -369,7 +270,7 @@ def test_las_consultas_de_compras_y_duplicados_van_por_indice(database):
         engine = database.engine(APP_ROLE)
 
         def page(supplier, after):
-            return _plan(
+            return query_plan(
                 engine,
                 tenant_id,
                 "FROM purchase_documents",
@@ -383,7 +284,7 @@ def test_las_consultas_de_compras_y_duplicados_van_por_indice(database):
                 "todas": await page(None, None),
                 "siguiente": await page(None, cursor),
                 "proveedor": await page(supplier_id, None),
-                "total": await _plan(
+                "total": await query_plan(
                     engine,
                     tenant_id,
                     "sum(purchase_vat_rows",
@@ -392,7 +293,7 @@ def test_las_consultas_de_compras_y_duplicados_van_por_indice(database):
                         period=DateRange(date(2020, 1, 1), date(2020, 12, 31)),
                     ),
                 ),
-                "duplicado": await _plan(
+                "duplicado": await query_plan(
                     engine,
                     tenant_id,
                     "duplicate_key =",

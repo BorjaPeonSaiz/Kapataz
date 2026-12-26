@@ -49,6 +49,8 @@ from kapataz.infrastructure.persistence.tables import (
 from kapataz.infrastructure.persistence.tenant_scope import TenantScope
 
 _TAX_ID_CONSTRAINT = "uq_suppliers_tenant_id_tax_id"
+# Las clases que suman en el total comprado (RN-16).
+COUNTED_KINDS = tuple(kind.value for kind in PurchaseKind if kind.counts_in_total)
 
 
 class SqlSupplierRepository:
@@ -286,7 +288,6 @@ class SqlPurchaseRepository:
         self, *, supplier_id: SupplierId | None, period: DateRange | None
     ) -> PurchaseTotals:
         row, vat = PurchaseDocumentRow, PurchaseVatRowRow
-        counted = [kind.value for kind in PurchaseKind if kind.counts_in_total]
         # Por documento: así cada uno sale una vez, con su desglose sumado.
         rows = await self._session.execute(
             select(
@@ -295,7 +296,7 @@ class SqlPurchaseRepository:
                 func.sum(vat.tax),
             )
             .join(vat, and_(vat.tenant_id == row.tenant_id, vat.purchase_document_id == row.id))
-            .where(*self._filters(supplier_id, period), row.kind.in_(counted))
+            .where(*self._filters(supplier_id, period), row.kind.in_(COUNTED_KINDS))
             .group_by(row.id, row.issue_date)
             .order_by(row.issue_date, row.id)
         )
@@ -338,6 +339,19 @@ def _to_supplier(row: SupplierRow) -> Supplier:
     )
 
 
+def to_purchase_line(line: PurchaseLineRow) -> PurchaseLine:
+    return PurchaseLine(
+        description=line.description,
+        item_reference=line.item_reference,
+        quantity=None if line.quantity is None else Quantity(line.quantity),
+        unit=line.unit,
+        unit_price=line.unit_price,
+        discount=None if line.discount is None else Percentage(line.discount),
+        amount=line.amount,
+        vat_rate=None if line.vat_rate is None else Percentage(line.vat_rate),
+    )
+
+
 def _to_purchase(
     row: PurchaseDocumentRow, lines: list[PurchaseLineRow], vat_rows: list[PurchaseVatRowRow]
 ) -> PurchaseDocument:
@@ -349,19 +363,7 @@ def _to_purchase(
         kind=PurchaseKind(row.kind),
         number=row.number,
         issue_date=row.issue_date,
-        lines=tuple(
-            PurchaseLine(
-                description=line.description,
-                item_reference=line.item_reference,
-                quantity=None if line.quantity is None else Quantity(line.quantity),
-                unit=line.unit,
-                unit_price=line.unit_price,
-                discount=None if line.discount is None else Percentage(line.discount),
-                amount=line.amount,
-                vat_rate=None if line.vat_rate is None else Percentage(line.vat_rate),
-            )
-            for line in lines
-        ),
+        lines=tuple(to_purchase_line(line) for line in lines),
         vat_breakdown=tuple(
             PurchaseVatRow(
                 rate=None if vat.rate is None else Percentage(vat.rate), base=vat.base, tax=vat.tax

@@ -21,7 +21,6 @@ from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.unit_price import UnitPrice
 from kapataz.domain.purchases.cost_price import (
     CostPrice,
-    cost_prices_of,
     latest_cost_prices,
     net_unit_price,
 )
@@ -36,6 +35,7 @@ from kapataz.domain.purchases.model import (
 )
 from kapataz.domain.purchases.supplier import Supplier, SupplierTaxId, SupplierTaxIdType
 from kapataz.domain.purchases.totals import purchase_totals
+from tests.unit.domain.document_factories import cost_prices_of
 
 TENANT = TenantId(uuid4())
 SUPPLIER_A = SupplierId(UUID(int=1))

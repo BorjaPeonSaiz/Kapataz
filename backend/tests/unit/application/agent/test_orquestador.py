@@ -117,7 +117,7 @@ def test_la_peticion_lleva_el_prompt_versionado_las_herramientas_fijas_y_la_fech
     [request] = llm.received
     system = agent_system_prompt(AgentRoute.CHAT)
     assert request.system == system
-    assert system.version == "4"
+    assert system.version == "5"
     assert [tool.name for tool in request.tools] == [
         "buscar_clientes",
         "total_facturado",
@@ -131,6 +131,9 @@ def test_la_peticion_lleva_el_prompt_versionado_las_herramientas_fijas_y_la_fech
         "proponer_factura",
         "proponer_cobro",
         "proponer_rectificativa",
+        "buscar_proveedores",
+        "total_comprado",
+        "precio_de_coste",
     ]
     # La fecha va en el mensaje, no en el prompt de sistema: el prefijo de la
     # caché es el mismo para todas las cuentas y todos los días (ADR-028).
@@ -523,7 +526,7 @@ def test_un_resultado_sospechoso_quita_las_escrituras_al_resto_de_la_conversacio
 class _BrokenSuspiciousSources:
     """La comprobación de documentos sospechosos no responde (base de datos caída)."""
 
-    async def any_suspicious(self, tenant_id, *, documents, customers):
+    async def any_suspicious(self, tenant_id, *, documents, customers, suppliers=()):
         msg = f"sin conexión al buscar {CUSTOMER_NIF}"
         raise RuntimeError(msg)
 

@@ -53,6 +53,17 @@ def test_el_prompt_del_chat_esta_versionado_y_sin_secretos(prompt: SystemPrompt)
     assert "kapataz:prompt" not in text
 
 
+@pytest.mark.req("RN-14")
+@pytest.mark.req("RN-15")
+def test_el_prompt_separa_ventas_de_compras_y_guarda_el_precio_de_coste():
+    text = chat_prompt().text
+    for tool in ("buscar_proveedores", "total_comprado", "precio_de_coste", "[PROVEEDOR_1]"):
+        assert tool in text
+    assert "«¿cuánto me ha facturado…?»" in text
+    assert "«¿cuánto le he facturado a…?»" in text
+    assert "El precio de coste es información interna del autónomo. Nunca lo escribas" in text
+
+
 def test_todos_los_ficheros_de_prompt_del_chat_estan_sin_secretos():
     """También una versión que aún no use ninguna ruta: todo lo que hay en la carpeta."""
     folder = files("kapataz.application.agent").joinpath("prompts")

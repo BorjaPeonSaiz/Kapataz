@@ -26,7 +26,11 @@ from datetime import date, datetime
 from kapataz.domain.catalog.units import normalize_unit
 from kapataz.domain.documents.unit_price import UnitPrice
 from kapataz.domain.purchases.ids import PurchaseDocumentId, SupplierId
-from kapataz.domain.purchases.model import CostPriceKind, PurchaseDocument, PurchaseLine
+from kapataz.domain.purchases.model import (
+    CostPriceKind,
+    PurchaseKind,
+    PurchaseLine,
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -58,26 +62,30 @@ def net_unit_price(line: PurchaseLine) -> UnitPrice | None:
     return None
 
 
-def cost_prices_of(document: PurchaseDocument) -> tuple[CostPrice, ...]:
-    """Un precio por cada línea del documento que lo trae y no resta, en su orden."""
-    prices: list[CostPrice] = []
-    for position, line in enumerate(document.lines):
-        price = net_unit_price(line)
-        if price is None or price.is_negative() or _is_refund(line):
-            continue
-        prices.append(
-            CostPrice(
-                supplier_id=document.supplier_id,
-                unit=line.unit,
-                unit_price=price,
-                kind=document.kind.cost_price_kind,
-                issue_date=document.issue_date,
-                approved_at=document.approved_at,
-                purchase_document_id=document.id,
-                line_position=position,
-            )
-        )
-    return tuple(prices)
+def cost_price_of(
+    line: PurchaseLine,
+    *,
+    supplier_id: SupplierId,
+    kind: PurchaseKind,
+    issue_date: date,
+    approved_at: datetime,
+    purchase_document_id: PurchaseDocumentId,
+    line_position: int,
+) -> CostPrice | None:
+    """El precio de una línea suelta, o None si no lo trae o resta."""
+    price = net_unit_price(line)
+    if price is None or price.is_negative() or _is_refund(line):
+        return None
+    return CostPrice(
+        supplier_id=supplier_id,
+        unit=line.unit,
+        unit_price=price,
+        kind=kind.cost_price_kind,
+        issue_date=issue_date,
+        approved_at=approved_at,
+        purchase_document_id=purchase_document_id,
+        line_position=line_position,
+    )
 
 
 def latest_cost_prices(candidates: Iterable[CostPrice]) -> tuple[CostPrice, ...]:

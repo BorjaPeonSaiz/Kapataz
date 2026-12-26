@@ -663,12 +663,14 @@ def allows_quick_confirm(
     """RF-IN-06: un PDF con texto y sin ningún motivo se puede confirmar desde su resumen.
 
     Una foto o un escaneado, nunca: el OCR puede leer mal un importe que cuadra.
-    Una compra sin el NIF del proveedor, tampoco: se daría de alta uno nuevo, o
-    se enlazaría por el nombre, sin que el usuario lo vea (RF-CM-02).
+    Sin el NIF de la otra parte (el proveedor de una compra o el cliente de un
+    documento propio), tampoco: se daría de alta una nueva, o se enlazaría por el
+    nombre, sin que el usuario lo vea (RF-CM-02, RF-IN-08).
     """
-    if extraction is None or (
-        extraction.kind.is_supplier and extraction.issuer.tax_id.value is None
-    ):
+    if extraction is None:
+        return False
+    other_party = extraction.issuer if extraction.kind.is_supplier else extraction.customer
+    if other_party.tax_id.value is None:
         return False
     return status is DocumentStatus.READY and origin is DocumentOrigin.PDF and not reasons
 

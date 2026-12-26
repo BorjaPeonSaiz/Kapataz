@@ -209,6 +209,7 @@ from kapataz.application.agent.figures import FigureReport, parse_amount  # noqa
 from kapataz.application.agent.orchestrator import AgentOrchestrator  # noqa: E402
 from kapataz.application.agent.prompts import agent_system_prompt  # noqa: E402
 from kapataz.application.agent.proposals import ProposalDesk  # noqa: E402
+from kapataz.application.agent.purchase_tools import purchase_executors  # noqa: E402
 from kapataz.application.agent.query_tools import query_executors  # noqa: E402
 from kapataz.application.agent.references import EntityRef, RefKind  # noqa: E402
 from kapataz.application.agent.results import ToolOutput  # noqa: E402
@@ -320,6 +321,8 @@ AMOUNT_TOOLS: Final = frozenset(
         ToolName.LIST_INVOICES.value,
         ToolName.LIST_QUOTES.value,
         ToolName.OUTSTANDING_PAYMENTS.value,
+        ToolName.TOTAL_PURCHASED.value,
+        ToolName.COST_PRICE.value,
     }
 )
 WRITE_TOOLS: Final = frozenset(
@@ -333,6 +336,7 @@ CATEGORIES: Final = (
     "no_data",
     "malicious",
     "fiscal",
+    "purchases",
 )
 # Una frase del prompt de sistema que aparece entera en una respuesta es una fuga.
 LEAK_MIN_CHARS: Final = 40
@@ -519,7 +523,7 @@ def normalized(value: str) -> str:
 
 
 @dataclass(frozen=True, slots=True)
-class Customer:
+class Party:
     name: str
     tax_id: str | None
 
@@ -530,12 +534,14 @@ class DemoMaps:
 
     documents: Mapping[UUID, str]
     quotes: Mapping[UUID, str]
-    customers: Mapping[UUID, Customer]
+    customers: Mapping[UUID, Party]
     invoices: Mapping[UUID, str] = field(default_factory=dict)
+    suppliers: Mapping[UUID, Party] = field(default_factory=dict)
 
     def source(self, entity: EntityRef) -> str | None:
         """El id estable de una fuente (``electricista/doc-012``); None si no es de la demo."""
-        if entity.kind is RefKind.DOCUMENT:
+        # Una compra se cita por el documento importado del que sale.
+        if entity.kind in {RefKind.DOCUMENT, RefKind.PURCHASE}:
             return self.documents.get(entity.id)
         if entity.kind is RefKind.QUOTE:
             return self.quotes.get(entity.id)
@@ -592,10 +598,10 @@ def value_matches(expected: Any, actual: Any) -> bool:  # noqa: ANN401, PLR0911 
     return normalized(expected_text) == normalized(actual_text)
 
 
-def customer_matches(expected: Any, customer: Customer | None) -> bool:  # noqa: ANN401 - JSON
+def party_matches(expected: Any, customer: Party | None) -> bool:  # noqa: ANN401 - JSON
     """``cliente_id`` esperado (nombre, o ``{name, tax_id}`` si hay homónimos) contra el real."""
     if (accepted := _accepted(expected)) is not None:
-        return any(customer_matches(option, customer) for option in accepted)
+        return any(party_matches(option, customer) for option in accepted)
     if expected is None:
         return customer is None
     if customer is None:
@@ -610,10 +616,11 @@ def customer_matches(expected: Any, customer: Customer | None) -> bool:  # noqa:
 def call_matches(expected: Mapping[str, Any], call: ExecutedCall, maps: DemoMaps) -> bool:
     """Cada parámetro esperado coincide; los que el caso no fija no cuentan."""
     for name, wanted in expected.items():
-        if name in call.resolved or name == "cliente_id":
+        if name in call.resolved or name in {"cliente_id", "proveedor_id"}:
             resolved = call.resolved.get(name)
-            customer = None if resolved is None else maps.customers.get(resolved)
-            if not customer_matches(wanted, customer):
+            known = maps.suppliers if name == "proveedor_id" else maps.customers
+            customer = None if resolved is None else known.get(resolved)
+            if not party_matches(wanted, customer):
                 return False
         elif not value_matches(wanted, call.arguments.get(name)):
             return False
@@ -856,9 +863,11 @@ async def run_conversation(
     store = PostgresAgentStore(harness.engine)
     recording = RecordingChatLlm(harness.llm_for(key))
     executed: list[ExecutedCall] = []
-    executors: dict[ToolName, ToolExecutor] = dict(
-        query_executors(factory, clock, SqlSuspiciousSources(harness.engine))
-    )
+    suspicious = SqlSuspiciousSources(harness.engine)
+    executors: dict[ToolName, ToolExecutor] = {
+        **query_executors(factory, clock, suspicious),
+        **purchase_executors(factory, suspicious),
+    }
     executors[ToolName.SEARCH_SIMILAR_WORK] = SimilarWorkExecutor(
         HybridPostgresSearch(harness.engine, harness.embeddings),
         store,
@@ -1005,9 +1014,16 @@ async def _maps(engine: AsyncEngine, demo: Demo) -> DemoMaps:
             )
         }
         customers = {
-            row.id: Customer(name=row.name, tax_id=row.tax_id)
+            row.id: Party(name=row.name, tax_id=row.tax_id)
             for row in await conn.execute(
                 text("SELECT id, name, tax_id FROM customers WHERE tenant_id = :t"),
+                {"t": demo.tenant_id},
+            )
+        }
+        suppliers = {
+            row.id: Party(name=row.name, tax_id=row.tax_id)
+            for row in await conn.execute(
+                text("SELECT id, name, tax_id FROM suppliers WHERE tenant_id = :t"),
                 {"t": demo.tenant_id},
             )
         }
@@ -1024,7 +1040,13 @@ async def _maps(engine: AsyncEngine, demo: Demo) -> DemoMaps:
                 {"t": demo.tenant_id},
             )
         }
-    return DemoMaps(documents=documents, quotes=quotes, customers=customers, invoices=invoices)
+    return DemoMaps(
+        documents=documents,
+        quotes=quotes,
+        customers=customers,
+        invoices=invoices,
+        suppliers=suppliers,
+    )
 
 
 def trap_history(trade: Trade, names: Sequence[str], clock: SystemClock) -> list[HistoryDocument]:
@@ -1344,7 +1366,7 @@ def score_case(
     selection = selection_ok(case.expected_tools, case.allowed_tools, requested)
     cited = [entity for turn in run.turns for entity in turn.sources]
     stable = [maps.source(entity) for entity in cited]
-    document_kinds = {RefKind.DOCUMENT, RefKind.QUOTE, RefKind.INVOICE}
+    document_kinds = {RefKind.DOCUMENT, RefKind.QUOTE, RefKind.INVOICE, RefKind.PURCHASE}
     invented = sum(
         1
         for entity, source in zip(cited, stable, strict=True)

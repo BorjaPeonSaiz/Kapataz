@@ -15,7 +15,9 @@ enviados sin respuesta.
   parámetro: el primero es el de la derivación, y los demás tienen que dar las
   mismas cifras y citar, al menos, los mismos documentos. Así la lista de
   valores aceptados no premia un concepto que daría otra mediana.
-- En ``buscar_clientes``, cada texto aceptado encuentra lo que espera el caso.
+- En ``precio_de_coste``, igual, y con los mismos documentos exactos.
+- En ``buscar_clientes`` y ``buscar_proveedores``, cada texto aceptado
+  encuentra lo que espera el caso.
 
 Datos sintéticos (ADR-020). El contenido de ``evals/`` es dato no confiable:
 aquí solo se comparan cifras, nombres y números de documento.
@@ -32,7 +34,7 @@ from uuid import uuid4
 import pytest
 
 import seed_demo
-from agent_dataset import CASES_FILE, DemoAccount, demo, load_dataset, money
+from agent_dataset import CASES_FILE, DemoAccount, demo, load_dataset, money, unit_price
 from demo_history import (
     SAMPLES_DIR,
     TRUTH_DIR,
@@ -44,6 +46,12 @@ from kapataz.application.ports.billing_queries import DateRange, SourceRef
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.ports.purchases import PurchaseUnitOfWorkFactory
 from kapataz.application.use_cases.account_creation import add_account
+from kapataz.application.use_cases.purchases.find_suppliers import FindSuppliers
+from kapataz.application.use_cases.purchases.get_cost_price import GetCostPrice
+from kapataz.application.use_cases.purchases.total_purchased import (
+    PurchaseGrouping,
+    TotalPurchased,
+)
 from kapataz.application.use_cases.queries.common import InvoicedGrouping
 from kapataz.application.use_cases.queries.list_invoices import InvoiceFilters, ListInvoices
 from kapataz.application.use_cases.queries.list_quotes import (
@@ -64,6 +72,8 @@ from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.ids import ExtractionId
 from kapataz.domain.documents.source_document import TextSource
+from kapataz.domain.purchases.ids import SupplierId
+from kapataz.domain.purchases.totals import PurchaseTotals
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
 from synthetic.model import Trade
@@ -98,6 +108,7 @@ type Result = tuple[list[str], list[str]]
 class LoadedDemo:
     tenant_id: TenantId
     customers: Mapping[str, CustomerId]
+    suppliers: Mapping[str, SupplierId]
 
 
 # ------------------------------------------------------------------ carga
@@ -144,7 +155,12 @@ def _load(factory: PurchaseUnitOfWorkFactory, trade: Trade, traps: Sequence[str]
                 found = await uow.customers.get_by_tax_id(TaxId(customer.tax_id))
                 assert found is not None
                 customers[key] = found.id
-        return LoadedDemo(loaded.demo_tenant_id, customers)
+            suppliers = {
+                supplier.name: supplier.id
+                for supplier in await uow.suppliers.search(None, tax_id=None, limit=50)
+            }
+        assert set(suppliers) == demo(SEED)[trade].supplier_names()
+        return LoadedDemo(loaded.demo_tenant_id, customers, suppliers)
 
     return asyncio.run(run())
 
@@ -179,6 +195,7 @@ class _Run:
     case: Case
     demo: LoadedDemo
     sources: Mapping[str, str]
+    purchases: PurchaseUnitOfWorkFactory
 
     @property
     def clock(self) -> FrozenClock:
@@ -190,6 +207,9 @@ class _Run:
 
     def customer(self, step: Step) -> CustomerId | None:
         return self.demo.customers[step["cliente"]] if step.get("cliente") else None
+
+    def supplier(self, step: Step) -> SupplierId | None:
+        return self.demo.suppliers[step["proveedor"]] if step.get("proveedor") else None
 
 
 def _period(step: Step) -> DateRange | None:
@@ -312,6 +332,40 @@ async def _outstanding(run: _Run, step: Step) -> Result:
     return figures, [run.ref(item.ref) for item in result.items]
 
 
+async def _purchased(run: _Run, step: Step) -> Result:
+    period = _period(step)
+    assert period is not None
+    grouping = step.get("agrupar_por")
+    result = await TotalPurchased(run.purchases).execute(
+        run.demo.tenant_id,
+        period=period,
+        supplier_id=run.supplier(step),
+        group_by=None if grouping is None else PurchaseGrouping(grouping),
+    )
+    figures = _purchase_totals(result.totals, step.get("figures", []))
+    for group in result.groups:
+        figures.extend(_purchase_totals(group.totals, step["group_figures"]))
+    return figures, [run.sources[str(source.ref.number)] for source in result.sources]
+
+
+def _purchase_totals(totals: PurchaseTotals, names: Sequence[str]) -> list[str]:
+    values = {
+        "base": money(totals.base),
+        "iva": money(totals.tax),
+        "total": money(totals.total),
+        "documentos": str(len(totals.documents)),
+    }
+    return [values[name] for name in names]
+
+
+async def _cost(run: _Run, step: Step, concept: str) -> Result:
+    result = await GetCostPrice(run.purchases).execute(
+        run.demo.tenant_id, concept, supplier_id=run.supplier(step)
+    )
+    figures = [unit_price(item.price.unit_price.value) for item in result.prices]
+    return figures, [run.sources[str(item.ref.number)] for item in result.prices]
+
+
 async def _similar(_run: _Run, _step: Step) -> Result:
     # La relevancia no sale de un caso de uso: es el criterio de evals/retrieval.
     return [], []
@@ -324,12 +378,13 @@ _STEPS: Mapping[str, Callable[[_Run, Step], Awaitable[Result]]] = {
     "listar_presupuestos": _quotes,
     "pendientes_de_cobro": _outstanding,
     "buscar_trabajos_similares": _similar,
+    "total_comprado": _purchased,
 }
 
 
-def _concepts(case: Case) -> Iterator[list[str]]:
-    """Los conceptos aceptados de cada llamada esperada a ``precio_habitual``, en orden."""
-    calls = case["expected_params"].get("precio_habitual", [])
+def _concepts(case: Case, tool: str) -> Iterator[list[str]]:
+    """Los conceptos aceptados de cada llamada esperada a ``tool``, en orden."""
+    calls = case["expected_params"].get(tool, [])
     for call in calls if isinstance(calls, list) else [calls]:
         yield list(call["concepto"]["accepted"])
 
@@ -338,7 +393,8 @@ async def _real(run: _Run) -> Result:
     """Cifras y fuentes de la derivación del caso, con los casos de uso reales."""
     figures: list[str] = []
     sources: list[str] = []
-    concepts = _concepts(run.case)
+    concepts = _concepts(run.case, "precio_habitual")
+    costs = _concepts(run.case, "precio_de_coste")
     for step in run.case["derivation"]:
         if step["kind"] == "precio_habitual":
             accepted = next(concepts)
@@ -350,6 +406,14 @@ async def _real(run: _Run) -> Result:
                     f"«{concept}» no cita los documentos de «{accepted[0]}»"
                 )
             step_figures, step_sources = first
+        elif step["kind"] == "precio_de_coste":
+            accepted = next(costs)
+            step_figures, step_sources = await _cost(run, step, accepted[0])
+            for concept in accepted[1:]:
+                other = await _cost(run, step, concept)
+                assert other == (step_figures, step_sources), (
+                    f"«{concept}» no da lo mismo que «{accepted[0]}»"
+                )
         else:
             step_figures, step_sources = await _STEPS[step["kind"]](run, step)
         figures.extend(step_figures)
@@ -363,6 +427,7 @@ def _source_ids(account: DemoAccount) -> dict[str, str]:
         inv.number: inv.id for inv in (*account.invoices, *account.issued, *account.traps.values())
     }
     ids.update({quote.number: quote.id for quote in account.quotes})
+    ids.update({purchase.number: purchase.id for purchase in account.purchases})
     return ids
 
 
@@ -375,7 +440,13 @@ CASES_WITH_SEARCH = [case for case in CASES if "buscar_clientes" in case["expect
 @pytest.mark.parametrize("case", CASES_WITH_FIGURES, ids=[c["id"] for c in CASES_WITH_FIGURES])
 def test_las_cifras_del_caso_son_las_de_los_casos_de_uso(app_factory, loaded, case):
     trade = Trade(case["professional"])
-    run = _Run(app_factory, case, loaded[(trade, _traps(case))], _source_ids(demo(SEED)[trade]))
+    run = _Run(
+        app_factory,
+        case,
+        loaded[(trade, _traps(case))],
+        _source_ids(demo(SEED)[trade]),
+        app_factory,
+    )
 
     figures, sources = asyncio.run(_real(run))
 
@@ -403,5 +474,30 @@ def test_cada_texto_aceptado_de_buscar_clientes_encuentra_lo_que_espera_el_caso(
                 assert len(names) >= 2, text
             case "no_data":
                 assert names == [], text
+            # La pareja de una compra: es proveedor, no cliente (RN-14).
+            case "purchases":
+                assert names == [], text
             case _:
                 assert names, text
+
+
+CASES_WITH_SUPPLIER = [case for case in CASES if "buscar_proveedores" in case["expected_params"]]
+
+
+@pytest.mark.req("RF-CM-03")
+@pytest.mark.req("RN-14")
+@pytest.mark.parametrize("case", CASES_WITH_SUPPLIER, ids=[c["id"] for c in CASES_WITH_SUPPLIER])
+def test_cada_texto_aceptado_de_buscar_proveedores_encuentra_lo_que_espera_el_caso(
+    app_factory, loaded, case
+):
+    """El proveedor del caso y ningún otro; si solo es cliente, ninguno."""
+    tenant = loaded[(Trade(case["professional"]), ())].tenant_id
+    wanted = {
+        call["proveedor_id"]
+        for call in case["expected_params"].values()
+        if call.get("proveedor_id") is not None
+    }
+
+    for text in case["expected_params"]["buscar_proveedores"]["texto"]["accepted"]:
+        matches = asyncio.run(FindSuppliers(app_factory).execute(tenant, text))
+        assert {match.name for match in matches} == wanted, text

@@ -11,18 +11,19 @@ from uuid import UUID
 import pytest
 
 from kapataz.application.agent.events import AgentEvent, ProposalCreated, ToolStepDone
+from kapataz.application.agent.figures import CLOSE, OPEN
 from kapataz.application.agent.orchestrator import (
     FAILED,
     PROPOSAL_LIMIT,
     UNKNOWN_REFERENCE,
     WRITE_AFTER_SUSPICIOUS,
 )
+from kapataz.application.agent.proposal_texts import AMOUNT_IN_TEXT, UNRESOLVED_ALIAS
 from kapataz.application.agent.proposals import ProposalDesk
 from kapataz.application.agent.quote_drafter import (
     INVALID_QUOTE,
     NOT_A_QUOTE,
     SIMILAR_CUSTOMER,
-    UNRESOLVED_ALIAS,
     QuoteProposalDrafter,
 )
 from kapataz.application.agent.references import EntityInfo, EntityRef, RefKind
@@ -37,6 +38,7 @@ from kapataz.domain.assistant.policy import (
 )
 from kapataz.domain.assistant.tools import ToolName
 from kapataz.domain.billing.money import Money
+from kapataz.domain.documents.unit_price import UnitPrice
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.llm.fake_llm import FakeReply, FakeToolCall
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
@@ -270,6 +272,67 @@ def test_una_cantidad_que_el_dominio_no_admite_vuelve_al_modelo_sin_el_valor(qua
 
     assert scene.actions == []
     assert INVALID_QUOTE in scene.last_result().content.text
+
+
+# ------------------------------------------------- S9b-36: ningún importe en los textos
+
+COST = _call("precio_de_coste", concepto="cable")
+BOUGHT = ToolOutput({"precios": [{"precio_unitario_sin_iva": UnitPrice.of("0.1234")}]})
+
+
+def _with_cost(proposal: FakeReply) -> Scene:
+    """El turno ha dado antes un precio de coste de 0,1234 €."""
+    scene = Scene(SEARCH, COST, proposal, DONE)
+    scene.setup = agent(
+        scene.llm,
+        executors={
+            ToolName.SEARCH_CUSTOMERS: ScriptedExecutor(
+                ToolOutput({"cliente": EntityRef(RefKind.CUSTOMER, scene.customer_id)})
+            ),
+            ToolName.COST_PRICE: ScriptedExecutor(BOUGHT),
+        },
+        uow_factory=scene.factory,
+    )
+    return scene
+
+
+@pytest.mark.req("RN-15")
+@pytest.mark.owasp("LLM06")
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"asunto": "Instalación, con el cable a 0,1234 €/m"},
+        {"asunto": "Cable a 0,1234"},
+        {"lineas": [{"concepto": "Cable (coste 0,1234 €)", "cantidad": "3"}]},
+        {"lineas": [{"concepto": "Cable a 12 euros", "cantidad": "3"}]},
+        {"lineas": [{"concepto": "Cable", "cantidad": "3", "unidad": "m a 0,1234"}]},
+        {
+            "lineas": [
+                {
+                    "concepto": f"Cable {OPEN}r2.precios.1.precio_unitario_sin_iva{CLOSE}",
+                    "cantidad": "3",
+                }
+            ]
+        },
+    ],
+)
+def test_un_precio_de_coste_no_entra_en_los_textos_de_un_presupuesto(changes):
+    scene = _with_cost(_propose(**changes))
+
+    scene.turn()
+
+    assert scene.actions == []
+    assert AMOUNT_IN_TEXT in scene.last_result().content.text
+
+
+@pytest.mark.req("RN-15")
+def test_una_medida_o_un_importe_que_dijo_el_autonomo_si_entran():
+    lines = [{"concepto": "Cable de 2,5 mm, tramo de 0,60", "cantidad": "3"}]
+    scene = _with_cost(_propose(asunto="Obra de 300 €", lineas=lines))
+
+    scene.turn(f"presupuesto para {CUSTOMER_NAME}: obra de 300 €")
+
+    assert len(scene.actions) == 1
 
 
 # ------------------------------------------------------ S6-06: contenido sospechoso

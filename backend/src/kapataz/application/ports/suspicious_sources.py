@@ -9,10 +9,11 @@ sospechoso igual que el de ``buscar_trabajos_similares`` (S5-07), para que
 la política de ADR-019 no permita escrituras en el resto de la conversación.
 
 - **Documentos:** los del histórico que cita el resultado (``SourceRef.id``,
-  que es ``source_documents.id``).
+  que es ``source_documents.id``) y los de las compras (``PurchaseRef``).
 - **Clientes:** un cliente que aparece en algún documento sospechoso del
   histórico. Su nombre pudo salir de ese PDF; y si no salió, marcarlo solo
   quita las escrituras, nunca las consultas.
+- **Proveedores:** lo mismo, con sus compras (ADR-036).
 
 La cuenta es siempre la de la sesión. La respuesta es un sí o un no: nada de
 qué documento ni de su contenido.
@@ -32,6 +33,7 @@ class SuspiciousSourcesPort(Protocol):
         *,
         documents: Collection[UUID],
         customers: Collection[UUID],
+        suppliers: Collection[UUID] = (),
     ) -> bool:
-        """Si alguno de ``documents`` o algún documento de ``customers`` es sospechoso."""
+        """Si es sospechoso alguno de ``documents`` o de los de ``customers`` y ``suppliers``."""
         ...

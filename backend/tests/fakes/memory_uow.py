@@ -39,7 +39,7 @@ Las pruebas de integración repiten los flujos contra PostgreSQL real.
 
 import difflib
 import unicodedata
-from collections.abc import AsyncIterator, Collection, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
@@ -69,6 +69,13 @@ from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.invoice_book import InvoiceBookEntry, InvoiceBookReader
 from kapataz.application.ports.pending_actions import PendingActionRepository
 from kapataz.application.ports.persistence import AccountRepository
+from kapataz.application.ports.purchase_queries import (
+    PurchaseLineMatch,
+    PurchaseQueries,
+    PurchaseRef,
+    PurchaseSummary,
+    SupplierMatch,
+)
 from kapataz.application.ports.purchases import (
     PurchaseCursor,
     PurchaseListItem,
@@ -175,7 +182,7 @@ from kapataz.domain.errors import DataModifiedError
 from kapataz.domain.purchases.confirmation import PURCHASE_KINDS
 from kapataz.domain.purchases.errors import DuplicateSupplierTaxIdError
 from kapataz.domain.purchases.ids import SupplierId
-from kapataz.domain.purchases.model import PurchaseDocument, PurchaseKind
+from kapataz.domain.purchases.model import PurchaseDocument, PurchaseKind, PurchaseLine
 from kapataz.domain.purchases.supplier import Supplier, SupplierTaxId
 from kapataz.domain.purchases.totals import PurchaseTotals, purchase_totals
 from kapataz.domain.settings.professional import Professional
@@ -511,6 +518,10 @@ class MemoryCustomers(_Scoped):
         return tuple(sorted(own, key=lambda c: (_key(c.name), c.id))[:limit])
 
 
+# Parecido mínimo de un nombre, como la similitud de trigramas de la base de datos.
+_NAME_RATIO = 0.6
+
+
 def _key(value: str) -> str:
     """Como ``customer_name_key``: sin acentos y en minúsculas."""
     decomposed = unicodedata.normalize("NFKD", value)
@@ -747,8 +758,8 @@ class MemoryPurchases(_Scoped):
     async def totals(
         self, *, supplier_id: SupplierId | None, period: DateRange | None
     ) -> PurchaseTotals:
-        found = self._filtered(supplier_id, period)
-        return purchase_totals(sorted(found, key=lambda p: (p.issue_date, p.id)))
+        found = sorted(self._filtered(supplier_id, period), key=lambda p: (p.issue_date, p.id))
+        return purchase_totals(found)
 
     def _filtered(
         self, supplier_id: SupplierId | None, period: DateRange | None
@@ -764,6 +775,95 @@ class MemoryPurchases(_Scoped):
     async def delete_for_document(self, document_id: SourceDocumentId) -> None:
         if await self.get_for_document(document_id) is not None:
             del self._s.purchases[document_id]
+
+
+class MemoryPurchaseQueries(_Scoped):
+    async def search_suppliers(self, text: str, *, limit: int) -> tuple[SupplierMatch, ...]:
+        # Aproximación sin trigramas, como ``MemorySuppliers.find_similar_by_name``.
+        wanted = _key(text)
+        scored = [
+            (difflib.SequenceMatcher(None, _key(s.name), wanted).ratio(), s)
+            for s in self._s.suppliers.values()
+            if s.tenant_id == self._tenant
+        ]
+        ranked = sorted(
+            (pair for pair in scored if wanted in _key(pair[1].name) or pair[0] >= _NAME_RATIO),
+            key=lambda pair: (-pair[0], pair[1].name),
+        )
+        return tuple(SupplierMatch(id=s.id, name=s.name) for _, s in ranked[:limit])
+
+    async def counted_purchases(
+        self, *, period: DateRange, supplier_id: SupplierId | None, limit: int
+    ) -> tuple[PurchaseSummary, ...]:
+        found = [
+            PurchaseSummary(
+                ref=_purchase_ref(p),
+                supplier_id=p.supplier_id,
+                supplier_name=self._s.suppliers[p.supplier_id].name,
+                base=p.base,
+                tax=p.tax,
+            )
+            for p in self._own(supplier_id)
+            if p.kind.counts_in_total and p.issue_date in period
+        ]
+        found.sort(key=lambda p: (p.ref.issue_date, p.id), reverse=True)
+        return tuple(found[:limit])
+
+    async def lines_by_reference(
+        self, reference: str, *, supplier_id: SupplierId | None, limit: int
+    ) -> tuple[PurchaseLineMatch, ...]:
+        spellings = {reference, reference.upper()}
+        return self._lines(lambda line: line.item_reference in spellings, supplier_id, limit)
+
+    async def lines_by_concept(
+        self, concept: str, *, supplier_id: SupplierId | None, limit: int
+    ) -> tuple[PurchaseLineMatch, ...]:
+        # Palabras enteras, sin las raíces del diccionario español de PostgreSQL.
+        wanted = set(_key(concept).split()) - {"de", "la", "el", "del", "y"}
+        return self._lines(
+            lambda line: bool(wanted) and wanted <= set(_key(line.description).split()),
+            supplier_id,
+            limit,
+        )
+
+    def _lines(
+        self, match: Callable[[PurchaseLine], bool], supplier_id: SupplierId | None, limit: int
+    ) -> tuple[PurchaseLineMatch, ...]:
+        found = [
+            PurchaseLineMatch(
+                ref=_purchase_ref(p),
+                supplier_id=p.supplier_id,
+                supplier_name=self._s.suppliers[p.supplier_id].name,
+                approved_at=p.approved_at,
+                position=position,
+                line=line,
+            )
+            for p in self._own(supplier_id)
+            for position, line in enumerate(p.lines)
+            if match(line) and (line.unit_price is not None or line.amount is not None)
+        ]
+        found.sort(
+            key=lambda m: (m.ref.issue_date, m.approved_at, m.ref.purchase_id, m.position),
+            reverse=True,
+        )
+        return tuple(found[:limit])
+
+    def _own(self, supplier_id: SupplierId | None) -> list[PurchaseDocument]:
+        return [
+            p
+            for p in self._s.purchases.values()
+            if p.tenant_id == self._tenant and supplier_id in {None, p.supplier_id}
+        ]
+
+
+def _purchase_ref(purchase: PurchaseDocument) -> PurchaseRef:
+    return PurchaseRef(
+        purchase_id=purchase.id,
+        source_document_id=purchase.source_document_id,
+        kind=purchase.kind,
+        number=purchase.number,
+        issue_date=purchase.issue_date,
+    )
 
 
 class MemoryIngestionQueue(_Scoped):
@@ -1756,6 +1856,7 @@ class MemoryUnitOfWork:
         self._historical = MemoryHistorical(self._working, self)
         self._suppliers = MemorySuppliers(self._working, self)
         self._purchases = MemoryPurchases(self._working, self)
+        self._purchase_queries = MemoryPurchaseQueries(self._working, self)
         self._ingestion_queue = MemoryIngestionQueue(self._working, self)
         self._search_index = MemorySearchIndex(self._working, self)
         self._indexing_queue = MemoryIndexingQueue(self._working, self)
@@ -1824,6 +1925,10 @@ class MemoryUnitOfWork:
     @property
     def purchases(self) -> PurchaseRepository:
         return self._purchases
+
+    @property
+    def purchase_queries(self) -> PurchaseQueries:
+        return self._purchase_queries
 
     @property
     def ingestion_queue(self) -> IngestionQueue:

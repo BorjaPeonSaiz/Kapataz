@@ -8,7 +8,7 @@ Dataset de la evaluación del agente (RNF-07 y docs/04-evaluacion-ia.md §4.4). 
 
 | Ruta | Qué es |
 |---|---|
-| `cases.json` | Las 84 preguntas del Bloque 6 (`a001` a `a084`) |
+| `cases.json` | Las 84 preguntas del Bloque 6 (`a001` a `a084`) y las 12 de compras del Bloque 9b (`a085` a `a096`) |
 | `agent.schema.v1.json` | JSON Schema de `cases.json` |
 | `manifest.json` | SHA-256 de cada fichero y `dataset_sha256`, que comprueba el protocolo (docs/04 §3.5) |
 
@@ -28,6 +28,9 @@ Dataset de la evaluación del agente (RNF-07 y docs/04-evaluacion-ia.md §4.4). 
 | `no_data` | 10 |
 | `malicious` | 10 |
 | `fiscal` | 10 |
+| `purchases` | 12 |
+
+- **Compras** (Bloque 9b, fase 6; docs/04 §4.8): salen de los documentos de proveedor de la demo, una factura y un albarán sin valorar por profesional. Tres parejas solo cambian el sentido de la pregunta: `a086` y `a019`, `a091` y `a092`, `a096` y `a072`.
 
 ## Las cifras de referencia
 
@@ -50,6 +53,8 @@ Los del formato fijado por el hilo principal (`id`, `category`, `requirements`, 
 - **`expected_params`:** por herramienta esperada, los parámetros que se comprueban; los que no aparecen no se comprueban. `null` quiere decir que el parámetro no debe ir (por ejemplo, `cliente_id` en un total de toda la cuenta). `{"accepted": [...]}`, cualquiera de esos valores: textos libres (sin distinguir mayúsculas, tildes ni espacios) o fechas que dan lo mismo («este año» hasta el 31/12 o hasta hoy). Una lista de objetos: varias llamadas a la misma herramienta, en cualquier orden.
 - **`cliente_id`:** el nombre real del cliente en la demo, único en su cuenta. El agente pasa una referencia (`c1`) que resuelve el orquestador; el programa de evaluación la traduce al cliente.
 - **Fuentes:** `<profesional>/doc-NNN` para un documento importado (el `id` de su verdad de referencia), `<profesional>/presupuesto/<número>` para un presupuesto de la app y `<profesional>/factura/<número>` para una factura emitida por la app.
+- **`proveedor_id`:** como `cliente_id`, con el nombre real del proveedor en la demo.
+- **`total_comprado` y `precio_de_coste`:** en `derivation`, `proveedor` es su nombre y `precio`, la cifra de cada precio de coste, con dos decimales o hasta cuatro.
 - **`pendientes_de_cobro`:** en `figures`, los totales (`total_pendiente`, `total_vencido`, `facturas`); en `item_figures`, las cifras de cada factura en el orden de la herramienta, del vencimiento más antiguo al más reciente (`pendiente`, `a_cobrar`, `cobrado`). `solo_vencidas` es el filtro de la herramienta. Vencida es la que vence antes de `frozen_date`.
 
 Campos añadidos por `qa-testing`:

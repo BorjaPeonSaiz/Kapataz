@@ -21,23 +21,16 @@ aunque excluir un documento ya borra su histórico en la misma transacción.
 Las dos fuentes se piden por separado, cada una con el límite, y se mezclan
 aquí por fecha: una ``UNION`` con columnas distintas no ahorra nada.
 
-Límites (S6-14, como S5-04 en la búsqueda): cada consulta fija en su
-transacción ``statement_timeout`` (``STATEMENT_TIMEOUT``, con
-``set_config(..., true)``, que es ``SET LOCAL``) y lleva ``LIMIT``. Las
-herramientas del agente las lanzan con lo que pide el modelo: un periodo
-de décadas o un concepto que casa con todo no deja una conexión ocupada.
-Si el tiempo se agota, ``BillingQueryTimeoutError``, sin el texto de
-PostgreSQL. La propuesta de precios consulta en la misma transacción en la
-que se guarda el borrador, así que al terminar cada consulta se repone el
-tiempo que había (``_bounded``): el límite no alcanza a ninguna escritura.
+Límites (S6-14, como S5-04 en la búsqueda): cada consulta lleva ``LIMIT`` y
+su tiempo máximo (``bounded_queries``). Las herramientas del agente las lanzan
+con lo que pide el modelo: un periodo de décadas o un concepto que casa con
+todo no deja una conexión ocupada.
 """
 
-from collections.abc import Callable, Coroutine, Iterable, Mapping
+from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
-from functools import wraps
-from typing import Any, Concatenate, Final
+from typing import Any
 
-import structlog
 from sqlalchemy import (
     ColumnElement,
     Integer,
@@ -45,21 +38,15 @@ from sqlalchemy import (
     and_,
     cast,
     func,
-    literal_column,
     or_,
     select,
     text,
     true,
     type_coerce,
 )
-from sqlalchemy.engine import Result
-from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
-from sqlalchemy.sql import Executable
 
 from kapataz.application.ports.billing_queries import (
-    BillingQueryTimeoutError,
     CustomerMatch,
     DateRange,
     InvoicedDocument,
@@ -85,8 +72,13 @@ from kapataz.infrastructure.persistence.balance_sql import (
     balance_from_row,
     balance_parameters,
 )
-from kapataz.infrastructure.persistence.session_config import set_statement_timeout
-from kapataz.infrastructure.persistence.sql_errors import sqlstate_of
+from kapataz.infrastructure.persistence.bounded_queries import (
+    REGCONFIG,
+    BoundedQueries,
+    bounded,
+    description_vector,
+)
+from kapataz.infrastructure.persistence.like import LIKE_ESCAPE, escape_like
 from kapataz.infrastructure.persistence.tables import (
     CustomerRow,
     HistoricalInvoiceRow,
@@ -100,20 +92,6 @@ from kapataz.infrastructure.persistence.tables import (
     QuoteVersionRow,
     SourceDocumentRow,
 )
-from kapataz.infrastructure.persistence.tenant_scope import TenantScope
-
-_log = structlog.get_logger(__name__)
-
-# La misma configuración que la búsqueda (migración 0015) y que los índices de
-# la 0018: si cambia aquí y no allí, PostgreSQL deja de usar el índice.
-TEXT_SEARCH_CONFIG: Final = "public.kapataz_es"
-# Similitud de trigramas mínima para proponer un cliente por nombre parecido.
-CUSTOMER_SIMILARITY: Final = 0.3
-# Tiempo máximo de cada sentencia, en la transacción (S6-14). Con los índices
-# de la 0018, estas consultas tardan milisegundos; el mismo que la búsqueda.
-STATEMENT_TIMEOUT: Final = "2s"
-# SQLSTATE de una sentencia cancelada por ``statement_timeout``.
-QUERY_CANCELED: Final = "57014"
 
 # Una fila por saldo pendiente: la de la factura que lo lleva (ADR-037).
 # Solo se interpolan constantes; los datos van como parámetros.
@@ -132,20 +110,9 @@ _UNPAID = text(  # nosemgrep
     ORDER BY b.next_due ASC NULLS LAST, i.issue_date, i.id
     LIMIT :limit"""  # noqa: S608 - solo se interpolan constantes
 )
-_TIMEOUT = text("SELECT current_setting('statement_timeout')")
 
-_REGCONFIG: ColumnElement[Any] = literal_column(f"'{TEXT_SEARCH_CONFIG}'::regconfig")
 _ISSUED = "issued"
 _APPROVED = "approved"
-
-
-def description_vector(column: Any) -> ColumnElement[Any]:  # noqa: ANN401 - columna de SQLAlchemy
-    """La expresión de los índices de concepto de la 0018, tal cual."""
-    return func.to_tsvector(_REGCONFIG, column)
-
-
-def _escape_like(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _issued_number(row: Any) -> str:  # noqa: ANN401 - fila de SQLAlchemy
@@ -188,64 +155,22 @@ def _madrid_bounds(period: DateRange) -> tuple[datetime, datetime]:
     return start, end
 
 
-def _bounded[**P, T](
-    query: Callable[Concatenate["SqlBillingQueries", P], Coroutine[Any, Any, T]],
-) -> Callable[Concatenate["SqlBillingQueries", P], Coroutine[Any, Any, T]]:
-    """Fija el tiempo máximo de las sentencias de ``query`` y, al terminar, repone el de antes.
-
-    Si ``query`` falla no se repone: tras un error de PostgreSQL la transacción
-    ya no admite más sentencias, y al deshacerla se pierde el ``SET LOCAL``.
-    """
-
-    @wraps(query)
-    async def bounded(self: "SqlBillingQueries", /, *args: P.args, **kwargs: P.kwargs) -> T:
-        session = self._session
-        previous = (await session.execute(_TIMEOUT)).scalar_one()
-        await set_statement_timeout(session, STATEMENT_TIMEOUT)
-        result = await query(self, *args, **kwargs)
-        await set_statement_timeout(session, previous)
-        return result
-
-    return bounded
-
-
-class SqlBillingQueries:
-    def __init__(self, session: AsyncSession, scope: TenantScope) -> None:
-        self._session = session
-        self._scope = scope
-
-    async def _run(
-        self, statement: Executable, parameters: Mapping[str, object] | None = None
-    ) -> Result[Any]:
-        """Ejecuta ``statement``; si pasa de su tiempo, ``BillingQueryTimeoutError``."""
-        try:
-            return await self._session.execute(statement, parameters)
-        except DBAPIError as error:
-            if sqlstate_of(error) != QUERY_CANCELED:
-                raise
-            # Sin la consulta ni el texto de PostgreSQL: solo que no terminó.
-            _log.warning("consulta_de_facturacion_sin_tiempo", limite=STATEMENT_TIMEOUT)
-            msg = "La consulta no ha terminado a tiempo."
-            raise BillingQueryTimeoutError(msg) from None
-
+class SqlBillingQueries(BoundedQueries):
     # ------------------------------------------------------------- clientes
 
-    @_bounded
+    @bounded
     async def search_customers(self, text_: str, *, limit: int) -> tuple[CustomerMatch, ...]:
         tenant_id = self._scope.tenant_id
-        # Umbral de la transacción para el operador % (usa ix_customers_name_trgm).
-        await self._session.execute(
-            text("SELECT set_config('pg_trgm.similarity_threshold', :threshold, true)"),
-            {"threshold": str(CUSTOMER_SIMILARITY)},
-        )
+        # El operador % usa ix_customers_name_trgm.
+        await self._set_name_similarity()
         key = func.customer_name_key(CustomerRow.name)
         wanted = func.customer_name_key(cast(text_, String))
-        pattern = func.customer_name_key(cast(f"%{_escape_like(text_)}%", String))
+        pattern = func.customer_name_key(cast(f"%{escape_like(text_)}%", String))
         rows = await self._run(
             select(CustomerRow.id, CustomerRow.name)
             .where(
                 CustomerRow.tenant_id == tenant_id,
-                or_(key.like(pattern, escape="\\"), key.op("%")(wanted)),
+                or_(key.like(pattern, escape=LIKE_ESCAPE), key.op("%")(wanted)),
             )
             .order_by(func.similarity(key, wanted).desc(), CustomerRow.name, CustomerRow.id)
             .limit(limit)
@@ -254,7 +179,7 @@ class SqlBillingQueries:
 
     # ------------------------------------------------------------ facturado
 
-    @_bounded
+    @bounded
     async def invoiced_documents(
         self, *, period: DateRange, customer_id: CustomerId | None, limit: int
     ) -> tuple[InvoicedDocument, ...]:
@@ -415,11 +340,11 @@ class SqlBillingQueries:
 
     # --------------------------------------------------------------- precios
 
-    @_bounded
+    @bounded
     async def price_samples(
         self, concept: str, *, since: date | None = None, limit: int
     ) -> tuple[PriceSample, ...]:
-        query = func.plainto_tsquery(_REGCONFIG, concept)
+        query = func.plainto_tsquery(REGCONFIG, concept)
         issued = await self._issued_samples(
             [
                 func.numnode(query) > 0,
@@ -438,7 +363,7 @@ class SqlBillingQueries:
         )
         return _recent_first([*issued, *historical], lambda s: s.ref, limit)
 
-    @_bounded
+    @bounded
     async def priced_lines(self, *, since: date, limit: int) -> tuple[PriceSample, ...]:
         # Sin concepto: van por los índices de fecha de emisión de cada cabecera.
         issued = await self._issued_samples([], since, limit)
@@ -549,7 +474,7 @@ class SqlBillingQueries:
 
     # -------------------------------------------------------------- listados
 
-    @_bounded
+    @bounded
     async def list_invoices(
         self,
         *,
@@ -631,7 +556,7 @@ class SqlBillingQueries:
             for row in await self._run(query)
         ]
 
-    @_bounded
+    @bounded
     async def list_quotes(
         self,
         *,
@@ -745,7 +670,7 @@ class SqlBillingQueries:
 
     # ---------------------------------------------------------------- cobros
 
-    @_bounded
+    @bounded
     async def unpaid_invoices(
         self, *, customer_id: CustomerId | None, limit: int, today: date
     ) -> tuple[UnpaidInvoice, ...]:
@@ -766,7 +691,7 @@ class SqlBillingQueries:
 
     # ---------------------------------------------------------------- numeración
 
-    @_bounded
+    @bounded
     async def printed_invoice_numbers(self, year: int) -> tuple[str, ...]:
         header = HistoricalInvoiceRow
         query = (

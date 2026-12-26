@@ -14,10 +14,12 @@ from kapataz.application.agent.figures import (
     FigureBook,
     FigureGuard,
     amounts_in,
+    format_figure,
     parse_amount,
     user_amounts,
 )
 from kapataz.domain.billing.money import MAX_ABS_AMOUNT, Money
+from kapataz.domain.documents.unit_price import UnitPrice
 from kapataz.domain.money_format import format_euros
 
 pytestmark = [pytest.mark.req("RN-02"), pytest.mark.req("RF-CO-02")]
@@ -38,6 +40,8 @@ TEXTS = (
     "EUR 1.234,50 y 1234.5 euros y -45,10 de abono.",
     # En inglés y con un decimal (S6-R-05), y lo que se les parece sin serlo.
     "Sale a 1,234.56 y a 1234,5; 12,500 y 1,500 € no cuadran, ni -1,234.56.",
+    # Con cuatro decimales, como un precio de compra (RF-CM-04).
+    "El metro a 0,1234 €, a 0,1235 y a 1.234,5678 euros; 0.1234 en inglés.",
     "Del 1.12.2026 al 8/12/2026, FK-2026-0001, NIF 12.345.678-Z, 2,5 horas y v2.13.0.",
 )
 
@@ -113,6 +117,29 @@ def test_un_trozo_que_acaba_en_la_moneda_no_deja_pasar_la_cifra():
 
     assert "999,99" not in shown
     assert guard.report.unverified_amounts == 1
+
+
+@pytest.mark.req("RF-CM-04")
+@given(st.decimals(min_value=-MAX_ABS_AMOUNT, max_value=MAX_ABS_AMOUNT, places=4, allow_nan=False))
+def test_un_precio_de_cuatro_decimales_se_escribe_y_se_reconoce_al_copiarlo(value):
+    price = UnitPrice(value)
+    book = FigureBook()
+    marker = book.register("r1", ["precio"], price)
+    shown = format_figure(price)
+    guard = FigureGuard(book)
+
+    assert guard.feed(f"A {marker}/m, o sea, {shown}.") + guard.flush() == (
+        f"A {shown}/m, o sea, {shown}."
+    )
+    assert (guard.report.markers, guard.report.copied_amounts) == (1, 1)
+
+
+@pytest.mark.req("RF-CM-04")
+def test_un_precio_inventado_de_cuatro_decimales_no_llega_al_usuario():
+    shown, guard = _guarded(["Sale a 0,1235 € el metro, o 0,1236 sin IVA."])
+
+    assert shown == f"Sale a {UNVERIFIED_FIGURE} el metro, o {UNVERIFIED_FIGURE} sin IVA."
+    assert guard.report.unverified_amounts == 2
 
 
 @given(st.decimals(min_value=-MAX_ABS_AMOUNT, max_value=MAX_ABS_AMOUNT, places=2, allow_nan=False))

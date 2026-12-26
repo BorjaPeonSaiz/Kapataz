@@ -24,6 +24,7 @@ export function entity(over: Partial<ChatEntity> = {}): ChatEntity {
     number: "F-2026-0011",
     issue_date: "2026-03-04",
     customer_name: "Marta López",
+    supplier_name: null,
     quote_status: null,
     ...over,
   };

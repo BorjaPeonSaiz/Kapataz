@@ -66,6 +66,31 @@ describe("panel «Cómo lo he calculado»", () => {
     );
   });
 
+  it("CA-CH-31b: las compras dicen su proveedor por su nombre, o todos, y su agrupación req('RF-CM-03')", () => {
+    const supplier = entity({ kind: "supplier", customer_name: null, supplier_name: "Pérez" });
+    const args = { proveedor_id: supplier, desde: "2026-01-01", hasta: "2026-03-31" };
+    const [view] = describeSteps([step({ tool: "total_comprado", arguments: args })], t);
+    expect(view!.name).toBe("Total comprado");
+    expect(view!.rows).toEqual([
+      { label: "proveedor", value: "Pérez" },
+      { label: "periodo", value: "1 ene – 31 mar 2026" },
+    ]);
+    const unnamed = { ...supplier, supplier_name: null };
+    expect(
+      rowsOf(step({ tool: "precio_de_coste", arguments: { proveedor_id: unnamed } }))[0]?.value,
+    ).toBe("un proveedor");
+    expect(
+      rowsOf(step({ tool: "total_comprado", arguments: { agrupar_por: "proveedor" } })),
+    ).toEqual([
+      { label: "proveedor", value: "todos los proveedores" },
+      { label: "agrupado por", value: "proveedor" },
+    ]);
+    expect(rowsOf(step({ tool: "precio_de_coste", arguments: { concepto: "cable" } }))).toEqual([
+      { label: "proveedor", value: "todos los proveedores" },
+      { label: "trabajo o material", value: "«cable»" },
+    ]);
+  });
+
   it("los demás parámetros usan las etiquetas y valores llanos del diseño req('RF-CO-07')", () => {
     expect(
       rowsOf(
