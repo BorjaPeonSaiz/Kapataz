@@ -6,7 +6,7 @@ Pasos, con el documento de la cuenta de la tarea (RLS, ADR-024):
    ``PhotoConverterPort`` y borrarlas. Solo se conservan entre los reintentos
    automáticos: al dar el documento por fallido también se borran. Después
    sigue como un escaneado, y si alguna página se lee con una confianza media
-   por debajo de ``MIN_PHOTO_OCR_CONFIDENCE``, queda fallido con
+   por debajo de ``MIN_PHOTO_OCR_CONFIDENCE`` o agota el OCR, queda fallido con
    ``photo_unreadable`` («Repite la foto») sin llamar a Claude.
 1. Leer el PDF de ``FileStoragePort`` y su texto con ``ReadDocumentText``
    (capa de texto u OCR). El documento pasa a ``read``.
@@ -56,6 +56,7 @@ from kapataz.application.ports.ingestion import (
 from kapataz.application.ports.pdf import (
     DocumentText,
     OcrError,
+    OcrTimeoutError,
     PdfRejectedError,
     PdfRejectionReason,
 )
@@ -78,9 +79,9 @@ from kapataz.domain.documents.source_document import (
 )
 
 # Confianza media del OCR (0 a 100) por debajo de la cual una página de una
-# foto no se lee bien (RF-IN-10). Provisional: se fija con la primera medida
-# de la fase 3 del Bloque 9b (ADR-010, «Calidad»).
-MIN_PHOTO_OCR_CONFIDENCE: Final = 60.0
+# foto no se lee bien (RF-IN-10). Fijada con 200 fotos simuladas (docs/04
+# §7.10); se revisa con las reales (D8).
+MIN_PHOTO_OCR_CONFIDENCE: Final = 79.0
 
 _PHOTO_REJECTIONS = {
     PhotoRejectionReason.TOO_LARGE: FailureReason.PHOTO_TOO_LARGE,
@@ -242,12 +243,15 @@ class IngestDocument:
             reason = FailureReason.PHOTO_INVALID if photo else FailureReason.INTERNAL
             raise _IngestionFailedError(reason) from error
         try:
-            text = await self._read_text(content)
+            text = await self._read_text(content, photo=photo)
         except PdfRejectedError as error:
             raise _IngestionFailedError(failure_for(error.reason)) from error
         except OcrError as error:
-            # Sin binario, sin idioma o sin tiempo: puede salir bien otra vez.
-            raise _IngestionFailedError(FailureReason.INTERNAL) from error
+            # Una foto que agota el tiempo lo agotaría en cada reintento. Lo demás
+            # (sin binario, sin idioma) puede salir bien otra vez.
+            exhausted = photo and isinstance(error, OcrTimeoutError)
+            reason = FailureReason.PHOTO_UNREADABLE if exhausted else FailureReason.INTERNAL
+            raise _IngestionFailedError(reason) from error
         if photo and _unreadable(text):
             raise _IngestionFailedError(FailureReason.PHOTO_UNREADABLE)
         return text

@@ -22,6 +22,7 @@ from kapataz.application.use_cases.ingest_document import (
     MIN_PHOTO_OCR_CONFIDENCE,
     IngestDocument,
     IngestionResult,
+    RetryIngestionError,
 )
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
@@ -108,7 +109,8 @@ class Setup:
 
 
 def test_las_fotos_se_convierten_en_el_pdf_se_borran_y_se_leen_con_ocr():
-    setup = Setup()
+    ocr = FakeOcr({1: "FACTURA 2026-001", 2: "Total 121,00"})
+    setup = Setup(ocr=ocr)
 
     assert setup.run() == IngestionResult(DocumentStatus.READ)
     assert setup.converter.received == [PHOTOS]
@@ -117,6 +119,8 @@ def test_las_fotos_se_convierten_en_el_pdf_se_borran_y_se_leen_con_ocr():
     assert not setup.photos_left
     assert setup.stored.origin is DocumentOrigin.PHOTO
     assert setup.stored.text_source is TextSource.OCR
+    # El OCR las lee como fotos, no como un escaneado.
+    assert ocr.photos == [1, 2]
     assert setup.interpreter.calls == [(DocumentStatus.READ, "FACTURA 2026-001\fTotal 121,00")]
 
 
@@ -265,6 +269,25 @@ def test_una_pagina_que_no_se_lee_bien_es_repite_la_foto_sin_llamar_a_claude(pag
     assert setup.interpreter.calls == []
     assert not setup.photos_left
     assert not FailureReason.PHOTO_UNREADABLE.is_retriable
+
+
+def test_una_foto_que_agota_el_ocr_no_se_repite():
+    # S9b-14: cinco intentos serían hasta 25 minutos de worker con cinco fotos.
+    setup = Setup(ocr=FakeOcr(timeout=True))
+
+    result = setup.run(final_attempt=False)
+
+    assert result == IngestionResult(DocumentStatus.FAILED, FailureReason.PHOTO_UNREADABLE)
+    assert setup.interpreter.calls == []
+
+
+def test_otro_fallo_del_ocr_con_una_foto_se_reintenta():
+    setup = Setup(ocr=FakeOcr(fail=True))
+
+    with pytest.raises(RetryIngestionError) as raised:
+        setup.run(final_attempt=False)
+
+    assert raised.value.reason is FailureReason.INTERNAL
 
 
 def test_en_el_umbral_la_foto_se_lee():

@@ -37,7 +37,7 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 
 | Fallo (`failure`) | Cuándo | Reintento |
 |---|---|---|
-| `photo_unreadable` | La confianza media del OCR queda por debajo del umbral | No: se repite la foto o se vuelve a subir |
+| `photo_unreadable` | La confianza media del OCR queda por debajo del umbral en alguna página, también si es una cara en blanco | No: se repite la foto o se vuelve a subir |
 | `photo_too_large` | Una foto pasa de 50 megapíxeles al decodificarla | No: igual |
 | `photo_invalid` | La imagen está dañada o no se puede decodificar, o el servidor falló antes de convertirla | No: igual |
 
@@ -75,6 +75,7 @@ Se abre tras la primera foto. Una hoja inferior en el móvil y un diálogo en el
 |  [<][>][x]  [<][>][x]                |
 | Una foto por hoja, de cerca y con    |
 | buena luz. Que se lea todo el texto. |
+| No fotografíes las caras en blanco.  |
 | [*Subir documento*]   [Cancelar]     |
 +--------------------------------------+
 ```
@@ -129,7 +130,7 @@ Misma pantalla que `docs/05` §4 y §5, con estos cambios:
 
 | Situación | Dónde | Texto |
 |---|---|---|
-| `photo_unreadable` | Fila y detalle | «No se lee bien la foto. Hazla otra vez: de cerca, con buena luz, sin sombras y con el papel plano.» [Hacer otra foto] |
+| `photo_unreadable` | Fila y detalle | «No se lee bien la foto. Hazla otra vez: de cerca, con buena luz, sin sombras y con el papel plano. No fotografíes las caras en blanco.» [Hacer otra foto] |
 | `photo_too_large` / `photo_invalid` | Fila y detalle | «No se ha podido usar esta foto. Hazla otra vez con la cámara del móvil.» |
 | `foto-no-admitida` (415) | Resultado de la subida | «Solo se admiten fotos en JPEG o PNG.» |
 | `foto-demasiado-grande` (413) | Resultado de la subida | «Una de las fotos es demasiado grande. Hazla otra vez desde la app.» |

@@ -94,8 +94,10 @@ def test_sin_interprete_el_documento_queda_leido():
 
 
 def test_un_escaneado_queda_leido_por_ocr():
-    setup = Setup(pdf=FakePdfText(["", "Total"], scanned=[1]), ocr=FakeOcr({1: "Factura"}))
+    ocr = FakeOcr({1: "Factura"})
+    setup = Setup(pdf=FakePdfText(["", "Total"], scanned=[1]), ocr=ocr)
     setup.run()
+    assert ocr.photos == []
     assert setup.stored.text_source is TextSource.OCR
 
 
@@ -146,8 +148,11 @@ def test_cada_rechazo_del_pdf_tiene_un_motivo_definitivo():
         assert not failure_for(reason).is_retriable
 
 
-def test_un_fallo_del_ocr_se_reintenta_y_en_el_ultimo_intento_queda_fallido():
-    setup = Setup(pdf=FakePdfText(["", "x"], scanned=[1]), ocr=FakeOcr(fail=True))
+@pytest.mark.parametrize(
+    "ocr", [FakeOcr(fail=True), FakeOcr(timeout=True)], ids=["fallo", "tiempo"]
+)
+def test_un_fallo_del_ocr_se_reintenta_y_en_el_ultimo_intento_queda_fallido(ocr):
+    setup = Setup(pdf=FakePdfText(["", "x"], scanned=[1]), ocr=ocr)
 
     with pytest.raises(RetryIngestionError) as raised:
         setup.run(final_attempt=False)

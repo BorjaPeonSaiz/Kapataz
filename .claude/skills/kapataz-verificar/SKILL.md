@@ -86,12 +86,15 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$(cygpath -m "$EXP"):/src:ro" "$IMG" fs -
   --severity HIGH,CRITICAL --exit-code 1 --no-progress --skip-version-check /src
 rm -rf "$EXP"
 IMG=$(grep -m1 "SEMGREP_IMAGE:" .github/workflows/ci.yml | awk '{print $2}')
-MSYS_NO_PATHCONV=1 docker run --rm -v "D:/Trabajo/Trabajos/Kapataz:/src" -w /src "$IMG" semgrep scan --metrics=off \
-  --error --severity ERROR --config .semgrep/ --config p/python --config p/fastapi --config p/typescript \
-  --config p/javascript --config p/dockerfile --config p/github-actions --config p/secrets \
-  --exclude backend/src/kapataz/static --exclude backend/.venv --exclude frontend/node_modules
-MSYS_NO_PATHCONV=1 docker run --rm -v "D:/Trabajo/Trabajos/Kapataz:/src" -w /src "$IMG" semgrep scan --test \
-  --metrics=off --config .semgrep/kapataz.yml .semgrep/kapataz.py
+# Semgrep, sobre la misma lista de ficheros, copiada dentro del contenedor: 16 s.
+# Con la carpeta montada desde Windows tarda más de 10 minutos.
+git ls-files -co --exclude-standard -z | tar --null -T - -cf - 2>/dev/null \
+  | MSYS_NO_PATHCONV=1 docker run --rm -i --entrypoint sh "$IMG" -c '
+    mkdir /tmp/src && cd /tmp/src && tar -xf - &&
+    semgrep scan --metrics=off --error --severity ERROR --config .semgrep/ --config p/python \
+      --config p/fastapi --config p/typescript --config p/javascript --config p/dockerfile \
+      --config p/github-actions --config p/secrets --exclude backend/src/kapataz/static . &&
+    semgrep scan --test --metrics=off --config .semgrep/kapataz.yml .semgrep/kapataz.py'
 (cd backend && uv run --frozen pip-audit --skip-editable --progress-spinner off --ignore-vuln CVE-2026-137940)
 (cd backend && uv run --frozen bandit -c pyproject.toml -r src --severity-level high)
 (cd frontend && npm audit --audit-level=high)

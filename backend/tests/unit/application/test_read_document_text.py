@@ -42,6 +42,16 @@ def test_solo_las_paginas_escaneadas_van_al_ocr():
     assert pdf.received == [8, 8]
 
 
+@pytest.mark.req("RF-IN-10")
+@pytest.mark.parametrize(("photo", "as_photos"), [(True, [1, 2]), (False, [])])
+def test_el_ocr_sabe_si_las_paginas_son_fotos(photo, as_photos):
+    ocr = FakeOcr()
+
+    asyncio.run(ReadDocumentText(FakePdfText(["", ""], scanned=[1, 2]), ocr)(b"%PDF-", photo=photo))
+
+    assert (ocr.received, ocr.photos) == ([1, 2], as_photos)
+
+
 @pytest.mark.req("RF-IN-01")
 def test_pdf_rechazado_conserva_el_motivo():
     pdf = FakePdfText(reject=PdfRejectionReason.ENCRYPTED)

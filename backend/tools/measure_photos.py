@@ -1,4 +1,4 @@
-"""Primera medida de la lectura de fotos (Bloque 9b, fase 3b; docs/04 §4.8, RF-IN-10, RNF-05).
+"""Medida de la lectura de fotos (Bloque 9b; docs/04 §4.8, RF-IN-10, RNF-05).
 
 Uso, desde ``backend/`` (el OCR necesita Tesseract con ``spa``: en el portátil
 no está, así que corre en la imagen ``ocr-test``; ver docs/04 §4.8)::
@@ -261,7 +261,7 @@ async def _read_photos(
         pdf = await converter.to_pdf(photos)
     except PhotoRejectedError as error:
         return None, time.perf_counter() - started, error.reason.value
-    text = await reader(pdf)
+    text = await reader(pdf, photo=True)
     return text, time.perf_counter() - started, None
 
 
