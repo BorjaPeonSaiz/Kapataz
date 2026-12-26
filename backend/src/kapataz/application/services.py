@@ -28,6 +28,7 @@ from kapataz.application.use_cases.documents.import_documents import ImportDocum
 from kapataz.application.use_cases.documents.import_photos import ImportPhotos
 from kapataz.application.use_cases.documents.list_documents import ListDocuments
 from kapataz.application.use_cases.documents.propose_customers import ProposeCustomers
+from kapataz.application.use_cases.documents.propose_suppliers import ProposeSuppliers
 from kapataz.application.use_cases.documents.reclassify_document import ReclassifyDocument
 from kapataz.application.use_cases.documents.reopen_document import ReopenDocument
 from kapataz.application.use_cases.documents.retry_document import RetryDocument
@@ -117,6 +118,7 @@ class AppServices:
     retry_document: RetryDocument
     reclassify_document: ReclassifyDocument
     propose_customers: ProposeCustomers
+    propose_suppliers: ProposeSuppliers
     watch_document_progress: WatchDocumentProgress
     confirm_pending_action: ConfirmPendingAction
     discard_pending_action: DiscardPendingAction

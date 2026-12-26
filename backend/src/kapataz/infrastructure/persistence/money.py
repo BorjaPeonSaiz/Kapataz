@@ -7,16 +7,21 @@ columnas de importe con ``Cents`` y los repositorios reciben y devuelven
 Hay dos formas guardadas: céntimos en ``INTEGER`` en las columnas de importe y,
 en ``extraction_fields``, donde un campo puede ser de cualquier tipo, el texto
 canónico con dos decimales y punto (``-1234.50``; ADR-017).
+
+El precio unitario de un documento importado (``UnitPrice``, hasta cuatro
+decimales) no es un importe: va en ``numeric(12, 4)`` y, como texto, con dos
+decimales al menos (``10.00``, ``0.1234``).
 """
 
 import re
 from decimal import Decimal
 from typing import override
 
-from sqlalchemy import Dialect, Integer
+from sqlalchemy import Dialect, Integer, Numeric
 from sqlalchemy.types import TypeDecorator
 
 from kapataz.domain.billing.money import Money
+from kapataz.domain.documents.unit_price import UnitPrice
 
 
 def money_to_cents(money: Money) -> int:
@@ -51,6 +56,40 @@ def text_to_money(text: str) -> Money:
         msg = "El texto no es un importe canónico con dos decimales y punto."
         raise ValueError(msg)
     return Money(Decimal(text))
+
+
+# Los mismos dos decimales, y dos más solo si hacen falta: es str(UnitPrice).
+_UNIT_PRICE_TEXT = re.compile(r"^-?(0|[1-9][0-9]{0,7})\.[0-9]{2}([0-9]?[1-9])?$")
+
+
+def text_to_unit_price(text: str) -> UnitPrice:
+    """Precio desde su texto canónico; los guardados en céntimos también lo son."""
+    if not _UNIT_PRICE_TEXT.fullmatch(text) or text == "-0.00":
+        msg = "El texto no es un precio canónico, de dos a cuatro decimales y punto."
+        raise ValueError(msg)
+    return UnitPrice(Decimal(text))
+
+
+class Price(TypeDecorator[UnitPrice]):
+    """Columna ``NUMERIC(12, 4)`` que en Python es ``UnitPrice``."""
+
+    impl = Numeric(12, 4)
+    cache_ok = True
+
+    @override
+    def process_bind_param(self, value: object, dialect: Dialect) -> Decimal | None:
+        del dialect
+        if value is None:
+            return None
+        if not isinstance(value, UnitPrice):
+            msg = f"Una columna de precio solo admite UnitPrice, no {type(value).__name__}."
+            raise TypeError(msg)
+        return value.value
+
+    @override
+    def process_result_value(self, value: Decimal | None, dialect: Dialect) -> UnitPrice | None:
+        del dialect
+        return None if value is None else UnitPrice(value)
 
 
 class Cents(TypeDecorator[Money]):

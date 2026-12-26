@@ -72,6 +72,11 @@ export default {
       customerInvalid: "Los datos del cliente no son válidos.",
       taxIdInvalid: "El NIF no es válido. Revisa que lo has escrito bien.",
       customerTaxIdTaken: "Ya tienes un cliente con ese NIF.",
+      supplierNotFound: "No encontramos ese proveedor.",
+      supplierMismatch: "El documento trae el NIF de otro proveedor.",
+      supplierInvalid: "Los datos del proveedor no son válidos.",
+      supplierTaxIdTaken: "Ya tienes un proveedor con ese NIF. Vuelve a intentarlo.",
+      purchaseInvalid: "Faltan datos para guardar la compra.",
       cursorInvalid: "No se ha podido cargar esa página de la lista. Vuelve a abrir la lista.",
       invoiceIssuedImmutable: "Una factura emitida no se modifica: se rectifica.",
       badRequest: "La petición no es válida. Inténtalo de nuevo.",
@@ -601,6 +606,9 @@ export default {
     kind: {
       factura: "Factura emitida",
       presupuesto: "Presupuesto",
+      factura_proveedor: "Factura de un proveedor",
+      albaran_proveedor: "Albarán de un proveedor",
+      oferta_proveedor: "Oferta de un proveedor",
       otro: "Otro documento",
     },
     history: {
@@ -608,13 +616,10 @@ export default {
       note: "Este documento no lo ha emitido Kapataz: es de tu histórico y no se puede editar una vez aprobado.",
     },
     discard: {
-      albaran_proveedor: "No se importa: es un albarán de un proveedor.",
-      factura_proveedor:
-        "No se importa: es una factura de un proveedor, recibida, no emitida por ti.",
       carta_comunidad: "No se importa: es una carta de una comunidad de propietarios.",
       hoja_de_pedido: "No se importa: es una hoja de pedido.",
       parte_de_trabajo: "No se importa: es un parte de trabajo.",
-      desconocido: "No se importa: no es una factura emitida ni un presupuesto.",
+      desconocido: "No se importa: no es una factura, un presupuesto ni un albarán.",
     },
     reclassify: {
       ask: "Si no es así, dinos qué es:",
@@ -710,6 +715,8 @@ export default {
         "{Field} no parece válido (el dígito de control no sale). Compáralo con el documento.",
       nif_no_validoGeneric:
         "Uno de los NIF no parece válido (el dígito de control no sale). Compáralo con el documento.",
+      emisor_dudoso:
+        "No está claro si este documento es tuyo o de un proveedor. Comprueba el NIF de quien lo emite y el tuyo en «Mis datos».",
       falta_dato: "Falta {field}. Complétalo para poder aprobar el documento.",
       falta_datoGeneric:
         "Falta un dato imprescindible. Complétalo para poder aprobar el documento.",

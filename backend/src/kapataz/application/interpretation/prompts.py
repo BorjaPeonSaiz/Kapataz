@@ -34,6 +34,11 @@ _KIND_PLACEHOLDER: Final = "{clase}"
 _KIND_TEXT: Final = {
     DocumentKind.INVOICE: "una factura emitida por el autónomo",
     DocumentKind.QUOTE: "un presupuesto del autónomo",
+    DocumentKind.SUPPLIER_INVOICE: "una factura de un proveedor, que el autónomo recibe",
+    DocumentKind.SUPPLIER_DELIVERY_NOTE: "un albarán de un proveedor, que el autónomo recibe",
+    DocumentKind.SUPPLIER_OFFER: (
+        "un presupuesto o una tarifa de un proveedor, que el autónomo recibe"
+    ),
 }
 
 

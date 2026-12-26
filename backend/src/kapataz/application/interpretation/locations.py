@@ -47,6 +47,7 @@ from kapataz.domain.documents.extraction import (
     Extraction,
     FieldLocation,
 )
+from kapataz.domain.documents.unit_price import UnitPrice
 
 # Parte del valor que basta encontrar seguida cuando el resto está en otra columna.
 MIN_PARTIAL_COVERAGE: Final = 0.6
@@ -145,6 +146,13 @@ def _significant_places(value: Decimal) -> int:
 def money_forms(value: Money) -> set[str]:
     """También con el signo cambiado: la retención se imprime a veces en negativo («-51,47»)."""
     forms = _decimal_forms(abs(value.amount), places=(2,))
+    return forms | {f"{sign}{form}" for form in forms for sign in ("-", "−")}
+
+
+def price_forms(value: UnitPrice) -> set[str]:
+    """El precio de una unidad: con dos decimales, los que tenga («0,125») o cuatro («12,5000»)."""
+    places = {max(2, _significant_places(value.value)), 4}
+    forms = _decimal_forms(abs(value.value), places=places)
     return forms | {f"{sign}{form}" for form in forms for sign in ("-", "−")}
 
 
@@ -345,6 +353,10 @@ class _Locator:
             match = self._find.forms(
                 money_forms(value), prefer=prefer, within=within, exclude=exclude
             )
+        elif isinstance(value, UnitPrice):
+            match = self._find.forms(
+                price_forms(value), prefer=prefer, within=within, exclude=exclude
+            )
         elif isinstance(value, Percentage):
             # Fuera de una fila, un número suelto es ambiguo: hace falta el «%».
             # Dentro de la fila de una línea o del desglose, el «%» suele ir
@@ -392,6 +404,9 @@ class _Locator:
                 used.update(token.order for token in match)
             return result
 
+        reference = line.item_reference
+        if reference is not None:
+            reference = located(reference, _Prefer.FIRST)
         amount = located(line.amount, _Prefer.LAST)
         unit_price = located(line.unit_price, _Prefer.FIRST)
         quantity = located(line.quantity, _Prefer.FIRST)
@@ -407,6 +422,7 @@ class _Locator:
                 discount=discount,
                 amount=amount,
                 vat_rate=vat_rate,
+                item_reference=reference,
             ),
             anchor[-1].order,
         )

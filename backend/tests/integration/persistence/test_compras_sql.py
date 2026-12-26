@@ -3,8 +3,8 @@
 Una compra es lo impreso y no cambia, ni siquiera por SQL directo como
 propietario: solo se reasigna su proveedor al confirmar una fusión (RF-CM-02).
 Sus líneas y su desglose no se modifican, no se borran sueltos ni se les añade
-nada después. Se borra entera al excluir su documento (RN-08). Ninguna fila
-cruza de una cuenta a otra (RN-10).
+nada después. Nace al aprobar su documento y se borra entera al excluirlo
+(RN-08, migración 0030). Ninguna fila cruza de una cuenta a otra (RN-10).
 """
 
 import asyncio
@@ -13,12 +13,14 @@ from uuid import uuid4
 import pytest
 
 from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.documents.extraction import DocumentKind
 from tests.billing_support import add_customer, create_account
-from tests.documents_support import add_document, new_document
+from tests.documents_support import add_in_review
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import run_sql
 from tests.integration.persistence.purchases_support import (
     add_purchase,
+    approve_statement,
     purchase_statements,
     supplier_insert,
 )
@@ -43,10 +45,14 @@ _CHANGED = {
 }
 
 
-def _new_account_document(app_factory):
+def _ready(app_factory, tenant_id, kind=DocumentKind.SUPPLIER_INVOICE):
+    """Un documento de un proveedor listo para aprobar."""
+    return asyncio.run(add_in_review(app_factory, tenant_id, kind)).id
+
+
+def _new_account_document(app_factory, kind=DocumentKind.SUPPLIER_INVOICE):
     tenant_id = asyncio.run(create_account(app_factory))
-    document = asyncio.run(add_document(app_factory, new_document(tenant_id)))
-    return tenant_id, document.id
+    return tenant_id, _ready(app_factory, tenant_id, kind)
 
 
 @pytest.fixture
@@ -187,7 +193,11 @@ def test_una_compra_sin_todas_sus_filas_no_se_confirma(app_factory, database):
     rejection = attempt(
         database,
         APP_ROLE,
-        [supplier_insert(tenant_id, supplier_id), *statements[:-1]],
+        [
+            supplier_insert(tenant_id, supplier_id),
+            approve_statement(document_id),
+            *statements[:-1],
+        ],
         tenant_id=tenant_id,
     )
     assert rejection is not None
@@ -197,7 +207,11 @@ def test_una_compra_sin_todas_sus_filas_no_se_confirma(app_factory, database):
         attempt(
             database,
             APP_ROLE,
-            [supplier_insert(tenant_id, supplier_id), *statements],
+            [
+                supplier_insert(tenant_id, supplier_id),
+                approve_statement(document_id),
+                *statements,
+            ],
             tenant_id=tenant_id,
         )
         is None
@@ -217,12 +231,26 @@ def test_truncate_rechazado(database, table):
 
 @pytest.mark.req("RN-08")
 def test_borrar_la_compra_se_lleva_sus_filas_en_la_misma_transaccion(database, purchase):
-    tenant_id, _, seeded, _ = purchase
-    run_sql(
+    tenant_id, document_id, seeded, _ = purchase
+    delete = ("DELETE FROM purchase_documents WHERE id = :id", {"id": seeded.purchase_id})
+    # Sola no se borra: un documento aprobado tiene su compra.
+    rejection = attempt(database, APP_ROLE, [delete], tenant_id=tenant_id)
+    assert rejection is not None
+    assert rejection.sqlstate == "KZF08"
+
+    run_transaction(
         database,
         APP_ROLE,
-        "DELETE FROM purchase_documents WHERE id = :id",
-        {"id": seeded.purchase_id},
+        [
+            delete,
+            (
+                (
+                    "UPDATE source_documents SET status = 'excluded', approved_at = NULL "
+                    "WHERE id = :id"
+                ),
+                {"id": document_id},
+            ),
+        ],
         tenant_id=tenant_id,
     )
     for table in ("purchase_documents", *_CHILDREN):
@@ -261,6 +289,7 @@ def test_otra_cuenta_no_ve_las_compras_ni_las_enlaza(app_factory, database, purc
         statements = purchase_statements(
             other_tenant, document, supplier, uuid4(), (uuid4(), uuid4()), uuid4()
         )
+        statements.insert(0, approve_statement(document))
         if supplier != seeded.supplier_id:
             statements = [supplier_insert(other_tenant, supplier), *statements]
         rejection = attempt(database, APP_ROLE, statements, tenant_id=other_tenant)
@@ -349,7 +378,12 @@ def test_una_factura_de_compra_lleva_numero_total_y_desglose(
     rejection = attempt(
         database,
         APP_ROLE,
-        [supplier_insert(tenant_id, supplier_id), (statement, params), *rows],
+        [
+            supplier_insert(tenant_id, supplier_id),
+            approve_statement(document_id),
+            (statement, params),
+            *rows,
+        ],
         tenant_id=tenant_id,
     )
     assert rejection is not None
@@ -358,14 +392,18 @@ def test_una_factura_de_compra_lleva_numero_total_y_desglose(
 
 @pytest.mark.req("RF-CM-01")
 def test_un_albaran_sin_valorar_y_un_abono_caben(app_factory, database):
-    tenant_id, note_document = _new_account_document(app_factory)
-    credit_document = asyncio.run(add_document(app_factory, new_document(tenant_id))).id
+    tenant_id, note_document = _new_account_document(
+        app_factory, DocumentKind.SUPPLIER_DELIVERY_NOTE
+    )
+    credit_document = _ready(app_factory, tenant_id)
     supplier_id = uuid4()
     run_transaction(
         database,
         APP_ROLE,
         [
             supplier_insert(tenant_id, supplier_id),
+            approve_statement(note_document),
+            approve_statement(credit_document),
             (
                 (
                     "INSERT INTO purchase_documents (id, tenant_id, source_document_id, "
@@ -406,7 +444,7 @@ def test_un_albaran_sin_valorar_y_un_abono_caben(app_factory, database):
                 (
                     "INSERT INTO purchase_lines (id, tenant_id, purchase_document_id, position, "
                     "description, quantity, unit, unit_price, amount) VALUES (gen_random_uuid(), "
-                    ":tenant, :id, 0, 'Devolución de cable', 20, 'm', -120, -2400)"
+                    ":tenant, :id, 0, 'Devolución de cable', 20, 'm', -1.20, -2400)"
                 ),
                 {"id": credit, "tenant": tenant_id},
             ),
@@ -452,3 +490,117 @@ def test_la_app_no_modifica_ni_borra_proveedores(database, purchase):
         )
         assert rejection is not None, statement
         assert rejection.sqlstate == _INSUFFICIENT_PRIVILEGE
+
+
+# ---------------------------------------------------------------- aprobación (migración 0030)
+
+
+@pytest.mark.req("RN-08")
+@pytest.mark.parametrize(
+    ("kind", "approve"),
+    [
+        (DocumentKind.SUPPLIER_INVOICE, False),
+        (DocumentKind.INVOICE, True),
+        (DocumentKind.SUPPLIER_OFFER, True),
+    ],
+    ids=["sin-aprobar", "documento-propio", "otra-clase-de-proveedor"],
+)
+def test_una_compra_solo_nace_de_un_documento_aprobado_de_su_clase(
+    app_factory, database, kind, approve
+):
+    tenant_id, document_id = _new_account_document(app_factory, kind)
+    supplier_id = uuid4()
+    statements = [
+        supplier_insert(tenant_id, supplier_id),
+        *([approve_statement(document_id)] if approve else []),
+        *purchase_statements(
+            tenant_id, document_id, supplier_id, uuid4(), (uuid4(), uuid4()), uuid4()
+        ),
+    ]
+    # También como propietario, que no pasa por RLS.
+    for role in (APP_ROLE, OWNER_ROLE):
+        rejection = attempt(database, role, statements, tenant_id=tenant_id)
+        assert rejection is not None
+        assert rejection.sqlstate == "KZF08"
+
+
+@pytest.mark.req("RN-08")
+def test_un_documento_de_proveedor_no_se_aprueba_sin_su_compra(app_factory, database):
+    tenant_id, document_id = _new_account_document(app_factory)
+    rejection = attempt(database, APP_ROLE, [approve_statement(document_id)], tenant_id=tenant_id)
+    assert rejection is not None
+    assert rejection.sqlstate == "KZF08"
+
+
+@pytest.mark.req("RN-14")
+def test_un_documento_de_emisor_dudoso_no_se_aprueba(app_factory, database):
+    tenant_id, document_id = _new_account_document(app_factory)
+    doubt = "UPDATE source_documents SET {changes} WHERE id = :id"
+    in_review = "status = 'needs_review', issuer_doubt = 'issuer_is_professional'"
+    params = {"id": document_id}
+    assert (
+        attempt(
+            database,
+            APP_ROLE,
+            [(doubt.format(changes=in_review), params)],
+            tenant_id=tenant_id,
+        )
+        is None
+    )
+    for changes in (
+        "issuer_doubt = 'issuer_is_professional'",  # sigue listo para aprobar
+        f"{in_review}, kind_chosen = true",
+        "status = 'needs_review', issuer_doubt = 'otra_cosa'",
+    ):
+        rejection = attempt(
+            database, APP_ROLE, [(doubt.format(changes=changes), params)], tenant_id=tenant_id
+        )
+        assert rejection is not None, changes
+        assert rejection.sqlstate == _CHECK_VIOLATION
+
+
+@pytest.mark.req("RN-16")
+def test_cada_linea_de_una_factura_de_compra_lleva_importe(app_factory, database):
+    tenant_id, document_id = _new_account_document(app_factory)
+    supplier_id = uuid4()
+    header, first, second, vat = purchase_statements(
+        tenant_id, document_id, supplier_id, uuid4(), (uuid4(), uuid4()), uuid4()
+    )
+    without_amount = (first[0].replace("NULL, 12000, 21)", "NULL, NULL, 21)"), first[1])
+    assert without_amount != first
+    rejection = attempt(
+        database,
+        APP_ROLE,
+        [
+            supplier_insert(tenant_id, supplier_id),
+            approve_statement(document_id),
+            header,
+            without_amount,
+            second,
+            vat,
+        ],
+        tenant_id=tenant_id,
+    )
+    assert rejection is not None
+    assert rejection.sqlstate == "KZC01"
+
+
+@pytest.mark.req("RN-10")
+def test_cambiar_de_cuenta_antes_de_confirmar_no_salta_las_comprobaciones(app_factory, database):
+    # S9b-07: al confirmar, RLS esconde la compra y no se podría contar sus filas.
+    tenant_id, document_id = _new_account_document(app_factory)
+    other_tenant = asyncio.run(create_account(app_factory))
+    supplier_id = uuid4()
+    statements = [
+        supplier_insert(tenant_id, supplier_id),
+        approve_statement(document_id),
+        *purchase_statements(
+            tenant_id, document_id, supplier_id, uuid4(), (uuid4(), uuid4()), uuid4()
+        ),
+    ]
+    assert attempt(database, APP_ROLE, statements, tenant_id=tenant_id) is None
+    for account in (str(other_tenant), ""):
+        switch = ("SELECT set_config('app.tenant_id', :t, true)", {"t": account})
+        rejection = attempt(database, APP_ROLE, [*statements, switch], tenant_id=tenant_id)
+        assert rejection is not None
+        assert rejection.sqlstate == "KZC01"

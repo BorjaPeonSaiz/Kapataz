@@ -1137,7 +1137,7 @@ def test_la_0029_rellena_el_origen_y_se_deshace_sin_los_fallos_de_foto(create_da
 @pytest.mark.req("RF-IN-10")
 def test_la_0029_no_se_deshace_con_fotos_sin_convertir(create_database):
     db = create_database()
-    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0029_fotos")))
     tenant_id = uuid4()
     _, insert_photos = _document(tenant_id, "uploaded", origin="photo")
     asyncio.run(_owner_sql(db, _insert_tenant(tenant_id, "standard", None), insert_photos))
@@ -1148,3 +1148,65 @@ def test_la_0029_no_se_deshace_con_fotos_sin_convertir(create_database):
     assert getattr(failure.value.orig, "sqlstate", None) == "KZF00"
     version = asyncio.run(_owner_sql(db, ("SELECT version_num FROM alembic_version", {})))
     assert version == [("0029_fotos",)]
+
+
+# ------------------------------------------------- compras confirmadas (migración 0030)
+
+
+_KINDS = "SELECT id, discarded_as, kind_chosen, issuer_doubt FROM source_documents"
+
+
+@pytest.mark.req("RF-IN-02")
+@pytest.mark.req("RN-14")
+def test_la_0030_convierte_los_descartes_de_proveedor_y_se_deshace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0029_fotos")))
+    tenant_id = uuid4()
+    read = {"text_source": "pdf_text", "origin": "pdf"}
+    (invoice, note, letter, rescued), inserts = zip(
+        _document(tenant_id, "discarded", kind="otro", discarded_as="factura_proveedor", **read),
+        _document(tenant_id, "excluded", kind="otro", discarded_as="albaran_proveedor", **read),
+        _document(tenant_id, "discarded", kind="otro", discarded_as="carta_comunidad", **read),
+        _document(tenant_id, "read", kind="factura", **read),
+        strict=True,
+    )
+    asyncio.run(_owner_sql(db, _insert_tenant(tenant_id, "standard", None), *inserts))
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+    rows = {row[0]: tuple(row[1:]) for row in asyncio.run(_owner_sql(db, (_KINDS, {})))}
+    assert rows == {
+        invoice: ("desconocido", False, None),
+        note: ("desconocido", False, None),
+        letter: ("carta_comunidad", False, None),
+        # El usuario lo rescató indicando su clase: ya estaba elegida.
+        rescued: (None, True, None),
+    }
+    # Ya no es un motivo de descarte.
+    _, supplier_discard = _document(
+        tenant_id, "discarded", kind="otro", discarded_as="factura_proveedor", **read
+    )
+    with pytest.raises(DBAPIError, match="ck_source_documents_discarded_as_values"):
+        asyncio.run(_owner_sql(db, supplier_discard))
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0029_fotos")))
+    asyncio.run(_owner_sql(db, supplier_discard))
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+
+@pytest.mark.req("RN-14")
+def test_la_0030_no_se_deshace_con_documentos_de_proveedor(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0030_compras_confirmadas")))
+    tenant_id = uuid4()
+    _, insert_rescued = _document(
+        tenant_id, "read", kind="factura_proveedor", text_source="pdf_text", origin="pdf"
+    )
+    asyncio.run(_owner_sql(db, _insert_tenant(tenant_id, "standard", None), insert_rescued))
+
+    with pytest.raises(DBAPIError) as failure:
+        asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0029_fotos")))
+
+    assert getattr(failure.value.orig, "sqlstate", None) == "KZF00"
+    version = asyncio.run(_owner_sql(db, ("SELECT version_num FROM alembic_version", {})))
+    assert version == [("0030_compras_confirmadas",)]

@@ -272,7 +272,7 @@ SAMPLES: tuple[object, ...] = (
         filename=FILENAME,
         content=PDF,
         text_source=TextSource.PDF_TEXT,
-        outcome=DemoDiscarded(other=OtherDocumentKind.SUPPLIER_INVOICE),
+        outcome=DemoDiscarded(other=OtherDocumentKind.PURCHASE_ORDER),
     ),
     DocumentSummary(
         id=SourceDocumentId(UUID(int=6)),

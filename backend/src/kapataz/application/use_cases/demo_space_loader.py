@@ -51,6 +51,7 @@ from kapataz.domain.accounts.errors import (
     TenantNotFoundError,
 )
 from kapataz.domain.accounts.model import Tenant, TenantId
+from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.content_hash import ContentHash
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import DocumentStatus, SourceDocument
@@ -167,7 +168,7 @@ async def _load_history(
         key = source_file_key(document)
         await storage.save(key, item.content)
         saved.append(key)
-        loaded, historical = _loaded(document, item, now=now)
+        loaded, historical = _loaded(document, item, content.professional.tax_id, now=now)
         await uow.documents.save(loaded)
         if historical is not None:
             await uow.historical.add(historical)
@@ -177,7 +178,11 @@ async def _load_history(
 
 
 def _loaded(
-    document: SourceDocument, item: DemoImportedDocument, *, now: datetime
+    document: SourceDocument,
+    item: DemoImportedDocument,
+    professional_tax_id: TaxId | None,
+    *,
+    now: datetime,
 ) -> tuple[SourceDocument, Historical | None]:
     read = document.mark_read(item.text_source)
     match item.outcome:
@@ -185,8 +190,13 @@ def _loaded(
             return read.discard_as_other(other), None
         case DemoPendingReview(extraction=extraction):
             # Los motivos, y con ellos el estado, los calcula el dominio.
-            return read.record_extraction(replace(extraction, created_at=now)), None
+            pending = read.record_extraction(
+                replace(extraction, created_at=now), professional_tax_id=professional_tax_id
+            )
+            return pending, None
         case DemoApproved(extraction=extraction, customer_id=customer_id):
             # Se aprueba sin aceptar ningún motivo: uno que no cuadre no entra aprobado.
-            reviewed = read.record_extraction(replace(extraction, created_at=now))
+            reviewed = read.record_extraction(
+                replace(extraction, created_at=now), professional_tax_id=professional_tax_id
+            )
             return reviewed.approve(historical_id=uuid4(), customer_id=customer_id, at=now)

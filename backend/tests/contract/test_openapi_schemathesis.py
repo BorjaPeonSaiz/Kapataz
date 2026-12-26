@@ -53,7 +53,12 @@ from kapataz.application.ports.ingestion import (
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.source_document import FailureReason, OtherDocumentKind
 from tests.demo_support import add_demo_space
-from tests.documents_api_support import model_extraction, pdf_bytes, process
+from tests.documents_api_support import (
+    model_extraction,
+    model_supplier_extraction,
+    pdf_bytes,
+    process,
+)
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.pending_action_support import RecordingExecutor, executors_with, proposal, store
 from tests.price_support import price_sample
@@ -573,11 +578,27 @@ def test_documentos_cumplen_el_contrato_en_su_camino_feliz(
     assert review["status"] == "needs_review"
     call(invoice, "GET", "/file")
     call(invoice, "GET", "/customer-candidates")
-    values = {**review["extraction"]["values"], "total": "1210.00", "amount_due": "1210.00"}
+    values = {
+        **review["extraction"]["values"],
+        "total": "1210.00",
+        "amount_due": "1210.00",
+        # La clase elegida: la cuenta puede tener en «Mis datos» otro NIF que el que emite.
+        "kind": "factura",
+    }
     assert call(invoice, "PUT", "/extraction", body=values)["status"] == "ready"
     assert call(invoice, "POST", "/approve", body={})["status"] == "approved"
     assert call(invoice, "POST", "/exclude")["status"] == "excluded"
     assert call(invoice, "POST", "/reopen")["status"] == "ready"
+
+    bought = upload()
+    process(h, tenant_id, bought, ExtractedDocument(model_supplier_extraction()))
+    values = {**call(bought, "GET")["extraction"]["values"], "kind": "factura_proveedor"}
+    assert call(bought, "PUT", "/extraction", body=values)["status"] == "ready"
+    call(bought, "GET", "/supplier-candidates")
+    purchase = call(bought, "POST", "/approve", body={})
+    assert purchase["supplier"]["name"] == "Suministros Ejemplo"
+    assert purchase["customer"] is None
+    assert call(bought, "POST", "/exclude")["status"] == "excluded"
 
     failed = upload()
     failure = InterpretationFailedError(FailureReason.INVALID_EXTRACTION)

@@ -91,6 +91,7 @@ from kapataz.application.ports.structured_llm import (
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.content_hash import ContentHash
+from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import SourceDocument, TextSource
 from kapataz.infrastructure.clock import SystemClock
@@ -189,6 +190,7 @@ def truth_extraction_output(extraction: Mapping[str, Any]) -> dict[str, Any]:
             "concepto": _field(line["concept"]),
             "cantidad": _field(line["quantity"]),
             "unidad": _field(line["unit"]),
+            "referencia": _field(None),
             "precio_unitario": _field(line["unit_price"]),
             "descuento": _field(line["discount"]),
             "importe": _field(line["amount"]),
@@ -220,13 +222,18 @@ def truth_extraction_output(extraction: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+_SUPPLIER_KINDS: Final = frozenset(kind.value for kind in DocumentKind if kind.is_supplier)
+
+
 def truth_classification_output(data: Mapping[str, Any]) -> dict[str, Any]:
-    other = data.get("other") or {}
+    label = data["document_type"]
+    other = (data.get("other") or {}).get("kind", "no_aplica") if label == "otro" else "no_aplica"
+    if other in _SUPPLIER_KINDS:
+        # Los documentos de un proveedor tienen clase propia (RN-14).
+        label, other = other, "no_aplica"
     return {
-        "clase": data["document_type"],
-        "tipo_de_otro": other.get("kind", "no_aplica")
-        if data["document_type"] == "otro"
-        else "no_aplica",
+        "clase": label,
+        "tipo_de_otro": other,
         "paginas_con_instrucciones": [],
     }
 

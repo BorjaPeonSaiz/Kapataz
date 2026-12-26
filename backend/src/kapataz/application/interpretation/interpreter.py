@@ -138,7 +138,7 @@ class LlmDocumentInterpreter:
 
         kind = document.kind
         flagged: list[int] = []
-        if kind not in (DocumentKind.INVOICE, DocumentKind.QUOTE):
+        if kind is None or kind is DocumentKind.OTHER:
             classification = await self._ask(
                 LlmRoute.CLASSIFICATION,
                 classification_prompt().system,

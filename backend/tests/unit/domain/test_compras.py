@@ -18,6 +18,7 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.documents.unit_price import UnitPrice
 from kapataz.domain.purchases.cost_price import (
     CostPrice,
     cost_prices_of,
@@ -57,7 +58,7 @@ def _line(
         item_reference=reference,
         quantity=None if quantity is None else Quantity.of(quantity),
         unit=unit,
-        unit_price=None if price is None else Money.of(price),
+        unit_price=None if price is None else UnitPrice.of(price),
         discount=None if discount is None else Percentage.of(discount),
         amount=None if amount is None else Money.of(amount),
         vat_rate=Percentage.of(21),
@@ -272,7 +273,8 @@ def test_el_total_es_la_suma_de_las_facturas_sean_del_signo_que_sean(
     [
         (_line(price="1.20"), "1.20"),
         # Con el descuento de la línea aplicado.
-        (_line(price="1.25", discount="10"), "1.13"),
+        (_line(price="1.25", discount="10"), "1.125"),
+        (_line(price="0.1234", amount="12.34", quantity="100"), "0.1234"),
         # Sin precio impreso, del importe y la cantidad, que ya son netos.
         (_line(price=None, amount="57.50", quantity="50"), "1.15"),
         (_line(price="-1.20", amount="-24.00", quantity="20"), "-1.20"),
@@ -283,7 +285,7 @@ def test_el_total_es_la_suma_de_las_facturas_sean_del_signo_que_sean(
 )
 def test_precio_unitario_neto(line: PurchaseLine, expected: str | None) -> None:
     price = net_unit_price(line)
-    assert price == (None if expected is None else Money.of(expected))
+    assert price == (None if expected is None else UnitPrice.of(expected))
 
 
 @pytest.mark.req("RF-CM-04")
@@ -302,7 +304,7 @@ def test_clase_del_precio_de_coste_y_lineas_sin_precio() -> None:
     # El albarán es «pagado» (RF-CM-04) aunque aún no se haya facturado.
     assert (from_note.kind, from_note.unit_price, from_note.line_position) == (
         CostPriceKind.PAID,
-        Money.of("3.00"),
+        UnitPrice.of("3.00"),
         1,
     )
     assert from_offer.kind is CostPriceKind.OFFER
@@ -321,7 +323,7 @@ def _price(
     return CostPrice(
         supplier_id=supplier,
         unit=unit,
-        unit_price=Money.of(price),
+        unit_price=UnitPrice.of(price),
         kind=kind,
         issue_date=issued,
         approved_at=approved,
@@ -363,7 +365,7 @@ def test_un_abono_no_es_el_precio_de_coste(kind: PurchaseKind, refund: PurchaseL
 
     (latest,) = latest_cost_prices([*cost_prices_of(invoice), *cost_prices_of(credit_note)])
 
-    assert (latest.unit_price, latest.issue_date) == (Money.of("1.20"), date(2026, 11, 1))
+    assert (latest.unit_price, latest.issue_date) == (UnitPrice.of("1.20"), date(2026, 11, 1))
 
 
 @pytest.mark.req("RF-CM-04")

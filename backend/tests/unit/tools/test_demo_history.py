@@ -38,6 +38,7 @@ from kapataz.application.use_cases.demo_space import DemoApproved, DemoContent
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId, demo_tenant_id
 from kapataz.domain.customers.model import CustomerId
+from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.content_hash import ContentHash
 from kapataz.domain.documents.errors import ApprovalBlockedError
 from kapataz.domain.documents.extraction import Confidence, DocumentKind, Extracted
@@ -76,12 +77,17 @@ def _truths(trade: Trade) -> list[dict[str, Any]]:
     ]
 
 
-def _entry(truth: dict[str, object]) -> str | None:
+def _is_supplier(truth: dict[str, Any]) -> bool:
+    return truth["other"]["kind"] in {"albaran_proveedor", "factura_proveedor"}
+
+
+def _entry(truth: dict[str, Any]) -> str | None:
     """En qué estado entra un documento según la decisión de Borja; None si no entra."""
     if truth["is_trap"] or truth["trap"] is not None:
         return None
     if truth["document_type"] == "otro":
-        return DISCARDED
+        # Los de un proveedor ya no se descartan (RN-14) y la verdad no trae lo impreso.
+        return None if _is_supplier(truth) else DISCARDED
     if truth["document_type"] == "factura":
         return IN_REVIEW if truth["expected_review_reasons"] else APPROVED
     return None
@@ -133,8 +139,9 @@ def test_entran_las_facturas_y_los_otros_y_ni_trampas_ni_presupuestos(trade):
 
 
 # Decisión de Borja del 24/11/2026 sobre los PDF de samples/ de la semilla del
-# manifiesto: (aprobados, en revisión, descartados). Quedan fuera las 5 trampas.
-EXPECTED_COUNTS = {Trade.BRICKLAYER: (39, 5, 4), Trade.ELECTRICIAN: (45, 6, 4)}
+# manifiesto: (aprobados, en revisión, descartados). Quedan fuera las 5 trampas y,
+# desde el Bloque 9b, los 4 documentos de un proveedor.
+EXPECTED_COUNTS = {Trade.BRICKLAYER: (39, 5, 2), Trade.ELECTRICIAN: (45, 6, 2)}
 
 
 @pytest.mark.parametrize("trade", list(Trade))
@@ -173,7 +180,9 @@ def test_los_motivos_son_los_del_dominio_y_coinciden_con_los_esperados(trade):
             ReviewReasonCode(code) for code in truths[document.name]["expected_review_reasons"]
         }
         assert document.review_reasons == expected, document.name
-        recorded = _read(document).record_extraction(document.extraction)
+        recorded = _read(document).record_extraction(
+            document.extraction, professional_tax_id=_issuer(document)
+        )
         # El estado y los motivos, calculados por el dominio al registrar la extracción.
         assert {reason.code for reason in recorded.review_reasons} == expected
         if expected:
@@ -207,7 +216,9 @@ def test_cada_factura_que_cuadra_queda_lista_para_aprobar_y_su_total_se_traduce(
     for document in load_history(trade.value, created_at=NOW):
         if document.extraction is None or document.review_reasons:
             continue
-        ready = _read(document).record_extraction(document.extraction)
+        ready = _read(document).record_extraction(
+            document.extraction, professional_tax_id=_issuer(document)
+        )
         assert ready.status is DocumentStatus.READY, document.name
         _, historical = ready.approve(
             historical_id=uuid4(), customer_id=CustomerId(uuid4()), at=NOW
@@ -220,6 +231,13 @@ def test_cada_factura_que_cuadra_queda_lista_para_aprobar_y_su_total_se_traduce(
 
 def test_la_semilla_de_los_pdf_es_la_del_dataset():
     assert manifest_seed() == DEFAULT_SEED
+
+
+def _issuer(document: HistoryDocument) -> TaxId | None:
+    """El NIF de «Mis datos» del profesional del dataset: el que emite sus facturas."""
+    assert document.extraction is not None
+    printed = document.extraction.issuer.tax_id.value
+    return None if printed is None else TaxId.from_printed(printed)
 
 
 def _read(document: HistoryDocument) -> SourceDocument:

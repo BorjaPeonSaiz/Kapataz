@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import { computed, ref } from "vue";
+import type { DocumentKind } from "./api";
 import { REVIEW_CONTEXT, type FieldInfo } from "./context";
 import ExtractionFields from "./ExtractionFields.vue";
 import { emptyLine, fromValues, type ExtractionForm } from "./form";
 
 function mountFields(opts: {
-  kind?: "factura" | "presupuesto";
+  kind?: DocumentKind;
   readonly?: boolean;
   form?: ExtractionForm;
   infos?: Record<string, FieldInfo>;
@@ -39,6 +40,16 @@ describe("ExtractionFields", () => {
     expect(factura.find('[data-field="valid_until"]').exists()).toBe(false);
     expect(presupuesto.find('[data-field="valid_until"]').exists()).toBe(true);
     expect(presupuesto.find('[data-field="due_date"]').exists()).toBe(false);
+  });
+
+  it("un documento de proveedor pide solo la fecha que lleva req('RF-IN-06')", () => {
+    const dates = (kind: DocumentKind) => {
+      const { w } = mountFields({ kind });
+      return ["due_date", "valid_until"].filter((f) => w.find(`[data-field="${f}"]`).exists());
+    };
+    expect(dates("factura_proveedor")).toEqual(["due_date"]);
+    expect(dates("albaran_proveedor")).toEqual([]);
+    expect(dates("oferta_proveedor")).toEqual(["valid_until"]);
   });
 
   it("añadir y quitar líneas edita el formulario y avisa de lo quitado req('RF-IN-06')", async () => {

@@ -1,8 +1,9 @@
-"""Compras escritas por SQL para las pruebas de las tablas de la migración 0028 (ADR-036).
+"""Compras escritas por SQL para las pruebas de las migraciones 0028 y 0030 (ADR-036).
 
-Hasta la fase 4 del Bloque 9b no hay repositorio: las filas se insertan con el
-rol de la aplicación y la cuenta fijada, como lo hará él, así que también se
-prueban sus permisos.
+Las filas se insertan con el rol de la aplicación y la cuenta fijada, como el
+repositorio, así que también se prueban sus permisos. El documento tiene que
+estar listo para aprobar y ser de un proveedor: la compra nace en la misma
+transacción que lo aprueba (RN-08).
 """
 
 from dataclasses import dataclass
@@ -40,6 +41,13 @@ def supplier_insert(
     )
 
 
+def approve_statement(document_id: UUID) -> Statement:
+    return (
+        "UPDATE source_documents SET status = 'approved', approved_at = now() WHERE id = :id",
+        {"id": document_id},
+    )
+
+
 def purchase_statements(
     tenant_id: UUID,
     document_id: UUID,
@@ -65,7 +73,7 @@ def purchase_statements(
                 "INSERT INTO purchase_lines (id, tenant_id, purchase_document_id, position, "
                 "description, item_reference, quantity, unit, unit_price, discount, amount, "
                 "vat_rate) VALUES (:line, :tenant, :purchase, 0, 'Cable 2,5 mm', 'CAB-25', 100, "
-                "'m', 120, NULL, 12000, 21)"
+                "'m', 1.2345, NULL, 12000, 21)"
             ),
             {**ids, "line": line_ids[0]},
         ),
@@ -100,6 +108,7 @@ def add_purchase(
         APP_ROLE,
         [
             supplier_insert(tenant_id, seeded.supplier_id, tax_id=tax_id),
+            approve_statement(document_id),
             *purchase_statements(
                 tenant_id,
                 document_id,

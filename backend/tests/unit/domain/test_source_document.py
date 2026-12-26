@@ -36,6 +36,7 @@ from tests.unit.domain.document_factories import (
     CUSTOMER_ID,
     LATER,
     NOW,
+    PROFESSIONAL,
     TENANT,
     corrected,
     extraction,
@@ -63,7 +64,7 @@ def _approved() -> SourceDocument:
 
 
 def _discarded() -> SourceDocument:
-    return read().discard_as_other(OtherDocumentKind.SUPPLIER_INVOICE)
+    return read().discard_as_other(OtherDocumentKind.PURCHASE_ORDER)
 
 
 def _failed(reason: FailureReason = FailureReason.AI_UNAVAILABLE) -> SourceDocument:
@@ -142,9 +143,7 @@ def test_un_otro_se_descarta_con_motivo_visible() -> None:
     document = _discarded()
     assert document.status is Status.DISCARDED
     assert document.kind is DocumentKind.OTHER
-    assert document.discard_reason == (
-        "No se importa: es una factura de un proveedor: recibida, no emitida por ti."
-    )
+    assert document.discard_reason == ("No se importa: es una hoja de pedido.")
     assert not document.counts_for_queries
 
 
@@ -166,8 +165,15 @@ def test_el_usuario_rescata_un_descartado_y_se_extrae_con_su_clase() -> None:
     with pytest.raises(InvalidDocumentTransitionError, match="fijó el usuario"):
         rescued.discard_as_other(OtherDocumentKind.UNKNOWN)
     with pytest.raises(InvalidDocumentTransitionError, match="clase que fijó"):
-        rescued.record_extraction(extraction(kind=DocumentKind.INVOICE))
-    assert rescued.record_extraction(extraction(kind=DocumentKind.QUOTE)).status is Status.READY
+        rescued.record_extraction(
+            extraction(kind=DocumentKind.INVOICE), professional_tax_id=PROFESSIONAL
+        )
+    assert (
+        rescued.record_extraction(
+            extraction(kind=DocumentKind.QUOTE), professional_tax_id=PROFESSIONAL
+        ).status
+        is Status.READY
+    )
 
 
 @pytest.mark.req("RF-IN-02")
@@ -182,7 +188,9 @@ def test_no_se_rescata_como_otro() -> None:
 @pytest.mark.req("RF-IN-06")
 def test_corregir_revalida_y_puede_dejarlo_listo() -> None:
     document = in_review(extraction(total="1300.00"))
-    fixed = document.correct(corrected(extraction(), kind=DocumentKind.INVOICE))
+    fixed = document.correct(
+        corrected(extraction(), kind=DocumentKind.INVOICE), professional_tax_id=PROFESSIONAL
+    )
 
     assert fixed.status is Status.READY
     assert fixed.extraction is not None
@@ -193,7 +201,11 @@ def test_corregir_revalida_y_puede_dejarlo_listo() -> None:
 @pytest.mark.req("RF-IN-06")
 def test_corregir_puede_dejarlo_en_revision_y_cambiar_la_clase() -> None:
     document = in_review()
-    fixed = document.correct(corrected(extraction(kind=DocumentKind.QUOTE, total="1.00")))
+    fixed = document.correct(
+        corrected(extraction(kind=DocumentKind.QUOTE, total="1.00")),
+        professional_tax_id=PROFESSIONAL,
+        kind_chosen=True,
+    )
     assert fixed.status is Status.NEEDS_REVIEW
     assert fixed.kind is DocumentKind.QUOTE
 
@@ -202,24 +214,26 @@ def test_corregir_puede_dejarlo_en_revision_y_cambiar_la_clase() -> None:
 def test_una_correccion_es_una_extraccion_nueva_de_revision() -> None:
     document = in_review()
     with pytest.raises(InvalidDocumentTransitionError, match="extracción de revisión"):
-        document.correct(extraction())
+        document.correct(extraction(), professional_tax_id=PROFESSIONAL)
     assert document.extraction is not None
     same_id = replace(document.extraction, origin=ExtractionOrigin.REVIEW)
     with pytest.raises(InvalidDocumentTransitionError, match="extracción nueva"):
-        document.correct(same_id)
+        document.correct(same_id, professional_tax_id=PROFESSIONAL)
 
 
 @pytest.mark.req("RF-IN-03")
 def test_la_primera_extraccion_es_la_del_modelo() -> None:
     with pytest.raises(InvalidDocumentTransitionError):
-        read().record_extraction(extraction(origin=ExtractionOrigin.REVIEW))
+        read().record_extraction(
+            extraction(origin=ExtractionOrigin.REVIEW), professional_tax_id=PROFESSIONAL
+        )
 
 
 @pytest.mark.req("RF-IN-05")
 def test_el_contenido_sospechoso_sobrevive_a_las_correcciones() -> None:
-    document = read().record_extraction(extraction(), SUSPICIOUS)
+    document = read().record_extraction(extraction(), SUSPICIOUS, professional_tax_id=PROFESSIONAL)
     assert document.status is Status.NEEDS_REVIEW
-    fixed = document.correct(corrected(extraction()))
+    fixed = document.correct(corrected(extraction()), professional_tax_id=PROFESSIONAL)
     assert fixed.suspicious_content == SUSPICIOUS
     assert [r.code for r in fixed.review_reasons] == [ReviewReasonCode.SUSPICIOUS_CONTENT]
 
@@ -285,7 +299,7 @@ def test_excluir_un_aprobado_lo_retira_de_las_consultas() -> None:
 def test_un_aprobado_no_se_corrige_se_excluye_y_se_reabre() -> None:
     approved = _approved()
     with pytest.raises(InvalidDocumentTransitionError):
-        approved.correct(corrected(extraction()))
+        approved.correct(corrected(extraction()), professional_tax_id=PROFESSIONAL)
     reopened = approved.exclude().reopen()
     assert reopened.status is Status.READY
     flagged = in_review(extraction(total="1300.00")).exclude().reopen()
@@ -332,7 +346,7 @@ def test_un_descartado_se_excluye_y_al_reabrirlo_vuelve_a_descartado() -> None:
     discarded = _discarded()
     excluded = discarded.exclude()
     assert excluded.status is Status.EXCLUDED
-    assert excluded.discarded_as is OtherDocumentKind.SUPPLIER_INVOICE
+    assert excluded.discarded_as is OtherDocumentKind.PURCHASE_ORDER
     assert excluded.kind is DocumentKind.OTHER
     assert excluded.discard_reason == discarded.discard_reason
     assert not excluded.counts_for_queries
@@ -455,9 +469,12 @@ _ACTIONS: dict[str, tuple[Callable[[SourceDocument], object], frozenset[Status]]
         frozenset({Status.READ}),
     ),
     "reclassify": (lambda d: d.reclassify(DocumentKind.INVOICE), frozenset({Status.DISCARDED})),
-    "record_extraction": (lambda d: d.record_extraction(extraction()), frozenset({Status.READ})),
+    "record_extraction": (
+        lambda d: d.record_extraction(extraction(), professional_tax_id=PROFESSIONAL),
+        frozenset({Status.READ}),
+    ),
     "correct": (
-        lambda d: d.correct(corrected(extraction())),
+        lambda d: d.correct(corrected(extraction()), professional_tax_id=PROFESSIONAL),
         frozenset({Status.NEEDS_REVIEW, Status.READY}),
     ),
     "approve": (

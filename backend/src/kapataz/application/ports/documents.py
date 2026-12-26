@@ -14,6 +14,7 @@ from kapataz.domain.documents.content_hash import ContentHash
 from kapataz.domain.documents.extraction import DocumentKind, Extraction
 from kapataz.domain.documents.historical import HistoricalInvoice, HistoricalQuote
 from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.documents.issuer import IssuerDoubt
 from kapataz.domain.documents.review import ReviewReason, SuspiciousContent, review_reasons
 from kapataz.domain.documents.source_document import (
     DocumentOrigin,
@@ -46,10 +47,10 @@ class DocumentProgress:
 class DocumentSummary:
     """Un documento en el listado de la ingesta: su estado y cuántos motivos de revisión tiene.
 
-    ``extraction`` y ``suspicious_content`` son la extracción vigente y lo
-    sospechoso que se encontró, para contar los motivos de revisión con las
-    mismas reglas que el detalle (``review_reasons``). El repositorio las carga
-    para toda la página de una vez, nunca documento a documento.
+    ``extraction``, ``suspicious_content`` e ``issuer_doubt`` son la extracción
+    vigente, lo sospechoso que se encontró y la duda del emisor, para contar
+    los motivos de revisión con las mismas reglas que el detalle (``review_reasons``).
+    El repositorio las carga para toda la página de una vez, nunca documento a documento.
     """
 
     id: SourceDocumentId
@@ -63,6 +64,7 @@ class DocumentSummary:
     extraction: Extraction | None = None
     suspicious_content: tuple[SuspiciousContent, ...] = ()
     origin: DocumentOrigin = DocumentOrigin.PDF
+    issuer_doubt: IssuerDoubt | None = None
 
     def __repr__(self) -> str:
         # Mismo criterio que ``SourceDocument``: el nombre del fichero, con la inicial.
@@ -73,7 +75,7 @@ class DocumentSummary:
         """Los motivos que enseñaría el detalle ahora; sin extracción, ninguno."""
         if self.extraction is None:
             return ()
-        return review_reasons(self.extraction, self.suspicious_content)
+        return review_reasons(self.extraction, self.suspicious_content, self.issuer_doubt)
 
 
 @dataclass(frozen=True, slots=True)

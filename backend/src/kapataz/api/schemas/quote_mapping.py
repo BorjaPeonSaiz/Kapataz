@@ -12,7 +12,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from kapataz.api.schemas.document_mapping import InvalidCursorError
+from kapataz.api.schemas.cursor import InvalidCursorError
 from kapataz.api.schemas.documents import decimal_text
 from kapataz.api.schemas.quotes import (
     CatalogItemOut,

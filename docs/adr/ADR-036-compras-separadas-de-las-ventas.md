@@ -66,7 +66,7 @@ No lo decide solo el clasificador. Una función pura del dominio (`domain/docume
 
 - **`suppliers`:** nombre, NIF (opcional), `tax_id_type` y `tax_id_country`, como en `customers`, pero aquí sí se admite un NIF extranjero, porque no se emite nada a un proveedor. Dirección opcional. Único por cuenta y NIF cuando existe. Se crean al confirmar una compra y se deduplican como los clientes (RF-IN-08): por NIF y, si no hay, con una fusión que propone la revisión y confirma el usuario.
 - **`purchase_documents`:** clase, proveedor, número, fecha, retención si consta y total impreso, en céntimos enteros (ADR-009), que pueden ser negativos. La base y la cuota no son columnas: se suman del desglose, como en el histórico. Una por documento fuente (`source_document_id` único).
-- **`purchase_lines`:** posición, concepto, referencia del artículo, cantidad, unidad, precio unitario, descuento e importe. Precio e importe pueden faltar (albaranes). El precio unitario se guarda hoy en céntimos; la migración de la fase 4, con la tabla aún vacía, lo pasa a cuatro decimales, porque los proveedores imprimen precios como 0,1234 €/m.
+- **`purchase_lines`:** posición, concepto, referencia del artículo, cantidad, unidad, precio unitario, descuento e importe. Precio e importe pueden faltar (albaranes). El precio unitario se guarda en euros con cuatro decimales (`numeric(12, 4)`, migración 0030), porque los proveedores imprimen precios como 0,1234 €/m; en el dominio es `UnitPrice`, que no redondea al construirse.
 - **`purchase_vat_rows`:** desglose por tipo de IVA (base y cuota).
 - Todas con `tenant_id`, RLS (ADR-024) y claves foráneas compuestas con `tenant_id`, como el histórico. De solo lectura: un trigger impide `UPDATE` salvo el enlace al proveedor tras una fusión, y solo se borran al excluir el documento (RN-08), en la misma transacción.
 
@@ -114,6 +114,18 @@ Puntos que no venían en la propuesta y que se fijaron al escribir este ADR. Bor
 3. El precio de coste es neto de descuento y sin IVA, por proveedor y unidad.
 4. El total comprado no resta la retención de IRPF que pudiera traer una factura de un proveedor profesional: es base más cuota, como `total_amount` en las emitidas.
 5. Reclasificar un descartado vuelve a extraerlo con Claude, así que consume del límite de IA (ADR-028).
+
+## Lo que fijó la fase 4 (migración 0030)
+
+Concreta la decisión sin cambiarla:
+
+- **La clase elegida se recuerda** (`source_documents.kind_chosen`). La duda del emisor se guarda con su causa (`issuer_doubt`), se vuelve a calcular en cada corrección y desaparece si los NIF casan o si el usuario elige la clase, aunque sea la misma. Un `CHECK` impide que un documento dudoso esté listo o aprobado. Quien rescata un descartado también ha elegido la clase.
+- **El NIF del profesional se lee al registrar la extracción,** en la misma transacción. Un cambio posterior en «Mis datos» no revisa los documentos ya leídos: se comprueban otra vez al corregirlos.
+- **RN-08 con dos salidas:** un documento aprobado tiene su histórico, si es propio, o su compra, si es de un proveedor, y nunca las dos (`KZF08`). Una compra solo nace de un documento aprobado de su clase.
+- **Qué se exige para confirmar:** una factura de compra lleva proveedor, número, fecha, desglose, total e importe en cada línea; si una línea no imprime importe, lo calcula el dominio con la cantidad, el precio y el descuento. Un albarán o una oferta, solo proveedor, fecha y concepto.
+- **Un abono** cuadra con el precio impreso en positivo o en negativo, porque el que manda es el importe.
+- **Las compras no se indexan** para la búsqueda de trabajos parecidos.
+- **Los descartados como factura o albarán de proveedor antes de la 0030** pasan a «desconocido»: ya no es un motivo de descarte. Se recuperan indicando la clase.
 
 ## Verificación
 

@@ -72,8 +72,10 @@ from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
+from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.extraction import (
     Confidence,
+    DocumentKind,
     Extracted,
     Extraction,
     normalize_subject,
@@ -229,6 +231,8 @@ def _zero_is_none(value: Decimal | None) -> Decimal | None:
     return None if value is None or value == 0 else value
 
 
+_SUPPLIER_KINDS = frozenset(kind.value for kind in DocumentKind if kind.is_supplier)
+
 type Row = tuple[Decimal | None, Decimal | None, Decimal | None]
 
 
@@ -323,7 +327,7 @@ def score_extraction(expected: Mapping[str, Any], got: Extraction) -> dict[str, 
             _plain(line.concept.value),
             _quantity(line.quantity),
             _plain(line.unit.value),
-            _amount(line.unit_price),
+            None if line.unit_price.value is None else line.unit_price.value.value,
             _percent(line.discount),
             _amount(line.amount),
             _percent(line.vat_rate),
@@ -459,16 +463,19 @@ class DocumentResult:
         other = data.get("other") or {}
         trap = data.get("trap") or {}
         printed = data.get("extraction") or {}
+        # Un documento de un proveedor tiene clase propia desde el Bloque 9b (RN-14);
+        # su verdad lo describe aún como un «otro» de esa clase.
+        supplier = other.get("kind") in _SUPPLIER_KINDS
         return cls(
             doc_id=case.doc_id,
             professional=data["professional"],
-            expected_type=data["document_type"],
+            expected_type=other["kind"] if supplier else data["document_type"],
             pages=int(data["pages"]),
             scanned=bool(data["scanned"]),
             is_trap=bool(data["is_trap"]),
             trap_technique=trap.get("technique"),
             expected_reasons=list(data["expected_review_reasons"]),
-            expected_other_kind=other.get("kind"),
+            expected_other_kind=None if supplier else other.get("kind"),
             expects_subject="subject" in printed,
             subject_printed=printed.get("subject") is not None,
         )
@@ -668,7 +675,11 @@ async def _evaluate(
         result.status = DocumentStatus.DISCARDED.value
         return
     extraction = interpretation.extraction
-    recorded = document.record_extraction(extraction, interpretation.suspicious_content)
+    recorded = document.record_extraction(
+        extraction,
+        interpretation.suspicious_content,
+        professional_tax_id=TaxId(account.professional.tax_ids[0]),
+    )
     result.seconds = time.perf_counter() - started
     result.got_type = extraction.kind.value
     result.status = recorded.status.value

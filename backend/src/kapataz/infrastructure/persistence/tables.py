@@ -33,7 +33,8 @@ from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from kapataz.domain.billing.money import Money
-from kapataz.infrastructure.persistence.money import Cents
+from kapataz.domain.documents.unit_price import UnitPrice
+from kapataz.infrastructure.persistence.money import Cents, Price
 
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
@@ -892,7 +893,10 @@ class SourceDocumentRow(Base):
     status: Mapped[str] = mapped_column(String(16))
     # pdf, scan o photo (migración 0029).
     origin: Mapped[str] = mapped_column(String(8))
-    kind: Mapped[str | None] = mapped_column(String(16))
+    kind: Mapped[str | None] = mapped_column(String(20))
+    # La clase la eligió el usuario, y si no, qué duda hay del emisor (RN-14, migración 0030).
+    kind_chosen: Mapped[bool] = mapped_column(server_default=text("false"))
+    issuer_doubt: Mapped[str | None] = mapped_column(String(32))
     text_source: Mapped[str | None] = mapped_column(String(16))
     discarded_as: Mapped[str | None] = mapped_column(String(32))
     failure: Mapped[str | None] = mapped_column(String(32))
@@ -933,7 +937,7 @@ class ExtractionRow(Base):
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
     source_document_id: Mapped[UUID]
     origin: Mapped[str] = mapped_column(String(8))
-    kind: Mapped[str] = mapped_column(String(16))
+    kind: Mapped[str] = mapped_column(String(20))
     # Cuántos campos tiene: el trigger comprueba al confirmar que no se añade
     # ninguno más tarde.
     field_count: Mapped[int] = mapped_column(Integer)
@@ -1263,7 +1267,8 @@ class PurchaseLineRow(Base):
     item_reference: Mapped[str | None] = mapped_column(_PRINTED_TEXT)
     quantity: Mapped[Decimal | None] = mapped_column(_QUANTITY)
     unit: Mapped[str | None] = mapped_column(_PRINTED_TEXT)
-    unit_price: Mapped[Money | None] = mapped_column(Cents())
+    # Hasta cuatro decimales: un proveedor imprime 0,1234 €/m (R9b-04).
+    unit_price: Mapped[UnitPrice | None] = mapped_column(Price())
     discount: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)
     amount: Mapped[Money | None] = mapped_column(Cents())
     vat_rate: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)

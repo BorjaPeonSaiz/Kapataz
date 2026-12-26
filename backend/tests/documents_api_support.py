@@ -16,11 +16,12 @@ from kapataz.application.ports.photos import PhotoConverterPort
 from kapataz.application.use_cases.ingest_document import IngestDocument, IngestionResult
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
-from kapataz.domain.documents.extraction import Extraction
+from kapataz.domain.documents.extraction import DocumentKind, Extraction
 from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
 from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText, FakePhotoConverter
+from tests.billing_support import save_issuer
 from tests.support import Harness
-from tests.unit.domain.document_factories import extraction
+from tests.unit.domain.document_factories import extraction, supplier_extraction
 
 # Datos personales sintéticos que no pueden aparecer en ningún log (RNF-01).
 PERSONAL_FILENAME = "Factura Marta Ejemplo Prueba 12345678Z.pdf"
@@ -67,6 +68,12 @@ def model_extraction(**changes: object) -> Extraction:
     return replace(extraction(**changes), id=ExtractionId(uuid4()))  # type: ignore[arg-type]
 
 
+def model_supplier_extraction(
+    kind: DocumentKind = DocumentKind.SUPPLIER_INVOICE, **changes: object
+) -> Extraction:
+    return replace(supplier_extraction(kind, **changes), id=ExtractionId(uuid4()))
+
+
 class ScriptedInterpreter:
     """El intérprete doble: devuelve lo que se le da, una vez por llamada."""
 
@@ -80,6 +87,14 @@ class ScriptedInterpreter:
         return outcome
 
 
+async def _ensure_professional(h: Harness, tenant_id: TenantId) -> None:
+    async with h.uow_factory() as uow:
+        await uow.set_tenant(tenant_id)
+        known = await uow.professional.get()
+    if known is None:
+        await save_issuer(h.uow_factory, tenant_id)
+
+
 def process(
     h: Harness,
     tenant_id: TenantId,
@@ -88,8 +103,15 @@ def process(
     *,
     photos: PhotoConverterPort | None = None,
     pdf: FakePdfText | None = None,
+    with_professional: bool = True,
 ) -> IngestionResult:
-    """Hace lo que haría el worker con la tarea del documento."""
+    """Hace lo que haría el worker con la tarea del documento.
+
+    Antes rellena «Mis datos» si la cuenta no los tiene: sin NIF, todo
+    documento es de emisor dudoso (RN-14).
+    """
+    if with_professional:
+        asyncio.run(_ensure_professional(h, tenant_id))
     interpreted = outcome if outcome is not None else ExtractedDocument(model_extraction())
     ingest = IngestDocument(
         h.uow_factory,

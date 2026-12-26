@@ -42,6 +42,8 @@ export function detail(over: Partial<DocumentDetail> = {}): DocumentDetail {
     review_reasons: [],
     suspicious_content: [],
     customer: null,
+    supplier: null,
+    issuer_doubt: null,
     extraction: {
       id: "e1111111-1111-4111-8111-111111111111",
       origin: "model",

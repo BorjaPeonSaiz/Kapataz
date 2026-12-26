@@ -1,7 +1,7 @@
 """Rescatar un documento descartado indicando qué es (RF-IN-02).
 
-El clasificador lo dio por «otro» y el usuario dice que es una factura o un
-presupuesto. El mismo PDF no se puede volver a subir (RF-IN-07), así que se
+El clasificador lo dio por «otro» y el usuario dice que es un documento suyo o
+de un proveedor. El mismo PDF no se puede volver a subir (RF-IN-07), así que se
 rescata: vuelve a ``read`` con su clase fijada y su ingesta se encola en la
 misma transacción; el worker lo extrae como esa clase sin volver a
 clasificarlo. Extraer usa la IA: hace falta la suscripción activa (RN-12).

@@ -5,6 +5,7 @@ from kapataz.application.ports.persistence import UnitOfWork
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.domain.accounts.errors import SubscriptionInactiveError
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import SourceDocument
 
@@ -28,6 +29,24 @@ class CustomerMismatchError(ApplicationError):
     """
 
     slug = "cliente-no-coincide"
+
+
+class SupplierNotFoundError(ApplicationError):
+    """El proveedor elegido no existe en la cuenta, o es de otra (RN-10): no se distingue."""
+
+    slug = "proveedor-no-encontrado"
+
+
+class SupplierMismatchError(ApplicationError):
+    """RF-CM-02: como ``CustomerMismatchError``, con el NIF del proveedor."""
+
+    slug = "proveedor-no-coincide"
+
+
+async def professional_tax_id(uow: UnitOfWork) -> TaxId | None:
+    """El NIF de «Mis datos», con el que se comprueba quién emite un documento (RN-14)."""
+    professional = await uow.professional.get()
+    return None if professional is None else professional.tax_id
 
 
 async def document_for_update(uow: UnitOfWork, document_id: SourceDocumentId) -> SourceDocument:

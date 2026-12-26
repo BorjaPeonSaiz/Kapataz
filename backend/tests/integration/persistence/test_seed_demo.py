@@ -526,8 +526,10 @@ def test_un_error_de_postgresql_al_conectar_sale_con_el_mensaje_fijo(monkeypatch
 # ------------------------------------------------------------ histórico (RF-IN-09)
 
 
-# Decisión de Borja del 24/11/2026: (aprobados, en revisión, descartados).
-EXPECTED_HISTORY = {Trade.BRICKLAYER: (39, 5, 4), Trade.ELECTRICIAN: (45, 6, 4)}
+# Decisión de Borja del 24/11/2026: (aprobados, en revisión, descartados). Los
+# dos documentos de proveedor de cada oficio no se cargan: ya no son un descarte
+# (Bloque 9b, fase 4).
+EXPECTED_HISTORY = {Trade.BRICKLAYER: (39, 5, 2), Trade.ELECTRICIAN: (45, 6, 2)}
 
 
 def _seed_history(factory, email: str, trade: Trade, storage):

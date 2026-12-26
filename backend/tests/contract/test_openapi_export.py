@@ -48,6 +48,7 @@ _DOCUMENT_ROUTES = {
     ("get", "/api/documents/{document_id}"),
     ("get", "/api/documents/{document_id}/file"),
     ("get", "/api/documents/{document_id}/customer-candidates"),
+    ("get", "/api/documents/{document_id}/supplier-candidates"),
     ("put", "/api/documents/{document_id}/extraction"),
     ("post", "/api/documents/{document_id}/approve"),
     ("post", "/api/documents/{document_id}/exclude"),

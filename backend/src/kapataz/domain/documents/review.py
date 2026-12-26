@@ -24,18 +24,23 @@ Tolerancias de redondeo:
   se sumó bien sobre esa base (ADR-020, verdad de referencia).
 - Si falta un dato que una cuenta necesita, esa cuenta no se comprueba: el
   hueco ya lo señala ``falta_dato``, que bloquea la aprobación.
+
+Documentos de un proveedor (ADR-036): las mismas cuentas, con menos datos
+obligatorios. Un albarán o una oferta pueden no llevar número, importes,
+desglose ni total; una factura de compra, no, porque suma en lo comprado
+(RN-16). El NIF del proveedor puede ser de otro país de la UE, y un abono
+puede imprimir el precio en positivo y el importe en negativo.
 """
 
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from fractions import Fraction
 
-from kapataz.domain.billing.calculation import line_base
 from kapataz.domain.billing.errors import InvalidAmountError
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
-from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.customers.tax_id import TaxId, eu_vat_country
 from kapataz.domain.documents.errors import InvalidExtractionError
 from kapataz.domain.documents.extraction import (
     Confidence,
@@ -47,6 +52,8 @@ from kapataz.domain.documents.extraction import (
     ExtractionOrigin,
     line_label,
 )
+from kapataz.domain.documents.issuer import IssuerDoubt
+from kapataz.domain.documents.unit_price import UnitPrice, line_amount
 from kapataz.domain.money_format import format_euros
 
 
@@ -83,10 +90,12 @@ class ReviewReasonCode(StrEnum):
     MISSING_DATA = "falta_dato"
     LOW_CONFIDENCE = "confianza_baja"
     SUSPICIOUS_CONTENT = "contenido_sospechoso"
+    UNCERTAIN_ISSUER = "emisor_dudoso"
 
     @property
     def severity(self) -> ReviewSeverity:
-        if self is ReviewReasonCode.MISSING_DATA:
+        # El emisor dudoso no se «acepta»: se resuelve eligiendo la clase (RN-14).
+        if self in (ReviewReasonCode.MISSING_DATA, ReviewReasonCode.UNCERTAIN_ISSUER):
             return ReviewSeverity.BLOCKING
         if self is ReviewReasonCode.LOW_CONFIDENCE:
             return ReviewSeverity.INFORMATIVE
@@ -183,9 +192,11 @@ class ReviewReason:
 def review_reasons(
     extraction: Extraction,
     suspicious_content: Iterable[SuspiciousContent] = (),
+    doubt: IssuerDoubt | None = None,
 ) -> tuple[ReviewReason, ...]:
     """Todos los motivos de un documento, de los que bloquean a los informativos."""
     return (
+        *issuer_reasons(doubt),
         *data_reasons(extraction),
         *suspicious_content_reasons(suspicious_content),
         *arithmetic_reasons(extraction),
@@ -255,6 +266,9 @@ def _line_reasons(extraction: Extraction) -> Iterator[ReviewReason]:
         if quantity is None or price is None or printed is None:
             continue
         candidates = _line_candidates(quantity, price, line.discount.value)
+        if extraction.kind.is_supplier and printed.is_negative() and not price.is_negative():
+            # Un abono: la cantidad se guarda en positivo y el importe resta (RN-16).
+            candidates = tuple(None if amount is None else -amount for amount in candidates)
         if printed not in candidates:
             yield _mismatch(
                 ReviewReasonCode.LINE_MISMATCH,
@@ -265,10 +279,18 @@ def _line_reasons(extraction: Extraction) -> Iterator[ReviewReason]:
             )
 
 
+def _line_base(quantity: Quantity, price: UnitPrice, discount: Percentage | None) -> Money | None:
+    """``line_amount``, o None si no cabe en Money, que solo pasa con datos absurdos."""
+    try:
+        return line_amount(quantity, price, discount)
+    except InvalidAmountError:
+        return None
+
+
 def _line_candidates(
-    quantity: Quantity, price: Money, discount: Percentage | None
+    quantity: Quantity, price: UnitPrice, discount: Percentage | None
 ) -> tuple[Money | None, ...]:
-    single = _guarded(lambda: line_base(quantity, price, discount))
+    single = _line_base(quantity, price, discount)
     if discount is None:
         return (single,)
     gross = _rounded(quantity.as_fraction() * price.as_fraction())
@@ -450,7 +472,7 @@ def _line_amount(line: ExtractedLine) -> Money | None:
     quantity, price = line.quantity.value, line.unit_price.value
     if quantity is None or price is None:
         return None
-    return _guarded(lambda: line_base(quantity, price, line.discount.value))
+    return _line_base(quantity, price, line.discount.value)
 
 
 def _lines_by_row(extraction: Extraction) -> tuple[tuple[int, ...], ...] | None:
@@ -505,13 +527,6 @@ def _exact(value: Fraction) -> Money | None:
     return _rounded(value)
 
 
-def _guarded(compute: Callable[[], Money]) -> Money | None:
-    try:
-        return compute()
-    except InvalidAmountError:
-        return None
-
-
 def _row_rate(row: ExtractedVatRow) -> str:
     rate = row.rate.value
     return "sin tipo de IVA" if rate is None else f"al {_percent(rate)}"
@@ -535,7 +550,7 @@ def data_reasons(extraction: Extraction) -> tuple[ReviewReason, ...]:
                 field="lines",
             ),
         )
-    if not extraction.vat_breakdown:
+    if not extraction.vat_breakdown and _is_complete_kind(extraction.kind):
         reasons.append(
             ReviewReason(
                 code=ReviewReasonCode.MISSING_DATA,
@@ -546,28 +561,40 @@ def data_reasons(extraction: Extraction) -> tuple[ReviewReason, ...]:
     return tuple(reasons)
 
 
+def _is_complete_kind(kind: DocumentKind) -> bool:
+    """Si la clase exige número, importes, desglose y total: todas menos albarán y oferta."""
+    return kind not in (DocumentKind.SUPPLIER_DELIVERY_NOTE, DocumentKind.SUPPLIER_OFFER)
+
+
 def _missing_paths(extraction: Extraction) -> Iterator[str]:
-    if not extraction.customer.name.is_present:
-        yield "customer.name"
-    if not extraction.number.is_present:
+    # La otra parte del documento: el proveedor de una compra o el cliente de una venta.
+    party, prefix = (
+        (extraction.issuer, "issuer")
+        if extraction.kind.is_supplier
+        else (extraction.customer, "customer")
+    )
+    complete = _is_complete_kind(extraction.kind)
+    if not party.name.is_present:
+        yield f"{prefix}.name"
+    if complete and not extraction.number.is_present:
         yield "number"
     if not extraction.issue_date.is_present:
         yield "issue_date"
-    yield from _missing_line_paths(extraction.lines)
+    yield from _missing_line_paths(extraction.lines, amounts=complete)
     yield from _missing_row_paths(extraction)
     if extraction.withholding_rate.is_present and not extraction.withholding_amount.is_present:
         yield "withholding_amount"
     if extraction.guarantee_rate.is_present and not extraction.guarantee_amount.is_present:
         yield "guarantee_amount"
-    if not extraction.total.is_present:
+    if complete and not extraction.total.is_present:
         yield "total"
 
 
-def _missing_line_paths(lines: Sequence[ExtractedLine]) -> Iterator[str]:
+def _missing_line_paths(lines: Sequence[ExtractedLine], *, amounts: bool) -> Iterator[str]:
     for index, line in enumerate(lines):
         if not line.concept.is_present:
             yield f"lines[{index}].concept"
-        if _line_amount(line) is None:
+        if amounts and _line_amount(line) is None:
             yield f"lines[{index}].amount"
 
 
@@ -598,11 +625,16 @@ def tax_id_reasons(extraction: Extraction) -> tuple[ReviewReason, ...]:
                 field="customer.tax_id",
             ),
         )
+    supplier = extraction.kind.is_supplier
     for prefix, who, printed in (
-        ("issuer", "del emisor", extraction.issuer.tax_id.value),
-        ("customer", "del cliente", customer_tax_id),
+        ("issuer", "del proveedor" if supplier else "del emisor", extraction.issuer.tax_id.value),
+        ("customer", "del destinatario" if supplier else "del cliente", customer_tax_id),
     ):
-        if printed is not None and TaxId.from_printed(printed) is None:
+        if printed is None or (
+            supplier and prefix == "issuer" and eu_vat_country(printed) is not None
+        ):
+            continue
+        if TaxId.from_printed(printed) is None:
             reasons.append(
                 ReviewReason(
                     code=ReviewReasonCode.INVALID_TAX_ID,
@@ -614,6 +646,34 @@ def tax_id_reasons(extraction: Extraction) -> tuple[ReviewReason, ...]:
                 ),
             )
     return tuple(reasons)
+
+
+# ------------------------------------------------------------ emisor dudoso (RN-14)
+
+
+_DOUBT_DETAILS = {
+    IssuerDoubt.NO_PROFESSIONAL_TAX_ID: "«Mis datos» no tiene tu NIF",
+    IssuerDoubt.ISSUER_TAX_ID_MISSING: "no se ha leído el NIF de quien lo emite",
+    IssuerDoubt.ISSUER_TAX_ID_NOT_VALID: "el NIF de quien lo emite no se reconoce",
+    IssuerDoubt.ISSUER_IS_NOT_PROFESSIONAL: "lo emite otro NIF, no el tuyo",
+    IssuerDoubt.ISSUER_IS_PROFESSIONAL: "lo emite tu NIF",
+    IssuerDoubt.RECIPIENT_IS_NOT_PROFESSIONAL: "va dirigido a otro NIF, no al tuyo",
+}
+
+
+def issuer_reasons(doubt: IssuerDoubt | None) -> tuple[ReviewReason, ...]:
+    """Emisor dudoso: el usuario tiene que decir si el documento es suyo o de un proveedor."""
+    if doubt is None:
+        return ()
+    return (
+        ReviewReason(
+            code=ReviewReasonCode.UNCERTAIN_ISSUER,
+            detail=(
+                "no está claro si este documento es tuyo o de un proveedor: "
+                f"{_DOUBT_DETAILS[doubt]}"
+            ),
+        ),
+    )
 
 
 # ------------------------------------------------------------ confianza (RF-IN-04)

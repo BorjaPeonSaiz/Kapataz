@@ -25,7 +25,12 @@ from kapataz.infrastructure.persistence.extraction_codec import (
     to_records,
     value_to_text,
 )
-from tests.unit.domain.document_factories import extraction, money
+from tests.unit.domain.document_factories import (
+    ext_line,
+    extraction,
+    money,
+    supplier_extraction,
+)
 from tests.unit.domain.extraction_truth import load, to_extraction, truth_files
 
 pytestmark = [pytest.mark.req("RF-IN-03"), pytest.mark.req("RF-IN-04")]
@@ -176,4 +181,46 @@ def test_un_asunto_guardado_sin_normalizar_no_se_carga():
             kind="factura",
             created_at=original.created_at,
             records=records,
+        )
+
+
+# ------------------------------------------------------------ documentos de proveedor (Bloque 9b)
+
+
+def _supplier_with_reference(reference):
+    line = ext_line("Cable", "1000", "0.1234", "123.40", unit="m", reference=reference)
+    return supplier_extraction(DocumentKind.SUPPLIER_DELIVERY_NOTE, lines=(line,))
+
+
+def test_el_precio_con_cuatro_decimales_y_la_referencia_vuelven_iguales():
+    original = _supplier_with_reference(Extracted("CAB-25", Confidence.MEDIUM))
+    records = {record.path: record.value for record in to_records(original)}
+
+    assert records["lines[0].unit_price"] == "0.1234"
+    assert records["lines[0].item_reference"] == "CAB-25"
+    assert _roundtrip(original) == original
+
+
+def test_una_referencia_ausente_no_es_una_sin_leer():
+    absent = _supplier_with_reference(Extracted(None, Confidence.HIGH))
+    unread = _supplier_with_reference(None)
+
+    assert _roundtrip(absent).lines[0].item_reference == Extracted(None, Confidence.HIGH)
+    assert "lines[0].item_reference" not in {record.path for record in to_records(unread)}
+    assert _roundtrip(unread).lines[0].item_reference is None
+
+
+@pytest.mark.parametrize("value", ["0.12345", "1.2", "1.200", "0,12", "-0.00"])
+def test_un_precio_que_no_es_canonico_es_un_dato_corrupto(value):
+    original = _supplier_with_reference(None)
+    with pytest.raises(CorruptExtractionError):
+        from_records(
+            extraction_id=original.id,
+            origin="model",
+            kind=original.kind.value,
+            created_at=original.created_at,
+            records=[
+                replace(record, value=value) if record.path == "lines[0].unit_price" else record
+                for record in to_records(original)
+            ],
         )

@@ -36,6 +36,7 @@ from tests.documents_support import (
     new_document,
 )
 from tests.integration.conftest import OWNER_ROLE
+from tests.unit.domain.document_factories import PROFESSIONAL
 
 pytestmark = pytest.mark.req("RF-IN-01")
 
@@ -60,7 +61,9 @@ def test_el_documento_y_su_extraccion_vuelven_tal_cual(app_factory):
         SuspiciousContent(SuspiciousContentSource.TEXT, 1),
         SuspiciousContent(SuspiciousContentSource.METADATA),
     )
-    in_review = document.mark_read(TextSource.OCR).record_extraction(fresh_extraction(), findings)
+    in_review = document.mark_read(TextSource.OCR).record_extraction(
+        fresh_extraction(), findings, professional_tax_id=PROFESSIONAL
+    )
     asyncio.run(_in_tenant(app_factory, tenant_id, lambda uow: _save(uow, in_review)))
 
     async def load(uow):
@@ -81,9 +84,7 @@ def test_descartado_y_fallido_vuelven_con_su_motivo(app_factory):
     discarded = asyncio.run(add_document(app_factory, new_document(tenant_id)))
     failed = asyncio.run(add_document(app_factory, new_document(tenant_id)))
     changes = (
-        discarded.mark_read(TextSource.PDF_TEXT).discard_as_other(
-            OtherDocumentKind.SUPPLIER_INVOICE
-        ),
+        discarded.mark_read(TextSource.PDF_TEXT).discard_as_other(OtherDocumentKind.PURCHASE_ORDER),
         failed.fail(FailureReason.ENCRYPTED),
     )
 
@@ -102,7 +103,7 @@ def test_descartado_y_fallido_vuelven_con_su_motivo(app_factory):
             discarded.id,
             DocumentStatus.DISCARDED,
             DocumentKind.OTHER,
-            OtherDocumentKind.SUPPLIER_INVOICE,
+            OtherDocumentKind.PURCHASE_ORDER,
             None,
         ),
         (failed.id, DocumentStatus.FAILED, None, None, FailureReason.ENCRYPTED),

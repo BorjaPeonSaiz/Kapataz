@@ -11,3 +11,9 @@ class InvalidPurchaseError(DomainError):
     """La compra no se puede representar: un estado imposible, no un dato que no cuadra."""
 
     slug = "compra-no-valida"
+
+
+class DuplicateSupplierTaxIdError(DomainError):
+    """Ya hay un proveedor con ese NIF en la cuenta: es único, como el de un cliente."""
+
+    slug = "proveedor-con-nif-repetido"

@@ -3012,12 +3012,77 @@
         }
       }
     },
+    "/api/documents/{document_id}/supplier-candidates": {
+      "get": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "Proveedores con los que enlazar la compra al aprobarla (RF-CM-02)",
+        "description": "Vacío si el documento no es de un proveedor.",
+        "operationId": "supplier_candidates_api_documents__document_id__supplier_candidates_get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierCandidatesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/documents/{document_id}/extraction": {
       "put": {
         "tags": [
           "documentos"
         ],
         "summary": "Corrige la extracción (crea otra; la anterior se conserva)",
+        "description": "Con `kind`, el usuario elige además la clase (RN-14): pasar de propio a proveedor, o al revés, vuelve a validar el documento.",
         "operationId": "correct_extraction_api_documents__document_id__extraction_put",
         "parameters": [
           {
@@ -3036,7 +3101,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ExtractionValues"
+                "$ref": "#/components/schemas/CorrectionRequest"
               }
             }
           }
@@ -3120,8 +3185,8 @@
         "tags": [
           "documentos"
         ],
-        "summary": "Aprueba el documento: pasa al histórico y cuenta para las consultas",
-        "description": "Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con `pending_reasons` (código, gravedad y campo de cada uno; `ApprovalBlockedProblem`). Los demás 409 son un `Problem` sin extensiones.",
+        "summary": "Aprueba el documento: el propio pasa al histórico y el de un proveedor, a compras",
+        "description": "Uno propio cuenta para las consultas de lo facturado; uno de un proveedor es una compra y no cuenta como venta (RN-14). Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con `pending_reasons` (código, gravedad y campo de cada uno; `ApprovalBlockedProblem`). Los demás 409 son un `Problem` sin extensiones.",
         "operationId": "approve_document_api_documents__document_id__approve_post",
         "parameters": [
           {
@@ -3231,8 +3296,8 @@
         "tags": [
           "documentos"
         ],
-        "summary": "Excluye el documento: deja de contar y, si estaba aprobado, sale del histórico",
-        "description": "Se excluye un documento en revisión, aprobado, fallido o descartado (RN-08); uno que aún está en la cola responde 409. Solo el aprobado tiene histórico que retirar. El excluido conserva su extracción, su motivo de fallo o su descarte.",
+        "summary": "Excluye el documento: deja de contar y pierde su histórico o su compra",
+        "description": "Se excluye un documento en revisión, aprobado, fallido o descartado (RN-08); uno que aún está en la cola responde 409. Solo el aprobado tiene un histórico o una compra que retirar. El excluido conserva su extracción, su motivo de fallo o su descarte.",
         "operationId": "exclude_document_api_documents__document_id__exclude_post",
         "parameters": [
           {
@@ -3482,7 +3547,7 @@
         "tags": [
           "documentos"
         ],
-        "summary": "Rescata un documento descartado indicando si es factura o presupuesto",
+        "summary": "Rescata un documento descartado indicando de qué clase es, propio o de un proveedor",
         "operationId": "reclassify_document_api_documents__document_id__reclassify_post",
         "parameters": [
           {
@@ -8666,11 +8731,12 @@
                 "nif_no_valido",
                 "falta_dato",
                 "confianza_baja",
-                "contenido_sospechoso"
+                "contenido_sospechoso",
+                "emisor_dudoso"
               ]
             },
             "type": "array",
-            "maxItems": 12,
+            "maxItems": 13,
             "title": "Acknowledged",
             "description": "Motivos que se aceptan tal como están («Mantener el total tal como está»)."
           },
@@ -8685,7 +8751,20 @@
               }
             ],
             "title": "Customer Id",
-            "description": "Cliente existente con el que enlazar (fusión propuesta confirmada). Null: el del NIF del documento o uno nuevo."
+            "description": "Cliente existente con el que enlazar (fusión propuesta confirmada). Null: el del NIF del documento o uno nuevo. Solo en un documento propio."
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id",
+            "description": "Como `customer_id`, con el proveedor. Solo en un documento de un proveedor."
           }
         },
         "additionalProperties": false,
@@ -9751,6 +9830,201 @@
         "title": "CorrectionProposalOut",
         "description": "La rectificativa que corresponde si se ha facturado de más (RN-F-12)."
       },
+      "CorrectionRequest": {
+        "properties": {
+          "issuer": {
+            "$ref": "#/components/schemas/PartyValues"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/PartyValues"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until",
+            "description": "Solo presupuestos."
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date",
+            "description": "Solo facturas."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LineValues"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Lines"
+          },
+          "vat_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/VatRowValues"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Vat Breakdown"
+          },
+          "reverse_charge": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverse Charge"
+          },
+          "withholding_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withholding Rate"
+          },
+          "withholding_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withholding Amount"
+          },
+          "guarantee_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,2})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guarantee Rate"
+          },
+          "guarantee_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guarantee Amount"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "amount_due": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Due"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject",
+            "description": "Asunto del trabajo tal como se imprime («Trabajo:», «Obra:», «Asunto:»). Al corregir se guarda con un solo espacio entre palabras."
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "factura",
+                  "presupuesto",
+                  "factura_proveedor",
+                  "albaran_proveedor",
+                  "oferta_proveedor"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind",
+            "description": "La clase que elige el usuario, aunque sea la misma: resuelve un emisor dudoso (RN-14). Null: no la ha tocado."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CorrectionRequest",
+        "description": "La extracción entera corregida y, si el usuario la ha elegido, la clase del documento."
+      },
       "CorrectiveDraftIn": {
         "properties": {
           "lock_version": {
@@ -10042,6 +10316,9 @@
                 "enum": [
                   "factura",
                   "presupuesto",
+                  "factura_proveedor",
+                  "albaran_proveedor",
+                  "oferta_proveedor",
                   "otro"
                 ]
               },
@@ -10073,8 +10350,6 @@
               {
                 "type": "string",
                 "enum": [
-                  "albaran_proveedor",
-                  "factura_proveedor",
                   "carta_comunidad",
                   "hoja_de_pedido",
                   "parte_de_trabajo",
@@ -10203,6 +10478,37 @@
               }
             ],
             "description": "Cliente con el que se enlazó al aprobar (RF-IN-08)."
+          },
+          "supplier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupplierOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Proveedor con el que se enlazó la compra al aprobar (RF-CM-02)."
+          },
+          "issuer_doubt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "no_professional_tax_id",
+                  "issuer_tax_id_missing",
+                  "issuer_tax_id_not_valid",
+                  "issuer_is_not_professional",
+                  "issuer_is_professional",
+                  "recipient_is_not_professional"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuer Doubt",
+            "description": "Por qué no está claro si es propio o de un proveedor (RN-14). Se resuelve eligiendo la clase al corregir."
           }
         },
         "type": "object",
@@ -10224,7 +10530,9 @@
           "review_reasons",
           "suspicious_content",
           "extraction",
-          "customer"
+          "customer",
+          "supplier",
+          "issuer_doubt"
         ],
         "title": "DocumentDetailOut"
       },
@@ -10299,6 +10607,9 @@
                 "enum": [
                   "factura",
                   "presupuesto",
+                  "factura_proveedor",
+                  "albaran_proveedor",
+                  "oferta_proveedor",
                   "otro"
                 ]
               },
@@ -10330,8 +10641,6 @@
               {
                 "type": "string",
                 "enum": [
-                  "albaran_proveedor",
-                  "factura_proveedor",
                   "carta_comunidad",
                   "hoja_de_pedido",
                   "parte_de_trabajo",
@@ -10472,7 +10781,10 @@
             "type": "string",
             "enum": [
               "factura",
-              "presupuesto"
+              "presupuesto",
+              "factura_proveedor",
+              "albaran_proveedor",
+              "oferta_proveedor"
             ],
             "title": "Kind"
           },
@@ -10678,7 +10990,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ExtractionValues",
-        "description": "Lo que pone el documento, campo a campo. Null: el documento no lo trae.\n\n``total`` es el total impreso (base + cuota − retención de IRPF) y\n``amount_due``, el líquido a percibir (total − garantía)."
+        "description": "Lo que pone el documento, campo a campo. Null: el documento no lo trae.\n\nEn un documento de un proveedor, ``issuer`` es el proveedor y ``customer``, el profesional.\n\n``total`` es el total impreso (base + cuota − retención de IRPF) y\n``amount_due``, el líquido a percibir (total − garantía)."
       },
       "FieldLocationOut": {
         "properties": {
@@ -12631,6 +12943,19 @@
             ],
             "title": "Concept"
           },
+          "item_reference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Reference",
+            "description": "Referencia del artículo. Solo en documentos de un proveedor; en uno propio se ignora."
+          },
           "quantity": {
             "anyOf": [
               {
@@ -12659,13 +12984,14 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,4})?$"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Unit Price"
+            "title": "Unit Price",
+            "description": "Hasta dos decimales en un documento propio y cuatro en uno de proveedor."
           },
           "discount": {
             "anyOf": [
@@ -15940,7 +16266,10 @@
             "type": "string",
             "enum": [
               "factura",
-              "presupuesto"
+              "presupuesto",
+              "factura_proveedor",
+              "albaran_proveedor",
+              "oferta_proveedor"
             ],
             "title": "Kind"
           }
@@ -16182,7 +16511,8 @@
               "nif_no_valido",
               "falta_dato",
               "confianza_baja",
-              "contenido_sospechoso"
+              "contenido_sospechoso",
+              "emisor_dudoso"
             ],
             "title": "Code"
           },
@@ -16363,6 +16693,78 @@
         ],
         "title": "SpaceRequest",
         "description": "Solo el espacio: ningún endpoint acepta el id de una cuenta (S3-09)."
+      },
+      "SupplierCandidatesOut": {
+        "properties": {
+          "same_tax_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupplierOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "similar": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierOut"
+            },
+            "type": "array",
+            "title": "Similar"
+          }
+        },
+        "type": "object",
+        "required": [
+          "same_tax_id",
+          "similar"
+        ],
+        "title": "SupplierCandidatesOut",
+        "description": "RF-CM-02: el proveedor con el mismo NIF y los parecidos por nombre."
+      },
+      "SupplierOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id",
+            "description": "Puede ser extranjero (RF-CM-02)."
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "tax_id",
+          "address"
+        ],
+        "title": "SupplierOut"
       },
       "SuspiciousContentOut": {
         "properties": {
@@ -16787,6 +17189,9 @@
                 "enum": [
                   "factura",
                   "presupuesto",
+                  "factura_proveedor",
+                  "albaran_proveedor",
+                  "oferta_proveedor",
                   "otro"
                 ],
                 "type": "string"
@@ -16801,8 +17206,6 @@
             "anyOf": [
               {
                 "enum": [
-                  "albaran_proveedor",
-                  "factura_proveedor",
                   "carta_comunidad",
                   "hoja_de_pedido",
                   "parte_de_trabajo",
@@ -16919,7 +17322,8 @@
               "nif_no_valido",
               "falta_dato",
               "confianza_baja",
-              "contenido_sospechoso"
+              "contenido_sospechoso",
+              "emisor_dudoso"
             ],
             "title": "Code",
             "type": "string"

@@ -36,7 +36,10 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Fase 4 del Bloque 9b** (API, clasificador y repositorio de compras), en una sesión nueva y en la rama `bloque-09b-fase-4`, ya creada desde `main` y sin push. Lo que tiene que hacer está en «Pendiente».
+1. **Fase 4 del Bloque 9b, en curso** en la rama `bloque-09b-fase-4` (sin push): tres commits locales y un solo PR.
+   - **4a, cerrada (26/12/2026):** clases de proveedor, emisor dudoso, aprobación como compra, repositorios, migración 0030 y API básica (`supplier-candidates`, `supplier_id`, `kind` en la corrección). ADR-036, «Lo que fijó la fase 4». La SPA solo tiene los textos: elegir la clase y el proveedor es de la fase 5, así que hasta entonces un documento dudoso no se puede aprobar desde la pantalla.
+   - **4b, siguiente:** posible duplicado (RF-IN-05), `quick_confirm` y 409 `confirmacion-rapida-no-admitida`, resumen de la tarjeta, listado de compras con filtros y totales, búsqueda de proveedores y proveedores en el diccionario de seudónimos (`docs/10` §2, §5, §6 y §8).
+   - **4c:** dataset de compras (`samples/purchases/`, `evals/purchases/`, esquema 1.3.0, sus fotos) y medida de «cero compras como ventas» y de fugas (RNF-17) en `docs/04` §4.8.
 2. Al cerrarla: verificación completa, revisiones de seguridad y de código, commit local, y pedir a Borja permiso para el push y el PR.
 
 ## Pendiente
@@ -45,9 +48,6 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 
 **Bloque 9b, en curso.** Desde la 3c, una rama y un PR por fase. Fases 1 (especificación, ADR y diseño), 2 (dominio y base de datos), 3a (fotos en el servidor) y 3b (fotos simuladas y primera medida) cerradas el 23/12/2026, y la 3c, el 26/12/2026; quedan las fases 4 a 7 de la propuesta 01 (§8).
 
-- **Precio unitario con cuatro decimales** (R9b-04, aprobado por Borja el 25/12/2026): en `purchase_lines.unit_price`, en el dominio de compras y en el precio de coste, con la migración de la fase 4, cuando la tabla sigue vacía (ADR-036).
-- **De la revisión del PR 1 a 3b:** en la migración de la fase 4, valorar que `purchase_document_complete` no dependa de `app.tenant_id` y exigir el importe por línea en las facturas (S9b-07).
-- **Pasa a la fase 4** (decisión del hilo principal en la fase 2, para no dejar a medias la API, la SPA y el clasificador): las tres clases nuevas de `DocumentKind` (y quitar las dos de proveedor de `OtherDocumentKind`, con los literales de la API, el OpenAPI y la SPA), ampliar `source_documents.kind` y `extractions.kind` (hoy `String(16)`; `albaran_proveedor` tiene 17), el trigger que ata la compra a un documento aprobado de una clase de proveedor, RN-08 ampliada (aprobado si y solo si tiene su histórico o su compra), el repositorio de compras y proveedores con su puerto y su doble en memoria, `ReviewReasonCode.UNCERTAIN_ISSUER` con `issuer_doubt` y los slugs `proveedor-no-valido` y `compra-no-valida` en la API. La migración de la fase 4 también dará a `kapataz_app` lo que necesite la fusión de proveedores (hoy `suppliers` solo tiene `SELECT` e `INSERT`).
 - Las consultas de compras (total comprado y precio de coste, fase 6) tienen que justificar sus índices con `EXPLAIN`: la 0028 ya crea los de proveedor, fecha, concepto y referencia.
 
 - **Decisiones de la fase 1 confirmadas por Borja el 23/12/2026, tal como están:** lo añadido a la especificación (RF-IN-10, RNF-05, RNF-17, RN-14 con los NIF y los cuatro escenarios), ADR-036 «Decisiones de la fase 1» 1 a 5, las cifras de ADR-010 (50 Mpx, 30 s, hash de las fotos), el ajuste de ADR-020 (esquema 1.3.0, `samples/purchases/`, fotos reales fuera de git) y C1 a C9 de `docs/10-diseno-compras.md`; el 23/12/2026 confirmó también el nombre con guiones de C4 («Foto del 23-12-2026, 2 hojas»; el nombre no admite `/`). Los huecos 24 y 25 de `docs/04` §9 siguen abiertos: se cierran en las fases 3 y 6.

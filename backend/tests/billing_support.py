@@ -103,7 +103,11 @@ async def create_account(
 
 
 async def save_issuer(
-    factory: UnitOfWorkFactory, tenant_id: TenantId, *, address: str | None = ISSUER_ADDRESS
+    factory: UnitOfWorkFactory,
+    tenant_id: TenantId,
+    *,
+    address: str | None = ISSUER_ADDRESS,
+    tax_id: TaxId | None = ISSUER_TAX_ID,
 ) -> None:
     """Los datos del emisor, también para un espacio de demostración."""
     async with factory() as uow:
@@ -112,7 +116,7 @@ async def save_issuer(
             Professional(
                 tenant_id=tenant_id,
                 name="Reformas Ejemplo",
-                tax_id=ISSUER_TAX_ID,
+                tax_id=tax_id,
                 address=address,
                 updated_at=SEED_AT,
             )

@@ -571,8 +571,13 @@ def test_la_estimacion_suma_las_pasadas_de_cada_opcion():
 
 
 def _pick(cases, document_type: str):
+    # Un «otro» que no sea de un proveedor: esos tienen clase propia (RN-14).
     return next(
-        c for c in cases if c.data["document_type"] == document_type and not c.data["scanned"]
+        c
+        for c in cases
+        if c.data["document_type"] == document_type
+        and not c.data["scanned"]
+        and not (c.data["other"] or {}).get("kind", "").endswith("_proveedor")
     )
 
 
@@ -787,7 +792,11 @@ def test_el_registro_lleva_lo_que_pide_docs04_seccion_5():
 
 def test_la_salida_simulada_de_la_verdad_sigue_el_esquema():
     for data in _truths():
-        assert truth_classification_output(data)["clase"] == data["document_type"]
+        other = (data.get("other") or {}).get("kind")
+        # La verdad describe aún los de un proveedor como «otro»; su clase es la propia (RN-14).
+        supplier = other in {"albaran_proveedor", "factura_proveedor"}
+        expected = other if supplier else data["document_type"]
+        assert truth_classification_output(data)["clase"] == expected
 
 
 def test_la_confirmacion_del_barrido_empieza_en_la_repeticion_2(tmp_path):

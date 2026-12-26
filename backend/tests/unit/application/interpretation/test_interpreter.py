@@ -237,8 +237,7 @@ def test_el_documento_va_en_el_mensaje_del_usuario_y_el_sistema_es_el_del_ficher
 @pytest.mark.parametrize(
     ("label", "kind"),
     [
-        ("albaran_proveedor", OtherDocumentKind.SUPPLIER_DELIVERY_NOTE),
-        ("factura_proveedor", OtherDocumentKind.SUPPLIER_INVOICE),
+        ("hoja_de_pedido", OtherDocumentKind.PURCHASE_ORDER),
         ("no_aplica", OtherDocumentKind.UNKNOWN),
     ],
 )

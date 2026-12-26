@@ -30,11 +30,11 @@ from kapataz.domain.documents.review import ReviewReasonCode
 DocumentStatusValue = Literal[
     "uploaded", "read", "needs_review", "ready", "approved", "discarded", "excluded", "failed"
 ]
-DocumentKindValue = Literal["factura", "presupuesto", "otro"]
-ExtractableKindValue = Literal["factura", "presupuesto"]
+ExtractableKindValue = Literal[
+    "factura", "presupuesto", "factura_proveedor", "albaran_proveedor", "oferta_proveedor"
+]
+DocumentKindValue = Literal[ExtractableKindValue, "otro"]
 OtherKindValue = Literal[
-    "albaran_proveedor",
-    "factura_proveedor",
     "carta_comunidad",
     "hoja_de_pedido",
     "parte_de_trabajo",
@@ -67,12 +67,23 @@ ReviewReasonCodeValue = Literal[
     "falta_dato",
     "confianza_baja",
     "contenido_sospechoso",
+    "emisor_dudoso",
+]
+IssuerDoubtValue = Literal[
+    "no_professional_tax_id",
+    "issuer_tax_id_missing",
+    "issuer_tax_id_not_valid",
+    "issuer_is_not_professional",
+    "issuer_is_professional",
+    "recipient_is_not_professional",
 ]
 SeverityValue = Literal["blocking", "needs_acknowledgment", "informative"]
 ConfidenceValue = Literal["high", "medium", "low"]
 
 # Importe con signo y hasta dos decimales; Money comprueba el máximo (ADR-009).
 MoneyText = Annotated[str, Field(pattern=r"^-?(0|[1-9][0-9]{0,7})(\.[0-9]{1,2})?$")]
+# Precio unitario: hasta cuatro decimales en un documento de un proveedor (R9b-04).
+PriceText = Annotated[str, Field(pattern=r"^-?(0|[1-9][0-9]{0,7})(\.[0-9]{1,4})?$")]
 # Cantidad de hasta tres decimales y porcentaje de hasta dos; el dominio, el rango.
 QuantityText = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]{0,5})(\.[0-9]{1,3})?$")]
 PercentText = Annotated[str, Field(pattern=r"^(0|[1-9][0-9]{0,2})(\.[0-9]{1,2})?$")]
@@ -153,9 +164,18 @@ class PartyValues(_Input):
 
 class LineValues(_Input):
     concept: PrintedText | None = None
+    item_reference: PrintedText | None = Field(
+        default=None,
+        description=(
+            "Referencia del artículo. Solo en documentos de un proveedor; en uno propio se ignora."
+        ),
+    )
     quantity: QuantityText | None = None
     unit: PrintedText | None = None
-    unit_price: MoneyText | None = None
+    unit_price: PriceText | None = Field(
+        default=None,
+        description="Hasta dos decimales en un documento propio y cuatro en uno de proveedor.",
+    )
     discount: PercentText | None = None
     amount: MoneyText | None = None
     vat_rate: PercentText | None = None
@@ -171,6 +191,8 @@ class VatRowValues(_Input):
 
 class ExtractionValues(_Input):
     """Lo que pone el documento, campo a campo. Null: el documento no lo trae.
+
+    En un documento de un proveedor, ``issuer`` es el proveedor y ``customer``, el profesional.
 
     ``total`` es el total impreso (base + cuota − retención de IRPF) y
     ``amount_due``, el líquido a percibir (total − garantía).
@@ -196,6 +218,18 @@ class ExtractionValues(_Input):
         description=(
             "Asunto del trabajo tal como se imprime («Trabajo:», «Obra:», «Asunto:»). "
             "Al corregir se guarda con un solo espacio entre palabras."
+        ),
+    )
+
+
+class CorrectionRequest(ExtractionValues):
+    """La extracción entera corregida y, si el usuario la ha elegido, la clase del documento."""
+
+    kind: ExtractableKindValue | None = Field(
+        default=None,
+        description=(
+            "La clase que elige el usuario, aunque sea la misma: resuelve un emisor dudoso "
+            "(RN-14). Null: no la ha tocado."
         ),
     )
 
@@ -256,6 +290,13 @@ class CustomerOut(BaseModel):
     lock_version: int
 
 
+class SupplierOut(BaseModel):
+    id: UUID
+    name: str
+    tax_id: str | None = Field(description="Puede ser extranjero (RF-CM-02).")
+    address: str | None
+
+
 class DocumentDetailOut(DocumentSummaryOut):
     text_source: Literal["pdf_text", "ocr"] | None
     review_reasons: list[ReviewReasonOut]
@@ -263,6 +304,15 @@ class DocumentDetailOut(DocumentSummaryOut):
     extraction: ExtractionOut | None
     customer: CustomerOut | None = Field(
         description="Cliente con el que se enlazó al aprobar (RF-IN-08)."
+    )
+    supplier: SupplierOut | None = Field(
+        description="Proveedor con el que se enlazó la compra al aprobar (RF-CM-02)."
+    )
+    issuer_doubt: IssuerDoubtValue | None = Field(
+        description=(
+            "Por qué no está claro si es propio o de un proveedor (RN-14). Se resuelve "
+            "eligiendo la clase al corregir."
+        )
     )
 
 
@@ -279,8 +329,12 @@ class ApproveRequest(_Input):
         default=None,
         description=(
             "Cliente existente con el que enlazar (fusión propuesta confirmada). Null: el del "
-            "NIF del documento o uno nuevo."
+            "NIF del documento o uno nuevo. Solo en un documento propio."
         ),
+    )
+    supplier_id: UUID | None = Field(
+        default=None,
+        description="Como `customer_id`, con el proveedor. Solo en un documento de un proveedor.",
     )
 
 
@@ -293,6 +347,13 @@ class CustomerCandidatesOut(BaseModel):
 
     same_tax_id: CustomerOut | None
     similar: list[CustomerOut]
+
+
+class SupplierCandidatesOut(BaseModel):
+    """RF-CM-02: el proveedor con el mismo NIF y los parecidos por nombre."""
+
+    same_tax_id: SupplierOut | None
+    similar: list[SupplierOut]
 
 
 # ---------------------------------------------------------------- subida

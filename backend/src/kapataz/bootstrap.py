@@ -48,6 +48,7 @@ from kapataz.application.ports.llm import LlmPort
 from kapataz.application.ports.pdf_render import PdfRenderPort
 from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
 from kapataz.application.ports.pseudonymizer import PseudonymizerPort
+from kapataz.application.ports.purchases import PurchaseUnitOfWorkFactory
 from kapataz.application.ports.search import SearchPort
 from kapataz.application.ports.security import PasswordHasher
 from kapataz.application.ports.speech import AudioStore, TranscriptionPort
@@ -84,6 +85,7 @@ from kapataz.application.use_cases.documents.import_documents import ImportDocum
 from kapataz.application.use_cases.documents.import_photos import ImportPhotos
 from kapataz.application.use_cases.documents.list_documents import ListDocuments
 from kapataz.application.use_cases.documents.propose_customers import ProposeCustomers
+from kapataz.application.use_cases.documents.propose_suppliers import ProposeSuppliers
 from kapataz.application.use_cases.documents.reclassify_document import ReclassifyDocument
 from kapataz.application.use_cases.documents.reopen_document import ReopenDocument
 from kapataz.application.use_cases.documents.retry_document import RetryDocument
@@ -251,7 +253,7 @@ class Container:
 def build_services(
     settings: Settings,
     *,
-    uow_factory: UnitOfWorkFactory,
+    uow_factory: PurchaseUnitOfWorkFactory,
     database_probe: DatabaseProbe,
     clock: Clock,
     llm: LlmPort,
@@ -331,6 +333,7 @@ def build_services(
         retry_document=RetryDocument(uow_factory, subscriptions),
         reclassify_document=ReclassifyDocument(uow_factory, subscriptions),
         propose_customers=ProposeCustomers(uow_factory),
+        propose_suppliers=ProposeSuppliers(uow_factory),
         watch_document_progress=WatchDocumentProgress(uow_factory, document_changes),
         confirm_pending_action=ConfirmPendingAction(
             uow_factory,

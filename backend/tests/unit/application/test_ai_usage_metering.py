@@ -41,6 +41,7 @@ from kapataz.application.use_cases.ingest_document import IngestDocument, RetryI
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.ai_usage.model import TokenCount
+from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import DocumentStatus, FailureReason, TextSource
 from kapataz.infrastructure.clock import FrozenClock
@@ -56,9 +57,10 @@ from tests.ai_usage_support import (
     classification_request,
     meter,
 )
+from tests.billing_support import save_issuer
 from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import AiUsageRecord, MemoryUnitOfWorkFactory
-from tests.interpretation_support import INVOICE_PAGE, StaticDictionary
+from tests.interpretation_support import INVOICE_PAGE, PROFESSIONAL_NIF, StaticDictionary
 
 pytestmark = [pytest.mark.req("RF-UC-01"), pytest.mark.owasp("LLM10")]
 
@@ -356,6 +358,8 @@ class Ingestion:
         self.factory = MemoryUnitOfWorkFactory()
         storage = MemoryFileStorage()
         self.llm = CountingLlm()
+        # El NIF que emite la factura del intérprete: sin él sería de emisor dudoso (RN-14).
+        asyncio.run(save_issuer(self.factory, TENANT, tax_id=TaxId(PROFESSIONAL_NIF)))
         importer = ImportDocument(self.factory, storage, FrozenClock(NOW))
         self.document = asyncio.run(importer.execute(TENANT, "Factura.pdf", b"%PDF-1.7 uso"))
 

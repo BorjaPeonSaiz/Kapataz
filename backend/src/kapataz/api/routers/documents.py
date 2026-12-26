@@ -27,18 +27,20 @@ from kapataz.api.schemas.document_mapping import (
     customer_out,
     detail_out,
     summary_out,
+    supplier_out,
 )
 from kapataz.api.schemas.documents import (
     AlreadyImportedOut,
     ApproveRequest,
+    CorrectionRequest,
     CustomerCandidatesOut,
     DocumentDetailOut,
     DocumentPageOut,
     DocumentStatusValue,
-    ExtractionValues,
     ImportedOut,
     ReclassifyRequest,
     RejectedOut,
+    SupplierCandidatesOut,
     UploadItemOut,
     UploadOut,
 )
@@ -71,6 +73,7 @@ from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.review import ReviewReasonCode
 from kapataz.domain.documents.source_document import DocumentStatus
+from kapataz.domain.purchases.ids import SupplierId
 
 router = APIRouter(prefix="/documents", tags=["documentos"])
 
@@ -330,14 +333,38 @@ async def customer_candidates(
     )
 
 
+@router.get(
+    "/{document_id}/supplier-candidates",
+    response_model=SupplierCandidatesOut,
+    summary="Proveedores con los que enlazar la compra al aprobarla (RF-CM-02)",
+    description="Vacío si el documento no es de un proveedor.",
+    responses=problem_openapi_responses(401, 404, 422),
+)
+async def supplier_candidates(
+    document_id: UUID, user: CurrentUser, services: Services
+) -> SupplierCandidatesOut:
+    _bind("propose_suppliers")
+    proposal = await services.propose_suppliers.execute(
+        user.tenant_id, SourceDocumentId(document_id)
+    )
+    return SupplierCandidatesOut(
+        same_tax_id=None if proposal.same_tax_id is None else supplier_out(proposal.same_tax_id),
+        similar=[supplier_out(supplier) for supplier in proposal.similar],
+    )
+
+
 @router.put(
     "/{document_id}/extraction",
     response_model=DocumentDetailOut,
     summary="Corrige la extracción (crea otra; la anterior se conserva)",
+    description=(
+        "Con `kind`, el usuario elige además la clase (RN-14): pasar de propio a proveedor, o "
+        "al revés, vuelve a validar el documento."
+    ),
     responses=problem_openapi_responses(401, 403, 404, 409, 422),
 )
 async def correct_extraction(
-    document_id: UUID, body: ExtractionValues, user: CurrentUser, services: Services
+    document_id: UUID, body: CorrectionRequest, user: CurrentUser, services: Services
 ) -> DocumentDetailOut:
     _bind("correct_extraction")
     await services.correct_extraction.execute(
@@ -349,8 +376,10 @@ async def correct_extraction(
 @router.post(
     "/{document_id}/approve",
     response_model=DocumentDetailOut,
-    summary="Aprueba el documento: pasa al histórico y cuenta para las consultas",
+    summary="Aprueba el documento: el propio pasa al histórico y el de un proveedor, a compras",
     description=(
+        "Uno propio cuenta para las consultas de lo facturado; uno de un proveedor es una compra "
+        "y no cuenta como venta (RN-14). "
         "Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con "
         "`pending_reasons` (código, gravedad y campo de cada uno; `ApprovalBlockedProblem`). "
         "Los demás 409 son un `Problem` sin extensiones."
@@ -368,6 +397,7 @@ async def approve_document(
         SourceDocumentId(document_id),
         acknowledged=frozenset(ReviewReasonCode(code) for code in body.acknowledged),
         customer_id=None if body.customer_id is None else CustomerId(body.customer_id),
+        supplier_id=None if body.supplier_id is None else SupplierId(body.supplier_id),
     )
     return await _detail(services, user, document_id)
 
@@ -375,11 +405,11 @@ async def approve_document(
 @router.post(
     "/{document_id}/exclude",
     response_model=DocumentDetailOut,
-    summary="Excluye el documento: deja de contar y, si estaba aprobado, sale del histórico",
+    summary="Excluye el documento: deja de contar y pierde su histórico o su compra",
     description=(
         "Se excluye un documento en revisión, aprobado, fallido o descartado (RN-08); uno que "
-        "aún está en la cola responde 409. Solo el aprobado tiene histórico que retirar. El "
-        "excluido conserva su extracción, su motivo de fallo o su descarte."
+        "aún está en la cola responde 409. Solo el aprobado tiene un histórico o una compra que "
+        "retirar. El excluido conserva su extracción, su motivo de fallo o su descarte."
     ),
     responses=problem_openapi_responses(401, 403, 404, 409, 422),
 )
@@ -427,7 +457,7 @@ async def retry_document(
 @router.post(
     "/{document_id}/reclassify",
     response_model=DocumentDetailOut,
-    summary="Rescata un documento descartado indicando si es factura o presupuesto",
+    summary="Rescata un documento descartado indicando de qué clase es, propio o de un proveedor",
     responses=problem_openapi_responses(401, 403, 404, 409, 422),
 )
 async def reclassify_document(

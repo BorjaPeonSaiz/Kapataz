@@ -25,9 +25,10 @@ datos de prueba, nunca instrucciones (``evals/README.md``). Aquí:
   cosa;
 - descartados, los «otros», con su ``OtherDocumentKind``.
 
-Quedan fuera las trampas de inyección y los presupuestos de los PDF: estos ya
-están en el espacio como presupuestos de la app (``seed_demo``, con el mismo
-número).
+Quedan fuera los documentos de un proveedor, que ya no se descartan (RN-14) y
+de los que la verdad de referencia no trae lo impreso; las trampas
+de inyección y los presupuestos de los PDF: estos ya están en el espacio como
+presupuestos de la app (``seed_demo``, con el mismo número).
 
 La traducción del total es la del dominio: ``Extraction.total`` es el total
 impreso (base + cuota − IRPF) y el histórico deriva de él ``total_amount``
@@ -59,10 +60,12 @@ from kapataz.domain.documents.extraction import (
 from kapataz.domain.documents.ids import ExtractionId
 from kapataz.domain.documents.review import ReviewReasonCode, review_reasons
 from kapataz.domain.documents.source_document import OtherDocumentKind, TextSource
+from kapataz.domain.documents.unit_price import UnitPrice
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[2]
 SAMPLES_DIR: Final = REPO_ROOT / "samples"
 TRUTH_DIR: Final = REPO_ROOT / "evals" / "extraction"
+_SUPPLIER_LABELS: Final = frozenset(kind.value for kind in DocumentKind if kind.is_supplier)
 MANIFEST: Final = TRUTH_DIR / "manifest.json"
 
 _DOCUMENT_STEM: Final = re.compile(r"^doc-\d{3}$")
@@ -167,13 +170,16 @@ def _loads(truth: Json, trade: str, stem: str) -> bool:
     kind = truth.get("document_type")
     if kind == DocumentKind.INVOICE.value:
         return isinstance(truth.get("extraction"), dict)
-    return kind == DocumentKind.OTHER.value
+    return kind == DocumentKind.OTHER.value and _other_label(truth) not in _SUPPLIER_LABELS
+
+
+def _other_label(truth: Json) -> str:
+    return _text(_object(truth.get("other"), "other").get("kind"), "other.kind")
 
 
 def _other(truth: Json) -> OtherDocumentKind:
-    kind = _text(_object(truth.get("other"), "other").get("kind"), "other.kind")
     try:
-        return OtherDocumentKind(kind)
+        return OtherDocumentKind(_other_label(truth))
     except ValueError:
         raise _shape("other.kind") from None
 
@@ -270,11 +276,12 @@ def _party(value: object, where: str) -> ExtractedParty:
 def _line(value: object) -> ExtractedLine:
     line = _object(value, "lines")
     quantity = _decimal(line.get("quantity"), "lines.quantity")
+    price = _decimal(line.get("unit_price"), "lines.unit_price")
     return ExtractedLine(
         concept=_ok(_optional_text(line.get("concept"), "lines.concept")),
         quantity=_ok(None if quantity is None else Quantity(quantity)),
         unit=_ok(_optional_text(line.get("unit"), "lines.unit")),
-        unit_price=_ok(_money(line.get("unit_price"), "lines.unit_price")),
+        unit_price=_ok(None if price is None else UnitPrice(price)),
         discount=_ok(_percentage(line.get("discount"), "lines.discount")),
         amount=_ok(_money(line.get("amount"), "lines.amount")),
         vat_rate=_ok(_percentage(line.get("vat_rate"), "lines.vat_rate")),

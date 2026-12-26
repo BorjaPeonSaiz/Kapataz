@@ -23,8 +23,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from kapataz.domain.billing.money import Money
 from kapataz.domain.catalog.units import normalize_unit
+from kapataz.domain.documents.unit_price import UnitPrice
 from kapataz.domain.purchases.ids import PurchaseDocumentId, SupplierId
 from kapataz.domain.purchases.model import CostPriceKind, PurchaseDocument, PurchaseLine
 
@@ -35,7 +35,7 @@ class CostPrice:
 
     supplier_id: SupplierId
     unit: str | None
-    unit_price: Money
+    unit_price: UnitPrice
     kind: CostPriceKind
     issue_date: date
     approved_at: datetime
@@ -43,7 +43,7 @@ class CostPrice:
     line_position: int
 
 
-def net_unit_price(line: PurchaseLine) -> Money | None:
+def net_unit_price(line: PurchaseLine) -> UnitPrice | None:
     """Precio unitario sin IVA y con el descuento aplicado, o None si la línea no lo trae.
 
     Sin precio impreso, se deduce del importe y la cantidad, que ya son netos.
@@ -52,9 +52,9 @@ def net_unit_price(line: PurchaseLine) -> Money | None:
     if line.unit_price is not None:
         if line.discount is None:
             return line.unit_price
-        return Money.round(line.unit_price.as_fraction() * (1 - line.discount.as_fraction()))
+        return UnitPrice.round(line.unit_price.as_fraction() * (1 - line.discount.as_fraction()))
     if line.amount is not None and line.quantity is not None:
-        return Money.round(line.amount.as_fraction() / line.quantity.as_fraction())
+        return UnitPrice.round(line.amount.as_fraction() / line.quantity.as_fraction())
     return None
 
 

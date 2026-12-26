@@ -35,6 +35,12 @@ Estados y transiciones::
   devuelve a donde estaba: a revisión, a ``failed`` o a ``discarded``. Así
   reabrir deshace la exclusión, salvo la aprobación, que no se recupera:
   aprobar es siempre un paso del usuario que crea un histórico nuevo.
+- **Emisor dudoso** (RN-14, ADR-036): al registrar la extracción, y al
+  corregirla, se comparan sus NIF con el del profesional. La duda se guarda
+  (``issuer_doubt``) y bloquea la aprobación hasta que casan o el usuario elige
+  la clase (``kind_chosen``). Corregir otro campo no la da por resuelta.
+- Un documento de un proveedor se aprueba como los demás, pero acaba en una
+  compra (``domain.purchases``), nunca en el histórico de ventas.
 - ``failed`` es un fallo técnico, con su motivo. Solo se reintenta lo que
   puede salir bien la segunda vez (Claude caído, RNF-08; límite de IA).
 
@@ -49,6 +55,7 @@ from uuid import UUID
 
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.customers.model import CustomerId
+from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.content_hash import ContentHash
 from kapataz.domain.documents.errors import (
     ApprovalBlockedError,
@@ -62,6 +69,7 @@ from kapataz.domain.documents.historical import (
     historical_from,
 )
 from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.documents.issuer import IssuerDoubt, issuer_doubt
 from kapataz.domain.documents.review import (
     ReviewReason,
     ReviewReasonCode,
@@ -123,15 +131,13 @@ MAX_PHOTOS_PER_DOCUMENT = 5
 
 
 class OtherDocumentKind(StrEnum):
-    """Qué es un documento que no es factura emitida ni presupuesto (RF-IN-02).
+    """Qué es un documento que no es propio ni de un proveedor (RF-IN-02).
 
     Lista cerrada, con los valores de la verdad de referencia (ADR-020): el
     motivo de descarte lo escribe el dominio, no el modelo, así que en la
     pantalla nunca aparece texto generado a partir del documento.
     """
 
-    SUPPLIER_DELIVERY_NOTE = "albaran_proveedor"
-    SUPPLIER_INVOICE = "factura_proveedor"
     COMMUNITY_LETTER = "carta_comunidad"
     PURCHASE_ORDER = "hoja_de_pedido"
     WORK_REPORT = "parte_de_trabajo"
@@ -148,14 +154,10 @@ class OtherDocumentKind(StrEnum):
 
 
 _DISCARD_MESSAGES = {
-    OtherDocumentKind.SUPPLIER_DELIVERY_NOTE: "es un albarán de un proveedor",
-    OtherDocumentKind.SUPPLIER_INVOICE: (
-        "es una factura de un proveedor: recibida, no emitida por ti"
-    ),
     OtherDocumentKind.COMMUNITY_LETTER: "es una carta de una comunidad de propietarios",
     OtherDocumentKind.PURCHASE_ORDER: "es una hoja de pedido",
     OtherDocumentKind.WORK_REPORT: "es un parte de trabajo",
-    OtherDocumentKind.UNKNOWN: "no es una factura emitida ni un presupuesto",
+    OtherDocumentKind.UNKNOWN: "no es una factura, un presupuesto ni un albarán",
 }
 
 
@@ -233,7 +235,9 @@ class SourceDocument:
     """Documento fuente (``SourceDocument``): un PDF importado del histórico.
 
     ``kind`` es la clase del documento: None hasta clasificarlo, o la que fija
-    el usuario al rescatar un descartado. ``extraction`` es la extracción
+    el usuario al rescatar un descartado o al corregirla (``kind_chosen``).
+    ``issuer_doubt`` es la duda sobre el emisor que queda sin resolver (RN-14).
+    ``extraction`` es la extracción
     vigente; las anteriores (la del modelo y las correcciones) las conserva el
     repositorio.
 
@@ -256,6 +260,8 @@ class SourceDocument:
     extraction: Extraction | None = None
     suspicious_content: tuple[SuspiciousContent, ...] = ()
     approved_at: datetime | None = None
+    kind_chosen: bool = False
+    issuer_doubt: IssuerDoubt | None = None
 
     def __post_init__(self) -> None:
         _check_filename(self.filename)
@@ -287,6 +293,7 @@ class SourceDocument:
             raise InvalidSourceDocumentError("La clase del documento es la de su extracción.")
         if self.suspicious_content and self.extraction is None:
             raise InvalidSourceDocumentError("El contenido sospechoso va con su extracción.")
+        self._check_doubt()
         # Un fallido (también excluido) puede haber fallado antes o después de leerse.
         if status in _WITH_TEXT and self.failure is None and self.text_source is None:
             raise InvalidSourceDocumentError("Un documento leído sabe de dónde salió su texto.")
@@ -296,6 +303,15 @@ class SourceDocument:
             raise InvalidSourceDocumentError("Solo un aprobado, y siempre, lleva su fecha.")
         if self.approved_at is not None and self.approved_at.tzinfo is None:
             raise InvalidSourceDocumentError("La fecha de aprobación debe llevar zona horaria.")
+
+    def _check_doubt(self) -> None:
+        if self.issuer_doubt is None:
+            return
+        if self.extraction is None or self.kind_chosen:
+            msg = "Solo es dudoso un documento extraído cuya clase no ha elegido el usuario."
+            raise InvalidSourceDocumentError(msg)
+        if self.status in (DocumentStatus.READY, DocumentStatus.APPROVED):
+            raise InvalidSourceDocumentError("Un documento de emisor dudoso va a revisión.")
 
     def _check_origin(self) -> None:
         if (
@@ -395,7 +411,9 @@ class SourceDocument:
         self._require(DocumentStatus.DISCARDED)
         if kind is DocumentKind.OTHER:
             raise InvalidDocumentTransitionError("Ya está descartado como «otro».")
-        return replace(self, status=DocumentStatus.READ, kind=kind, discarded_as=None)
+        return replace(
+            self, status=DocumentStatus.READ, kind=kind, kind_chosen=True, discarded_as=None
+        )
 
     @property
     def discard_reason(self) -> str | None:
@@ -410,35 +428,71 @@ class SourceDocument:
         self,
         extraction: Extraction,
         suspicious_content: tuple[SuspiciousContent, ...] = (),
+        *,
+        professional_tax_id: TaxId | None,
     ) -> Self:
-        """Registra la extracción del modelo y la valida (RF-IN-03 a RF-IN-05)."""
+        """Registra la extracción del modelo y la valida (RF-IN-03 a RF-IN-05, RN-14).
+
+        ``professional_tax_id`` es el NIF de «Mis datos», o None si no lo tiene.
+        """
         self._require(DocumentStatus.READ)
         if extraction.origin is not ExtractionOrigin.MODEL:
             raise InvalidDocumentTransitionError("La primera extracción es la del modelo.")
         if self.kind is not None and extraction.kind is not self.kind:
             msg = "La extracción no es de la clase que fijó el usuario."
             raise InvalidDocumentTransitionError(msg)
-        return self._with_extraction(extraction, suspicious_content)
+        return self._with_extraction(
+            extraction,
+            suspicious_content,
+            professional_tax_id=professional_tax_id,
+            kind_chosen=self.kind_chosen,
+        )
 
-    def correct(self, extraction: Extraction) -> Self:
-        """Sustituye la extracción por la corregida en la revisión (RF-IN-06) y revalida."""
+    def correct(
+        self,
+        extraction: Extraction,
+        *,
+        professional_tax_id: TaxId | None,
+        kind_chosen: bool = False,
+    ) -> Self:
+        """Sustituye la extracción por la corregida en la revisión (RF-IN-06) y revalida.
+
+        ``kind_chosen`` es que el usuario ha elegido la clase en esta
+        corrección, que es lo que resuelve un emisor dudoso (RN-14). Una vez
+        elegida, las correcciones siguientes la conservan.
+        """
         self._require(*_IN_REVIEW)
         if extraction.origin is not ExtractionOrigin.REVIEW:
             raise InvalidDocumentTransitionError("Una corrección es una extracción de revisión.")
         if self.extraction is not None and extraction.id == self.extraction.id:
             raise InvalidDocumentTransitionError("Una corrección es una extracción nueva.")
-        return self._with_extraction(extraction, self.suspicious_content)
+        if extraction.kind is not self.kind and not kind_chosen:
+            raise InvalidDocumentTransitionError("La clase solo la cambia el usuario al elegirla.")
+        return self._with_extraction(
+            extraction,
+            self.suspicious_content,
+            professional_tax_id=professional_tax_id,
+            kind_chosen=self.kind_chosen or kind_chosen,
+        )
 
     def _with_extraction(
-        self, extraction: Extraction, suspicious_content: tuple[SuspiciousContent, ...]
+        self,
+        extraction: Extraction,
+        suspicious_content: tuple[SuspiciousContent, ...],
+        *,
+        professional_tax_id: TaxId | None,
+        kind_chosen: bool,
     ) -> Self:
-        reasons = review_reasons(extraction, suspicious_content)
+        doubt = None if kind_chosen else _doubt(extraction, professional_tax_id)
+        reasons = review_reasons(extraction, suspicious_content, doubt)
         return replace(
             self,
             status=DocumentStatus.NEEDS_REVIEW if reasons else DocumentStatus.READY,
             kind=extraction.kind,
             extraction=extraction,
             suspicious_content=suspicious_content,
+            kind_chosen=kind_chosen,
+            issuer_doubt=doubt,
         )
 
     @property
@@ -446,7 +500,7 @@ class SourceDocument:
         """Motivos de revisión de la extracción vigente, calculados con las reglas actuales."""
         if self.extraction is None:
             return ()
-        return review_reasons(self.extraction, self.suspicious_content)
+        return review_reasons(self.extraction, self.suspicious_content, self.issuer_doubt)
 
     # ------------------------------------------------------------ aprobación y exclusión
 
@@ -465,22 +519,33 @@ class SourceDocument:
         como están. ``customer_id`` es el cliente ya enlazado o creado por el
         caso de uso (RF-IN-08). El histórico no toca series, contadores ni
         registros de facturación (RN-F-08).
+
+        Solo para un documento propio. Uno de un proveedor se confirma con
+        ``confirm`` y produce una compra (``purchase_from``).
         """
-        self._require(*_IN_REVIEW)
-        pending = pending_for_approval(self.review_reasons, acknowledged)
-        if pending:
-            raise ApprovalBlockedError(pending)
-        if self.extraction is None:  # pragma: no cover - lo garantiza _check_state
-            raise InvalidSourceDocumentError("Un documento en revisión tiene extracción.")
+        approved, extraction = self.confirm(acknowledged=acknowledged, at=at)
         historical = historical_from(
-            self.extraction,
+            extraction,
             historical_id=historical_id,
             tenant_id=self.tenant_id,
             source_document_id=self.id,
             customer_id=customer_id,
             approved_at=at,
         )
-        return replace(self, status=DocumentStatus.APPROVED, approved_at=at), historical
+        return approved, historical
+
+    def confirm(
+        self, *, acknowledged: frozenset[ReviewReasonCode] = frozenset(), at: datetime
+    ) -> tuple[Self, Extraction]:
+        """El documento aprobado y la extracción confirmada, sea propio o de un proveedor."""
+        self._require(*_IN_REVIEW)
+        pending = pending_for_approval(self.review_reasons, acknowledged)
+        if pending:
+            raise ApprovalBlockedError(pending)
+        if self.extraction is None:  # pragma: no cover - lo garantiza _check_state
+            raise InvalidSourceDocumentError("Un documento en revisión tiene extracción.")
+        approved = replace(self, status=DocumentStatus.APPROVED, approved_at=at)
+        return approved, self.extraction
 
     def exclude(self) -> Self:
         """El usuario lo retira de todo (RN-08); si estaba aprobado, se borra su histórico.
@@ -515,6 +580,18 @@ class SourceDocument:
         if self.status not in allowed:
             msg = f"No se puede pasar desde el estado «{self.status}»."
             raise InvalidDocumentTransitionError(msg)
+
+
+def _doubt(extraction: Extraction, professional_tax_id: TaxId | None) -> IssuerDoubt | None:
+    side = extraction.kind.side
+    if side is None:  # pragma: no cover - una extracción nunca es de clase «otro»
+        return None
+    return issuer_doubt(
+        side,
+        issuer_tax_id=extraction.issuer.tax_id.value,
+        recipient_tax_id=extraction.customer.tax_id.value,
+        professional_tax_id=professional_tax_id,
+    )
 
 
 def photo_document_filename(at: datetime, sheets: int) -> str:

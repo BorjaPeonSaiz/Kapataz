@@ -20,7 +20,12 @@ from kapataz.application.ports.documents import HistoricalRepository, SourceDocu
 from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.invoice_book import InvoiceBookReader
 from kapataz.application.ports.pending_actions import PendingActionRepository
-from kapataz.application.ports.persistence import AccountRepository, UnitOfWork
+from kapataz.application.ports.persistence import AccountRepository
+from kapataz.application.ports.purchases import (
+    PurchaseRepository,
+    PurchaseUnitOfWork,
+    SupplierRepository,
+)
 from kapataz.application.ports.receivables import Receivables
 from kapataz.application.ports.repositories import (
     BillingChainRepository,
@@ -59,6 +64,10 @@ from kapataz.infrastructure.persistence.master_data_repositories import (
 from kapataz.infrastructure.persistence.pending_action_repository import (
     SqlPendingActionRepository,
 )
+from kapataz.infrastructure.persistence.purchase_repository import (
+    SqlPurchaseRepository,
+    SqlSupplierRepository,
+)
 from kapataz.infrastructure.persistence.quote_repository import SqlQuoteRepository
 from kapataz.infrastructure.persistence.receivables import SqlReceivables
 from kapataz.infrastructure.persistence.search_index_repository import SqlSearchIndexRepository
@@ -92,6 +101,8 @@ class SqlAlchemyUnitOfWork:
         self._billing_chain = SqlBillingChainRepository(session, self._scope)
         self._documents = SqlSourceDocumentRepository(session, self._scope)
         self._historical = SqlHistoricalRepository(session, self._scope)
+        self._suppliers = SqlSupplierRepository(session, self._scope)
+        self._purchases = SqlPurchaseRepository(session, self._scope)
         self._ingestion_queue = SqlIngestionQueue(session, self._scope)
         self._search_index = SqlSearchIndexRepository(session, self._scope)
         self._indexing_queue = SqlIndexingQueue(session, self._scope)
@@ -148,6 +159,14 @@ class SqlAlchemyUnitOfWork:
     @property
     def historical(self) -> HistoricalRepository:
         return self._historical
+
+    @property
+    def suppliers(self) -> SupplierRepository:
+        return self._suppliers
+
+    @property
+    def purchases(self) -> PurchaseRepository:
+        return self._purchases
 
     @property
     def ingestion_queue(self) -> IngestionQueue:
@@ -210,7 +229,7 @@ class SqlAlchemyUnitOfWorkFactory:
         self._sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
 
     @asynccontextmanager
-    async def __call__(self) -> AsyncIterator[UnitOfWork]:
+    async def __call__(self) -> AsyncIterator[PurchaseUnitOfWork]:
         # Al cerrar la sesión sin commit, SQLAlchemy hace rollback.
         async with self._sessionmaker() as session:
             try:

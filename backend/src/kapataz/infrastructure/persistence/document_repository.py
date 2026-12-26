@@ -40,6 +40,7 @@ from kapataz.domain.documents.ids import (
     HistoricalQuoteId,
     SourceDocumentId,
 )
+from kapataz.domain.documents.issuer import IssuerDoubt
 from kapataz.domain.documents.review import SuspiciousContent, SuspiciousContentSource
 from kapataz.domain.documents.source_document import (
     DocumentOrigin,
@@ -183,6 +184,7 @@ class SqlSourceDocumentRepository:
             row.approved_at,
             row.current_extraction_id,
             row.suspicious_content,
+            row.issuer_doubt,
         ).where(row.tenant_id == self._scope.tenant_id)
         if statuses:
             statement = statement.where(row.status.in_(sorted(status.value for status in statuses)))
@@ -214,6 +216,7 @@ class SqlSourceDocumentRepository:
                 extraction=None if extraction_id is None else extractions[extraction_id],
                 suspicious_content=_suspicious_content(suspicious_content),
                 origin=DocumentOrigin(origin),
+                issuer_doubt=None if issuer_doubt is None else IssuerDoubt(issuer_doubt),
             )
             for (
                 row_id,
@@ -227,6 +230,7 @@ class SqlSourceDocumentRepository:
                 approved_at,
                 extraction_id,
                 suspicious_content,
+                issuer_doubt,
             ) in rows
         )
 
@@ -466,6 +470,8 @@ def _document_values(document: SourceDocument) -> dict[str, Any]:
         "status": document.status.value,
         "origin": document.origin.value,
         "kind": None if document.kind is None else document.kind.value,
+        "kind_chosen": document.kind_chosen,
+        "issuer_doubt": None if document.issuer_doubt is None else document.issuer_doubt.value,
         "text_source": None if document.text_source is None else document.text_source.value,
         "discarded_as": None if document.discarded_as is None else document.discarded_as.value,
         "failure": None if document.failure is None else document.failure.value,
@@ -495,6 +501,8 @@ def _to_document(row: SourceDocumentRow, extraction: Extraction | None) -> Sourc
         extraction=extraction,
         suspicious_content=_suspicious_content(row.suspicious_content),
         approved_at=row.approved_at,
+        kind_chosen=row.kind_chosen,
+        issuer_doubt=None if row.issuer_doubt is None else IssuerDoubt(row.issuer_doubt),
     )
 
 

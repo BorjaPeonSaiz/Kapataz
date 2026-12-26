@@ -16,7 +16,8 @@ Una factura sí lleva número, desglose, total impreso e importe en cada línea:
 es lo que suma en el total comprado. Base y cuota se derivan de las filas del
 desglose, como en el histórico.
 
-Se comparten los objetos de valor ``Money``, ``Quantity`` y ``Percentage``. Un
+Se comparten los objetos de valor ``Money``, ``Quantity`` y ``Percentage``, y
+el precio va en ``UnitPrice``, con cuatro decimales (0,1234 €/m). Un
 abono con cantidades negativas impresas se guarda con la cantidad en positivo
 y el importe en negativo: ``Quantity`` es mayor que cero.
 """
@@ -30,6 +31,7 @@ from kapataz.domain.billing.money import Money, sum_money
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.documents.extraction import MAX_TEXT_LENGTH, is_printed_text
 from kapataz.domain.documents.ids import SourceDocumentId
+from kapataz.domain.documents.unit_price import UnitPrice
 from kapataz.domain.purchases.errors import InvalidPurchaseError
 from kapataz.domain.purchases.ids import PurchaseDocumentId, SupplierId
 
@@ -72,7 +74,7 @@ class PurchaseLine:
     item_reference: str | None
     quantity: Quantity | None
     unit: str | None
-    unit_price: Money | None
+    unit_price: UnitPrice | None
     discount: Percentage | None
     amount: Money | None
     vat_rate: Percentage | None

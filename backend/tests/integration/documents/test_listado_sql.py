@@ -29,7 +29,7 @@ from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from tests.billing_support import SEED_AT, create_account
 from tests.documents_support import add_document
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
-from tests.unit.domain.document_factories import extraction
+from tests.unit.domain.document_factories import PROFESSIONAL, extraction
 
 pytestmark = pytest.mark.req("RF-IN-06")
 
@@ -214,7 +214,9 @@ async def _in_review_with(factory, tenant_id, minutes, **changes) -> SourceDocum
     document = _uploaded(tenant_id, minutes)
     await add_document(factory, document)
     extracted = replace(extraction(**changes), id=ExtractionId(uuid4()))
-    reviewed = document.mark_read(TextSource.PDF_TEXT).record_extraction(extracted)
+    reviewed = document.mark_read(TextSource.PDF_TEXT).record_extraction(
+        extracted, professional_tax_id=PROFESSIONAL
+    )
     async with factory() as uow:
         await uow.set_tenant(tenant_id)
         await uow.documents.save(reviewed)
