@@ -501,6 +501,29 @@ def test_confirmar_rapido_solo_vale_para_los_datos_que_se_han_visto():
     assert confirmed.status_code == 200, confirmed.text
 
 
+@pytest.mark.req("RF-IN-06")
+@pytest.mark.req("RF-IN-08")
+def test_un_presupuesto_propio_sin_nif_del_cliente_se_aprueba_solo_desde_la_revision():
+    # S9b-32: desde la tarjeta crearía un cliente sin que se vea.
+    with harness() as h:
+        tenant_id = log_in(h, EMAIL)
+        document_id = upload_one(h)
+        quote = model_extraction(kind=DocumentKind.QUOTE, customer=party("Marta Ruiz", None))
+        process(h, tenant_id, document_id, outcome=ExtractedDocument(quote))
+        [listed] = h.client.get("/api/documents").json()["items"]
+        refused = _approve(h, document_id, quick_extraction_id=listed["card"]["extraction_id"])
+        customers = len(h.memory_uow.state.customers)
+        approved = _approve(h, document_id)
+
+    assert (listed["status"], listed["quick_confirm"]) == ("ready", False)
+    assert (refused.status_code, refused.json()["type"]) == (
+        409,
+        "/problemas/confirmacion-rapida-no-admitida",
+    )
+    assert customers == 0
+    assert approved.status_code == 200, approved.text
+
+
 @pytest.mark.req("RF-CM-01")
 @pytest.mark.req("RN-10")
 @pytest.mark.owasp("A01")

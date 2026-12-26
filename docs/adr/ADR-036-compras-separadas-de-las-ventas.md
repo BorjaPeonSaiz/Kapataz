@@ -7,6 +7,7 @@
 - **Se cierra en:** Bloque 9b
 - **Modificado:** 2026-12-25. Revisión del PR de las fases 1 a 3b (aprobado por Borja): un NIF del emisor que no se reconoce en un documento de proveedor es «emisor dudoso»; los abonos y la unidad en el precio de coste; el total comprado es base más cuota; el precio unitario pasa a cuatro decimales en la fase 4. Sigue aceptado.
 - **Modificado:** 2026-12-26. Cierre de la fase 4 (aprobado por Borja): un documento propio cuyo destinatario tiene el NIF del profesional también es «emisor dudoso» (S9b-18). Sigue aceptado.
+- **Modificado:** 2026-12-26. Fase 6 (aprobado por Borja): un documento propio sin el NIF del cliente tampoco admite la confirmación rápida (S9b-32). Sigue aceptado.
 
 > Recoge las decisiones D4 (compras aparte, con un ADR propio) y D5 (el precio de coste es el último de cada proveedor) de la [propuesta 01](../propuestas/01-fotos-y-compras.md), aprobadas por Borja el 16/12/2026. El detalle se escribe en la fase 1 del bloque y se revisa en la fase 2, al programarlo. Lo que no venía en la propuesta está en «Decisiones de la fase 1», confirmadas por Borja el 23/12/2026.
 
@@ -129,7 +130,7 @@ Concreta la decisión sin cambiarla:
 - **Las compras no se indexan** para la búsqueda de trabajos parecidos.
 - **Los descartados como factura o albarán de proveedor antes de la 0030** pasan a «desconocido»: ya no es un motivo de descarte. Se recuperan indicando la clase.
 - **Posible duplicado (RF-IN-05):** mismo emisor (su NIF o, si no se ha leído, su nombre), número y fecha que otro documento de la cuenta, sin mirar la clase. Cuentan los aprobados y, de los que siguen en revisión, los que se subieron antes: de dos iguales, avisa el segundo. Se busca al extraer, corregir, reabrir y aprobar, y también al abrir el detalle. Si en uno se lee el NIF y en el otro solo el nombre, no se encuentran: es un límite conocido. No bloquea: se acepta con «No es el mismo». El contador del listado es el del último guardado: si el otro se excluye, se corrige al abrir o aprobar este.
-- **Confirmación rápida (RF-IN-06):** solo un PDF con texto y sin ningún motivo, tampoco informativo. Una compra sin el NIF del proveedor tampoco: crearía o enlazaría uno solo por el nombre (S9b-23). El servidor lo comprueba otra vez al aprobar.
+- **Confirmación rápida (RF-IN-06):** solo un PDF con texto y sin ningún motivo, tampoco informativo. Una compra sin el NIF del proveedor tampoco: crearía o enlazaría uno solo por el nombre (S9b-23). Un documento propio sin el NIF del cliente, tampoco, por lo mismo: se abre en la revisión, donde sale la propuesta de fusión (RF-IN-08, S9b-32). El servidor lo comprueba otra vez al aprobar.
 - **El total del listado** suma solo facturas del proveedor y el periodo pedidos, aunque se filtre por otra clase (RN-16). La base de datos suma el desglose de cada factura, y una prueba compara el total con `purchase_totals`.
 - **Los proveedores entran en el diccionario de seudónimos** (ADR-030), con un tope de 10 000 como los clientes. `UnitOfWorkAccountDictionary` recibe por eso una `PurchaseUnitOfWork`.
 

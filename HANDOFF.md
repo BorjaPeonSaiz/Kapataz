@@ -39,7 +39,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Al empezar la fase 6, S9b-32** (aprobado por Borja el 26/12/2026, incluido precisar RF-IN-06): un documento propio sin NIF del cliente no admite la confirmación rápida, igual que ya pasa con una compra sin NIF del proveedor, porque crearía un cliente sin que se vea. Se revisa con el original al lado, donde sale la propuesta de fusión (RF-IN-08). Afecta a `allows_quick_confirm` (`domain/documents/source_document.py`, que usan el listado y la aprobación) y sus pruebas; al texto de RF-IN-06 y a la entrada «Confirmación rápida» del glosario, en el plan maestro y en `docs/01` a la vez; a ADR-036, «Confirmación rápida», y a `docs/10` §5. No cambian la API ni la SPA. Commit propio, antes de lo demás de la fase.
+1. **S9b-32, hecho** (26/12/2026, commit propio en `bloque-09b-fase-6`): un documento propio sin el NIF del cliente no admite la confirmación rápida. En la práctica afecta a los presupuestos: una factura propia sin ese NIF ya iba a revisión.
 2. **Fase 6 del Bloque 9b** (consultas de compras del agente y precio de coste; propuesta 01, §8, y lo marcado «fase 6» en «Pendiente»). En sesión nueva, en la rama local `bloque-09b-fase-6`, creada desde `main` tras el PR #26; ya lleva el commit de este HANDOFF. Push y PR piden permiso a Borja.
 3. **Decisión que espera a Borja:** si la aplicación pasa de `claude-opus-5-5` a `claude-opus-5-6` (ADR-005, ajustes del servidor, estimación de coste y evaluaciones). Propuesta: decidirlo al preparar la campaña de pago, para medir ya con el modelo definitivo.
 
