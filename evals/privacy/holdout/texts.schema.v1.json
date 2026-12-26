@@ -83,11 +83,11 @@
                     "proveedor",
                     "tercero"
                   ],
-                  "description": "De quién es: el profesional, uno de sus clientes, un proveedor (en sus albaranes y facturas) o un tercero (firmantes, administradores, personas citadas en el texto)."
+                  "description": "De quién es: el profesional, uno de sus clientes, un proveedor (en sus documentos) o un tercero (firmantes, administradores, personas citadas en el texto)."
                 },
                 "registered": {
                   "type": "boolean",
-                  "description": "Si está en el diccionario de la cuenta de evaluación: del profesional, nombre, nombre comercial, NIF, domicilio, teléfono, email e IBAN; de cada cliente, nombre, NIF y domicilio. Proveedores y terceros, nunca."
+                  "description": "Si está en el diccionario de la cuenta de evaluación: del profesional, nombre, nombre comercial, NIF, domicilio, teléfono, email e IBAN; de cada cliente, nombre, NIF y domicilio; de los proveedores dados de alta (solo en el lote de compras), lo mismo. Terceros, nunca."
                 },
                 "common_words": {
                   "type": "array",

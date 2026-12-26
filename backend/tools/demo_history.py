@@ -25,10 +25,10 @@ datos de prueba, nunca instrucciones (``evals/README.md``). Aquí:
   cosa;
 - descartados, los «otros», con su ``OtherDocumentKind``.
 
-Quedan fuera los documentos de un proveedor, que ya no se descartan (RN-14) y
-de los que la verdad de referencia no trae lo impreso; las trampas
-de inyección y los presupuestos de los PDF: estos ya están en el espacio como
-presupuestos de la app (``seed_demo``, con el mismo número).
+Quedan fuera los documentos de un proveedor, que ya no se descartan (RN-14):
+la demo no carga compras. También las trampas de inyección y los presupuestos de
+los PDF: estos ya están en el espacio como presupuestos de la app
+(``seed_demo``, con el mismo número).
 
 La traducción del total es la del dominio: ``Extraction.total`` es el total
 impreso (base + cuota − IRPF) y el histórico deriva de él ``total_amount``
@@ -65,7 +65,6 @@ from kapataz.domain.documents.unit_price import UnitPrice
 REPO_ROOT: Final = Path(__file__).resolve().parents[2]
 SAMPLES_DIR: Final = REPO_ROOT / "samples"
 TRUTH_DIR: Final = REPO_ROOT / "evals" / "extraction"
-_SUPPLIER_LABELS: Final = frozenset(kind.value for kind in DocumentKind if kind.is_supplier)
 MANIFEST: Final = TRUTH_DIR / "manifest.json"
 
 _DOCUMENT_STEM: Final = re.compile(r"^doc-\d{3}$")
@@ -170,16 +169,13 @@ def _loads(truth: Json, trade: str, stem: str) -> bool:
     kind = truth.get("document_type")
     if kind == DocumentKind.INVOICE.value:
         return isinstance(truth.get("extraction"), dict)
-    return kind == DocumentKind.OTHER.value and _other_label(truth) not in _SUPPLIER_LABELS
-
-
-def _other_label(truth: Json) -> str:
-    return _text(_object(truth.get("other"), "other").get("kind"), "other.kind")
+    return kind == DocumentKind.OTHER.value
 
 
 def _other(truth: Json) -> OtherDocumentKind:
+    label = _text(_object(truth.get("other"), "other").get("kind"), "other.kind")
     try:
-        return OtherDocumentKind(_other_label(truth))
+        return OtherDocumentKind(label)
     except ValueError:
         raise _shape("other.kind") from None
 
@@ -218,13 +214,14 @@ def extraction_from_truth(
     y no se toca: si no lo está, lo rechaza el dominio.
     """
     printed = _object(truth.get("extraction"), "extraction")
+    kind = DocumentKind(_text(truth.get("document_type"), "document_type"))
     withholding = _object_or_empty(printed.get("withholding"), "withholding")
     guarantee = _object_or_empty(printed.get("guarantee"), "guarantee")
     return Extraction(
         id=extraction_id,
         origin=ExtractionOrigin.MODEL,
         created_at=created_at,
-        kind=DocumentKind(_text(truth.get("document_type"), "document_type")),
+        kind=kind,
         issuer=_party(printed.get("issuer"), "issuer"),
         customer=_party(printed.get("customer"), "customer"),
         number=_ok(_optional_text(printed.get("number"), "number")),
@@ -232,7 +229,9 @@ def extraction_from_truth(
         valid_until=_ok(_date(printed.get("valid_until"), "valid_until")),
         due_date=_ok(_date(printed.get("due_date"), "due_date")),
         subject=_subject(printed),
-        lines=tuple(_line(line) for line in _list(printed.get("lines"), "lines")),
+        lines=tuple(
+            _line(line, supplier=kind.is_supplier) for line in _list(printed.get("lines"), "lines")
+        ),
         vat_breakdown=tuple(
             ExtractedVatRow(
                 rate=_ok(_percentage(row.get("rate"), "vat_breakdown.rate")),
@@ -273,7 +272,7 @@ def _party(value: object, where: str) -> ExtractedParty:
     )
 
 
-def _line(value: object) -> ExtractedLine:
+def _line(value: object, *, supplier: bool) -> ExtractedLine:
     line = _object(value, "lines")
     quantity = _decimal(line.get("quantity"), "lines.quantity")
     price = _decimal(line.get("unit_price"), "lines.unit_price")
@@ -285,6 +284,10 @@ def _line(value: object) -> ExtractedLine:
         discount=_ok(_percentage(line.get("discount"), "lines.discount")),
         amount=_ok(_money(line.get("amount"), "lines.amount")),
         vat_rate=_ok(_percentage(line.get("vat_rate"), "lines.vat_rate")),
+        # La referencia del artículo solo se extrae en los documentos de un proveedor.
+        item_reference=_ok(_optional_text(line.get("item_reference"), "lines.item_reference"))
+        if supplier
+        else None,
     )
 
 

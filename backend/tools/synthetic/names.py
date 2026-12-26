@@ -57,6 +57,8 @@ _GENERIC = (
     "material materiales electrico electricos construccion obras proyectos panaderia "
     "promociones suministros talleres calle avenida via vial rambla glorieta urbanizacion "
     "callejon canada alameda acceso ronda pasaje pasadizo paseo "
+    # Formas sociales de los proveedores de otro país (lote de compras).
+    "gmbh lda "
 )
 COMMON_WORDS = frozenset(f"{_FIRST_NAMES} {_SURNAMES} {_GENERIC}".split())
 

@@ -87,7 +87,9 @@ class DocumentSummary:
 
     @property
     def quick_confirm(self) -> bool:
-        return allows_quick_confirm(self.status, self.origin, self.review_reasons)
+        return allows_quick_confirm(
+            self.status, self.origin, self.review_reasons, extraction=self.extraction
+        )
 
 
 @dataclass(frozen=True, slots=True)

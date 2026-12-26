@@ -51,7 +51,7 @@ def _roundtrip(original):
 
 
 def test_la_verdad_de_referencia_esta_entera():
-    assert len(TRUTHS) == 148
+    assert len(TRUTHS) == 152
 
 
 @pytest.mark.parametrize("truth", TRUTHS, ids=lambda truth: truth["id"])

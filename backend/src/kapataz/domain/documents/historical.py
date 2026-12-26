@@ -43,7 +43,7 @@ from kapataz.domain.billing.calculation import line_base
 from kapataz.domain.billing.money import Money, sum_money
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.customers.model import CustomerId
-from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.customers.tax_id import TaxId, domestic_tax_id
 from kapataz.domain.documents.errors import InvalidHistoricalDocumentError
 from kapataz.domain.documents.extraction import (
     MAX_SUBJECT_LENGTH,
@@ -90,7 +90,8 @@ class HistoricalParty:
 
     @property
     def valid_tax_id(self) -> TaxId | None:
-        return None if self.tax_id is None else TaxId.from_printed(self.tax_id)
+        # Uno impreso como NIF-IVA («ESB12345674») es el mismo NIF.
+        return None if self.tax_id is None else TaxId.from_printed(domestic_tax_id(self.tax_id))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

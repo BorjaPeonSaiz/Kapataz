@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.3.0",
+  "id": "purchases/electricista/doc-019",
+  "professional": "electricista",
+  "pdf": "samples/purchases/electricista/doc-019.pdf",
+  "document_type": "factura_proveedor",
+  "layout": "word_exportado",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [
+    "posible_duplicado"
+  ],
+  "extraction": {
+    "issuer": {
+      "name": "Marita Cobo Díez",
+      "tax_id": "48553229E",
+      "address": "Pasaje de Griselda Acedo, 112, 4.º izda., 39008 Santander (Cantabria)"
+    },
+    "customer": {
+      "name": "Sara Batlle Cardona",
+      "tax_id": "39579038V",
+      "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "2025/010",
+    "date": "2025-09-12",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+      {
+        "concept": "Ayuda en obra, jornada de oficial",
+        "item_reference": null,
+        "quantity": "6",
+        "unit": "día",
+        "unit_price": "166.00",
+        "discount": null,
+        "amount": "996.00",
+        "vat_rate": "21"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "21",
+        "base": "996.00",
+        "amount": "209.16"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "996.00",
+    "vat_rate": "21",
+    "vat_amount": "209.16",
+    "withholding": {
+      "rate": "1",
+      "amount": "9.96"
+    },
+    "guarantee": null,
+    "total": "1195.20",
+    "amount_due": "1195.20"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Marita Cobo Díez",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "48553229E",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Pasaje de Griselda Acedo, 112, 4.º izda., 39008 Santander (Cantabria)",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "39579038V",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "465 45 55 13",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "maritacobodiez@correo.example",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

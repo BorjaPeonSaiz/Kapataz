@@ -23,6 +23,7 @@ from synthetic.formats import (
     es_percent,
     es_plain_amount,
     es_quantity,
+    price_decimals,
 )
 from synthetic.model import Layout as LayoutName
 from synthetic.model import Trade
@@ -107,15 +108,18 @@ def totals_rows(totals: Totals, money: Money, *, total: str) -> list[TotalsRow]:
     return rows
 
 
-def _euros(value: Decimal) -> str:
-    return f"{es_amount(value)} €"
+def _euros(value: Decimal, decimals: int = 2) -> str:
+    return f"{es_amount(value, decimals)} €"
 
 
 class _TableLayout(Layout):
     """Base de las maquetaciones con tabla: celdas y columnas comunes."""
 
-    def money(self, value: Decimal) -> str:
-        return _euros(value)
+    def money(self, value: Decimal, decimals: int = 2) -> str:
+        return _euros(value, decimals)
+
+    def price(self, value: Decimal) -> str:
+        return self.money(value, price_decimals(value))
 
     quantity_with_unit = False
 
@@ -135,12 +139,14 @@ class _TableLayout(Layout):
             case "code":
                 return [line.code]
             case "quantity":
+                if line.quantity is None:
+                    return [line.unit if self.quantity_with_unit else ""]
                 quantity = es_quantity(line.quantity)
                 return [f"{quantity} {line.unit}" if self.quantity_with_unit else quantity]
             case "unit":
                 return [line.unit]
             case "unit_price":
-                return [self.money(line.unit_price)] if line.unit_price is not None else [""]
+                return [self.price(line.unit_price)] if line.unit_price is not None else [""]
             case "discount":
                 return [f"{es_percent(line.discount)} %"] if line.discount is not None else [""]
             case "vat":
@@ -192,6 +198,17 @@ class _TableLayout(Layout):
                 anchor, y - 11, column.title, font=BOLD, size=7.5, color=color, align=column.align
             )
             x += column.width
+
+
+def _price_list_columns(*, code: float | None, description: float) -> list[Column]:
+    """Una tarifa: precio de cada artículo por unidad, sin cantidad ni importe."""
+    columns = [] if code is None else [Column("code", "Ref.", code)]
+    return [
+        *columns,
+        Column("description", "Artículo", description),
+        Column("unit", "Unidad", 75, "center"),
+        Column("unit_price", "Precio", 90, "right"),
+    ]
 
 
 def _priced_columns(
@@ -263,7 +280,17 @@ class ClassicTable(_TableLayout):
         return y - 4
 
     def columns(self, doc: PrintedDocument) -> list[Column]:
+        code = 60.0 if doc.prints_codes else None
+        if doc.price_list:
+            return _price_list_columns(code=code, description=340 - (code or 0))
         if not doc.priced:
+            if code is not None:
+                return [
+                    Column("code", "Ref.", code),
+                    Column("description", "Concepto", 330 - code),
+                    Column("quantity", "Cantidad", 85, "right"),
+                    Column("unit", "Unidad", 90, "center"),
+                ]
             return [
                 Column("description", "Concepto", 330),
                 Column("quantity", "Cantidad", 85, "right"),
@@ -271,13 +298,14 @@ class ClassicTable(_TableLayout):
             ]
         return _priced_columns(
             doc,
-            description=235,
+            code=code,
+            description=235 - (code or 0),
             quantity=45,
             unit=35,
             price=65,
             discount=40,
             amount=85,
-            titles={},
+            titles={"code": "Ref."},
         )
 
     def table_header(self, p: Painter, y: float, columns: list[Column]) -> float:
@@ -472,8 +500,8 @@ _ZEBRA: RGB = (0.94, 0.95, 0.96)
 class GenericSoftware(_TableLayout):
     name = LayoutName.GENERIC_SOFTWARE
 
-    def money(self, value: Decimal) -> str:
-        return es_amount(value)
+    def money(self, value: Decimal, decimals: int = 2) -> str:
+        return es_amount(value, decimals)
 
     row_size = 8.0
     row_leading = 10.0
@@ -524,6 +552,8 @@ class GenericSoftware(_TableLayout):
         return y - 4
 
     def columns(self, doc: PrintedDocument) -> list[Column]:
+        if doc.price_list:
+            return _price_list_columns(code=60, description=280)
         if not doc.priced:
             return [
                 Column("code", "Código", 60),
@@ -550,7 +580,7 @@ class GenericSoftware(_TableLayout):
         )
 
     def cell(self, line: PrintedLine, column: Column) -> list[str]:
-        if column.key == "quantity":
+        if column.key == "quantity" and line.quantity is not None:
             return [es_quantity(line.quantity, decimals=2)]
         return super().cell(line, column)
 
@@ -637,15 +667,15 @@ class GenericSoftware(_TableLayout):
 # ------------------------------------------------------------------ texto sin tabla
 
 
-def _plain_money(value: Decimal) -> str:
-    return f"{es_plain_amount(value)} euros"
+def _plain_money(value: Decimal, decimals: int = 2) -> str:
+    return f"{es_plain_amount(value, decimals)} euros"
 
 
 class PlainText(_TableLayout):
     name = LayoutName.PLAIN_TEXT
 
-    def money(self, value: Decimal) -> str:
-        return _plain_money(value)
+    def money(self, value: Decimal, decimals: int = 2) -> str:
+        return _plain_money(value, decimals)
 
     row_size = 9.5
     row_leading = 12.5
@@ -693,13 +723,15 @@ class PlainText(_TableLayout):
     def cells(
         self, doc: PrintedDocument, line: PrintedLine, columns: list[Column]
     ) -> dict[str, list[str]]:
+        if line.quantity is None:
+            raise ValueError("Una tarifa va en una maquetación con tabla.")
         quantity = f"{es_quantity(line.quantity)} {line.unit}"
         # Un concepto que ya acaba en punto no lleva además los dos puntos.
         lead = f"- {line.description}" + (" " if line.description.endswith(".") else ": ")
         if line.unit_price is None or line.amount is None:
             sentence = f"{lead}{quantity}."
         else:
-            parts = [f"{lead}{quantity} a {self.money(line.unit_price)}"]
+            parts = [f"{lead}{quantity} a {self.price(line.unit_price)}"]
             if line.discount is not None:
                 parts.append(f", con un descuento del {es_percent(line.discount)} %")
             if doc.multi_rate and line.vat_rate is not None:

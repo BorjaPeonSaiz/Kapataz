@@ -4,15 +4,13 @@ En su propio módulo, con su traducción: los esquemas de facturas y presupuesto
 no conocen las compras (RN-15).
 """
 
-import base64
-import binascii
 from datetime import date
 from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from kapataz.api.schemas.cursor import InvalidCursorError
+from kapataz.api.schemas.cursor import decode_cursor, encode_cursor
 from kapataz.api.schemas.documents import MoneyText
 from kapataz.application.ports.purchases import PurchaseCursor, PurchaseListItem
 from kapataz.application.use_cases.purchases.list_purchases import PurchasePage
@@ -21,8 +19,6 @@ from kapataz.domain.purchases.supplier import Supplier
 from kapataz.domain.purchases.totals import PurchaseTotals
 
 PurchaseKindValue = Literal["invoice", "delivery_note", "offer"]
-
-_CURSOR_SEPARATOR = "|"
 
 
 class PurchaseSupplierOut(BaseModel):
@@ -114,15 +110,12 @@ def _totals_out(totals: PurchaseTotals) -> PurchaseTotalsOut:
 
 
 def cursor_text(cursor: PurchaseCursor) -> str:
-    raw = f"{cursor.issue_date.isoformat()}{_CURSOR_SEPARATOR}{cursor.id}"
-    return base64.urlsafe_b64encode(raw.encode("ascii")).decode("ascii").rstrip("=")
+    return encode_cursor(cursor.issue_date.isoformat(), str(cursor.id))
 
 
 def cursor_in(text: str) -> PurchaseCursor:
-    try:
-        padded = text + "=" * (-len(text) % 4)
-        raw = base64.urlsafe_b64decode(padded.encode("ascii")).decode("ascii")
-        issue_date, purchase_id = raw.split(_CURSOR_SEPARATOR)
+    def build(parts: list[str]) -> PurchaseCursor:
+        issue_date, purchase_id = parts
         return PurchaseCursor(date.fromisoformat(issue_date), PurchaseDocumentId(UUID(purchase_id)))
-    except (ValueError, UnicodeError, binascii.Error) as error:
-        raise InvalidCursorError("El cursor no es válido.") from error
+
+    return decode_cursor(text, build)

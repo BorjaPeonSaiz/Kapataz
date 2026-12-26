@@ -6,15 +6,20 @@ from decimal import Decimal
 from synthetic.dates import long_date
 
 
-def es_amount(value: Decimal) -> str:
+def es_amount(value: Decimal, decimals: int = 2) -> str:
     """Importe con punto de miles y coma decimal: 1.234,56."""
-    text = f"{value:,.2f}"
+    text = f"{value:,.{decimals}f}"
     return text.replace(",", " ").replace(".", ",").replace(" ", ".")
 
 
-def es_plain_amount(value: Decimal) -> str:
+def es_plain_amount(value: Decimal, decimals: int = 2) -> str:
     """Importe sin separador de miles: 1234,56."""
-    return f"{value:.2f}".replace(".", ",")
+    return f"{value:.{decimals}f}".replace(".", ",")
+
+
+def price_decimals(value: Decimal) -> int:
+    """Decimales de un precio unitario: dos, o cuatro si no es de céntimos justos (0,1234)."""
+    return 2 if value == value.quantize(Decimal("0.01")) else 4
 
 
 def es_quantity(value: Decimal, *, decimals: int | None = None) -> str:

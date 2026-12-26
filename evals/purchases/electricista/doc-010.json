@@ -1,0 +1,141 @@
+{
+  "schema_version": "1.3.0",
+  "id": "purchases/electricista/doc-010",
+  "professional": "electricista",
+  "pdf": "samples/purchases/electricista/doc-010.pdf",
+  "document_type": "albaran_proveedor",
+  "layout": "programa_generico",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Eloy Ortuño Carballo",
+      "tax_id": "13778125K",
+      "address": "Alameda de Gisela Cervera, 94, 5.º dcha., 39770 Laredo (Cantabria)"
+    },
+    "customer": {
+      "name": "Sara Batlle Cardona",
+      "tax_id": "39579038V",
+      "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "ALB-26/1622",
+    "date": "2026-02-18",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+      {
+        "concept": "Interruptor diferencial 40 A 30 mA",
+        "item_reference": "MB-8424",
+        "quantity": "9",
+        "unit": "ud",
+        "unit_price": "40.55",
+        "discount": null,
+        "amount": "364.95",
+        "vat_rate": null
+      },
+      {
+        "concept": "Placa de portero automático",
+        "item_reference": "KB-9657",
+        "quantity": "4",
+        "unit": "ud",
+        "unit_price": "163.81",
+        "discount": null,
+        "amount": "655.24",
+        "vat_rate": null
+      },
+      {
+        "concept": "Magnetotérmico 16 A",
+        "item_reference": "BR-8653",
+        "quantity": "12",
+        "unit": "ud",
+        "unit_price": "8.34",
+        "discount": null,
+        "amount": "100.08",
+        "vat_rate": null
+      },
+      {
+        "concept": "Cable H07V-K 6 mm²",
+        "item_reference": "TK-3958",
+        "quantity": "150",
+        "unit": "m",
+        "unit_price": "1.48",
+        "discount": null,
+        "amount": "222.00",
+        "vat_rate": null
+      }
+    ],
+    "vat_breakdown": [],
+    "reverse_charge": false,
+    "base": null,
+    "vat_rate": null,
+    "vat_amount": null,
+    "withholding": null,
+    "guarantee": null,
+    "total": null,
+    "amount_due": null
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Eloy Ortuño Carballo",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "13778125K",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda de Gisela Cervera, 94, 5.º dcha., 39770 Laredo (Cantabria)",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "39579038V",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "466 43 77 10",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "eloyortunocarballo@correo.example",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

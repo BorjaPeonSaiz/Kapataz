@@ -6,14 +6,11 @@ Los importes salen y entran como texto decimal; aquí se pasan a ``Decimal`` y
 el dominio los valida (``InvalidAmountError`` → ``/problemas/importe-no-valido``).
 """
 
-import base64
-import binascii
 from collections.abc import Callable
-from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
-from kapataz.api.schemas.cursor import InvalidCursorError
+from kapataz.api.schemas.cursor import cursor_instant, decode_cursor, encode_cursor
 from kapataz.api.schemas.documents import (
     CorrectionRequest,
     CustomerOut,
@@ -56,9 +53,6 @@ from kapataz.domain.documents.review import ReviewReason
 from kapataz.domain.documents.source_document import SourceDocument
 from kapataz.domain.documents.unit_price import UnitPrice
 from kapataz.domain.purchases.supplier import Supplier
-
-_CURSOR_SEPARATOR = "|"
-
 
 # ---------------------------------------------------------------- salida
 
@@ -306,19 +300,12 @@ def _parsed[T](text: str | None, build: Callable[[Decimal], T]) -> T | None:
 
 
 def cursor_text(cursor: DocumentCursor) -> str:
-    raw = f"{cursor.uploaded_at.isoformat()}{_CURSOR_SEPARATOR}{cursor.id}"
-    return base64.urlsafe_b64encode(raw.encode("ascii")).decode("ascii").rstrip("=")
+    return encode_cursor(cursor.uploaded_at.isoformat(), str(cursor.id))
 
 
 def cursor_in(text: str) -> DocumentCursor:
-    try:
-        padded = text + "=" * (-len(text) % 4)
-        raw = base64.urlsafe_b64decode(padded.encode("ascii")).decode("ascii")
-        uploaded_at, document_id = raw.split(_CURSOR_SEPARATOR)
-        at = datetime.fromisoformat(uploaded_at)
-        cursor = DocumentCursor(at, SourceDocumentId(UUID(document_id)))
-    except (ValueError, UnicodeError, binascii.Error) as error:
-        raise InvalidCursorError("El cursor no es válido.") from error
-    if at.tzinfo is None:
-        raise InvalidCursorError("El cursor no es válido.")
-    return cursor
+    def build(parts: list[str]) -> DocumentCursor:
+        uploaded_at, document_id = parts
+        return DocumentCursor(cursor_instant(uploaded_at), SourceDocumentId(UUID(document_id)))
+
+    return decode_cursor(text, build)

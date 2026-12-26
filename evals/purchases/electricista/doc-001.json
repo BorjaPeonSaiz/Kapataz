@@ -1,0 +1,157 @@
+{
+  "schema_version": "1.3.0",
+  "id": "purchases/electricista/doc-001",
+  "professional": "electricista",
+  "pdf": "samples/purchases/electricista/doc-001.pdf",
+  "document_type": "factura_proveedor",
+  "layout": "programa_generico",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Suministros Eléctricos Jáuregui S.L.",
+      "tax_id": "B39127386",
+      "address": "Acceso de Miguel Ángel Ferrán, 70, 39100 Santa Cruz de Bezana (Cantabria)"
+    },
+    "customer": {
+      "name": "Sara Batlle Cardona",
+      "tax_id": "39579038V",
+      "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "FV26-2813",
+    "date": "2026-02-20",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+      {
+        "concept": "Tubo corrugado de 20 mm",
+        "item_reference": "BF-2867",
+        "quantity": "450",
+        "unit": "m",
+        "unit_price": "0.4321",
+        "discount": null,
+        "amount": "194.45",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Luminaria LED de panel 60x60",
+        "item_reference": "KH-1004",
+        "quantity": "5",
+        "unit": "ud",
+        "unit_price": "32.1310",
+        "discount": null,
+        "amount": "160.66",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Cable H07V-K 6 mm²",
+        "item_reference": "LR-9636",
+        "quantity": "450",
+        "unit": "m",
+        "unit_price": "1.6332",
+        "discount": null,
+        "amount": "734.94",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Detector de presencia",
+        "item_reference": "LF-5769",
+        "quantity": "9",
+        "unit": "ud",
+        "unit_price": "25.2096",
+        "discount": null,
+        "amount": "226.89",
+        "vat_rate": "21"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "21",
+        "base": "1316.94",
+        "amount": "276.56"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "1316.94",
+    "vat_rate": "21",
+    "vat_amount": "276.56",
+    "withholding": null,
+    "guarantee": null,
+    "total": "1593.50",
+    "amount_due": "1593.50"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Suministros Eléctricos Jáuregui S.L.",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": [
+        "Suministros",
+        "Eléctricos"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "B39127386",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Acceso de Miguel Ángel Ferrán, 70, 39100 Santa Cruz de Bezana (Cantabria)",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "39579038V",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "495 64 57 52",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "pedidosjauregui@correo.example",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "iban",
+      "value": "ES82 0000 6398 4180 4359 8740",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

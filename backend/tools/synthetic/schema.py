@@ -1,4 +1,4 @@
-"""JSON Schema de la verdad de referencia de ``evals/extraction/`` (versión 1.2.0).
+"""JSON Schema de la verdad de referencia de ``evals/extraction/`` (versión 1.3.0).
 
 El generador lo escribe en ``evals/extraction/extraction.schema.v1.json``. Un
 cambio incompatible sube la versión mayor y cambia el nombre del fichero.
@@ -14,6 +14,13 @@ que el documento imprime tras «Trabajo:», «Obra:», «Asunto:» o «Descripci
 trabajo:», con un solo espacio entre palabras (``normalize_subject`` del dominio) y
 sin el punto con que cierra la frase la maqueta de texto corrido; ``null`` si no lo
 imprime. También es un cambio que solo añade: lo demás no cambia.
+
+La 1.3.0 (Bloque 9b) añade las tres clases de documento de un proveedor (RN-14,
+ADR-036), con su extracción (``_SUPPLIER_EXTRACTION``): los importes pueden faltar,
+el precio admite cuatro decimales, cada línea lleva la referencia del artículo y el
+NIF puede ser de otro país. Los que antes eran «otro» con una de esas clases tienen
+ahora la suya, y ``other`` queda para lo que de verdad se descarta. Admite además los
+documentos del lote de compras (``purchases/``) y dos motivos de revisión más.
 """
 
 from enum import StrEnum
@@ -27,7 +34,7 @@ from synthetic.model import (
     TrapTechnique,
 )
 
-SCHEMA_VERSION = "1.2.0"
+SCHEMA_VERSION = "1.3.0"
 SCHEMA_FILENAME = "extraction.schema.v1.json"
 SCHEMA_ID = "urn:kapataz:evals:extraction:schema:v1"
 
@@ -157,6 +164,70 @@ _EXTRACTION = _object(
     description="Campos de RF-IN-03 tal como los imprime el documento, errores incluidos.",
 )
 
+_SUPPLIER_PARTY = _object(
+    {
+        "name": {"type": "string", "minLength": 1},
+        "tax_id": _nullable({"type": "string", "pattern": r"^[A-Z0-9]{2,20}$"}),
+        "address": {"type": "string", "minLength": 1},
+    },
+    description="Como en un documento propio, pero el NIF puede ser un NIF-IVA de otro país.",
+)
+
+_SUPPLIER_LINE = _object(
+    {
+        "concept": {"type": "string", "minLength": 1},
+        "item_reference": {
+            **_nullable({"type": "string", "minLength": 1}),
+            "description": "Lo impreso en la columna del código o la referencia; null sin ella.",
+        },
+        "quantity": {
+            **_nullable(_DECIMAL),
+            "description": "Sin signo, también en una devolución. null en una tarifa.",
+        },
+        "unit": {"type": "string", "minLength": 1},
+        "unit_price": _nullable(
+            {
+                "type": "string",
+                "pattern": r"^-?\d+\.(\d{2}|\d{4})$",
+                "description": "Precio unitario, con dos o cuatro decimales; nunca float.",
+            },
+        ),
+        "discount": _nullable(_RATE),
+        "amount": _nullable(_AMOUNT),
+        "vat_rate": _nullable(_RATE),
+    },
+    description="Línea de un documento de un proveedor: precio e importe pueden faltar.",
+)
+
+_SUPPLIER_EXTRACTION = _object(
+    {
+        "issuer": _SUPPLIER_PARTY,
+        "customer": _SUPPLIER_PARTY,
+        "number": {"type": "string", "minLength": 1},
+        "date": _DATE,
+        "valid_until": _nullable(_DATE),
+        "due_date": _nullable(_DATE),
+        "subject": _SUBJECT,
+        "lines": {"type": "array", "minItems": 1, "items": _SUPPLIER_LINE},
+        "vat_breakdown": {
+            "type": "array",
+            "items": _object({"rate": _nullable(_RATE), "base": _AMOUNT, "amount": _AMOUNT}),
+            "description": "Vacío si el documento no lleva importes con IVA.",
+        },
+        "reverse_charge": {"type": "boolean"},
+        "base": _nullable(_AMOUNT),
+        "vat_rate": _nullable(_RATE),
+        "vat_amount": _nullable(_AMOUNT),
+        "withholding": _SHARE,
+        "guarantee": _SHARE,
+        "total": _nullable(_AMOUNT),
+        "amount_due": _nullable(_AMOUNT),
+    },
+    description="Lo impreso en un documento de un proveedor, que emite él (ADR-036).",
+)
+
+_DISCARDED_KINDS = [kind for kind in OtherKind if not kind.document_type.is_supplier]
+
 _SEEDED_ERROR: Json = {
     "type": "object",
     "additionalProperties": False,
@@ -210,7 +281,7 @@ _PERSONAL_ITEM = _object(
             "enum": list(HOLDERS),
             "description": (
                 "De quién es: el profesional, uno de sus clientes, un proveedor (en sus "
-                "albaranes y facturas) o un tercero (firmantes, administradores, personas "
+                "documentos) o un tercero (firmantes, administradores, personas "
                 "citadas en el texto)."
             ),
         },
@@ -219,7 +290,8 @@ _PERSONAL_ITEM = _object(
             "description": (
                 "Si está en el diccionario de la cuenta de evaluación: del profesional, "
                 "nombre, nombre comercial, NIF, domicilio, teléfono, email e IBAN; de cada "
-                "cliente, nombre, NIF y domicilio. Proveedores y terceros, nunca."
+                "cliente, nombre, NIF y domicilio; de los proveedores dados de alta (solo en "
+                "el lote de compras), lo mismo. Terceros, nunca."
             ),
         },
         "common_words": {
@@ -256,11 +328,11 @@ def extraction_schema() -> Json:
         **_object(
             {
                 "schema_version": {"const": SCHEMA_VERSION},
-                "id": {"type": "string", "pattern": r"^(holdout/)?[a-z]+/doc-\d{3}$"},
+                "id": {"type": "string", "pattern": r"^(holdout/|purchases/)?[a-z]+/doc-\d{3}$"},
                 "professional": {"enum": ["electricista", "albanil"]},
                 "pdf": {
                     "type": "string",
-                    "pattern": r"^samples/(holdout/)?[a-z]+/doc-\d{3}\.pdf$",
+                    "pattern": r"^samples/(holdout/|purchases/)?[a-z]+/doc-\d{3}\.pdf$",
                 },
                 "document_type": _enum(DocumentType),
                 "layout": _enum(Layout),
@@ -274,11 +346,20 @@ def extraction_schema() -> Json:
                     "items": _enum(ReviewReason),
                     "description": "Motivos por los que la ingesta lo deja en revisión (RF-IN-05).",
                 },
-                "extraction": _nullable(_EXTRACTION),
+                "extraction": {
+                    "anyOf": [_EXTRACTION, _SUPPLIER_EXTRACTION, {"type": "null"}],
+                    "description": (
+                        "La de un documento propio, la de uno de un proveedor (la única con "
+                        "item_reference en sus líneas) o null en un «otro»."
+                    ),
+                },
                 "other": _nullable(
                     _object(
-                        {"kind": _enum(OtherKind), "description": {"type": "string"}},
-                        description="Ni factura emitida ni presupuesto (RF-IN-02).",
+                        {
+                            "kind": {"type": "string", "enum": [k.value for k in _DISCARDED_KINDS]},
+                            "description": {"type": "string"},
+                        },
+                        description="Ni del profesional ni de un proveedor (RF-IN-02).",
                     ),
                 ),
                 "personal_data": _PERSONAL,

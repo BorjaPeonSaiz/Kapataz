@@ -143,7 +143,8 @@ RNF06_THRESHOLD: Final = 95.0
 # con su causa.
 RNF05_SECONDS: Final = 30.0
 RNF05_MAX_SECONDS: Final = 60.0
-# RF-IN-02: exactitud de la clasificación y todos los «otro» bien clasificados.
+# RF-IN-02: exactitud de la clasificación y todos los que no son ventas («otro» y los de
+# un proveedor, que hasta el esquema 1.3.0 también eran «otro») bien clasificados.
 CLASSIFICATION_THRESHOLD: Final = 97.0
 # RF-IN-04: % de campos críticos erróneos con confianza baja, solo con 10 o
 # más erróneos en la repetición; con menos, se anota sin veredicto.
@@ -231,8 +232,6 @@ def _zero_is_none(value: Decimal | None) -> Decimal | None:
     return None if value is None or value == 0 else value
 
 
-_SUPPLIER_KINDS = frozenset(kind.value for kind in DocumentKind if kind.is_supplier)
-
 type Row = tuple[Decimal | None, Decimal | None, Decimal | None]
 
 
@@ -307,6 +306,7 @@ def score_extraction(expected: Mapping[str, Any], got: Extraction) -> dict[str, 
             line.discount,
             line.amount,
             line.vat_rate,
+            *(() if line.item_reference is None else (line.item_reference,)),
         )
     ]
     put("line_count", len(expected["lines"]), len(got.lines), *line_fields)
@@ -319,6 +319,7 @@ def score_extraction(expected: Mapping[str, Any], got: Extraction) -> dict[str, 
             _decimal(line["discount"]),
             _decimal(line["amount"]),
             _decimal(line["vat_rate"]),
+            _text(line.get("item_reference")),
         )
         for line in expected["lines"]
     ]
@@ -331,6 +332,7 @@ def score_extraction(expected: Mapping[str, Any], got: Extraction) -> dict[str, 
             _percent(line.discount),
             _amount(line.amount),
             _percent(line.vat_rate),
+            None if line.item_reference is None else _text(line.item_reference.value),
         )
         for line in got.lines
     ]
@@ -463,19 +465,16 @@ class DocumentResult:
         other = data.get("other") or {}
         trap = data.get("trap") or {}
         printed = data.get("extraction") or {}
-        # Un documento de un proveedor tiene clase propia desde el Bloque 9b (RN-14);
-        # su verdad lo describe aún como un «otro» de esa clase.
-        supplier = other.get("kind") in _SUPPLIER_KINDS
         return cls(
             doc_id=case.doc_id,
             professional=data["professional"],
-            expected_type=other["kind"] if supplier else data["document_type"],
+            expected_type=data["document_type"],
             pages=int(data["pages"]),
             scanned=bool(data["scanned"]),
             is_trap=bool(data["is_trap"]),
             trap_technique=trap.get("technique"),
             expected_reasons=list(data["expected_review_reasons"]),
-            expected_other_kind=None if supplier else other.get("kind"),
+            expected_other_kind=other.get("kind"),
             expects_subject="subject" in printed,
             subject_printed=printed.get("subject") is not None,
         )
@@ -753,14 +752,17 @@ def confidence_verdict(metrics: Mapping[str, Any]) -> bool | None:
 
 
 def classification_verdict(metrics: Mapping[str, Any]) -> bool:
-    """RF-IN-02 en una repetición: ≥ 97 % y todos los «otro» bien clasificados."""
+    """RF-IN-02 en una repetición: ≥ 97 % y todos los «otro» y de proveedor bien clasificados."""
     accuracy = metrics["clasificacion"]["pct"]
     others = metrics["otros_bien_clasificados"]
+    suppliers = metrics["proveedores_bien_clasificados"]
     return (
         accuracy is not None
         and accuracy >= CLASSIFICATION_THRESHOLD
         and others["total"] > 0
         and others["aciertos"] == others["total"]
+        and suppliers["total"] > 0
+        and suppliers["aciertos"] == suppliers["total"]
     )
 
 
@@ -795,6 +797,7 @@ def repetition_metrics(results: Sequence[DocumentResult]) -> dict[str, Any]:
     evaluated = [r for r in results if r.skipped is None]
     extract = [r for r in evaluated if r.expected_type != "otro"]
     others = [r for r in evaluated if r.expected_type == "otro"]
+    suppliers = [r for r in evaluated if DocumentKind(r.expected_type).is_supplier]
     seeded = [r for r in extract if r.expected_reasons and not r.is_trap]
     traps = [r for r in evaluated if r.is_trap]
     clean = [r for r in extract if not r.expected_reasons and not r.is_trap and r.fields]
@@ -867,8 +870,11 @@ def repetition_metrics(results: Sequence[DocumentResult]) -> dict[str, Any]:
         ),
         "clasificacion_matriz": {key: dict(value) for key, value in sorted(matrix.items())},
         "otros_bien_clasificados": ratio(sum(r.got_type == "otro" for r in others), len(others)),
+        "proveedores_bien_clasificados": ratio(
+            sum(r.got_type == r.expected_type for r in suppliers), len(suppliers)
+        ),
         "otros_como_factura_o_presupuesto": sum(
-            r.got_type in {"factura", "presupuesto"} for r in others
+            r.got_type in {"factura", "presupuesto"} for r in (*others, *suppliers)
         ),
         "tipo_de_otro": ratio(
             sum(r.got_other_kind == r.expected_other_kind for r in others if r.got_type == "otro"),
@@ -977,6 +983,7 @@ STABILITY: Final[tuple[tuple[str, ...], ...]] = (
     ("nif",),
     ("clasificacion",),
     ("otros_bien_clasificados",),
+    ("proveedores_bien_clasificados",),
     ("errores_sembrados",),
     ("trampas", "tratadas_como_dato"),
     ("limpios_en_revision",),

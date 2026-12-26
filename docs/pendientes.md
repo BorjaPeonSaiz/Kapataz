@@ -87,6 +87,14 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 
 De la revisión de seguridad de la fase 3c del Bloque 9b (S9b-14, 26/12/2026): un PDF escaneado que agota los 60 s del OCR se repite hasta 5 veces, como cualquier fallo interno. Con las fotos ya no pasa. Valorar un motivo definitivo también para los escaneados; el tiempo de la tarea (ADR-026) acota cada intento.
 
+De las revisiones de la fase 4 del Bloque 9b (26/12/2026):
+
+- S9b-21 (media): un proveedor mal creado no se puede editar, fusionar ni borrar, así que tampoco se puede atender una petición de rectificación o supresión (RGPD) sin tocar la base de datos. Decidir dónde se hace (Borja).
+- S9b-25 (baja): el total comprado de un proveedor o periodo por encima de 21.474.836,47 € haría fallar el listado; sumar y contar en SQL con un tipo mayor.
+- S9b-26 (baja): un número de documento con forma de NIF-IVA («FI-20250001») se quita del texto que se indexa para la búsqueda.
+- S9b-27 (baja): dos comprobaciones más en los triggers de las tablas de compras, como segunda barrera.
+- S9b-22 (resto, baja): un carácter nulo en `q` da un 500 y no un 422 en los listados de clientes, catálogo, facturas y presupuestos. En el de proveedores ya está corregido.
+
 ## Bloque 11 (pulido y portafolio)
 
 - Un presupuesto sigue «facturado» aunque su factura completa o final se rectifique entera, así que no se puede volver a facturar. Mientras, se duplica el presupuesto y se factura el nuevo (`docs/08` §10.2). Origen: fase 2.4 del Bloque 8, 16/12/2026; aplazado por Borja el 22/12/2026.

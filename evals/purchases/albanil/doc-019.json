@@ -1,0 +1,125 @@
+{
+  "schema_version": "1.3.0",
+  "id": "purchases/albanil/doc-019",
+  "professional": "albanil",
+  "pdf": "samples/purchases/albanil/doc-019.pdf",
+  "document_type": "factura_proveedor",
+  "layout": "word_exportado",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [
+    "posible_duplicado"
+  ],
+  "extraction": {
+    "issuer": {
+      "name": "Adrián Montero Posada",
+      "tax_id": "71237763R",
+      "address": "Camino de Rosenda Carpio, 9, bajo, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+      "name": "Victoriano Garrido Sandoval",
+      "tax_id": "52381187K",
+      "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "number": "2025/040",
+    "date": "2025-02-26",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+      {
+        "concept": "Ayuda en obra, jornada de oficial",
+        "item_reference": null,
+        "quantity": "7",
+        "unit": "día",
+        "unit_price": "170.00",
+        "discount": null,
+        "amount": "1190.00",
+        "vat_rate": "21"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "21",
+        "base": "1190.00",
+        "amount": "249.90"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "1190.00",
+    "vat_rate": "21",
+    "vat_amount": "249.90",
+    "withholding": {
+      "rate": "1",
+      "amount": "11.90"
+    },
+    "guarantee": null,
+    "total": "1428.00",
+    "amount_due": "1428.00"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Adrián Montero Posada",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": [
+        "Montero",
+        "Posada"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "71237763R",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Camino de Rosenda Carpio, 9, bajo, 39300 Torrelavega (Cantabria)",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Victoriano Garrido Sandoval",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "52381187K",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "463 18 79 91",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "adrianmonteroposada@correo.example",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

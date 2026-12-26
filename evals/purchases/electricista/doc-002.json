@@ -1,0 +1,156 @@
+{
+  "schema_version": "1.3.0",
+  "id": "purchases/electricista/doc-002",
+  "professional": "electricista",
+  "pdf": "samples/purchases/electricista/doc-002.pdf",
+  "document_type": "factura_proveedor",
+  "layout": "tabla_clasica",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Material Ribes S.L.",
+      "tax_id": "B39114343",
+      "address": "Rambla de Albina Ramis, 25, 39400 Los Corrales de Buelna (Cantabria)"
+    },
+    "customer": {
+      "name": "Sara Batlle Cardona",
+      "tax_id": "39579038V",
+      "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "FV25-7718",
+    "date": "2025-01-24",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+      {
+        "concept": "Placa de portero automático",
+        "item_reference": "HP-7155",
+        "quantity": "12",
+        "unit": "ud",
+        "unit_price": "159.8740",
+        "discount": null,
+        "amount": "1918.49",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Cable H07V-K 2,5 mm²",
+        "item_reference": "GV-1696",
+        "quantity": "350",
+        "unit": "m",
+        "unit_price": "0.6998",
+        "discount": null,
+        "amount": "244.93",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Cuadro general de mando y protección",
+        "item_reference": "GL-7903",
+        "quantity": "7",
+        "unit": "ud",
+        "unit_price": "155.3790",
+        "discount": null,
+        "amount": "1087.65",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Foco empotrable LED",
+        "item_reference": "DT-8341",
+        "quantity": "4",
+        "unit": "ud",
+        "unit_price": "10.2965",
+        "discount": null,
+        "amount": "41.19",
+        "vat_rate": "21"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "21",
+        "base": "3292.26",
+        "amount": "691.37"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "3292.26",
+    "vat_rate": "21",
+    "vat_amount": "691.37",
+    "withholding": null,
+    "guarantee": null,
+    "total": "3983.63",
+    "amount_due": "3983.63"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Material Ribes S.L.",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": [
+        "Material"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "B39114343",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Rambla de Albina Ramis, 25, 39400 Los Corrales de Buelna (Cantabria)",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "39579038V",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "497 50 51 13",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "pedidosribes@correo.example",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "iban",
+      "value": "ES92 0000 0773 0620 7489 6703",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

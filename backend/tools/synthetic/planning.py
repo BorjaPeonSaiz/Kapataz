@@ -134,7 +134,7 @@ class DocumentPlanner:
         elif isinstance(item, InvoiceData):
             kind = DocumentType.INVOICE
         else:
-            kind = DocumentType.OTHER
+            kind = item.kind.document_type
         return DocumentSpec(
             doc_id=doc_id,
             trade=self.settings.trade,
@@ -228,7 +228,7 @@ def single_rate(spec: DocumentSpec) -> bool:
 
 def eligible_for(spec: DocumentSpec, kind: SeededErrorKind) -> bool:
     """Si el documento admite ese error sin mezclarlo con otro."""
-    if spec.trap is not None or spec.document_type is DocumentType.OTHER:
+    if spec.trap is not None or spec.other is not None:
         return False
     many_lines = len(spec.lines) >= _MIN_LINES_FOR_ERROR
     match kind:

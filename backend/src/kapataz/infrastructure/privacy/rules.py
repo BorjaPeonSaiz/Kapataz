@@ -30,7 +30,7 @@ from kapataz.application.ports.pseudonymizer import (
 from kapataz.domain.compatible_text import compatible_view, original_span
 from kapataz.domain.customers.tax_id import (
     TAX_ID_SHAPE,
-    normalize_printed_tax_id,
+    domestic_tax_id,
     printed_tax_id_spans,
     registered_tax_id_pattern,
 )
@@ -78,8 +78,8 @@ def tax_id_key(value: str) -> str:
     # La normalización común del dominio: la clave no decide tramos, solo
     # agrupa variantes del mismo NIF bajo un seudónimo. Los patrones de NIF
     # admiten los mismos separadores que el dominio, así que todas las formas
-    # impresas del mismo NIF dan la misma clave.
-    return f"nif:{normalize_printed_tax_id(_compatible(value))}"
+    # impresas del mismo NIF dan la misma clave, también la de su NIF-IVA.
+    return f"nif:{domestic_tax_id(_compatible(value))}"
 
 
 def phone_key(value: str) -> str:
@@ -532,7 +532,7 @@ IBAN_PATTERN = re.compile(
     r"(?![A-Za-z0-9])"
 )
 ACCOUNT_PATTERN = re.compile(r"(?<![\d\w])\d{4}[ \-]?\d{4}[ \-]?\d{2}[ \-]?\d{10}(?![\d\w])")
-# NIF escrito de corrido con su forma exacta (DNI, NIE, K/L/M y CIF): se
+# NIF escrito de corrido con su forma exacta (DNI, NIE, K/L/M, CIF y NIF-IVA): se
 # sustituye aunque el control no cuadre, porque un NIF mal escrito o mal leído
 # por el OCR sigue identificando a alguien. La forma es la del dominio.
 STRICT_TAX_ID_PATTERN = TAX_ID_SHAPE
@@ -550,9 +550,17 @@ _YEAR_GROUP = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
 _DECIMAL_TAIL = re.compile(r",\d")
 # Teléfono español de 9 cifras, con o sin prefijo, en cualquier agrupación. Se
 # admite el segmento 4, sin atribuir, que usan los datos sintéticos (ADR-020).
-# No se confunde con un importe: un importe lleva coma decimal.
+# No se confunde con un importe: un importe lleva coma decimal. Tampoco sigue
+# dentro de una fecha: en «EX-61870 02-02-2026», un número de factura y su fecha.
+# Con el año de dos cifras sí: «942 31-10-45» puede ser un teléfono, y ante la duda
+# se tapa.
+_DATE_AFTER_SPACE = (
+    r"\s(?:(?:0?[1-9]|[12]\d|3[01])(?P<sep>[.\-])(?:0?[1-9]|1[0-2])(?P=sep)(?:19|20)\d{2}"
+    r"|(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))(?!\d)"
+)
 PHONE_PATTERN = re.compile(
-    r"(?<![\w+])(?:(?:\+|00)34[\s.\-]?)?[4-9](?:[\s.\-]?\d){8}(?![\w])(?!,\d)"
+    rf"(?<![\w+])(?:(?:\+|00)34[\s.\-]?)?[4-9](?:(?!{_DATE_AFTER_SPACE})[\s.\-]?\d){{8}}"
+    r"(?![\w])(?!,\d)"
 )
 INTERNATIONAL_PHONE_PATTERN = re.compile(r"(?<![\w+])\+(?!34)\d{1,3}(?:[\s.\-]?\d){6,12}(?!\w)")
 

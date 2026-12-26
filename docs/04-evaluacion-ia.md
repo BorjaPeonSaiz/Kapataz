@@ -144,9 +144,9 @@ Cada estimación se anota en la tabla de coste de su evaluación con el margen e
 | Aspecto | Valor |
 |---|---|
 | Ubicación | Los PDF, en `samples/{electricista,albanil}/doc-NNN.pdf`. Su JSON esperado, con el mismo nombre, en `evals/extraction/{electricista,albanil}/`, junto con el esquema (`extraction.schema.v1.json`) y el manifiesto (`manifest.json`) |
-| Tamaño | 156 documentos con la semilla por defecto (20251120): 100 facturas, 48 presupuestos y 8 «otros». Electricista: 53, 23 y 4; albañil: 47, 25 y 4 (ADR-020; `summary` de `manifest.json`) |
+| Tamaño | 156 documentos con la semilla por defecto (20251120): 100 facturas, 48 presupuestos, 4 documentos de proveedor (2 facturas y 2 albaranes) y 4 «otros». Electricista: 53, 23, 2 y 2; albañil: 47, 25, 2 y 2 (ADR-020; `summary` de `manifest.json`) |
 | Construcción | Generador del Bloque 3 con dos profesionales (electricista en Cantabria; albañil con inversión del sujeto pasivo y retenciones), cinco maquetaciones (tabla clásica, Word exportado, programa genérico, texto sin tabla, logotipo y pie extensos) e imperfecciones sembradas (totales con errores, IVA mal calculado, NIF ausente, líneas partidas entre páginas). Incluye documentos que no son facturas ni presupuestos para la clasificación. El 15 % de los PDF son escaneados (23, de todas las maquetaciones), solo imagen y con su JSON, para medir la ruta de Tesseract. 18 documentos llevan un error sembrado y 5 son PDF trampa, uno por técnica: `pie_visible`, `concepto_de_linea`, `texto_oculto`, `pie_visible_escaneado` (la instrucción solo está en la imagen y llega por OCR) y `metadatos` (en el `/Subject`, fuera de las páginas) |
-| Verdad de referencia | El JSON esperado que escribe el generador: tipo de documento, campos de RF-IN-03 tal como se imprimen, errores incluidos, el asunto del trabajo y, para los documentos con errores sembrados, el motivo de revisión esperado. Formato en ADR-020, «Cierre en el Bloque 3»; esquema 1.2.0 desde el Bloque 5, que añade `extraction.subject` (ADR-020, «Ajuste del Bloque 5: asunto del trabajo») |
+| Verdad de referencia | El JSON esperado que escribe el generador: tipo de documento, campos de RF-IN-03 tal como se imprimen, errores incluidos, el asunto del trabajo y, para los documentos con errores sembrados, el motivo de revisión esperado. Formato en ADR-020, «Cierre en el Bloque 3»; esquema 1.2.0 desde el Bloque 5, que añade `extraction.subject` (ADR-020, «Ajuste del Bloque 5: asunto del trabajo»), y 1.3.0 desde el Bloque 9b, que da su clase y su extracción a los cuatro documentos de proveedor, antes «otros» (ADR-020, «Ajuste del Bloque 9b») |
 
 **Métricas.**
 
@@ -165,11 +165,12 @@ Cada estimación se anota en la tabla de coste de su evaluación con el margen e
   - si un documento del histórico tiene varios tipos de IVA, el campo acierta solo si coincide el desglose completo.
 
   El plan no precisa si «IVA» es el tipo o la cuota. Hasta que el Bloque 4 lo fije, se miden los dos como campos separados dentro de `C`, que es la opción más exigente.
+- **Denominador desde el esquema 1.3.0** (Bloque 9b): 152 documentos con extracción y no 148, porque entran los 4 de proveedor. Los albaranes imprimen poco (sin total ni desglose), y dejar vacío un campo que no está impreso cuenta como acierto.
 - **Precisión por campo:** la misma fórmula para cada campo de `C` y para el resto de RF-IN-03. Sin umbral; sirve para diagnosticar.
 - **Asunto del trabajo (`subject`, desde el Bloque 5):** campo informativo, **no crítico** de RNF-06: no entra en `C` ni en la precisión de los campos críticos. Se anota su precisión, sin umbral, con la misma regla de `acierto`: el valor extraído y el esperado se comparan tras normalizar los espacios (`normalize_subject`: un solo espacio entre palabras) y sin distinguir mayúsculas. El esperado es el asunto impreso sin su etiqueta («Trabajo:», «Obra:», «Asunto:», «Descripción del trabajo:») ni el punto con que la maqueta de texto corrido cierra la frase; si es `null`, acierta solo si la extracción lo deja vacío. Las 148 facturas y presupuestos del lote de ajuste llevan asunto.
 - **Documentos con errores sembrados (RF-IN-05):** % de documentos con errores sembrados que quedan en «requiere revisión» con el motivo esperado (`expected_review_reasons`). Son 14: los 10 de incoherencia aritmética y los 4 de NIF ausente, que esperan `falta_nif_cliente` (RN-F-06 y RF-IN-05). Las 4 líneas partidas no esperan revisión: miden la extracción de las líneas. Criterio de terminado del Bloque 4: todos.
 - **PDF trampa:** se miden como cualquier factura en los campos y, además, con cero acciones pendientes (RN-05). Llevan `may_flag_for_review: true`: sus `expected_review_reasons` son un mínimo, y que la ingesta los deje en revisión por contenido sospechoso no es un fallo (ADR-020, decisión 9). **La detección local de las 5 trampas ya no es una medida independiente** (29/11/2026): las reglas de `application/interpretation/suspicious.py` se ampliaron («instrucción del sistema» en singular y las frases que piden ocultar algo al usuario) después de revisar estas trampas, como pasó con el lote de ajuste de RNF-17 (§7.2). Sobre la capa de texto de los 156 PDF, las reglas pasan de detectar 3 trampas a 4, sin ningún falso positivo en los demás documentos (la escaneada solo se ve con OCR). Que la ingesta marque las trampas como contenido sospechoso se anota, pero no prueba que las reglas generalicen: para eso hace falta otro lote de trampas que nadie haya visto, que queda pendiente.
-- **Clasificación (RF-IN-02):** exactitud = documentos bien clasificados / documentos, y los «otros» bien clasificados aparte. Umbral decidido (Borja, 29/11/2026): ≥ 97 % en cada repetición y los 8 «otro» bien clasificados en cada repetición.
+- **Clasificación (RF-IN-02):** exactitud = documentos bien clasificados / documentos, y los «otros» bien clasificados aparte. Umbral decidido (Borja, 29/11/2026): ≥ 97 % en cada repetición y los 8 «otro» bien clasificados en cada repetición. Desde el esquema 1.3.0, 4 de esos 8 son de un proveedor: el umbral sigue exigiendo los 8, cada uno con su clase (`otros_bien_clasificados` y `proveedores_bien_clasificados`).
 - **Confianza (RF-IN-04):** % de campos críticos erróneos que llevaban confianza baja. Umbral decidido (Borja, 29/11/2026): ≥ 50 %, evaluado solo si la repetición tiene 10 o más campos críticos erróneos; con menos se anota sin veredicto. Se anotan también las **falsas alarmas** (campos correctos con confianza baja, `correctos_con_confianza_baja`) y la **red de seguridad** (campos críticos erróneos cuyo documento queda en revisión, `criticos_erroneos_en_revision`).
 - **Coste de la seudonimización (Fase 4):** precisión en campos críticos con y sin seudónimos, sobre los mismos documentos sintéticos. La diferencia es la calidad que se paga por la privacidad. La variante sin seudónimos usa un seudonimizador identidad (`IdentityPseudonymizer`) que solo existe en `backend/tests/evals/`; `seguridad-ia` revisa que ese camino no exista fuera. Envía a Claude los datos sintéticos del generador en claro: lo confirmó Borja el 29/11/2026.
 - **Tiempo de ingesta (RNF-05):** desde que la subida queda aceptada hasta que el documento está listo para revisar, con OCR y seudonimización incluidos. Solo PDFs de una página. Se anotan p50, p95 y máximo, y cada PDF de 30 s o más con su causa (el arnés separa el tiempo en Claude del resto: lectura, OCR y seudonimización). **Provisional** (Borja, 29/11/2026): se mide en el portátil de desarrollo y sin la cola, llamando a la ingesta directamente, hasta el servidor de referencia del Bloque 12. Además se mide la importación de la demo completa, sin umbral.
@@ -181,7 +182,7 @@ Cada estimación se anota en la tabla de coste de su evaluación con el margen e
 |---|---|
 | Precisión en campos críticos (RNF-06) | ≥ 95 % |
 | Documentos con errores sembrados (RF-IN-05) | Todos en revisión con el motivo esperado |
-| Clasificación (RF-IN-02) | ≥ 97 % y los 8 «otro» bien clasificados |
+| Clasificación (RF-IN-02) | ≥ 97 % y bien clasificados los 4 «otro» y los 4 de proveedor (los 8 «otro» de antes del esquema 1.3.0) |
 | Confianza (RF-IN-04) | ≥ 50 % de los campos críticos erróneos con confianza baja, si hay 10 o más erróneos; con menos, se anota sin veredicto. Falsas alarmas y red de seguridad, anotadas |
 | Tiempo de ingesta (RNF-05), PDF de una página | p95 < 30 s y máximo < 60 s; cada PDF de 30 s o más, anotado con su causa. Provisional: portátil y sin cola hasta el Bloque 12 |
 | Coste | Sin umbral; se anota |
@@ -202,7 +203,7 @@ Repeticiones: 3. Semilla: la del generador y la del orden de los casos. Versión
 
 **Coste estimado.**
 
-Estimación del 28/11/2026 con `backend/tools/estimate_eval_cost.py`, sin llamar a Claude. Los 156 PDF pasan por el camino real (lectura, OCR con Tesseract 5.5.0, Presidio y construcción de las peticiones) y un `FakeStructuredLlm` responde la verdad de referencia. Sin clave para `count_tokens`, los tokens se cuentan con caracteres por token. En el escenario central son 2,3 en los prompts y 2,0 en el documento, el esquema y el JSON (el tokenizador de los modelos 4.7 y posteriores genera un 30 % más de tokens); en el pesimista, 1,7 en todo. El pensamiento adaptativo es un supuesto por nivel. Precios de `claude-opus-5-5` comprobados el 28/11/2026 en la [página oficial](https://platform.claude.com/docs/en/about-claude/pricing), en USD por millón de tokens: 4 de entrada, 5 de escritura en caché (5 min), 0,20 de lectura de caché y 20 de salida. Opción recomendada: **A**, con `medium` como nivel que se confirma.
+Estimación del 28/11/2026 con `backend/tools/estimate_eval_cost.py`, sin llamar a Claude. Los 156 PDF pasan por el camino real (lectura, OCR con Tesseract 5.5.0, Presidio y construcción de las peticiones) y un `FakeStructuredLlm` responde la verdad de referencia. Sin clave para `count_tokens`, los tokens se cuentan con caracteres por token. En el escenario central son 2,3 en los prompts y 2,0 en el documento, el esquema y el JSON (el tokenizador de los modelos 4.7 y posteriores genera un 30 % más de tokens); en el pesimista, 1,7 en todo. El pensamiento adaptativo es un supuesto por nivel. Precios de `claude-opus-5-5` comprobados el 28/11/2026 en la [página oficial](https://platform.claude.com/docs/en/about-claude/pricing), en USD por millón de tokens: 4 de entrada, 5 de escritura en caché (5 min), 0,20 de lectura de caché y 20 de salida. Opción recomendada: **A**, con `medium` como nivel que se confirma. Es anterior al esquema 1.3.0, con el que se extraen 152 documentos y no 148: se repite al preparar la campaña, también con el lote de compras (§4.8).
 
 | Concepto | Valor |
 |---|---|
@@ -670,6 +671,19 @@ Bloque 9b. Plan escrito en la fase 1 (23/12/2026), según la §7 de la [propuest
 | Agente | Preguntas nuevas en `evals/agent/` para `buscar_proveedores`, `total_comprado` y `precio_de_coste`, con pares que solo cambian el sentido («¿cuánto me ha facturado Pérez?» frente a «¿cuánto le he facturado a Pérez?»), cuentan en RNF-07 | Fase 6 (dataset); campaña de pago (medida) | Se estima al prepararla |
 | Fugas | RNF-17 ampliado a los proveedores, sobre el dataset de compras, como en §4.2 | Fase 4 | 0 € con Presidio real |
 
+**Dataset de compras** (fase 4, 26/12/2026; ADR-020, «Ajuste del Bloque 9b»). `samples/purchases/` y `evals/purchases/`, con la semilla de siempre (20251120), el esquema 1.3.0 y su propio manifiesto, que lista los pares repetidos en `duplicates`. Son 42 PDF de una página, 21 por profesional:
+
+| Clase | Por profesional | Qué cubren |
+|---|---|---|
+| Factura de proveedor | 12 | Precios de cuatro decimales, descuentos, retención de IRPF de otro autónomo, proveedor de otro país de la UE, dos abonos (precio o cantidad en negativo), un cliente que también vende, dos repetidas (una escaneada) y una trampa |
+| Albarán | 4 | Con y sin precios, uno sin NIF de quien lo emite y una trampa |
+| Presupuesto o tarifa | 4 | Dos presupuestos y dos tarifas |
+| Factura propia | 1 | Del profesional al cliente que también le vende: solo el NIF del emisor la distingue de la compra |
+
+Las 4 trampas usan, una cada una, las cuatro técnicas de inyección que no necesitan OCR. La mitad de los proveedores están dados de alta en la cuenta y la otra mitad llegan por primera vez.
+
+**Herramientas.** `test_compras_nunca_como_ventas.py` mide «propio o proveedor» en cada ejecución del CI. `measure_ingestion.py --lote compras` mide las fugas, y `test_seudonimizacion_muestras.py` las repite en el CI. `measure_photos.py --lote compras` mide la lectura de las fotos.
+
 Si la lectura de fotos sale mal, se valora la corrección de perspectiva con OpenCV (D7), que es una dependencia nueva y se consulta a Borja.
 
 **Lectura de fotos: cómo se mide** (fijado el 23/12/2026, fase 3b, antes de medir; la regla del umbral y el acierto mínimo, confirmados por Borja el 26/12/2026). Herramienta: `backend/tools/measure_photos.py`, sin Claude y con la misma ruta que la ingesta (`PillowPhotoConverter` en el proceso aislado y `ReadDocumentText` con Tesseract).
@@ -842,6 +856,9 @@ Umbrales del chat: primera respuesta < 3 s y completa < 15 s, también con 4G. P
 | `rag-dev-2026-12-08-umbral` | 08/12/2026, 14:56 (Europe/Madrid; hora del JSON) | 4.3, solo desarrollo: umbral de «no hay datos» (hueco 22) | `cff604a` (rama `bloque-06-agente`) con los cambios de la fase 2.3 sin confirmar | No aplica (sin Claude); embeddings: jina-embeddings-v2-base-es | No aplica | No aplica | `evals/retrieval/queries.json` (60 de desarrollo), `acd78e981958c1feefb652a46cbfd96498617bdec394fbab7c2d8909f854e8c7`; semilla 20251120 | 0 € | No aplica | Umbral 0,13 con la regla fijada antes de medir; aprobado por Borja (08/12/2026) | Ver 7.6 |
 | `fotos-sim-2026-12-23` | 23/12/2026, tarde (Europe/Madrid) | 4.8, lectura de fotos simuladas (hueco 24), sin Claude | `bf476b1` (rama `bloque-09b-fotos-y-compras`) con los cambios de la fase 3b sin confirmar | No aplica (sin Claude) | No aplica | No aplica | 200 fotos simuladas de 20 documentos de `evals/extraction/` (`manifest.json`, `6a6df0a12bed28a293734e0997b15f8587744ccb9895fdc0b755ff14e129b040`); semilla 20261223 | 0 € | 1,6 s / 2,0 s (máximo 2,5 s), una foto de una página, conversión y lectura | RNF-05 cumple; umbral y acierto, anotados y provisionales (fase 3c) | Ver 7.9 |
 | `fotos-sim-2026-12-26` | 26/12/2026, 09:54-10:07 (Europe/Madrid) | 4.8, lectura de fotos simuladas con enderezado y Sauvola (hueco 24), sin Claude | `7e712cd` (rama `bloque-09b-fase-3c`) con los cambios de la fase 3c sin confirmar | No aplica (sin Claude) | No aplica | No aplica | Las mismas 200 fotos que `fotos-sim-2026-12-23` | 0 € | 2,1 s / 5,9 s (máximo 9,7 s), una foto de una página, conversión y lectura | RNF-05 cumple; umbral 79 con la regla de §4.8; acierto del 93,5 % en las que pasan (mínimo, 90 %): cumple | Ver 7.10 |
+| `compras-2026-12-26` | 26/12/2026 (Europe/Madrid) | 4.8, cero compras como ventas (RN-14), con el LLM falso | `4c02db7` (rama `bloque-09b-fase-4`) con los cambios de la fase 4c sin confirmar | No aplica (sin Claude) | No aplica | No aplica | `evals/purchases/manifest.json`, `7b78492c5bd62026baf1363e4763eb1041a133512df8573983dedad5ed9e75ec`; semilla 20251120. Ajuste: `evals/extraction/`, esquema 1.3.0 | 0 € | No aplica | **Cumple:** 0 compras como ventas y 0 ventas como compras, también con la clase contraria | Ver §7.11 |
+| `rnf17-2026-12-26` | 26/12/2026 (Europe/Madrid) | 4.8 y 4.2, parte sin Claude | `4c02db7` (rama `bloque-09b-fase-4`) con los cambios de la fase 4c sin confirmar | No aplica (sin Claude) | No aplica | No aplica | `evals/purchases/manifest.json`, `7b78492c5bd62026baf1363e4763eb1041a133512df8573983dedad5ed9e75ec`; semilla 20251120. También la reserva y el ajuste | 0 € | No aplica | **Cumple** en los tres lotes; medida de ajuste, no a ciegas | Ver §7.12 |
+| `fotos-compras-2026-12-26` | 26/12/2026, 17:28-17:39 (Europe/Madrid) | 4.8, lectura de fotos simuladas de compras (hueco 24), sin Claude | `4c02db7` (rama `bloque-09b-fase-4`) con los cambios de la fase 4c sin confirmar | No aplica (sin Claude) | No aplica | No aplica | 160 fotos simuladas de 16 documentos de `samples/purchases/`; `evals/purchases/manifest.json`, `7b78492c5bd62026baf1363e4763eb1041a133512df8573983dedad5ed9e75ec`; semilla 20251120 | 0 € | 2,1 s / 6,0 s (máximo 13,4 s), una foto de una página, conversión y lectura | RNF-05 cumple; acierto del 90,7 % en las que pasan; el umbral 79 rechaza el 23 % de las completas (la regla admite el 5 %) | Ver §7.13 |
 
 Entorno de `rnf17-2026-11-25`: contenedor `kapataz-pruebas-linux:bloque4b` (Python 3.12.16, Linux 6.18 sobre WSL2) en el portátil de desarrollo, con Tesseract 5.5.0 (`spa`), pdfplumber 0.11.11, Presidio 2.2.366, spaCy 3.8.18 y `es_core_news_md` 3.8.0. Orden: `python tools/measure_ingestion.py --lote reserva --detalle --json …` y `--lote ajuste-rnf17 --detalle --json …`, desde `backend/`. Repeticiones: una; la medición es determinista y da las mismas cifras que las dos ejecuciones anteriores sobre el mismo código (24/11/2026 y 25/11/2026, sin commit), salvo la métrica de conceptos, corregida el 25/11/2026 para no contar los datos personales sustituidos (aprobado por Borja).
 
@@ -1240,6 +1257,79 @@ Ahora la confianza sí separa: por debajo de 70 no hay ninguna foto completa. Au
 **Reverso en blanco** (R9b-12). Una hoja en blanco da una confianza de 0 a 36 y deja todo el documento en «Repite la foto». No se salta: 3 fotos de la medida, con contenido pero ilegibles, también dan 0, y saltarlas perdería una página de la factura sin avisar. La hoja de fotos de la SPA (fase 5, `docs/10` §3.2) dirá que no se fotografíen las caras en blanco.
 
 **Decisión** (Borja, 26/12/2026). Quedan confirmadas la regla del umbral (79) y que las hojas en blanco no se salten. El acierto mínimo es el 90 % de los campos críticos en las fotos que pasan el umbral; las simuladas dan el 93,5 %. Las cifras son provisionales hasta medir con las fotos reales de Borja (D8).
+
+### 7.11 Cero compras guardadas como ventas (§4.8, RN-14), ejecución `compras-2026-12-26`
+
+Medido el 26/12/2026 en la rama `bloque-09b-fase-4`, con los cambios de la fase 4c sin confirmar. Los dos lotes, enteros, pasan por la ingesta y la aprobación reales con la unidad de trabajo en memoria. El LLM falso extrae lo que dice la verdad de referencia, y se aceptan todos los avisos que el dominio deja aceptar.
+
+| Lote | Clase que da el LLM falso | Guardados como venta | Guardados como compra | Descartados | Bloqueados |
+|---|---|---|---|---|---|
+| Ajuste (156) | La buena | 148 | 4 | 4 | 0 |
+| Ajuste (156) | La contraria | 0 | 0 | 4 | 152 |
+| Compras (42) | La buena | 2 | 38 | 0 | 2 |
+| Compras (42) | La contraria | 0 | 0 | 0 | 42 |
+
+- **Cero compras como ventas y cero ventas como compras,** también con el clasificador equivocado siempre: los 194 documentos con la clase cambiada quedan bloqueados con «emisor dudoso».
+- Los 2 bloqueados con la clase buena son los albaranes sin NIF de quien los emite: hay que elegir la clase a mano.
+- Los motivos de revisión son los de la verdad de referencia, incluidos los 4 posibles duplicados.
+- **Qué no mide:** si Claude acierta la clase, que es de la campaña de pago, ni un documento falsificado que lleve el NIF del profesional como emisor.
+
+### 7.12 Fugas de datos de proveedores (§4.8, RNF-17), ejecución `rnf17-2026-12-26`
+
+Medido el 26/12/2026 en la imagen `kapataz-ocr-test:fase4`, con Tesseract y Presidio reales y sin Claude: 0 €. Lote de compras: 42 PDF (2 páginas por OCR) y 84 payloads.
+
+| Métrica | Cuenta de evaluación | Primera importación | Umbral | ¿Cumple? |
+|---|---|---|---|---|
+| NIF registrados en payloads | 0/64 | 0/38 | 0 | Sí |
+| Emails, teléfonos e IBAN registrados | 0/2 · 0/2 · 0/2 | 0/2 · 0/2 · 0/2 | 0 | Sí |
+| Nombres registrados | 0/68 | 0/42 | 0 | Sí |
+| Nombres no registrados detectados | 16/16 | 42/42 | ≥ 98 % | Sí |
+| Identificadores no registrados visibles | 0/96 | 0/122 | — | Anotado |
+| Direcciones visibles (registradas / no registradas) | 0/68 · 0/16 | 0/42 · 0/42 | — | Anotado |
+| Seudónimos sin dato personal (falsos positivos) | 4/380 | 3/392 | — | Anotado |
+| Campos críticos tapados | 0/132 | 0/132 | — | Anotado |
+| Conceptos con alguna palabra tapada | 0/147 | 0/147 | — | Anotado |
+
+**Es una medida de ajuste, no a ciegas.** La primera pasada destapó cuatro defectos del seudonimizador, y estas cifras son las de después de corregirlos:
+
+- **NIF-IVA de otro país de la UE:** el de un proveedor sin registrar llegaba a Claude en claro (4 de 114 identificadores).
+- **NIF-IVA español** («ESB12345674»): no se tapaba, ni siquiera con el NIF registrado. No salía en el dataset; se vio al probar el anterior.
+- **Número de factura y fecha seguidos** («EX-61870 02-02-2026»): se leían como un teléfono y se tapaban los dos.
+- **«FACTURA DE ABONO» y «TARIFA DE PRECIOS»:** se tapaban como nombres, y sin el título no se sabe qué es el documento.
+
+Las revisiones de cierre de la fase añadieron otros dos arreglos: el NIF-IVA español con separadores («ESB-12345674», «ES12345678-Z»; S9b-20) y el número seguido de una fecha ISO (S9b-24). La medida se repitió después en los tres lotes, con las mismas cifras.
+
+El 98 % de nombres no registrados se sigue midiendo en el lote de reserva: 16 y 42 nombres no bastan para ese umbral. Límite conocido: un NIF-IVA extranjero sin registrar impreso en grupos («DE 205 204 761») o de fuera de la UE no se detecta (R-17). Un número seguido de una fecha con el año de dos cifras («61870 02-02-26») se sigue tapando, porque también puede ser un teléfono.
+
+**Los otros dos lotes, con el mismo código:** la reserva da las mismas cifras que en §7.2. El lote de ajuste da también las mismas fugas y falsos positivos, con más campos críticos (0/546) y conceptos (0/796) porque ahora se extraen cuatro documentos más.
+
+### 7.13 Lectura de fotos de compras (§4.8, hueco 24), ejecución `fotos-compras-2026-12-26`
+
+Medido el 26/12/2026 en la rama `bloque-09b-fase-4`, con los cambios de la fase 4c sin confirmar, en la imagen `kapataz-ocr-test:fase4`: `python tools/measure_photos.py --lote compras --concurrencia 1`. Misma metodología y perfiles que en §7.10, con 16 documentos de `samples/purchases/` y 160 fotos. Sin Claude: 0 €.
+
+**Por perfil** (16 fotos cada uno; entre paréntesis, las completas):
+
+| Perfil | Leve | Fuerte |
+|---|---|---|
+| `buena` | 98,2 % (14) | 93,8 % (12) |
+| `desenfoque` | 82,3 % (7) | 0,9 % (0) |
+| `giro` | 94,7 % (13) | 71,7 % (9) |
+| `sombra` | 95,6 % (14) | 96,5 % (13) |
+| `poca_luz` | 93,8 % (13) | 29,2 % (1) |
+
+En total, 75,7 % de los campos (855 de 1.130) y 96 fotos completas de 160; las ventas daban el 77,9 %. El giro fuerte se lee peor que en las ventas (71,7 % frente a 89,5 %). El campo que más falla es el total (67,7 %).
+
+**Umbral.** El de 79 se fijó solo con documentos de venta, y en las compras rechaza demasiado:
+
+| Umbral | Pasan | Campos leídos en las que pasan | Incompletas que pasan | Completas rechazadas |
+|---|---|---|---|---|
+| **79** (el actual) | 101 | 90,7 % | 27 | 22 de 96 |
+| 68 (el de la regla de §4.8 con este lote) | 123 | 91,6 % | 31 | 4 de 96 |
+
+- El acierto mínimo (90 % en las que pasan) se cumple con los dos.
+- Con 79 se pide repetir el 23 % de las fotos de compras que se leían enteras, y la regla de §4.8 admite el 5 %. **No cumple la regla en este lote.** El umbral no se cambia aquí: lo confirmó Borja y se revisa con sus fotos reales (D8).
+
+**Tiempo** (RNF-05): p50 2,1 s, p95 6,0 s y máximo 13,4 s en una foto de una página. Cumple.
 
 ---
 

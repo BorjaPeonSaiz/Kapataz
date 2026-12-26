@@ -107,6 +107,28 @@ def test_accept_descarta_con_el_texto_y_el_tramo() -> None:
 
 
 @pytest.mark.parametrize(
+    "printed",
+    [
+        "ESB-12345674",
+        "ESB 12345674",
+        "ESB12.345.674",
+        "ES12345678-Z",
+        "ES-12.345.678-Z",
+        "esb-12345674",
+    ],
+)
+def test_un_nif_iva_espanol_con_separadores_se_encuentra_entero(printed: str) -> None:
+    # S9b-20: el prefijo pegado dejaba el NIF fuera de las dos búsquedas.
+    text = f"NIF {printed} del emisor"
+    assert [text[a:b] for a, b in printed_tax_id_spans(text)] == [printed]
+
+
+def test_la_palabra_es_no_es_el_prefijo_de_un_nif_iva() -> None:
+    text = "su DNI es 12345678-Z"
+    assert [text[a:b] for a, b in printed_tax_id_spans(text)] == ["12345678-Z"]
+
+
+@pytest.mark.parametrize(
     ("text", "shape"),
     [
         ("12345678A", True),  # el control no cuadra, pero tiene la forma
@@ -116,6 +138,21 @@ def test_accept_descarta_con_el_texto_y_el_tramo() -> None:
         ("B1234567K", False),  # K no es control de CIF
         ("123456789Z", False),
         ("A12345678Z", False),
+        # NIF-IVA: el español con su prefijo y los de otros países de la UE.
+        ("ESB12345674", True),
+        ("ES12345678Z", True),
+        ("DE205204761", True),
+        ("de205204761", True),
+        ("PT 511408944", True),
+        ("IT-12345678901", True),
+        ("NL123456789B01", True),
+        ("ATU12345678", True),
+        # Con separador, solo con el prefijo en mayúsculas: «de 123456789» es una frase.
+        ("de 205204761", False),
+        ("RO25", False),  # una referencia: el formato rumano admite dos cifras
+        ("DE20520476", False),
+        ("XX205204761", False),
+        ("ESB1234567", False),
     ],
 )
 def test_forma_del_nif_de_corrido(text: str, shape: bool) -> None:

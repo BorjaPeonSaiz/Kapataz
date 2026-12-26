@@ -1182,8 +1182,8 @@ def test_la_0030_convierte_los_descartes_de_proveedor_y_se_deshace(create_databa
         invoice: ("desconocido", False, None),
         note: ("desconocido", False, None),
         letter: ("carta_comunidad", False, None),
-        # El usuario lo rescató indicando su clase: ya estaba elegida.
-        rescued: (None, True, None),
+        # Rescatarlo no es elegir la clase con los NIF leídos (S9b-17).
+        rescued: (None, False, None),
     }
     # Ya no es un motivo de descarte.
     _, supplier_discard = _document(

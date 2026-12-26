@@ -3,6 +3,7 @@
 Lo mismo contra PostgreSQL, en ``tests/integration/documents/test_compras_confirmadas.py``.
 """
 
+import asyncio
 from dataclasses import replace
 from datetime import date, timedelta
 
@@ -38,6 +39,16 @@ from tests.unit.domain.document_factories import (
 EMAIL = "compras@example.com"
 OTHER_EMAIL = "compras-otra@example.com"
 UNKNOWN_ID = "00000000-0000-4000-8000-000000000000"
+
+
+def _clear_professional_tax_id(h, tenant_id):
+    async def clear():
+        async with h.uow_factory() as uow:
+            await uow.set_tenant(tenant_id)
+            await uow.professional.save(replace(await uow.professional.get(), tax_id=None))
+            await uow.commit()
+
+    asyncio.run(clear())
 
 
 def _purchase_in_review(h, tenant_id, kind=DocumentKind.SUPPLIER_INVOICE, **changes):
@@ -147,8 +158,8 @@ def test_un_proveedor_que_no_vale_no_se_puede_elegir():
     ] == [
         (409, "/problemas/proveedor-no-coincide"),
         (422, "/problemas/proveedor-no-encontrado"),
-        (409, "/problemas/cliente-no-coincide"),
-        (409, "/problemas/proveedor-no-coincide"),
+        (422, "/problemas/parte-no-corresponde"),
+        (422, "/problemas/parte-no-corresponde"),
     ]
     assert purchases == 1
 
@@ -262,6 +273,45 @@ def test_un_descartado_se_rescata_como_documento_de_un_proveedor():
 
     assert rescued.status_code == 200, rescued.text
     assert approved.json()["kind"] == "albaran_proveedor"
+
+
+@pytest.mark.req("RN-14")
+def test_una_compra_rescatada_como_factura_propia_no_se_aprueba():
+    with harness() as h:
+        tenant_id = log_in(h, EMAIL)
+        document_id = upload_one(h)
+        process(h, tenant_id, document_id, outcome=DiscardAsOther(OtherDocumentKind.UNKNOWN))
+        h.post(f"/api/documents/{document_id}/reclassify", {"kind": "factura"})
+        as_own = replace(model_supplier_extraction(), kind=DocumentKind.INVOICE)
+        process(h, tenant_id, document_id, outcome=ExtractedDocument(as_own))
+        detail = _detail(h, document_id)
+        refused = _approve(h, document_id, acknowledged=["emisor_dudoso"])
+
+    assert detail["status"] == "needs_review"
+    assert [reason["code"] for reason in detail["review_reasons"]] == ["emisor_dudoso"]
+    assert refused.status_code == 409
+    assert h.memory_uow.state.historical == {}
+
+
+@pytest.mark.req("RN-14")
+def test_cambiar_mi_nif_vuelve_dudoso_lo_que_estaba_listo():
+    with harness() as h:
+        tenant_id = log_in(h, EMAIL)
+        document_id = _purchase_in_review(h, tenant_id)
+        before = _detail(h, document_id)["status"]
+        _clear_professional_tax_id(h, tenant_id)
+        after = _detail(h, document_id)["status"]
+        refused = _approve(h, document_id)
+
+    assert (before, after, refused.status_code) == ("ready", "needs_review", 409)
+
+
+@pytest.mark.req("RF-CM-02")
+def test_buscar_un_proveedor_con_un_caracter_nulo_es_un_422():
+    with harness() as h:
+        log_in(h, EMAIL)
+        response = h.client.get("/api/suppliers", params={"q": "a\x00b"})
+    assert response.status_code == 422
 
 
 @pytest.mark.req("RN-10")

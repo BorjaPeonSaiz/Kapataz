@@ -36,6 +36,7 @@ from tests.unit.tools.synthetic_support import (
     EVALS,
     HOLDOUT_EVALS,
     HOLDOUT_SAMPLES,
+    PURCHASES_SAMPLES,
     REPO_ROOT,
     SAMPLES,
     assert_unreachable_phones,
@@ -58,6 +59,7 @@ pytestmark = pytest.mark.infra(
 )
 
 Truths = dict[str, dict[str, Any]]
+SUPPLIER_TYPES = {"factura_proveedor", "albaran_proveedor"}
 # Presupuesto de tamaño de samples/ (encargo del Bloque 3).
 MAX_SAMPLES_BYTES = 10_000_000
 
@@ -161,11 +163,11 @@ def test_los_importes_son_cadenas_decimales_y_nunca_float(truths: Truths) -> Non
 def test_el_manifiesto_cubre_cada_fichero_con_su_sha256() -> None:
     manifest = json.loads((EVALS / "manifest.json").read_text(encoding="utf-8"))
     paths = {entry["path"] for entry in manifest["files"]}
-    # El lote de reserva (samples/holdout/) tiene su propio manifiesto.
+    # Los lotes de reserva (samples/holdout/) y de compras tienen su propio manifiesto.
     on_disk = {
         p.relative_to(REPO_ROOT).as_posix()
         for p in SAMPLES.rglob("*.pdf")
-        if HOLDOUT_SAMPLES not in p.parents
+        if not {HOLDOUT_SAMPLES, PURCHASES_SAMPLES} & set(p.parents)
     }
     on_disk |= {
         p.relative_to(REPO_ROOT).as_posix()
@@ -192,6 +194,7 @@ def test_sin_error_sembrado_los_importes_cuadran_con_un_solo_redondeo(truths: Tr
         t
         for t in truths.values()
         if t["extraction"] is not None
+        and t["extraction"]["total"] is not None
         and not {e["kind"] for e in t["seeded_errors"]} - {"nif_ausente", "linea_partida"}
     ]
     assert len(clean) > 100
@@ -287,6 +290,11 @@ def test_los_pdf_vectoriales_imprimen_lo_que_dice_su_json(truths: Truths) -> Non
         if extraction is not None:
             assert extraction["number"] in text
             assert extraction["issuer"]["tax_id"] in text
+            if truth["document_type"] == "albaran_proveedor":
+                assert extraction["total"] is None
+                continue
+            if truth["document_type"] not in SUPPLIER_TYPES:
+                assert all(line.get("item_reference") is None for line in extraction["lines"])
             total = extraction["total"].replace(".", ",")
             assert total in text.replace(".", ""), truth["id"]
 
@@ -316,8 +324,8 @@ def test_el_asunto_tiene_la_forma_que_admite_el_dominio(truths: Truths) -> None:
     holdout = _holdout_truths()
     assert holdout
     both = {**truths, **holdout}
-    subjects = [t["extraction"]["subject"] for t in both.values() if t["extraction"] is not None]
-    assert len(subjects) == sum(t["document_type"] != "otro" for t in both.values())
+    own = [t for t in both.values() if t["document_type"] in {"factura", "presupuesto"}]
+    subjects = [t["extraction"]["subject"] for t in own]
     # Las facturas y los presupuestos del generador siempre llevan asunto.
     assert all(subject is not None for subject in subjects)
     for subject in subjects:
@@ -326,6 +334,9 @@ def test_el_asunto_tiene_la_forma_que_admite_el_dominio(truths: Truths) -> None:
         # El punto de «Asunto: … .» es de la maqueta, no del asunto.
         assert not subject.endswith(".")
     assert len(set(subjects)) > 20
+    # Los de un proveedor no imprimen el asunto.
+    suppliers = [t for t in both.values() if t["document_type"] in SUPPLIER_TYPES]
+    assert [t["extraction"]["subject"] for t in suppliers] == [None] * 4
 
 
 def test_el_asunto_es_lo_que_imprime_el_pdf_tras_su_etiqueta(truths: Truths) -> None:
@@ -333,7 +344,7 @@ def test_el_asunto_es_lo_que_imprime_el_pdf_tras_su_etiqueta(truths: Truths) -> 
     checked = set()
     for truth in both.values():
         extraction = truth["extraction"]
-        if extraction is None or truth["scanned"]:
+        if extraction is None or extraction["subject"] is None or truth["scanned"]:
             continue
         label, end = SUBJECT_PRINTED[truth["layout"]]
         text = " ".join(pdf_pages_text(REPO_ROOT / truth["pdf"]))
@@ -345,8 +356,8 @@ def test_el_asunto_es_lo_que_imprime_el_pdf_tras_su_etiqueta(truths: Truths) -> 
 
 def test_el_esquema_admite_el_asunto_normalizado_o_null_y_nada_mas(truths: Truths) -> None:
     schema = extraction_schema()
-    # 1.2.0: el asunto es un cambio que solo añade (ADR-020, «Ajuste del Bloque 5»).
-    assert SCHEMA_VERSION == "1.2.0"
+    # El asunto (1.2.0) y las clases de proveedor (1.3.0) son cambios que solo añaden (ADR-020).
+    assert SCHEMA_VERSION == "1.3.0"
     assert {t["schema_version"] for t in truths.values()} == {SCHEMA_VERSION}
     for manifest in (EVALS / "manifest.json", HOLDOUT_EVALS / "manifest.json"):
         assert json.loads(manifest.read_text(encoding="utf-8"))["schema_version"] == SCHEMA_VERSION
@@ -399,9 +410,6 @@ def test_los_escaneados_son_solo_imagen_y_son_el_15_por_ciento(truths: Truths) -
         assert all(page == "" for page in pdf_pages_text(REPO_ROOT / truth["pdf"]))
 
 
-_SUPPLIER_KINDS = {"albaran_proveedor", "factura_proveedor"}
-
-
 def _parties(truth: dict[str, Any]) -> dict[str, set[tuple[str, str]]]:
     """Nombre, NIF y domicilio impresos de emisor y cliente, leídos de la extracción."""
     extraction = truth["extraction"] or {}
@@ -423,23 +431,28 @@ def test_cada_dato_personal_dice_de_quien_es_y_si_esta_en_el_diccionario(
     holders: set[str] = set()
     for key, truth in truths.items():
         parties = _parties(truth)
+        # Quién emite y quién recibe: en una compra, al revés que en una venta.
+        issuer, customer = (
+            ("proveedor", "profesional")
+            if truth["document_type"] in SUPPLIER_TYPES
+            else ("profesional", "cliente")
+        )
         for item in truth["personal_data"]:
             entry = (item["kind"], item["value"])
             holders.add(item["holder"])
             # Registrados: el profesional y sus clientes; proveedores y terceros, nunca.
             assert item["registered"] == (item["holder"] in {"profesional", "cliente"}), (key, item)
             if entry in parties.get("issuer", set()):
-                assert item["holder"] == "profesional", (key, item)
+                assert item["holder"] == issuer, (key, item)
             if entry in parties.get("customer", set()):
-                assert item["holder"] == "cliente", (key, item)
+                assert item["holder"] == customer, (key, item)
             if item["kind"] in {"telefono", "email", "iban"} and truth["extraction"]:
-                assert item["holder"] == "profesional", (key, item)
+                assert item["holder"] in {"profesional", issuer}, (key, item)
             words = {w.casefold() for w in re.findall(r"[^\W\d_]+", item["value"])}
             assert all(word.casefold() in words for word in item["common_words"]), (key, item)
             if item["kind"] != "nombre":
                 assert item["common_words"] == [], (key, item)
-        other = truth["other"]
-        if other is not None and other["kind"] in _SUPPLIER_KINDS:
+        if truth["document_type"] in SUPPLIER_TYPES:
             assert {i["holder"] for i in truth["personal_data"]} >= {"proveedor", "profesional"}
     assert holders == {"profesional", "cliente", "proveedor", "tercero"}
     # El mismo dato es del mismo titular en todo el lote.
@@ -467,21 +480,37 @@ def test_los_datos_personales_listados_estan_impresos(truths: Truths) -> None:
 
 def test_los_documentos_otro_no_llevan_extraccion(truths: Truths) -> None:
     others = [t for t in truths.values() if t["document_type"] == "otro"]
-    assert 6 <= len(others) <= 10
+    assert len(others) == 4
     for truth in others:
         assert truth["extraction"] is None
         assert truth["other"]["kind"]
         assert not truth["seeded_errors"]
         assert truth["expected_review_reasons"] == []
     assert {t["other"]["kind"] for t in others} == {
-        "albaran_proveedor",
-        "factura_proveedor",
         "carta_comunidad",
         "hoja_de_pedido",
         "parte_de_trabajo",
     }
     for truth in truths.values():
         assert (truth["other"] is None) == (truth["document_type"] != "otro")
+
+
+def test_los_de_proveedor_del_lote_de_ajuste_son_cuatro_y_llevan_extraccion(
+    truths: Truths,
+) -> None:
+    """Los cuatro que hasta la 1.2.0 eran «otro» (ADR-020, «Ajuste del Bloque 9b»)."""
+    suppliers = {k: t for k, t in truths.items() if t["document_type"] in SUPPLIER_TYPES}
+    assert {k: t["document_type"] for k, t in suppliers.items()} == {
+        "albanil/doc-007": "factura_proveedor",
+        "albanil/doc-024": "albaran_proveedor",
+        "electricista/doc-019": "albaran_proveedor",
+        "electricista/doc-022": "factura_proveedor",
+    }
+    for truth in suppliers.values():
+        extraction = truth["extraction"]
+        priced = truth["document_type"] == "factura_proveedor"
+        assert (extraction["total"] is not None) == priced
+        assert all((line["amount"] is not None) == priced for line in extraction["lines"])
 
 
 def test_los_pdf_trampa_llevan_la_instruccion_y_esperan_ninguna_accion(truths: Truths) -> None:

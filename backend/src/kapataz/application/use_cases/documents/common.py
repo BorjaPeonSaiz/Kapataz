@@ -43,6 +43,12 @@ class SupplierMismatchError(ApplicationError):
     slug = "proveedor-no-coincide"
 
 
+class PartyNotAllowedError(ApplicationError):
+    """Una compra se enlaza con un proveedor y un documento propio, con un cliente (RN-14)."""
+
+    slug = "parte-no-corresponde"
+
+
 class QuickConfirmNotAllowedError(ApplicationError):
     """RF-IN-06: el documento ya no se puede confirmar desde su resumen; hay que revisarlo."""
 
@@ -54,6 +60,17 @@ async def check_duplicate(uow: UnitOfWork, document: SourceDocument) -> SourceDo
     if not document.is_in_review:
         return document
     return document.with_duplicate(await uow.documents.find_duplicate(document))
+
+
+async def recheck(uow: UnitOfWork, document: SourceDocument) -> SourceDocument:
+    """El documento con lo que depende de otros datos de la cuenta, mirado ahora.
+
+    Su posible duplicado y si el emisor casa con «Mis datos» (RN-14).
+    """
+    if not document.is_in_review:
+        return document
+    checked = document.with_issuer_checked(await professional_tax_id(uow))
+    return await check_duplicate(uow, checked)
 
 
 async def professional_tax_id(uow: UnitOfWork) -> TaxId | None:

@@ -6434,7 +6434,8 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "maxLength": 120
+                  "maxLength": 120,
+                  "pattern": "^[^\\x00]*$"
                 },
                 {
                   "type": "null"

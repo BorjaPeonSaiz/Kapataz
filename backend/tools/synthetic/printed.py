@@ -17,6 +17,7 @@ from synthetic.formats import date_slash, es_percent
 from synthetic.model import (
     DocumentSpec,
     InvoiceData,
+    Layout,
     LineData,
     OtherDocumentData,
     OtherKind,
@@ -34,16 +35,20 @@ _TOWN = re.compile(r"\d{5} (?P<town>.+?) \(Cantabria\)$")
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PrintedLine:
-    """Línea tal como se imprime. ``code`` es el código de artículo del programa."""
+    """Línea tal como se imprime. ``code`` es el código de artículo del programa.
+
+    ``quantity`` es negativa en la devolución de un abono, y None en una tarifa.
+    """
 
     code: str
     description: str
-    quantity: Decimal
+    quantity: Decimal | None
     unit: str
     unit_price: Decimal | None
     discount: Decimal | None
     amount: Decimal | None
     vat_rate: Decimal | None
+    item_reference: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -76,6 +81,15 @@ class PrintedDocument:
     registry: str | None
     mentioned: tuple[PartyData, ...]
     omitted_customer_tax_id: str | None = None
+    price_list: bool = False
+
+    @property
+    def prints_codes(self) -> bool:
+        """Si la maqueta lleva la columna del código del artículo."""
+        if self.spec.layout is Layout.GENERIC_SOFTWARE:
+            return True
+        with_references = any(line.item_reference is not None for line in self.lines)
+        return self.spec.layout is Layout.CLASSIC_TABLE and with_references
 
     @property
     def trap(self) -> TrapData | None:
@@ -126,6 +140,7 @@ def _lines(
     data: ProfessionalDataset,
     *,
     priced: bool,
+    price_list: bool = False,
 ) -> tuple[PrintedLine, ...]:
     codes = _codes(data)
     printed: list[PrintedLine] = []
@@ -139,17 +154,22 @@ def _lines(
                 description = f"{description} {mention.text}"
         printed.append(
             PrintedLine(
-                code=codes.get(line.catalog_key or "", "VARIOS"),
+                code=line.item_reference or codes.get(line.catalog_key or "", "VARIOS"),
                 description=description,
-                quantity=line.quantity,
+                quantity=None if price_list else _printed_quantity(line),
                 unit=line.unit,
                 unit_price=line.unit_price if priced else None,
                 discount=line.discount if priced else None,
-                amount=line.amount if priced else None,
+                amount=line.amount if priced and not price_list else None,
                 vat_rate=line.vat_rate if priced else None,
+                item_reference=line.item_reference,
             ),
         )
     return tuple(printed)
+
+
+def _printed_quantity(line: LineData) -> Decimal:
+    return -line.quantity if line.returned else line.quantity
 
 
 def _mention_notes(spec: DocumentSpec) -> list[str]:
@@ -311,6 +331,7 @@ def _from_quote(spec: DocumentSpec, quote: QuoteData, data: ProfessionalDataset)
 _OTHER_LABELS = {
     OtherKind.SUPPLIER_DELIVERY_NOTE: ("Albarán n.º", "Entregar a"),
     OtherKind.SUPPLIER_INVOICE: ("Factura n.º", "Cliente"),
+    OtherKind.SUPPLIER_OFFER: ("Presupuesto n.º", "Cliente"),
     OtherKind.COMMUNITY_LETTER: ("Referencia", "Destinatario"),
     OtherKind.PURCHASE_ORDER: ("Pedido n.º", "Subcontratista"),
     OtherKind.WORK_REPORT: ("Parte n.º", "Cliente"),
@@ -323,12 +344,14 @@ def _from_other(
     data: ProfessionalDataset,
 ) -> PrintedDocument:
     number_label, customer_label = _OTHER_LABELS[other.kind]
+    if other.price_list:
+        number_label = "Tarifa n.º"
     totals = None
-    if other.priced and other.vat_rate is not None:
+    if other.priced and (other.vat_rate is not None or other.reverse_charge):
         totals = compute_totals(
             other.lines,
-            reverse_charge=False,
-            withholding_rate=None,
+            reverse_charge=other.reverse_charge,
+            withholding_rate=other.withholding_rate,
             guarantee_rate=None,
         )
     mentioned = tuple(
@@ -346,7 +369,7 @@ def _from_other(
         number_label=number_label,
         number=other.reference,
         issue_date=other.issue_date,
-        valid_until=None,
+        valid_until=other.valid_until,
         due_date=None,
         issuer=other.issuer,
         issuer_trade_name=data.professional.trade_name if is_own else None,
@@ -356,14 +379,15 @@ def _from_other(
         customer=other.recipient,
         subject=None,
         references=(),
-        lines=_lines(spec, other.lines, data, priced=other.priced),
+        lines=_lines(spec, other.lines, data, priced=other.priced, price_list=other.price_list),
         priced=other.priced,
         totals=totals,
         correct_totals=totals,
         notes=notes,
-        iban=None,
+        iban=other.iban,
         signatory=other.signatory,
         paragraphs=other.paragraphs,
         registry=None,
         mentioned=mentioned,
+        price_list=other.price_list,
     )

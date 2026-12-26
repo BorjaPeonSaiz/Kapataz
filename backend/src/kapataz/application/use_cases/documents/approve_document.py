@@ -4,7 +4,8 @@ Uno propio pasa al histórico de ventas; uno de un proveedor, a las compras. Son
 caminos distintos a propósito (RN-14). Una transacción, con el documento
 bloqueado:
 
-1. Se busca otra vez un posible duplicado (RF-IN-05) y el dominio aprueba:
+1. Se busca otra vez un posible duplicado (RF-IN-05), se comparan otra vez los
+   NIF con «Mis datos» (RN-14) y el dominio aprueba:
    vuelve a calcular los motivos de revisión y exige que
    no quede ninguno que bloquee ni ninguno sin aceptar (``acknowledged``). De
    ahí sale el histórico, de solo lectura y sin serie, contador ni registro
@@ -45,11 +46,12 @@ from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.use_cases.documents.common import (
     CustomerMismatchError,
     CustomerNotFoundError,
+    PartyNotAllowedError,
     QuickConfirmNotAllowedError,
     SupplierMismatchError,
     SupplierNotFoundError,
-    check_duplicate,
     document_for_update,
+    recheck,
     require_active_subscription,
 )
 from kapataz.domain.accounts.model import TenantId
@@ -85,17 +87,17 @@ class ApproveDocument:
         now = self._clock.now()
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
-            document = await check_duplicate(uow, await document_for_update(uow, document_id))
+            document = await recheck(uow, await document_for_update(uow, document_id))
             if quick and not document.quick_confirm:
                 raise QuickConfirmNotAllowedError("Este documento hay que revisarlo.")
             if document.kind is not None and document.kind.is_supplier:
                 if customer_id is not None:
-                    raise CustomerMismatchError("Una compra no se enlaza con un cliente.")
+                    raise PartyNotAllowedError("Una compra no se enlaza con un cliente.")
                 approved = await _approve_purchase(uow, document, supplier_id, acknowledged, now)
                 await uow.commit()
                 return approved
             if supplier_id is not None:
-                raise SupplierMismatchError("Un documento tuyo no se enlaza con un proveedor.")
+                raise PartyNotAllowedError("Un documento tuyo no se enlaza con un proveedor.")
             # El id de un cliente nuevo, por si hace falta: el dominio aprueba
             # antes de mirar los clientes, para que un motivo pendiente se vea
             # antes que cualquier problema con el cliente.

@@ -358,7 +358,16 @@ def test_las_consultas_de_proveedores_no_recorren_la_tabla(database):
                                 {"t": tenant_id},
                             )
                         )
-                        for condition in (_SIMILAR, "tax_id = 'A58818501'", "true")
+                        for condition in (
+                            _SIMILAR,
+                            "tax_id = 'A58818501'",
+                            "true",
+                            # El buscador (``SqlSupplierRepository.search``).
+                            (
+                                "customer_name_key(name) LIKE '%pere%' "
+                                "ORDER BY customer_name_key(name), id LIMIT 20"
+                            ),
+                        )
                     ]
                     # Sin la cuenta, % solo puede ir por el índice de trigramas:
                     # comprueba que su expresión es la de la consulta.

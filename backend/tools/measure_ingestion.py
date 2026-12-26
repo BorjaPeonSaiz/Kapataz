@@ -6,12 +6,17 @@ Uso, desde ``backend/`` (el OCR necesita Tesseract con el idioma ``spa``)::
     uv run python tools/measure_ingestion.py --json out.json
     uv run python tools/measure_ingestion.py --detalle    # cita los valores que se escapan
     uv run python tools/measure_ingestion.py --lote reserva   # RNF-17 (docs/04 §4.2)
+    uv run python tools/measure_ingestion.py --lote compras   # RNF-17 con proveedores (§4.8)
 
 Con ``--lote reserva`` mide RNF-17 sobre el lote de reserva
 (``samples/holdout/`` y ``evals/privacy/holdout/``: PDF, textos libres y
 ``accounts.json``) con la metodología de docs/04 §4.2; ver la sección «lote
 de reserva» más abajo. Sin Tesseract, los escaneados no se pueden leer y se
 informan como omitidos: las deformaciones del OCR solo se miden con él.
+
+``--lote compras`` aplica la misma metodología a los documentos de proveedores
+(``samples/purchases/`` y ``evals/purchases/``, Bloque 9b), con los proveedores
+dados de alta en el diccionario de la cuenta.
 
 Sin ``--lote``, el lote de ajuste: lee los 156 PDF de ``samples/`` con
 ``PdfPlumberReader`` y ``TesseractOcr``,
@@ -454,6 +459,7 @@ def _print_summary(report: dict[str, Any]) -> None:
 # regenera con otra semilla (``gen_synthetic.py --holdout-seed``).
 
 HOLDOUT_DIR = REPO_ROOT / "evals" / "privacy" / "holdout"
+PURCHASES_DIR = REPO_ROOT / "evals" / "purchases"
 HOLDOUT_SCENARIOS = ("cuenta_de_evaluacion", "primera_importacion")
 REGISTERED_KINDS = ("nif", "email", "telefono", "iban", "nombre")
 RNF17_MIN_DETECTION = 0.98
@@ -490,8 +496,8 @@ class PersonalDatum:
     common_words: tuple[str, ...]
 
     def is_registered(self, scenario: str) -> bool:
-        """En la primera importación, los datos de los clientes no están registrados."""
-        if scenario == "primera_importacion" and self.holder == "cliente":
+        """En la primera importación, ni los clientes ni los proveedores están registrados."""
+        if scenario == "primera_importacion" and self.holder in {"cliente", "proveedor"}:
             return False
         return self.registered
 
@@ -508,6 +514,8 @@ class HoldoutItem:
     # Lo impreso (verdad de referencia) de un PDF: para medir lo que la
     # seudonimización tapa sin ser un dato personal.
     extraction: dict[str, Any] | None = None
+    # La clase que da el clasificador: va en la tarea de la extracción.
+    kind: DocumentKind = DocumentKind.INVOICE
 
 
 def _personal(raw: list[dict[str, Any]]) -> tuple[PersonalDatum, ...]:
@@ -523,10 +531,12 @@ def _personal(raw: list[dict[str, Any]]) -> tuple[PersonalDatum, ...]:
     )
 
 
-def _load_holdout() -> list[HoldoutItem]:
+def _pdf_items(directory: Path) -> list[HoldoutItem]:
+    """Los documentos de un lote, desde su verdad de referencia."""
     items: list[HoldoutItem] = []
-    for path in sorted(HOLDOUT_DIR.glob("*/doc-*.json")):
+    for path in sorted(directory.glob("*/doc-*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
+        kind = DocumentKind(data["document_type"])
         items.append(
             HoldoutItem(
                 item_id=str(data["id"]),
@@ -537,8 +547,15 @@ def _load_holdout() -> list[HoldoutItem]:
                 text=None,
                 personal=_personal(data["personal_data"]),
                 extraction=data.get("extraction"),
+                # Un «otro» no llega a la extracción: se mide como si fuera una factura.
+                kind=DocumentKind.INVOICE if kind is DocumentKind.OTHER else kind,
             )
         )
+    return items
+
+
+def _load_holdout() -> list[HoldoutItem]:
+    items = _pdf_items(HOLDOUT_DIR)
     for path in sorted((HOLDOUT_DIR / "texts").glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         items.extend(
@@ -558,19 +575,32 @@ def _load_holdout() -> list[HoldoutItem]:
 
 @dataclass(frozen=True)
 class HoldoutAccount:
-    """La cuenta de evaluación de ``accounts.json``: el profesional y todos sus clientes."""
+    """La cuenta de ``accounts.json``: el profesional, sus clientes y sus proveedores."""
 
     professional: KnownParty
     customers: tuple[KnownParty, ...]
+    suppliers: tuple[KnownParty, ...] = ()
 
     def dictionary(self, scenario: str) -> AccountDictionary:
         if scenario == "primera_importacion":
             return AccountDictionary((self.professional,))
-        return AccountDictionary((self.professional, *self.customers))
+        return AccountDictionary((self.professional, *self.customers, *self.suppliers))
 
 
-def _holdout_accounts() -> dict[str, HoldoutAccount]:
-    data = json.loads((HOLDOUT_DIR / "accounts.json").read_text(encoding="utf-8"))
+def _known_parties(raw: list[dict[str, Any]], role: PartyRole) -> tuple[KnownParty, ...]:
+    return tuple(
+        KnownParty(
+            role=role,
+            names=(str(party["name"]),),
+            tax_ids=_strings(party.get("tax_id")),
+            addresses=_strings(party.get("address")),
+        )
+        for party in raw
+    )
+
+
+def _lot_accounts(directory: Path) -> dict[str, HoldoutAccount]:
+    data = json.loads((directory / "accounts.json").read_text(encoding="utf-8"))
     accounts: dict[str, HoldoutAccount] = {}
     for account in data["accounts"]:
         owner = account["owner"]
@@ -583,37 +613,12 @@ def _holdout_accounts() -> dict[str, HoldoutAccount]:
             phones=_strings(owner.get("phone")),
             ibans=_strings(owner.get("iban")),
         )
-        customers = tuple(
-            KnownParty(
-                role=PartyRole.CUSTOMER,
-                names=(str(customer["name"]),),
-                tax_ids=_strings(customer.get("tax_id")),
-                addresses=_strings(customer.get("address")),
-            )
-            for customer in account["customers"]
+        accounts[str(account["professional"])] = HoldoutAccount(
+            professional,
+            _known_parties(account["customers"], PartyRole.CUSTOMER),
+            _known_parties(account.get("suppliers", []), PartyRole.SUPPLIER),
         )
-        accounts[str(account["professional"])] = HoldoutAccount(professional, customers)
     return accounts
-
-
-def _load_tuning_items() -> list[HoldoutItem]:
-    """El lote de ajuste (``samples/``) con la misma forma: para ajustar sin mirar la reserva."""
-    items: list[HoldoutItem] = []
-    for path in sorted(TRUTH_DIR.glob("*/doc-*.json")):
-        data = json.loads(path.read_text(encoding="utf-8"))
-        items.append(
-            HoldoutItem(
-                item_id=str(data["id"]),
-                professional=str(data["professional"]),
-                channel="pdf",
-                pdf=REPO_ROOT / data["pdf"],
-                scanned=bool(data["scanned"]),
-                text=None,
-                personal=_personal(data["personal_data"]),
-                extraction=data.get("extraction"),
-            )
-        )
-    return items
 
 
 def _tuning_accounts() -> dict[str, HoldoutAccount]:
@@ -809,7 +814,10 @@ def _score(item: HoldoutItem, payload: str, scenario: str, result: HoldoutResult
 
 
 async def _pdf_payloads(
-    document: DocumentText, dictionary: AccountDictionary, pseudonymizer: PresidioPseudonymizer
+    document: DocumentText,
+    kind: DocumentKind,
+    dictionary: AccountDictionary,
+    pseudonymizer: PresidioPseudonymizer,
 ) -> tuple[list[str], int, AliasTable, str]:
     """Lo que el intérprete enviaría en sus dos peticiones, con la misma preparación de páginas.
 
@@ -828,7 +836,7 @@ async def _pdf_payloads(
             (
                 extraction_prompt().system.text,
                 rendered,
-                extraction_task(DocumentKind.INVOICE).text,
+                extraction_task(kind).text,
             )
         ),
     ]
@@ -956,7 +964,7 @@ async def measure_holdout(*, skip_ocr: bool, detail: bool) -> dict[str, Any]:
     return await _measure_lot(
         "reserva",
         _load_holdout(),
-        _holdout_accounts(),
+        _lot_accounts(HOLDOUT_DIR),
         HOLDOUT_DIR / "manifest.json",
         skip_ocr=skip_ocr,
         detail=detail,
@@ -967,9 +975,21 @@ async def measure_tuning_rnf17(*, skip_ocr: bool, detail: bool) -> dict[str, Any
     """La misma metodología sobre el lote de ajuste: aquí sí se ajusta."""
     return await _measure_lot(
         "ajuste",
-        _load_tuning_items(),
+        _pdf_items(TRUTH_DIR),
         _tuning_accounts(),
         TRUTH_DIR / "manifest.json",
+        skip_ocr=skip_ocr,
+        detail=detail,
+    )
+
+
+async def measure_purchases_rnf17(*, skip_ocr: bool, detail: bool) -> dict[str, Any]:
+    """RNF-17 ampliado a los proveedores, sobre el lote de compras (docs/04 §4.8)."""
+    return await _measure_lot(
+        "compras",
+        _pdf_items(PURCHASES_DIR),
+        _lot_accounts(PURCHASES_DIR),
+        PURCHASES_DIR / "manifest.json",
         skip_ocr=skip_ocr,
         detail=detail,
     )
@@ -1014,7 +1034,7 @@ async def _measure_lot(
             elif item.item_id in documents:
                 document = documents[item.item_id]
                 payloads, wrong, aliases, rendered = await _pdf_payloads(
-                    document, dictionary, pseudonymizer
+                    document, item.kind, dictionary, pseudonymizer
                 )
                 result.not_sanitized += wrong
                 _score_content(item, document.text, rendered, result)
@@ -1129,6 +1149,13 @@ def _print_holdout_detail(report: dict[str, Any]) -> None:
                 print(f"  {label} {example}")
 
 
+_RNF17_LOTS = {
+    "ajuste-rnf17": measure_tuning_rnf17,
+    "reserva": measure_holdout,
+    "compras": measure_purchases_rnf17,
+}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--json", type=Path, help="escribe el informe completo en JSON")
@@ -1136,16 +1163,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--detalle", action="store_true", help="cita los valores (sintéticos)")
     parser.add_argument(
         "--lote",
-        choices=("ajuste", "ajuste-rnf17", "reserva"),
+        choices=("ajuste", *_RNF17_LOTS),
         default="ajuste",
         help=(
             "ajuste: samples/ (por defecto); ajuste-rnf17: samples/ con la metodología de "
-            "RNF-17; reserva: RNF-17 sobre samples/holdout/"
+            "RNF-17; reserva: RNF-17 sobre samples/holdout/; compras: RNF-17 con los "
+            "proveedores sobre samples/purchases/"
         ),
     )
     args = parser.parse_args(argv)
-    if args.lote in {"reserva", "ajuste-rnf17"}:
-        measure_lot = measure_holdout if args.lote == "reserva" else measure_tuning_rnf17
+    if args.lote in _RNF17_LOTS:
+        measure_lot = _RNF17_LOTS[args.lote]
         holdout = asyncio.run(measure_lot(skip_ocr=args.sin_ocr, detail=args.detalle))
         _print_holdout(holdout)
         if args.detalle:

@@ -24,11 +24,11 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "1.2.0"
+      "const": "1.3.0"
     },
     "id": {
       "type": "string",
-      "pattern": "^(holdout/)?[a-z]+/doc-\\d{3}$"
+      "pattern": "^(holdout/|purchases/)?[a-z]+/doc-\\d{3}$"
     },
     "professional": {
       "enum": [
@@ -38,13 +38,16 @@
     },
     "pdf": {
       "type": "string",
-      "pattern": "^samples/(holdout/)?[a-z]+/doc-\\d{3}\\.pdf$"
+      "pattern": "^samples/(holdout/|purchases/)?[a-z]+/doc-\\d{3}\\.pdf$"
     },
     "document_type": {
       "type": "string",
       "enum": [
         "factura",
         "presupuesto",
+        "factura_proveedor",
+        "albaran_proveedor",
+        "oferta_proveedor",
         "otro"
       ]
     },
@@ -125,6 +128,9 @@
                   "enum": [
                     "factura",
                     "presupuesto",
+                    "factura_proveedor",
+                    "albaran_proveedor",
+                    "oferta_proveedor",
                     "otro"
                   ]
                 },
@@ -219,7 +225,9 @@
           "total_no_cuadra",
           "base_no_cuadra",
           "cuota_iva_no_cuadra",
-          "falta_nif_cliente"
+          "falta_nif_cliente",
+          "emisor_dudoso",
+          "posible_duplicado"
         ]
       },
       "description": "Motivos por los que la ingesta lo deja en revisión (RF-IN-05)."
@@ -573,9 +581,401 @@
           "description": "Campos de RF-IN-03 tal como los imprime el documento, errores incluidos."
         },
         {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "issuer",
+            "customer",
+            "number",
+            "date",
+            "valid_until",
+            "due_date",
+            "subject",
+            "lines",
+            "vat_breakdown",
+            "reverse_charge",
+            "base",
+            "vat_rate",
+            "vat_amount",
+            "withholding",
+            "guarantee",
+            "total",
+            "amount_due"
+          ],
+          "properties": {
+            "issuer": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "tax_id",
+                "address"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "tax_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[A-Z0-9]{2,20}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "address": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "description": "Como en un documento propio, pero el NIF puede ser un NIF-IVA de otro país."
+            },
+            "customer": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "tax_id",
+                "address"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "tax_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[A-Z0-9]{2,20}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "address": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "description": "Como en un documento propio, pero el NIF puede ser un NIF-IVA de otro país."
+            },
+            "number": {
+              "type": "string",
+              "minLength": 1
+            },
+            "date": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "valid_until": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "due_date": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "subject": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "pattern": "^\\S+( \\S+)*$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Asunto del trabajo tal como se imprime, sin la etiqueta («Trabajo:», «Obra:», «Asunto:», «Descripción del trabajo:») ni el punto con que la maqueta de texto corrido cierra la frase, y con un solo espacio entre palabras. null si el documento no lo imprime. Campo informativo, no crítico de RNF-06: se compara tras normalizar los espacios y sin distinguir mayúsculas."
+            },
+            "lines": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "concept",
+                  "item_reference",
+                  "quantity",
+                  "unit",
+                  "unit_price",
+                  "discount",
+                  "amount",
+                  "vat_rate"
+                ],
+                "properties": {
+                  "concept": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "item_reference": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Lo impreso en la columna del código o la referencia; null sin ella."
+                  },
+                  "quantity": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d+(\\.\\d{1,3})?$",
+                        "description": "Número decimal como cadena, sin ceros sobrantes: «3», «2.5», «12.75»."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Sin signo, también en una devolución. null en una tarifa."
+                  },
+                  "unit": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "unit_price": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^-?\\d+\\.(\\d{2}|\\d{4})$",
+                        "description": "Precio unitario, con dos o cuatro decimales; nunca float."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "discount": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+                        "description": "Porcentaje como cadena: «21», «10», «1»."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "amount": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^-?\\d+\\.\\d{2}$",
+                        "description": "Importe en euros como cadena decimal con dos decimales; nunca float."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "vat_rate": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+                        "description": "Porcentaje como cadena: «21», «10», «1»."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "description": "Línea de un documento de un proveedor: precio e importe pueden faltar."
+              }
+            },
+            "vat_breakdown": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "rate",
+                  "base",
+                  "amount"
+                ],
+                "properties": {
+                  "rate": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+                        "description": "Porcentaje como cadena: «21», «10», «1»."
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "base": {
+                    "type": "string",
+                    "pattern": "^-?\\d+\\.\\d{2}$",
+                    "description": "Importe en euros como cadena decimal con dos decimales; nunca float."
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^-?\\d+\\.\\d{2}$",
+                    "description": "Importe en euros como cadena decimal con dos decimales; nunca float."
+                  }
+                }
+              },
+              "description": "Vacío si el documento no lleva importes con IVA."
+            },
+            "reverse_charge": {
+              "type": "boolean"
+            },
+            "base": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "description": "Importe en euros como cadena decimal con dos decimales; nunca float."
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "vat_rate": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+                  "description": "Porcentaje como cadena: «21», «10», «1»."
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "vat_amount": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "description": "Importe en euros como cadena decimal con dos decimales; nunca float."
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "withholding": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "rate",
+                    "amount"
+                  ],
+                  "properties": {
+                    "rate": {
+                      "type": "string",
+                      "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+                      "description": "Porcentaje como cadena: «21», «10», «1»."
+                    },
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+\\.\\d{2}$",
+                      "description": "Importe en euros como cadena decimal con dos decimales; nunca float."
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "guarantee": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "rate",
+                    "amount"
+                  ],
+                  "properties": {
+                    "rate": {
+                      "type": "string",
+                      "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+                      "description": "Porcentaje como cadena: «21», «10», «1»."
+                    },
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+\\.\\d{2}$",
+                      "description": "Importe en euros como cadena decimal con dos decimales; nunca float."
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "total": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "description": "Importe en euros como cadena decimal con dos decimales; nunca float."
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "amount_due": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "description": "Importe en euros como cadena decimal con dos decimales; nunca float."
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "description": "Lo impreso en un documento de un proveedor, que emite él (ADR-036)."
+        },
+        {
           "type": "null"
         }
-      ]
+      ],
+      "description": "La de un documento propio, la de uno de un proveedor (la única con item_reference en sus líneas) o null en un «otro»."
     },
     "other": {
       "anyOf": [
@@ -590,8 +990,6 @@
             "kind": {
               "type": "string",
               "enum": [
-                "albaran_proveedor",
-                "factura_proveedor",
                 "carta_comunidad",
                 "hoja_de_pedido",
                 "parte_de_trabajo"
@@ -601,7 +999,7 @@
               "type": "string"
             }
           },
-          "description": "Ni factura emitida ni presupuesto (RF-IN-02)."
+          "description": "Ni del profesional ni de un proveedor (RF-IN-02)."
         },
         {
           "type": "null"
@@ -642,11 +1040,11 @@
               "proveedor",
               "tercero"
             ],
-            "description": "De quién es: el profesional, uno de sus clientes, un proveedor (en sus albaranes y facturas) o un tercero (firmantes, administradores, personas citadas en el texto)."
+            "description": "De quién es: el profesional, uno de sus clientes, un proveedor (en sus documentos) o un tercero (firmantes, administradores, personas citadas en el texto)."
           },
           "registered": {
             "type": "boolean",
-            "description": "Si está en el diccionario de la cuenta de evaluación: del profesional, nombre, nombre comercial, NIF, domicilio, teléfono, email e IBAN; de cada cliente, nombre, NIF y domicilio. Proveedores y terceros, nunca."
+            "description": "Si está en el diccionario de la cuenta de evaluación: del profesional, nombre, nombre comercial, NIF, domicilio, teléfono, email e IBAN; de cada cliente, nombre, NIF y domicilio; de los proveedores dados de alta (solo en el lote de compras), lo mismo. Terceros, nunca."
           },
           "common_words": {
             "type": "array",

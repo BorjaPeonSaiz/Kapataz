@@ -14,7 +14,7 @@ from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.use_cases.documents.common import DocumentNotFoundError
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.customers.model import Customer
-from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.customers.tax_id import TaxId, domestic_tax_id
 from kapataz.domain.documents.ids import SourceDocumentId
 
 # Umbral de pg_trgm por defecto: «Marta López» propone «Marta López García».
@@ -44,7 +44,11 @@ class ProposeCustomers:
                 return CustomerProposal(None, ())
             printed = document.extraction.customer
             printed_tax_id = printed.tax_id.value
-            tax_id = None if printed_tax_id is None else TaxId.from_printed(printed_tax_id)
+            tax_id = (
+                None
+                if printed_tax_id is None
+                else TaxId.from_printed(domestic_tax_id(printed_tax_id))
+            )
             same = None if tax_id is None else await uow.customers.get_by_tax_id(tax_id)
             name = printed.name.value
             similar = (

@@ -134,6 +134,10 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "compra-no-valida": (422, "Faltan datos para guardar la compra."),
     "proveedor-no-encontrado": (422, "El proveedor no existe."),
     "proveedor-no-coincide": (409, "El documento trae el NIF de otro proveedor."),
+    "parte-no-corresponde": (
+        422,
+        "Una compra se enlaza con un proveedor, y un documento tuyo, con un cliente.",
+    ),
     "confirmacion-rapida-no-admitida": (409, "Este documento hay que revisarlo."),
     "proveedor-no-valido": (422, "Los datos del proveedor no son válidos."),
     "proveedor-con-nif-repetido": (409, "Ya hay un proveedor con ese NIF."),

@@ -111,7 +111,10 @@ class PurchaseRepository(Protocol):
     async def totals(
         self, *, supplier_id: SupplierId | None, period: DateRange | None
     ) -> PurchaseTotals:
-        """Lo mismo que ``domain.purchases.totals.purchase_totals``, sumado en la base de datos."""
+        """Lo mismo que ``domain.purchases.totals.purchase_totals``.
+
+        La base de datos suma el desglose de cada documento; el total, a partir de ahí.
+        """
         ...
 
     async def delete_for_document(self, document_id: SourceDocumentId) -> None:

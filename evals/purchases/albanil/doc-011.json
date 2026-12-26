@@ -1,0 +1,124 @@
+{
+  "schema_version": "1.3.0",
+  "id": "purchases/albanil/doc-011",
+  "professional": "albanil",
+  "pdf": "samples/purchases/albanil/doc-011.pdf",
+  "document_type": "albaran_proveedor",
+  "layout": "word_exportado",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [
+    "emisor_dudoso"
+  ],
+  "extraction": {
+    "issuer": {
+      "name": "Talleres Valcárcel",
+      "tax_id": null,
+      "address": "Rambla Ramiro Velázquez, 72, 39011 Santander (Cantabria)"
+    },
+    "customer": {
+      "name": "Victoriano Garrido Sandoval",
+      "tax_id": null,
+      "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "number": "ALB-25/1922",
+    "date": "2025-08-18",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+      {
+        "concept": "Arena de río lavada",
+        "item_reference": null,
+        "quantity": "4",
+        "unit": "m³",
+        "unit_price": null,
+        "discount": null,
+        "amount": null,
+        "vat_rate": null
+      },
+      {
+        "concept": "Ladrillo hueco doble",
+        "item_reference": null,
+        "quantity": "8",
+        "unit": "ud",
+        "unit_price": null,
+        "discount": null,
+        "amount": null,
+        "vat_rate": null
+      },
+      {
+        "concept": "Cemento cola flexible C2",
+        "item_reference": null,
+        "quantity": "11",
+        "unit": "saco",
+        "unit_price": null,
+        "discount": null,
+        "amount": null,
+        "vat_rate": null
+      },
+      {
+        "concept": "Cemento gris en saco de 25 kg",
+        "item_reference": null,
+        "quantity": "10",
+        "unit": "saco",
+        "unit_price": null,
+        "discount": null,
+        "amount": null,
+        "vat_rate": null
+      }
+    ],
+    "vat_breakdown": [],
+    "reverse_charge": false,
+    "base": null,
+    "vat_rate": null,
+    "vat_amount": null,
+    "withholding": null,
+    "guarantee": null,
+    "total": null,
+    "amount_due": null
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Talleres Valcárcel",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": [
+        "Talleres"
+      ]
+    },
+    {
+      "kind": "direccion",
+      "value": "Rambla Ramiro Velázquez, 72, 39011 Santander (Cantabria)",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Victoriano Garrido Sandoval",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "498 37 88 98",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

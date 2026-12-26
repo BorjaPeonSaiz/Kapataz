@@ -74,6 +74,8 @@ export default {
       customerTaxIdTaken: "Ya tienes un cliente con ese NIF.",
       supplierNotFound: "No encontramos ese proveedor.",
       supplierMismatch: "El documento trae el NIF de otro proveedor.",
+      partyNotAllowed:
+        "Una compra se enlaza con un proveedor, y un documento tuyo, con un cliente.",
       quickConfirmNotAllowed: "Este documento ha cambiado. Ábrelo y revísalo antes de confirmarlo.",
       supplierInvalid: "Los datos del proveedor no son válidos.",
       supplierTaxIdTaken: "Ya tienes un proveedor con ese NIF. Vuelve a intentarlo.",

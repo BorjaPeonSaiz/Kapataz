@@ -40,7 +40,7 @@ from fractions import Fraction
 from kapataz.domain.billing.errors import InvalidAmountError
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
-from kapataz.domain.customers.tax_id import TaxId, eu_vat_country
+from kapataz.domain.customers.tax_id import TaxId, domestic_tax_id, eu_vat_country
 from kapataz.domain.documents.errors import InvalidExtractionError
 from kapataz.domain.documents.extraction import (
     Confidence,
@@ -638,7 +638,7 @@ def tax_id_reasons(extraction: Extraction) -> tuple[ReviewReason, ...]:
             supplier and prefix == "issuer" and eu_vat_country(printed) is not None
         ):
             continue
-        if TaxId.from_printed(printed) is None:
+        if TaxId.from_printed(domestic_tax_id(printed)) is None:
             reasons.append(
                 ReviewReason(
                     code=ReviewReasonCode.INVALID_TAX_ID,

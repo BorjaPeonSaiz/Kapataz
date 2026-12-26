@@ -84,7 +84,8 @@ async def list_purchases(
 async def search_suppliers(
     user: CurrentUser,
     services: Services,
-    q: Annotated[str | None, Query(max_length=MAX_PARTY_NAME_LENGTH)] = None,
+    # Sin NUL: PostgreSQL no lo admite en un texto.
+    q: Annotated[str | None, Query(max_length=MAX_PARTY_NAME_LENGTH, pattern=r"^[^\x00]*$")] = None,
 ) -> SupplierListOut:
     _bind("search_suppliers")
     found = await services.search_suppliers.execute(user.tenant_id, q)

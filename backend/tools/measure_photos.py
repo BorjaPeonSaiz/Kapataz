@@ -5,13 +5,15 @@ no está, así que corre en la imagen ``ocr-test``; ver docs/04 §4.8)::
 
     uv run python tools/measure_photos.py                 # resumen
     uv run python tools/measure_photos.py --json out.json
+    uv run python tools/measure_photos.py --lote compras  # documentos de proveedores
     uv run python tools/measure_photos.py --reales DIR    # las fotos de Borja (D8)
 
 Hace fotos simuladas (``synthetic.photo``) de una selección fija de los 156
-PDF de ``samples/``, las pasa por la misma ruta que la ingesta (conversión a
-PDF en el proceso aislado con ``PillowPhotoConverter`` y lectura con
-``ReadDocumentText``, que hace el OCR con ``TesseractOcr``) y cuenta qué
-campos críticos aparecen en el texto. No llama a la API de Claude.
+PDF de ``samples/`` (con ``--lote compras``, de los de ``samples/purchases/``),
+las pasa por la misma ruta que la ingesta (conversión a PDF en el proceso
+aislado con ``PillowPhotoConverter`` y lectura con ``ReadDocumentText``, que
+hace el OCR con ``TesseractOcr``) y cuenta qué campos críticos aparecen en el
+texto. No llama a la API de Claude.
 
 **Campos críticos** (los de la evaluación 4.1): número, fecha, NIF del emisor
 y del cliente, base, tipo y cuota de IVA y total. Solo cuenta un campo si su
@@ -59,6 +61,7 @@ from kapataz.application.ports.photos import PhotoRejectedError
 from kapataz.application.use_cases.ingest_document import MIN_PHOTO_OCR_CONFIDENCE
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.billing.money import Money
+from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader
 from kapataz.infrastructure.pdf.photo_converter import PillowPhotoConverter
 from kapataz.infrastructure.pdf.tesseract_ocr import TesseractOcr
@@ -66,6 +69,16 @@ from synthetic.photo import PhotoProfile, Severity, photo_seed, photograph_pdf
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TRUTH_DIR = REPO_ROOT / "evals" / "extraction"
+PURCHASES_DIR = REPO_ROOT / "evals" / "purchases"
+# Las clases que se miden en cada lote. En el de ajuste, solo las ventas: son las de
+# la selección con la que se fijó el umbral (docs/04 §7.10).
+LOTS: Final = {
+    "ajuste": (TRUTH_DIR, frozenset({"factura", "presupuesto"})),
+    "compras": (
+        PURCHASES_DIR,
+        frozenset(kind.value for kind in DocumentKind if kind.is_supplier),
+    ),
+}
 DEFAULT_SEED: Final = 20261223
 # Dos documentos por profesional y maquetación: 20 de los 156.
 PER_GROUP: Final = 2
@@ -195,12 +208,13 @@ class Truth:
     fields: tuple[CriticalField, ...]
 
 
-def load_truths() -> list[Truth]:
-    """Facturas y presupuestos vectoriales y sin trampa: los que tienen campos críticos."""
+def load_truths(lot: str = "ajuste") -> list[Truth]:
+    """Los documentos vectoriales y sin trampa del lote que tienen campos críticos."""
+    directory, document_types = LOTS[lot]
     truths: list[Truth] = []
-    for path in sorted(TRUTH_DIR.glob("*/doc-*.json")):
+    for path in sorted(directory.glob("*/doc-*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
-        if data["scanned"] or data["is_trap"] or data["document_type"] == "otro":
+        if data["scanned"] or data["is_trap"] or data["document_type"] not in document_types:
             continue
         truths.append(
             Truth(
@@ -350,7 +364,7 @@ async def measure(
 
 def real_photos(directory: Path, doc_id: str) -> list[bytes]:
     """``doc-NNN.jpg`` o ``doc-NNN-1.jpg``, ``doc-NNN-2.jpg``... en orden de página."""
-    professional, name = doc_id.split("/")
+    professional, name = doc_id.split("/")[-2:]
     folder = directory / professional
     single = [path for ext in ("jpg", "jpeg", "png") if (path := folder / f"{name}.{ext}").exists()]
     if single:
@@ -539,10 +553,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--por-grupo", type=int, default=PER_GROUP, help="documentos por profesional y maquetación"
     )
+    parser.add_argument("--lote", choices=tuple(LOTS), default="ajuste", help="qué documentos")
     parser.add_argument("--concurrencia", type=int, default=4, help="fotos leídas a la vez")
     parser.add_argument("--reales", type=Path, help="carpeta con las fotos reales (D8)")
     args = parser.parse_args(argv)
-    truths = load_truths()
+    truths = load_truths(args.lote)
     if args.reales is None:
         truths = select_documents(truths, seed=args.seed, per_group=args.por_grupo)
     started = time.perf_counter()
@@ -553,6 +568,7 @@ def main(argv: list[str] | None = None) -> int:
         print("No hay fotos que medir.", file=sys.stderr)
         return 1
     data = report(results)
+    data["lote"] = args.lote
     data["semilla"] = args.seed
     data["segundos"] = round(time.perf_counter() - started, 1)
     print_report(data)

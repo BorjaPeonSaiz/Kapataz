@@ -1,0 +1,149 @@
+{
+  "schema_version": "1.3.0",
+  "id": "purchases/electricista/doc-016",
+  "professional": "electricista",
+  "pdf": "samples/purchases/electricista/doc-016.pdf",
+  "document_type": "factura_proveedor",
+  "layout": "tabla_clasica",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Talleres Pizarro S.L.",
+      "tax_id": "B39751540",
+      "address": "C. Andrea Sureda, 62, 39470 Piélagos (Cantabria)"
+    },
+    "customer": {
+      "name": "Sara Batlle Cardona",
+      "tax_id": "39579038V",
+      "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "FV25-3700",
+    "date": "2025-08-07",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+      {
+        "concept": "Cable H07V-K 2,5 mm²",
+        "item_reference": "KJ-9839",
+        "quantity": "300",
+        "unit": "m",
+        "unit_price": "0.72",
+        "discount": null,
+        "amount": "216.00",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Interruptor diferencial 40 A 30 mA",
+        "item_reference": "CB-9739",
+        "quantity": "5",
+        "unit": "ud",
+        "unit_price": "42.97",
+        "discount": null,
+        "amount": "214.85",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Cable H07V-K 6 mm²",
+        "item_reference": "LS-5291",
+        "quantity": "200",
+        "unit": "m",
+        "unit_price": "1.47",
+        "discount": null,
+        "amount": "294.00",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Placa de portero automático",
+        "item_reference": "SL-4638",
+        "quantity": "6",
+        "unit": "ud",
+        "unit_price": "144.42",
+        "discount": null,
+        "amount": "866.52",
+        "vat_rate": "21"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "21",
+        "base": "1591.37",
+        "amount": "334.19"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "1591.37",
+    "vat_rate": "21",
+    "vat_amount": "334.19",
+    "withholding": null,
+    "guarantee": null,
+    "total": "1925.56",
+    "amount_due": "1925.56"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Talleres Pizarro S.L.",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": [
+        "Talleres"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "B39751540",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "C. Andrea Sureda, 62, 39470 Piélagos (Cantabria)",
+      "holder": "cliente",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "39579038V",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "492 45 70 83",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "iban",
+      "value": "ES88 0000 3311 9053 5655 8223",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

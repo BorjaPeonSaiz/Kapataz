@@ -195,7 +195,13 @@ def test_otra_cuenta_no_ve_ni_suma_las_compras_ni_encuentra_al_proveedor(factory
         )
 
     assert _in_tenant(factory, other, from_other) == ((), purchase_totals(()), (), None)
-    assert purchase.id is not None
+    # La dueña sí ve todo eso: lo vacío de antes no es que la consulta no encuentre nada.
+    page, totals, suppliers, _ = _in_tenant(factory, mine, from_other)
+    assert ([item.id for item in page], totals, [s.id for s in suppliers]) == (
+        [purchase.id],
+        purchase_totals((purchase,)),
+        [supplier.id],
+    )
 
 
 @pytest.mark.req("RF-CM-02")
@@ -406,7 +412,8 @@ def test_las_consultas_de_compras_y_duplicados_van_por_indice(database):
     }
     for name, nodes in found.items():
         assert indexes[name] in {node.get("Index Name") for node in nodes}, (name, nodes)
-        # Los proveedores son decenas por cuenta: esos sí se pueden leer enteros.
+        # Esta base solo tiene un puñado de proveedores: leerlos enteros es lo barato.
+        # Sus consultas, con 6000, se miran en test_compras_confirmadas.py.
         scanned = {node["Relation Name"] for node in nodes if node["Node Type"] == "Seq Scan"}
         assert scanned <= {"suppliers"}, (name, nodes)
     # Las páginas salen del índice en orden, sin ordenar todas las compras de la cuenta.

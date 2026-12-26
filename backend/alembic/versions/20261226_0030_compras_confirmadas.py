@@ -8,7 +8,8 @@
 - **Emisor dudoso** (RN-14): ``issuer_doubt`` guarda por qué no está claro de
   quién es el documento, y ``kind_chosen``, que el usuario ya ha elegido la
   clase. Un documento con duda no puede estar listo ni aprobado
-  (``ck_source_documents_issuer_doubt``).
+  (``ck_source_documents_issuer_doubt``). Los que ya estaban en revisión se
+  quedan sin calcular: la app lo mira otra vez al abrirlos, reabrirlos y aprobarlos.
 - **RN-08 ampliada**, con el mismo código ``KZF08``: un documento aprobado
   tiene su histórico, si es propio, o su compra, si es de un proveedor, y nunca
   las dos cosas; uno sin aprobar, ninguna. Una compra solo nace de un documento
@@ -249,11 +250,6 @@ def upgrade() -> None:
     op.add_column(
         "source_documents",
         sa.Column("kind_chosen", sa.Boolean(), nullable=False, server_default=sa.false()),
-    )
-    # Un documento leído con clase es el que el usuario rescató indicándola.
-    op.execute(
-        "UPDATE public.source_documents SET kind_chosen = true "
-        "WHERE status = 'read' AND kind IS NOT NULL"
     )
     op.add_column(
         "source_documents", sa.Column("issuer_doubt", sa.String(length=32), nullable=True)

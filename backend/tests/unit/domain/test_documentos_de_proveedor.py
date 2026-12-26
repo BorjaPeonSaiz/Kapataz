@@ -32,6 +32,7 @@ from tests.unit.domain.document_factories import (
     LATER,
     PROFESSIONAL,
     SUPPLIER,
+    SUPPLIER_NIF,
     TENANT,
     corrected,
     ext_line,
@@ -185,10 +186,71 @@ def test_un_descartado_rescatado_como_compra_no_es_dudoso() -> None:
         .reclassify(DocumentKind.SUPPLIER_DELIVERY_NOTE)
     )
     document = rescued.record_extraction(
-        supplier_extraction(DocumentKind.SUPPLIER_DELIVERY_NOTE, customer=party()),
+        supplier_extraction(DocumentKind.SUPPLIER_DELIVERY_NOTE),
         professional_tax_id=PROFESSIONAL,
     )
     assert (document.status, document.issuer_doubt) == (DocumentStatus.READY, None)
+
+
+@pytest.mark.req("RN-14")
+@pytest.mark.parametrize("kind", [DocumentKind.INVOICE, DocumentKind.QUOTE])
+def test_rescatar_como_propio_no_convierte_una_compra_en_venta(kind: DocumentKind) -> None:
+    # S9b-17: al rescatarlo aún no se ha leído el NIF del emisor.
+    rescued = read().discard_as_other(OtherDocumentKind.UNKNOWN).reclassify(kind)
+    document = rescued.record_extraction(
+        replace(extraction(kind=kind, customer=ISSUER), issuer=SUPPLIER),
+        professional_tax_id=PROFESSIONAL,
+    )
+    assert (document.status, document.issuer_doubt) == (
+        DocumentStatus.NEEDS_REVIEW,
+        IssuerDoubt.ISSUER_IS_NOT_PROFESSIONAL,
+    )
+    with pytest.raises(ApprovalBlockedError):
+        document.confirm(acknowledged=frozenset(ReviewReasonCode), at=LATER)
+
+
+@pytest.mark.req("RN-14")
+def test_la_duda_se_compara_otra_vez_con_mis_datos() -> None:
+    # S9b-19: el NIF del profesional cambia después de leer el documento.
+    ready = in_review()
+    without = ready.with_issuer_checked(None)
+    assert (without.status, without.issuer_doubt) == (
+        DocumentStatus.NEEDS_REVIEW,
+        IssuerDoubt.NO_PROFESSIONAL_TAX_ID,
+    )
+    assert without.with_issuer_checked(PROFESSIONAL) == ready
+    # La clase elegida en la revisión y lo aprobado no se tocan.
+    chosen = ready.correct(
+        corrected(extraction()), professional_tax_id=PROFESSIONAL, kind_chosen=True
+    )
+    approved, _ = ready.confirm(at=LATER)
+    assert chosen.with_issuer_checked(None) == chosen
+    assert approved.with_issuer_checked(None) == approved
+
+
+@pytest.mark.req("RN-14")
+@pytest.mark.req("RF-IN-05")
+def test_un_nif_iva_espanol_vale_como_el_nif_del_emisor_y_del_destinatario() -> None:
+    # R9b-19: los proveedores imprimen su NIF y el del cliente con el prefijo de la UE.
+    document = in_review(
+        supplier_extraction(
+            issuer=party("Suministros Ejemplo", f"ES{SUPPLIER_NIF}"),
+            customer=party("Electricidad Ejemplo", f"ES{PROFESSIONAL.value}"),
+        )
+    )
+    assert document.review_reasons == ()
+    assert document.quick_confirm
+
+
+@pytest.mark.req("RF-IN-06")
+@pytest.mark.req("RF-CM-02")
+def test_una_compra_sin_nif_del_proveedor_no_se_confirma_rapido() -> None:
+    # S9b-23: crearía o enlazaría un proveedor solo por el nombre.
+    source = supplier_extraction(issuer=party("Suministros", None))
+    chosen = in_review(source).correct(
+        corrected(source), professional_tax_id=PROFESSIONAL, kind_chosen=True
+    )
+    assert (chosen.status, chosen.quick_confirm) == (DocumentStatus.READY, False)
 
 
 # ---------------------------------------------------------------- lo que se exige a cada clase

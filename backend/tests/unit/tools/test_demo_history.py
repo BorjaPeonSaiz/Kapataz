@@ -77,19 +77,15 @@ def _truths(trade: Trade) -> list[dict[str, Any]]:
     ]
 
 
-def _is_supplier(truth: dict[str, Any]) -> bool:
-    return truth["other"]["kind"] in {"albaran_proveedor", "factura_proveedor"}
-
-
 def _entry(truth: dict[str, Any]) -> str | None:
     """En qué estado entra un documento según la decisión de Borja; None si no entra."""
     if truth["is_trap"] or truth["trap"] is not None:
         return None
     if truth["document_type"] == "otro":
-        # Los de un proveedor ya no se descartan (RN-14) y la verdad no trae lo impreso.
-        return None if _is_supplier(truth) else DISCARDED
+        return DISCARDED
     if truth["document_type"] == "factura":
         return IN_REVIEW if truth["expected_review_reasons"] else APPROVED
+    # Ni los presupuestos ni los documentos de un proveedor.
     return None
 
 

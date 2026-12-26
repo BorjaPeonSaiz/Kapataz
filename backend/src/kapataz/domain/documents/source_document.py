@@ -239,7 +239,8 @@ class SourceDocument:
     """Documento fuente (``SourceDocument``): un PDF importado del histórico.
 
     ``kind`` es la clase del documento: None hasta clasificarlo, o la que fija
-    el usuario al rescatar un descartado o al corregirla (``kind_chosen``).
+    el usuario al rescatar un descartado. ``kind_chosen`` es que la ha elegido en
+    la revisión, con lo leído delante.
     ``issuer_doubt`` es la duda sobre el emisor que queda sin resolver (RN-14).
     ``extraction`` es la extracción vigente; las anteriores (la del modelo y
     las correcciones) las conserva el repositorio.
@@ -420,13 +421,16 @@ class SourceDocument:
         )
 
     def reclassify(self, kind: DocumentKind) -> Self:
-        """El usuario rescata un descartado: vuelve a la cola para extraerlo como ``kind``."""
+        """El usuario rescata un descartado: vuelve a la cola para extraerlo como ``kind``.
+
+        No cuenta como elegir la clase en la revisión (``kind_chosen``): aún no
+        se han leído los NIF, y «es una factura» no dice de quién. Si después no
+        casan con ``kind``, el emisor es dudoso como en cualquier otro (RN-14).
+        """
         self._require(DocumentStatus.DISCARDED)
         if kind is DocumentKind.OTHER:
             raise InvalidDocumentTransitionError("Ya está descartado como «otro».")
-        return replace(
-            self, status=DocumentStatus.READ, kind=kind, kind_chosen=True, discarded_as=None
-        )
+        return replace(self, status=DocumentStatus.READ, kind=kind, discarded_as=None)
 
     @property
     def discard_reason(self) -> str | None:
@@ -458,7 +462,7 @@ class SourceDocument:
             extraction,
             suspicious_content,
             professional_tax_id=professional_tax_id,
-            kind_chosen=self.kind_chosen,
+            kind_chosen=False,
         )
 
     def correct(
@@ -523,16 +527,39 @@ class SourceDocument:
 
     def with_duplicate(self, duplicate_of: SourceDocumentId | None) -> Self:
         """Apunta su posible duplicado, o que ya no lo tiene (RF-IN-05). Fuera de revisión, nada."""
+        return self._rechecked(duplicate_of, self.issuer_doubt)
+
+    def with_issuer_checked(self, professional_tax_id: TaxId | None) -> Self:
+        """Vuelve a comparar los NIF con el de «Mis datos» de ahora (RN-14).
+
+        Pudo cambiar después de leerlo, o el documento es anterior a esta
+        comprobación. No cambia nada si el usuario ya eligió la clase en la
+        revisión, ni fuera de ella.
+        """
+        if self.kind_chosen or self.extraction is None:
+            return self
+        return self._rechecked(self.duplicate_of, _doubt(self.extraction, professional_tax_id))
+
+    def _rechecked(
+        self, duplicate_of: SourceDocumentId | None, issuer_doubt: IssuerDoubt | None
+    ) -> Self:
         if not self.is_in_review:
             return self
-        checked = replace(self, status=DocumentStatus.NEEDS_REVIEW, duplicate_of=duplicate_of)
+        checked = replace(
+            self,
+            status=DocumentStatus.NEEDS_REVIEW,
+            duplicate_of=duplicate_of,
+            issuer_doubt=issuer_doubt,
+        )
         if checked.review_reasons:
             return checked
         return replace(checked, status=DocumentStatus.READY)
 
     @property
     def quick_confirm(self) -> bool:
-        return allows_quick_confirm(self.status, self.origin, self.review_reasons)
+        return allows_quick_confirm(
+            self.status, self.origin, self.review_reasons, extraction=self.extraction
+        )
 
     @property
     def review_reasons(self) -> tuple[ReviewReason, ...]:
@@ -627,12 +654,22 @@ class SourceDocument:
 
 
 def allows_quick_confirm(
-    status: DocumentStatus, origin: DocumentOrigin, reasons: tuple[ReviewReason, ...]
+    status: DocumentStatus,
+    origin: DocumentOrigin,
+    reasons: tuple[ReviewReason, ...],
+    *,
+    extraction: Extraction | None,
 ) -> bool:
     """RF-IN-06: un PDF con texto y sin ningún motivo se puede confirmar desde su resumen.
 
     Una foto o un escaneado, nunca: el OCR puede leer mal un importe que cuadra.
+    Una compra sin el NIF del proveedor, tampoco: se daría de alta uno nuevo, o
+    se enlazaría por el nombre, sin que el usuario lo vea (RF-CM-02).
     """
+    if extraction is None or (
+        extraction.kind.is_supplier and extraction.issuer.tax_id.value is None
+    ):
+        return False
     return status is DocumentStatus.READY and origin is DocumentOrigin.PDF and not reasons
 
 

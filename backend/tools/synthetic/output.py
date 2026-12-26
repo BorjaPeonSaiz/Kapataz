@@ -1,6 +1,6 @@
 """Render de los PDF y de su verdad de referencia, manifiesto y escritura (ADR-020).
 
-Dos lotes, cada uno con su manifiesto y su comprobación. Rutas relativas a la raíz
+Tres lotes, cada uno con su manifiesto y su comprobación. Rutas relativas a la raíz
 del repositorio:
 
 - Lote de ajuste (``MAIN``, Bloque 3, semilla por defecto):
@@ -18,6 +18,9 @@ del repositorio:
     profesional (lo que está registrado);
   - ``evals/privacy/holdout/manifest.json``, que cubre también el esquema de
     ``evals/extraction/`` con el que validan sus JSON.
+- Lote de compras (``PURCHASES``, RN-14, ``synthetic.purchases``): igual, en
+  ``samples/purchases/`` y ``evals/purchases/``, con ``accounts.json`` (también los
+  proveedores dados de alta) y los pares repetidos en el manifiesto (``duplicates``).
 """
 
 import json
@@ -35,6 +38,7 @@ from synthetic.layouts import LAYOUTS
 from synthetic.model import DocumentSpec, ProfessionalDataset, SeededErrorKind, SyntheticDataset
 from synthetic.pdfkit import RenderInfo, render_pdf
 from synthetic.printed import printed_document
+from synthetic.purchases import PurchasesDataset
 from synthetic.scan import scan_differences, scan_metadata, scan_pdf, scan_source
 from synthetic.schema import (
     PRIVACY_TEXTS_SCHEMA_FILENAME,
@@ -65,6 +69,7 @@ class Lot:
 
 MAIN = Lot("ajuste", "samples", "evals/extraction", "")
 HOLDOUT = Lot("reserva", "samples/holdout", "evals/privacy/holdout", "holdout/")
+PURCHASES = Lot("compras", "samples/purchases", "evals/purchases", "purchases/")
 
 SAMPLES_DIR = MAIN.samples_dir
 EVALS_DIR = MAIN.evals_dir
@@ -222,6 +227,32 @@ def holdout_output(holdout: HoldoutDataset, rendered: list[RenderedDocument]) ->
             "texts": {"cases": texts, **_personal_summary(text_items)},
             "unregistered_names": _unregistered_names(pdf_items) + _unregistered_names(text_items),
         },
+    )
+
+
+def purchases_output(purchases: PurchasesDataset, rendered: list[RenderedDocument]) -> LotOutput:
+    """El lote de compras: documentos de proveedores, sus cuentas y los pares repetidos."""
+    return LotOutput(
+        lot=PURCHASES,
+        dataset=purchases.dataset,
+        rendered=rendered,
+        extras={
+            SCHEMA_PATH: to_json(extraction_schema()),
+            f"{PURCHASES.evals_dir}/accounts.json": to_json(
+                {"accounts": [account_json(data) for data in purchases.dataset.professionals]}
+            ),
+        },
+        header={
+            "purpose": (
+                "Documentos de proveedores para medir «cero compras guardadas como ventas» "
+                "(RN-14) y las fugas de sus datos (RNF-17); docs/04-evaluacion-ia.md §4.8."
+            ),
+            "duplicates": [
+                [f"{PURCHASES.id_prefix}{doc_id}" for doc_id in pair]
+                for pair in purchases.duplicates
+            ],
+        },
+        privacy=_personal_summary(item for doc in rendered for item in _personal(doc.truth)),
     )
 
 
