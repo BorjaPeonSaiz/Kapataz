@@ -9,6 +9,12 @@ const api = vi.hoisted(() => ({
   listAllDocuments: vi.fn(),
   uploadDocuments: vi.fn(),
   retryDocument: vi.fn(),
+  getDocument: vi.fn(),
+  approveDocument: vi.fn(),
+  excludeDocument: vi.fn(),
+  reopenDocument: vi.fn(),
+  uploadPhotos: vi.fn(),
+  getPhotoNotice: vi.fn(),
   openDocumentEvents: vi.fn(),
 }));
 vi.mock("./api", async (importOriginal) => ({
@@ -18,8 +24,8 @@ vi.mock("./api", async (importOriginal) => ({
 
 import DocumentListView from "./DocumentListView.vue";
 import { useDocumentsStore } from "@/stores/documents";
-import type { DocumentStatus, DocumentSummary } from "./api";
-import { summary } from "./testing";
+import type { DocumentFilter, DocumentStatus, DocumentSummary } from "./api";
+import { card, detail, summary } from "./testing";
 
 const enc = new TextEncoder();
 let wrapper: VueWrapper | null = null;
@@ -27,8 +33,12 @@ let backend: DocumentSummary[] = [];
 let send: (event: string, data?: unknown) => void;
 
 /** Servidor falso: filtra por `status` como la API real, sea cual sea el filtro de la pantalla. */
-function fakeList({ status }: { status?: DocumentStatus[] } = {}) {
-  const items = backend.filter((d) => !status?.length || status.includes(d.status));
+function fakeList({ status, kind }: DocumentFilter = {}) {
+  const items = backend.filter(
+    (d) =>
+      (!status?.length || status.includes(d.status)) &&
+      (!kind?.length || (d.kind !== null && kind.includes(d.kind))),
+  );
   return Promise.resolve({ ok: true, data: { items, next_cursor: null } });
 }
 
@@ -41,7 +51,7 @@ async function mountList() {
     ],
   });
   await router.push("/");
-  wrapper = mount(DocumentListView, { global: { plugins: [router] } });
+  wrapper = mount(DocumentListView, { global: { plugins: [router] }, attachTo: document.body });
   await flushPromises();
   return wrapper;
 }
@@ -244,5 +254,126 @@ describe("DocumentListView: subida y solo lectura", () => {
 
     expect(w.text()).toContain("Tu suscripción ha terminado");
     expect(w.find('[data-testid="file-input"]').exists()).toBe(false);
+  });
+});
+
+describe("DocumentListView: confirmar desde la tarjeta", () => {
+  const ready = (id: string, over: Partial<DocumentSummary> = {}) =>
+    summary(id, { status: "ready", kind: "factura_proveedor", quick_confirm: true, card, ...over });
+  /** El servidor cambia el estado del documento y devuelve su detalle. */
+  const becomes = (status: DocumentStatus) => async (id: string) => {
+    backend = backend.map((d) => (d.id === id ? { ...d, status, quick_confirm: false } : d));
+    return { ok: true, data: detail({ ...backend.find((d) => d.id === id)! }) };
+  };
+  const rowOf = (id: string) => wrapper!.get(`[data-row="${id}"]`);
+  async function press(id: string, text: string) {
+    await rowOf(id)
+      .findAll("button")
+      .find((b) => b.text() === text)!
+      .trigger("click");
+    await flushPromises();
+  }
+
+  it("confirma los datos enseñados y la fila se queda en su sitio, con «Deshacer» req('RF-IN-06')", async () => {
+    const at = (day: number) => `2026-11-${day}T10:00:00Z`;
+    backend = [
+      ready("A", { uploaded_at: at(25) }),
+      ready("B", { uploaded_at: at(24) }),
+      ready("C", { uploaded_at: at(23) }),
+    ];
+    api.approveDocument.mockImplementation(becomes("approved"));
+    api.excludeDocument.mockImplementation(becomes("excluded"));
+    api.reopenDocument.mockImplementation(becomes("ready"));
+    const w = await mountList();
+    await press("B", "Confirmar");
+
+    expect(api.approveDocument).toHaveBeenCalledWith("B", {
+      quick_extraction_id: card.extraction_id,
+    });
+    const order = () => w.findAll("[data-row]").map((r) => r.attributes("data-row"));
+    expect(order()).toEqual(["A", "B", "C"]);
+    expect(rowOf("B").text()).toContain("Confirmado");
+    expect(document.activeElement?.textContent?.trim()).toBe("Deshacer");
+    expect(w.get(STATUS_REGION).text()).toBe("B.pdf: confirmado.");
+
+    // Una relectura del listado no se la lleva.
+    await useDocumentsStore().load();
+    await flushPromises();
+    expect(order()).toEqual(["A", "B", "C"]);
+
+    await press("B", "Deshacer");
+    expect(api.excludeDocument).toHaveBeenCalledWith("B");
+    expect(rowOf("B").text()).toContain("Excluido");
+    await press("B", "Volver a revisar");
+    expect(api.reopenDocument).toHaveBeenCalledWith("B");
+  });
+
+  it("si cambió en otra pestaña, se relee y solo queda «Revisar» req('RF-IN-06')", async () => {
+    backend = [ready("A")];
+    api.approveDocument.mockResolvedValue({
+      ok: false,
+      status: 409,
+      type: PROBLEM.quickConfirmNotAllowed,
+    });
+    api.getDocument.mockResolvedValue({
+      ok: true,
+      data: detail({ ...ready("A"), card: { ...card, total: "999.00" } }),
+    });
+    await mountList();
+    await press("A", "Confirmar");
+
+    expect(rowOf("A").text()).toContain("999,00");
+    expect(rowOf("A").findAll("button")).toHaveLength(0);
+    expect(rowOf("A").get("a").text()).toBe("Revisar");
+  });
+
+  it("sin red la fila lo dice y se puede repetir req('RF-IN-06')", async () => {
+    backend = [ready("A")];
+    api.approveDocument.mockRejectedValueOnce(new TypeError("fetch failed"));
+    api.approveDocument.mockImplementationOnce(becomes("approved"));
+    await mountList();
+    await press("A", "Confirmar");
+    expect(rowOf("A").get('[role="alert"]').text()).toContain("No se ha guardado nada");
+    await press("A", "Confirmar");
+    expect(rowOf("A").text()).toContain("Confirmado");
+  });
+
+  it("«Compras» trae los de proveedor en cualquier estado req('RF-CM-01')", async () => {
+    backend = [
+      ready("A"),
+      ready("B", { status: "approved", quick_confirm: false }),
+      summary("C", { status: "approved", kind: "factura" }),
+    ];
+    const w = await mountList();
+    await w
+      .findAll("button")
+      .find((b) => b.text() === "Compras")!
+      .trigger("click");
+    await flushPromises();
+    expect(w.findAll("[data-row]").map((r) => r.attributes("data-row"))).toEqual(["A", "B"]);
+    // Uno de proveedor que cambia de estado sigue en el filtro.
+    send("document", {
+      id: "A",
+      status: "needs_review",
+      kind: "factura_proveedor",
+      discarded_as: null,
+      failure: null,
+    });
+    await vi.waitFor(() => expect(rowOf("A").text()).toContain("Para revisar"));
+  });
+});
+
+describe("DocumentListView: fotos hechas en otra pantalla", () => {
+  it("al entrar abre su hoja, y solo una vez req('RF-IN-01')", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    api.getPhotoNotice.mockResolvedValue({ ok: true, data: { pending: false } });
+    useDocumentsStore().handOverPhotos([new File(["x"], "a.jpg", { type: "image/jpeg" })]);
+    const w = await mountList();
+    expect(w.get('[role="dialog"]').text()).toContain("Fotos de este documento");
+    w.unmount();
+    const again = await mountList();
+    expect(again.find('[role="dialog"]').exists()).toBe(false);
+    vi.restoreAllMocks();
   });
 });

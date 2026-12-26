@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Zona de subida (RF-IN-01, RF-IN-07, docs/05 §3.1): botón + arrastrar y soltar, tandas de 10,
-// resultado por fichero que no desaparece solo.
+// Zona de subida (RF-IN-01, RF-IN-07, docs/05 §3.1, docs/10 §3): PDF y fotos, con botones o
+// soltándolos encima; los PDF van en tandas y las fotos, a su hoja. El resultado por fichero no
+// desaparece solo.
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
@@ -8,9 +9,18 @@ import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import { formatDate } from "@/lib/format";
 import { PROBLEM } from "@/api/problem";
-import { MAX_UPLOAD_FILES, uploadDocuments } from "./api";
+import { useMediaQuery } from "@/lib/useMediaQuery";
+import { MAX_UPLOAD_FILES, uploadDocuments, type UploadResult } from "./api";
+import PhotoInput from "./PhotoInput.vue";
+import { isPhoto } from "./photos";
+import PhotoSheet, { type PhotoRejection } from "./PhotoSheet.vue";
+import { sendWhenFree } from "./uploadRetry";
 
-const props = defineProps<{ disabled?: boolean }>();
+const props = defineProps<{
+  disabled?: boolean;
+  /** Fotos hechas en otra pantalla (el chat, «Hacer otra foto»): abren la hoja al entrar. */
+  incoming?: File[];
+}>();
 const emit = defineEmits<{
   /** Ids de los documentos nuevos, para el progreso del lote. */
   uploaded: [ids: string[]];
@@ -18,13 +28,20 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+// En el móvil lo primero es la foto; en el escritorio, el PDF (docs/10 §3.1).
+const wide = useMediaQuery("(min-width: 640px)");
+const actions = computed(() => (wide.value ? ["pdf", "photo"] : ["photo", "pdf"]) as Action[]);
+type Action = "pdf" | "photo";
 
 type Row =
   | { kind: "imported"; name: string }
-  | { kind: "duplicate"; name: string; existingId: string; uploadedAt: string }
-  | { kind: "rejected"; name: string; reason: "noPdf" | "tooBig" | "other" };
+  | { kind: "duplicate"; name: string; photos: boolean; existingId: string; uploadedAt: string }
+  | { kind: "rejected"; name: string; reason: "noPdf" | "tooBig" | "other" | PhotoRejection };
 
 const input = ref<HTMLInputElement | null>(null);
+const photoInput = ref<InstanceType<typeof PhotoInput> | null>(null);
+/** Fotos con las que se abre la hoja; `null`, cerrada. */
+const photos = ref<File[] | null>(props.incoming?.length ? props.incoming : null);
 const uploading = ref(false);
 const count = ref(0);
 const batch = ref({ current: 0, total: 0 });
@@ -32,21 +49,11 @@ const rows = ref<Row[]>([]);
 const error = ref("");
 const waiting = ref(false);
 
-// El servidor limita las subidas simultáneas: 429 con `Retry-After`. Se reintenta unas veces.
-const MAX_RETRIES = 3;
-const DEFAULT_WAIT_S = 30;
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
-async function send(tanda: File[]) {
-  let r = await uploadDocuments(tanda);
-  for (let n = 0; n < MAX_RETRIES && !r.ok && r.type === PROBLEM.tooManyRequests; n++) {
-    waiting.value = true;
-    await sleep((r.retryAfter ?? DEFAULT_WAIT_S) * 1000);
-    waiting.value = false;
-    r = await uploadDocuments(tanda);
-  }
-  return r;
-}
+const send = (tanda: File[]) =>
+  sendWhenFree(
+    () => uploadDocuments(tanda),
+    (w) => (waiting.value = w),
+  );
 const dragging = ref(false);
 
 const summary = computed(() => {
@@ -61,6 +68,28 @@ const summary = computed(() => {
 const isPdf = (f: File) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf");
 const rejectedType = (type: string | undefined): "noPdf" | "tooBig" | "other" =>
   type === PROBLEM.notAPdf ? "noPdf" : type === PROBLEM.pdfTooLarge ? "tooBig" : "other";
+
+/** Apunta el resultado de cada fichero y devuelve los ids de los documentos nuevos. */
+function record(result: UploadResult, photos = false): string[] {
+  const ids: string[] = [];
+  for (const item of result.items) {
+    if (item.outcome === "imported") {
+      rows.value.push({ kind: "imported", name: item.filename });
+      ids.push(item.document.id);
+    } else if (item.outcome === "duplicate") {
+      rows.value.push({
+        kind: "duplicate",
+        name: item.filename,
+        photos,
+        existingId: item.existing_document_id,
+        uploadedAt: item.existing_uploaded_at,
+      });
+    } else {
+      rows.value.push({ kind: "rejected", name: item.filename, reason: rejectedType(item.type) });
+    }
+  }
+  return ids;
+}
 
 async function handle(list: File[]) {
   if (props.disabled || uploading.value || list.length === 0) return;
@@ -90,25 +119,7 @@ async function handle(list: File[]) {
         for (const f of tanda) rows.value.push({ kind: "rejected", name: f.name, reason: "other" });
         continue;
       }
-      for (const item of r.data.items) {
-        if (item.outcome === "imported") {
-          rows.value.push({ kind: "imported", name: item.filename });
-          ids.push(item.document.id);
-        } else if (item.outcome === "duplicate") {
-          rows.value.push({
-            kind: "duplicate",
-            name: item.filename,
-            existingId: item.existing_document_id,
-            uploadedAt: item.existing_uploaded_at,
-          });
-        } else {
-          rows.value.push({
-            kind: "rejected",
-            name: item.filename,
-            reason: rejectedType(item.type),
-          });
-        }
-      }
+      ids.push(...record(r.data));
     }
   } catch {
     error.value = t("documents.offline");
@@ -125,7 +136,36 @@ function onPick(e: Event) {
 }
 function onDrop(e: DragEvent) {
   dragging.value = false;
-  void handle(Array.from(e.dataTransfer?.files ?? []));
+  if (props.disabled || uploading.value) return;
+  const files = Array.from(e.dataTransfer?.files ?? []);
+  // Las fotos soltadas a la vez son un solo documento (docs/10, C1); los PDF, uno cada uno.
+  const dropped = files.filter(isPhoto);
+  if (dropped.length) photos.value = dropped;
+  void handle(files.filter((f) => !isPhoto(f)));
+}
+
+function onPhotosUploaded(result: UploadResult) {
+  photos.value = null;
+  error.value = "";
+  const ids = record(result, true);
+  if (ids.length) emit("uploaded", ids);
+}
+function onPhotosRejected(reason: PhotoRejection) {
+  photos.value = null;
+  rows.value.push({ kind: "rejected", name: "", reason });
+}
+function onReadOnly() {
+  photos.value = null;
+  emit("readOnly");
+}
+
+function rowTitle(r: Row): string {
+  if (r.kind === "imported") return t("documents.upload.imported", { name: r.name });
+  if (r.kind === "rejected") return t(`documents.upload.rejected.${r.reason}`, { name: r.name });
+  const params = { name: r.name, date: formatDate(r.uploadedAt) };
+  return r.photos
+    ? t("documents.upload.duplicatePhotos", params)
+    : t("documents.upload.duplicate", params);
 }
 </script>
 
@@ -152,9 +192,21 @@ function onDrop(e: DragEvent) {
         data-testid="file-input"
         @change="onPick"
       />
-      <BaseButton size="lg" :loading="uploading" :disabled="disabled" @click="input?.click()">
-        {{ t("documents.upload.choose") }}
-      </BaseButton>
+      <PhotoInput ref="photoInput" @photos="photos = $event" />
+      <div class="flex w-full flex-col justify-center gap-2 sm:w-auto sm:flex-row">
+        <BaseButton
+          v-for="(action, i) in actions"
+          :key="action"
+          size="lg"
+          :variant="i === 0 ? 'primary' : 'secondary'"
+          :loading="uploading && action === 'pdf'"
+          :disabled="disabled || uploading"
+          :data-testid="`upload-${action}`"
+          @click="action === 'pdf' ? input?.click() : photoInput?.open()"
+        >
+          {{ t(`documents.upload.${action}`) }}
+        </BaseButton>
+      </div>
       <p class="text-sm text-muted">{{ t("documents.upload.hint") }}</p>
       <p v-if="uploading" role="status" class="text-sm text-text">
         {{ t("documents.upload.uploading", { count }, count) }}
@@ -175,16 +227,7 @@ function onDrop(e: DragEvent) {
         <li v-for="(r, i) in rows" :key="i">
           <BaseAlert
             :tone="r.kind === 'imported' ? 'success' : r.kind === 'duplicate' ? 'info' : 'danger'"
-            :title="
-              r.kind === 'imported'
-                ? t('documents.upload.imported', { name: r.name })
-                : r.kind === 'duplicate'
-                  ? t('documents.upload.duplicate', {
-                      name: r.name,
-                      date: formatDate(r.uploadedAt),
-                    })
-                  : t(`documents.upload.rejected.${r.reason}`, { name: r.name })
-            "
+            :title="rowTitle(r)"
             quiet
           >
             <template v-if="r.kind === 'duplicate'" #actions>
@@ -202,5 +245,14 @@ function onDrop(e: DragEvent) {
         {{ t("documents.upload.dismiss") }}
       </BaseButton>
     </div>
+
+    <PhotoSheet
+      v-if="photos"
+      :photos="photos"
+      @uploaded="onPhotosUploaded"
+      @rejected="onPhotosRejected"
+      @read-only="onReadOnly"
+      @close="photos = null"
+    />
   </section>
 </template>

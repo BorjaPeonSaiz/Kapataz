@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Cabecera con sesión (docs/08 §3.2, E7). El menú completo es del Bloque 10. Por debajo de
-// 640 px: Chat · Presupuestos · Facturas · Más, y «Más» lleva Documentos, Mis datos y la
-// demostración; desde 640 px, Documentos pasa a la vista. Si la página actual está dentro de
-// «Más», el botón lo dice con aria-current.
+// 640 px: Chat · Presupuestos · Facturas · Más, y «Más» lleva Documentos, Compras (docs/10, C6),
+// Mis datos y la demostración; desde 640 px, Documentos pasa a la vista. Si la página actual está
+// dentro de «Más», el botón lo dice con aria-current.
 import { computed, ref } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -19,7 +19,8 @@ const wide = useMediaQuery("(min-width: 640px)");
 const entering = ref(false);
 
 const DOCUMENTS = ["documents", "document-review"];
-const PROFILE = ["profile"];
+/** Las que están en «Más» en todas las anchuras. */
+const ALWAYS_IN_MORE = ["purchases", "profile"];
 
 const links = computed(() => [
   { name: "chat", label: "app.nav.chat", names: ["chat"] },
@@ -46,6 +47,7 @@ const links = computed(() => [
 
 const items = computed<MenuItem[]>(() => [
   ...(wide.value ? [] : [{ key: "documents", label: t("app.nav.documents") }]),
+  { key: "purchases", label: t("app.nav.purchases") },
   { key: "profile", label: t("app.nav.profile") },
   space.inDemo.value
     ? { key: "leave-demo", label: t("demo.menuLeave") }
@@ -53,11 +55,10 @@ const items = computed<MenuItem[]>(() => [
 ]);
 
 const isCurrent = (names: readonly string[]) => names.includes(String(route.name));
-const inMore = computed(() => isCurrent(PROFILE) || (!wide.value && isCurrent(DOCUMENTS)));
+const inMore = computed(() => isCurrent(ALWAYS_IN_MORE) || (!wide.value && isCurrent(DOCUMENTS)));
 
 function onMenu(key: string) {
-  if (key === "documents") void router.push({ name: "documents" });
-  else if (key === "profile") void router.push({ name: "profile" });
+  if (["documents", "purchases", "profile"].includes(key)) void router.push({ name: key });
   else if (key === "demo") entering.value = true;
   else if (key === "leave-demo") void space.leave();
 }

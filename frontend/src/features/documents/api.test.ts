@@ -14,6 +14,7 @@ import {
   listDocuments,
   parsePendingReasons,
   uploadDocuments,
+  uploadPhotos,
 } from "./api";
 
 const json = (body: unknown, status = 200, type = "application/json") =>
@@ -70,6 +71,21 @@ describe("cliente de documentos", () => {
     expect(names).toEqual(["a.pdf", "b.pdf"]);
   });
 
+  it("las fotos de un documento van en orden en el campo photos req('RF-IN-01')", async () => {
+    fetchMock.mockResolvedValue(json({ items: [] }));
+    const NodeFormData = (await new Response(new URLSearchParams()).formData()).constructor;
+    vi.stubGlobal("FormData", NodeFormData);
+    const { File: NodeFile } = await import("node:buffer");
+    const photo = (name: string) =>
+      new NodeFile(["x"], name, { type: "image/jpeg" }) as unknown as File;
+    expect((await uploadPhotos([photo("primera.jpg"), photo("segunda.jpg")])).ok).toBe(true);
+    const req = lastRequest();
+    expect(new URL(req.url).pathname).toBe("/api/documents/photos");
+    const raw = await req.text();
+    const names = [...raw.matchAll(/name="photos"; filename="([^"]+)"/g)].map((m) => m[1]);
+    expect(names).toEqual(["primera.jpg", "segunda.jpg"]);
+  });
+
   it("no sube menos de 1 ni más de 10 PDF y no llama a la red req('RF-IN-01')", async () => {
     const file = new File(["x"], "a.pdf", { type: "application/pdf" });
     expect((await uploadDocuments([])).ok).toBe(false);
@@ -103,7 +119,6 @@ describe("cliente de documentos", () => {
     });
     expect(r.ok).toBe(true);
     expect(await lastRequest().json()).toEqual({
-      quick_confirm: false,
       acknowledged: ["total_no_cuadra"],
       customer_id: customer,
     });

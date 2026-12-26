@@ -30,6 +30,9 @@ defineEmits<{ goTo: []; "update:acknowledged": [value: boolean] }>();
 
 const { t, te } = useI18n();
 const suspicious = computed(() => props.reason.code === "contenido_sospechoso");
+/** Se resuelve eligiendo la clase, no mirando un campo (RN-14). */
+const uncertain = computed(() => props.reason.code === "emisor_dudoso");
+const duplicate = computed(() => props.reason.code === "posible_duplicado");
 const tone = computed(() =>
   suspicious.value || props.reason.severity !== "informative" ? "warning" : "info",
 );
@@ -46,7 +49,7 @@ const keepLabel = computed(() => {
       : t("documents.reason.contenido_sospechosoKeep");
   }
   // Solo puede haber uno: no es una cuenta que se deja, es otro papel.
-  if (props.reason.code === "posible_duplicado") return t("documents.reason.posible_duplicadoKeep");
+  if (duplicate.value) return t("documents.reason.posible_duplicadoKeep");
   return many ? t("documents.review.keepAll", params) : t("documents.review.keep");
 });
 </script>
@@ -62,6 +65,7 @@ const keepLabel = computed(() => {
     <p>
       <span v-if="n" class="mr-1 font-semibold">{{ n }}.</span
       >{{ reasonText(t, te, reason, labels) }}
+      <slot />
     </p>
     <template #actions>
       <label v-if="canKeep" class="flex min-h-[44px] items-center gap-2 text-text">
@@ -73,11 +77,14 @@ const keepLabel = computed(() => {
         />
         {{ keepLabel }}
       </label>
-      <BaseButton variant="secondary" @click="$emit('goTo')">
+      <slot v-if="duplicate" name="link" />
+      <BaseButton v-else variant="secondary" @click="$emit('goTo')">
         {{
-          suspicious && page
-            ? t("documents.review.seeOnPage", { page })
-            : t("documents.review.goToField")
+          uncertain
+            ? t("documents.review.chooseKind")
+            : suspicious && page
+              ? t("documents.review.seeOnPage", { page })
+              : t("documents.review.goToField")
         }}
       </BaseButton>
     </template>

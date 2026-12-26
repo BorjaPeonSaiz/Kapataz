@@ -59,7 +59,7 @@ async function mountChat() {
   return wrapper;
 }
 
-const input = (w: VueWrapper) => w.get("input");
+const input = (w: VueWrapper) => w.get<HTMLInputElement>("input:not([type=file])");
 const sendButton = (w: VueWrapper) => w.get("button[type='submit']");
 const log = (w: VueWrapper) => w.get("[role='log']");
 const status = (w: VueWrapper) => w.get("p.sr-only[role='status']");

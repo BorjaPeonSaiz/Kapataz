@@ -8,6 +8,7 @@ import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from "vue-router"
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseBadge from "@/components/base/BaseBadge.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
+import LinkButton from "@/components/base/LinkButton.vue";
 import { PROBLEM } from "@/api/problem";
 import { formatDate, formatMoney } from "@/lib/format";
 import { useDocumentsStore } from "@/stores/documents";
@@ -16,22 +17,28 @@ import {
   getCustomerCandidates,
   getDocument,
   getDocumentFile,
+  getSupplierCandidates,
   type ApiFailure,
   type ApiResult,
   type CustomerCandidates,
   type DocumentDetail,
+  type DocumentKind,
   type DocumentStatus,
   type PendingReason,
   type ReviewReason,
   type ReviewReasonCode,
+  type SupplierCandidates,
 } from "./api";
 import { REVIEW_CONTEXT, type FieldInfo } from "./context";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
-import CustomerBlock from "./CustomerBlock.vue";
 import ExtractionFields from "./ExtractionFields.vue";
 import { fromValues, locToPath, toValues, type ExtractionForm } from "./form";
+import { isSupplierKind, type KindChoice } from "./kinds";
+import KindSelect from "./KindSelect.vue";
 import type { PdfMark } from "./marks";
+import PartyBlock from "./PartyBlock.vue";
 import PdfViewer from "./PdfViewer.vue";
+import PhotoInput from "./PhotoInput.vue";
 import ReasonCard from "./ReasonCard.vue";
 import {
   ackableCounts,
@@ -43,7 +50,7 @@ import {
   resolvePending,
   sortReasons,
 } from "./reasons";
-import { statusTone } from "./status";
+import { failedByPhoto, needsNewPhoto, statusTone } from "./status";
 
 const { t, te } = useI18n();
 const route = useRoute();
@@ -55,12 +62,19 @@ type View = "loading" | "ready" | "error" | "notFound";
 const view = ref<View>("loading");
 const detail = ref<DocumentDetail | null>(null);
 const file = ref<Blob | null>(null);
-const candidates = ref<CustomerCandidates | null>(null);
-const customerChoice = ref("");
-const customerRefreshed = ref(false);
+/** Fotos que no se llegaron a convertir: no hay PDF que enseñar. */
+const withoutPdf = ref(false);
+// Los clientes o, si es una compra, los proveedores con los que se puede enlazar.
+const candidates = ref<CustomerCandidates | SupplierCandidates | null>(null);
+const partyChoice = ref("");
+const partyRefreshed = ref(false);
 
 const form = ref<ExtractionForm | null>(null);
 let baseline = "";
+// La clase elegida. Con un emisor dudoso no hay ninguna de partida: la elige la persona (RN-14).
+const kindChoice = ref<KindChoice>("");
+const savedKind = ref<KindChoice>("");
+const rescueKind = ref<KindChoice>("");
 const fieldErrors = ref<Record<string, string>>({});
 // Códigos de aviso aceptados («Lo dejo así»): el servidor acepta por código.
 const acknowledged = ref(new Set<ReviewReasonCode>());
@@ -95,10 +109,41 @@ const editable = computed(() => status.value === "needs_review" || status.value 
 const locked = computed(() => documents.readOnly);
 const readonlyForm = computed(() => !editable.value || locked.value);
 const extraction = computed(() => detail.value?.extraction ?? null);
-const dirty = computed(() => form.value !== null && JSON.stringify(form.value) !== baseline);
+const kindDirty = computed(() => kindChoice.value !== savedKind.value);
+const dirty = computed(
+  () => form.value !== null && (kindDirty.value || JSON.stringify(form.value) !== baseline),
+);
+/** La clase con la que se pintan los campos: la elegida o, si no, la que se leyó. */
+const shownKind = computed<DocumentKind>(() => {
+  const chosen = kindChoice.value;
+  return chosen && chosen !== "otro" ? chosen : extraction.value!.kind;
+});
+const purchase = computed(() => isSupplierKind(detail.value?.kind));
+/** Los candidatos son del lado guardado: al cambiar de lado no valen hasta guardar. */
+const partyReady = computed(
+  () => kindChoice.value !== "" && isSupplierKind(shownKind.value) === purchase.value,
+);
+const fromPurchases = computed(() => route.query.desde === "compras");
+/** A Compras se vuelve con los filtros que había, si se vino de allí. */
+const backTo = computed(() => {
+  if (!fromPurchases.value) return { name: "documents" };
+  const back = router.options.history.state.back;
+  return typeof back === "string" && /^\/compras(\?|$)/.test(back) ? back : { name: "purchases" };
+});
 
 const labels = computed(() => fieldLabels(extraction.value?.fields ?? []));
 const reasons = computed(() => sortReasons(detail.value?.review_reasons ?? []));
+/** Los datos que coinciden con el otro documento, si se leyeron los tres. */
+const duplicateText = computed(() => {
+  const values = extraction.value?.values;
+  const issuer = values?.issuer?.name;
+  if (!issuer || !values?.number || !values.issue_date) return "";
+  return t("documents.reason.posible_duplicadoDetail", {
+    issuer,
+    number: values.number,
+    date: formatDate(values.issue_date),
+  });
+});
 const suspiciousPage = computed(
   () => detail.value?.suspicious_content.find((s) => s.page !== null)?.page ?? null,
 );
@@ -156,6 +201,8 @@ function applyDetail(d: DocumentDetail) {
   detail.value = d;
   form.value = d.extraction ? fromValues(d.extraction.values) : null;
   baseline = JSON.stringify(form.value);
+  savedKind.value = d.issuer_doubt ? "" : (d.extraction?.kind ?? "");
+  kindChoice.value = savedKind.value;
   fieldErrors.value = {};
   // Una casilla marcada se pierde si ya no queda ningún aviso de ese código.
   const codes = new Set(d.review_reasons.filter(isAckable).map((r) => r.code));
@@ -168,16 +215,16 @@ async function loadCandidates() {
     return;
   }
   try {
-    const r = await getCustomerCandidates(id.value);
+    const r = await (purchase.value ? getSupplierCandidates : getCustomerCandidates)(id.value);
     if (!r.ok) return;
-    const had = customerChoice.value;
+    const had = partyChoice.value;
     candidates.value = r.data;
     if (had && !r.data.similar.some((c) => c.id === had)) {
-      customerChoice.value = "";
-      customerRefreshed.value = true;
+      partyChoice.value = "";
+      partyRefreshed.value = true;
     }
   } catch {
-    // Sin candidatos se aprueba igual: el servidor une por NIF o crea el cliente.
+    // Sin candidatos se aprueba igual: el servidor une por NIF o crea el cliente o el proveedor.
   }
 }
 
@@ -192,6 +239,7 @@ async function load(keepMessage = false) {
     }
     applyDetail(d.data);
     file.value = f.ok ? f.data : null;
+    withoutPdf.value = !f.ok && f.type === PROBLEM.documentWithoutPdf;
     view.value = "ready";
     await loadCandidates();
   } catch {
@@ -228,21 +276,34 @@ function handleFailure(f: ApiFailure): boolean {
 
 async function save(): Promise<boolean> {
   if (!form.value || busy.value) return false;
+  // «Otro»: no se importa. El resto de los cambios ya no importan.
+  if (kindChoice.value === "otro") {
+    await doExclude();
+    return status.value === "excluded";
+  }
   busy.value = "save";
   message.value = null;
   fieldErrors.value = {};
   try {
-    const r = await correctExtraction(id.value, toValues(form.value));
+    const chosen = kindDirty.value && kindChoice.value ? { kind: kindChoice.value } : {};
+    const r = await correctExtraction(id.value, { ...toValues(form.value), ...chosen });
     if (r.ok) {
-      const who = (f: ExtractionForm | null) =>
-        JSON.stringify([f?.customer.name, f?.customer.tax_id]);
-      const before = who(form.value);
+      // Con quién se enlaza: su clase, su nombre y su NIF.
+      const who = (d: DocumentDetail | null) => {
+        const values = d?.extraction?.values;
+        const party = isSupplierKind(d?.kind) ? values?.issuer : values?.customer;
+        return JSON.stringify([isSupplierKind(d?.kind), party?.name, party?.tax_id]);
+      };
+      const before = who(detail.value);
       applyDetail(r.data);
       blocked.value = null;
       pendingKeys.value = new Set();
       announce({ tone: "success", text: t("documents.action.saved") });
       documents.applyDetail(r.data);
-      if (before !== who(form.value)) void loadCandidates();
+      if (before !== who(r.data)) {
+        candidates.value = null;
+        void loadCandidates();
+      }
       return true;
     }
     if (r.status === 422 && r.errors?.length) {
@@ -274,14 +335,17 @@ async function approve() {
   try {
     const r = await documents.approve(id.value, {
       acknowledged: [...ackCounts.value.keys()].filter((c) => acknowledged.value.has(c)),
-      customer_id: customerChoice.value || null,
+      ...(purchase.value
+        ? { supplier_id: partyChoice.value || null }
+        : { customer_id: partyChoice.value || null }),
     });
     if (r.ok) {
       applyDetail(r.data);
       blocked.value = null;
       pendingKeys.value = new Set();
       candidates.value = null;
-      announce({ tone: "success", text: t("documents.action.approved"), approved: true });
+      const text = purchase.value ? "documents.purchase.approved" : "documents.action.approved";
+      announce({ tone: "success", text: t(text), approved: true });
     } else if (r.type === PROBLEM.approvalBlocked && r.pendingReasons) {
       blocked.value = r.pendingReasons;
       pendingKeys.value = new Set(r.pendingReasons.map(reasonKey));
@@ -328,7 +392,7 @@ function exclude() {
 }
 function doExclude() {
   showExclude.value = false;
-  void run("exclude", () => documents.exclude(id.value), {
+  return run("exclude", () => documents.exclude(id.value), {
     tone: "info",
     text: t("documents.action.excluded"),
     undo: true,
@@ -336,20 +400,34 @@ function doExclude() {
 }
 const reopen = () => run("reopen", () => documents.reopen(id.value), null);
 const retry = () => run("retry", () => documents.retry(id.value), null);
-const reclassify = (kind: "factura" | "presupuesto") =>
-  run("reclassify", () => documents.reclassify(id.value, kind), null);
+function reclassify() {
+  const kind = rescueKind.value;
+  if (kind && kind !== "otro") {
+    void run("reclassify", () => documents.reclassify(id.value, kind), null);
+  }
+}
+
+// «Hacer otra foto»: la cámara se abre aquí y las fotos siguen en la hoja de Documentos.
+const photoInput = ref<InstanceType<typeof PhotoInput> | null>(null);
+function onNewPhotos(files: File[]) {
+  documents.handOverPhotos(files);
+  void router.push({ name: "documents" });
+}
 
 function focusField(path: string) {
   tab.value = "data";
   activePath.value = path;
   void nextTick(() => {
-    const el = document.querySelector<HTMLElement>(`[data-field="${CSS.escape(path)}"] input`);
+    const el = document.querySelector<HTMLElement>(
+      `[data-field="${CSS.escape(path)}"] :is(input, select)`,
+    );
     el?.focus();
     el?.scrollIntoView?.({ block: "center" });
   });
 }
 function goToReason(r: Pick<ReviewReason, "code" | "field">) {
-  if (r.code === "contenido_sospechoso" && suspiciousPage.value) {
+  if (r.code === "emisor_dudoso") focusField("kind");
+  else if (r.code === "contenido_sospechoso" && suspiciousPage.value) {
     page.value = suspiciousPage.value;
     tab.value = "document";
   } else if (r.field) focusField(r.field);
@@ -415,7 +493,9 @@ watch(id, () => {
   file.value = null;
   page.value = 1;
   activePath.value = null;
-  customerChoice.value = "";
+  partyChoice.value = "";
+  partyRefreshed.value = false;
+  rescueKind.value = "";
   acknowledged.value = new Set();
   blocked.value = null;
   void load();
@@ -425,7 +505,9 @@ onMounted(async () => {
   void documents.connect();
   await load();
   await nextTick();
-  titleEl.value?.focus();
+  // Una foto que hay que repetir lleva el foco a su botón (docs/10 §10).
+  const retake = document.querySelector<HTMLElement>('[data-testid="retake-photo"]');
+  (retake ?? titleEl.value)?.focus();
 });
 onBeforeUnmount(() => documents.disconnect());
 </script>
@@ -433,10 +515,10 @@ onBeforeUnmount(() => documents.disconnect());
 <template>
   <main id="contenido" class="mx-auto flex max-w-7xl flex-col gap-4 p-4 pb-0">
     <RouterLink
-      :to="{ name: 'documents' }"
+      :to="backTo"
       class="focus-ring inline-flex min-h-[44px] items-center text-primary underline"
     >
-      ‹ {{ t("documents.review.back") }}
+      ‹ {{ fromPurchases ? t("purchases.title") : t("documents.review.back") }}
     </RouterLink>
 
     <p v-if="view === 'loading'" role="status" class="py-8 text-muted">
@@ -465,11 +547,22 @@ onBeforeUnmount(() => documents.disconnect());
           {{ detail.filename }}
         </h1>
         <div class="flex flex-wrap items-center gap-2 text-sm text-muted">
-          <BaseBadge :tone="badgeTone">{{ t(`documents.status.${detail.status}`) }}</BaseBadge>
-          <BaseBadge v-if="detail.status === 'approved'" tone="neutral">
+          <BaseBadge v-if="needsNewPhoto(detail)" tone="warning">
+            {{ t("documents.status.retakePhoto") }}
+          </BaseBadge>
+          <BaseBadge v-else :tone="badgeTone">
+            {{ t(`documents.status.${detail.status}`) }}
+          </BaseBadge>
+          <BaseBadge v-if="detail.status === 'approved' && purchase" tone="progress" icon="cart">
+            {{ t("documents.purchase.badge") }}
+          </BaseBadge>
+          <BaseBadge v-else-if="detail.status === 'approved'" tone="neutral">
             {{ t("documents.history.badge") }}
           </BaseBadge>
-          <span v-if="detail.kind">{{ t(`documents.kind.${detail.kind}`) }}</span>
+          <!-- Con el emisor dudoso, la clase leída no se da por cierta. -->
+          <span v-if="detail.kind && !detail.issuer_doubt">{{
+            t(`documents.kind.${detail.kind}`)
+          }}</span>
           <span>{{
             t("documents.list.uploadedAt", { date: formatDate(detail.uploaded_at) })
           }}</span>
@@ -546,6 +639,9 @@ onBeforeUnmount(() => documents.disconnect());
             {{ t("documents.review.backToData") }}
           </BaseButton>
           <PdfViewer v-if="file" v-model:page="page" :file="file" :marks="marks" />
+          <p v-else-if="withoutPdf" class="text-muted">
+            {{ t("errors.problem.documentWithoutPdf") }}
+          </p>
         </section>
 
         <section
@@ -573,28 +669,27 @@ onBeforeUnmount(() => documents.disconnect());
             :title="t(`documents.discard.${detail.discarded_as ?? 'desconocido'}`)"
             quiet
           >
-            {{ t("documents.reclassify.ask") }}
+            <KindSelect
+              v-if="!locked"
+              v-model="rescueKind"
+              :label="t('documents.reclassify.ask')"
+              :hint="t('documents.reclassify.hint')"
+            />
             <template v-if="!locked" #actions>
               <BaseButton
                 variant="secondary"
                 :loading="busy === 'reclassify'"
-                @click="reclassify('factura')"
+                :disabled="!rescueKind"
+                @click="reclassify"
               >
-                {{ t("documents.reclassify.invoice") }}
-              </BaseButton>
-              <BaseButton
-                variant="secondary"
-                :loading="busy === 'reclassify'"
-                @click="reclassify('presupuesto')"
-              >
-                {{ t("documents.reclassify.quote") }}
+                {{ t("documents.reclassify.action") }}
               </BaseButton>
             </template>
           </BaseAlert>
 
           <BaseAlert
             v-if="detail.status === 'failed'"
-            tone="danger"
+            :tone="failedByPhoto(detail) ? 'warning' : 'danger'"
             quiet
             :title="
               te(`documents.failure.${detail.failure}`)
@@ -602,7 +697,13 @@ onBeforeUnmount(() => documents.disconnect());
                 : (detail.failure_message ?? t('documents.failure.internal'))
             "
           >
-            <template v-if="detail.failure_retriable && !locked" #actions>
+            <template v-if="failedByPhoto(detail) && !locked" #actions>
+              <BaseButton data-testid="retake-photo" @click="photoInput?.open()">
+                {{ t("documents.photos.retake") }}
+              </BaseButton>
+              <PhotoInput ref="photoInput" @photos="onNewPhotos" />
+            </template>
+            <template v-else-if="detail.failure_retriable && !locked" #actions>
               <BaseButton variant="secondary" :loading="busy === 'retry'" @click="retry">
                 {{
                   busy === "retry" ? t("documents.action.retrying") : t("documents.action.retry")
@@ -612,11 +713,14 @@ onBeforeUnmount(() => documents.disconnect());
           </BaseAlert>
 
           <p v-if="detail.status === 'approved'" class="text-sm text-muted">
-            {{ t("documents.history.note") }}
+            {{ purchase ? t("documents.purchase.note") : t("documents.history.note") }}
             {{ t("documents.approvedOn", { date: formatDate(detail.approved_at) }) }}
           </p>
           <p v-if="detail.status === 'approved' && detail.customer" class="text-text">
             {{ t("documents.customer.linked", { name: detail.customer.name }) }}
+          </p>
+          <p v-if="detail.status === 'approved' && detail.supplier" class="text-text">
+            {{ t("documents.supplier.linked", { name: detail.supplier.name }) }}
           </p>
           <BaseAlert
             v-if="detail.status === 'excluded'"
@@ -663,16 +767,55 @@ onBeforeUnmount(() => documents.disconnect());
                 (v: boolean) => (v ? acknowledged.add(r.code) : acknowledged.delete(r.code))
               "
               @go-to="goToReason(r)"
-            />
+            >
+              <RouterLink
+                v-if="
+                  r.code === 'emisor_dudoso' && detail.issuer_doubt === 'no_professional_tax_id'
+                "
+                :to="{ name: 'profile' }"
+                class="focus-ring text-primary underline"
+              >
+                {{ t("documents.reason.emisor_dudosoAddTaxId") }}
+              </RouterLink>
+              <template v-else-if="r.code === 'posible_duplicado' && duplicateText">
+                {{ duplicateText }}
+              </template>
+              <template #link>
+                <LinkButton
+                  v-if="detail.duplicate_of"
+                  variant="secondary"
+                  :to="{ name: 'document-review', params: { id: detail.duplicate_of } }"
+                >
+                  {{ t("documents.review.seeDuplicate") }}
+                </LinkButton>
+              </template>
+            </ReasonCard>
           </section>
 
           <template v-if="form && extraction">
-            <ExtractionFields v-model="form" :kind="extraction.kind" :readonly="readonlyForm">
-              <template #customer>
-                <CustomerBlock
-                  v-model="customerChoice"
+            <p v-if="isSupplierKind(kindChoice || null) && editable" class="text-sm text-muted">
+              {{ t("documents.purchase.note") }}
+            </p>
+            <KindSelect
+              v-model="kindChoice"
+              with-other
+              :label="t('documents.kindSelect.label')"
+              :hint="kindChoice === 'otro' ? t('documents.kindSelect.otherHint') : undefined"
+              :readonly="readonlyForm"
+            />
+            <ExtractionFields
+              v-model="form"
+              :kind="shownKind"
+              :uncertain="!kindChoice"
+              :readonly="readonlyForm"
+            >
+              <template #party>
+                <PartyBlock
+                  v-if="partyReady"
+                  v-model="partyChoice"
+                  :party="purchase ? 'supplier' : 'customer'"
                   :candidates="candidates"
-                  :refreshed="customerRefreshed"
+                  :refreshed="partyRefreshed"
                   :readonly="readonlyForm"
                 />
               </template>
@@ -684,7 +827,11 @@ onBeforeUnmount(() => documents.disconnect());
                 {{ formatMoney(extraction.values.total) }}
               </dd>
               <dt v-if="extraction.values.amount_due" class="text-muted">
-                {{ t("documents.field.amountDue") }}
+                {{
+                  isSupplierKind(shownKind)
+                    ? t("documents.field.amountToPay")
+                    : t("documents.field.amountDue")
+                }}
               </dt>
               <dd v-if="extraction.values.amount_due" class="text-right text-text">
                 {{ formatMoney(extraction.values.amount_due) }}
@@ -767,9 +914,9 @@ onBeforeUnmount(() => documents.disconnect());
     <ConfirmSheet
       v-if="showExclude"
       danger
-      :title="t('documents.exclude.title')"
-      :body="t('documents.exclude.body')"
-      :confirm-label="t('documents.exclude.confirm')"
+      :title="t(purchase ? 'documents.purchase.exclude' : 'documents.exclude.title')"
+      :body="t(purchase ? 'documents.purchase.excludeBody' : 'documents.exclude.body')"
+      :confirm-label="t(purchase ? 'documents.purchase.exclude' : 'documents.exclude.confirm')"
       :cancel-label="t('documents.exclude.cancel')"
       @confirm="doExclude"
       @cancel="showExclude = false"

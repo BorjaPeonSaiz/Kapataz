@@ -4,22 +4,20 @@ import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
-import BaseField from "@/components/base/BaseField.vue";
 import ChatBubble from "@/components/base/ChatBubble.vue";
 import OverdueNotice from "@/features/invoices/OverdueNotice.vue";
 import { formatDateLong } from "@/lib/format";
 import { useChatStore } from "@/stores/chat";
 import { useSessionStore } from "@/stores/session";
 import ChatCalculation from "./ChatCalculation.vue";
-import ChatNotice, { type NoticeKind } from "./ChatNotice.vue";
+import ChatComposer from "./ChatComposer.vue";
+import type { NoticeKind } from "./ChatNotice.vue";
+import ChatNoticeZone from "./ChatNoticeZone.vue";
 import ChatSources from "./ChatSources.vue";
 import ProposalCard from "./ProposalCard.vue";
 import { toolActivityKey } from "./tools";
 import { useChatScroll } from "./useChatScroll";
 import { useShortViewport } from "@/lib/useShortViewport";
-import VoiceButton from "./voice/VoiceButton.vue";
-import VoiceNotice from "./voice/VoiceNotice.vue";
-import VoiceStrip from "./voice/VoiceStrip.vue";
 import { appendDictation, canRecord, useVoice } from "./voice/useVoice";
 
 const { t } = useI18n();
@@ -29,9 +27,8 @@ const session = useSessionStore();
 
 const draft = ref("");
 const scroller = ref<HTMLElement | null>(null);
-const form = ref<HTMLFormElement | null>(null);
-const micButton = ref<InstanceType<typeof VoiceButton> | null>(null);
-const noticeZone = ref<HTMLElement | null>(null);
+const composer = ref<InstanceType<typeof ChatComposer> | null>(null);
+const noticeZone = ref<InstanceType<typeof ChatNoticeZone> | null>(null);
 const loggingOut = ref(false);
 // Texto de la región `status` (única): progreso del turno y «conversación recuperada».
 const statusText = ref("");
@@ -100,15 +97,12 @@ const activity = computed(() =>
 );
 
 function focusInput() {
-  form.value?.querySelector("input")?.focus();
+  composer.value?.focusInput();
 }
 
 async function focusInputAtEnd() {
   await nextTick();
-  const input = form.value?.querySelector("input");
-  if (!input) return;
-  input.focus();
-  input.setSelectionRange(input.value.length, input.value.length);
+  composer.value?.focusInputAtEnd();
 }
 
 // Una frase igual a la anterior no cambia la región y el lector no la repite (grabar dos veces
@@ -122,8 +116,7 @@ async function announce(text: string) {
 // Si el botón ya no está (el servidor dijo que no hay chat), el foco va a la zona de avisos.
 async function focusMicOrNotice() {
   await nextTick();
-  if (micButton.value) micButton.value.focus();
-  else noticeZone.value?.focus();
+  if (!composer.value?.focusMic()) noticeZone.value?.focus();
 }
 
 async function submit() {
@@ -223,7 +216,7 @@ watch(
   () => chat.blocked,
   (blocked) => {
     if (!blocked) return;
-    const lostFocus = voice.phase !== "idle" && !!form.value?.contains(document.activeElement);
+    const lostFocus = voice.phase !== "idle" && !!composer.value?.hasFocus();
     void voice.dispose();
     if (lostFocus) void focusMicOrNotice();
   },
@@ -377,61 +370,27 @@ onMounted(() => {
     <!-- Única región de estado del progreso: una frase por turno. -->
     <p role="status" aria-atomic="true" class="sr-only">{{ statusText }}</p>
 
-    <div
-      v-if="chatNotice || voiceNotice"
+    <ChatNoticeZone
       ref="noticeZone"
-      tabindex="-1"
-      class="px-4 pb-2 focus:outline-none sm:px-6"
-    >
-      <VoiceNotice
-        v-if="voiceNotice"
-        :notice="voiceNotice"
-        :can-retry="voice.canRetry"
-        @retry="voice.retry()"
-      />
-      <ChatNotice
-        v-else-if="chatNotice"
-        :kind="chatNotice.kind"
-        :period-end="chat.problem === 'limit' ? chat.limitEnd : chat.usage?.period_end"
-        :percent="chat.usage?.percent_used"
-        :retry-after="chat.retryAfter"
-        :detail="chat.problemDetail"
-        @retry="retry"
-        @close="closeUsage"
-      />
-    </div>
-
-    <form
-      ref="form"
-      class="flex items-end gap-2 border-t border-border bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6"
-      @submit.prevent="submit"
-      @keydown.esc="voice.cancel()"
-    >
-      <VoiceButton v-if="showMic" ref="micButton" :phase="voice.phase" @press="voice.press()" />
-      <!-- Mientras se dicta, la franja ocupa el sitio del campo; el borrador sigue en `draft`. -->
-      <VoiceStrip
-        v-if="voice.active"
-        :phase="voice.phase"
-        :elapsed="voice.elapsed"
-        :remaining="voice.remaining"
-        :slow="voice.slow"
-        @cancel="voice.cancel()"
-      />
-      <template v-else>
-        <div class="min-w-0 flex-1">
-          <BaseField
-            v-model="draft"
-            :label="t('chat.input')"
-            :placeholder="placeholder"
-            autocomplete="off"
-            :disabled="chat.blocked"
-            :describedby="chat.blocked ? 'chat-notice' : undefined"
-          />
-        </div>
-        <BaseButton type="submit" size="lg" :loading="chat.sending" :disabled="chat.blocked">
-          {{ chat.sending ? t("chat.sending") : t("chat.send") }}
-        </BaseButton>
-      </template>
-    </form>
+      :notice="chatNotice?.kind ?? null"
+      :voice-notice="voiceNotice"
+      :can-retry-voice="voice.canRetry"
+      @retry="retry"
+      @retry-voice="voice.retry()"
+      @close="closeUsage"
+    />
+    <ChatComposer
+      ref="composer"
+      v-model="draft"
+      :voice="voice"
+      :show-mic="showMic"
+      :show-attach="chat.problem !== 'subscription'"
+      :placeholder="placeholder"
+      :sending="chat.sending"
+      :blocked="chat.blocked"
+      @submit="submit"
+      @press-mic="voice.press()"
+      @cancel-voice="voice.cancel()"
+    />
   </div>
 </template>
