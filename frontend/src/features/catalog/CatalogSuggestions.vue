@@ -9,7 +9,7 @@ import type { ApiFailure } from "@/api/result";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseDisclosure from "@/components/base/BaseDisclosure.vue";
-import { UNIT_VALUES, unitChoices, unitLabel } from "@/features/quotes/units";
+import { UNIT_VALUES, unitChoices, unitLabel } from "@/lib/units";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { useQuotesStore } from "@/stores/quotes";
 import {

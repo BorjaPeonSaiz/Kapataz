@@ -7,7 +7,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import AmountTable, { type AmountRow } from "@/components/base/AmountTable.vue";
 import BaseDisclosure from "@/components/base/BaseDisclosure.vue";
-import SignedAmount from "@/features/invoices/SignedAmount.vue";
+import SignedAmount from "@/components/base/SignedAmount.vue";
 import type { ProposedInvoiceDraft } from "./proposal";
 
 const VISIBLE_LINES = 5;

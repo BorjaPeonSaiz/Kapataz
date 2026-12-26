@@ -9,7 +9,8 @@ import BaseAlert from "@/components/base/BaseAlert.vue";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
 import { formatDate, formatMoney } from "@/lib/format";
 import type { IssueSummary } from "./api";
-import SignedAmount from "./SignedAmount.vue";
+import { balanceAfterText } from "./status";
+import SignedAmount from "@/components/base/SignedAmount.vue";
 
 const props = defineProps<{
   summary: IssueSummary;
@@ -23,7 +24,6 @@ const { t } = useI18n();
 const notice = ref<HTMLElement | null>(null);
 
 const s = computed(() => props.summary);
-const money = (v: string | null) => formatMoney(v);
 // Un importe va con su signo (SignedAmount); `subtract`, si se resta del total (R8-F-04).
 type Row = { key: string; label: string } & (
   { value: string } | { amount: string | null; subtract?: boolean }
@@ -74,17 +74,9 @@ const rows = computed(() => {
   return out;
 });
 // En una rectificativa, qué pasará con el dinero al emitirla (docs/08 §10.2).
-const afterText = computed(() => {
-  const after = s.value.balance_after;
-  if (!after) return "";
-  if (after.status === "refund_due") {
-    return t("invoices.issue.afterRefund", { amount: money(after.refundable) });
-  }
-  if (after.status === "pending" || after.status === "partially_paid") {
-    return t("invoices.issue.afterPending", { amount: money(after.pending) });
-  }
-  return t("invoices.issue.afterNothing");
-});
+const afterText = computed(() =>
+  s.value.balance_after ? balanceAfterText(t, s.value.balance_after) : "",
+);
 // El número no se parte por el guion en un móvil estrecho (R8-F-07): en un bloque baja entero a la
 // línea siguiente, y solo se parte si ni solo cabe (una serie de 10 caracteres a 320 px).
 const labelParts = computed(() => {

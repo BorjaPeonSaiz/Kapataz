@@ -11,28 +11,22 @@ import type {
   ReplacedProposal,
 } from "./api";
 import {
-  decimalProblem,
-  isBlank,
-  MONEY,
-  parseDecimal,
-  PERCENT,
-  QUANTITY,
-  toInput,
-  type DecimalProblem,
-} from "@/lib/decimal";
+  emptyLineFields,
+  lineErrorEntries,
+  lineFieldErrors,
+  lineFieldsBody,
+  lineFieldsFrom,
+  nothingWritten,
+  orNull,
+  type LineErrorCode,
+  type LineErrorKey,
+  type LineFields,
+} from "@/components/editor/lineForm";
+import { isBlank, MONEY, parseDecimal } from "@/lib/decimal";
 
-export type LineForm = {
-  /** Identificador local estable (no es el del servidor). */
-  key: string;
+export type LineForm = LineFields & {
   /** Id de la línea en el servidor; `null` si aún no se ha guardado. */
   id: string | null;
-  description: string;
-  quantity: string;
-  unit: string;
-  unitPrice: string;
-  discount: string;
-  isMaterial: boolean;
-  outsideWorks: boolean;
   /** Concepto del catálogo del que sale una línea nueva (solo se envía mientras `id` es null). */
   catalogItemId: string | null;
   /** Pide al servidor el precio de este concepto en el próximo guardado (`use_proposal`). */
@@ -40,7 +34,6 @@ export type LineForm = {
   /** Concepto y unidad para los que ya se pidió: no se vuelve a pedir si la persona lo borra. */
   proposedFor: string | null;
   // Lo que pone el servidor y la persona no edita:
-  amount: string | null;
   priceSource: PriceSource;
   replaced: ReplacedProposal | null;
 };
@@ -54,11 +47,9 @@ export type DraftForm = {
   lines: LineForm[];
 };
 
-export type LineField = "description" | "quantity" | "unitPrice" | "discount";
 /** Clave de un error: `validityDays` o `line:{key}:{campo}`. */
-export type ErrorKey = "validityDays" | `line:${string}:${LineField}`;
-export type ErrorCode =
-  "concept" | "quantity" | "price" | "discount" | "validityDays" | DecimalProblem;
+export type ErrorKey = "validityDays" | LineErrorKey;
+export type ErrorCode = "validityDays" | LineErrorCode;
 
 export const NO_SOURCE: PriceSource = {
   kind: "none",
@@ -75,24 +66,13 @@ export const NO_SOURCE: PriceSource = {
 export const proposalMark = (l: Pick<LineForm, "description" | "unit">) =>
   `${l.description.trim()}|${l.unit}`;
 
-let counter = 0;
-export const newKey = () => `l${++counter}`;
-
 export function lineFromServer(line: QuoteLine): LineForm {
   return {
-    key: newKey(),
+    ...lineFieldsFrom(line),
     id: line.id,
-    description: line.description,
-    quantity: toInput(line.quantity),
-    unit: line.unit ?? "",
-    unitPrice: toInput(line.unit_price, 2),
-    discount: toInput(line.discount_pct),
-    isMaterial: line.is_material,
-    outsideWorks: line.outside_works,
     catalogItemId: null,
     useProposal: false,
     proposedFor: proposalMark({ description: line.description, unit: line.unit ?? "" }),
-    amount: line.amount,
     priceSource: line.price_source,
     replaced: line.replaced_proposal,
   };
@@ -100,19 +80,11 @@ export function lineFromServer(line: QuoteLine): LineForm {
 
 export function emptyLine(): LineForm {
   return {
-    key: newKey(),
+    ...emptyLineFields(),
     id: null,
-    description: "",
-    quantity: "1",
-    unit: "ud",
-    unitPrice: "",
-    discount: "",
-    isMaterial: false,
-    outsideWorks: false,
     catalogItemId: null,
     useProposal: false,
     proposedFor: null,
-    amount: null,
     priceSource: NO_SOURCE,
     replaced: null,
   };
@@ -131,39 +103,11 @@ export function formFromVersion(v: QuoteVersion): DraftForm {
 
 /** Una línea nueva sin nada escrito no se guarda ni se valida: es un hueco por rellenar. */
 export function isBlankNewLine(l: LineForm): boolean {
-  return (
-    l.id === null &&
-    l.catalogItemId === null &&
-    isBlank(l.description) &&
-    isBlank(l.unitPrice) &&
-    isBlank(l.discount)
-  );
+  return l.id === null && l.catalogItemId === null && nothingWritten(l);
 }
 
-export function lineErrors(l: LineForm): Partial<Record<LineField, ErrorCode>> {
-  const errors: Partial<Record<LineField, ErrorCode>> = {};
-  if (isBlank(l.description)) errors.description = "concept";
-
-  const negative = (text: string) => text.trim().startsWith("-");
-  if (isBlank(l.quantity) || negative(l.quantity)) errors.quantity = "quantity";
-  else {
-    const problem = decimalProblem(l.quantity, QUANTITY);
-    if (problem) errors.quantity = problem;
-    else if (Number(parseDecimal(l.quantity, QUANTITY)) <= 0) errors.quantity = "quantity";
-  }
-
-  if (!isBlank(l.unitPrice)) {
-    const problem = negative(l.unitPrice) ? "price" : decimalProblem(l.unitPrice, MONEY);
-    if (problem) errors.unitPrice = problem;
-  }
-
-  if (!isBlank(l.discount)) {
-    const problem = negative(l.discount) ? "discount" : decimalProblem(l.discount, PERCENT);
-    if (problem) errors.discount = problem === "tooBig" ? "discount" : problem;
-    else if (Number(parseDecimal(l.discount, PERCENT)) > 100) errors.discount = "discount";
-  }
-  return errors;
-}
+/** Una línea sin precio se guarda: se puede poner más tarde. */
+export const lineErrors = (l: LineForm) => lineFieldErrors(l, { priceRequired: false });
 
 export function validityError(form: DraftForm): boolean {
   const days = form.validityDays.trim();
@@ -176,29 +120,16 @@ export function validityError(form: DraftForm): boolean {
 export function formErrors(form: DraftForm): Map<ErrorKey, ErrorCode> {
   const out = new Map<ErrorKey, ErrorCode>();
   if (validityError(form)) out.set("validityDays", "validityDays");
-  for (const line of form.lines) {
-    if (isBlankNewLine(line)) continue;
-    const errors = lineErrors(line);
-    for (const field of ["description", "quantity", "unitPrice", "discount"] as const) {
-      const code = errors[field];
-      if (code) out.set(`line:${line.key}:${field}`, code);
-    }
-  }
+  const lines = form.lines.filter((l) => !isBlankNewLine(l));
+  for (const [key, code] of lineErrorEntries(lines, lineErrors)) out.set(key, code);
   return out;
 }
-
-const orNull = (text: string): string | null => (isBlank(text) ? null : text.trim());
 
 export function lineBody(l: LineForm): QuoteLineBody {
   return {
     ...(l.id ? { id: l.id } : {}),
-    description: l.description.trim(),
-    quantity: parseDecimal(l.quantity, QUANTITY) ?? l.quantity,
-    unit: orNull(l.unit),
+    ...lineFieldsBody(l),
     unit_price: isBlank(l.unitPrice) ? null : parseDecimal(l.unitPrice, MONEY),
-    discount_pct: isBlank(l.discount) ? null : parseDecimal(l.discount, PERCENT),
-    is_material: l.isMaterial,
-    outside_works: l.outsideWorks,
     ...(l.id === null && l.catalogItemId ? { catalog_item_id: l.catalogItemId } : {}),
     // El precio, la mediana y su rango los calcula el servidor (RN-02, ADR-023).
     use_proposal: l.useProposal && isBlank(l.unitPrice),

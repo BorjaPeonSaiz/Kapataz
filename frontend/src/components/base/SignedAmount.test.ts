@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
-import InvoiceTotals from "./InvoiceTotals.vue";
+import InvoiceTotals from "@/features/invoices/InvoiceTotals.vue";
 import SignedAmount from "./SignedAmount.vue";
-import { invoiceTotals } from "./testing";
+import { invoiceTotals } from "@/features/invoices/testing";
 
 const spaced = (s: string) => s.replace(/\s/g, " ");
 const parts = (value: string | null, subtract = false) => {

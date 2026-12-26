@@ -1368,7 +1368,7 @@ Aprobado por Borja el 16/12/2026. Alcance, decisiones (D1 a D8) y detalle técni
 - [x] **Dominio y base de datos** de las compras: proveedores, documentos, líneas y desglose de IVA, con RLS.
 - [ ] **Fotos:** subida en JPEG o PNG, varias por documento, conversión a PDF en el proceso aislado del worker, borrado del original, OCR y aviso de «Repite la foto».
 - [x] **Clasificación y extracción** de los documentos de proveedor, con comprobación del NIF en el servidor para no tomar una compra por una venta.
-- [ ] **Base común de la SPA**, antes de las pantallas (Borja, 25/12/2026): extraer lo que comparten los editores, las tarjetas de línea, los totales y los listados de presupuestos y facturas, sin cambiar el comportamiento, para que las compras no lo copien por tercera vez (R8-F-19, R8-F-20 y R8-F-26).
+- [x] **Base común de la SPA**, antes de las pantallas (Borja, 25/12/2026): extraer lo que comparten los editores, las tarjetas de línea, los totales y los listados de presupuestos y facturas, sin cambiar el comportamiento, para que las compras no lo copien por tercera vez (R8-F-19, R8-F-20 y R8-F-26).
 - [ ] **Pantallas:** hacer foto, confirmación con un toque, revisión de compras y listado.
 - [ ] **Herramientas de lectura del agente** `buscar_proveedores`, `total_comprado` y `precio_de_coste`, con sus preguntas de evaluación.
 - [ ] **QA, revisión de seguridad y cierre**, con la medida de lectura de fotos.

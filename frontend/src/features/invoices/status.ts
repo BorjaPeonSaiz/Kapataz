@@ -1,5 +1,6 @@
 // Chips de una factura (docs/08 §3.3): siempre icono y texto, como mucho dos. El de cobro sale del
 // saldo que calcula el servidor (ADR-037); aquí solo se elige cuál enseñar.
+import { formatMoney } from "@/lib/format";
 import type { Balance, InvoiceSummary, ListState } from "./api";
 
 export type ChipTone = "neutral" | "success" | "warning" | "danger" | "draft";
@@ -61,3 +62,17 @@ export const FILTER_KEYS = [
 
 export const isListState = (value: unknown): value is ListState =>
   typeof value === "string" && [...FILTER_KEYS, "refund_due"].includes(value);
+
+/** Qué pasará con el dinero al emitir una rectificativa (docs/08 §10.2). */
+export function balanceAfterText(
+  t: (key: string, values?: Record<string, string>) => string,
+  after: Pick<Balance, "status" | "pending" | "refundable">,
+): string {
+  if (after.status === "refund_due") {
+    return t("invoices.issue.afterRefund", { amount: formatMoney(after.refundable) });
+  }
+  if (after.status === "pending" || after.status === "partially_paid") {
+    return t("invoices.issue.afterPending", { amount: formatMoney(after.pending) });
+  }
+  return t("invoices.issue.afterNothing");
+}

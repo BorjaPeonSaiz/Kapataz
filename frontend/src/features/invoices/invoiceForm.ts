@@ -2,15 +2,19 @@
 // texto, valida lo que se puede validar sin calcular nada y arma el cuerpo de `PUT /draft`. Los
 // importes de línea y los totales nunca salen de aquí: los pone el servidor (RN-02, CA-FA-19).
 import {
-  decimalProblem,
-  isBlank,
-  MONEY,
-  parseDecimal,
-  PERCENT,
-  QUANTITY,
-  toInput,
-  type DecimalProblem,
-} from "@/lib/decimal";
+  emptyLineFields,
+  isNegative,
+  lineErrorEntries,
+  lineFieldErrors,
+  lineFieldsBody,
+  lineFieldsFrom,
+  nothingWritten,
+  orNull,
+  type LineErrorCode,
+  type LineErrorKey,
+  type LineFields,
+} from "@/components/editor/lineForm";
+import { decimalProblem, isBlank, MONEY, parseDecimal, PERCENT, toInput } from "@/lib/decimal";
 import type {
   Invoice,
   InvoiceDraftBody,
@@ -19,21 +23,12 @@ import type {
   InvoiceRecipient,
 } from "./api";
 
-export type LineForm = {
-  /** Identificador local estable (no es del servidor: las líneas de factura no tienen id). */
-  key: string;
-  description: string;
-  quantity: string;
-  unit: string;
-  unitPrice: string;
-  discount: string;
-  isMaterial: boolean;
-  outsideWorks: boolean;
+/** Las líneas de factura no tienen id en el servidor. */
+export type LineForm = LineFields & {
   /** La línea del presupuesto de la que sale; sin ella, en una factura de un presupuesto, es
    *  trabajo adicional (lo decide el servidor). */
   quoteLineId: string | null;
-  // Lo que pone el servidor y la persona no edita:
-  amount: string | null;
+  /** Lo pone el servidor; la persona no lo edita. */
   origin: InvoiceLine["origin"];
 };
 
@@ -56,58 +51,25 @@ export type InvoiceForm = {
   lines: LineForm[];
 };
 
-export type LineField = "description" | "quantity" | "unitPrice" | "discount";
 export type ScalarField = "withholding" | "guarantee" | "dueDate" | "operationDate" | "grossAmount";
-export type ErrorKey = ScalarField | `line:${string}:${LineField}`;
-export type ErrorCode =
-  | "concept"
-  | "quantity"
-  | "price"
-  | "discount"
-  | "percent"
-  | "guarantee"
-  | "date"
-  | "amount"
-  | DecimalProblem;
+export type ErrorKey = ScalarField | LineErrorKey;
+export type ErrorCode = "percent" | "guarantee" | "date" | "amount" | LineErrorCode;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-let counter = 0;
-const newKey = () => `il${++counter}`;
 
 /** Las restas de la fase final las pone el servidor (RN-F-12): no son del formulario. */
 export const isPriorLine = (l: InvoiceLine) => l.origin === "prior_invoice";
 
 export function lineFromServer(line: InvoiceLine): LineForm {
   return {
-    key: newKey(),
-    description: line.description,
-    quantity: toInput(line.quantity),
-    unit: line.unit ?? "",
-    unitPrice: toInput(line.unit_price, 2),
-    discount: toInput(line.discount_pct),
-    isMaterial: line.is_material,
-    outsideWorks: line.outside_works,
+    ...lineFieldsFrom(line),
     quoteLineId: line.quote_line_id,
-    amount: line.amount,
     origin: line.origin,
   };
 }
 
 export function emptyLine(): LineForm {
-  return {
-    key: newKey(),
-    description: "",
-    quantity: "1",
-    unit: "ud",
-    unitPrice: "",
-    discount: "",
-    isMaterial: false,
-    outsideWorks: false,
-    quoteLineId: null,
-    amount: null,
-    origin: null,
-  };
+  return { ...emptyLineFields(), quoteLineId: null, origin: null };
 }
 
 export function formFromInvoice(inv: Invoice): InvoiceForm {
@@ -131,46 +93,15 @@ export function formFromInvoice(inv: Invoice): InvoiceForm {
 
 /** Una línea nueva sin nada escrito no se guarda ni se valida: es un hueco por rellenar. */
 export function isBlankNewLine(l: LineForm): boolean {
-  return (
-    l.quoteLineId === null &&
-    l.amount === null &&
-    isBlank(l.description) &&
-    isBlank(l.unitPrice) &&
-    isBlank(l.discount)
-  );
+  return l.quoteLineId === null && l.amount === null && nothingWritten(l);
 }
 
-const negative = (text: string) => text.trim().startsWith("-");
-
-export function lineErrors(l: LineForm): Partial<Record<LineField, ErrorCode>> {
-  const errors: Partial<Record<LineField, ErrorCode>> = {};
-  if (isBlank(l.description)) errors.description = "concept";
-
-  if (isBlank(l.quantity) || negative(l.quantity)) errors.quantity = "quantity";
-  else {
-    const problem = decimalProblem(l.quantity, QUANTITY);
-    if (problem) errors.quantity = problem;
-    else if (Number(parseDecimal(l.quantity, QUANTITY)) <= 0) errors.quantity = "quantity";
-  }
-
-  // En una factura cada línea lleva precio: no hay «sin precio» como en un presupuesto.
-  if (isBlank(l.unitPrice) || negative(l.unitPrice)) errors.unitPrice = "price";
-  else {
-    const problem = decimalProblem(l.unitPrice, MONEY);
-    if (problem) errors.unitPrice = problem;
-  }
-
-  if (!isBlank(l.discount)) {
-    const problem = negative(l.discount) ? "discount" : decimalProblem(l.discount, PERCENT);
-    if (problem) errors.discount = problem === "tooBig" ? "discount" : problem;
-    else if (Number(parseDecimal(l.discount, PERCENT)) > 100) errors.discount = "discount";
-  }
-  return errors;
-}
+/** En una factura cada línea lleva precio: no hay «sin precio» como en un presupuesto. */
+export const lineErrors = (l: LineForm) => lineFieldErrors(l, { priceRequired: true });
 
 /** Un porcentaje mayor que 0 y menor que 100, como pide el dominio para la retención y la garantía. */
 function percentError(text: string): boolean {
-  if (negative(text)) return true;
+  if (isNegative(text)) return true;
   if (decimalProblem(text, PERCENT)) return true;
   const n = Number(parseDecimal(text, PERCENT));
   return !(n > 0 && n < 100);
@@ -181,7 +112,7 @@ export function formErrors(form: InvoiceForm): Map<ErrorKey, ErrorCode> {
   const out = new Map<ErrorKey, ErrorCode>();
   if (form.advance) {
     const amount = parseDecimal(form.grossAmount, MONEY);
-    if (negative(form.grossAmount) || amount === null || !(Number(amount) > 0)) {
+    if (isNegative(form.grossAmount) || amount === null || !(Number(amount) > 0)) {
       out.set("grossAmount", "amount");
     }
   }
@@ -196,28 +127,15 @@ export function formErrors(form: InvoiceForm): Map<ErrorKey, ErrorCode> {
   if (!isBlank(form.operationDate) && !DATE.test(form.operationDate)) {
     out.set("operationDate", "date");
   }
-  for (const line of form.lines) {
-    if (isBlankNewLine(line)) continue;
-    const errors = lineErrors(line);
-    for (const field of ["description", "quantity", "unitPrice", "discount"] as const) {
-      const code = errors[field];
-      if (code) out.set(`line:${line.key}:${field}`, code);
-    }
-  }
+  const lines = form.lines.filter((l) => !isBlankNewLine(l));
+  for (const [key, code] of lineErrorEntries(lines, lineErrors)) out.set(key, code);
   return out;
 }
 
-const orNull = (text: string): string | null => (isBlank(text) ? null : text.trim());
-
 export function lineBody(l: LineForm): InvoiceLineBody {
   return {
-    description: l.description.trim(),
-    quantity: parseDecimal(l.quantity, QUANTITY) ?? l.quantity,
-    unit: orNull(l.unit),
+    ...lineFieldsBody(l),
     unit_price: parseDecimal(l.unitPrice, MONEY) ?? l.unitPrice,
-    discount_pct: isBlank(l.discount) ? null : parseDecimal(l.discount, PERCENT),
-    is_material: l.isMaterial,
-    outside_works: l.outsideWorks,
     quote_line_id: l.quoteLineId,
   };
 }

@@ -240,7 +240,7 @@ export default {
     total: "Total",
     totalNoVat: "Total sin IVA",
     vatPending: "IVA pendiente",
-    vatPendingHint:
+    vatPendingRecipient:
       "Falta indicar para quién es la obra. Con eso se decide si va al 10 % o al 21 %.",
     vatPendingDwelling:
       "Falta indicar si la vivienda se terminó hace más de 2 años. Con eso se decide si va al 10 % o al 21 %.",

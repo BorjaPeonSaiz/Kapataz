@@ -883,7 +883,7 @@ Totales:
 | `quotes.totals.total` | Total |
 | `quotes.totals.totalNoVat` | Total sin IVA |
 | `quotes.totals.vatPending` | IVA pendiente |
-| `quotes.totals.vatPendingHint` | Falta indicar para quién es la obra. Con eso se decide si va al 10 % o al 21 %. |
+| `quotes.totals.vatPendingRecipient` | Falta indicar para quién es la obra. Con eso se decide si va al 10 % o al 21 %. |
 | `quotes.totals.complete` | Completar |
 | `quotes.totals.vatOfWork` | IVA de la obra: {rate} % |
 | `quotes.totals.why` | ¿Por qué? |
@@ -1091,7 +1091,7 @@ Nuevos y ampliaciones. Todos con tokens existentes; **no hay colores ni tokens n
 | `ConfirmSheet` (ampliar) | Ranura por defecto para contenido propio (lista y resumen); el foco queda atrapado dentro y vuelve al elemento que la abrió al cerrarse; la confirmación no se activa con Intro desde fuera. Hoy solo admite `title`, `body`, etiquetas y `danger` y no atrapa el foco | Enviar, aceptar, rechazar, descartar versión nueva, guardar en el catálogo, salir con cambios |
 | Tabla de importes (nueva, `components/base`) | La de §Diseño: tabla real en ≥ 640 px y tarjetas apiladas por debajo; solo lectura. Filas normales, sin precio, editable. El editor reutiliza su aspecto, no su código | Ficha, vista previa del PDF (lista equivalente) y tarjeta del agente |
 | `PriceOrigin` (feature) | Fila con icono y texto según `kind`, con plurales y el rastro «Cambiado por ti» | Editor, ficha, tarjeta del agente |
-| `QuoteTotals` (feature) | Base, IVA por tipo, «IVA pendiente», aviso de material, aviso de dos tipos | Editor, ficha, tarjeta del agente, hoja de enviar |
+| `QuoteTotals` (feature) | Base, IVA por tipo, «IVA pendiente», aviso de material, aviso de dos tipos. Lo común con las facturas (totales, tarjeta de línea, guardado automático y listado) está en `components/editor` y `components/list` (`docs/08` §15) | Editor, ficha, tarjeta del agente, hoja de enviar |
 | `MissingDataPanel` (feature) | Lista de campos que faltan por código, con «Completar» | Vista previa, editor |
 | `ProposalCard` (feature, en `features/chat` o `features/quotes`) | Todos los estados del apartado 8.2; recibe la carga firmada y nada más | Chat |
 | `ComboBox` (base) | Patrón ARIA 1.2 con lista, `aria-activedescendant` y anuncio de resultados | Cliente, concepto |

@@ -5,6 +5,7 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { formatMoney, formatQuantity } from "@/lib/format";
+import { balanceAfterText } from "@/features/invoices/status";
 import ProposalDraft from "./ProposalDraft.vue";
 import type { ProposedCorrection } from "./proposal";
 
@@ -39,16 +40,7 @@ const noChanges = computed(() => {
     ? t("chat.proposal.correction.whole")
     : t("chat.proposal.correction.wrongData");
 });
-const balance = computed(() => {
-  const b = props.correction.balance_after;
-  if (b.status === "refund_due") {
-    return t("invoices.issue.afterRefund", { amount: formatMoney(b.refundable) });
-  }
-  if (b.status === "pending" || b.status === "partially_paid") {
-    return t("invoices.issue.afterPending", { amount: formatMoney(b.pending) });
-  }
-  return t("invoices.issue.afterNothing");
-});
+const balance = computed(() => balanceAfterText(t, props.correction.balance_after));
 </script>
 
 <template>

@@ -109,17 +109,16 @@ De las revisiones de la fase 4 del Bloque 9b (26/12/2026):
 - Revisión de cierre del Bloque 8, SPA (mismo reparto). Lo que no se arregló en la fase 4b (22/12/2026):
   - R8-F-10: `AppHeader` usa `useSpace` sin estado compartido; si entrar o salir de la demostración falla desde «Más», el error no se ve;
   - R8-F-17: algunas llamadas no pasan por `store.observe` (no detectan el modo de solo lectura), y «A 30 días» se ofrece aunque «Mis datos» tenga otro plazo;
-  - R8-F-18: faltan pruebas de `InvoiceListView`, `InvoiceCreateView` y `CustomerChangeSheet`;
-  - R8-F-19 (refactor): duplicación entre `InvoiceEditor` y `CorrectiveEditor`, `balanceAfterText` en tres sitios, los envoltorios de `api.ts` no leen `Retry-After` y `ProposalDraft` no enseña `PriceOrigin`;
-  - R8-F-20 (refactor): `InvoiceEditor.vue` pasa de 1100 líneas;
+  - R8-F-18: faltan pruebas de `InvoiceCreateView` y `CustomerChangeSheet` (las de `InvoiceListView` se añadieron el 26/12/2026);
+  - R8-F-19 (resto): los envoltorios de `api.ts` no leen `Retry-After` y `ProposalDraft` no enseña `PriceOrigin`. La duplicación se resolvió con la base común de la SPA (26/12/2026);
   - R8-F-21 (observación): las lecturas no comprueban el espacio; solo las escrituras mandan `X-Kapataz-Space`;
   - R8-F-22 (observación): «Descargar PDF» abre el visor, no descarga;
   - R8-F-23 (observación): al emitir se descarta la factura que devuelve el servidor y se vuelve a pedir;
   - R8-F-24 (observación): `useQuotesStore` hace de guardián global del modo de solo lectura, y `ReminderSheet` no sigue el patrón de reclamar del resto;
-  - R8-F-26 (observación): la copia del editor de líneas (`docs/08` §15) no ha divergido peligrosamente; extraerla con R8-F-19;
   - resto de R8-F-06: con varios tipos de IVA, «IVA del 21 % sobre {base}» interpola la base con `formatMoney`, así que una rectificativa la pinta con guion. Y comprobar con un lector de pantalla real que «menos 15,00 €» se lee separado (en jsdom sí).
-- Duplicación medida en el análisis general, 25/12/2026 (ventana de 50 tokens): 1,5 % en `backend/src` y 12,3 % en `frontend/src` sin pruebas. Lo que no estaba anotado:
-  - SPA, con R8-F-19, R8-F-20 y R8-F-26: `useQuoteDraft` y `useInvoiceDraft`, `draftForm` e `invoiceForm`, `QuoteLineCard` e `InvoiceLineCard`, `QuoteTotals` e `InvoiceTotals`, los dos listados con su composable, `BaseAlert` y `BaseBadge`, y `BaseField` y `ComboBox`. `docs/08` §15 explica por qué se copió el guardado automático. Los editores, las tarjetas, los totales y los listados se adelantan a antes de la fase 5 del Bloque 9b (Borja, 25/12/2026); aquí queda lo que no entre allí;
+- `CorrectiveEditor` no pregunta al pasar de su borrador a otra factura (misma ruta, otro id) si el guardado del motivo ha fallado: lo escrito se pierde. Los otros dos editores sí preguntan. Basta un `onBeforeRouteUpdate` con `guard.canLeave`. Visto al extraer la base común de la SPA (26/12/2026), que no lo cambia.
+- Duplicación medida en el análisis general, 25/12/2026 (ventana de 50 tokens): 1,5 % en `backend/src` y 12,3 % en `frontend/src` sin pruebas. Con otro medidor, la base común de la SPA (26/12/2026) la baja en `frontend/src` del 15,6 % al 9,4 %. Queda:
+  - SPA: `BaseAlert` y `BaseBadge`; `BaseField` y `ComboBox`; los campos «Para quién es la obra» y vivienda de `QuoteEditor` e `InvoiceDataFields`, que tienen textos y avisos distintos; `QuoteCreateView` e `InvoiceCreateView`, y las vistas del PDF;
   - backend, menor: `embeddings/pinning.py` y `speech/pinning.py`; el esqueleto de aceptar, rechazar, revisar y enviar un presupuesto; las dos purgas periódicas, y el chat y la extracción en `ai_usage/metering.py`.
 - Funciones con demasiados argumentos (análisis general, 25/12/2026): `bootstrap.py:250` (20), `agent/orchestrator.py:235` (13) y `queue/worker_app.py:720` (12). Agruparlos en un objeto de dependencias si se tocan.
 - Documentación duplicada a mano (análisis general, 25/12/2026): `docs/01` repite §1 y §3 del plan maestro y hay que editar los dos a la vez. Dejar el texto solo en `docs/01` y enlazarlo desde el plan.
