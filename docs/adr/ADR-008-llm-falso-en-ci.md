@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RNF-06, RNF-07, RNF-08, RNF-16, RNF-17, RN-04, RN-05
 
@@ -53,7 +54,7 @@ Opción 1.
 
 - **CI:** el workflow ejecuta `uv run pytest -m "not llm"` y no define la clave de la API de Claude. Si una prueba intenta usar `ClaudeLlm`, falla por falta de clave en lugar de pasar en silencio.
 - **pytest** con `--strict-markers`: un marcador mal escrito hace fallar la ejecución.
-- `tests/security/test_fuga_hacia_llm.py`: con `PresidioPseudonymizer` y `FakeLlm` capturando, lo enviado no contiene NIF, emails, teléfonos, IBAN ni nombres de clientes registrados. `@pytest.mark.req("RNF-17")`.
+- `tests/security/test_seudonimizacion_muestras.py` (`test_rnf17_cero_fugas_de_identificadores_y_nombres_registrados`): con los PDF sintéticos y Presidio, lo que saldría hacia Claude no contiene NIF, emails, teléfonos, IBAN ni nombres de clientes registrados. `@pytest.mark.req("RNF-17")`.
 - **Escenario «Claude no responde»** con `FakeLlm` que devuelve error. `@pytest.mark.req("RNF-08")`.
 - **Escenario «Inyección de instrucciones en un PDF»** con `FakeLlm` que intenta llamar a una herramienta de escritura. `@pytest.mark.req("RN-05")`.
 - **Informes** de `pytest -m llm` en `docs/04-evaluacion-ia.md`, citados en la descripción del PR del bloque.

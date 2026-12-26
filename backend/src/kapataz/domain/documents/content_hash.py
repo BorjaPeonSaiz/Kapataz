@@ -2,6 +2,7 @@
 
 import hashlib
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Self
 
@@ -31,6 +32,19 @@ class ContentHash:
     @classmethod
     def of(cls, content: bytes) -> Self:
         return cls(hashlib.sha256(content).hexdigest())
+
+    @classmethod
+    def of_photos(cls, photos: Sequence[bytes]) -> Self:
+        """Huella de un documento de fotos (ADR-010): la de sus fotos, en orden.
+
+        El SHA-256 de la concatenación de los SHA-256 de cada foto: las mismas
+        fotos en otro orden son otro documento, y unir los bytes sin más no
+        distinguiría dónde acaba cada foto.
+        """
+        if not photos:
+            raise InvalidSourceDocumentError("Un documento de fotos lleva al menos una.")
+        digests = b"".join(hashlib.sha256(photo).digest() for photo in photos)
+        return cls(hashlib.sha256(digests).hexdigest())
 
     def __str__(self) -> str:
         return self.value

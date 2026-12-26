@@ -1,0 +1,125 @@
+# ADR-036 — Compras separadas de las ventas y precio de coste
+
+- **Estado:** Aceptado
+- **Fecha:** 2026-12-23
+- **Decide:** hilo principal (aprueba: Borja)
+- **Requisitos relacionados:** RF-IN-02, RF-IN-03, RF-IN-05, RF-IN-06, RF-CM-01, RF-CM-02, RF-CM-03, RF-CM-04, RF-CF-03, RN-06, RN-07, RN-08, RN-10, RN-14, RN-15, RN-16 (ADR-017, ADR-023, ADR-024, ADR-030)
+- **Se cierra en:** Bloque 9b
+- **Modificado:** 2026-12-25. Revisión del PR de las fases 1 a 3b (aprobado por Borja): un NIF del emisor que no se reconoce en un documento de proveedor es «emisor dudoso»; los abonos y la unidad en el precio de coste; el total comprado es base más cuota; el precio unitario pasa a cuatro decimales en la fase 4. Sigue aceptado.
+
+> Recoge las decisiones D4 (compras aparte, con un ADR propio) y D5 (el precio de coste es el último de cada proveedor) de la [propuesta 01](../propuestas/01-fotos-y-compras.md), aprobadas por Borja el 16/12/2026. El detalle se escribe en la fase 1 del bloque y se revisa en la fase 2, al programarlo. Lo que no venía en la propuesta está en «Decisiones de la fase 1», confirmadas por Borja el 23/12/2026.
+
+## Contexto
+
+Hasta el Bloque 9, la ingesta solo guarda lo que emite el profesional. Las facturas y los albaranes de un proveedor se reconocen y se descartan con su motivo (`OtherDocumentKind.SUPPLIER_INVOICE` y `SUPPLIER_DELIVERY_NOTE`). El Bloque 9b los guarda para responder cuánto se ha comprado y a cuánto sale un material.
+
+Fuerzas:
+
+- **Una compra tomada por venta es el error más dañino.** Falsea lo facturado (RF-CO), el precio habitual (RN-07) y los precios que propone el agente (RN-06), que acaban en presupuestos para clientes.
+- **Los documentos de un proveedor no tienen la forma de los propios.** Un albarán puede no llevar precios; un abono lleva importes negativos; un proveedor puede no tener NIF español (una tienda de otro país de la UE).
+- **El mismo NIF puede ser cliente y proveedor.** Un almacén al que el electricista compra material y al que también le hace una instalación.
+- **Muchos proveedores son autónomos**, con nombre y NIF personales: son datos personales, como los de los clientes (RN-11, RNF-17).
+- **Solo cuenta lo confirmado, y excluir retira de todo** en la misma transacción (RN-08).
+
+## Opciones consideradas
+
+1. **Tablas propias para las compras** (`suppliers`, `purchase_documents`, `purchase_lines`, `purchase_vat_rows`), aparte del histórico de ventas y de las facturas emitidas.
+   - Ventajas: ninguna consulta de ventas puede sumar una compra por un filtro olvidado; el esquema admite lo que el histórico no (líneas sin precio, negativos, NIF extranjero) sin relajar las restricciones del histórico.
+   - Inconvenientes: una tercera estructura de documento y de línea; un módulo de consultas más.
+2. **El histórico con una columna de dirección** (venta o compra) en `historical_invoices` y `historical_lines`.
+   - Ventajas: reutiliza tablas, conversor y pantallas.
+   - Inconvenientes: cada consulta de ventas (total facturado, precio habitual, trabajos parecidos, propuestas de precio) depende de filtrar bien la dirección. Es el mismo riesgo que ADR-017 rechazó al separar el histórico de las emitidas. Además, los `CHECK` del histórico (precio obligatorio, importes no negativos) necesitarían excepciones por dirección.
+3. **Los proveedores como clientes con un rol.**
+   - Ventajas: una sola deduplicación por NIF.
+   - Inconvenientes: un NIF que es las dos cosas obliga a una fila con dos papeles; las búsquedas de clientes del agente y de la pantalla tendrían que excluir proveedores siempre.
+
+## Decisión
+
+Opción 1, con los proveedores en su propia tabla.
+
+### Clases de compra (`PurchaseKind`)
+
+| Clase | Documento | Total comprado (RN-16) | Precio de coste (RF-CM-04) |
+|---|---|---|---|
+| `invoice` | Factura del proveedor; un abono es una factura con importes negativos | Suma; el abono resta | «Pagado» |
+| `delivery_note` | Albarán | Nunca: la misma compra llega después en la factura | «Pagado», solo si la línea trae precio |
+| `offer` | Presupuesto o tarifa del proveedor | Nunca | «Oferta» |
+
+La clasificación de la ingesta (RF-IN-02) pasa a tener tres clases nuevas en `DocumentKind`, una por cada una de estas. `OtherDocumentKind` deja de tener las dos de proveedor, que eran motivos de descarte. Un documento ya descartado como factura o albarán de proveedor se recupera con «No es esto: reclasificar» (`docs/05` §6), sin volver a subirlo: se vuelve a extraer con su clase nueva.
+
+### ¿Propio o de un proveedor? (RN-14)
+
+No lo decide solo el clasificador. Una función pura del dominio (`domain/documents`) compara, ya normalizados, el NIF del emisor y el del destinatario que se han extraído con el NIF del profesional («Mis datos», Bloque 8):
+
+| Clase propuesta | Coincide | Va a revisión con «emisor dudoso» |
+|---|---|---|
+| Propia (factura o presupuesto) | El emisor tiene el NIF del profesional | El NIF del emisor no se lee o es otro |
+| De un proveedor | El emisor tiene otro NIF, español válido o NIF-IVA de la UE, y el destinatario, si consta, el del profesional | El NIF del emisor no se lee, es el del profesional o no es ninguno de esos dos, o el destinatario tiene otro NIF |
+| Cualquiera | | El profesional no tiene NIF registrado |
+
+- Es un motivo de revisión más (`ReviewReasonCode.UNCERTAIN_ISSUER`), que impide la confirmación rápida (RF-IN-06). Lo resuelve el usuario al elegir la clase en la revisión; elegirla es la decisión, sin una casilla aparte.
+- Un NIF del emisor que no es español válido ni un NIF-IVA de la UE, con el formato de su país, puede ser el del profesional mal leído por el OCR, y por eso es dudoso. También lo es el de un proveedor de fuera de la UE: el usuario lo confirma en la revisión.
+- El documento no cuenta en ningún sitio, ni como venta ni como compra, hasta que se confirma.
+- Un albarán sin NIF del destinatario no es dudoso por eso: muchos no lo llevan.
+
+### Tablas (migración de la fase 2)
+
+- **`suppliers`:** nombre, NIF (opcional), `tax_id_type` y `tax_id_country`, como en `customers`, pero aquí sí se admite un NIF extranjero, porque no se emite nada a un proveedor. Dirección opcional. Único por cuenta y NIF cuando existe. Se crean al confirmar una compra y se deduplican como los clientes (RF-IN-08): por NIF y, si no hay, con una fusión que propone la revisión y confirma el usuario.
+- **`purchase_documents`:** clase, proveedor, número, fecha, retención si consta y total impreso, en céntimos enteros (ADR-009), que pueden ser negativos. La base y la cuota no son columnas: se suman del desglose, como en el histórico. Una por documento fuente (`source_document_id` único).
+- **`purchase_lines`:** posición, concepto, referencia del artículo, cantidad, unidad, precio unitario, descuento e importe. Precio e importe pueden faltar (albaranes). El precio unitario se guarda hoy en céntimos; la migración de la fase 4, con la tabla aún vacía, lo pasa a cuatro decimales, porque los proveedores imprimen precios como 0,1234 €/m.
+- **`purchase_vat_rows`:** desglose por tipo de IVA (base y cuota).
+- Todas con `tenant_id`, RLS (ADR-024) y claves foráneas compuestas con `tenant_id`, como el histórico. De solo lectura: un trigger impide `UPDATE` salvo el enlace al proveedor tras una fusión, y solo se borran al excluir el documento (RN-08), en la misma transacción.
+
+### Precio de coste (D5)
+
+- **Qué es:** por cada proveedor y unidad, el último precio unitario de un concepto, sin IVA y con el descuento de la línea aplicado, con su fecha, su clase («pagado» u «oferta») y su documento. Sin mediana: interesa lo que cuesta hoy. A igual fecha, el último confirmado.
+- **La unidad** se compara en su forma normalizada, como en el precio habitual (ADR-023): «m», «ml» y «M.» son la misma. Se enseña la impresa.
+- **Un abono no es un precio:** una línea con el precio o el importe en negativo no fija el precio de coste.
+- **«El mismo concepto»:** la misma regla que el precio habitual (ADR-023, «Cierre en el Bloque 7»): las líneas que contienen todas las palabras pedidas, con la búsqueda de texto en español sin acentos. Si se pide por referencia de artículo, la referencia exacta.
+- **No se guarda:** se calcula al consultar, así que excluir un documento lo retira en la misma transacción (RN-08).
+- **Interno (RN-15):** solo lo devuelven la herramienta `precio_de_coste` y la pantalla de compras. Ningún renderizador de PDF ni esquema de presupuesto o factura lo recibe. El editor de presupuestos no lo enseña hasta después de la 1.0.0 (D6).
+
+### Total comprado (RN-16)
+
+Suma de las compras de clase `invoice` cuya fecha cae en el periodo: base, cuota y total, que es base más cuota («Decisiones de la fase 1», 4) y no el total impreso, con los abonos restando. Se agrupa por proveedor o por mes si se pide. Cada cifra lleva los documentos que la forman (RF-CM-03).
+
+### Lo que las compras no tocan
+
+- No crean clientes, no entran en `chunks` ni en la búsqueda de trabajos parecidos, no son muestras de `precio_habitual` ni sugerencias del catálogo, y no usan series, contadores ni la cadena de registros de facturación.
+- Las consultas de ventas (`total_facturado`, `ranking_clientes`, `precio_habitual`, `buscar_trabajos_similares`, `pendientes_de_cobro`) no leen ninguna tabla de compras. Las de compras viven en su propio módulo de persistencia.
+
+### Seudonimización
+
+Los proveedores entran en el diccionario de la cuenta como `[PROVEEDOR_n]` (`AliasKind.SUPPLIER`, que ya existe) en la ingesta y en el chat. RNF-17 se amplía a sus nombres y NIF (ADR-030).
+
+## Consecuencias
+
+- **Positivas**
+  - Lo facturado, el precio habitual y las propuestas de precio no pueden incluir una compra sin cambiar una consulta de otro módulo.
+  - El esquema guarda lo que trae un documento de proveedor sin relajar el del histórico.
+- **Negativas y mitigación**
+  - Tercera estructura de línea → los mismos objetos de valor (`Money`, `Quantity`, `Percentage`) y un conversor por tabla, como en ADR-017.
+  - Más motivos de revisión con «Mis datos» sin NIF → la revisión dice cómo resolverlo («Añade tu NIF en Mis datos»), y el asistente de primer arranque (Bloque 10) lo pide.
+  - Confundir «lo que me ha facturado Pérez» con «lo que le he facturado a Pérez» → herramientas con nombres y descripciones distintas, y pares de preguntas así en el dataset de RNF-07 (`docs/04`).
+- **Qué haría reconsiderarla**
+  - Un libro de gastos con IVA deducible (§1.4), que podría pedir otra forma de guardar las compras.
+  - Que la comprobación por NIF mande a revisión demasiados documentos legítimos en la medida del bloque.
+
+## Decisiones de la fase 1 (confirmadas por Borja el 23/12/2026)
+
+Puntos que no venían en la propuesta y que se fijaron al escribir este ADR. Borja los confirmó tal como están.
+
+1. Con el profesional sin NIF registrado, todo documento va a revisión con «emisor dudoso», también los propios. Hoy, sin «Mis datos», una factura propia no se marca por eso.
+2. El albarán cuenta como «pagado» en el precio de coste (lo dice RF-CM-04), aunque todavía no se haya facturado.
+3. El precio de coste es neto de descuento y sin IVA, por proveedor y unidad.
+4. El total comprado no resta la retención de IRPF que pudiera traer una factura de un proveedor profesional: es base más cuota, como `total_amount` en las emitidas.
+5. Reclasificar un descartado vuelve a extraerlo con Claude, así que consume del límite de IA (ADR-028).
+
+## Verificación
+
+Pruebas que se escriben en el bloque:
+
+- Dominio: la tabla de «propio o de proveedor», con todos sus casos y con hypothesis sobre la normalización del NIF (`req("RN-14")`); el precio de coste, el último por proveedor y unidad, sin mediana (`req("RF-CM-04")`); el total comprado solo con facturas y con el abono restando (`req("RN-16")`).
+- Integración con PostgreSQL: una factura de compra confirmada no cambia `total_facturado`, `precio_habitual` ni la propuesta de precio de una línea (`req("RN-14")`); excluirla la retira del total comprado y del precio de coste en la misma transacción (`req("RN-08")`); RLS y acceso desde otra cuenta en las cuatro tablas (`req("RN-10")`); el trigger de solo lectura.
+- Arquitectura: ningún renderizador de PDF ni esquema de presupuesto o factura importa el módulo de compras (`req("RN-15")`), comprobado con import-linter o con una prueba estructural.
+- Medida del bloque: cero compras guardadas como ventas en el dataset, con el LLM falso para las reglas del servidor (propuesta 01, §7).

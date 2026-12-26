@@ -49,6 +49,12 @@ class HistoricalReadOnlyError(DatabaseRuleError):
     slug = "historico-no-modificable"
 
 
+class PurchaseReadOnlyError(DatabaseRuleError):
+    """``KZC01``: una compra y sus filas no se modifican; solo cambia su proveedor (ADR-036)."""
+
+    slug = "compra-no-modificable"
+
+
 class PendingActionRuleError(DatabaseRuleError):
     """``KZR04``: el contenido de una propuesta no cambia y su estado solo avanza (RN-04).
 

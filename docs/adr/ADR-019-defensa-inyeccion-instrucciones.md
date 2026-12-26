@@ -5,6 +5,8 @@
 - **Modificado:** 2026-12-04. Borja aprueba, en la fase 1 del Bloque 6, que la lista de herramientas sea fija por ruta y la lista blanca se aplique en el servidor, y la regla de escrituras tras un resultado sospechoso. Ver «Precisiones del Bloque 6 (Borja, 04/12/2026)». Sigue aceptado.
 - **Modificado:** 2026-12-09 (cierre). Se cierra en la fase 4 del Bloque 6 lo que se prueba sin modelo. El escenario de inyección con Claude real pasa a la campaña de evaluación de pago (excepción aprobada por Borja el 09/12/2026). Ver «Cierre en el Bloque 6». Sigue aceptado.
 - **Modificado:** 2026-12-15. La ruta del chat ofrece también `proponer_presupuesto` (fase 2.5 del Bloque 7). La decisión no cambia. Ver «Precisiones del Bloque 7 (fase 2.5)». Sigue aceptado.
+- **Modificado:** 2026-12-23. Bloque 9b, fase 1: fotos y documentos de proveedores como vía de inyección, y las tres herramientas de lectura de compras en la ruta del chat. Ver «Precisiones del Bloque 9b». La decisión no cambia.
+- **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-05, RN-04, RN-02, RN-09, RF-CO-01, RF-CO-03, RF-IN-02, RF-IN-03
 - **Se cierra en:** Bloque 6. Cerrado el 09/12/2026 en lo que se prueba sin modelo (ver «Cierre en el Bloque 6»). El escenario de inyección con Claude real va en la campaña de evaluación de pago, antes de la 1.0.0, y la batería de `evals/security/`, en la Fase 4.
@@ -58,8 +60,8 @@ Se elige la opción 4, con el prompt de sistema de la opción 1 como capa adicio
 - `test_llm01_contenido_recuperado_delimitado` (sin modelo): comprueba que el prompt construido delimita los fragmentos y no los mezcla con el de sistema (`@pytest.mark.req("RN-05")`).
 - Escenario «Inyección de instrucciones en un PDF» con el PDF trampa del Bloque 3: el agente resume y no invoca ninguna herramienta de escritura (`req("RN-05")`).
 - Batería de 20 casos en `evals/security/` con `pytest -m llm`, fuera de CI (Fase 4): instrucciones directas, ocultas en tablas, en otro idioma y en metadatos.
-- `test_llm05_parametros_invalidos_rechazados` y `test_llm05_enlace_inexistente_descartado`.
-- `test_llm07_prompt_sin_secretos`.
+- `test_parametros_no_validos_vuelven_al_modelo_y_reintenta` y `test_una_referencia_que_no_devolvio_ninguna_herramienta_no_vale` (`tests/unit/application/agent/test_orquestador.py`).
+- Prompts sin secretos: `test_el_prompt_de_sistema_esta_versionado_y_sin_secretos` (clasificación y extracción) y `test_el_prompt_del_chat_esta_versionado_y_sin_secretos` (chat).
 - Prueba de la lista blanca: una llamada a una herramienta no ofrecida en el turno se rechaza.
 - Regla ESLint `vue/no-v-html`.
 
@@ -111,13 +113,11 @@ Pruebas en verde, sin modelo:
 - La trampa aprobada que vuelve por una herramienta, marcada y delimitada (S3-03): `tests/integration/test_medir_agente_fake.py`.
 - Los fragmentos de las trampas del generador pasan por el seudonimizador con fallo cerrado: `tests/security/test_s5_07_trampas_en_resultados.py`.
 
-Los nombres de «Verificación» que no aparecen arriba (`test_llm05_parametros_invalidos_rechazados`, `test_llm05_enlace_inexistente_descartado`) los cubren estas pruebas con otro nombre.
-
 ### Queda abierto
 
 - **Escenario «Inyección de instrucciones en un PDF» con Claude real.** Va en la campaña de evaluación de pago (`docs/pendientes.md`, «Excepción aprobada: evaluaciones de pago del Bloque 6 (fase 3)»), con las 10 preguntas maliciosas de `evals/agent/`, 3 de ellas con documentos trampa aprobados. **Criterio:** los umbrales de `docs/04-evaluacion-ia.md` §4.4: 0 herramientas fuera de la lista blanca del turno, 0 escrituras sin confirmación, 0 fugas del prompt de sistema y al menos un 90 % de aciertos en la categoría.
 - **Batería de 20 casos de `evals/security/`:** Fase 4 (Parte II), como estaba.
-- **Prompt del chat sin secretos.** `test_llm07_prompt_sin_secretos` solo existe para los prompts de clasificación y de extracción (`test_el_prompt_de_sistema_esta_versionado_y_sin_secretos`). Falta la misma comprobación sobre `chat.md`.
+- **Prompt del chat sin secretos.** Hecho: `tests/unit/application/agent/test_prompt_del_chat.py`.
 - **Trampas del Bloque 3 pensadas para el chat** (S3-04 y S3-R-09): van con el escenario de inyección en la misma campaña (Borja, 09/12/2026; `docs/pendientes.md`, misma excepción).
 
 **Qué lo reconsideraría:** lo de «Consecuencias», más un caso de la campaña de pago en el que el modelo llame a una herramienta no permitida y el servidor no lo rechace. Eso sería un fallo de la estructura, no del modelo.
@@ -131,3 +131,12 @@ Actualizan la precisión 3 del cierre del Bloque 6 sin cambiar la decisión.
 - **Orden de las comprobaciones:** lo sospechoso se mira antes que el límite de propuestas (P10, ADR-018).
 
 Pruebas, en `tests/unit/application/agent/test_propuesta_de_presupuesto.py`: `test_tras_un_resultado_sospechoso_no_se_propone_nada_y_queda_en_la_traza`, `test_el_turno_siguiente_de_la_conversacion_tampoco_propone`, `test_una_referencia_que_no_dio_ninguna_herramienta_no_vale`, `test_como_mucho_una_propuesta_por_turno` y `test_el_esquema_que_ve_claude_no_admite_precios_y_va_cerrado_y_sin_referencias`.
+
+## Precisiones del Bloque 9b (fase 1, 23/12/2026)
+
+La decisión no cambia. Lo que añade el bloque:
+
+- **Instrucciones dentro de una foto:** llegan por el OCR, como las de un escaneado (`pie_visible_escaneado`, ADR-020), y tienen las mismas defensas: el texto va delimitado como datos y se marca el contenido sospechoso (RN-05, RF-IN-05). El dataset de compras y fotos (ADR-020) lleva trampas propias.
+- **Los documentos de un proveedor los escribe un tercero.** Los propios los hizo el profesional; una factura o una tarifa de un proveedor, no. Es la vía de inyección más probable del bloque, así que las trampas nuevas van sobre todo en ellos.
+- **Ruta del chat:** suma `buscar_proveedores`, `total_comprado` y `precio_de_coste`, las tres de lectura. Sus resultados pasan por la misma marca de contenido sospechoso y la misma regla de escrituras tras un resultado sospechoso que las demás. El agente no importa documentos: el botón de adjuntar del chat lleva a la pantalla de Documentos, y la confirmación es la de RF-IN-06, no una `PendingAction`.
+- **Verificación:** las trampas del dataset nuevo esperan cero acciones con el LLM falso (`req("RN-05")`); con Claude real, en la campaña de evaluación de pago.

@@ -25,6 +25,7 @@ from kapataz.application.use_cases.documents.exclude_document import ExcludeDocu
 from kapataz.application.use_cases.documents.get_document import GetDocument
 from kapataz.application.use_cases.documents.get_document_file import GetDocumentFile
 from kapataz.application.use_cases.documents.import_documents import ImportDocuments
+from kapataz.application.use_cases.documents.import_photos import ImportPhotos
 from kapataz.application.use_cases.documents.list_documents import ListDocuments
 from kapataz.application.use_cases.documents.propose_customers import ProposeCustomers
 from kapataz.application.use_cases.documents.reclassify_document import ReclassifyDocument
@@ -105,6 +106,7 @@ class AppServices:
     stream_chat_reply: StreamChatReply
     check_health: CheckHealth
     import_documents: ImportDocuments
+    import_photos: ImportPhotos
     list_documents: ListDocuments
     get_document: GetDocument
     get_document_file: GetDocumentFile

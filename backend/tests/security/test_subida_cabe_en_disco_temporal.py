@@ -26,7 +26,9 @@ from kapataz.api.middleware import BodySizeLimitMiddleware, UploadSlotsMiddlewar
 from kapataz.api.routers.documents import (
     MAX_CONCURRENT_UPLOADS,
     MAX_CONCURRENT_UPLOADS_PER_ACCOUNT,
+    MAX_PHOTOS_BODY_BYTES,
     MAX_UPLOAD_BODY_BYTES,
+    PHOTOS_UPLOAD_PATH,
     UPLOAD_PATH,
     UPLOAD_SLOT_WAIT_SECONDS,
 )
@@ -102,6 +104,11 @@ def test_la_app_limita_las_subidas_simultaneas():
         ]
 
     assert limit.kwargs["limits"][UPLOAD_PATH] == MAX_UPLOAD_BODY_BYTES
+    # Las fotos (ADR-010): un cuerpo que no pasa del de los PDF y los mismos
+    # huecos, así que el tmpfs de TMPDIR sigue bastando.
+    assert limit.kwargs["limits"][PHOTOS_UPLOAD_PATH] == MAX_PHOTOS_BODY_BYTES
+    assert MAX_PHOTOS_BODY_BYTES <= MAX_UPLOAD_BODY_BYTES
+    assert PHOTOS_UPLOAD_PATH in slots.kwargs["extra_paths"]
     assert slots.kwargs["total"] == MAX_CONCURRENT_UPLOADS
     assert slots.kwargs["per_account"] == MAX_CONCURRENT_UPLOADS_PER_ACCOUNT
     assert slots.kwargs["wait_seconds"] == UPLOAD_SLOT_WAIT_SECONDS

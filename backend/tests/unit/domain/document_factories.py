@@ -27,7 +27,7 @@ from kapataz.domain.documents.extraction import (
     ExtractionOrigin,
 )
 from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
-from kapataz.domain.documents.source_document import SourceDocument, TextSource
+from kapataz.domain.documents.source_document import DocumentOrigin, SourceDocument, TextSource
 
 NOW = datetime(2026, 11, 23, 10, 0, tzinfo=UTC)
 LATER = datetime(2026, 11, 23, 11, 0, tzinfo=UTC)
@@ -161,18 +161,23 @@ def corrected(base: Extraction, **changes: object) -> Extraction:
     )
 
 
-def uploaded(filename: str = "Factura-ruiz.pdf") -> SourceDocument:
+def uploaded(
+    filename: str = "Factura-ruiz.pdf", origin: DocumentOrigin = DocumentOrigin.PDF
+) -> SourceDocument:
     return SourceDocument.upload(
         id=SourceDocumentId(uuid4()),
         tenant_id=TENANT,
         filename=filename,
         content_hash=HASH,
         at=NOW,
+        origin=origin,
     )
 
 
-def read(text_source: TextSource = TextSource.PDF_TEXT) -> SourceDocument:
-    return uploaded().mark_read(text_source)
+def read(
+    text_source: TextSource = TextSource.PDF_TEXT, origin: DocumentOrigin = DocumentOrigin.PDF
+) -> SourceDocument:
+    return uploaded(origin=origin).mark_read(text_source)
 
 
 def in_review(extracted: Extraction | None = None) -> SourceDocument:

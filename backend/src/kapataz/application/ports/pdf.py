@@ -214,13 +214,22 @@ class OcrError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class RecognizedText:
-    """Lo que devuelve el OCR de una página: el texto y sus palabras con caja en puntos PDF."""
+    """Lo que devuelve el OCR de una página: el texto y sus palabras con caja en puntos PDF.
+
+    ``confidence`` es la confianza media de las palabras reconocidas, de 0 a
+    100 (0 si no reconoce ninguna), o None si el OCR no la da. Decide si una
+    foto se lee bien (RF-IN-10).
+    """
 
     text: str = field(repr=False)
     words: tuple[TextWord, ...] = ()
+    confidence: float | None = None
 
     def __repr__(self) -> str:
-        return f"RecognizedText(chars={len(self.text)}, words={len(self.words)})"
+        return (
+            f"RecognizedText(chars={len(self.text)}, words={len(self.words)}, "
+            f"confidence={self.confidence})"
+        )
 
 
 class OcrPort(Protocol):
@@ -243,6 +252,8 @@ class DocumentPage:
     text: str = field(repr=False)
     source: TextSource
     words: tuple[TextWord, ...] = field(default=(), repr=False)
+    # La de ``RecognizedText``, en una página leída con OCR.
+    ocr_confidence: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -48,6 +48,7 @@ class ReadDocumentText:
                     recognized[page.number].text,
                     TextSource.OCR,
                     recognized[page.number].words,
+                    recognized[page.number].confidence,
                 )
                 if page.number in recognized
                 else DocumentPage(page.number, page.text, TextSource.PDF_TEXT, page.words)

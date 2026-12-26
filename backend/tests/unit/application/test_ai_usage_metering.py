@@ -45,7 +45,7 @@ from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import DocumentStatus, FailureReason, TextSource
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.llm.static_ai_settings import StaticAiSettings
-from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
+from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText, FakePhotoConverter
 from kapataz.infrastructure.privacy.fake_pseudonymizer import FakePseudonymizer
 from tests.ai_usage_support import (
     MAX_OUTPUT_TOKENS,
@@ -373,6 +373,7 @@ class Ingestion:
                 meter(self.factory, limit=limit, global_limit=global_limit),
                 interpreter_with,
             ),
+            photos=FakePhotoConverter(),
         )
 
     def run(self, *, final_attempt: bool):

@@ -7,6 +7,7 @@
 - **Se cierra en:** Bloque 4
 - **Modificado:** 2026-12-22. Borja aprueba que la transcripción vaya en su propia cola, `transcripcion`, atendida por un worker aparte, `kapataz-voz` (D1 de la propuesta 03, ADR-011). Ver «Precisiones del Bloque 9». Sigue aceptado.
 - **Modificado:** 2026-12-23. Cierre del Bloque 9: `kapataz-voz` con su propio rol y su propia app de procrastinate (S9-01), y el tiempo máximo de la transcripción, 120 s, provisional hasta la medida con grabaciones (excepción aprobada por Borja, `docs/pendientes.md`). Sigue aceptado.
+- **Modificado:** 2026-12-25. Tarea periódica nueva en «mantenimiento»: `kapataz.sweep_photos`, cada hora, borra las fotos sin convertir de más de 24 h (ADR-010). Sigue aceptado.
 
 ## Contexto
 

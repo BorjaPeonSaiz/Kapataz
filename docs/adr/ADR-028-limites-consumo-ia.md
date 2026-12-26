@@ -6,6 +6,7 @@
 - **Modificado:** 2026-12-08. Borja aprueba, en la fase 2.3 del Bloque 6, el valor provisional del tope global, el mensaje del chat al alcanzarlo, que el tope no bloquee entre cuentas y el límite compartido de la cuenta de demostración. Ver «Precisiones del Bloque 6 (Borja, 08/12/2026)». Sigue propuesto: se cierra en la fase 4 del Bloque 6, con los datos de la evaluación de pago.
 - **Modificado:** 2026-12-09 (cierre parcial). Borja aplaza todo lo que gasta dinero (09/12/2026), así que el Bloque 6 se cierra sin el coste medido. Se cierra lo que no depende de él; los valores definitivos esperan a la campaña de evaluación de pago. Ver «Cierre en el Bloque 6».
 - **Modificado:** 2026-12-09 (aceptado). Borja lo acepta; la campaña de evaluación de pago lo confirma con datos (`docs/adr/README.md`). Ver «Cierre en el Bloque 6».
+- **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-UC-01, RF-UC-02, RF-SA-03, RNF-08, RN-12
 - **Se cierra en:** Bloque 6, en lo que no necesita el coste medido (cierre parcial y aceptación el 09/12/2026, ver «Cierre en el Bloque 6»). Se confirma con datos en la campaña de evaluación de pago (fase 6 del Bloque 4 y fase 3 del Bloque 6), antes de la 1.0.0: los valores del límite por cuenta y del tope global.
@@ -74,8 +75,8 @@ Se decide en el Bloque 6 (desde el 09/12/2026, los valores se confirman en la ca
 ## Verificación
 
 - Escenario «Límite de uso de IA»: con el límite agotado, el aviso muestra el consumo y se pueden crear facturas por formulario (`@pytest.mark.req("RF-UC-02")`).
-- `test_llm10_limite_por_cuenta` y `test_llm10_tope_global` (`req("RF-UC-01")`).
-- `test_llm10_bucle_cortado_por_limite`.
+- `test_llm10_limite_por_cuenta_compartido_con_su_espacio_de_demostracion` y `test_llm10_tope_global` (`req("RF-UC-01")`).
+- `test_el_bucle_se_corta_en_el_maximo_de_iteraciones` y `test_con_el_limite_agotado_no_se_llama_al_modelo`.
 - Prueba de contabilidad: `ai_usage` coincide con los tokens que informa la API (con `FakeLlm` en CI y comprobado en la Fase 4).
 - Escenario «Claude no responde» (`req("RNF-08")`).
 - Alerta de gasto disparada al menos una vez a propósito (Fase 6).
@@ -122,7 +123,7 @@ Cierre parcial en la fase 4 del Bloque 6. Borja decidió el 04/12/2026 cerrar es
   - Lo usan las evaluaciones del Bloque 6 (`measure_agent.py`) y las del Bloque 4, cada una con su presupuesto y las dos contra un tope duro común (`HARD_CAP_USD`, 70 $).
   - La clave de evaluación entra solo por `KAPATAZ_EVAL_ANTHROPIC_API_KEY`, y las comprobaciones de Compose la rechazan en el `.env` y en cualquier servicio.
 
-Pruebas: `test_llm10_limite_por_cuenta` y `test_llm10_tope_global` (`tests/integration/persistence/test_uso_de_ia_sql.py`), `test_llm10_el_tope_global_suma_todas_las_cuentas_sin_ver_sus_filas` (`test_agente_sql.py`), el bucle cortado en `test_el_bucle_se_corta_en_el_maximo_de_iteraciones` (`test_orquestador.py`) y el escenario «Claude no responde» en `tests/e2e_api/test_chat_sse.py`.
+Pruebas: `test_llm10_limite_por_cuenta_compartido_con_su_espacio_de_demostracion` y `test_llm10_tope_global` (`tests/integration/persistence/test_uso_de_ia_sql.py`), `test_llm10_el_tope_global_suma_todas_las_cuentas_sin_ver_sus_filas` (`test_agente_sql.py`), el bucle cortado en `test_el_bucle_se_corta_en_el_maximo_de_iteraciones` (`test_orquestador.py`) y el escenario «Claude no responde» en `tests/e2e_api/test_chat_sse.py`.
 
 ### Queda abierto
 

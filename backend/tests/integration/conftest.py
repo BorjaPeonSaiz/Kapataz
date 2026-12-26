@@ -180,9 +180,26 @@ $$
 )
 
 
+# Y con la 0029: no se deshace con un documento de fotos sin leer (sus fotos
+# aún no son un PDF).
+_FAIL_UNREAD_PHOTOS_OF_0029 = text(
+    """
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_source_documents_origin') THEN
+        UPDATE public.source_documents SET status = 'failed', failure = 'photo_invalid'
+            WHERE origin = 'photo' AND status = 'uploaded';
+    END IF;
+END
+$$
+"""
+)
+
+
 async def _downgrade_to_base(database: TestDatabase) -> None:
     engine = database.engine(OWNER_ROLE)
     async with engine.begin() as connection:
+        await connection.execute(_FAIL_UNREAD_PHOTOS_OF_0029)
         await connection.execute(_DROP_DRAFTS_WITHOUT_RECIPIENT)
         await connection.execute(_DROP_BILLING_OF_0021)
         await connection.execute(_DROP_BILLING_OF_0025)

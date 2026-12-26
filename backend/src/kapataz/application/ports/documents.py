@@ -16,6 +16,7 @@ from kapataz.domain.documents.historical import HistoricalInvoice, HistoricalQuo
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.review import ReviewReason, SuspiciousContent, review_reasons
 from kapataz.domain.documents.source_document import (
+    DocumentOrigin,
     DocumentStatus,
     FailureReason,
     OtherDocumentKind,
@@ -61,6 +62,7 @@ class DocumentSummary:
     approved_at: datetime | None
     extraction: Extraction | None = None
     suspicious_content: tuple[SuspiciousContent, ...] = ()
+    origin: DocumentOrigin = DocumentOrigin.PDF
 
     def __repr__(self) -> str:
         # Mismo criterio que ``SourceDocument``: el nombre del fichero, con la inicial.

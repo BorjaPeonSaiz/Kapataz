@@ -6,6 +6,7 @@
 - **Modificado:** 2026-11-21. Borja aprueba las correcciones de la segunda revisión de seguridad: teléfonos en el segmento 4 del plan de numeración (S3-R-02, decisión 8) y `content_sha256` sobre el PDF entero con la estructura validada (S3-R-01, «Alcance del determinismo»).
 - **Modificado:** 2026-11-24. Borja aprueba, en el Bloque 4, el esquema 1.1.0 de la verdad de referencia, el lote de reserva de RNF-17 y que los nombres de pila sueltos no cuenten (secciones «Esquema 1.1.0» y «Lote de reserva de RNF-17»).
 - **Modificado:** 2026-12-01. Borja aprueba, en el Bloque 5, que la verdad de referencia de `evals/extraction` lleve el asunto del trabajo (`subject`). Lo implementa `qa-testing` (ver «Ajuste del Bloque 5: asunto del trabajo»).
+- **Modificado:** 2026-12-23. Bloque 9b, fase 1: dataset nuevo de compras y fotos, aparte de los 156 documentos, y la nueva clase esperada de los cuatro documentos de proveedor de «Otros». Ver «Ajuste del Bloque 9b». Confirmado por Borja el mismo día.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-CF-04, RN-F-09, RN-13, RN-05, RNF-06, RNF-07, RNF-17, RF-IN-05; al cerrar, también RF-IN-02, RF-IN-03, RF-IN-09 y RN-F-06
 - **Se cierra en:** Bloque 3. Cerrado el 20/11/2026 (ver «Cierre en el Bloque 3»).
@@ -228,3 +229,13 @@ Son provisionales: van a la lista de preguntas para el asesor fiscal. Si alguna 
 - **Fase 7:** comprobar que todo PDF de `samples/` lleva los metadatos del generador.
 - **Asesor fiscal:** las cuatro reglas provisionales.
 - **Abogado:** el riesgo de los DNI sintéticos (R-16).
+
+## Ajuste del Bloque 9b: compras y fotos (confirmado por Borja el 23/12/2026)
+
+Recoge la propuesta 01 (§5, §7 y D8). Lo escribe el hilo principal en la fase 1; se construye en la fase 3.
+
+- **Los 156 PDF no cambian.** Sí cambia lo que se espera de cuatro de ellos: los dos albaranes y las dos facturas de proveedor de «Otros» ya no se descartan, sino que se clasifican con su clase de proveedor (RF-IN-02). La verdad de referencia pasa al esquema **1.3.0**, que solo añade las clases nuevas y la extracción de esos cuatro documentos, con el proveedor y sus líneas. La medida de RNF-06 sobre los 156 no cambia para los demás.
+- **Dataset nuevo de compras**, en su propia carpeta (`samples/purchases/` y su verdad en `evals/purchases/`), con el mismo generador y la misma semilla: facturas de proveedor, abonos, albaranes con y sin precios, presupuestos y tarifas de una página, proveedores con NIF español, extranjero y sin NIF, y proveedores autónomos con nombre de persona. Lleva documentos con el NIF del profesional como emisor y como destinatario cruzados, para medir «cero compras guardadas como ventas» (RN-14), pares de documentos que solo se diferencian en el fichero (posible duplicado) y trampas de inyección (ADR-019).
+- **Fotos simuladas:** el generador las saca de esos PDF y de algunos de los 156, con giro, perspectiva, desenfoque, sombra y compresión JPEG deterministas por semilla. Sirven para probar la ruta y para una primera medida, pero no para decidir (D8).
+- **Fotos reales (D8):** unas 20 que hace Borja con su móvil a documentos sintéticos impresos. Quedan fuera de git, como las grabaciones de la voz: aunque los documentos son sintéticos, las fotos pueden llevar en el EXIF la ubicación y el modelo del móvil. Su verdad es la de los documentos impresos.
+- **Medidas** (propuesta 01, §7): campos críticos bien leídos en el texto del OCR de las fotos, en local y sin coste; cero compras guardadas como ventas con el LLM falso; el resto, con Claude real en la campaña de pago.

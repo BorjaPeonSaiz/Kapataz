@@ -2,6 +2,12 @@
 
 Pasos, con el documento de la cuenta de la tarea (RLS, ADR-024):
 
+0. Si es un documento de fotos (RF-IN-10, ADR-010), convertirlas en su PDF con
+   ``PhotoConverterPort`` y borrarlas. Solo se conservan entre los reintentos
+   automáticos: al dar el documento por fallido también se borran. Después
+   sigue como un escaneado, y si alguna página se lee con una confianza media
+   por debajo de ``MIN_PHOTO_OCR_CONFIDENCE``, queda fallido con
+   ``photo_unreadable`` («Repite la foto») sin llamar a Claude.
 1. Leer el PDF de ``FileStoragePort`` y su texto con ``ReadDocumentText``
    (capa de texto u OCR). El documento pasa a ``read``.
 2. Interpretarlo con ``DocumentInterpreterPort``: descartarlo como «otro»
@@ -30,10 +36,17 @@ Fallos (RF-IN-01; un PDF que falla no detiene los demás):
   reintenta y, en el último intento, lo apunta con ``record_failure``.
 """
 
+import contextlib
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Final
 
-from kapataz.application.ports.file_storage import FileStoragePort, StoredFileNotFoundError
+from kapataz.application.photo_bundle import unpack_photos
+from kapataz.application.ports.file_storage import (
+    FileStoragePort,
+    StoredFileAlreadyExistsError,
+    StoredFileNotFoundError,
+)
 from kapataz.application.ports.ingestion import (
     DiscardAsOther,
     DocumentInterpreterPort,
@@ -47,16 +60,32 @@ from kapataz.application.ports.pdf import (
     PdfRejectionReason,
 )
 from kapataz.application.ports.persistence import UnitOfWorkFactory
-from kapataz.application.use_cases.import_document import source_file_key
+from kapataz.application.ports.photos import (
+    PhotoConverterPort,
+    PhotoRejectedError,
+    PhotoRejectionReason,
+)
+from kapataz.application.use_cases.import_document import photos_file_key, source_file_key
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import (
+    DocumentOrigin,
     DocumentStatus,
     FailureReason,
     SourceDocument,
     TextSource,
 )
+
+# Confianza media del OCR (0 a 100) por debajo de la cual una página de una
+# foto no se lee bien (RF-IN-10). Provisional: se fija con la primera medida
+# de la fase 3 del Bloque 9b (ADR-010, «Calidad»).
+MIN_PHOTO_OCR_CONFIDENCE: Final = 60.0
+
+_PHOTO_REJECTIONS = {
+    PhotoRejectionReason.TOO_LARGE: FailureReason.PHOTO_TOO_LARGE,
+    PhotoRejectionReason.INVALID: FailureReason.PHOTO_INVALID,
+}
 
 _PENDING = frozenset({DocumentStatus.UPLOADED, DocumentStatus.READ})
 
@@ -108,11 +137,14 @@ class IngestDocument:
         storage: FileStoragePort,
         read_text: ReadDocumentText,
         interpreter: DocumentInterpreterPort,
+        *,
+        photos: PhotoConverterPort,
     ) -> None:
         self._uow_factory = uow_factory
         self._storage = storage
         self._read_text = read_text
         self._interpreter = interpreter
+        self._photos = photos
 
     async def execute(
         self, tenant_id: TenantId, document_id: SourceDocumentId, *, final_attempt: bool
@@ -153,12 +185,43 @@ class IngestDocument:
     async def record_failure(
         self, tenant_id: TenantId, document_id: SourceDocumentId, reason: FailureReason
     ) -> IngestionResult:
-        """Deja el documento en ``failed`` con su motivo, si aún estaba pendiente."""
-        return _result(
-            await self._change(
-                tenant_id, document_id, _PENDING, lambda current: current.fail(reason)
-            )
-        )
+        """Deja el documento en ``failed`` con su motivo, si aún estaba pendiente.
+
+        Las fotos sin convertir se borran con el documento bloqueado y antes de
+        confirmar: si el usuario las sube otra vez, no se borran las nuevas.
+        """
+        async with self._uow_factory() as uow:
+            await uow.set_tenant(tenant_id)
+            current = await uow.documents.get_for_update(document_id)
+            if current is None or current.status not in _PENDING:
+                return _result(current)
+            if current.origin is DocumentOrigin.PHOTO:
+                reason = await self._discard_photos(current, reason)
+            failed = current.fail(reason)
+            await uow.documents.save(failed)
+            await uow.commit()
+        return _result(failed)
+
+    async def _discard_photos(
+        self, document: SourceDocument, reason: FailureReason
+    ) -> FailureReason:
+        """Borra las fotos de un documento que falla y da el motivo que le queda (RF-IN-10).
+
+        Sin fotos ni PDF, reintentarlo no lleva a nada: el motivo pasa a ser
+        ``photo_invalid``, que se resuelve subiéndolas otra vez.
+        """
+        # Si el disco no deja borrarlas, el documento falla igual y las recoge
+        # ``SweepOrphanPhotos``.
+        with contextlib.suppress(OSError):
+            await self._storage.delete(photos_file_key(document))
+        if reason.is_photo_failure:
+            return reason
+        # Si el disco no responde, se da por perdido el PDF: volver a subir las
+        # fotos lo rehace, y el documento no se queda pendiente sin tarea.
+        with contextlib.suppress(OSError):
+            if await self._storage.exists(source_file_key(document)):
+                return reason
+        return FailureReason.PHOTO_INVALID
 
     async def _load(
         self, tenant_id: TenantId, document_id: SourceDocumentId
@@ -168,17 +231,53 @@ class IngestDocument:
             return await uow.documents.get(document_id)
 
     async def _text(self, document: SourceDocument) -> DocumentText:
+        photo = document.origin is DocumentOrigin.PHOTO
+        if photo:
+            await self._convert_photos(document)
         try:
             content = await self._storage.read(source_file_key(document))
         except StoredFileNotFoundError as error:
-            raise _IngestionFailedError(FailureReason.INTERNAL) from error
+            # Un documento de fotos sin fotos ni PDF no se arregla repitiendo:
+            # esperó más de lo que viven sus fotos (``SweepOrphanPhotos``).
+            reason = FailureReason.PHOTO_INVALID if photo else FailureReason.INTERNAL
+            raise _IngestionFailedError(reason) from error
         try:
-            return await self._read_text(content)
+            text = await self._read_text(content)
         except PdfRejectedError as error:
             raise _IngestionFailedError(failure_for(error.reason)) from error
         except OcrError as error:
             # Sin binario, sin idioma o sin tiempo: puede salir bien otra vez.
             raise _IngestionFailedError(FailureReason.INTERNAL) from error
+        if photo and _unreadable(text):
+            raise _IngestionFailedError(FailureReason.PHOTO_UNREADABLE)
+        return text
+
+    async def _convert_photos(self, document: SourceDocument) -> None:
+        """Fotos → PDF del documento, y fuera las fotos (RF-IN-10).
+
+        Si ya no están, ya se convirtieron en un intento anterior. Si la
+        conversión falla, siguen ahí para el reintento automático, y si no hay
+        otro, las borra ``record_failure``: un fallo no deja una foto con su
+        ubicación GPS en el disco.
+        """
+        key = photos_file_key(document)
+        try:
+            bundle = await self._storage.read(key)
+        except StoredFileNotFoundError:
+            return
+        try:
+            photos = unpack_photos(bundle)
+        except ValueError as error:
+            raise _IngestionFailedError(FailureReason.PHOTO_INVALID) from error
+        try:
+            pdf = await self._photos.to_pdf(photos)
+        except PhotoRejectedError as error:
+            raise _IngestionFailedError(_PHOTO_REJECTIONS[error.reason]) from error
+        # Si ya está, un intento anterior lo guardó y se cortó antes de borrar
+        # las fotos.
+        with contextlib.suppress(StoredFileAlreadyExistsError):
+            await self._storage.save(source_file_key(document), pdf)
+        await self._storage.delete(key)
 
     async def _change(
         self,
@@ -196,6 +295,16 @@ class IngestDocument:
             await uow.documents.save(changed)
             await uow.commit()
         return changed
+
+
+def _unreadable(text: DocumentText) -> bool:
+    """Alguna página del OCR se lee con menos confianza de la mínima («Repite la foto»)."""
+    return any(
+        page.source is TextSource.OCR
+        and page.ocr_confidence is not None
+        and page.ocr_confidence < MIN_PHOTO_OCR_CONFIDENCE
+        for page in text.pages
+    )
 
 
 def _interpreted(document: SourceDocument, interpretation: Interpretation) -> SourceDocument:

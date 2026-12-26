@@ -43,7 +43,7 @@ from kapataz.infrastructure.clock import FrozenClock, SystemClock
 from kapataz.infrastructure.embeddings.fake_embeddings import FakeEmbeddings
 from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
-from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
+from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText, FakePhotoConverter
 from kapataz.infrastructure.persistence.money import money_to_cents
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
 from kapataz.infrastructure.queue.sql_queue import INDEX_DOCUMENT_TASK, INDEXING_QUEUE
@@ -235,6 +235,7 @@ def test_aprobar_encola_y_el_worker_indexa(database, app_factory, approve, tmp_p
         LocalFileStorage(tmp_path),
         ReadDocumentText(FakePdfText(), FakeOcr()),
         PendingInterpreter(),
+        photos=FakePhotoConverter(),
     )
     _selector(
         run_worker(

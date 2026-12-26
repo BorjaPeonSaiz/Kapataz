@@ -11,7 +11,7 @@ Este documento describe cómo se construye Kapataz: contexto, contenedores, comp
 
 Si este documento contradice la especificación o un ADR, mandan ellos. Se corrige este documento.
 
-> **Aviso legal.** Las facturas son válidas y legales y el sistema es VERI\*FACTU. Aun así, ningún cliente real emite facturas hasta cerrar el Bloque 12, con la declaración responsable firmada y la validación de un asesor fiscal. Hasta publicar la 1.0.0 el registro está cerrado (RN-13) y las cuentas existentes solo trabajan en el espacio de demostración (RN-F-09).
+> **Aviso legal.** Las facturas son válidas y legales y el sistema es VERI\*FACTU. Aun así, ningún cliente real emite facturas hasta cerrar el Bloque 12, con la declaración responsable firmada y la validación de un asesor fiscal. Mientras quede algún pendiente legal, el registro está cerrado, también después de publicar la 1.0.0 (RN-13), y las cuentas existentes solo trabajan en el espacio de demostración (RN-F-09).
 
 Los diagramas usan Mermaid. Los de C4 se dibujan como `flowchart` para que se vean en GitHub sin extensiones.
 
@@ -255,11 +255,12 @@ Cada módulo es una carpeta en `src/kapataz/domain/`. Los nombres siguen el glos
 | `billing` | `Quote` (ciclo de vida, versiones, envío y totales con `quote_totals`, ADR-034), `Invoice`, `CorrectiveInvoice`, `LineItem`, `Money`, `TaxRate`, `Series`, numeración, emisión, `BillingRecord` |
 | `customers` | `Customer`, deduplicación, `TaxId` (validación de NIF, NIE y CIF) |
 | `catalog` | `CatalogItem` (con archivado), precio habitual (`usual_price`), propuesta de precio con su origen (`price_proposal`, ADR-023) y unidades normalizadas (`units`) |
-| `documents` | `SourceDocument` y sus estados, `Extraction` con confianza por campo, `ReviewReason` y validación aritmética por código, `HistoricalInvoice`, `HistoricalQuote` y `HistoricalLine` (§5.3, ADR-017) |
+| `documents` | `SourceDocument` y sus estados, `Extraction` con confianza por campo, `ReviewReason` y validación aritmética por código, `HistoricalInvoice`, `HistoricalQuote` y `HistoricalLine` (§5.3, ADR-017), y la comprobación del emisor por NIF (`issuer_doubt`, RN-14, ADR-036) |
 | `assistant` | Catálogo de herramientas (nombre y si son de lectura o de escritura), políticas de confirmación, transcripción. Los esquemas Pydantic que validan los parámetros de cada herramienta viven en `application/agent`, porque el dominio es Python puro |
 | `settings` | Perfil del profesional, perfil fiscal |
 | `accounts` | `Tenant`, `User`, `PlatformAdmin`, `Subscription`, sesiones, límites de consumo de IA |
 | `audit` | `AuditEvent`: eventos de negocio con actor, tipo y detalles de listas cerradas (ADR-035) |
+| `purchases` | `Supplier` con su `SupplierTaxId`, `PurchaseDocument` con su `PurchaseKind`, `PurchaseLine`, total comprado (`PurchaseTotals`) y precio de coste (`CostPrice`) (§5.3, ADR-036). Bloque 9b. Ningún módulo de documentos para el cliente lo importa (contrato de import-linter, RN-15) |
 
 Las reglas RN-01 a RN-06 y RN-F-01 a RN-F-13 viven en el dominio, no en la API.
 
@@ -296,6 +297,7 @@ Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 | `TranscriptionPort` | `FasterWhisper`, `FakeTranscription` | | `speech` |
 | `PdfTextPort` | `PdfPlumberReader`, `FakePdfText` | | `pdf` |
 | `OcrPort` | `TesseractOcr`, `FakeOcr` | Fotos de tiques | `pdf` |
+| `PhotoConverterPort` (fotos a PDF, Bloque 9b; ADR-010) | `PillowPhotoConverter`, `FakePhotoConverter` | Corrección de perspectiva | `pdf` |
 | `PdfRenderPort` (`render(CommercialDocument) -> bytes`; presupuesto, factura y rectificativa) | `ReportLabRenderer`, `FakePdfRender` | | `pdf` |
 | `InvoiceBookReader` (`uow.invoice_book`: las emitidas de un periodo, para exportarlas; RF-FA-09) | `SqlInvoiceBook`; en las pruebas unitarias, el doble en memoria | | `persistence` |
 | `InvoiceBookWriter` (`write(InvoiceBook, formato) -> bytes`) | `InvoiceBookFiles` (Excel y CSV) | | `export` |
@@ -303,6 +305,7 @@ Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 | `BillingRecordSubmissionPort` | `NullBillingRecordSubmission` hasta el Bloque 12; después `VerifactuProviderSubmission` | `VerifactuAeatSubmission` (envío directo como colaborador social) | `fiscal` |
 | `SubscriptionPort` | `StripeSubscriptions`, `FakeSubscriptions` | Otra pasarela | `payments` |
 | `FileStoragePort` | `LocalFileStorage` | Almacenamiento S3 compatible en la UE | `storage` |
+| `FileSweepPort` (barrido por antigüedad de un espacio de ficheros, de todas las cuentas) | `LocalFileStorage` | Regla de caducidad del almacenamiento S3 | `storage` |
 | `EmailPort` | `SmtpEmail`, `FakeEmail` | | `email` |
 | `Clock` | `SystemClock`, `FrozenClock` | | — |
 
@@ -840,6 +843,19 @@ stateDiagram-v2
   - **`kapataz-voz` tiene su propio rol, `kapataz_voice`** (migración 0027, S9-01), sin `BYPASSRLS`: `SELECT` de todas las columnas de `transcriptions` menos `text`, y `UPDATE (status, text, failure, finished_at)`. Aunque un fallo nativo de Whisper lo comprometiera y fijara otra cuenta, no podría leer lo que otros han dictado ni ninguna otra tabla. En `procrastinate`, solo tomar y terminar tareas, registrarse y latir: no encola nada, porque su app de procrastinate (`build_voice_procrastinate_app`) no tiene periódicas y el barrido del audio lo encola el worker general.
   - **La tabla es `UNLOGGED`** (0027, S9-04): el texto dictado no pasa por el WAL, ni por su archivado ni por una réplica, y `deploy/backup-db.sh` copia sin los datos de las tablas `UNLOGGED`. Si PostgreSQL se cae, la tabla queda vacía: se pierden las transcripciones en curso y el recuento del tope diario de ese día.
 
+#### Compras a proveedores (Bloque 9b)
+
+Migración 0028 (fase 2 del bloque); el detalle, en ADR-036.
+
+- `suppliers`: proveedores de la cuenta, aparte de `customers` (el mismo NIF puede estar en las dos). NIF opcional y que puede ser extranjero: `tax_id_type` es `nif` (de España, `tax_id_country = 'ES'`), `nif_iva` (otro país de la UE, con su código ISO; Grecia imprime «EL» y se guarda `GR`) u `otro` (sin país: un NIF mal impreso o de fuera de la UE). El NIF-IVA español se guarda sin su «ES» (`domestic_tax_id`). Único por cuenta cuando existe. Índice de trigramas sobre `customer_name_key(name)`, como el de clientes, para la fusión y la búsqueda.
+- `purchase_documents`: una por documento fuente confirmado como compra (`source_document_id` único). Clase (`invoice`, `delivery_note`, `offer`), proveedor, número, fecha, retención y total impreso en céntimos, que pueden ser negativos en un abono. Una factura lleva número, total y al menos una fila de IVA (`CHECK`); un albarán o una oferta pueden no llevarlos. Base y cuota se derivan del desglose, como en el histórico. Índices `(tenant_id, supplier_id)` y `(tenant_id, issue_date)` para los filtros de compras y el total comprado.
+- `purchase_lines` (concepto, referencia del artículo, cantidad, unidad, precio, descuento, importe y tipo; precio e importe opcionales) y `purchase_vat_rows` (base y cuota por tipo, sin repetir tipo). Índice GIN de texto en español sin acentos sobre el concepto y otro parcial `(tenant_id, item_reference)`, para el precio de coste (RF-CM-04).
+- Las cuatro con `tenant_id`, política `tenant_isolation` sin `FORCE` y claves foráneas compuestas. Al excluir el documento fuente, el caso de uso borrará su compra en la misma transacción, y sus líneas y su desglose caen en cascada (RN-08, fase 4). Ninguna consulta de ventas las lee (RN-14), y no generan `chunks`.
+- **Solo lectura**, con su propio código `KZC01` (también para el propietario): un `UPDATE` de la compra falla salvo que solo cambie `supplier_id` (fusión, RF-CM-02); sus líneas y su desglose no se modifican ni se borran sueltos, y al confirmar la transacción la compra tiene exactamente las filas de `line_count` y `vat_row_count`. `TRUNCATE`, con `KZF00`.
+- Permisos de `kapataz_app`: `suppliers`, `SELECT` e `INSERT`; `purchase_documents`, `SELECT`, `INSERT`, `DELETE` y `UPDATE (supplier_id)`; líneas y desglose, `SELECT` e `INSERT`.
+- **En la fase 4**, con las clases nuevas de `DocumentKind`: el alta atada a un documento aprobado de una clase de proveedor, RN-08 ampliada (aprobado si y solo si tiene su histórico o su compra) y el repositorio. Hasta entonces nada escribe en estas tablas.
+- La foto no se guarda: se convierte en el PDF del documento fuente y se borra (RF-IN-10, ADR-010). `source_documents` guarda su origen (`pdf`, `scan` o `photo`, migración 0029): un PDF pasa a `scan` si su texto sale del OCR. Las fotos esperan juntas en un fichero de la cuenta (espacio `fotos` de `FileStoragePort`) hasta que el worker las convierte o da el documento por fallido; `SweepOrphanPhotos` borra cada hora las de más de 24 h.
+
 ### 5.4 RLS, rol de aplicación e inmutabilidad
 
 - Toda tabla de negocio lleva `tenant_id` y una política RLS (ADR-024).
@@ -852,8 +868,8 @@ stateDiagram-v2
 - El trigger de inmutabilidad actúa en la BD: un `UPDATE` por SQL directo sobre una factura emitida falla, aunque no pase por el código.
 - El borrado de un espacio de demostración lo hace una función de mantenimiento que solo actúa sobre ese tipo de cuenta.
 - **Alta del espacio de demostración** (migración 0004, ADR-024): la cuenta padre fijada inserta su espacio por la política solo de `INSERT` `demo_space_from_parent`; el trigger `tenants_check_hierarchy` (`SECURITY INVOKER`) exige un padre visible y `standard` y deja inmutables `id`, `kind` y `parent_tenant_id`; el rol de la aplicación solo tiene `UPDATE (name)` en `tenants`. Antes de crear el índice único y el trigger, la migración bloquea `tenants` y falla con `KZF14` si alguna fila existente ya los incumple (S3-R-05).
-- **Códigos de error de los triggers** (SQLSTATE de clase `KZ`): `KZF00` es `TRUNCATE` y `KZFnn` sigue el número de la regla `RN-F-nn` (migración 0003). `KZF14` es el de `tenants_check_hierarchy` (migración 0004), el primero libre fuera del tramo de RN-F-01 a RN-F-13: una futura RN-F-14 tendrá que tomar otro código. `KZF08` (migración 0005) lleva dos reglas, RN-F-08 (el histórico y las extracciones no se modifican) y RN-08 (aprobado si y solo si tiene histórico); el mensaje de cada trigger empieza por la etiqueta de su regla (`RN-08:`, `RN-F-08:`). `KZR04` es el de `pending_actions_check_update` (RN-04, migración 0017) y `KZU28`, el de un periodo que no es el inicio de un mes en `global_ai_usage` (ADR-028). La migración 0019 añade `KZQ01` (número, serie, año o cliente de un presupuesto), `KZQ02` (versión enviada o sus líneas) y `KZA01` (`audit_events` solo de inserción). La 0021 añade `KZA02` (usuario de otra cuenta) y `KZF10` (cobro o devolución sobre una factura sin emitir, RN-F-10). La 0022 amplía `KZF04` a las fechas de otros años de la serie y a las futuras.
-- **Traducción de los códigos:** la unidad de trabajo (`infrastructure/persistence/sql_errors.py`) convierte en errores de la aplicación, con su slug (`DatabaseRuleError` en `application/errors.py`), `KZF02`, `KZF08`, `KZR04`, `KZQ01`, `KZQ02` y `KZA01`: `factura-emitida-inmutable`, `historico-no-modificable` o, para RN-08, `cambio-de-estado-de-documento-no-permitido`. Las demás reglas de facturación (`KZF00`, `KZF01`, `KZF03`, `KZF04`, `KZF07`, `KZF10` y `KZF12`) comparten `regla-de-facturacion-incumplida` desde el Bloque 8: el dominio las comprueba antes, así que ver una es un error nuestro. Del mensaje solo lee esa etiqueta, nunca el resto. Los demás códigos siguen como error interno. La API no importa la persistencia (contrato de import-linter; R4-08, S4-12).
+- **Códigos de error de los triggers** (SQLSTATE de clase `KZ`): `KZF00` es `TRUNCATE` y `KZFnn` sigue el número de la regla `RN-F-nn` (migración 0003). `KZF14` es el de `tenants_check_hierarchy` (migración 0004), el primero libre fuera del tramo de RN-F-01 a RN-F-13: una futura RN-F-14 tendrá que tomar otro código. `KZF08` (migración 0005) lleva dos reglas, RN-F-08 (el histórico y las extracciones no se modifican) y RN-08 (aprobado si y solo si tiene histórico); el mensaje de cada trigger empieza por la etiqueta de su regla (`RN-08:`, `RN-F-08:`). `KZR04` es el de `pending_actions_check_update` (RN-04, migración 0017) y `KZU28`, el de un periodo que no es el inicio de un mes en `global_ai_usage` (ADR-028). La migración 0019 añade `KZQ01` (número, serie, año o cliente de un presupuesto), `KZQ02` (versión enviada o sus líneas) y `KZA01` (`audit_events` solo de inserción). La 0021 añade `KZA02` (usuario de otra cuenta) y `KZF10` (cobro o devolución sobre una factura sin emitir, RN-F-10). La 0022 amplía `KZF04` a las fechas de otros años de la serie y a las futuras. La 0028 añade `KZC01` (compras de solo lectura, ADR-036).
+- **Traducción de los códigos:** la unidad de trabajo (`infrastructure/persistence/sql_errors.py`) convierte en errores de la aplicación, con su slug (`DatabaseRuleError` en `application/errors.py`), `KZF02`, `KZF08`, `KZR04`, `KZQ01`, `KZQ02`, `KZA01` y `KZC01`: `factura-emitida-inmutable`, `historico-no-modificable` o, para RN-08, `cambio-de-estado-de-documento-no-permitido`; `KZC01`, `compra-no-modificable`. Las demás reglas de facturación (`KZF00`, `KZF01`, `KZF03`, `KZF04`, `KZF07`, `KZF10` y `KZF12`) comparten `regla-de-facturacion-incumplida` desde el Bloque 8: el dominio las comprueba antes, así que ver una es un error nuestro. Del mensaje solo lee esa etiqueta, nunca el resto. Los demás códigos siguen como error interno. La API no importa la persistencia (contrato de import-linter; R4-08, S4-12).
 
 ---
 
@@ -968,6 +984,9 @@ Antes de la primera llamada, cada ejecución reserva su presupuesto. Si lo ya ga
 | `listar_presupuestos(filtros)` | Lectura |
 | `pendientes_de_cobro(cliente_id?, solo_vencidas?)` | Lectura |
 | `buscar_trabajos_similares(descripcion)` | Lectura (RAG híbrido) |
+| `buscar_proveedores(texto)` | Lectura (Bloque 9b, sin construir) |
+| `total_comprado(proveedor_id?, desde, hasta, agrupar_por?)` | Lectura (Bloque 9b, sin construir; RN-16) |
+| `precio_de_coste(concepto, proveedor_id?)` | Lectura (Bloque 9b, sin construir; RN-15) |
 | `proponer_presupuesto(cliente_id \| cliente_nuevo, asunto?, lineas[{concepto, cantidad, unidad?}], presupuesto_parecido?)` | Escritura → propuesta |
 | `proponer_factura(cliente, lineas[] \| presupuesto_id, fase?, importe_anticipo?, lineas_adicionales[]?, garantia?)` | Escritura → propuesta |
 | `proponer_cobro(factura_id, importe, fecha, forma)` | Escritura → propuesta |
@@ -1060,7 +1079,7 @@ Notas:
 |---|---|---|---|
 | «ingesta» | `kapataz.ingest_document`: lectura, OCR, clasificación y extracción de un PDF subido (Bloque 4) | La subida, el reintento y la reclasificación, en su transacción | 4 después del primero, con espera exponencial (unos 13 min en total); como mucho 15 min por tarea |
 | «indexado» | `kapataz.index_document`: fragmentos y vectores de un documento aprobado (ADR-007, Bloque 5). `kapataz.index_quote`: los de un presupuesto enviado (Bloque 7) | `ApproveDocument`, `SendQuote` y la carga del espacio de demostración, en su transacción | 1, a los 5 s, solo ante un fallo inesperado; como mucho 300 s por tarea |
-| «mantenimiento» | Reencolar las tareas atascadas (periódica, cada minuto), como mucho 2 veces cada una; a la tercera, la tarea pasa a fallida y, si es una ingesta, su documento también, con motivo interno (S5-01; contador en `procrastinate.kapataz_stalled_jobs`, migración 0016). Además, dos tareas diarias, cuenta por cuenta: `kapataz.purge_conversations`, la retención de 90 días del chat (ADR-030), y `kapataz.expire_quotes`, la caducidad de los presupuestos enviados (ADR-034) | procrastinate | — |
+| «mantenimiento» | Reencolar las tareas atascadas (periódica, cada minuto), como mucho 2 veces cada una; a la tercera, la tarea pasa a fallida y, si es una ingesta, su documento también, con motivo interno (S5-01; contador en `procrastinate.kapataz_stalled_jobs`, migración 0016). Además, dos tareas diarias, cuenta por cuenta: `kapataz.purge_conversations`, la retención de 90 días del chat (ADR-030), y `kapataz.expire_quotes`, la caducidad de los presupuestos enviados (ADR-034). Y cada hora, `kapataz.sweep_photos`, que borra las fotos sin convertir de más de 24 h (ADR-010) | procrastinate | — |
 | «transcripcion» | Transcribir un audio dictado con Whisper y borrarlo, también si falla (ADR-011, Bloque 9). Además, una periódica que barre el audio que deje un `kapataz-voz` muerto a mitad | La subida del audio, en su transacción | Ninguno: el audio ya se ha borrado y el usuario vuelve a dictar; como mucho 120 s por transcripción, provisional hasta medir el modelo con las grabaciones (excepción del Bloque 9, `docs/pendientes.md`) |
 
 - Las tareas de documento llevan solo identificadores (`tenant_id` y `document_id`, o `quote_id`): procrastinate escribe sus argumentos en el log (ADR-015). Una tarea sin cuenta, o sin documento o presupuesto válidos, se rechaza sin tocar datos de negocio.
@@ -1604,6 +1623,14 @@ El diseño completo (estados del micrófono, franja de grabación, permiso, erro
 - Mientras se graba o se transcribe, una franja ocupa el sitio del campo y de «Enviar».
 - Sin chat disponible, o si el navegador no puede grabar, no hay botón.
 
+#### Fotos y compras (Bloque 9b)
+
+El diseño completo (subida con «Hacer foto», hoja de fotos, «Repite la foto», confirmación rápida, revisión de un documento de proveedor, pantalla de compras, botón de adjuntar del chat, accesibilidad y criterios de aceptación) está en [`10-diseno-compras.md`](./10-diseno-compras.md). Decisiones que afectan al sistema de diseño:
+
+- Insignia «Compra», con icono de carrito, distinta de «Del histórico».
+- Ordenar las fotos con botones «Antes» y «Después», no solo arrastrando.
+- «Repite la foto» en tono warning: no es un error del usuario ni del sistema.
+
 ### Microcopias clave
 
 Tono: tuteo, directo, sin tecnicismos, sin exclamaciones. Todos los textos van en los ficheros de i18n (`es-ES`), con claves por funcionalidad.
@@ -1678,22 +1705,36 @@ Objetivo: WCAG 2.2 AA (RNF-10). Se verifica con axe-core en Playwright en cada p
 
 Cosas que estas pantallas necesitan y que el plan no recoge de forma explícita. No cambian requisitos; hay que confirmarlas antes de cerrar el contrato de la API.
 
+Revisadas el 25/12/2026 contra `docs/api/openapi.json` y el código: siguen abiertas la 7, la 8, la 10 y la 14. Las demás conservan el texto original de la pregunta y dicen cómo quedaron.
+
 1. **Origen del precio por línea (RN-06).** Cada línea de presupuesto debería devolver `price_source` con `kind` (`catalog` / `history_median` / `similar_quote` / `manual` / `none`), `sample_count`, `min`, `max` y la referencia al documento (`document_id`). Sin esto no se puede pintar «mediana de 12 facturas, rango 38-52 €».
+   - **Resuelto** (Bloque 7): `PriceSourceOut` en cada línea del presupuesto (ADR-023, ADR-034).
 2. **PendingAction.** Campos pedidos: `title` y `summary` en español llano generados en el servidor, `effect` (`creates_draft` / `issues` / `registers_payment` / …), `is_fiscal` (para el botón `fiscal`), `status`, `expires_at` si caduca, y resultado con enlace al documento. ¿Caduca una acción pendiente? ¿Qué pasa si el usuario edita el borrador antes de confirmar?
+   - **Resuelto** (Bloques 6 a 8): `PendingActionOut`, con `expires_at`; caduca a los 30 minutos como mucho (ADR-018).
 3. **Confianza y posición en la extracción (RF-IN-04/06).** Para resaltar un campo en el PDF, cada campo necesita `confidence`, `page` y `bbox`; y la API debe servir el PDF original de la cuenta con la sesión (sin URL pública).
+   - **Resuelto** (Bloque 4): `FieldOut` lleva la confianza y `FieldLocationOut`, la página y la posición; el PDF sale de `GET /api/documents/{id}/file`, con sesión.
 4. **Resumen de facturación del presupuesto (RF-FA-11).** Un endpoint (o campo) con `quoted_base`, `invoiced_base`, `pending_base`, `difference`, la lista de facturas con su fase, y el reparto de material (`material_share_pct`) para el aviso del 35 %/40 % (RN-F-13).
+   - **Resuelto** (Bloque 8): `GET /api/quotes/{id}/billing`, y `material_share_pct` en los totales.
 5. **Previsualización de emisión.** Un cálculo sin efecto (`dry-run`) que devuelva el número que se asignaría (aunque se confirme en la emisión real, que puede cambiar si otro borrador se emite antes), totales, fecha de expedición, vencimiento y lista de datos obligatorios que faltan (RN-F-06). La hoja de confirmación se apoya en eso. ¿Se puede editar la fecha de expedición (RN-F-04)?
+   - **Resuelto** (Bloque 8): `GET /api/invoices/{id}/issue-summary`; pantalla y fecha, en [`08-diseno-facturas.md`](./08-diseno-facturas.md).
 6. **Vencimientos y vencidas (RF-FA-14).** Campo `due_date`, `days_overdue`, importe pendiente y un filtro «vencidas» en el listado; el texto del mensaje de reclamación, ¿lo genera el servidor (plantilla i18n) o el cliente?
+   - **Resuelto** (Bloque 8): `due_date`, `days_overdue` y filtro en el listado; el texto de la reclamación lo genera el servidor (`domain/billing/claim.py`).
 7. **Consumo de IA (RF-UC-01).** `used`, `limit`, `period_end` y la unidad de medida visible al usuario (consultas, tokens o euros: el plan no lo dice). Propuesta de umbrales visibles: aviso al 80 % y bloqueo al 100 %, a confirmar. ¿Se ve el consumo en el chat o solo en Ajustes?
+   - **Abierto:** el chat ya avisa al 80 %; ver el consumo (`GET /api/usage`) va en el Bloque 10 (`docs/pendientes.md`).
 8. **Aceptación del aviso de IA (RNF-01).** Guardar `ai_notice_accepted_at` y la versión del texto por usuario para no repetir el aviso y poder demostrarlo.
+   - **Abierto:** Bloque 10, con el aviso de IA (S6-13, `docs/pendientes.md`).
 9. **Marca de demostración (RN-F-09).** `is_demo` en cuenta y documento, para pintar la banda en la app y la marca diagonal en el PDF (la dibuja ReportLab, no el cliente).
    - **Resuelto:** `tenants.kind` (`standard`, `demo`) con `parent_tenant_id`; las facturas de un espacio `demo` llevan la marca de RN-F-09 (§4.5 del plan).
 10. **Estado de Verifactu en la factura (RF-VF-04).** `verifactu_status` (`pending` / `sent` / `accepted` / `rejected` / `error`), motivo y si es reintentable, más el QR en el PDF. La pantalla de factura lo mostrará junto al chip de estado.
+    - **Abierto:** Bloque 12.
 11. **Voz.** El endpoint de transcripción, ¿devuelve texto con idioma y confianza? La interfaz muestra la transcripción editable (RF-VO-02); no pide más.
     - **Resuelto** (propuesta 03 del Bloque 9, D4 y D9): la subida responde 202 con un id y la SPA pregunta hasta tener el texto; sin idioma, porque solo hay español, y sin confianza. Detalle en [`09-diseno-voz.md`](./09-diseno-voz.md).
 12. **Historial del chat.** ¿Se conservan las conversaciones entre sesiones? Si sí, ¿cuánto tiempo y se pueden borrar? Afecta a la pantalla del chat y a la privacidad (RN-11, RGPD).
+    - **Resuelto** (Bloque 6): se guardan 90 días con RLS y las borra una tarea del worker (P-15 de `docs/03`). Listarlas y reabrirlas va en el Bloque 10.
 13. **Listado de facturas.** Paginación por cursor, filtros (estado fiscal, estado de cobro, cliente, periodo, vencidas) y totales del filtro calculados por el servidor.
+    - **Resuelto** (Bloque 8): `next_cursor`, filtros y `counts` en `GET /api/invoices`.
 14. **Solo lectura (RN-12).** Un campo de cuenta con `access_mode` (`full` / `read_only`) y `read_only_until` para mostrar la fecha límite de exportación en el aviso.
+    - **Abierto:** Bloque 10, con las suscripciones.
 
 ---
 
@@ -1711,7 +1752,7 @@ Una tarea está terminada cuando cumple todo esto:
 
 ### Condiciones del flujo por PR
 
-Cada bloque se entrega en su propia rama y en su propio PR. Antes de integrarlo:
+Cada fase de un bloque se entrega en su propia rama y en su propio PR (plan maestro, §7). Antes de integrarlo:
 
 - [ ] CI de GitHub en verde.
 - [ ] Comprobaciones de seguridad en verde, sin hallazgos altos ni críticos: `pip-audit`, `npm audit`, bandit, Semgrep, gitleaks y Trivy.

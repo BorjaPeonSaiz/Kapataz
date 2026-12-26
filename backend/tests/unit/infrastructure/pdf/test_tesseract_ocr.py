@@ -132,3 +132,19 @@ def test_el_ocr_real_da_texto_y_cajas_de_las_palabras():
     boxes = [word for word in page.words if _compact(word.text) == number]
     assert boxes
     assert all(0 <= box.x0 < box.x1 <= 596 and 0 <= box.top < box.bottom <= 843 for box in boxes)
+
+
+@pytest.mark.req("RF-IN-10")
+def test_la_confianza_es_la_media_de_las_palabras_con_texto():
+    # 95,5 y 91,0; la tercera palabra está en blanco y las filas de nivel 1 y 4 no cuentan.
+    assert parse_tsv_and_text(TSV_SAMPLE, dpi=300).confidence == 93.25
+
+
+@pytest.mark.req("RF-IN-10")
+def test_sin_palabras_la_confianza_es_cero():
+    output = f"{TSV_HEADER}\n1\t1\t0\t0\t0\t0\t0\t0\t2481\t3508\t-1\t\n\n"
+
+    result = parse_tsv_and_text(output, dpi=300)
+
+    assert result.words == ()
+    assert result.confidence == 0.0

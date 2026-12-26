@@ -24,6 +24,7 @@ function doc(id: string, over: Partial<DocumentSummary> = {}): DocumentSummary {
     id,
     filename: `${id}.pdf`,
     status: "needs_review",
+    origin: "pdf",
     kind: "factura",
     uploaded_at: "2026-11-25T10:00:00Z",
     approved_at: null,

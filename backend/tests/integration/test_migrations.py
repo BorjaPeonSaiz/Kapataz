@@ -310,12 +310,22 @@ SELECT string_agg(conname || '=' || pg_get_constraintdef(oid), ' | ' ORDER BY co
 
 _INSERT_DOCUMENT = (
     "INSERT INTO source_documents (id, tenant_id, filename, content_hash, status, kind, "
-    "text_source, discarded_as, failure, uploaded_at) VALUES (:id, :tenant, 'Documento.pdf', "
-    ":hash, :status, :kind, :text_source, :discarded_as, :failure, now())"
+    "text_source, discarded_as, failure, uploaded_at{origin}) VALUES (:id, :tenant, "
+    "'Documento.pdf', :hash, :status, :kind, :text_source, :discarded_as, :failure, now(){value})"
 )
 
 
-def _document(tenant_id, status, *, kind=None, text_source=None, discarded_as=None, failure=None):
+def _document(
+    tenant_id,
+    status,
+    *,
+    kind=None,
+    text_source=None,
+    discarded_as=None,
+    failure=None,
+    origin=None,
+):
+    """Fila de ``source_documents``. ``origin`` solo desde la 0029."""
     document_id = uuid4()
     params = {
         "id": document_id,
@@ -327,7 +337,12 @@ def _document(tenant_id, status, *, kind=None, text_source=None, discarded_as=No
         "discarded_as": discarded_as,
         "failure": failure,
     }
-    return document_id, (_INSERT_DOCUMENT, params)
+    if origin is None:
+        statement = _INSERT_DOCUMENT.format(origin="", value="")
+    else:
+        statement = _INSERT_DOCUMENT.format(origin=", origin", value=", :origin")
+        params["origin"] = origin
+    return document_id, (statement, params)
 
 
 @pytest.mark.req("RN-08")
@@ -338,11 +353,16 @@ def test_la_0011_se_deshace_reabriendo_los_fallidos_y_descartados_excluidos(crea
     assert "ck_source_documents_excluded" in str(upgraded)
 
     tenant_id = uuid4()
-    failed, insert_failed = _document(tenant_id, "excluded", failure="encrypted")
+    failed, insert_failed = _document(tenant_id, "excluded", failure="encrypted", origin="pdf")
     discarded, insert_discarded = _document(
-        tenant_id, "excluded", kind="otro", text_source="pdf_text", discarded_as="desconocido"
+        tenant_id,
+        "excluded",
+        kind="otro",
+        text_source="pdf_text",
+        discarded_as="desconocido",
+        origin="pdf",
     )
-    pending, insert_pending = _document(tenant_id, "uploaded")
+    pending, insert_pending = _document(tenant_id, "uploaded", origin="pdf")
     asyncio.run(
         _owner_sql(
             db,
@@ -1058,3 +1078,73 @@ def test_la_0026_crea_las_transcripciones_y_se_deshace(create_database):
 
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
     assert asyncio.run(_owner_sql(db, (_STATE_0026, {}))) == [(True, 1, 1, 1)]
+
+
+_ORIGINS = "SELECT id, origin, failure FROM source_documents"
+
+
+@pytest.mark.req("RF-IN-01")
+@pytest.mark.req("RF-IN-10")
+def test_la_0029_rellena_el_origen_y_se_deshace_sin_los_fallos_de_foto(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0028_compras")))
+    tenant_id = uuid4()
+    pdf, insert_pdf = _document(tenant_id, "read", text_source="pdf_text")
+    scan, insert_scan = _document(tenant_id, "read", text_source="ocr")
+    pending, insert_pending = _document(tenant_id, "uploaded")
+    asyncio.run(
+        _owner_sql(
+            db, _insert_tenant(tenant_id, "standard", None), insert_pdf, insert_scan, insert_pending
+        )
+    )
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    origins = {row[0]: row[1] for row in asyncio.run(_owner_sql(db, (_ORIGINS, {})))}
+    assert origins == {pdf: "pdf", scan: "scan", pending: "pdf"}
+
+    # Lo que el esquema no admite: un fallo de foto en un PDF y un escaneado sin OCR.
+    for bad in (
+        _document(tenant_id, "failed", failure="photo_unreadable", origin="pdf")[1],
+        _document(tenant_id, "read", text_source="pdf_text", origin="scan")[1],
+        _document(tenant_id, "uploaded", origin="fax")[1],
+    ):
+        with pytest.raises(DBAPIError, match="check constraint"):
+            asyncio.run(_owner_sql(db, bad))
+
+    unreadable, insert_unreadable = _document(
+        tenant_id, "failed", failure="photo_unreadable", origin="photo"
+    )
+    read_photo, insert_read_photo = _document(tenant_id, "read", text_source="ocr", origin="photo")
+    asyncio.run(_owner_sql(db, insert_unreadable, insert_read_photo))
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0028_compras")))
+    rows = asyncio.run(_owner_sql(db, ("SELECT id, failure FROM source_documents", {})))
+
+    # Las fotos ya convertidas son PDF; su fallo de foto, ilegible.
+    assert {row[0]: row[1] for row in rows} == {
+        pdf: None,
+        scan: None,
+        pending: None,
+        unreadable: "unreadable",
+        read_photo: None,
+    }
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    origins = {row[0]: row[1] for row in asyncio.run(_owner_sql(db, (_ORIGINS, {})))}
+    assert origins[read_photo] == "scan"
+
+
+@pytest.mark.req("RF-IN-10")
+def test_la_0029_no_se_deshace_con_fotos_sin_convertir(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+    tenant_id = uuid4()
+    _, insert_photos = _document(tenant_id, "uploaded", origin="photo")
+    asyncio.run(_owner_sql(db, _insert_tenant(tenant_id, "standard", None), insert_photos))
+
+    with pytest.raises(DBAPIError) as failure:
+        asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0028_compras")))
+
+    assert getattr(failure.value.orig, "sqlstate", None) == "KZF00"
+    version = asyncio.run(_owner_sql(db, ("SELECT version_num FROM alembic_version", {})))
+    assert version == [("0029_fotos",)]

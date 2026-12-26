@@ -5,6 +5,7 @@
 - **Modificado:** 2026-12-04. Borja aprueba, en la fase 1 del Bloque 6, la excepción de los bloques del propio modelo dentro del turno y la tabla de equivalencias del chat por petición. Ver «Precisiones del Bloque 6 (Borja, 04/12/2026)».
 - **Modificado:** 2026-12-09 (cierre parcial). La seudonimización del chat está construida y probada sin modelo. Las medidas con Claude real (RNF-17 en el chat y RNF-06 con y sin seudónimos) esperan a la campaña de evaluación de pago (Borja, 09/12/2026). Ver «Cierre en el Bloque 6».
 - **Modificado:** 2026-12-09 (aceptado). Borja lo acepta; la campaña de evaluación de pago lo confirma con datos (`docs/adr/README.md`). S4-05 pasa a la evaluación con Claude real del Bloque 4 y SL2-03 se arregla en el Bloque 6. Ver «Cierre en el Bloque 6».
+- **Modificado:** 2026-12-23. Bloque 9b, fase 1: los proveedores entran en el diccionario de la cuenta y RNF-17 se amplía a ellos. Ver «Precisiones del Bloque 9b». La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-11, RNF-01, RNF-17, RNF-06, RF-AC-05, RF-VO-03, RF-IN-03
 - **Se cierra en:** Bloque 6, en lo que no necesita Claude real (cierre parcial y aceptación el 09/12/2026, ver «Cierre en el Bloque 6»). Se confirma con datos en la campaña de evaluación de pago (fase 6 del Bloque 4 y fase 3 del Bloque 6), antes de la 1.0.0: RNF-17 en el chat y RNF-06 con y sin seudónimos.
@@ -148,3 +149,13 @@ No cambian la decisión: corrigen dos caminos por los que un dato que había que
 - El 98 % de nombres no registrados de RNF-17 se midió sobre documentos, no sobre resultados de herramientas. La campaña de pago tiene que medirlo también ahí.
 
 Pruebas: `test_lo_tapado_en_el_mensaje_no_vuelve_en_claro_en_el_resultado` (con Presidio real), `test_un_dato_tras_un_salto_o_un_control_no_se_esconde_en_el_escape_de_json`, `test_un_cliente_con_comillas_o_barra_en_el_nombre_se_tapa_dentro_del_json` y, en `test_rules.py`, las de «lo que ya está en la tabla» y `test_un_nombre_con_cualquier_tilde_casa_consigo_mismo`.
+
+## Precisiones del Bloque 9b (fase 1, 23/12/2026)
+
+La decisión no cambia. Lo que añade el bloque:
+
+- **Proveedores en el diccionario de la cuenta.** `AccountDictionary` incluye los proveedores confirmados (`suppliers`, ADR-036) con su nombre, su NIF y su dirección, como `[PROVEEDOR_n]` (`AliasKind.SUPPLIER`, que ya existe). Vale para la ingesta y para el chat, incluidos los resultados de `buscar_proveedores`, `total_comprado` y `precio_de_coste`.
+- **Un proveedor nuevo aún no está registrado** cuando se lee su primer documento: lo tapan los patrones (su NIF) y Presidio (su nombre), como un nombre no registrado. Muchos proveedores son autónomos con nombre de persona, así que pesan en el 98 % de RNF-17.
+- **RNF-17 se amplía:** 0 NIF y 0 nombres de proveedores registrados en lo enviado, medido también sobre el dataset de compras (ADR-020).
+- **Fotos:** a Claude solo llega el texto del OCR, nunca la imagen ni el PDF generado (RN-11, ADR-010).
+- Verificación: el diccionario de la cuenta incluye los proveedores y no los de otra cuenta (`req("RN-10")`); en el dataset de compras, lo que captura `FakeLlm` no contiene ningún NIF ni nombre de proveedor registrado (`req("RNF-17")`).

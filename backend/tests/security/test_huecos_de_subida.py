@@ -11,6 +11,7 @@ de importar: una sesión cerrada mientras la subida esperaba no importa nada
 """
 
 import asyncio
+import json
 from typing import Any
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
@@ -20,7 +21,7 @@ from starlette.requests import Request
 
 from kapataz.api.cookies import SESSION_COOKIE
 from kapataz.api.middleware import BodySizeLimitMiddleware, UploadSlotsMiddleware
-from kapataz.api.routers.documents import UPLOAD_PATH
+from kapataz.api.routers.documents import PHOTOS_UPLOAD_PATH, UPLOAD_PATH
 from kapataz.domain.accounts.errors import NotAuthenticatedError
 from kapataz.domain.accounts.model import AuthenticatedUser, SessionId, TenantId, UserId
 from tests.documents_api_support import log_in, pdf_bytes
@@ -72,7 +73,7 @@ class _App:
         headers = dict(scope["headers"])
         self.calls.append(headers.get(_ACCOUNT, b"").decode())
         # Solo cuentan las subidas: las demás peticiones no toman hueco.
-        upload = scope["method"] == "POST" and scope["path"] == UPLOAD_PATH
+        upload = scope["method"] == "POST" and scope["path"] in {UPLOAD_PATH, PHOTOS_UPLOAD_PATH}
         self.now += upload
         self.peak = max(self.peak, self.now)
         try:
@@ -131,6 +132,7 @@ def _middleware(
     middleware = UploadSlotsMiddleware(
         app,
         path=UPLOAD_PATH,
+        extra_paths=(PHOTOS_UPLOAD_PATH,),
         total=total,
         per_account=per_account,
         wait_seconds=wait_seconds,
@@ -392,3 +394,54 @@ def test_una_sesion_cerrada_mientras_la_subida_espera_responde_401_sin_importar(
     assert response.json()["type"] == "/problemas/no-autenticado"
     assert imports == []
     assert stored == {}
+
+
+@pytest.mark.req("RF-IN-01")
+@pytest.mark.owasp("LLM10")
+def test_las_fotos_y_los_pdf_comparten_los_huecos_de_la_cuenta():
+    """ADR-010: las fotos no abren huecos nuevos, así que el disco temporal no cambia."""
+    app = _App()
+    middleware, _ = _middleware(app, total=4, per_account=2, wait_seconds=5)
+
+    async def scenario() -> _Sent:
+        held = [
+            asyncio.create_task(_run(middleware, _scope("a", mode="esperar", path=path)))
+            for path in (UPLOAD_PATH, PHOTOS_UPLOAD_PATH)
+        ]
+        await _settle()
+        third = await asyncio.wait_for(
+            _run(middleware, _scope("a", mode="esperar", path=PHOTOS_UPLOAD_PATH)), 0.01
+        )
+        app.release.set()
+        await asyncio.gather(*held)
+        return third
+
+    third = asyncio.run(scenario())
+
+    _assert_429(third, retry_after=b"5")
+    assert app.peak == 2
+
+
+@pytest.mark.req("RF-IN-10")
+@pytest.mark.owasp("A09")
+def test_una_subida_de_fotos_rechazada_se_registra_con_su_ruta(captured_logs):
+    app = _App()
+
+    async def rejected(*, total: int, per_account: int) -> _Sent:
+        app.release = asyncio.Event()
+        middleware, _ = _middleware(app, total=total, per_account=per_account)
+        held = asyncio.create_task(_run(middleware, _scope("a", mode="esperar")))
+        await _settle()
+        sent = await _run(middleware, _scope("a", path=PHOTOS_UPLOAD_PATH))
+        app.release.set()
+        await held
+        return sent
+
+    assert asyncio.run(rejected(total=2, per_account=1)).status == 429
+    assert asyncio.run(rejected(total=1, per_account=2)).status == 429
+
+    logs = [json.loads(line) for line in captured_logs.getvalue().splitlines()]
+    assert [(log["event"], log["path"]) for log in logs] == [
+        ("subidas_de_la_cuenta_al_maximo", PHOTOS_UPLOAD_PATH),
+        ("subidas_simultaneas_al_maximo", PHOTOS_UPLOAD_PATH),
+    ]

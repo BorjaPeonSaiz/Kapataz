@@ -25,6 +25,7 @@ from kapataz.application.errors import (
     DatabaseRuleError,
     HistoricalReadOnlyError,
     IssuedInvoiceImmutableError,
+    PurchaseReadOnlyError,
 )
 from kapataz.infrastructure.persistence.sql_errors import BILLING_RULES, rule_of
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
@@ -92,6 +93,12 @@ def _raised_in_block(engine: AsyncEngine, sqlstate: str, message: str) -> BaseEx
             "RN-F-08: extractions no se modifica; se guarda otra versión.",
             HistoricalReadOnlyError,
             "historico-no-modificable",
+        ),
+        (
+            "KZC01",
+            "ADR-036: una compra no se modifica; solo cambia su proveedor.",
+            PurchaseReadOnlyError,
+            "compra-no-modificable",
         ),
         (
             "KZF08",

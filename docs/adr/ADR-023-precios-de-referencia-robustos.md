@@ -2,8 +2,10 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-23. Aclaración del Bloque 9b: las compras no son muestras del precio habitual ni origen de un precio propuesto (RN-14). Sin cambios en la decisión.
+- **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
-- **Requisitos relacionados:** RN-06, RN-07, RN-08, RN-10, RF-CO-04, RF-PR-02, RF-CF-02
+- **Requisitos relacionados:** RN-06, RN-07, RN-08, RN-10, RN-14, RF-CO-04, RF-PR-02, RF-CF-02
 - **Se cierra en:** Bloque 7
 
 ## Contexto
@@ -93,6 +95,14 @@ Resuelve las dos cosas que quedaban: el umbral de exclusión y qué es «el mism
 
 - `test_llm04_atipico_no_altera_mediana` (`@pytest.mark.req("RN-07")`).
 - `test_llm09_precio_incluye_muestras_y_rango` y `test_llm09_pocas_muestras_avisa` (`req("RN-07")`).
-- `test_llm04_documento_en_revision_no_cuenta` y `test_llm04_excluir_documento_recalcula` (`req("RN-08")`).
+- `tests/integration/queries/test_propuesta_de_precios_sql.py` (lo que está en revisión no cuenta para los precios) y `test_excluir_retira_el_documento_de_totales_precios_y_busqueda` (`tests/integration/queries/test_exclusion_recalcula.py`).
 - Prueba de propiedades con hypothesis: el precio no depende del orden de las muestras, nunca sale del rango de las muestras no excluidas y un único valor extremo añadido queda excluido.
 - Escenario «Presupuesto por voz con precios del histórico»: la línea indica «mediana de 12 facturas» (`req("RN-06")`).
+
+## Aclaración del Bloque 9b: el precio de coste no es precio de referencia (23/12/2026)
+
+La decisión no cambia.
+
+- Las líneas de las compras a proveedores (ADR-036) no son muestras de `precio_habitual` ni de `UsualPrice`, y el precio de coste no es un `PriceSource`: una línea de presupuesto nunca toma su precio de una compra (RN-06, RN-14).
+- El precio de coste es otra cifra, con otra regla: el último de cada proveedor, sin mediana (D5 de la propuesta 01). Usa la misma regla de «el mismo concepto» que esta (todas las palabras, sin acentos), para que una misma pregunta encuentre las mismas líneas en ventas y en compras.
+- Verificación: la prueba de integración de ADR-036 que comprueba que una compra confirmada no cambia `precio_habitual` ni la propuesta de precio de una línea.

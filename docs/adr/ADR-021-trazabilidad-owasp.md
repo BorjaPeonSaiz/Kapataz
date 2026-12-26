@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-04, RN-05, RN-10, RN-11, RNF-12, RNF-13, RNF-17 (los que citan las tablas OWASP de `docs/plan-verificacion-kapataz.md`, Fase 7)
 
@@ -30,7 +31,7 @@ Se elige la opción 3, junto con los escáneres de la opción 2 como evidencia a
 - Cada categoría tiene al menos una prueba automatizada en `backend/tests/security/`, o en Playwright cuando corresponde.
 - La prueba lleva `@pytest.mark.owasp("A0X")` además de su marcador de requisito. El marcador `owasp` se registra en la configuración de pytest del Bloque 1, junto a `req`, `llm` y `slow`.
 - `traceability.py --check --strict` falla si alguna categoría se queda sin prueba ni etapa de CI declarada; `--check` solo falla si una prueba cita una categoría inexistente.
-- Las pruebas de cada categoría son las que nombra la tabla de la Fase 7 (por ejemplo, `test_a01_idor_todas_las_rutas` o `test_a05_csv_formula_neutralizada`).
+- Las pruebas de cada categoría son las que nombra la tabla de la Fase 7 (por ejemplo, `test_a01_idor_todas_las_rutas` o `test_un_texto_que_parece_una_formula_no_se_ejecuta`).
 - Las pruebas de las categorías LLM que necesitan el modelo real llevan además el marcador `llm` y se ejecutan en la Fase 4, fuera de CI.
 - `seguridad-ia` revisa y `qa-testing` automatiza.
 

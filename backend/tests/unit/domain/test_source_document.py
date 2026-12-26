@@ -25,6 +25,7 @@ from kapataz.domain.documents.review import (
     SuspiciousContentSource,
 )
 from kapataz.domain.documents.source_document import (
+    DocumentOrigin,
     DocumentStatus,
     FailureReason,
     OtherDocumentKind,
@@ -298,7 +299,10 @@ def test_un_aprobado_no_se_corrige_se_excluye_y_se_reabre() -> None:
 def test_un_fallido_se_excluye_y_al_reabrirlo_vuelve_a_fallido(
     reason: FailureReason, *, before_reading: bool
 ) -> None:
-    failed = (uploaded() if before_reading else read()).fail(reason)
+    # Un fallo de foto solo lo tiene un documento de fotos, leído con OCR.
+    origin = DocumentOrigin.PHOTO if reason.is_photo_failure else DocumentOrigin.PDF
+    source = TextSource.OCR if reason.is_photo_failure else TextSource.PDF_TEXT
+    failed = (uploaded(origin=origin) if before_reading else read(source, origin)).fail(reason)
     excluded = failed.exclude()
     assert excluded.status is Status.EXCLUDED
     assert excluded.failure is reason
@@ -371,6 +375,30 @@ def test_un_pdf_cifrado_ilegible_o_enorme_no_se_reintenta(reason: FailureReason)
     assert not reason.is_retriable
     with pytest.raises(InvalidDocumentTransitionError, match=reason.message):
         _failed(reason).retry()
+
+
+@pytest.mark.req("RF-IN-10")
+@pytest.mark.parametrize("reason", [r for r in FailureReason if r.is_photo_failure])
+def test_un_documento_que_fallo_por_sus_fotos_se_reactiva_al_volver_a_subirlas(
+    reason: FailureReason,
+) -> None:
+    failed = replace(uploaded(), origin=DocumentOrigin.PHOTO).fail(reason)
+    assert failed.awaits_photos
+
+    again = failed.reupload_photos()
+
+    assert again == replace(uploaded(), id=failed.id, origin=DocumentOrigin.PHOTO)
+    assert not again.awaits_photos
+
+
+@pytest.mark.req("RF-IN-10")
+def test_solo_se_reactiva_un_fallido_por_sus_fotos() -> None:
+    photo = replace(uploaded(), origin=DocumentOrigin.PHOTO)
+    failed = photo.fail(FailureReason.PHOTO_INVALID)
+    for document in (photo, photo.fail(FailureReason.INTERNAL), failed.exclude()):
+        assert not document.awaits_photos
+        with pytest.raises(InvalidDocumentTransitionError, match="no espera"):
+            document.reupload_photos()
 
 
 @pytest.mark.req("RF-IN-01")

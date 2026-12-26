@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RNF-01, RN-11, RNF-17
 
@@ -55,7 +56,7 @@ Opción 1.
 ## Verificación
 
 - `tests/security/test_logs_sin_datos_personales.py`: ejecuta ingesta, consulta al agente y emisión con datos sintéticos, captura los logs y comprueba que no contienen los NIF, nombres ni emails de esos clientes. `@pytest.mark.req("RNF-01")`.
-- `tests/unit/logging/test_enmascarado.py`: el procesador enmascara un NIF, un IBAN, un email y un teléfono. `@pytest.mark.req("RNF-01")`.
+- `test_enmascarado_de_patrones` (`tests/security/test_logs_sin_datos_personales.py`): el procesador enmascara un NIF, un IBAN, un email y un teléfono. `@pytest.mark.req("RNF-01")`.
 - **import-linter:** `structlog` solo se configura en `kapataz.infrastructure.logging`.
 - **CI:** regla propia de Semgrep que marca llamadas de log con argumentos como `tax_id`, `name` o `email`.
 - **Revisión de PR:** añadir una dependencia de analítica en `package.json` o `pyproject.toml` exige un ADR nuevo.

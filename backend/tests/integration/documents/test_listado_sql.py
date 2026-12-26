@@ -122,9 +122,9 @@ def _plan_nodes(node):
 
 _BULK = text(
     "INSERT INTO source_documents "
-    "(id, tenant_id, filename, content_hash, status, uploaded_at) "
+    "(id, tenant_id, filename, content_hash, status, origin, uploaded_at) "
     "SELECT gen_random_uuid(), CAST(:tenant AS uuid), 'Documento.pdf', "
-    "md5(gen_random_uuid()::text) || md5(gen_random_uuid()::text), 'uploaded', "
+    "md5(gen_random_uuid()::text) || md5(gen_random_uuid()::text), 'uploaded', 'pdf', "
     "CAST(:at AS timestamptz) - i * interval '1 minute' "
     "FROM generate_series(1, :rows) AS i"
 )

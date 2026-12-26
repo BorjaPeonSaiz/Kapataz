@@ -104,11 +104,16 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "email-ya-registrado": (409, "Ese email ya tiene cuenta."),
     # Ingesta de documentos (Bloque 4).
     "documento-no-encontrado": (404, "El documento no existe."),
+    "documento-sin-pdf": (404, "El documento no tiene PDF."),
     "documento-no-valido": (422, "El documento no es válido."),
     "documento-duplicado": (409, "Este PDF ya está importado."),
     "no-es-un-pdf": (415, "El fichero no es un PDF."),
     "pdf-demasiado-grande": (413, "El PDF pasa de 20 MiB."),
     "demasiados-ficheros": (422, "Se suben de 1 a 2 ficheros cada vez."),
+    # Fotos de documentos (Bloque 9b, docs/10 §2).
+    "foto-no-admitida": (415, "Solo se admiten fotos en JPEG o PNG."),
+    "foto-demasiado-grande": (413, "Una foto pasa de 8 MiB."),
+    "demasiadas-fotos": (422, "Un documento lleva de 1 a 5 fotos."),
     "cambio-de-estado-de-documento-no-permitido": (
         409,
         "El documento no admite ese cambio en su estado actual.",
@@ -120,6 +125,11 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "historico-no-modificable": (
         409,
         "El histórico importado no se modifica: se excluye y se vuelve a aprobar.",
+    ),
+    # Compras (Bloque 9b, ADR-036).
+    "compra-no-modificable": (
+        409,
+        "Una compra no se modifica: se excluye y se vuelve a confirmar.",
     ),
     "cliente-no-encontrado": (422, "El cliente no existe."),
     "cliente-no-coincide": (409, "El documento trae el NIF de otro cliente."),

@@ -19,7 +19,7 @@ from kapataz.application.use_cases.search.index_document import IndexHistoricalD
 from kapataz.application.use_cases.search.index_quote import IndexQuote
 from kapataz.infrastructure.embeddings.fake_embeddings import FakeEmbeddings
 from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
-from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
+from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText, FakePhotoConverter
 from kapataz.infrastructure.queue.sql_queue import (
     INDEX_DOCUMENT_TASK,
     INDEX_QUOTE_TASK,
@@ -63,6 +63,7 @@ def _run(
         MemoryFileStorage(),
         ReadDocumentText(FakePdfText(), FakeOcr()),
         PendingInterpreter(),
+        photos=FakePhotoConverter(),
     )
     app = build_procrastinate_app("postgresql://kapataz@localhost/kapataz")
 

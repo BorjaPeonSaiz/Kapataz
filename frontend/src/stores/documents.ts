@@ -220,6 +220,7 @@ export const useDocumentsStore = defineStore("documents", () => {
       id: d.id,
       filename: d.filename,
       status: d.status,
+      origin: d.origin,
       kind: d.kind,
       uploaded_at: d.uploaded_at,
       approved_at: d.approved_at,

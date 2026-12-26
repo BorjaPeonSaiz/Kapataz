@@ -52,7 +52,7 @@ from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.infrastructure.embeddings.fake_embeddings import FakeEmbeddings
 from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
-from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText
+from kapataz.infrastructure.pdf.fake_pdf import FakeOcr, FakePdfText, FakePhotoConverter
 from kapataz.infrastructure.queue.sql_queue import INDEX_DOCUMENT_TASK
 from kapataz.infrastructure.queue.worker_app import build_procrastinate_app, run_worker
 from tests.billing_support import add_customer, create_account
@@ -98,6 +98,7 @@ def _index_in_worker(index_with, tmp_path: Path) -> tuple[list[str], dict[int, s
         MemoryFileStorage(),
         ReadDocumentText(FakePdfText(), FakeOcr()),
         PendingInterpreter(),
+        photos=FakePhotoConverter(),
     )
     app = build_procrastinate_app("postgresql://kapataz@localhost/kapataz")
 

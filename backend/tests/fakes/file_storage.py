@@ -13,6 +13,8 @@ class MemoryFileStorage:
     def __init__(self) -> None:
         self.files: dict[FileKey, bytes] = {}
         self.fail_on_save = False
+        self.fail_on_delete = False
+        self.fail_on_exists = False
 
     async def save(self, key: FileKey, content: bytes) -> None:
         if self.fail_on_save:
@@ -30,5 +32,14 @@ class MemoryFileStorage:
             msg = "No hay ningún fichero guardado con esa clave."
             raise StoredFileNotFoundError(msg) from None
 
+    async def exists(self, key: FileKey) -> bool:
+        if self.fail_on_exists:
+            msg = "El disco no responde (simulado)."
+            raise OSError(msg)
+        return key in self.files
+
     async def delete(self, key: FileKey) -> None:
+        if self.fail_on_delete:
+            msg = "El disco no deja borrar (simulado)."
+            raise OSError(msg)
         self.files.pop(key, None)

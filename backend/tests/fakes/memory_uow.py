@@ -567,6 +567,7 @@ class MemoryDocuments(_Scoped):
                 d.approved_at,
                 extraction=d.extraction,
                 suspicious_content=d.suspicious_content,
+                origin=d.origin,
             )
             for d in newest
         )

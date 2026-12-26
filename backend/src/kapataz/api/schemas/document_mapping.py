@@ -64,6 +64,7 @@ def summary_out(summary: DocumentSummary | SourceDocument) -> DocumentSummaryOut
         id=summary.id,
         filename=summary.filename,
         status=summary.status.value,
+        origin=summary.origin.value,
         kind=None if summary.kind is None else summary.kind.value,
         uploaded_at=summary.uploaded_at,
         approved_at=summary.approved_at,

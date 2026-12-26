@@ -196,6 +196,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sube las fotos de un documento
+         * @description multipart/form-data con 1 a 5 fotos en `photos`, en el orden de las hojas: forman un solo documento, con una página por foto (RF-IN-01). Responde como la subida de PDF, con un solo elemento: `imported` o `duplicate` (las mismas fotos en el mismo orden, RF-IN-07). Una foto que no vale rechaza la subida entera: `/problemas/foto-no-admitida` (415, no es JPEG ni PNG por su contenido), `/problemas/foto-demasiado-grande` (413, más de 8388608 bytes) o `/problemas/demasiadas-fotos` (422). El servidor convierte las fotos en el PDF del documento, sin sus metadatos, y las borra (RF-IN-10). Comparte los huecos de la subida de PDF; un cuerpo de más de 42991616 bytes se corta sin leerlo (413).
+         */
+        post: operations["upload_photos_api_documents_photos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/events": {
         parameters: {
             query?: never;
@@ -1461,6 +1481,14 @@ export interface components {
              */
             files: string[];
         };
+        /** Body_upload_photos_api_documents_photos_post */
+        Body_upload_photos_api_documents_photos_post: {
+            /**
+             * Photos
+             * @description Las fotos, una por hoja y en orden.
+             */
+            photos: string[];
+        };
         /** CatalogItemIn */
         CatalogItemIn: {
             /** Concept */
@@ -1965,6 +1993,12 @@ export interface components {
              * @enum {string}
              */
             status: "uploaded" | "read" | "needs_review" | "ready" | "approved" | "discarded" | "excluded" | "failed";
+            /**
+             * Origin
+             * @description Cómo llegó: `pdf`, `scan` (un PDF cuyo texto salió del OCR) o `photo` (fotos convertidas en PDF en el servidor, RF-IN-10).
+             * @enum {string}
+             */
+            origin: "pdf" | "scan" | "photo";
             /** Kind */
             kind: ("factura" | "presupuesto" | "otro") | null;
             /**
@@ -1988,7 +2022,7 @@ export interface components {
              * Failure
              * @description Por qué falló el documento, también si después se excluyó.
              */
-            failure: ("encrypted" | "unreadable" | "too_large" | "pseudonymization_failed" | "ai_unavailable" | "ai_limit_reached" | "invalid_extraction" | "internal") | null;
+            failure: ("encrypted" | "unreadable" | "too_large" | "pseudonymization_failed" | "ai_unavailable" | "ai_limit_reached" | "invalid_extraction" | "internal" | "photo_unreadable" | "photo_too_large" | "photo_invalid") | null;
             /** Failure Message */
             failure_message: string | null;
             /**
@@ -2041,6 +2075,12 @@ export interface components {
              * @enum {string}
              */
             status: "uploaded" | "read" | "needs_review" | "ready" | "approved" | "discarded" | "excluded" | "failed";
+            /**
+             * Origin
+             * @description Cómo llegó: `pdf`, `scan` (un PDF cuyo texto salió del OCR) o `photo` (fotos convertidas en PDF en el servidor, RF-IN-10).
+             * @enum {string}
+             */
+            origin: "pdf" | "scan" | "photo";
             /** Kind */
             kind: ("factura" | "presupuesto" | "otro") | null;
             /**
@@ -2064,7 +2104,7 @@ export interface components {
              * Failure
              * @description Por qué falló el documento, también si después se excluyó.
              */
-            failure: ("encrypted" | "unreadable" | "too_large" | "pseudonymization_failed" | "ai_unavailable" | "ai_limit_reached" | "invalid_extraction" | "internal") | null;
+            failure: ("encrypted" | "unreadable" | "too_large" | "pseudonymization_failed" | "ai_unavailable" | "ai_limit_reached" | "invalid_extraction" | "internal" | "photo_unreadable" | "photo_too_large" | "photo_invalid") | null;
             /** Failure Message */
             failure_message: string | null;
             /**
@@ -4516,7 +4556,7 @@ export interface components {
             /** Discarded As */
             discarded_as: ("albaran_proveedor" | "factura_proveedor" | "carta_comunidad" | "hoja_de_pedido" | "parte_de_trabajo" | "desconocido") | null;
             /** Failure */
-            failure: ("encrypted" | "unreadable" | "too_large" | "pseudonymization_failed" | "ai_unavailable" | "ai_limit_reached" | "invalid_extraction" | "internal") | null;
+            failure: ("encrypted" | "unreadable" | "too_large" | "pseudonymization_failed" | "ai_unavailable" | "ai_limit_reached" | "invalid_extraction" | "internal" | "photo_unreadable" | "photo_too_large" | "photo_invalid") | null;
         };
         /**
          * Problem
@@ -5672,6 +5712,102 @@ export interface operations {
             };
             /** @description Demasiado grande */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiadas peticiones; vuelve a intentarlo tras Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    upload_photos_api_documents_photos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_photos_api_documents_photos_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Petición no válida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto con el estado actual */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiado grande */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Tipo de fichero o de audio no admitido */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

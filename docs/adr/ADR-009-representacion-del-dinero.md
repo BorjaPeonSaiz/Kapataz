@@ -3,6 +3,7 @@
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-11-18. Borja aprueba precisar el cálculo exacto con un solo redondeo, el tope de `Money` y las rutas de las pruebas. 2026-11-19: se documenta el CHECK `ck_invoices_amounts` como defensa en profundidad (cierre del Bloque 2, aprobado por Borja).
+- **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-01, RN-02, RN-03, RF-CO-02, RF-FA-05, RF-FA-07, RN-F-05, RN-F-12, RN-F-13
 
@@ -64,7 +65,7 @@ Opción 1.
 - `tests/unit/domain/test_value_objects.py`: `Money` rechaza un `float`. `@pytest.mark.req("RN-01")`.
 - `tests/unit/domain/test_totales_propiedades.py` con hypothesis: para cualquier combinación de líneas, la suma de bases y cuotas cuadra con el total. `@pytest.mark.req("RN-03")`.
 - `tests/unit/domain/test_calculation.py` y `test_invoice.py`: 6.000 € al 10 % dan 5.454,55 € de base y 545,45 € de cuota, y el total es 6.000,00 €. `@pytest.mark.req("RN-F-12")`, `@pytest.mark.req("RN-03")`.
-- `tests/unit/agent/test_total_del_modelo_se_descarta.py`: un total propuesto por `FakeLlm` se ignora y se recalcula. `@pytest.mark.req("RN-02")`.
+- El modelo no decide importes. `test_el_esquema_que_ve_claude_no_admite_precios_y_va_cerrado_y_sin_referencias` (`tests/unit/application/agent/test_propuesta_de_presupuesto.py`): al proponer un presupuesto no puede mandar precios ni totales. `test_con_la_cola_un_total_que_no_cuadra_y_lo_sospechoso_quedan_en_revision` (`tests/unit/application/interpretation/test_interpreter.py`): un documento leído cuyo total no cuadra con sus líneas queda en revisión. `@pytest.mark.req("RN-02")`.
 - `tests/integration/persistence/test_conversion_centimos.py`: ida y vuelta entre `Decimal` y céntimos sin pérdida. `@pytest.mark.req("RN-01")`.
 - `tests/unit/domain/test_fases_propiedades.py` con hypothesis: sin trabajos adicionales, la suma de las fases cuadra al céntimo con el presupuesto. `@pytest.mark.req("RN-F-12")`.
 - Una factura cuyo total supera el tope se rechaza al crear el borrador. `@pytest.mark.req("RN-01")`.

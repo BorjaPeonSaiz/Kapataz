@@ -84,6 +84,8 @@ from kapataz.domain.documents.source_document import (
     SourceDocument,
     TextSource,
 )
+from kapataz.domain.purchases.ids import SupplierId
+from kapataz.domain.purchases.supplier import Supplier, SupplierTaxId
 from kapataz.domain.redaction import ELLIPSIS, masked_repr, redacted
 from kapataz.domain.settings.iban import Iban
 from kapataz.domain.settings.phone_number import PhoneNumber
@@ -131,7 +133,7 @@ SENSITIVE_FIELDS = frozenset(
 )
 # Objetos de valor que se ocultan en su propio ``repr``: un campo de estos
 # tipos ya va oculto, esté donde esté.
-SELF_REDACTED_TYPES = (TaxId, EmailAddress, PhoneNumber, Iban)
+SELF_REDACTED_TYPES = (TaxId, SupplierTaxId, EmailAddress, PhoneNumber, Iban)
 # Campos que se llaman como uno sensible y no lo son, con el motivo. Añadir
 # uno aquí es una decisión de revisión, no un atajo para que pase la prueba.
 NOT_PERSONAL: dict[tuple[type, str], str] = {
@@ -211,6 +213,15 @@ SAMPLES: tuple[object, ...] = (
         user_id=USER, tenant_id=TENANT, email=EMAIL, session_id=SessionId(UUID(int=5))
     ),
     _customer(),
+    SupplierTaxId(NIF),
+    Supplier(
+        id=SupplierId(UUID(int=7)),
+        tenant_id=TENANT,
+        name=NAME,
+        tax_id=SupplierTaxId(NIF),
+        address=ADDRESS,
+        created_at=NOW,
+    ),
     Party(NAME, TaxId(NIF), ADDRESS),
     ShownParty(name=NAME, tax_id=NIF, address=ADDRESS),
     PartyCopy(NAME, TaxId(NIF), ADDRESS),

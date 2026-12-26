@@ -25,8 +25,9 @@ pytestmark = pytest.mark.req("RF-IN-07")
 
 PDF = b"%PDF-1.7 factura repetida"
 _INSERT = (
-    "INSERT INTO source_documents (id, tenant_id, filename, content_hash, status, uploaded_at) "
-    "VALUES (:id, :t, 'Factura.pdf', :hash, 'uploaded', now())"
+    "INSERT INTO source_documents "
+    "(id, tenant_id, filename, content_hash, status, origin, uploaded_at) "
+    "VALUES (:id, :t, 'Factura.pdf', :hash, 'uploaded', 'pdf', now())"
 )
 
 

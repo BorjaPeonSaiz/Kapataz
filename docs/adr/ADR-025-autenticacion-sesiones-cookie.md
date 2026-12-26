@@ -3,6 +3,7 @@
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-12-16. La sesión guarda si trabaja en la demostración (`docs/08` §6, migración 0021). Sigue aceptado.
+- **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-AC-01, RF-AC-02, RF-AC-03, RF-AC-04, RF-SA-01, RN-13, RNF-12
 
@@ -59,7 +60,7 @@ Se elige la opción 3.
 
 ## Verificación
 
-- `test_a07_bloqueo_creciente`, `test_a07_sin_enumeracion`, `test_a07_cookie_flags`, `test_a07_enlace_un_solo_uso` y `test_a07_sesion_revocada` (`@pytest.mark.req("RF-AC-02")` y los RF-AC que correspondan, `owasp("A07")`).
+- `test_login_incorrecto_responde_siempre_igual`, `test_email_ya_registrado_responde_igual_y_no_crea_otra_cuenta`, `test_login_correcto_fija_cookie_de_sesion_con_sus_flags`, `test_verificacion_activa_la_cuenta_y_el_enlace_es_de_un_solo_uso`, `test_logout_revoca_la_sesion_en_el_servidor` y, con el límite de intentos del Bloque 10, `test_a07_bloqueo_creciente` (`@pytest.mark.req("RF-AC-02")` y los RF-AC que correspondan, `owasp("A07")`).
 - `test_a04_password_argon2id` (`owasp("A04")`).
 - Prueba de CSRF: una mutación sin el token CSRF se rechaza (`tests/e2e_api/test_csrf.py`), y el token de otra sesión o emitido sin sesión no sirve (`test_el_token_de_otra_sesion_no_sirve`, `test_el_token_sin_sesion_no_sirve_con_sesion`).
 - Cookies: `test_csrf_entrega_cookie_host_legible_por_js`, `test_sin_cookie_secure_los_nombres_van_sin_prefijo` y `test_con_cookie_secure_no_se_leen_las_cookies_sin_prefijo`.

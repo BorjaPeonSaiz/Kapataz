@@ -7,6 +7,7 @@
 - **Modificado:** 2026-11-21. Borja aprueba las correcciones de la segunda revisión de seguridad: la carga desde la API solo para la cuenta de la sesión (S3-R-03) y la revisión de las filas existentes antes de la migración 0004 (S3-R-05).
 - **Modificado:** 2026-12-16. Entrada en la demostración (D1 de la propuesta 02 y E1 y E2 de `docs/08` §17, aprobadas por Borja; migración 0021). Ver «Entrar en la demostración». Sigue aceptado.
 - **Modificado:** 2026-12-23. Rol propio del worker de la voz, `kapataz_voice` (S9-01 de la revisión de seguridad del Bloque 9; migración 0027), con su riesgo residual. Ver «Precisiones del Bloque 9: el rol del worker de la voz». Sigue aceptado.
+- **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-10, RNF-13, RF-AC-05, RF-CF-04, RN-13, RF-SA-05
 
@@ -70,7 +71,7 @@ Se elige la opción 4.
 - Prueba de que el rol de la aplicación no tiene `BYPASSRLS` ni es propietario de las tablas.
 - Prueba del pool: una conexión reutilizada no conserva la cuenta anterior.
 - `test_a01_idor_todas_las_rutas`: prueba parametrizada sobre `openapi.json` que llama a cada ruta con recursos de otra cuenta y espera 404 (`req("RN-10")`).
-- `test_llm08_otra_cuenta_no_aparece` y escenario «Aislamiento entre cuentas».
+- `test_la_busqueda_de_una_cuenta_no_devuelve_documentos_de_otra` (`tests/integration/search/test_aislamiento_busqueda.py`) y escenario «Aislamiento entre cuentas».
 - Prueba del worker: cada tarea corre en el contexto de su cuenta.
 - Espacio de demostración (migración 0004): `tests/integration/persistence/test_espacio_demo_sql.py` (alta desde la cuenta fijada; padre ajeno e inexistente con el mismo error; ni demo dentro de demo, ni dos espacios por cuenta, ni cambios de `id`, `kind` o `parent_tenant_id`, tampoco para el propietario; la app solo actualiza `name`), `tests/integration/test_migrations.py::test_la_0004_se_deshace_y_se_rehace` y el id derivado en `tests/unit/domain/test_accounts.py` (`req("RF-CF-04")`, `req("RN-10")`, `req("RNF-13")`).
 - import-linter: `kapataz.api` no importa `kapataz.application.use_cases.admin` ni, directamente, `kapataz.application.use_cases.demo_space_loader` (`backend/pyproject.toml`, S3-R-03).

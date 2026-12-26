@@ -2607,6 +2607,118 @@
         }
       }
     },
+    "/api/documents/photos": {
+      "post": {
+        "tags": [
+          "documentos"
+        ],
+        "summary": "Sube las fotos de un documento",
+        "description": "multipart/form-data con 1 a 5 fotos en `photos`, en el orden de las hojas: forman un solo documento, con una página por foto (RF-IN-01). Responde como la subida de PDF, con un solo elemento: `imported` o `duplicate` (las mismas fotos en el mismo orden, RF-IN-07). Una foto que no vale rechaza la subida entera: `/problemas/foto-no-admitida` (415, no es JPEG ni PNG por su contenido), `/problemas/foto-demasiado-grande` (413, más de 8388608 bytes) o `/problemas/demasiadas-fotos` (422). El servidor convierte las fotos en el PDF del documento, sin sus metadatos, y las borra (RF-IN-10). Comparte los huecos de la subida de PDF; un cuerpo de más de 42991616 bytes se corta sin leerlo (413).",
+        "operationId": "upload_photos_api_documents_photos_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_photos_api_documents_photos_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Demasiado grande",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Tipo de fichero o de audio no admitido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/documents/events": {
       "get": {
         "tags": [
@@ -8688,6 +8800,25 @@
         ],
         "title": "Body_upload_documents_api_documents_post"
       },
+      "Body_upload_photos_api_documents_photos_post": {
+        "properties": {
+          "photos": {
+            "items": {
+              "type": "string",
+              "contentMediaType": "application/octet-stream",
+              "format": "binary"
+            },
+            "type": "array",
+            "title": "Photos",
+            "description": "Las fotos, una por hoja y en orden."
+          }
+        },
+        "type": "object",
+        "required": [
+          "photos"
+        ],
+        "title": "Body_upload_photos_api_documents_photos_post"
+      },
       "CatalogItemIn": {
         "properties": {
           "concept": {
@@ -9894,6 +10025,16 @@
             ],
             "title": "Status"
           },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "scan",
+              "photo"
+            ],
+            "title": "Origin",
+            "description": "Cómo llegó: `pdf`, `scan` (un PDF cuyo texto salió del OCR) o `photo` (fotos convertidas en PDF en el servidor, RF-IN-10)."
+          },
           "kind": {
             "anyOf": [
               {
@@ -9971,7 +10112,10 @@
                   "ai_unavailable",
                   "ai_limit_reached",
                   "invalid_extraction",
-                  "internal"
+                  "internal",
+                  "photo_unreadable",
+                  "photo_too_large",
+                  "photo_invalid"
                 ]
               },
               {
@@ -10066,6 +10210,7 @@
           "id",
           "filename",
           "status",
+          "origin",
           "kind",
           "uploaded_at",
           "approved_at",
@@ -10136,6 +10281,16 @@
               "failed"
             ],
             "title": "Status"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "scan",
+              "photo"
+            ],
+            "title": "Origin",
+            "description": "Cómo llegó: `pdf`, `scan` (un PDF cuyo texto salió del OCR) o `photo` (fotos convertidas en PDF en el servidor, RF-IN-10)."
           },
           "kind": {
             "anyOf": [
@@ -10214,7 +10369,10 @@
                   "ai_unavailable",
                   "ai_limit_reached",
                   "invalid_extraction",
-                  "internal"
+                  "internal",
+                  "photo_unreadable",
+                  "photo_too_large",
+                  "photo_invalid"
                 ]
               },
               {
@@ -10259,6 +10417,7 @@
           "id",
           "filename",
           "status",
+          "origin",
           "kind",
           "uploaded_at",
           "approved_at",
@@ -16668,7 +16827,10 @@
                   "ai_unavailable",
                   "ai_limit_reached",
                   "invalid_extraction",
-                  "internal"
+                  "internal",
+                  "photo_unreadable",
+                  "photo_too_large",
+                  "photo_invalid"
                 ],
                 "type": "string"
               },

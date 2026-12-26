@@ -18,17 +18,6 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Cuentas de cortesía: hoy se crean como cuenta normal (`tenants.kind = 'standard'`; el CHECK de la migración 0001 solo admite `standard` y `demo`). El glosario (30/11/2026) recoge ese estado. Propuesta de `arquitecto-python`: añadir `courtesy` a `TenantKind` y al CHECK cuando llegue el paso al espacio de demostración (RN-13, RF-CF-04), con su migración, el trigger `tenants_check_hierarchy` (hoy el padre de un `demo` tiene que ser `standard`) y el glosario a la vez.
 - S7-04 (revisión de seguridad del Bloque 7, `seguridad-ia`, 15/12/2026, media): `KZQ02` impide borrar las versiones enviadas de un presupuesto y sus líneas, también en una demo, así que el vaciado fallaría en cuanto hubiera una. Necesita la misma excepción controlada que las facturas emitidas, con una prueba del vaciado con presupuestos enviados. Para el borrado de una cuenta, Bloque 10.
 
-## Bloque 9b (fotos de documentos y compras a proveedores)
-
-Alcance y decisiones aprobadas por Borja el 16/12/2026: `docs/propuestas/01-fotos-y-compras.md`.
-
-- Depende de que el profesional tenga su NIF registrado, para distinguir lo propio de lo del proveedor. Se espera resuelto en el Bloque 8; si no, entra aquí.
-- Comprobar con un iPhone real que Safari convierte a JPEG las fotos HEIC cuando el campo solo acepta `image/jpeg`. La fuente es un informe de error de WebKit, no documentación.
-- Borja: unas 20 fotos con su móvil de documentos sintéticos impresos, para la fase 3 (D8).
-- Fijar el umbral de acierto de la lectura de fotos con la primera medida. Si sale mal, consultar a Borja la dependencia de OpenCV para corregir la perspectiva (D7).
-- La extracción y la clasificación de compras con Claude real van en la campaña de pago, antes de la 1.0.0.
-- R9-F-14 (revisión de cierre del Bloque 9, `revisor-codigo`, 23/12/2026; reparto de Borja, mismo día): `ChatView.vue` pasa de 420 líneas, y el botón de adjuntar lo hará crecer. Sacar la zona de avisos y el formulario a componentes propios. Con ello, la guarda `getCurrentInstance` de `useVoice` sobra: solo lo usa `ChatView`.
-
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
 - De S9-04 (revisión de seguridad del Bloque 9, `seguridad-ia`, 23/12/2026; reparto de Borja, mismo día): `transcriptions` es `UNLOGGED` y `deploy/backup-db.sh` ya copia con `--no-unlogged-table-data` (fase 3a). Al enviar las copias fuera del servidor y al archivar el WAL (RNF-15), mantenerlo: el texto dictado no entra en ninguna copia, y una restauración deja la tabla vacía.
@@ -51,8 +40,8 @@ Alcance y decisiones aprobadas por Borja el 16/12/2026: `docs/propuestas/01-foto
 - F-04 sin límite por IP (revisión de seguridad del PR #9, 01/12/2026): una sola IP puede ocupar los 8 huecos de Argon2 y dejar sin login a todo el mundo. Va con el límite de intentos de ADR-025.
 - F-02, riesgo residual (revisión de seguridad del PR #9, 01/12/2026): el aviso del email no ayuda si quien se registra recibe dos emails iguales y abre el del atacante. Para cerrarlo sin cambiar el modelo: pedir la contraseña en la página de verificación y compararla con `email_verifications.password_hash`. Con el registro cerrado (RN-13), riesgo bajo.
 - Service worker de la PWA (volver a añadir `vite-plugin-pwa` sin cachear `/api`).
-- Copias fuera del servidor, archivado de WAL y copia de `kapataz-uploads`.
-- Alerta de cola atascada (ADR-026), con el resto de la monitorización; umbral por fijar (Borja, 24/11/2026). Hasta entonces, el worker lo vigila solo el healthcheck de Compose.
+- Copias fuera del servidor, archivado de WAL y copia de `kapataz-uploads`, sin las carpetas `fotos`: las fotos llevan la ubicación GPS y no pueden durar lo que dure la copia (RF-IN-10, S9b-13).
+- Alerta de cola atascada (ADR-026), con el resto de la monitorización; umbral por fijar (Borja, 24/11/2026). Que avise también del worker parado, porque entonces no se borran las fotos caducadas (S9b-12), y de los documentos pendientes sin tarea viva: quedan así si la base de datos falla justo al darlos por fallidos (S9b-11). Hasta entonces, el worker lo vigila solo el healthcheck de Compose.
 - RNF-10: contrastes automáticos.
 - S4-10: sin tope de flujos SSE por cuenta; cada aviso relee la base de datos por cada suscripción y la sesión solo se comprueba al conectar. Tope por cuenta y sesión, y cortar los flujos al cerrar sesión.
 - S5-09 (RGPD, revisión de seguridad del cierre del Bloque 5, `seguridad-ia`, 02/12/2026), con el borrado de cuenta (RF-AC-06):
@@ -82,6 +71,11 @@ Alcance y decisiones aprobadas por Borja el 16/12/2026: `docs/propuestas/01-foto
   - S7-04 (media), con el borrado de cuenta (RF-AC-06): `KZQ02`, `KZA01` y la clave foránea de `audit_events.user_id` impiden borrar los presupuestos enviados, los eventos y el usuario. Decidir si los eventos se borran o se anonimizan (ADR-035); los plazos, con la asesoría;
   - S7-06 (baja): si la sesión caduca o se cierra en otra pestaña, la pantalla abierta conserva sus datos (cliente e importes) hasta que se navega. Al perder la sesión en una ruta con `requiresAuth`, ir al acceso;
   - observaciones sin comprobar: un carácter NUL en una búsqueda o en un texto puede dar un 500, y `WEB_CONCURRENCY` en el servidor multiplicaría los límites por proceso (fijar `--workers 1`).
+
+- Pruebas de seguridad que el plan de verificación nombra y no existen (análisis general, 25/12/2026):
+  - una que recorra todas las rutas de la API y falle si una nueva no exige sesión o no aísla la cuenta. Hoy cada router tiene las suyas, y una lectura estática no encontró ninguna ruta sin proteger;
+  - `test_llm02_herramientas_minimizan_campos`;
+  - la que busca NIF, emails y teléfonos en los logs de toda la suite E2E (hoy, solo en los flujos de cuenta, documentos, fotos y «Mis datos»).
 
 ## Mejoras de la importación, sin bloque asignado (Borja, 25/11/2026)
 
@@ -114,6 +108,12 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
   - R8-F-24 (observación): `useQuotesStore` hace de guardián global del modo de solo lectura, y `ReminderSheet` no sigue el patrón de reclamar del resto;
   - R8-F-26 (observación): la copia del editor de líneas (`docs/08` §15) no ha divergido peligrosamente; extraerla con R8-F-19;
   - resto de R8-F-06: con varios tipos de IVA, «IVA del 21 % sobre {base}» interpola la base con `formatMoney`, así que una rectificativa la pinta con guion. Y comprobar con un lector de pantalla real que «menos 15,00 €» se lee separado (en jsdom sí).
+- Duplicación medida en el análisis general, 25/12/2026 (ventana de 50 tokens): 1,5 % en `backend/src` y 12,3 % en `frontend/src` sin pruebas. Lo que no estaba anotado:
+  - SPA, con R8-F-19, R8-F-20 y R8-F-26: `useQuoteDraft` y `useInvoiceDraft`, `draftForm` e `invoiceForm`, `QuoteLineCard` e `InvoiceLineCard`, `QuoteTotals` e `InvoiceTotals`, los dos listados con su composable, `BaseAlert` y `BaseBadge`, y `BaseField` y `ComboBox`. `docs/08` §15 explica por qué se copió el guardado automático. Los editores, las tarjetas, los totales y los listados se adelantan a antes de la fase 5 del Bloque 9b (Borja, 25/12/2026); aquí queda lo que no entre allí;
+  - backend, menor: `embeddings/pinning.py` y `speech/pinning.py`; el esqueleto de aceptar, rechazar, revisar y enviar un presupuesto; las dos purgas periódicas, y el chat y la extracción en `ai_usage/metering.py`.
+- Funciones con demasiados argumentos (análisis general, 25/12/2026): `bootstrap.py:250` (20), `agent/orchestrator.py:235` (13) y `queue/worker_app.py:720` (12). Agruparlos en un objeto de dependencias si se tocan.
+- Documentación duplicada a mano (análisis general, 25/12/2026): `docs/01` repite §1 y §3 del plan maestro y hay que editar los dos a la vez. Dejar el texto solo en `docs/01` y enlazarlo desde el plan.
+- Agentes de `.claude/agents` (análisis general, 25/12/2026): hay diez y desde el 15/12/2026 solo se usan `seguridad-ia` y `revisor-codigo`. Valorar retirar los otros ocho; el plan y `docs/03` los citan como dueños.
 - Invisibles Mn que `compatible_view` aún no quita, como U+17B4 y U+17B5 (vocales inherentes jemeres). SL2-03 se cerró en el Bloque 6 con una lista explícita de invisibles que no son Cf; ampliarla si aparece otro (`ingeniero-ia`, 09/12/2026, baja).
 - CA-CH-35 y CA-CH-38 del chat (`docs/06-diseno-chat.md`) con Playwright: elementos interactivos de al menos 44 × 44 px a 360 px de ancho, y sin desplazamiento horizontal a 320 px y zoom 200 % con un texto largo sin espacios. Se hacen junto con la automatización de los escenarios Gherkin con Playwright (plan maestro, Bloque 11). Aplazado por Borja el 08/12/2026, en la fase 2.3 del Bloque 6 (propuesta de `qa-testing`).
 - Chat, resto de la auditoría en navegador de la fase 2.7 del Bloque 7 (15/12/2026; Chromium con axe-core). Son del Bloque 6:
@@ -160,7 +160,7 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - S8-05 (baja; revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día): RN-13 (en la cuenta normal no se emite mientras quede un pendiente legal) solo está en el código (`issue_invoice.py`), no en el trigger `invoices_check_issue`. Llevarlo a la base de datos junto con la guarda estructural de S6-12.
 - La serie `R` de las rectificativas no se compara con el histórico importado, y D4 de la propuesta 02 la fija: si el profesional importó facturas `R-2026-…`, la app emitiría números repetidos. La serie de las facturas sí se comprueba (`docs/08` §4). Con `REAL_INVOICING_ENABLED=false` no puede pasar con facturas reales; decidirlo con la asesoría (S2-07), aunque cambie D4. Origen: fase 2.4 del Bloque 8, 16/12/2026; aplazado por Borja el 22/12/2026.
 - S8-06 (baja; revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día): el choque de la serie de la app con el histórico importado solo se comprueba al emitir. Si después se aprueba una factura importada con un número que la app ya ha emitido, nadie avisa. Comprobarlo también al aprobar una factura importada del año en curso.
-- Observación de la revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día: T-48 (`docs/03`) y `docs/plan-verificacion-kapataz.md` citan `test_a09_aviso_si_cadena_rota`, que no existe. Es la alerta periódica del verificador; hacerla con ella o corregir la cita.
+- Observación de la revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día: T-48 (`docs/03`) y `docs/plan-verificacion-kapataz.md` piden `test_a09_aviso_si_cadena_rota`, que no existe (marcada como prevista el 25/12/2026). Es la alerta periódica del verificador; hacerla con ella.
 - S2-10: la vuelta atrás de la migración 0003 borraría facturas (DROP de las tablas fiscales); bloquearla con datos fiscales, con una vía de escape para las pruebas.
 - Contraste con los esquemas de la AEAT de las interpretaciones provisionales del Bloque 2 (`billing_record.py`): con inversión del sujeto pasivo (S2), `TipoImpositivo` y `CuotaRepercutida` van a `0.00`; `RechazoPrevio` se trata como S/N (la AEAT admite también X) y `SinRegistroPrevio` siempre es N; `FechaHoraHusoGenRegistro` se genera en UTC (`+00:00`).
 - Envío a la AEAT fuera de la transacción de emisión.
@@ -177,6 +177,9 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - NIF de productor escritos a mano en las pruebas (`A58818501` en `tests/billing_support.py`, `tests/unit/domain/billing_factories.py`, `test_billing_record.py` y `test_repr_datos_personales.py`): pueden coincidir con una empresa real. Sacarlos del generador sintético, como el de la demo (`SYSTEM_PRODUCER_TAX_ID`; `qa-testing`, 08/12/2026).
 - DNI sintéticos: no hay rango reservado y casi todos los números están expedidos. Documentar el riesgo residual en docs/03 y consultarlo con el abogado. Sube la prioridad de P-07.
 
+- OWASP 2026 (análisis general, 25/12/2026). La lista web vigente sigue siendo la de 2025; las de 2026 son la de aplicaciones LLM y la de agentes. Las dos tareas ya están en `docs/plan-verificacion-kapataz.md` (Fase 7): migrar la numeración de LLM en un solo PR (ADR-021, `traceability.py`, marcadores, nombres de pruebas y `docs/03`) y decidir si se adopta la de agentes (decide Borja).
+- Los ADR 014, 016, 021, 024, 025 y 031 citan nueve pruebas que aún no existen. Al escribirlas, ponerles ese nombre o corregir el ADR: `test_transporte.py` (ADR-014, Bloque 12), y en el Bloque 10 las cuatro de pagos (ADR-016), las dos de la zona de superadministración (ADR-031), `test_a07_bloqueo_creciente` (ADR-025) y `test_a01_idor_todas_las_rutas` (ADR-021 y ADR-024). Los demás nombres se corrigieron el 25/12/2026 con la aprobación de Borja.
+
 ## Después de la 1.0.0
 
 - Enseñar el precio de coste en el editor de presupuestos, nunca en el PDF del cliente (propuesta 01, D6; Borja, 16/12/2026).
@@ -184,9 +187,9 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 ## En el bloque al que afecte cada una
 
 - Lectura de lo emitido: los objetos de valor se siguen validando al leer (`TaxRate`, longitudes de líneas, partes, número y `SystemInfo`, dígito de control del NIF; `BillingRecord` se reconstruye con su constructor); endurecerlos rompería la lectura. Si cambia el cálculo de importes (ADR-009), las emitidas dejarán de cargarse: antes hará falta un ADR que haga de los importes guardados la fuente de verdad. Un borrador que incumpla una regla endurecida no se puede abrir: leerlo e informar de qué incumple. Revisar si `quote_repository.py` tiene el mismo patrón con las versiones enviadas.
-- 16 propuestas de seguridad abiertas (`docs/03-modelo-amenazas.md` §8; P-14 ya resuelta, P-06 y P-15 desde el cierre parcial de ADR-030, 09/12/2026, y P-05 retirada en el Bloque 9, 22/12/2026).
+- 12 propuestas de seguridad abiertas (`docs/03-modelo-amenazas.md` §8). P-06, P-14 y P-15 están resueltas, P-05 retirada, y P-01, P-02, P-13 y P-20 ya aplicadas en el código (revisado el 25/12/2026).
 - Umbrales de evaluación sin fijar (`docs/04-evaluacion-ia.md`).
-- 12 preguntas de diseño abiertas (`docs/02-arquitectura.md`, §Diseño; la 11, de la voz, resuelta en el Bloque 9).
+- 4 preguntas de diseño abiertas (`docs/02-arquitectura.md`, §Diseño): la 7, la 8 y la 14 (Bloque 10) y la 10 (Bloque 12). Revisado el 25/12/2026.
 - npm: quedan 5 vulnerabilidades moderadas en herramientas de desarrollo (`@vue/test-utils` → `js-beautify` → `editorconfig`/`glob`/`minimatch`), que solo se arreglan con `npm audit fix --force` (30/11/2026; eran 14). Borja, 30/11/2026: sin `--force`. Se espera a una versión nueva de `@vue/test-utils` y se revisa en cada bloque.
 - pip-audit ignora CVE-2026-137940 (Pillow 13.0.0, sin versión corregida al 22/12/2026) en el CI y en la skill `kapataz-verificar`. Solo afecta a la división y el módulo de `ImageMath` con una imagen TIFF manipulada, y Kapataz no usa `ImageMath`. Borja, 22/12/2026: excepción aprobada. Al salir la versión corregida, subir Pillow y quitar `--ignore-vuln`. Si antes se empieza a usar `ImageMath`, revisarlo.
 
@@ -254,7 +257,7 @@ Borja, 30/11/2026: aplazada por presupuesto, hasta que él avise de que se puede
 
 ## Excepción aprobada: evaluaciones de pago del Bloque 6 (fase 3)
 
-Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta que él avise. Se junta con la fase 6 del Bloque 4 en una sola campaña de evaluación, antes de la 1.0.0. El Bloque 6 se cierra sin ellas.
+Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta que él avise. Se junta con la fase 6 del Bloque 4 en una sola campaña de evaluación, antes de la 1.0.0. El Bloque 6 se cierra sin ellas. El 25/12/2026 confirmó que tampoco se adelanta el piloto: todo espera al final.
 
 - Antes de lanzar nada:
   - confirmar en la consola de Anthropic el espacio de trabajo de evaluación con un límite de gasto de 70 $ y su clave propia (S6-01);
@@ -270,6 +273,7 @@ Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta 
   - **escribir el modelo y el `effort`** en `platform_settings` de la base de datos de medida, con la orden de administración que llega en el Bloque 10 (ver su sección). Los fija el superadministrador, y hoy no hay ninguna orden que lo haga. Requisito previo de la campaña (mismo origen; Borja, 09/12/2026).
 - Lo que añade el Bloque 7 (15/12/2026): `proponer_presupuesto` y el prompt versión 3 solo se han probado con `FakeLlm`; y los arneses de búsqueda solo miden el histórico, así que falta medirla con los presupuestos de la app en el mismo índice (ADR-007, «Bloque 7»).
 - Lo que añade el Bloque 8: `proponer_factura`, `proponer_rectificativa` y `proponer_cobro` solo se han probado con `FakeLlm`. `proponer_factura` no lleva líneas adicionales ni garantía, ni `proponer_rectificativa` el motivo del IVA (ADR-018, fase 2.8b, 17/12/2026); si la campaña muestra que se piden a menudo, se valora añadirlos.
+- Lo que añade el Bloque 9b (propuesta 01, §7; `docs/04` §4.8): la extracción y la clasificación de los documentos de proveedor y de las fotos (RNF-06, RF-IN-02) y las preguntas de compras del agente (`buscar_proveedores`, `total_comprado`, `precio_de_coste`), solo probadas con `FakeLlm`.
 - Al preparar la campaña, de la revisión de cierre del Bloque 6 (`revisor-codigo`, 09/12/2026; reparto de Borja, mismo día). Se hace aquí para probar el refactor una sola vez, con la medida:
   - R6-03: `measure_agent` repite `bootstrap.build_agent`;
   - R6-04: el control de gasto (`Spend` y el rechazo) está duplicado entre `measure_agent` y `extraction_eval`, y falla de forma distinta;

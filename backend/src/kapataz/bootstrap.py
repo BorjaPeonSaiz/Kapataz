@@ -81,11 +81,13 @@ from kapataz.application.use_cases.documents.exclude_document import ExcludeDocu
 from kapataz.application.use_cases.documents.get_document import GetDocument
 from kapataz.application.use_cases.documents.get_document_file import GetDocumentFile
 from kapataz.application.use_cases.documents.import_documents import ImportDocuments
+from kapataz.application.use_cases.documents.import_photos import ImportPhotos
 from kapataz.application.use_cases.documents.list_documents import ListDocuments
 from kapataz.application.use_cases.documents.propose_customers import ProposeCustomers
 from kapataz.application.use_cases.documents.reclassify_document import ReclassifyDocument
 from kapataz.application.use_cases.documents.reopen_document import ReopenDocument
 from kapataz.application.use_cases.documents.retry_document import RetryDocument
+from kapataz.application.use_cases.documents.sweep_orphan_photos import SweepOrphanPhotos
 from kapataz.application.use_cases.documents.watch_document_progress import (
     WatchDocumentProgress,
 )
@@ -188,6 +190,7 @@ from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
 from kapataz.infrastructure.logging.setup import configure_logging
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader
+from kapataz.infrastructure.pdf.photo_converter import PillowPhotoConverter
 from kapataz.infrastructure.pdf.reportlab_renderer import ReportLabRenderer
 from kapataz.infrastructure.pdf.tesseract_ocr import TesseractOcr
 from kapataz.infrastructure.persistence.agent_store import PostgresAgentStore
@@ -317,6 +320,7 @@ def build_services(
         import_documents=ImportDocuments(
             ImportDocument(uow_factory, storage, clock), subscriptions
         ),
+        import_photos=ImportPhotos(ImportDocument(uow_factory, storage, clock), subscriptions),
         list_documents=ListDocuments(uow_factory),
         get_document=GetDocument(uow_factory),
         get_document_file=GetDocumentFile(uow_factory, storage),
@@ -715,7 +719,7 @@ def build_audio_store(settings: VoiceWorkerSettings) -> AudioStore:
     return TmpfsAudioStore(settings.voice_audio_dir)
 
 
-def build_file_storage(settings: Settings) -> FileStoragePort:
+def build_file_storage(settings: Settings) -> LocalFileStorage:
     return LocalFileStorage(settings.uploads_dir)
 
 
@@ -760,18 +764,20 @@ def build_ingest_document(
         storage,
         ReadDocumentText(PdfPlumberReader(), TesseractOcr()),
         build_interpreter(settings, engine, uow_factory),
+        photos=PillowPhotoConverter(),
     )
 
 
 async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEARTBEAT_FILE) -> None:
     """El proceso ``python -m kapataz.worker``: procesa la cola hasta SIGTERM."""
     engine = create_engine(settings.database_url)
+    storage = build_file_storage(settings)
     # Uno para los tres indexados: el modelo se carga una sola vez.
     embeddings = build_embeddings(settings)
     try:
         await run_worker(
             build_procrastinate_app(procrastinate_conninfo(settings.database_url)),
-            build_ingest_document(settings, engine, build_file_storage(settings)),
+            build_ingest_document(settings, engine, storage),
             SqlDatabaseProbe(engine),
             heartbeat_path=heartbeat_path,
             index=IndexHistoricalDocument(SqlAlchemyUnitOfWorkFactory(engine), embeddings),
@@ -782,6 +788,7 @@ async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEART
             purge_transcriptions=PurgeTranscriptions(
                 SqlAlchemyUnitOfWorkFactory(engine), SystemClock()
             ),
+            sweep_photos=SweepOrphanPhotos(storage, SystemClock()),
         )
     finally:
         await engine.dispose()

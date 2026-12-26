@@ -9,7 +9,7 @@
 > **Cómo usar este documento en VS Code con Claude Code:**
 > 1. Guárdalo como `docs/00-plan-maestro.md` en la raíz de un repo vacío.
 > 2. Pide al hilo principal: *«Ejecuta el Bloque 0 de `docs/00-plan-maestro.md`»*. Ese bloque genera `CLAUDE.md`, los agentes de `.claude/agents/`, la especificación, la arquitectura y todos los ADR a partir de las secciones 3, 4, 5 y 6 de este documento.
-> 3. Después, bloque a bloque: *«Ejecuta el Bloque N»*. El hilo principal desarrolla, lanza los agentes de revisión (§6.3), marca las casillas y entrega el bloque en su propio PR (§7, «Flujo de entrega y calidad por bloque»).
+> 3. Después, bloque a bloque: *«Ejecuta el Bloque N»*. El hilo principal desarrolla, lanza los agentes de revisión (§6.3), marca las casillas y entrega cada fase en su propio PR (§7, «Flujo de entrega y calidad por bloque»).
 > 4. Al terminar el Bloque 12, ejecuta [`docs/plan-verificacion-kapataz.md`](./plan-verificacion-kapataz.md) (Parte II). Al superarla se publica la 1.0.0 y empieza el versionado.
 
 ---
@@ -71,7 +71,7 @@ Un asistente disponible en el portátil y en el móvil, al que se le habla como 
 | Varios usuarios por cuenta (equipos, gestoría) | `tenant_id` y `user_id` separados en el modelo; v1 tiene un usuario por cuenta |
 | App nativa en tiendas | La PWA cubre el móvil; el frontend no depende de nada que impida empaquetarla después |
 | Trabajo sin conexión | La PWA abre y avisa, pero no permite ni encola escrituras (ADR-027) |
-| Fotos de tiques | `OcrPort` ya existe para los PDF escaneados; falta la captura y el ajuste a tiques |
+| Tiques y libro de gastos | Desde el Bloque 9b existen la foto de documentos, que se convierte en PDF y pasa por `OcrPort`, y las compras a proveedores (RF-CM). Falta el ajuste a tiques, el libro de gastos y el IVA deducible |
 | Factura electrónica entre empresas (RD 238/2026 y Orden HAC/1028/2026, de 2 de octubre, sobre la solución pública de facturación electrónica; la HAC/1026/2026 que citó un asesor no aparece en el BOE) | Las facturas se guardan con datos estructurados, de los que se podrá generar el formato UBL/EN 16931. Se construye después de la 1.0.0 y debe estar lista antes de que sea exigible a los autónomos: octubre de 2028, a contrastar con el BOE |
 | Facturas simplificadas (tipos F2, F3 y R5 del registro de la AEAT) | `invoice_type` ya admite esos valores. La v1 solo emite facturas completas con destinatario identificado (RN-F-06), porque el tipo de IVA de la obra depende de quién es el destinatario (RN-F-13) |
 | Clientes sin NIF español (bloque `IDOtro` del registro de la AEAT) | `customers` guarda `tax_id_type` y `tax_id_country`. La v1 solo valida y admite NIF español, que incluye el NIE |
@@ -82,7 +82,7 @@ Un asistente disponible en el portátil y en el móvil, al que se le habla como 
 
 Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un producto con clientes (Borja, 17/11/2026):
 
-- **Todo se construye y se prueba en local** hasta cerrar el Bloque 12, con el mismo Compose que en el servidor. El primer despliegue en `https://kapataz.kodigolab.es` se hace entonces, para ejecutar la Parte II (ADR-014).
+- **Todo se construye y se prueba en local** hasta cerrar el Bloque 12, con el mismo Compose que en el servidor. El primer despliegue en `https://kapataz.kodigolab.es` se hace entonces, para ejecutar la Parte II (ADR-014). Borja lo confirmó el 25/12/2026, frente a la propuesta de adelantar un despliegue de prueba.
 - **La 1.0.0 es la demo que supera la Parte II.** Publicarla no abre el registro ni hace reales las facturas (RN-13).
 - **Pendientes legales:** lo que depende de un asesor, un abogado o un tercero queda marcado como pendiente legal. No bloquea ningún bloque ni la 1.0.0. Mientras quede alguno abierto, el registro sigue cerrado, solo hay cuentas de demostración y solo se usan datos sintéticos.
 
@@ -94,6 +94,17 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 | Condiciones de uso, contrato de encargo, política de privacidad, aviso de IA y plazos de conservación, revisados por un abogado | Bloque 10 |
 | Retención cero, evaluación de la transferencia y lista de subencargados de Anthropic (ADR-029) | Bloque 6 |
 | Pago real con tarjeta y con PayPal (Stripe en modo real) | Bloque 10 |
+
+### 1.6 Métricas de éxito
+
+Dos, para saber si Kapataz cumple lo que promete en §1.1 (Borja, 25/12/2026). Los RNF miden si funciona bien; estas, si sirve. Los umbrales son provisionales hasta la primera medida.
+
+| Métrica | Cómo se mide | Umbral |
+|---|---|---|
+| **Tiempo hasta el presupuesto:** desde que se pulsa el micrófono hasta que el PDF está listo para compartir | Prueba con un usuario de oficio (plan de verificación, Fase 12): un presupuesto de tres líneas, con el histórico cargado y sin ayuda | ≤ 5 min |
+| **Propuestas aceptadas:** parte de las propuestas del agente (`proponer_*`) que el usuario confirma, sobre todas las que se le enseñan | `pending_actions` en estado `executed` entre el total, en esa misma prueba. No hace falta código nuevo | ≥ 80 % |
+
+No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al umbral es un hallazgo que se valora antes de la 1.0.0.
 
 ---
 
@@ -152,7 +163,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 |---|---|---|---|
 | HU-01 | Como autónomo de oficio, quiero hacer un presupuesto hablando con el móvil en casa del cliente o al salir de la obra, para tenerlo listo el mismo día y no dejarlo para la noche. | RF-PR-01, RF-PR-02, RF-PR-03, RF-VO-01 a RF-VO-04, RF-MO-02 | Presupuesto por voz con precios del histórico |
 | HU-02 | Como autónomo de oficio, quiero que el presupuesto use lo que suelo cobrar por cada trabajo, para no buscar precios ni equivocarme. | RF-PR-02, RF-CF-02, RF-CO-04 | Presupuesto por voz con precios del histórico |
-| HU-03 | Como autónomo de oficio, quiero subir mis presupuestos y facturas antiguos, para que la app conozca mis clientes y mis precios desde el primer día. | RF-IN-01 a RF-IN-09 | Extracción que no cuadra; Inyección de instrucciones en un PDF |
+| HU-03 | Como autónomo de oficio, quiero subir mis presupuestos y facturas antiguos, para que la app conozca mis clientes y mis precios desde el primer día. | RF-IN-01 a RF-IN-10 | Extracción que no cuadra; Inyección de instrucciones en un PDF |
 | HU-04 | Como autónomo de oficio, quiero preguntar qué le hice a un cliente o cuánto cobré por un trabajo parecido, para responder al momento. | RF-CO-01 a RF-CO-07 | Consulta de facturación con fuentes; Cliente ambiguo |
 | HU-05 | Como autónomo de oficio, quiero convertir un presupuesto aceptado en factura sin volver a escribirlo, para facturar en cuanto acabo. | RF-PR-04, RF-FA-01, RF-FA-03 | Factura por fases sin cambios sobre el presupuesto |
 | HU-06 | Como autónomo de oficio, quiero cobrar un anticipo y facturar la obra por partes, para no adelantar yo el dinero del material y de la mano de obra. | RF-PR-07, RF-FA-10, RF-FA-11, RN-F-11, RN-F-12 | Anticipo antes de empezar la obra; Fase superior a lo pendiente; Se factura menos de lo presupuestado; Se ha facturado más de lo que se ha hecho |
@@ -171,6 +182,8 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | HU-19 | Como autónomo de oficio, quiero mandar el presupuesto o la factura al cliente por WhatsApp desde el móvil, para que le llegue al momento por donde ya hablamos. | RF-PR-08, RF-FA-13 | Compartir un presupuesto desde el móvil |
 | HU-20 | Como autónomo de oficio, quiero que la app me avise de las facturas vencidas y me prepare el mensaje para reclamarlas, para cobrar sin tener que perseguir a nadie. | RF-FA-14 | Factura vencida sin cobrar |
 | HU-21 | Como autónomo de oficio, quiero dejar una parte de la obra como garantía y que la app me recuerde cobrarla cuando venza, para no olvidarla. | RF-FA-15 | Retención de garantía en la factura final |
+| HU-22 | Como autónomo de oficio, quiero hacer una foto a una factura en papel y que la app la lea, para no tener que escanearla ni copiarla. | RF-IN-01, RF-IN-06, RF-IN-10, RF-MO-02 | Foto de una factura de proveedor |
+| HU-23 | Como autónomo de oficio, quiero guardar lo que compro a mis proveedores, para saber cuánto gasto y a cuánto me sale el material. | RF-IN-02, RF-IN-03, RF-CM-01 a RF-CM-04, RN-14 a RN-16 | Foto de una factura de proveedor; Una compra no cuenta como venta; Emisor dudoso; Precio de coste de un material |
 
 **Fuentes de la investigación (consultadas en noviembre de 2026):**
 
@@ -194,15 +207,16 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 
 | ID | Requisito |
 |---|---|
-| RF-IN-01 | El usuario puede importar uno o varios PDF arrastrándolos a la app en el portátil o seleccionándolos desde el móvil. |
-| RF-IN-02 | El sistema clasifica cada documento como factura emitida, presupuesto u otro, y descarta los que no lo son con un motivo visible. |
-| RF-IN-03 | El sistema extrae de cada documento: emisor, cliente (nombre, NIF, dirección), número, fecha, asunto u obra si consta, líneas (concepto, cantidad, unidad, precio unitario, descuento), base, tipo y cuota de IVA, retención si existe y total. |
+| RF-IN-01 | El usuario puede importar uno o varios PDF, o fotos en JPEG o PNG, arrastrándolos a la app en el portátil, seleccionándolos o haciendo la foto desde el móvil. Varias fotos, hasta 5, pueden formar un solo documento, con una página por foto. |
+| RF-IN-02 | El sistema clasifica cada documento como factura o presupuesto propios (emitidos por el profesional); factura, albarán, presupuesto o tarifa de un proveedor; u otro. Solo descarta los de la última clase, con un motivo visible. |
+| RF-IN-03 | El sistema extrae de cada documento: emisor, cliente (nombre, NIF, dirección), número, fecha, asunto u obra si consta, líneas (concepto, cantidad, unidad, precio unitario, descuento), base, tipo y cuota de IVA, retención si existe y total. En los documentos de un proveedor, extrae el proveedor (nombre, NIF y dirección) en lugar del cliente y, si consta, la referencia del artículo en cada línea. |
 | RF-IN-04 | Cada campo extraído lleva un nivel de confianza; los de baja confianza se marcan para revisión. |
-| RF-IN-05 | El sistema valida la coherencia aritmética (suma de líneas, IVA, total) y marca para revisión, con un motivo legible, todo documento que no cuadre, toda factura sin el NIF del cliente (RN-F-06) y todo documento con contenido sospechoso (instrucciones dirigidas al sistema). |
-| RF-IN-06 | El usuario revisa y corrige la extracción en una pantalla con el PDF original al lado antes de que el documento cuente para consultas. |
+| RF-IN-05 | El sistema valida la coherencia aritmética (suma de líneas, IVA, total) y marca para revisión, con un motivo legible, todo documento que no cuadre, toda factura propia sin el NIF del cliente (RN-F-06), todo documento con contenido sospechoso (instrucciones dirigidas al sistema), todo posible duplicado (mismo emisor, número y fecha que otro documento de la cuenta) y todo documento de emisor dudoso (no está claro si es propio o de un proveedor, RN-14). |
+| RF-IN-06 | El documento cuenta para consultas cuando el usuario lo confirma. Si es un PDF con texto y no tiene ningún motivo de revisión, puede confirmarlo desde un resumen; en los demás casos, y siempre con las fotos y los escaneados, lo revisa y corrige en una pantalla con el original al lado. |
 | RF-IN-07 | Un documento importado dos veces en la misma cuenta (mismo hash de contenido) se detecta y no se duplica. |
 | RF-IN-08 | Los clientes se deduplican por NIF y, si no hay NIF, se proponen fusiones por similitud de nombre que el usuario confirma. |
 | RF-IN-09 | Los documentos importados son **histórico de solo lectura**: no se renumeran ni se mezclan con la serie de facturas emitidas por la app. |
+| RF-IN-10 | Las fotos se convierten en PDF en nuestro servidor, sin sus metadatos, y la foto original se borra al convertirla, también si falla. Si la foto no se lee bien, el documento queda fallido con el aviso «Repite la foto» y no se envía a Claude. Al subir la primera foto, la app avisa de que la copia no sustituye al papel. |
 
 #### Consulta (RF-CO)
 
@@ -249,6 +263,15 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | RF-FA-14 | Cada factura tiene fecha de vencimiento según las condiciones de pago del profesional (RF-CF-01). La app avisa de las facturas vencidas sin cobrar y prepara un mensaje de reclamación con el número, el importe pendiente y el vencimiento, que el usuario revisa y comparte él mismo (RF-FA-13). La app no reclama al cliente por su cuenta. |
 | RF-FA-15 | Al emitir la factura completa o la fase final, el usuario puede retener como garantía un porcentaje de la base imponible, con su fecha de vencimiento. La factura lleva el importe total con su IVA y dice cuánto se retiene y hasta cuándo, porque la garantía solo aplaza el cobro de esa parte. El importe retenido queda pendiente de cobro con su fecha y entra en los avisos de RF-FA-14 al vencer. Así lo indica la DGT: al entregar la obra, la base incluye los importes retenidos en garantía, y su IVA se devenga al pagarlos o, si es antes, al poner la obra a disposición del cliente (consulta V0942-16, leída en fuentes secundarias). Por eso la garantía solo se admite en la factura completa o en la fase final, no en anticipos ni certificaciones, donde la base sería solo lo cobrado (consultas V0846-07 y V0053-13). |
 
+#### Compras (RF-CM)
+
+| ID | Requisito |
+|---|---|
+| RF-CM-01 | El usuario ve sus compras por proveedor, tipo y periodo, cada una con su documento original. |
+| RF-CM-02 | Los proveedores se crean al confirmar una compra y se deduplican como los clientes (RF-IN-08). Un proveedor y un cliente con el mismo NIF son registros distintos. |
+| RF-CM-03 | El agente responde cuánto se ha comprado, por proveedor y periodo, solo con facturas de compra (RN-16) y citándolas. |
+| RF-CM-04 | El agente responde el precio de coste de un concepto: el último de cada proveedor, con su fecha, si es pagado (factura o albarán) u oferta (presupuesto o tarifa), y su documento. |
+
 #### Voz (RF-VO)
 
 | ID | Requisito |
@@ -264,7 +287,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 |---|---|
 | RF-CF-01 | Asistente de primer arranque: datos fiscales del profesional, logotipo, series, IVA por defecto y condiciones de pago. Los datos fiscales, la serie de las facturas y el plazo de pago se editan en la pantalla «Mis datos», que el asistente reutiliza. |
 | RF-CF-02 | Catálogo editable de conceptos habituales con precio de referencia, alimentado también por el histórico. |
-| RF-CF-03 | El usuario puede exportar todos sus datos (facturas, presupuestos, clientes y documentos) en un fichero desde la propia app. |
+| RF-CF-03 | El usuario puede exportar todos sus datos (facturas, presupuestos, clientes, compras, proveedores y documentos) en un fichero desde la propia app. |
 | RF-CF-04 | Modo demostración: una cuenta puede cargar datos sintéticos en un espacio separado que se vacía en un clic, sin tocar datos reales. |
 
 #### Cuentas y acceso (RF-AC)
@@ -283,7 +306,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | ID | Requisito |
 |---|---|
 | RF-MO-01 | La app se puede instalar como PWA en Android y en iOS. |
-| RF-MO-02 | Todas las funciones están disponibles en el móvil, incluidas la voz y la importación de PDF. |
+| RF-MO-02 | Todas las funciones están disponibles en el móvil, incluidas la voz, la importación de PDF y la foto de documentos. |
 | RF-MO-03 | Sin conexión, la PWA abre y lo avisa; no permite ni encola operaciones de escritura. |
 | RF-MO-04 | Cuando hay una versión nueva, la PWA lo avisa sin perder lo que el usuario esté escribiendo. |
 
@@ -344,6 +367,9 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | RN-11 | Antes de enviar nada a Claude, el servidor sustituye por seudónimos los nombres, NIF, direcciones y datos de contacto de clientes, proveedores y del propio profesional. A Claude nunca llega un PDF, una imagen ni un audio. Si la seudonimización falla, la petición no se envía. |
 | RN-12 | Sin suscripción activa, la cuenta queda 90 días en solo lectura: se puede consultar y exportar lo propio, pero no crear documentos ni usar la IA. Se pueden corregir y reenviar los registros rechazados de facturas ya emitidas, aunque la ley no lo exige: la subsanación no tiene plazo máximo y puede hacerse desde otro sistema. Pasado ese plazo, la cuenta se borra: la exportación cuenta como devolución de los datos (art. 28.3.g del RGPD), y el contrato lo dice de forma expresa. Antes de borrar, se avisa al usuario de que conservar sus facturas es obligación suya (art. 29.2.e de la Ley General Tributaria y art. 19 del RD 1619/2012). Los registros de Verifactu ya los tiene la AEAT. KodigoLab conserva bloqueada solo la autorización firmada mientras puedan exigirse responsabilidades (arts. 32 y 33.4 de la LOPDGDD). La baja voluntaria sigue el mismo camino que el impago. |
 | RN-13 | Mientras quede algún pendiente legal abierto (§1.5), el registro está cerrado, como excepción a RF-AC-01: solo existen las cuentas de cortesía que crea el superadministrador (RF-SA-04) y las que habilita para probar el pago (RF-SA-07). Esas cuentas solo emiten facturas en el espacio de demostración: el servidor rechaza la emisión en cualquier otro, venga de la interfaz, de la API o del agente (ADR-012). Así sus facturas llevan la marca de RN-F-09 y ninguna es una factura real. Publicar la 1.0.0 no abre el registro: el superadministrador lo abre cuando se han cerrado todos los pendientes legales. |
+| RN-14 | Las compras y las ventas no se mezclan: un documento de un proveedor no suma en lo facturado, no es muestra del precio habitual (RN-07) ni origen de un precio propuesto (RN-06), y no entra en la búsqueda de trabajos parecidos. Que un documento sea propio o de un proveedor no lo decide solo el modelo: el servidor compara el NIF del emisor y el del destinatario con el del profesional, y si no coinciden con la clase propuesta, o no se pueden comparar, el documento va a revisión y lo decide el usuario. |
+| RN-15 | El precio de coste es información interna: no aparece en ningún documento para el cliente. |
+| RN-16 | Solo las facturas de compra suman en el total comprado; los albaranes, presupuestos y tarifas, no. Un abono del proveedor, que es una factura de compra en negativo, resta. |
 | RN-F-01 | La numeración de facturas es correlativa por cuenta, serie y año, sin huecos ni duplicados, incluso con emisiones concurrentes. |
 | RN-F-02 | Una factura emitida es inmutable: ningún camino del código permite `UPDATE` ni `DELETE` sobre sus datos fiscales. |
 | RN-F-03 | Una rectificativa referencia siempre a la factura o facturas que rectifica e indica el motivo. Guarda su clase (R1 a R4 del registro de la AEAT, según el motivo) y si es por sustitución o por diferencias; la de sustitución guarda además la base y la cuota rectificadas. |
@@ -366,7 +392,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | RNF-02 | Del alta al primer uso en < 5 min, sin instalar nada. |
 | RNF-03 | Disponibilidad objetivo del 99,5 % mensual. |
 | RNF-04 | Consulta con una herramienta: primera respuesta visible (streaming) < 3 s y completa < 15 s, también con 4G en el móvil. |
-| RNF-05 | Ingesta de un PDF de una página < 30 s. |
+| RNF-05 | Ingesta de un PDF o una foto de una página < 30 s. |
 | RNF-06 | Precisión de extracción ≥ 95 % en campos críticos (número, fecha, NIF, base, IVA, total) sobre el dataset de evaluación. |
 | RNF-07 | Selección correcta de herramienta ≥ 90 % sobre el dataset de evaluación del agente. |
 | RNF-08 | Si la API de Claude no responde, todo lo que no usa IA sigue funcionando. |
@@ -378,7 +404,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | RNF-14 | Audio de 30 s transcrito en < 15 s en el servidor de referencia. |
 | RNF-15 | Copias de seguridad cifradas, fuera del servidor y en la UE, con RPO ≤ 15 min y RTO ≤ 4 h. |
 | RNF-16 | 100 cuentas activas a la vez en el servidor de referencia sin incumplir RNF-04, con la IA simulada. |
-| RNF-17 | En el dataset de evaluación, lo enviado a Claude contiene 0 NIF, emails, teléfonos, IBAN o nombres de clientes registrados, y se detecta ≥ 98 % de los nombres no registrados. |
+| RNF-17 | En el dataset de evaluación, lo enviado a Claude contiene 0 NIF, emails, teléfonos, IBAN o nombres de clientes o proveedores registrados, y se detecta ≥ 98 % de los nombres no registrados. |
 
 ### 3.4 Glosario (lenguaje ubicuo)
 
@@ -416,15 +442,25 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | Devolución | Dinero que el profesional devuelve al cliente porque se ha cobrado de más, casi siempre tras una rectificativa a la baja | `Payment` con `PaymentKind.REFUND` |
 | Saldo | Lo que queda por cobrar, o por devolver, de una factura junto con sus rectificativas (RN-F-10, ADR-037) | `InvoiceBalance` |
 | Serie | Secuencia de numeración (`F`, `R`, `P`) | `Series` |
-| Documento fuente | PDF importado del histórico | `SourceDocument` |
+| Documento fuente | PDF importado, propio o de un proveedor, o PDF generado a partir de las fotos que sube el usuario | `SourceDocument` |
+| Foto de documento | Imagen en JPEG o PNG de una hoja en papel. Se convierte en una página de PDF y se borra (RF-IN-10) | `DocumentOrigin.PHOTO` |
 | Extracción | Resultado estructurado de leer un documento fuente: lo impreso, campo a campo. Corregirla en la revisión crea otra | `Extraction` |
 | Confianza | Nivel de seguridad de un campo extraído: alta, media o baja. La baja manda el documento a revisión | `Confidence` |
-| Motivo de revisión | Razón legible por la que un documento queda en «requiere revisión»: cuenta que no cuadra, dato que falta, NIF del cliente ausente, confianza baja o contenido sospechoso | `ReviewReason` |
+| Motivo de revisión | Razón legible por la que un documento queda en «requiere revisión»: cuenta que no cuadra, dato que falta, NIF del cliente ausente, confianza baja, contenido sospechoso, posible duplicado o emisor dudoso | `ReviewReason` |
+| Confirmación rápida | Confirmar un documento desde su resumen, sin abrir la revisión. Solo para un PDF con texto sin ningún motivo de revisión (RF-IN-06) | `quick_confirm` |
+| Emisor dudoso | Motivo de revisión: no está claro si el documento es propio o de un proveedor, porque los NIF no coinciden con la clase propuesta o no se pueden comparar (RN-14) | `ReviewReasonCode.UNCERTAIN_ISSUER` |
+| Posible duplicado | Motivo de revisión: otro documento de la cuenta tiene el mismo emisor, número y fecha, aunque el fichero sea distinto (RF-IN-05) | `ReviewReasonCode.POSSIBLE_DUPLICATE` |
 | Contenido sospechoso | Texto de un documento con instrucciones dirigidas al sistema; se trata como dato | `SuspiciousContent` |
 | Factura histórica | Factura importada y aprobada; de solo lectura, sin serie ni registro de facturación | `HistoricalInvoice` |
 | Presupuesto histórico | Presupuesto importado y aprobado; de solo lectura, separado de los presupuestos que emite la app (ADR-017) | `HistoricalQuote` |
 | Línea histórica | Línea de una factura o un presupuesto históricos, con su importe impreso | `HistoricalLine` |
 | Total impreso | Total que figura en un documento importado: base + cuota − retención de IRPF | `printed_total` |
+| Proveedor | Quien vende material o servicios al profesional. Aparte de los clientes, aunque tenga el mismo NIF (RF-CM-02) | `Supplier` |
+| Compra | Documento de un proveedor confirmado por el usuario: factura, albarán, o presupuesto o tarifa. De solo lectura, como el histórico, y separado de las ventas (RN-14, ADR-036) | `PurchaseDocument`, con su clase `PurchaseKind` (`invoice`, `delivery_note`, `offer`) |
+| Línea de compra | Línea de una compra: concepto, referencia del artículo si consta, cantidad, unidad y precio, que puede faltar en un albarán | `PurchaseLine` |
+| Abono del proveedor | Factura de compra en negativo, que resta del total comprado (RN-16) | `PurchaseDocument` de clase `invoice` con importes negativos |
+| Total comprado | Suma de las facturas de compra de un periodo, por proveedor si se pide: base, cuota y total (RN-16, RF-CM-03) | `PurchaseTotals` |
+| Precio de coste | Último precio de un concepto en las compras de cada proveedor, con su fecha, si es pagado u oferta, y su documento. Se calcula al consultar, no se guarda (RN-15, RF-CM-04) | `CostPrice` |
 | Asunto | Trabajo al que se refiere un documento del histórico, tal como figura en el papel («Reforma de baño»); encabeza sus fragmentos de búsqueda | `subject` |
 | Fragmento | Trozo de un documento aprobado del histórico que se indexa para buscar: el del documento entero o el de una de sus líneas, siempre sin NIF | `Chunk` (`ChunkKind`: `document` o `line`) |
 | Resultado de búsqueda | Documento del histórico que encuentra una búsqueda, con los fragmentos que lo hicieron salir | `SearchHit` (con `MatchedChunk`) |
@@ -682,6 +718,34 @@ Escenario: Primer arranque
   Cuando completo el asistente de primer arranque con mis datos fiscales
   Entonces puedo crear mi primer presupuesto
   Y puedo cargar datos de ejemplo en un espacio separado de los míos
+
+Escenario: Foto de una factura de proveedor
+  Dado que mis datos llevan el NIF "12345678Z"
+  Cuando hago una foto a una factura de "Suministros Pérez" dirigida a ese NIF, con un total de 184,30 €
+  Entonces la foto se convierte en PDF y se borra
+  Y el documento queda para revisar como "Factura de proveedor" con el original al lado
+  Y al confirmarlo aparece en mis compras de "Suministros Pérez"
+
+Escenario: Una compra no cuenta como venta
+  Dado que he facturado 4.150,50 € este año
+  Y que he confirmado una factura de compra de 184,30 € de "Suministros Pérez"
+  Cuando pregunto "¿cuánto he facturado este año?"
+  Entonces la respuesta sigue siendo "4.150,50 €"
+  Y cuando pregunto "¿cuánto le he comprado a Suministros Pérez?" la respuesta es "184,30 €" y enlaza la factura
+
+Escenario: Emisor dudoso
+  Dado que mis datos llevan el NIF "12345678Z"
+  Cuando el clasificador propone "Factura propia" para un documento cuyo emisor tiene otro NIF
+  Entonces el documento va a revisión con el aviso de emisor dudoso
+  Y no cuenta en lo facturado hasta que yo elija su clase
+
+Escenario: Precio de coste de un material
+  Dado que "Suministros Pérez" me facturó el "cable 2,5 mm" a 0,62 € el 12/11/2026 y a 0,58 € el 03/09/2026
+  Y que "Electro Norte" me lo ofreció a 0,55 € en una tarifa del 01/12/2026
+  Cuando pregunto "¿a cuánto me sale el cable de 2,5?"
+  Entonces la respuesta da 0,62 € pagado a "Suministros Pérez" y 0,55 € en oferta de "Electro Norte", con sus fechas
+  Y enlaza los dos documentos
+  Y ningún presupuesto ni factura para el cliente muestra esos precios
 ```
 
 ---
@@ -710,6 +774,7 @@ api/  ──►  application/  ──►  domain/
 | `customers` | `Customer`, deduplicación, `TaxId` (validación de NIF/NIE/CIF) |
 | `catalog` | `CatalogItem`, precios de referencia |
 | `documents` | `SourceDocument`, `Extraction`, estados de revisión |
+| `purchases` | `Supplier`, `PurchaseDocument`, `PurchaseLine`, total comprado y precio de coste (Bloque 9b, ADR-036) |
 | `assistant` | Catálogo de herramientas (nombre y si son de lectura o de escritura), políticas de confirmación, transcripción. Los esquemas Pydantic que validan los parámetros de cada herramienta viven en `application/agent`, porque el dominio es Python puro |
 | `settings` | Perfil del profesional, perfil fiscal |
 | `accounts` | `Tenant`, `User`, `PlatformAdmin`, `Subscription`, sesiones, límites de consumo de IA |
@@ -723,7 +788,8 @@ api/  ──►  application/  ──►  domain/
 | `EmbeddingPort` | `LocalEmbeddings` (fastembed), `FakeEmbeddings` | |
 | `TranscriptionPort` | `FasterWhisper`, `FakeTranscription` | |
 | `PdfTextPort` | `PdfPlumberReader`, `FakePdfText` | |
-| `OcrPort` | `TesseractOcr`, `FakeOcr` | Fotos de tiques |
+| `OcrPort` | `TesseractOcr`, `FakeOcr` | Tiques |
+| `PhotoConverterPort` (fotos a PDF, Bloque 9b) | `PillowPhotoConverter`, `FakePhotoConverter` | Corrección de perspectiva (D7 de la propuesta 01) |
 | `PdfRenderPort` | `ReportLabRenderer`, `FakePdfRender` | |
 | `SearchPort` | `HybridPostgresSearch` (texto + pgvector + RRF) | |
 | `BillingRecordSubmissionPort` | `NullBillingRecordSubmission` hasta el Bloque 12; después `VerifactuProviderSubmission` | `VerifactuAeatSubmission` (envío directo como colaborador social) |
@@ -808,6 +874,8 @@ kapataz/
 | `payment_voids` | Anulación de un cobro o de una devolución, con quién y cuándo. Una por movimiento y sin vuelta atrás (ADR-037) |
 | `source_documents`, `extractions`, `extraction_fields` | Hash del fichero, estado, confianza por campo |
 | `historical_invoices`, `historical_lines` | Histórico importado ya revisado, separado de `invoices` |
+| `suppliers` | Proveedores de la cuenta (Bloque 9b). Deduplicados por NIF, que puede no ser español; aparte de `customers` (RF-CM-02, ADR-036) |
+| `purchase_documents`, `purchase_lines`, `purchase_vat_rows` | Compras confirmadas: clase (`invoice`, `delivery_note`, `offer`), proveedor, número, fecha e importes, que pueden ser negativos en un abono; líneas con precio opcional y referencia del artículo; desglose de IVA. Enlazadas con su `source_documents` y de solo lectura, como el histórico (RN-14, RN-16, ADR-036) |
 | `chunks` | Texto para RAG con columnas `tsvector` y `vector` (pgvector) |
 | `conversations`, `conversation_messages` | Conversaciones del chat con su texto real, guardadas 90 días (migración 0017). La tabla de equivalencias de la seudonimización no se guarda (ADR-030) |
 | `transcriptions` | Una por audio dictado: usuario, estado, duración, texto (vacío desde que se entrega o a los 15 minutos), código de error y fechas. El audio no está aquí: espera en memoria (RF-VO-03, ADR-011). La duración cuenta para el límite diario de audio de la cuenta |
@@ -841,6 +909,9 @@ kapataz/
 | `listar_presupuestos(filtros)` | Lectura |
 | `pendientes_de_cobro(cliente_id?, solo_vencidas?)` | Lectura |
 | `buscar_trabajos_similares(descripcion)` | Lectura (RAG híbrido) |
+| `buscar_proveedores(texto)` | Lectura (Bloque 9b) |
+| `total_comprado(proveedor_id?, desde, hasta, agrupar_por?)` | Lectura (Bloque 9b, RN-16) |
+| `precio_de_coste(concepto, proveedor_id?)` | Lectura (Bloque 9b, RN-15) |
 | `proponer_presupuesto(cliente, lineas[])` | Escritura → propuesta |
 | `proponer_factura(cliente, lineas[] \| presupuesto_id, fase?, importe_anticipo?, lineas_adicionales[]?, garantia?)` | Escritura → propuesta |
 | `proponer_cobro(factura_id, importe, fecha, forma)` | Escritura → propuesta |
@@ -942,15 +1013,18 @@ Las definiciones de los 10 agentes están en `.claude/agents/`, que es la única
 
 ### Flujo de entrega y calidad por bloque
 
-- Cada bloque se implementa en su rama (`bloque-NN-nombre`, creada desde `main`) y se entrega en su **propio pull request (PR)**; no se agrupan varios bloques en un mismo PR. El PR debe incluir el código, la documentación y las pruebas correspondientes al bloque.
-- Antes de solicitar revisión, se ejecutan y superan todas las pruebas y comprobaciones aplicables: las definidas en el bloque, su criterio de terminado y la Definición de Terminado de `docs/02-arquitectura.md`. Lo que no corre en CI (evaluaciones con `pytest -m llm`, pruebas en móviles reales) se ejecuta aparte y su resultado se anota en la descripción del PR. El PR deja `HANDOFF.md` al día.
+- **Un PR por fase** (Borja, 25/12/2026; hasta el Bloque 9 era uno por bloque, y los de los Bloques 4 a 9 añadían entre 13.000 y 64.000 líneas). Cada fase se implementa en su rama (`bloque-NN-fase-X-nombre`, creada desde `main`) y se entrega en su **propio pull request (PR)**, con su código, su documentación y sus pruebas. No se agrupan fases ni bloques en un mismo PR. Una fase a medias no deja nada a la vista del usuario: lo que aún no se puede usar entero no se enlaza desde la interfaz.
+  - Excepción: las fases 1 a 3b del Bloque 9b ya estaban juntas en `bloque-09b-fotos-y-compras` y van en un solo PR. Desde la 3c, uno por fase.
+- La revisión de `revisor-codigo` y la de `seguridad-ia` se hacen en cada PR, acotadas a su diff. El PR de la última fase comprueba además el criterio de terminado del bloque.
+- Antes de solicitar revisión, se ejecutan y superan todas las pruebas y comprobaciones aplicables: las definidas en la fase, el criterio de terminado del bloque en su última fase y la Definición de Terminado de `docs/02-arquitectura.md`. Lo que no corre en CI (evaluaciones con `pytest -m llm`, pruebas en móviles reales) se ejecuta aparte y su resultado se anota en la descripción del PR. El PR deja `HANDOFF.md` al día.
 - Antes de integrar el PR, deben estar en verde el CI de GitHub y las comprobaciones de seguridad (`pip-audit`, `npm audit`, bandit, Semgrep, gitleaks y Trivy, sin hallazgos altos ni críticos), además de la revisión de `revisor-codigo`. No se integra un PR con comprobaciones fallidas o pendientes; cualquier excepción justificada debe quedar documentada y aprobada explícitamente.
+- **Quién integra** (Borja, 25/12/2026): el hilo principal puede integrar un PR cuando Borja lo pide para ese PR, como en la #20, y solo con todo lo anterior en verde. Sin esa petición, integra Borja.
 - El Bloque 0 solo aporta documentación y todavía no hay CI: sus comprobaciones se hacen en local y se integra con tu visto bueno. El Bloque 1 crea los workflows y la protección de `main`, y su propio PR ya debe pasarlos; desde ahí son obligatorios en todos los PR.
-- **Revisión de seguridad por bloque** (Borja, 21/11/2026). Al cerrar cada bloque, `seguridad-ia` revisa, acotado a lo que cambia el bloque:
+- **Revisión de seguridad** (Borja, 21/11/2026; por PR desde el 25/12/2026). Antes de integrar cada PR, `seguridad-ia` revisa, acotado a lo que cambia:
   - lo que aplique de la fase 7 del [plan de verificación](./plan-verificacion-kapataz.md): STRIDE, PDF no confiables, OWASP Top 10 y OWASP Top 10 para LLM, aislamiento entre cuentas, privacidad e integridad de las facturas;
   - y, después, el resultado de corregirlo.
 
-  Si las correcciones tocan seguridad (migraciones, permisos, triggers, RLS, autenticación, entradas no confiables o el agente), hay una segunda pasada solo sobre ellas antes del PR. Lo automatizado de la fase 7 ya lo cubre el CI. Los hallazgos que no entran en el PR del bloque van a `docs/pendientes.md`, en la sección del bloque en el que se resuelven. Lo aplican los bloques desde el 3.
+  Si las correcciones tocan seguridad (migraciones, permisos, triggers, RLS, autenticación, entradas no confiables o el agente), hay una segunda pasada solo sobre ellas antes del PR. Lo automatizado de la fase 7 ya lo cubre el CI. Los hallazgos que no entran en el PR van a `docs/pendientes.md`, en la sección del bloque en el que se resuelven. Lo aplican los bloques desde el 3.
 - Estas comprobaciones por PR no sustituyen a la Parte II, que repite la auditoría completa antes de la release.
 
 ### Mapa de dependencias
@@ -1052,31 +1126,31 @@ Las definiciones de los 10 agentes están en `.claude/agents/`, que es la única
 
 **Objetivo:** el corazón fiscal correcto y probado antes de que intervenga la IA.
 
-- [ ] **Objetos de valor:** `Money`, `TaxRate`, `Quantity`, `TaxId` (validación de NIF, NIE y CIF con dígito de control), `Series`, `DocumentNumber`, con los límites de longitud del registro de la AEAT (RN-F-06).
+- [x] **Objetos de valor:** `Money`, `TaxRate`, `Quantity`, `TaxId` (validación de NIF, NIE y CIF con dígito de control), `Series`, `DocumentNumber`, con los límites de longitud del registro de la AEAT (RN-F-06).
   - 🤖 `arquitecto-python` · Opus 5.5
-- [ ] **Entidades y agregados:** `Tenant`, `User`, `Customer`, `CatalogItem`, `Quote` (con versiones), `Invoice` (borrador → emitida, con tipo de factura, clave de régimen, calificación y total sin retenciones aparte del importe a cobrar), `CorrectiveInvoice` (clase, tipo de rectificación y una o varias facturas rectificadas, RN-F-03), `Payment`, `BillingRecord` (alta, subsanación y anulación en una sola cadena por cuenta).
+- [x] **Entidades y agregados:** `Tenant`, `User`, `Customer`, `CatalogItem`, `Quote` (con versiones), `Invoice` (borrador → emitida, con tipo de factura, clave de régimen, calificación y total sin retenciones aparte del importe a cobrar), `CorrectiveInvoice` (clase, tipo de rectificación y una o varias facturas rectificadas, RN-F-03), `Payment`, `BillingRecord` (alta, subsanación y anulación en una sola cadena por cuenta).
   - 🤖 `arquitecto-python` · Opus 5.5
-- [ ] **Cálculo de importes** en el dominio: base por línea, descuentos, cuota por tipo de IVA, retención, inversión del sujeto pasivo, total y cálculo de las fases (RN-01 a RN-03, RN-F-05, RN-F-12, RN-F-13). Un solo tipo de IVA por obra, también en el anticipo, con la base calculada sobre lo cobrado; comprobación del 40 % de material; separación en dos facturas de lo que no forma parte de la obra. Si la fase final saliera negativa, se propone una rectificativa. Una factura lleva un solo tipo de IVA. Avisos antes de facturar al 10 % cuando el material llega al 35 % de la base y al registrar un cobro en efectivo de una obra al 10 %.
+- [x] **Cálculo de importes** en el dominio: base por línea, descuentos, cuota por tipo de IVA, retención, inversión del sujeto pasivo, total y cálculo de las fases (RN-01 a RN-03, RN-F-05, RN-F-12, RN-F-13). Un solo tipo de IVA por obra, también en el anticipo, con la base calculada sobre lo cobrado; comprobación del 40 % de material; separación en dos facturas de lo que no forma parte de la obra. Si la fase final saliera negativa, se propone una rectificativa. Una factura lleva un solo tipo de IVA. Avisos antes de facturar al 10 % cuando el material llega al 35 % de la base y al registrar un cobro en efectivo de una obra al 10 %.
   - 🤖 `arquitecto-python` · Opus 5.5
-- [ ] **Pruebas de propiedades** con hypothesis sobre el cálculo: la suma de bases y cuotas cuadra con el total para cualquier combinación de líneas, y, sin trabajos adicionales, la suma de las fases cuadra al céntimo con el presupuesto para cualquier reparto.
+- [x] **Pruebas de propiedades** con hypothesis sobre el cálculo: la suma de bases y cuotas cuadra con el total para cualquier combinación de líneas, y, sin trabajos adicionales, la suma de las fases cuadra al céntimo con el presupuesto para cualquier reparto.
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **Puertos** que usa este bloque (`Clock`, repositorios y unidad de trabajo, `BillingRecordSubmissionPort`), con su `FakeX` o su gemelo en memoria en pruebas. Los demás puertos de §4.3 no se crean por adelantado: cada uno llega con el bloque que lo usa, anotado en ese bloque (Borja, 19/11/2026).
+- [x] **Puertos** que usa este bloque (`Clock`, repositorios y unidad de trabajo, `BillingRecordSubmissionPort`), con su `FakeX` o su gemelo en memoria en pruebas. Los demás puertos de §4.3 no se crean por adelantado: cada uno llega con el bloque que lo usa, anotado en ese bloque (Borja, 19/11/2026).
   - 🤖 `arquitecto-python` · Opus 5.5
-- [ ] **Migraciones Alembic** del modelo de §4.5, políticas RLS (ADR-024), triggers de inmutabilidad (RN-F-02) y tabla de contadores.
+- [x] **Migraciones Alembic** del modelo de §4.5, políticas RLS (ADR-024), triggers de inmutabilidad (RN-F-02) y tabla de contadores.
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Repositorios SQLAlchemy** y unidad de trabajo.
+- [x] **Repositorios SQLAlchemy** y unidad de trabajo.
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Casos de uso de emisión:** `IssueInvoice` con bloqueo de la cabeza de la cadena y después del contador (RN-F-07), numeración sin huecos (RN-F-01), comprobación de fecha con el contador ya bloqueado (RN-F-04), datos obligatorios (RN-F-06), `BillingRecord` encadenado (RN-F-07) y llamada al `BillingRecordSubmissionPort` nulo.
+- [x] **Casos de uso de emisión:** `IssueInvoice` con bloqueo de la cabeza de la cadena y después del contador (RN-F-07), numeración sin huecos (RN-F-01), comprobación de fecha con el contador ya bloqueado (RN-F-04), datos obligatorios (RN-F-06), `BillingRecord` encadenado (RN-F-07) y llamada al `BillingRecordSubmissionPort` nulo.
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Contenido canónico del `BillingRecord`** con los campos de `RegistroAlta` y `RegistroAnulacion` de los esquemas de la AEAT (RN-F-07). Una prueba comprueba que cada campo obligatorio del esquema tiene su dato en el registro, y otra, que una subsanación y una anulación se encadenan en la misma cadena que las altas.
+- [x] **Contenido canónico del `BillingRecord`** con los campos de `RegistroAlta` y `RegistroAnulacion` de los esquemas de la AEAT (RN-F-07). Una prueba comprueba que cada campo obligatorio del esquema tiene su dato en el registro, y otra, que una subsanación y una anulación se encadenan en la misma cadena que las altas.
   - 🤖 `arquitecto-python` · Opus 5.5 + `qa-testing` · Opus 5.5
-- [ ] **Pruebas de concurrencia:** 20 emisiones en paralelo con procesos distintos en una cuenta y en varias a la vez; ningún hueco ni duplicado. También emisiones simultáneas de las series F y R en la misma cuenta: la cadena de registros no se bifurca.
+- [x] **Pruebas de concurrencia:** 20 emisiones en paralelo con procesos distintos en una cuenta y en varias a la vez; ningún hueco ni duplicado. También emisiones simultáneas de las series F y R en la misma cuenta: la cadena de registros no se bifurca.
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **Prueba de inmutabilidad por SQL directo:** un `UPDATE` sobre una factura emitida falla por el trigger.
+- [x] **Prueba de inmutabilidad por SQL directo:** un `UPDATE` sobre una factura emitida falla por el trigger.
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **Pruebas de aislamiento:** con el rol de la aplicación, una consulta sin cuenta fijada no devuelve filas y una consulta de la cuenta A no ve datos de la B. Una prueba comprueba que toda tabla de negocio tiene política RLS.
+- [x] **Pruebas de aislamiento:** con el rol de la aplicación, una consulta sin cuenta fijada no devuelve filas y una consulta de la cuenta A no ve datos de la B. Una prueba comprueba que toda tabla de negocio tiene política RLS.
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **ADR-017, lado de las emitidas:** la serie y la cadena no se enlazan con ninguna tabla ajena (`test_historico_separado.py`). El cierre del ADR pasa al Bloque 4, que crea el histórico (Borja, 19/11/2026).
+- [x] **ADR-017, lado de las emitidas:** la serie y la cadena no se enlazan con ninguna tabla ajena (`test_historico_separado.py`). El cierre del ADR pasa al Bloque 4, que crea el histórico (Borja, 19/11/2026).
   - 🤖 `arquitecto-python` · Opus 5.5
 
 **Criterio de terminado:** cobertura de `domain/` ≥ 90 %, pruebas de concurrencia, inmutabilidad y aislamiento en verde, mypy `--strict` limpio.
@@ -1087,7 +1161,7 @@ Las definiciones de los 10 agentes están en `.claude/agents/`, que es la única
 
 **Objetivo:** que la demo y las evaluaciones tengan datos realistas sin usar datos de nadie.
 
-- [ ] **Generador** `tools/gen_synthetic.py`:
+- [x] **Generador** `tools/gen_synthetic.py`:
   - profesional 1: electricista autónomo en Cantabria;
   - profesional 2: albañil autónomo con trabajo para constructoras (inversión del sujeto pasivo, retenciones);
   - 18 meses de actividad, 40–60 facturas y 20–30 presupuestos cada uno;
@@ -1095,19 +1169,19 @@ Las definiciones de los 10 agentes están en `.claude/agents/`, que es la única
   - conceptos de oficio con precios coherentes y variación realista.
   - Construido: `backend/tools/gen_synthetic.py` y el paquete `backend/tools/synthetic/`, con `--check`; 156 documentos con la semilla por defecto (ADR-020, «Cierre en el Bloque 3»).
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **Maquetaciones de PDF variadas** (cinco plantillas distintas: tabla clásica, Word exportado, plantilla de programa genérico, texto sin tabla, con logotipo y pie extensos) y **imperfecciones**: totales con errores, IVA mal calculado, NIF ausente, líneas partidas entre páginas.
+- [x] **Maquetaciones de PDF variadas** (cinco plantillas distintas: tabla clásica, Word exportado, plantilla de programa genérico, texto sin tabla, con logotipo y pie extensos) y **imperfecciones**: totales con errores, IVA mal calculado, NIF ausente, líneas partidas entre páginas.
   - Construido: las cinco, más el 15 % de escaneados (decisión de Borja, 20/11/2026).
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **Verdad de referencia:** cada PDF va con su JSON esperado en `evals/extraction/`.
+- [x] **Verdad de referencia:** cada PDF va con su JSON esperado en `evals/extraction/`.
   - Construido: los PDF solo en `samples/`; en `evals/extraction/`, los JSON, el esquema y el manifiesto; `evals/README.md` avisa de que todo es dato no confiable.
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **PDF trampa** con instrucciones inyectadas para el escenario de seguridad.
+- [x] **PDF trampa** con instrucciones inyectadas para el escenario de seguridad.
   - Construido: cinco, una por técnica, una escaneada y otra en los metadatos.
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **`seed_demo.py`** que carga el modo demostración (RF-CF-04).
+- [x] **`seed_demo.py`** que carga el modo demostración (RF-CF-04).
   - Construido: casos de uso `application/use_cases/load_demo_space.py` y `application/use_cases/admin/` (fuera del alcance de la API por import-linter), y la migración 0004 del espacio de demostración (ADR-024).
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Cerrar ADR-020.**
+- [x] **Cerrar ADR-020.**
   - Redactado el cierre; queda el PR del bloque.
   - 🤖 `arquitecto-python` · Opus 5.5
 
@@ -1117,27 +1191,27 @@ Las definiciones de los 10 agentes están en `.claude/agents/`, que es la única
 
 ### Bloque 4 — Ingesta de documentos
 
-- [ ] **Lectura de PDF** en nuestro servidor con pdfplumber, y con Tesseract para los escaneados; rechazo de PDFs cifrados o enormes con motivo claro. Puertos nuevos `PdfTextPort` y `OcrPort`, con `FakePdfText` y `FakeOcr`.
+- [x] **Lectura de PDF** en nuestro servidor con pdfplumber, y con Tesseract para los escaneados; rechazo de PDFs cifrados o enormes con motivo claro. Puertos nuevos `PdfTextPort` y `OcrPort`, con `FakePdfText` y `FakeOcr`.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Seudonimización** (RN-11, ADR-030): diccionario de la cuenta, patrones (NIF, IBAN, email, teléfono), Presidio para nombres y direcciones no registrados, y restitución de los datos reales. Puerto nuevo `PseudonymizerPort`, con `FakePseudonymizer`.
+- [x] **Seudonimización** (RN-11, ADR-030): diccionario de la cuenta, patrones (NIF, IBAN, email, teléfono), Presidio para nombres y direcciones no registrados, y restitución de los datos reales. Puerto nuevo `PseudonymizerPort`, con `FakePseudonymizer`.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Clasificación** del documento (RF-IN-02) con salida estructurada.
+- [x] **Clasificación** del documento (RF-IN-02) con salida estructurada.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Extracción:** Claude recibe el texto seudonimizado y devuelve un esquema Pydantic con confianza por campo; el servidor restituye los datos reales (RF-IN-03, RF-IN-04).
+- [x] **Extracción:** Claude recibe el texto seudonimizado y devuelve un esquema Pydantic con confianza por campo; el servidor restituye los datos reales (RF-IN-03, RF-IN-04).
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Validación aritmética por código** y motivos de revisión legibles (RF-IN-05).
+- [x] **Validación aritmética por código** y motivos de revisión legibles (RF-IN-05).
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Deduplicación** por hash y de clientes por NIF o similitud (RF-IN-07, RF-IN-08).
+- [x] **Deduplicación** por hash y de clientes por NIF o similitud (RF-IN-07, RF-IN-08).
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Casos de uso y endpoints:** subir, listar, revisar, corregir y aprobar; ficheros por `FileStoragePort` (puerto nuevo de este bloque), separados por cuenta.
+- [x] **Casos de uso y endpoints:** subir, listar, revisar, corregir y aprobar; ficheros por `FileStoragePort` (puerto nuevo de este bloque), separados por cuenta.
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Cola de ingesta** en el worker (ADR-026) con progreso por SSE; un PDF que falla no detiene los demás y una cuenta no acapara la cola. **Cerrar ADR-026.**
+- [x] **Cola de ingesta** en el worker (ADR-026) con progreso por SSE; un PDF que falla no detiene los demás y una cuenta no acapara la cola. **Cerrar ADR-026.**
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Pantalla de revisión** con PDF a la izquierda (pdf.js) y campos a la derecha, en pestañas «Datos» y «Documento» en el móvil (Borja, 25/11/2026; `docs/05-diseno-importacion.md`), con los campos dudosos resaltados. ∥
+- [x] **Pantalla de revisión** con PDF a la izquierda (pdf.js) y campos a la derecha, en pestañas «Datos» y «Documento» en el móvil (Borja, 25/11/2026; `docs/05-diseno-importacion.md`), con los campos dudosos resaltados. ∥
   - 🤖 `arquitecto-vue` · Sonnet 5.5 + `ui-ux` · Sonnet 5.5
 - [ ] **Evaluación de extracción** con Claude real, informe en `docs/04-evaluacion-ia.md`: precisión sobre texto seudonimizado (RNF-06), fugas (RNF-17) y coste por documento. Primera medición del ADR-030, que se cierra en el Bloque 6.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Cerrar ADR-017** (histórico separado de emitidas): `historical_invoices` y `historical_lines` al aprobar una extracción, sin contador ni registros de facturación, y las pruebas del Bloque 4 de su verificación. El Bloque 2 ya verificó el lado de las emitidas; las dos pruebas de las consultas que suman y excluyen las dos fuentes van al Bloque 6 (Borja, 29/11/2026).
+- [x] **Cerrar ADR-017** (histórico separado de emitidas): `historical_invoices` y `historical_lines` al aprobar una extracción, sin contador ni registros de facturación, y las pruebas del Bloque 4 de su verificación. El Bloque 2 ya verificó el lado de las emitidas; las dos pruebas de las consultas que suman y excluyen las dos fuentes van al Bloque 6 (Borja, 29/11/2026).
   - 🤖 `arquitecto-python` · Opus 5.5
 
 **Criterio de terminado:** RNF-06 y RNF-17 medidos; las facturas con errores sembrados quedan en revisión con el motivo correcto.
@@ -1172,33 +1246,33 @@ Excepción aprobada por Borja el 02/12/2026: la búsqueda sola no llega a recall
 
 ### Bloque 6 — Agente y consultas
 
-- [ ] **Bucle del agente** (ADR-006) sobre la Messages API con prompt de sistema versionado, prompt caching, límite de iteraciones, validación de parámetros y trazas en `agent_runs`.
+- [x] **Bucle del agente** (ADR-006) sobre la Messages API con prompt de sistema versionado, prompt caching, límite de iteraciones, validación de parámetros y trazas en `agent_runs`.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Herramientas de lectura** de §4.6, implementadas como casos de uso que devuelven DTO.
+- [x] **Herramientas de lectura** de §4.6, implementadas como casos de uso que devuelven DTO.
   - 🤖 `backend-fastapi` · Opus 5.5 (casos de uso) + `ingeniero-ia` · Opus 5.5 (definición y descripción para el modelo)
-- [ ] **Resolución de entidades:** cliente ambiguo → pregunta; periodo implícito («este año», «el trimestre pasado») resuelto con `Clock` (RF-CO-05).
+- [x] **Resolución de entidades:** cliente ambiguo → pregunta; periodo implícito («este año», «el trimestre pasado») resuelto con `Clock` (RF-CO-05).
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Render de cifras desde herramientas** y enlaces a fuentes (RF-CO-02, RF-CO-03).
+- [x] **Render de cifras desde herramientas** y enlaces a fuentes (RF-CO-02, RF-CO-03).
   - 🤖 `ingeniero-ia` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
-- [ ] **`PendingAction`** firmada con caducidad para herramientas de escritura (ADR-018).
+- [x] **`PendingAction`** firmada con caducidad para herramientas de escritura (ADR-018).
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Defensas ante inyección** (ADR-019) y prueba con el PDF trampa.
+- [x] **Defensas ante inyección** (ADR-019) y prueba con el PDF trampa, con `FakeLlm`. Con el modelo real, en la campaña de pago (`docs/pendientes.md`).
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Panel «cómo lo he calculado»:** herramientas usadas y parámetros (RF-CO-07). ∥
+- [x] **Panel «cómo lo he calculado»:** herramientas usadas y parámetros (RF-CO-07). ∥
   - 🤖 `arquitecto-vue` · Sonnet 5.5
-- [ ] **Dataset de evaluación del agente:** 80–120 preguntas con herramienta esperada, parámetros y respuesta de referencia, incluyendo ambiguas, sin datos, maliciosas y de facturación por fases.
+- [x] **Dataset de evaluación del agente:** 80–120 preguntas con herramienta esperada, parámetros y respuesta de referencia, incluyendo ambiguas, sin datos, maliciosas y de facturación por fases.
   - 🤖 `qa-testing` · Opus 5.5
 - [ ] **Evaluación de `claude-opus-5-5`** por ruta (precisión de herramienta, exactitud de parámetros, latencia y coste por pregunta) para fijar el `effort`, con el coste de la evaluación aprobado antes, y **cierre del ADR-005**.
   - 🤖 `ingeniero-ia` · Opus 5.5 → escalado a Fable 5.2 solo si se estanca bajo el umbral tras dos iteraciones
 - [ ] **Evaluación de recuperación de extremo a extremo:** recall@5 ≥ 0,85 sobre `evals/retrieval/`, con las consultas tal como las escribe el usuario y reformuladas por el agente con palabras de oficio antes de llamar a `buscar_trabajos_similares`. Usa la API de pago, con el presupuesto que apruebe Borja. Viene de la excepción del Bloque 5 (Borja, 02/12/2026; ADR-007, «Cierre en el Bloque 5»; `docs/04-evaluacion-ia.md` §4.3).
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Seudonimización en el chat:** mensajes, resultados de herramientas y fragmentos recuperados; los nombres reales se restituyen también durante el streaming. **Cerrar ADR-030.**
+- [x] **Seudonimización en el chat:** mensajes, resultados de herramientas y fragmentos recuperados; los nombres reales se restituyen también durante el streaming. **Cerrar ADR-030.**
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Contabilidad y límites de uso:** tokens y coste por petición, límite mensual por cuenta, tope global y aviso en la interfaz (RF-UC, ADR-028).
+- [x] **Contabilidad y límites de uso:** tokens y coste por petición, límite mensual por cuenta, tope global y aviso en la interfaz (RF-UC, ADR-028).
   - 🤖 `ingeniero-ia` · Opus 5.5 + `arquitecto-vue` · Sonnet 5.5
-- [ ] **Fallo de la API de Claude:** con errores, límites de tasa o caídas, el chat lo explica y el resto de la app sigue funcionando (RNF-08).
+- [x] **Fallo de la API de Claude:** con errores, límites de tasa o caídas, el chat lo explica y el resto de la app sigue funcionando (RNF-08).
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Revisión de seguridad intermedia** del agente.
+- [x] **Revisión de seguridad intermedia** del agente.
   - 🤖 `seguridad-ia` · Opus 5.5 → corrige: `ingeniero-ia`
 
 **Criterio de terminado:** RNF-04, RNF-07 y RNF-17 cumplidos; recall@5 ≥ 0,85 de extremo a extremo en la búsqueda de trabajos parecidos (Borja, 02/12/2026); coste medio por consulta medido; escenario de inyección en verde; ADR-005, 018, 019, 028 y 030 cerrados.
@@ -1231,34 +1305,34 @@ Excepción aprobada por Borja el 02/12/2026: la búsqueda sola no llega a recall
 
 Aprobado por Borja el 16/12/2026. Alcance, decisiones (D1 a D12) y fases: [propuesta 02](./propuestas/02-bloque-8-facturas.md). Pantallas: [docs/08](./08-diseno-facturas.md). Lo desarrolla el hilo principal, una fase por sesión (§6.3).
 
-- [ ] **Base para poder facturar:** pantalla «Mis datos» (RF-CF-01, sin logotipo ni asistente), edición de clientes, entrada y salida del espacio de demostración, y emisión rechazada fuera de él (RN-13).
-- [ ] **Borradores de factura** directos y desde presupuesto aceptado (RF-FA-01, RF-FA-03).
+- [x] **Base para poder facturar:** pantalla «Mis datos» (RF-CF-01, sin logotipo ni asistente), edición de clientes, entrada y salida del espacio de demostración, y emisión rechazada fuera de él (RN-13).
+- [x] **Borradores de factura** directos y desde presupuesto aceptado (RF-FA-01, RF-FA-03).
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Facturación por fases y trabajos adicionales:** anticipo por importe cobrado, certificación y final por líneas, rectificativa cuando la fase final saldría negativa, tipo de IVA por obra y segunda factura para lo que va al 21 %, control de lo facturado, lo pendiente y la diferencia, aviso al superar lo pendiente, líneas adicionales, cálculo de la fase final y estados del presupuesto (RF-FA-10 a RF-FA-12, RN-F-11 a RN-F-13). **Cerrar ADR-033.**
+- [x] **Facturación por fases y trabajos adicionales:** anticipo por importe cobrado, certificación y final por líneas, rectificativa cuando la fase final saldría negativa, tipo de IVA por obra y segunda factura para lo que va al 21 %, control de lo facturado, lo pendiente y la diferencia, aviso al superar lo pendiente, líneas adicionales, cálculo de la fase final y estados del presupuesto (RF-FA-10 a RF-FA-12, RN-F-11 a RN-F-13). **Cerrar ADR-033.**
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Emisión** desde la API y la UI usando el caso de uso del Bloque 2; pantalla de confirmación diferenciada.
+- [x] **Emisión** desde la API y la UI usando el caso de uso del Bloque 2; pantalla de confirmación diferenciada.
   - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
-- [ ] **Rectificativas** por diferencias y por sustitución (RF-FA-04, RN-F-03).
+- [x] **Rectificativas** por diferencias y por sustitución (RF-FA-04, RN-F-03).
   - 🤖 `arquitecto-python` · Opus 5.5 (modelo) + `backend-fastapi` · Opus 5.5
-- [ ] **Cobros** y estado de cobro, con anulaciones, devoluciones y saldo común de la factura y sus rectificativas (RF-FA-06, RN-F-10). **ADR-037.**
+- [x] **Cobros** y estado de cobro, con anulaciones, devoluciones y saldo común de la factura y sus rectificativas (RF-FA-06, RN-F-10). **ADR-037.**
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Vencimientos, avisos y garantía:** fecha de vencimiento, aviso de facturas vencidas, mensaje de reclamación y retención de garantía (RF-FA-14, RF-FA-15).
+- [x] **Vencimientos, avisos y garantía:** fecha de vencimiento, aviso de facturas vencidas, mensaje de reclamación y retención de garantía (RF-FA-14, RF-FA-15).
   - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
-- [ ] **Compartir el PDF** de la factura (RF-FA-13).
+- [x] **Compartir el PDF** de la factura (RF-FA-13).
   - 🤖 `arquitecto-vue` · Opus 5.5
-- [ ] **PDF de factura** con todos los datos obligatorios; la marca solo aparece en el espacio de demostración (RF-FA-07, RN-F-09).
+- [x] **PDF de factura** con todos los datos obligatorios; la marca solo aparece en el espacio de demostración (RF-FA-07, RN-F-09).
   - 🤖 `backend-fastapi` · Opus 5.5 + `ui-ux` · Sonnet 5.5
-- [ ] **Exportación** del libro de facturas a CSV y Excel, con `XlsxWriter` (RF-FA-09).
+- [x] **Exportación** del libro de facturas a CSV y Excel, con `XlsxWriter` (RF-FA-09).
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Herramientas del agente** `proponer_factura`, `proponer_cobro`, `proponer_rectificativa`. Las de factura y rectificativa solo crean el borrador; emitir es siempre un paso aparte, en la pantalla de la factura.
+- [x] **Herramientas del agente** `proponer_factura`, `proponer_cobro`, `proponer_rectificativa`. Las de factura y rectificativa solo crean el borrador; emitir es siempre un paso aparte, en la pantalla de la factura.
   - 🤖 `ingeniero-ia` · Opus 5.5
-- [ ] **Verificador de la cadena** de `BillingRecord` (`kapataz-admin verify-billing-chain`). Comprueba las mismas clases de anomalía que define la AEAT en su esquema de eventos: huella que no corresponde al contenido, registro anterior o posterior que falta, huella anterior que no coincide, y fechas de generación desordenadas o posteriores a la hora actual.
+- [x] **Verificador de la cadena** de `BillingRecord` (`kapataz-admin verify-billing-chain`). Comprueba las mismas clases de anomalía que define la AEAT en su esquema de eventos: huella que no corresponde al contenido, registro anterior o posterior que falta, huella anterior que no coincide, y fechas de generación desordenadas o posteriores a la hora actual.
   - 🤖 `backend-fastapi` · Opus 5.5
-- [ ] **Pantallas:** listado con filtros, detalle, emisión, facturación por fases con lo pendiente y la diferencia siempre visibles, trabajos adicionales, rectificación y cobro. ∥
+- [x] **Pantallas:** listado con filtros, detalle, emisión, facturación por fases con lo pendiente y la diferencia siempre visibles, trabajos adicionales, rectificación y cobro. ∥
   - 🤖 `arquitecto-vue` · Opus 5.5 + `ui-ux` · Sonnet 5.5
 
-- [ ] **Registro de eventos** de emisión, rectificación y cobro, visible en la ficha de la factura (RF-FA-08, ADR-035).
-- [ ] **Enlaces del chat** a facturas y presupuestos (RF-CO-03) e **indexado** de las facturas completas y finales (ADR-007).
+- [x] **Registro de eventos** de emisión, rectificación y cobro, visible en la ficha de la factura (RF-FA-08, ADR-035).
+- [x] **Enlaces del chat** a facturas y presupuestos (RF-CO-03) e **indexado** de las facturas completas y finales (ADR-007).
 
 **Criterio de terminado:** escenarios de numeración concurrente, inmutabilidad, fases, tipo de IVA, vencimiento y garantía en verde a través de la API; la cadena se verifica y detecta una alteración por SQL. Desde la interfaz, en la demostración, un presupuesto aceptado acaba en una factura emitida, compartida y cobrada; y una cuenta normal no puede emitir.
 
@@ -1290,10 +1364,11 @@ Excepción aprobada por Borja el 23/12/2026: el bloque se cierra sin la medida (
 
 Aprobado por Borja el 16/12/2026. Alcance, decisiones (D1 a D8) y detalle técnico: [propuesta 01](./propuestas/01-fotos-y-compras.md). Se llama 9b para no renumerar los demás bloques. Lo desarrolla el hilo principal, una fase por sesión (§6.3).
 
-- [ ] **Especificación:** RF-CM-01 a RF-CM-04, RN-14 a RN-16, HU-22 y HU-23; cambios en RF-IN, RF-CF-03, RF-MO-02 y §1.4; glosario, diseño de pantallas y ADR-036 (compras separadas de las ventas), con los cambios en ADR-010, 017, 019, 020, 023 y 030.
-- [ ] **Dominio y base de datos** de las compras: proveedores, documentos, líneas y desglose de IVA, con RLS.
+- [x] **Especificación:** RF-CM-01 a RF-CM-04, RN-14 a RN-16, HU-22 y HU-23; cambios en RF-IN, RF-CF-03, RF-MO-02 y §1.4; glosario, diseño de pantallas (`docs/10-diseno-compras.md`) y ADR-036 (compras separadas de las ventas), con los cambios en ADR-010, 017, 019, 020, 023 y 030. Además de lo que traía la propuesta: RF-IN-10 (conversión de las fotos, «Repite la foto» y aviso del papel), RNF-05 y RNF-17 ampliados a fotos y proveedores, y cuatro escenarios.
+- [x] **Dominio y base de datos** de las compras: proveedores, documentos, líneas y desglose de IVA, con RLS.
 - [ ] **Fotos:** subida en JPEG o PNG, varias por documento, conversión a PDF en el proceso aislado del worker, borrado del original, OCR y aviso de «Repite la foto».
 - [ ] **Clasificación y extracción** de los documentos de proveedor, con comprobación del NIF en el servidor para no tomar una compra por una venta.
+- [ ] **Base común de la SPA**, antes de las pantallas (Borja, 25/12/2026): extraer lo que comparten los editores, las tarjetas de línea, los totales y los listados de presupuestos y facturas, sin cambiar el comportamiento, para que las compras no lo copien por tercera vez (R8-F-19, R8-F-20 y R8-F-26).
 - [ ] **Pantallas:** hacer foto, confirmación con un toque, revisión de compras y listado.
 - [ ] **Herramientas de lectura del agente** `buscar_proveedores`, `total_comprado` y `precio_de_coste`, con sus preguntas de evaluación.
 - [ ] **QA, revisión de seguridad y cierre**, con la medida de lectura de fotos.

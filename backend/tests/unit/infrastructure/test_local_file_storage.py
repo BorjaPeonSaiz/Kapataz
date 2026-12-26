@@ -4,6 +4,8 @@ Las claves no llevan nombres del usuario.
 """
 
 import asyncio
+import os
+from datetime import timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -14,9 +16,11 @@ from kapataz.application.ports.file_storage import (
     FileNamespace,
     StoredFileAlreadyExistsError,
     StoredFileNotFoundError,
+    SweepResult,
 )
 from kapataz.domain.accounts.model import TenantId
 from kapataz.infrastructure.storage.local_file_storage import LocalFileStorage
+from tests.billing_support import SEED_AT
 
 pytestmark = pytest.mark.req("RF-IN-01")
 
@@ -125,6 +129,42 @@ def test_leer_lo_que_no_existe_falla_y_borrarlo_no(tmp_path):
     asyncio.run(storage.delete(key))
     with pytest.raises(StoredFileNotFoundError):
         asyncio.run(storage.read(key))
+
+
+@pytest.mark.req("RF-IN-10")
+def test_el_barrido_borra_lo_viejo_de_un_espacio_en_todas_las_cuentas(tmp_path):
+    storage = LocalFileStorage(tmp_path)
+    account = uuid4()
+    old, recent, other_account = (
+        FileKey(TenantId(tenant), FileNamespace.SOURCE_PHOTOS, uuid4())
+        for tenant in (account, account, uuid4())
+    )
+    document = _key(account)
+    for key in (old, recent, other_account, document):
+        asyncio.run(storage.save(key, b"x"))
+    half_written = tmp_path / str(account) / "fotos" / ".subida-cortada"
+    half_written.write_bytes(b"x")
+    before = (SEED_AT - timedelta(seconds=1)).timestamp()
+    for path in _files(tmp_path):
+        os.utime(path, (before, before))
+    kept = tmp_path / str(account) / "fotos" / str(recent.file_id)
+    os.utime(kept, (SEED_AT.timestamp(), SEED_AT.timestamp()))
+
+    assert asyncio.run(storage.sweep(FileNamespace.SOURCE_PHOTOS, SEED_AT)) == SweepResult(3, 0)
+
+    assert [asyncio.run(storage.exists(key)) for key in (old, recent, other_account, document)] == [
+        False,
+        True,
+        False,
+        True,
+    ]
+    assert not half_written.exists()
+
+
+def test_el_barrido_sin_carpeta_no_hace_nada(tmp_path):
+    storage = LocalFileStorage(tmp_path / "sin-crear")
+
+    assert asyncio.run(storage.sweep(FileNamespace.SOURCE_PHOTOS, SEED_AT)) == SweepResult(0, 0)
 
 
 def test_la_carpeta_base_tiene_que_ser_absoluta():

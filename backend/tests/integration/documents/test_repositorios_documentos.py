@@ -15,13 +15,18 @@ from sqlalchemy import text
 from kapataz.application.ports.repositories import TenantMismatchError
 from kapataz.domain.customers.model import Customer, CustomerId
 from kapataz.domain.customers.tax_id import TaxId
+from kapataz.domain.documents.content_hash import ContentHash
 from kapataz.domain.documents.extraction import DocumentKind
+from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.review import SuspiciousContent, SuspiciousContentSource
 from kapataz.domain.documents.source_document import (
+    DocumentOrigin,
     DocumentStatus,
     FailureReason,
     OtherDocumentKind,
+    SourceDocument,
     TextSource,
+    photo_document_filename,
 )
 from tests.billing_support import SEED_AT, add_customer, create_account
 from tests.documents_support import (
@@ -288,3 +293,29 @@ def test_la_similitud_minima_y_el_limite_se_validan(app_factory):
 
     with pytest.raises(ValueError, match="similitud"):
         asyncio.run(_in_tenant(app_factory, tenant_id, search))
+
+
+@pytest.mark.req("RF-IN-10")
+def test_un_documento_de_fotos_vuelve_con_su_origen_y_su_fallo_de_foto(app_factory):
+    tenant_id = asyncio.run(create_account(app_factory))
+    photos = SourceDocument.upload(
+        id=SourceDocumentId(uuid4()),
+        tenant_id=tenant_id,
+        filename=photo_document_filename(SEED_AT, 2),
+        content_hash=ContentHash.of_photos([b"\xff\xd8\xff 1", f"\xff\xd8\xff {uuid4()}".encode()]),
+        at=SEED_AT,
+        origin=DocumentOrigin.PHOTO,
+    )
+    asyncio.run(add_document(app_factory, photos))
+    failed = photos.fail(FailureReason.PHOTO_UNREADABLE)
+    asyncio.run(_in_tenant(app_factory, tenant_id, lambda uow: _save(uow, failed)))
+
+    async def load(uow):
+        page = await uow.documents.list_page(statuses=None, after=None, limit=10)
+        return await uow.documents.get(photos.id), page
+
+    loaded, page = asyncio.run(_in_tenant(app_factory, tenant_id, load))
+    assert loaded == failed
+    assert [(item.id, item.origin, item.failure) for item in page] == [
+        (photos.id, DocumentOrigin.PHOTO, FailureReason.PHOTO_UNREADABLE)
+    ]

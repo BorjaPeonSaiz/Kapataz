@@ -24,6 +24,7 @@ from kapataz.application.errors import (
     HistoricalReadOnlyError,
     IssuedInvoiceImmutableError,
     PendingActionRuleError,
+    PurchaseReadOnlyError,
     QuoteIdentityImmutableError,
     SentQuoteVersionImmutableError,
 )
@@ -40,6 +41,8 @@ PENDING_ACTION_RULES: Final = "KZR04"
 QUOTE_IDENTITY: Final = "KZQ01"
 SENT_QUOTE_VERSION: Final = "KZQ02"
 AUDIT_LOG_APPEND_ONLY: Final = "KZA01"
+# Migración 0028: compras de solo lectura (ADR-036).
+PURCHASE_READ_ONLY: Final = "KZC01"
 # Migraciones 0003, 0021 y 0022: TRUNCATE de una tabla fiscal (KZF00), numeración
 # (KZF01), rectificada no emitida (KZF03), fecha de expedición (KZF04), cadena de
 # registros (KZF07), cobro de una no emitida (KZF10) y fase anterior no emitida
@@ -51,6 +54,7 @@ _SIMPLE_RULES: Final[dict[str, type[DatabaseRuleError]]] = {
     QUOTE_IDENTITY: QuoteIdentityImmutableError,
     SENT_QUOTE_VERSION: SentQuoteVersionImmutableError,
     AUDIT_LOG_APPEND_ONLY: AuditLogAppendOnlyError,
+    PURCHASE_READ_ONLY: PurchaseReadOnlyError,
     **dict.fromkeys(BILLING_RULES, BillingRuleError),
 }
 # KZF08 lleva dos reglas: la etiqueta del mensaje dice cuál.
