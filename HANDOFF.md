@@ -27,7 +27,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - 2, dominio `purchases`, RN-14 y base de datos (migración 0028);
   - 3a, subida de fotos y conversión a PDF (migración 0029; ADR-010, «Lectura de fotos: lo que fijó la fase 3»);
   - 3b, fotos simuladas y primera medida del OCR (`docs/04` §4.8 y §7.9). La confianza no detecta el giro ni la sombra, y por eso Borja pidió la fase 3c.
-  - 3c (26/12/2026, rama `bloque-09b-fase-3c`, sin push): enderezado con Pillow, Sauvola solo en las fotos y segunda medida (`docs/04` §7.10). Los campos leídos pasan del 59,3 % al 77,9 %, y las fotos completas, de 79 a 116 de 200. Umbral de «Repite la foto»: 79. Una hoja en blanco no se salta (R9b-12). Memoria de la api y del worker con fotos, en `despliegue.md` §12.5 (S9b-05). Revisiones sin críticos ni altos; corregidos S9b-14 a 16 (un OCR agotado no se repite con fotos, Tesseract con 512 MiB, fotos diminutas) y R9b-13 a 18. Verificación del hilo principal: estáticas en verde, 5739 pruebas con PostgreSQL (22 saltadas por Windows o Tesseract; las de OCR pasan aparte en la imagen de Linux) y cobertura de `domain/` del 99 %. El frontend no cambia.
+  - 3c (26/12/2026, rama `bloque-09b-fase-3c`, PR #23 abierto): enderezado con Pillow, Sauvola solo en las fotos y segunda medida (`docs/04` §7.10). Los campos leídos pasan del 59,3 % al 77,9 %, y las fotos completas, de 79 a 116 de 200. Confirmado por Borja el 26/12/2026: umbral de «Repite la foto» en 79 (como mucho, el 5 % de las fotos completas por debajo), acierto mínimo del 90 % de los campos críticos en las que pasan (hoy, 93,5 % con las simuladas) y hojas en blanco sin saltar (R9b-12). Memoria de la api y del worker con fotos, en `despliegue.md` §12.5 (S9b-05). Revisiones sin críticos ni altos; corregidos S9b-14 a 16 (un OCR agotado no se repite con fotos, Tesseract con 512 MiB, fotos diminutas) y R9b-13 a 18. Verificación del hilo principal: estáticas en verde, 5739 pruebas con PostgreSQL (22 saltadas por Windows o Tesseract; las de OCR pasan aparte en la imagen de Linux) y cobertura de `domain/` del 99 %. El frontend no cambia.
   - Fases 1 a 3b integradas: PR #22 (`619ea00`, 26/12/2026), tras las revisiones de código (R9b-01 a 12) y de seguridad (S9b-01 a 13), sin hallazgos críticos ni altos. Lo que quedó abierto está en «Pendiente» y en `docs/pendientes.md`. Al integrar: 5716 pruebas con PostgreSQL (18 saltadas), 846 del frontend y cobertura de `domain/` del 99 %.
 - **Análisis general del 25/12/2026** (pedido por Borja): sin cambios de código. Corregidos los documentos desfasados (casillas del plan, `docs/02`, `docs/03`, plan de verificación). Los hallazgos están en `docs/pendientes.md`. Semgrep, gitleaks y pip-audit, limpios.
 - **Decisiones de Borja del 25/12/2026:** un PR por fase, con sus revisiones (plan maestro, §7); el hilo principal integra un PR solo si Borja lo pide para ese PR; hook `Stop` con ruff, mypy y type-check (`.claude/hooks/stop-checks.sh`); dos métricas de éxito (§1.6; umbrales propuestos por el hilo principal); la base común de la SPA se extrae antes de la fase 5 del Bloque 9b. No se adelantan ni el despliegue (Bloque 12) ni el piloto con Claude real.
@@ -36,9 +36,8 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **PR de la fase 3c** contra `main`: pedir a Borja permiso para el push y para abrirlo. Antes del push, el job de seguridad en local (skill `kapataz-verificar`, §5).
-2. Con el PR abierto, pedirle que confirme lo de la 3c que está en «Pendiente».
-3. Después, en otra sesión y otra rama desde `main`, la **fase 4** (API, clasificador y repositorio de compras): lo que tiene que hacer está en «Pendiente».
+1. **PR #23 (fase 3c)** contra `main`: con el CI en verde, lo integra Borja, o el hilo principal si Borja lo pide.
+2. Después, en otra sesión y otra rama desde `main`, la **fase 4** (API, clasificador y repositorio de compras): lo que tiene que hacer está en «Pendiente».
 
 ## Pendiente
 
@@ -53,11 +52,7 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 
 - **Decisiones de la fase 1 confirmadas por Borja el 23/12/2026, tal como están:** lo añadido a la especificación (RF-IN-10, RNF-05, RNF-17, RN-14 con los NIF y los cuatro escenarios), ADR-036 «Decisiones de la fase 1» 1 a 5, las cifras de ADR-010 (50 Mpx, 30 s, hash de las fotos), el ajuste de ADR-020 (esquema 1.3.0, `samples/purchases/`, fotos reales fuera de git) y C1 a C9 de `docs/10-diseno-compras.md`; el 23/12/2026 confirmó también el nombre con guiones de C4 («Foto del 23-12-2026, 2 hojas»; el nombre no admite `/`). Los huecos 24 y 25 de `docs/04` §9 siguen abiertos: se cierran en las fases 3 y 6.
 - Comprobar con un iPhone real que Safari convierte a JPEG las fotos HEIC cuando el campo solo acepta `image/jpeg` (WebKit 303803 es un informe de error, no documentación).
-- Borja: unas 20 fotos con su móvil de documentos sintéticos impresos (D8). Con ellas se repite la medida (`measure_photos.py --reales`) y se revisa el umbral.
-- **Por confirmar por Borja, de la fase 3c:**
-  - la regla del umbral de «Repite la foto» (como mucho el 5 % de las fotos completas por debajo; da 79);
-  - el acierto mínimo (hueco 24): se propone el 90 % de los campos críticos en las fotos que pasan el umbral (hoy, 93,5 % con las simuladas);
-  - que una hoja en blanco no se salte y deje el documento en «Repite la foto».
+- Borja: unas 20 fotos con su móvil de documentos sintéticos impresos (D8). Con ellas se repite la medida (`measure_photos.py --reales`) y se revisan el umbral y el acierto mínimo del 90 % (hueco 24).
 - Las fotos de compras (`samples/purchases/`) se harán cuando exista ese dataset (fase 4): la 3b solo usa 20 de los 156.
 - **Antes de la fase 5** (Borja, 25/12/2026): extraer la base común de los editores, tarjetas de línea, totales y listados de presupuestos y facturas de la SPA, en su propia fase y PR y sin cambiar el comportamiento (R8-F-19, R8-F-20 y R8-F-26; `docs/pendientes.md`, Bloque 11; `docs/08` §15 explica por qué se copió el guardado automático).
 - Fase 5: el aviso del papel una vez por cuenta (C2) necesita guardar en el servidor que ya se ha visto; no está hecho.
