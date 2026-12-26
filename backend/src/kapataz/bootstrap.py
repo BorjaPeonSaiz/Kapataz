@@ -140,6 +140,8 @@ from kapataz.application.use_cases.pending_actions.invoice_proposals import (
 from kapataz.application.use_cases.prices.propose_quote_lines import ProposeQuoteLines
 from kapataz.application.use_cases.professional.get_professional import GetProfessional
 from kapataz.application.use_cases.professional.save_professional import SaveProfessional
+from kapataz.application.use_cases.purchases.list_purchases import ListPurchases
+from kapataz.application.use_cases.purchases.search_suppliers import SearchSuppliers
 from kapataz.application.use_cases.purge_expired_conversations import PurgeExpiredConversations
 from kapataz.application.use_cases.queries.usual_price import GetUsualPrice
 from kapataz.application.use_cases.quotes.accept_quote import AcceptQuote
@@ -368,6 +370,8 @@ def build_services(
         accept_catalog_suggestion=AcceptCatalogSuggestion(uow_factory, clock, subscriptions),
         dismiss_catalog_suggestion=DismissCatalogSuggestion(uow_factory, clock, subscriptions),
         search_customers=SearchCustomers(uow_factory),
+        list_purchases=ListPurchases(uow_factory),
+        search_suppliers=SearchSuppliers(uow_factory),
         create_customer=CreateCustomer(uow_factory, clock, subscriptions),
         get_customer=GetCustomer(uow_factory),
         update_customer=UpdateCustomer(uow_factory, subscriptions),
@@ -432,7 +436,7 @@ def build_agent(
     llm: LlmPort,
     llm_binder: LlmBinder,
     pseudonymizer: PseudonymizerPort,
-    uow_factory: UnitOfWorkFactory,
+    uow_factory: PurchaseUnitOfWorkFactory,
     agent_store: AgentStore,
     suspicious_sources: SuspiciousSourcesPort,
     search: SearchPort | None,
@@ -727,7 +731,7 @@ def build_file_storage(settings: Settings) -> LocalFileStorage:
 
 
 def build_interpreter(
-    settings: Settings, engine: AsyncEngine, uow_factory: UnitOfWorkFactory
+    settings: Settings, engine: AsyncEngine, uow_factory: PurchaseUnitOfWorkFactory
 ) -> DocumentInterpreterPort:
     """Clasificación y extracción con Claude (RF-IN-02 a RF-IN-05).
 

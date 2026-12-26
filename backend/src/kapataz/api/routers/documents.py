@@ -382,6 +382,8 @@ async def correct_extraction(
         "y no cuenta como venta (RN-14). "
         "Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con "
         "`pending_reasons` (código, gravedad y campo de cada uno; `ApprovalBlockedProblem`). "
+        "Con `quick_confirm`, 409 `/problemas/confirmacion-rapida-no-admitida` si hay que "
+        "revisarlo. "
         "Los demás 409 son un `Problem` sin extensiones."
     ),
     responses=problem_openapi_responses(
@@ -398,6 +400,7 @@ async def approve_document(
         acknowledged=frozenset(ReviewReasonCode(code) for code in body.acknowledged),
         customer_id=None if body.customer_id is None else CustomerId(body.customer_id),
         supplier_id=None if body.supplier_id is None else SupplierId(body.supplier_id),
+        quick=body.quick_confirm,
     )
     return await _detail(services, user, document_id)
 

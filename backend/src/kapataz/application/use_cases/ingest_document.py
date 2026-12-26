@@ -66,7 +66,7 @@ from kapataz.application.ports.photos import (
     PhotoRejectedError,
     PhotoRejectionReason,
 )
-from kapataz.application.use_cases.documents.common import professional_tax_id
+from kapataz.application.use_cases.documents.common import check_duplicate, professional_tax_id
 from kapataz.application.use_cases.import_document import photos_file_key, source_file_key
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
@@ -180,7 +180,7 @@ class IngestDocument:
     async def _record(
         self, tenant_id: TenantId, document_id: SourceDocumentId, interpretation: Interpretation
     ) -> SourceDocument | None:
-        """Descarta el documento o registra su extracción, comprobando el emisor (RN-14).
+        """Descarta el documento o registra su extracción, con el emisor (RN-14) y el duplicado.
 
         El NIF del profesional se lee en la misma transacción: el que cuenta es
         el que hay al registrarla, no el de cuando empezó la tarea.
@@ -193,11 +193,12 @@ class IngestDocument:
             if isinstance(interpretation, DiscardAsOther):
                 changed = current.discard_as_other(interpretation.other)
             else:
-                changed = current.record_extraction(
+                extracted = current.record_extraction(
                     interpretation.extraction,
                     interpretation.suspicious_content,
                     professional_tax_id=await professional_tax_id(uow),
                 )
+                changed = await check_duplicate(uow, extracted)
             await uow.documents.save(changed)
             await uow.commit()
         return changed

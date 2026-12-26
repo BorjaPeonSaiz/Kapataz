@@ -10,7 +10,7 @@ proveedor si es una compra (RF-CM-02).
 from dataclasses import dataclass
 
 from kapataz.application.ports.purchases import PurchaseUnitOfWork, PurchaseUnitOfWorkFactory
-from kapataz.application.use_cases.documents.common import DocumentNotFoundError
+from kapataz.application.use_cases.documents.common import DocumentNotFoundError, check_duplicate
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.customers.model import Customer
 from kapataz.domain.documents.ids import SourceDocumentId
@@ -37,6 +37,8 @@ class GetDocument:
             document = await uow.documents.get(document_id)
             if document is None:
                 raise DocumentNotFoundError("El documento no existe.")
+            # Buscado ahora: el otro puede haberse excluido o aprobado después.
+            document = await check_duplicate(uow, document)
             customer, supplier = None, None
             if document.status is DocumentStatus.APPROVED:
                 if document.kind is not None and document.kind.is_supplier:

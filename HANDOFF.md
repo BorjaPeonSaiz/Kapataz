@@ -38,8 +38,8 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 1. **Fase 4 del Bloque 9b, en curso** en la rama `bloque-09b-fase-4` (sin push): tres commits locales y un solo PR.
    - **4a, cerrada (26/12/2026):** clases de proveedor, emisor dudoso, aprobación como compra, repositorios, migración 0030 y API básica (`supplier-candidates`, `supplier_id`, `kind` en la corrección). ADR-036, «Lo que fijó la fase 4». La SPA solo tiene los textos: elegir la clase y el proveedor es de la fase 5, así que hasta entonces un documento dudoso no se puede aprobar desde la pantalla.
-   - **4b, siguiente:** posible duplicado (RF-IN-05), `quick_confirm` y 409 `confirmacion-rapida-no-admitida`, resumen de la tarjeta, listado de compras con filtros y totales, búsqueda de proveedores y proveedores en el diccionario de seudónimos (`docs/10` §2, §5, §6 y §8).
-   - **4c:** dataset de compras (`samples/purchases/`, `evals/purchases/`, esquema 1.3.0, sus fotos) y medida de «cero compras como ventas» y de fugas (RNF-17) en `docs/04` §4.8.
+   - **4b, cerrada (26/12/2026):** posible duplicado (migración 0031), confirmación rápida, resumen de la tarjeta, `GET /api/purchases`, `GET /api/suppliers` y proveedores en el diccionario de seudónimos. ADR-036, «Lo que fijó la fase 4», y `docs/10` §2. En la SPA, solo textos y «No es el mismo»; la tarjeta, el enlace «Ver el otro» y la pantalla de compras son de la fase 5.
+   - **4c, siguiente:** dataset de compras (`samples/purchases/`, `evals/purchases/`, esquema 1.3.0, sus fotos) y medida de «cero compras como ventas» y de fugas (RNF-17) en `docs/04` §4.8.
 2. Al cerrarla: verificación completa, revisiones de seguridad y de código, commit local, y pedir a Borja permiso para el push y el PR.
 
 ## Pendiente
@@ -48,7 +48,7 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 
 **Bloque 9b, en curso.** Desde la 3c, una rama y un PR por fase. Fases 1 (especificación, ADR y diseño), 2 (dominio y base de datos), 3a (fotos en el servidor) y 3b (fotos simuladas y primera medida) cerradas el 23/12/2026, y la 3c, el 26/12/2026; quedan las fases 4 a 7 de la propuesta 01 (§8).
 
-- Las consultas de compras (total comprado y precio de coste, fase 6) tienen que justificar sus índices con `EXPLAIN`: la 0028 ya crea los de proveedor, fecha, concepto y referencia.
+- Las consultas de compras (precio de coste, fase 6) tienen que justificar sus índices con `EXPLAIN`: la 0028 ya crea los de concepto y referencia. Los del listado y el total están comprobados (fase 4b).
 
 - **Decisiones de la fase 1 confirmadas por Borja el 23/12/2026, tal como están:** lo añadido a la especificación (RF-IN-10, RNF-05, RNF-17, RN-14 con los NIF y los cuatro escenarios), ADR-036 «Decisiones de la fase 1» 1 a 5, las cifras de ADR-010 (50 Mpx, 30 s, hash de las fotos), el ajuste de ADR-020 (esquema 1.3.0, `samples/purchases/`, fotos reales fuera de git) y C1 a C9 de `docs/10-diseno-compras.md`; el 23/12/2026 confirmó también el nombre con guiones de C4 («Foto del 23-12-2026, 2 hojas»; el nombre no admite `/`). Los huecos 24 y 25 de `docs/04` §9 siguen abiertos: se cierran en las fases 3 y 6.
 - Comprobar con un iPhone real que Safari convierte a JPEG las fotos HEIC cuando el campo solo acepta `image/jpeg` (WebKit 303803 es un informe de error, no documentación).

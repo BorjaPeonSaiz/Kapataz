@@ -39,6 +39,9 @@ Estados y transiciones::
   corregirla, se comparan sus NIF con el del profesional. La duda se guarda
   (``issuer_doubt``) y bloquea la aprobación hasta que casan o el usuario elige
   la clase (``kind_chosen``). Corregir otro campo no la da por resuelta.
+- **Posible duplicado** (RF-IN-05): ``duplicate_of`` es otro documento de la
+  cuenta con el mismo emisor, número y fecha. Lo busca el caso de uso al
+  extraer, corregir, reabrir y aprobar, y lo apunta con ``with_duplicate``.
 - Un documento de un proveedor se aprueba como los demás, pero acaba en una
   compra (``domain.purchases``), nunca en el histórico de ventas.
 - ``failed`` es un fallo técnico, con su motivo. Solo se reintenta lo que
@@ -57,6 +60,7 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.customers.model import CustomerId
 from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.content_hash import ContentHash
+from kapataz.domain.documents.duplicates import duplicate_key
 from kapataz.domain.documents.errors import (
     ApprovalBlockedError,
     InvalidDocumentTransitionError,
@@ -237,9 +241,8 @@ class SourceDocument:
     ``kind`` es la clase del documento: None hasta clasificarlo, o la que fija
     el usuario al rescatar un descartado o al corregirla (``kind_chosen``).
     ``issuer_doubt`` es la duda sobre el emisor que queda sin resolver (RN-14).
-    ``extraction`` es la extracción
-    vigente; las anteriores (la del modelo y las correcciones) las conserva el
-    repositorio.
+    ``extraction`` es la extracción vigente; las anteriores (la del modelo y
+    las correcciones) las conserva el repositorio.
 
     El estado ``needs_review``/``ready`` se decide al registrar o corregir la
     extracción y no se recalcula al leer: si cambian las reglas de revisión, un
@@ -262,6 +265,7 @@ class SourceDocument:
     approved_at: datetime | None = None
     kind_chosen: bool = False
     issuer_doubt: IssuerDoubt | None = None
+    duplicate_of: SourceDocumentId | None = None
 
     def __post_init__(self) -> None:
         _check_filename(self.filename)
@@ -294,6 +298,7 @@ class SourceDocument:
         if self.suspicious_content and self.extraction is None:
             raise InvalidSourceDocumentError("El contenido sospechoso va con su extracción.")
         self._check_doubt()
+        self._check_duplicate()
         # Un fallido (también excluido) puede haber fallado antes o después de leerse.
         if status in _WITH_TEXT and self.failure is None and self.text_source is None:
             raise InvalidSourceDocumentError("Un documento leído sabe de dónde salió su texto.")
@@ -312,6 +317,14 @@ class SourceDocument:
             raise InvalidSourceDocumentError(msg)
         if self.status in (DocumentStatus.READY, DocumentStatus.APPROVED):
             raise InvalidSourceDocumentError("Un documento de emisor dudoso va a revisión.")
+
+    def _check_duplicate(self) -> None:
+        if self.duplicate_of is None:
+            return
+        if self.extraction is None:
+            raise InvalidSourceDocumentError("Solo un documento extraído puede ser un duplicado.")
+        if self.duplicate_of == self.id:
+            raise InvalidSourceDocumentError("Un documento no es un duplicado de sí mismo.")
 
     def _check_origin(self) -> None:
         if (
@@ -483,6 +496,8 @@ class SourceDocument:
         professional_tax_id: TaxId | None,
         kind_chosen: bool,
     ) -> Self:
+        # El posible duplicado se quita: lo leído ha cambiado y lo vuelve a
+        # buscar el caso de uso.
         doubt = None if kind_chosen else _doubt(extraction, professional_tax_id)
         reasons = review_reasons(extraction, suspicious_content, doubt)
         return replace(
@@ -493,14 +508,43 @@ class SourceDocument:
             suspicious_content=suspicious_content,
             kind_chosen=kind_chosen,
             issuer_doubt=doubt,
+            duplicate_of=None,
         )
+
+    @property
+    def is_in_review(self) -> bool:
+        """Espera al usuario, con motivos de revisión o sin ellos."""
+        return self.status in _IN_REVIEW
+
+    @property
+    def duplicate_key(self) -> str | None:
+        """Con lo que se buscan sus posibles duplicados (``duplicates.duplicate_key``)."""
+        return None if self.extraction is None else duplicate_key(self.extraction)
+
+    def with_duplicate(self, duplicate_of: SourceDocumentId | None) -> Self:
+        """Apunta su posible duplicado, o que ya no lo tiene (RF-IN-05). Fuera de revisión, nada."""
+        if not self.is_in_review:
+            return self
+        checked = replace(self, status=DocumentStatus.NEEDS_REVIEW, duplicate_of=duplicate_of)
+        if checked.review_reasons:
+            return checked
+        return replace(checked, status=DocumentStatus.READY)
+
+    @property
+    def quick_confirm(self) -> bool:
+        return allows_quick_confirm(self.status, self.origin, self.review_reasons)
 
     @property
     def review_reasons(self) -> tuple[ReviewReason, ...]:
         """Motivos de revisión de la extracción vigente, calculados con las reglas actuales."""
         if self.extraction is None:
             return ()
-        return review_reasons(self.extraction, self.suspicious_content, self.issuer_doubt)
+        return review_reasons(
+            self.extraction,
+            self.suspicious_content,
+            self.issuer_doubt,
+            duplicate=self.duplicate_of is not None,
+        )
 
     # ------------------------------------------------------------ aprobación y exclusión
 
@@ -580,6 +624,16 @@ class SourceDocument:
         if self.status not in allowed:
             msg = f"No se puede pasar desde el estado «{self.status}»."
             raise InvalidDocumentTransitionError(msg)
+
+
+def allows_quick_confirm(
+    status: DocumentStatus, origin: DocumentOrigin, reasons: tuple[ReviewReason, ...]
+) -> bool:
+    """RF-IN-06: un PDF con texto y sin ningún motivo se puede confirmar desde su resumen.
+
+    Una foto o un escaneado, nunca: el OCR puede leer mal un importe que cuadra.
+    """
+    return status is DocumentStatus.READY and origin is DocumentOrigin.PDF and not reasons
 
 
 def _doubt(extraction: Extraction, professional_tax_id: TaxId | None) -> IssuerDoubt | None:

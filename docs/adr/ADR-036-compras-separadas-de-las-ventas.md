@@ -115,7 +115,7 @@ Puntos que no venían en la propuesta y que se fijaron al escribir este ADR. Bor
 4. El total comprado no resta la retención de IRPF que pudiera traer una factura de un proveedor profesional: es base más cuota, como `total_amount` en las emitidas.
 5. Reclasificar un descartado vuelve a extraerlo con Claude, así que consume del límite de IA (ADR-028).
 
-## Lo que fijó la fase 4 (migración 0030)
+## Lo que fijó la fase 4 (migraciones 0030 y 0031)
 
 Concreta la decisión sin cambiarla:
 
@@ -126,6 +126,10 @@ Concreta la decisión sin cambiarla:
 - **Un abono** cuadra con el precio impreso en positivo o en negativo, porque el que manda es el importe.
 - **Las compras no se indexan** para la búsqueda de trabajos parecidos.
 - **Los descartados como factura o albarán de proveedor antes de la 0030** pasan a «desconocido»: ya no es un motivo de descarte. Se recuperan indicando la clase.
+- **Posible duplicado (RF-IN-05):** mismo emisor (su NIF o, si no se ha leído, su nombre), número y fecha que otro documento de la cuenta, sin mirar la clase. Cuentan los aprobados y, de los que siguen en revisión, los que se subieron antes: de dos iguales, avisa el segundo. Se busca al extraer, corregir, reabrir y aprobar, y también al abrir el detalle. No bloquea: se acepta con «No es el mismo». El contador del listado es el del último guardado: si el otro se excluye, se corrige al abrir o aprobar este.
+- **Confirmación rápida (RF-IN-06):** solo un PDF con texto y sin ningún motivo, tampoco informativo. El servidor lo comprueba otra vez al aprobar.
+- **El total del listado** suma solo facturas del proveedor y el periodo pedidos, aunque se filtre por otra clase (RN-16). Lo suma la base de datos, y una prueba lo compara con `purchase_totals`.
+- **Los proveedores entran en el diccionario de seudónimos** (ADR-030), con un tope de 10 000 como los clientes. `UnitOfWorkAccountDictionary` recibe por eso una `PurchaseUnitOfWork`.
 
 ## Verificación
 

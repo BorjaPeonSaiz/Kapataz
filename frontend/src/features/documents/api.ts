@@ -19,7 +19,7 @@ export type PendingReason = S["PendingReasonOut"];
 export type FieldLocation = S["FieldLocationOut"];
 export type CustomerCandidates = S["CustomerCandidatesOut"];
 export type UploadResult = S["UploadOut"];
-export type ApproveBody = S["ApproveRequest"];
+export type ApproveBody = Partial<S["ApproveRequest"]>;
 export type DocumentKind = S["ReclassifyRequest"]["kind"];
 
 // Ficheros por petición: 2 x 20 MB caben en el cuerpo máximo del servidor (S4-01). Más ficheros
@@ -192,7 +192,7 @@ export async function approveDocument(
   return settle(
     await api.POST("/api/documents/{document_id}/approve", {
       params: { path: { document_id: id } },
-      body,
+      body: { quick_confirm: false, ...body },
     }),
   );
 }

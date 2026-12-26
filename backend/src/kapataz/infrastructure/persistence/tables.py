@@ -884,6 +884,25 @@ class SourceDocumentRow(Base):
         # Listado de la ingesta, del más reciente al más antiguo y por páginas
         # con cursor (migración 0010).
         Index("ix_source_documents_tenant_id_uploaded_at", "tenant_id", "uploaded_at", "id"),
+        # Posible duplicado (RF-IN-05, migración 0031): de la misma cuenta.
+        ForeignKeyConstraint(
+            ["tenant_id", "duplicate_of"],
+            ["source_documents.tenant_id", "source_documents.id"],
+            name="fk_source_documents_duplicate_of",
+            ondelete="SET NULL (duplicate_of)",
+        ),
+        Index(
+            "ix_source_documents_tenant_id_duplicate_key",
+            "tenant_id",
+            "duplicate_key",
+            postgresql_where=text("duplicate_key IS NOT NULL"),
+        ),
+        Index(
+            "ix_source_documents_tenant_id_duplicate_of",
+            "tenant_id",
+            "duplicate_of",
+            postgresql_where=text("duplicate_of IS NOT NULL"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -897,6 +916,9 @@ class SourceDocumentRow(Base):
     # La clase la eligió el usuario, y si no, qué duda hay del emisor (RN-14, migración 0030).
     kind_chosen: Mapped[bool] = mapped_column(server_default=text("false"))
     issuer_doubt: Mapped[str | None] = mapped_column(String(32))
+    # sha256 de emisor, número y fecha, y el otro documento que los tiene iguales.
+    duplicate_key: Mapped[str | None] = mapped_column(CHAR(64))
+    duplicate_of: Mapped[UUID | None]
     text_source: Mapped[str | None] = mapped_column(String(16))
     discarded_as: Mapped[str | None] = mapped_column(String(32))
     failure: Mapped[str | None] = mapped_column(String(32))
@@ -1196,8 +1218,15 @@ class PurchaseDocumentRow(Base):
             "OR (number IS NOT NULL AND printed_total IS NOT NULL AND vat_row_count >= 1)",
             name="invoice_complete",
         ),
-        Index("ix_purchase_documents_tenant_id_supplier_id", "tenant_id", "supplier_id"),
-        Index("ix_purchase_documents_tenant_id_issue_date", "tenant_id", "issue_date"),
+        # El listado por páginas, con proveedor y sin él (migración 0031).
+        Index(
+            "ix_purchase_documents_tenant_id_supplier_id",
+            "tenant_id",
+            "supplier_id",
+            "issue_date",
+            "id",
+        ),
+        Index("ix_purchase_documents_tenant_id_issue_date", "tenant_id", "issue_date", "id"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)

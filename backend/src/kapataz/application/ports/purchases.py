@@ -7,13 +7,53 @@ quien pide una ``PurchaseUnitOfWork`` puede leerlas.
 """
 
 from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass, field
+from datetime import date
 from typing import Protocol
 
+from kapataz.application.ports.billing_queries import DateRange
 from kapataz.application.ports.persistence import UnitOfWork
+from kapataz.domain.billing.money import Money
 from kapataz.domain.documents.ids import SourceDocumentId
-from kapataz.domain.purchases.ids import SupplierId
-from kapataz.domain.purchases.model import PurchaseDocument
+from kapataz.domain.purchases.ids import PurchaseDocumentId, SupplierId
+from kapataz.domain.purchases.model import PurchaseDocument, PurchaseKind
 from kapataz.domain.purchases.supplier import Supplier, SupplierTaxId
+from kapataz.domain.purchases.totals import PurchaseTotals
+
+
+@dataclass(frozen=True, slots=True)
+class PurchaseCursor:
+    """Posición en el listado, de la más reciente a la más antigua: la última compra vista."""
+
+    issue_date: date
+    id: PurchaseDocumentId
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PurchaseListItem:
+    """Una compra en el listado (RF-CM-01): lo impreso, sin sus líneas."""
+
+    id: PurchaseDocumentId
+    source_document_id: SourceDocumentId
+    supplier_id: SupplierId
+    supplier_name: str = field(repr=False)
+    kind: PurchaseKind
+    number: str | None = field(repr=False)
+    issue_date: date
+    printed_total: Money | None
+
+    @property
+    def cursor(self) -> PurchaseCursor:
+        return PurchaseCursor(self.issue_date, self.id)
+
+    @property
+    def is_credit_note(self) -> bool:
+        """Abono del proveedor: una factura en negativo (RN-16)."""
+        return (
+            self.kind is PurchaseKind.INVOICE
+            and self.printed_total is not None
+            and self.printed_total < Money.zero()
+        )
 
 
 class SupplierRepository(Protocol):
@@ -33,6 +73,12 @@ class SupplierRepository(Protocol):
         """Los de nombre parecido, del más al menos, sin acentos ni mayúsculas."""
         ...
 
+    async def search(
+        self, text: str | None, *, tax_id: SupplierTaxId | None, limit: int
+    ) -> tuple[Supplier, ...]:
+        """Por orden alfabético, los que llevan ``text`` en el nombre o tienen ese NIF."""
+        ...
+
     async def list_all(self, *, limit: int) -> tuple[Supplier, ...]:
         """Del más antiguo al más reciente, para el diccionario de seudónimos (RNF-17)."""
         ...
@@ -49,6 +95,24 @@ class PurchaseRepository(Protocol):
         ...
 
     async def get_for_document(self, document_id: SourceDocumentId) -> PurchaseDocument | None: ...
+
+    async def page(
+        self,
+        *,
+        supplier_id: SupplierId | None,
+        kind: PurchaseKind | None,
+        period: DateRange | None,
+        after: PurchaseCursor | None,
+        limit: int,
+    ) -> tuple[PurchaseListItem, ...]:
+        """De la más reciente a la más antigua (``issue_date``, ``id``), con esos filtros."""
+        ...
+
+    async def totals(
+        self, *, supplier_id: SupplierId | None, period: DateRange | None
+    ) -> PurchaseTotals:
+        """Lo mismo que ``domain.purchases.totals.purchase_totals``, sumado en la base de datos."""
+        ...
 
     async def delete_for_document(self, document_id: SourceDocumentId) -> None:
         """La retira al excluir su documento (RN-08), en la misma transacción."""

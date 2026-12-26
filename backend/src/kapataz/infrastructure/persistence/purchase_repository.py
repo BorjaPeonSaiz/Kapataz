@@ -8,11 +8,25 @@ triggers de las migraciones 0028 y 0030.
 
 from uuid import uuid4
 
-from sqlalchemy import String, cast, delete, func, select, text
+from sqlalchemy import (
+    ColumnElement,
+    String,
+    and_,
+    cast,
+    delete,
+    func,
+    or_,
+    select,
+    text,
+    tuple_,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kapataz.application.ports.billing_queries import DateRange
+from kapataz.application.ports.purchases import PurchaseCursor, PurchaseListItem
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.billing.money import sum_money
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.purchases.errors import DuplicateSupplierTaxIdError
@@ -24,6 +38,8 @@ from kapataz.domain.purchases.model import (
     PurchaseVatRow,
 )
 from kapataz.domain.purchases.supplier import Supplier, SupplierTaxId
+from kapataz.domain.purchases.totals import PurchaseTotals
+from kapataz.infrastructure.persistence.like import LIKE_ESCAPE, escape_like
 from kapataz.infrastructure.persistence.tables import (
     PurchaseDocumentRow,
     PurchaseLineRow,
@@ -99,6 +115,24 @@ class SqlSupplierRepository:
             .order_by(func.similarity(key, wanted).desc(), SupplierRow.created_at, SupplierRow.id)
             .limit(limit)
         )
+        return tuple(_to_supplier(row) for row in rows)
+
+    async def search(
+        self, text: str | None, *, tax_id: SupplierTaxId | None, limit: int
+    ) -> tuple[Supplier, ...]:
+        if limit < 1:
+            msg = "Se pide al menos un proveedor."
+            raise ValueError(msg)
+        key = func.customer_name_key(SupplierRow.name)
+        query = select(SupplierRow).where(SupplierRow.tenant_id == self._scope.tenant_id)
+        if text:
+            # Como en los clientes: ix_suppliers_name_trgm.
+            pattern = func.concat("%", func.customer_name_key(cast(escape_like(text), String)), "%")
+            wanted: ColumnElement[bool] = key.like(pattern, escape=LIKE_ESCAPE)
+            if tax_id is not None:
+                wanted = or_(wanted, SupplierRow.tax_id == tax_id.value)
+            query = query.where(wanted)
+        rows = await self._session.scalars(query.order_by(key, SupplierRow.id).limit(limit))
         return tuple(_to_supplier(row) for row in rows)
 
     async def list_all(self, *, limit: int) -> tuple[Supplier, ...]:
@@ -198,6 +232,90 @@ class SqlPurchaseRepository:
             .order_by(PurchaseVatRowRow.position)
         )
         return _to_purchase(row, list(lines), list(vat_rows))
+
+    async def page(
+        self,
+        *,
+        supplier_id: SupplierId | None,
+        kind: PurchaseKind | None,
+        period: DateRange | None,
+        after: PurchaseCursor | None,
+        limit: int,
+    ) -> tuple[PurchaseListItem, ...]:
+        row = PurchaseDocumentRow
+        query = (
+            select(
+                row.id,
+                row.source_document_id,
+                row.supplier_id,
+                SupplierRow.name,
+                row.kind,
+                row.number,
+                row.issue_date,
+                row.printed_total,
+            )
+            .join(
+                SupplierRow,
+                and_(SupplierRow.tenant_id == row.tenant_id, SupplierRow.id == row.supplier_id),
+            )
+            .where(*self._filters(supplier_id, period))
+        )
+        if kind is not None:
+            query = query.where(row.kind == kind.value)
+        if after is not None:
+            query = query.where(tuple_(row.issue_date, row.id) < tuple_(after.issue_date, after.id))
+        # Los índices ix_purchase_documents_* de la migración 0031, hacia atrás.
+        rows = await self._session.execute(
+            query.order_by(row.issue_date.desc(), row.id.desc()).limit(limit)
+        )
+        return tuple(
+            PurchaseListItem(
+                id=PurchaseDocumentId(id_),
+                source_document_id=SourceDocumentId(document_id),
+                supplier_id=SupplierId(supplier),
+                supplier_name=name,
+                kind=PurchaseKind(kind_),
+                number=number,
+                issue_date=issue_date,
+                printed_total=printed_total,
+            )
+            for id_, document_id, supplier, name, kind_, number, issue_date, printed_total in rows
+        )
+
+    async def totals(
+        self, *, supplier_id: SupplierId | None, period: DateRange | None
+    ) -> PurchaseTotals:
+        row, vat = PurchaseDocumentRow, PurchaseVatRowRow
+        counted = [kind.value for kind in PurchaseKind if kind.counts_in_total]
+        # Por documento: así cada uno sale una vez, con su desglose sumado.
+        rows = await self._session.execute(
+            select(
+                row.id,
+                func.sum(vat.base),
+                func.sum(vat.tax),
+            )
+            .join(vat, and_(vat.tenant_id == row.tenant_id, vat.purchase_document_id == row.id))
+            .where(*self._filters(supplier_id, period), row.kind.in_(counted))
+            .group_by(row.id, row.issue_date)
+            .order_by(row.issue_date, row.id)
+        )
+        found = rows.all()
+        return PurchaseTotals(
+            base=sum_money(base for _, base, _ in found),
+            tax=sum_money(tax for _, _, tax in found),
+            documents=tuple(PurchaseDocumentId(id_) for id_, _, _ in found),
+        )
+
+    def _filters(
+        self, supplier_id: SupplierId | None, period: DateRange | None
+    ) -> list[ColumnElement[bool]]:
+        row = PurchaseDocumentRow
+        filters: list[ColumnElement[bool]] = [row.tenant_id == self._scope.tenant_id]
+        if supplier_id is not None:
+            filters.append(row.supplier_id == supplier_id)
+        if period is not None:
+            filters.append(row.issue_date.between(period.start, period.end))
+        return filters
 
     async def delete_for_document(self, document_id: SourceDocumentId) -> None:
         # Las líneas y el desglose se van en cascada: solo así se borran.

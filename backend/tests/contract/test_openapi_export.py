@@ -132,6 +132,13 @@ _VOICE_ROUTES = {
 }
 
 
+# Compras (Bloque 9b, docs/10 §2).
+_PURCHASE_ROUTES = {
+    ("get", "/api/purchases"),
+    ("get", "/api/suppliers"),
+}
+
+
 def _schema():
     return json.loads(_tool().OPENAPI_PATH.read_text(encoding="utf-8"))
 
@@ -160,6 +167,7 @@ def test_contrato_publica_las_rutas_de_la_ingesta():
         | _QUOTE_ROUTES
         | _BILLING_ROUTES
         | _VOICE_ROUTES
+        | _PURCHASE_ROUTES
     )
     content_of = {
         (method, path): {

@@ -3186,7 +3186,7 @@
           "documentos"
         ],
         "summary": "Aprueba el documento: el propio pasa al histórico y el de un proveedor, a compras",
-        "description": "Uno propio cuenta para las consultas de lo facturado; uno de un proveedor es una compra y no cuenta como venta (RN-14). Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con `pending_reasons` (código, gravedad y campo de cada uno; `ApprovalBlockedProblem`). Los demás 409 son un `Problem` sin extensiones.",
+        "description": "Uno propio cuenta para las consultas de lo facturado; uno de un proveedor es una compra y no cuenta como venta (RN-14). Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con `pending_reasons` (código, gravedad y campo de cada uno; `ApprovalBlockedProblem`). Con `quick_confirm`, 409 `/problemas/confirmacion-rapida-no-admitida` si hay que revisarlo. Los demás 409 son un `Problem` sin extensiones.",
         "operationId": "approve_document_api_documents__document_id__approve_post",
         "parameters": [
           {
@@ -6272,6 +6272,212 @@
         }
       }
     },
+    "/api/purchases": {
+      "get": {
+        "tags": [
+          "compras"
+        ],
+        "summary": "Las compras, de la más reciente a la más antigua, con el total del periodo",
+        "description": "Filtros por proveedor, clase y periodo (las dos fechas, incluidas, o ninguna). El total solo suma facturas, con los abonos restando (RN-16), y no depende de `kind`. Un proveedor de otra cuenta da la lista vacía, como uno que no existe. 422 `/problemas/periodo-no-valido` si falta una de las dos fechas o están al revés, y `/problemas/cursor-no-valido`.",
+        "operationId": "list_purchases_api_purchases_get",
+        "parameters": [
+          {
+            "name": "supplier_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "invoice",
+                    "delivery_note",
+                    "offer"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchasePageOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/suppliers": {
+      "get": {
+        "tags": [
+          "compras"
+        ],
+        "summary": "Busca proveedores por nombre, sin acentos ni mayúsculas, o por su NIF",
+        "description": "El nombre, por cualquier parte; el NIF, completo. Sin `q`, los primeros por orden alfabético. Como mucho 20.",
+        "operationId": "search_suppliers_api_suppliers_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierListOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/professional": {
       "get": {
         "tags": [
@@ -8732,11 +8938,12 @@
                 "falta_dato",
                 "confianza_baja",
                 "contenido_sospechoso",
-                "emisor_dudoso"
+                "emisor_dudoso",
+                "posible_duplicado"
               ]
             },
             "type": "array",
-            "maxItems": 13,
+            "maxItems": 14,
             "title": "Acknowledged",
             "description": "Motivos que se aceptan tal como están («Mantener el total tal como está»)."
           },
@@ -8765,6 +8972,12 @@
             ],
             "title": "Supplier Id",
             "description": "Como `customer_id`, con el proveedor. Solo en un documento de un proveedor."
+          },
+          "quick_confirm": {
+            "type": "boolean",
+            "title": "Quick Confirm",
+            "description": "Se confirma desde el listado, sin abrirlo. Si ya no lo admite, 409 `/problemas/confirmacion-rapida-no-admitida`.",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -10274,6 +10487,66 @@
         "title": "CustomerUpdateIn",
         "description": "La edición manda los tres datos: un campo que falta no borra nada por descuido."
       },
+      "DocumentCardOut": {
+        "properties": {
+          "issuer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuer"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "issue_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Date"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total",
+            "description": "Total impreso."
+          }
+        },
+        "type": "object",
+        "required": [
+          "issuer",
+          "number",
+          "issue_date",
+          "total"
+        ],
+        "title": "DocumentCardOut",
+        "description": "Lo leído del documento, para reconocerlo sin abrirlo (``docs/10`` §5)."
+      },
       "DocumentDetailOut": {
         "properties": {
           "id": {
@@ -10429,6 +10702,22 @@
             "title": "Review Reason Count",
             "description": "Cuántos motivos de revisión tiene (RF-IN-05), los mismos que `review_reasons` del detalle; 0 sin extracción."
           },
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentCardOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` sin extracción."
+          },
+          "quick_confirm": {
+            "type": "boolean",
+            "title": "Quick Confirm",
+            "description": "Si se puede aprobar desde el listado, sin abrirlo (RF-IN-06): un PDF con texto y sin ningún motivo de revisión."
+          },
           "text_source": {
             "anyOf": [
               {
@@ -10509,6 +10798,19 @@
             ],
             "title": "Issuer Doubt",
             "description": "Por qué no está claro si es propio o de un proveedor (RN-14). Se resuelve eligiendo la clase al corregir."
+          },
+          "duplicate_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duplicate Of",
+            "description": "Otro documento con el mismo emisor, número y fecha (RF-IN-05). Si no es el mismo, se acepta el motivo `posible_duplicado` al aprobar."
           }
         },
         "type": "object",
@@ -10526,13 +10828,16 @@
           "failure_message",
           "failure_retriable",
           "review_reason_count",
+          "card",
+          "quick_confirm",
           "text_source",
           "review_reasons",
           "suspicious_content",
           "extraction",
           "customer",
           "supplier",
-          "issuer_doubt"
+          "issuer_doubt",
+          "duplicate_of"
         ],
         "title": "DocumentDetailOut"
       },
@@ -10719,6 +11024,22 @@
             "minimum": 0.0,
             "title": "Review Reason Count",
             "description": "Cuántos motivos de revisión tiene (RF-IN-05), los mismos que `review_reasons` del detalle; 0 sin extracción."
+          },
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentCardOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` sin extracción."
+          },
+          "quick_confirm": {
+            "type": "boolean",
+            "title": "Quick Confirm",
+            "description": "Si se puede aprobar desde el listado, sin abrirlo (RF-IN-06): un PDF con texto y sin ningún motivo de revisión."
           }
         },
         "type": "object",
@@ -10735,7 +11056,9 @@
           "failure",
           "failure_message",
           "failure_retriable",
-          "review_reason_count"
+          "review_reason_count",
+          "card",
+          "quick_confirm"
         ],
         "title": "DocumentSummaryOut",
         "description": "Un documento del listado: estado, motivos de descarte o de fallo y cuántos avisos tiene.\n\nUn documento excluido conserva el motivo de descarte o de fallo con el que\nllegó, para enseñarlo y para volver a ese estado al reabrirlo."
@@ -14681,6 +15004,173 @@
         ],
         "title": "ProposedReferenceOut"
       },
+      "PurchasePageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseSummaryOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "`null` en la última página."
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseTotalsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Del proveedor y el periodo pedidos, sea cual sea la clase. `null` en las páginas siguientes: no cambia."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor",
+          "totals"
+        ],
+        "title": "PurchasePageOut"
+      },
+      "PurchaseSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id",
+            "description": "Su documento, con el original (`/api/documents/{id}`)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "invoice",
+              "delivery_note",
+              "offer"
+            ],
+            "title": "Kind"
+          },
+          "supplier": {
+            "$ref": "#/components/schemas/PurchaseSupplierOut"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "issue_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Issue Date"
+          },
+          "printed_total": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Total",
+            "description": "Total impreso; un albarán sin valorar no lo trae."
+          },
+          "is_credit_note": {
+            "type": "boolean",
+            "title": "Is Credit Note",
+            "description": "Abono: factura en negativo, que resta del total (RN-16)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "document_id",
+          "kind",
+          "supplier",
+          "number",
+          "issue_date",
+          "printed_total",
+          "is_credit_note"
+        ],
+        "title": "PurchaseSummaryOut"
+      },
+      "PurchaseSupplierOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PurchaseSupplierOut"
+      },
+      "PurchaseTotalsOut": {
+        "properties": {
+          "base": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Base"
+          },
+          "tax": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Tax"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,2})?$",
+            "title": "Total",
+            "description": "Base más cuota; la retención de IRPF no resta."
+          },
+          "invoice_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Invoice Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "base",
+          "tax",
+          "total",
+          "invoice_count"
+        ],
+        "title": "PurchaseTotalsOut",
+        "description": "Lo comprado en el periodo: solo facturas, con los abonos restando (RN-16)."
+      },
       "QuoteAdvanceIn": {
         "properties": {
           "reverse_charge": {
@@ -16512,7 +17002,8 @@
               "falta_dato",
               "confianza_baja",
               "contenido_sospechoso",
-              "emisor_dudoso"
+              "emisor_dudoso",
+              "posible_duplicado"
             ],
             "title": "Code"
           },
@@ -16722,6 +17213,22 @@
         "title": "SupplierCandidatesOut",
         "description": "RF-CM-02: el proveedor con el mismo NIF y los parecidos por nombre."
       },
+      "SupplierListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierSummaryOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "SupplierListOut"
+      },
       "SupplierOut": {
         "properties": {
           "id": {
@@ -16765,6 +17272,38 @@
           "address"
         ],
         "title": "SupplierOut"
+      },
+      "SupplierSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id",
+            "description": "Distingue a dos proveedores con el mismo nombre."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "tax_id"
+        ],
+        "title": "SupplierSummaryOut"
       },
       "SuspiciousContentOut": {
         "properties": {
@@ -17323,7 +17862,8 @@
               "falta_dato",
               "confianza_baja",
               "contenido_sospechoso",
-              "emisor_dudoso"
+              "emisor_dudoso",
+              "posible_duplicado"
             ],
             "title": "Code",
             "type": "string"

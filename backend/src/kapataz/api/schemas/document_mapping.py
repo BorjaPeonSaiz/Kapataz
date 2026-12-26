@@ -17,6 +17,7 @@ from kapataz.api.schemas.cursor import InvalidCursorError
 from kapataz.api.schemas.documents import (
     CorrectionRequest,
     CustomerOut,
+    DocumentCardOut,
     DocumentDetailOut,
     DocumentProgressOut,
     DocumentSummaryOut,
@@ -79,6 +80,17 @@ def summary_out(summary: DocumentSummary | SourceDocument) -> DocumentSummaryOut
         failure_message=None if failure is None else failure.message,
         failure_retriable=None if failure is None else failure.is_retriable,
         review_reason_count=len(summary.review_reasons),
+        card=None if summary.extraction is None else _card_out(summary.extraction),
+        quick_confirm=summary.quick_confirm,
+    )
+
+
+def _card_out(extraction: Extraction) -> DocumentCardOut:
+    return DocumentCardOut(
+        issuer=extraction.issuer.name.value,
+        number=extraction.number.value,
+        issue_date=extraction.issue_date.value,
+        total=_money_text(extraction.total.value),
     )
 
 
@@ -96,6 +108,7 @@ def detail_out(view: DocumentView) -> DocumentDetailOut:
         customer=None if view.customer is None else customer_out(view.customer),
         supplier=None if view.supplier is None else supplier_out(view.supplier),
         issuer_doubt=None if document.issuer_doubt is None else document.issuer_doubt.value,
+        duplicate_of=document.duplicate_of,
     )
 
 

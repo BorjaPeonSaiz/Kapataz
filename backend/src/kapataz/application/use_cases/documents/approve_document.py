@@ -4,7 +4,8 @@ Uno propio pasa al histórico de ventas; uno de un proveedor, a las compras. Son
 caminos distintos a propósito (RN-14). Una transacción, con el documento
 bloqueado:
 
-1. El dominio aprueba: vuelve a calcular los motivos de revisión y exige que
+1. Se busca otra vez un posible duplicado (RF-IN-05) y el dominio aprueba:
+   vuelve a calcular los motivos de revisión y exige que
    no quede ninguno que bloquee ni ninguno sin aceptar (``acknowledged``). De
    ahí sale el histórico, de solo lectura y sin serie, contador ni registro
    de facturación (RN-F-08).
@@ -26,6 +27,10 @@ Con un documento de un proveedor, lo mismo con su proveedor (RF-CM-02), cuyo
 NIF puede ser extranjero, y sin el último paso: las compras no entran en la
 búsqueda de trabajos parecidos (RN-14).
 
+Con ``quick`` (confirmar desde el resumen, sin abrir la revisión), solo vale
+para un PDF con texto y sin ningún motivo. Se vuelve a comprobar aquí: el
+documento puede haber cambiado en otra pestaña.
+
 Aprobar cambia los datos de la cuenta: hace falta la suscripción activa (RN-12).
 """
 
@@ -40,8 +45,10 @@ from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.use_cases.documents.common import (
     CustomerMismatchError,
     CustomerNotFoundError,
+    QuickConfirmNotAllowedError,
     SupplierMismatchError,
     SupplierNotFoundError,
+    check_duplicate,
     document_for_update,
     require_active_subscription,
 )
@@ -72,12 +79,15 @@ class ApproveDocument:
         acknowledged: frozenset[ReviewReasonCode] = frozenset(),
         customer_id: CustomerId | None = None,
         supplier_id: SupplierId | None = None,
+        quick: bool = False,
     ) -> SourceDocument:
         await require_active_subscription(self._subscriptions, tenant_id)
         now = self._clock.now()
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
-            document = await document_for_update(uow, document_id)
+            document = await check_duplicate(uow, await document_for_update(uow, document_id))
+            if quick and not document.quick_confirm:
+                raise QuickConfirmNotAllowedError("Este documento hay que revisarlo.")
             if document.kind is not None and document.kind.is_supplier:
                 if customer_id is not None:
                     raise CustomerMismatchError("Una compra no se enlaza con un cliente.")

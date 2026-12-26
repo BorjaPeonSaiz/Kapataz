@@ -31,6 +31,8 @@ export function summary(id: string, over: Partial<DocumentSummary> = {}): Docume
     failure_message: null,
     failure_retriable: null,
     review_reason_count: 0,
+    card: null,
+    quick_confirm: false,
     ...over,
   };
 }
@@ -44,6 +46,7 @@ export function detail(over: Partial<DocumentDetail> = {}): DocumentDetail {
     customer: null,
     supplier: null,
     issuer_doubt: null,
+    duplicate_of: null,
     extraction: {
       id: "e1111111-1111-4111-8111-111111111111",
       origin: "model",

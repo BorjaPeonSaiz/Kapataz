@@ -33,6 +33,7 @@ from uuid import uuid4
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.use_cases.documents.common import (
+    check_duplicate,
     document_for_update,
     professional_tax_id,
     require_active_subscription,
@@ -150,6 +151,7 @@ class CorrectExtraction:
                 professional_tax_id=await professional_tax_id(uow),
                 kind_chosen=correction.kind is not None,
             )
+            corrected = await check_duplicate(uow, corrected)
             await uow.documents.save(corrected)
             await uow.commit()
         return corrected

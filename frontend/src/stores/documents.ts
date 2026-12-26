@@ -211,6 +211,7 @@ export const useDocumentsStore = defineStore("documents", () => {
       discard_reason: p.status === current.status ? current.discard_reason : null,
       failure_message: p.status === current.status ? current.failure_message : null,
       failure_retriable: p.status === current.status ? current.failure_retriable : null,
+      quick_confirm: p.status === current.status && current.quick_confirm,
     };
   }
 
@@ -230,6 +231,8 @@ export const useDocumentsStore = defineStore("documents", () => {
       failure_message: d.failure_message,
       failure_retriable: d.failure_retriable,
       review_reason_count: d.review_reason_count,
+      card: d.card,
+      quick_confirm: d.quick_confirm,
     };
     const idx = items.value.findIndex((i) => i.id === d.id);
     const matches = filter.value.length === 0 || filter.value.includes(d.status);

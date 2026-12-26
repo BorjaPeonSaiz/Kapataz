@@ -335,7 +335,7 @@ export interface paths {
         put?: never;
         /**
          * Aprueba el documento: el propio pasa al histórico y el de un proveedor, a compras
-         * @description Uno propio cuenta para las consultas de lo facturado; uno de un proveedor es una compra y no cuenta como venta (RN-14). Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con `pending_reasons` (código, gravedad y campo de cada uno; `ApprovalBlockedProblem`). Los demás 409 son un `Problem` sin extensiones.
+         * @description Uno propio cuenta para las consultas de lo facturado; uno de un proveedor es una compra y no cuenta como venta (RN-14). Con motivos pendientes responde 409 `/problemas/aprobacion-bloqueada` con `pending_reasons` (código, gravedad y campo de cada uno; `ApprovalBlockedProblem`). Con `quick_confirm`, 409 `/problemas/confirmacion-rapida-no-admitida` si hay que revisarlo. Los demás 409 son un `Problem` sin extensiones.
          */
         post: operations["approve_document_api_documents__document_id__approve_post"];
         delete?: never;
@@ -948,6 +948,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Las compras, de la más reciente a la más antigua, con el total del periodo
+         * @description Filtros por proveedor, clase y periodo (las dos fechas, incluidas, o ninguna). El total solo suma facturas, con los abonos restando (RN-16), y no depende de `kind`. Un proveedor de otra cuenta da la lista vacía, como uno que no existe. 422 `/problemas/periodo-no-valido` si falta una de las dos fechas o están al revés, y `/problemas/cursor-no-valido`.
+         */
+        get: operations["list_purchases_api_purchases_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Busca proveedores por nombre, sin acentos ni mayúsculas, o por su NIF
+         * @description El nombre, por cualquier parte; el NIF, completo. Sin `q`, los primeros por orden alfabético. Como mucho 20.
+         */
+        get: operations["search_suppliers_api_suppliers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/professional": {
         parameters: {
             query?: never;
@@ -1441,7 +1481,7 @@ export interface components {
              * Acknowledged
              * @description Motivos que se aceptan tal como están («Mantener el total tal como está»).
              */
-            acknowledged?: ("linea_no_cuadra" | "base_no_cuadra" | "cuota_iva_no_cuadra" | "retencion_no_cuadra" | "total_no_cuadra" | "garantia_no_cuadra" | "liquido_no_cuadra" | "falta_nif_cliente" | "nif_no_valido" | "falta_dato" | "confianza_baja" | "contenido_sospechoso" | "emisor_dudoso")[];
+            acknowledged?: ("linea_no_cuadra" | "base_no_cuadra" | "cuota_iva_no_cuadra" | "retencion_no_cuadra" | "total_no_cuadra" | "garantia_no_cuadra" | "liquido_no_cuadra" | "falta_nif_cliente" | "nif_no_valido" | "falta_dato" | "confianza_baja" | "contenido_sospechoso" | "emisor_dudoso" | "posible_duplicado")[];
             /**
              * Customer Id
              * @description Cliente existente con el que enlazar (fusión propuesta confirmada). Null: el del NIF del documento o uno nuevo. Solo en un documento propio.
@@ -1452,6 +1492,12 @@ export interface components {
              * @description Como `customer_id`, con el proveedor. Solo en un documento de un proveedor.
              */
             supplier_id?: string | null;
+            /**
+             * Quick Confirm
+             * @description Se confirma desde el listado, sin abrirlo. Si ya no lo admite, 409 `/problemas/confirmacion-rapida-no-admitida`.
+             * @default false
+             */
+            quick_confirm: boolean;
         };
         /**
          * BalanceOut
@@ -2057,6 +2103,23 @@ export interface components {
              */
             lock_version: number;
         };
+        /**
+         * DocumentCardOut
+         * @description Lo leído del documento, para reconocerlo sin abrirlo (``docs/10`` §5).
+         */
+        DocumentCardOut: {
+            /** Issuer */
+            issuer: string | null;
+            /** Number */
+            number: string | null;
+            /** Issue Date */
+            issue_date: string | null;
+            /**
+             * Total
+             * @description Total impreso.
+             */
+            total: string | null;
+        };
         /** DocumentDetailOut */
         DocumentDetailOut: {
             /**
@@ -2113,6 +2176,13 @@ export interface components {
              * @description Cuántos motivos de revisión tiene (RF-IN-05), los mismos que `review_reasons` del detalle; 0 sin extracción.
              */
             review_reason_count: number;
+            /** @description `null` sin extracción. */
+            card: components["schemas"]["DocumentCardOut"] | null;
+            /**
+             * Quick Confirm
+             * @description Si se puede aprobar desde el listado, sin abrirlo (RF-IN-06): un PDF con texto y sin ningún motivo de revisión.
+             */
+            quick_confirm: boolean;
             /** Text Source */
             text_source: ("pdf_text" | "ocr") | null;
             /** Review Reasons */
@@ -2129,6 +2199,11 @@ export interface components {
              * @description Por qué no está claro si es propio o de un proveedor (RN-14). Se resuelve eligiendo la clase al corregir.
              */
             issuer_doubt: ("no_professional_tax_id" | "issuer_tax_id_missing" | "issuer_tax_id_not_valid" | "issuer_is_not_professional" | "issuer_is_professional" | "recipient_is_not_professional") | null;
+            /**
+             * Duplicate Of
+             * @description Otro documento con el mismo emisor, número y fecha (RF-IN-05). Si no es el mismo, se acepta el motivo `posible_duplicado` al aprobar.
+             */
+            duplicate_of: string | null;
         };
         /** DocumentPageOut */
         DocumentPageOut: {
@@ -2202,6 +2277,13 @@ export interface components {
              * @description Cuántos motivos de revisión tiene (RF-IN-05), los mismos que `review_reasons` del detalle; 0 sin extracción.
              */
             review_reason_count: number;
+            /** @description `null` sin extracción. */
+            card: components["schemas"]["DocumentCardOut"] | null;
+            /**
+             * Quick Confirm
+             * @description Si se puede aprobar desde el listado, sin abrirlo (RF-IN-06): un PDF con texto y sin ningún motivo de revisión.
+             */
+            quick_confirm: boolean;
         };
         /** DoneLineIn */
         DoneLineIn: {
@@ -3663,6 +3745,82 @@ export interface components {
             /** Number */
             number: string | null;
         };
+        /** PurchasePageOut */
+        PurchasePageOut: {
+            /** Items */
+            items: components["schemas"]["PurchaseSummaryOut"][];
+            /**
+             * Next Cursor
+             * @description `null` en la última página.
+             */
+            next_cursor: string | null;
+            /** @description Del proveedor y el periodo pedidos, sea cual sea la clase. `null` en las páginas siguientes: no cambia. */
+            totals: components["schemas"]["PurchaseTotalsOut"] | null;
+        };
+        /** PurchaseSummaryOut */
+        PurchaseSummaryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Document Id
+             * Format: uuid
+             * @description Su documento, con el original (`/api/documents/{id}`).
+             */
+            document_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "invoice" | "delivery_note" | "offer";
+            supplier: components["schemas"]["PurchaseSupplierOut"];
+            /** Number */
+            number: string | null;
+            /**
+             * Issue Date
+             * Format: date
+             */
+            issue_date: string;
+            /**
+             * Printed Total
+             * @description Total impreso; un albarán sin valorar no lo trae.
+             */
+            printed_total: string | null;
+            /**
+             * Is Credit Note
+             * @description Abono: factura en negativo, que resta del total (RN-16).
+             */
+            is_credit_note: boolean;
+        };
+        /** PurchaseSupplierOut */
+        PurchaseSupplierOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * PurchaseTotalsOut
+         * @description Lo comprado en el periodo: solo facturas, con los abonos restando (RN-16).
+         */
+        PurchaseTotalsOut: {
+            /** Base */
+            base: string;
+            /** Tax */
+            tax: string;
+            /**
+             * Total
+             * @description Base más cuota; la retención de IRPF no resta.
+             */
+            total: string;
+            /** Invoice Count */
+            invoice_count: number;
+        };
         /**
          * QuoteAdvanceIn
          * @description El cliente ha pagado algo antes de empezar.
@@ -4425,7 +4583,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "linea_no_cuadra" | "base_no_cuadra" | "cuota_iva_no_cuadra" | "retencion_no_cuadra" | "total_no_cuadra" | "garantia_no_cuadra" | "liquido_no_cuadra" | "falta_nif_cliente" | "nif_no_valido" | "falta_dato" | "confianza_baja" | "contenido_sospechoso" | "emisor_dudoso";
+            code: "linea_no_cuadra" | "base_no_cuadra" | "cuota_iva_no_cuadra" | "retencion_no_cuadra" | "total_no_cuadra" | "garantia_no_cuadra" | "liquido_no_cuadra" | "falta_nif_cliente" | "nif_no_valido" | "falta_dato" | "confianza_baja" | "contenido_sospechoso" | "emisor_dudoso" | "posible_duplicado";
             /**
              * Severity
              * @enum {string}
@@ -4502,6 +4660,11 @@ export interface components {
             /** Similar */
             similar: components["schemas"]["SupplierOut"][];
         };
+        /** SupplierListOut */
+        SupplierListOut: {
+            /** Items */
+            items: components["schemas"]["SupplierSummaryOut"][];
+        };
         /** SupplierOut */
         SupplierOut: {
             /**
@@ -4518,6 +4681,21 @@ export interface components {
             tax_id: string | null;
             /** Address */
             address: string | null;
+        };
+        /** SupplierSummaryOut */
+        SupplierSummaryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Tax Id
+             * @description Distingue a dos proveedores con el mismo nombre.
+             */
+            tax_id: string | null;
         };
         /** SuspiciousContentOut */
         SuspiciousContentOut: {
@@ -4712,7 +4890,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "linea_no_cuadra" | "base_no_cuadra" | "cuota_iva_no_cuadra" | "retencion_no_cuadra" | "total_no_cuadra" | "garantia_no_cuadra" | "liquido_no_cuadra" | "falta_nif_cliente" | "nif_no_valido" | "falta_dato" | "confianza_baja" | "contenido_sospechoso" | "emisor_dudoso";
+            code: "linea_no_cuadra" | "base_no_cuadra" | "cuota_iva_no_cuadra" | "retencion_no_cuadra" | "total_no_cuadra" | "garantia_no_cuadra" | "liquido_no_cuadra" | "falta_nif_cliente" | "nif_no_valido" | "falta_dato" | "confianza_baja" | "contenido_sospechoso" | "emisor_dudoso" | "posible_duplicado";
             /**
              * Severity
              * @enum {string}
@@ -8576,6 +8754,91 @@ export interface operations {
             };
             /** @description Sin tiempo o sin sitio (consulta-sin-tiempo, voz-ocupada); no se ha guardado nada */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_purchases_api_purchases_get: {
+        parameters: {
+            query?: {
+                supplier_id?: string | null;
+                kind?: ("invoice" | "delivery_note" | "offer") | null;
+                from?: string | null;
+                to?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchasePageOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_suppliers_api_suppliers_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierListOut"];
+                };
+            };
+            /** @description Sin sesión o credenciales incorrectas */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos no válidos */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

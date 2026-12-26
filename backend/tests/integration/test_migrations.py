@@ -12,9 +12,12 @@ from alembic.migration import MigrationContext
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from kapataz.domain.documents.duplicates import duplicate_key
 from kapataz.infrastructure.persistence.tables import Base
+from tests.documents_api_support import model_supplier_extraction
 from tests.integration.conftest import OWNER_ROLE, run_alembic
 from tests.support import START
+from tests.unit.domain.document_factories import SUPPLIER_NIF, none, ok, party
 
 
 async def _tables(db) -> set[str]:
@@ -1210,3 +1213,99 @@ def test_la_0030_no_se_deshace_con_documentos_de_proveedor(create_database):
     assert getattr(failure.value.orig, "sqlstate", None) == "KZF00"
     version = asyncio.run(_owner_sql(db, ("SELECT version_num FROM alembic_version", {})))
     assert version == [("0030_compras_confirmadas",)]
+
+
+# ------------------------------------- posible duplicado y listado de compras (migración 0031)
+
+
+_LISTING_INDEXES = (
+    "SELECT indexdef FROM pg_indexes WHERE tablename = 'purchase_documents' "
+    "AND indexname LIKE 'ix\\_purchase\\_documents\\_%' ORDER BY indexname"
+)
+
+
+def _extracted_document(tenant_id, extraction):
+    """Un documento listo con los cuatro campos de los que sale su clave, como los guarda la app."""
+    document_id, insert = _document(tenant_id, "read", text_source="pdf_text", origin="pdf")
+    issuer = extraction.issuer
+    issued = extraction.issue_date.value
+    values = {
+        "issuer.name": issuer.name.value,
+        "issuer.tax_id": issuer.tax_id.value,
+        "number": extraction.number.value,
+        "issue_date": None if issued is None else issued.isoformat(),
+    }
+    ids = {"id": extraction.id, "tenant": tenant_id, "document": document_id}
+    return document_id, [
+        insert,
+        (
+            (
+                "INSERT INTO extractions (id, tenant_id, source_document_id, origin, kind, "
+                "field_count, created_at) VALUES (:id, :tenant, :document, 'model', "
+                "'factura_proveedor', 4, now())"
+            ),
+            ids,
+        ),
+        *(
+            (
+                (
+                    "INSERT INTO extraction_fields (tenant_id, extraction_id, path, value, "
+                    "confidence) VALUES (:tenant, :id, :path, :value, 'high')"
+                ),
+                {"tenant": tenant_id, "id": extraction.id, "path": path, "value": value},
+            )
+            for path, value in values.items()
+        ),
+        (
+            (
+                "UPDATE source_documents SET status = 'ready', kind = 'factura_proveedor', "
+                "current_extraction_id = :id WHERE id = :document"
+            ),
+            {"id": extraction.id, "document": document_id},
+        ),
+    ]
+
+
+@pytest.mark.req("RF-IN-05")
+def test_la_0031_calcula_la_misma_clave_que_el_dominio_y_se_deshace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0030_compras_confirmadas")))
+    before = asyncio.run(_owner_sql(db, (_LISTING_INDEXES, {})))
+    tenant_id = uuid4()
+    extractions = [
+        model_supplier_extraction(),
+        model_supplier_extraction(issuer=party("Otro", f"ES{SUPPLIER_NIF}"), number=ok("F 9 / a")),
+        model_supplier_extraction(issuer=party("Suministros  PÉREZ", None)),
+        model_supplier_extraction(issuer=party("Fournitures", "FR12345678901")),
+        model_supplier_extraction(number=none()),
+        model_supplier_extraction(issuer=party(None, None)),
+        model_supplier_extraction(issue_date=none()),
+    ]
+    documents = [_extracted_document(tenant_id, extraction) for extraction in extractions]
+    asyncio.run(
+        _owner_sql(
+            db,
+            _insert_tenant(tenant_id, "standard", None),
+            *(statement for _, statements in documents for statement in statements),
+        )
+    )
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0031_posible_duplicado")))
+
+    rows = asyncio.run(
+        _owner_sql(db, ("SELECT id, duplicate_key, duplicate_of FROM source_documents", {}))
+    )
+    assert {row[0]: row[1] for row in rows} == {
+        document_id: duplicate_key(extraction)
+        for (document_id, _), extraction in zip(documents, extractions, strict=True)
+    }
+    assert {row[2] for row in rows} == {None}
+    listing = [row[0] for row in asyncio.run(_owner_sql(db, (_LISTING_INDEXES, {})))]
+    assert [str(definition).rsplit("(", 1)[1] for definition in listing] == [
+        "tenant_id, issue_date, id)",
+        "tenant_id, supplier_id, issue_date, id)",
+    ]
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0030_compras_confirmadas")))
+    assert asyncio.run(_owner_sql(db, (_LISTING_INDEXES, {}))) == before
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))

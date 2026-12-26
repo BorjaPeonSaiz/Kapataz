@@ -74,6 +74,7 @@ export default {
       customerTaxIdTaken: "Ya tienes un cliente con ese NIF.",
       supplierNotFound: "No encontramos ese proveedor.",
       supplierMismatch: "El documento trae el NIF de otro proveedor.",
+      quickConfirmNotAllowed: "Este documento ha cambiado. Ábrelo y revísalo antes de confirmarlo.",
       supplierInvalid: "Los datos del proveedor no son válidos.",
       supplierTaxIdTaken: "Ya tienes un proveedor con ese NIF. Vuelve a intentarlo.",
       purchaseInvalid: "Faltan datos para guardar la compra.",
@@ -717,6 +718,9 @@ export default {
         "Uno de los NIF no parece válido (el dígito de control no sale). Compáralo con el documento.",
       emisor_dudoso:
         "No está claro si este documento es tuyo o de un proveedor. Comprueba el NIF de quien lo emite y el tuyo en «Mis datos».",
+      posible_duplicado:
+        "Ya tienes otro documento del mismo emisor, con el mismo número y la misma fecha. Si es el mismo, exclúyelo.",
+      posible_duplicadoKeep: "No es el mismo",
       falta_dato: "Falta {field}. Complétalo para poder aprobar el documento.",
       falta_datoGeneric:
         "Falta un dato imprescindible. Complétalo para poder aprobar el documento.",

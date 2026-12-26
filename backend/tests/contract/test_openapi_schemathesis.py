@@ -595,9 +595,15 @@ def test_documentos_cumplen_el_contrato_en_su_camino_feliz(
     values = {**call(bought, "GET")["extraction"]["values"], "kind": "factura_proveedor"}
     assert call(bought, "PUT", "/extraction", body=values)["status"] == "ready"
     call(bought, "GET", "/supplier-candidates")
-    purchase = call(bought, "POST", "/approve", body={})
+    purchase = call(bought, "POST", "/approve", body={"quick_confirm": True})
     assert purchase["supplier"]["name"] == "Suministros Ejemplo"
     assert purchase["customer"] is None
+    listed = _call(
+        api_schema, session, "GET", "/api/purchases", query={"kind": "invoice", "limit": 1}
+    )
+    assert listed["items"][0]["document_id"] == bought
+    found = _call(api_schema, session, "GET", "/api/suppliers", query={"q": "suministros"})
+    assert found["items"][0]["id"] == purchase["supplier"]["id"]
     assert call(bought, "POST", "/exclude")["status"] == "excluded"
 
     failed = upload()

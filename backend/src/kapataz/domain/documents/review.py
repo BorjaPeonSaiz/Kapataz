@@ -91,6 +91,7 @@ class ReviewReasonCode(StrEnum):
     LOW_CONFIDENCE = "confianza_baja"
     SUSPICIOUS_CONTENT = "contenido_sospechoso"
     UNCERTAIN_ISSUER = "emisor_dudoso"
+    POSSIBLE_DUPLICATE = "posible_duplicado"
 
     @property
     def severity(self) -> ReviewSeverity:
@@ -193,11 +194,14 @@ def review_reasons(
     extraction: Extraction,
     suspicious_content: Iterable[SuspiciousContent] = (),
     doubt: IssuerDoubt | None = None,
+    *,
+    duplicate: bool = False,
 ) -> tuple[ReviewReason, ...]:
     """Todos los motivos de un documento, de los que bloquean a los informativos."""
     return (
         *issuer_reasons(doubt),
         *data_reasons(extraction),
+        *duplicate_reasons(duplicate=duplicate),
         *suspicious_content_reasons(suspicious_content),
         *arithmetic_reasons(extraction),
         *tax_id_reasons(extraction),
@@ -646,6 +650,21 @@ def tax_id_reasons(extraction: Extraction) -> tuple[ReviewReason, ...]:
                 ),
             )
     return tuple(reasons)
+
+
+# ------------------------------------------------------------ posible duplicado (RF-IN-05)
+
+
+def duplicate_reasons(*, duplicate: bool) -> tuple[ReviewReason, ...]:
+    """Se acepta con «No es el mismo»; si lo es, el usuario excluye uno de los dos."""
+    if not duplicate:
+        return ()
+    return (
+        ReviewReason(
+            code=ReviewReasonCode.POSSIBLE_DUPLICATE,
+            detail="ya tienes otro documento con el mismo emisor, número y fecha",
+        ),
+    )
 
 
 # ------------------------------------------------------------ emisor dudoso (RN-14)

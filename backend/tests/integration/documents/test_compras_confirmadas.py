@@ -18,6 +18,7 @@ from kapataz.application.ports.ingestion import ExtractedDocument
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.extraction import DocumentKind
+from kapataz.domain.documents.review import ReviewReasonCode
 from kapataz.domain.documents.source_document import TextSource
 from kapataz.domain.purchases.confirmation import purchase_from
 from kapataz.domain.purchases.errors import DuplicateSupplierTaxIdError
@@ -225,13 +226,15 @@ def test_dos_aprobaciones_a_la_vez_no_crean_dos_veces_el_proveedor(app_factory, 
         asyncio.run(add_in_review(app_factory, tenant_id, DocumentKind.SUPPLIER_INVOICE))
         for _ in range(2)
     ]
-    approve = ApproveDocument(app_factory, FrozenClock(SEED_AT), FakeSubscriptions())
+    use_case = ApproveDocument(app_factory, FrozenClock(SEED_AT), FakeSubscriptions())
+    # Son el mismo documento dos veces (RF-IN-05): se acepta para poder aprobarlos.
+    known = frozenset({ReviewReasonCode.POSSIBLE_DUPLICATE})
+
+    def approve(document):
+        return use_case.execute(tenant_id, document.id, acknowledged=known)
 
     async def both():
-        return await asyncio.gather(
-            *(approve.execute(tenant_id, document.id) for document in documents),
-            return_exceptions=True,
-        )
+        return await asyncio.gather(*map(approve, documents), return_exceptions=True)
 
     results = asyncio.run(both())
 
@@ -239,7 +242,7 @@ def test_dos_aprobaciones_a_la_vez_no_crean_dos_veces_el_proveedor(app_factory, 
     for document, result in zip(documents, results, strict=True):
         if isinstance(result, BaseException):
             assert isinstance(result, DuplicateSupplierTaxIdError)
-            asyncio.run(approve.execute(tenant_id, document.id))
+            asyncio.run(approve(document))
     assert _count(database, tenant_id, "suppliers") == 1
     assert _count(database, tenant_id, "purchase_documents") == 2
 

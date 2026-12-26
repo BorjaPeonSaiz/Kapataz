@@ -22,6 +22,7 @@ from kapataz.domain.documents.source_document import (
     FailureReason,
     OtherDocumentKind,
     SourceDocument,
+    allows_quick_confirm,
 )
 from kapataz.domain.redaction import masked_repr, name_repr
 
@@ -47,10 +48,11 @@ class DocumentProgress:
 class DocumentSummary:
     """Un documento en el listado de la ingesta: su estado y cuántos motivos de revisión tiene.
 
-    ``extraction``, ``suspicious_content`` e ``issuer_doubt`` son la extracción
-    vigente, lo sospechoso que se encontró y la duda del emisor, para contar
-    los motivos de revisión con las mismas reglas que el detalle (``review_reasons``).
-    El repositorio las carga para toda la página de una vez, nunca documento a documento.
+    ``extraction``, ``suspicious_content``, ``issuer_doubt`` y ``duplicate_of``
+    son la extracción vigente, lo sospechoso que se encontró, la duda del emisor
+    y su posible duplicado, para contar los motivos de revisión con las mismas
+    reglas que el detalle (``review_reasons``) y resumirlo en su tarjeta. El
+    repositorio las carga para toda la página de una vez, nunca una a una.
     """
 
     id: SourceDocumentId
@@ -65,6 +67,7 @@ class DocumentSummary:
     suspicious_content: tuple[SuspiciousContent, ...] = ()
     origin: DocumentOrigin = DocumentOrigin.PDF
     issuer_doubt: IssuerDoubt | None = None
+    duplicate_of: SourceDocumentId | None = None
 
     def __repr__(self) -> str:
         # Mismo criterio que ``SourceDocument``: el nombre del fichero, con la inicial.
@@ -75,7 +78,16 @@ class DocumentSummary:
         """Los motivos que enseñaría el detalle ahora; sin extracción, ninguno."""
         if self.extraction is None:
             return ()
-        return review_reasons(self.extraction, self.suspicious_content, self.issuer_doubt)
+        return review_reasons(
+            self.extraction,
+            self.suspicious_content,
+            self.issuer_doubt,
+            duplicate=self.duplicate_of is not None,
+        )
+
+    @property
+    def quick_confirm(self) -> bool:
+        return allows_quick_confirm(self.status, self.origin, self.review_reasons)
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,6 +125,14 @@ class SourceDocumentRepository(Protocol):
         ...
 
     async def find_by_hash(self, content_hash: ContentHash) -> SourceDocument | None: ...
+
+    async def find_duplicate(self, document: SourceDocument) -> SourceDocumentId | None:
+        """Otro documento con el mismo emisor, número y fecha (RF-IN-05), o None.
+
+        Solo cuentan los aprobados y, de los que siguen en revisión, los que se
+        subieron antes: así, de dos iguales sin aprobar, avisa el segundo.
+        """
+        ...
 
     async def save(self, document: SourceDocument) -> None:
         """Guarda el estado. Si la extracción vigente es nueva, la inserta con sus campos.

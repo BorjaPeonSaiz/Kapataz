@@ -11,6 +11,7 @@ de la cuenta: hace falta la suscripción activa (RN-12).
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.use_cases.documents.common import (
+    check_duplicate,
     document_for_update,
     require_active_subscription,
 )
@@ -29,6 +30,7 @@ class ReopenDocument:
         async with self._uow_factory() as uow:
             await uow.set_tenant(tenant_id)
             reopened = (await document_for_update(uow, document_id)).reopen()
+            reopened = await check_duplicate(uow, reopened)
             await uow.documents.save(reopened)
             await uow.commit()
         return reopened

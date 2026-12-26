@@ -43,6 +43,19 @@ class SupplierMismatchError(ApplicationError):
     slug = "proveedor-no-coincide"
 
 
+class QuickConfirmNotAllowedError(ApplicationError):
+    """RF-IN-06: el documento ya no se puede confirmar desde su resumen; hay que revisarlo."""
+
+    slug = "confirmacion-rapida-no-admitida"
+
+
+async def check_duplicate(uow: UnitOfWork, document: SourceDocument) -> SourceDocument:
+    """El documento con su posible duplicado buscado ahora (RF-IN-05)."""
+    if not document.is_in_review:
+        return document
+    return document.with_duplicate(await uow.documents.find_duplicate(document))
+
+
 async def professional_tax_id(uow: UnitOfWork) -> TaxId | None:
     """El NIF de «Mis datos», con el que se comprueba quién emite un documento (RN-14)."""
     professional = await uow.professional.get()

@@ -45,6 +45,8 @@ const keepLabel = computed(() => {
       ? t("documents.reason.contenido_sospechosoKeepAll", params)
       : t("documents.reason.contenido_sospechosoKeep");
   }
+  // Solo puede haber uno: no es una cuenta que se deja, es otro papel.
+  if (props.reason.code === "posible_duplicado") return t("documents.reason.posible_duplicadoKeep");
   return many ? t("documents.review.keepAll", params) : t("documents.review.keep");
 });
 </script>

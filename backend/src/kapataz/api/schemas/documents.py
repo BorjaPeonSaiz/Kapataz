@@ -68,6 +68,7 @@ ReviewReasonCodeValue = Literal[
     "confianza_baja",
     "contenido_sospechoso",
     "emisor_dudoso",
+    "posible_duplicado",
 ]
 IssuerDoubtValue = Literal[
     "no_professional_tax_id",
@@ -102,6 +103,15 @@ class _Input(BaseModel):
 
 
 # ---------------------------------------------------------------- listado
+
+
+class DocumentCardOut(BaseModel):
+    """Lo leído del documento, para reconocerlo sin abrirlo (``docs/10`` §5)."""
+
+    issuer: str | None
+    number: str | None
+    issue_date: date | None
+    total: MoneyText | None = Field(description="Total impreso.")
 
 
 class DocumentSummaryOut(BaseModel):
@@ -143,6 +153,13 @@ class DocumentSummaryOut(BaseModel):
             "Cuántos motivos de revisión tiene (RF-IN-05), los mismos que `review_reasons` del "
             "detalle; 0 sin extracción."
         ),
+    )
+    card: DocumentCardOut | None = Field(description="`null` sin extracción.")
+    quick_confirm: bool = Field(
+        description=(
+            "Si se puede aprobar desde el listado, sin abrirlo (RF-IN-06): un PDF con texto y "
+            "sin ningún motivo de revisión."
+        )
     )
 
 
@@ -314,6 +331,12 @@ class DocumentDetailOut(DocumentSummaryOut):
             "eligiendo la clase al corregir."
         )
     )
+    duplicate_of: UUID | None = Field(
+        description=(
+            "Otro documento con el mismo emisor, número y fecha (RF-IN-05). Si no es el mismo, se "
+            "acepta el motivo `posible_duplicado` al aprobar."
+        )
+    )
 
 
 # ---------------------------------------------------------------- acciones
@@ -335,6 +358,13 @@ class ApproveRequest(_Input):
     supplier_id: UUID | None = Field(
         default=None,
         description="Como `customer_id`, con el proveedor. Solo en un documento de un proveedor.",
+    )
+    quick_confirm: bool = Field(
+        default=False,
+        description=(
+            "Se confirma desde el listado, sin abrirlo. Si ya no lo admite, 409 "
+            "`/problemas/confirmacion-rapida-no-admitida`."
+        ),
     )
 
 
