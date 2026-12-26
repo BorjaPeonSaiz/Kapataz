@@ -21,6 +21,10 @@ vacío es «no está impreso», con la confianza que dé el modelo. Un asunto qu
 no cabe en el dominio (más de ``MAX_SUBJECT_LENGTH`` caracteres o con
 caracteres de control) no hace fallar la extracción: se queda vacío y con
 confianza baja, para que lo mire el usuario.
+
+En un documento de un proveedor se guarda además la referencia de cada línea, y
+el precio unitario puede llevar cuatro decimales. En uno propio, un precio con
+más de dos no cabe en el histórico: se queda vacío y con confianza baja.
 """
 
 from collections.abc import Callable, Iterable
@@ -35,6 +39,7 @@ from kapataz.application.interpretation.schemas import (
     LineOutput,
     PartyOutput,
     PercentField,
+    PriceField,
     QuantityField,
     TextField,
     VatRowOutput,
@@ -62,8 +67,11 @@ from kapataz.domain.documents.extraction import (
     normalize_subject,
 )
 from kapataz.domain.documents.ids import ExtractionId
+from kapataz.domain.documents.unit_price import UnitPrice
 
 _CONFIDENCE: Final = {"alta": Confidence.HIGH, "media": Confidence.MEDIUM, "baja": Confidence.LOW}
+_OFFERS: Final = frozenset({DocumentKind.QUOTE, DocumentKind.SUPPLIER_OFFER})
+_INVOICES: Final = frozenset({DocumentKind.INVOICE, DocumentKind.SUPPLIER_INVOICE})
 _RANK: Final = {Confidence.LOW: 0, Confidence.MEDIUM: 1, Confidence.HIGH: 2}
 
 
@@ -95,8 +103,8 @@ def to_extraction(
         msg = f"El modelo ha devuelto más de {MAX_VAT_ROWS} filas de IVA."
         raise ExtractionMappingError(msg)
     absent: Extracted[date] = Extracted(None, Confidence.HIGH)
-    valid_until = read.date(output.valid_until) if kind is DocumentKind.QUOTE else absent
-    due_date = read.date(output.due_date) if kind is DocumentKind.INVOICE else absent
+    valid_until = read.date(output.valid_until) if kind in _OFFERS else absent
+    due_date = read.date(output.due_date) if kind in _INVOICES else absent
     return Extraction(
         id=extraction_id,
         origin=ExtractionOrigin.MODEL,
@@ -109,7 +117,7 @@ def to_extraction(
         valid_until=valid_until,
         due_date=due_date,
         subject=read.subject(output.subject),
-        lines=tuple(read.line(line) for line in lines),
+        lines=tuple(read.line(line, supplier=kind.is_supplier) for line in lines),
         vat_breakdown=vat_rows,
         reverse_charge=read.yes_no(output.reverse_charge),
         withholding_rate=read.percent(output.withholding.rate),
@@ -124,6 +132,7 @@ def to_extraction(
 def _line_is_empty(line: LineOutput) -> bool:
     fields = (
         line.concept,
+        line.item_reference,
         line.quantity,
         line.unit,
         line.unit_price,
@@ -196,6 +205,12 @@ class _Reader:
     def amount(self, field: AmountField) -> Extracted[Money]:
         return _parsed(field.value, field.confidence, lambda value: Money(Decimal(value)))
 
+    def price(self, field: PriceField, *, supplier: bool) -> Extracted[UnitPrice]:
+        price = _parsed(field.value, field.confidence, lambda value: UnitPrice(Decimal(value)))
+        if price.value is not None and not supplier and not price.value.is_whole_cents:
+            return Extracted(None, Confidence.LOW)
+        return price
+
     def percent(self, field: PercentField) -> Extracted[Percentage]:
         return _parsed(field.value, field.confidence, lambda value: Percentage(Decimal(value)))
 
@@ -211,15 +226,16 @@ class _Reader:
             return Extracted(None, confidence)
         return Extracted(field.value == "si", confidence)
 
-    def line(self, line: LineOutput) -> ExtractedLine:
+    def line(self, line: LineOutput, *, supplier: bool) -> ExtractedLine:
         return ExtractedLine(
             concept=self.text(line.concept),
             quantity=self.quantity(line.quantity),
             unit=self.text(line.unit),
-            unit_price=self.amount(line.unit_price),
+            unit_price=self.price(line.unit_price, supplier=supplier),
             discount=self.percent(line.discount),
             amount=self.amount(line.amount),
             vat_rate=self.percent(line.vat_rate),
+            item_reference=self.text(line.item_reference) if supplier else None,
         )
 
     def vat_row(self, row: VatRowOutput) -> ExtractedVatRow:

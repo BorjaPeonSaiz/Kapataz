@@ -39,6 +39,7 @@ from kapataz.application.use_cases.search.index_document import (
 from kapataz.bootstrap import AdminContainer
 from kapataz.domain.accounts.model import demo_tenant_id
 from kapataz.domain.documents.extraction import DocumentKind
+from kapataz.domain.documents.review import ReviewReasonCode
 from kapataz.infrastructure.clock import FrozenClock, SystemClock
 from kapataz.infrastructure.embeddings.fake_embeddings import FakeEmbeddings
 from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
@@ -212,7 +213,10 @@ def test_aprobar_encola_y_el_worker_indexa(database, app_factory, approve, tmp_p
 
     asyncio.run(
         ApproveDocument(app_factory, FrozenClock(SEED_AT), FakeSubscriptions()).execute(
-            tenant_id, document.id, customer_id=like.customer_id
+            tenant_id,
+            document.id,
+            customer_id=like.customer_id,
+            acknowledged=frozenset({ReviewReasonCode.POSSIBLE_DUPLICATE}),
         )
     )
 

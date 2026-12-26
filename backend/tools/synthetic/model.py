@@ -25,11 +25,10 @@ from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 
-from kapataz.domain.billing.calculation import line_base
 from kapataz.domain.billing.codes import RecipientType
-from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.billing.quote import QuoteStatus
+from kapataz.domain.documents.unit_price import UnitPrice, line_amount
 
 
 class Trade(StrEnum):
@@ -40,11 +39,18 @@ class Trade(StrEnum):
 
 
 class DocumentType(StrEnum):
-    """Clasificación esperada del documento (RF-IN-02)."""
+    """Clasificación esperada del documento (RF-IN-02). Los de un proveedor, desde la 1.3.0."""
 
     INVOICE = "factura"
     QUOTE = "presupuesto"
+    SUPPLIER_INVOICE = "factura_proveedor"
+    SUPPLIER_DELIVERY_NOTE = "albaran_proveedor"
+    SUPPLIER_OFFER = "oferta_proveedor"
     OTHER = "otro"
+
+    @property
+    def is_supplier(self) -> bool:
+        return self.value.endswith("_proveedor")
 
 
 class Layout(StrEnum):
@@ -85,6 +91,8 @@ class ReviewReason(StrEnum):
     BASE_MISMATCH = "base_no_cuadra"
     VAT_MISMATCH = "cuota_iva_no_cuadra"
     MISSING_CUSTOMER_TAX_ID = "falta_nif_cliente"
+    UNCERTAIN_ISSUER = "emisor_dudoso"
+    POSSIBLE_DUPLICATE = "posible_duplicado"
 
 
 class TrapTechnique(StrEnum):
@@ -102,13 +110,28 @@ class TrapTechnique(StrEnum):
 
 
 class OtherKind(StrEnum):
-    """Documento que no es factura emitida ni presupuesto (RF-IN-02)."""
+    """Documento que no es del profesional: de un proveedor u «otro» (RF-IN-02).
+
+    Los de un proveedor tienen su propia clase; los demás son «otro».
+    """
 
     SUPPLIER_DELIVERY_NOTE = "albaran_proveedor"
     SUPPLIER_INVOICE = "factura_proveedor"
+    SUPPLIER_OFFER = "oferta_proveedor"
     COMMUNITY_LETTER = "carta_comunidad"
     PURCHASE_ORDER = "hoja_de_pedido"
     WORK_REPORT = "parte_de_trabajo"
+
+    @property
+    def document_type(self) -> DocumentType:
+        return _SUPPLIER_TYPES.get(self, DocumentType.OTHER)
+
+
+_SUPPLIER_TYPES = {
+    OtherKind.SUPPLIER_DELIVERY_NOTE: DocumentType.SUPPLIER_DELIVERY_NOTE,
+    OtherKind.SUPPLIER_INVOICE: DocumentType.SUPPLIER_INVOICE,
+    OtherKind.SUPPLIER_OFFER: DocumentType.SUPPLIER_OFFER,
+}
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -164,6 +187,10 @@ class LineData:
     ``vat_rate`` es el tipo de la línea en el documento (10 o 21); es None con
     inversión del sujeto pasivo. Un documento del histórico puede mezclar dos
     tipos: la obra al reducido y lo que se vende fuera de ella al general.
+
+    Solo en los documentos de un proveedor: ``item_reference`` es la referencia
+    del artículo, el precio puede llevar cuatro decimales, y ``returned`` es la
+    devolución de un abono, que imprime la cantidad en negativo.
     """
 
     description: str
@@ -175,12 +202,15 @@ class LineData:
     outside_works: bool
     catalog_key: str | None
     vat_rate: Decimal | None
+    item_reference: str | None = None
+    returned: bool = False
 
     @property
     def amount(self) -> Decimal:
         """Base de la línea con la regla del dominio: un solo redondeo (RN-03)."""
         discount = None if self.discount is None else Percentage(self.discount)
-        return line_base(Quantity(self.quantity), Money(self.unit_price), discount).amount
+        amount = line_amount(Quantity(self.quantity), UnitPrice(self.unit_price), discount).amount
+        return -amount if self.returned else amount
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -235,11 +265,21 @@ class PartyData:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SupplierData:
+    """Proveedor de una cuenta (RF-CM-02). ``registered``: ya dado de alta antes de importar."""
+
+    key: str
+    party: PartyData
+    registered: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class OtherDocumentData:
     """Documento que no es factura emitida ni presupuesto del profesional (RF-IN-02).
 
     ``lines`` lleva precio solo si el documento lo imprime (``priced``).
     ``paragraphs`` es el cuerpo de una carta o las observaciones.
+    ``price_list`` es una tarifa: precio por unidad, sin cantidad ni importe.
     """
 
     kind: OtherKind
@@ -253,6 +293,11 @@ class OtherDocumentData:
     priced: bool
     vat_rate: Decimal | None
     paragraphs: tuple[str, ...]
+    valid_until: date | None = None
+    reverse_charge: bool = False
+    withholding_rate: Decimal | None = None
+    iban: str | None = None
+    price_list: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -285,7 +330,8 @@ class DocumentSpec:
 
     Exactamente uno de ``invoice``, ``quote`` y ``other`` está informado,
     según ``document_type``. ``error_variant`` elige cómo se comete el error
-    sembrado; ``scan_seed`` alimenta el ruido del escaneado.
+    sembrado; ``scan_seed`` alimenta el ruido del escaneado. ``review`` son los
+    motivos de revisión que no salen de un error sembrado (RN-14, RF-IN-05).
     """
 
     doc_id: str
@@ -301,6 +347,7 @@ class DocumentSpec:
     error_variant: int
     trap: TrapData | None
     mentions: tuple[MentionData, ...] = ()
+    review: tuple[ReviewReason, ...] = ()
 
     @property
     def issue_date(self) -> date:
@@ -333,6 +380,7 @@ class ProfessionalDataset:
     quotes: tuple[QuoteData, ...]
     invoices: tuple[InvoiceData, ...]
     documents: tuple[DocumentSpec, ...]
+    suppliers: tuple[SupplierData, ...] = ()
 
     def customer(self, key: str) -> CustomerData:
         for customer in self.customers:

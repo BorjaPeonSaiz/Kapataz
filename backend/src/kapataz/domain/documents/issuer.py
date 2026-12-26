@@ -7,8 +7,10 @@ propuesta, o no se pueden comparar, el documento es de «emisor dudoso» y lo
 decide el usuario en la revisión. La tabla completa está en ADR-036:
 
 - Con el profesional sin NIF registrado, todo documento es dudoso.
-- Propio: coincide si el emisor tiene el NIF del profesional; si no se lee o
-  es otro, es dudoso.
+- Propio: coincide si el emisor tiene el NIF del profesional y el
+  destinatario, otro o ninguno. Es dudoso si el NIF del emisor no se lee o es
+  otro, o si el destinatario también es el profesional: nadie se factura a sí
+  mismo, y puede ser una compra con los NIF mal leídos o falsificada (S9b-18).
 - De un proveedor: coincide si el emisor tiene otro NIF y el destinatario, si
   consta, el del profesional. Es dudoso si el NIF del emisor no se lee, si es
   el del profesional, si no es un NIF español válido ni un NIF-IVA de la UE
@@ -46,6 +48,7 @@ class IssuerDoubt(StrEnum):
     ISSUER_IS_NOT_PROFESSIONAL = "issuer_is_not_professional"
     ISSUER_IS_PROFESSIONAL = "issuer_is_professional"
     RECIPIENT_IS_NOT_PROFESSIONAL = "recipient_is_not_professional"
+    RECIPIENT_IS_PROFESSIONAL = "recipient_is_professional"
 
 
 def issuer_doubt(
@@ -68,18 +71,25 @@ def issuer_doubt(
         return IssuerDoubt.ISSUER_TAX_ID_MISSING
     professional = professional_tax_id.value
     issuer = domestic_tax_id(issuer_tax_id)
+    recipient = None if recipient_tax_id is None else domestic_tax_id(recipient_tax_id)
     if side is DocumentSide.SUPPLIER:
-        return _supplier_doubt(issuer, recipient_tax_id, professional)
-    return None if issuer == professional else IssuerDoubt.ISSUER_IS_NOT_PROFESSIONAL
+        return _supplier_doubt(issuer, recipient, professional)
+    return _own_doubt(issuer, recipient, professional)
 
 
-def _supplier_doubt(
-    issuer: str, recipient_tax_id: str | None, professional: str
-) -> IssuerDoubt | None:
+def _own_doubt(issuer: str, recipient: str | None, professional: str) -> IssuerDoubt | None:
+    if issuer != professional:
+        return IssuerDoubt.ISSUER_IS_NOT_PROFESSIONAL
+    if recipient == professional:
+        return IssuerDoubt.RECIPIENT_IS_PROFESSIONAL
+    return None
+
+
+def _supplier_doubt(issuer: str, recipient: str | None, professional: str) -> IssuerDoubt | None:
     if issuer == professional:
         return IssuerDoubt.ISSUER_IS_PROFESSIONAL
     if TaxId.from_printed(issuer) is None and eu_vat_country(issuer) is None:
         return IssuerDoubt.ISSUER_TAX_ID_NOT_VALID
-    if recipient_tax_id is not None and domestic_tax_id(recipient_tax_id) != professional:
+    if recipient is not None and recipient != professional:
         return IssuerDoubt.RECIPIENT_IS_NOT_PROFESSIONAL
     return None

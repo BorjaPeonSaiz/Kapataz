@@ -21,9 +21,12 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.domain.documents.source_document import OtherDocumentKind
 
 AMOUNT_PATTERN = r"^(-?[0-9]+[.][0-9][0-9])?$"
+# El precio unitario de un proveedor puede llevar hasta cuatro decimales (R9b-04).
+PRICE_PATTERN = r"^(-?[0-9]+[.][0-9][0-9][0-9]?[0-9]?)?$"
 PERCENT_PATTERN = r"^([0-9]+([.][0-9]+)?)?$"
 QUANTITY_PATTERN = r"^([0-9]+([.][0-9]+)?)?$"
 DATE_PATTERN = r"^([0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9])?$"
@@ -55,6 +58,10 @@ class AmountField(_Field):
     value: Annotated[str, StringConstraints(pattern=AMOUNT_PATTERN)] = Field(alias="valor")
 
 
+class PriceField(_Field):
+    value: Annotated[str, StringConstraints(pattern=PRICE_PATTERN)] = Field(alias="valor")
+
+
 class PercentField(_Field):
     value: Annotated[str, StringConstraints(pattern=PERCENT_PATTERN)] = Field(alias="valor")
 
@@ -79,9 +86,10 @@ class PartyOutput(_Strict):
 
 class LineOutput(_Strict):
     concept: TextField = Field(alias="concepto")
+    item_reference: TextField = Field(alias="referencia")
     quantity: QuantityField = Field(alias="cantidad")
     unit: TextField = Field(alias="unidad")
-    unit_price: AmountField = Field(alias="precio_unitario")
+    unit_price: PriceField = Field(alias="precio_unitario")
     discount: PercentField = Field(alias="descuento")
     amount: AmountField = Field(alias="importe")
     vat_rate: PercentField = Field(alias="tipo_iva")
@@ -101,7 +109,7 @@ class ShareOutput(_Strict):
 
 
 class ExtractionOutput(_Strict):
-    """Lo impreso en una factura emitida o un presupuesto (RF-IN-03), campo a campo."""
+    """Lo impreso en un documento propio o de un proveedor (RF-IN-03), campo a campo."""
 
     issuer: PartyOutput = Field(alias="emisor")
     customer: PartyOutput = Field(alias="cliente")
@@ -122,11 +130,16 @@ class ExtractionOutput(_Strict):
     instruction_pages: list[int] = Field(alias="paginas_con_instrucciones")
 
 
-type DocumentClassLabel = Literal["factura", "presupuesto", "otro"]
-# Las clases de «otro» son las del dominio, más «no_aplica» para factura y presupuesto.
-type OtherKindLabel = Literal[
-    "albaran_proveedor",
+type DocumentClassLabel = Literal[
+    "factura",
+    "presupuesto",
     "factura_proveedor",
+    "albaran_proveedor",
+    "oferta_proveedor",
+    "otro",
+]
+# Las clases de «otro» son las del dominio, más «no_aplica» para las demás.
+type OtherKindLabel = Literal[
     "carta_comunidad",
     "hoja_de_pedido",
     "parte_de_trabajo",
@@ -151,6 +164,11 @@ class ClassificationOutput(_Strict):
 
 # Las etiquetas del esquema coinciden con el dominio; si el dominio añade una
 # clase, esta comprobación falla al importar en vez de descartarla en silencio.
+if {kind.value for kind in DocumentKind} != set(
+    DocumentClassLabel.__value__.__args__
+):  # pragma: no cover
+    msg = "Las clases del esquema no coinciden con DocumentKind."
+    raise RuntimeError(msg)
 _OTHER_LABELS = set(OtherKindLabel.__value__.__args__) - {NOT_APPLICABLE}
 if {kind.value for kind in OtherDocumentKind} != _OTHER_LABELS:  # pragma: no cover
     msg = "Las clases de «otro» del esquema no coinciden con OtherDocumentKind."

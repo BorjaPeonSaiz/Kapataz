@@ -15,6 +15,7 @@ from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.customers.model import CustomerId
+from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.content_hash import ContentHash
 from kapataz.domain.documents.extraction import (
     Confidence,
@@ -28,6 +29,7 @@ from kapataz.domain.documents.extraction import (
 )
 from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
 from kapataz.domain.documents.source_document import DocumentOrigin, SourceDocument, TextSource
+from kapataz.domain.documents.unit_price import UnitPrice
 
 NOW = datetime(2026, 11, 23, 10, 0, tzinfo=UTC)
 LATER = datetime(2026, 11, 23, 11, 0, tzinfo=UTC)
@@ -36,6 +38,9 @@ CUSTOMER_ID = CustomerId(uuid4())
 # NIF sintéticos con el dígito de control correcto (ADR-020).
 ISSUER_NIF = "12345678Z"
 CUSTOMER_NIF = "B12345674"
+SUPPLIER_NIF = "A58818501"
+# El NIF de «Mis datos», con el que se comprueba quién emite (RN-14).
+PROFESSIONAL = TaxId(ISSUER_NIF)
 HASH = ContentHash.of(b"%PDF-1.7 factura de prueba")
 # Sin garantía, el líquido a percibir es el total: por defecto, el mismo.
 SAME_AS_TOTAL = "="
@@ -52,6 +57,10 @@ def low[T](value: T | None) -> Extracted[T]:
 def none[T]() -> Extracted[T]:
     """Campo que el documento no trae, con el tipo que pida quien lo usa."""
     return Extracted(None, Confidence.HIGH)
+
+
+def price(value: str) -> UnitPrice:
+    return UnitPrice(Decimal(value))
 
 
 def money(amount: str) -> Money:
@@ -76,21 +85,23 @@ ISSUER = party("Electricidad Ejemplo", ISSUER_NIF, "Calle Mayor 1, 39002 Santand
 def ext_line(
     concept: str | None,
     quantity: str | None,
-    price: str | None,
+    unit_price: str | None,
     amount: str | None,
     *,
     rate: str | None = "21",
     discount: str | None = None,
     unit: str | None = "ud",
+    reference: Extracted[str] | None = None,
 ) -> ExtractedLine:
     return ExtractedLine(
         concept=ok(concept),
         quantity=ok(None if quantity is None else Quantity(Decimal(quantity))),
         unit=ok(unit),
-        unit_price=ok(None if price is None else money(price)),
+        unit_price=ok(None if unit_price is None else price(unit_price)),
         discount=ok(None if discount is None else pct(discount)),
         amount=ok(None if amount is None else money(amount)),
         vat_rate=ok(None if rate is None else pct(rate)),
+        item_reference=reference,
     )
 
 
@@ -151,6 +162,19 @@ def extraction(
     )
 
 
+SUPPLIER = party("Suministros Ejemplo", SUPPLIER_NIF, "Polígono Raos 7, 39011 Santander")
+
+
+def supplier_extraction(
+    kind: DocumentKind = DocumentKind.SUPPLIER_INVOICE, **changes: object
+) -> Extraction:
+    """La misma factura, emitida por un proveedor al profesional."""
+    return replace(
+        extraction(kind=kind, customer=ISSUER),
+        **{"issuer": SUPPLIER, **changes},  # type: ignore[arg-type]
+    )
+
+
 def corrected(base: Extraction, **changes: object) -> Extraction:
     """La misma extracción corregida en la revisión: otra, con origen REVIEW."""
     return replace(
@@ -181,4 +205,6 @@ def read(
 
 
 def in_review(extracted: Extraction | None = None) -> SourceDocument:
-    return read().record_extraction(extraction() if extracted is None else extracted)
+    return read().record_extraction(
+        extraction() if extracted is None else extracted, professional_tax_id=PROFESSIONAL
+    )

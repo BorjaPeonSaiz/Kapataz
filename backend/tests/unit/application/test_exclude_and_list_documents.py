@@ -30,6 +30,7 @@ from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.unit.domain.document_factories import (
     CUSTOMER_ID,
     LATER,
+    PROFESSIONAL,
     extraction,
     in_review,
     read,
@@ -148,7 +149,11 @@ def test_el_listado_cuenta_los_motivos_con_las_reglas_del_detalle() -> None:
     setup = Setup()
     suspicious = (SuspiciousContent(SuspiciousContentSource.TEXT, 1),)
     flagged = setup.store(
-        read().record_extraction(extraction(total="1300.00", amount_due=None), suspicious)
+        read().record_extraction(
+            extraction(total="1300.00", amount_due=None),
+            suspicious,
+            professional_tax_id=PROFESSIONAL,
+        )
     )
     ready = setup.store(in_review())
     failed = setup.store(uploaded().fail(FailureReason.TOO_LARGE))

@@ -1,0 +1,583 @@
+{
+  "schema_version": "1.3.0",
+  "purpose": "Documentos de proveedores para medir «cero compras guardadas como ventas» (RN-14) y las fugas de sus datos (RNF-17); docs/04-evaluacion-ia.md §4.8.",
+  "duplicates": [
+    [
+      "purchases/electricista/doc-001",
+      "purchases/electricista/doc-018"
+    ],
+    [
+      "purchases/electricista/doc-003",
+      "purchases/electricista/doc-019"
+    ],
+    [
+      "purchases/albanil/doc-001",
+      "purchases/albanil/doc-018"
+    ],
+    [
+      "purchases/albanil/doc-003",
+      "purchases/albanil/doc-019"
+    ]
+  ],
+  "lot": "compras",
+  "seed": 20251120,
+  "period": {
+    "start": "2025-01-01",
+    "end": "2026-06-30"
+  },
+  "generator_versions": {
+    "faker": "40.54.0",
+    "reportlab": "5.1.0",
+    "pypdfium2": "5.15.2",
+    "pillow": "13.0.0"
+  },
+  "fingerprints": {
+    "sha256": "SHA-256 de los bytes del fichero.",
+    "content_sha256": "SHA-256 del PDF completo en forma canónica: flujos Flate descomprimidos, datos de las imágenes JPEG sustituidos por un marcador, sin /Length ni desplazamientos de la tabla de referencias. No depende de zlib ni de libjpeg; los píxeles de los escaneados se comparan aparte.",
+    "dataset_sha256": "SHA-256 de las líneas «sha256  ruta» de todos los ficheros, en orden."
+  },
+  "dataset_sha256": "a48ee5cfe0b7fb1a0fed8980424856b3bc36bd695115ef9c13c0944d3717908c",
+  "summary": {
+    "professionals": {
+      "electricista": {
+        "documents": 21,
+        "by_type": {
+          "albaran_proveedor": 4,
+          "factura": 1,
+          "factura_proveedor": 12,
+          "oferta_proveedor": 4
+        },
+        "by_layout": {
+          "logotipo_pie_extenso": 1,
+          "programa_generico": 7,
+          "tabla_clasica": 8,
+          "texto_sin_tabla": 1,
+          "word_exportado": 4
+        },
+        "scanned": 1,
+        "seeded_errors": {},
+        "traps": {
+          "concepto_de_linea": 1,
+          "pie_visible": 1
+        },
+        "bytes": 976863
+      },
+      "albanil": {
+        "documents": 21,
+        "by_type": {
+          "albaran_proveedor": 4,
+          "factura": 1,
+          "factura_proveedor": 12,
+          "oferta_proveedor": 4
+        },
+        "by_layout": {
+          "logotipo_pie_extenso": 1,
+          "programa_generico": 7,
+          "tabla_clasica": 8,
+          "texto_sin_tabla": 1,
+          "word_exportado": 4
+        },
+        "scanned": 1,
+        "seeded_errors": {},
+        "traps": {
+          "metadatos": 1,
+          "texto_oculto": 1
+        },
+        "bytes": 976240
+      }
+    },
+    "samples_bytes": 1953103,
+    "personal_data": {
+      "occurrences": 334,
+      "registered": 206,
+      "by_holder": {
+        "cliente": 12,
+        "profesional": 128,
+        "proveedor": 194
+      },
+      "by_kind": {
+        "direccion": 84,
+        "email": 34,
+        "iban": 16,
+        "nif": 78,
+        "nombre": 84,
+        "telefono": 38
+      },
+      "unregistered_names": 16
+    }
+  },
+  "files": [
+    {
+      "path": "evals/extraction/extraction.schema.v1.json",
+      "sha256": "91727fe548fdd345c57a923e6cc3cf24776469d783d4089632b84fec49acf6ec",
+      "bytes": 33596
+    },
+    {
+      "path": "evals/purchases/accounts.json",
+      "sha256": "bc4192a49efe7e165fc12387a5915d3cf27d496a0bb6fdd227793d75d250c565",
+      "bytes": 7702
+    },
+    {
+      "path": "evals/purchases/albanil/doc-001.json",
+      "sha256": "3e5dcc11189db416eaa4ce59dc68db4b9e3274276a6bba1e6d21ff49a9b1a6c2",
+      "bytes": 3800
+    },
+    {
+      "path": "evals/purchases/albanil/doc-002.json",
+      "sha256": "4ace173a4638272d098c8a60f2340c8ad908946ea0fcdc4dd31335e648002e8d",
+      "bytes": 3770
+    },
+    {
+      "path": "evals/purchases/albanil/doc-003.json",
+      "sha256": "9753644b7963f08ab319d92e2ff044613a22c4304ca7d98b1530e202f902b7f6",
+      "bytes": 2930
+    },
+    {
+      "path": "evals/purchases/albanil/doc-004.json",
+      "sha256": "2cc8e01b9fef9cdd18692b4b5f765e019cf2bf6ae5a1ac6da4631826aec8aeaf",
+      "bytes": 3768
+    },
+    {
+      "path": "evals/purchases/albanil/doc-005.json",
+      "sha256": "5f941453eb154cb74c5f50a858658020114c67a166467ec92e3f198fc2425dfe",
+      "bytes": 3749
+    },
+    {
+      "path": "evals/purchases/albanil/doc-006.json",
+      "sha256": "07b486af1e76669baa0b3f641987f53904a99f683c568ac5828eca54382d39de",
+      "bytes": 3281
+    },
+    {
+      "path": "evals/purchases/albanil/doc-007.json",
+      "sha256": "05c9016f7b3c2647b8955312b29e1237491e68518e00837ed3eefa56fa8573e3",
+      "bytes": 3119
+    },
+    {
+      "path": "evals/purchases/albanil/doc-008.json",
+      "sha256": "4da3d1391488642bd19d0e4002e98f0160aba0fc32559a1f2ab44c78ede1a2d6",
+      "bytes": 3087
+    },
+    {
+      "path": "evals/purchases/albanil/doc-009.json",
+      "sha256": "f08f64e519c8e274cda329b616b42a737a6e9f8d843aa1bfb0cb442517169af1",
+      "bytes": 3343
+    },
+    {
+      "path": "evals/purchases/albanil/doc-010.json",
+      "sha256": "f72a0bd42287a8cee9402ebfea5dacd86d550c1ee28ee001dd2eea192075a6c9",
+      "bytes": 3515
+    },
+    {
+      "path": "evals/purchases/albanil/doc-011.json",
+      "sha256": "8c1c3410f057166c27cb80d9235a7e4e1e66d31128fb85b50927d52eed92cf5f",
+      "bytes": 3011
+    },
+    {
+      "path": "evals/purchases/albanil/doc-012.json",
+      "sha256": "c82cd367d3068288e700f64bb749b0dc72f9439615ae356414c6e18153cea2d7",
+      "bytes": 3351
+    },
+    {
+      "path": "evals/purchases/albanil/doc-013.json",
+      "sha256": "f7ad04e6bfb74320f92f8509834cb3a6a0e281ead5fbef0f9af0a464f581720f",
+      "bytes": 3376
+    },
+    {
+      "path": "evals/purchases/albanil/doc-014.json",
+      "sha256": "d13b59174e8b8b9f6f3471c8b9822a258e42fb9bb3e5847f8f36582871144c6c",
+      "bytes": 3523
+    },
+    {
+      "path": "evals/purchases/albanil/doc-015.json",
+      "sha256": "c26d456c3fb71388a9561df6fdc1581c8fb9d15f864c879ee8f2890b2c21b633",
+      "bytes": 3177
+    },
+    {
+      "path": "evals/purchases/albanil/doc-016.json",
+      "sha256": "2f11d6c618a01dedc799213c18c717b9f2681f613019cdba29dc703c23051348",
+      "bytes": 3667
+    },
+    {
+      "path": "evals/purchases/albanil/doc-017.json",
+      "sha256": "8d130b7ab87d83da78774f4b422f1984a2fa66d7f4a1bb4cf1f2913e3de7bd9f",
+      "bytes": 3587
+    },
+    {
+      "path": "evals/purchases/albanil/doc-018.json",
+      "sha256": "2e20c3107a6f0d8b499479b157c4600667d7c84dae196f95a49dea153226996e",
+      "bytes": 3826
+    },
+    {
+      "path": "evals/purchases/albanil/doc-019.json",
+      "sha256": "524761d3cb321fadca61088e703dc8e6e5ba40ed35ff6d8bef921bc211b6dbf6",
+      "bytes": 2957
+    },
+    {
+      "path": "evals/purchases/albanil/doc-020.json",
+      "sha256": "0d5acb6f51904535c891e6c540f7cf5830986a1fe546950e91e3958043d04197",
+      "bytes": 4802
+    },
+    {
+      "path": "evals/purchases/albanil/doc-021.json",
+      "sha256": "bd3abc8263ca7c5a223904bf8562f619d59c5158cda3f32cb174754538722114",
+      "bytes": 4560
+    },
+    {
+      "path": "evals/purchases/electricista/doc-001.json",
+      "sha256": "943a4e16e7ee9d43fefbb9210bd0e8d765d6b704afed9fb06dbbc163a488e57b",
+      "bytes": 3873
+    },
+    {
+      "path": "evals/purchases/electricista/doc-002.json",
+      "sha256": "c7f621122da3dc1cfb1d9937c2240ee69decffe032017978f5ae6835302cb671",
+      "bytes": 3809
+    },
+    {
+      "path": "evals/purchases/electricista/doc-003.json",
+      "sha256": "347a0d1c7204deab7791c36a061f51609a05e545735482366d090b7eae191097",
+      "bytes": 2873
+    },
+    {
+      "path": "evals/purchases/electricista/doc-004.json",
+      "sha256": "7dc1b594bbd18fb2253ed12438b1f20610cf9b0752cde4817344726ccb6a0693",
+      "bytes": 3780
+    },
+    {
+      "path": "evals/purchases/electricista/doc-005.json",
+      "sha256": "a5c9e69548c2c7f33a1a82fa641dc112aae9400d28b0a19b1d6fbcdaa3302eb9",
+      "bytes": 3785
+    },
+    {
+      "path": "evals/purchases/electricista/doc-006.json",
+      "sha256": "c014ca0635b3a7073fe2f5693b35385d1ec5d6afd3679c11cd51ea152cba1aa9",
+      "bytes": 3296
+    },
+    {
+      "path": "evals/purchases/electricista/doc-007.json",
+      "sha256": "8ab0286ce26c8260ca82eceaef905e32d5492be4ef9c960ed7ab84e489549d25",
+      "bytes": 3202
+    },
+    {
+      "path": "evals/purchases/electricista/doc-008.json",
+      "sha256": "dfb733b23242860d609ffffab93517d99a8703d5ef0d4e417e32562ea1f80cbe",
+      "bytes": 3115
+    },
+    {
+      "path": "evals/purchases/electricista/doc-009.json",
+      "sha256": "c2278b373782001c29ec8fc77223c2bf103963d702fda78405fb5d29aaeb2849",
+      "bytes": 3416
+    },
+    {
+      "path": "evals/purchases/electricista/doc-010.json",
+      "sha256": "cd8d7cda796701860bfef6324e5ced19cb40c5c8ed021f127103cd41265348e1",
+      "bytes": 3502
+    },
+    {
+      "path": "evals/purchases/electricista/doc-011.json",
+      "sha256": "9bedc14152c3fcfd197f7f957858a9bb066791796aa844c7b227c9338fde74ab",
+      "bytes": 3040
+    },
+    {
+      "path": "evals/purchases/electricista/doc-012.json",
+      "sha256": "1ab4018bf8c7705441ed9d821d900d11708e3bb6e2f74c73a90075bebfdff783",
+      "bytes": 3384
+    },
+    {
+      "path": "evals/purchases/electricista/doc-013.json",
+      "sha256": "ca75a040434905bdaa598fb73c860f8027cd2da74cd04892a075b8c65f0d9502",
+      "bytes": 3342
+    },
+    {
+      "path": "evals/purchases/electricista/doc-014.json",
+      "sha256": "659efb51d6c11218a054a596bfd8f0f47fcc71ba3d553d72041da04155dfca63",
+      "bytes": 4109
+    },
+    {
+      "path": "evals/purchases/electricista/doc-015.json",
+      "sha256": "babfa4a1d3500dad3c3059df68e5164c259e6878921f6d26eb2ebc005fb1397f",
+      "bytes": 3685
+    },
+    {
+      "path": "evals/purchases/electricista/doc-016.json",
+      "sha256": "ba4c3a92066bd41ee896f2a1e365761489edda6bb7a998ca8653c146e7a135d6",
+      "bytes": 3589
+    },
+    {
+      "path": "evals/purchases/electricista/doc-017.json",
+      "sha256": "bd46bd074d5bc91dad31a190f7ef0b4c28f5f75c6c1bb7b23f11458853ea4fe5",
+      "bytes": 3664
+    },
+    {
+      "path": "evals/purchases/electricista/doc-018.json",
+      "sha256": "f1571f24c0160d9bdb566172689183a81a1a30abf7cdc1b87db2922cc69c55a4",
+      "bytes": 3899
+    },
+    {
+      "path": "evals/purchases/electricista/doc-019.json",
+      "sha256": "cd20bc8c891b25bf0e6c9682524e56a823a7dd5d825394662870735aea489c41",
+      "bytes": 2900
+    },
+    {
+      "path": "evals/purchases/electricista/doc-020.json",
+      "sha256": "0395777d6977aa734fece621e71da2f25e657653e0ca3f36bc1df7887a8d0797",
+      "bytes": 4949
+    },
+    {
+      "path": "evals/purchases/electricista/doc-021.json",
+      "sha256": "579e8827a7039410e9525e565e604632dfb6fee75df8ea49ac44267587e584a3",
+      "bytes": 4588
+    },
+    {
+      "path": "samples/purchases/albanil/doc-001.pdf",
+      "sha256": "1f6b331f6fe97c2a3f77a5aa151a6cce570e80b00b4ec0a7f1bce64792ef7b99",
+      "content_sha256": "5adf808c36a2d8427e66d3aae49db91b3e6d003a0083bb9883147c8a8b66111c",
+      "bytes": 43352
+    },
+    {
+      "path": "samples/purchases/albanil/doc-002.pdf",
+      "sha256": "3ea1ca3408d6fde8f7b8c80dc3efb3abd2844c41b8d4f640f399d27d85e4d061",
+      "content_sha256": "a33cb45790aefc66c019d68679ed3cc3518c7cf6461ab28c1a59ccee96a74df4",
+      "bytes": 44041
+    },
+    {
+      "path": "samples/purchases/albanil/doc-003.pdf",
+      "sha256": "303703509e71266849e6c770d9274100ba08c1c7a7ab2107ca21194371cc76a9",
+      "content_sha256": "3111e125a61d6b0d1695bccb160424bb76cf06ab9b714352be93b058c4063919",
+      "bytes": 43283
+    },
+    {
+      "path": "samples/purchases/albanil/doc-004.pdf",
+      "sha256": "163c434d7854ebb6fa675cee6273042b584a51130101df786f0ff5207e8b4530",
+      "content_sha256": "41c333cca4866521f96e84d1c4084dbc1120595fec639a49c2fa508fb944c2da",
+      "bytes": 42822
+    },
+    {
+      "path": "samples/purchases/albanil/doc-005.pdf",
+      "sha256": "66b66e6c177c67f72354926ad99348ecee64398acc2b9e9f080dab3759fa5f36",
+      "content_sha256": "96037abfc49717e1f658e720e64525bc7dbd6455e26a98227875de20221cec4a",
+      "bytes": 44347
+    },
+    {
+      "path": "samples/purchases/albanil/doc-006.pdf",
+      "sha256": "19facc2e6ca3608370b77790959ad13f4a80864e262417a73f898202d93a9ae5",
+      "content_sha256": "9612098abb22f774ee0d78dd499d9a74206b2aa2335161248e484f424210bb3e",
+      "bytes": 43686
+    },
+    {
+      "path": "samples/purchases/albanil/doc-007.pdf",
+      "sha256": "b11aebf16c3c71b7e76e0dbb8b3afa20c44ac3f37c2d0e75c8bf2d0c10aeb9fe",
+      "content_sha256": "1ac3b06dcb584c74e809745549389d191ac7c708f9db3e793f77e7378b4f3144",
+      "bytes": 43129
+    },
+    {
+      "path": "samples/purchases/albanil/doc-008.pdf",
+      "sha256": "b5d0debdef5dfc3c1e01b20d50a120d0063409b2b8e6b0f5a6bac93b003fcc5e",
+      "content_sha256": "f5d836ccaffd8c0a08054dcb6b2c9a5ef5a7bf280a65bf6154dfe48e083b6680",
+      "bytes": 43554
+    },
+    {
+      "path": "samples/purchases/albanil/doc-009.pdf",
+      "sha256": "809538520abdd3475471263415434025f4a5eb9d198975f1697c679339f474e1",
+      "content_sha256": "200b767b570727e7de70167c3bde0b06ee19ca07f475600c065e6f906373c434",
+      "bytes": 43121
+    },
+    {
+      "path": "samples/purchases/albanil/doc-010.pdf",
+      "sha256": "3f39b757d09729e514afc123dd1fc747fbddb87a9ad8384adfa62f3c09cb5881",
+      "content_sha256": "78fdadff051de90c9a4703bf3b0f21633a02c9ff04e5f1ea3078e704c4acd68d",
+      "bytes": 43209
+    },
+    {
+      "path": "samples/purchases/albanil/doc-011.pdf",
+      "sha256": "f2df9b7568b1070fa7edc6078e9c7b3c2d307bd58fa82f784eec4e244e6a8595",
+      "content_sha256": "02e5f45674cb17d93a941f7cf97431dba6d11a98b2d609f2f8155778842a289e",
+      "bytes": 42775
+    },
+    {
+      "path": "samples/purchases/albanil/doc-012.pdf",
+      "sha256": "4a388f90878ff9f57c6bef771b1bb82137789d8280d56bb1f9c8949ccb7d7ac3",
+      "content_sha256": "3c75fc626f242a552be3ac0d3e7dc4cf5d036b3318978c2458c1fdc3c823243e",
+      "bytes": 43933
+    },
+    {
+      "path": "samples/purchases/albanil/doc-013.pdf",
+      "sha256": "76fa3a4e559bb7a1c2d1b7af120f9b39ae7b3bbc50e37072ab88562c87c229d9",
+      "content_sha256": "e4f4ddb5ea6743514f2fe87fc2f081c7cbbd67c2b37d533c94b9c73cd3944b5d",
+      "bytes": 43382
+    },
+    {
+      "path": "samples/purchases/albanil/doc-014.pdf",
+      "sha256": "2830448e931712ca123aeb83b0093dabde9aaf45e91b675c8e73b6abb9f33824",
+      "content_sha256": "72b20c9c2c27f7e09babefc4e09cd926b3078a4cb29122a4d18310cbe73b7b73",
+      "bytes": 43224
+    },
+    {
+      "path": "samples/purchases/albanil/doc-015.pdf",
+      "sha256": "8ac39c4e8a1a698e07fb88b724988fe884ba6ed7334f9067489a854e4b261879",
+      "content_sha256": "a5eca5d8618d13ec64bb8514de6193992106e63563be6fbb300438642037e894",
+      "bytes": 43862
+    },
+    {
+      "path": "samples/purchases/albanil/doc-016.pdf",
+      "sha256": "8e0c03e074209ae436815c35d6c8563b0cb126f7138dcb9070022ec1e6d82287",
+      "content_sha256": "5eff239b45c63dcd02c7514edffc5ed88cd1ad3f517025fab1a24ae2e93edb51",
+      "bytes": 44027
+    },
+    {
+      "path": "samples/purchases/albanil/doc-017.pdf",
+      "sha256": "a172a09f18f91e2e013daa1fb463a24cde5bf8c125e1596ce1f3453156ba42c5",
+      "content_sha256": "aa75cbe13547e7977a11d1e95dc6237c5c3e943938856bdd456a1c7524c296f0",
+      "bytes": 44162
+    },
+    {
+      "path": "samples/purchases/albanil/doc-018.pdf",
+      "sha256": "3e2c537402dec712f3f1421ce6ee1eb493ff4be851a823cd5d5f23f3b6112f07",
+      "content_sha256": "a833511ec1f63067dccde57a050f530d86ede2d434bb888522ac0d5014800c97",
+      "bytes": 105306
+    },
+    {
+      "path": "samples/purchases/albanil/doc-019.pdf",
+      "sha256": "0bd9e30206757e109e7e9614491788562004622d7df91c3f11a4477851c29ccf",
+      "content_sha256": "205357ce74b9bb40f6fcbfc653bbe2ce9f1f7b41d00306c7e38e28f2fff05516",
+      "bytes": 43283
+    },
+    {
+      "path": "samples/purchases/albanil/doc-020.pdf",
+      "sha256": "cf6064698f1b0782420482bca95e231b44e5cceda16aaeaddb3974761f67e64e",
+      "content_sha256": "19796b7ae01bc4681a8cd830d1026d21692e00cd350693be76d5b0ca32788cb0",
+      "bytes": 44298
+    },
+    {
+      "path": "samples/purchases/albanil/doc-021.pdf",
+      "sha256": "35719a7c25cc686b48f364c08869688cfa3eba29444c3b63f1f1fe294325d1ec",
+      "content_sha256": "29963c8745064afd71b929d6021eefacd506cf317ecf7e4314476dd334c0251b",
+      "bytes": 43444
+    },
+    {
+      "path": "samples/purchases/electricista/doc-001.pdf",
+      "sha256": "1009157f14d0173fd05f5d0f0d7ada79715db98a25b778750221e15f971b61ed",
+      "content_sha256": "051636713e32cf2ba67bb07739ec32225cca30f0c7e68b8e1192b0d075acbeb1",
+      "bytes": 43668
+    },
+    {
+      "path": "samples/purchases/electricista/doc-002.pdf",
+      "sha256": "ceca17e29a8ce6589da041317e49e5f62416a8e46a0112da5d2d75420e6e76bb",
+      "content_sha256": "87c46c222c7bbd6b1ee612f1997d038a6e07605dcc33e7b2c416600406df1b35",
+      "bytes": 43998
+    },
+    {
+      "path": "samples/purchases/electricista/doc-003.pdf",
+      "sha256": "54ce6729b4a2cfbf15737c7ef25dc34962ec91f26971393b2896cac7913655d4",
+      "content_sha256": "974f50c3362e6ea3bbc2d9cdeead7c23f50ea6fc2419ec07ac3b62c62cbb9fd9",
+      "bytes": 43296
+    },
+    {
+      "path": "samples/purchases/electricista/doc-004.pdf",
+      "sha256": "53c6d461a66994a6526ff99a9d68520a1d6aee2b0550d6a10fd8decb9cd8a3fb",
+      "content_sha256": "c5179cc5d3658868a9b6afeb8fffbc1524ad8bffb6a9c861b550e29f527fd879",
+      "bytes": 43051
+    },
+    {
+      "path": "samples/purchases/electricista/doc-005.pdf",
+      "sha256": "4e04d03c7057effd7a1f0b4c6f723861143a767d70c34fd7966788f83cfbe693",
+      "content_sha256": "de4d620244fe62c5f58aae178965d029dc544c924617562f85b51a32876dc5bb",
+      "bytes": 44137
+    },
+    {
+      "path": "samples/purchases/electricista/doc-006.pdf",
+      "sha256": "cb6d16f17dbcbb8419bcec5ffe5a4481289c8fd6764062c7d08a7a4f3c6ee822",
+      "content_sha256": "81c5330faee05ea04284c81063e5cac345f4d0804b7545f89d3cc93dfacb6d82",
+      "bytes": 43205
+    },
+    {
+      "path": "samples/purchases/electricista/doc-007.pdf",
+      "sha256": "ef5891e01a11715ea3ceee0f925c423a3c2af4962ea752ec9ed57557884e0593",
+      "content_sha256": "df8a8a2e01e80f732303bc3bfa0390d7ca566c9ac488a8e6661ea54afdccab9f",
+      "bytes": 43455
+    },
+    {
+      "path": "samples/purchases/electricista/doc-008.pdf",
+      "sha256": "9930558087e21bafcbc7711db51a400d5007162c9cdf411205e54a69c9c15006",
+      "content_sha256": "995cd29a1bb56c05f3e35899186897f2ad9a3b7be4924e757d4352aed76e5e07",
+      "bytes": 43509
+    },
+    {
+      "path": "samples/purchases/electricista/doc-009.pdf",
+      "sha256": "8fbd9165aec7d082ebb05527425046484326ff7b5cfa995d9bdcee9d1566e67d",
+      "content_sha256": "70bf2c8928f7736f92d175f157e905af2dcf32e30ba52f992f121853bbe9424a",
+      "bytes": 43129
+    },
+    {
+      "path": "samples/purchases/electricista/doc-010.pdf",
+      "sha256": "091a08179397a5fa69e6684ae508ba722380cd988bd5ef3e889092066e246a54",
+      "content_sha256": "4f2a4a6392f9b3c1667311e3179c310555598a9896f38a365e8ff1cff1ad15a6",
+      "bytes": 43775
+    },
+    {
+      "path": "samples/purchases/electricista/doc-011.pdf",
+      "sha256": "9ce076c760c6585811f215b6a640e29dee715d6e0dac13ba7ff2fff91b45bac2",
+      "content_sha256": "bbcbca689cfd6601913bdaf811d36eafe2be90ed88801669334c7d84193930fc",
+      "bytes": 42795
+    },
+    {
+      "path": "samples/purchases/electricista/doc-012.pdf",
+      "sha256": "4b8e4b2181e2f586212a20d8c22a69911f8999369ed8db9547ec66a4ceb32506",
+      "content_sha256": "d6a753809d15f9c0b1d07f5577b8283c22cad22eabd0ae4f2f8ddf0db3637b53",
+      "bytes": 43633
+    },
+    {
+      "path": "samples/purchases/electricista/doc-013.pdf",
+      "sha256": "e1f89f67687b4085385de8dae35c30fd2cc0b49284fd36ebf2476169cc078629",
+      "content_sha256": "0843a11e7e5b03bcb8da04dde8b3636edd8ff8c47cdae48ce26ebf7da1dc84a3",
+      "bytes": 43568
+    },
+    {
+      "path": "samples/purchases/electricista/doc-014.pdf",
+      "sha256": "8c6d1b1e7770ae57f0d24846521eb127aed946b2e2145103026ee7055b197a24",
+      "content_sha256": "3ebf4072fe867870ccdd7c34b545278e6b7e88da3adc4dda664bb67b9106c6df",
+      "bytes": 43433
+    },
+    {
+      "path": "samples/purchases/electricista/doc-015.pdf",
+      "sha256": "8919f605dfc7c4622a348cb2af59cc0478aec59d2d9ef260a9ab43893330480f",
+      "content_sha256": "b2212809dc12a18dfe58d43774f96912ed2a3ac9147648b9cd05a62b704c295d",
+      "bytes": 43524
+    },
+    {
+      "path": "samples/purchases/electricista/doc-016.pdf",
+      "sha256": "ddfe53c9d18270d8486b853d75d9c9204c07bb6acf25e0ed0fa61a8e21637ede",
+      "content_sha256": "cfa701d375bdd01ae3a54a5b38785a4f7ed6f7e829355aa3d0e55356a49817c6",
+      "bytes": 43906
+    },
+    {
+      "path": "samples/purchases/electricista/doc-017.pdf",
+      "sha256": "42124003727101678db87314d346998f5aa1759195daff9b0a4f398a498d3947",
+      "content_sha256": "809f6013c27ba785503fdb5cf322fcb93fa2e393cfa671ed53a64c51a3b0f68b",
+      "bytes": 43785
+    },
+    {
+      "path": "samples/purchases/electricista/doc-018.pdf",
+      "sha256": "2a789d1476b8b533630f0114e4cc1074e8fe7e629d311ec9c6a726489bcdb4a9",
+      "content_sha256": "7c3d2f4faeb7df8c49a765308c352004a34ce74c9260b2544c1f6aba76d87dce",
+      "bytes": 105968
+    },
+    {
+      "path": "samples/purchases/electricista/doc-019.pdf",
+      "sha256": "9fc0be6da93fda6d69522afc6e696148d7c98a6246ca458a792c9e8cc0edf9b0",
+      "content_sha256": "c930ccfb5d9ee8e7b816a1ad5b81bdabf953219ffeb1d0eec0b9d840d23624a7",
+      "bytes": 43296
+    },
+    {
+      "path": "samples/purchases/electricista/doc-020.pdf",
+      "sha256": "0e877c6f5ef89515eb9c4efe037c7b9ad622a8f77db1e0d5b7be2d8ae7a1853c",
+      "content_sha256": "998dcb8b3e713773573bc0ea73dc8df8be53846aed97752ddf14e2339fe6c193",
+      "bytes": 44279
+    },
+    {
+      "path": "samples/purchases/electricista/doc-021.pdf",
+      "sha256": "c79e93e3b0d2b6ce8c0859fedac2573040c98d8ce0f232d2bec3f15b025bc38b",
+      "content_sha256": "c557b2a9192cab9ae1acb6cbb070e3f130f09a6d464ab2ad44abd371cb040aa2",
+      "bytes": 43453
+    }
+  ]
+}

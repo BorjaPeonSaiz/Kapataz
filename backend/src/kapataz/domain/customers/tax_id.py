@@ -53,15 +53,62 @@ PRINTED_DASHES = (
 )
 _SEPARATORS = re.compile(rf"[\s./\-{PRINTED_DASHES}]")
 
-# Un NIF escrito de corrido con su forma exacta (DNI, NIE, K/L/M y CIF), aunque
-# el control no cuadre: uno mal escrito o mal leído por el OCR sigue
-# identificando a alguien. Es lo que la seudonimización sustituye y el troceado
-# de la búsqueda quita sin validar. Se construye con las mismas letras que la
-# validación para que las dos no puedan divergir.
+# Prefijo de país de un NIF-IVA español («ESB12345674»): es el mismo NIF.
+SPAIN_VAT_PREFIX: Final = "ES"
+
+# NIF-IVA de los demás Estados de la UE: prefijo y lo que va detrás, según el
+# formato de cada país. Con un formato común, un NIF español mal leído («SI234567X»
+# por «51234567X») pasaría por extranjero (S9b-10).
+_EU_VAT_BODIES: Final = {
+    "AT": r"U\d{8}",
+    "BE": r"\d{10}",
+    "BG": r"\d{9,10}",
+    "CY": r"\d{8}[A-Z]",
+    "CZ": r"\d{8,10}",
+    "DE": r"\d{9}",
+    "DK": r"\d{8}",
+    "EE": r"\d{9}",
+    "EL": r"\d{9}",
+    "FI": r"\d{8}",
+    "FR": r"[A-Z0-9]{2}\d{9}",
+    "HR": r"\d{11}",
+    "HU": r"\d{8}",
+    "IE": r"\d[A-Z0-9]\d{5}[A-Z]{1,2}",
+    "IT": r"\d{11}",
+    "LT": r"\d{9}|\d{12}",
+    "LU": r"\d{8}",
+    "LV": r"\d{11}",
+    "MT": r"\d{8}",
+    "NL": r"\d{9}B\d{2}",
+    "PL": r"\d{10}",
+    "PT": r"\d{9}",
+    "RO": r"\d{2,10}",
+    "SE": r"\d{12}",
+    "SI": r"\d{8}",
+    "SK": r"\d{10}",
+}
+# El prefijo es el código ISO 3166-1 del país salvo el de Grecia, que imprime «EL».
+_COUNTRY_OF_PREFIX: Final = {"EL": "GR"}
+# Un NIF-IVA de otro país dentro de un texto: de corrido, o con el prefijo en
+# mayúsculas y un separador («DE 123456789»). Al menos seis caracteres tras el
+# prefijo: el rumano admite dos cifras, y «RO25» suele ser una referencia.
+_EU_VAT_SHAPE: Final = "|".join(
+    rf"(?:{prefix}|(?-i:{prefix})[ .\-])(?=[A-Z0-9]{{6}})(?:{body})"
+    for prefix, body in _EU_VAT_BODIES.items()
+)
+
+# Un NIF escrito de corrido con su forma exacta (DNI, NIE, K/L/M y CIF, también
+# con el «ES» de un NIF-IVA, y los NIF-IVA de la UE), aunque el control no cuadre:
+# uno mal escrito o mal leído por el OCR sigue identificando a alguien. Es lo que
+# la seudonimización sustituye y el troceado de la búsqueda y el log quitan sin
+# validar. Se construye con las mismas letras que la validación para que las dos
+# no puedan divergir.
 TAX_ID_SHAPE: Final = re.compile(
     r"(?<![A-Za-z0-9])"
+    rf"(?:(?:{SPAIN_VAT_PREFIX})?"
     rf"(?:\d{{8}}[A-Z]|[{''.join(_NIE_PREFIX)}{_PERSON_SPECIAL_PREFIXES}]\d{{7}}[A-Z]"
     rf"|[{_CIF_ENTITY_LETTERS}]\d{{7}}[0-9{_CIF_CONTROL_LETTERS}])"
+    rf"|{_EU_VAT_SHAPE})"
     r"(?![A-Za-z0-9])",
     re.IGNORECASE,
 )
@@ -121,10 +168,6 @@ def normalize_printed_tax_id(raw: str) -> str:
     return _SEPARATORS.sub("", raw).upper()
 
 
-# Prefijo de país de un NIF-IVA español («ESB12345674»): es el mismo NIF.
-SPAIN_VAT_PREFIX: Final = "ES"
-
-
 def domestic_tax_id(raw: str) -> str:
     """El NIF impreso normalizado y sin el prefijo «ES» si lo que queda es un NIF válido.
 
@@ -140,44 +183,6 @@ def domestic_tax_id(raw: str) -> str:
     return value
 
 
-# NIF-IVA de los demás Estados de la UE: prefijo y lo que va detrás, según el
-# formato de cada país. Con un formato común, un NIF español mal leído («SI234567X»
-# por «51234567X») pasaría por extranjero (S9b-10).
-_EU_VAT_BODIES: Final = {
-    prefix: re.compile(body, re.ASCII)
-    for prefix, body in {
-        "AT": r"U\d{8}",
-        "BE": r"\d{10}",
-        "BG": r"\d{9,10}",
-        "CY": r"\d{8}[A-Z]",
-        "CZ": r"\d{8,10}",
-        "DE": r"\d{9}",
-        "DK": r"\d{8}",
-        "EE": r"\d{9}",
-        "EL": r"\d{9}",
-        "FI": r"\d{8}",
-        "FR": r"[A-Z0-9]{2}\d{9}",
-        "HR": r"\d{11}",
-        "HU": r"\d{8}",
-        "IE": r"\d[A-Z0-9]\d{5}[A-Z]{1,2}",
-        "IT": r"\d{11}",
-        "LT": r"\d{9}|\d{12}",
-        "LU": r"\d{8}",
-        "LV": r"\d{11}",
-        "MT": r"\d{8}",
-        "NL": r"\d{9}B\d{2}",
-        "PL": r"\d{10}",
-        "PT": r"\d{9}",
-        "RO": r"\d{2,10}",
-        "SE": r"\d{12}",
-        "SI": r"\d{8}",
-        "SK": r"\d{10}",
-    }.items()
-}
-# El prefijo es el código ISO 3166-1 del país salvo el de Grecia, que imprime «EL».
-_COUNTRY_OF_PREFIX: Final = {"EL": "GR"}
-
-
 def eu_vat_country(value: str) -> str | None:
     """El país (ISO 3166-1) de un NIF-IVA de otro Estado de la UE, o None si no lo parece.
 
@@ -185,7 +190,7 @@ def eu_vat_country(value: str) -> str | None:
     """
     prefix, body = value[:2], value[2:]
     pattern = _EU_VAT_BODIES.get(prefix)
-    if pattern is None or not pattern.fullmatch(body):
+    if pattern is None or not re.fullmatch(pattern, body, re.ASCII):
         return None
     return _COUNTRY_OF_PREFIX.get(prefix, prefix)
 
@@ -286,10 +291,14 @@ _LINE_BREAKS = (
 _GAP = rf"[^\S{_LINE_BREAKS}]{{1,4}}"
 _EDGE = rf"(?:(?:{_GAP})?{PRINTED_SIGN}(?:{_GAP})?|{_GAP})"
 _MIDDLE = rf"(?:{_GAP}|[./])"
+# El prefijo de un NIF-IVA español: pegado, o en mayúsculas y con separador
+# («ESB-12345674», «ES 12345678-Z»); en minúsculas y suelto, «es» es una palabra.
+_SPAIN_PREFIX = rf"(?:{SPAIN_VAT_PREFIX}|(?-i:{SPAIN_VAT_PREFIX}){_EDGE})?"
 # Letra y 7 cifras (NIE, K/L/M y CIF) u 8 cifras (DNI); detrás, el control.
 _PRINTED_TAX_ID_PATTERNS: Final = tuple(
     re.compile(
-        rf"(?<![A-Za-z0-9])(?=({head}\d(?:{_MIDDLE}?\d){{{digits - 1}}}{_EDGE}?[A-Z0-9])"
+        rf"(?<![A-Za-z0-9])(?=({_SPAIN_PREFIX}{head}\d(?:{_MIDDLE}?\d){{{digits - 1}}}"
+        rf"{_EDGE}?[A-Z0-9])"
         r"(?![A-Za-z0-9]))",
         re.IGNORECASE,
     )
@@ -316,7 +325,7 @@ def printed_tax_id_spans(
         match.span(1)
         for pattern in _PRINTED_TAX_ID_PATTERNS
         for match in pattern.finditer(text)
-        if TaxId.from_printed(match.group(1)) is not None
+        if TaxId.from_printed(domestic_tax_id(match.group(1))) is not None
         and (accept is None or accept(text, *match.span(1)))
     )
 
@@ -334,10 +343,11 @@ def registered_tax_id_pattern(value: str) -> str:
     ``printed_tax_id_spans``, admite un guion entre cifras y cruza de línea: se
     busca un valor concreto, así que no hay falsos positivos, y uno partido
     entre dos líneas también se encuentra. Solo cuentan sus letras y cifras.
-    Se compila con ``re.IGNORECASE``.
+    Uno español se encuentra también con el prefijo de su NIF-IVA («ESB12345674»,
+    «ES B-12345674»), que entra en el tramo. Se compila con ``re.IGNORECASE``.
     """
     body = _REGISTERED_SEPARATOR.join(re.escape(char) for char in value if char.isalnum())
-    return rf"(?<![A-Za-z0-9]){body}(?![A-Za-z0-9])"
+    return rf"(?<![A-Za-z0-9]){_SPAIN_PREFIX}{body}(?![A-Za-z0-9])"
 
 
 def merge_spans(spans: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:

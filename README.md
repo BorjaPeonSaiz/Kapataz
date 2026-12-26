@@ -206,6 +206,7 @@ En el repositorio no hay ningún dato real (RN-13, ADR-020). Los PDF y los JSON 
 | `evals/extraction/{electricista,albanil}/doc-NNN.json` | La verdad de referencia de cada PDF, con el mismo nombre. |
 | `evals/extraction/extraction.schema.v1.json` | JSON Schema (draft 2020-12) de esos JSON. |
 | `evals/extraction/manifest.json` | Semilla, periodo, versiones del generador, SHA-256 de cada fichero y resumen de cifras. |
+| `samples/purchases/` y `evals/purchases/` | 42 documentos de proveedores (unos 2 MB) y su verdad de referencia, para medir que ninguna compra se guarda como venta. Aparte de los 156. |
 | `backend/tools/gen_synthetic.py` y `backend/tools/synthetic/` | El generador. |
 | `backend/tools/seed_demo.py` | Carga el modo demostración de una cuenta. |
 
@@ -215,7 +216,8 @@ Cifras con la semilla por defecto:
 |---|---|---|---|
 | Facturas | 53 | 47 | 100 |
 | Presupuestos | 23 | 25 | 48 |
-| Otros | 4 | 4 | 8 |
+| De un proveedor | 2 | 2 | 4 |
+| Otros | 2 | 2 | 4 |
 | **Documentos** | **80** | **76** | **156** |
 | Escaneados | 12 | 11 | 23 (14,7 %) |
 | Errores sembrados | 9 | 9 | 18 (11,5 %) |
@@ -231,7 +233,7 @@ Errores sembrados por tipo (18 en total, uno por documento):
 | `nif_ausente` | 4 |
 | `linea_partida` | 4 |
 
-Los «otros» (RF-IN-02) son: albarán de proveedor (2), factura de proveedor (2), parte de trabajo (2), hoja de pedido de una constructora (1) y carta del administrador de una comunidad (1). La factura de proveedor es una factura recibida, no emitida por el profesional, y por eso se clasifica como «otro».
+Los de un proveedor son dos albaranes y dos facturas recibidas: se importan como compras, aparte de las ventas (RN-14). Los «otros» (RF-IN-02) son: parte de trabajo (2), hoja de pedido de una constructora (1) y carta del administrador de una comunidad (1).
 
 ### Los dos profesionales
 
@@ -397,7 +399,7 @@ uv run python tools/seed_demo.py --account-id <uuid> --trade albanil --seed 7 --
 Qué hace:
 
 - Crea el espacio (`tenants.kind = 'demo'`, con `parent_tenant_id` apuntando a la cuenta) y carga con el dominio el profesional, sus clientes, su catálogo y sus presupuestos.
-- Carga como documentos importados (RF-IN-09) los PDF de `samples/`: guarda cada uno en `UPLOADS_DIR`, registra lo impreso según `evals/extraction` y lo lleva con el dominio a su estado. Las facturas que cuadran entran aprobadas, enlazadas con el cliente de su NIF; las de errores sembrados, en «requiere revisión» con los motivos que calcula el dominio (si no coinciden con los esperados, no carga nada), y los «otros», descartados con su clase. No llama a ninguna IA ni encola nada. Las trampas de inyección no entran, y los presupuestos de `samples/` ya están como presupuestos de la app.
+- Carga como documentos importados (RF-IN-09) los PDF de `samples/`: guarda cada uno en `UPLOADS_DIR`, registra lo impreso según `evals/extraction` y lo lleva con el dominio a su estado. Las facturas que cuadran entran aprobadas, enlazadas con el cliente de su NIF; las de errores sembrados, en «requiere revisión» con los motivos que calcula el dominio (si no coinciden con los esperados, no carga nada), los cuatro documentos de un proveedor (dos por oficio), como compras con su proveedor, aparte de las ventas (RN-14), y los «otros», descartados con su clase. No llama a ninguna IA ni encola nada. Las trampas de inyección no entran, y los presupuestos de `samples/` ya están como presupuestos de la app.
 - Se conecta con `DATABASE_URL`, con el rol de la app (`kapataz_app`, sin BYPASSRLS). Si el rol conectado es superusuario, tiene BYPASSRLS o es propietario de las tablas, se niega a cargar. Cada escritura pasa por RLS con el espacio fijado en la transacción, así que nada cae en la cuenta padre ni en otra.
 - La base de datos admite un solo espacio por cuenta, y su padre tiene que ser una cuenta normal (migración 0004).
 - Todo ocurre en una sola transacción: se carga todo o nada.

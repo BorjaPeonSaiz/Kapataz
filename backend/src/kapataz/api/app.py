@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.openapi.utils import get_openapi
@@ -51,6 +51,7 @@ from kapataz.api.routers import (
     pending_actions,
     prices,
     professional,
+    purchases,
     quotes,
     transcriptions,
 )
@@ -75,6 +76,24 @@ DEFAULT_BODY_LIMIT_BYTES = 1024 * 1024
 
 async def _nothing() -> None:
     return None
+
+
+# En el orden de la documentación de la API.
+_ROUTERS: Final = (
+    health,
+    auth,
+    chat,
+    documents,
+    pending_actions,
+    quotes,
+    catalog_items,
+    customers,
+    prices,
+    purchases,
+    professional,
+    invoices,
+    transcriptions,
+)
 
 
 def create_app(
@@ -108,18 +127,8 @@ def create_app(
     install_invoice_error_handlers(app)
 
     api = APIRouter(prefix="/api")
-    api.include_router(health.router)
-    api.include_router(auth.router)
-    api.include_router(chat.router)
-    api.include_router(documents.router)
-    api.include_router(pending_actions.router)
-    api.include_router(quotes.router)
-    api.include_router(catalog_items.router)
-    api.include_router(customers.router)
-    api.include_router(prices.router)
-    api.include_router(professional.router)
-    api.include_router(invoices.router)
-    api.include_router(transcriptions.router)
+    for module in _ROUTERS:
+        api.include_router(module.router)
     app.include_router(api)
 
     install_spa(app, static_dir, reserved_paths=frozenset(p.lstrip("/") for p in _DOCS_PATHS))

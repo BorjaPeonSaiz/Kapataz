@@ -92,6 +92,13 @@ def test_diccionario_sin_distinguir_tildes_ni_espacios():
         "Avda. de la Constitución 12 bajo",
         "Cliente: Construcciones Pérez y Gómez S.L.U.",
         "Comunidad de Propietarios Calle Real 7",
+        # NIF-IVA de otro país de la UE: el proveedor nuevo aún no está registrado.
+        "NIF: DE205204761",
+        "VAT PT 511408944",
+        "NL123456789B01",
+        "NIF: ESB39851597",
+        "NIF: ESB-39851597",
+        "NIF: ESB39.851.597",
     ],
 )
 def test_patrones_sustituyen_identificadores_y_direcciones_no_registrados(text):
@@ -202,12 +209,40 @@ def test_emails_deformados_por_el_ocr(line):
         ("Periodo del 01/10/2025 a 01/06/2025", "01/10/2025 a 01/06/2025"),
         ("Factura F/2025/0007 y F-2025-0007", "F/2025/0007 y F-2025-0007"),
         ("Total B 12.345.678,90 €", "12.345.678,90"),
+        # Un número de documento y su fecha no son un teléfono.
+        ("Número EX-61870 02-02-2026", "EX-61870 02-02-2026"),
+        ("Albarán 942312 5.1.2026", "942312 5.1.2026"),
+        ("Número 61870 2026-02-02", "61870 2026-02-02"),
+        ("Cable RO25 y tubo SI12345", "RO25 y tubo SI12345"),
+        ("un pedido de 123456789 uds", "pedido de 123456789"),
     ],
 )
 def test_patrones_no_tocan_importes_ni_numeros_de_documento(text, kept):
     output, table = _run(text, AccountDictionary())
     assert kept in output
     assert len(table) == 0
+
+
+@pytest.mark.parametrize("phone", ["942312045", "942 31 20 45"])
+@pytest.mark.parametrize("day", ["02-02-2026", "2026-02-02"])
+def test_un_telefono_seguido_de_una_fecha_se_sustituye(phone, day):
+    output, _ = _run(f"Tel. {phone} {day}", AccountDictionary())
+    assert output == f"Tel. [TELEFONO_1] {day}"
+
+
+def test_un_grupo_con_guiones_que_puede_ser_un_telefono_se_sustituye():
+    # También es una fecha con el año de dos cifras: ante la duda, se tapa.
+    output, _ = _run("Tel. 942 31-10-45", AccountDictionary())
+    assert output == "Tel. [TELEFONO_1]"
+
+
+@pytest.mark.req("RNF-17")
+@pytest.mark.parametrize("printed", ["ESB39145198", "ES-B39145198", "esb39145198", "ES B-39145198"])
+def test_un_nif_registrado_impreso_como_nif_iva_es_el_mismo_dato(printed):
+    supplier = KnownParty(role=PartyRole.SUPPLIER, names=("Pladur Norte",), tax_ids=("B39145198",))
+    output, table = _run(f"NIF {printed} y NIF B39145198", AccountDictionary((supplier,)))
+    assert "39145198" not in output
+    assert len(table) == 1
 
 
 def test_nombres_por_la_estructura_del_documento():

@@ -14,7 +14,7 @@ en el dominio reservado ``.example`` (RFC 2606).
 """
 
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from faker import Faker
@@ -188,10 +188,10 @@ class Identities:
     se repite en ninguna persona ni empresa.
     """
 
-    def __init__(self, rng: random.Random, fake: Faker) -> None:
+    def __init__(self, rng: random.Random, fake: Faker, reserved: Iterable[str] = ()) -> None:
         self.rng = rng
         self.fake = fake
-        self._tax_ids: set[str] = {SYSTEM_PRODUCER_TAX_ID}
+        self._tax_ids: set[str] = {SYSTEM_PRODUCER_TAX_ID, *reserved}
 
     def _unique(self, make: Callable[[], str]) -> str:
         while True:

@@ -16,7 +16,7 @@ from tests.documents_support import add_in_review, fresh_extraction
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import run_sql
 from tests.integration.persistence.sql_support import attempt
-from tests.unit.domain.document_factories import ok
+from tests.unit.domain.document_factories import PROFESSIONAL, ok
 
 pytestmark = pytest.mark.req("RF-IN-06")
 
@@ -118,7 +118,7 @@ def test_la_correccion_es_otra_fila_y_la_del_modelo_se_conserva(database, app_fa
             await uow.set_tenant(tenant_id)
             current = await uow.documents.get_for_update(document.id)
             assert current is not None
-            await uow.documents.save(current.correct(correction))
+            await uow.documents.save(current.correct(correction, professional_tax_id=PROFESSIONAL))
             await uow.commit()
 
     asyncio.run(correct())

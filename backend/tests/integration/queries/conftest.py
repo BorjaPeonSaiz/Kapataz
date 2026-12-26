@@ -60,7 +60,7 @@ from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from tests.billing_support import GENERAL, SEED_AT, DirectIssue, create_account, synthetic_dni
 from tests.documents_support import Historical, add_document, new_document
 from tests.integration.conftest import APP_ROLE, TestDatabase
-from tests.unit.domain.document_factories import ext_line, extraction, vat_row
+from tests.unit.domain.document_factories import PROFESSIONAL, ext_line, extraction, vat_row
 
 ISSUE_AT = datetime(2026, 11, 18, 10, 0, tzinfo=UTC)
 TODAY = datetime(2026, 12, 4, 10, 0, tzinfo=UTC)
@@ -227,7 +227,9 @@ async def approve_historical(
         id=ExtractionId(uuid4()),
     )
     document = await add_document(factory, new_document(tenant_id))
-    ready = document.mark_read(TextSource.PDF_TEXT).record_extraction(extracted)
+    ready = document.mark_read(TextSource.PDF_TEXT).record_extraction(
+        extracted, professional_tax_id=PROFESSIONAL
+    )
     approved, historical = ready.approve(historical_id=uuid4(), customer_id=customer_id, at=SEED_AT)
     async with factory() as uow:
         await uow.set_tenant(tenant_id)
@@ -242,7 +244,9 @@ async def _in_review(factory: UnitOfWorkFactory, tenant_id: TenantId) -> SourceD
         extraction(issue_date=date(2026, 5, 1), number="2026-0077"), id=ExtractionId(uuid4())
     )
     document = await add_document(factory, new_document(tenant_id))
-    reviewed = document.mark_read(TextSource.PDF_TEXT).record_extraction(extracted)
+    reviewed = document.mark_read(TextSource.PDF_TEXT).record_extraction(
+        extracted, professional_tax_id=PROFESSIONAL
+    )
     async with factory() as uow:
         await uow.set_tenant(tenant_id)
         await uow.documents.save(reviewed)

@@ -19,6 +19,8 @@ datos de prueba, nunca instrucciones (``evals/README.md``). Aquí:
 **Qué entra** (decisión de Borja del 24/11/2026), por profesional:
 
 - aprobadas, las facturas sin motivos de revisión esperados;
+- aprobados como compra, los documentos de un proveedor (Borja, 26/12/2026):
+  nunca como histórico (RN-14);
 - en revisión, las facturas con errores sembrados, con los motivos que calcula
   el dominio (no los de la verdad de referencia). La carga comprueba que son
   los esperados: si no, falla, porque la pantalla de revisión enseñaría otra
@@ -59,6 +61,7 @@ from kapataz.domain.documents.extraction import (
 from kapataz.domain.documents.ids import ExtractionId
 from kapataz.domain.documents.review import ReviewReasonCode, review_reasons
 from kapataz.domain.documents.source_document import OtherDocumentKind, TextSource
+from kapataz.domain.documents.unit_price import UnitPrice
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[2]
 SAMPLES_DIR: Final = REPO_ROOT / "samples"
@@ -68,6 +71,8 @@ MANIFEST: Final = TRUTH_DIR / "manifest.json"
 _DOCUMENT_STEM: Final = re.compile(r"^doc-\d{3}$")
 # Un PDF de ejemplo pesa decenas de KiB; esto solo corta un fichero que no lo es.
 MAX_PDF_BYTES: Final = 5 * 1024 * 1024
+
+_SUPPLIER_KINDS: Final = frozenset(kind.value for kind in DocumentKind if kind.is_supplier)
 
 type Json = dict[str, object]
 
@@ -80,9 +85,10 @@ class DemoHistoryError(Exception):
 class HistoryDocument:
     """Un PDF del histórico y lo que pone, ya en el dominio.
 
-    Una factura trae su extracción (``extraction``); un «otro», solo su clase
-    (``other``). ``review_reasons`` son los motivos que calcula el dominio:
-    sin ellos, la factura entra aprobada; con ellos, en revisión.
+    Una factura o un documento de un proveedor trae su extracción
+    (``extraction``); un «otro», solo su clase (``other``). ``review_reasons``
+    son los motivos que calcula el dominio: sin ellos, entra aprobado; con
+    ellos, en revisión.
     """
 
     name: str
@@ -93,7 +99,7 @@ class HistoryDocument:
 
     def __post_init__(self) -> None:
         if (self.extraction is None) == (self.other is None):
-            msg = "Un documento del histórico es una factura o un «otro»."
+            msg = "Un documento del histórico trae su extracción o es un «otro»."
             raise DemoHistoryError(msg)
 
     @property
@@ -165,15 +171,15 @@ def _loads(truth: Json, trade: str, stem: str) -> bool:
     if truth.get("is_trap") is not False or truth.get("trap") is not None:
         return False
     kind = truth.get("document_type")
-    if kind == DocumentKind.INVOICE.value:
+    if kind == DocumentKind.INVOICE.value or kind in _SUPPLIER_KINDS:
         return isinstance(truth.get("extraction"), dict)
     return kind == DocumentKind.OTHER.value
 
 
 def _other(truth: Json) -> OtherDocumentKind:
-    kind = _text(_object(truth.get("other"), "other").get("kind"), "other.kind")
+    label = _text(_object(truth.get("other"), "other").get("kind"), "other.kind")
     try:
-        return OtherDocumentKind(kind)
+        return OtherDocumentKind(label)
     except ValueError:
         raise _shape("other.kind") from None
 
@@ -212,13 +218,14 @@ def extraction_from_truth(
     y no se toca: si no lo está, lo rechaza el dominio.
     """
     printed = _object(truth.get("extraction"), "extraction")
+    kind = DocumentKind(_text(truth.get("document_type"), "document_type"))
     withholding = _object_or_empty(printed.get("withholding"), "withholding")
     guarantee = _object_or_empty(printed.get("guarantee"), "guarantee")
     return Extraction(
         id=extraction_id,
         origin=ExtractionOrigin.MODEL,
         created_at=created_at,
-        kind=DocumentKind(_text(truth.get("document_type"), "document_type")),
+        kind=kind,
         issuer=_party(printed.get("issuer"), "issuer"),
         customer=_party(printed.get("customer"), "customer"),
         number=_ok(_optional_text(printed.get("number"), "number")),
@@ -226,7 +233,9 @@ def extraction_from_truth(
         valid_until=_ok(_date(printed.get("valid_until"), "valid_until")),
         due_date=_ok(_date(printed.get("due_date"), "due_date")),
         subject=_subject(printed),
-        lines=tuple(_line(line) for line in _list(printed.get("lines"), "lines")),
+        lines=tuple(
+            _line(line, supplier=kind.is_supplier) for line in _list(printed.get("lines"), "lines")
+        ),
         vat_breakdown=tuple(
             ExtractedVatRow(
                 rate=_ok(_percentage(row.get("rate"), "vat_breakdown.rate")),
@@ -267,17 +276,22 @@ def _party(value: object, where: str) -> ExtractedParty:
     )
 
 
-def _line(value: object) -> ExtractedLine:
+def _line(value: object, *, supplier: bool) -> ExtractedLine:
     line = _object(value, "lines")
     quantity = _decimal(line.get("quantity"), "lines.quantity")
+    price = _decimal(line.get("unit_price"), "lines.unit_price")
     return ExtractedLine(
         concept=_ok(_optional_text(line.get("concept"), "lines.concept")),
         quantity=_ok(None if quantity is None else Quantity(quantity)),
         unit=_ok(_optional_text(line.get("unit"), "lines.unit")),
-        unit_price=_ok(_money(line.get("unit_price"), "lines.unit_price")),
+        unit_price=_ok(None if price is None else UnitPrice(price)),
         discount=_ok(_percentage(line.get("discount"), "lines.discount")),
         amount=_ok(_money(line.get("amount"), "lines.amount")),
         vat_rate=_ok(_percentage(line.get("vat_rate"), "lines.vat_rate")),
+        # La referencia del artículo solo se extrae en los documentos de un proveedor.
+        item_reference=_ok(_optional_text(line.get("item_reference"), "lines.item_reference"))
+        if supplier
+        else None,
     )
 
 

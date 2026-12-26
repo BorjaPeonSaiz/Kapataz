@@ -66,6 +66,7 @@ from kapataz.application.ports.photos import (
     PhotoRejectedError,
     PhotoRejectionReason,
 )
+from kapataz.application.use_cases.documents.common import check_duplicate, professional_tax_id
 from kapataz.application.use_cases.import_document import photos_file_key, source_file_key
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
 from kapataz.domain.accounts.model import TenantId
@@ -174,14 +175,33 @@ class IngestDocument:
             return await self.record_failure(tenant_id, document_id, failure.reason)
         if interpretation is None:
             return _result(document)
-        return _result(
-            await self._change(
-                tenant_id,
-                document_id,
-                {DocumentStatus.READ},
-                lambda current: _interpreted(current, interpretation),
-            )
-        )
+        return _result(await self._record(tenant_id, document_id, interpretation))
+
+    async def _record(
+        self, tenant_id: TenantId, document_id: SourceDocumentId, interpretation: Interpretation
+    ) -> SourceDocument | None:
+        """Descarta el documento o registra su extracción, con el emisor (RN-14) y el duplicado.
+
+        El NIF del profesional se lee en la misma transacción: el que cuenta es
+        el que hay al registrarla, no el de cuando empezó la tarea.
+        """
+        async with self._uow_factory() as uow:
+            await uow.set_tenant(tenant_id)
+            current = await uow.documents.get_for_update(document_id)
+            if current is None or current.status is not DocumentStatus.READ:
+                return current
+            if isinstance(interpretation, DiscardAsOther):
+                changed = current.discard_as_other(interpretation.other)
+            else:
+                extracted = current.record_extraction(
+                    interpretation.extraction,
+                    interpretation.suspicious_content,
+                    professional_tax_id=await professional_tax_id(uow),
+                )
+                changed = await check_duplicate(uow, extracted)
+            await uow.documents.save(changed)
+            await uow.commit()
+        return changed
 
     async def record_failure(
         self, tenant_id: TenantId, document_id: SourceDocumentId, reason: FailureReason
@@ -309,12 +329,6 @@ def _unreadable(text: DocumentText) -> bool:
         and page.ocr_confidence < MIN_PHOTO_OCR_CONFIDENCE
         for page in text.pages
     )
-
-
-def _interpreted(document: SourceDocument, interpretation: Interpretation) -> SourceDocument:
-    if isinstance(interpretation, DiscardAsOther):
-        return document.discard_as_other(interpretation.other)
-    return document.record_extraction(interpretation.extraction, interpretation.suspicious_content)
 
 
 def _result(document: SourceDocument | None) -> IngestionResult:

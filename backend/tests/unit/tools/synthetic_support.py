@@ -19,6 +19,9 @@ EVALS = REPO_ROOT / "evals" / "extraction"
 # Lote de reserva de RNF-17 (synthetic.holdout).
 HOLDOUT_SAMPLES = SAMPLES / "holdout"
 HOLDOUT_EVALS = REPO_ROOT / "evals" / "privacy" / "holdout"
+# Lote de compras (synthetic.purchases).
+PURCHASES_SAMPLES = SAMPLES / "purchases"
+PURCHASES_EVALS = REPO_ROOT / "evals" / "purchases"
 _SPACES = re.compile(r"\s+")
 CENT = Decimal("0.01")
 

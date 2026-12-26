@@ -26,6 +26,9 @@ Imita lo que importa de la real:
   (``QuoteModifiedError``), el número y el cliente que no cambian (KZQ01), una
   versión enviada que no se borra (KZQ02) ni se reescribe (la real no la
   vuelve a escribir), y ``next_number`` apunta su bloqueo en ``lock_log``;
+- las compras (ADR-036): el NIF de un proveedor es único en su cuenta, una
+  compra solo nace de un documento aprobado de su clase y, al confirmar, un
+  documento aprobado tiene su histórico o su compra (KZF08);
 - las búsquedas sin acentos ni mayúsculas, como ``customer_name_key``;
 - el registro de eventos (ADR-035) solo se añade y se lee;
 - el resultado de una propuesta solo se escribe al pasar de confirmada a
@@ -65,7 +68,14 @@ from kapataz.application.ports.embeddings import EmbeddingModel, Vector
 from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.invoice_book import InvoiceBookEntry, InvoiceBookReader
 from kapataz.application.ports.pending_actions import PendingActionRepository
-from kapataz.application.ports.persistence import AccountRepository, UnitOfWork
+from kapataz.application.ports.persistence import AccountRepository
+from kapataz.application.ports.purchases import (
+    PurchaseCursor,
+    PurchaseListItem,
+    PurchaseRepository,
+    PurchaseUnitOfWork,
+    SupplierRepository,
+)
 from kapataz.application.ports.receivables import (
     InvoiceCursor,
     InvoiceFilter,
@@ -158,6 +168,12 @@ from kapataz.domain.documents.ids import (
 )
 from kapataz.domain.documents.source_document import DocumentStatus, SourceDocument
 from kapataz.domain.errors import DataModifiedError
+from kapataz.domain.purchases.confirmation import PURCHASE_KINDS
+from kapataz.domain.purchases.errors import DuplicateSupplierTaxIdError
+from kapataz.domain.purchases.ids import SupplierId
+from kapataz.domain.purchases.model import PurchaseDocument, PurchaseKind
+from kapataz.domain.purchases.supplier import Supplier, SupplierTaxId
+from kapataz.domain.purchases.totals import PurchaseTotals, purchase_totals
 from kapataz.domain.settings.professional import Professional
 from kapataz.domain.speech.errors import TranscriptionInProgressError
 from kapataz.domain.speech.ids import TranscriptionId
@@ -194,6 +210,8 @@ class MemoryState:
         default_factory=dict
     )
     historical: dict[SourceDocumentId, Historical] = field(default_factory=dict)
+    suppliers: dict[SupplierId, Supplier] = field(default_factory=dict)
+    purchases: dict[SourceDocumentId, PurchaseDocument] = field(default_factory=dict)
     # Tareas de ingesta encoladas, en orden: (cuenta, documento).
     queued: dict[int, tuple[TenantId, SourceDocumentId]] = field(default_factory=dict)
     ai_usage: dict[UUID, "AiUsageRecord"] = field(default_factory=dict)
@@ -520,6 +538,25 @@ class MemoryDocuments(_Scoped):
             None,
         )
 
+    async def find_duplicate(self, document: SourceDocument) -> SourceDocumentId | None:
+        key = document.duplicate_key
+        found = [
+            other
+            for other in self._s.documents.values()
+            if key is not None
+            and other.tenant_id == self._tenant
+            and other.id != document.id
+            and other.duplicate_key == key
+            and (
+                other.status is DocumentStatus.APPROVED
+                or (
+                    other.is_in_review
+                    and (other.uploaded_at, other.id) < (document.uploaded_at, document.id)
+                )
+            )
+        ]
+        return min(found, key=lambda d: (d.uploaded_at, d.id)).id if found else None
+
     async def save(self, document: SourceDocument) -> None:
         self._check(document.tenant_id)
         if await self.get(document.id) is None:
@@ -568,6 +605,8 @@ class MemoryDocuments(_Scoped):
                 extraction=d.extraction,
                 suspicious_content=d.suspicious_content,
                 origin=d.origin,
+                issuer_doubt=d.issuer_doubt,
+                duplicate_of=d.duplicate_of,
             )
             for d in newest
         )
@@ -602,6 +641,117 @@ class MemoryHistorical(_Scoped):
                 historical, customer_id=to_customer
             )
         return len(changed)
+
+
+class MemorySuppliers(_Scoped):
+    async def add(self, supplier: Supplier) -> None:
+        self._check(supplier.tenant_id)
+        if supplier.tax_id is not None and await self.get_by_tax_id(supplier.tax_id) is not None:
+            raise DuplicateSupplierTaxIdError("Ya hay un proveedor con ese NIF.")
+        self._s.suppliers[supplier.id] = supplier
+
+    async def get(self, supplier_id: SupplierId) -> Supplier | None:
+        return self._visible(self._s.suppliers.get(supplier_id))
+
+    async def get_by_tax_id(self, tax_id: SupplierTaxId) -> Supplier | None:
+        return next((s for s in self._own() if s.tax_id == tax_id), None)
+
+    async def find_similar_by_name(
+        self, name: str, *, min_similarity: float, limit: int
+    ) -> tuple[Supplier, ...]:
+        # Aproximación sin trigramas, como la de los clientes.
+        scored = [
+            (difflib.SequenceMatcher(None, _key(s.name), _key(name)).ratio(), s)
+            for s in self._own()
+        ]
+        ranked = sorted((pair for pair in scored if pair[0] >= min_similarity), key=lambda p: -p[0])
+        return tuple(s for _, s in ranked[:limit])
+
+    async def search(
+        self, text: str | None, *, tax_id: SupplierTaxId | None, limit: int
+    ) -> tuple[Supplier, ...]:
+        found = [
+            s
+            for s in self._own()
+            if text is None
+            or _key(text) in _key(s.name)
+            or (tax_id is not None and s.tax_id == tax_id)
+        ]
+        return tuple(sorted(found, key=lambda s: (_key(s.name), s.id))[:limit])
+
+    async def list_all(self, *, limit: int) -> tuple[Supplier, ...]:
+        return tuple(sorted(self._own(), key=lambda s: (s.created_at, s.id))[:limit])
+
+    def _own(self) -> list[Supplier]:
+        return [s for s in self._s.suppliers.values() if s.tenant_id == self._tenant]
+
+
+class MemoryPurchases(_Scoped):
+    async def add(self, purchase: PurchaseDocument) -> None:
+        self._check(purchase.tenant_id)
+        document = self._visible(self._s.documents.get(purchase.source_document_id))
+        if (
+            document is None
+            or document.status is not DocumentStatus.APPROVED
+            or document.kind is None
+            or PURCHASE_KINDS.get(document.kind) is not purchase.kind
+        ):
+            msg = "RN-08: una compra solo nace de un documento aprobado de su clase (KZF08)."
+            raise MemoryIntegrityError(msg)
+        if self._visible(self._s.suppliers.get(purchase.supplier_id)) is None:
+            msg = "El proveedor de la compra no existe en la cuenta."
+            raise MemoryIntegrityError(msg)
+        self._s.purchases[purchase.source_document_id] = purchase
+
+    async def get_for_document(self, document_id: SourceDocumentId) -> PurchaseDocument | None:
+        return self._visible(self._s.purchases.get(document_id))
+
+    async def page(
+        self,
+        *,
+        supplier_id: SupplierId | None,
+        kind: PurchaseKind | None,
+        period: DateRange | None,
+        after: PurchaseCursor | None,
+        limit: int,
+    ) -> tuple[PurchaseListItem, ...]:
+        items = [
+            PurchaseListItem(
+                id=p.id,
+                source_document_id=p.source_document_id,
+                supplier_id=p.supplier_id,
+                supplier_name=self._s.suppliers[p.supplier_id].name,
+                kind=p.kind,
+                number=p.number,
+                issue_date=p.issue_date,
+                printed_total=p.printed_total,
+            )
+            for p in self._filtered(supplier_id, period)
+            if (kind is None or p.kind is kind)
+            and (after is None or (p.issue_date, p.id) < (after.issue_date, after.id))
+        ]
+        return tuple(sorted(items, key=lambda i: (i.issue_date, i.id), reverse=True)[:limit])
+
+    async def totals(
+        self, *, supplier_id: SupplierId | None, period: DateRange | None
+    ) -> PurchaseTotals:
+        found = self._filtered(supplier_id, period)
+        return purchase_totals(sorted(found, key=lambda p: (p.issue_date, p.id)))
+
+    def _filtered(
+        self, supplier_id: SupplierId | None, period: DateRange | None
+    ) -> list[PurchaseDocument]:
+        return [
+            p
+            for p in self._s.purchases.values()
+            if p.tenant_id == self._tenant
+            and (supplier_id is None or p.supplier_id == supplier_id)
+            and (period is None or p.issue_date in period)
+        ]
+
+    async def delete_for_document(self, document_id: SourceDocumentId) -> None:
+        if await self.get_for_document(document_id) is not None:
+            del self._s.purchases[document_id]
 
 
 class MemoryIngestionQueue(_Scoped):
@@ -1592,6 +1742,8 @@ class MemoryUnitOfWork:
         self._billing_chain = MemoryBillingChain(self._working, self)
         self._documents = MemoryDocuments(self._working, self)
         self._historical = MemoryHistorical(self._working, self)
+        self._suppliers = MemorySuppliers(self._working, self)
+        self._purchases = MemoryPurchases(self._working, self)
         self._ingestion_queue = MemoryIngestionQueue(self._working, self)
         self._search_index = MemorySearchIndex(self._working, self)
         self._indexing_queue = MemoryIndexingQueue(self._working, self)
@@ -1654,6 +1806,14 @@ class MemoryUnitOfWork:
         return self._historical
 
     @property
+    def suppliers(self) -> SupplierRepository:
+        return self._suppliers
+
+    @property
+    def purchases(self) -> PurchaseRepository:
+        return self._purchases
+
+    @property
     def ingestion_queue(self) -> IngestionQueue:
         return self._ingestion_queue
 
@@ -1713,5 +1873,5 @@ class MemoryUnitOfWorkFactory:
         self.conversation_retention = ScriptedConversationRetention()
 
     @asynccontextmanager
-    async def __call__(self) -> AsyncIterator[UnitOfWork]:
+    async def __call__(self) -> AsyncIterator[PurchaseUnitOfWork]:
         yield MemoryUnitOfWork(self)

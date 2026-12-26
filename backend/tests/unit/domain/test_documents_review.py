@@ -38,6 +38,7 @@ from tests.unit.domain.document_factories import (
     ok,
     party,
     pct,
+    price,
     vat_row,
 )
 
@@ -508,7 +509,7 @@ def test_una_extraccion_corregida_no_pide_mirar_otra_vez_la_confianza() -> None:
 def test_confianza_baja_en_lineas_y_filas_de_varios_tipos() -> None:
     lines = (
         replace(
-            ext_line("Obra", "1", "100.00", "100.00", rate="10"), unit_price=low(money("100.00"))
+            ext_line("Obra", "1", "100.00", "100.00", rate="10"), unit_price=low(price("100.00"))
         ),
         ext_line("Mueble", "1", "100.00", "100.00", rate="21"),
     )

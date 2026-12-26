@@ -6,6 +6,7 @@ el generador o la verdad de referencia cambian, esta prueba falla: la verdad
 de recuperación hay que revisarla otra vez a mano.
 """
 
+import hashlib
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -165,6 +166,8 @@ def test_una_consulta_de_desarrollo_en_la_prueba_se_detecta(test_set, dataset):
 
 # Huella con la que se cerró el fichero antes de medir nada (docs/04 §9, hueco 21).
 E2E_TEST_SHA256 = "1b93280015b567ff0c82d4b0a1776b75e5d63c574a2cfe99ebccb5e4861c3ecb"
+# Y la de evals/extraction que llevaba entonces: lo único que puede cambiar en el fichero.
+E2E_TEST_CORPUS_SHA256 = "2d3c9c5f1ab5d3e4b5af4e7b26b4202161730a2560cf978a7b6e3152d4a739b4"
 
 
 @pytest.fixture(scope="module")
@@ -185,7 +188,12 @@ def test_la_prueba_de_extremo_a_extremo_casa_y_no_repite_las_anteriores(e2e_set,
 
 
 def test_la_prueba_de_extremo_a_extremo_no_ha_cambiado_desde_que_se_cerro(e2e_set):
-    assert e2e_set.sha256 == E2E_TEST_SHA256
+    text = E2E_TEST_QUERIES_FILE.read_bytes().decode("utf-8")
+    assert text.count(e2e_set.extraction_dataset_sha256) == 1
+
+    closed = text.replace(e2e_set.extraction_dataset_sha256, E2E_TEST_CORPUS_SHA256)
+
+    assert hashlib.sha256(closed.encode("utf-8")).hexdigest() == E2E_TEST_SHA256
 
 
 def test_la_prueba_de_extremo_a_extremo_son_cuarenta_mitad_de_cada_oficio(e2e_set):

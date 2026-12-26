@@ -7,14 +7,17 @@ Uso, desde ``backend/``::
     uv run python tools/gen_synthetic.py --check          # falla si no coincide
     uv run python tools/gen_synthetic.py --lote reserva   # solo el lote de reserva
 
-Genera dos lotes, cada uno con su semilla y su manifiesto:
+Genera tres lotes, cada uno con su manifiesto:
 
 - el de ajuste (``--seed``): los PDF en ``samples/<profesional>/`` y su verdad de
   referencia en ``evals/extraction/<profesional>/``, con el esquema y el manifiesto;
 - el de reserva de RNF-17 (``--holdout-seed``, ``synthetic.holdout``): los PDF en
   ``samples/holdout/<profesional>/`` y, en ``evals/privacy/holdout/``, su verdad de
   referencia, los textos libres, las cuentas de evaluación y el manifiesto. No se usa
-  para ajustar la seudonimización: si se ajusta mirándolo, se cambia la semilla.
+  para ajustar la seudonimización: si se ajusta mirándolo, se cambia la semilla;
+- el de compras (con la semilla del de ajuste, ``synthetic.purchases``): documentos de
+  proveedores en ``samples/purchases/<profesional>/`` y su verdad de referencia, las
+  cuentas y el manifiesto en ``evals/purchases/`` (Bloque 9b, RN-14).
 
 La API de datos pura, para ``seed_demo.py``, es ``synthetic.build.build_dataset``.
 
@@ -36,16 +39,19 @@ from synthetic.build import DEFAULT_SEED, build_dataset
 from synthetic.holdout import HOLDOUT_SEED, build_holdout
 from synthetic.output import (
     HOLDOUT,
+    PURCHASES,
     LotOutput,
     check_lot,
     holdout_output,
     main_output,
+    purchases_output,
     render_all,
     write_lot,
 )
+from synthetic.purchases import build_purchases
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-_LOTS = ("ajuste", "reserva", "todos")
+_LOTS = ("ajuste", "reserva", "compras", "todos")
 
 
 def _outputs(lot: str, seed: int, holdout_seed: int) -> list[LotOutput]:
@@ -56,12 +62,18 @@ def _outputs(lot: str, seed: int, holdout_seed: int) -> list[LotOutput]:
     if lot in {"reserva", "todos"}:
         holdout = build_holdout(holdout_seed)
         outputs.append(holdout_output(holdout, render_all(holdout.dataset, lot=HOLDOUT)))
+    if lot in {"compras", "todos"}:
+        purchases = build_purchases(seed)
+        rendered = render_all(purchases.dataset, lot=PURCHASES)
+        outputs.append(purchases_output(purchases, rendered))
     return outputs
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="semilla del lote de ajuste")
+    parser.add_argument(
+        "--seed", type=int, default=DEFAULT_SEED, help="semilla de ajuste y de compras"
+    )
     parser.add_argument(
         "--holdout-seed",
         type=int,

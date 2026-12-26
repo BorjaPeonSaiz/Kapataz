@@ -16,7 +16,12 @@ from kapataz.domain.documents.historical import HistoricalInvoice, HistoricalQuo
 from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
 from kapataz.domain.documents.source_document import SourceDocument, TextSource
 from tests.billing_support import SEED_AT
-from tests.unit.domain.document_factories import extraction, ok
+from tests.unit.domain.document_factories import (
+    PROFESSIONAL,
+    extraction,
+    ok,
+    supplier_extraction,
+)
 
 type Historical = HistoricalInvoice | HistoricalQuote
 
@@ -39,6 +44,10 @@ def fresh_extraction(kind: DocumentKind = DocumentKind.INVOICE) -> Extraction:
     return replace(extraction(kind=kind), id=ExtractionId(uuid4()))
 
 
+def fresh_supplier_extraction(kind: DocumentKind = DocumentKind.SUPPLIER_INVOICE) -> Extraction:
+    return replace(supplier_extraction(kind), id=ExtractionId(uuid4()))
+
+
 async def add_document(factory, document: SourceDocument) -> SourceDocument:
     async with factory() as uow:
         await uow.set_tenant(document.tenant_id)
@@ -52,7 +61,10 @@ async def add_in_review(
 ) -> SourceDocument:
     """Documento leído con la extracción del modelo: listo para aprobar."""
     document = await add_document(factory, new_document(tenant_id))
-    reviewed = document.mark_read(TextSource.PDF_TEXT).record_extraction(fresh_extraction(kind))
+    extracted = fresh_supplier_extraction(kind) if kind.is_supplier else fresh_extraction(kind)
+    reviewed = document.mark_read(TextSource.PDF_TEXT).record_extraction(
+        extracted, professional_tax_id=PROFESSIONAL
+    )
     async with factory() as uow:
         await uow.set_tenant(tenant_id)
         await uow.documents.save(reviewed)
@@ -85,7 +97,9 @@ async def approve_numbered(
     """Factura histórica aprobada con el número impreso ``number`` (RN-F-08)."""
     extracted = replace(fresh_extraction(DocumentKind.INVOICE), number=ok(number))
     document = await add_document(factory, new_document(tenant_id))
-    ready = document.mark_read(TextSource.PDF_TEXT).record_extraction(extracted)
+    ready = document.mark_read(TextSource.PDF_TEXT).record_extraction(
+        extracted, professional_tax_id=PROFESSIONAL
+    )
     approved, historical = ready.approve(historical_id=uuid4(), customer_id=customer_id, at=SEED_AT)
     async with factory() as uow:
         await uow.set_tenant(tenant_id)

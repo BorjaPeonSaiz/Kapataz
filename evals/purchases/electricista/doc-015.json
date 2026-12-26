@@ -1,0 +1,151 @@
+{
+  "schema_version": "1.3.0",
+  "id": "purchases/electricista/doc-015",
+  "professional": "electricista",
+  "pdf": "samples/purchases/electricista/doc-015.pdf",
+  "document_type": "oferta_proveedor",
+  "layout": "tabla_clasica",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Rosa Material Lda",
+      "tax_id": "PT511408944",
+      "address": "Rua do Exemplo, 210, 1100-063 Lisboa (Portugal)"
+    },
+    "customer": {
+      "name": "Sara Batlle Cardona",
+      "tax_id": "39579038V",
+      "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "T-2025-11",
+    "date": "2025-08-11",
+    "valid_until": "2025-09-10",
+    "due_date": null,
+    "subject": null,
+    "lines": [
+      {
+        "concept": "Cable H07V-K 6 mm²",
+        "item_reference": "LC-9037",
+        "quantity": null,
+        "unit": "m",
+        "unit_price": "1.3736",
+        "discount": null,
+        "amount": null,
+        "vat_rate": null
+      },
+      {
+        "concept": "Tubo corrugado de 20 mm",
+        "item_reference": "SD-7870",
+        "quantity": null,
+        "unit": "m",
+        "unit_price": "0.4590",
+        "discount": null,
+        "amount": null,
+        "vat_rate": null
+      },
+      {
+        "concept": "Placa de portero automático",
+        "item_reference": "KV-3967",
+        "quantity": null,
+        "unit": "ud",
+        "unit_price": "157.2295",
+        "discount": null,
+        "amount": null,
+        "vat_rate": null
+      },
+      {
+        "concept": "Luminaria LED de panel 60x60",
+        "item_reference": "KS-5404",
+        "quantity": null,
+        "unit": "ud",
+        "unit_price": "30.5118",
+        "discount": null,
+        "amount": null,
+        "vat_rate": null
+      },
+      {
+        "concept": "Foco empotrable LED",
+        "item_reference": "LT-3426",
+        "quantity": null,
+        "unit": "ud",
+        "unit_price": "8.4361",
+        "discount": null,
+        "amount": null,
+        "vat_rate": null
+      },
+      {
+        "concept": "Cable H07V-K 2,5 mm²",
+        "item_reference": "PV-8426",
+        "quantity": null,
+        "unit": "m",
+        "unit_price": "0.5949",
+        "discount": null,
+        "amount": null,
+        "vat_rate": null
+      }
+    ],
+    "vat_breakdown": [],
+    "reverse_charge": false,
+    "base": null,
+    "vat_rate": null,
+    "vat_amount": null,
+    "withholding": null,
+    "guarantee": null,
+    "total": null,
+    "amount_due": null
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Rosa Material Lda",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": [
+        "Rosa",
+        "Material",
+        "Lda"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "PT511408944",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Rua do Exemplo, 210, 1100-063 Lisboa (Portugal)",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "39579038V",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    }
+  ]
+}

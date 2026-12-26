@@ -196,9 +196,28 @@ $$
 )
 
 
+# Y con la 0030: el esquema anterior no admite documentos de proveedor. Con cada
+# uno se van sus extracciones y su compra.
+_DROP_SUPPLIER_DOCUMENTS_OF_0030 = text(
+    """
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint
+               WHERE conname = 'ck_source_documents_issuer_doubt') THEN
+        DELETE FROM public.source_documents d WHERE d.kind LIKE '%\\_proveedor'
+            OR EXISTS (SELECT 1 FROM public.extractions e
+                       WHERE e.source_document_id = d.id AND e.kind LIKE '%\\_proveedor');
+    END IF;
+END
+$$
+"""
+)
+
+
 async def _downgrade_to_base(database: TestDatabase) -> None:
     engine = database.engine(OWNER_ROLE)
     async with engine.begin() as connection:
+        await connection.execute(_DROP_SUPPLIER_DOCUMENTS_OF_0030)
         await connection.execute(_FAIL_UNREAD_PHOTOS_OF_0029)
         await connection.execute(_DROP_DRAFTS_WITHOUT_RECIPIENT)
         await connection.execute(_DROP_BILLING_OF_0021)

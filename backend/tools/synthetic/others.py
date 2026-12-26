@@ -1,8 +1,9 @@
-"""Documentos «otro» para la clasificación (RF-IN-02).
+"""Los documentos que no son una venta, para la clasificación (RF-IN-02).
 
 Ni facturas emitidas ni presupuestos del profesional: albaranes y facturas de
-proveedores (una factura recibida también es «otro»), cartas de la comunidad,
-hojas de pedido de una constructora y partes de trabajo del propio oficio.
+proveedores (con su propia clase desde el Bloque 9b, RN-14) y los que se descartan
+como «otro»: cartas de la comunidad, hojas de pedido de una constructora y partes de
+trabajo del propio oficio. El lote de compras está en ``synthetic.purchases``.
 """
 
 import random
@@ -87,6 +88,8 @@ class OtherDocumentMaker:
                 return self._purchase_order(when)
             case OtherKind.WORK_REPORT:
                 return self._work_report(when)
+            case OtherKind.SUPPLIER_OFFER:
+                raise ValueError("Las ofertas de proveedor solo están en el lote de compras.")
 
     # ------------------------------------------------------------ partes
 

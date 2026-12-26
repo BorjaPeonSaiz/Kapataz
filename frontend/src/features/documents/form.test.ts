@@ -52,10 +52,18 @@ describe("formulario de extracción", () => {
         discount: null,
         amount: "100.00",
         vat_rate: null,
+        item_reference: null,
       },
     ]);
     expect(out.total).toBe("121.00");
     expect(out.reverse_charge).toBe(false);
+  });
+
+  it("conserva la referencia y los cuatro decimales de un proveedor req('RF-IN-06')", () => {
+    const [line] = toValues(
+      fromValues({ lines: [{ unit_price: "0.1234", item_reference: "CAB-25" }] }),
+    ).lines!;
+    expect(line).toMatchObject({ unit_price: "0.1234", item_reference: "CAB-25" });
   });
 
   it("el asunto se envía recortado y vacío es null req('RF-IN-06')", () => {

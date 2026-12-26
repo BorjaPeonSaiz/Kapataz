@@ -10,7 +10,7 @@ from collections.abc import Collection, Iterable
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, exists, select, tuple_, update
+from sqlalchemy import and_, delete, exists, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,6 +40,7 @@ from kapataz.domain.documents.ids import (
     HistoricalQuoteId,
     SourceDocumentId,
 )
+from kapataz.domain.documents.issuer import IssuerDoubt
 from kapataz.domain.documents.review import SuspiciousContent, SuspiciousContentSource
 from kapataz.domain.documents.source_document import (
     DocumentOrigin,
@@ -106,6 +107,29 @@ class SqlSourceDocumentRepository:
         return await self._load(
             SourceDocumentRow.content_hash == content_hash.value, for_update=False
         )
+
+    async def find_duplicate(self, document: SourceDocument) -> SourceDocumentId | None:
+        key = document.duplicate_key
+        if key is None:
+            return None
+        row = SourceDocumentRow
+        earlier = and_(
+            row.status.in_([DocumentStatus.NEEDS_REVIEW.value, DocumentStatus.READY.value]),
+            tuple_(row.uploaded_at, row.id) < tuple_(document.uploaded_at, document.id),
+        )
+        # ix_source_documents_tenant_id_duplicate_key.
+        found = await self._session.scalar(
+            select(row.id)
+            .where(
+                row.tenant_id == self._scope.tenant_id,
+                row.duplicate_key == key,
+                row.id != document.id,
+                or_(row.status == DocumentStatus.APPROVED.value, earlier),
+            )
+            .order_by(row.uploaded_at, row.id)
+            .limit(1)
+        )
+        return _document_id(found)
 
     async def save(self, document: SourceDocument) -> None:
         self._scope.check(document.tenant_id)
@@ -183,6 +207,8 @@ class SqlSourceDocumentRepository:
             row.approved_at,
             row.current_extraction_id,
             row.suspicious_content,
+            row.issuer_doubt,
+            row.duplicate_of,
         ).where(row.tenant_id == self._scope.tenant_id)
         if statuses:
             statement = statement.where(row.status.in_(sorted(status.value for status in statuses)))
@@ -214,6 +240,8 @@ class SqlSourceDocumentRepository:
                 extraction=None if extraction_id is None else extractions[extraction_id],
                 suspicious_content=_suspicious_content(suspicious_content),
                 origin=DocumentOrigin(origin),
+                issuer_doubt=None if issuer_doubt is None else IssuerDoubt(issuer_doubt),
+                duplicate_of=_document_id(duplicate_of),
             )
             for (
                 row_id,
@@ -227,6 +255,8 @@ class SqlSourceDocumentRepository:
                 approved_at,
                 extraction_id,
                 suspicious_content,
+                issuer_doubt,
+                duplicate_of,
             ) in rows
         )
 
@@ -237,7 +267,9 @@ class SqlSourceDocumentRepository:
             SourceDocumentRow.tenant_id == self._scope.tenant_id, condition
         )
         if for_update:
-            statement = statement.with_for_update()
+            # NO KEY: otro documento que apunta a este (``duplicate_of``) no espera
+            # al bloqueo, y dos aprobaciones a la vez no se bloquean entre sí.
+            statement = statement.with_for_update(key_share=True)
         row = (
             await self._session.scalars(statement.execution_options(populate_existing=True))
         ).one_or_none()
@@ -466,6 +498,10 @@ def _document_values(document: SourceDocument) -> dict[str, Any]:
         "status": document.status.value,
         "origin": document.origin.value,
         "kind": None if document.kind is None else document.kind.value,
+        "kind_chosen": document.kind_chosen,
+        "issuer_doubt": None if document.issuer_doubt is None else document.issuer_doubt.value,
+        "duplicate_key": document.duplicate_key,
+        "duplicate_of": document.duplicate_of,
         "text_source": None if document.text_source is None else document.text_source.value,
         "discarded_as": None if document.discarded_as is None else document.discarded_as.value,
         "failure": None if document.failure is None else document.failure.value,
@@ -495,7 +531,14 @@ def _to_document(row: SourceDocumentRow, extraction: Extraction | None) -> Sourc
         extraction=extraction,
         suspicious_content=_suspicious_content(row.suspicious_content),
         approved_at=row.approved_at,
+        kind_chosen=row.kind_chosen,
+        issuer_doubt=None if row.issuer_doubt is None else IssuerDoubt(row.issuer_doubt),
+        duplicate_of=_document_id(row.duplicate_of),
     )
+
+
+def _document_id(value: UUID | None) -> SourceDocumentId | None:
+    return None if value is None else SourceDocumentId(value)
 
 
 def _suspicious_content(items: list[dict[str, object]]) -> tuple[SuspiciousContent, ...]:

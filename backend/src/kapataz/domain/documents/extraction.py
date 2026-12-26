@@ -38,6 +38,8 @@ from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.documents.errors import InvalidExtractionError
 from kapataz.domain.documents.ids import ExtractionId
+from kapataz.domain.documents.issuer import DocumentSide
+from kapataz.domain.documents.unit_price import UnitPrice
 from kapataz.domain.redaction import masked_repr, name_repr, tax_id_repr
 
 # Ningún texto de una factura de oficio se acerca a esto; más largo solo puede
@@ -106,13 +108,38 @@ class DocumentKind(StrEnum):
 
     Los valores son los de la verdad de referencia (ADR-020) y los que ve el
     clasificador, que trabaja en español: así no hay tabla de traducción que
-    pueda desalinearse. ``INVOICE`` es una factura **emitida por el
-    profesional**; una factura de un proveedor es ``OTHER``.
+    pueda desalinearse. ``INVOICE`` y ``QUOTE`` son **del profesional**; las
+    tres de proveedor acaban en compras, aparte de las ventas (RN-14, ADR-036).
     """
 
     INVOICE = "factura"
     QUOTE = "presupuesto"
+    SUPPLIER_INVOICE = "factura_proveedor"
+    SUPPLIER_DELIVERY_NOTE = "albaran_proveedor"
+    SUPPLIER_OFFER = "oferta_proveedor"
     OTHER = "otro"
+
+    @property
+    def side(self) -> DocumentSide | None:
+        """De quién es un documento de esta clase; None si es «otro»."""
+        if self is DocumentKind.OTHER:
+            return None
+        return DocumentSide.SUPPLIER if self in _SUPPLIER_KINDS else DocumentSide.OWN
+
+    @property
+    def is_supplier(self) -> bool:
+        return self in _SUPPLIER_KINDS
+
+
+_SUPPLIER_KINDS = frozenset(
+    {
+        DocumentKind.SUPPLIER_INVOICE,
+        DocumentKind.SUPPLIER_DELIVERY_NOTE,
+        DocumentKind.SUPPLIER_OFFER,
+    },
+)
+_INVOICE_KINDS = frozenset({DocumentKind.INVOICE, DocumentKind.SUPPLIER_INVOICE})
+_OFFER_KINDS = frozenset({DocumentKind.QUOTE, DocumentKind.SUPPLIER_OFFER})
 
 
 class Confidence(StrEnum):
@@ -182,7 +209,11 @@ class Extracted[T]:
 
 @dataclass(frozen=True, slots=True)
 class ExtractedParty:
-    """Emisor o cliente tal como figuran: nombre, NIF y domicilio."""
+    """Emisor o cliente tal como figuran: nombre, NIF y domicilio.
+
+    En un documento de un proveedor, el emisor es el proveedor y el cliente, el
+    profesional: se guarda quién emite y a quién va dirigido, sea quien sea.
+    """
 
     name: Extracted[str]
     tax_id: Extracted[str]
@@ -212,19 +243,26 @@ class ExtractedLine:
     Todo puede faltar: una partida alzada trae importe sin precio, y una línea
     sin tipo propio toma el de la factura si solo hay uno. ``amount`` es la
     base de la línea tal como se imprime.
+
+    ``item_reference`` es la referencia del artículo, solo en documentos de un
+    proveedor (RF-IN-03). None (el campo, no su valor) es que nadie la ha
+    leído, como ``Extraction.subject``: las extracciones anteriores no la traen.
     """
 
     concept: Extracted[str]
     quantity: Extracted[Quantity]
     unit: Extracted[str]
-    unit_price: Extracted[Money]
+    unit_price: Extracted[UnitPrice]
     discount: Extracted[Percentage]
     amount: Extracted[Money]
     vat_rate: Extracted[Percentage]
+    item_reference: Extracted[str] | None = None
 
     def __post_init__(self) -> None:
         _check_text(self.concept)
         _check_text(self.unit)
+        if self.item_reference is not None:
+            _check_text(self.item_reference)
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,7 +307,7 @@ class ExtractionField:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Extraction:
-    """Campos de RF-IN-03 de una factura emitida o un presupuesto, con su confianza.
+    """Campos de RF-IN-03 de un documento propio o de un proveedor, con su confianza.
 
     Las retenciones van como tipo e importe impresos. ``total`` es el **total
     impreso**: base + cuota − retención de IRPF; la garantía no lo cambia y
@@ -315,11 +353,13 @@ class Extraction:
             raise InvalidExtractionError("La fecha de la extracción debe llevar zona horaria.")
         if self.kind is DocumentKind.OTHER:
             # Un «otro» se descarta (RF-IN-02): no tiene campos que extraer.
-            raise InvalidExtractionError("Solo se extraen facturas emitidas y presupuestos.")
-        if self.kind is DocumentKind.INVOICE and self.valid_until.is_present:
+            raise InvalidExtractionError("Un documento de clase «otro» no se extrae.")
+        if self.kind in _INVOICE_KINDS and self.valid_until.is_present:
             raise InvalidExtractionError("Una factura no tiene plazo de validez.")
-        if self.kind is DocumentKind.QUOTE and self.due_date.is_present:
+        if self.kind in _OFFER_KINDS and self.due_date.is_present:
             raise InvalidExtractionError("Un presupuesto no tiene vencimiento de cobro.")
+        if not self.kind.is_supplier:
+            self._check_own_lines()
         _check_text(self.number)
         _check_subject(self.subject)
         if len(self.lines) > MAX_LINES:
@@ -334,6 +374,16 @@ class Extraction:
             # por tipo; el adaptador las suma en una.
             raise InvalidExtractionError("El desglose de IVA no repite tipo.")
 
+    def _check_own_lines(self) -> None:
+        # El histórico propio guarda el precio en céntimos (ADR-009, ADR-017).
+        prices = (line.unit_price.value for line in self.lines)
+        if any(price is not None and not price.is_whole_cents for price in prices):
+            msg = "En un documento tuyo, el precio unitario tiene como mucho dos decimales."
+            raise InvalidExtractionError(msg)
+        if any(line.item_reference is not None for line in self.lines):
+            msg = "Solo un documento de un proveedor lleva referencias de artículo."
+            raise InvalidExtractionError(msg)
+
     @property
     def is_corrected(self) -> bool:
         return self.origin is ExtractionOrigin.REVIEW
@@ -343,9 +393,10 @@ class Extraction:
         return tuple(self._iter_fields())
 
     def _iter_fields(self) -> Iterator[ExtractionField]:
+        supplier = self.kind.is_supplier
         for prefix, who, party in (
-            ("issuer", "del emisor", self.issuer),
-            ("customer", "del cliente", self.customer),
+            ("issuer", "del proveedor" if supplier else "del emisor", self.issuer),
+            ("customer", "del destinatario" if supplier else "del cliente", self.customer),
         ):
             yield ExtractionField(f"{prefix}.name", f"el nombre {who}", party.name)
             yield ExtractionField(f"{prefix}.tax_id", f"el NIF {who}", party.tax_id)
@@ -403,6 +454,8 @@ def _extracted_repr(mask: Callable[[str], str]) -> Callable[[Extracted[Any]], st
 def _line_fields(index: int, line: ExtractedLine) -> Iterator[ExtractionField]:
     path, of = f"lines[{index}]", f"de {line_label(index)}"
     yield ExtractionField(f"{path}.concept", f"el concepto {of}", line.concept)
+    if line.item_reference is not None:
+        yield ExtractionField(f"{path}.item_reference", f"la referencia {of}", line.item_reference)
     yield ExtractionField(f"{path}.quantity", f"la cantidad {of}", line.quantity)
     yield ExtractionField(f"{path}.unit", f"la unidad {of}", line.unit)
     yield ExtractionField(f"{path}.unit_price", f"el precio {of}", line.unit_price)

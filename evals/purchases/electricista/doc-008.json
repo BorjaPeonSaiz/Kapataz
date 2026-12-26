@@ -1,0 +1,129 @@
+{
+  "schema_version": "1.3.0",
+  "id": "purchases/electricista/doc-008",
+  "professional": "electricista",
+  "pdf": "samples/purchases/electricista/doc-008.pdf",
+  "document_type": "factura_proveedor",
+  "layout": "tabla_clasica",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Material Ribes S.L.",
+      "tax_id": "B39114343",
+      "address": "Rambla de Albina Ramis, 25, 39400 Los Corrales de Buelna (Cantabria)"
+    },
+    "customer": {
+      "name": "Sara Batlle Cardona",
+      "tax_id": "39579038V",
+      "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "AB25-616",
+    "date": "2025-10-24",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+      {
+        "concept": "Magnetotérmico 16 A",
+        "item_reference": "DT-7176",
+        "quantity": "6",
+        "unit": "ud",
+        "unit_price": "9.99",
+        "discount": null,
+        "amount": "-59.94",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Placa de portero automático",
+        "item_reference": "HP-7155",
+        "quantity": "8",
+        "unit": "ud",
+        "unit_price": "150.18",
+        "discount": null,
+        "amount": "-1201.44",
+        "vat_rate": "21"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "21",
+        "base": "-1261.38",
+        "amount": "-264.89"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "-1261.38",
+    "vat_rate": "21",
+    "vat_amount": "-264.89",
+    "withholding": null,
+    "guarantee": null,
+    "total": "-1526.27",
+    "amount_due": "-1526.27"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Material Ribes S.L.",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": [
+        "Material"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "B39114343",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Rambla de Albina Ramis, 25, 39400 Los Corrales de Buelna (Cantabria)",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "39579038V",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "497 50 51 13",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "pedidosribes@correo.example",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

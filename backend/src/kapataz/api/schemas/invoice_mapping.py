@@ -1,13 +1,11 @@
 """Conversión entre las facturas y los esquemas de la API. Solo traduce formas."""
 
-import base64
-import binascii
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from kapataz.api.schemas.document_mapping import InvalidCursorError
+from kapataz.api.schemas.cursor import cursor_instant, decode_cursor, encode_cursor
 from kapataz.api.schemas.documents import decimal_text
 from kapataz.api.schemas.invoices import (
     BalanceOut,
@@ -637,26 +635,16 @@ def correction_in(data: CorrectionIn) -> CorrectionRequest:
     return CorrectionRequest(cause=cause, reason=reason)
 
 
-_CURSOR_SEPARATOR = "|"
-
-
 def cursor_text(cursor: InvoiceCursor) -> str:
-    raw = _CURSOR_SEPARATOR.join((cursor.status.value, cursor.at.isoformat(), str(cursor.id)))
-    return base64.urlsafe_b64encode(raw.encode("ascii")).decode("ascii").rstrip("=")
+    return encode_cursor(cursor.status.value, cursor.at.isoformat(), str(cursor.id))
 
 
 def cursor_in(text: str) -> InvoiceCursor:
-    try:
-        padded = text + "=" * (-len(text) % 4)
-        raw = base64.urlsafe_b64decode(padded.encode("ascii")).decode("ascii")
-        status, at_text, invoice_id = raw.split(_CURSOR_SEPARATOR)
-        at = datetime.fromisoformat(at_text)
-        cursor = InvoiceCursor(InvoiceStatus(status), at, InvoiceId(UUID(invoice_id)))
-    except (ValueError, UnicodeError, binascii.Error) as error:
-        raise InvalidCursorError("El cursor no es válido.") from error
-    if at.tzinfo is None:
-        raise InvalidCursorError("El cursor no es válido.")
-    return cursor
+    def build(parts: list[str]) -> InvoiceCursor:
+        status, at, invoice_id = parts
+        return InvoiceCursor(InvoiceStatus(status), cursor_instant(at), InvoiceId(UUID(invoice_id)))
+
+    return decode_cursor(text, build)
 
 
 def phase_in(data: QuoteInvoiceIn) -> PhaseRequest:

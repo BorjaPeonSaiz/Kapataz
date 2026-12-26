@@ -19,7 +19,7 @@ from tests.billing_support import SEED_AT, add_customer, create_account
 from tests.documents_support import add_document, fresh_extraction, new_document
 from tests.integration.conftest import OWNER_ROLE
 from tests.integration.persistence.conftest import run_sql
-from tests.unit.domain.document_factories import ok
+from tests.unit.domain.document_factories import PROFESSIONAL, ok
 
 pytestmark = pytest.mark.req("RF-IN-09")
 
@@ -29,7 +29,9 @@ SUBJECT = "Reforma de baño"
 async def _in_review(factory, tenant_id, kind, subject: Extracted[str] | None):
     document = await add_document(factory, new_document(tenant_id))
     extraction = replace(fresh_extraction(kind), subject=subject)
-    reviewed = document.mark_read(TextSource.PDF_TEXT).record_extraction(extraction)
+    reviewed = document.mark_read(TextSource.PDF_TEXT).record_extraction(
+        extraction, professional_tax_id=PROFESSIONAL
+    )
     async with factory() as uow:
         await uow.set_tenant(tenant_id)
         await uow.documents.save(reviewed)

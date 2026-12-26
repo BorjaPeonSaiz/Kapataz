@@ -3,10 +3,11 @@
 // y editable; nada se rellena por inferencia ni se recalcula aquí.
 import { useI18n } from "vue-i18n";
 import BaseButton from "@/components/base/BaseButton.vue";
+import type { DocumentKind } from "./api";
 import { emptyLine, SUBJECT_MAX_LENGTH, type ExtractionForm } from "./form";
 import ReviewField from "./ReviewField.vue";
 
-defineProps<{ kind: "factura" | "presupuesto"; readonly: boolean }>();
+defineProps<{ kind: DocumentKind; readonly: boolean }>();
 const form = defineModel<ExtractionForm>({ required: true });
 const emit = defineEmits<{ removed: [] }>();
 
@@ -32,14 +33,14 @@ function removeLine(i: number) {
         :label="t('documents.field.issueDate')"
       />
       <ReviewField
-        v-if="kind === 'presupuesto'"
+        v-if="kind === 'presupuesto' || kind === 'oferta_proveedor'"
         v-model="form.valid_until"
         path="valid_until"
         type="date"
         :label="t('documents.field.validUntil')"
       />
       <ReviewField
-        v-else
+        v-else-if="kind !== 'albaran_proveedor'"
         v-model="form.due_date"
         path="due_date"
         type="date"

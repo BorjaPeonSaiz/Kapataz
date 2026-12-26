@@ -1,0 +1,215 @@
+{
+  "accounts": [
+    {
+      "professional": "electricista",
+      "owner": {
+        "names": [
+          "Sara Batlle Cardona",
+          "Electricidad Batlle"
+        ],
+        "tax_id": "39579038V",
+        "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+        "phone": "461 76 20 57",
+        "email": "electricidadbatlle@correo.example",
+        "iban": "ES61 0000 2534 2671 0652 9292"
+      },
+      "customers": [
+        {
+          "name": "Emelina Belda Bejarano",
+          "tax_id": "20400775M",
+          "address": "Ronda de Jacinta Quintanilla, 78, 5.º dcha., 39100 Santa Cruz de Bezana (Cantabria)"
+        },
+        {
+          "name": "Eugenia Manzanares Nogués",
+          "tax_id": "38914427Z",
+          "address": "Camino de Clara Carreras, 84, 1.º A, 39008 Santander (Cantabria)"
+        },
+        {
+          "name": "Augusto Rivero Coll",
+          "tax_id": "46347435C",
+          "address": "Alameda Severino Ayuso, 14, 3.º D, 39001 Santander (Cantabria)"
+        },
+        {
+          "name": "Tiburcio Garrido Alfaro",
+          "tax_id": "66217214F",
+          "address": "Rambla de Cristóbal Casal, 49, 4.º izda., 39470 Piélagos (Cantabria)"
+        },
+        {
+          "name": "Néstor Bauzà Valentín",
+          "tax_id": "50281627Q",
+          "address": "Alameda de Tomás Ríos, 60, 1.º A, 39470 Piélagos (Cantabria)"
+        },
+        {
+          "name": "Isaías Viñas Garzón",
+          "tax_id": "52723779M",
+          "address": "Cañada de Narcisa Estrada, 63, 3.º D, 39100 Santa Cruz de Bezana (Cantabria)"
+        },
+        {
+          "name": "Germán Llopis Quirós",
+          "tax_id": "31733735Z",
+          "address": "Via de Zaira Bartolomé, 66, 5.º dcha., 39470 Piélagos (Cantabria)"
+        },
+        {
+          "name": "Damián Hervia Serra",
+          "tax_id": "44351713P",
+          "address": "Avenida Eliana Lago, 90, 1.º B, 39011 Santander (Cantabria)"
+        },
+        {
+          "name": "Melisa Llabrés Salas",
+          "tax_id": "49356914H",
+          "address": "Plaza de Marcio Guillén, 24, 2.º A, 39600 Camargo (Cantabria)"
+        },
+        {
+          "name": "Emelina Belda Bejarano",
+          "tax_id": "64037754G",
+          "address": "Acceso de Adrián Botella, 25, 4.º izda., 39008 Santander (Cantabria)"
+        },
+        {
+          "name": "Comunidad de Propietarios Acceso de Evita Sastre 13",
+          "tax_id": "H39897079",
+          "address": "Acceso de Evita Sastre, 13, 39001 Santander (Cantabria)"
+        },
+        {
+          "name": "Comunidad de Propietarios Acceso de Evita Sastre 31",
+          "tax_id": "H39532841",
+          "address": "Acceso de Evita Sastre, 31, 39001 Santander (Cantabria)"
+        },
+        {
+          "name": "Comunidad de Propietarios Camino Selena Corbacho 77",
+          "tax_id": "H39745492",
+          "address": "Camino Selena Corbacho, 77, 39740 Santoña (Cantabria)"
+        },
+        {
+          "name": "Comunidad de Propietarios Glorieta de José Antonio Solera 28",
+          "tax_id": "H39914916",
+          "address": "Glorieta de José Antonio Solera, 28, 39005 Santander (Cantabria)"
+        },
+        {
+          "name": "Cafetería Suárez S.L.",
+          "tax_id": "B39677448",
+          "address": "Alameda de Silvio Reguera, 41, 39200 Reinosa (Cantabria)"
+        },
+        {
+          "name": "Talleres Pizarro S.L.",
+          "tax_id": "B39751540",
+          "address": "C. Andrea Sureda, 62, 39470 Piélagos (Cantabria)"
+        },
+        {
+          "name": "Panadería Neira S.L.",
+          "tax_id": "B39112479",
+          "address": "Callejón de Nicanor Santana, 75, 39300 Torrelavega (Cantabria)"
+        },
+        {
+          "name": "Gestoría Saez S.L.",
+          "tax_id": "B39384821",
+          "address": "Urbanización de Teodosio Díaz, 97, 39200 Reinosa (Cantabria)"
+        }
+      ],
+      "suppliers": [
+        {
+          "name": "Suministros Eléctricos Jáuregui S.L.",
+          "tax_id": "B39127386",
+          "address": "Acceso de Miguel Ángel Ferrán, 70, 39100 Santa Cruz de Bezana (Cantabria)"
+        },
+        {
+          "name": "Marita Cobo Díez",
+          "tax_id": "48553229E",
+          "address": "Pasaje de Griselda Acedo, 112, 4.º izda., 39008 Santander (Cantabria)"
+        },
+        {
+          "name": "Rosa Material Lda",
+          "tax_id": "PT511408944",
+          "address": "Rua do Exemplo, 210, 1100-063 Lisboa (Portugal)"
+        }
+      ]
+    },
+    {
+      "professional": "albanil",
+      "owner": {
+        "names": [
+          "Victoriano Garrido Sandoval",
+          "Reformas y Albañilería Garrido"
+        ],
+        "tax_id": "52381187K",
+        "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)",
+        "phone": "465 14 65 95",
+        "email": "reformasyalbanileriagarrido@correo.example",
+        "iban": "ES98 0000 6561 8819 0436 4394"
+      },
+      "customers": [
+        {
+          "name": "Construcciones Borrás S.L.",
+          "tax_id": "B39410469",
+          "address": "Paseo Pánfilo Iglesia, 62, 2.º A, 39008 Santander (Cantabria)"
+        },
+        {
+          "name": "Promociones Montserrat S.L.",
+          "tax_id": "B39151113",
+          "address": "Acceso Elías Requena, 96, 3.º D, 39313 Polanco (Cantabria)"
+        },
+        {
+          "name": "Edificaciones Cuadrado S.L.",
+          "tax_id": "B39145198",
+          "address": "Urbanización de Arsenio Boix, 82, 2.º A, 39011 Santander (Cantabria)"
+        },
+        {
+          "name": "Obras y Proyectos Ramón S.L.",
+          "tax_id": "B39822846",
+          "address": "Cuesta Jenny Aparicio, 90, 3.º D, 39400 Los Corrales de Buelna (Cantabria)"
+        },
+        {
+          "name": "Construcciones y Reformas Borrás S.L.",
+          "tax_id": "B39747399",
+          "address": "Paseo de Dolores Aller, 10, 2.º A, 39750 Colindres (Cantabria)"
+        },
+        {
+          "name": "Prudencia Franch Águila",
+          "tax_id": "61440367F",
+          "address": "Acceso de Plácido Valbuena, 51, 3.º D, 39750 Colindres (Cantabria)"
+        },
+        {
+          "name": "Anselmo Roig Téllez",
+          "tax_id": "35575619R",
+          "address": "Avenida Ángela Noguera, 21, 1.º A, 39011 Santander (Cantabria)"
+        },
+        {
+          "name": "Albina Carmona Macias",
+          "tax_id": "48580448D",
+          "address": "Plaza de Emma Montaña, 105, 4.º izda., 39600 Camargo (Cantabria)"
+        },
+        {
+          "name": "Prudencia Franch Águila",
+          "tax_id": "50774958C",
+          "address": "Plaza José Antonio Moliner, 2, 1.º B, 39313 Polanco (Cantabria)"
+        },
+        {
+          "name": "Comunidad de Propietarios Paseo Paloma Miguel 18",
+          "tax_id": "H39295670",
+          "address": "Paseo Paloma Miguel, 18, 39001 Santander (Cantabria)"
+        },
+        {
+          "name": "Clínica Dental Arévalo S.L.",
+          "tax_id": "B39944962",
+          "address": "Pasadizo de Marcio Valdés, 46, 39008 Santander (Cantabria)"
+        }
+      ],
+      "suppliers": [
+        {
+          "name": "Materiales Carranza S.L.",
+          "tax_id": "B39564406",
+          "address": "Acceso Chema Manrique, 18, 39500 Cabezón de la Sal (Cantabria)"
+        },
+        {
+          "name": "Adrián Montero Posada",
+          "tax_id": "71237763R",
+          "address": "Camino de Rosenda Carpio, 9, bajo, 39300 Torrelavega (Cantabria)"
+        },
+        {
+          "name": "Jiménez Material GmbH",
+          "tax_id": "DE205204761",
+          "address": "Musterstraße 88, 80337 München (Alemania)"
+        }
+      ]
+    }
+  ]
+}

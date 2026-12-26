@@ -287,15 +287,16 @@ Convención: `documents.*`. Plurales con la sintaxis de `vue-i18n` (`|`). Parám
 | `documents.status.failed` | No se ha podido leer |
 | `documents.kind.factura` | Factura emitida |
 | `documents.kind.presupuesto` | Presupuesto |
+| `documents.kind.factura_proveedor` | Factura de un proveedor |
+| `documents.kind.albaran_proveedor` | Albarán de un proveedor |
+| `documents.kind.oferta_proveedor` | Oferta de un proveedor |
 | `documents.kind.otro` | Otro documento |
 | `documents.history.badge` | Del histórico |
 | `documents.history.note` | Este documento no lo ha emitido Kapataz: es de tu histórico y no se puede editar una vez aprobado. |
-| `documents.discard.albaran_proveedor` | No se importa: es un albarán de un proveedor. |
-| `documents.discard.factura_proveedor` | No se importa: es una factura de un proveedor, recibida, no emitida por ti. |
 | `documents.discard.carta_comunidad` | No se importa: es una carta de una comunidad de propietarios. |
 | `documents.discard.hoja_de_pedido` | No se importa: es una hoja de pedido. |
 | `documents.discard.parte_de_trabajo` | No se importa: es un parte de trabajo. |
-| `documents.discard.desconocido` | No se importa: no es una factura emitida ni un presupuesto. |
+| `documents.discard.desconocido` | No se importa: no es una factura, un presupuesto ni un albarán. |
 | `documents.reclassify.ask` | Si no es así, dinos qué es: |
 | `documents.reclassify.invoice` | Es una factura |
 | `documents.reclassify.quote` | Es un presupuesto |

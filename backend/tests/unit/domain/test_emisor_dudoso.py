@@ -26,9 +26,14 @@ OWN, SUPPLIER = DocumentSide.OWN, DocumentSide.SUPPLIER
 @pytest.mark.parametrize(
     ("side", "issuer", "recipient", "expected"),
     [
-        # Propio: el emisor es el profesional; el destinatario no cuenta.
+        # Propio: el emisor es el profesional, y el destinatario, otro o ninguno.
         (OWN, "12345678Z", _OTHER_CUSTOMER, None),
         (OWN, "12345678Z", None, None),
+        # S9b-18: nadie se factura a sí mismo.
+        (OWN, "12345678Z", "12345678Z", IssuerDoubt.RECIPIENT_IS_PROFESSIONAL),
+        (OWN, "12345678Z", "ES 12.345.678-Z", IssuerDoubt.RECIPIENT_IS_PROFESSIONAL),
+        # Un NIF del destinatario mal leído no coincide con nada: no es motivo.
+        (OWN, "12345678Z", "12345678A", None),
         (OWN, None, _OTHER_CUSTOMER, IssuerDoubt.ISSUER_TAX_ID_MISSING),
         (OWN, _SUPPLIER, "12345678Z", IssuerDoubt.ISSUER_IS_NOT_PROFESSIONAL),
         # Un NIF mal leído no coincide con nada.
@@ -106,6 +111,12 @@ def test_el_nif_del_profesional_impreso_de_cualquier_forma_coincide(case: tuple[
             OWN, issuer_tax_id=printed, recipient_tax_id=None, professional_tax_id=professional
         )
         is None
+    )
+    assert (
+        issuer_doubt(
+            OWN, issuer_tax_id=nif, recipient_tax_id=printed, professional_tax_id=professional
+        )
+        is IssuerDoubt.RECIPIENT_IS_PROFESSIONAL
     )
     assert (
         issuer_doubt(

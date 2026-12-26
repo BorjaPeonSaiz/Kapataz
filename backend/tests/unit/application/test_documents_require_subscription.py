@@ -35,6 +35,7 @@ from kapataz.domain.documents.source_document import (
 )
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
+from tests.billing_support import save_issuer
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.unit.domain.document_factories import LATER, in_review, read
 
@@ -121,6 +122,8 @@ CASES = [
 def test_sin_suscripcion_no_se_cambia_ningun_documento(case: Case) -> None:
     factory = MemoryUnitOfWorkFactory()
     tenant_id = TenantId(uuid4())
+    # Con «Mis datos»: sin NIF, todo documento es de emisor dudoso (RN-14).
+    asyncio.run(save_issuer(factory, tenant_id))
     document = replace(case.document(), tenant_id=tenant_id)
     factory.state.documents[document.id] = document
     before = factory.state.copy()

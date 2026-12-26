@@ -20,6 +20,7 @@ from kapataz.domain.documents.extraction import (
 )
 from kapataz.domain.documents.ids import ExtractionId
 from kapataz.domain.documents.review import ReviewReasonCode, review_reasons
+from kapataz.domain.documents.unit_price import UnitPrice
 from tests.interpretation_support import (
     CUSTOMER_ADDRESS,
     CUSTOMER_NAME,
@@ -94,7 +95,7 @@ def test_los_importes_llegan_como_decimal_tal_como_se_imprimen():
 
     line_ = extraction.lines[1]
     assert line_.quantity.value == Quantity(Decimal(20))
-    assert line_.unit_price.value == Money(Decimal("10.00"))
+    assert line_.unit_price.value == UnitPrice.of("10.00")
     assert line_.amount.value == Money(Decimal("200.00"))
     assert extraction.vat_breakdown[0].rate.value == Percentage(Decimal(21))
     assert extraction.total.value == Money(Decimal("1210.00"))
@@ -307,3 +308,40 @@ def test_el_asunto_restituido_que_pasa_del_limite_queda_para_revisar():
 
     assert len(f"Reforma en {label}") < MAX_SUBJECT_LENGTH
     assert _map(output, aliases=aliases).subject == Extracted(None, Confidence.LOW)
+
+
+# ---------------------------------------------------------------- documentos de proveedor
+
+
+@pytest.mark.req("RF-IN-03")
+def test_en_uno_de_proveedor_se_guardan_la_referencia_y_los_cuatro_decimales():
+    output = extraction_output(
+        lineas=[line("Cable", "1000", "m", "0.1234", "123.40", referencia=f("CAB-25", "media"))]
+    )
+
+    (own,) = _map(output).lines
+    (bought,) = _map(output, kind=DocumentKind.SUPPLIER_INVOICE).lines
+
+    assert bought.unit_price == Extracted(UnitPrice.of("0.1234"), Confidence.HIGH)
+    assert bought.item_reference == Extracted("CAB-25", Confidence.MEDIUM)
+    # En uno propio no cabe en el histórico: queda vacío, para que se mire.
+    assert own.unit_price == Extracted(None, Confidence.LOW)
+    assert own.item_reference is None
+
+
+@pytest.mark.req("RF-IN-03")
+@pytest.mark.parametrize(
+    ("kind", "has_validity", "has_due_date"),
+    [
+        (DocumentKind.SUPPLIER_INVOICE, False, True),
+        (DocumentKind.SUPPLIER_DELIVERY_NOTE, False, False),
+        (DocumentKind.SUPPLIER_OFFER, True, False),
+    ],
+)
+def test_cada_clase_de_proveedor_guarda_solo_sus_fechas(kind, has_validity, has_due_date):
+    output = extraction_output(valido_hasta=f("2026-04-12"), vencimiento=f("2026-05-12"))
+
+    extraction = _map(output, kind=kind)
+
+    assert extraction.valid_until.is_present is has_validity
+    assert extraction.due_date.is_present is has_due_date

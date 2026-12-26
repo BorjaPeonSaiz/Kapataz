@@ -31,6 +31,17 @@ class DemoApproved:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class DemoPurchase:
+    """Entra aprobado como compra, con el proveedor de su NIF (RF-CM-01, RF-CM-02, RN-14).
+
+    El proveedor se crea al aprobar, como en la app. Con algún motivo de
+    revisión, también de «emisor dudoso», no se aprueba y la carga falla entera.
+    """
+
+    extraction: Extraction
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class DemoPendingReview:
     """Entra extraído y esperando al usuario, como lo deja la ingesta (RF-IN-04 a RF-IN-06).
 
@@ -48,12 +59,12 @@ class DemoDiscarded:
     other: OtherDocumentKind
 
 
-type DemoDocumentOutcome = DemoApproved | DemoPendingReview | DemoDiscarded
+type DemoDocumentOutcome = DemoApproved | DemoPurchase | DemoPendingReview | DemoDiscarded
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DemoImportedDocument:
-    """Un PDF del histórico de ejemplo y el estado en que entra (RF-IN-09).
+    """Un PDF importado de ejemplo, propio o de un proveedor, y el estado en que entra.
 
     La extracción es lo impreso, que en la demostración no sale de ninguna IA
     sino de los datos de ejemplo; ``text_source`` dice si el PDF es escaneado.
@@ -79,8 +90,8 @@ class DemoContent:
     """Datos de ejemplo de un profesional, todos de la cuenta del espacio de demostración.
 
     ``history`` son los documentos importados, con su PDF (RF-IN-09): los
-    aprobados, los que esperan revisión y los descartados. Sin ellos, el
-    espacio no tiene histórico.
+    aprobados (el histórico y las compras), los que esperan revisión y los
+    descartados. Sin ellos, el espacio no tiene histórico ni compras.
     """
 
     professional: Professional
@@ -99,6 +110,7 @@ class LoadedDemoSpace:
     """Qué se ha cargado: ids y conteos, sin datos personales (ADR-015).
 
     ``historical_documents`` son los aprobados, cada uno con su histórico;
+    ``purchases``, los de un proveedor aprobados como compra;
     ``documents_in_review``, los que esperan al usuario (con motivos o sin
     ellos), y ``discarded_documents``, los descartados como «otro».
     """
@@ -109,5 +121,6 @@ class LoadedDemoSpace:
     catalog_items: int
     quotes: int
     historical_documents: int = 0
+    purchases: int = 0
     documents_in_review: int = 0
     discarded_documents: int = 0

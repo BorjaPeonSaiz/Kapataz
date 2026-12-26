@@ -8,16 +8,17 @@ clientes dados de alta:
 - del profesional: nombre, nombre comercial, NIF, domicilio, teléfono, email e IBAN;
 - de cada cliente: nombre, NIF y domicilio (lo que guarda ``Customer``).
 
-Los proveedores, el administrador de una comunidad, los firmantes y las personas
-citadas en el texto no están registrados. Un proveedor se distingue de un tercero
-porque el día que el modelo tenga proveedores podrá estarlo; hoy no lo está.
+El administrador de una comunidad, los firmantes y las personas citadas en el texto
+no están registrados. Los proveedores, solo los que el lote de compras da de alta
+(``SupplierData.registered``), con nombre, NIF y domicilio, que es lo que guarda
+``Supplier``; en los demás lotes, ninguno.
 """
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
-from synthetic.model import OtherKind, PartyData, ProfessionalDataset
+from synthetic.model import PartyData, ProfessionalDataset
 
 
 class Holder(StrEnum):
@@ -28,8 +29,6 @@ class Holder(StrEnum):
     SUPPLIER = "proveedor"
     THIRD_PARTY = "tercero"
 
-
-SUPPLIER_DOCUMENTS = frozenset({OtherKind.SUPPLIER_DELIVERY_NOTE, OtherKind.SUPPLIER_INVOICE})
 
 type Entry = tuple[str, str]
 
@@ -44,6 +43,7 @@ class AccountRegistry:
 
     professional: frozenset[Entry]
     customers: frozenset[Entry]
+    suppliers: frozenset[Entry] = frozenset()
 
     def holder(self, kind: str, value: str) -> Holder | None:
         key = _key(kind, value)
@@ -51,6 +51,8 @@ class AccountRegistry:
             return Holder.PROFESSIONAL
         if key in self.customers:
             return Holder.CUSTOMER
+        if key in self.suppliers:
+            return Holder.SUPPLIER
         return None
 
     def is_registered(self, kind: str, value: str) -> bool:
@@ -73,7 +75,18 @@ def account_registry(data: ProfessionalDataset) -> AccountRegistry:
         for c in data.customers
         for entry in (("nombre", c.name), ("nif", c.tax_id), ("direccion", c.address))
     ]
-    return AccountRegistry(_entries(own), _entries(customers))
+    suppliers = [
+        entry
+        for supplier in data.suppliers
+        if supplier.registered
+        for entry in (
+            ("nombre", supplier.party.name),
+            ("nif", supplier.party.tax_id or ""),
+            ("direccion", supplier.party.address),
+        )
+        if entry[1]
+    ]
+    return AccountRegistry(_entries(own), _entries(customers), _entries(suppliers))
 
 
 def _entries(items: Iterable[Entry]) -> frozenset[Entry]:
@@ -93,9 +106,12 @@ def party_entries(party: PartyData) -> frozenset[Entry]:
 
 
 def account_json(data: ProfessionalDataset) -> dict[str, object]:
-    """La cuenta de evaluación tal como la carga quien mide: el profesional y sus clientes."""
+    """La cuenta de evaluación tal como la carga quien mide: el profesional y sus clientes.
+
+    Con proveedores dados de alta, también ellos (lote de compras).
+    """
     p = data.professional
-    return {
+    account: dict[str, object] = {
         "professional": p.slug,
         "owner": {
             "names": [p.name, p.trade_name],
@@ -109,3 +125,9 @@ def account_json(data: ProfessionalDataset) -> dict[str, object]:
             {"name": c.name, "tax_id": c.tax_id, "address": c.address} for c in data.customers
         ],
     }
+    registered = [supplier.party for supplier in data.suppliers if supplier.registered]
+    if registered:
+        account["suppliers"] = [
+            {"name": s.name, "tax_id": s.tax_id, "address": s.address} for s in registered
+        ]
+    return account

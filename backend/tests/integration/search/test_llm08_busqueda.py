@@ -58,7 +58,7 @@ from tests.documents_support import add_document, add_in_review, fresh_extractio
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import run_sql
 from tests.search_support import MODEL_A, add_chunk
-from tests.unit.domain.document_factories import ext_line, ok, party, vat_row
+from tests.unit.domain.document_factories import PROFESSIONAL, ext_line, ok, party, vat_row
 
 pytestmark = pytest.mark.owasp("LLM08")
 
@@ -209,7 +209,9 @@ async def _approve_with_lines(app_factory, like, concepts: Sequence[str]):
         customer=party(name="Comunidad'; UPDATE chunks SET content = 'x'; --"),
     )
     document = await add_document(app_factory, new_document(like.tenant_id))
-    ready = document.mark_read(TextSource.PDF_TEXT).record_extraction(extracted)
+    ready = document.mark_read(TextSource.PDF_TEXT).record_extraction(
+        extracted, professional_tax_id=PROFESSIONAL
+    )
     approved, historical = ready.approve(
         historical_id=uuid4(), customer_id=like.customer_id, at=SEED_AT
     )

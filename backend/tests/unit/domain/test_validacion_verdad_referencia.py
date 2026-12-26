@@ -31,7 +31,8 @@ def _codes(truth: dict[str, object]) -> list[str]:
 def test_el_dataset_esta_completo() -> None:
     # Sin esto, una ruta mal calculada dejaría las pruebas en verde sin mirar nada.
     assert len(TRUTHS) == 156
-    assert len(EXTRACTED) == 148
+    # 100 facturas y 48 presupuestos propios, y 4 documentos de proveedor (esquema 1.3.0).
+    assert len(EXTRACTED) == 152
     assert sum(1 for truth in EXTRACTED if truth["expected_review_reasons"]) == 14
 
 

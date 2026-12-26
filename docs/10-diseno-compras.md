@@ -20,12 +20,12 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 | Pieza | Información |
 |---|---|
 | Subir fotos | `POST` multipart con 1 a 5 imágenes en orden, que forman un documento. Responde como la subida de PDF (`items[].outcome`), con un solo elemento. Si las mismas fotos ya eran un documento fallido por ellas, es `imported` con ese documento, otra vez en la cola |
-| Documento | El listado y el detalle añaden: `origin` (`pdf`, `scan`, `photo`), la clase nueva (`kind`: `factura`, `presupuesto`, `factura_proveedor`, `albaran_proveedor`, `oferta_proveedor`, `otro`), `quick_confirm` (si admite la confirmación rápida) y un resumen para la tarjeta (clase, emisor o proveedor, fecha y total impreso) |
+| Documento | El listado y el detalle añaden: `origin` (`pdf`, `scan`, `photo`), la clase nueva (`kind`: `factura`, `presupuesto`, `factura_proveedor`, `albaran_proveedor`, `oferta_proveedor`, `otro`), `quick_confirm` (si admite la confirmación rápida) y un resumen para la tarjeta (`card`: emisor, número, fecha y total impreso). El detalle añade `duplicate_of`, el otro documento del aviso «Posible duplicado» |
 | Confirmación rápida | La misma acción de aprobar (`docs/05` §5.3). El servidor vuelve a comprobar que el documento la admite; si no, 409 `confirmacion-rapida-no-admitida` |
 | Cambiar la clase | La corrección de la extracción admite la clase. Pasar de propia a proveedor, o al revés, cambia el bloque de la parte (cliente ↔ proveedor) y se vuelve a validar |
 | Reclasificar un descartado | Acción sobre un `discarded`: con la clase elegida, se vuelve a extraer (consume IA, ADR-036, «Decisiones de la fase 1», 5) |
-| Compras | Listado paginado por cursor con filtros de proveedor, clase y periodo; cada fila con clase, proveedor, número, fecha, total impreso y enlace al documento. Totales del periodo filtrado (base, cuota y total), calculados por el servidor solo con facturas (RN-16) |
-| Proveedores | Búsqueda por nombre o NIF para el filtro de compras |
+| Compras | Listado paginado por cursor con filtros de proveedor, clase y periodo; cada fila con clase, proveedor, número, fecha, total impreso y enlace al documento. Totales del periodo filtrado (base, cuota y total), calculados por el servidor solo con facturas (RN-16). `GET /api/purchases` con `supplier_id`, `kind`, `from` y `to` (las dos fechas o ninguna); los totales no dependen de `kind` y solo van en la primera página |
+| Proveedores | Búsqueda por una parte del nombre o por el NIF completo, para el filtro de compras (`GET /api/suppliers?q=`, como mucho 20) |
 
 | Código | HTTP | Cuándo |
 |---|---|---|

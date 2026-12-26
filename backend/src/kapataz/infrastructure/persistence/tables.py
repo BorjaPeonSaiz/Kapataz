@@ -33,7 +33,8 @@ from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from kapataz.domain.billing.money import Money
-from kapataz.infrastructure.persistence.money import Cents
+from kapataz.domain.documents.unit_price import UnitPrice
+from kapataz.infrastructure.persistence.money import Cents, Price
 
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
@@ -883,6 +884,25 @@ class SourceDocumentRow(Base):
         # Listado de la ingesta, del más reciente al más antiguo y por páginas
         # con cursor (migración 0010).
         Index("ix_source_documents_tenant_id_uploaded_at", "tenant_id", "uploaded_at", "id"),
+        # Posible duplicado (RF-IN-05, migración 0031): de la misma cuenta.
+        ForeignKeyConstraint(
+            ["tenant_id", "duplicate_of"],
+            ["source_documents.tenant_id", "source_documents.id"],
+            name="fk_source_documents_duplicate_of",
+            ondelete="SET NULL (duplicate_of)",
+        ),
+        Index(
+            "ix_source_documents_tenant_id_duplicate_key",
+            "tenant_id",
+            "duplicate_key",
+            postgresql_where=text("duplicate_key IS NOT NULL"),
+        ),
+        Index(
+            "ix_source_documents_tenant_id_duplicate_of",
+            "tenant_id",
+            "duplicate_of",
+            postgresql_where=text("duplicate_of IS NOT NULL"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -892,7 +912,13 @@ class SourceDocumentRow(Base):
     status: Mapped[str] = mapped_column(String(16))
     # pdf, scan o photo (migración 0029).
     origin: Mapped[str] = mapped_column(String(8))
-    kind: Mapped[str | None] = mapped_column(String(16))
+    kind: Mapped[str | None] = mapped_column(String(20))
+    # La clase la eligió el usuario, y si no, qué duda hay del emisor (RN-14, migración 0030).
+    kind_chosen: Mapped[bool] = mapped_column(server_default=text("false"))
+    issuer_doubt: Mapped[str | None] = mapped_column(String(32))
+    # sha256 de emisor, número y fecha, y el otro documento que los tiene iguales.
+    duplicate_key: Mapped[str | None] = mapped_column(CHAR(64))
+    duplicate_of: Mapped[UUID | None]
     text_source: Mapped[str | None] = mapped_column(String(16))
     discarded_as: Mapped[str | None] = mapped_column(String(32))
     failure: Mapped[str | None] = mapped_column(String(32))
@@ -933,7 +959,7 @@ class ExtractionRow(Base):
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
     source_document_id: Mapped[UUID]
     origin: Mapped[str] = mapped_column(String(8))
-    kind: Mapped[str] = mapped_column(String(16))
+    kind: Mapped[str] = mapped_column(String(20))
     # Cuántos campos tiene: el trigger comprueba al confirmar que no se añade
     # ninguno más tarde.
     field_count: Mapped[int] = mapped_column(Integer)
@@ -1192,8 +1218,15 @@ class PurchaseDocumentRow(Base):
             "OR (number IS NOT NULL AND printed_total IS NOT NULL AND vat_row_count >= 1)",
             name="invoice_complete",
         ),
-        Index("ix_purchase_documents_tenant_id_supplier_id", "tenant_id", "supplier_id"),
-        Index("ix_purchase_documents_tenant_id_issue_date", "tenant_id", "issue_date"),
+        # El listado por páginas, con proveedor y sin él (migración 0031).
+        Index(
+            "ix_purchase_documents_tenant_id_supplier_id",
+            "tenant_id",
+            "supplier_id",
+            "issue_date",
+            "id",
+        ),
+        Index("ix_purchase_documents_tenant_id_issue_date", "tenant_id", "issue_date", "id"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -1263,7 +1296,8 @@ class PurchaseLineRow(Base):
     item_reference: Mapped[str | None] = mapped_column(_PRINTED_TEXT)
     quantity: Mapped[Decimal | None] = mapped_column(_QUANTITY)
     unit: Mapped[str | None] = mapped_column(_PRINTED_TEXT)
-    unit_price: Mapped[Money | None] = mapped_column(Cents())
+    # Hasta cuatro decimales: un proveedor imprime 0,1234 €/m (R9b-04).
+    unit_price: Mapped[UnitPrice | None] = mapped_column(Price())
     discount: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)
     amount: Mapped[Money | None] = mapped_column(Cents())
     vat_rate: Mapped[Decimal | None] = mapped_column(_PERCENTAGE)

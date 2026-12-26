@@ -1,0 +1,154 @@
+{
+  "schema_version": "1.3.0",
+  "id": "purchases/electricista/doc-004",
+  "professional": "electricista",
+  "pdf": "samples/purchases/electricista/doc-004.pdf",
+  "document_type": "factura_proveedor",
+  "layout": "texto_sin_tabla",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Eloy Ortuño Carballo",
+      "tax_id": "13778125K",
+      "address": "Alameda de Gisela Cervera, 94, 5.º dcha., 39770 Laredo (Cantabria)"
+    },
+    "customer": {
+      "name": "Sara Batlle Cardona",
+      "tax_id": "39579038V",
+      "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "FV25-3944",
+    "date": "2025-08-18",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+      {
+        "concept": "Cable H07V-K 2,5 mm²",
+        "item_reference": null,
+        "quantity": "500",
+        "unit": "m",
+        "unit_price": "0.60",
+        "discount": null,
+        "amount": "300.00",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Luminaria LED de panel 60x60",
+        "item_reference": null,
+        "quantity": "8",
+        "unit": "ud",
+        "unit_price": "33.25",
+        "discount": null,
+        "amount": "266.00",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Interruptor diferencial 40 A 30 mA",
+        "item_reference": null,
+        "quantity": "11",
+        "unit": "ud",
+        "unit_price": "40.45",
+        "discount": null,
+        "amount": "444.95",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Cuadro general de mando y protección",
+        "item_reference": null,
+        "quantity": "10",
+        "unit": "ud",
+        "unit_price": "162.75",
+        "discount": null,
+        "amount": "1627.50",
+        "vat_rate": "21"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "21",
+        "base": "2638.45",
+        "amount": "554.07"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "2638.45",
+    "vat_rate": "21",
+    "vat_amount": "554.07",
+    "withholding": null,
+    "guarantee": null,
+    "total": "3192.52",
+    "amount_due": "3192.52"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Eloy Ortuño Carballo",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "13778125K",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda de Gisela Cervera, 94, 5.º dcha., 39770 Laredo (Cantabria)",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "39579038V",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "466 43 77 10",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "eloyortunocarballo@correo.example",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "iban",
+      "value": "ES47 0000 6562 2536 6043 6852",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

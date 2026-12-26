@@ -114,6 +114,28 @@ describe("DocumentReviewView: avisos aceptables", () => {
     expect(w.text()).toContain("Aprobado. Ya cuenta para tus consultas.");
   });
 
+  it("un posible duplicado se acepta con «No es el mismo» req('RF-IN-05')", async () => {
+    const { w } = await open(
+      detail({
+        status: "needs_review",
+        review_reasons: [reason({ code: "posible_duplicado", field: null })],
+      }),
+    );
+    api.approveDocument.mockResolvedValue({ ok: true, data: detail({ status: "approved" }) });
+
+    const card = w.get('[data-reason="posible_duplicado"]');
+    expect(card.text()).toContain("Ya tienes otro documento del mismo emisor");
+    expect(card.get("label").text()).toBe("No es el mismo");
+    await card.get('input[type="checkbox"]').setValue(true);
+    await button(w, "Aprobar")!.trigger("click");
+    await flushPromises();
+
+    expect(api.approveDocument).toHaveBeenCalledWith(DOC_ID, {
+      acknowledged: ["posible_duplicado"],
+      customer_id: null,
+    });
+  });
+
   it("varios contenido_sospechoso (uno por página) no repiten la clave req('RF-IN-05')", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { w } = await open(

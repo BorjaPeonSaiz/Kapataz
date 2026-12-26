@@ -365,8 +365,10 @@ def test_reparto_de_maquetaciones_escaneados_errores_trampas_y_otros(
     for data in dataset.professionals:
         docs = data.documents
         assert len(docs) == len(data.invoices) + len(data.quotes) + 4
-        assert Counter(d.document_type for d in docs)[DocumentType.OTHER] == 4
-        layouts = Counter(d.layout for d in docs if d.document_type is not DocumentType.OTHER)
+        # Cuatro que no son ventas: dos de un proveedor, con su clase (RN-14), y dos «otro».
+        assert sum(d.other is not None for d in docs) == 4
+        assert Counter(d.document_type for d in docs)[DocumentType.OTHER] == 2
+        layouts = Counter(d.layout for d in docs if d.other is None)
         assert set(layouts) == set(MAIN_LAYOUTS)
         assert max(layouts.values()) - min(layouts.values()) <= 3
         scanned = [d for d in docs if d.scanned]
@@ -378,7 +380,7 @@ def test_reparto_de_maquetaciones_escaneados_errores_trampas_y_otros(
         for doc in docs:
             assert re.fullmatch(r"doc-\d{3}", doc.doc_id)
             assert not (doc.trap and doc.seeded_error)
-            if doc.document_type is DocumentType.OTHER:
+            if doc.other is not None:
                 assert doc.seeded_error is None
             else:
                 assert doc.layout is not Layout.LETTER

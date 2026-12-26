@@ -19,7 +19,11 @@ queda en revisión o listo para aprobar.
   como el dominio compara NIF impresos.
 - **Asunto:** la corrección siempre lo fija, aunque la extracción vigente no
   lo leyera (``Extraction.subject`` None): el usuario ha visto el documento.
-- La clase del documento (factura o presupuesto) no se cambia aquí.
+- **Clase:** si la corrección trae ``kind``, el usuario la ha elegido, sea o no
+  la misma, y con eso resuelve un emisor dudoso (RN-14). Sin ella, el
+  documento conserva la suya y se vuelven a comparar los NIF.
+- **Referencia del artículo:** solo en documentos de un proveedor; al pasar uno
+  a propio, se descarta.
 """
 
 from dataclasses import dataclass
@@ -29,7 +33,9 @@ from uuid import uuid4
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.use_cases.documents.common import (
+    check_duplicate,
     document_for_update,
+    professional_tax_id,
     require_active_subscription,
 )
 from kapataz.domain.accounts.model import TenantId
@@ -41,6 +47,7 @@ from kapataz.domain.documents.errors import InvalidDocumentTransitionError
 from kapataz.domain.documents.extraction import (
     SUBJECT_PATH,
     Confidence,
+    DocumentKind,
     Extracted,
     ExtractedLine,
     ExtractedParty,
@@ -52,6 +59,7 @@ from kapataz.domain.documents.extraction import (
 )
 from kapataz.domain.documents.ids import ExtractionId, SourceDocumentId
 from kapataz.domain.documents.source_document import SourceDocument
+from kapataz.domain.documents.unit_price import UnitPrice
 from kapataz.domain.redaction import masked_repr, name_repr, tax_id_repr
 
 
@@ -72,10 +80,11 @@ class LineCorrection:
     concept: str | None = None
     quantity: Quantity | None = None
     unit: str | None = None
-    unit_price: Money | None = None
+    unit_price: UnitPrice | None = None
     discount: Percentage | None = None
     amount: Money | None = None
     vat_rate: Percentage | None = None
+    item_reference: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -105,6 +114,8 @@ class ExtractionCorrection:
     total: Money | None = None
     amount_due: Money | None = None
     subject: str | None = None
+    # La clase que elige el usuario; None, no la ha tocado.
+    kind: DocumentKind | None = None
 
     def __repr__(self) -> str:
         # El asunto puede llevar el domicilio de la obra: como en ``Extraction``.
@@ -136,8 +147,11 @@ class CorrectExtraction:
                 msg = f"No se puede corregir desde el estado «{document.status}»."
                 raise InvalidDocumentTransitionError(msg)
             corrected = document.correct(
-                _Builder(current).build(correction, ExtractionId(uuid4()), self._clock)
+                _Builder(current).build(correction, ExtractionId(uuid4()), self._clock),
+                professional_tax_id=await professional_tax_id(uow),
+                kind_chosen=correction.kind is not None,
             )
+            corrected = await check_duplicate(uow, corrected)
             await uow.documents.save(corrected)
             await uow.commit()
         return corrected
@@ -155,18 +169,22 @@ class _Builder:
     def build(
         self, correction: ExtractionCorrection, extraction_id: ExtractionId, clock: Clock
     ) -> Extraction:
+        kind = self._current.kind if correction.kind is None else correction.kind
         return Extraction(
             id=extraction_id,
             origin=ExtractionOrigin.REVIEW,
             created_at=clock.now(),
-            kind=self._current.kind,
+            kind=kind,
             issuer=self._party("issuer", correction.issuer),
             customer=self._party("customer", correction.customer),
             number=self._field("number", _text(correction.number)),
             issue_date=self._field("issue_date", correction.issue_date),
             valid_until=self._field("valid_until", correction.valid_until),
             due_date=self._field("due_date", correction.due_date),
-            lines=tuple(self._line(index, line) for index, line in enumerate(correction.lines)),
+            lines=tuple(
+                self._line(index, line, supplier=kind.is_supplier)
+                for index, line in enumerate(correction.lines)
+            ),
             vat_breakdown=tuple(
                 self._vat_row(index, row) for index, row in enumerate(correction.vat_breakdown)
             ),
@@ -191,7 +209,7 @@ class _Builder:
             address=self._field(f"{prefix}.address", _text(party.address)),
         )
 
-    def _line(self, index: int, line: LineCorrection) -> ExtractedLine:
+    def _line(self, index: int, line: LineCorrection, *, supplier: bool) -> ExtractedLine:
         path = f"lines[{index}]"
         return ExtractedLine(
             concept=self._field(f"{path}.concept", _text(line.concept)),
@@ -201,6 +219,11 @@ class _Builder:
             discount=self._field(f"{path}.discount", line.discount),
             amount=self._field(f"{path}.amount", line.amount),
             vat_rate=self._field(f"{path}.vat_rate", line.vat_rate),
+            item_reference=(
+                self._field(f"{path}.item_reference", _text(line.item_reference))
+                if supplier
+                else None
+            ),
         )
 
     def _vat_row(self, index: int, row: VatRowCorrection) -> ExtractedVatRow:

@@ -7,7 +7,7 @@ misma transacción única que ``LoadDemoSpace``.
 """
 
 from kapataz.application.ports.file_storage import FileStoragePort
-from kapataz.application.ports.persistence import UnitOfWorkFactory
+from kapataz.application.ports.purchases import PurchaseUnitOfWorkFactory
 from kapataz.application.use_cases.demo_space import DemoContentBuilder, LoadedDemoSpace
 from kapataz.application.use_cases.demo_space_loader import load_demo_space
 from kapataz.domain.accounts.email_address import EmailAddress
@@ -18,7 +18,7 @@ from kapataz.domain.clock import Clock
 class LoadDemoSpaceForAccount:
     def __init__(
         self,
-        uow_factory: UnitOfWorkFactory,
+        uow_factory: PurchaseUnitOfWorkFactory,
         clock: Clock,
         *,
         storage: FileStoragePort | None = None,

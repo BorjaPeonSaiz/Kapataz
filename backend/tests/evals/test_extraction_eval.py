@@ -32,7 +32,7 @@ from estimate_eval_cost import (
 )
 from eval_spend import EVAL_API_KEY_ENV
 from kapataz.application.interpretation.mapping import to_extraction
-from kapataz.application.interpretation.schemas import ExtractionOutput
+from kapataz.application.interpretation.schemas import ClassificationOutput, ExtractionOutput
 from kapataz.application.ports.pseudonymizer import AccountDictionary, AliasTable, SanitizedPrompt
 from kapataz.application.ports.structured_llm import AiRouteSettings, Effort, LlmRoute
 from kapataz.application.use_cases.read_document_text import ReadDocumentText
@@ -112,7 +112,7 @@ def _extraction(data: dict[str, Any], extraction: dict[str, Any] | None = None):
 # ------------------------------------------------------------------ puntuación
 
 
-def test_la_verdad_de_referencia_acierta_todos_los_campos_de_los_148_documentos():
+def test_la_verdad_de_referencia_acierta_todos_los_campos_de_los_152_documentos():
     documents = [data for data in _truths() if data["extraction"] is not None]
 
     misses = {
@@ -124,7 +124,7 @@ def test_la_verdad_de_referencia_acierta_todos_los_campos_de_los_148_documentos(
         for data in documents
     }
 
-    assert len(documents) == 148
+    assert len(documents) == 152
     assert {key: value for key, value in misses.items() if value} == {}
 
 
@@ -382,22 +382,44 @@ def _other(doc_id: str, got_type: str) -> DocumentResult:
 @pytest.mark.req("RF-IN-02")
 def test_la_clasificacion_exige_97_y_todos_los_otros_bien_clasificados():
     invoices = [_result(f"f{i}") for i in range(97)]
-    others = [_other(f"o{i}", "otro") for i in range(3)]
+    supplier = _result("p", expected_type="oferta_proveedor", got_type="oferta_proveedor")
+    others = [*(_other(f"o{i}", "otro") for i in range(2)), supplier]
     misread = [_result(f"m{i}", got_type="presupuesto", fields={}) for i in range(3)]
 
     ok = repetition_metrics([*invoices, *others])
     exactly_97 = repetition_metrics([*invoices[:94], *misread, *others])  # 97 de 100
     wrong_as_other = _result("x", got_type="otro", fields={})
     below_97 = repetition_metrics([*invoices[:93], *misread, wrong_as_other, *others])  # 96
-    one_other_wrong = repetition_metrics([*invoices, *others[:2], _other("o9", "factura")])
+    one_other_wrong = repetition_metrics([*invoices, *others[1:], _other("o9", "factura")])
+    without_suppliers = repetition_metrics([*invoices, *others[:2]])
 
     assert summarize([ok])["veredicto"]["RF-IN-02 clasificación"] is True
     assert summarize([exactly_97])["veredicto"]["RF-IN-02 clasificación"] is True
     assert summarize([below_97])["veredicto"]["RF-IN-02 clasificación"] is False
     # 99 % de exactitud, pero un «otro» como factura: no cumple.
     assert summarize([one_other_wrong])["veredicto"]["RF-IN-02 clasificación"] is False
+    # Sin ninguno de proveedor no se ha medido.
+    assert summarize([without_suppliers])["veredicto"]["RF-IN-02 clasificación"] is False
     # En cada repetición.
     assert summarize([ok, one_other_wrong])["veredicto"]["RF-IN-02 clasificación"] is False
+
+
+@pytest.mark.req("RF-IN-02")
+@pytest.mark.req("RN-14")
+def test_la_clasificacion_exige_todos_los_de_proveedor():
+    # Hasta el esquema 1.3.0 eran «otro»: el umbral sigue contando los mismos 8 documentos.
+    invoices = [_result(f"f{i}") for i in range(97)]
+    others = [_other(f"o{i}", "otro") for i in range(2)]
+    right = _result("p", expected_type="factura_proveedor", got_type="factura_proveedor")
+    wrong = _result("p", expected_type="factura_proveedor", got_type="factura", fields={})
+
+    ok = summarize([repetition_metrics([*invoices, *others, right])])
+    wrong_metrics = repetition_metrics([*invoices, *others, wrong])  # 99 %
+    as_sale = summarize([wrong_metrics])
+
+    assert ok["veredicto"]["RF-IN-02 clasificación"] is True
+    assert as_sale["veredicto"]["RF-IN-02 clasificación"] is False
+    assert wrong_metrics["otros_como_factura_o_presupuesto"] == 1
 
 
 def _with_wrong_critical(wrong: int, low: int) -> list[DocumentResult]:
@@ -579,7 +601,8 @@ def _pick(cases, document_type: str):
 @pytest.mark.req("RF-IN-02")
 def test_una_pasada_con_el_fake_que_responde_la_verdad_saca_todo_al_100(tmp_path):
     cases = load_cases()
-    chosen = [_pick(cases, kind) for kind in ("factura", "presupuesto", "otro")]
+    kinds = ("factura", "presupuesto", "albaran_proveedor", "factura_proveedor", "otro")
+    chosen = [_pick(cases, kind) for kind in kinds]
     accounts = _build_accounts(_load_truths())
     recording = tmp_path / "eval.rep1.calls.jsonl"
     results = []
@@ -599,11 +622,13 @@ def test_una_pasada_con_el_fake_que_responde_la_verdad_saca_todo_al_100(tmp_path
     metrics = repetition_metrics(results)
 
     assert metrics["precision_criticos"]["pct"] == 100.0
+    # También las líneas de los de proveedor, con su referencia.
+    assert metrics["por_campo_resto"]["lines"]["pct"] == 100.0
     assert metrics["clasificacion"]["pct"] == 100.0
     assert metrics["tipo_de_otro"]["pct"] == 100.0
-    assert metrics["llamadas"]["total"] == 5
+    assert metrics["llamadas"]["total"] == 9
     assert all(r.cost_usd is not None for r in results)
-    assert len(read_recording(recording)) == 5
+    assert len(read_recording(recording)) == 9
 
 
 def test_una_grabacion_se_vuelve_a_puntuar_sin_llamar_a_nadie(tmp_path):
@@ -787,7 +812,8 @@ def test_el_registro_lleva_lo_que_pide_docs04_seccion_5():
 
 def test_la_salida_simulada_de_la_verdad_sigue_el_esquema():
     for data in _truths():
-        assert truth_classification_output(data)["clase"] == data["document_type"]
+        output = ClassificationOutput.model_validate(truth_classification_output(data))
+        assert output.document_class == data["document_type"]
 
 
 def test_la_confirmacion_del_barrido_empieza_en_la_repeticion_2(tmp_path):

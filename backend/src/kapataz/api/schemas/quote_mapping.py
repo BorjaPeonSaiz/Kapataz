@@ -5,14 +5,11 @@ importes viajan como texto; al entrar, el dominio los valida
 (``InvalidAmountError`` → ``/problemas/importe-no-valido``).
 """
 
-import base64
-import binascii
 from collections.abc import Mapping
-from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from kapataz.api.schemas.document_mapping import InvalidCursorError
+from kapataz.api.schemas.cursor import cursor_instant, decode_cursor, encode_cursor
 from kapataz.api.schemas.documents import decimal_text
 from kapataz.api.schemas.quotes import (
     CatalogItemOut,
@@ -69,9 +66,6 @@ from kapataz.domain.billing.quote import (
 from kapataz.domain.catalog.model import CatalogItem, CatalogItemId
 from kapataz.domain.catalog.usual_price import UsualPrice
 from kapataz.domain.customers.model import Customer
-
-_CURSOR_SEPARATOR = "|"
-
 
 # ---------------------------------------------------------------- salida
 
@@ -397,19 +391,12 @@ def content_in(data: QuoteContentIn) -> QuoteDraftInput:
 
 
 def cursor_text(cursor: QuoteCursor) -> str:
-    raw = f"{cursor.created_at.isoformat()}{_CURSOR_SEPARATOR}{cursor.id}"
-    return base64.urlsafe_b64encode(raw.encode("ascii")).decode("ascii").rstrip("=")
+    return encode_cursor(cursor.created_at.isoformat(), str(cursor.id))
 
 
 def cursor_in(text: str) -> QuoteCursor:
-    try:
-        padded = text + "=" * (-len(text) % 4)
-        raw = base64.urlsafe_b64decode(padded.encode("ascii")).decode("ascii")
-        created_at, quote_id = raw.split(_CURSOR_SEPARATOR)
-        at = datetime.fromisoformat(created_at)
-        cursor = QuoteCursor(at, QuoteId(UUID(quote_id)))
-    except (ValueError, UnicodeError, binascii.Error) as error:
-        raise InvalidCursorError("El cursor no es válido.") from error
-    if at.tzinfo is None:
-        raise InvalidCursorError("El cursor no es válido.")
-    return cursor
+    def build(parts: list[str]) -> QuoteCursor:
+        created_at, quote_id = parts
+        return QuoteCursor(cursor_instant(created_at), QuoteId(UUID(quote_id)))
+
+    return decode_cursor(text, build)

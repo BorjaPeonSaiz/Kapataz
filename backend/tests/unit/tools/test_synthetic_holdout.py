@@ -37,6 +37,7 @@ from tests.unit.tools.synthetic_support import (
     EVALS,
     HOLDOUT_EVALS,
     HOLDOUT_SAMPLES,
+    PURCHASES_SAMPLES,
     REPO_ROOT,
     SAMPLES,
     assert_unreachable_phones,
@@ -50,7 +51,8 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.infra("lote de reserva de la evaluación de fugas (ADR-020), no RNF-17")
 
-# Presupuesto de tamaño de samples/ entero, los dos lotes (encargo del Bloque 3).
+# Presupuesto de tamaño de los lotes de ajuste y de reserva (encargo del Bloque 3). El de
+# compras tiene el suyo (``test_synthetic_purchases``).
 MAX_SAMPLES_BYTES = 10_000_000
 # Nombres no registrados que necesita el 98 %: con 300, cada fallo vale 0,33 puntos, el
 # umbral admite 6 y, sin fallos, la cota superior al 95 % de la tasa de fallo es del 1 %.
@@ -161,10 +163,14 @@ def test_el_manifiesto_cubre_cada_fichero_del_lote() -> None:
     assert paths == on_disk | {"evals/extraction/extraction.schema.v1.json"}
 
 
-def test_samples_entero_cabe_en_el_presupuesto() -> None:
+def test_los_dos_primeros_lotes_caben_en_el_presupuesto() -> None:
     main = _manifest("evals/extraction/manifest.json")["summary"]["samples_bytes"]
     holdout = _manifest("evals/privacy/holdout/manifest.json")["summary"]["samples_bytes"]
-    on_disk = sum(p.stat().st_size for p in SAMPLES.rglob("*") if p.is_file())
+    on_disk = sum(
+        p.stat().st_size
+        for p in SAMPLES.rglob("*")
+        if p.is_file() and PURCHASES_SAMPLES not in p.parents
+    )
     assert main + holdout == on_disk < MAX_SAMPLES_BYTES
 
 

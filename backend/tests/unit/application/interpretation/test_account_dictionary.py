@@ -1,12 +1,15 @@
 """Diccionario de la cuenta para la seudonimización (capa 1 de ADR-030), en memoria."""
 
 import asyncio
+from uuid import uuid4
 
 import pytest
 
 from kapataz.application.interpretation.account_dictionary import UnitOfWorkAccountDictionary
 from kapataz.application.ports.pseudonymizer import AliasTable, PartyRole
 from kapataz.domain.accounts.email_address import EmailAddress
+from kapataz.domain.purchases.ids import SupplierId
+from kapataz.domain.purchases.supplier import Supplier, SupplierTaxId
 from kapataz.domain.settings.iban import Iban
 from kapataz.domain.settings.phone_number import PhoneNumber
 from kapataz.domain.settings.professional import Professional
@@ -56,6 +59,66 @@ def test_sin_datos_del_profesional_solo_van_los_clientes_y_con_tope():
 
     assert [party.role for party in dictionary.parties] == [PartyRole.CUSTOMER] * 2
     assert dictionary.parties[0].addresses == ()
+
+
+def _add_suppliers(factory, tenant, *suppliers):
+    async def add():
+        async with factory() as uow:
+            await uow.set_tenant(tenant)
+            for name, tax_id in suppliers:
+                await uow.suppliers.add(
+                    Supplier(
+                        id=SupplierId(uuid4()),
+                        tenant_id=tenant,
+                        name=name,
+                        tax_id=None if tax_id is None else SupplierTaxId(tax_id),
+                        address="Polígono Raos 7, 39011 Santander",
+                        created_at=SEED_AT,
+                    )
+                )
+            await uow.commit()
+
+    asyncio.run(add())
+
+
+@pytest.mark.req("RNF-17")
+def test_lleva_a_los_proveedores_de_la_cuenta_con_su_tope_y_a_ninguno_de_otra():
+    factory = MemoryUnitOfWorkFactory()
+    mine, other = (asyncio.run(create_account(factory, with_professional=False)) for _ in range(2))
+    _add_suppliers(factory, mine, ("Suministros Pérez", "A58818501"), ("Sin NIF", None))
+    _add_suppliers(factory, other, ("Almacén ajeno", "B12345674"))
+
+    suppliers = asyncio.run(UnitOfWorkAccountDictionary(factory).for_tenant(mine)).parties
+    [_] = asyncio.run(
+        UnitOfWorkAccountDictionary(factory, max_suppliers=1).for_tenant(mine)
+    ).parties
+
+    assert {(p.role, p.names, p.tax_ids) for p in suppliers} == {
+        (PartyRole.SUPPLIER, ("Suministros Pérez",), ("A58818501",)),
+        (PartyRole.SUPPLIER, ("Sin NIF",), ()),
+    }
+    assert suppliers[0].addresses == ("Polígono Raos 7, 39011 Santander",)
+
+
+@pytest.mark.req("RNF-17")
+def test_quien_es_cliente_y_proveedor_no_deja_su_nombre_ni_su_nif_en_el_texto():
+    factory = MemoryUnitOfWorkFactory()
+    tenant = asyncio.run(create_account(factory, with_professional=False))
+    tax_id = synthetic_dni(1)
+    asyncio.run(add_customer(factory, tenant, tax_id=tax_id))
+    _add_suppliers(factory, tenant, ("Cliente Ejemplo", str(tax_id)))
+    dictionary = asyncio.run(UnitOfWorkAccountDictionary(factory).for_tenant(tenant))
+    assert [p.role for p in dictionary.parties] == [PartyRole.CUSTOMER, PartyRole.SUPPLIER]
+
+    aliases = AliasTable()
+    text = f"Vendedor: Cliente Ejemplo, NIF {tax_id}"
+    output = asyncio.run(
+        FakePseudonymizer().pseudonymize(text, dictionary=dictionary, aliases=aliases)
+    ).text
+
+    assert "Cliente Ejemplo" not in output
+    assert str(tax_id) not in output
+    assert aliases.restore(output) == text
 
 
 async def _professional_with_contact(factory, tenant):

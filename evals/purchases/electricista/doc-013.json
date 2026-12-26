@@ -1,0 +1,137 @@
+{
+  "schema_version": "1.3.0",
+  "id": "purchases/electricista/doc-013",
+  "professional": "electricista",
+  "pdf": "samples/purchases/electricista/doc-013.pdf",
+  "document_type": "oferta_proveedor",
+  "layout": "word_exportado",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Marita Cobo Díez",
+      "tax_id": "48553229E",
+      "address": "Pasaje de Griselda Acedo, 112, 4.º izda., 39008 Santander (Cantabria)"
+    },
+    "customer": {
+      "name": "Sara Batlle Cardona",
+      "tax_id": "39579038V",
+      "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "OF-2025-595",
+    "date": "2025-05-30",
+    "valid_until": "2025-06-29",
+    "due_date": null,
+    "subject": null,
+    "lines": [
+      {
+        "concept": "Cable H07V-K 6 mm²",
+        "item_reference": null,
+        "quantity": "150",
+        "unit": "m",
+        "unit_price": "1.60",
+        "discount": null,
+        "amount": "240.00",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Tubo corrugado de 20 mm",
+        "item_reference": null,
+        "quantity": "200",
+        "unit": "m",
+        "unit_price": "0.39",
+        "discount": null,
+        "amount": "78.00",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Cuadro general de mando y protección",
+        "item_reference": null,
+        "quantity": "8",
+        "unit": "ud",
+        "unit_price": "182.18",
+        "discount": null,
+        "amount": "1457.44",
+        "vat_rate": "21"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "21",
+        "base": "1775.44",
+        "amount": "372.84"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "1775.44",
+    "vat_rate": "21",
+    "vat_amount": "372.84",
+    "withholding": null,
+    "guarantee": null,
+    "total": "2148.28",
+    "amount_due": "2148.28"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Marita Cobo Díez",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "48553229E",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Pasaje de Griselda Acedo, 112, 4.º izda., 39008 Santander (Cantabria)",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "39579038V",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "465 45 55 13",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "maritacobodiez@correo.example",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

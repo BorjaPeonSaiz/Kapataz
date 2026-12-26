@@ -103,6 +103,7 @@ describe("cliente de documentos", () => {
     });
     expect(r.ok).toBe(true);
     expect(await lastRequest().json()).toEqual({
+      quick_confirm: false,
       acknowledged: ["total_no_cuadra"],
       customer_id: customer,
     });

@@ -411,7 +411,11 @@ def test_rnf05_p95_menor_de_30_s_y_maximo_menor_de_60_s(evaluation):
 def test_rf_in_02_clasificacion_97_y_todos_los_otros(evaluation):
     _official(evaluation)
     values = [
-        (metrics["clasificacion"], metrics["otros_bien_clasificados"])
+        (
+            metrics["clasificacion"],
+            metrics["otros_bien_clasificados"],
+            metrics["proveedores_bien_clasificados"],
+        )
         for metrics in evaluation.repetitions
     ]
 

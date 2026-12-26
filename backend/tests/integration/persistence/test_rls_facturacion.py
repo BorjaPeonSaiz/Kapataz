@@ -42,7 +42,7 @@ from tests.billing_support import (
     create_account,
     draft_invoice,
 )
-from tests.documents_support import add_approved, add_document, new_document
+from tests.documents_support import add_approved, add_in_review
 from tests.integration.conftest import APP_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import issue_new, issue_use_case, run_sql
 from tests.integration.persistence.purchases_support import add_purchase
@@ -303,7 +303,9 @@ def _seed_every_table(factory, database) -> SeededAccount:
         {"tenant": tenant_id, "user": agent.user_id},
     )
     # suppliers y las tres tablas de la compra: una factura de proveedor.
-    purchase_document = asyncio.run(add_document(factory, new_document(tenant_id)))
+    purchase_document = asyncio.run(
+        add_in_review(factory, tenant_id, DocumentKind.SUPPLIER_INVOICE)
+    )
     add_purchase(database, tenant_id, purchase_document.id)
     return SeededAccount(
         tenant_id=tenant_id,

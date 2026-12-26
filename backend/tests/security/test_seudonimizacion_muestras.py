@@ -14,7 +14,7 @@ import shutil
 
 import pytest
 
-from measure_ingestion import ScenarioResult, measure
+from measure_ingestion import ScenarioResult, measure, measure_purchases_rnf17
 
 pytestmark = [pytest.mark.req("RNF-17"), pytest.mark.owasp("LLM02"), pytest.mark.slow]
 
@@ -62,3 +62,32 @@ def test_rnf17_nombres_no_registrados_detectados(report):
     assert missed.total >= 100
     detected = (missed.total - missed.hits) / missed.total
     assert detected >= 0.98, missed.examples
+
+
+@pytest.fixture(scope="module")
+def purchases() -> dict[str, dict[str, object]]:
+    report = asyncio.run(measure_purchases_rnf17(skip_ocr=not WITH_OCR, detail=True))
+    scenarios = report["escenarios"]
+    assert isinstance(scenarios, dict)
+    return scenarios
+
+
+@pytest.mark.req("RN-11")
+@pytest.mark.parametrize("scenario", ["cuenta_de_evaluacion", "primera_importacion"])
+def test_rnf17_cero_fugas_de_proveedores_en_el_lote_de_compras(purchases, scenario):
+    """Los proveedores dados de alta y los que llegan por primera vez (ADR-030, ADR-036)."""
+    found = purchases[scenario]
+    assert found["cumple_rnf17"], found
+    # RNF-17 solo exige los registrados; los NIF, emails y teléfonos de un proveedor
+    # nuevo los tapan los patrones, también un NIF-IVA de otro país.
+    assert found["identificadores_no_registrados_visibles"]["total"] > 0
+    assert found["identificadores_no_registrados_visibles"]["hits"] == 0, found
+    # Lo que necesita la extracción llega entero, y el título también: sin él,
+    # Claude no sabe que es un abono o una tarifa.
+    assert found["campos_criticos_tapados"]["hits"] == 0, found
+    titles = [
+        e
+        for e in found["seudonimos_sin_dato_personal"]["examples"]
+        if "DE PRECIOS" in e or "ABONO" in e
+    ]
+    assert titles == []

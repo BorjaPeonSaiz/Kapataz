@@ -23,8 +23,9 @@ from kapataz.application.ports.agent import AgentStore
 from kapataz.application.ports.document_changes import DocumentChangeFeed
 from kapataz.application.ports.email import EmailPort
 from kapataz.application.ports.file_storage import FileStoragePort
-from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
+from kapataz.application.ports.persistence import DatabaseProbe
 from kapataz.application.ports.pseudonymizer import PseudonymizerPort
+from kapataz.application.ports.purchases import PurchaseUnitOfWorkFactory
 from kapataz.application.ports.security import PasswordHasher
 from kapataz.application.ports.speech import AudioStore
 from kapataz.bootstrap import build_services
@@ -90,7 +91,7 @@ class Harness:
     email: RecordingEmail
     llm: FakeLlm
     clock: FrozenClock
-    uow_factory: UnitOfWorkFactory
+    uow_factory: PurchaseUnitOfWorkFactory
     storage: FileStoragePort
     document_changes: DocumentChangeFeed
     subscriptions: FakeSubscriptions
@@ -181,7 +182,7 @@ def harness(
     llm: FakeLlm | None = None,
     subscriptions: FakeSubscriptions | None = None,
     database_probe: DatabaseProbe | None = None,
-    uow_factory: UnitOfWorkFactory | None = None,
+    uow_factory: PurchaseUnitOfWorkFactory | None = None,
     email_port: EmailPort | None = None,
     static_dir: Path = NO_STATIC_DIR,
     base_url: str = "https://testserver",

@@ -217,7 +217,9 @@ def test_sin_ficheros_es_un_error_de_validacion():
 @pytest.mark.req("RF-IN-05")
 @pytest.mark.req("RF-IN-06")
 def test_el_listado_dice_cuantos_motivos_de_revision_tiene_cada_documento():
-    wrong = model_extraction(total="1300.00", amount_due=None, customer=party(tax_id=None))
+    wrong = model_extraction(
+        total="1300.00", amount_due=None, customer=party(tax_id=None), number="2025-0041"
+    )
     with harness() as h:
         tenant_id = log_in(h, EMAIL)
         flagged = upload_one(h, "Mal sumada.pdf")
@@ -426,7 +428,10 @@ def test_aprobar_confirmando_la_fusion_con_un_cliente_parecido_no_crea_otro():
 
         second = upload_one(h)
         process(
-            h, tenant_id, second, outcome=ExtractedDocument(model_extraction(customer=nameless))
+            h,
+            tenant_id,
+            second,
+            outcome=ExtractedDocument(model_extraction(customer=nameless, number="2025-0043")),
         )
         proposal = h.client.get(f"/api/documents/{second}/customer-candidates").json()
         merged = h.post(
@@ -445,9 +450,12 @@ def test_un_cliente_de_otro_nif_no_se_puede_elegir():
     with harness() as h:
         tenant_id = log_in(h, EMAIL)
         first = upload_one(h)
-        other_nif = party("Otra Empresa", "12345678Z", None)
+        other_nif = party("Otra Empresa", "87654321X", None)
         process(
-            h, tenant_id, first, outcome=ExtractedDocument(model_extraction(customer=other_nif))
+            h,
+            tenant_id,
+            first,
+            outcome=ExtractedDocument(model_extraction(customer=other_nif, number="2025-0041")),
         )
         h.post(f"/api/documents/{first}/approve", {})
         other = _detail(h, first)["customer"]

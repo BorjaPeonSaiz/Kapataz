@@ -34,6 +34,8 @@ function doc(id: string, over: Partial<DocumentSummary> = {}): DocumentSummary {
     failure_message: null,
     failure_retriable: null,
     review_reason_count: 0,
+    card: null,
+    quick_confirm: false,
     ...over,
   };
 }
@@ -324,7 +326,11 @@ describe("store de documentos", () => {
       customer_id: customer,
     });
     expect(done.ok).toBe(true);
-    expect(bodies[1]).toEqual({ acknowledged: ["total_no_cuadra"], customer_id: customer });
+    expect(bodies[1]).toEqual({
+      quick_confirm: false,
+      acknowledged: ["total_no_cuadra"],
+      customer_id: customer,
+    });
     expect(store.items[0]!.status).toBe("approved");
   });
 

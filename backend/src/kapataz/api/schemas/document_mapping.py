@@ -6,15 +6,15 @@ Los importes salen y entran como texto decimal; aquí se pasan a ``Decimal`` y
 el dominio los valida (``InvalidAmountError`` → ``/problemas/importe-no-valido``).
 """
 
-import base64
-import binascii
 from collections.abc import Callable
-from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
+from kapataz.api.schemas.cursor import cursor_instant, decode_cursor, encode_cursor
 from kapataz.api.schemas.documents import (
+    CorrectionRequest,
     CustomerOut,
+    DocumentCardOut,
     DocumentDetailOut,
     DocumentProgressOut,
     DocumentSummaryOut,
@@ -25,11 +25,11 @@ from kapataz.api.schemas.documents import (
     LineValues,
     PartyValues,
     ReviewReasonOut,
+    SupplierOut,
     SuspiciousContentOut,
     VatRowValues,
     decimal_text,
 )
-from kapataz.application.errors import ApplicationError
 from kapataz.application.ports.documents import DocumentCursor, DocumentProgress, DocumentSummary
 from kapataz.application.use_cases.documents.correct_extraction import (
     ExtractionCorrection,
@@ -42,17 +42,17 @@ from kapataz.domain.billing.errors import InvalidAmountError
 from kapataz.domain.billing.money import Money
 from kapataz.domain.billing.quantity import Percentage, Quantity
 from kapataz.domain.customers.model import Customer
-from kapataz.domain.documents.extraction import Extracted, ExtractedParty, Extraction
+from kapataz.domain.documents.extraction import (
+    DocumentKind,
+    Extracted,
+    ExtractedParty,
+    Extraction,
+)
 from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.review import ReviewReason
 from kapataz.domain.documents.source_document import SourceDocument
-
-_CURSOR_SEPARATOR = "|"
-
-
-class InvalidCursorError(ApplicationError):
-    slug = "cursor-no-valido"
-
+from kapataz.domain.documents.unit_price import UnitPrice
+from kapataz.domain.purchases.supplier import Supplier
 
 # ---------------------------------------------------------------- salida
 
@@ -74,6 +74,17 @@ def summary_out(summary: DocumentSummary | SourceDocument) -> DocumentSummaryOut
         failure_message=None if failure is None else failure.message,
         failure_retriable=None if failure is None else failure.is_retriable,
         review_reason_count=len(summary.review_reasons),
+        card=None if summary.extraction is None else _card_out(summary.extraction),
+        quick_confirm=summary.quick_confirm,
+    )
+
+
+def _card_out(extraction: Extraction) -> DocumentCardOut:
+    return DocumentCardOut(
+        issuer=extraction.issuer.name.value,
+        number=extraction.number.value,
+        issue_date=extraction.issue_date.value,
+        total=_money_text(extraction.total.value),
     )
 
 
@@ -89,6 +100,9 @@ def detail_out(view: DocumentView) -> DocumentDetailOut:
         ],
         extraction=None if document.extraction is None else extraction_out(document.extraction),
         customer=None if view.customer is None else customer_out(view.customer),
+        supplier=None if view.supplier is None else supplier_out(view.supplier),
+        issuer_doubt=None if document.issuer_doubt is None else document.issuer_doubt.value,
+        duplicate_of=document.duplicate_of,
     )
 
 
@@ -134,6 +148,15 @@ def customer_out(customer: Customer) -> CustomerOut:
     )
 
 
+def supplier_out(supplier: Supplier) -> SupplierOut:
+    return SupplierOut(
+        id=supplier.id,
+        name=supplier.name,
+        tax_id=None if supplier.tax_id is None else str(supplier.tax_id),
+        address=supplier.address,
+    )
+
+
 def progress_out(progress: DocumentProgress) -> DocumentProgressOut:
     return DocumentProgressOut(
         id=progress.id,
@@ -155,9 +178,10 @@ def _values(extraction: Extraction) -> ExtractionValues:
         lines=[
             LineValues(
                 concept=line.concept.value,
+                item_reference=None if line.item_reference is None else line.item_reference.value,
                 quantity=_decimal_of(line.quantity.value),
                 unit=line.unit.value,
-                unit_price=_money_text(line.unit_price.value),
+                unit_price=_price_text(line.unit_price.value),
                 discount=_decimal_of(line.discount.value),
                 amount=_money_text(line.amount.value),
                 vat_rate=_decimal_of(line.vat_rate.value),
@@ -206,6 +230,10 @@ def _money_text(money: Money | None) -> str | None:
     return None if money is None else str(money.amount)
 
 
+def _price_text(price: UnitPrice | None) -> str | None:
+    return None if price is None else str(price)
+
+
 def _decimal_of(value: Quantity | Percentage | None) -> str | None:
     return None if value is None else decimal_text(value.value)
 
@@ -213,7 +241,7 @@ def _decimal_of(value: Quantity | Percentage | None) -> str | None:
 # ---------------------------------------------------------------- entrada
 
 
-def correction_in(values: ExtractionValues) -> ExtractionCorrection:
+def correction_in(values: CorrectionRequest) -> ExtractionCorrection:
     return ExtractionCorrection(
         issuer=_party_in(values.issuer),
         customer=_party_in(values.customer),
@@ -224,9 +252,10 @@ def correction_in(values: ExtractionValues) -> ExtractionCorrection:
         lines=tuple(
             LineCorrection(
                 concept=line.concept,
+                item_reference=line.item_reference,
                 quantity=_parsed(line.quantity, Quantity),
                 unit=line.unit,
-                unit_price=_parsed(line.unit_price, Money),
+                unit_price=_parsed(line.unit_price, UnitPrice),
                 discount=_parsed(line.discount, Percentage),
                 amount=_parsed(line.amount, Money),
                 vat_rate=_parsed(line.vat_rate, Percentage),
@@ -249,6 +278,7 @@ def correction_in(values: ExtractionValues) -> ExtractionCorrection:
         total=_parsed(values.total, Money),
         amount_due=_parsed(values.amount_due, Money),
         subject=values.subject,
+        kind=None if values.kind is None else DocumentKind(values.kind),
     )
 
 
@@ -270,19 +300,12 @@ def _parsed[T](text: str | None, build: Callable[[Decimal], T]) -> T | None:
 
 
 def cursor_text(cursor: DocumentCursor) -> str:
-    raw = f"{cursor.uploaded_at.isoformat()}{_CURSOR_SEPARATOR}{cursor.id}"
-    return base64.urlsafe_b64encode(raw.encode("ascii")).decode("ascii").rstrip("=")
+    return encode_cursor(cursor.uploaded_at.isoformat(), str(cursor.id))
 
 
 def cursor_in(text: str) -> DocumentCursor:
-    try:
-        padded = text + "=" * (-len(text) % 4)
-        raw = base64.urlsafe_b64decode(padded.encode("ascii")).decode("ascii")
-        uploaded_at, document_id = raw.split(_CURSOR_SEPARATOR)
-        at = datetime.fromisoformat(uploaded_at)
-        cursor = DocumentCursor(at, SourceDocumentId(UUID(document_id)))
-    except (ValueError, UnicodeError, binascii.Error) as error:
-        raise InvalidCursorError("El cursor no es válido.") from error
-    if at.tzinfo is None:
-        raise InvalidCursorError("El cursor no es válido.")
-    return cursor
+    def build(parts: list[str]) -> DocumentCursor:
+        uploaded_at, document_id = parts
+        return DocumentCursor(cursor_instant(uploaded_at), SourceDocumentId(UUID(document_id)))
+
+    return decode_cursor(text, build)

@@ -28,6 +28,7 @@ from kapataz.application.use_cases.documents.import_documents import ImportDocum
 from kapataz.application.use_cases.documents.import_photos import ImportPhotos
 from kapataz.application.use_cases.documents.list_documents import ListDocuments
 from kapataz.application.use_cases.documents.propose_customers import ProposeCustomers
+from kapataz.application.use_cases.documents.propose_suppliers import ProposeSuppliers
 from kapataz.application.use_cases.documents.reclassify_document import ReclassifyDocument
 from kapataz.application.use_cases.documents.reopen_document import ReopenDocument
 from kapataz.application.use_cases.documents.retry_document import RetryDocument
@@ -71,6 +72,8 @@ from kapataz.application.use_cases.pending_actions.get_pending_action import Get
 from kapataz.application.use_cases.prices.propose_quote_lines import ProposeQuoteLines
 from kapataz.application.use_cases.professional.get_professional import GetProfessional
 from kapataz.application.use_cases.professional.save_professional import SaveProfessional
+from kapataz.application.use_cases.purchases.list_purchases import ListPurchases
+from kapataz.application.use_cases.purchases.search_suppliers import SearchSuppliers
 from kapataz.application.use_cases.queries.usual_price import GetUsualPrice
 from kapataz.application.use_cases.quotes.accept_quote import AcceptQuote
 from kapataz.application.use_cases.quotes.create_quote_draft import CreateQuoteDraft
@@ -117,6 +120,7 @@ class AppServices:
     retry_document: RetryDocument
     reclassify_document: ReclassifyDocument
     propose_customers: ProposeCustomers
+    propose_suppliers: ProposeSuppliers
     watch_document_progress: WatchDocumentProgress
     confirm_pending_action: ConfirmPendingAction
     discard_pending_action: DiscardPendingAction
@@ -146,6 +150,8 @@ class AppServices:
     accept_catalog_suggestion: AcceptCatalogSuggestion
     dismiss_catalog_suggestion: DismissCatalogSuggestion
     search_customers: SearchCustomers
+    list_purchases: ListPurchases
+    search_suppliers: SearchSuppliers
     create_customer: CreateCustomer
     # Mis datos y edición de clientes (Bloque 8).
     get_customer: GetCustomer

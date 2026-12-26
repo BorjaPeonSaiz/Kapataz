@@ -6,6 +6,7 @@
 - **Requisitos relacionados:** RF-IN-02, RF-IN-03, RF-IN-05, RF-IN-06, RF-CM-01, RF-CM-02, RF-CM-03, RF-CM-04, RF-CF-03, RN-06, RN-07, RN-08, RN-10, RN-14, RN-15, RN-16 (ADR-017, ADR-023, ADR-024, ADR-030)
 - **Se cierra en:** Bloque 9b
 - **Modificado:** 2026-12-25. Revisión del PR de las fases 1 a 3b (aprobado por Borja): un NIF del emisor que no se reconoce en un documento de proveedor es «emisor dudoso»; los abonos y la unidad en el precio de coste; el total comprado es base más cuota; el precio unitario pasa a cuatro decimales en la fase 4. Sigue aceptado.
+- **Modificado:** 2026-12-26. Cierre de la fase 4 (aprobado por Borja): un documento propio cuyo destinatario tiene el NIF del profesional también es «emisor dudoso» (S9b-18). Sigue aceptado.
 
 > Recoge las decisiones D4 (compras aparte, con un ADR propio) y D5 (el precio de coste es el último de cada proveedor) de la [propuesta 01](../propuestas/01-fotos-y-compras.md), aprobadas por Borja el 16/12/2026. El detalle se escribe en la fase 1 del bloque y se revisa en la fase 2, al programarlo. Lo que no venía en la propuesta está en «Decisiones de la fase 1», confirmadas por Borja el 23/12/2026.
 
@@ -53,12 +54,13 @@ No lo decide solo el clasificador. Una función pura del dominio (`domain/docume
 
 | Clase propuesta | Coincide | Va a revisión con «emisor dudoso» |
 |---|---|---|
-| Propia (factura o presupuesto) | El emisor tiene el NIF del profesional | El NIF del emisor no se lee o es otro |
+| Propia (factura o presupuesto) | El emisor tiene el NIF del profesional y el destinatario, otro o ninguno | El NIF del emisor no se lee o es otro, o el destinatario también tiene el del profesional |
 | De un proveedor | El emisor tiene otro NIF, español válido o NIF-IVA de la UE, y el destinatario, si consta, el del profesional | El NIF del emisor no se lee, es el del profesional o no es ninguno de esos dos, o el destinatario tiene otro NIF |
 | Cualquiera | | El profesional no tiene NIF registrado |
 
 - Es un motivo de revisión más (`ReviewReasonCode.UNCERTAIN_ISSUER`), que impide la confirmación rápida (RF-IN-06). Lo resuelve el usuario al elegir la clase en la revisión; elegirla es la decisión, sin una casilla aparte.
 - Un NIF del emisor que no es español válido ni un NIF-IVA de la UE, con el formato de su país, puede ser el del profesional mal leído por el OCR, y por eso es dudoso. También lo es el de un proveedor de fuera de la UE: el usuario lo confirma en la revisión.
+- Nadie se factura a sí mismo: un documento propio dirigido al profesional puede ser una compra con los NIF mal leídos o preparada para pasar por venta.
 - El documento no cuenta en ningún sitio, ni como venta ni como compra, hasta que se confirma.
 - Un albarán sin NIF del destinatario no es dudoso por eso: muchos no lo llevan.
 
@@ -66,7 +68,7 @@ No lo decide solo el clasificador. Una función pura del dominio (`domain/docume
 
 - **`suppliers`:** nombre, NIF (opcional), `tax_id_type` y `tax_id_country`, como en `customers`, pero aquí sí se admite un NIF extranjero, porque no se emite nada a un proveedor. Dirección opcional. Único por cuenta y NIF cuando existe. Se crean al confirmar una compra y se deduplican como los clientes (RF-IN-08): por NIF y, si no hay, con una fusión que propone la revisión y confirma el usuario.
 - **`purchase_documents`:** clase, proveedor, número, fecha, retención si consta y total impreso, en céntimos enteros (ADR-009), que pueden ser negativos. La base y la cuota no son columnas: se suman del desglose, como en el histórico. Una por documento fuente (`source_document_id` único).
-- **`purchase_lines`:** posición, concepto, referencia del artículo, cantidad, unidad, precio unitario, descuento e importe. Precio e importe pueden faltar (albaranes). El precio unitario se guarda hoy en céntimos; la migración de la fase 4, con la tabla aún vacía, lo pasa a cuatro decimales, porque los proveedores imprimen precios como 0,1234 €/m.
+- **`purchase_lines`:** posición, concepto, referencia del artículo, cantidad, unidad, precio unitario, descuento e importe. Precio e importe pueden faltar (albaranes). El precio unitario se guarda en euros con cuatro decimales (`numeric(12, 4)`, migración 0030), porque los proveedores imprimen precios como 0,1234 €/m; en el dominio es `UnitPrice`, que no redondea al construirse.
 - **`purchase_vat_rows`:** desglose por tipo de IVA (base y cuota).
 - Todas con `tenant_id`, RLS (ADR-024) y claves foráneas compuestas con `tenant_id`, como el histórico. De solo lectura: un trigger impide `UPDATE` salvo el enlace al proveedor tras una fusión, y solo se borran al excluir el documento (RN-08), en la misma transacción.
 
@@ -114,6 +116,22 @@ Puntos que no venían en la propuesta y que se fijaron al escribir este ADR. Bor
 3. El precio de coste es neto de descuento y sin IVA, por proveedor y unidad.
 4. El total comprado no resta la retención de IRPF que pudiera traer una factura de un proveedor profesional: es base más cuota, como `total_amount` en las emitidas.
 5. Reclasificar un descartado vuelve a extraerlo con Claude, así que consume del límite de IA (ADR-028).
+
+## Lo que fijó la fase 4 (migraciones 0030 y 0031)
+
+Concreta la decisión sin cambiarla:
+
+- **La clase elegida se recuerda** (`source_documents.kind_chosen`). La duda del emisor se guarda con su causa (`issuer_doubt`), se vuelve a calcular en cada corrección y desaparece si los NIF casan o si el usuario elige la clase, aunque sea la misma. Un `CHECK` impide que un documento dudoso esté listo o aprobado. Rescatar un descartado no cuenta como elegirla: aún no se han leído los NIF, así que, si después no casan con la clase indicada, el emisor es dudoso (S9b-17).
+- **El NIF del profesional se lee al registrar la extracción,** en la misma transacción. Se compara otra vez al abrir, corregir, reabrir y aprobar el documento, por si «Mis datos» ha cambiado o el documento es anterior a la 0030 (S9b-19).
+- **RN-08 con dos salidas:** un documento aprobado tiene su histórico, si es propio, o su compra, si es de un proveedor, y nunca las dos (`KZF08`). Una compra solo nace de un documento aprobado de su clase.
+- **Qué se exige para confirmar:** una factura de compra lleva proveedor, número, fecha, desglose, total e importe en cada línea; si una línea no imprime importe, lo calcula el dominio con la cantidad, el precio y el descuento. Un albarán o una oferta, solo proveedor, fecha y concepto.
+- **Un abono** cuadra con el precio impreso en positivo o en negativo, porque el que manda es el importe.
+- **Las compras no se indexan** para la búsqueda de trabajos parecidos.
+- **Los descartados como factura o albarán de proveedor antes de la 0030** pasan a «desconocido»: ya no es un motivo de descarte. Se recuperan indicando la clase.
+- **Posible duplicado (RF-IN-05):** mismo emisor (su NIF o, si no se ha leído, su nombre), número y fecha que otro documento de la cuenta, sin mirar la clase. Cuentan los aprobados y, de los que siguen en revisión, los que se subieron antes: de dos iguales, avisa el segundo. Se busca al extraer, corregir, reabrir y aprobar, y también al abrir el detalle. Si en uno se lee el NIF y en el otro solo el nombre, no se encuentran: es un límite conocido. No bloquea: se acepta con «No es el mismo». El contador del listado es el del último guardado: si el otro se excluye, se corrige al abrir o aprobar este.
+- **Confirmación rápida (RF-IN-06):** solo un PDF con texto y sin ningún motivo, tampoco informativo. Una compra sin el NIF del proveedor tampoco: crearía o enlazaría uno solo por el nombre (S9b-23). El servidor lo comprueba otra vez al aprobar.
+- **El total del listado** suma solo facturas del proveedor y el periodo pedidos, aunque se filtre por otra clase (RN-16). La base de datos suma el desglose de cada factura, y una prueba compara el total con `purchase_totals`.
+- **Los proveedores entran en el diccionario de seudónimos** (ADR-030), con un tope de 10 000 como los clientes. `UnitOfWorkAccountDictionary` recibe por eso una `PurchaseUnitOfWork`.
 
 ## Verificación
 

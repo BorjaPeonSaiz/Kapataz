@@ -1,0 +1,137 @@
+{
+  "schema_version": "1.3.0",
+  "id": "purchases/electricista/doc-006",
+  "professional": "electricista",
+  "pdf": "samples/purchases/electricista/doc-006.pdf",
+  "document_type": "factura_proveedor",
+  "layout": "programa_generico",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Rosa Material Lda",
+      "tax_id": "PT511408944",
+      "address": "Rua do Exemplo, 210, 1100-063 Lisboa (Portugal)"
+    },
+    "customer": {
+      "name": "Sara Batlle Cardona",
+      "tax_id": "39579038V",
+      "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "EX-35101",
+    "date": "2025-07-11",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+      {
+        "concept": "Luminaria LED de panel 60x60",
+        "item_reference": "KS-5404",
+        "quantity": "6",
+        "unit": "ud",
+        "unit_price": "35.43",
+        "discount": null,
+        "amount": "212.58",
+        "vat_rate": null
+      },
+      {
+        "concept": "Interruptor diferencial 40 A 30 mA",
+        "item_reference": "FK-9308",
+        "quantity": "10",
+        "unit": "ud",
+        "unit_price": "40.64",
+        "discount": null,
+        "amount": "406.40",
+        "vat_rate": null
+      },
+      {
+        "concept": "Foco empotrable LED",
+        "item_reference": "LT-3426",
+        "quantity": "7",
+        "unit": "ud",
+        "unit_price": "10.93",
+        "discount": null,
+        "amount": "76.51",
+        "vat_rate": null
+      },
+      {
+        "concept": "Detector de presencia",
+        "item_reference": "JM-9348",
+        "quantity": "8",
+        "unit": "ud",
+        "unit_price": "30.33",
+        "discount": null,
+        "amount": "242.64",
+        "vat_rate": null
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": null,
+        "base": "938.13",
+        "amount": "0.00"
+      }
+    ],
+    "reverse_charge": true,
+    "base": "938.13",
+    "vat_rate": null,
+    "vat_amount": "0.00",
+    "withholding": null,
+    "guarantee": null,
+    "total": "938.13",
+    "amount_due": "938.13"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Rosa Material Lda",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": [
+        "Rosa",
+        "Material",
+        "Lda"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "PT511408944",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Rua do Exemplo, 210, 1100-063 Lisboa (Portugal)",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "39579038V",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    }
+  ]
+}

@@ -68,3 +68,5 @@ Campos añadidos por `qa-testing`:
 ## Si cambia el generador
 
 `agent_dataset.py --check` y `backend/tests/unit/tools/test_agent_dataset.py` fallan. Se revisan los casos a mano, se actualizan las cifras con `--derive` y, al final, `extraction_dataset_sha256` y la huella (`--write-manifest`). No se corrige para que la comprobación pase sin revisar.
+
+**Revisión del 26/12/2026** (esquema 1.3.0 de la verdad de extracción): las facturas y los presupuestos de la demo son los mismos y ningún caso cita un documento de proveedor. Las cifras derivadas no cambian; solo se actualizaron `extraction_dataset_sha256` y la huella. El detalle, en [evals/retrieval](../retrieval/README.md#revisiones).

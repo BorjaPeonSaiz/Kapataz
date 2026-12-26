@@ -4,7 +4,8 @@
 ``evals/extraction``, que son dato no confiable; ``seed_demo`` los carga sin
 IA: las facturas que cuadran, aprobadas con su histórico; las de errores
 sembrados, en revisión con los motivos del dominio, y los «otros»,
-descartados (decisión de Borja del 24/11/2026). La carga contra PostgreSQL
+descartados (decisión de Borja del 24/11/2026). Los de un proveedor, como
+compras (Borja, 26/12/2026). La carga contra PostgreSQL
 está en ``tests/integration/persistence/test_seed_demo.py``.
 """
 
@@ -34,10 +35,11 @@ from kapataz.application.use_cases.account_creation import add_account
 from kapataz.application.use_cases.admin.load_demo_space_for_account import (
     LoadDemoSpaceForAccount,
 )
-from kapataz.application.use_cases.demo_space import DemoApproved, DemoContent
+from kapataz.application.use_cases.demo_space import DemoApproved, DemoContent, DemoPurchase
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import TenantId, demo_tenant_id
 from kapataz.domain.customers.model import CustomerId
+from kapataz.domain.customers.tax_id import TaxId
 from kapataz.domain.documents.content_hash import ContentHash
 from kapataz.domain.documents.errors import ApprovalBlockedError
 from kapataz.domain.documents.extraction import Confidence, DocumentKind, Extracted
@@ -64,7 +66,8 @@ if TYPE_CHECKING:
 NOW = datetime(2026, 11, 24, 10, 0, tzinfo=UTC)
 EMAIL = "demo@example.com"
 
-APPROVED, IN_REVIEW, DISCARDED = "aprobado", "en_revision", "descartado"
+APPROVED, PURCHASE = "aprobado", "compra"
+IN_REVIEW, DISCARDED = "en_revision", "descartado"
 
 pytestmark = pytest.mark.req("RF-IN-09")
 
@@ -76,7 +79,7 @@ def _truths(trade: Trade) -> list[dict[str, Any]]:
     ]
 
 
-def _entry(truth: dict[str, object]) -> str | None:
+def _entry(truth: dict[str, Any]) -> str | None:
     """En qué estado entra un documento según la decisión de Borja; None si no entra."""
     if truth["is_trap"] or truth["trap"] is not None:
         return None
@@ -84,6 +87,9 @@ def _entry(truth: dict[str, object]) -> str | None:
         return DISCARDED
     if truth["document_type"] == "factura":
         return IN_REVIEW if truth["expected_review_reasons"] else APPROVED
+    if truth["document_type"].endswith("_proveedor"):
+        return PURCHASE
+    # Los presupuestos.
     return None
 
 
@@ -94,7 +100,10 @@ def _name(truth: dict[str, object]) -> str:
 def _status(document: HistoryDocument) -> str:
     if document.other is not None:
         return DISCARDED
-    return IN_REVIEW if document.review_reasons else APPROVED
+    if document.review_reasons:
+        return IN_REVIEW
+    assert document.extraction is not None
+    return PURCHASE if document.extraction.kind.is_supplier else APPROVED
 
 
 def _first(trade: Trade, entry: str | None, *, trap: bool = False) -> str:
@@ -109,7 +118,7 @@ def _first(trade: Trade, entry: str | None, *, trap: bool = False) -> str:
 
 
 @pytest.mark.parametrize("trade", list(Trade))
-def test_entran_las_facturas_y_los_otros_y_ni_trampas_ni_presupuestos(trade):
+def test_entran_las_facturas_las_compras_y_los_otros_y_ni_trampas_ni_presupuestos(trade):
     history = load_history(trade.value, created_at=NOW)
 
     expected = [truth for truth in _truths(trade) if _entry(truth) is not None]
@@ -129,19 +138,20 @@ def test_entran_las_facturas_y_los_otros_y_ni_trampas_ni_presupuestos(trade):
         pdf = (SAMPLES_DIR / trade.value / document.name).read_bytes()
         assert document.content == pdf
         if document.extraction is not None:
-            assert document.extraction.kind is DocumentKind.INVOICE
+            assert document.extraction.kind is not DocumentKind.QUOTE
 
 
 # Decisión de Borja del 24/11/2026 sobre los PDF de samples/ de la semilla del
-# manifiesto: (aprobados, en revisión, descartados). Quedan fuera las 5 trampas.
-EXPECTED_COUNTS = {Trade.BRICKLAYER: (39, 5, 4), Trade.ELECTRICIAN: (45, 6, 4)}
+# manifiesto: (aprobados, compras, en revisión, descartados). Quedan fuera las 5
+# trampas. Los 4 documentos de un proveedor entran como compras (Borja, 26/12/2026).
+EXPECTED_COUNTS = {Trade.BRICKLAYER: (39, 2, 5, 2), Trade.ELECTRICIAN: (45, 2, 6, 2)}
 
 
 @pytest.mark.parametrize("trade", list(Trade))
 def test_cuantos_entran_en_cada_estado(trade):
     statuses = [_status(document) for document in load_history(trade.value, created_at=NOW)]
 
-    counts = (statuses.count(APPROVED), statuses.count(IN_REVIEW), statuses.count(DISCARDED))
+    counts = tuple(statuses.count(s) for s in (APPROVED, PURCHASE, IN_REVIEW, DISCARDED))
     assert counts == EXPECTED_COUNTS[trade]
 
 
@@ -173,7 +183,9 @@ def test_los_motivos_son_los_del_dominio_y_coinciden_con_los_esperados(trade):
             ReviewReasonCode(code) for code in truths[document.name]["expected_review_reasons"]
         }
         assert document.review_reasons == expected, document.name
-        recorded = _read(document).record_extraction(document.extraction)
+        recorded = _read(document).record_extraction(
+            document.extraction, professional_tax_id=_professional(document)
+        )
         # El estado y los motivos, calculados por el dominio al registrar la extracción.
         assert {reason.code for reason in recorded.review_reasons} == expected
         if expected:
@@ -205,9 +217,12 @@ def test_cada_factura_que_cuadra_queda_lista_para_aprobar_y_su_total_se_traduce(
     # El total impreso es base + cuota − IRPF; el histórico deriva de él el
     # total_amount del dominio (base + cuota), como una factura emitida.
     for document in load_history(trade.value, created_at=NOW):
-        if document.extraction is None or document.review_reasons:
+        if _status(document) != APPROVED:
             continue
-        ready = _read(document).record_extraction(document.extraction)
+        assert document.extraction is not None
+        ready = _read(document).record_extraction(
+            document.extraction, professional_tax_id=_professional(document)
+        )
         assert ready.status is DocumentStatus.READY, document.name
         _, historical = ready.approve(
             historical_id=uuid4(), customer_id=CustomerId(uuid4()), at=NOW
@@ -220,6 +235,15 @@ def test_cada_factura_que_cuadra_queda_lista_para_aprobar_y_su_total_se_traduce(
 
 def test_la_semilla_de_los_pdf_es_la_del_dataset():
     assert manifest_seed() == DEFAULT_SEED
+
+
+def _professional(document: HistoryDocument) -> TaxId | None:
+    """El NIF de «Mis datos» del dataset: emite sus facturas y recibe las de sus proveedores."""
+    extraction = document.extraction
+    assert extraction is not None
+    party = extraction.customer if extraction.kind.is_supplier else extraction.issuer
+    printed = party.tax_id.value
+    return None if printed is None else TaxId.from_printed(printed)
 
 
 def _read(document: HistoryDocument) -> SourceDocument:
@@ -374,8 +398,8 @@ def test_una_trampa_no_entra_aunque_la_marca_este_a_medias(tmp_path, marked):
     assert [document.name for document in loaded] == [f"{FIRST}.pdf"]
 
 
-def test_un_documento_del_historico_es_factura_u_otro():
-    with pytest.raises(DemoHistoryError, match="factura o un «otro»"):
+def test_un_documento_del_historico_trae_su_extraccion_o_es_otro():
+    with pytest.raises(DemoHistoryError, match="su extracción o es un «otro»"):
         HistoryDocument(name="doc-001.pdf", content=b"%PDF", text_source=TextSource.PDF_TEXT)
 
 
@@ -422,6 +446,9 @@ def _seed(factory, storage, trade: Trade = Trade.BRICKLAYER):
 
 
 @pytest.mark.req("RF-CF-04")
+@pytest.mark.req("RF-CM-01")
+@pytest.mark.req("RF-CM-02")
+@pytest.mark.req("RN-14")
 @pytest.mark.req("RF-IN-08")
 @pytest.mark.parametrize("trade", list(Trade))
 def test_cada_documento_entra_en_su_estado_con_su_pdf(trade):
@@ -434,13 +461,13 @@ def test_cada_documento_entra_en_su_estado_con_su_pdf(trade):
     documents = {
         d.filename: d for d in state.documents.values() if d.tenant_id == loaded.demo_tenant_id
     }
-    approved, in_review, discarded = EXPECTED_COUNTS[trade]
     assert (
         loaded.historical_documents,
+        loaded.purchases,
         loaded.documents_in_review,
         loaded.discarded_documents,
     ) == EXPECTED_COUNTS[trade]
-    assert len(documents) == len(history) == approved + in_review + discarded
+    assert len(documents) == len(history) == sum(EXPECTED_COUNTS[trade])
     customers = {c.id: c for c in state.customers.values()}
     assert len(customers) == loaded.customers
     for item in history:
@@ -454,6 +481,15 @@ def test_cada_documento_entra_en_su_estado_con_su_pdf(trade):
             historical = state.historical[document.id]
             printed = historical.customer.valid_tax_id
             assert customers[historical.customer_id].tax_id == printed
+            assert document.id not in state.purchases
+        elif status == PURCHASE:
+            # Una compra con su proveedor, y nunca una venta (RN-14).
+            assert document.status is DocumentStatus.APPROVED
+            assert item.extraction is not None
+            supplier = state.suppliers[state.purchases[document.id].supplier_id]
+            assert supplier.name == item.extraction.issuer.name.value
+            assert supplier.tenant_id == loaded.demo_tenant_id
+            assert document.id not in state.historical
         elif status == IN_REVIEW:
             assert document.status is DocumentStatus.NEEDS_REVIEW
             assert {r.code for r in document.review_reasons} == item.review_reasons
@@ -486,9 +522,10 @@ def test_si_falla_un_pdf_no_queda_ni_el_espacio_ni_los_ficheros():
 
 
 @pytest.mark.req("RF-CF-04")
-def test_un_documento_que_no_cuadra_no_entra_aprobado(dataset: SyntheticDataset):
+@pytest.mark.parametrize("outcome_type", [DemoApproved, DemoPurchase])
+def test_un_documento_que_no_cuadra_no_entra_aprobado(dataset: SyntheticDataset, outcome_type):
     # Si el contenido pidiera aprobar un documento con motivos de revisión, la
-    # aprobación del dominio lo para y no se carga nada.
+    # aprobación del dominio lo para y no se carga nada. Con una compra, igual.
     factory, storage = MemoryUnitOfWorkFactory(), MemoryFileStorage()
     _account(factory)
     history = load_history(Trade.BRICKLAYER.value, created_at=NOW)
@@ -502,9 +539,11 @@ def test_un_documento_que_no_cuadra_no_entra_aprobado(dataset: SyntheticDataset)
             history=history,
         )
         index, item = next(
-            (i, d) for i, d in enumerate(content.history) if isinstance(d.outcome, DemoApproved)
+            (i, d)
+            for i, d in enumerate(content.history)
+            if isinstance(d.outcome, outcome_type) and d.outcome.extraction.total.value is not None
         )
-        assert isinstance(item.outcome, DemoApproved)
+        assert isinstance(item.outcome, DemoApproved | DemoPurchase)
         total = item.outcome.extraction.total.value
         assert total is not None
         broken = replace(item.outcome.extraction, total=Extracted(total + total, Confidence.HIGH))

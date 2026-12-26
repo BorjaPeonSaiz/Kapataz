@@ -1,0 +1,156 @@
+{
+  "schema_version": "1.3.0",
+  "id": "purchases/albanil/doc-004",
+  "professional": "albanil",
+  "pdf": "samples/purchases/albanil/doc-004.pdf",
+  "document_type": "factura_proveedor",
+  "layout": "texto_sin_tabla",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Edgardo Gracia Puga",
+      "tax_id": "39051873N",
+      "address": "Plaza Esther Cánovas, 21, 5.º dcha., 39001 Santander (Cantabria)"
+    },
+    "customer": {
+      "name": "Victoriano Garrido Sandoval",
+      "tax_id": "52381187K",
+      "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "number": "FV25-2561",
+    "date": "2025-03-31",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+      {
+        "concept": "Arena de río lavada",
+        "item_reference": null,
+        "quantity": "10",
+        "unit": "m³",
+        "unit_price": "25.73",
+        "discount": null,
+        "amount": "257.30",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Ladrillo hueco doble",
+        "item_reference": null,
+        "quantity": "5",
+        "unit": "ud",
+        "unit_price": "0.27",
+        "discount": null,
+        "amount": "1.35",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Cemento cola flexible C2",
+        "item_reference": null,
+        "quantity": "6",
+        "unit": "saco",
+        "unit_price": "10.96",
+        "discount": null,
+        "amount": "65.76",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Cemento gris en saco de 25 kg",
+        "item_reference": null,
+        "quantity": "10",
+        "unit": "saco",
+        "unit_price": "3.77",
+        "discount": null,
+        "amount": "37.70",
+        "vat_rate": "21"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "21",
+        "base": "362.11",
+        "amount": "76.04"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "362.11",
+    "vat_rate": "21",
+    "vat_amount": "76.04",
+    "withholding": null,
+    "guarantee": null,
+    "total": "438.15",
+    "amount_due": "438.15"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Edgardo Gracia Puga",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": [
+        "Gracia"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "39051873N",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Plaza Esther Cánovas, 21, 5.º dcha., 39001 Santander (Cantabria)",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Victoriano Garrido Sandoval",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "52381187K",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "466 34 71 86",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "edgardograciapuga@correo.example",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "iban",
+      "value": "ES35 0000 4438 0932 9193 9202",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

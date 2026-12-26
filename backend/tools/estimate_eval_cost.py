@@ -189,6 +189,7 @@ def truth_extraction_output(extraction: Mapping[str, Any]) -> dict[str, Any]:
             "concepto": _field(line["concept"]),
             "cantidad": _field(line["quantity"]),
             "unidad": _field(line["unit"]),
+            "referencia": _field(line.get("item_reference")),
             "precio_unitario": _field(line["unit_price"]),
             "descuento": _field(line["discount"]),
             "importe": _field(line["amount"]),
@@ -221,12 +222,9 @@ def truth_extraction_output(extraction: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def truth_classification_output(data: Mapping[str, Any]) -> dict[str, Any]:
-    other = data.get("other") or {}
     return {
         "clase": data["document_type"],
-        "tipo_de_otro": other.get("kind", "no_aplica")
-        if data["document_type"] == "otro"
-        else "no_aplica",
+        "tipo_de_otro": (data.get("other") or {}).get("kind", "no_aplica"),
         "paginas_con_instrucciones": [],
     }
 

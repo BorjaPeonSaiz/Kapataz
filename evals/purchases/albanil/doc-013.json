@@ -1,0 +1,140 @@
+{
+  "schema_version": "1.3.0",
+  "id": "purchases/albanil/doc-013",
+  "professional": "albanil",
+  "pdf": "samples/purchases/albanil/doc-013.pdf",
+  "document_type": "oferta_proveedor",
+  "layout": "word_exportado",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [],
+  "extraction": {
+    "issuer": {
+      "name": "Adrián Montero Posada",
+      "tax_id": "71237763R",
+      "address": "Camino de Rosenda Carpio, 9, bajo, 39300 Torrelavega (Cantabria)"
+    },
+    "customer": {
+      "name": "Victoriano Garrido Sandoval",
+      "tax_id": "52381187K",
+      "address": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)"
+    },
+    "number": "OF-2026-492",
+    "date": "2026-01-30",
+    "valid_until": "2026-03-01",
+    "due_date": null,
+    "subject": null,
+    "lines": [
+      {
+        "concept": "Cemento cola flexible C2",
+        "item_reference": null,
+        "quantity": "5",
+        "unit": "saco",
+        "unit_price": "9.15",
+        "discount": null,
+        "amount": "45.75",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Cemento gris en saco de 25 kg",
+        "item_reference": null,
+        "quantity": "3",
+        "unit": "saco",
+        "unit_price": "4.26",
+        "discount": null,
+        "amount": "12.78",
+        "vat_rate": "21"
+      },
+      {
+        "concept": "Ladrillo hueco doble",
+        "item_reference": null,
+        "quantity": "10",
+        "unit": "ud",
+        "unit_price": "0.26",
+        "discount": null,
+        "amount": "2.60",
+        "vat_rate": "21"
+      }
+    ],
+    "vat_breakdown": [
+      {
+        "rate": "21",
+        "base": "61.13",
+        "amount": "12.84"
+      }
+    ],
+    "reverse_charge": false,
+    "base": "61.13",
+    "vat_rate": "21",
+    "vat_amount": "12.84",
+    "withholding": null,
+    "guarantee": null,
+    "total": "73.97",
+    "amount_due": "73.97"
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Adrián Montero Posada",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": [
+        "Montero",
+        "Posada"
+      ]
+    },
+    {
+      "kind": "nif",
+      "value": "71237763R",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Camino de Rosenda Carpio, 9, bajo, 39300 Torrelavega (Cantabria)",
+      "holder": "proveedor",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Victoriano Garrido Sandoval",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "nif",
+      "value": "52381187K",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Callejón Nazaret Casals, 1, 2.º A, 39300 Torrelavega (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "463 18 79 91",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "email",
+      "value": "adrianmonteroposada@correo.example",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

@@ -165,7 +165,9 @@ def test_las_mayusculas_de_los_rotulos_no_son_nombres(pseudonymizer):
     text = (
         "FACTURA N.º F-2025-0042\nTOTAL FACTURA (EUR) 1.210,00\n"
         "PRESUPUESTO PA-2025-0003\nALBARÁN DE ENTREGA\nINVERSIÓN DEL SUJETO PASIVO\n"
-        "Base imponible % IVA Cuota IVA\nEmisor Facturar a\nNúmero Fecha Cód. cliente"
+        "Base imponible % IVA Cuota IVA\nEmisor Facturar a\nNúmero Fecha Cód. cliente\n"
+        # Los de un proveedor: sin el título, Claude no sabe que es un abono o una tarifa.
+        "FACTURA DE ABONO\nTARIFA DE PRECIOS\nRef. Artículo Cantidad Precio"
     )
     output, _ = _run(pseudonymizer, text)
 

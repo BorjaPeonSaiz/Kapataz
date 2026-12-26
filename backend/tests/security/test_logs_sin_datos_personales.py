@@ -255,6 +255,12 @@ def test_claves_sensibles_se_redactan():
         ("NIE x 1234567 l", "1234567"),
         ("ref-12345678Z", "12345678"),
         ("cliente 12 345 678 z", "345"),
+        # NIF-IVA, el español y los de otros países de la UE (ADR-036).
+        ("proveedor ESB39851597", "39851597"),
+        ("proveedor ESB-39851597", "39851597"),
+        ("proveedor ES12345678-Z", "12345678"),
+        ("proveedor PT511408944", "511408944"),
+        ("proveedor DE 205204761", "205204761"),
     ],
 )
 def test_s5_13_ningun_nif_impreso_queda_en_el_log(text: str, secret: str):

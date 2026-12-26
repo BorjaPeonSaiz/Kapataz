@@ -526,8 +526,9 @@ def test_un_error_de_postgresql_al_conectar_sale_con_el_mensaje_fijo(monkeypatch
 # ------------------------------------------------------------ histórico (RF-IN-09)
 
 
-# Decisión de Borja del 24/11/2026: (aprobados, en revisión, descartados).
-EXPECTED_HISTORY = {Trade.BRICKLAYER: (39, 5, 4), Trade.ELECTRICIAN: (45, 6, 4)}
+# Decisión de Borja del 24/11/2026: (aprobados, compras, en revisión, descartados).
+# Los dos documentos de proveedor de cada oficio entran como compras (26/12/2026).
+EXPECTED_HISTORY = {Trade.BRICKLAYER: (39, 2, 5, 2), Trade.ELECTRICIAN: (45, 2, 6, 2)}
 
 
 def _seed_history(factory, email: str, trade: Trade, storage):
@@ -548,6 +549,8 @@ def _seed_history(factory, email: str, trade: Trade, storage):
 @pytest.mark.req("RF-CF-04")
 @pytest.mark.req("RF-IN-09")
 @pytest.mark.req("RN-F-08")
+@pytest.mark.req("RF-CM-01")
+@pytest.mark.req("RN-14")
 @pytest.mark.parametrize("trade", list(Trade))
 def test_el_historico_entra_en_su_estado_con_sus_pdf_sin_tocar_la_serie(
     app_factory, database, tmp_path, trade
@@ -558,9 +561,10 @@ def test_el_historico_entra_en_su_estado_con_sus_pdf_sin_tocar_la_serie(
     history, loaded = _seed_history(app_factory, email, trade, storage)
 
     demo = demo_tenant_id(parent)
-    approved, in_review, discarded = EXPECTED_HISTORY[trade]
+    approved, purchases, in_review, discarded = EXPECTED_HISTORY[trade]
     assert (
         loaded.historical_documents,
+        loaded.purchases,
         loaded.documents_in_review,
         loaded.discarded_documents,
     ) == EXPECTED_HISTORY[trade]
@@ -571,6 +575,9 @@ def test_el_historico_entra_en_su_estado_con_sus_pdf_sin_tocar_la_serie(
             "extractions",
             "historical_invoices",
             "historical_quotes",
+            "purchase_documents",
+            "suppliers",
+            "customers",
             "series_counters",
             "billing_records",
             "invoices",
@@ -583,9 +590,13 @@ def test_el_historico_entra_en_su_estado_con_sus_pdf_sin_tocar_la_serie(
     assert counts == {
         "source_documents": len(history),
         # Los descartados no tienen extracción: el clasificador no la pide.
-        "extractions": approved + in_review,
+        "extractions": approved + purchases + in_review,
         "historical_invoices": approved,
         "historical_quotes": 0,
+        # Un proveedor por compra, y ninguno entre los clientes (RF-CM-02).
+        "purchase_documents": purchases,
+        "suppliers": purchases,
+        "customers": len(data.customers),
         # Solo las emitidas de la facturación de ejemplo, en su serie: el
         # histórico no consume números ni registros (RN-F-08).
         "series_counters": 1,
@@ -604,12 +615,12 @@ def test_el_historico_entra_en_su_estado_con_sus_pdf_sin_tocar_la_serie(
         tenant_id=demo,
     )
     assert statuses == [
-        ("approved", approved, True),
+        ("approved", approved + purchases, True),
         ("discarded", discarded, True),
         ("needs_review", in_review, True),
     ]
     # Nada encolado en la ingesta: la carga no llama a ninguna IA. Sí el
-    # indexado de cada aprobado para la búsqueda (ADR-007), como toda aprobación;
+    # indexado de cada histórico para la búsqueda (ADR-007), como toda aprobación;
     # el de cada presupuesto, porque todos los de la demo se han enviado, y el de
     # cada factura emitida, que en la demo son todas completas (ADR-007, «Bloque 8»).
     jobs = run_sql(
@@ -634,6 +645,7 @@ def test_el_historico_entra_en_su_estado_con_sus_pdf_sin_tocar_la_serie(
         if document.extraction is not None
         and document.extraction.total.value is not None
         and not document.review_reasons
+        and not document.extraction.kind.is_supplier
     )
     # Cada PDF, en la carpeta de la cuenta del espacio y con su contenido.
     ids = run_sql(database, APP_ROLE, "SELECT id FROM source_documents", tenant_id=demo)
@@ -679,7 +691,7 @@ def test_los_motivos_y_los_descartes_son_los_del_dominio_al_leerlos(
         truth = truths[name]
         # Ninguna trampa ni ningún presupuesto de los PDF.
         assert truth["is_trap"] is False
-        assert truth["document_type"] in {"factura", "otro"}
+        assert truth["document_type"] != "presupuesto"
         if truth["document_type"] == "otro":
             assert document.status is DocumentStatus.DISCARDED
             assert document.discarded_as is OtherDocumentKind(truth["other"]["kind"])

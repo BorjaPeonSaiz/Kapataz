@@ -19,6 +19,8 @@ export interface LineForm {
   discount: string;
   amount: string;
   vat_rate: string;
+  /** Referencia del artículo en un documento de un proveedor: aún no se edita, pero no se pierde. */
+  item_reference: string;
 }
 export interface VatForm {
   rate: string;
@@ -57,6 +59,7 @@ export function emptyLine(): LineForm {
     discount: "",
     amount: "",
     vat_rate: "",
+    item_reference: "",
   };
 }
 
@@ -82,6 +85,7 @@ export function fromValues(v: ExtractionValues): ExtractionForm {
       discount: d(l.discount),
       amount: d(l.amount),
       vat_rate: d(l.vat_rate),
+      item_reference: s(l.item_reference),
     })),
     vat_breakdown: (v.vat_breakdown ?? []).map((r) => ({
       rate: d(r.rate),
@@ -124,6 +128,7 @@ export function toValues(f: ExtractionForm): ExtractionValues {
       discount: dec(l.discount),
       amount: dec(l.amount),
       vat_rate: dec(l.vat_rate),
+      item_reference: text(l.item_reference),
     })),
     vat_breakdown: f.vat_breakdown.map((r) => ({
       rate: dec(r.rate),

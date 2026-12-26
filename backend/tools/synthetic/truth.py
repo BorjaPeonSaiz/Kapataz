@@ -7,8 +7,9 @@ ausente va a ``null``. Los importes van como cadenas decimales, nunca float.
 
 from decimal import Decimal
 
-from synthetic.account import SUPPLIER_DOCUMENTS, AccountRegistry, Holder, party_entries
+from synthetic.account import AccountRegistry, Entry, Holder, party_entries
 from synthetic.amounts import Totals
+from synthetic.formats import price_decimals
 from synthetic.model import (
     DocumentType,
     Layout,
@@ -66,8 +67,6 @@ _ERROR_DETAILS = {
 }
 
 _OTHER_DESCRIPTIONS = {
-    OtherKind.SUPPLIER_DELIVERY_NOTE: "Albarán de un proveedor de material, sin precios.",
-    OtherKind.SUPPLIER_INVOICE: "Factura recibida de un proveedor: no la emite el profesional.",
     OtherKind.COMMUNITY_LETTER: "Carta del administrador de una comunidad de propietarios.",
     OtherKind.PURCHASE_ORDER: "Hoja de pedido de subcontratación de una constructora.",
     OtherKind.WORK_REPORT: "Parte de trabajo del propio profesional, sin importes.",
@@ -139,6 +138,8 @@ def _subject(doc: PrintedDocument) -> str | None:
 def _extraction(doc: PrintedDocument) -> Json | None:
     if doc.spec.document_type is DocumentType.OTHER:
         return None
+    if doc.spec.document_type.is_supplier:
+        return _supplier_extraction(doc)
     totals = doc.totals
     if totals is None:
         raise AssertionError("Una factura o un presupuesto siempre lleva importes.")
@@ -163,6 +164,48 @@ def _extraction(doc: PrintedDocument) -> Json | None:
         "guarantee": _share(totals.guarantee_rate, totals.guarantee),
         "total": _money(totals.total),
         "amount_due": _money(totals.amount_due),
+    }
+
+
+def _supplier_extraction(doc: PrintedDocument) -> Json:
+    """Lo impreso en un documento de un proveedor: los importes pueden faltar (ADR-036)."""
+    totals = doc.totals
+    return {
+        "issuer": _party(doc.issuer),
+        "customer": _party(doc.customer),
+        "number": doc.number,
+        "date": doc.issue_date.isoformat(),
+        "valid_until": doc.valid_until.isoformat() if doc.valid_until else None,
+        "due_date": None,
+        "subject": None,
+        "lines": [_supplier_line(line, with_code=doc.prints_codes) for line in doc.lines],
+        "vat_breakdown": [
+            {"rate": _rate(b.rate), "base": _money(b.base), "amount": _money(b.amount)}
+            for b in (totals.buckets if totals else ())
+        ],
+        "reverse_charge": totals is not None and totals.reverse_charge,
+        "base": _money(totals.base if totals else None),
+        "vat_rate": _rate(totals.single_rate if totals else None),
+        "vat_amount": _money(totals.vat_amount if totals else None),
+        "withholding": _share(totals.withholding_rate, totals.withholding) if totals else None,
+        "guarantee": None,
+        "total": _money(totals.total if totals else None),
+        "amount_due": _money(totals.amount_due if totals else None),
+    }
+
+
+def _supplier_line(line: PrintedLine, *, with_code: bool) -> Json:
+    # La cantidad de una devolución se copia sin signo: el importe es el que resta (RN-16).
+    price = line.unit_price
+    return {
+        "concept": line.description,
+        "item_reference": line.code if with_code else None,
+        "quantity": None if line.quantity is None else str(abs(line.quantity)),
+        "unit": line.unit,
+        "unit_price": None if price is None else f"{price:.{price_decimals(price)}f}",
+        "discount": _rate(line.discount),
+        "amount": _money(line.amount),
+        "vat_rate": _rate(line.vat_rate),
     }
 
 
@@ -228,12 +271,11 @@ def _personal_data(doc: PrintedDocument, account: AccountRegistry) -> list[Json]
     for mention in doc.spec.mentions:
         add("nombre", mention.name)
         add("telefono", mention.phone)
-    other = doc.spec.other
     supplier = (
-        party_entries(doc.issuer)
-        if other is not None and other.kind in SUPPLIER_DOCUMENTS
-        else frozenset()
+        party_entries(doc.issuer) if doc.spec.document_type.is_supplier else frozenset[Entry]()
     )
+    if doc.spec.document_type.is_supplier and doc.iban:
+        supplier |= {("iban", " ".join(doc.iban.split()).casefold())}
     items: list[Json] = []
     for kind, value in found:
         holder = account.holder(kind, value)
@@ -288,13 +330,15 @@ def ground_truth(
 ) -> Json:
     """JSON esperado de un documento ya renderizado (necesita sus páginas y su línea partida).
 
-    ``lot_prefix`` es ``""`` en el lote de ajuste y ``"holdout/"`` en el de reserva.
+    ``lot_prefix`` es ``""`` en el lote de ajuste, ``"holdout/"`` en el de reserva y
+    ``"purchases/"`` en el de compras.
     """
     spec = doc.spec
     slug = spec.trade.value
     reasons = [] if spec.seeded_error is None else [REVIEW_REASONS.get(spec.seeded_error)]
+    reasons += spec.review
     other = None
-    if spec.other is not None:
+    if spec.other is not None and not spec.document_type.is_supplier:
         other = {"kind": spec.other.kind.value, "description": _OTHER_DESCRIPTIONS[spec.other.kind]}
     return {
         "schema_version": SCHEMA_VERSION,

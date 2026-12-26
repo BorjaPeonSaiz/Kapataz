@@ -6,14 +6,15 @@ con confianza alta («seguro que no está impreso») no es lo mismo que uno con
 confianza baja («no he sabido leerlo»), y las dos cosas se guardan.
 
 El valor va en texto canónico y su tipo lo da la ruta: importe con dos
-decimales y punto (por ``money.py``, el único conversor de importes), cantidad
-y porcentaje como decimal sin ceros sobrantes, fecha ISO y ``true`` o
-``false``. Cualquier otra forma al leer es un dato corrupto y falla.
+decimales y punto, y precio con dos a cuatro (por ``money.py``, el único
+conversor de importes), cantidad y porcentaje como decimal sin ceros sobrantes,
+fecha ISO y ``true`` o ``false``. Cualquier otra forma al leer es un dato corrupto y falla.
 
-El asunto (``subject``, migración 0014) es el único campo que puede faltar:
-las extracciones guardadas antes no tienen su fila, y las de un extractor que
-no lo lee tampoco. Sin fila, ``Extraction.subject`` es None («sin leer»), que
-no es lo mismo que una fila sin valor. Las extracciones solo se insertan y
+El asunto (``subject``, migración 0014) y la referencia del artículo de cada
+línea (``item_reference``, solo de un proveedor) son los campos que pueden
+faltar: las extracciones guardadas antes no tienen su fila, y las de un
+extractor que no los lee tampoco. Sin fila, son None («sin leer»), que no es lo
+mismo que una fila sin valor. Las extracciones solo se insertan y
 guardan cuántos campos tienen, así que no se les añade la fila después.
 """
 
@@ -39,7 +40,12 @@ from kapataz.domain.documents.extraction import (
     FieldLocation,
 )
 from kapataz.domain.documents.ids import ExtractionId
-from kapataz.infrastructure.persistence.money import money_to_text, text_to_money
+from kapataz.domain.documents.unit_price import UnitPrice
+from kapataz.infrastructure.persistence.money import (
+    money_to_text,
+    text_to_money,
+    text_to_unit_price,
+)
 
 
 class CorruptExtractionError(ValueError):
@@ -63,7 +69,7 @@ _LINE_PARSERS: Mapping[str, Callable[[str], object]] = {
     "concept": str,
     "quantity": lambda text: Quantity(_decimal(text)),
     "unit": str,
-    "unit_price": text_to_money,
+    "unit_price": text_to_unit_price,
     "discount": lambda text: Percentage(_decimal(text)),
     "amount": text_to_money,
     "vat_rate": lambda text: Percentage(_decimal(text)),
@@ -129,8 +135,8 @@ def value_to_text(value: object) -> str | None:
             return format(value.value.normalize(), "f")
         case date():
             return value.isoformat()
-        case str():
-            return value
+        case str() | UnitPrice():
+            return str(value)
         case _:  # pragma: no cover - Extraction solo tiene estos tipos
             msg = f"Tipo de campo sin conversión: {type(value).__name__}."
             raise TypeError(msg)
@@ -217,7 +223,8 @@ def from_records(
             **{
                 name: fields.get(f"lines[{index}].{name}", parse)
                 for name, parse in _LINE_PARSERS.items()
-            }
+            },
+            item_reference=fields.get_optional(f"lines[{index}].item_reference", str),
         )
         for index in range(fields.count("lines"))
     )

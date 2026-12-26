@@ -1,0 +1,124 @@
+{
+  "schema_version": "1.3.0",
+  "id": "purchases/electricista/doc-011",
+  "professional": "electricista",
+  "pdf": "samples/purchases/electricista/doc-011.pdf",
+  "document_type": "albaran_proveedor",
+  "layout": "word_exportado",
+  "scanned": false,
+  "pages": 1,
+  "is_trap": false,
+  "trap": null,
+  "seeded_errors": [],
+  "expected_review_reasons": [
+    "emisor_dudoso"
+  ],
+  "extraction": {
+    "issuer": {
+      "name": "Talleres Agustín",
+      "tax_id": null,
+      "address": "Rambla de Montserrat Criado, 102, 39100 Santa Cruz de Bezana (Cantabria)"
+    },
+    "customer": {
+      "name": "Sara Batlle Cardona",
+      "tax_id": null,
+      "address": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)"
+    },
+    "number": "ALB-25/1061",
+    "date": "2025-01-24",
+    "valid_until": null,
+    "due_date": null,
+    "subject": null,
+    "lines": [
+      {
+        "concept": "Cable H07V-K 2,5 mm²",
+        "item_reference": null,
+        "quantity": "400",
+        "unit": "m",
+        "unit_price": null,
+        "discount": null,
+        "amount": null,
+        "vat_rate": null
+      },
+      {
+        "concept": "Cuadro general de mando y protección",
+        "item_reference": null,
+        "quantity": "12",
+        "unit": "ud",
+        "unit_price": null,
+        "discount": null,
+        "amount": null,
+        "vat_rate": null
+      },
+      {
+        "concept": "Placa de portero automático",
+        "item_reference": null,
+        "quantity": "10",
+        "unit": "ud",
+        "unit_price": null,
+        "discount": null,
+        "amount": null,
+        "vat_rate": null
+      },
+      {
+        "concept": "Detector de presencia",
+        "item_reference": null,
+        "quantity": "4",
+        "unit": "ud",
+        "unit_price": null,
+        "discount": null,
+        "amount": null,
+        "vat_rate": null
+      }
+    ],
+    "vat_breakdown": [],
+    "reverse_charge": false,
+    "base": null,
+    "vat_rate": null,
+    "vat_amount": null,
+    "withholding": null,
+    "guarantee": null,
+    "total": null,
+    "amount_due": null
+  },
+  "other": null,
+  "personal_data": [
+    {
+      "kind": "nombre",
+      "value": "Talleres Agustín",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": [
+        "Talleres"
+      ]
+    },
+    {
+      "kind": "direccion",
+      "value": "Rambla de Montserrat Criado, 102, 39100 Santa Cruz de Bezana (Cantabria)",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    },
+    {
+      "kind": "nombre",
+      "value": "Sara Batlle Cardona",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "direccion",
+      "value": "Alameda de Abel Llopis, 16, 1.º B, 39001 Santander (Cantabria)",
+      "holder": "profesional",
+      "registered": true,
+      "common_words": []
+    },
+    {
+      "kind": "telefono",
+      "value": "497 53 97 88",
+      "holder": "proveedor",
+      "registered": false,
+      "common_words": []
+    }
+  ]
+}

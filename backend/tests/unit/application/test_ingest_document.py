@@ -116,12 +116,10 @@ def test_con_la_extraccion_del_modelo_queda_en_revision_o_lista():
 
 @pytest.mark.req("RF-IN-02")
 def test_un_otro_se_descarta_con_su_motivo():
-    setup = Setup(ScriptedInterpreter(DiscardAsOther(OtherDocumentKind.SUPPLIER_INVOICE)))
+    setup = Setup(ScriptedInterpreter(DiscardAsOther(OtherDocumentKind.PURCHASE_ORDER)))
 
     assert setup.run().status is DocumentStatus.DISCARDED
-    assert setup.stored.discard_reason == (
-        "No se importa: es una factura de un proveedor: recibida, no emitida por ti."
-    )
+    assert setup.stored.discard_reason == ("No se importa: es una hoja de pedido.")
 
 
 @pytest.mark.parametrize(
