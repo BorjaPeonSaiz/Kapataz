@@ -2198,7 +2198,7 @@ export interface components {
              * Issuer Doubt
              * @description Por qué no está claro si es propio o de un proveedor (RN-14). Se resuelve eligiendo la clase al corregir.
              */
-            issuer_doubt: ("no_professional_tax_id" | "issuer_tax_id_missing" | "issuer_tax_id_not_valid" | "issuer_is_not_professional" | "issuer_is_professional" | "recipient_is_not_professional") | null;
+            issuer_doubt: ("no_professional_tax_id" | "issuer_tax_id_missing" | "issuer_tax_id_not_valid" | "issuer_is_not_professional" | "issuer_is_professional" | "recipient_is_not_professional" | "recipient_is_professional") | null;
             /**
              * Duplicate Of
              * @description Otro documento con el mismo emisor, número y fecha (RF-IN-05). Si no es el mismo, se acepta el motivo `posible_duplicado` al aprobar.

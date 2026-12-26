@@ -677,6 +677,7 @@ _DOUBT_DETAILS = {
     IssuerDoubt.ISSUER_IS_NOT_PROFESSIONAL: "lo emite otro NIF, no el tuyo",
     IssuerDoubt.ISSUER_IS_PROFESSIONAL: "lo emite tu NIF",
     IssuerDoubt.RECIPIENT_IS_NOT_PROFESSIONAL: "va dirigido a otro NIF, no al tuyo",
+    IssuerDoubt.RECIPIENT_IS_PROFESSIONAL: "lo emite tu NIF y va dirigido a tu NIF",
 }
 
 

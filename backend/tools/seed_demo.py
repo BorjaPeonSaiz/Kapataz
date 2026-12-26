@@ -19,7 +19,8 @@ El histórico llega como documentos importados (RF-IN-09, ADR-017), con sus
 PDF de ``samples/`` guardados en ``UPLOADS_DIR`` y lo impreso de la verdad de
 referencia de ``evals/extraction`` (``demo_history``). Las facturas que
 cuadran entran aprobadas; las de errores sembrados, en revisión con los
-motivos que calcula el dominio, y los «otros», descartados. No se llama a
+motivos que calcula el dominio; los documentos de un proveedor, como compras
+con su proveedor (RF-CM-01, RN-14), y los «otros», descartados. No se llama a
 ninguna IA. Los PDF son de la semilla de ``manifest.json``: con otra semilla,
 ``--without-history``.
 
@@ -100,6 +101,7 @@ from demo_billing import (
 from demo_history import DemoHistoryError, HistoryDocument, load_history, manifest_seed
 from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.persistence import UnitOfWorkFactory
+from kapataz.application.ports.purchases import PurchaseUnitOfWorkFactory
 from kapataz.application.use_cases.admin.load_demo_space_for_account import (
     LoadDemoSpaceForAccount,
 )
@@ -115,6 +117,7 @@ from kapataz.application.use_cases.demo_space import (
     DemoDocumentOutcome,
     DemoImportedDocument,
     DemoPendingReview,
+    DemoPurchase,
     LoadedDemoSpace,
 )
 from kapataz.application.use_cases.invoices.movements import MovementInput, RegisterMovement
@@ -351,15 +354,20 @@ def _imported(
 
 
 def _outcome(document: HistoryDocument, by_tax_id: dict[str, CustomerId]) -> DemoDocumentOutcome:
-    """Descartado si es un «otro»; en revisión si el dominio le ve motivos; si no, aprobado."""
+    """Descartado si es un «otro»; en revisión si el dominio le ve motivos; si no, aprobado.
+
+    Uno de un proveedor, aprobado como compra (RN-14): su proveedor lo crea la aprobación.
+    """
     if document.other is not None:
         return DemoDiscarded(other=document.other)
     extraction = document.extraction
     if extraction is None:  # pragma: no cover - lo impide HistoryDocument
-        msg = f"{document.name} no es ni factura ni «otro»."
+        msg = f"{document.name} no trae extracción ni es un «otro»."
         raise DemoHistoryError(msg)
     if document.review_reasons:
         return DemoPendingReview(extraction=extraction)
+    if extraction.kind.is_supplier:
+        return DemoPurchase(extraction=extraction)
     printed = extraction.customer.tax_id.value
     customer_id = None if printed is None else by_tax_id.get(str(TaxId(printed)))
     if customer_id is None:
@@ -376,7 +384,7 @@ def content_builder(
 
 
 async def seed_demo(
-    uow_factory: UnitOfWorkFactory,
+    uow_factory: PurchaseUnitOfWorkFactory,
     clock: Clock,
     *,
     account: str | TenantId,
@@ -597,7 +605,7 @@ _ROLE_QUERY = text(
 
 class Database(Protocol):
     @property
-    def uow_factory(self) -> UnitOfWorkFactory: ...
+    def uow_factory(self) -> PurchaseUnitOfWorkFactory: ...
 
     async def connected_role(self) -> ConnectedRole: ...
 
@@ -610,7 +618,7 @@ class SqlDatabase:
         self._uow_factory = SqlAlchemyUnitOfWorkFactory(engine)
 
     @property
-    def uow_factory(self) -> UnitOfWorkFactory:
+    def uow_factory(self) -> PurchaseUnitOfWorkFactory:
         return self._uow_factory
 
     async def connected_role(self) -> ConnectedRole:
@@ -747,6 +755,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         catalog_items=loaded.catalog_items,
         quotes=loaded.quotes,
         historical_documents=loaded.historical_documents,
+        purchases=loaded.purchases,
         documents_in_review=loaded.documents_in_review,
         discarded_documents=loaded.discarded_documents,
         indexed_documents=indexed.indexed,
@@ -760,6 +769,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"Espacio de demostración creado. demo_tenant_id={loaded.demo_tenant_id} "
         f"profesional=1 clientes={loaded.customers} catalogo={loaded.catalog_items} "
         f"presupuestos={loaded.quotes} historico={loaded.historical_documents} "
+        f"compras={loaded.purchases} "
         f"en_revision={loaded.documents_in_review} descartados={loaded.discarded_documents} "
         f"indexados={indexed.indexed} fragmentos={indexed.chunks} "
         f"sin_vectores={indexed.without_vectors} emitidas={len(billing.invoices)} "

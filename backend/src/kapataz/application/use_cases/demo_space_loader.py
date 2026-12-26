@@ -17,10 +17,12 @@ El histórico de ejemplo (RF-IN-09, ADR-017) entra como entraría un PDF
 importado: el documento se da de alta con su fichero, se marca leído y el
 dominio lo lleva al estado que pide el contenido. Uno aprobado registra su
 extracción, se aprueba (el dominio recalcula los motivos de revisión) y guarda
-su histórico; uno pendiente de revisión registra su extracción y el dominio
-decide sus motivos; uno descartado queda como «otro» con su clase. No pasa por
-la cola de ingesta: no se llama a ninguna IA. Cada aprobado encola su indexado
-para la búsqueda (ADR-007), como al aprobar uno importado.
+su histórico; uno de un proveedor se aprueba como compra, por el mismo camino
+que en la app (``approve_purchase``, RN-14); uno pendiente de revisión registra
+su extracción y el dominio decide sus motivos; uno descartado queda como «otro»
+con su clase. No pasa por la cola de ingesta: no se llama a ninguna IA. Cada
+histórico encola su indexado para la búsqueda (ADR-007), como al aprobar uno
+importado; las compras no se indexan.
 
 Una sola transacción, que confirma este núcleo: si algo falla, no queda nada,
 y los PDF ya guardados se borran. Si la cuenta ya tiene espacio, falla sin
@@ -32,9 +34,8 @@ from dataclasses import replace
 from datetime import datetime
 from uuid import uuid4
 
-from kapataz.application.ports.documents import Historical
 from kapataz.application.ports.file_storage import FileKey, FileStoragePort
-from kapataz.application.ports.persistence import UnitOfWork
+from kapataz.application.ports.purchases import PurchaseUnitOfWork
 from kapataz.application.use_cases.demo_space import (
     DemoApproved,
     DemoContent,
@@ -42,8 +43,10 @@ from kapataz.application.use_cases.demo_space import (
     DemoDiscarded,
     DemoImportedDocument,
     DemoPendingReview,
+    DemoPurchase,
     LoadedDemoSpace,
 )
+from kapataz.application.use_cases.documents.approve_document import approve_purchase
 from kapataz.application.use_cases.import_document import source_file_key
 from kapataz.domain.accounts.errors import (
     DemoSpaceAlreadyExistsError,
@@ -62,7 +65,7 @@ class DemoHistoryWithoutStorageError(Exception):
 
 
 async def load_demo_space(
-    uow: UnitOfWork,
+    uow: PurchaseUnitOfWork,
     parent_tenant_id: TenantId,
     build: DemoContentBuilder,
     *,
@@ -88,7 +91,7 @@ async def load_demo_space(
 
 
 async def _load(
-    uow: UnitOfWork,
+    uow: PurchaseUnitOfWork,
     parent_tenant_id: TenantId,
     build: DemoContentBuilder,
     *,
@@ -124,13 +127,15 @@ async def _load(
         if quote.last_sent_version is not None:
             await uow.indexing_queue.enqueue_quote(demo.id, quote.id)
     statuses = await _load_history(uow, demo.id, content, now=now, storage=storage, saved=saved)
+    purchases = sum(isinstance(item.outcome, DemoPurchase) for item in content.history)
     return LoadedDemoSpace(
         parent_tenant_id=parent.id,
         demo_tenant_id=demo.id,
         customers=len(content.customers),
         catalog_items=len(content.catalog),
         quotes=len(content.quotes),
-        historical_documents=statuses.count(DocumentStatus.APPROVED),
+        historical_documents=statuses.count(DocumentStatus.APPROVED) - purchases,
+        purchases=purchases,
         documents_in_review=sum(status in _IN_REVIEW for status in statuses),
         discarded_documents=statuses.count(DocumentStatus.DISCARDED),
     )
@@ -140,7 +145,7 @@ _IN_REVIEW = frozenset({DocumentStatus.NEEDS_REVIEW, DocumentStatus.READY})
 
 
 async def _load_history(
-    uow: UnitOfWork,
+    uow: PurchaseUnitOfWork,
     demo_id: TenantId,
     content: DemoContent,
     *,
@@ -148,7 +153,7 @@ async def _load_history(
     storage: FileStoragePort | None,
     saved: list[FileKey],
 ) -> list[DocumentStatus]:
-    """Carga el histórico y devuelve el estado en que ha quedado cada documento."""
+    """Carga los documentos importados y devuelve el estado en que ha quedado cada uno."""
     if not content.history:
         return []
     if storage is None:
@@ -168,35 +173,42 @@ async def _load_history(
         key = source_file_key(document)
         await storage.save(key, item.content)
         saved.append(key)
-        loaded, historical = _loaded(document, item, content.professional.tax_id, now=now)
-        await uow.documents.save(loaded)
-        if historical is not None:
-            await uow.historical.add(historical)
-            await uow.indexing_queue.enqueue(demo_id, document.id)
+        loaded = await _load_document(uow, document, item, content.professional.tax_id, now=now)
         statuses.append(loaded.status)
     return statuses
 
 
-def _loaded(
+async def _load_document(
+    uow: PurchaseUnitOfWork,
     document: SourceDocument,
     item: DemoImportedDocument,
     professional_tax_id: TaxId | None,
     *,
     now: datetime,
-) -> tuple[SourceDocument, Historical | None]:
+) -> SourceDocument:
+    """Lleva el documento a su estado con el dominio y lo guarda con lo que salga de él."""
     read = document.mark_read(item.text_source)
-    match item.outcome:
-        case DemoDiscarded(other=other):
-            return read.discard_as_other(other), None
-        case DemoPendingReview(extraction=extraction):
-            # Los motivos, y con ellos el estado, los calcula el dominio.
-            pending = read.record_extraction(
-                replace(extraction, created_at=now), professional_tax_id=professional_tax_id
+    outcome = item.outcome
+    if isinstance(outcome, DemoDiscarded):
+        discarded = read.discard_as_other(outcome.other)
+        await uow.documents.save(discarded)
+        return discarded
+    # Los motivos, y con ellos el estado, los calcula el dominio.
+    reviewed = read.record_extraction(
+        replace(outcome.extraction, created_at=now), professional_tax_id=professional_tax_id
+    )
+    match outcome:
+        case DemoPendingReview():
+            await uow.documents.save(reviewed)
+            return reviewed
+        # Se aprueba sin aceptar ningún motivo: uno que no cuadre no entra aprobado.
+        case DemoPurchase():
+            return await approve_purchase(uow, reviewed, None, frozenset(), now)
+        case DemoApproved(customer_id=customer_id):
+            approved, historical = reviewed.approve(
+                historical_id=uuid4(), customer_id=customer_id, at=now
             )
-            return pending, None
-        case DemoApproved(extraction=extraction, customer_id=customer_id):
-            # Se aprueba sin aceptar ningún motivo: uno que no cuadre no entra aprobado.
-            reviewed = read.record_extraction(
-                replace(extraction, created_at=now), professional_tax_id=professional_tax_id
-            )
-            return reviewed.approve(historical_id=uuid4(), customer_id=customer_id, at=now)
+            await uow.documents.save(approved)
+            await uow.historical.add(historical)
+            await uow.indexing_queue.enqueue(read.tenant_id, read.id)
+            return approved

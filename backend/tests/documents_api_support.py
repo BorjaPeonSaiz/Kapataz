@@ -26,7 +26,7 @@ from tests.unit.domain.document_factories import extraction, supplier_extraction
 # Datos personales sintéticos que no pueden aparecer en ningún log (RNF-01).
 PERSONAL_FILENAME = "Factura Marta Ejemplo Prueba 12345678Z.pdf"
 PERSONAL_NAME = "Marta Ejemplo Prueba"
-PERSONAL_NIF = "12345678Z"
+PERSONAL_NIF = "87654321X"
 
 
 def pdf_bytes(marker: str | None = None) -> bytes:

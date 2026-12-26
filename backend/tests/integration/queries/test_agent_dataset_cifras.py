@@ -42,6 +42,7 @@ from demo_history import (
 )
 from kapataz.application.ports.billing_queries import DateRange, SourceRef
 from kapataz.application.ports.persistence import UnitOfWorkFactory
+from kapataz.application.ports.purchases import PurchaseUnitOfWorkFactory
 from kapataz.application.use_cases.account_creation import add_account
 from kapataz.application.use_cases.queries.common import InvoicedGrouping
 from kapataz.application.use_cases.queries.list_invoices import InvoiceFilters, ListInvoices
@@ -116,7 +117,7 @@ def _trap_document(trade: Trade, doc: str) -> HistoryDocument:
     )
 
 
-def _load(factory: UnitOfWorkFactory, trade: Trade, traps: Sequence[str]) -> LoadedDemo:
+def _load(factory: PurchaseUnitOfWorkFactory, trade: Trade, traps: Sequence[str]) -> LoadedDemo:
     email = f"agente-{uuid4().hex[:8]}@example.com"
 
     async def run() -> LoadedDemo:

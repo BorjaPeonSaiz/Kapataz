@@ -1327,7 +1327,7 @@ En total, 75,7 % de los campos (855 de 1.130) y 96 fotos completas de 160; las v
 | 68 (el de la regla de §4.8 con este lote) | 123 | 91,6 % | 31 | 4 de 96 |
 
 - El acierto mínimo (90 % en las que pasan) se cumple con los dos.
-- Con 79 se pide repetir el 23 % de las fotos de compras que se leían enteras, y la regla de §4.8 admite el 5 %. **No cumple la regla en este lote.** El umbral no se cambia aquí: lo confirmó Borja y se revisa con sus fotos reales (D8).
+- Con 79 se pide repetir el 23 % de las fotos de compras que se leían enteras, y la regla de §4.8 admite el 5 %. **No cumple la regla en este lote.** El umbral se queda en 79 hasta medir con las fotos reales de Borja (D8; decisión suya, 26/12/2026).
 
 **Tiempo** (RNF-05): p50 2,1 s, p95 6,0 s y máximo 13,4 s en una foto de una página. Cumple.
 

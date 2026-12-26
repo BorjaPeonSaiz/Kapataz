@@ -93,7 +93,7 @@ class ApproveDocument:
             if document.kind is not None and document.kind.is_supplier:
                 if customer_id is not None:
                     raise PartyNotAllowedError("Una compra no se enlaza con un cliente.")
-                approved = await _approve_purchase(uow, document, supplier_id, acknowledged, now)
+                approved = await approve_purchase(uow, document, supplier_id, acknowledged, now)
                 await uow.commit()
                 return approved
             if supplier_id is not None:
@@ -130,13 +130,17 @@ class ApproveDocument:
         return approved
 
 
-async def _approve_purchase(
+async def approve_purchase(
     uow: PurchaseUnitOfWork,
     document: SourceDocument,
     chosen_id: SupplierId | None,
     acknowledged: frozenset[ReviewReasonCode],
     now: datetime,
 ) -> SourceDocument:
+    """Aprueba y guarda la compra y su proveedor. Confirma la transacción quien llama.
+
+    La usa también la carga del espacio de demostración (RF-CF-04).
+    """
     approved, extraction = document.confirm(acknowledged=acknowledged, at=now)
     new_supplier_id = SupplierId(uuid4())
     purchase = purchase_from(

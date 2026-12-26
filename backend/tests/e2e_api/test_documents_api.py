@@ -450,7 +450,7 @@ def test_un_cliente_de_otro_nif_no_se_puede_elegir():
     with harness() as h:
         tenant_id = log_in(h, EMAIL)
         first = upload_one(h)
-        other_nif = party("Otra Empresa", "12345678Z", None)
+        other_nif = party("Otra Empresa", "87654321X", None)
         process(
             h,
             tenant_id,

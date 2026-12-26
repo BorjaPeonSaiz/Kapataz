@@ -7,6 +7,7 @@
 - **Modificado:** 2026-11-24. Borja aprueba, en el Bloque 4, el esquema 1.1.0 de la verdad de referencia, el lote de reserva de RNF-17 y que los nombres de pila sueltos no cuenten (secciones «Esquema 1.1.0» y «Lote de reserva de RNF-17»).
 - **Modificado:** 2026-12-01. Borja aprueba, en el Bloque 5, que la verdad de referencia de `evals/extraction` lleve el asunto del trabajo (`subject`). Lo implementa `qa-testing` (ver «Ajuste del Bloque 5: asunto del trabajo»).
 - **Modificado:** 2026-12-23. Bloque 9b, fase 1: dataset nuevo de compras y fotos, aparte de los 156 documentos, y la nueva clase esperada de los cuatro documentos de proveedor de «Otros». Ver «Ajuste del Bloque 9b». Confirmado por Borja el mismo día.
+- **Modificado:** 2026-12-26. Los cuatro documentos de proveedor de «Otros» entran en la demo como compras aprobadas, con su proveedor (Borja; `demo_history.py`, `seed_demo.py`). El lote de `samples/purchases/` no se carga: es de evaluación.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-CF-04, RN-F-09, RN-13, RN-05, RNF-06, RNF-07, RNF-17, RF-IN-05; al cerrar, también RF-IN-02, RF-IN-03, RF-IN-09 y RN-F-06
 - **Se cierra en:** Bloque 3. Cerrado el 20/11/2026 (ver «Cierre en el Bloque 3»).

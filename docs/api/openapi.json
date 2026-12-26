@@ -10790,7 +10790,8 @@
                   "issuer_tax_id_not_valid",
                   "issuer_is_not_professional",
                   "issuer_is_professional",
-                  "recipient_is_not_professional"
+                  "recipient_is_not_professional",
+                  "recipient_is_professional"
                 ]
               },
               {

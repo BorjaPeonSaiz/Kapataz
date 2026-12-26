@@ -77,6 +77,7 @@ IssuerDoubtValue = Literal[
     "issuer_is_not_professional",
     "issuer_is_professional",
     "recipient_is_not_professional",
+    "recipient_is_professional",
 ]
 SeverityValue = Literal["blocking", "needs_acknowledgment", "informative"]
 ConfidenceValue = Literal["high", "medium", "low"]

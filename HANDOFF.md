@@ -36,17 +36,14 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Fase 4 del Bloque 9b, cerrada en local (26/12/2026)** en la rama `bloque-09b-fase-4`, sin push. **Pedir a Borja permiso para el push y el PR** (uno solo, con los tres commits). Antes del push, el job `seguridad` en local (skill `kapataz-verificar`, §5).
+1. **Fase 4 del Bloque 9b, cerrada en local (26/12/2026)** en la rama `bloque-09b-fase-4`, sin push. **Pedir a Borja permiso para el push y el PR** (uno solo, con los cuatro commits). Antes del push, el job `seguridad` en local (skill `kapataz-verificar`, §5).
    - **4a** (`0257271`): clases de proveedor, emisor dudoso, aprobación como compra, repositorios, migración 0030 y API básica. ADR-036, «Lo que fijó la fase 4».
    - **4b** (`4c02db7`): posible duplicado (migración 0031), confirmación rápida, `GET /api/purchases`, `GET /api/suppliers` y proveedores en el diccionario de seudónimos.
-   - **4c** (el commit de esta entrada): dataset de compras (esquema 1.3.0, `samples/purchases/`, `evals/purchases/`) y sus medidas en `docs/04` §7.11 a §7.13: cero compras como ventas, cero fugas y 75,7 % de los campos leídos en fotos. También, los arreglos de las dos revisiones de cierre.
+   - **4c** (`156b399`): dataset de compras (esquema 1.3.0, `samples/purchases/`, `evals/purchases/`) y sus medidas en `docs/04` §7.11 a §7.13: cero compras como ventas, cero fugas y 75,7 % de los campos leídos en fotos. También, los arreglos de las dos revisiones de cierre.
+   - **Ajustes tras las decisiones de Borja del 26/12/2026** (el commit de esta entrada): un documento propio dirigido al NIF del profesional es «emisor dudoso» (S9b-18, ADR-036; se añade a la 0030, que aún no está integrada), y la demo carga como compras los cuatro documentos de proveedor de `samples/` (R9b-25, ADR-020). El umbral de «Repite la foto» sigue en 79 hasta sus fotos reales (D8).
    - **Revisiones de cierre:** sin críticos. Un alto, corregido (S9b-17: rescatar un descartado como propio se saltaba el «emisor dudoso»), y corregidos también S9b-19, S9b-20, S9b-22 (en proveedores), S9b-23, S9b-24 y R9b-19 a R9b-33. Lo que queda, en `docs/pendientes.md`.
-   - **Verificación del hilo principal:** estáticas en verde; 5974 pruebas con PostgreSQL (22 saltadas por Windows o Tesseract; las de OCR pasan aparte en la imagen de Linux) y cobertura de `domain/` del 99 %; frontend: type-check, eslint, 849 pruebas y build. Job `seguridad` en local: Trivy, Semgrep, pip-audit, bandit, npm audit y gitleaks, limpios.
-2. **Decisiones que esperan a Borja:**
-   - S9b-18: que un documento propio cuyo destinatario tiene el NIF del profesional sea también dudoso. Cambia la tabla de ADR-036.
-   - El umbral de «Repite la foto» (79) rechaza el 23 % de las fotos de compras completas; con 68 sería el 4 % (`docs/04` §7.13). Se puede cambiar ya o esperar a sus fotos reales (D8).
-   - R9b-25: si la demo debe enseñar compras. Hoy no carga los 4 documentos de proveedor de `samples/`.
-   - S9b-21: dónde se hace editar, fusionar y borrar proveedores (RGPD).
+   - **Verificación del hilo principal:** estáticas en verde; 5979 pruebas con PostgreSQL (22 saltadas por Windows o Tesseract; las de OCR pasan aparte en la imagen de Linux) y cobertura de `domain/` del 99 %; frontend: type-check, eslint, 849 pruebas y build. Job `seguridad` en local: Trivy, Semgrep, pip-audit, bandit, npm audit y gitleaks, limpios.
+2. **Decisión que espera a Borja:** S9b-21, en qué bloque se hace editar, fusionar y borrar proveedores (RGPD). No bloquea el PR.
 3. Después de integrar: la base común de la SPA (ver «Pendiente»), en su propia fase y PR, antes de la fase 5.
 
 ## Pendiente
@@ -59,10 +56,11 @@ Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros 
 
 - **Decisiones de la fase 1 confirmadas por Borja el 23/12/2026, tal como están:** lo añadido a la especificación (RF-IN-10, RNF-05, RNF-17, RN-14 con los NIF y los cuatro escenarios), ADR-036 «Decisiones de la fase 1» 1 a 5, las cifras de ADR-010 (50 Mpx, 30 s, hash de las fotos), el ajuste de ADR-020 (esquema 1.3.0, `samples/purchases/`, fotos reales fuera de git) y C1 a C9 de `docs/10-diseno-compras.md`; el 23/12/2026 confirmó también el nombre con guiones de C4 («Foto del 23-12-2026, 2 hojas»; el nombre no admite `/`). Los huecos 24 y 25 de `docs/04` §9 siguen abiertos: se cierran en las fases 3 y 6.
 - Comprobar con un iPhone real que Safari convierte a JPEG las fotos HEIC cuando el campo solo acepta `image/jpeg` (WebKit 303803 es un informe de error, no documentación).
-- Borja: unas 20 fotos con su móvil de documentos sintéticos impresos (D8). Con ellas se repite la medida (`measure_photos.py --reales`) y se revisan el umbral y el acierto mínimo del 90 % (hueco 24).
+- Borja: unas 20 fotos con su móvil de documentos sintéticos impresos (D8). Con ellas se repite la medida (`measure_photos.py --reales`) y se revisan el umbral y el acierto mínimo del 90 % (hueco 24). Hasta entonces el umbral se queda en 79, aunque rechaza el 23 % de las fotos de compras completas (con 68, el 4 %; `docs/04` §7.13).
 - **Antes de la fase 5** (Borja, 25/12/2026): extraer la base común de los editores, tarjetas de línea, totales y listados de presupuestos y facturas de la SPA, en su propia fase y PR y sin cambiar el comportamiento (R8-F-19, R8-F-20 y R8-F-26; `docs/pendientes.md`, Bloque 11; `docs/08` §15 explica por qué se copió el guardado automático).
 - Fase 5, de la fase 4: elegir la clase («Es una factura mía» o «de un proveedor») y el proveedor en la revisión y al rescatar un descartado. Hasta entonces, un documento de emisor dudoso no se puede aprobar desde la pantalla. «Confirmar» de la tarjeta tiene que ir ligado a la extracción que se enseñó (S9b-23). El contador de avisos del listado puede quedar desfasado hasta abrir el documento.
 - La campaña de pago hay que volver a estimarla: 152 extracciones en vez de 148, y el lote de compras.
+- Fase 6: la demo tiene por oficio una factura y un albarán de proveedor, sin ofertas. Decidir si basta para enseñar el precio de coste.
 - Fase 5: el aviso del papel una vez por cuenta (C2) necesita guardar en el servidor que ya se ha visto; no está hecho.
 - R9-F-14 (revisión de cierre del Bloque 9): sacar de `ChatView.vue` la zona de avisos y el formulario a componentes propios al añadir el botón de adjuntar (fase 5), y retirar la guarda `getCurrentInstance` de `useVoice`.
 - La dependencia del NIF del profesional quedó resuelta con «Mis datos» (Bloque 8).

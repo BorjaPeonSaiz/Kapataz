@@ -49,7 +49,8 @@ _OLD_OTHERS = "'carta_comunidad', 'hoja_de_pedido', 'parte_de_trabajo', 'descono
 _SUPPLIER_OTHERS = "'albaran_proveedor', 'factura_proveedor'"
 _DOUBTS = (
     "'no_professional_tax_id', 'issuer_tax_id_missing', 'issuer_tax_id_not_valid', "
-    "'issuer_is_not_professional', 'issuer_is_professional', 'recipient_is_not_professional'"
+    "'issuer_is_not_professional', 'issuer_is_professional', 'recipient_is_not_professional', "
+    "'recipient_is_professional'"
 )
 
 _PURCHASE_INSERT_BOUND = f"""

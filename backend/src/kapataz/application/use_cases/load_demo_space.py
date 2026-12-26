@@ -23,7 +23,7 @@ admite reexportaciones implícitas.
 """
 
 from kapataz.application.ports.file_storage import FileStoragePort
-from kapataz.application.ports.persistence import UnitOfWorkFactory
+from kapataz.application.ports.purchases import PurchaseUnitOfWorkFactory
 from kapataz.application.use_cases.demo_space import DemoContentBuilder, LoadedDemoSpace
 from kapataz.application.use_cases.demo_space_loader import (
     load_demo_space as _load_demo_space,
@@ -39,7 +39,7 @@ class LoadDemoSpace:
 
     def __init__(
         self,
-        uow_factory: UnitOfWorkFactory,
+        uow_factory: PurchaseUnitOfWorkFactory,
         clock: Clock,
         *,
         storage: FileStoragePort | None = None,

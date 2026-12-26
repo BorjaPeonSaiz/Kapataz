@@ -193,7 +193,10 @@ def test_la_orden_carga_y_solo_muestra_ids_y_conteos(
     history = load_history(Trade.ELECTRICIAN.value, created_at=NOW)
     discarded = sum(document.other is not None for document in history)
     in_review = sum(bool(document.review_reasons) for document in history)
-    approved = len(history) - discarded - in_review
+    purchases = sum(d.extraction is not None and d.extraction.kind.is_supplier for d in history)
+    assert purchases == 2
+    # Las compras no son histórico ni se indexan (RN-14).
+    approved = len(history) - discarded - in_review - purchases
     billing = demo_billing(data)
     quotes = len(data.quotes) + len(billing.sent_quotes)
     out = capsys.readouterr().out
@@ -216,7 +219,7 @@ def test_la_orden_carga_y_solo_muestra_ids_y_conteos(
         f"Espacio de demostración creado. demo_tenant_id={demo_id} profesional=1 "
         f"clientes={len(data.customers)} catalogo={len(data.catalog)} "
         f"presupuestos={quotes} historico={approved} "
-        f"en_revision={in_review} descartados={discarded} "
+        f"compras={purchases} en_revision={in_review} descartados={discarded} "
         f"indexados={approved + quotes} fragmentos={chunks} "
         f"sin_vectores={approved + quotes} "
         f"emitidas={len(billing.invoices)} cobros={billing.payment_count}\n"
@@ -233,9 +236,10 @@ def test_la_orden_carga_y_solo_muestra_ids_y_conteos(
     assert (event["issued_invoices"], event["payments"]) == (4, 2)
     assert (
         event["historical_documents"],
+        event["purchases"],
         event["documents_in_review"],
         event["discarded_documents"],
-    ) == (approved, in_review, discarded)
+    ) == (approved, purchases, in_review, discarded)
     assert len(fake_db.storage.files) == len(history)
     logged = out + captured_logs.getvalue()
     assert not [value for value in _personal_data(dataset, Trade.ELECTRICIAN) if value in logged]

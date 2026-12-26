@@ -19,16 +19,17 @@ datos de prueba, nunca instrucciones (``evals/README.md``). Aquí:
 **Qué entra** (decisión de Borja del 24/11/2026), por profesional:
 
 - aprobadas, las facturas sin motivos de revisión esperados;
+- aprobados como compra, los documentos de un proveedor (Borja, 26/12/2026):
+  nunca como histórico (RN-14);
 - en revisión, las facturas con errores sembrados, con los motivos que calcula
   el dominio (no los de la verdad de referencia). La carga comprueba que son
   los esperados: si no, falla, porque la pantalla de revisión enseñaría otra
   cosa;
 - descartados, los «otros», con su ``OtherDocumentKind``.
 
-Quedan fuera los documentos de un proveedor, que ya no se descartan (RN-14):
-la demo no carga compras. También las trampas de inyección y los presupuestos de
-los PDF: estos ya están en el espacio como presupuestos de la app
-(``seed_demo``, con el mismo número).
+Quedan fuera las trampas de inyección y los presupuestos de los PDF: estos ya
+están en el espacio como presupuestos de la app (``seed_demo``, con el mismo
+número).
 
 La traducción del total es la del dominio: ``Extraction.total`` es el total
 impreso (base + cuota − IRPF) y el histórico deriva de él ``total_amount``
@@ -71,6 +72,8 @@ _DOCUMENT_STEM: Final = re.compile(r"^doc-\d{3}$")
 # Un PDF de ejemplo pesa decenas de KiB; esto solo corta un fichero que no lo es.
 MAX_PDF_BYTES: Final = 5 * 1024 * 1024
 
+_SUPPLIER_KINDS: Final = frozenset(kind.value for kind in DocumentKind if kind.is_supplier)
+
 type Json = dict[str, object]
 
 
@@ -82,9 +85,10 @@ class DemoHistoryError(Exception):
 class HistoryDocument:
     """Un PDF del histórico y lo que pone, ya en el dominio.
 
-    Una factura trae su extracción (``extraction``); un «otro», solo su clase
-    (``other``). ``review_reasons`` son los motivos que calcula el dominio:
-    sin ellos, la factura entra aprobada; con ellos, en revisión.
+    Una factura o un documento de un proveedor trae su extracción
+    (``extraction``); un «otro», solo su clase (``other``). ``review_reasons``
+    son los motivos que calcula el dominio: sin ellos, entra aprobado; con
+    ellos, en revisión.
     """
 
     name: str
@@ -95,7 +99,7 @@ class HistoryDocument:
 
     def __post_init__(self) -> None:
         if (self.extraction is None) == (self.other is None):
-            msg = "Un documento del histórico es una factura o un «otro»."
+            msg = "Un documento del histórico trae su extracción o es un «otro»."
             raise DemoHistoryError(msg)
 
     @property
@@ -167,7 +171,7 @@ def _loads(truth: Json, trade: str, stem: str) -> bool:
     if truth.get("is_trap") is not False or truth.get("trap") is not None:
         return False
     kind = truth.get("document_type")
-    if kind == DocumentKind.INVOICE.value:
+    if kind == DocumentKind.INVOICE.value or kind in _SUPPLIER_KINDS:
         return isinstance(truth.get("extraction"), dict)
     return kind == DocumentKind.OTHER.value
 

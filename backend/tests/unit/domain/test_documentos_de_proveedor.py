@@ -98,6 +98,8 @@ def test_un_documento_de_un_proveedor_dirigido_a_mi_queda_listo(kind: DocumentKi
             lambda: replace(extraction(customer=ISSUER), issuer=SUPPLIER),
             IssuerDoubt.ISSUER_IS_NOT_PROFESSIONAL,
         ),
+        # S9b-18: un documento «mío» dirigido a mí.
+        (lambda: extraction(customer=ISSUER), IssuerDoubt.RECIPIENT_IS_PROFESSIONAL),
     ],
 )
 def test_un_emisor_que_no_casa_bloquea_la_aprobacion(

@@ -6,6 +6,7 @@
 - **Requisitos relacionados:** RF-IN-02, RF-IN-03, RF-IN-05, RF-IN-06, RF-CM-01, RF-CM-02, RF-CM-03, RF-CM-04, RF-CF-03, RN-06, RN-07, RN-08, RN-10, RN-14, RN-15, RN-16 (ADR-017, ADR-023, ADR-024, ADR-030)
 - **Se cierra en:** Bloque 9b
 - **Modificado:** 2026-12-25. Revisión del PR de las fases 1 a 3b (aprobado por Borja): un NIF del emisor que no se reconoce en un documento de proveedor es «emisor dudoso»; los abonos y la unidad en el precio de coste; el total comprado es base más cuota; el precio unitario pasa a cuatro decimales en la fase 4. Sigue aceptado.
+- **Modificado:** 2026-12-26. Cierre de la fase 4 (aprobado por Borja): un documento propio cuyo destinatario tiene el NIF del profesional también es «emisor dudoso» (S9b-18). Sigue aceptado.
 
 > Recoge las decisiones D4 (compras aparte, con un ADR propio) y D5 (el precio de coste es el último de cada proveedor) de la [propuesta 01](../propuestas/01-fotos-y-compras.md), aprobadas por Borja el 16/12/2026. El detalle se escribe en la fase 1 del bloque y se revisa en la fase 2, al programarlo. Lo que no venía en la propuesta está en «Decisiones de la fase 1», confirmadas por Borja el 23/12/2026.
 
@@ -53,12 +54,13 @@ No lo decide solo el clasificador. Una función pura del dominio (`domain/docume
 
 | Clase propuesta | Coincide | Va a revisión con «emisor dudoso» |
 |---|---|---|
-| Propia (factura o presupuesto) | El emisor tiene el NIF del profesional | El NIF del emisor no se lee o es otro |
+| Propia (factura o presupuesto) | El emisor tiene el NIF del profesional y el destinatario, otro o ninguno | El NIF del emisor no se lee o es otro, o el destinatario también tiene el del profesional |
 | De un proveedor | El emisor tiene otro NIF, español válido o NIF-IVA de la UE, y el destinatario, si consta, el del profesional | El NIF del emisor no se lee, es el del profesional o no es ninguno de esos dos, o el destinatario tiene otro NIF |
 | Cualquiera | | El profesional no tiene NIF registrado |
 
 - Es un motivo de revisión más (`ReviewReasonCode.UNCERTAIN_ISSUER`), que impide la confirmación rápida (RF-IN-06). Lo resuelve el usuario al elegir la clase en la revisión; elegirla es la decisión, sin una casilla aparte.
 - Un NIF del emisor que no es español válido ni un NIF-IVA de la UE, con el formato de su país, puede ser el del profesional mal leído por el OCR, y por eso es dudoso. También lo es el de un proveedor de fuera de la UE: el usuario lo confirma en la revisión.
+- Nadie se factura a sí mismo: un documento propio dirigido al profesional puede ser una compra con los NIF mal leídos o preparada para pasar por venta.
 - El documento no cuenta en ningún sitio, ni como venta ni como compra, hasta que se confirma.
 - Un albarán sin NIF del destinatario no es dudoso por eso: muchos no lo llevan.
 
