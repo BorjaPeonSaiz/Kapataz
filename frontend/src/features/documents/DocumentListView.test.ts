@@ -24,6 +24,8 @@ vi.mock("./api", async (importOriginal) => ({
 
 import DocumentListView from "./DocumentListView.vue";
 import { useDocumentsStore } from "@/stores/documents";
+import { useSessionStore } from "@/stores/session";
+import { testUser } from "@/test/user";
 import type { DocumentFilter, DocumentStatus, DocumentSummary } from "./api";
 import { card, detail, summary } from "./testing";
 
@@ -306,6 +308,8 @@ describe("DocumentListView: confirmar desde la tarjeta", () => {
     expect(rowOf("B").text()).toContain("Excluido");
     await press("B", "Volver a revisar");
     expect(api.reopenDocument).toHaveBeenCalledWith("B");
+    // Vuelve a estar para confirmar y el foco sigue en su fila.
+    expect(rowOf("B").element.contains(document.activeElement)).toBe(true);
   });
 
   it("si cambió en otra pestaña, se relee y solo queda «Revisar» req('RF-IN-06')", async () => {
@@ -351,7 +355,9 @@ describe("DocumentListView: confirmar desde la tarjeta", () => {
       .trigger("click");
     await flushPromises();
     expect(w.findAll("[data-row]").map((r) => r.attributes("data-row"))).toEqual(["A", "B"]);
-    // Uno de proveedor que cambia de estado sigue en el filtro.
+    // Uno de proveedor que cambia de estado sigue en el filtro, y se relee para tener su resumen.
+    backend = backend.map((d) => (d.id === "A" ? { ...d, status: "needs_review" } : d));
+    api.listDocuments.mockClear();
     send("document", {
       id: "A",
       status: "needs_review",
@@ -360,6 +366,7 @@ describe("DocumentListView: confirmar desde la tarjeta", () => {
       failure: null,
     });
     await vi.waitFor(() => expect(rowOf("A").text()).toContain("Para revisar"));
+    expect(api.listDocuments).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -371,9 +378,64 @@ describe("DocumentListView: fotos hechas en otra pantalla", () => {
     useDocumentsStore().handOverPhotos([new File(["x"], "a.jpg", { type: "image/jpeg" })]);
     const w = await mountList();
     expect(w.get('[role="dialog"]').text()).toContain("Fotos de este documento");
+    // Sin nada para revisar se pasa a «Aprobados», pero el foco no sale de la hoja.
+    expect(w.get('[role="dialog"]').element.contains(document.activeElement)).toBe(true);
     w.unmount();
     const again = await mountList();
     expect(again.find('[role="dialog"]').exists()).toBe(false);
     vi.restoreAllMocks();
+  });
+});
+
+describe("DocumentListView: las fotos son de quien las hizo", () => {
+  const photo = () => [new File(["x"], "a.jpg", { type: "image/jpeg" })];
+  beforeEach(() => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    api.getPhotoNotice.mockResolvedValue({ ok: true, data: { pending: false } });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("no pasan a la cuenta que entra después, aunque se hicieran sin sesión req('RN-10')", async () => {
+    const session = useSessionStore();
+    const store = useDocumentsStore();
+    store.handOverPhotos(photo());
+    session.user = testUser({ user_id: "berta" });
+    await flushPromises();
+    expect(store.takePhotos()).toEqual([]);
+
+    store.handOverPhotos(photo());
+    session.user = testUser({ user_id: "carla" });
+    await flushPromises();
+    expect(store.takePhotos()).toEqual([]);
+  });
+
+  it("al perder la sesión la hoja se cierra y no vuelve a abrirse sola req('RN-10')", async () => {
+    const session = useSessionStore();
+    session.user = testUser();
+    useDocumentsStore().handOverPhotos(photo());
+    const w = await mountList();
+    expect(w.find('[role="dialog"]').exists()).toBe(true);
+    session.user = null;
+    await flushPromises();
+    expect(w.find('[role="dialog"]').exists()).toBe(false);
+    // La zona de subida se vuelve a montar al pasar por solo lectura.
+    const store = useDocumentsStore();
+    store.readOnly = true;
+    await flushPromises();
+    store.readOnly = false;
+    await flushPromises();
+    expect(w.find('[role="dialog"]').exists()).toBe(false);
+  });
+});
+
+describe("DocumentListView: sin resumen", () => {
+  it("no se confirma lo que no se ha enseñado req('RF-IN-06')", async () => {
+    backend = [summary("A", { status: "ready", quick_confirm: true, card: null })];
+    const w = await mountList();
+    await w.get('[data-row="A"] button').trigger("click");
+    await flushPromises();
+    expect(api.approveDocument).not.toHaveBeenCalled();
+    expect(w.findAll('[data-row="A"] button')).toHaveLength(0);
   });
 });

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
+import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { PROBLEM } from "@/api/problem";
+import { useSessionStore } from "@/stores/session";
+import { testUser } from "@/test/user";
 
 const api = vi.hoisted(() => ({ uploadPhotos: vi.fn(), getPhotoNotice: vi.fn() }));
 vi.mock("./api", async (importOriginal) => ({
@@ -48,6 +52,7 @@ const sent = (call = 0) => (api.uploadPhotos.mock.calls[call]![0] as File[]).map
 const title = () => wrapper.get('[role="dialog"] h2').text();
 
 beforeEach(() => {
+  setActivePinia(createPinia());
   vi.clearAllMocks();
   let n = 0;
   vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:${n++}`);
@@ -128,6 +133,19 @@ describe("PhotoSheet", () => {
     expect((document.activeElement as HTMLElement).dataset.testid).toBe("add-photo");
     await press("Subir documento");
     expect(api.uploadPhotos).not.toHaveBeenCalled();
+  });
+
+  it("con pantalla táctil pide las fotos de una en una, para que se abra la cámara req('RF-IN-01')", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(pointer: coarse)",
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    await open([photo("a")]);
+    const input = wrapper.get<HTMLInputElement>('[data-testid="photo-input"]').element;
+    expect(input.multiple).toBe(false);
+    expect(input.getAttribute("capture")).toBe("environment");
+    vi.unstubAllGlobals();
   });
 
   it("cancelar con fotos hechas pide confirmación req('RF-IN-01')", async () => {
@@ -216,5 +234,71 @@ describe("PhotoSheet", () => {
     await open([photo("a")]);
     await press("Subir documento");
     expect(wrapper.emitted("readOnly")).toHaveLength(1);
+  });
+});
+
+describe("PhotoSheet: que las fotos no se pierdan ni cambien de manos", () => {
+  it("con la quinta hoja el foco no se sale del diálogo req('RNF-10')", async () => {
+    await open(["a", "b", "c", "d"].map((n) => photo(n)));
+    wrapper.get<HTMLElement>('[data-testid="add-photo"]').element.focus();
+    await pick([photo("e")]);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Quitar la hoja 5");
+  });
+
+  it("«atrás» con fotos hechas pregunta antes de perderlas req('RF-IN-01')", async () => {
+    useSessionStore().user = testUser();
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        {
+          path: "/documentos",
+          component: { components: { PhotoSheet }, template: '<PhotoSheet :photos="p" />', data },
+        },
+        { path: "/", component: { template: "<div />" } },
+      ],
+    });
+    function data() {
+      return { p: [photo("a")] };
+    }
+    await router.push("/documentos");
+    wrapper = mount(
+      { components: { RouterView }, template: "<RouterView />" },
+      { global: { plugins: [router] }, attachTo: document.body },
+    );
+    await flushPromises();
+    void router.push("/");
+    await flushPromises();
+    expect(title()).toBe("¿Descartar 1 foto?");
+    await press("Seguir con ellas");
+    expect(router.currentRoute.value.path).toBe("/documentos");
+    expect(wrapper.findAll("img")).toHaveLength(1);
+
+    void router.push("/");
+    await flushPromises();
+    await press("Descartar");
+    expect(router.currentRoute.value.path).toBe("/");
+  });
+
+  it("si durante la espera entra otra cuenta, no se suben a ella req('RN-10')", async () => {
+    vi.useFakeTimers();
+    try {
+      const session = useSessionStore();
+      session.user = testUser({ user_id: "ana" });
+      api.uploadPhotos.mockResolvedValue({
+        ok: false,
+        status: 429,
+        type: PROBLEM.tooManyRequests,
+        retryAfter: 1,
+      });
+      await open([photo("a")]);
+      await press("Subir documento");
+      expect(api.uploadPhotos).toHaveBeenCalledTimes(1);
+      session.user = testUser({ user_id: "berta" });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(api.uploadPhotos).toHaveBeenCalledTimes(1);
+      expect(wrapper.emitted("uploaded")).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

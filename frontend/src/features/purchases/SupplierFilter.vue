@@ -21,18 +21,26 @@ const store = useQuotesStore();
 const results = ref<Supplier[]>([]);
 const picked = ref<{ id: string; name: string } | null>(null);
 const text = ref("");
+/** Con el foco dentro, lo que se escribe no se toca. */
+let typing = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let seq = 0;
 
 const chosenName = computed(() => {
   if (!props.supplierId) return "";
   if (picked.value?.id === props.supplierId) return picked.value.name;
-  return (
-    props.knownName ??
-    results.value.find((s) => s.id === props.supplierId)?.name ??
-    t("purchases.supplier.chosen")
-  );
+  return t("purchases.supplier.chosen");
 });
+// El nombre se fija en cuanto se sabe: la siguiente búsqueda puede no traerlo.
+watch(
+  () => [props.supplierId, props.knownName, results.value] as const,
+  ([id, known, found]) => {
+    if (!id || picked.value?.id === id) return;
+    const name = known ?? found.find((s) => s.id === id)?.name;
+    if (name) picked.value = { id, name };
+  },
+  { immediate: true },
+);
 const options = computed<ComboOption[]>(() => [
   ...(props.supplierId ? [{ id: "", label: t("purchases.supplier.all") }] : []),
   ...results.value.map((s) => ({
@@ -57,13 +65,14 @@ function select(option: ComboOption) {
 }
 /** Lo escrito sin elegir nada no filtra: el campo vuelve a decir lo que hay puesto. */
 function onBlur() {
+  typing = false;
   text.value = chosenName.value;
 }
 
 watch(
   chosenName,
   (name) => {
-    text.value = name;
+    if (!typing) text.value = name;
   },
   { immediate: true },
 );
@@ -85,6 +94,7 @@ void search("");
     :options="options"
     :results-label="resultsLabel"
     @select="select"
+    @focus="typing = true"
     @blur="onBlur"
   />
 </template>

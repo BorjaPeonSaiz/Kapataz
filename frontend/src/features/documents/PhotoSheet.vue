@@ -3,13 +3,15 @@
 // subirlas juntas. Con la primera foto de la cuenta, antes sale el aviso del papel (§3.1).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { onBeforeRouteLeave } from "vue-router";
 import BaseButton from "@/components/base/BaseButton.vue";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
 import { PROBLEM } from "@/api/problem";
+import { useSessionStore } from "@/stores/session";
 import { getPhotoNotice, uploadPhotos, type UploadResult } from "./api";
 import PhotoInput from "./PhotoInput.vue";
 import { isPhoto, MAX_PHOTOS, shrinkPhoto } from "./photos";
-import { sendWhenFree } from "./uploadRetry";
+import { useUploadRetry } from "./uploadRetry";
 
 export type PhotoRejection = "photoNotAllowed" | "photoTooLarge" | "tooManyPhotos";
 
@@ -30,6 +32,7 @@ const sheets = ref<Sheet[]>([]);
 const mode = ref<"photos" | "discard" | "notice">("photos");
 const uploading = ref(false);
 const waiting = ref(false);
+const sendWhenFree = useUploadRetry((w) => (waiting.value = w));
 const error = ref("");
 const notAdded = ref("");
 const announcement = ref("");
@@ -58,6 +61,11 @@ async function add(files: File[]) {
   if (photos.length > room) notAdded.value = t("documents.photos.tooMany", { max: MAX_PHOTOS });
   const added = photos.slice(0, Math.max(0, room)).map((file) => ({ id: nextId++, file }));
   sheets.value.push(...added.map(({ id }) => ({ id, file: null, url: "" })));
+  await nextTick();
+  // Con la última hoja desaparece «Añadir hoja»: el foco no puede quedarse fuera del diálogo.
+  if (document.activeElement === document.body && total.value === MAX_PHOTOS) {
+    buttonOf(sheets.value[MAX_PHOTOS - 1]!.id, "remove")?.focus();
+  }
   // De una en una: cinco fotos de cámara abiertas a la vez agotan la memoria de un móvil.
   for (const { id, file } of added) {
     const small = await shrinkPhoto(file);
@@ -116,10 +124,7 @@ async function upload() {
       return;
     }
     const files = sheets.value.map((s) => s.file!);
-    const r = await sendWhenFree(
-      () => uploadPhotos(files),
-      (w) => (waiting.value = w),
-    );
+    const r = await sendWhenFree(() => uploadPhotos(files));
     if (r.ok) emit("uploaded", r.data);
     else if (r.type === PROBLEM.subscriptionInactive) emit("readOnly");
     else if (r.type && REJECTIONS[r.type]) emit("rejected", REJECTIONS[r.type]!);
@@ -144,6 +149,23 @@ function cancel() {
   else mode.value = "discard";
 }
 
+// En el móvil, «atrás» es la forma habitual de cerrar una hoja: con fotos hechas también pregunta.
+const session = useSessionStore();
+let leave: ((go: boolean) => void) | null = null;
+onBeforeRouteLeave(() => {
+  if (closed || total.value === 0 || uploading.value || !session.user) return true;
+  mode.value = "discard";
+  return new Promise<boolean>((resolve) => {
+    leave = resolve;
+  });
+});
+function answerDiscard(discard: boolean) {
+  if (!discard) mode.value = "photos";
+  else if (!leave) emit("close");
+  leave?.(discard);
+  leave = null;
+}
+
 onMounted(() => void add(props.photos));
 onBeforeUnmount(() => {
   closed = true;
@@ -163,8 +185,8 @@ const ICON =
     :body="t('documents.photos.discard.body')"
     :confirm-label="t('documents.photos.discard.confirm')"
     :cancel-label="t('documents.photos.discard.cancel')"
-    @confirm="emit('close')"
-    @cancel="mode = 'photos'"
+    @confirm="answerDiscard(true)"
+    @cancel="answerDiscard(false)"
   />
   <ConfirmSheet
     v-else-if="mode === 'notice'"

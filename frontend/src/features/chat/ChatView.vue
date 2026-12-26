@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
@@ -8,6 +8,7 @@ import ChatBubble from "@/components/base/ChatBubble.vue";
 import OverdueNotice from "@/features/invoices/OverdueNotice.vue";
 import { formatDateLong } from "@/lib/format";
 import { useChatStore } from "@/stores/chat";
+import { useQuotesStore } from "@/stores/quotes";
 import { useSessionStore } from "@/stores/session";
 import ChatCalculation from "./ChatCalculation.vue";
 import ChatComposer from "./ChatComposer.vue";
@@ -24,6 +25,7 @@ const { t } = useI18n();
 const router = useRouter();
 const chat = useChatStore();
 const session = useSessionStore();
+const account = useQuotesStore();
 
 const draft = ref("");
 const scroller = ref<HTMLElement | null>(null);
@@ -82,6 +84,8 @@ const voiceNotice = computed(() => (chatNotice.value ? null : voice.notice));
 const retryInNotice = computed(() =>
   ["unavailable", "offline", "failure"].includes(notice.value?.kind ?? ""),
 );
+// Sin suscripción no se importan documentos (RN-12), se sepa por el chat o por otra pantalla.
+const showAttach = computed(() => chat.problem !== "subscription" && !account.readOnly);
 const canRetry = computed(() => !chat.sending && !chat.blocked);
 
 const limitDate = computed(() => formatDateLong(chat.limitEnd));
@@ -195,16 +199,18 @@ watch(
 );
 
 // El texto que no llegó a enviarse (límite, conversación caducada) vuelve al campo.
-watch(
-  () => chat.draftToRestore,
-  async (text) => {
-    if (text === null) return;
-    if (!draft.value) draft.value = text;
-    chat.draftToRestore = null;
-    await nextTick();
-    focusInput();
-  },
-);
+async function restoreDraft(text: string | null) {
+  if (text === null) return;
+  if (!draft.value) draft.value = text;
+  chat.draftToRestore = null;
+  await nextTick();
+  focusInput();
+}
+watch(() => chat.draftToRestore, restoreDraft);
+// Lo que está a medio escribir espera a la vuelta, por ejemplo tras «Adjuntar».
+onBeforeUnmount(() => {
+  if (draft.value.trim() && session.user) chat.draftToRestore = draft.value;
+});
 
 // Escribir retira el aviso de la voz (docs/09 §4).
 watch(draft, () => {
@@ -230,6 +236,7 @@ watch(
 
 onMounted(() => {
   chat.restore();
+  void restoreDraft(chat.draftToRestore);
   attach();
   void toEnd();
 });
@@ -384,7 +391,7 @@ onMounted(() => {
       v-model="draft"
       :voice="voice"
       :show-mic="showMic"
-      :show-attach="chat.problem !== 'subscription'"
+      :show-attach="showAttach"
       :placeholder="placeholder"
       :sending="chat.sending"
       :blocked="chat.blocked"

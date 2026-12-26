@@ -16,7 +16,7 @@ const { t } = useI18n();
 const router = useRouter();
 const documents = useDocumentsStore();
 // Las fotos hechas en el chat o en «Hacer otra foto» abren aquí su hoja.
-const incoming = documents.takePhotos();
+const incoming = ref(documents.takePhotos());
 
 type FilterKey = "review" | "processing" | "approved" | "purchases" | "problems" | "excluded";
 const FILTERS: Record<FilterKey, DocumentFilter> = {
@@ -83,12 +83,15 @@ function say(text: string) {
 }
 
 async function select(key: FilterKey) {
+  await show(key);
+  resultsHeading.value?.focus();
+}
+async function show(key: FilterKey) {
   active.value = key;
   confirmed.value = {};
   mustReview.value = new Set();
   rowErrors.value = {};
   await documents.setFilter(FILTERS[key]);
-  resultsHeading.value?.focus();
 }
 
 function onUploaded(ids: string[]) {
@@ -135,20 +138,29 @@ async function reread(id: string) {
 
 async function act(d: DocumentSummary, action: RowAction) {
   if (acting.value) return;
+  const quick_extraction_id = d.card?.extraction_id;
+  if (action === "confirm" && !quick_extraction_id) {
+    // Sin resumen no se ha enseñado nada que confirmar (S9b-34).
+    mustReview.value.add(d.id);
+    return;
+  }
   acting.value = d.id;
   delete rowErrors.value[d.id];
   try {
     const r =
       action === "confirm"
         ? // Ligado a los datos que se enseñan: si son otros, el servidor no lo aprueba (S9b-23).
-          await documents.approve(d.id, { quick_extraction_id: d.card?.extraction_id ?? null })
+          await documents.approve(d.id, { quick_extraction_id })
         : action === "undo"
           ? await documents.exclude(d.id)
           : await documents.reopen(d.id);
     if (r.ok) {
       const { status, approved_at, quick_confirm, review_reason_count } = r.data;
-      if (action === "reopen") delete confirmed.value[d.id];
-      else {
+      if (action === "reopen") {
+        // La fila se queda hasta que el listado la traiga, si es de este filtro.
+        await documents.load();
+        delete confirmed.value[d.id];
+      } else {
         const changes = { status, approved_at, quick_confirm, review_reason_count };
         confirmed.value[d.id] = { ...d, ...changes };
       }
@@ -156,7 +168,8 @@ async function act(d: DocumentSummary, action: RowAction) {
       await nextTick();
       const row = document.querySelector<HTMLElement>(`[data-row="${CSS.escape(d.id)}"]`);
       // El botón pulsado ya no está: el foco pasa a lo que se puede hacer ahora.
-      (row?.querySelector<HTMLElement>("[data-action=revert], button") ?? row)?.focus();
+      const next = row?.querySelector<HTMLElement>("[data-action=revert], button") ?? row;
+      (next ?? resultsHeading.value)?.focus();
     } else if (r.type === PROBLEM.subscriptionInactive) {
       // El store ya ha pasado la pantalla a solo lectura.
     } else if (r.status === 409 || r.status === 404) {
@@ -179,11 +192,14 @@ function onVisible() {
 }
 
 onMounted(async () => {
+  // `UploadZone` ya las tiene: aquí no se guardan más tiempo (S9b-33).
+  incoming.value = [];
   void documents.connect();
   document.addEventListener("visibilitychange", onVisible);
   await documents.setFilter(FILTERS.review);
-  // Por defecto «Para revisar»; si no hay nada, «Aprobados» (docs/05 §2).
-  if (documents.items.length === 0 && !documents.problem) await select("approved");
+  // Por defecto «Para revisar»; si no hay nada, «Aprobados» (docs/05 §2). El foco no se mueve: no
+  // lo ha pedido nadie y puede haber una hoja abierta.
+  if (documents.items.length === 0 && !documents.problem) await show("approved");
   // Lo que ya se está leyendo al entrar forma parte del lote; los fallos de IA, también.
   await documents.syncBatch();
 });

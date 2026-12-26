@@ -2,7 +2,7 @@
 // Zona de subida (RF-IN-01, RF-IN-07, docs/05 §3.1, docs/10 §3): PDF y fotos, con botones o
 // soltándolos encima; los PDF van en tandas y las fotos, a su hoja. El resultado por fichero no
 // desaparece solo.
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
 import BaseAlert from "@/components/base/BaseAlert.vue";
@@ -10,11 +10,12 @@ import BaseButton from "@/components/base/BaseButton.vue";
 import { formatDate } from "@/lib/format";
 import { PROBLEM } from "@/api/problem";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { useSessionStore } from "@/stores/session";
 import { MAX_UPLOAD_FILES, uploadDocuments, type UploadResult } from "./api";
 import PhotoInput from "./PhotoInput.vue";
 import { isPhoto } from "./photos";
 import PhotoSheet, { type PhotoRejection } from "./PhotoSheet.vue";
-import { sendWhenFree } from "./uploadRetry";
+import { useUploadRetry } from "./uploadRetry";
 
 const props = defineProps<{
   disabled?: boolean;
@@ -49,11 +50,16 @@ const rows = ref<Row[]>([]);
 const error = ref("");
 const waiting = ref(false);
 
-const send = (tanda: File[]) =>
-  sendWhenFree(
-    () => uploadDocuments(tanda),
-    (w) => (waiting.value = w),
-  );
+const sendWhenFree = useUploadRetry((w) => (waiting.value = w));
+const send = (tanda: File[]) => sendWhenFree(() => uploadDocuments(tanda));
+// Sin la sesión de quien las hizo, las fotos no se quedan a la vista.
+const session = useSessionStore();
+watch(
+  () => session.user?.user_id,
+  () => {
+    photos.value = null;
+  },
+);
 const dragging = ref(false);
 
 const summary = computed(() => {
@@ -140,10 +146,15 @@ function onDrop(e: DragEvent) {
   const files = Array.from(e.dataTransfer?.files ?? []);
   // Las fotos soltadas a la vez son un solo documento (docs/10, C1); los PDF, uno cada uno.
   const dropped = files.filter(isPhoto);
-  if (dropped.length) photos.value = dropped;
+  if (dropped.length) openPhotos(dropped);
   void handle(files.filter((f) => !isPhoto(f)));
 }
 
+/** Una subida nueva: los resultados de la anterior ya no cuentan. */
+function openPhotos(files: File[]) {
+  rows.value = [];
+  photos.value = files;
+}
 function onPhotosUploaded(result: UploadResult) {
   photos.value = null;
   error.value = "";
@@ -192,7 +203,7 @@ function rowTitle(r: Row): string {
         data-testid="file-input"
         @change="onPick"
       />
-      <PhotoInput ref="photoInput" @photos="photos = $event" />
+      <PhotoInput ref="photoInput" @photos="openPhotos" />
       <div class="flex w-full flex-col justify-center gap-2 sm:w-auto sm:flex-row">
         <BaseButton
           v-for="(action, i) in actions"

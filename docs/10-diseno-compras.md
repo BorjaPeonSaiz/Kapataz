@@ -60,7 +60,7 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 ```
 
 - **Móvil:** «Hacer foto» es el primario; «Subir PDF», el secundario. **Escritorio:** al revés, y la zona de arrastre admite PDF y fotos; varias fotos soltadas a la vez abren la hoja de fotos (3.2) con ellas (C1).
-- «Hacer foto» es un `input type="file" accept="image/jpeg,image/png"` con `capture="environment"`: en el móvil abre la cámara trasera y en el escritorio, el selector. No pide permiso de cámara (ADR-010).
+- «Hacer foto» es un `input type="file" accept="image/jpeg,image/png"` con `capture="environment"`: en el móvil abre la cámara trasera y en el escritorio, el selector. No pide permiso de cámara (ADR-010). Con pantalla táctil, una foto cada vez: pedir varias puede abrir la galería en vez de la cámara.
 - **Aviso del papel**, la primera vez que se sube una foto en la cuenta (lo dice el servidor, no el navegador, para que salga una vez por cuenta y no por dispositivo, C2): hoja con «Guarda el papel: esta copia no lo sustituye» y una línea de explicación, con «Entendido». El texto definitivo depende del asesor (`docs/pendientes.md`). No se guarda nada nuevo: toca enseñarlo mientras la cuenta no tenga ningún documento de fotos, que no se borran (fase 5).
 
 ### 3.2 Hoja de fotos
@@ -86,7 +86,7 @@ Se abre tras la primera foto. Una hoja inferior en el móvil y un diálogo en el
 - «Añadir hoja» abre la cámara otra vez. Con 5 fotos se oculta y se explica «Como mucho 5 hojas por documento».
 - La SPA reduce cada foto a 3.000 px de lado mayor y la pasa a JPEG antes de subirla (ADR-010). Mientras reduce, la miniatura muestra un esqueleto. Una foto que no se puede abrir («No se ha podido abrir esta foto. Hazla otra vez.») no se añade.
 - «Subir documento» sube las fotos en una petición, con el mismo tratamiento de huecos, 429 y 413 que los PDF (`docs/05` §3.1). Al terminar, la hoja se cierra y el resultado aparece en la lista de resultados de la subida.
-- «Cancelar» con fotos ya hechas pide confirmación («¿Descartar 2 fotos?»), porque se pierden.
+- «Cancelar» con fotos ya hechas pide confirmación («¿Descartar 2 fotos?»), porque se pierden. «Atrás» también la pide.
 - Las fotos solo existen en la memoria de la pestaña: no se guardan en el navegador (ni en IndexedDB ni en el service worker). Si se recarga la página, se pierden, y la hoja lo dice al abrirse (C3).
 
 ## 4. Listado

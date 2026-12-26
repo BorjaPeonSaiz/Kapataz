@@ -1,5 +1,5 @@
 import { ref, watch } from "vue";
-import { defineStore } from "pinia";
+import { defineStore, storeToRefs } from "pinia";
 import { PROBLEM } from "@/api/problem";
 import { readSse, type SseEvent } from "@/lib/sse";
 import {
@@ -21,6 +21,7 @@ import {
   type DocumentStatus,
   type DocumentSummary,
 } from "@/features/documents/api";
+import { useQuotesStore } from "@/stores/quotes";
 import { useSessionStore } from "@/stores/session";
 
 export type DocumentsProblem = "offline" | "server" | null;
@@ -75,14 +76,16 @@ export const useDocumentsStore = defineStore("documents", () => {
   // Se perdió un flujo que ya estaba abierto: la pantalla avisa de que puede estar desfasada.
   const lost = ref(false);
   // RN-12: la última respuesta dijo `suscripcion-inactiva`; la UI pasa a solo lectura.
-  const readOnly = ref(false);
+  const session = useSessionStore();
+  // Es de toda la cuenta (RN-12): la misma marca que presupuestos, facturas y compras.
+  const { readOnly } = storeToRefs(useQuotesStore());
   // Lote en curso (id → estado) y fallos de IA. Se alimentan del SSE, que trae todos los
   // documentos de la cuenta con cualquier filtro, y de dos lecturas al entrar (`syncBatch`).
   const batch = ref<Record<string, BatchEntry>>({});
   const aiFailures = ref<Record<string, AiFailure>>({});
   let watchingBatch = false;
   // Fotos hechas en otra pantalla, de camino a la hoja de Documentos (docs/10 §9). Solo en memoria.
-  let photosInTransit: File[] = [];
+  let photosInTransit: { files: File[]; owner?: string } = { files: [] };
 
   let listSeq = 0;
   let abort: AbortController | null = null;
@@ -148,13 +151,13 @@ export const useDocumentsStore = defineStore("documents", () => {
   };
 
   function handOverPhotos(files: File[]) {
-    photosInTransit = files;
+    photosInTransit = { files, owner: session.user?.user_id };
   }
-  /** Las fotos que esperan, una sola vez. */
+  /** Las fotos que esperan, una sola vez, y solo para quien las hizo (S9b-31). */
   function takePhotos(): File[] {
-    const files = photosInTransit;
-    photosInTransit = [];
-    return files;
+    const { files, owner } = photosInTransit;
+    photosInTransit = { files: [] };
+    return owner === session.user?.user_id ? files : [];
   }
 
   /** Añade al lote los ids recién subidos. Si el lote anterior ya terminó, empieza uno nuevo. */
@@ -219,6 +222,10 @@ export const useDocumentsStore = defineStore("documents", () => {
       return;
     }
     const current = items.value[idx]!;
+    // El resumen y si se puede confirmar no vienen en el evento.
+    if (p.status !== current.status && (p.status === "ready" || p.status === "needs_review")) {
+      void load();
+    }
     items.value[idx] = {
       ...current,
       status: p.status,
@@ -385,16 +392,15 @@ export const useDocumentsStore = defineStore("documents", () => {
     readOnly.value = false;
     batch.value = {};
     aiFailures.value = {};
-    photosInTransit = [];
+    photosInTransit = { files: [] };
     watchingBatch = false;
   }
 
   // Al cerrar la sesión (o caducar) no queda nada de la cuenta en memoria ni conexión abierta.
-  const session = useSessionStore();
   watch(
-    () => session.user,
-    (user) => {
-      if (!user) reset();
+    () => session.user?.user_id,
+    (_, before) => {
+      if (before) reset();
     },
   );
 

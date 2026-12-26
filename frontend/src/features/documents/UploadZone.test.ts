@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
+import { createPinia, setActivePinia } from "pinia";
 import { PROBLEM } from "@/api/problem";
 
 const api = vi.hoisted(() => ({
@@ -49,6 +50,7 @@ async function uploadSheet(w: Zone) {
 }
 
 beforeEach(() => {
+  setActivePinia(createPinia());
   vi.clearAllMocks();
   vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:foto");
   vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);

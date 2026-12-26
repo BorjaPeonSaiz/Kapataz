@@ -196,6 +196,23 @@ describe("PurchaseListView", () => {
     expect(combo.element.value).toBe("Suministros Pérez");
   });
 
+  it("buscar otro proveedor no borra lo que se escribe req('RF-CM-02')", async () => {
+    api.listPurchases.mockImplementation(async (o: { limit?: number }) =>
+      page(o.limit ? [purchase("A")] : []),
+    );
+    await open(`/compras?proveedor=${PEREZ.id}`);
+    const combo = w.get<HTMLInputElement>("[role=combobox]");
+    expect(combo.element.value).toBe("Suministros Pérez");
+    api.searchSuppliers.mockResolvedValue({ ok: true, data: { items: [] } });
+    combo.element.focus();
+    await combo.setValue("Saltoki");
+    await vi.waitFor(() => expect(api.searchSuppliers).toHaveBeenLastCalledWith("Saltoki"));
+    await flushPromises();
+    expect(combo.element.value).toBe("Saltoki");
+    await combo.trigger("blur");
+    expect(combo.element.value).toBe("Suministros Pérez");
+  });
+
   it("sin ninguna compra explica por dónde empezar req('RF-CM-01')", async () => {
     api.listPurchases.mockResolvedValue(page([]));
     await open();
@@ -215,6 +232,20 @@ describe("PurchaseListView", () => {
     expect(router.currentRoute.value.query).toEqual({ periodo: "all" });
     expect(api.listPurchases).toHaveBeenLastCalledWith({});
     expect(cards()).toHaveLength(1);
+  });
+
+  it("mientras cargan los filtros nuevos no enseña los importes de los anteriores req('RN-16')", async () => {
+    await open();
+    const amounts = () => w.get('[data-testid="purchase-amounts"]').classes();
+    expect(amounts()).not.toContain("invisible");
+    let done!: (value: unknown) => void;
+    api.listPurchases.mockReturnValueOnce(new Promise((resolve) => (done = resolve)));
+    await w.get("select").setValue("year");
+    await flushPromises();
+    expect(amounts()).toContain("invisible");
+    done(page());
+    await flushPromises();
+    expect(amounts()).not.toContain("invisible");
   });
 
   it("con un fallo no deja a la vista el total de otro periodo req('RNF-10')", async () => {

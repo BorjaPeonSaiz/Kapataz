@@ -4,7 +4,13 @@
 // está en una sola plantilla (clases `sm:`/`lg:` y `tab`), fácil de pasar a apilado si Borja lo pide.
 import { computed, nextTick, onMounted, onBeforeUnmount, provide, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from "vue-router";
+import {
+  onBeforeRouteLeave,
+  onBeforeRouteUpdate,
+  RouterLink,
+  useRoute,
+  useRouter,
+} from "vue-router";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseBadge from "@/components/base/BaseBadge.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
@@ -209,14 +215,19 @@ function applyDetail(d: DocumentDetail) {
   acknowledged.value = new Set([...acknowledged.value].filter((c) => codes.has(c)));
 }
 
+// Cada lectura nueva deja sin efecto a las anteriores: una respuesta vieja puede ser de otro
+// documento o, al cambiar de clase, del otro lado (clientes por proveedores).
+let loadSeq = 0;
+let candidatesSeq = 0;
 async function loadCandidates() {
+  const mine = ++candidatesSeq;
   if (!editable.value) {
     candidates.value = null;
     return;
   }
   try {
     const r = await (purchase.value ? getSupplierCandidates : getCustomerCandidates)(id.value);
-    if (!r.ok) return;
+    if (!r.ok || mine !== candidatesSeq) return;
     const had = partyChoice.value;
     candidates.value = r.data;
     if (had && !r.data.similar.some((c) => c.id === had)) {
@@ -231,8 +242,10 @@ async function loadCandidates() {
 async function load(keepMessage = false) {
   if (!keepMessage) message.value = null;
   if (!detail.value) view.value = "loading";
+  const mine = ++loadSeq;
   try {
     const [d, f] = await Promise.all([getDocument(id.value), getDocumentFile(id.value)]);
+    if (mine !== loadSeq) return;
     if (!d.ok) {
       view.value = d.status === 404 ? "notFound" : "error";
       return;
@@ -243,7 +256,7 @@ async function load(keepMessage = false) {
     view.value = "ready";
     await loadCandidates();
   } catch {
-    view.value = "error";
+    if (mine === loadSeq) view.value = "error";
   }
 }
 
@@ -282,11 +295,13 @@ async function save(): Promise<boolean> {
     return status.value === "excluded";
   }
   busy.value = "save";
+  const target = id.value;
   message.value = null;
   fieldErrors.value = {};
   try {
     const chosen = kindDirty.value && kindChoice.value ? { kind: kindChoice.value } : {};
-    const r = await correctExtraction(id.value, { ...toValues(form.value), ...chosen });
+    const r = await correctExtraction(target, { ...toValues(form.value), ...chosen });
+    if (target !== id.value) return r.ok;
     if (r.ok) {
       // Con quién se enlaza: su clase, su nombre y su NIF.
       const who = (d: DocumentDetail | null) => {
@@ -295,6 +310,7 @@ async function save(): Promise<boolean> {
         return JSON.stringify([isSupplierKind(d?.kind), party?.name, party?.tax_id]);
       };
       const before = who(detail.value);
+      const wasPurchase = purchase.value;
       applyDetail(r.data);
       blocked.value = null;
       pendingKeys.value = new Set();
@@ -302,6 +318,8 @@ async function save(): Promise<boolean> {
       documents.applyDetail(r.data);
       if (before !== who(r.data)) {
         candidates.value = null;
+        // Un cliente elegido no vale como proveedor, ni al revés.
+        if (wasPurchase !== purchase.value) partyChoice.value = "";
         void loadCandidates();
       }
       return true;
@@ -331,14 +349,16 @@ async function approve() {
     return;
   }
   busy.value = "approve";
+  const target = id.value;
   message.value = null;
   try {
-    const r = await documents.approve(id.value, {
+    const r = await documents.approve(target, {
       acknowledged: [...ackCounts.value.keys()].filter((c) => acknowledged.value.has(c)),
       ...(purchase.value
         ? { supplier_id: partyChoice.value || null }
         : { customer_id: partyChoice.value || null }),
     });
+    if (target !== id.value) return;
     if (r.ok) {
       applyDetail(r.data);
       blocked.value = null;
@@ -370,9 +390,11 @@ async function run(
 ) {
   if (busy.value) return;
   busy.value = kind;
+  const target = id.value;
   message.value = null;
   try {
     const r = await action();
+    if (target !== id.value) return;
     if (r.ok) {
       applyDetail(r.data);
       blocked.value = null;
@@ -431,6 +453,15 @@ function goToReason(r: Pick<ReviewReason, "code" | "field">) {
     page.value = suspiciousPage.value;
     tab.value = "document";
   } else if (r.field) focusField(r.field);
+  else {
+    // Sin un dato al que ir («Posible duplicado»): se resuelve en su propia tarjeta.
+    tab.value = "data";
+    void nextTick(() =>
+      document
+        .querySelector<HTMLElement>(`[data-reason="${CSS.escape(r.code)}"] :is(input, button, a)`)
+        ?.focus(),
+    );
+  }
 }
 function showInPdf(path: string) {
   const loc = infos.value[path]?.location;
@@ -463,13 +494,16 @@ function openNext() {
 }
 
 // Aviso al salir con cambios sin guardar.
-onBeforeRouteLeave(() => {
+function canLeave() {
   if (!dirty.value) return true;
   showLeave.value = true;
   return new Promise<boolean>((resolve) => {
     leaveDecision = resolve;
   });
-});
+}
+onBeforeRouteLeave(canLeave);
+// «Ver el otro» y «atrás» entre dos documentos no salen de la pantalla, pero pierden lo mismo.
+onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || canLeave());
 function decideLeave(go: boolean) {
   showLeave.value = false;
   leaveDecision?.(go);
@@ -493,21 +527,28 @@ watch(id, () => {
   file.value = null;
   page.value = 1;
   activePath.value = null;
+  candidates.value = null;
+  candidatesSeq++;
   partyChoice.value = "";
   partyRefreshed.value = false;
   rescueKind.value = "";
   acknowledged.value = new Set();
   blocked.value = null;
-  void load();
+  void open();
 });
 
-onMounted(async () => {
-  void documents.connect();
+async function open() {
+  const opened = id.value;
   await load();
   await nextTick();
+  if (opened !== id.value) return;
   // Una foto que hay que repetir lleva el foco a su botón (docs/10 §10).
   const retake = document.querySelector<HTMLElement>('[data-testid="retake-photo"]');
   (retake ?? titleEl.value)?.focus();
+}
+onMounted(() => {
+  void documents.connect();
+  void open();
 });
 onBeforeUnmount(() => documents.disconnect());
 </script>

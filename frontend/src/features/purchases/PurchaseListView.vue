@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Compras (docs/10 §8, RF-CM-01): lo que se ha comprado en un periodo, con su total y con filtros
 // por proveedor y clase. Solo suman las facturas, y lo calcula el servidor (RN-16).
-import { computed, onBeforeUnmount, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ApiResult } from "@/api/result";
 import BaseAlert from "@/components/base/BaseAlert.vue";
@@ -46,7 +46,10 @@ const list = useCursorList<Purchase, Extra, PurchaseFilter>(
 );
 
 const readOnly = computed(() => store.readOnly);
+/** Hay filtros nuevos y aún no se han pedido. */
+const waiting = ref(false);
 const reload = () => {
+  waiting.value = false;
   if (filter.value) void list.load(filter.value);
 };
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -55,6 +58,7 @@ watch(
   (_, before) => {
     clearTimeout(timer);
     if (before !== undefined && period.value === "range") {
+      waiting.value = true;
       timer = setTimeout(reload, DATES_DELAY_MS);
     } else reload();
   },
@@ -70,6 +74,8 @@ const emptyKind = computed(() => (list.counts.value?.any === false ? "none" : "f
 const totals = computed(() =>
   list.problem.value || list.empty.value ? null : (list.counts.value?.totals ?? null),
 );
+/** Los importes que hay son de los filtros anteriores: se ocultan, sin mover lo de debajo. */
+const stale = computed(() => waiting.value || list.loading.value);
 const knownSupplier = computed(
   () => list.items.value.find((p) => p.supplier.id === supplierId.value)?.supplier.name,
 );
@@ -132,7 +138,13 @@ const knownSupplier = computed(
         <h2 id="purchases-totals" class="font-display text-lg">
           {{ t("purchases.totals.title") }}
         </h2>
-        <div role="status" aria-atomic="true" class="flex flex-col gap-1">
+        <div
+          role="status"
+          aria-atomic="true"
+          class="flex flex-col gap-1"
+          :class="stale ? 'invisible' : ''"
+          data-testid="purchase-amounts"
+        >
           <p>
             {{ t("purchases.totals.count", { count: totals.invoice_count }, totals.invoice_count) }}
           </p>

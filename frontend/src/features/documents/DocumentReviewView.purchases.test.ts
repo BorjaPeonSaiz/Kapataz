@@ -318,3 +318,73 @@ describe("revisión: una foto que hay que repetir", () => {
     },
   );
 });
+
+describe("revisión: entre dos documentos", () => {
+  const button = (text: string) => w.findAll("button").find((b) => b.text() === text);
+
+  it("«Ver el otro» con cambios sin guardar pregunta antes req('RF-IN-06')", async () => {
+    const router = await open(
+      of("factura_proveedor", {
+        duplicate_of: OTHER_ID,
+        review_reasons: [reason({ code: "posible_duplicado", field: null, printed: null })],
+      }),
+    );
+    await w.get('[data-field="number"] input').setValue("F-2");
+    await w.get('[data-reason="posible_duplicado"] a').trigger("click");
+    await flushPromises();
+    expect(w.find('[role="dialog"]').exists()).toBe(true);
+    expect(router.currentRoute.value.params.id).toBe(DOC_ID);
+    expect((w.get('[data-field="number"] input').element as HTMLInputElement).value).toBe("F-2");
+  });
+
+  it("una respuesta que llega tarde no se pinta en otro documento req('RF-IN-06')", async () => {
+    const router = await open(of("factura"));
+    let late!: (value: unknown) => void;
+    api.getDocument.mockReturnValueOnce(new Promise((resolve) => (late = resolve)));
+    await router.push(`/documentos/${OTHER_ID}`);
+    api.getDocument.mockResolvedValue({ ok: true, data: of("factura", { filename: "uno.pdf" }) });
+    await router.push(`/documentos/${DOC_ID}`);
+    await flushPromises();
+    late({ ok: true, data: of("factura", { id: OTHER_ID, filename: "otro.pdf" }) });
+    await flushPromises();
+    expect(w.get("h1").text()).toBe("uno.pdf");
+    expect(document.activeElement).toBe(w.get("h1").element);
+  });
+
+  it("los clientes que llegan tarde no se ofrecen como proveedores req('RF-CM-02')", async () => {
+    let late!: (value: unknown) => void;
+    api.getCustomerCandidates.mockReturnValue(new Promise((resolve) => (late = resolve)));
+    api.getSupplierCandidates.mockResolvedValue({
+      ok: true,
+      data: { same_tax_id: null, similar: [SUPPLIER] },
+    });
+    await open(of("factura"));
+    api.correctExtraction.mockResolvedValue({ ok: true, data: of("factura_proveedor") });
+    await kindSelect().setValue("factura_proveedor");
+    await press("Guardar cambios");
+    const customer = { ...SUPPLIER, id: OTHER_ID, name: "Cliente tardío" };
+    late({ ok: true, data: { same_tax_id: null, similar: [customer] } });
+    await flushPromises();
+    expect(w.text()).toContain("Suministros Pérez");
+    expect(w.text()).not.toContain("Cliente tardío");
+    expect(w.text()).not.toContain("Hemos vuelto a buscar");
+  });
+
+  it("«Ir al primero» lleva a la tarjeta de un posible duplicado req('RF-IN-05')", async () => {
+    const duplicate = reason({ code: "posible_duplicado", field: null, printed: null });
+    await open(of("factura_proveedor", { duplicate_of: OTHER_ID, review_reasons: [duplicate] }));
+    api.approveDocument.mockResolvedValue({
+      ok: false,
+      status: 409,
+      type: PROBLEM.approvalBlocked,
+      pendingReasons: [
+        { code: "posible_duplicado", severity: "needs_acknowledgment", field: null },
+      ],
+    });
+    await press("Aprobar");
+    await button("Ir al primero")!.trigger("click");
+    await flushPromises();
+    const card = w.get('[data-reason="posible_duplicado"]').element;
+    expect(card.contains(document.activeElement)).toBe(true);
+  });
+});
