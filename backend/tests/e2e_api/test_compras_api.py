@@ -66,6 +66,12 @@ def _detail(h, document_id):
     return response.json()
 
 
+def _shown(h, document_id):
+    """La extracción que enseña la tarjeta del listado."""
+    items = h.client.get("/api/documents").json()["items"]
+    return next(d["card"]["extraction_id"] for d in items if d["id"] == document_id)
+
+
 def _approve(h, document_id, **body):
     return h.post(f"/api/documents/{document_id}/approve", body)
 
@@ -437,12 +443,13 @@ def test_un_pdf_sin_avisos_se_confirma_desde_su_tarjeta():
         tenant_id = log_in(h, EMAIL)
         document_id = _purchase_in_review(h, tenant_id)
         [listed] = h.client.get("/api/documents").json()["items"]
-        confirmed = _approve(h, document_id, quick_confirm=True)
+        confirmed = _approve(h, document_id, quick_extraction_id=listed["card"]["extraction_id"])
         pending = upload_one(h)
         unread = _detail(h, pending)
 
     assert listed["quick_confirm"] is True
     assert listed["card"] == {
+        "extraction_id": listed["card"]["extraction_id"],
         "issuer": "Suministros Ejemplo",
         "number": "2025-0042",
         "issue_date": "2025-03-14",
@@ -458,17 +465,73 @@ def test_con_un_aviso_no_se_confirma_rapido_aunque_se_acepte():
     with harness() as h:
         tenant_id = log_in(h, EMAIL)
         wrong = _purchase_in_review(h, tenant_id, total=ok(money("1300.00")), amount_due=none())
-        refused = _approve(h, wrong, quick_confirm=True, acknowledged=["total_no_cuadra"])
+        refused = _approve(
+            h, wrong, quick_extraction_id=_shown(h, wrong), acknowledged=["total_no_cuadra"]
+        )
         still = _detail(h, wrong)["status"]
         # Dejó de admitirla en otra pestaña: otro igual se aprobó mientras tanto.
         first, second = (_purchase_in_review(h, tenant_id, number=ok("F-9")) for _ in range(2))
+        shown = _shown(h, first)
         _approve(h, second, acknowledged=["posible_duplicado"])
-        changed = _approve(h, first, quick_confirm=True)
+        changed = _approve(h, first, quick_extraction_id=shown)
 
     for response in (refused, changed):
         assert response.status_code == 409
         assert response.json()["type"] == "/problemas/confirmacion-rapida-no-admitida"
     assert still == "needs_review"
+
+
+@pytest.mark.req("RF-IN-06")
+@pytest.mark.req("RN-14")
+def test_confirmar_rapido_solo_vale_para_los_datos_que_se_han_visto():
+    # S9b-23: corregido en otra pestaña, sigue sin avisos, pero no es lo que se vio.
+    with harness() as h:
+        tenant_id = log_in(h, EMAIL)
+        document_id = _purchase_in_review(h, tenant_id)
+        shown = _shown(h, document_id)
+        values = _detail(h, document_id)["extraction"]["values"]
+        h.put(f"/api/documents/{document_id}/extraction", {**values, "number": "2025-0099"})
+        refused = _approve(h, document_id, quick_extraction_id=shown)
+        after = _detail(h, document_id)
+        confirmed = _approve(h, document_id, quick_extraction_id=_shown(h, document_id))
+
+    assert refused.status_code == 409
+    assert refused.json()["type"] == "/problemas/confirmacion-rapida-no-admitida"
+    assert (after["status"], after["quick_confirm"]) == ("ready", True)
+    assert confirmed.status_code == 200, confirmed.text
+
+
+@pytest.mark.req("RF-CM-01")
+@pytest.mark.req("RN-10")
+@pytest.mark.owasp("A01")
+def test_el_listado_de_documentos_se_filtra_por_clase_en_cualquier_estado():
+    suppliers = [kind.value for kind in DocumentKind if kind.is_supplier]
+    with harness() as h:
+        tenant_id = log_in(h, EMAIL)
+        waiting = _purchase_in_review(h, tenant_id)
+        approved = _purchase_in_review(h, tenant_id, number=ok("F-2"))
+        _approve(h, approved)
+        own = upload_one(h)
+        process(h, tenant_id, own, outcome=ExtractedDocument(model_extraction()))
+        unread = upload_one(h)
+
+        def ids(**params):
+            response = h.client.get("/api/documents", params=params)
+            assert response.status_code == 200, response.text
+            return {d["id"] for d in response.json()["items"]}
+
+        bought = ids(kind=suppliers)
+        both = ids(kind=suppliers, status="approved")
+        everything = ids()
+        wrong = h.client.get("/api/documents", params={"kind": "tique"})
+        switch_to(h, OTHER_EMAIL)
+        foreign = ids(kind=suppliers)
+
+    assert bought == {waiting, approved}
+    assert both == {approved}
+    assert everything == {waiting, approved, own, unread}
+    assert wrong.status_code == 422
+    assert foreign == set()
 
 
 # ------------------------------------------------------------ listado de compras y proveedores

@@ -46,6 +46,7 @@ async function mountAt(path: string, { wide = true, space = "own" as "own" | "de
       { path: "/facturas/:id", name: "invoice", component: stub, meta: auth },
       { path: "/facturas/:id/corregir", name: "invoice-correct", component: stub, meta: auth },
       { path: "/mis-datos", name: "profile", component: stub, meta: auth },
+      { path: "/compras", name: "purchases", component: stub, meta: auth },
       { path: "/acceso", name: "login", component: stub },
     ],
   });
@@ -93,13 +94,13 @@ describe("Cabecera de navegación", () => {
     ]);
     for (const a of links) expect(a.classes()).toContain("min-h-11");
     expect(more(w).text()).toBe("Más");
-    expect(await menuItems(w)).toEqual(["Mis datos", "Demostración"]);
+    expect(await menuItems(w)).toEqual(["Compras", "Mis datos", "Demostración"]);
   });
 
   it("CA-FA-01, E7: en el móvil Documentos va dentro de «Más» req('RNF-10')", async () => {
     const w = await mountAt("/", { wide: false });
     expect(w.findAll("nav a").map((a) => a.text())).toEqual(["Chat", "Presupuestos", "Facturas"]);
-    expect(await menuItems(w)).toEqual(["Documentos", "Mis datos", "Demostración"]);
+    expect(await menuItems(w)).toEqual(["Documentos", "Compras", "Mis datos", "Demostración"]);
   });
 
   it("marca el enlace activo con aria-current, también en el detalle req('RNF-10')", async () => {
@@ -138,6 +139,14 @@ describe("Cabecera de navegación", () => {
       const links = w.findAll("nav a");
       expect(links[3]!.attributes("aria-current")).toBe("page");
       expect(links[2]!.attributes("aria-current")).toBeUndefined();
+    }
+  });
+
+  it("Compras se abre desde «Más» en todas las anchuras req('RF-CM-01')", async () => {
+    for (const wide of [true, false]) {
+      const w = await mountAt("/compras", { wide });
+      expect(more(w).attributes("aria-current")).toBe("page");
+      expect(w.findAll("nav a[aria-current]")).toHaveLength(0);
     }
   });
 

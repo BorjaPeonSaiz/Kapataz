@@ -1,5 +1,5 @@
 import { ref, watch } from "vue";
-import { defineStore } from "pinia";
+import { defineStore, storeToRefs } from "pinia";
 import { PROBLEM } from "@/api/problem";
 import { readSse, type SseEvent } from "@/lib/sse";
 import {
@@ -15,11 +15,13 @@ import {
   type ApiResult,
   type ApproveBody,
   type DocumentDetail,
+  type DocumentFilter,
   type DocumentKind,
   type DocumentProgress,
   type DocumentStatus,
   type DocumentSummary,
 } from "@/features/documents/api";
+import { useQuotesStore } from "@/stores/quotes";
 import { useSessionStore } from "@/stores/session";
 
 export type DocumentsProblem = "offline" | "server" | null;
@@ -65,7 +67,7 @@ export function parseProgress(data: string): DocumentProgress | null {
 export const useDocumentsStore = defineStore("documents", () => {
   const items = ref<DocumentSummary[]>([]);
   const nextCursor = ref<string | null>(null);
-  const filter = ref<DocumentStatus[]>([]);
+  const filter = ref<DocumentFilter>({});
   const loading = ref(false);
   const loadingMore = ref(false);
   const loaded = ref(false);
@@ -74,12 +76,16 @@ export const useDocumentsStore = defineStore("documents", () => {
   // Se perdió un flujo que ya estaba abierto: la pantalla avisa de que puede estar desfasada.
   const lost = ref(false);
   // RN-12: la última respuesta dijo `suscripcion-inactiva`; la UI pasa a solo lectura.
-  const readOnly = ref(false);
+  const session = useSessionStore();
+  // Es de toda la cuenta (RN-12): la misma marca que presupuestos, facturas y compras.
+  const { readOnly } = storeToRefs(useQuotesStore());
   // Lote en curso (id → estado) y fallos de IA. Se alimentan del SSE, que trae todos los
   // documentos de la cuenta con cualquier filtro, y de dos lecturas al entrar (`syncBatch`).
   const batch = ref<Record<string, BatchEntry>>({});
   const aiFailures = ref<Record<string, AiFailure>>({});
   let watchingBatch = false;
+  // Fotos hechas en otra pantalla, de camino a la hoja de Documentos (docs/10 §9). Solo en memoria.
+  let photosInTransit: { files: File[]; owner?: string } = { files: [] };
 
   let listSeq = 0;
   let abort: AbortController | null = null;
@@ -101,7 +107,7 @@ export const useDocumentsStore = defineStore("documents", () => {
     loading.value = true;
     problem.value = null;
     try {
-      const r = await listDocuments({ status: filter.value });
+      const r = await listDocuments(filter.value);
       if (seq !== listSeq) return;
       if (r.ok) {
         items.value = r.data.items;
@@ -120,7 +126,7 @@ export const useDocumentsStore = defineStore("documents", () => {
     const seq = listSeq;
     loadingMore.value = true;
     try {
-      const r = await listDocuments({ status: filter.value, cursor: nextCursor.value });
+      const r = await listDocuments({ ...filter.value, cursor: nextCursor.value });
       if (seq !== listSeq) return;
       if (r.ok) {
         const known = new Set(items.value.map((d) => d.id));
@@ -134,9 +140,24 @@ export const useDocumentsStore = defineStore("documents", () => {
     }
   }
 
-  async function setFilter(status: DocumentStatus[]) {
-    filter.value = [...status];
+  async function setFilter(next: DocumentFilter) {
+    filter.value = { ...next };
     await load();
+  }
+  const matchesFilter = (d: Pick<DocumentSummary, "status" | "kind">) => {
+    const { status, kind } = filter.value;
+    if (status?.length && !status.includes(d.status)) return false;
+    return !kind?.length || (d.kind !== null && kind.includes(d.kind));
+  };
+
+  function handOverPhotos(files: File[]) {
+    photosInTransit = { files, owner: session.user?.user_id };
+  }
+  /** Las fotos que esperan, una sola vez, y solo para quien las hizo (S9b-31). */
+  function takePhotos(): File[] {
+    const { files, owner } = photosInTransit;
+    photosInTransit = { files: [] };
+    return owner === session.user?.user_id ? files : [];
   }
 
   /** Añade al lote los ids recién subidos. Si el lote anterior ya terminó, empieza uno nuevo. */
@@ -190,7 +211,7 @@ export const useDocumentsStore = defineStore("documents", () => {
   function applyProgress(p: DocumentProgress) {
     trackProgress(p);
     const idx = items.value.findIndex((d) => d.id === p.id);
-    const matches = filter.value.length === 0 || filter.value.includes(p.status);
+    const matches = matchesFilter(p);
     if (idx === -1) {
       // Documento que la página cargada no tiene (recién subido, o fuera de ella).
       if (matches) void load();
@@ -201,6 +222,10 @@ export const useDocumentsStore = defineStore("documents", () => {
       return;
     }
     const current = items.value[idx]!;
+    // El resumen y si se puede confirmar no vienen en el evento.
+    if (p.status !== current.status && (p.status === "ready" || p.status === "needs_review")) {
+      void load();
+    }
     items.value[idx] = {
       ...current,
       status: p.status,
@@ -235,7 +260,7 @@ export const useDocumentsStore = defineStore("documents", () => {
       quick_confirm: d.quick_confirm,
     };
     const idx = items.value.findIndex((i) => i.id === d.id);
-    const matches = filter.value.length === 0 || filter.value.includes(d.status);
+    const matches = matchesFilter(d);
     if (idx === -1) {
       if (matches && loaded.value) void load();
     } else if (matches) items.value[idx] = summary;
@@ -359,7 +384,7 @@ export const useDocumentsStore = defineStore("documents", () => {
     listSeq++;
     items.value = [];
     nextCursor.value = null;
-    filter.value = [];
+    filter.value = {};
     loading.value = false;
     loadingMore.value = false;
     loaded.value = false;
@@ -367,15 +392,15 @@ export const useDocumentsStore = defineStore("documents", () => {
     readOnly.value = false;
     batch.value = {};
     aiFailures.value = {};
+    photosInTransit = { files: [] };
     watchingBatch = false;
   }
 
   // Al cerrar la sesión (o caducar) no queda nada de la cuenta en memoria ni conexión abierta.
-  const session = useSessionStore();
   watch(
-    () => session.user,
-    (user) => {
-      if (!user) reset();
+    () => session.user?.user_id,
+    (_, before) => {
+      if (before) reset();
     },
   );
 
@@ -392,6 +417,8 @@ export const useDocumentsStore = defineStore("documents", () => {
     readOnly,
     batch,
     aiFailures,
+    handOverPhotos,
+    takePhotos,
     trackBatch,
     syncBatch,
     load,

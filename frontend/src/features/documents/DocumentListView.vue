@@ -1,29 +1,32 @@
 <script setup lang="ts">
 // Pantalla «Documentos» (docs/05 §3): subida, filtros, listado con progreso por SSE.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { RouterLink, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
 import BaseAlert from "@/components/base/BaseAlert.vue";
-import BaseBadge from "@/components/base/BaseBadge.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import { PROBLEM } from "@/api/problem";
-import { formatDate } from "@/lib/format";
 import { useDocumentsStore } from "@/stores/documents";
-import type { DocumentStatus } from "./api";
-import { statusTone } from "./status";
+import { getDocument, type DocumentFilter, type DocumentStatus, type DocumentSummary } from "./api";
+import DocumentRow, { type RowAction } from "./DocumentRow.vue";
+import { SUPPLIER_KINDS } from "./kinds";
 import UploadZone from "./UploadZone.vue";
 
 const { t } = useI18n();
 const router = useRouter();
 const documents = useDocumentsStore();
+// Las fotos hechas en el chat o en «Hacer otra foto» abren aquí su hoja.
+const incoming = ref(documents.takePhotos());
 
-type FilterKey = "review" | "processing" | "approved" | "problems" | "excluded";
-const FILTERS: Record<FilterKey, DocumentStatus[]> = {
-  review: ["needs_review", "ready"],
-  processing: ["uploaded", "read"],
-  approved: ["approved"],
-  problems: ["failed", "discarded"],
-  excluded: ["excluded"],
+type FilterKey = "review" | "processing" | "approved" | "purchases" | "problems" | "excluded";
+const FILTERS: Record<FilterKey, DocumentFilter> = {
+  review: { status: ["needs_review", "ready"] },
+  processing: { status: ["uploaded", "read"] },
+  approved: { status: ["approved"] },
+  // De un proveedor, en cualquier estado (docs/10 §4).
+  purchases: { kind: SUPPLIER_KINDS },
+  problems: { status: ["failed", "discarded"] },
+  excluded: { status: ["excluded"] },
 };
 const active = ref<FilterKey>("review");
 // RN-12: la marca vive en el store, para que la revisión la herede.
@@ -48,7 +51,28 @@ const aiFailures = computed(() => Object.entries(documents.aiFailures));
 const aiDown = computed(() => aiFailures.value.some(([, f]) => f.failure === "ai_unavailable"));
 const aiLimit = computed(() => aiFailures.value.some(([, f]) => f.failure === "ai_limit_reached"));
 const retriable = computed(() => aiFailures.value.filter(([, f]) => f.retriable).map(([id]) => id));
-const empty = computed(() => documents.loaded && documents.items.length === 0);
+
+// Confirmados desde su tarjeta: la fila se queda, con «Deshacer», aunque ya no sea del filtro.
+const confirmed = ref<Record<string, DocumentSummary>>({});
+/** Cambiaron mientras se miraba su resumen: solo queda «Revisar». */
+const mustReview = ref(new Set<string>());
+const rowErrors = ref<Record<string, string>>({});
+const acting = ref<string | null>(null);
+const rows = computed(() => {
+  const kept = Object.values(confirmed.value);
+  if (kept.length === 0) return documents.items;
+  // El mismo orden que da el servidor: del más reciente al más antiguo.
+  return [...documents.items.filter((d) => !confirmed.value[d.id]), ...kept].sort((a, b) =>
+    a.uploaded_at === b.uploaded_at
+      ? b.id.localeCompare(a.id)
+      : Date.parse(b.uploaded_at) - Date.parse(a.uploaded_at),
+  );
+});
+const empty = computed(() => documents.loaded && rows.value.length === 0);
+const emptyText = computed(() => {
+  if (active.value === "review") return t("documents.empty.review");
+  return t(active.value === "purchases" ? "documents.empty.purchases" : "documents.empty.filter");
+});
 
 function say(text: string) {
   // Un único anuncio cada 3 s como mínimo (docs/05 §3.2).
@@ -59,9 +83,15 @@ function say(text: string) {
 }
 
 async function select(key: FilterKey) {
-  active.value = key;
-  await documents.setFilter(FILTERS[key]);
+  await show(key);
   resultsHeading.value?.focus();
+}
+async function show(key: FilterKey) {
+  active.value = key;
+  confirmed.value = {};
+  mustReview.value = new Set();
+  rowErrors.value = {};
+  await documents.setFilter(FILTERS[key]);
 }
 
 function onUploaded(ids: string[]) {
@@ -98,6 +128,61 @@ async function retryPending() {
   }
 }
 
+/** Relee un documento que ya no es como se enseñó y deja solo «Revisar». */
+async function reread(id: string) {
+  mustReview.value.add(id);
+  const r = await getDocument(id);
+  if (r.ok) documents.applyDetail(r.data);
+  else void documents.load();
+}
+
+async function act(d: DocumentSummary, action: RowAction) {
+  if (acting.value) return;
+  const quick_extraction_id = d.card?.extraction_id;
+  if (action === "confirm" && !quick_extraction_id) {
+    // Sin resumen no se ha enseñado nada que confirmar (S9b-34).
+    mustReview.value.add(d.id);
+    return;
+  }
+  acting.value = d.id;
+  delete rowErrors.value[d.id];
+  try {
+    const r =
+      action === "confirm"
+        ? // Ligado a los datos que se enseñan: si son otros, el servidor no lo aprueba (S9b-23).
+          await documents.approve(d.id, { quick_extraction_id })
+        : action === "undo"
+          ? await documents.exclude(d.id)
+          : await documents.reopen(d.id);
+    if (r.ok) {
+      const { status, approved_at, quick_confirm, review_reason_count } = r.data;
+      if (action === "reopen") {
+        // La fila se queda hasta que el listado la traiga, si es de este filtro.
+        await documents.load();
+        delete confirmed.value[d.id];
+      } else {
+        const changes = { status, approved_at, quick_confirm, review_reason_count };
+        confirmed.value[d.id] = { ...d, ...changes };
+      }
+      announcement.value = t(`documents.quick.announce.${action}`, { name: d.filename });
+      await nextTick();
+      const row = document.querySelector<HTMLElement>(`[data-row="${CSS.escape(d.id)}"]`);
+      // El botón pulsado ya no está: el foco pasa a lo que se puede hacer ahora.
+      const next = row?.querySelector<HTMLElement>("[data-action=revert], button") ?? row;
+      (next ?? resultsHeading.value)?.focus();
+    } else if (r.type === PROBLEM.subscriptionInactive) {
+      // El store ya ha pasado la pantalla a solo lectura.
+    } else if (r.status === 409 || r.status === 404) {
+      delete confirmed.value[d.id];
+      await reread(d.id);
+    } else rowErrors.value[d.id] = t("documents.error.network");
+  } catch {
+    rowErrors.value[d.id] = t("documents.error.network");
+  } finally {
+    acting.value = null;
+  }
+}
+
 function open(id: string) {
   void router.push({ name: "document-review", params: { id } });
 }
@@ -107,11 +192,14 @@ function onVisible() {
 }
 
 onMounted(async () => {
+  // `UploadZone` ya las tiene: aquí no se guardan más tiempo (S9b-33).
+  incoming.value = [];
   void documents.connect();
   document.addEventListener("visibilitychange", onVisible);
   await documents.setFilter(FILTERS.review);
-  // Por defecto «Para revisar»; si no hay nada, «Aprobados» (docs/05 §2).
-  if (documents.items.length === 0 && !documents.problem) await select("approved");
+  // Por defecto «Para revisar»; si no hay nada, «Aprobados» (docs/05 §2). El foco no se mueve: no
+  // lo ha pedido nadie y puede haber una hoja abierta.
+  if (documents.items.length === 0 && !documents.problem) await show("approved");
   // Lo que ya se está leyendo al entrar forma parte del lote; los fallos de IA, también.
   await documents.syncBatch();
 });
@@ -154,7 +242,12 @@ onBeforeUnmount(() => {
       </template>
     </BaseAlert>
 
-    <UploadZone v-if="!readOnly" @uploaded="onUploaded" @read-only="documents.readOnly = true" />
+    <UploadZone
+      v-if="!readOnly"
+      :incoming="incoming"
+      @uploaded="onUploaded"
+      @read-only="documents.readOnly = true"
+    />
 
     <!-- Una única región educada fuera de la lista. -->
     <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcement }}</p>
@@ -227,36 +320,19 @@ onBeforeUnmount(() => {
       <p class="text-sm text-muted">{{ t("documents.empty.none.privacy") }}</p>
     </section>
     <p v-else-if="empty" class="py-6 text-center text-muted">
-      {{ active === "review" ? t("documents.empty.review") : t("documents.empty.filter") }}
+      {{ emptyText }}
     </p>
     <ul v-else class="flex flex-col gap-2" :aria-label="t('documents.list.label')">
-      <li v-for="d in documents.items" :key="d.id">
-        <RouterLink
-          :to="{ name: 'document-review', params: { id: d.id } }"
-          :aria-label="t('documents.list.open', { name: d.filename })"
-          class="focus-ring flex min-h-14 items-center justify-between gap-3 rounded-md border border-border bg-surface p-3"
-        >
-          <span class="flex min-w-0 flex-col">
-            <span class="break-words text-text">{{ d.filename }}</span>
-            <span class="text-sm text-muted">
-              <template v-if="d.kind">{{ t(`documents.kind.${d.kind}`) }} · </template
-              >{{ t("documents.list.uploadedAt", { date: formatDate(d.uploaded_at) }) }}
-              <template v-if="d.review_reason_count">
-                ·
-                {{
-                  t(
-                    "documents.upload.reviewCount",
-                    { count: d.review_reason_count },
-                    d.review_reason_count,
-                  )
-                }}
-              </template>
-            </span>
-          </span>
-          <BaseBadge :tone="statusTone(d.status)" class="shrink-0">
-            {{ t(`documents.status.${d.status}`) }}
-          </BaseBadge>
-        </RouterLink>
+      <li v-for="d in rows" :key="d.id">
+        <DocumentRow
+          :document="d"
+          :confirmed="d.id in confirmed"
+          :must-review="mustReview.has(d.id)"
+          :read-only="readOnly"
+          :busy="acting === d.id"
+          :error="rowErrors[d.id]"
+          @act="act(d, $event)"
+        />
       </li>
     </ul>
 

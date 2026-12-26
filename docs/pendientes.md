@@ -95,6 +95,11 @@ De las revisiones de la fase 4 del Bloque 9b (26/12/2026):
 - S9b-27 (baja): dos comprobaciones más en los triggers de las tablas de compras, como segunda barrera.
 - S9b-22 (resto, baja): un carácter nulo en `q` da un 500 y no un 422 en los listados de clientes, catálogo, facturas y presupuestos. En el de proveedores ya está corregido.
 
+De la revisión de seguridad de la fase 5 del Bloque 9b (26/12/2026):
+
+- S9b-35 (baja, anterior a la fase): «Aprobar» desde la revisión no va ligado a los datos que se enseñan. Si otra pestaña los corrige y el documento sigue listo, se aprueban los nuevos. Mandar siempre la extracción enseñada, como en la confirmación rápida.
+- De S9b-30, anterior: con dos pestañas, si en una se cambia de cuenta, la otra sigue escribiendo como si fuera la primera. Una cabecera con la cuenta esperada, como la del espacio, lo cerraría.
+
 ## Bloque 11 (pulido y portafolio)
 
 - Un presupuesto sigue «facturado» aunque su factura completa o final se rectifique entera, así que no se puede volver a facturar. Mientras, se duplica el presupuesto y se factura el nuevo (`docs/08` §10.2). Origen: fase 2.4 del Bloque 8, 16/12/2026; aplazado por Borja el 22/12/2026.
@@ -251,7 +256,7 @@ Decisiones que se tomaron al desarrollar el Bloque 9 sin estar en la propuesta 0
 - **Fase 3a**: el rol de la voz no lee la columna `text` (más estricto que lo aprobado, «SELECT de columnas»); `kapataz-voz` con su propia app de procrastinate, sin periódicas; `10-roles.sh` repetido en cada `deploy.sh` y `local-up.sh`, y `--no-unlogged-table-data` ya en `backup-db.sh`. Riesgo que queda: `kapataz_voice` puede tomar, terminar o borrar tareas de otras colas (solo llevan identificadores; sin RLS en `procrastinate` no se acota más).
 - **Fase 3b**: `Retry-After: 30` y reserva de 2 MiB en el tmpfs; 4 subidas de audio a la vez y 2 por cuenta, con 5 s de espera (el 429 de los huecos es `demasiadas-peticiones`, como el del ritmo, y la SPA dice igual «Has dictado muchas veces seguidas»); la comprobación de `fake` en producción en `build_transcriber` y no en los ajustes. No se ha hecho lo opcional de S9-02: que el worker pare entre trozos al ver la transcripción cancelada, y que la api rechace subidas con el latido de `kapataz-voz` viejo.
 - **Fase 4a**: R9-B-14 va en el Bloque 11, junto a R8-B-08, y no en el 12 como decía el reparto; en la evaluación, un texto de más de 4.000 caracteres cuenta como fallo, como en la app, pero su WER se calcula igual.
-- **Fase 4b**: el tope de 2 s de `logout` esperando el `DELETE`; R9-F-14 va al Bloque 9b, que añade el botón de adjuntar al chat (el reparto decía «después del Bloque 9», sin sección en `docs/pendientes.md`); el foco solo se mueve al bloquearse el chat si estaba en el botón o la franja. No se ha hecho: si se cierra sesión con la subida aún en vuelo, el `DELETE` de después ya va sin sesión (el servidor la caduca a los 15 minutos).
+- **Fase 4b**: el tope de 2 s de `logout` esperando el `DELETE`; R9-F-14, hecho en la fase 5 del Bloque 9b; el foco solo se mueve al bloquearse el chat si estaba en el botón o la franja. No se ha hecho: si se cierra sesión con la subida aún en vuelo, el `DELETE` de después ya va sin sesión (el servidor la caduca a los 15 minutos).
 
 ## Excepción aprobada: evaluación con Claude real del Bloque 4 (fase 6)
 

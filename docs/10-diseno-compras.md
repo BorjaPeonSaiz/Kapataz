@@ -21,7 +21,9 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 |---|---|
 | Subir fotos | `POST` multipart con 1 a 5 imágenes en orden, que forman un documento. Responde como la subida de PDF (`items[].outcome`), con un solo elemento. Si las mismas fotos ya eran un documento fallido por ellas, es `imported` con ese documento, otra vez en la cola |
 | Documento | El listado y el detalle añaden: `origin` (`pdf`, `scan`, `photo`), la clase nueva (`kind`: `factura`, `presupuesto`, `factura_proveedor`, `albaran_proveedor`, `oferta_proveedor`, `otro`), `quick_confirm` (si admite la confirmación rápida) y un resumen para la tarjeta (`card`: emisor, número, fecha y total impreso). El detalle añade `duplicate_of`, el otro documento del aviso «Posible duplicado» |
-| Confirmación rápida | La misma acción de aprobar (`docs/05` §5.3). El servidor vuelve a comprobar que el documento la admite; si no, 409 `confirmacion-rapida-no-admitida` |
+| Confirmación rápida | La misma acción de aprobar (`docs/05` §5.3), con la extracción que se enseñó en la tarjeta (`quick_extraction_id`, que sale de `card.extraction_id`). El servidor vuelve a comprobar que el documento la admite y que sus datos siguen siendo esos (S9b-23); si no, 409 `confirmacion-rapida-no-admitida` |
+| Filtro por clase | `GET /api/documents` admite `kind` repetido, para «Compras» |
+| Aviso del papel | `GET /api/documents/photos/notice` dice si toca enseñarlo |
 | Cambiar la clase | La corrección de la extracción admite la clase. Pasar de propia a proveedor, o al revés, cambia el bloque de la parte (cliente ↔ proveedor) y se vuelve a validar |
 | Reclasificar un descartado | Acción sobre un `discarded`: con la clase elegida, se vuelve a extraer (consume IA, ADR-036, «Decisiones de la fase 1», 5) |
 | Compras | Listado paginado por cursor con filtros de proveedor, clase y periodo; cada fila con clase, proveedor, número, fecha, total impreso y enlace al documento. Totales del periodo filtrado (base, cuota y total), calculados por el servidor solo con facturas (RN-16). `GET /api/purchases` con `supplier_id`, `kind`, `from` y `to` (las dos fechas o ninguna); los totales no dependen de `kind` y solo van en la primera página |
@@ -33,7 +35,7 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 | `foto-demasiado-grande` | 413 | Una imagen pasa de 8 MiB |
 | `demasiadas-fotos` | 422 | Más de 5 imágenes en un documento, o ninguna |
 | `documento-sin-pdf` | 404 | Se pide el PDF de un documento de fotos que no se han convertido |
-| `confirmacion-rapida-no-admitida` | 409 | El documento tiene motivos de revisión o no es un PDF con texto |
+| `confirmacion-rapida-no-admitida` | 409 | El documento tiene motivos de revisión, no es un PDF con texto o sus datos ya no son los que se enseñaron |
 
 | Fallo (`failure`) | Cuándo | Reintento |
 |---|---|---|
@@ -58,8 +60,8 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 ```
 
 - **Móvil:** «Hacer foto» es el primario; «Subir PDF», el secundario. **Escritorio:** al revés, y la zona de arrastre admite PDF y fotos; varias fotos soltadas a la vez abren la hoja de fotos (3.2) con ellas (C1).
-- «Hacer foto» es un `input type="file" accept="image/jpeg,image/png"` con `capture="environment"`: en el móvil abre la cámara trasera y en el escritorio, el selector. No pide permiso de cámara (ADR-010).
-- **Aviso del papel**, la primera vez que se sube una foto en la cuenta (guardado en el servidor, no en el navegador, para que salga una vez por cuenta y no por dispositivo, C2): hoja con «Guarda el papel: esta copia no lo sustituye» y una línea de explicación, con «Entendido». El texto definitivo depende del asesor (`docs/pendientes.md`).
+- «Hacer foto» es un `input type="file" accept="image/jpeg,image/png"` con `capture="environment"`: en el móvil abre la cámara trasera y en el escritorio, el selector. No pide permiso de cámara (ADR-010). Con pantalla táctil, una foto cada vez: pedir varias puede abrir la galería en vez de la cámara.
+- **Aviso del papel**, la primera vez que se sube una foto en la cuenta (lo dice el servidor, no el navegador, para que salga una vez por cuenta y no por dispositivo, C2): hoja con «Guarda el papel: esta copia no lo sustituye» y una línea de explicación, con «Entendido». El texto definitivo depende del asesor (`docs/pendientes.md`). No se guarda nada nuevo: toca enseñarlo mientras la cuenta no tenga ningún documento de fotos, que no se borran (fase 5).
 
 ### 3.2 Hoja de fotos
 
@@ -84,7 +86,7 @@ Se abre tras la primera foto. Una hoja inferior en el móvil y un diálogo en el
 - «Añadir hoja» abre la cámara otra vez. Con 5 fotos se oculta y se explica «Como mucho 5 hojas por documento».
 - La SPA reduce cada foto a 3.000 px de lado mayor y la pasa a JPEG antes de subirla (ADR-010). Mientras reduce, la miniatura muestra un esqueleto. Una foto que no se puede abrir («No se ha podido abrir esta foto. Hazla otra vez.») no se añade.
 - «Subir documento» sube las fotos en una petición, con el mismo tratamiento de huecos, 429 y 413 que los PDF (`docs/05` §3.1). Al terminar, la hoja se cierra y el resultado aparece en la lista de resultados de la subida.
-- «Cancelar» con fotos ya hechas pide confirmación («¿Descartar 2 fotos?»), porque se pierden.
+- «Cancelar» con fotos ya hechas pide confirmación («¿Descartar 2 fotos?»), porque se pierden. «Atrás» también la pide.
 - Las fotos solo existen en la memoria de la pestaña: no se guardan en el navegador (ni en IndexedDB ni en el service worker). Si se recarga la página, se pierden, y la hoja lo dice al abrirse (C3).
 
 ## 4. Listado
@@ -121,7 +123,7 @@ Misma pantalla que `docs/05` §4 y §5, con estos cambios:
 - **Clase, arriba del panel de datos:** un selector con las seis clases, agrupadas en «Tuyo» (factura, presupuesto), «De un proveedor» (factura, albarán, presupuesto o tarifa) y «Otro (no se importa)». Cambiarla es una corrección más: pasa a «Guardar cambios» y el servidor revalida.
 - **Proveedor en lugar de cliente:** el bloque de la parte se titula «Proveedor» y lleva nombre, NIF (que puede ser extranjero) y dirección. La deduplicación y la propuesta de fusión son las de los clientes (`docs/05` §5.5), contra los proveedores de la cuenta.
 - **Líneas:** añaden «Referencia» cuando consta. En un albarán, precio e importe pueden estar vacíos sin que eso sea un aviso.
-- **Aviso «Emisor dudoso»** (warning, bloquea aprobar hasta elegir la clase): «No está claro si este documento es tuyo o de un proveedor. Elige qué es antes de confirmarlo.» Si la causa es que «Mis datos» no tiene NIF, añade «Añade tu NIF en Mis datos y no volverá a pasar» con enlace. El selector de clase recibe el foco al pulsar «Resolver».
+- **Aviso «Emisor dudoso»** (warning, bloquea aprobar hasta elegir la clase): «No está claro si este documento es tuyo o de un proveedor. Elige qué es antes de confirmarlo.» Si la causa es que «Mis datos» no tiene NIF, añade «Añade tu NIF en Mis datos y no volverá a pasar» con enlace. El selector de clase recibe el foco al pulsar «Elegir qué es». Hasta que se elige, ni la cabecera ni los campos dan por cierta la clase leída, y no se ofrecen clientes ni proveedores.
 - **Aviso «Posible duplicado»** (warning): «Ya tienes un documento de {emisor} con el número {número} y la fecha {fecha}. [Ver el otro]». Se resuelve con «No es el mismo» o descartando este.
 - **Nota de compra:** «Es una compra: cuenta en lo que has comprado, no en lo que has facturado.» Sustituye a la nota «Del histórico» de `docs/05` §1.
 - **Fotos:** el visor muestra el PDF generado, una página por foto; el resaltado de campos funciona igual (`docs/05` §7).
@@ -161,7 +163,7 @@ Pantalla nueva, ruta `/compras`. Entra por «Más» en el móvil y, hasta el men
 
 - **Totales del periodo**, solo con facturas y con los abonos restando (RN-16), con el texto «Solo cuentan las facturas: los albaranes y las ofertas no suman». Los calcula el servidor.
 - **Filas:** proveedor, clase y número, fecha y total impreso; un abono lleva el importe en negativo y la etiqueta «Abono». Cada fila abre la revisión del documento en solo lectura, con el original.
-- **Filtros:** proveedor (búsqueda), periodo (este mes, este trimestre, este año, el año pasado, o fechas) y clase, como fichas de filtro (`aria-pressed`). Paginación con «Ver más», como en Documentos.
+- **Filtros:** proveedor (búsqueda), periodo (este mes, este trimestre, este año, el año pasado, todas las fechas, o entre dos fechas; de partida, este trimestre) y clase, como fichas de filtro (`aria-pressed`). Paginación con «Ver más», como en Documentos. Los filtros viven en la URL, con el id del proveedor y nunca su nombre, y se conservan al volver de la revisión.
 - **Estados:** vacío («Todavía no tienes compras. Haz una foto a una factura de un proveedor o sube su PDF desde Documentos.» con enlace), vacío por filtro, cargando, error y solo lectura (RN-12), como `docs/05` §3.3.
 - **Sin precio de coste en esta pantalla** (C7): el precio de coste se pregunta en el chat (RF-CM-04). La pantalla enseña los documentos y sus líneas, que ya traen el precio pagado.
 
@@ -169,6 +171,7 @@ Pantalla nueva, ruta `/compras`. Entra por «Más» en el móvil y, hasta el men
 
 - Un botón «Adjuntar» (icono de clip, 44 px, con nombre accesible) junto al micrófono. Lleva a Documentos con la subida a la vista; en el móvil, abre la hoja de fotos directamente (C8).
 - El agente no importa documentos ni ve lo adjuntado: la importación sigue su camino y se confirma en Documentos (ADR-019). El chat no muestra el documento en la conversación.
+- En pantallas de 480 px o menos, adjuntar y dictar van en su propia fila, encima del campo: con los cuatro en una, no quedaba sitio donde escribir. Mientras se dicta, «Adjuntar» no se puede pulsar, y sin suscripción no aparece (RN-12).
 - Con él, `ChatView.vue` se divide: la zona de avisos y el formulario pasan a componentes propios, y la guarda `getCurrentInstance` de `useVoice` se retira (R9-F-14).
 
 ## 10. Accesibilidad (WCAG 2.2 AA) específica
@@ -195,7 +198,7 @@ Pantalla nueva, ruta `/compras`. Entra por «Más» en el móvil y, hasta el men
 | # | Decisión tomada al escribir esto | Alternativa |
 |---|---|---|
 | C1 | En el escritorio, varias fotos soltadas a la vez forman un documento en la hoja de fotos | Un documento por foto |
-| C2 | El aviso del papel sale una vez por cuenta, guardado en el servidor | Una vez por dispositivo, en el navegador, sin tocar el servidor |
+| C2 | El aviso del papel sale una vez por cuenta: lo decide el servidor, según si la cuenta ya tiene un documento de fotos (fase 5) | Una vez por dispositivo, en el navegador, sin tocar el servidor |
 | C3 | Las fotos de la hoja solo viven en la pestaña; al recargar se pierden | Guardarlas en IndexedDB hasta subirlas, con su borrado |
 | C4 | Nombre «Foto del {fecha}, {n} hojas» | Nombre a partir de la clase y el emisor cuando se lea |
 | C5 | Sin «Confirmar todos» | Confirmar en bloque los que admiten la confirmación rápida |

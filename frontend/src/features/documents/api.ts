@@ -18,9 +18,11 @@ export type ReviewReasonCode = ReviewReason["code"];
 export type PendingReason = S["PendingReasonOut"];
 export type FieldLocation = S["FieldLocationOut"];
 export type CustomerCandidates = S["CustomerCandidatesOut"];
+export type SupplierCandidates = S["SupplierCandidatesOut"];
 export type UploadResult = S["UploadOut"];
 export type ApproveBody = Partial<S["ApproveRequest"]>;
 export type DocumentKind = S["ReclassifyRequest"]["kind"];
+type SummaryKind = NonNullable<DocumentSummary["kind"]>;
 
 // Ficheros por petición: 2 x 20 MB caben en el cuerpo máximo del servidor (S4-01). Más ficheros
 // se suben en tandas seguidas.
@@ -86,11 +88,15 @@ function settle<T>(r: { data?: T; error?: unknown; response: Response }): ApiRes
   return f;
 }
 
+/** Qué documentos pide el listado; sin nada, todos. */
+export type DocumentFilter = { status?: DocumentStatus[]; kind?: SummaryKind[] };
+
 export async function listDocuments(
-  opts: { status?: DocumentStatus[]; cursor?: string | null; limit?: number } = {},
+  opts: DocumentFilter & { cursor?: string | null; limit?: number } = {},
 ): Promise<ApiResult<DocumentPage>> {
-  const query: { status?: DocumentStatus[]; cursor?: string; limit?: number } = {};
+  const query: DocumentFilter & { cursor?: string; limit?: number } = {};
   if (opts.status?.length) query.status = opts.status;
+  if (opts.kind?.length) query.kind = opts.kind;
   if (opts.cursor) query.cursor = opts.cursor;
   if (opts.limit) query.limit = opts.limit;
   return settle(
@@ -144,6 +150,25 @@ export async function uploadDocuments(files: File[]): Promise<ApiResult<UploadRe
   );
 }
 
+/** Sube las fotos de un documento, una por hoja y en orden: forman un solo documento. */
+export async function uploadPhotos(photos: File[]): Promise<ApiResult<UploadResult>> {
+  return settle(
+    await api.POST("/api/documents/photos", {
+      body: { photos: [] },
+      bodySerializer: () => {
+        const form = new FormData();
+        for (const photo of photos) form.append("photos", photo, photo.name);
+        return form;
+      },
+    }),
+  );
+}
+
+/** Si toca avisar de que la foto no sustituye al papel: una vez por cuenta (docs/10, C2). */
+export async function getPhotoNotice(): Promise<ApiResult<S["PhotoNoticeOut"]>> {
+  return settle(await api.GET("/api/documents/photos/notice"));
+}
+
 export async function getDocument(id: string): Promise<ApiResult<DocumentDetail>> {
   return settle(
     await api.GET("/api/documents/{document_id}", { params: { path: { document_id: id } } }),
@@ -168,9 +193,18 @@ export async function getCustomerCandidates(id: string): Promise<ApiResult<Custo
   );
 }
 
+export async function getSupplierCandidates(id: string): Promise<ApiResult<SupplierCandidates>> {
+  return settle(
+    await api.GET("/api/documents/{document_id}/supplier-candidates", {
+      params: { path: { document_id: id } },
+    }),
+  );
+}
+
+/** Con `kind`, el usuario elige además la clase, aunque sea la que tenía (RN-14). */
 export async function correctExtraction(
   id: string,
-  values: ExtractionValues,
+  values: ExtractionValues & { kind?: DocumentKind },
 ): Promise<ApiResult<DocumentDetail>> {
   return settle(
     await api.PUT("/api/documents/{document_id}/extraction", {
@@ -192,7 +226,7 @@ export async function approveDocument(
   return settle(
     await api.POST("/api/documents/{document_id}/approve", {
       params: { path: { document_id: id } },
-      body: { quick_confirm: false, ...body },
+      body,
     }),
   );
 }

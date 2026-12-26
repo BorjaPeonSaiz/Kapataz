@@ -1,7 +1,7 @@
 // Estados del micrófono del chat (docs/09-diseno-voz.md §3): grabar, preparar, subir, consultar
 // cada segundo y cancelar. El código que graba, convierte y llama a la API se carga al pulsar
 // «Dictar» la primera vez (engine.ts, CA-VO-13); aquí solo se importan sus tipos.
-import { computed, getCurrentInstance, onBeforeUnmount, ref, shallowRef } from "vue";
+import { computed, onBeforeUnmount, ref, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSessionStore } from "@/stores/session";
 import { MAX_SECONDS, MIN_SECONDS, WARN_AT_SECONDS } from "./limits";
@@ -344,7 +344,7 @@ export function useVoice(hooks: VoiceHooks) {
     return Promise.race([cancelled, limit]).finally(() => clearTimeout(timer));
   }
 
-  if (getCurrentInstance()) onBeforeUnmount(() => void dispose());
+  onBeforeUnmount(() => void dispose());
 
   return {
     phase,

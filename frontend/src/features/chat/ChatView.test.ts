@@ -19,6 +19,7 @@ vi.mock("@/features/invoices/api", async (importOriginal) => ({
 }));
 
 import { useChatStore } from "@/stores/chat";
+import { useQuotesStore } from "@/stores/quotes";
 import { useSessionStore } from "@/stores/session";
 import ChatView from "./ChatView.vue";
 import {
@@ -59,7 +60,7 @@ async function mountChat() {
   return wrapper;
 }
 
-const input = (w: VueWrapper) => w.get("input");
+const input = (w: VueWrapper) => w.get<HTMLInputElement>("input:not([type=file])");
 const sendButton = (w: VueWrapper) => w.get("button[type='submit']");
 const log = (w: VueWrapper) => w.get("[role='log']");
 const status = (w: VueWrapper) => w.get("p.sr-only[role='status']");
@@ -742,5 +743,50 @@ describe("propuesta del asistente en el chat", () => {
     expect(new URL(request.url).pathname).toBe(`/api/pending-actions/${PROPOSAL_ID}`);
     expect(card(w).text()).toContain("Del servidor");
     expect(status(w).text()).toBe("");
+  });
+});
+
+describe("chat: adjuntar un documento", () => {
+  const attach = (w: VueWrapper) => w.find('[data-testid="attach-button"]');
+
+  it("no se ofrece sin suscripción, se sepa por el chat o por otra pantalla req('RN-12')", async () => {
+    const w = await mountChat();
+    expect(attach(w).exists()).toBe(true);
+    useQuotesStore().readOnly = true;
+    await flushPromises();
+    expect(attach(w).exists()).toBe(false);
+    useQuotesStore().readOnly = false;
+    useChatStore().problem = "subscription";
+    await flushPromises();
+    expect(attach(w).exists()).toBe(false);
+  });
+
+  it("lo que estaba a medio escribir sigue al volver, pero no tras cerrar sesión req('RF-CO-01') req('RNF-08')", async () => {
+    const w = await mountChat();
+    await input(w).setValue("Hazme un presupuesto");
+    w.unmount();
+    const chat = useChatStore();
+    expect(chat.draftToRestore).toBe("Hazme un presupuesto");
+    wrapper = mount(ChatView, {
+      attachTo: document.body,
+      global: {
+        plugins: [
+          createRouter({
+            history: createMemoryHistory(),
+            routes: [
+              { path: "/", component: ChatView },
+              { path: "/facturas", name: "invoices", component: { template: "<div />" } },
+              { path: "/documentos", name: "documents", component: { template: "<div />" } },
+            ],
+          }),
+        ],
+      },
+    });
+    await flushPromises();
+    expect((input(wrapper).element as HTMLInputElement).value).toBe("Hazme un presupuesto");
+    useSessionStore().user = null;
+    wrapper.unmount();
+    wrapper = null;
+    expect(chat.draftToRestore).toBeNull();
   });
 });
