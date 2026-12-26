@@ -3,27 +3,28 @@
 // obligatorio y ya viene escrito, y la descripción (E4). Para cambiar las cantidades, «Empezar de
 // nuevo», que borra el borrador. Se emite con la misma hoja que el resto, que dice además qué
 // pasará con el dinero (`balance_after`).
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from "vue";
+import { computed, nextTick, ref, useId } from "vue";
 import { useI18n } from "vue-i18n";
-import { onBeforeRouteLeave, RouterLink, useRouter } from "vue-router";
+import { RouterLink, useRouter } from "vue-router";
 import { PROBLEM, problemMessageKey } from "@/api/problem";
 import AmountTable, { type AmountRow } from "@/components/base/AmountTable.vue";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseBadge from "@/components/base/BaseBadge.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
-import LinkButton from "@/components/base/LinkButton.vue";
 import MissingDataPanel from "@/components/base/MissingDataPanel.vue";
 import MoreMenu from "@/components/base/MoreMenu.vue";
-import StickyBar from "@/components/base/StickyBar.vue";
-import CustomerSheet, { type CustomerField } from "@/features/customers/CustomerSheet.vue";
+import LeaveSheet from "@/components/editor/LeaveSheet.vue";
+import { useLeaveGuard } from "@/components/editor/useLeaveGuard";
+import CustomerSheet from "@/features/customers/CustomerSheet.vue";
 import DemoEnterSheet from "@/features/demo/DemoEnterSheet.vue";
 import { useQuotesStore } from "@/stores/quotes";
-import { useSessionStore } from "@/stores/session";
 import { deleteInvoiceDraft, saveCorrectiveDraft, type Invoice } from "./api";
 import InvoiceTotals from "./InvoiceTotals.vue";
+import IssueAlerts from "./IssueAlerts.vue";
+import IssueBar from "./IssueBar.vue";
 import IssueSheet from "./IssueSheet.vue";
-import { useIssue } from "./useIssue";
+import { useIssueFlow } from "./useIssueFlow";
 
 const props = defineProps<{ invoice: Invoice }>();
 const emit = defineEmits<{ refresh: [] }>();
@@ -31,12 +32,10 @@ const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
 const router = useRouter();
 const store = useQuotesStore();
-const session = useSessionStore();
 const uid = useId();
 
 const current = ref<Invoice>(props.invoice);
 const inv = computed(() => current.value);
-const issue = useIssue(() => current.value.id);
 const reason = ref(props.invoice.correction?.reason ?? "");
 const description = ref(props.invoice.description ?? "");
 const saveState = ref<"saved" | "saving" | "error">("saved");
@@ -44,11 +43,9 @@ const conflict = ref(false);
 const actionError = ref("");
 const busy = ref(false);
 const sheet = ref<"restart" | "demo" | "leave" | null>(null);
-const customerSheet = ref<{ focus?: CustomerField } | null>(null);
 const reasonError = ref("");
 const reasonEl = ref<HTMLTextAreaElement | null>(null);
 
-const canIssue = computed(() => session.user?.can_issue === true);
 const rectified = computed(() => inv.value.correction?.rectified ?? []);
 const rows = computed<AmountRow[]>(() =>
   inv.value.lines.map((l) => ({
@@ -64,19 +61,24 @@ const rows = computed<AmountRow[]>(() =>
 const menuItems = computed(() =>
   store.readOnly ? [] : [{ key: "restart", label: t("invoices.corrective.restart") }],
 );
-const backHere = computed(
-  () => router.resolve({ name: "invoice", params: { id: inv.value.id } }).fullPath,
-);
-const missingItems = computed(() =>
-  (issue.phase.value === "missing" ? (issue.summary.value?.missing ?? []) : []).map((key) => ({
-    key,
-    label: t(`invoices.missing.${key}`),
-  })),
-);
-
 const dirty = () =>
   reason.value.trim() !== (inv.value.correction?.reason ?? "") ||
   (description.value.trim() || null) !== inv.value.description;
+/** Se puede escribir y hay algo escrito sin guardar. */
+const pendingText = () => !conflict.value && !store.readOnly && dirty();
+
+const guard = useLeaveGuard({
+  sheet,
+  settled: () => !pendingText() || save(),
+  unsaved: pendingText,
+});
+const { issue, customerSheet, missingItems, confirmIssue, checkAgain, completeParty } =
+  useIssueFlow({
+    invoice: () => inv.value,
+    onConflict: () => (conflict.value = true),
+    onIssued: guard.release,
+    refresh: () => emit("refresh"),
+  });
 
 // El guardado en curso. Salir del campo y «Revisar y emitir» guardan a la vez: el segundo espera al
 // primero, para no mandar dos veces la misma `lock_version` (R8-F-02).
@@ -131,47 +133,8 @@ async function review() {
   await issue.review();
 }
 
-async function confirmIssue() {
-  const outcome = await issue.confirm();
-  if (!outcome) return;
-  if ("conflict" in outcome) {
-    conflict.value = true;
-    return;
-  }
-  leaving = true;
-  await router.push({
-    name: "invoice",
-    params: { id: outcome.issued.id },
-    query: { emitida: "1" },
-  });
-  emit("refresh");
-}
-
-async function checkAgain() {
-  const outcome = await issue.check();
-  if (outcome && "issued" in outcome) {
-    leaving = true;
-    await router.push({ name: "invoice", params: { id: outcome.issued.id } });
-    emit("refresh");
-  }
-}
-
 async function complete(key: string) {
-  switch (key) {
-    case "issuer_name":
-    case "issuer_tax_id":
-    case "issuer_address":
-      await router.push({ name: "profile", query: { campo: key, volver: backHere.value } });
-      return;
-    case "recipient_tax_id":
-      customerSheet.value = { focus: "taxId" };
-      return;
-    case "recipient_address":
-      customerSheet.value = { focus: "address" };
-      return;
-    default:
-      reasonEl.value?.focus();
-  }
+  if (!(await completeParty(key))) reasonEl.value?.focus();
 }
 
 async function onCustomerSaved() {
@@ -192,40 +155,11 @@ async function restart() {
     return;
   }
   const first = rectified.value[0];
-  leaving = true;
+  guard.release();
   await router.push(
     first ? { name: "invoice-correct", params: { id: first.invoice_id } } : { name: "invoices" },
   );
 }
-
-// --- Salir con cambios sin guardar (R8-F-09) ---------------------------------------------------
-
-// Ya emitida o borrada: no queda nada que guardar.
-let leaving = false;
-let leaveResolve: ((leave: boolean) => void) | null = null;
-
-function askLeave(): Promise<boolean> {
-  sheet.value = "leave";
-  return new Promise((resolve) => {
-    leaveResolve = resolve;
-  });
-}
-function answerLeave(leave: boolean) {
-  sheet.value = null;
-  leaveResolve?.(leave);
-  leaveResolve = null;
-}
-async function canLeave(): Promise<boolean> {
-  if (leaving || conflict.value || store.readOnly || !dirty()) return true;
-  return (await save()) || askLeave();
-}
-onBeforeRouteLeave(canLeave);
-
-function onBeforeUnload(event: BeforeUnloadEvent) {
-  if (!leaving && !conflict.value && !store.readOnly && dirty()) event.preventDefault();
-}
-onMounted(() => window.addEventListener("beforeunload", onBeforeUnload));
-onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload));
 </script>
 
 <template>
@@ -292,22 +226,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
       tone="danger"
       :title="issue.error.value"
     />
-    <BaseAlert
-      v-if="issue.phase.value === 'checking'"
-      tone="info"
-      :title="t('invoices.issue.checking')"
-    />
-    <BaseAlert
-      v-if="issue.phase.value === 'unknown'"
-      tone="warning"
-      :title="t('invoices.issue.checkFailed')"
-    >
-      <template #actions>
-        <BaseButton variant="secondary" @click="checkAgain">
-          {{ t("invoices.issue.checkAgain") }}
-        </BaseButton>
-      </template>
-    </BaseAlert>
+    <IssueAlerts :phase="issue.phase.value" @check="checkAgain" />
     <MissingDataPanel
       :title="t('invoices.missing.title')"
       :note="t('invoices.missing.none')"
@@ -365,46 +284,13 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
       <InvoiceTotals :invoice="inv" />
     </section>
 
-    <StickyBar :label="t('invoices.editor.previewBar')" class="lg:mt-6">
-      <div class="flex w-full flex-col gap-2">
-        <div class="flex flex-wrap justify-end gap-2">
-          <LinkButton :to="{ name: 'invoice-pdf', params: { id: inv.id } }" variant="secondary">
-            {{ t("invoices.editor.preview") }}
-          </LinkButton>
-          <BaseButton
-            v-if="canIssue && !store.readOnly"
-            size="lg"
-            :loading="issue.phase.value === 'loading'"
-            :disabled="
-              conflict || issue.phase.value === 'checking' || issue.phase.value === 'unknown'
-            "
-            data-testid="review-issue"
-            @click="review"
-          >
-            {{ t("invoices.editor.review") }}
-          </BaseButton>
-          <BaseButton
-            v-else-if="!store.readOnly"
-            variant="fiscal"
-            size="lg"
-            disabled
-            :aria-describedby="`${uid}-cannot-issue`"
-          >
-            {{ t("invoices.issue.title") }}
-          </BaseButton>
-        </div>
-        <p
-          v-if="!canIssue && !store.readOnly"
-          :id="`${uid}-cannot-issue`"
-          class="flex flex-wrap items-center justify-end gap-2 text-sm text-text"
-        >
-          {{ t("invoices.editor.cannotIssue") }}
-          <BaseButton variant="ghost" @click="sheet = 'demo'">
-            {{ t("invoices.editor.goDemo") }}
-          </BaseButton>
-        </p>
-      </div>
-    </StickyBar>
+    <IssueBar
+      :invoice-id="inv.id"
+      :phase="issue.phase.value"
+      :blocked="conflict"
+      @review="review"
+      @demo="sheet = 'demo'"
+    />
 
     <IssueSheet
       v-if="
@@ -429,15 +315,7 @@ onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload)
       @confirm="restart"
       @cancel="sheet = null"
     />
-    <ConfirmSheet
-      v-if="sheet === 'leave'"
-      :title="t('quotes.editor.leave.title')"
-      :body="t('quotes.editor.leave.body')"
-      :confirm-label="t('quotes.editor.leave.leave')"
-      :cancel-label="t('quotes.editor.leave.stay')"
-      @confirm="answerLeave(true)"
-      @cancel="answerLeave(false)"
-    />
+    <LeaveSheet v-if="sheet === 'leave'" @answer="guard.answer" />
     <DemoEnterSheet v-if="sheet === 'demo'" @close="sheet = null" />
     <CustomerSheet
       v-if="customerSheet"

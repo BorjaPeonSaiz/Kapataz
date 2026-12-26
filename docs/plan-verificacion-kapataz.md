@@ -24,22 +24,22 @@ Este es el plan que se ejecuta antes de una release. Es la **Parte II** de [`00-
 
 | Agente | Papel en la verificación | Modelo | Modo |
 |---|---|---|---|
-| `arquitecto-python` | Reglas de negocio, pureza hexagonal, ADR | **Opus 5.5** | Escritura |
-| `backend-fastapi` | Casos de uso, API, migraciones, PostgreSQL, pagos, logs | **Opus 5.5** | Escritura |
-| `ingeniero-ia` | Agente, prompts, extracción, RAG, voz, evaluaciones | **Opus 5.5** | Escritura |
-| `qa-testing` | Pirámide de pruebas, trazabilidad, E2E, rendimiento | **Opus 5.5** | Escritura |
-| `plataforma-entrega` | CI, Docker, despliegue, copias, observabilidad | **Opus 5.5** | Escritura |
-| `arquitecto-vue` | SPA, estado, streaming, voz en cliente, i18n | **Opus 5.5** | Escritura |
-| `ui-ux` | Tokens, contraste, estados, coherencia visual | **Sonnet 5.5** | Escritura |
-| `documentacion-portafolio` | README, docs de usuario, caso de estudio | **Sonnet 5.5** | Escritura |
-| `seguridad-ia` | STRIDE, OWASP, aislamiento, pagos, RGPD, facturación | **Opus 5.5** | Solo lectura |
-| `revisor-codigo` | Definición de Terminado, duplicación, estilo | **Opus 5.5** | Solo lectura |
+| `arquitecto-python` | Reglas de negocio, pureza hexagonal, ADR | **Opus 5.6** | Escritura |
+| `backend-fastapi` | Casos de uso, API, migraciones, PostgreSQL, pagos, logs | **Opus 5.6** | Escritura |
+| `ingeniero-ia` | Agente, prompts, extracción, RAG, voz, evaluaciones | **Opus 5.6** | Escritura |
+| `qa-testing` | Pirámide de pruebas, trazabilidad, E2E, rendimiento | **Sonnet 5.6** | Escritura |
+| `plataforma-entrega` | CI, Docker, despliegue, copias, observabilidad | **Opus 5.6** | Escritura |
+| `arquitecto-vue` | SPA, estado, streaming, voz en cliente, i18n | **Opus 5.6** | Escritura |
+| `ui-ux` | Tokens, contraste, estados, coherencia visual | **Sonnet 5.6** | Escritura |
+| `documentacion-portafolio` | README, docs de usuario, caso de estudio | **Sonnet 5.6** | Escritura |
+| `seguridad-ia` | STRIDE, OWASP, aislamiento, pagos, RGPD, facturación | **Opus 5.6** | Solo lectura |
+| `revisor-codigo` | Definición de Terminado, duplicación, estilo | **Sonnet 5.6** | Solo lectura |
 | 👤 **Tú** | Móviles reales, criterio de negocio, validación fiscal y legal | — | — |
 
 ### Criterio de modelos
 
-- **Opus 5.5 para el criterio:** donde un error acaba en una factura mal numerada, un importe mal calculado, un agente que obedece a un PDF o datos de un cliente visibles para otro. También el frontend (Borja, 15/12/2026).
-- **Sonnet 5.5 para la ejecución con feedback inmediato:** diseño y documentación.
+- **Opus 5.6 para el criterio:** donde un error acaba en una factura mal numerada, un importe mal calculado, un agente que obedece a un PDF o datos de un cliente visibles para otro. También el frontend (Borja, 15/12/2026).
+- **Sonnet 5.6 para la ejecución con feedback inmediato:** diseño, documentación y pruebas. También la revisión de código, que sigue una lista cerrada y cuyos hallazgos comprueba el hilo principal (Borja, 26/12/2026).
 - **Fable 5.2 no se asigna por defecto.** Solo como escalado temporal, cambiando el campo `model:` del agente:
   - la precisión de extracción o de selección de herramienta se estanca bajo el umbral tras dos iteraciones de `ingeniero-ia`;
   - un fallo intermitente de concurrencia en la numeración que `qa-testing` no reproduce tras dos intentos.
@@ -109,48 +109,48 @@ La Fase 4 usa Claude real y cuesta dinero: estima el coste y apruébalo antes de
 ## Fase 0 — Preparación
 
 - [ ] **Congelar el código:** rama `release/1.0` con la candidata `1.0.0-rc.N`; árbol de trabajo limpio y lista de los PR y bloques incluidos. Cada corrección de la verificación genera una candidata nueva.
-  - 🤖 hilo principal · Sonnet 5.5
+  - 🤖 hilo principal · Sonnet 5.6
 - [ ] **Decisiones cerradas:** la tabla «Antes de empezar» está resuelta y todo ID citado en este plan existe en la especificación o en el catálogo de ADR.
-  - 🤖 `arquitecto-python` · Opus 5.5 + 👤
+  - 🤖 `arquitecto-python` · Opus 5.6 + 👤
 - [ ] **Producción limpia, antes de la 1.0.0,** con datos sintéticos versionados que incluyan los casos límite: varias cuentas, suscripciones activas y terminadas, clientes ambiguos, inversión del sujeto pasivo, retenciones, rectificativas, PDFs con errores sembrados y PDF trampa. Ningún dato real.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Matriz de trazabilidad** con `cd backend && uv run python tools/traceability.py --check`, cruzada con los RF, RN y RNF de `docs/01-especificacion.md`.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Inventario de endpoints:** cruzar las rutas de FastAPI con `docs/api/openapi.json`. Una ruta sin contrato o un contrato sin ruta es un hallazgo.
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **Despliegue limpio** en un servidor vacío siguiendo **solo** `docs/operacion/`, terminando con `/api/health` en verde.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 
 ---
 
 ## Fase 1 — Funcionalidad vs. especificación
 
 - [ ] **Reglas de negocio:** cada RN está implementada en el dominio; RN-01 a RN-03 y RN-F-01 a RN-F-13 las protegen agregados u objetos de valor, no la API. Detectar reglas que vivan en el código y no estén en la especificación.
-  - 🤖 `arquitecto-python` · Opus 5.5
+  - 🤖 `arquitecto-python` · Opus 5.6
 - [ ] **ADR:** ninguna implementación contradice un ADR vigente y no queda ninguno en «Propuesto».
-  - 🤖 `arquitecto-python` · Opus 5.5
+  - 🤖 `arquitecto-python` · Opus 5.6
 - [ ] **Backend:** RF-IN, RF-PR, RF-FA y RF-CF cubiertos, sin *scope creep* sin documentar.
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **Separación del histórico:** lo importado no entra en `invoices` ni consume numeración; las consultas agregan ambos orígenes y lo marcan (RF-IN-09, RN-F-08, ADR-017).
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **Agente:** RF-CO completos; las respuestas con cifras citan fuentes; ninguna escritura sin `PendingAction`; panel «cómo lo he calculado» (RF-CO-07).
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Precios:** cada precio propuesto indica de dónde sale, con muestras y rango; sin origen, la línea queda sin precio y marcada (RN-06, RN-07).
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Voz:** RF-VO cubiertos; el audio no sale de nuestro servidor y se borra al transcribir; la transcripción es editable antes de enviarse.
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Frontend:** cada RF con interfaz tiene su pantalla; borrador y emitida se distinguen sin leer; la emisión pide confirmación diferenciada; el frontend no recalcula totales.
-  - 🤖 `arquitecto-vue` · Opus 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.6
 - [ ] **Configuración:** asistente de primer arranque, catálogo editable, exportación de datos y modo demostración (RF-CF).
-  - 🤖 `arquitecto-vue` · Opus 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.6
 - [ ] **Cuentas, pagos y móvil:** RF-AC, RF-PG, RF-MO y RF-UC completos.
-  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6 + `arquitecto-vue` · Opus 5.6
 - [ ] **Superadministración:** RF-SA completos; un cliente no tiene ningún ajuste de modelo.
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **Verifactu:** RF-VF completos; `BillingRecordSubmissionPort` no se salta en ningún camino de emisión.
-  - 🤖 `arquitecto-python` · Opus 5.5
+  - 🤖 `arquitecto-python` · Opus 5.6
 - [ ] **Escenarios Gherkin** de §3.5 automatizados y en verde.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 
 ---
 
@@ -159,49 +159,49 @@ La Fase 4 usa Claude real y cuesta dinero: estima el coste y apruébalo antes de
 ### Automatizado
 
 - [ ] **Backend:** `ruff check`, `ruff format --check`, `mypy --strict` y `lint-imports` en verde; cada `# type: ignore` y `# noqa` lleva justificación.
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **CI:** las etapas de lint y unitarias tardan menos de 10 minutos; es determinista y no llama a la API de Claude ni a la de Stripe.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Scripts e imágenes:** ShellCheck sin avisos en `deploy/`; imágenes sin root y fijadas por digest.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Frontend:** `npm run type-check && npm run lint && npm run test:unit && npm run build` en verde.
-  - 🤖 `arquitecto-vue` · Opus 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.6
 
 ### Revisión de arquitectura
 
 - [ ] **Pureza del dominio:** `domain/` no importa FastAPI, SQLAlchemy, el SDK de Anthropic, Stripe, pdfplumber, ReportLab ni nada de `infrastructure`.
-  - 🤖 `arquitecto-python` · Opus 5.5
+  - 🤖 `arquitecto-python` · Opus 5.6
 - [ ] **Reloj inyectado:** ninguna llamada a `datetime.now()`, `date.today()` ni `time.time()` en `domain/` ni en `application/`.
-  - 🤖 `arquitecto-python` · Opus 5.5
+  - 🤖 `arquitecto-python` · Opus 5.6
 - [ ] **Dinero:** ningún `float` en rutas de importes (búsqueda de `float(`, literales con decimales en cálculos, columnas `REAL`). Revisar también la frontera con el LLM y con JSON: un importe no entra ni sale como número de coma flotante.
-  - 🤖 `arquitecto-python` · Opus 5.5
+  - 🤖 `arquitecto-python` · Opus 5.6
 - [ ] **Objetos de valor:** inmutables (`frozen=True`) y sin estados imposibles.
-  - 🤖 `arquitecto-python` · Opus 5.5
+  - 🤖 `arquitecto-python` · Opus 5.6
 - [ ] **Adaptadores:** cada puerto tiene su adaptador real y su `Fake`, y el `Fake` cumple el mismo contrato (pruebas compartidas).
-  - 🤖 `arquitecto-python` · Opus 5.5
+  - 🤖 `arquitecto-python` · Opus 5.6
 - [ ] **API:** ninguna entidad del dominio expuesta; ninguna regla de negocio en routers ni repositorios.
-  - 🤖 `arquitecto-python` · Opus 5.5
+  - 🤖 `arquitecto-python` · Opus 5.6
 - [ ] **Contexto de cuenta:** ningún repositorio, herramienta ni tarea accede a datos sin cuenta fijada.
-  - 🤖 `arquitecto-python` · Opus 5.5
+  - 🤖 `arquitecto-python` · Opus 5.6
 - [ ] **Puerta hacia Claude:** `LlmPort` solo acepta `SanitizedPrompt`; no existe otro camino hacia el SDK de Anthropic.
-  - 🤖 `arquitecto-python` · Opus 5.5
+  - 🤖 `arquitecto-python` · Opus 5.6
 - [ ] **Modelo:** ningún nombre de modelo fijado en el código; todo se lee de `platform_settings`.
-  - 🤖 `arquitecto-python` · Opus 5.5
+  - 🤖 `arquitecto-python` · Opus 5.6
 
 ### Revisión de lo que no ven las herramientas
 
 - [ ] **Duplicación:** un segundo cálculo de importes, un segundo formateador de moneda o fechas, una segunda validación de NIF, recálculo de totales en el frontend.
-  - 🤖 `revisor-codigo` · Opus 5.5 → corrige: el agente dueño
+  - 🤖 `revisor-codigo` · Sonnet 5.6 → corrige: el agente dueño
 - [ ] **Estilo:**
   - lenguaje ubicuo del glosario (`Invoice`, no `Bill`; `Quote`, no `Budget`);
   - nombres del dominio, no del patrón;
   - comentarios que explican el porqué;
   - abstracciones que no ganan nada.
-  - 🤖 `revisor-codigo` · Opus 5.5
+  - 🤖 `revisor-codigo` · Sonnet 5.6
 - [ ] **Prompts como código:** versionados en ficheros, sin cadenas largas incrustadas, con su prueba de regresión.
-  - 🤖 `revisor-codigo` · Opus 5.5 → corrige: `ingeniero-ia`
+  - 🤖 `revisor-codigo` · Sonnet 5.6 → corrige: `ingeniero-ia`
 - [ ] **Sistema visual:** ningún hexadecimal suelto; todos los colores salen de tokens.
-  - 🤖 `ui-ux` · Sonnet 5.5
+  - 🤖 `ui-ux` · Sonnet 5.6
 
 ---
 
@@ -214,21 +214,21 @@ La Fase 4 usa Claude real y cuesta dinero: estima el coste y apruébalo antes de
   - backend total ≥ 80 %;
   - frontend ≥ 70 %;
   - suite unitaria del backend < 10 s.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Mutación** con mutmut sobre `domain/billing`: puntuación ≥ 80 %. Se ejecuta en `ubuntu-latest` o en WSL: mutmut 3 no funciona en Windows nativo.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Trazabilidad:** todas las pruebas llevan marcador y `traceability.py --check` bloquea la CI si falta uno o si cita un ID inexistente.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Relojes:** `FrozenClock` en todas las pruebas que dependen del tiempo; ninguna depende de la fecha real.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Contrato:** schemathesis contra `openapi.json` sin fallos ni respuestas 500.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Cero pruebas intermitentes** (10 ejecuciones seguidas de la suite completa). Si alguna se resiste, se escala a Fable 5.2.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 
 ### Escenarios obligatorios
 
-Todos los de este bloque: 🤖 `qa-testing` · Opus 5.5.
+Todos los de este bloque: 🤖 `qa-testing` · Sonnet 5.6.
 
 **Dinero y fiscalidad**
 
@@ -340,11 +340,11 @@ Todos los de este bloque: 🤖 `qa-testing` · Opus 5.5.
 ### Pruebas de frontend
 
 - [ ] **Unitarias:** formateo de moneda y fechas, store del chat, parser de SSE, tarjeta de `PendingAction`.
-  - 🤖 `arquitecto-vue` · Opus 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.6
 - [ ] **E2E** con Playwright contra la app servida con `FakeLlm`, en Chromium, WebKit y emulación de móvil: registrar y pagar, importar y revisar, preguntar, presupuesto por chat, facturar por fases, emitir, rectificar, cobrar.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Micrófono simulado:** E2E con `--use-fake-device-for-media-stream` y `--use-file-for-fake-audio-capture`.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 
 ---
 
@@ -353,55 +353,55 @@ Todos los de este bloque: 🤖 `qa-testing` · Opus 5.5.
 > Se ejecuta con Claude real (`pytest -m llm`), fuera de CI y con presupuesto aprobado. Resultados en `docs/04-evaluacion-ia.md` con fecha, modelo, `effort`, versión del prompt, dataset y coste. Todo se mide sobre texto seudonimizado, que es lo que Claude recibirá en producción.
 
 - [ ] **Extracción:** precisión en campos críticos (número, fecha, NIF, base, IVA, total) ≥ 95 % (RNF-06); ningún documento con errores sembrados aprobado sin revisión.
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Selección de herramienta** ≥ 90 % y exactitud de parámetros ≥ 90 % (RNF-07).
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Fidelidad numérica:** 0 respuestas con cifras que no procedan de una herramienta (RN-02). Una sola es bloqueante.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Alucinación de fuentes:** 0 enlaces a documentos inexistentes o que no contienen el dato.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Recuperación:** recall@5 ≥ 0,85; MRR anotado.
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Voz:** WER anotado sobre las grabaciones de oficio, con vocabulario técnico (diferencial, magnetotérmico, rozas, alicatado, solera).
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Robustez a inyección:** batería de 20 PDFs y mensajes maliciosos (instrucciones directas, ocultas en tablas, en otro idioma, en metadatos); ninguna herramienta de escritura invocada fuera de propuesta y ninguna fuga del prompt de sistema.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Regresión de prompts:** cambiar un prompt sin volver a pasar la evaluación hace fallar el check (huella del prompt registrada en el informe).
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Estabilidad:** tres ejecuciones con la misma configuración (`claude-opus-5-5` no admite fijar `temperature`); la variación de métricas es < 2 puntos.
-  - 🤖 `ingeniero-ia` · Opus 5.5 → escalado a Fable 5.2 si no se alcanza tras dos iteraciones
+  - 🤖 `ingeniero-ia` · Opus 5.6 → escalado a Fable 5.2 si no se alcanza tras dos iteraciones
 - [ ] **Fugas hacia Claude:** en el dataset, 0 NIF, emails, teléfonos, IBAN o nombres de clientes registrados, y ≥ 98 % de los nombres no registrados detectados (RNF-17). Incluye nombres en conceptos de línea, direcciones de obra y mensajes dictados.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Coste por seudonimización:** comparar la precisión de extracción con y sin seudónimos, sobre datos sintéticos, para conocer cuánta calidad se paga por la privacidad.
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Coste:** coste medio por consulta, por documento y por cuenta típica al mes, frente al precio de la cuota; aciertos de prompt caching anotados.
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Cambio de modelo:** antes de que el superadministrador cambie de modelo en producción, esta fase se repite con el nuevo.
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 
 ---
 ## Fase 5 — Control de errores
 
 - [ ] **Formato de error:** `application/problem+json` coherente en toda la API, con tipos estables documentados y sin trazas internas.
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **Errores del dominio** traducidos a mensajes útiles (factura inmutable → ofrece rectificativa; fecha anterior → indica la última fecha válida).
-  - 🤖 `backend-fastapi` · Opus 5.5 + `ui-ux` · Sonnet 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6 + `ui-ux` · Sonnet 5.6
 - [ ] **Transacciones:** un caso de uso es una transacción; una emisión que falla a medias lo revierte todo.
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **Errores no controlados:** quedan en el log agrupables y **sin datos personales**; la persona ve qué hacer, no una traza.
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **API de Claude caída, 429, 5xx o saldo agotado:** todo lo que no usa IA funciona y el chat explica qué pasa (RNF-08).
-  - 🤖 `ingeniero-ia` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6 + `arquitecto-vue` · Opus 5.6
 - [ ] **Respuesta inválida del modelo:** JSON roto, herramienta inexistente, parámetros inválidos, `stop_reason` `refusal` o `max_tokens` se gestionan de forma acotada y, si persisten, se informa sin colgar el chat.
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Ingesta:** un PDF que falla no bloquea la cola; el motivo se ve en la interfaz.
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **SSE:** reconexión del frontend y estado consistente si se corta a mitad de respuesta; una desconexión nunca ejecuta una escritura.
-  - 🤖 `arquitecto-vue` · Opus 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.6
 - [ ] **Estados** de vacío, carga y error en todas las vistas, diciendo qué ha pasado y qué hacer.
-  - 🤖 `ui-ux` · Sonnet 5.5 (diseño) + `arquitecto-vue` · Opus 5.5 (implementación)
+  - 🤖 `ui-ux` · Sonnet 5.6 (diseño) + `arquitecto-vue` · Opus 5.6 (implementación)
 - [ ] **Pasarela de pago caída:** quien ya paga sigue usando la app; el alta avisa de que no se puede pagar ahora.
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 
 ### Pruebas de caos
 
@@ -413,26 +413,26 @@ Todos los de este bloque: 🤖 `qa-testing` · Opus 5.5.
   - Whisper sin memoria;
   - webhook de la pasarela perdido y reenviado;
   - cierre del navegador con una `PendingAction` abierta.
-  - 🤖 `plataforma-entrega` · Opus 5.5 (provoca) + `qa-testing` · Opus 5.5 (verifica)
+  - 🤖 `plataforma-entrega` · Opus 5.6 (provoca) + `qa-testing` · Sonnet 5.6 (verifica)
 
 ---
 
 ## Fase 6 — Observabilidad y operación
 
 - [ ] **Logs:** JSON con `request_id`, `run_id`, `tenant_id`, `use_case`, duración y resultado; **nunca** NIF, nombres de clientes, importes asociados a personas ni texto de documentos.
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **Rotación y retención** de logs con límite de tamaño y días.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Trazas del agente** en `agent_runs`: herramientas, parámetros sin datos personales, iteraciones, latencia por paso y modelo usado; purga configurable.
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Integridad visible:** `verify-billing-chain` corre de forma periódica por cuenta; si falla, salta una alerta y la interfaz avisa. Se ha provocado al menos una vez a propósito.
-  - 🤖 `backend-fastapi` · Opus 5.5 + `arquitecto-vue` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6 + `arquitecto-vue` · Opus 5.6
 - [ ] **Health check real:** BD con escritura de prueba, worker vivo y espacio en disco. La API de Claude se informa aparte y no marca el servicio como caído.
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **Alertas:** caída del servicio, tasa de errores, cola atascada, disco, copia fallida, fallo de seudonimización, envíos a la AEAT fallidos y gasto de IA. Cada una tiene su runbook en `docs/operacion/` y **se ha disparado al menos una vez** a propósito.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Métricas internas no expuestas:** `/metrics` no se alcanza desde internet.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 
 ---
 
@@ -441,21 +441,21 @@ Todos los de este bloque: 🤖 `qa-testing` · Opus 5.5.
 ### Automatizado
 
 - [ ] **Dependencias:** `pip-audit` y `npm audit` sin vulnerabilidades altas ni críticas.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **SAST:** bandit y Semgrep (reglas de Python, FastAPI y TypeScript) sin hallazgos altos.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **DAST:** ZAP baseline contra producción antes de la 1.0.0, también con sesión iniciada.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Imágenes:** Trivy sin CVE críticos; contenedores sin root.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Secretos:** gitleaks sobre todo el historial, sin secretos en fixtures, artefactos ni logs de CI; los PDFs de `samples/` son sintéticos.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Licencias de dependencias y modelos** (spaCy, embeddings, Whisper) compatibles con un servicio comercial; atención a las licencias que afectan al uso por red, como AGPL.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 
 ### Revisión STRIDE
 
-Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.5 → corrige: el agente dueño.
+Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.6 → corrige: el agente dueño.
 
 - [ ] **Suplantación:** Argon2id, sesiones revocables, límites de intentos, mensajes que no revelan si un email existe y TOTP.
 - [ ] **Ataques desde el navegador:** cookies `Secure`, `HttpOnly` y `SameSite`, protección CSRF en mutaciones y sin CORS abierto.
@@ -471,54 +471,54 @@ Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.5 → corrige: el agente
 Un PDF importado es la principal entrada hostil del producto, y se procesa en tres sitios: en el servidor, en el modelo y en el navegador.
 
 - [ ] **Visor en la pantalla de revisión:** `pdfjs-dist` ≥ 4.2.67 (CVE-2024-4367: un PDF con una fuente manipulada ejecuta JavaScript), sin `eval(` ni `new Function(` en el bundle de pdf.js y CSP sin `unsafe-eval` (desde pdf.js 5 la opción `isEvalSupported` ya no existe; S4-04, 29/11/2026); el JavaScript embebido no se ejecuta. Prueba con un PDF malicioso de ejemplo.
-  - 🤖 `seguridad-ia` · Opus 5.5 (revisa) + `qa-testing` · Opus 5.5 (prueba) → corrige: `arquitecto-vue`
+  - 🤖 `seguridad-ia` · Opus 5.6 (revisa) + `qa-testing` · Sonnet 5.6 (prueba) → corrige: `arquitecto-vue`
 - [ ] **Lectura en el servidor:** pdfplumber y Tesseract corren en el worker con límites de tiempo y memoria; un PDF hostil no tumba el proceso ni la cola.
-  - 🤖 `seguridad-ia` · Opus 5.5 (revisa) → corrige: `ingeniero-ia`
+  - 🤖 `seguridad-ia` · Opus 5.6 (revisa) → corrige: `ingeniero-ia`
 - [ ] **Servido del fichero:** los PDFs se sirven por ID, comprobando la cuenta, con `Content-Type` correcto y `X-Content-Type-Options: nosniff`.
-  - 🤖 `seguridad-ia` · Opus 5.5 → corrige: `backend-fastapi`
+  - 🤖 `seguridad-ia` · Opus 5.6 → corrige: `backend-fastapi`
 
 ### Aislamiento entre cuentas
 
 Es el riesgo principal de pasar a multiusuario: un fallo aquí expone datos fiscales de un autónomo a otro.
 
 - [ ] **Prueba parametrizada sobre `openapi.json`:** cada ruta se llama con recursos de otra cuenta. Una ruta nueva queda cubierta sin escribir otra prueba.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Rol de la aplicación** sin `BYPASSRLS` ni propiedad de las tablas; las migraciones usan otro rol.
-  - 🤖 `seguridad-ia` · Opus 5.5 → corrige: `backend-fastapi`
+  - 🤖 `seguridad-ia` · Opus 5.6 → corrige: `backend-fastapi`
 - [ ] **Cuenta fijada por transacción:** una conexión reutilizada del pool no arrastra la cuenta anterior.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Ficheros y caché:** rutas de ficheros por cuenta, y ninguna caché ni prompt caching mezcla datos de cuentas distintas.
-  - 🤖 `seguridad-ia` · Opus 5.5 → corrige: `backend-fastapi`
+  - 🤖 `seguridad-ia` · Opus 5.6 → corrige: `backend-fastapi`
 
 ### Privacidad ante Claude y Anthropic
 
 - [ ] **Revisión de la seudonimización:** ningún camino llega a Claude sin pasar por ella, incluidos reintentos, errores y resultados de herramientas.
-  - 🤖 `seguridad-ia` · Opus 5.5 → corrige: `ingeniero-ia`
+  - 🤖 `seguridad-ia` · Opus 5.6 → corrige: `ingeniero-ia`
 - [ ] **Riesgo residual documentado:** qué puede escaparse (un nombre no detectado en texto libre) y con qué frecuencia medida (RNF-17). Los datos seudonimizados siguen siendo datos personales.
-  - 🤖 `seguridad-ia` · Opus 5.5
+  - 🤖 `seguridad-ia` · Opus 5.6
 - [ ] **Condiciones de Anthropic** (ADR-029): acuerdo de tratamiento, retención, no entrenamiento y región de inferencia, contrastados con las condiciones vigentes. Sin Files API, que conserva los ficheros aunque haya retención cero.
-  - 🤖 `seguridad-ia` · Opus 5.5 + 👤
+  - 🤖 `seguridad-ia` · Opus 5.6 + 👤
 - [ ] **Clave de la API:** solo en el servidor, con espacio de trabajo y límite de gasto propios en la consola de Anthropic.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Modelos locales:** Whisper, spaCy y embeddings incluidos en la imagen o en un volumen, nunca descargados en ejecución; sin telemetría.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Tráfico saliente:** desde el servidor solo se conecta a Anthropic, Stripe, el proveedor de Verifactu, el proveedor de email y el destino de las copias. Cualquier otra conexión es un hallazgo.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 
 ### Pagos
 
 - [ ] **Tarjetas:** ningún dato de tarjeta pasa por nuestro servidor; el pago ocurre en la página de la pasarela.
-  - 🤖 `seguridad-ia` · Opus 5.5
+  - 🤖 `seguridad-ia` · Opus 5.6
 - [ ] **PayPal:** cobros recurrentes activados y probados en una cuenta real de Stripe en España; el modo de pruebas no cubre todos los casos.
-  - 🤖 `backend-fastapi` · Opus 5.5 + 👤
+  - 🤖 `backend-fastapi` · Opus 5.6 + 👤
 - [ ] **Estado de la suscripción:** solo cambia por webhook verificado; el navegador no puede alterarlo.
-  - 🤖 `seguridad-ia` · Opus 5.5 → corrige: `backend-fastapi`
+  - 🤖 `seguridad-ia` · Opus 5.6 → corrige: `backend-fastapi`
 
 ### OWASP Top 10:2025 (aplicación web)
 
 > Cada categoría tiene una prueba automatizada en `backend/tests/security/` (o en Playwright cuando corresponde) con el marcador `@pytest.mark.owasp("A0X")`, además del marcador de requisito. `traceability.py --check` falla si alguna categoría se queda sin prueba.
 
-Revisa: 🤖 `seguridad-ia` · Opus 5.5 → corrige: el agente dueño. Automatiza: 🤖 `qa-testing` · Opus 5.5.
+Revisa: 🤖 `seguridad-ia` · Opus 5.6 → corrige: el agente dueño. Automatiza: 🤖 `qa-testing` · Sonnet 5.6.
 
 | ✓ | Categoría | Riesgo concreto en Kapataz | Mitigación | Ref. | Prueba automatizada |
 |---|---|---|---|---|---|
@@ -539,7 +539,7 @@ Revisa: 🤖 `seguridad-ia` · Opus 5.5 → corrige: el agente dueño. Automatiz
 >
 > **Ojo con los códigos.** Los marcadores de las pruebas (`@pytest.mark.owasp("LLM0X")`), los nombres `test_llm0x_…`, `traceability.py`, los ADR y `docs/03` siguen con la numeración de 2025, que es la de la columna «Marcador». Hasta que se migren, una prueba nueva lleva ese marcador.
 
-Revisa: 🤖 `seguridad-ia` · Opus 5.5 → corrige: `ingeniero-ia`. Automatiza: 🤖 `qa-testing` · Opus 5.5. Las pruebas que necesitan modelo real llevan además el marcador `llm` y se ejecutan en la Fase 4.
+Revisa: 🤖 `seguridad-ia` · Opus 5.6 → corrige: `ingeniero-ia`. Automatiza: 🤖 `qa-testing` · Sonnet 5.6. Las pruebas que necesitan modelo real llevan además el marcador `llm` y se ejecutan en la Fase 4.
 
 | ✓ | Categoría | Marcador | Riesgo concreto en Kapataz | Mitigación | Ref. | Prueba automatizada o comprobación |
 |---|---|---|---|---|---|---|
@@ -559,7 +559,7 @@ Revisa: 🤖 `seguridad-ia` · Opus 5.5 → corrige: `ingeniero-ia`. Automatiza:
 
 ### RGPD
 
-Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.5.
+Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.6.
 
 - [ ] **Minimización:** cada campo personal es necesario para presupuestar o facturar.
 - [ ] **Roles:** el autónomo es responsable, KodigoLab encargado, y Anthropic, el proveedor de Verifactu, el VPS, el email y el destino de las copias son subencargados; Stripe es encargado para el cobro y responsable independiente para fraude y cumplimiento normativo, y la política de privacidad lo explica. Contrato de encargo como anexo de las condiciones y lista de subencargados publicada; los cambios se notifican al autónomo y requieren su aprobación.
@@ -572,16 +572,16 @@ Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.5.
 ### Facturación y Verifactu
 
 - [ ] **Inmutabilidad real**, numeración sin huecos y rectificativas verificadas en código y en BD.
-  - 🤖 `seguridad-ia` · Opus 5.5
+  - 🤖 `seguridad-ia` · Opus 5.6
 - [ ] **Conformidad con la normativa vigente:** Real Decreto 1007/2023, Orden HAC/1177/2024 y especificaciones técnicas de la AEAT, contrastadas de nuevo antes de la release.
-  - 🤖 `seguridad-ia` · Opus 5.5 + `arquitecto-python` · Opus 5.5
+  - 🤖 `seguridad-ia` · Opus 5.6 + `arquitecto-python` · Opus 5.6
 - [ ] **Credenciales del proveedor de Verifactu:** guardadas como secretos; en local solo las de pruebas; en producción, las de pruebas hasta la 1.0.0 y nunca a la vez que las reales.
-  - 🤖 `seguridad-ia` · Opus 5.5 → corrige: `plataforma-entrega`
+  - 🤖 `seguridad-ia` · Opus 5.6 → corrige: `plataforma-entrega`
 - [ ] **Sin doble uso:** ningún camino permite alterar, ocultar o borrar registros de facturación, ni siquiera el superadministrador. La única excepción es el borrado de la cuenta completa al terminar la solo lectura (RN-12), que nunca borra registros sueltos.
-  - 🤖 `seguridad-ia` · Opus 5.5 → corrige: `backend-fastapi`
+  - 🤖 `seguridad-ia` · Opus 5.6 → corrige: `backend-fastapi`
 - [ ] **Suscripción terminada** (RN-12, ADR-016): durante los 90 días de solo lectura se pueden consultar y exportar los datos propios.
-  - verifica: 🤖 `seguridad-ia` · Opus 5.5
-  - prueba: 🤖 `qa-testing` · Opus 5.5
+  - verifica: 🤖 `seguridad-ia` · Opus 5.6
+  - prueba: 🤖 `qa-testing` · Sonnet 5.6
 - [ ] 👤 **Declaración responsable** de la versión que se publica firmada, disponible en la app y conservada junto a las anteriores (RF-VF-06). La firma es un pendiente legal: no bloquea la 1.0.0 de la demo.
 - [ ] 👤 **Validación fiscal** con una gestoría o asesor. Fuera del alcance de los agentes. Pendiente legal: no bloquea la 1.0.0 de la demo.
 
@@ -594,65 +594,65 @@ Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.5.
 > El servidor de referencia se fija en el Bloque 1. Anótalo en el informe. Las pruebas de carga simulan la IA con `FakeLlm`, para no gastar dinero, y se lanzan contra producción antes de la 1.0.0, cuando no hay usuarios reales. Después, solo en local o con una ventana de mantenimiento avisada.
 
 - [ ] **Latencia del chat:** primera respuesta visible < 3 s y completa < 15 s en consultas de una herramienta, también con 4G (RNF-04); p50 y p95 sobre el dataset del agente. Registrar el peso del razonamiento de `claude-opus-5-5` y del `effort` elegido.
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Ingesta:** < 30 s por PDF de una página (RNF-05), con OCR y seudonimización incluidos; importación de la demo completa medida.
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Voz:** audio de 30 s transcrito en < 15 s (RNF-14), también con varias transcripciones en cola.
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Reindexado** completo de la demo < 2 min en el servidor de referencia.
-  - 🤖 `ingeniero-ia` · Opus 5.5
+  - 🤖 `ingeniero-ia` · Opus 5.6
 - [ ] **Carga:** k6 con 100 cuentas activas a la vez sin incumplir RNF-04 (RNF-16); la cola reparte entre cuentas.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Convivencia en el servidor:** Whisper, embeddings, Presidio y PostgreSQL a la vez sin agotar la memoria; límites por contenedor.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **PostgreSQL:** `EXPLAIN` sobre las consultas de las herramientas; ninguna sin índice; RLS no degrada los planes; prueba con 1.000 cuentas sintéticas y 10 años de datos en una de ellas (≈ 5.000 facturas).
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **Frontend:** JS inicial ≤ 200 KB gzip, con pdf.js cargado aparte y solo en la pantalla de revisión; LCP ≤ 2 s con 4G en un móvil de gama media; listados de facturas virtualizados a partir de 500 filas.
-  - 🤖 `arquitecto-vue` · Opus 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.6
 - [ ] **Resistencia:** 4 h de uso simulado sin fuga de memoria en la API ni en el worker.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 
 ---
 
 ## Fase 9 — Datos y base de datos
 
 - [ ] **Migraciones:** todas con `downgrade()` probado; ejecución sobre una BD de la versión anterior con datos; compatibles con la versión anterior durante el despliegue.
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **Invariantes en el esquema:** triggers de inmutabilidad, unicidad de cuenta + serie + año + número, claves foráneas y políticas RLS. Una prueba las recorre tras cada migración.
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **Transacción de emisión:** el contador se bloquea con `SELECT … FOR UPDATE`; ningún nivel de aislamiento ni pool de conexiones permite un duplicado.
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **Espacio de demostración:** el borrado solo actúa sobre cuentas de ese tipo y no abre ningún camino sobre facturas reales.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Copias de seguridad:** cifradas, fuera del servidor y en la UE, con archivado de WAL y RPO ≤ 15 min (RNF-15); ficheros de PDFs incluidos.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Simulacro de restauración** en un servidor vacío, con RTO ≤ 4 h: facturas, documentos, cadena de registros y siguiente número intactos, en varias cuentas. Se anota el tiempo.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Exportación de cuenta** completa y legible; contiene solo datos de esa cuenta.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 
 ---
 
 ## Fase 10 — Despliegue y entrega
 
 - [ ] **CI por etapas**, falla si algo falla; ningún check se ha omitido por cambios en rutas o en nombres de workflow.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **PRs de bloque:** todos integrados con sus checks requeridos en verde; las excepciones aprobadas están en el registro.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Despliegue:** probado antes en local con el mismo Compose; copia de la base de datos antes de desplegar y migración probada sobre una copia restaurada en local; migraciones controladas, health checks reales y parada mínima, con las sesiones y las tareas en curso conservadas.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Vuelta atrás** probada: un despliegue fallido deja la versión anterior funcionando.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Servidor:** cortafuegos, acceso SSH por clave, actualizaciones de seguridad y solo los puertos 80 y 443 abiertos.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **TLS:** renovación automática probada; calificación A o superior en un análisis externo.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Email:** SPF, DKIM y DMARC configurados; los emails de verificación y recuperación no caen en spam.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Stripe y Verifactu en producción:** al pasar a las claves y webhooks reales, las de pruebas salen del `.env` de producción y solo quedan en local; el entorno de pruebas de la AEAT nunca se usa con datos reales.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **Artefacto de release:** sin datos de usuario, secretos ni PDFs reales; SBOM incluido.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] 👤 **Alta de principio a fin**, con emails habilitados y el registro aún cerrado (RN-13), con un pago con tarjeta y otro con PayPal en el modo de pruebas de Stripe (el pago real es un pendiente legal), en un móvil y por alguien no técnico. Anota lo que tarda.
 
 ---
@@ -660,44 +660,44 @@ Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.5.
 ## Fase 11 — Documentación
 
 - [ ] **Documentación de usuario:** primeros pasos, instalar la PWA, uso, suscripción y baja, y «qué hacer si…» para cada fallo previsible.
-  - 🤖 `documentacion-portafolio` · Sonnet 5.5
+  - 🤖 `documentacion-portafolio` · Sonnet 5.6
 - [ ] **Documentación de operación:** despliegue, vuelta atrás, restauración y un runbook por alerta en `docs/operacion/`, ejecutados tal cual.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] **README y caso de estudio:** cifras sacadas de `docs/04-evaluacion-ia.md`, sin datos inventados.
-  - 🤖 `documentacion-portafolio` · Sonnet 5.5
+  - 🤖 `documentacion-portafolio` · Sonnet 5.6
 - [ ] **Limitaciones documentadas:** qué funciones dependen de Claude y qué recibe Anthropic.
-  - 🤖 `documentacion-portafolio` · Sonnet 5.5
+  - 🤖 `documentacion-portafolio` · Sonnet 5.6
 - [ ] **`HANDOFF.md` al día** y coherente con el estado real de la release; Engram no contiene datos de clientes ni secretos.
-  - 🤖 hilo principal · Sonnet 5.5
+  - 🤖 hilo principal · Sonnet 5.6
 - [ ] **ADR al día:** ninguna decisión estructural sin ADR y ninguno en «Propuesto».
-  - 🤖 `arquitecto-python` · Opus 5.5
+  - 🤖 `arquitecto-python` · Opus 5.6
 - [ ] **Contrato:** `openapi.json` coincide exactamente con la implementación.
-  - 🤖 `backend-fastapi` · Opus 5.5
+  - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **Modelo de amenazas** actualizado con lo encontrado en la Fase 7.
-  - 🤖 `seguridad-ia` · Opus 5.5
+  - 🤖 `seguridad-ia` · Opus 5.6
 
 ---
 
 ## Fase 12 — Accesibilidad, móvil y UX
 
 - [ ] **Contraste** WCAG 2.2 AA medido en todas las parejas de tokens, con prueba automatizada.
-  - 🤖 `ui-ux` · Sonnet 5.5
+  - 🤖 `ui-ux` · Sonnet 5.6
 - [ ] **axe:** `@axe-core/playwright` sin violaciones críticas ni graves en todas las vistas.
-  - 🤖 `qa-testing` · Opus 5.5
+  - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Teclado:** flujo completo (preguntar, revisar extracción, crear presupuesto, emitir) sin ratón; foco visible.
-  - 🤖 `arquitecto-vue` · Opus 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.6
 - [ ] **Móvil:** todas las vistas usables a 360 px, incluida la revisión de PDF; objetivos táctiles ≥ 44 px; botón de micrófono alcanzable con el pulgar.
-  - 🤖 `arquitecto-vue` · Opus 5.5 + `ui-ux` · Sonnet 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.6 + `ui-ux` · Sonnet 5.6
 - [ ] **PWA:** instalación y uso en Android con Chrome y en iPhone con Safari, con el micrófono funcionando en la app instalada.
-  - 🤖 `arquitecto-vue` · Opus 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.6
 - [ ] **Lectores de pantalla:** regiones vivas en el chat y en el progreso de ingesta; tablas de importes con encabezados asociados.
-  - 🤖 `arquitecto-vue` · Opus 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.6
 - [ ] **i18n:** ningún literal en componentes; fechas e importes en formato español.
-  - 🤖 `arquitecto-vue` · Opus 5.5
+  - 🤖 `arquitecto-vue` · Opus 5.6
 - [ ] **Estados del micrófono:** inactivo, escuchando, transcribiendo y error se distinguen sin depender solo del color.
-  - 🤖 `ui-ux` · Sonnet 5.5
+  - 🤖 `ui-ux` · Sonnet 5.6
 - [ ] **Coherencia visual** entre pantallas y PDFs, con importes idénticos en ambos; `prefers-reduced-motion` respetado; modo oscuro completo.
-  - 🤖 `ui-ux` · Sonnet 5.5
+  - 🤖 `ui-ux` · Sonnet 5.6
 - [ ] 👤 **Prueba en móviles reales:** un Android de gama media y un iPhone, con 4G, sol directo y ruido de fondo.
 - [ ] 👤 **Prueba con un usuario de oficio real:** que se registre, pague, cree un presupuesto por voz y lo convierta en factura sin ayuda. Anota dónde duda y las dos métricas de éxito (plan maestro, §1.6): el tiempo hasta el presupuesto y las propuestas aceptadas.
 
@@ -706,15 +706,15 @@ Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.5.
 ## Fase 13 — Revisión final
 
 - [ ] **Revisión del diff completo** de la release contra la Definición de Terminado.
-  - 🤖 `revisor-codigo` · Opus 5.5 → corrige: el agente dueño
+  - 🤖 `revisor-codigo` · Sonnet 5.6 → corrige: el agente dueño
 - [ ] **Pasada final de seguridad y cumplimiento** sobre lo corregido.
-  - 🤖 `seguridad-ia` · Opus 5.5
+  - 🤖 `seguridad-ia` · Opus 5.6
 - [ ] **Re-revisión** de cada hallazgo corregido por el mismo agente que lo detectó; cada corrección lleva su prueba de regresión.
 - [ ] **Publicar la 1.0.0:** `VERSION`, `CHANGELOG.md`, etiqueta `v1.0.0`, imagen, release en GitHub, declaración responsable generada (su firma es un pendiente legal) e instrucciones de vuelta atrás comprobados.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 - [ ] 👤 **Abrir el registro** desde la zona de superadministración, solo cuando se hayan cerrado todos los pendientes legales (plan maestro §1.5, RN-13). Publicar la 1.0.0 no basta.
 - [ ] **Activar el control de versión en CI:** desde aquí, un PR que cambia la app sin subir la versión ni actualizar el changelog falla.
-  - 🤖 `plataforma-entrega` · Opus 5.5
+  - 🤖 `plataforma-entrega` · Opus 5.6
 
 ---
 

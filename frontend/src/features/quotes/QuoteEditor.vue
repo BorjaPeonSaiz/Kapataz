@@ -2,15 +2,9 @@
 // Editor del borrador (docs/07 §5): cabecera con estado de guardado, datos, líneas con su origen
 // del precio, totales del servidor, panel de datos que faltan y barra con «Vista previa».
 // Se guarda solo (useQuoteDraft); no hay botón «Guardar borrador».
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import {
-  onBeforeRouteLeave,
-  onBeforeRouteUpdate,
-  RouterLink,
-  useRoute,
-  useRouter,
-} from "vue-router";
+import { onBeforeRouteUpdate, RouterLink, useRoute, useRouter } from "vue-router";
 import { problemMessageKey } from "@/api/problem";
 import type { MissingItem } from "@/api/result";
 import BaseAlert from "@/components/base/BaseAlert.vue";
@@ -20,13 +14,21 @@ import BaseField from "@/components/base/BaseField.vue";
 import LinkButton from "@/components/base/LinkButton.vue";
 import MoreMenu, { type MenuItem } from "@/components/base/MoreMenu.vue";
 import StickyBar from "@/components/base/StickyBar.vue";
-import { listCatalogItems, type CatalogItem } from "@/features/catalog/api";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
-import { formatDate, formatMoney } from "@/lib/format";
+import DraftStatus from "@/components/editor/DraftStatus.vue";
+import LeaveSheet from "@/components/editor/LeaveSheet.vue";
+import type { LineField } from "@/components/editor/lineForm";
+import LinesSection from "@/components/editor/LinesSection.vue";
+import SaveErrorAlert from "@/components/editor/SaveErrorAlert.vue";
+import StickyTotal from "@/components/editor/StickyTotal.vue";
+import { useLeaveGuard } from "@/components/editor/useLeaveGuard";
+import { useLineCards } from "@/components/editor/useLineCards";
+import { listCatalogItems, type CatalogItem } from "@/features/catalog/api";
+import { formatDate } from "@/lib/format";
 import { useQuotesStore } from "@/stores/quotes";
 import { quoteAction, type Quote } from "./api";
 import { isBlank } from "@/lib/decimal";
-import type { LineField, LineForm } from "./draftForm";
+import type { LineForm } from "./draftForm";
 import DuplicateSheet from "./DuplicateSheet.vue";
 import MissingDataPanel from "./MissingDataPanel.vue";
 import QuoteLineCard from "./QuoteLineCard.vue";
@@ -53,36 +55,43 @@ const draft = useQuoteDraft(props.quote, props.lost);
 const form = draft.form;
 const samplesOf = useSampleCounts(form);
 
-const root = ref<HTMLElement | null>(null);
+const {
+  root,
+  openKey,
+  focusField,
+  focusLineField,
+  openLine,
+  toggleLine,
+  addLine,
+  removeLine,
+  moveLine,
+  focusFirstError,
+} = useLineCards(draft);
 const title = ref<HTMLElement | null>(null);
-const addButton = ref<InstanceType<typeof BaseButton> | null>(null);
 const catalog = ref<CatalogItem[]>([]);
-const openKey = ref<string | null>(null);
 const dataOpen = ref(false);
 const showMissing = ref(route.query.faltan !== undefined);
 const sheet = ref<"discard" | "duplicate" | "leave" | null>(null);
 const catalogLine = ref<LineForm | null>(null);
 const actionError = ref("");
 const busy = ref(false);
-let leaveResolve: ((value: boolean) => void) | null = null;
-let leaving = false;
+const guard = useLeaveGuard({
+  sheet,
+  settled: () => draft.flush(),
+  unsaved: () => draft.dirty.value,
+});
+// De un presupuesto a otro la ruta es la misma y solo cambia el id.
+onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || guard.canLeave());
 
 const version = computed(() => draft.version.value);
 const q = computed(() => draft.quote.value);
 const totals = computed(() => draft.totals.value);
 // Con la suscripción terminada no se llega aquí: `QuoteView` abre la ficha (RN-12).
 const frozen = draft.readonly;
-const pending = computed(() => totals.value.vat_status === "pending");
 const isNewVersion = computed(() => q.value.in_force_version !== null && version.value.version > 1);
 const prevVersion = computed(() => q.value.in_force_version ?? version.value.version - 1);
 const showDwelling = computed(
   () => form.recipientType !== null && form.recipientType !== "business",
-);
-const totalLabel = computed(() =>
-  pending.value ? t("quotes.totals.totalNoVat") : t("quotes.totals.total"),
-);
-const totalValue = computed(() =>
-  formatMoney(pending.value ? totals.value.base : totals.value.total),
 );
 const duplicateFrom = computed(() =>
   typeof route.query.copia === "string" ? route.query.copia : "",
@@ -97,9 +106,6 @@ const menuItems = computed<MenuItem[]>(() => {
 const validUntil = computed(() => formatDate(version.value.valid_until));
 const needsAttention = computed(
   () => draft.missing.value.length > 0 || form.recipientType === null,
-);
-const showStatusAction = computed(() =>
-  ["offline", "error", "invalid"].includes(draft.saveState.value),
 );
 
 // --- Líneas ---------------------------------------------------------------------------------
@@ -133,46 +139,10 @@ const canSaveCatalog = (l: LineForm) =>
   l.priceSource.kind !== "catalog" &&
   !l.catalogItemId;
 
-const lineEl = (key: string) => root.value?.querySelector<HTMLElement>(`[data-line-key="${key}"]`);
-const fieldEl = (key: string, field: string) =>
-  lineEl(key)?.querySelector<HTMLElement>(
-    `[data-field="${field}"] input, [data-field="${field}"] select`,
-  );
-
-async function openLine(key: string, field?: string) {
-  openKey.value = key;
-  if (!field) return;
-  await nextTick();
-  fieldEl(key, field)?.focus();
-}
-
-function toggleLine(key: string) {
-  openKey.value = openKey.value === key ? null : key;
-}
-
-async function addLine() {
-  const key = draft.addLine();
-  await openLine(key, "description");
-}
-
-async function removeLine(key: string) {
-  const { next } = draft.removeLine(key);
-  if (openKey.value === key) openKey.value = null;
-  await nextTick();
-  const target = next ? lineEl(next)?.querySelector<HTMLElement>("button") : null;
-  (target ?? (addButton.value?.$el as HTMLElement | undefined))?.focus();
-}
-
-async function moveLine(key: string, delta: -1 | 1) {
-  draft.moveLine(key, delta);
-  await nextTick();
-  lineEl(key)?.querySelector<HTMLElement>("button")?.focus();
-}
-
 function pickCatalog(key: string, item: CatalogItem) {
   draft.applyCatalog(key, item);
   // El concepto elegido rellena el resto: el foco pasa a la cantidad.
-  void nextTick(() => fieldEl(key, "quantity")?.focus());
+  void nextTick(() => focusLineField(key, "quantity"));
 }
 
 async function reloadCatalog() {
@@ -192,26 +162,15 @@ function onCatalogSaved(item: CatalogItem, updated: boolean) {
 
 /** «Guardar ahora»: si hay errores, el foco va al primero. */
 async function saveNow() {
-  if (!(await draft.saveNow())) await focusFirstError();
+  if (!(await draft.saveNow())) await focusError();
 }
 
-async function focusFirstError() {
-  const first = draft.errors.value.keys().next().value;
-  if (!first) return;
-  if (first === "validityDays") {
-    await focusData("validityDays");
-    return;
-  }
-  const [, key = "", field = ""] = first.split(":");
-  await openLine(key, field);
-}
+const focusError = () => focusFirstError(draft.errors.value, focusData);
 
 async function focusData(field: string) {
   dataOpen.value = true;
   await nextTick();
-  root.value
-    ?.querySelector<HTMLElement>(`[data-field="${field}"] input, [data-field="${field}"] textarea`)
-    ?.focus();
+  focusField(field);
 }
 
 async function complete(item: MissingItem | { field: string; line_id?: string | null }) {
@@ -240,7 +199,7 @@ async function onMenu(key: string) {
     else {
       actionError.value = t("quotes.editor.duplicate.saveFirst");
       draft.attempted.value = true;
-      await focusFirstError();
+      await focusError();
     }
   }
 }
@@ -259,7 +218,7 @@ async function discardVersion() {
     sheet.value = null;
     return;
   }
-  leaving = true;
+  guard.release();
   sheet.value = null;
   await router.push({
     name: "quote",
@@ -271,7 +230,7 @@ async function discardVersion() {
 }
 
 async function onDuplicated(copy: Quote) {
-  leaving = true;
+  guard.release();
   sheet.value = null;
   await router.push({
     name: "quote",
@@ -298,37 +257,9 @@ async function newVersion() {
     actionError.value = r.offline ? t("errors.network") : t(problemMessageKey(r));
     return;
   }
-  leaving = true;
+  guard.release();
   emit("refresh", draft.lost.value);
 }
-
-// --- Salir con cambios sin guardar -------------------------------------------------------------
-
-function askLeave(): Promise<boolean> {
-  sheet.value = "leave";
-  return new Promise((resolve) => {
-    leaveResolve = resolve;
-  });
-}
-function answerLeave(leave: boolean) {
-  sheet.value = null;
-  leaveResolve?.(leave);
-  leaveResolve = null;
-}
-
-async function canLeave(): Promise<boolean> {
-  return leaving || (await draft.flush()) || askLeave();
-}
-onBeforeRouteLeave(canLeave);
-// De un presupuesto a otro la ruta es la misma y solo cambia el id.
-onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || canLeave());
-
-/** Cerrar o recargar la pestaña: el navegador pregunta si queda algo sin guardar. */
-function onBeforeUnload(event: BeforeUnloadEvent) {
-  if (draft.dirty.value && !leaving) event.preventDefault();
-}
-onMounted(() => window.addEventListener("beforeunload", onBeforeUnload));
-onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload));
 
 // --- Arranque ----------------------------------------------------------------------------------
 
@@ -376,28 +307,13 @@ onMounted(async () => {
         </h1>
         <QuoteStatusBadge :state="versionDisplayState(q, version)" />
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <p
-          role="status"
-          aria-live="off"
-          class="text-sm"
-          :class="
-            ['offline', 'invalid'].includes(draft.saveState.value)
-              ? 'font-semibold text-warning'
-              : 'text-muted'
-          "
-          data-testid="save-status"
-        >
-          {{ draft.statusText.value }}
-        </p>
-        <BaseButton v-if="showStatusAction && !frozen" variant="ghost" @click="saveNow()">
-          {{ t("quotes.editor.save.saveNow") }}
-        </BaseButton>
-      </div>
-      <!-- Una sola región educada: el total tras guardar y los avisos puntuales. -->
-      <p class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="live">
-        {{ draft.announcement.value }}
-      </p>
+      <DraftStatus
+        :state="draft.saveState.value"
+        :text="draft.statusText.value"
+        :announcement="draft.announcement.value"
+        :readonly="frozen"
+        @save="saveNow"
+      />
     </header>
 
     <div class="mt-3 flex flex-col gap-3">
@@ -413,18 +329,11 @@ onMounted(async () => {
         quiet
         :title="t('quotes.editor.duplicate.banner', { number: duplicateFrom })"
       />
-      <BaseAlert
+      <SaveErrorAlert
         v-if="draft.saveState.value === 'error'"
-        tone="danger"
-        :title="t('quotes.editor.save.error')"
-      >
-        {{ t(draft.saveErrorKey.value) }}
-        <template #actions>
-          <BaseButton variant="secondary" @click="draft.retry()">
-            {{ t("quotes.editor.save.retry") }}
-          </BaseButton>
-        </template>
-      </BaseAlert>
+        :error-key="draft.saveErrorKey.value"
+        @retry="draft.retry()"
+      />
       <BaseAlert v-if="actionError" tone="danger" :title="actionError" />
 
       <BaseAlert
@@ -629,58 +538,39 @@ onMounted(async () => {
           </div>
         </BaseDisclosure>
 
-        <section class="flex flex-col gap-3" aria-labelledby="lines-title">
-          <h2 id="lines-title" class="font-display text-xl text-text">
-            {{ t("quotes.lines.title") }}
-          </h2>
-          <BaseAlert
-            v-if="draft.removed.value"
-            tone="info"
-            quiet
-            :title="
-              t('quotes.lines.removed', {
-                concept: draft.removed.value.line.description || t('quotes.lines.untitled'),
-              })
-            "
-          >
-            <template #actions>
-              <BaseButton variant="secondary" @click="draft.undoRemove()">{{
-                t("quotes.lines.undo")
-              }}</BaseButton>
-            </template>
-          </BaseAlert>
-          <p v-if="!form.lines.length" class="text-muted">{{ t("quotes.lines.empty") }}</p>
-          <ul v-else class="flex flex-col gap-2" :aria-label="t('quotes.lines.title')">
-            <QuoteLineCard
-              v-for="(line, i) in form.lines"
-              :key="line.key"
-              :data="line"
-              :index="i"
-              :count="form.lines.length"
-              :open="openKey === line.key"
-              :readonly="frozen"
-              :errors="lineErrors(line)"
-              :catalog="catalog"
-              :can-save-catalog="canSaveCatalog(line)"
-              :stale="draft.stale.value"
-              :samples="samplesOf(line)"
-              @toggle="toggleLine(line.key)"
-              @remove="removeLine(line.key)"
-              @move="(d) => moveLine(line.key, d)"
-              @commit="draft.commit()"
-              @propose="draft.requestProposal(line.key)"
-              @touch="(f) => draft.touch(line.key, f)"
-              @pick="(item) => pickCatalog(line.key, item)"
-              @save-catalog="catalogLine = line"
-              @set-price="openLine(line.key, 'unitPrice')"
-            />
-          </ul>
-          <div>
-            <BaseButton v-if="!frozen" ref="addButton" variant="secondary" @click="addLine">
-              + {{ t("quotes.lines.add") }}
-            </BaseButton>
-          </div>
-        </section>
+        <LinesSection
+          :title="t('quotes.lines.title')"
+          :empty-text="t('quotes.lines.empty')"
+          :count="form.lines.length"
+          :removed="draft.removed.value?.line.description ?? null"
+          :add-label="frozen ? undefined : t('quotes.lines.add')"
+          @add="addLine"
+          @undo="draft.undoRemove()"
+        >
+          <QuoteLineCard
+            v-for="(line, i) in form.lines"
+            :key="line.key"
+            :data="line"
+            :index="i"
+            :count="form.lines.length"
+            :open="openKey === line.key"
+            :readonly="frozen"
+            :errors="lineErrors(line)"
+            :catalog="catalog"
+            :can-save-catalog="canSaveCatalog(line)"
+            :stale="draft.stale.value"
+            :samples="samplesOf(line)"
+            @toggle="toggleLine(line.key)"
+            @remove="removeLine(line.key)"
+            @move="(d) => moveLine(line.key, d)"
+            @commit="draft.commit()"
+            @propose="draft.requestProposal(line.key)"
+            @touch="(f) => draft.touch(line.key, f)"
+            @pick="(item) => pickCatalog(line.key, item)"
+            @save-catalog="catalogLine = line"
+            @set-price="openLine(line.key, 'unitPrice')"
+          />
+        </LinesSection>
 
         <QuoteVersions :quote="q" />
       </div>
@@ -705,10 +595,7 @@ onMounted(async () => {
     </div>
 
     <StickyBar class="lg:hidden" :label="t('quotes.editor.previewBar')">
-      <p class="flex flex-col" :class="draft.stale.value ? 'opacity-60' : ''">
-        <span class="text-sm text-muted">{{ totalLabel }}</span>
-        <span class="num text-lg font-bold text-text">{{ totalValue }}</span>
-      </p>
+      <StickyTotal :totals="totals" :stale="draft.stale.value" />
       <LinkButton :to="{ name: 'quote-pdf', params: { id: q.id } }" size="lg">
         {{ t("quotes.editor.preview") }}
       </LinkButton>
@@ -725,15 +612,7 @@ onMounted(async () => {
       @confirm="discardVersion"
       @cancel="sheet = null"
     />
-    <ConfirmSheet
-      v-if="sheet === 'leave'"
-      :title="t('quotes.editor.leave.title')"
-      :body="t('quotes.editor.leave.body')"
-      :confirm-label="t('quotes.editor.leave.leave')"
-      :cancel-label="t('quotes.editor.leave.stay')"
-      @confirm="answerLeave(true)"
-      @cancel="answerLeave(false)"
-    />
+    <LeaveSheet v-if="sheet === 'leave'" @answer="guard.answer" />
     <DuplicateSheet
       v-if="sheet === 'duplicate'"
       :quote="q"

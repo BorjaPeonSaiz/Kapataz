@@ -9,7 +9,7 @@ import { RouterLink } from "vue-router";
 import { formatDate, formatMoney } from "@/lib/format";
 import type { InvoiceSummary } from "./api";
 import InvoiceChips from "./InvoiceChips.vue";
-import SignedAmount from "./SignedAmount.vue";
+import SignedAmount from "@/components/base/SignedAmount.vue";
 
 const props = defineProps<{ invoice: InvoiceSummary }>();
 const { t } = useI18n();

@@ -24,7 +24,7 @@ import {
   type QuoteInvoiceBody,
 } from "./api";
 import InvoiceStateAlerts from "./InvoiceStateAlerts.vue";
-import SignedAmount from "./SignedAmount.vue";
+import SignedAmount from "@/components/base/SignedAmount.vue";
 import type { LoadState } from "./useLoadInvoice";
 
 type Phase = BillingPhase["phase"];

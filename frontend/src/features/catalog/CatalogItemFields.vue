@@ -3,7 +3,7 @@
 // del editor. Los errores y el aviso de nombre repetido llegan ya resueltos.
 import { useI18n } from "vue-i18n";
 import BaseField from "@/components/base/BaseField.vue";
-import { unitChoices, unitLabel } from "@/features/quotes/units";
+import { unitChoices, unitLabel } from "@/lib/units";
 import type { CatalogDraft, CatalogErrors } from "./form";
 
 defineProps<{ errors: CatalogErrors; duplicate?: boolean }>();

@@ -20,6 +20,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
+- S9b-21 (media; revisión de la fase 4 del Bloque 9b, 26/12/2026; reparto de Borja, mismo día): editar, fusionar y borrar proveedores, junto a la exportación de datos y el cierre de cuenta. Hoy uno mal creado no se puede corregir, así que tampoco se puede atender una petición de rectificación o supresión (RGPD) sin tocar la base de datos.
 - De S9-04 (revisión de seguridad del Bloque 9, `seguridad-ia`, 23/12/2026; reparto de Borja, mismo día): `transcriptions` es `UNLOGGED` y `deploy/backup-db.sh` ya copia con `--no-unlogged-table-data` (fase 3a). Al enviar las copias fuera del servidor y al archivar el WAL (RNF-15), mantenerlo: el texto dictado no entra en ninguna copia, y una restauración deja la tabla vacía.
 
 - Observación de la revisión de seguridad del Bloque 8, `seguridad-ia`, 18/12/2026; reparto de Borja, mismo día: los `traced_parameters` de las propuestas de cobro guardan importe, fecha y forma de pago. No son datos de un cliente identificable por sí solos, pero van junto a la factura: incluirlos en el registro de actividades de tratamiento (RAT) con su plazo de conservación.
@@ -89,7 +90,6 @@ De la revisión de seguridad de la fase 3c del Bloque 9b (S9b-14, 26/12/2026): u
 
 De las revisiones de la fase 4 del Bloque 9b (26/12/2026):
 
-- S9b-21 (media): un proveedor mal creado no se puede editar, fusionar ni borrar, así que tampoco se puede atender una petición de rectificación o supresión (RGPD) sin tocar la base de datos. Decidir dónde se hace (Borja).
 - S9b-25 (baja): el total comprado de un proveedor o periodo por encima de 21.474.836,47 € haría fallar el listado; sumar y contar en SQL con un tipo mayor.
 - S9b-26 (baja): un número de documento con forma de NIF-IVA («FI-20250001») se quita del texto que se indexa para la búsqueda.
 - S9b-27 (baja): dos comprobaciones más en los triggers de las tablas de compras, como segunda barrera.
@@ -109,17 +109,16 @@ De las revisiones de la fase 4 del Bloque 9b (26/12/2026):
 - Revisión de cierre del Bloque 8, SPA (mismo reparto). Lo que no se arregló en la fase 4b (22/12/2026):
   - R8-F-10: `AppHeader` usa `useSpace` sin estado compartido; si entrar o salir de la demostración falla desde «Más», el error no se ve;
   - R8-F-17: algunas llamadas no pasan por `store.observe` (no detectan el modo de solo lectura), y «A 30 días» se ofrece aunque «Mis datos» tenga otro plazo;
-  - R8-F-18: faltan pruebas de `InvoiceListView`, `InvoiceCreateView` y `CustomerChangeSheet`;
-  - R8-F-19 (refactor): duplicación entre `InvoiceEditor` y `CorrectiveEditor`, `balanceAfterText` en tres sitios, los envoltorios de `api.ts` no leen `Retry-After` y `ProposalDraft` no enseña `PriceOrigin`;
-  - R8-F-20 (refactor): `InvoiceEditor.vue` pasa de 1100 líneas;
+  - R8-F-18: faltan pruebas de `InvoiceCreateView` y `CustomerChangeSheet` (las de `InvoiceListView` se añadieron el 26/12/2026);
+  - R8-F-19 (resto): los envoltorios de `api.ts` no leen `Retry-After` y `ProposalDraft` no enseña `PriceOrigin`. La duplicación se resolvió con la base común de la SPA (26/12/2026);
   - R8-F-21 (observación): las lecturas no comprueban el espacio; solo las escrituras mandan `X-Kapataz-Space`;
   - R8-F-22 (observación): «Descargar PDF» abre el visor, no descarga;
   - R8-F-23 (observación): al emitir se descarta la factura que devuelve el servidor y se vuelve a pedir;
   - R8-F-24 (observación): `useQuotesStore` hace de guardián global del modo de solo lectura, y `ReminderSheet` no sigue el patrón de reclamar del resto;
-  - R8-F-26 (observación): la copia del editor de líneas (`docs/08` §15) no ha divergido peligrosamente; extraerla con R8-F-19;
   - resto de R8-F-06: con varios tipos de IVA, «IVA del 21 % sobre {base}» interpola la base con `formatMoney`, así que una rectificativa la pinta con guion. Y comprobar con un lector de pantalla real que «menos 15,00 €» se lee separado (en jsdom sí).
-- Duplicación medida en el análisis general, 25/12/2026 (ventana de 50 tokens): 1,5 % en `backend/src` y 12,3 % en `frontend/src` sin pruebas. Lo que no estaba anotado:
-  - SPA, con R8-F-19, R8-F-20 y R8-F-26: `useQuoteDraft` y `useInvoiceDraft`, `draftForm` e `invoiceForm`, `QuoteLineCard` e `InvoiceLineCard`, `QuoteTotals` e `InvoiceTotals`, los dos listados con su composable, `BaseAlert` y `BaseBadge`, y `BaseField` y `ComboBox`. `docs/08` §15 explica por qué se copió el guardado automático. Los editores, las tarjetas, los totales y los listados se adelantan a antes de la fase 5 del Bloque 9b (Borja, 25/12/2026); aquí queda lo que no entre allí;
+- `CorrectiveEditor` no pregunta al pasar de su borrador a otra factura (misma ruta, otro id) si el guardado del motivo ha fallado: lo escrito se pierde. Los otros dos editores sí preguntan. Basta un `onBeforeRouteUpdate` con `guard.canLeave`. Visto al extraer la base común de la SPA (26/12/2026), que no lo cambia.
+- Duplicación medida en el análisis general, 25/12/2026 (ventana de 50 tokens): 1,5 % en `backend/src` y 12,3 % en `frontend/src` sin pruebas. Con otro medidor, la base común de la SPA (26/12/2026) la baja en `frontend/src` del 15,6 % al 9,4 %. Queda:
+  - SPA: `BaseAlert` y `BaseBadge`; `BaseField` y `ComboBox`; los campos «Para quién es la obra» y vivienda de `QuoteEditor` e `InvoiceDataFields`, que tienen textos y avisos distintos; `QuoteCreateView` e `InvoiceCreateView`, y las vistas del PDF;
   - backend, menor: `embeddings/pinning.py` y `speech/pinning.py`; el esqueleto de aceptar, rechazar, revisar y enviar un presupuesto; las dos purgas periódicas, y el chat y la extracción en `ai_usage/metering.py`.
 - Funciones con demasiados argumentos (análisis general, 25/12/2026): `bootstrap.py:250` (20), `agent/orchestrator.py:235` (13) y `queue/worker_app.py:720` (12). Agruparlos en un objeto de dependencias si se tocan.
 - Documentación duplicada a mano (análisis general, 25/12/2026): `docs/01` repite §1 y §3 del plan maestro y hay que editar los dos a la vez. Dejar el texto solo en `docs/01` y enlazarlo desde el plan.
