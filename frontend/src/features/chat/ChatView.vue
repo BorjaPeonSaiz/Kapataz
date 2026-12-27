@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import ChatBubble from "@/components/base/ChatBubble.vue";
 import OverdueNotice from "@/features/invoices/OverdueNotice.vue";
-import { formatDateLong } from "@/lib/format";
+import { formatDateLong, writtenDay } from "@/lib/format";
+import { useAiNoticeStore } from "@/stores/aiNotice";
 import { useChatStore } from "@/stores/chat";
 import { useQuotesStore } from "@/stores/quotes";
 import { useSessionStore } from "@/stores/session";
@@ -22,16 +22,15 @@ import { useShortViewport } from "@/lib/useShortViewport";
 import { appendDictation, canRecord, useVoice } from "./voice/useVoice";
 
 const { t } = useI18n();
-const router = useRouter();
 const chat = useChatStore();
 const session = useSessionStore();
 const account = useQuotesStore();
+const aiNotice = useAiNoticeStore();
 
 const draft = ref("");
 const scroller = ref<HTMLElement | null>(null);
 const composer = ref<InstanceType<typeof ChatComposer> | null>(null);
 const noticeZone = ref<InstanceType<typeof ChatNoticeZone> | null>(null);
-const loggingOut = ref(false);
 // Texto de la región `status` (única): progreso del turno y «conversación recuperada».
 const statusText = ref("");
 
@@ -88,7 +87,7 @@ const retryInNotice = computed(() =>
 const showAttach = computed(() => chat.problem !== "subscription" && !account.readOnly);
 const canRetry = computed(() => !chat.sending && !chat.blocked);
 
-const limitDate = computed(() => formatDateLong(chat.limitEnd));
+const limitDate = computed(() => formatDateLong(writtenDay(chat.limitEnd)));
 const placeholder = computed(() => {
   if (chat.problem === "limit" && limitDate.value) {
     return t("chat.limit.hint", { date: limitDate.value });
@@ -126,6 +125,8 @@ async function focusMicOrNotice() {
 async function submit() {
   const text = draft.value;
   if (!text.trim() || chat.sending || chat.blocked) return;
+  // Sin aceptar el aviso no se envía nada, y lo escrito se queda en el campo.
+  if (!(await aiNotice.ensure())) return;
   voice.dismissNotice();
   draft.value = "";
   focusInput();
@@ -133,7 +134,14 @@ async function submit() {
   await chat.send(text);
 }
 
+async function pressMic() {
+  // Se pregunta antes de grabar, no con el audio ya hecho.
+  if (voice.phase === "idle" && !(await aiNotice.ensure())) return;
+  voice.press();
+}
+
 async function retry() {
+  if (!(await aiNotice.ensure())) return;
   focusInput();
   void toEnd();
   await chat.retry();
@@ -149,18 +157,8 @@ function closeUsage() {
   focusInput();
 }
 
-async function logout() {
-  loggingOut.value = true;
-  // El DELETE va antes que el logout, o saldría sin sesión y el audio se quedaría en cola.
-  await voice.dispose();
-  try {
-    await session.logout();
-  } finally {
-    chat.reset();
-    loggingOut.value = false;
-    await router.replace({ name: "login" });
-  }
-}
+// El DELETE de la voz va antes que el logout, o saldría sin sesión y el audio se quedaría en cola.
+onBeforeUnmount(session.onBeforeLogout(() => voice.dispose()));
 
 // Progreso para el lector de pantalla: una frase por turno, nunca token a token.
 watch(
@@ -263,9 +261,6 @@ onMounted(() => {
             t("chat.new.busy")
           }}</span>
         </template>
-        <BaseButton variant="ghost" :loading="loggingOut" @click="logout">
-          {{ loggingOut ? t("chat.logoutWorking") : t("chat.logout") }}
-        </BaseButton>
       </div>
     </header>
 
@@ -396,7 +391,7 @@ onMounted(() => {
       :sending="chat.sending"
       :blocked="chat.blocked"
       @submit="submit"
-      @press-mic="voice.press()"
+      @press-mic="pressMic"
       @cancel-voice="voice.cancel()"
     />
   </div>

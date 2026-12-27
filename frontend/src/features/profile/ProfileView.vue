@@ -14,6 +14,7 @@ import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
+import { leaveQuestion } from "@/components/editor/leaveQuestion";
 import { useQuotesStore } from "@/stores/quotes";
 import { getProfessional, saveProfessional, type Professional } from "./api";
 
@@ -66,7 +67,6 @@ const serverErrors = reactive<Partial<Record<Field, string>>>({});
 const conflict = ref(false);
 const done = ref("");
 const leaveSheet = ref(false);
-let leaveResolve: ((leave: boolean) => void) | null = null;
 const root = ref<HTMLElement | null>(null);
 
 const readOnly = computed(() => quotes.readOnly);
@@ -219,18 +219,14 @@ function useProposal() {
   void focusField("series");
 }
 
-function askLeave(): Promise<boolean> {
+const question = leaveQuestion(() => {
   leaveSheet.value = true;
-  return new Promise((resolve) => {
-    leaveResolve = resolve;
-  });
-}
+});
 function answerLeave(leave: boolean) {
   leaveSheet.value = false;
-  leaveResolve?.(leave);
-  leaveResolve = null;
+  question.answer(leave);
 }
-onBeforeRouteLeave(() => !dirty.value || readOnly.value || askLeave());
+onBeforeRouteLeave(() => !dirty.value || readOnly.value || question.ask());
 
 onMounted(async () => {
   await load();

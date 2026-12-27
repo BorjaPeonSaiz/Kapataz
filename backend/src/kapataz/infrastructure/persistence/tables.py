@@ -84,7 +84,12 @@ class TenantRow(Base):
 
 class UserRow(Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("email = lower(btrim(email))", name="email_normalized"),)
+    __table_args__ = (
+        CheckConstraint("email = lower(btrim(email))", name="email_normalized"),
+        CheckConstraint(
+            "(ai_notice_version IS NULL) = (ai_notice_accepted_at IS NULL)", name="ai_notice"
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     tenant_id: Mapped[UUID] = mapped_column(
@@ -94,6 +99,9 @@ class UserRow(Base):
     password_hash: Mapped[str] = mapped_column(Text)
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Migración 0033 (RNF-01): el aviso de IA que aceptó, o nada.
+    ai_notice_version: Mapped[str | None] = mapped_column(String(32))
+    ai_notice_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class SessionRow(Base):

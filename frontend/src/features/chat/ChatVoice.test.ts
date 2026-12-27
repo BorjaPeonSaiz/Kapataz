@@ -31,7 +31,8 @@ vi.mock("./voice/engine", async (importOriginal) => ({
 
 import { useChatStore } from "@/stores/chat";
 import { useSessionStore } from "@/stores/session";
-import { testUser } from "@/test/user";
+import { useAiNoticeStore } from "@/stores/aiNotice";
+import { PENDING_NOTICE, testUser } from "@/test/user";
 import ChatView from "./ChatView.vue";
 import { MicrophoneError } from "./voice/recorder";
 import type { TranscriptionOut, VoiceFailure } from "./voice/transcription";
@@ -85,11 +86,8 @@ function fakeRecording(blob: Blob | null = new Blob(["webm"])) {
 
 const logoutCalls = () =>
   fetchMock.mock.calls.filter((c) => String((c[0] as Request).url).includes("/api/auth/logout"));
-const clickLogout = (w: VueWrapper) =>
-  w
-    .findAll("button")
-    .find((b) => b.text() === "Cerrar sesión")!
-    .trigger("click");
+/** «Cerrar sesión» está en el menú (AppHeader): aquí basta con lo que hace la sesión. */
+const logout = () => void useSessionStore().logout();
 
 const ok = (data: TranscriptionOut) => ({ ok: true, data });
 const ko = (failure: VoiceFailure) => ({ ok: false, failure });
@@ -312,6 +310,18 @@ describe("ChatView: grabación", () => {
     expect(engine.cancelTranscription).toHaveBeenCalledWith(ID);
   });
 
+  it("sin aceptar el aviso de IA no se graba nada req('RNF-01')", async () => {
+    fakeRecording();
+    const w = await mountChat();
+    useSessionStore().user = testUser({ ai_notice: PENDING_NOTICE });
+    await press(w);
+    const aiNotice = useAiNoticeStore();
+    expect(aiNotice.asking).toBe(true);
+    await aiNotice.decline();
+    await flushPromises();
+    expect(engine.startRecording).not.toHaveBeenCalled();
+  });
+
   it("cerrar sesión cancela la transcripción antes de salir req('RF-VO-03')", async () => {
     fakeRecording();
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
@@ -319,7 +329,7 @@ describe("ChatView: grabación", () => {
     let cancelled: () => void = () => {};
     engine.cancelTranscription.mockReturnValue(new Promise<void>((r) => (cancelled = r)));
     await dictate(w);
-    await clickLogout(w);
+    logout();
     await flushPromises();
     expect(engine.cancelTranscription).toHaveBeenCalledWith(ID);
     // El logout espera al DELETE: con la sesión ya cerrada, el servidor no lo aceptaría.
@@ -327,7 +337,6 @@ describe("ChatView: grabación", () => {
     cancelled();
     await flushPromises();
     expect(logoutCalls()).toHaveLength(1);
-    expect(router.currentRoute.value.name).toBe("login");
   });
 
   it("si el DELETE no responde, cerrar sesión sigue a los 2 s req('RF-VO-03')", async () => {
@@ -337,7 +346,8 @@ describe("ChatView: grabación", () => {
     engine.cancelTranscription.mockReturnValue(new Promise<void>(() => {}));
     const w = await mountChat();
     await dictate(w);
-    await clickLogout(w);
+    logout();
+    await flushPromises();
     vi.advanceTimersByTime(1_900);
     await flushPromises();
     expect(logoutCalls()).toHaveLength(0);

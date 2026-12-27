@@ -35,6 +35,8 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 
 | Código | HTTP | Cuándo |
 |---|---|---|
+| `aviso-de-ia-pendiente` | 403 | Usar la IA (chat, dictado, subir, reintentar o rescatar un documento) sin haber aceptado el aviso vigente |
+| `aviso-de-ia-cambiado` | 409 | Aceptar una versión del aviso que ya no es la vigente: la pestaña tiene que recargarse |
 | `demasiados-intentos` | 429 | Acceso, segundo factor o recuperación bloqueados por intentos; lleva `Retry-After`. Igual exista o no el email |
 | `segundo-factor-incorrecto` | 401 | Código que no vale, caducado o ya usado |
 | `segundo-factor-caducado` | 401 | Pasaron 5 minutos desde la contraseña: hay que empezar otra vez |
@@ -57,6 +59,8 @@ Por debajo de 640 px no cambia: **Chat · Presupuestos · Facturas · Más**. De
 | ≥ 1024 px | Chat, Presupuestos, Facturas, Documentos, Compras, Catálogo y un menú «Cuenta» | En «Cuenta»: Mis datos, Ajustes, Demostración, Cerrar sesión |
 
 - «Cerrar sesión» sale de la cabecera del chat, donde a 320 px desplazaba la página (CA-CH-38), y queda en un solo sitio.
+- Antes de cerrar la sesión, la pantalla abierta puede guardar o preguntar, como al salir por un enlace. Si se decide seguir en ella, la sesión no se cierra.
+- Si el servidor no confirma el cierre (sin red, error o más de 8 s), la app borra lo que tenía en pantalla y va al acceso, pero avisa de que la sesión puede seguir abierta y lo reintenta: con un botón, al volver la conexión y al abrir la app. Hasta que se confirme, no abre esa sesión en ese navegador. La marca `kapataz.logoutPending` se guarda en el dispositivo, sin datos de nadie.
 - El enlace a los avisos importantes (apartado 9) no va en el menú: es una banda.
 
 ## 4. Ajustes (`/ajustes`)
@@ -89,7 +93,7 @@ Por debajo de 640 px no cambia: **Chat · Presupuestos · Facturas · Más**. De
 
 ### 4.1 Aviso de IA (RNF-01, S6-13)
 
-El texto es el de `docs/02`, «Microcopias clave». Sale como hoja la primera vez que se va a usar la IA, en el chat o al subir un documento, y no se puede usar sin aceptarlo; el resto de la app sí. Se guarda la versión y la fecha por usuario. Si el texto cambia de versión, vuelve a salir. Se relee en Ajustes. El chat lleva siempre bajo el campo «Responde una IA. Revisa lo importante.»
+El texto es el de `docs/02`, «Microcopias clave». Sale como hoja la primera vez que se va a usar la IA, en el chat o al subir un documento, y no se puede usar sin aceptarlo; el resto de la app sí. Se guarda la versión y la fecha por usuario. Si el texto cambia de versión, vuelve a salir. Se relee en Ajustes. Lo exige el servidor (403 `aviso-de-ia-pendiente`), no solo la pantalla, y también para dictar, reintentar y rescatar un documento. Aceptarlo en la cuenta vale en su demostración: es de la persona, no del espacio. Con «Ahora no», lo escrito y las fotos hechas no se pierden. Cambiar de pantalla con la hoja abierta cuenta como «Ahora no». Si el texto cambia con la app abierta, hay que recargar, y lo que no se haya enviado se pierde; la hoja lo dice. El aviso se comprueba al subir, no al leer: lo que ya esté en la cola al desplegar un texto nuevo se lee sin volver a preguntar, y por eso se despliega con la cola vacía (`docs/operacion/despliegue.md` §5). El chat lleva siempre bajo el campo «Responde una IA. Revisa lo importante.»
 
 ## 5. Acceso (fases 3 y 4)
 

@@ -130,6 +130,9 @@ export const PROBLEM = {
   tooManyPhotos: `${BASE}demasiadas-fotos`,
   documentWithoutPdf: `${BASE}documento-sin-pdf`,
   purchaseReadOnly: `${BASE}compra-no-modificable`,
+  // Aviso de IA (docs/11-diseno-cuenta-y-plataforma.md §4.1).
+  aiNoticePending: `${BASE}aviso-de-ia-pendiente`,
+  aiNoticeChanged: `${BASE}aviso-de-ia-cambiado`,
 } as const;
 
 // type → clave de i18n (errors.problem.*).
@@ -259,6 +262,8 @@ const MESSAGE_KEYS: Record<string, string> = {
   [PROBLEM.tooManyPhotos]: "errors.problem.tooManyPhotos",
   [PROBLEM.documentWithoutPdf]: "errors.problem.documentWithoutPdf",
   [PROBLEM.purchaseReadOnly]: "errors.problem.purchaseReadOnly",
+  [PROBLEM.aiNoticePending]: "errors.problem.aiNoticePending",
+  [PROBLEM.aiNoticeChanged]: "errors.problem.aiNoticeChanged",
 };
 
 export function problemType(error: unknown): string | undefined {

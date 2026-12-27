@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import io
 import json
+from datetime import timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -17,7 +18,9 @@ from kapataz.application.use_cases.admin.verify_billing_chain import VerifyBilli
 from kapataz.application.use_cases.password_change import replace_password
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
 from kapataz.bootstrap import AdminContainer
+from kapataz.domain.accounts.ai_notice import AI_NOTICE_VERSION, AiNoticeAcceptance
 from kapataz.domain.accounts.email_address import EmailAddress
+from kapataz.domain.accounts.model import UserId
 from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.persistence.database import SqlDatabaseProbe
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
@@ -67,6 +70,35 @@ def test_registro_verificacion_login_chat_y_logout(database):
         assert h.post("/api/auth/logout").status_code == 204
         h.client.cookies.set(SESSION_COOKIE, session_token)
         assert h.client.get("/api/auth/me").status_code == 401
+
+
+@pytest.mark.req("RNF-01")
+def test_el_aviso_de_ia_se_guarda_con_la_primera_fecha(database):
+    email = "integracion-aviso@example.com"
+    with _app_harness(database) as h:
+        h.register_and_verify(email)
+        h.log_in(email, ai_notice=False)
+        blocked = h.post("/api/chat", {"message": "hola"})
+        first = h.put("/api/auth/ai-notice", {"version": AI_NOTICE_VERSION}).json()["ai_notice"]
+        user_id = UserId(UUID(h.client.get("/api/auth/me").json()["user_id"]))
+
+        async def accept_later() -> None:
+            async with h.uow_factory() as uow:
+                later = AiNoticeAcceptance(AI_NOTICE_VERSION, h.clock.now() + timedelta(hours=1))
+                await uow.accounts.accept_ai_notice(user_id, later)
+                await uow.commit()
+
+        h.client.portal.call(accept_later)
+        after = h.client.get("/api/auth/me").json()["ai_notice"]
+        chat = h.post("/api/chat", {"message": "hola"})
+
+    assert (blocked.status_code, blocked.json()["type"]) == (
+        403,
+        "/problemas/aviso-de-ia-pendiente",
+    )
+    assert first["pending"] is False
+    assert after == first
+    assert chat.status_code == 200
 
 
 @pytest.mark.req("RF-AC-01")

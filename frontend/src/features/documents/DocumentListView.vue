@@ -6,6 +6,7 @@ import { useRouter } from "vue-router";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import { PROBLEM } from "@/api/problem";
+import { useAiNoticeStore } from "@/stores/aiNotice";
 import { useDocumentsStore } from "@/stores/documents";
 import { getDocument, type DocumentFilter, type DocumentStatus, type DocumentSummary } from "./api";
 import DocumentRow, { type RowAction } from "./DocumentRow.vue";
@@ -15,6 +16,7 @@ import UploadZone from "./UploadZone.vue";
 const { t } = useI18n();
 const router = useRouter();
 const documents = useDocumentsStore();
+const aiNotice = useAiNoticeStore();
 // Las fotos hechas en el chat o en «Hacer otra foto» abren aquí su hoja.
 const incoming = ref(documents.takePhotos());
 
@@ -114,6 +116,7 @@ watch(batchFinished, (done) => {
 });
 
 async function retryPending() {
+  if (!(await aiNotice.ensure())) return;
   retrying.value = true;
   try {
     // De uno en uno: no hay ruta de reintento múltiple (P3 aplazada).

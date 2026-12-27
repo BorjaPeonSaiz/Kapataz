@@ -1,66 +1,89 @@
 <script setup lang="ts">
-// Cabecera con sesión (docs/08 §3.2, E7). El menú completo es del Bloque 10. Por debajo de
-// 640 px: Chat · Presupuestos · Facturas · Más, y «Más» lleva Documentos, Compras (docs/10, C6),
-// Mis datos y la demostración; desde 640 px, Documentos pasa a la vista. Si la página actual está
-// dentro de «Más», el botón lo dice con aria-current.
+// Cabecera con sesión y menú completo (docs/11 §3, K14). Cada sección dice desde qué
+// anchura está a la vista; las demás van en el menú, que se llama «Más» y, desde 1024 px, cuando
+// solo le queda lo de la cuenta, «Cuenta». Si la página actual está dentro del menú, el botón lo
+// dice con aria-current.
 import { computed, ref } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
+import { navigation } from "@/api/space";
 import MoreMenu, { type MenuItem } from "@/components/base/MoreMenu.vue";
 import DemoEnterSheet from "@/features/demo/DemoEnterSheet.vue";
 import { useSpace } from "@/features/demo/useSpace";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { useSessionStore } from "@/stores/session";
 
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
+const session = useSessionStore();
 const space = useSpace();
-const wide = useMediaQuery("(min-width: 640px)");
+const medium = useMediaQuery("(min-width: 640px)");
+const wide = useMediaQuery("(min-width: 1024px)");
 const entering = ref(false);
 
-const DOCUMENTS = ["documents", "document-review"];
-/** Las que están en «Más» en todas las anchuras. */
-const ALWAYS_IN_MORE = ["purchases", "profile"];
-
-const links = computed(() => [
-  { name: "chat", label: "app.nav.chat", names: ["chat"] },
-  ...(wide.value ? [{ name: "documents", label: "app.nav.documents", names: DOCUMENTS }] : []),
+type Section = {
+  name: string;
+  /** Desde qué anchura está a la vista; `menu`, nunca. */
+  from: "always" | "medium" | "wide" | "menu";
+  /** Rutas que son de esta sección, aparte de la suya. */
+  also?: readonly string[];
+};
+const SECTIONS: readonly Section[] = [
+  { name: "chat", from: "always" },
   {
     name: "quotes",
-    label: "app.nav.quotes",
-    names: [
-      "quotes",
-      "quote-new",
-      "quote",
-      "quote-pdf",
-      "quote-version",
-      "quote-billing",
-      "catalog",
-    ],
+    from: "always",
+    also: ["quote-new", "quote", "quote-pdf", "quote-version", "quote-billing"],
   },
   {
     name: "invoices",
-    label: "app.nav.invoices",
-    names: ["invoices", "invoice-new", "invoice", "invoice-pdf", "invoice-correct"],
+    from: "always",
+    also: ["invoice-new", "invoice", "invoice-pdf", "invoice-correct"],
   },
-]);
+  { name: "documents", from: "medium", also: ["document-review"] },
+  { name: "purchases", from: "wide" },
+  { name: "catalog", from: "wide" },
+  { name: "profile", from: "menu" },
+  { name: "settings", from: "menu" },
+];
+
+const inSight = (s: Section) =>
+  s.from === "always" || (s.from === "medium" && medium.value) || (s.from === "wide" && wide.value);
+const links = computed(() => SECTIONS.filter(inSight));
+const inMenu = computed(() => SECTIONS.filter((s) => !inSight(s)));
 
 const items = computed<MenuItem[]>(() => [
-  ...(wide.value ? [] : [{ key: "documents", label: t("app.nav.documents") }]),
-  { key: "purchases", label: t("app.nav.purchases") },
-  { key: "profile", label: t("app.nav.profile") },
+  ...inMenu.value.map((s) => ({ key: s.name, label: t(`app.nav.${s.name}`) })),
   space.inDemo.value
     ? { key: "leave-demo", label: t("demo.menuLeave") }
     : { key: "demo", label: t("demo.menu") },
+  { key: "logout", label: t("app.nav.logout") },
 ]);
 
-const isCurrent = (names: readonly string[]) => names.includes(String(route.name));
-const inMore = computed(() => isCurrent(ALWAYS_IN_MORE) || (!wide.value && isCurrent(DOCUMENTS)));
+const isCurrent = (s: Section) => route.name === s.name || !!s.also?.includes(String(route.name));
+const currentInMenu = computed(() => inMenu.value.some(isCurrent));
+
+/** El router cierra la sesión de camino al acceso, si la pantalla actual deja salir. */
+async function logout() {
+  if (session.leaving) return;
+  session.leaving = true;
+  try {
+    await router.replace({ name: "login" });
+  } catch {
+    // El acceso no se ha podido cargar (sin red, o un despliegue nuevo): se decide abajo.
+  }
+  session.leaving = false;
+  // Cerrada, pero sin haber llegado al acceso: recargar quita de la pantalla y de la memoria lo que
+  // quede de la cuenta (S10-23).
+  if (!session.user && router.currentRoute.value.name !== "login") navigation.reload("/acceso");
+}
 
 function onMenu(key: string) {
-  if (["documents", "purchases", "profile"].includes(key)) void router.push({ name: key });
-  else if (key === "demo") entering.value = true;
+  if (key === "demo") entering.value = true;
   else if (key === "leave-demo") void space.leave();
+  else if (key === "logout") void logout();
+  else void router.push({ name: key });
 }
 
 const BASE =
@@ -69,13 +92,13 @@ const BASE =
 
 <template>
   <header
-    class="flex h-[var(--app-header-h)] items-center justify-between gap-2 border-b border-border bg-surface px-2 sm:px-6"
+    class="relative flex h-[var(--app-header-h)] items-center justify-between gap-2 border-b border-border bg-surface px-2 sm:px-6"
     data-testid="app-header"
   >
     <span class="font-display text-xl font-semibold text-text max-[480px]:sr-only">{{
       t("app.name")
     }}</span>
-    <nav :aria-label="t('app.nav.label')" class="flex items-center gap-1">
+    <nav :aria-label="t('app.nav.label')" class="flex items-center min-[360px]:gap-1">
       <RouterLink
         v-for="l in links"
         :key="l.name"
@@ -85,26 +108,33 @@ const BASE =
       >
         <a
           :href="href"
-          :aria-current="isCurrent(l.names) ? 'page' : undefined"
+          :aria-current="isCurrent(l) ? 'page' : undefined"
           :class="[
             BASE,
-            isCurrent(l.names)
+            isCurrent(l)
               ? 'border-primary bg-surface-alt text-text'
               : 'border-transparent text-primary',
           ]"
           @click="navigate"
         >
-          {{ t(l.label) }}
+          {{ t(`app.nav.${l.name}`) }}
         </a>
       </RouterLink>
       <MoreMenu
-        :label="t('app.nav.moreLabel')"
-        :button-label="t('app.nav.more')"
+        :label="wide ? t('app.nav.account') : t('app.nav.moreLabel')"
+        :button-label="wide ? t('app.nav.account') : t('app.nav.more')"
         :items="items"
-        :current="inMore"
+        :current="currentInMenu"
         @select="onMenu"
       />
     </nav>
+    <p
+      v-if="session.closing"
+      role="status"
+      class="absolute right-2 top-full z-30 mt-1 rounded-md bg-surface px-4 py-2 text-text shadow-2 sm:right-6"
+    >
+      {{ t("app.nav.loggingOut") }}
+    </p>
     <DemoEnterSheet v-if="entering" @close="entering = false" />
   </header>
 </template>

@@ -13,6 +13,8 @@ from kapataz.api.dependencies import (
 )
 from kapataz.api.errors import problem_openapi_responses
 from kapataz.api.schemas.auth import (
+    AiNoticeOut,
+    AiNoticeRequest,
     LoginRequest,
     MeResponse,
     RegisterRequest,
@@ -20,6 +22,7 @@ from kapataz.api.schemas.auth import (
     VerifyEmailRequest,
 )
 from kapataz.application.services import AppServices
+from kapataz.domain.accounts.ai_notice import AI_NOTICE_VERSION
 from kapataz.domain.accounts.model import AccountSpace, AuthenticatedUser
 
 router = APIRouter(prefix="/auth", tags=["cuentas"])
@@ -149,6 +152,24 @@ async def switch_space(
     return await _me(await session_user(request, services, recheck=True), services)
 
 
+@router.put(
+    "/ai-notice",
+    response_model=MeResponse,
+    summary="Acepta el aviso de cómo se usa la IA",
+    description=(
+        "Guarda la versión y la fecha, por usuario (RNF-01). 409 "
+        "`/problemas/aviso-de-ia-cambiado` si la versión no es la vigente: la pestaña enseña "
+        "un texto viejo y tiene que recargarse."
+    ),
+    responses=problem_openapi_responses(401, 403, 409, 422),
+)
+async def accept_ai_notice(
+    body: AiNoticeRequest, request: Request, user: CurrentUser, services: Services
+) -> MeResponse:
+    await services.accept_ai_notice.execute(user, body.version)
+    return await _me(await session_user(request, services, recheck=True), services)
+
+
 async def _me(user: AuthenticatedUser, services: AppServices) -> MeResponse:
     space = await services.get_space_status.execute(user)
     return MeResponse(
@@ -158,4 +179,15 @@ async def _me(user: AuthenticatedUser, services: AppServices) -> MeResponse:
         space=user.space.value,
         demo_available=space.demo_available,
         can_issue=space.can_issue,
+        ai_notice=_ai_notice_out(user),
+    )
+
+
+def _ai_notice_out(user: AuthenticatedUser) -> AiNoticeOut:
+    accepted = user.ai_notice
+    return AiNoticeOut(
+        version=AI_NOTICE_VERSION,
+        pending=user.ai_notice_pending,
+        accepted_version=None if accepted is None else accepted.version,
+        accepted_at=None if accepted is None else accepted.accepted_at,
     )

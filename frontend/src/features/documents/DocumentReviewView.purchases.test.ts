@@ -24,7 +24,10 @@ vi.mock("./api", async (importOriginal) => ({
 }));
 
 import DocumentReviewView from "./DocumentReviewView.vue";
+import { useAiNoticeStore } from "@/stores/aiNotice";
 import { useDocumentsStore } from "@/stores/documents";
+import { useSessionStore } from "@/stores/session";
+import { PENDING_NOTICE, testUser } from "@/test/user";
 import { detail, DOC_ID, reason } from "./testing";
 import type { DocumentDetail } from "./api";
 
@@ -187,6 +190,28 @@ describe("revisión: qué es el documento", () => {
     await kindSelect().setValue("factura_proveedor");
     await press("Leer otra vez");
     expect(api.reclassifyDocument).toHaveBeenCalledWith(DOC_ID, "factura_proveedor");
+  });
+
+  it("sin aceptar el aviso de IA no se rescata ni se reintenta: vuelven a leerlo req('RNF-01')", async () => {
+    useSessionStore().user = testUser({ ai_notice: PENDING_NOTICE });
+    const notice = useAiNoticeStore();
+    await open(
+      detail({ status: "discarded", kind: "otro", discarded_as: "desconocido", extraction: null }),
+    );
+    await kindSelect().setValue("factura_proveedor");
+    await press("Leer otra vez");
+    expect(notice.asking).toBe(true);
+    await notice.decline();
+    await flushPromises();
+    expect(api.reclassifyDocument).not.toHaveBeenCalled();
+
+    w.unmount();
+    await open(detail({ status: "failed", failure: "internal", failure_retriable: true }));
+    await press("Reintentar");
+    expect(notice.asking).toBe(true);
+    await notice.decline();
+    await flushPromises();
+    expect(api.retryDocument).not.toHaveBeenCalled();
   });
 });
 

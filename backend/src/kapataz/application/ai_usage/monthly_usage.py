@@ -1,9 +1,10 @@
-"""Uso de IA de la cuenta en el mes, para enseñarlo al terminar cada turno del chat.
+"""Uso de IA de la cuenta en el mes, para Ajustes y para el final de cada turno del chat.
 
 ADR-028 («Avisos previos») y RF-UC-01: la interfaz avisa al 80 % del límite
 mensual (Borja, 08/12/2026) y dice cuándo se renueva. Es una lectura: no
 reserva ni cambia nada. La unidad es la del límite (tokens de entrada
-equivalentes, ``CostWeights``), pero hacia fuera solo sale el porcentaje.
+equivalentes, ``CostWeights``): el chat solo enseña el porcentaje y Ajustes, además,
+los tokens (``GET /api/usage``, D5 del Bloque 10).
 
 Cuenta como ``AiUsageMeter`` (fase 2.3 del Bloque 6):
 
@@ -42,6 +43,8 @@ class UsageStatus:
     near_limit: bool
     limit_reached: bool
     period_end: datetime
+    used_tokens: int
+    limit_tokens: int
 
 
 class MonthlyUsageReader:
@@ -65,4 +68,6 @@ class MonthlyUsageReader:
             near_limit=limit.near(consumed),
             limit_reached=limit.reached(consumed),
             period_end=usage_month_end(now, self._policy.zone),
+            used_tokens=consumed,
+            limit_tokens=limit.tokens,
         )

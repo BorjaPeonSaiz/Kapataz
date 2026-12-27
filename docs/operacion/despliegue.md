@@ -144,6 +144,7 @@ Antes de desplegar, en local:
 1. El PR está integrado en `main` con el CI en verde.
 2. Ese mismo commit se ha probado con `sh deploy/local-up.sh`.
 3. Desde la 1.0.0, además, la migración se ha probado sobre una copia de producción restaurada en local (sección 7.3).
+4. Si el commit cambia la versión del aviso de IA (`AI_NOTICE_VERSION`), o es el primero que lo trae (migración 0033), no quedan documentos por leer: el aviso se comprueba al subirlos, así que los que ya están en la cola se enviarían a Claude sin haberlo aceptado (RNF-01).
 
 En el servidor:
 

@@ -1,21 +1,33 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import { RouterView, useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { spaceChanged } from "@/api/space";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
+import AiNoticeSheet from "@/features/aiNotice/AiNoticeSheet.vue";
 import DemoBand from "@/features/demo/DemoBand.vue";
+import { useAiNoticeStore } from "@/stores/aiNotice";
 import { useSessionStore } from "@/stores/session";
 import AppHeader from "./AppHeader.vue";
 
 const { t } = useI18n();
 const route = useRoute();
 const session = useSessionStore();
+const aiNotice = useAiNoticeStore();
 
 // Solo las pantallas con sesión llevan cabecera; el acceso no.
 const showHeader = computed(() => route.meta.requiresAuth === true);
 const inDemo = computed(() => showHeader.value && session.user?.space === "demo");
+
+// Al cambiar de pantalla con el aviso de IA abierto, quien lo esperaba ya no está: aceptarlo
+// después no debe enviar un mensaje ni abrir el micrófono (R10-14).
+watch(
+  () => route.fullPath,
+  () => {
+    if (aiNotice.asking) void aiNotice.decline();
+  },
+);
 
 const reload = () => window.location.reload();
 </script>
@@ -42,4 +54,5 @@ const reload = () => window.location.reload();
   </div>
   <AppHeader v-if="showHeader" />
   <RouterView />
+  <AiNoticeSheet />
 </template>

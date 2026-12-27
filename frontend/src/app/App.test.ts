@@ -6,19 +6,24 @@ import { createI18n } from "vue-i18n";
 import { spaceChanged } from "@/api/space";
 import esES from "@/i18n/es-ES";
 import { useSessionStore } from "@/stores/session";
-import { testUser } from "@/test/user";
+import { useAiNoticeStore } from "@/stores/aiNotice";
+import { PENDING_NOTICE, testUser } from "@/test/user";
 import App from "./App.vue";
 
 const stub = { template: "<div />" };
 const auth = { requiresAuth: true };
 
-/** jsdom no trae matchMedia: aquí se decide si la pantalla es ancha (≥ 640 px). */
-function screen(wide: boolean) {
+const MOBILE = 360;
+const TABLET = 800;
+const DESKTOP = 1280;
+
+/** jsdom no trae matchMedia: aquí se decide la anchura de la pantalla. */
+function screen(width: number) {
   vi.stubGlobal(
     "matchMedia",
     (query: string) =>
       ({
-        matches: wide,
+        matches: width >= Number(/min-width: (\d+)px/.exec(query)![1]),
         media: query,
         addEventListener: () => undefined,
         removeEventListener: () => undefined,
@@ -26,8 +31,8 @@ function screen(wide: boolean) {
   );
 }
 
-async function mountAt(path: string, { wide = true, space = "own" as "own" | "demo" } = {}) {
-  screen(wide);
+async function mountAt(path: string, { width = TABLET, space = "own" as "own" | "demo" } = {}) {
+  screen(width);
   setActivePinia(createPinia());
   const session = useSessionStore();
   session.user = testUser({ space });
@@ -47,6 +52,7 @@ async function mountAt(path: string, { wide = true, space = "own" as "own" | "de
       { path: "/facturas/:id/corregir", name: "invoice-correct", component: stub, meta: auth },
       { path: "/mis-datos", name: "profile", component: stub, meta: auth },
       { path: "/compras", name: "purchases", component: stub, meta: auth },
+      { path: "/ajustes", name: "settings", component: stub, meta: auth },
       { path: "/acceso", name: "login", component: stub },
     ],
   });
@@ -82,85 +88,133 @@ describe("Cabecera de navegación", () => {
     expect(w.find("nav").exists()).toBe(false);
   });
 
-  it("en pantalla ancha enlaza al chat, Documentos, Presupuestos y Facturas, y lleva «Más» req('RNF-10') req('RF-FA-01')", async () => {
-    const w = await mountAt("/");
-    const links = w.findAll("nav a");
-    expect(links.map((a) => a.text())).toEqual(["Chat", "Documentos", "Presupuestos", "Facturas"]);
-    expect(links.map((a) => a.attributes("href"))).toEqual([
-      "/",
-      "/documentos",
-      "/presupuestos",
-      "/facturas",
-    ]);
-    for (const a of links) expect(a.classes()).toContain("min-h-11");
+  const linkTexts = (w: Awaited<ReturnType<typeof mountAt>>) =>
+    w.findAll("nav a").map((a) => a.text());
+
+  it("K14: en el móvil, tres secciones a la vista y el resto en «Más» req('RNF-10')", async () => {
+    const w = await mountAt("/", { width: MOBILE });
+    expect(linkTexts(w)).toEqual(["Chat", "Presupuestos", "Facturas"]);
     expect(more(w).text()).toBe("Más");
-    expect(await menuItems(w)).toEqual(["Compras", "Mis datos", "Demostración"]);
+    expect(await menuItems(w)).toEqual([
+      "Documentos",
+      "Compras",
+      "Catálogo",
+      "Mis datos",
+      "Ajustes",
+      "Demostración",
+      "Cerrar sesión",
+    ]);
   });
 
-  it("CA-FA-01, E7: en el móvil Documentos va dentro de «Más» req('RNF-10')", async () => {
-    const w = await mountAt("/", { wide: false });
-    expect(w.findAll("nav a").map((a) => a.text())).toEqual(["Chat", "Presupuestos", "Facturas"]);
-    expect(await menuItems(w)).toEqual(["Documentos", "Compras", "Mis datos", "Demostración"]);
-  });
-
-  it("marca el enlace activo con aria-current, también en el detalle req('RNF-10')", async () => {
-    const chat = await mountAt("/");
-    const [c, d] = chat.findAll("nav a");
-    expect(c!.attributes("aria-current")).toBe("page");
-    expect(d!.attributes("aria-current")).toBeUndefined();
-
-    for (const path of ["/documentos", "/documentos/abc"]) {
-      const w = await mountAt(path);
-      const [c2, d2] = w.findAll("nav a");
-      expect(d2!.attributes("aria-current")).toBe("page");
-      expect(c2!.attributes("aria-current")).toBeUndefined();
-    }
-  });
-
-  it("Presupuestos está activo en el listado, en el detalle y en el catálogo req('RF-PR-01')", async () => {
-    // R8-F-11: también al facturar uno.
-    for (const path of [
-      "/presupuestos",
-      "/presupuestos/abc",
-      "/catalogo",
-      "/presupuestos/abc/facturar",
-    ]) {
-      const w = await mountAt(path);
+  it("K14: desde 640 px, Documentos pasa a la vista req('RNF-10') req('RF-FA-01')", async () => {
+    for (const width of [640, 1023]) {
+      const w = await mountAt("/", { width });
       const links = w.findAll("nav a");
-      expect(links[2]!.attributes("aria-current")).toBe("page");
-      expect(links[0]!.attributes("aria-current")).toBeUndefined();
+      expect(linkTexts(w)).toEqual(["Chat", "Presupuestos", "Facturas", "Documentos"]);
+      expect(links.map((a) => a.attributes("href"))).toEqual([
+        "/",
+        "/presupuestos",
+        "/facturas",
+        "/documentos",
+      ]);
+      for (const a of links) expect(a.classes()).toContain("min-h-11");
+      expect(await menuItems(w)).toEqual([
+        "Compras",
+        "Catálogo",
+        "Mis datos",
+        "Ajustes",
+        "Demostración",
+        "Cerrar sesión",
+      ]);
     }
   });
 
-  it("Facturas está activo en el listado y en la ficha req('RF-FA-01')", async () => {
-    // R8-F-11: también al corregir una.
-    for (const path of ["/facturas", "/facturas/abc", "/facturas/abc/corregir"]) {
-      const w = await mountAt(path);
-      const links = w.findAll("nav a");
-      expect(links[3]!.attributes("aria-current")).toBe("page");
-      expect(links[2]!.attributes("aria-current")).toBeUndefined();
+  it("K14: desde 1024 px, todo a la vista y un menú «Cuenta» req('RNF-10')", async () => {
+    const w = await mountAt("/", { width: 1024 });
+    expect(linkTexts(w)).toEqual([
+      "Chat",
+      "Presupuestos",
+      "Facturas",
+      "Documentos",
+      "Compras",
+      "Catálogo",
+    ]);
+    expect(more(w).text()).toBe("Cuenta");
+    expect(more(w).attributes("aria-label")).toBe("Cuenta");
+    expect(await menuItems(w)).toEqual(["Mis datos", "Ajustes", "Demostración", "Cerrar sesión"]);
+  });
+
+  it("marca la sección actual con aria-current, también en sus detalles req('RNF-10') req('RF-PR-01') req('RF-FA-01')", async () => {
+    // R8-F-11: también al facturar un presupuesto y al corregir una factura.
+    const sections: Record<string, string[]> = {
+      Chat: ["/"],
+      Presupuestos: ["/presupuestos", "/presupuestos/abc", "/presupuestos/abc/facturar"],
+      Facturas: ["/facturas", "/facturas/abc", "/facturas/abc/corregir"],
+      Documentos: ["/documentos", "/documentos/abc"],
+      Compras: ["/compras"],
+      Catálogo: ["/catalogo"],
+    };
+    for (const [name, paths] of Object.entries(sections)) {
+      for (const path of paths) {
+        const w = await mountAt(path, { width: DESKTOP });
+        expect(w.findAll("nav a[aria-current='page']").map((a) => a.text())).toEqual([name]);
+        expect(more(w).attributes("aria-current")).toBeUndefined();
+      }
     }
   });
 
-  it("Compras se abre desde «Más» en todas las anchuras req('RF-CM-01')", async () => {
-    for (const wide of [true, false]) {
-      const w = await mountAt("/compras", { wide });
+  it("si la sección actual está en el menú, lo dice su botón req('RNF-10') req('RF-CM-01')", async () => {
+    const hidden: Array<[string, number]> = [
+      ["/documentos/abc", MOBILE],
+      ["/compras", MOBILE],
+      ["/compras", TABLET],
+      ["/catalogo", TABLET],
+      ["/mis-datos", DESKTOP],
+      ["/ajustes", DESKTOP],
+    ];
+    for (const [path, width] of hidden) {
+      const w = await mountAt(path, { width });
       expect(more(w).attributes("aria-current")).toBe("page");
       expect(w.findAll("nav a[aria-current]")).toHaveLength(0);
     }
   });
 
-  it("«Más» lleva aria-current en Mis datos, y en Documentos solo en el móvil req('RNF-10')", async () => {
-    expect((await mountAt("/mis-datos")).get("nav button").attributes("aria-current")).toBe("page");
-    const mobile = await mountAt("/documentos", { wide: false });
-    expect(more(mobile).attributes("aria-current")).toBe("page");
-    const wide = await mountAt("/documentos");
-    expect(more(wide).attributes("aria-current")).toBeUndefined();
+  it("«Ajustes» del menú lleva a su pantalla req('RNF-10')", async () => {
+    const w = await mountAt("/");
+    await more(w).trigger("click");
+    await w
+      .findAll("[role='menuitem']")
+      .find((i) => i.text() === "Ajustes")!
+      .trigger("click");
+    await flushPromises();
+    expect(more(w).attributes("aria-current")).toBe("page");
   });
 
   it("el enlace de salto sigue siendo el primero req('RNF-10')", async () => {
     const w = await mountAt("/");
     expect(w.findAll("a")[0]!.attributes("href")).toBe("#contenido");
+  });
+});
+
+describe("Aviso de IA en la app (docs/11 §4.1)", () => {
+  it("la hoja sale sobre cualquier pantalla cuando alguien va a usar la IA req('RNF-01')", async () => {
+    const w = await mountAt("/documentos");
+    useSessionStore().user = testUser({ ai_notice: PENDING_NOTICE });
+    void useAiNoticeStore().ensure();
+    await flushPromises();
+    expect(w.get("[role='dialog']").text()).toContain("Claude, de Anthropic");
+  });
+
+  it("R10-14: al cambiar de pantalla se retira, y quien esperaba no usa la IA req('RNF-01')", async () => {
+    const w = await mountAt("/");
+    useSessionStore().user = testUser({ ai_notice: PENDING_NOTICE });
+    const answered = vi.fn();
+    void useAiNoticeStore().ensure().then(answered);
+    await flushPromises();
+    await w.vm.$router.push("/facturas");
+    await flushPromises();
+    expect(w.find("[role='dialog']").exists()).toBe(false);
+    expect(answered).toHaveBeenCalledWith(false);
   });
 });
 

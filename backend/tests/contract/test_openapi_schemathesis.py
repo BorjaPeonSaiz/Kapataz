@@ -50,6 +50,7 @@ from kapataz.application.ports.ingestion import (
     ExtractedDocument,
     InterpretationFailedError,
 )
+from kapataz.domain.accounts.ai_notice import AI_NOTICE_VERSION
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.documents.source_document import FailureReason, OtherDocumentKind
 from tests.demo_support import add_demo_space
@@ -129,6 +130,13 @@ def app_harness() -> Iterator[tuple[Any, _Session, Harness]]:
         with ASGIClient(asgi_app, base_url=BASE_URL) as client:
             session = _Session(client, (h.cookies.session_name, h.cookies.csrf_name))
             session.ensure_logged_in()
+            # Sin aceptar el aviso de IA, el chat y las subidas se quedan en el 403.
+            accepted = client.put(
+                "/api/auth/ai-notice",
+                json={"version": AI_NOTICE_VERSION},
+                headers={CSRF_HEADER: session.csrf_token()},
+            )
+            assert accepted.status_code == 200, accepted.text
             yield app, session, h
 
 

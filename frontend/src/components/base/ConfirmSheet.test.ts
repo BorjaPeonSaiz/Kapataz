@@ -13,7 +13,8 @@ describe("ConfirmSheet", () => {
 
     const dialog = w.get('[role="dialog"]');
     expect(dialog.attributes("aria-modal")).toBe("true");
-    expect(dialog.attributes("aria-labelledby")).toBe("sheet-title");
+    const titleId = dialog.attributes("aria-labelledby");
+    expect(dialog.get("h2").attributes("id")).toBe(titleId);
     expect(document.activeElement?.textContent?.trim()).toBe("No");
     w.unmount();
   });
@@ -95,6 +96,20 @@ describe("ConfirmSheet", () => {
     expect(tab(true).defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(confirm.element);
     expect(root.contains(document.activeElement)).toBe(true);
+    w.unmount();
+  });
+
+  it("si hay que leerla antes, el foco empieza en el título y no sale de la hoja req('RNF-10') req('RNF-01')", async () => {
+    const w = mount(ConfirmSheet, {
+      props: { ...props, readFirst: true },
+      attachTo: document.body,
+    });
+    await nextTick();
+    await nextTick();
+    expect(document.activeElement).toBe(w.get("h2").element);
+
+    await w.get("h2").trigger("keydown", { key: "Tab", shiftKey: true });
+    expect(document.activeElement?.textContent?.trim()).toBe("Sí");
     w.unmount();
   });
 

@@ -108,6 +108,7 @@ from kapataz.application.ports.repositories import (
 )
 from kapataz.application.ports.search import Chunk, IndexingQueue, SearchIndexRepository
 from kapataz.application.ports.speech import TranscriptionQueue, TranscriptionRepository
+from kapataz.domain.accounts.ai_notice import AiNoticeAcceptance
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import EmailAlreadyRegisteredError, TenantAlreadyExistsError
 from kapataz.domain.accounts.model import (
@@ -370,6 +371,11 @@ class MemoryAccounts:
         user = self._s.users[user_id]
         if user.email_verified_at is None:
             self._s.users[user_id] = replace(user, email_verified_at=at)
+
+    async def accept_ai_notice(self, user_id: UserId, acceptance: AiNoticeAcceptance) -> None:
+        user = self._s.users[user_id]
+        if user.ai_notice is None or user.ai_notice.version != acceptance.version:
+            self._s.users[user_id] = replace(user, ai_notice=acceptance)
 
     async def add_email_verification(
         self, verification: EmailVerification, token_hash: str

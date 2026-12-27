@@ -42,4 +42,5 @@ class AuthenticateSession:
             email=user.email,
             session_id=session.id,
             demo_of=None if demo_id is None else user.tenant_id,
+            ai_notice=user.ai_notice,
         )

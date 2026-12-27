@@ -19,6 +19,10 @@ vi.mock("./photos", async (importOriginal) => ({
 }));
 
 import UploadZone from "./UploadZone.vue";
+import { api as client } from "@/api/client";
+import { useAiNoticeStore } from "@/stores/aiNotice";
+import { useSessionStore } from "@/stores/session";
+import { PENDING_NOTICE, testUser } from "@/test/user";
 import { summary } from "./testing";
 
 async function mountZone(incoming?: File[]) {
@@ -294,5 +298,62 @@ describe("UploadZone", () => {
         vi.useRealTimers();
       }
     });
+  });
+});
+
+describe("UploadZone y el aviso de IA (docs/11 §4.1)", () => {
+  const pending = () => {
+    useSessionStore().user = testUser({ ai_notice: PENDING_NOTICE });
+    return useAiNoticeStore();
+  };
+  const DONE = {
+    ok: true,
+    data: { items: [{ outcome: "imported", filename: "a.pdf", document: summary("A") }] },
+  };
+
+  it("sin aceptarlo no sube el PDF y lo dice req('RNF-01')", async () => {
+    const notice = pending();
+    const w = await mountZone();
+    await pick(w, [pdf("a.pdf")]);
+    expect(notice.asking).toBe(true);
+    await notice.decline();
+    await flushPromises();
+    expect(api.uploadDocuments).not.toHaveBeenCalled();
+    expect(w.get('[role="alert"]').text()).toContain("No se ha subido nada");
+  });
+
+  it("al aceptarlo sube lo que se había elegido req('RNF-01')", async () => {
+    const notice = pending();
+    api.uploadDocuments.mockResolvedValue(DONE);
+    vi.spyOn(client, "PUT").mockResolvedValue({
+      data: testUser(),
+      response: new Response(null, { status: 200 }),
+    } as never);
+    const w = await mountZone();
+    await pick(w, [pdf("a.pdf")]);
+    await notice.accept();
+    await flushPromises();
+    expect(api.uploadDocuments).toHaveBeenCalledOnce();
+    expect(w.emitted("uploaded")).toHaveLength(1);
+  });
+
+  it("no pregunta por un fichero que no se va a subir req('RNF-01')", async () => {
+    const notice = pending();
+    const w = await mountZone();
+    await pick(w, [new File(["x"], "nota.txt", { type: "text/plain" })]);
+    expect(notice.asking).toBe(false);
+    expect(w.text()).toContain("no es un PDF");
+  });
+
+  it("al soltar fotos pregunta antes de abrir su hoja req('RNF-01') req('RNF-10')", async () => {
+    const notice = pending();
+    const w = await mountZone();
+    const zone = w.get(".border-dashed");
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, "dataTransfer", { value: { files: [photo("a.jpg")] } });
+    zone.element.dispatchEvent(drop);
+    await flushPromises();
+    expect(notice.asking).toBe(true);
+    expect(w.find('[role="dialog"]').exists()).toBe(false);
   });
 });

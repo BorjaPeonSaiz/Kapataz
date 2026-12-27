@@ -1397,7 +1397,7 @@ Excepción aprobada por Borja el 27/12/2026: el bloque se cierra sin la medida c
 **A · Cuenta**
 
 - [x] **Fase 1. Especificación, ADR, modelo de amenazas y diseño** de pantallas (`docs/11-diseno-cuenta-y-plataforma.md`). ADR-038 y ADR-039 nuevos.
-- [ ] **Fase 2. Menú completo y Ajustes:** apariencia, consumo de IA, aviso de IA y prueba automática de contrastes (RF-UC-01, RNF-01, RNF-10).
+- [x] **Fase 2. Menú completo y Ajustes:** apariencia, consumo de IA, aviso de IA y prueba automática de contrastes (RF-UC-01, RNF-01, RNF-10).
 - [ ] **Fase 3. Acceso:** límite de intentos por cuenta y por IP, emails por la cola, cambio y recuperación de la contraseña, y prueba que recorre todas las rutas (RF-AC-03).
 - [ ] **Fase 4. Sesiones abiertas y segundo factor**, con códigos de recuperación (RF-AC-02, RF-AC-04).
 

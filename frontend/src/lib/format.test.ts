@@ -4,10 +4,12 @@ import {
   formatDateLong,
   formatDateMedium,
   formatDateRange,
+  formatDayMonthLong,
   formatMoney,
   formatNumber,
   formatQuantity,
   formatTime,
+  writtenDay,
 } from "./format";
 
 const nbsp = (s: string) => s.split(String.fromCharCode(160)).join(" ");
@@ -58,5 +60,14 @@ describe("formatNumber, formatQuantity y formatTime", () => {
     expect(formatTime(new Date(2026, 11, 10, 18, 42))).toBe("18:42");
     expect(formatTime("no es una fecha")).toBe("");
     expect(formatTime(null)).toBe("");
+  });
+});
+
+describe("día de la renovación de la IA", () => {
+  it("es el que escribe el servidor, sea cual sea la hora del dispositivo req('RF-UC-01')", () => {
+    // Las 00:00 en Madrid son las 23:00 del día anterior en Canarias.
+    expect(formatDayMonthLong(writtenDay("2027-01-01T00:00:00+01:00"))).toBe("1 de enero");
+    expect(formatDateLong(writtenDay("2027-01-01T00:00:00+13:00"))).toBe("1 de enero de 2027");
+    expect(formatDayMonthLong(writtenDay(null))).toBe("");
   });
 });

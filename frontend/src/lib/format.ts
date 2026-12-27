@@ -68,6 +68,22 @@ export function formatDateLong(value: string | null | undefined): string {
   return d ? dateLong.format(d) : "";
 }
 
+const dayMonthLong = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "long" });
+
+/**
+ * El día que trae escrito un instante ISO, sin pasarlo a la hora del dispositivo: la IA se renueva
+ * a las 00:00 de Madrid, y en Canarias saldría el día anterior.
+ */
+export function writtenDay(value: string | null | undefined): string {
+  return value?.slice(0, 10) ?? "";
+}
+
+/** Fecha ISO → «1 de enero». Cadena vacía si no hay valor o no es válida. */
+export function formatDayMonthLong(value: string | null | undefined): string {
+  const d = toDate(value);
+  return d ? dayMonthLong.format(d) : "";
+}
+
 const plain = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const quantity = new Intl.NumberFormat(LOCALE, {
   minimumFractionDigits: 0,

@@ -34,7 +34,8 @@ import {
   proposedQuote,
   step,
 } from "./testing";
-import { testUser } from "@/test/user";
+import { PENDING_NOTICE, testUser } from "@/test/user";
+import { useAiNoticeStore } from "@/stores/aiNotice";
 
 const USER = testUser();
 let wrapper: VueWrapper | null = null;
@@ -446,9 +447,47 @@ describe("chat: errores y límite", () => {
     const w = await mountChat();
     await say(w, "hola");
     await vi.waitFor(() => expect(w.find("#chat-notice").exists()).toBe(true));
-    // Se puede salir, empezar de cero y volver a escribir.
-    expect(buttonNamed(w, "Cerrar sesión")).toBeDefined();
+    // Se puede volver a escribir.
     expect(input(w).attributes("disabled")).toBeUndefined();
+  });
+});
+
+describe("chat: aviso de IA (docs/11 §4.1)", () => {
+  async function mountPending() {
+    const w = await mountChat();
+    useSessionStore().user = testUser({ ai_notice: PENDING_NOTICE });
+    return w;
+  }
+
+  it("bajo el campo dice siempre que responde una IA req('RNF-01')", async () => {
+    const w = await mountChat();
+    expect(w.text()).toContain("Responde una IA. Revisa lo importante.");
+  });
+
+  it("sin aceptarlo no se envía nada y lo escrito sigue en el campo req('RNF-01')", async () => {
+    const w = await mountPending();
+    await say(w, "¿Cuánto me debe Ana?");
+    const notice = useAiNoticeStore();
+    expect(notice.asking).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await notice.decline();
+    await flushPromises();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(input(w).element.value).toBe("¿Cuánto me debe Ana?");
+    expect(useChatStore().messages).toEqual([]);
+  });
+
+  it("al aceptarlo se envía lo que se había escrito req('RNF-01')", async () => {
+    fetchMock.mockImplementation((req: Request) =>
+      Promise.resolve(
+        new URL(req.url).pathname === "/api/chat" ? answer("Hola") : Response.json(testUser()),
+      ),
+    );
+    const w = await mountPending();
+    await say(w, "hola");
+    await useAiNoticeStore().accept();
+    await vi.waitFor(() => expect(log(w).text()).toContain("Hola"));
+    expect(input(w).element.value).toBe("");
   });
 });
 
@@ -591,7 +630,7 @@ describe("chat: conversación continua", () => {
     await say(w, "uno");
     await vi.waitFor(() => expect(log(w).text()).toContain("Hola"));
     expect(sessionStorage.getItem("kapataz.chat")).not.toBeNull();
-    await buttonNamed(w, "Cerrar sesión")!.trigger("click");
+    await useSessionStore().logout();
     await flushPromises();
     expect(sessionStorage.getItem("kapataz.chat")).toBeNull();
     expect(useChatStore().messages).toEqual([]);

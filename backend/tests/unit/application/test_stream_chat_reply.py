@@ -137,6 +137,8 @@ def test_tras_el_turno_llega_el_uso_del_mes_y_si_no_se_lee_el_turno_termina_igua
         near_limit=False,
         limit_reached=False,
         period_end=datetime(2027, 1, 1, tzinfo=ZoneInfo("Europe/Madrid")),
+        used_tokens=0,
+        limit_tokens=1_000,
     )
     assert isinstance(without_usage[-1], TurnFinished)
     assert "uso_de_ia_no_leido tipo=RuntimeError" in caplog.text

@@ -48,6 +48,18 @@ class SubscriptionInactiveError(DomainError):
     slug = "suscripcion-inactiva"
 
 
+class AiNoticePendingError(DomainError):
+    """RNF-01: falta aceptar el aviso de IA vigente; sin él no se usa la IA."""
+
+    slug = "aviso-de-ia-pendiente"
+
+
+class AiNoticeChangedError(DomainError):
+    """La versión que se acepta no es la vigente: la pestaña enseña un texto viejo."""
+
+    slug = "aviso-de-ia-cambiado"
+
+
 class TenantNotFoundError(DomainError):
     """No hay ninguna cuenta con ese email o ese id.
 

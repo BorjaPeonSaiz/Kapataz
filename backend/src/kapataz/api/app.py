@@ -54,6 +54,7 @@ from kapataz.api.routers import (
     purchases,
     quotes,
     transcriptions,
+    usage,
 )
 from kapataz.api.schemas.chat import ChatErrorOut, ChatSourcesOut, ChatStepOut, ChatUsageOut
 from kapataz.api.schemas.documents import DocumentProgressOut
@@ -82,6 +83,7 @@ async def _nothing() -> None:
 _ROUTERS: Final = (
     health,
     auth,
+    usage,
     chat,
     documents,
     pending_actions,

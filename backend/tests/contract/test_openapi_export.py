@@ -140,6 +140,13 @@ _PURCHASE_ROUTES = {
 }
 
 
+# Cuenta (Bloque 10, docs/11 §2).
+_ACCOUNT_ROUTES = {
+    ("put", "/api/auth/ai-notice"),
+    ("get", "/api/usage"),
+}
+
+
 def _schema():
     return json.loads(_tool().OPENAPI_PATH.read_text(encoding="utf-8"))
 
@@ -169,6 +176,7 @@ def test_contrato_publica_las_rutas_de_la_ingesta():
         | _BILLING_ROUTES
         | _VOICE_ROUTES
         | _PURCHASE_ROUTES
+        | _ACCOUNT_ROUTES
     )
     content_of = {
         (method, path): {

@@ -1218,7 +1218,7 @@ Para distinguirse de la marca, los avisos usan ocre y el documento emitido usa e
 | `brand` / `bg` (iconos grandes) | 3,26 | 7,00 | 3 |
 | Referencia de la web: blanco sobre `#D66C3A` | 3,46 | — | no se usa |
 
-Notas: `--color-border` (1,26 en claro, 1,47 en oscuro) solo separa filas y tarjetas; el límite de un campo o botón de contorno usa `border-strong`. El estado se comunica siempre con icono y texto además del color (borrador/emitida, vencida/cobrada). Borrador y emitida no dependen de que se distingan `draft` e `issued` por tono: lo hacen el borde (discontinuo/continuo), el candado y la banda. El botón fiscal usa `--color-issued` de fondo y `--color-on-issued` de texto: en claro es marrón «tinta» con texto blanco, y no se confunde con el botón primario terracota. Los gráficos, si los hubiera, no usan estos colores sin etiqueta. Prueba automática pendiente (Bloque 10): test de Vitest que recorre las parejas de esta tabla y falla por debajo de su mínimo.
+Notas: `--color-border` (1,26 en claro, 1,47 en oscuro) solo separa filas y tarjetas; el límite de un campo o botón de contorno usa `border-strong`. El estado se comunica siempre con icono y texto además del color (borrador/emitida, vencida/cobrada). Borrador y emitida no dependen de que se distingan `draft` e `issued` por tono: lo hacen el borde (discontinuo/continuo), el candado y la banda. El botón fiscal usa `--color-issued` de fondo y `--color-on-issued` de texto: en claro es marrón «tinta» con texto blanco, y no se confunde con el botón primario terracota. Los gráficos, si los hubiera, no usan estos colores sin etiqueta. `src/styles/tokens.test.ts` lee esta tabla, calcula cada pareja con los tokens y falla si alguna baja de su mínimo o no coincide con la cifra publicada.
 
 ### Tipografía, espaciado, radios y sombras
 
@@ -1267,7 +1267,7 @@ Todos en `components/base/`, solo con tokens. Estados comunes a todos los intera
 
 ### Bocetos de pantallas
 
-Convenciones: `|` bordes del dispositivo; `[Botón]` acción; `[*Botón*]` acción principal (relleno); `[#Emitir#]` botón fiscal con candado; `(chip)` chip de estado; `= = =` borde discontinuo (borrador); `###` borde continuo con candado (emitida). Los móviles son de 360 px; se dibuja el portátil solo cuando cambia la estructura. Hasta el Bloque 10, la cabecera solo lleva la marca y los enlaces Chat y Documentos; el menú completo llega con RF-CF-03.
+Convenciones: `|` bordes del dispositivo; `[Botón]` acción; `[*Botón*]` acción principal (relleno); `[#Emitir#]` botón fiscal con candado; `(chip)` chip de estado; `= = =` borde discontinuo (borrador); `###` borde continuo con candado (emitida). Los móviles son de 360 px; se dibuja el portátil solo cuando cambia la estructura. La cabecera real es la de [`11-diseno-cuenta-y-plataforma.md`](./11-diseno-cuenta-y-plataforma.md), §3.
 
 #### Chat con tarjeta de resultado y tarjeta de acción pendiente
 
@@ -1648,11 +1648,16 @@ El diseño completo (menú, Ajustes, acceso y segundo factor, exportación y cie
 
 Tono: tuteo, directo, sin tecnicismos, sin exclamaciones. Todos los textos van en los ficheros de i18n (`es-ES`), con claves por funcionalidad.
 
-**Aviso de uso de IA (primera interacción con el asistente, RNF-01).** Hoja que hay que aceptar una vez; queda registrado cuándo se aceptó y se puede releer en Ajustes.
+**Aviso de uso de IA (primera interacción con el asistente, RNF-01).** Hoja que hay que aceptar una vez; queda registrado cuándo se aceptó y se puede releer en Ajustes. Si cambia lo que dice, cambia su versión en tres sitios (`domain/accounts/ai_notice.py`, `api/schemas/auth.py` y `stores/aiNotice.ts`) y hay que volver a aceptarla.
 
 > **Antes de empezar: cómo usa Kapataz la inteligencia artificial**
-> Para responder, el asistente usa Claude, de Anthropic. Antes de enviarle nada, Kapataz sustituye por etiquetas como «[CLIENTE_1]» los nombres, NIF, direcciones y datos de contacto de tus clientes y proveedores y los tuyos. Tus PDF y tus audios no salen de nuestros servidores. Las cifras las calcula Kapataz, no la IA. Puede equivocarse: revisa siempre lo que prepara antes de confirmar.
-> [Entendido, continuar] [Más información]
+> Para responderte y para leer tus documentos, Kapataz envía a Claude, de Anthropic (Estados Unidos), tus mensajes y el texto de los documentos que subes.
+> Antes sustituye por etiquetas como «[CLIENTE_1]» los nombres, NIF, direcciones y datos de contacto que reconoce, tuyos y de tus clientes y proveedores. Alguna vez puede escaparse un nombre que no tengas guardado.
+> Los ficheros no se envían: tus PDF, tus fotos y tus audios no salen de nuestros servidores.
+> Los totales los calcula Kapataz, no la IA. Los datos de tus documentos los lee la IA y puede equivocarse: revisa siempre antes de confirmar.
+> [Entendido, continuar] [Ahora no]
+
+«Más información» se añade con los textos legales (Bloque 10, fase 11).
 
 **Emitir (hoja de confirmación).**
 - Título: «Emitir factura»
@@ -1702,7 +1707,7 @@ Tono: tuteo, directo, sin tecnicismos, sin exclamaciones. Todos los textos van e
 
 Objetivo: WCAG 2.2 AA (RNF-10). Se verifica con axe-core en Playwright en cada pantalla y con revisión manual con teclado y lector de pantalla en los flujos críticos.
 
-- **Foco visible.** Anillo de 2 px de `--color-focus` con 2 px de separación sobre el elemento (`:focus-visible`), contraste ≥ 3:1 contra el fondo adyacente (5,90 en claro / 8,84 en oscuro sobre `bg`). Nunca `outline: none` sin sustituto. El foco no queda oculto bajo barras fijas (WCAG 2.4.11): barras y hojas dejan `scroll-padding` suficiente.
+- **Foco visible.** Anillo de 2 px de `--color-focus` con 2 px de separación sobre el elemento (`:focus-visible`), contraste ≥ 3:1 contra el fondo adyacente (4,99 en claro / 7,94 en oscuro sobre `bg`). Nunca `outline: none` sin sustituto. El foco no queda oculto bajo barras fijas (WCAG 2.4.11): barras y hojas dejan `scroll-padding` suficiente.
 - **Teclado.** Todo se hace con teclado, en orden lógico y sin trampas. Atajos opcionales y desactivables: ninguno de una sola tecla (2.1.4). Hojas y diálogos atrapan el foco, se cierran con Esc y devuelven el foco al elemento que los abrió. Se incluye un enlace «Saltar al contenido». Las tablas de importes usan `<table>` real con `<th scope>` en escritorio; en móvil la tarjeta apilada mantiene una lista con etiquetas visibles.
 - **Objetivos táctiles.** ≥ 44 × 44 px (supera el mínimo de 24 px de WCAG 2.5.8) con 8 px de separación; los gestos complejos tienen alternativa de un solo toque (2.5.1), y el micrófono se usa con «pulsar para empezar y parar», sin gesto de mantener (Bloque 9).
 - **Lectores de pantalla en el chat.** La lista de mensajes es una región `role="log"` con `aria-live="polite"` y `aria-relevant="additions"`; el streaming no se anuncia token a token: se anuncia «El asistente está respondiendo» y, al terminar, el mensaje completo (una vez, con `aria-busy` durante el flujo). Las tarjetas de acción pendiente se anuncian como un grupo con nombre («Acción pendiente: Crear presupuesto para Ana Gil») y, al aparecer, el foco no se roba: el aviso `aria-live` dice «Hay una acción pendiente de confirmar» y «Confirmar» es alcanzable con Tab. Cuando se confirma, se anuncia el resultado. Los errores usan `role="alert"`. Cada cita `[1]` es un enlace con nombre completo («Factura F-2026-0007 de Construcciones Ruiz»).

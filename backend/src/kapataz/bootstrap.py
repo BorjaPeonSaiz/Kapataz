@@ -57,6 +57,7 @@ from kapataz.application.ports.structured_llm import AiSettingsPort, StructuredL
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.ports.suspicious_sources import SuspiciousSourcesPort
 from kapataz.application.services import AppServices
+from kapataz.application.use_cases.accept_ai_notice import AcceptAiNotice
 from kapataz.application.use_cases.account_space import GetSpaceStatus, SwitchAccountSpace
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
@@ -298,6 +299,7 @@ def build_services(
     invoice_book = GetInvoiceBook(uow_factory, clock)
     # El mismo tmpfs para subir y para borrar al cancelar (S9-02).
     voice_audio = audio_store or build_audio_store(settings)
+    monthly_usage = MonthlyUsageReader(uow_factory, clock, build_ai_usage_policy(settings))
     return AppServices(
         clock=clock,
         register_account=RegisterAccount(
@@ -316,11 +318,10 @@ def build_services(
         get_space_status=GetSpaceStatus(
             uow_factory, real_invoicing=settings.real_invoicing_enabled
         ),
+        accept_ai_notice=AcceptAiNotice(uow_factory, clock),
+        monthly_usage=monthly_usage,
         stream_chat_reply=StreamChatReply(
-            orchestrator,
-            subscriptions,
-            MonthlyUsageReader(uow_factory, clock, build_ai_usage_policy(settings)),
-            admission=chat_admission,
+            orchestrator, subscriptions, monthly_usage, admission=chat_admission
         ),
         check_health=CheckHealth(database_probe, llm, settings.git_commit),
         import_documents=ImportDocuments(

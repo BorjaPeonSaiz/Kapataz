@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from kapataz.application.ai_usage.monthly_usage import MonthlyUsageReader
+from kapataz.application.use_cases.accept_ai_notice import AcceptAiNotice
 from kapataz.application.use_cases.account_space import GetSpaceStatus, SwitchAccountSpace
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
 from kapataz.application.use_cases.catalog.archive_catalog_item import ArchiveCatalogItem
@@ -107,6 +109,8 @@ class AppServices:
     authenticate_session: AuthenticateSession
     switch_account_space: SwitchAccountSpace
     get_space_status: GetSpaceStatus
+    accept_ai_notice: AcceptAiNotice
+    monthly_usage: MonthlyUsageReader
     stream_chat_reply: StreamChatReply
     check_health: CheckHealth
     import_documents: ImportDocuments

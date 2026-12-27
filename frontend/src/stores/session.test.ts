@@ -20,6 +20,7 @@ const stored = { conversationId: null, messages: [{ id: 1, role: "user" as const
 beforeEach(() => {
   fetchMock.mockReset();
   sessionStorage.clear();
+  localStorage.clear();
   document.cookie = "kapataz_csrf=token";
   setActivePinia(createPinia());
 });
@@ -46,12 +47,13 @@ describe("cierre de sesión y conversación del chat (S6-11)", () => {
     expect(chat.conversationId).toBeNull();
   });
 
-  it("logout() borra la conversación aunque falle la petición req('RNF-08')", async () => {
+  it("S10-22: logout() borra la conversación aunque falle la petición, y lo dice req('RNF-08') req('RF-AC-02')", async () => {
     const session = useSessionStore();
     session.user = USER;
     saveChat("u1", stored);
     fetchMock.mockRejectedValue(new TypeError("offline"));
-    await expect(session.logout()).rejects.toThrow();
+    expect(await session.logout()).toBe(false);
+    expect(session.logoutPending).toBe(true);
     expect(sessionStorage.getItem(KEY)).toBeNull();
     expect(session.user).toBeNull();
   });
@@ -65,5 +67,49 @@ describe("cierre de sesión y conversación del chat (S6-11)", () => {
     const chat = useChatStore();
     chat.restore();
     expect(chat.messages).toEqual([]);
+  });
+});
+
+describe("cierre que el servidor no confirma (S10-22)", () => {
+  const paths = () => fetchMock.mock.calls.map((c) => new URL((c[0] as Request).url).pathname);
+  const reopen = () => {
+    setActivePinia(createPinia());
+    fetchMock.mockReset();
+    return useSessionStore();
+  };
+
+  it.each([
+    ["sin red", () => Promise.reject(new TypeError("offline"))],
+    ["con un 500", () => Promise.resolve(new Response(null, { status: 500 }))],
+  ])("%s, al recargar no se abre la sesión hasta cerrarla req('RF-AC-02')", async (_, fail) => {
+    const session = useSessionStore();
+    session.user = USER;
+    fetchMock.mockImplementation(fail);
+    expect(await session.logout()).toBe(false);
+    expect(session.user).toBeNull();
+
+    // Se recarga y sigue sin poderse cerrar: la cookie vale, pero no se pregunta de quién es.
+    let next = reopen();
+    fetchMock.mockImplementation(fail);
+    expect(await next.fetchMe()).toBe(false);
+    expect(paths()).toEqual(["/api/auth/logout"]);
+    expect(next.logoutPending).toBe(true);
+
+    // Vuelve la conexión: primero se cierra y después se mira si hay sesión.
+    next = reopen();
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response("{}", { status: 401 }));
+    expect(await next.fetchMe()).toBe(false);
+    expect(paths()).toEqual(["/api/auth/logout", "/api/auth/me"]);
+    expect(next.logoutPending).toBe(false);
+  });
+
+  it("confirmado, no deja nada apuntado req('RF-AC-02')", async () => {
+    const session = useSessionStore();
+    session.user = USER;
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    expect(await session.logout()).toBe(true);
+    expect(localStorage.length).toBe(0);
   });
 });
