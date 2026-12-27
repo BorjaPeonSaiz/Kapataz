@@ -86,7 +86,7 @@ Se abre tras la primera foto. Una hoja inferior en el móvil y un diálogo en el
 - «Añadir hoja» abre la cámara otra vez. Con 5 fotos se oculta y se explica «Como mucho 5 hojas por documento».
 - La SPA reduce cada foto a 3.000 px de lado mayor y la pasa a JPEG antes de subirla (ADR-010). Mientras reduce, la miniatura muestra un esqueleto. Una foto que no se puede abrir («No se ha podido abrir esta foto. Hazla otra vez.») no se añade.
 - «Subir documento» sube las fotos en una petición, con el mismo tratamiento de huecos, 429 y 413 que los PDF (`docs/05` §3.1). Al terminar, la hoja se cierra y el resultado aparece en la lista de resultados de la subida.
-- «Cancelar» con fotos ya hechas pide confirmación («¿Descartar 2 fotos?»), porque se pierden. «Atrás» también la pide.
+- «Cancelar» con fotos ya hechas pide confirmación («¿Descartar 2 fotos?»), porque se pierden. «Atrás» también la pide. Mientras se suben no se cierra con ninguno de los dos: si la subida falla, las fotos solo están ahí.
 - Las fotos solo existen en la memoria de la pestaña: no se guardan en el navegador (ni en IndexedDB ni en el service worker). Si se recarga la página, se pierden, y la hoja lo dice al abrirse (C3).
 
 ## 4. Listado

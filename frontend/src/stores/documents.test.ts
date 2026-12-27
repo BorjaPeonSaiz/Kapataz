@@ -109,6 +109,38 @@ describe("store de documentos", () => {
     store.disconnect();
   });
 
+  it("al quedar listo relee solo ese documento, sin perder lo que trajo «Ver más» req('RF-IN-06')", async () => {
+    const stream = sseStream();
+    const ready = { status: "ready", quick_confirm: true } as const;
+    route({
+      list: (req) =>
+        new URL(req.url).searchParams.has("cursor")
+          ? page([doc(ID_B, { status: "read" })])
+          : page([doc(ID_A)], "c1"),
+      events: () => stream.response,
+      other: () =>
+        new Response(JSON.stringify(doc(ID_B, ready)), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    });
+    const store = useDocumentsStore();
+    await store.load();
+    await store.loadMore();
+    void store.connect();
+    stream.send("document", {
+      id: ID_B,
+      status: "ready",
+      kind: "factura",
+      discarded_as: null,
+      failure: null,
+    });
+    await vi.waitFor(() => expect(store.items.at(-1)?.quick_confirm).toBe(true));
+    expect(store.items.map((d) => d.id)).toEqual([ID_A, ID_B]);
+    expect(calls("/api/documents")).toHaveLength(2);
+    store.disconnect();
+  });
+
   it("un document de un id que no está en el listado lo relee req('RF-IN-01')", async () => {
     const stream = sseStream();
     route({ list: () => page([doc(ID_A)]), events: () => stream.response });

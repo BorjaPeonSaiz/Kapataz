@@ -150,10 +150,12 @@ function cancel() {
 }
 
 // En el móvil, «atrás» es la forma habitual de cerrar una hoja: con fotos hechas también pregunta.
+// Mientras se suben no sale, como «Cancelar»: si la subida falla, las fotos solo están aquí.
 const session = useSessionStore();
 let leave: ((go: boolean) => void) | null = null;
 onBeforeRouteLeave(() => {
-  if (closed || total.value === 0 || uploading.value || !session.user) return true;
+  if (closed || total.value === 0 || !session.user) return true;
+  if (uploading.value) return false;
   mode.value = "discard";
   return new Promise<boolean>((resolve) => {
     leave = resolve;

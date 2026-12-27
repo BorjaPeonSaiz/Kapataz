@@ -334,7 +334,7 @@ async function save(): Promise<boolean> {
       message.value = { tone: "danger", text: t("documents.error.save") };
     }
   } catch {
-    networkError();
+    if (target === id.value) networkError();
   } finally {
     busy.value = null;
   }
@@ -377,7 +377,7 @@ async function approve() {
       networkError();
     }
   } catch {
-    networkError();
+    if (target === id.value) networkError();
   } finally {
     busy.value = null;
   }
@@ -402,7 +402,7 @@ async function run(
       if (editable.value) await loadCandidates();
     } else if (!handleFailure(r)) networkError();
   } catch {
-    networkError();
+    if (target === id.value) networkError();
   } finally {
     busy.value = null;
   }

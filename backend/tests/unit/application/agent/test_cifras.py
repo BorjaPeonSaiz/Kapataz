@@ -16,6 +16,7 @@ from kapataz.application.agent.figures import (
     amounts_in,
     format_figure,
     parse_amount,
+    prices_in,
     user_amounts,
 )
 from kapataz.domain.billing.money import MAX_ABS_AMOUNT, Money
@@ -358,3 +359,40 @@ def test_las_cifras_del_usuario_se_leen_aunque_no_lleven_moneda(text, expected):
 def test_una_cifra_pegada_a_un_identificador_no_es_un_importe_del_usuario():
     assert Decimal(2026) not in user_amounts("la factura F-2026-0012")
     assert Decimal(12) not in user_amounts("la referencia c12")
+
+
+@pytest.mark.req("RN-15")
+@pytest.mark.parametrize(
+    ("cost", "text"),
+    [
+        ("0.1234", "Cable a 0,1234"),
+        ("0.1234", "Cable a 0,12"),
+        ("0.1234", "Cable a 0,123 el metro"),
+        ("12.5", "Enchufe PVP12,50"),
+        ("12.5", "Enchufes 3x12,50"),
+        ("12.5", "Enchufe-12.50"),
+        ("12.5", "Enchufe a 12'50"),
+        ("12.5", "Enchufe a 12\N{RIGHT SINGLE QUOTATION MARK}50/ud"),
+        ("1234.5", "Cuadro a 1.234,50"),
+        ("20", "Tubo a 20 el metro"),
+    ],
+)
+def test_un_precio_de_coste_se_reconoce_escrito_de_otra_forma(cost, text):
+    assert prices_in(text, [Decimal(cost)])
+
+
+@pytest.mark.req("RN-15")
+@pytest.mark.parametrize(
+    ("cost", "text"),
+    [
+        ("20", "Tubo de 20 mm"),
+        ("2.5", "Manguera 3x2,5 mm\N{SUPERSCRIPT TWO}"),
+        ("2.4999", "Cable de 2,5mm2"),
+        ("60", "Bombilla de 60 W"),
+        ("20", "Tubo de 200 mm y 120 codos"),
+        ("0.0004", "Cable, tramo 0"),
+        ("12.5", "Cable a 12,51"),
+    ],
+)
+def test_una_medida_u_otra_cifra_no_es_un_precio_de_coste(cost, text):
+    assert prices_in(text, [Decimal(cost)]) == frozenset()

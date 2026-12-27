@@ -83,6 +83,9 @@ beforeEach(() => {
     const r = await fakeList({ status });
     return { ok: true, data: { items: r.data.items, truncated: false } };
   });
+  api.getDocument.mockImplementation((id: string) =>
+    Promise.resolve({ ok: true, data: detail(backend.find((d) => d.id === id)) }),
+  );
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   const body = new ReadableStream<Uint8Array>({
     start(c) {
@@ -356,7 +359,8 @@ describe("DocumentListView: confirmar desde la tarjeta", () => {
     await flushPromises();
     expect(w.findAll("[data-row]").map((r) => r.attributes("data-row"))).toEqual(["A", "B"]);
     // Uno de proveedor que cambia de estado sigue en el filtro, y se relee para tener su resumen.
-    backend = backend.map((d) => (d.id === "A" ? { ...d, status: "needs_review" } : d));
+    const read = { status: "needs_review", card: { ...card, total: "999.00" } } as const;
+    backend = backend.map((d) => (d.id === "A" ? { ...d, ...read } : d));
     api.listDocuments.mockClear();
     send("document", {
       id: "A",
@@ -366,7 +370,8 @@ describe("DocumentListView: confirmar desde la tarjeta", () => {
       failure: null,
     });
     await vi.waitFor(() => expect(rowOf("A").text()).toContain("Para revisar"));
-    expect(api.listDocuments).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(rowOf("A").text()).toContain("999,00"));
+    expect(api.listDocuments).not.toHaveBeenCalled();
   });
 });
 

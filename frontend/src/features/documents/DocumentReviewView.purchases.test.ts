@@ -351,6 +351,19 @@ describe("revisión: entre dos documentos", () => {
     expect(document.activeElement).toBe(w.get("h1").element);
   });
 
+  it("un fallo de red que llega tarde no se pinta en otro documento req('RF-IN-06')", async () => {
+    const router = await open(of("factura", { status: "ready" }));
+    let fail!: (reason: unknown) => void;
+    api.approveDocument.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    await press("Aprobar");
+    expect(api.approveDocument).toHaveBeenCalledTimes(1);
+    await router.push(`/documentos/${OTHER_ID}`);
+    await flushPromises();
+    fail(new TypeError("fetch failed"));
+    await flushPromises();
+    expect(w.get('[data-testid="review-message"]').text()).toBe("");
+  });
+
   it("los clientes que llegan tarde no se ofrecen como proveedores req('RF-CM-02')", async () => {
     let late!: (value: unknown) => void;
     api.getCustomerCandidates.mockReturnValue(new Promise((resolve) => (late = resolve)));

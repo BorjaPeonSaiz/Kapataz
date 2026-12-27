@@ -8,6 +8,7 @@ import {
   openDocumentEvents,
   approveDocument,
   excludeDocument,
+  getDocument,
   reclassifyDocument,
   reopenDocument,
   retryDocument,
@@ -208,6 +209,22 @@ export const useDocumentsStore = defineStore("documents", () => {
     } else delete aiFailures.value[p.id];
   }
 
+  /**
+   * Relee un documento del listado. No se relee la página: quien ha pulsado «Ver más» perdería las
+   * siguientes. Si mientras tanto ha cambiado, o se ha releído el listado, no lo pisa.
+   */
+  async function refresh(id: string, status: DocumentStatus) {
+    const seq = listSeq;
+    try {
+      const r = await getDocument(id);
+      if (seq !== listSeq || items.value.find((d) => d.id === id)?.status !== status) return;
+      if (r.ok) applyDetail(r.data);
+      else fail(r);
+    } catch {
+      // Sin red: al reconectar, el SSE relee el listado.
+    }
+  }
+
   function applyProgress(p: DocumentProgress) {
     trackProgress(p);
     const idx = items.value.findIndex((d) => d.id === p.id);
@@ -224,7 +241,7 @@ export const useDocumentsStore = defineStore("documents", () => {
     const current = items.value[idx]!;
     // El resumen y si se puede confirmar no vienen en el evento.
     if (p.status !== current.status && (p.status === "ready" || p.status === "needs_review")) {
-      void load();
+      void refresh(p.id, p.status);
     }
     items.value[idx] = {
       ...current,
