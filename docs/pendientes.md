@@ -21,7 +21,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
-Qué fase resuelve cada entrada, en la propuesta 04, §5. Cada fase borra las suyas.
+Qué fase resuelve cada entrada, en la propuesta 04, §5; el orden de las fases, en la propuesta 05. Cada fase borra las suyas.
 
 - S10-26 (revisión de seguridad de la fase 2, `seguridad-ia`, 27/12/2026), antes de la 1.0.0: de cada usuario solo se guarda la última versión del aviso de IA que aceptó, con su fecha. Para demostrar las anteriores hace falta un registro histórico de aceptaciones; hacerlo con el de las condiciones y la privacidad (fase 11). Una prueba de la SPA fija la huella del texto de cada versión.
 - Aviso de IA: «tus PDF, tus fotos y tus audios no salen de nuestros servidores» deja de ser exacto cuando haya copias fuera del servidor (fase 18 y Bloque 12). Revisar la frase entonces, con versión nueva.
@@ -154,9 +154,10 @@ Borja, 27/12/2026: se aceptan los catálogos cortos en PDF, con un aviso si pasa
 - Duplicación medida en el análisis general, 25/12/2026 (ventana de 50 tokens): 1,5 % en `backend/src` y 12,3 % en `frontend/src` sin pruebas. Con otro medidor, la base común de la SPA (26/12/2026) la baja en `frontend/src` del 15,6 % al 9,4 %. Queda:
   - SPA: `BaseAlert` y `BaseBadge`; `BaseField` y `ComboBox`; los campos «Para quién es la obra» y vivienda de `QuoteEditor` e `InvoiceDataFields`, que tienen textos y avisos distintos; `QuoteCreateView` e `InvoiceCreateView`, y las vistas del PDF;
   - backend, menor: `embeddings/pinning.py` y `speech/pinning.py`; el esqueleto de aceptar, rechazar, revisar y enviar un presupuesto; las dos purgas periódicas, y el chat y la extracción en `ai_usage/metering.py`.
+- CI, job `imagen`: el paso «Logs de Compose si algo falla» ya no falla si el job cae antes del arranque (en `main` desde `0bd455c`), pero no se ha visto en una ejecución fallida con el arreglo.
+- Base local del portátil: queda la cuenta de prueba `voz-prueba-2-3@example.test` (Bloque 9, fase 2.3; contraseña aleatoria no guardada), y la última pila local corrió con la imagen `kapataz:medir-voz-base`.
 - Funciones con demasiados argumentos (análisis general, 25/12/2026): `bootstrap.py:250` (20), `agent/orchestrator.py:235` (13) y `queue/worker_app.py:720` (12). Agruparlos en un objeto de dependencias si se tocan.
 - Documentación duplicada a mano (análisis general, 25/12/2026): `docs/01` repite §1 y §3 del plan maestro y hay que editar los dos a la vez. Dejar el texto solo en `docs/01` y enlazarlo desde el plan.
-- Agentes de `.claude/agents` (análisis general, 25/12/2026): hay diez y desde el 15/12/2026 solo se usan `seguridad-ia` y `revisor-codigo`. Valorar retirar los otros ocho; el plan y `docs/03` los citan como dueños.
 - Invisibles Mn que `compatible_view` aún no quita, como U+17B4 y U+17B5 (vocales inherentes jemeres). SL2-03 se cerró en el Bloque 6 con una lista explícita de invisibles que no son Cf; ampliarla si aparece otro (`ingeniero-ia`, 09/12/2026, baja).
 - CA-CH-35 y CA-CH-38 del chat (`docs/06-diseno-chat.md`) con Playwright: elementos interactivos de al menos 44 × 44 px a 360 px de ancho, y sin desplazamiento horizontal a 320 px y zoom 200 % con un texto largo sin espacios. Se hacen junto con la automatización de los escenarios Gherkin con Playwright (plan maestro, Bloque 11). Aplazado por Borja el 08/12/2026, en la fase 2.3 del Bloque 6 (propuesta de `qa-testing`).
 - Chat, resto de la auditoría en navegador de la fase 2.7 del Bloque 7 (15/12/2026; Chromium con axe-core). Son del Bloque 6:
@@ -168,8 +169,39 @@ Borja, 27/12/2026: se aceptan los catálogos cortos en PDF, con un aviso si pasa
   - R9-F-09: la región viva del aviso de la voz nace llena, igual que la de `ChatNotice`, y algunos lectores no leen una región que aparece ya con texto. Probarlo con NVDA y VoiceOver;
   - R9-F-13: CA-VO-13 se comprueba buscando los `import` en `ChatView.vue` y `useVoice.ts`, no en el JS inicial que sale del build. Con Playwright, mirar que `engine` no se pide hasta pulsar «Dictar».
 
+## Después del cierre de portafolio (propuesta 05; Borja, 28/12/2026)
+
+Va antes de la 1.0.0. Las entradas de cada fase siguen en la sección «Bloque 10».
+
+- Fase 6, pantallas de superadministración; hasta entonces, `kapataz-admin`.
+- Fase 7, exportación de datos y gestión de proveedores (S9b-21).
+- Fase 8, la parte de cerrar la cuenta (RF-AC-06), que antes tiene que ofrecer la exportación.
+- Fases 10 y 11, pago con Stripe y solo lectura.
+- Fase 12, asistente de primer arranque y logotipo.
+- Fase 13, catálogos de proveedor.
+- Fase 16, deuda aplazada del servidor.
+- Fase 17, prueba de carga.
+- Fase 18, copia continua y simulacro de restauración.
+- Fase 19, métricas, alertas, ensayo del despliegue y propuestas de seguridad P-10, P-11, P-12, P-16 y P-17.
+- Bloque 12, módulo VERI*FACTU.
+
+## Lo que cuesta dinero (Borja, 28/12/2026)
+
+Todo va al final y en este orden. Borja no puede pagar ahora un servidor, así que no hay demo en producción. Nada se lanza sin que lo pida, con el importe delante.
+
+| Orden | Qué | Coste conocido | Antes hace falta |
+|---|---|---|---|
+| 1 | Piloto con Claude real (`docs/04` §7.7) | 1,21 $ en el caso central; se corta en 5 $ | La orden de administración del modelo y el `effort` (Bloque 10, fase 5) y los requisitos de «Evaluaciones de pago del Bloque 6» |
+| 2 | Demo en local con Claude real y grabación del vídeo (Borja, 28/12/2026; propuesta 05, G4) | Sin estimar: se calcula con las cifras del piloto | El piloto, y la aplicación terminada |
+| 3 | Campaña de evaluación completa (Bloques 4, 6 y 9b) | Presupuestos aprobados de 86,92 $ y 45 $, sin tope común decidido | El piloto. Hay que volver a estimarla: 152 extracciones en vez de 148, y el lote de compras |
+| 4 | Servidor, primer despliegue y Parte II | Sin precio | Bloque 12 (ADR-014) |
+| 5 | Copias fuera del servidor, proveedor de VERI*FACTU, asesor y abogado | Sin precio | «Terceros», al final de este documento |
+
 ## Bloque 12 (despliegue y VERI*FACTU)
 
+- **Variables y tareas al desplegar** (salen de `HANDOFF.md`, 28/12/2026):
+  - `REAL_INVOICING_ENABLED` se queda en `false`: con `true`, la aplicación no arranca. `SYSTEM_PRODUCER_NAME`, `SYSTEM_PRODUCER_TAX_ID` (vacía, usa un NIF ficticio) e `INSTALLATION_NUMBER` son del Bloque 8;
+  - en una base que ya tuviera datos, un `kapataz-admin reindex` por cuenta: tras la migración 0020, por los presupuestos enviados, y tras la 0024, por las facturas emitidas. En una base nueva no hace falta.
 - R9-B-13 (observación de la revisión de cierre del Bloque 9, `revisor-codigo`, 23/12/2026; reparto de Borja, mismo día): en `api/errors.py`, el `resets_at` del tope diario de la voz sale en UTC y el `period_end` de `asistente-no-disponible`, con la zona con que llega. Normalizar las zonas de las fechas de los problemas a la vez que las del contrato del chat, que usa el mismo `period_end`.
 - **Límite de gasto en la consola de Anthropic** (ADR-028; Borja, 08/12/2026): fijarlo en el espacio de trabajo de producción antes del primer despliegue. Es la segunda barrera del tope global de consumo, que no bloquea entre cuentas: si varias reservan a la vez, el exceso queda acotado por esas reservas.
 
@@ -261,6 +293,10 @@ Borja, 27/12/2026: el Bloque 9b se cierra sin sus fotos y sin la prueba en un m�
 
 - **Fotos reales (D8, hueco 24 de `docs/04` §9):** Borja hace unas 20 fotos con su móvil de documentos sintéticos impresos, que se quedan fuera de git. Se repite la medida (`measure_photos.py --reales`) y se revisan el umbral y el acierto mínimo. Con 79 se rechaza el 23 % de las fotos simuladas de compras que se leían enteras; con 68, el 4 % (`docs/04` §7.13).
 - **Móvil real:** una foto de una factura de proveedor acaba en compras tras confirmarla, en la misma sesión que las pruebas de los Bloques 1 y 9. En Android y en iPhone, «Hacer foto» y «Adjuntar» abren la cámara (R9b-34). En iPhone, Safari convierte a JPEG las fotos HEIC cuando el campo solo acepta `image/jpeg` (WebKit 303803 es un informe de error, no documentación).
+
+## Bloque 9b: arreglos sin segunda revisión
+
+Los arreglos de la fase 7 (S9b-41 a 43 y R9b-53 a 58) no han vuelto a pasar por las revisiones. De S9b-37 a 40 no quedó escrita la descripción: la fase 7 releyó entero el código de la fase 6, sin confirmarlos uno a uno. Lo cubre la auditoría de la Parte II.
 
 ## Bloque 9b: detalles conocidos del listado de documentos
 
