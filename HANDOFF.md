@@ -44,7 +44,6 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 1. **Bloque 10** (frontend completo, PWA y preparación de producción; plan maestro, §7), en sesión nueva y en rama nueva desde `main`: empezar por repartirlo en fases. El cierre documental del Bloque 9b va en el PR #29.
 2. **Decisiones que esperan a Borja:**
-   - Hueco 25 de `docs/04` §9: las 12 preguntas de compras van en una categoría propia, aparte de las 100 previstas, y cuentan en el global de RNF-07. Propuesta: confirmarlo así.
    - Si la demo necesita ofertas. Hoy tiene por oficio una factura y un albarán sin valorar, así que `precio_de_coste` solo enseña precios pagados.
    - Si la aplicación pasa de `claude-opus-5-5` a `claude-opus-5-6` (ADR-005, ajustes del servidor, estimación de coste y evaluaciones). Propuesta: decidirlo al preparar la campaña de pago, para medir ya con el modelo definitivo.
 
