@@ -21,6 +21,10 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 ## Bloque 10 (cuenta, pagos, PWA y operación)
 
+Qué fase resuelve cada entrada, en la propuesta 04, §5. Cada fase borra las suyas.
+
+- **Fase 19, propuestas de seguridad** (`docs/03` §8; Borja, 27/12/2026): P-10 (despliegue con aprobación manual), P-11 (lista blanca de salida en el cortafuegos), P-12 (hora del servidor vigilada), P-17 (procedimiento ante una brecha) y el resto de P-16 (plazos de logs y de `agent_runs`). P-10, P-11 y P-12 se preparan en la fase 19 y se activan en el servidor en el Bloque 12.
+
 - S9b-21 (media; revisión de la fase 4 del Bloque 9b, 26/12/2026; reparto de Borja, mismo día): editar, fusionar y borrar proveedores, junto a la exportación de datos y el cierre de cuenta. Hoy uno mal creado no se puede corregir, así que tampoco se puede atender una petición de rectificación o supresión (RGPD) sin tocar la base de datos.
 - De S9-04 (revisión de seguridad del Bloque 9, `seguridad-ia`, 23/12/2026; reparto de Borja, mismo día): `transcriptions` es `UNLOGGED` y `deploy/backup-db.sh` ya copia con `--no-unlogged-table-data` (fase 3a). Al enviar las copias fuera del servidor y al archivar el WAL (RNF-15), mantenerlo: el texto dictado no entra en ninguna copia, y una restauración deja la tabla vacía.
 
@@ -64,13 +68,12 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
   - `AI_MONTHLY_TOKEN_LIMIT` y `AI_GLOBAL_MONTHLY_TOKEN_LIMIT` pasan a `platform_settings` y el superadministrador fija el límite de cada cuenta (RF-SA-03). Las cuentas de cortesía tienen hoy el mismo que cualquier cuenta, porque se guardan como `standard`; su límite propio va aquí (RF-SA-04).
   - Orden de administración que escribe en `platform_settings` el modelo y el `effort` de cada ruta, con su registro de cambios (RF-SA-02, RF-SA-06), junto al paso de los límites. Es requisito previo de la campaña de evaluación de pago, que la usa en su base de datos de medida (cierre de ADR-005; Borja, 09/12/2026).
   - La alerta de gasto de IA, con su runbook (ADR-028, «Decisión»), con el resto de la monitorización. Hoy, alcanzar el tope global solo se registra en el log como alerta de la plataforma, sin la cuenta ni cifras.
-  - El periodo del límite: hoy, el mes natural en la hora de España, porque no había suscripciones. Decidir si pasa al periodo de la suscripción.
 - S6-13 (revisión de seguridad intermedia del Bloque 6, `seguridad-ia`, 08/12/2026; Borja, 09/12/2026): aviso en el chat de que se habla con una IA (art. 50 del Reglamento de IA) y de qué datos se envían a Claude (RGPD, en coherencia con el RAT y la EIPD). Microcopia de `ui-ux` y SPA.
 - Listar y reabrir conversaciones del chat (`GET /api/conversations` y sus mensajes). En el Bloque 6, la SPA solo mantiene la conversación en curso (`sessionStorage`) y el panel «cómo lo he calculado» no se reconstruye al recargar, porque la tabla de equivalencias no se guarda (Borja, 08/12/2026).
 - Revisión de seguridad del Bloque 7 (`seguridad-ia`, 15/12/2026; aplazado por Borja, mismo día):
   - S7-03 (media): una cuenta puede acaparar el único proceso de la API. Un presupuesto no tiene tope de versiones y el listado las carga todas con sus líneas; guardar con `use_proposal` hace dos consultas por línea, hasta 200 líneas; y el PDF tiene 2 huecos globales, sin límite por cuenta. Tope de versiones en el dominio, listado solo con la versión actual, cada concepto y unidad una sola vez, y límite por cuenta en el PDF y en estas rutas. Medirlo con la prueba de carga de RNF-16 y ampliar T-07 del modelo de amenazas;
   - R8-B-14 (revisión de cierre del Bloque 8, `revisor-codigo`, 18/12/2026; reparto de Borja, mismo día), con S7-03: `list_for_quote` y `list_group` leen las líneas de cada factura con una consulta por factura (N+1). Medirlo con la misma prueba de carga;
-  - S7-04 (media), con el borrado de cuenta (RF-AC-06): `KZQ02`, `KZA01` y la clave foránea de `audit_events.user_id` impiden borrar los presupuestos enviados, los eventos y el usuario. Decidir si los eventos se borran o se anonimizan (ADR-035); los plazos, con la asesoría;
+  - S7-04 (media), con el borrado de cuenta (RF-AC-06): `KZQ02`, `KZA01` y la clave foránea de `audit_events.user_id` impiden borrar los presupuestos enviados, los eventos y el usuario. Los eventos se borran con la cuenta (D3, ADR-035 y ADR-039); los plazos, con la asesoría;
   - S7-06 (baja): si la sesión caduca o se cierra en otra pestaña, la pantalla abierta conserva sus datos (cliente e importes) hasta que se navega. Al perder la sesión en una ruta con `requiresAuth`, ir al acceso;
   - observaciones sin comprobar: un carácter NUL en una búsqueda o en un texto puede dar un 500, y `WEB_CONCURRENCY` en el servidor multiplicaría los límites por proceso (fijar `--workers 1`).
 
@@ -231,9 +234,9 @@ De la fase 6 del Bloque 9b (26/12/2026):
 ## En el bloque al que afecte cada una
 
 - Lectura de lo emitido: los objetos de valor se siguen validando al leer (`TaxRate`, longitudes de líneas, partes, número y `SystemInfo`, dígito de control del NIF; `BillingRecord` se reconstruye con su constructor); endurecerlos rompería la lectura. Si cambia el cálculo de importes (ADR-009), las emitidas dejarán de cargarse: antes hará falta un ADR que haga de los importes guardados la fuente de verdad. Un borrador que incumpla una regla endurecida no se puede abrir: leerlo e informar de qué incumple. Revisar si `quote_repository.py` tiene el mismo patrón con las versiones enviadas.
-- 12 propuestas de seguridad abiertas (`docs/03-modelo-amenazas.md` §8). P-06, P-14 y P-15 están resueltas, P-05 retirada, y P-01, P-02, P-13 y P-20 ya aplicadas en el código (revisado el 25/12/2026).
+- Propuestas de seguridad (`docs/03-modelo-amenazas.md` §8): P-06, P-14 y P-15 están resueltas, P-05 retirada, y P-01, P-02, P-13 y P-20 ya aplicadas en el código (25/12/2026). P-03, P-04, P-09 y parte de P-16 tienen diseño y fase en el Bloque 10 (27/12/2026). P-10, P-11, P-12, P-17 y el resto de P-16 van en su fase 19. Las otras 4 siguen abiertas.
 - Umbrales de evaluación sin fijar (`docs/04-evaluacion-ia.md`).
-- 4 preguntas de diseño abiertas (`docs/02-arquitectura.md`, §Diseño): la 7, la 8 y la 14 (Bloque 10) y la 10 (Bloque 12). Revisado el 25/12/2026.
+- 1 pregunta de diseño abierta (`docs/02-arquitectura.md`, §Diseño): la 10 (Bloque 12). La 7, la 8 y la 14 se decidieron en la fase 1 del Bloque 10 (27/12/2026).
 - npm: quedan 5 vulnerabilidades moderadas en herramientas de desarrollo (`@vue/test-utils` → `js-beautify` → `editorconfig`/`glob`/`minimatch`), que solo se arreglan con `npm audit fix --force` (30/11/2026; eran 14). Borja, 30/11/2026: sin `--force`. Se espera a una versión nueva de `@vue/test-utils` y se revisa en cada bloque.
 - pip-audit ignora CVE-2026-137940 (Pillow 13.0.0, sin versión corregida al 22/12/2026) en el CI y en la skill `kapataz-verificar`. Solo afecta a la división y el módulo de `ImageMath` con una imagen TIFF manipulada, y Kapataz no usa `ImageMath`. Borja, 22/12/2026: excepción aprobada. Al salir la versión corregida, subir Pillow y quitar `--ignore-vuln`. Si antes se empieza a usar `ImageMath`, revisarlo.
 
@@ -358,6 +361,9 @@ Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta 
 Detalle de los pendientes legales del plan maestro, §1.5. No bloquean ningún bloque ni la 1.0.0. Mientras quede alguno abierto, el registro sigue cerrado, ninguna factura es real y solo se usan datos sintéticos (RN-13).
 
 - **Asesor fiscal** (Bloques 8 y 12): reglas de IVA de la facturación por fases (ADR-033), aplazamiento de VERI*FACTU para el productor, importe total del registro y validación final.
+  - Del Bloque 10 (27/12/2026), antes de emitir la primera factura real:
+    - tras recuperar el servidor con una pérdida de hasta 15 minutos, cómo se dan de alta las facturas ya entregadas que no están en la copia, si basta con seguir en una serie nueva, y cómo sigue la cadena de registros, que es una por cuenta. La serie `R` es fija (ADR-038, K26);
+    - quien cierra la cuenta y vuelve a registrarse con el mismo NIF: si basta con avisarle de que use otra serie (ADR-039, K27).
   - Interpretaciones provisionales del Bloque 2 (aisladas en `domain/billing`; aprobadas por Borja el 18/11/2026 a la espera del asesor):
     - base del 40 % de material: solo las líneas de la obra, sin lo que va fuera de ella ni las restas de fases (`works_vat.material_share`);
     - si las fases que hay que rectificar van a tipos de IVA distintos, una rectificativa por tipo (`phases.plan_final_phase`); el plan habla de «una rectificativa»;

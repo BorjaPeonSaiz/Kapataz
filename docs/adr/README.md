@@ -45,3 +45,5 @@ Ningún ADR aceptado cambia sin que `arquitecto-python` lo proponga y Borja lo a
 | [ADR-035](ADR-035-registro-de-eventos-de-negocio.md) | Registro de eventos de negocio (`audit_events`) | Aceptado | Bloque 7 |
 | [ADR-036](ADR-036-compras-separadas-de-las-ventas.md) | Compras separadas de las ventas y precio de coste | Aceptado | Bloque 9b |
 | [ADR-037](ADR-037-saldo-cobros-y-devoluciones.md) | Saldo de una factura, anulación de cobros y devoluciones | Aceptado | Bloque 8 |
+| [ADR-038](ADR-038-copias-y-recuperacion.md) | Copias de seguridad y recuperación | Aceptado | Bloque 10; envío fuera del servidor, en el Bloque 12 |
+| [ADR-039](ADR-039-exportacion-y-borrado-de-una-cuenta.md) | Exportación y borrado de los datos de una cuenta | Aceptado | Bloque 10 |

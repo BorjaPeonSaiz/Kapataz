@@ -287,7 +287,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 |---|---|
 | RF-CF-01 | Asistente de primer arranque: datos fiscales del profesional, logotipo, series, IVA por defecto y condiciones de pago. Los datos fiscales, la serie de las facturas y el plazo de pago se editan en la pantalla «Mis datos», que el asistente reutiliza. |
 | RF-CF-02 | Catálogo editable de conceptos habituales con precio de referencia, alimentado también por el histórico. |
-| RF-CF-03 | El usuario puede exportar todos sus datos (facturas, presupuestos, clientes, compras, proveedores y documentos) en un fichero desde la propia app. |
+| RF-CF-03 | El usuario puede exportar todos sus datos (facturas, presupuestos, clientes, compras, proveedores y documentos) en un fichero desde la propia app, también con la cuenta en solo lectura. Es un ZIP con un Excel por tipo de dato, los PDF emitidos, los documentos originales y los mismos datos en JSON. Se descarga con la sesión abierta y se borra a las 24 horas (ADR-039). |
 | RF-CF-04 | Modo demostración: una cuenta puede cargar datos sintéticos en un espacio separado que se vacía en un clic, sin tocar datos reales. |
 
 #### Cuentas y acceso (RF-AC)
@@ -299,7 +299,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | RF-AC-03 | El usuario puede recuperar la contraseña por email. |
 | RF-AC-04 | El usuario puede activar un segundo factor con TOTP. |
 | RF-AC-05 | Cada cuenta accede solo a sus propios datos. |
-| RF-AC-06 | El usuario puede cerrar su cuenta: se le ofrece exportar sus datos y se le avisa de que conservar sus facturas es obligación suya. Después se eliminan, salvo lo que KodigoLab debe conservar bloqueado (RN-12). |
+| RF-AC-06 | El usuario puede cerrar su cuenta, que no es lo mismo que cancelar la suscripción (RF-PG-03): confirma con su contraseña, se le ofrece exportar sus datos y se le avisa de que conservar sus facturas es obligación suya. La cuenta queda 7 días en solo lectura, en los que puede anular el cierre. Después se eliminan sus datos, salvo lo que KodigoLab debe conservar bloqueado (RN-12, ADR-039). |
 
 #### Móvil (RF-MO)
 
@@ -314,7 +314,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 
 | ID | Requisito |
 |---|---|
-| RF-UC-01 | Cada cuenta tiene un límite mensual de uso de IA incluido en su cuota y puede ver su consumo. |
+| RF-UC-01 | Cada cuenta tiene un límite de uso de IA por mes natural, incluido en su cuota. El usuario ve en Ajustes qué parte ha usado y cuándo se renueva. |
 | RF-UC-02 | Al alcanzar el límite, la IA se pausa con un aviso; los formularios, listados y PDF siguen funcionando. |
 
 #### Verifactu (RF-VF)
@@ -333,7 +333,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 
 | ID | Requisito |
 |---|---|
-| RF-PG-01 | Tras registrarse, el usuario paga la cuota mensual con tarjeta o PayPal en la página de pago de la pasarela. |
+| RF-PG-01 | Tras registrarse, el usuario paga la cuota mensual con tarjeta o PayPal en la página de pago de la pasarela. La cuota es de 29 € más IVA, con un solo plan y sin periodo de prueba (ADR-016). |
 | RF-PG-02 | El acceso se abre cuando la pasarela confirma el pago. Después, el usuario configura sus datos y su cuenta (RF-CF-01). |
 | RF-PG-03 | El usuario puede ver sus recibos, cambiar el medio de pago y cancelar la suscripción desde su cuenta. |
 | RF-PG-04 | Si un cobro falla, se avisa y se reintenta durante 14 días con la app completa. Después, o al terminar el periodo pagado tras una baja, la cuenta pasa a solo lectura (RN-12). |
@@ -365,13 +365,13 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | RN-09 | Ante una pregunta fiscal o legal, el agente informa en términos generales y remite a la gestoría. No da asesoramiento. |
 | RN-10 | Ninguna consulta, herramienta ni tarea en segundo plano accede a datos de otra cuenta. |
 | RN-11 | Antes de enviar nada a Claude, el servidor sustituye por seudónimos los nombres, NIF, direcciones y datos de contacto de clientes, proveedores y del propio profesional. A Claude nunca llega un PDF, una imagen ni un audio. Si la seudonimización falla, la petición no se envía. |
-| RN-12 | Sin suscripción activa, la cuenta queda 90 días en solo lectura: se puede consultar y exportar lo propio, pero no crear documentos ni usar la IA. Se pueden corregir y reenviar los registros rechazados de facturas ya emitidas, aunque la ley no lo exige: la subsanación no tiene plazo máximo y puede hacerse desde otro sistema. Pasado ese plazo, la cuenta se borra: la exportación cuenta como devolución de los datos (art. 28.3.g del RGPD), y el contrato lo dice de forma expresa. Antes de borrar, se avisa al usuario de que conservar sus facturas es obligación suya (art. 29.2.e de la Ley General Tributaria y art. 19 del RD 1619/2012). Los registros de Verifactu ya los tiene la AEAT. KodigoLab conserva bloqueada solo la autorización firmada mientras puedan exigirse responsabilidades (arts. 32 y 33.4 de la LOPDGDD). La baja voluntaria sigue el mismo camino que el impago. |
+| RN-12 | Sin suscripción activa, la cuenta queda 90 días en solo lectura: se puede consultar y exportar lo propio, pero no crear documentos ni usar la IA. Se pueden corregir y reenviar los registros rechazados de facturas ya emitidas, aunque la ley no lo exige: la subsanación no tiene plazo máximo y puede hacerse desde otro sistema. Pasado ese plazo, la cuenta se borra: la exportación cuenta como devolución de los datos (art. 28.3.g del RGPD), y el contrato lo dice de forma expresa. Antes de borrar, se avisa al usuario de que conservar sus facturas es obligación suya (art. 29.2.e de la Ley General Tributaria y art. 19 del RD 1619/2012). Los registros de Verifactu ya los tiene la AEAT. KodigoLab conserva bloqueada solo la autorización firmada mientras puedan exigirse responsabilidades (arts. 32 y 33.4 de la LOPDGDD). Cancelar la suscripción sigue el mismo camino que el impago, desde el final del periodo pagado. Cerrar la cuenta es otra cosa: no espera esos 90 días, y los datos se borran a los 7 (RF-AC-06). |
 | RN-13 | Mientras quede algún pendiente legal abierto (§1.5), el registro está cerrado, como excepción a RF-AC-01: solo existen las cuentas de cortesía que crea el superadministrador (RF-SA-04) y las que habilita para probar el pago (RF-SA-07). Esas cuentas solo emiten facturas en el espacio de demostración: el servidor rechaza la emisión en cualquier otro, venga de la interfaz, de la API o del agente (ADR-012). Así sus facturas llevan la marca de RN-F-09 y ninguna es una factura real. Publicar la 1.0.0 no abre el registro: el superadministrador lo abre cuando se han cerrado todos los pendientes legales. |
 | RN-14 | Las compras y las ventas no se mezclan: un documento de un proveedor no suma en lo facturado, no es muestra del precio habitual (RN-07) ni origen de un precio propuesto (RN-06), y no entra en la búsqueda de trabajos parecidos. Que un documento sea propio o de un proveedor no lo decide solo el modelo: el servidor compara el NIF del emisor y el del destinatario con el del profesional, y si no coinciden con la clase propuesta, o no se pueden comparar, el documento va a revisión y lo decide el usuario. |
 | RN-15 | El precio de coste es información interna: no aparece en ningún documento para el cliente. |
 | RN-16 | Solo las facturas de compra suman en el total comprado; los albaranes, presupuestos y tarifas, no. Un abono del proveedor, que es una factura de compra en negativo, resta. |
 | RN-F-01 | La numeración de facturas es correlativa por cuenta, serie y año, sin huecos ni duplicados, incluso con emisiones concurrentes. |
-| RN-F-02 | Una factura emitida es inmutable: ningún camino del código permite `UPDATE` ni `DELETE` sobre sus datos fiscales. |
+| RN-F-02 | Una factura emitida es inmutable: ningún camino del código permite `UPDATE` ni `DELETE` sobre sus datos fiscales. La única excepción es borrar la cuenta entera (RF-AC-06, RN-12) o su espacio de demostración (RF-CF-04). |
 | RN-F-03 | Una rectificativa referencia siempre a la factura o facturas que rectifica e indica el motivo. Guarda su clase (R1 a R4 del registro de la AEAT, según el motivo) y si es por sustitución o por diferencias; la de sustitución guarda además la base y la cuota rectificadas. |
 | RN-F-04 | La fecha de expedición no puede ser anterior a la de la última factura emitida de la misma serie. Se comprueba después de bloquear el contador (RN-F-01), para que una emisión simultánea no pueda colarse entre la comprobación y el número. |
 | RN-F-05 | Una factura con inversión del sujeto pasivo lleva cuota de IVA cero y la mención legal correspondiente. |
@@ -415,6 +415,11 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | Usuario | Persona que inicia sesión en una cuenta | `User` |
 | Superadministrador | Dueño de la plataforma; gestiona modelo, límites y suscripciones | `PlatformAdmin` |
 | Suscripción | Cuota mensual que da acceso a la app | `Subscription` |
+| Periodo de gracia | Días, 14 por defecto, en que la app sigue completa tras un cobro fallido, mientras la pasarela lo reintenta (RF-PG-04) | `SubscriptionStatus.GRACE` (Bloque 10) |
+| Solo lectura | Estado de una cuenta sin suscripción activa o con el cierre pedido: se consulta y se exporta, pero no se crean documentos ni se usa la IA (RN-12) | `AccessMode.READ_ONLY` (Bloque 10) |
+| Cancelar la suscripción | Dejar de pagar. La cuenta sigue completa hasta el final del periodo pagado y después pasa a solo lectura (RF-PG-03, RN-12) | en el portal de la pasarela; llega por webhook |
+| Cierre de cuenta | Petición del usuario de borrar sus datos, que se cumple a los 7 días y hasta entonces se puede anular (RF-AC-06, ADR-039) | `AccountClosure` (Bloque 10) |
+| Exportación de datos | ZIP con todo lo de una cuenta, que prepara el worker y caduca a las 24 horas (RF-CF-03, ADR-039). No es el libro de facturas (RF-FA-09) | `DataExport` (Bloque 10) |
 | Seudónimo | Etiqueta que sustituye a un dato personal ante Claude (`[CLIENTE_1]`) | `Alias` |
 | Profesional | El autónomo usuario de la app | `Professional` |
 | Nombre comercial | Nombre con el que trabaja el profesional, si no es su nombre o razón social | `trade_name` |
@@ -575,7 +580,7 @@ Escenario: Suscripción terminada
 
 Escenario: Zona de superadministración
   Dado que soy un cliente con sesión iniciada
-  Cuando intento abrir la zona de superadministración
+  Cuando llamo a cualquier ruta de la API de la zona de superadministración
   Entonces recibo 404
   Y no existe ningún ajuste de modelo en mi cuenta
 
@@ -845,7 +850,7 @@ kapataz/
     ├── 04-evaluacion-ia.md     # metodología, resultados por modelo y perfil
     ├── plan-verificacion-kapataz.md  # verificación pre-release detallada
     ├── api/                    # openapi.json exportado del backend
-    ├── adr/                    # ADR-001 … ADR-033
+    ├── adr/                    # ADR-001 … ADR-039
     ├── operacion/              # despliegue, copias y runbooks
     ├── usuario/                # primeros-pasos.md, uso.md, que-hacer-si.md
     └── portafolio/             # caso-de-estudio.md, guion-demo.md, capturas/
@@ -884,9 +889,9 @@ kapataz/
 | `audit_events` | Eventos de negocio (emisión, rectificación, cobro, confirmaciones del agente) |
 | `ai_usage` | Tokens y coste por petición y por cuenta |
 
-> Toda tabla de negocio lleva `tenant_id` con una política RLS. La aplicación se conecta con un rol sin `BYPASSRLS` y fija la cuenta en cada transacción. El borrado de un espacio de demostración lo hace una función de mantenimiento que solo actúa sobre ese tipo de cuenta.
+> Toda tabla de negocio lleva `tenant_id` con una política RLS. La aplicación se conecta con un rol sin `BYPASSRLS` y fija la cuenta en cada transacción. El borrado de un espacio de demostración lo hace una función de mantenimiento que borra la cuenta entera, y solo si es de ese tipo o si su plazo de borrado ha vencido (ADR-039).
 >
-> Algunas tablas se leen antes de saber de qué cuenta se trata: al iniciar sesión, al validar la cookie o al recibir un webhook de Stripe. Esas tablas globales no llevan RLS: `users`, `sessions`, `email_verifications`, `subscriptions`, `payment_events` y las de plataforma (`platform_settings`, `platform_admins`, `platform_audit_events`). Solo las consulta un repositorio de cuentas acotado, y una prueba falla si aparece una tabla sin RLS que no esté en esa lista. Los agregados que ve el superadministrador, como el coste por cuenta, salen de funciones `SECURITY DEFINER` que solo devuelven metadatos y agregados (RF-SA-05). Así el rol de la aplicación no necesita `BYPASSRLS`.
+> Algunas tablas se leen antes de saber de qué cuenta se trata: al iniciar sesión, al validar la cookie o al recibir un webhook de Stripe. Esas tablas globales no llevan RLS: `users`, `sessions`, `email_verifications`, `subscriptions`, `payment_events` y las de plataforma (`platform_settings`, `platform_admins`, `platform_audit_events`). Desde el Bloque 10, también `auth_throttles`, `password_resets`, `login_challenges`, `account_deletions`, `account_file_purges`, `platform_sessions` y `platform_allowed_emails`. Solo las consulta un repositorio de cuentas acotado, y una prueba falla si aparece una tabla sin RLS que no esté en esa lista. Los agregados que ve el superadministrador, como el coste por cuenta, salen de funciones `SECURITY DEFINER` que solo devuelven metadatos y agregados (RF-SA-05). Así el rol de la aplicación no necesita `BYPASSRLS`.
 
 ### 4.6 Flujo del agente
 
@@ -958,6 +963,10 @@ kapataz/
 | 031 | Zona de superadministración | Rol que no se obtiene por registro, TOTP obligatorio, sin acceso a datos de negocio y con todos los cambios registrados | 0 |
 | 032 | Versionado semántico desde la 1.0.0 | Sin versiones durante la construcción; la 1.0.0 es la primera versión que supera la verificación, y desde ahí cada cambio de la app publicado lleva versión, changelog y declaración responsable | 0 |
 | 033 | Facturación por fases y trabajos adicionales | Cada fase es una factura completa. Según los asesores consultados en noviembre de 2026: el anticipo se factura al cobrarlo, por el importe recibido; la certificación desglosa los trabajos realizados, todos al tipo de la obra; la fase final recoge todos los trabajos, presupuestados o no, y resta las bases ya facturadas. Si saliera negativa, se emite una rectificativa (art. 15 del RD 1619/2012), no una final negativa como propuso un asesor. La factura puede diferir del presupuesto, que es una referencia y no un tope. El tipo de IVA es el de la obra entera, también en el anticipo (arts. 75.Dos, 90.Dos y 91.Uno.2.10º de la Ley del IVA; consultas de la DGT V2662-13, V1392-26 y V0624-23), no el 21 % que indicó un asesor. Lo que no forma parte de la obra va en una segunda factura al 21 % (RN-F-13) | **8** (Propuesto) |
+| 038 | Copias de seguridad y recuperación | Copia base diaria y archivado continuo de WAL con lo que trae PostgreSQL, ficheros aparte y todo cifrado con `age` hacia una clave que no está en el servidor | 10 |
+| 039 | Exportación y borrado de los datos de una cuenta | ZIP que prepara el worker y caduca a las 24 horas; borrado de la cuenta entera por una única función de mantenimiento, 7 días después de cerrarla o al acabar la solo lectura | 10 |
+
+> Los ADR 034 a 037, posteriores a esta tabla, están en el [índice de ADR](adr/README.md).
 
 ---
 
@@ -1383,30 +1392,42 @@ Excepción aprobada por Borja el 27/12/2026: el bloque se cierra sin la medida c
 
 ### Bloque 10 — Frontend completo, PWA y preparación de producción
 
-- [ ] **Asistente de primer arranque** (RF-CF-01), con el logotipo y sobre la pantalla «Mis datos» del Bloque 8. ∥
-  - 🤖 `arquitecto-vue` · Opus 5.6 + `ui-ux` · Sonnet 5.6
-- [ ] **Navegación completa, ajustes y exportación de datos** (RF-CF-03). ∥
-  - 🤖 `arquitecto-vue` · Opus 5.6
-- [ ] **Estados de vacío, carga y error** en todas las vistas.
-  - 🤖 `ui-ux` · Sonnet 5.6 + `arquitecto-vue` · Opus 5.6
-- [ ] **Cuentas completas:** recuperar contraseña, sesiones abiertas, TOTP y cierre de cuenta (RF-AC-02, RF-AC-03, RF-AC-04, RF-AC-06).
-  - 🤖 `backend-fastapi` · Opus 5.6 + `arquitecto-vue` · Opus 5.6
-- [ ] **PWA completa:** instalación en Android e iOS, pantalla sin conexión y aviso de nueva versión (RF-MO).
-  - 🤖 `arquitecto-vue` · Opus 5.6
-- [ ] **Registro y pago con Stripe:** Checkout con tarjeta y PayPal, webhooks firmados, recibos, cancelación, 14 días de gracia y paso a solo lectura (RF-PG, RN-12), en el modo de pruebas de Stripe con `stripe listen` para los webhooks. El pago real es un pendiente legal (§1.5). **Cerrar ADR-016.**
-  - 🤖 `backend-fastapi` · Opus 5.6 + `arquitecto-vue` · Opus 5.6
-- [ ] **Zona de superadministración:** modelo y `effort`, límites, costes, suscripciones, cuentas de cortesía y apertura del registro (RF-SA, RN-13, ADR-031).
-  - 🤖 `backend-fastapi` · Opus 5.6 + `arquitecto-vue` · Opus 5.6
-- [ ] **Producción preparada:** TLS, cabeceras de seguridad, límites de peticiones y secretos fuera del repo; procedimiento de despliegue con copia previa y migración probada sobre una copia restaurada, ensayado en local con el mismo Compose. El primer despliegue se hace en el Bloque 12 (§1.5, ADR-014).
-  - 🤖 `plataforma-entrega` · Opus 5.6
-- [ ] **Copias de seguridad:** cifradas, con archivado de WAL y simulacro de restauración en local; el envío fuera del servidor queda preparado y se activa con el primer despliegue (RNF-15).
-  - 🤖 `plataforma-entrega` · Opus 5.6
-- [ ] **Observabilidad:** logs, métricas básicas, alertas de errores y de gasto de IA, y un runbook por alerta en `docs/operacion/`. El monitor externo de disponibilidad se activa con el primer despliegue.
-  - 🤖 `plataforma-entrega` · Opus 5.6
-- [ ] **Prueba de carga** en local con k6 y la IA simulada (RNF-16). Se repite en producción en la Parte II.
-  - 🤖 `qa-testing` · Sonnet 5.6
-- [ ] **Imágenes identificadas por commit** y con SBOM; la primera versión numerada será la 1.0.0 (ADR-032).
-  - 🤖 `plataforma-entrega` · Opus 5.6
+> Alcance, decisiones D1 a D12 y reparto, en la [propuesta 04](propuestas/04-bloque-10-cuenta-pwa-y-produccion.md), aprobada por Borja el 27/12/2026. Una fase por sesión, cada una en su rama (`bloque-10-fase-N-nombre`) y con su PR. La desarrolla el hilo principal (§6.3).
+
+**A · Cuenta**
+
+- [x] **Fase 1. Especificación, ADR, modelo de amenazas y diseño** de pantallas (`docs/11-diseno-cuenta-y-plataforma.md`). ADR-038 y ADR-039 nuevos.
+- [ ] **Fase 2. Menú completo y Ajustes:** apariencia, consumo de IA, aviso de IA y prueba automática de contrastes (RF-UC-01, RNF-01, RNF-10).
+- [ ] **Fase 3. Acceso:** límite de intentos por cuenta y por IP, emails por la cola, cambio y recuperación de la contraseña, y prueba que recorre todas las rutas (RF-AC-03).
+- [ ] **Fase 4. Sesiones abiertas y segundo factor**, con códigos de recuperación (RF-AC-02, RF-AC-04).
+
+**B · Plataforma y datos**
+
+- [ ] **Fase 5. Superadministración, servidor:** rol y sesión, modelo y `effort`, límites, plazos, registro, cuentas de cortesía, costes y registro de cambios (RF-SA, RN-13, ADR-031). Desbloquea la campaña de evaluación de pago.
+- [ ] **Fase 6. Superadministración, pantallas** (RF-SA).
+- [ ] **Fase 7. Exportación de datos y gestión de proveedores** (RF-CF-03, RF-CM-02, ADR-039).
+- [ ] **Fase 8. Borrado:** función de mantenimiento, cierre de cuenta, vaciado de la demostración y documentos descartados (RF-AC-06, RN-12, ADR-039).
+- [ ] **Fase 9. Demostración:** cargarla y vaciarla desde la app, con ofertas de proveedor (RF-CF-04, RN-13).
+
+**C · Pago y arranque**
+
+- [ ] **Fase 10. Stripe, servidor:** Checkout con tarjeta y PayPal, webhooks firmados, estados de la suscripción, 14 días de gracia, solo lectura y borrado a los 90 días, en el modo de pruebas (RF-PG, RN-12). El pago real es un pendiente legal (§1.5). **Cerrar ADR-016.**
+- [ ] **Fase 11. Stripe, pantallas:** alta, pago pendiente, suscripción, avisos de solo lectura y textos legales (RF-PG, RN-12).
+- [ ] **Fase 12. Asistente de primer arranque** sobre «Mis datos», con el logotipo en la app y en los PDF (RF-CF-01, RNF-02).
+
+**D · Aplicación**
+
+- [ ] **Fase 13. Catálogos cortos de proveedor** (RF-IN-02, RF-CM-04). Empieza por llevar el cambio a los requisitos y a ADR-036.
+- [ ] **Fase 14. PWA completa:** instalación en Android e iOS, sin conexión y versión nueva (RF-MO, ADR-027).
+- [ ] **Fase 15. Estados de vacío, carga y error** en todas las vistas; en el chat, «Parar» y reabrir conversaciones (RNF-09, RNF-10).
+- [ ] **Fase 16. Deuda aplazada del servidor** (`docs/pendientes.md`).
+
+**E · Operación**
+
+- [ ] **Fase 17. Prueba de carga** en local con k6 y la IA simulada, y sus arreglos (RNF-04, RNF-16). Se repite en producción en la Parte II.
+- [ ] **Fase 18. Copias de seguridad:** WAL, ficheros, tarea programada y simulacro de restauración en local con RPO y RTO medidos (RNF-15, ADR-038). El envío fuera del servidor queda preparado y se activa con el primer despliegue.
+- [ ] **Fase 19. Observabilidad y entrega:** métricas básicas, alertas con su runbook en `docs/operacion/`, tareas para todas las cuentas, imágenes identificadas por commit y con SBOM (ADR-032), y ensayo en local del despliegue con copia previa y migración probada sobre una copia restaurada (RNF-03, RNF-12, ADR-014). También las propuestas de seguridad P-10, P-11, P-12, P-17 y el resto de P-16 (`docs/03` §8; Borja, 27/12/2026). El monitor externo se activa con el primer despliegue.
+- [ ] **Fase 20. Cierre:** móviles reales, criterio de terminado de punta a punta y revisiones del bloque.
 
 **Criterio de terminado:** despliegue, copia y restauración probados en local con el mismo Compose; alta y pago con el modo de pruebas de Stripe, con tarjeta y con PayPal, en cuentas habilitadas por el superadministrador, con el registro cerrado (RN-13); una cuenta nueva llega al primer uso en < 5 min; la PWA instalada funciona en un Android y un iPhone reales con el HTTPS local.
 
