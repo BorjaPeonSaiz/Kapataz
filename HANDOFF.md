@@ -15,6 +15,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
   - Prueba del Bloque 1 con un móvil real, antes de la 1.0.0. Con ella, el menú de compartir del PDF del presupuesto, que solo se ha probado sustituido por uno de prueba.
   - Evaluaciones de pago: la fase 6 del Bloque 4 y la fase 3 del Bloque 6 (recall@5 ≥ 0,85 de extremo a extremo, coste medio por consulta, latencia, inyección con el modelo real), juntas en una campaña, antes de la 1.0.0 y con el presupuesto aprobado por Borja. Al prepararla, decidir el tope común y R6-03 a R6-05, e incluir `proponer_presupuesto`, `proponer_factura`, `proponer_rectificativa` y `proponer_cobro`, que no se han probado con Claude real.
   - Medida de la voz (fase 2.2b del Bloque 9: WER, RNF-14, elección del modelo y tiempo máximo de la transcripción) y voz en un móvil real (fase 2.5), antes de la 1.0.0. Hasta entonces, `base` y 120 s son provisionales.
+  - Medida con unas 20 fotos reales (D8) y prueba en un móvil real del Bloque 9b, antes de la 1.0.0 (Borja, 27/12/2026). Hasta entonces, el umbral de 79 y el acierto mínimo del 90 % son provisionales.
   - Reindexado < 2 min en el servidor de referencia: Bloque 12.
 - **Al desplegar el Bloque 7:** las cuentas con presupuestos enviados antes de la migración 0020 necesitan un `kapataz-admin reindex`.
 - **`main`:** protegida desde el 17/11/2026: check `ci` obligatorio, rama al día, conversaciones resueltas, también para administradores y sin force push.
@@ -22,7 +23,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 - **README para reclutadores:** su tabla de estado se actualiza al cerrar cada bloque, en un PR de documentación aparte desde `main`.
 - **Forma de trabajo (Borja, 15/12/2026; `CLAUDE.md` y plan maestro §6.3):** desarrolla el hilo principal; agentes solo para la revisión de seguridad y la de cierre, o para dos tareas grandes que no compartan ficheros; una fase por sesión, con `/clear` al cerrarla, y commit local al cerrar cada fase (`CLAUDE.md`). Desde el 26/12/2026, `revisor-codigo` y `qa-testing` usan Sonnet, y los demás siguen como estaban (plan maestro, §6.2). Medición: Engram `proceso/agentes-y-sesiones`.
 - **Cierre documental:** el del Bloque 7, PR #16 (`6ce74f8`, 16/12/2026); el del Bloque 8, PR #19 (`22a9352`, 22/12/2026), y el del Bloque 9, en la PR de README y HANDOFF que sigue a la #20.
-- **Bloque 9b, con todas sus fases integradas y pendiente de que Borja lo dé por cerrado:** fotos de documentos y compras a proveedores (propuesta `docs/propuestas/01-fotos-y-compras.md`, D1 a D8 aprobadas por Borja el 16/12/2026). Fases cerradas el 23/12/2026; el detalle está en los documentos que se citan y en git:
+- **Bloque 9b, cerrado por Borja el 27/12/2026 con dos excepciones:** fotos de documentos y compras a proveedores (propuesta `docs/propuestas/01-fotos-y-compras.md`, D1 a D8 aprobadas por Borja el 16/12/2026). Fases cerradas el 23/12/2026; el detalle está en los documentos que se citan y en git:
   - 1, especificación y diseño: ADR-036 y `docs/10-diseno-compras.md`;
   - 2, dominio `purchases`, RN-14 y base de datos (migración 0028);
   - 3a, subida de fotos y conversión a PDF (migración 0029; ADR-010, «Lectura de fotos: lo que fijó la fase 3»);
@@ -41,9 +42,8 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Push y PR de la rama `docs/readme-bloque-09b`** (README y este HANDOFF), con permiso de Borja. Después, en sesión nueva, el **Bloque 10** (frontend completo, PWA y preparación de producción; plan maestro, §7): empezar por repartirlo en fases.
+1. **Bloque 10** (frontend completo, PWA y preparación de producción; plan maestro, §7), en sesión nueva y en rama nueva desde `main`: empezar por repartirlo en fases. El cierre documental del Bloque 9b va en el PR #29.
 2. **Decisiones que esperan a Borja:**
-   - Si el Bloque 9b se da por cerrado con dos excepciones hasta antes de la 1.0.0: sus 20 fotos reales (D8, con el umbral y el acierto mínimo, hueco 24) y la prueba con un móvil real («desde el móvil» solo está probado por la API). Propuesta: sí, como en los Bloques 1 y 9. Hasta entonces, la casilla de la fase 7 del plan sigue sin marcar.
    - Hueco 25 de `docs/04` §9: las 12 preguntas de compras van en una categoría propia, aparte de las 100 previstas, y cuentan en el global de RNF-07. Propuesta: confirmarlo así.
    - Si la demo necesita ofertas. Hoy tiene por oficio una factura y un albarán sin valorar, así que `precio_de_coste` solo enseña precios pagados.
    - Si la aplicación pasa de `claude-opus-5-5` a `claude-opus-5-6` (ADR-005, ajustes del servidor, estimación de coste y evaluaciones). Propuesta: decidirlo al preparar la campaña de pago, para medir ya con el modelo definitivo.
@@ -52,16 +52,9 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 Solo lo del bloque en curso. Lo de bloques futuros y lo que depende de terceros está en `docs/pendientes.md` (Borja, 24/11/2026). Lo nuevo que no sea de este bloque se apunta allí.
 
-**Bloque 9b, con todas sus fases integradas.** Desde la 3c, una rama y un PR por fase. Fases 1 (especificación, ADR y diseño), 2 (dominio y base de datos), 3a (fotos en el servidor) y 3b (fotos simuladas y primera medida) cerradas el 23/12/2026, y la 3c, la 4 y la base común de la SPA, el 26/12/2026; la 5, también el 26/12/2026; la 6 y la 7, el 27/12/2026. Quedan las fotos reales y la prueba con un móvil («Siguiente acción»).
+Del Bloque 9b no queda nada en curso. Sus dos excepciones, los detalles conocidos y los índices GIN que no se usan con RLS están en `docs/pendientes.md`.
 
-- Los índices GIN de concepto y referencia de la 0028 no se usan con RLS: PostgreSQL lee las líneas de la cuenta por el índice por cuenta (30 ms con 25.000 líneas). Comprobado con `EXPLAIN` en la fase 6; qué hacer con ellos, en `docs/pendientes.md`.
-- **Decisiones de la fase 1 confirmadas por Borja el 23/12/2026, tal como están:** lo añadido a la especificación (RF-IN-10, RNF-05, RNF-17, RN-14 con los NIF y los cuatro escenarios), ADR-036 «Decisiones de la fase 1» 1 a 5, las cifras de ADR-010 (50 Mpx, 30 s, hash de las fotos), el ajuste de ADR-020 (esquema 1.3.0, `samples/purchases/`, fotos reales fuera de git) y C1 a C9 de `docs/10-diseno-compras.md`; el 23/12/2026 confirmó también el nombre con guiones de C4 («Foto del 23-12-2026, 2 hojas»; el nombre no admite `/`). De los huecos 24 y 25 de `docs/04` §9, el 24 espera las fotos reales y el 25, la confirmación de Borja («Siguiente acción»).
-- Comprobar con un iPhone real que Safari convierte a JPEG las fotos HEIC cuando el campo solo acepta `image/jpeg` (WebKit 303803 es un informe de error, no documentación).
-- Borja: unas 20 fotos con su móvil de documentos sintéticos impresos (D8). Con ellas se repite la medida (`measure_photos.py --reales`) y se revisan el umbral y el acierto mínimo del 90 % (hueco 24). Hasta entonces el umbral se queda en 79, aunque rechaza el 23 % de las fotos de compras completas (con 68, el 4 %; `docs/04` §7.13).
-- El contador de avisos del listado puede quedar desfasado hasta abrir el documento, y la fila de un documento de emisor dudoso enseña la clase leída (el listado no trae la duda).
-- Probar con un Android y un iPhone reales que «Hacer foto» y «Adjuntar» abren la cámara (R9b-34). Con pantalla táctil, el campo ya no pide varias fotos a la vez.
 - La campaña de pago hay que volver a estimarla: 152 extracciones en vez de 148, y el lote de compras.
-- La dependencia del NIF del profesional quedó resuelta con «Mis datos» (Bloque 8).
 
 Además:
 

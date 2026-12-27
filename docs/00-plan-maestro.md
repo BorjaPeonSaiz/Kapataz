@@ -1371,10 +1371,13 @@ Aprobado por Borja el 16/12/2026. Alcance, decisiones (D1 a D8) y detalle técni
 - [x] **Base común de la SPA**, antes de las pantallas (Borja, 25/12/2026): extraer lo que comparten los editores, las tarjetas de línea, los totales y los listados de presupuestos y facturas, sin cambiar el comportamiento, para que las compras no lo copien por tercera vez (R8-F-19, R8-F-20 y R8-F-26).
 - [x] **Pantallas:** hacer foto, confirmación con un toque, revisión de compras y listado.
 - [x] **Herramientas de lectura del agente** `buscar_proveedores`, `total_comprado` y `precio_de_coste`, con sus preguntas de evaluación.
-- [ ] **QA, revisión de seguridad y cierre**, con la medida de lectura de fotos.
+- [x] **QA, revisión de seguridad y cierre**, con la medida de lectura de fotos simuladas.
+- [ ] **Medida con fotos reales y prueba en un móvil real.** En la excepción de abajo.
   - 👤 haces unas 20 fotos con el móvil de documentos sintéticos impresos (D8)
 
 **Criterio de terminado:** desde el móvil, una foto de una factura de proveedor acaba en compras tras confirmarla; el chat dice cuánto se ha comprado y a qué precio, citando el documento; y lo facturado y los precios propuestos no cambian.
+
+Excepción aprobada por Borja el 27/12/2026: el bloque se cierra sin la medida con sus fotos (D8) y sin la prueba en un móvil real. Las dos van antes de la 1.0.0 (`docs/pendientes.md`). Hasta entonces, el umbral de «Repite la foto» (79) y el acierto mínimo del 90 % son provisionales, y el recorrido entero solo está probado por la API, con el OCR y la extracción simulados (`test_de_la_foto_al_chat.py`).
 
 ---
 

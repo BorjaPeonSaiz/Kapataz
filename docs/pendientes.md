@@ -232,6 +232,17 @@ Borja, 23/12/2026: el Bloque 9 se cierra sin las grabaciones de las 40 frases y 
 - **En la medida** (observación de la revisión de seguridad del Bloque 9): con silencio o ruido, Whisper puede devolver tal cual el prompt inicial (el vocabulario de oficio), que no está entre las alucinaciones conocidas. Si sale, tratarlo como `no-se-ha-entendido` (`classify_transcript`).
 - **Móvil real (fase 2.5):** presupuesto por voz de extremo a extremo en Android y en iOS (ADR-011, «Verificación»; ADR-027), en la misma sesión que la prueba del Bloque 1 (sección anterior). En Safari de iOS, comprobar que `OfflineAudioContext` de 16 kHz decodifica el MP4 grabado (`docs/09` §7). CA-VO-26 a 320 px y zoom 200 %, a mano; el automático va con CA-VO-28 en el Bloque 11. Si solo se puede probar un sistema, el otro sigue en esta excepción (criterio de terminado del Bloque 9).
 
+## Excepción aprobada: fotos reales y prueba en móvil del Bloque 9b
+
+Borja, 27/12/2026: el Bloque 9b se cierra sin sus fotos y sin la prueba en un móvil real. Las dos cosas, antes de la 1.0.0. Hasta entonces, el umbral de «Repite la foto» (79) y el acierto mínimo del 90 % son provisionales.
+
+- **Fotos reales (D8, hueco 24 de `docs/04` §9):** Borja hace unas 20 fotos con su móvil de documentos sintéticos impresos, que se quedan fuera de git. Se repite la medida (`measure_photos.py --reales`) y se revisan el umbral y el acierto mínimo. Con 79 se rechaza el 23 % de las fotos simuladas de compras que se leían enteras; con 68, el 4 % (`docs/04` §7.13).
+- **Móvil real:** una foto de una factura de proveedor acaba en compras tras confirmarla, en la misma sesión que las pruebas de los Bloques 1 y 9. En Android y en iPhone, «Hacer foto» y «Adjuntar» abren la cámara (R9b-34). En iPhone, Safari convierte a JPEG las fotos HEIC cuando el campo solo acepta `image/jpeg` (WebKit 303803 es un informe de error, no documentación).
+
+## Bloque 9b: detalles conocidos del listado de documentos
+
+- El contador de avisos puede quedar desfasado hasta abrir el documento, y la fila de un documento de emisor dudoso enseña la clase leída, porque el listado no trae la duda.
+
 ## Bloque 9: decisiones de la voz por confirmar
 
 Decisiones que se tomaron al desarrollar el Bloque 9 sin estar en la propuesta 03 ni en `docs/09`, y que Borja aún no ha confirmado. Salen de «Pendiente» de `HANDOFF.md` al integrar el bloque (PR #20, 23/12/2026). Si alguna cambia, el cambio va en el bloque que toque esa parte; la confirmada se borra de aquí.
