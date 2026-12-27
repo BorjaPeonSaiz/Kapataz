@@ -304,6 +304,7 @@ Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta 
 
     La guía del Bloque 4 hablaba de unos 90 $ de límite; está corregida a 70 $, con el aviso.
   - **fijar el percentil de RNF-04** (`docs/04-evaluacion-ia.md` §4.5 lo dejaba para el Bloque 6 y no se fijó; cierre parcial de ADR-005, `arquitecto-python`, 09/12/2026). Requisito previo de la campaña (Borja, 09/12/2026);
+  - **decidir si la aplicación pasa de `claude-opus-5-5` a `claude-opus-5-6`** (Borja, 27/12/2026: se decide aquí, no antes), para medir ya con el modelo definitivo. Afecta a ADR-005, los ajustes del servidor, la estimación de coste y las evaluaciones;
   - **escribir el modelo y el `effort`** en `platform_settings` de la base de datos de medida, con la orden de administración que llega en el Bloque 10 (ver su sección). Los fija el superadministrador, y hoy no hay ninguna orden que lo haga. Requisito previo de la campaña (mismo origen; Borja, 09/12/2026).
 - Lo que añade el Bloque 7 (15/12/2026): `proponer_presupuesto` y el prompt versión 3 solo se han probado con `FakeLlm`; y los arneses de búsqueda solo miden el histórico, así que falta medirla con los presupuestos de la app en el mismo índice (ADR-007, «Bloque 7»).
 - Lo que añade el Bloque 8: `proponer_factura`, `proponer_rectificativa` y `proponer_cobro` solo se han probado con `FakeLlm`. `proponer_factura` no lleva líneas adicionales ni garantía, ni `proponer_rectificativa` el motivo del IVA (ADR-018, fase 2.8b, 17/12/2026); si la campaña muestra que se piden a menudo, se valora añadirlos.
