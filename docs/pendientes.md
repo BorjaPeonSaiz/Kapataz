@@ -11,6 +11,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 - `gen_synthetic` exporta el contenido de la demo a un JSON empaquetado con la app y un adaptador lo carga sin Faker (Borja, 20/11/2026).
 - El endpoint. Además de `LoadDemoSpace`, tiene que llamar a `issue_demo_billing` (`tools/seed_demo.py`), que emite las facturas de la serie `FK` y registra sus cobros, cada factura en su propia transacción, porque el trigger admite una sola emisión por transacción. Si una emisión falla, el espacio queda cargado sin parte de la facturación; la función de vaciado tiene que poder borrar también las emitidas de una demo (RN-13). Origen: fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026.
+- La demo lleva ofertas de proveedor (Borja, 27/12/2026). Hoy carga por oficio una factura y un albarán sin valorar (`tools/demo_history.py`), así que `precio_de_coste` solo enseña precios pagados. Punto de partida: los presupuestos y tarifas de `samples/purchases/`, que la demo no lee.
 - La función de vaciado: borra todo lo ligado al id (ficheros, `audit_events`, cola); `professional.tenant_id` no tiene `ON DELETE CASCADE`.
 - Espacio de demostración (RN-13): los triggers impiden borrar sus facturas emitidas; la función de mantenimiento necesitará una excepción controlada.
 - Los fragmentos de las facturas de la demo se enlazan sin clave foránea (ADR-007, «Bloque 8»): la función de vaciado los borra aparte.
@@ -104,6 +105,26 @@ De las revisiones de la fase 6 del Bloque 9b (27/12/2026), anteriores a la fase:
 
 - `total_facturado` con `agrupar_por=cliente` no tiene tope de grupos. Ponerle el de `total_comprado` (50 y aviso).
 - `precio_habitual` no encuentra un concepto cuya marca se ha seudonimizado como nombre. Restituirlo como en `precio_de_coste`.
+
+## Catálogos de proveedor, sin bloque asignado (Borja, 27/12/2026)
+
+Borja, 27/12/2026: se aceptan los catálogos cortos en PDF, con un aviso si pasan del máximo de páginas. Los completos de distribuidor (miles de artículos, Excel o CSV) quedan fuera por ahora. Lo que hay hoy, leído en el código y sin probar con un catálogo:
+
+- Una tarifa corta en PDF ya entra como `oferta_proveedor`. La clasificación no nombra los catálogos.
+- Topes: 50 páginas por PDF, 60 000 caracteres por documento (unas diez páginas densas; por encima falla con `too_large`) y 500 líneas. La salida de la extracción, de 16 000 tokens y el doble en el reintento, se agota antes: a unos 150 tokens por línea, entre 100 y 200 líneas.
+- Una oferta exige fecha para confirmarse, y un catálogo puede no llevarla.
+- `precio_de_coste` enseña el último precio de cada proveedor y unidad, sea pagado u oferta: un catálogo más reciente que la última factura taparía el precio pagado. Hay que decidir si se enseñan los dos.
+- Las muestras de ofertas son de una página: harían falta catálogos sintéticos y su medida.
+
+**Propuesta, por aprobar por Borja** (cambia RF-IN-02, RF-CM-04 y ADR-036; no se programa antes):
+
+1. **RF-IN-02:** el catálogo entra en la misma clase que el presupuesto y la tarifa (`oferta_proveedor`), sin clase nueva.
+2. **Máximo de 10 páginas** para los documentos de esa clase. Facturas y albaranes siguen como hoy.
+3. **Aviso al pasarse**, en la fila y en el detalle: «Este catálogo tiene 24 páginas y el máximo son 10. Sube solo las páginas que te interesen.» Se da tras clasificar, sin pagar la extracción. Si pasa de 60 000 caracteres o de 50 páginas, falla antes de clasificar y no se sabe que es un catálogo: sale el aviso general, que se cambia para decir también que se suban menos páginas.
+4. **Extracción por partes**, para que quepan las líneas de 10 páginas, con el tope actual de 500 líneas y su propio aviso. Se revisa el coste con ADR-028.
+5. **Sin fecha impresa**, el documento va a revisión y la pone el usuario. La regla no cambia.
+6. **RF-CM-04 y ADR-036 (D5):** `precio_de_coste` enseña, por proveedor y unidad, el último precio pagado y el último de oferta, en lugar de solo el más reciente.
+7. **Cuándo:** una fase propia al repartir el Bloque 10, con catálogos sintéticos de varias páginas en `samples/purchases/`.
 
 ## Bloque 11 (pulido y portafolio)
 
@@ -232,6 +253,17 @@ Borja, 23/12/2026: el Bloque 9 se cierra sin las grabaciones de las 40 frases y 
 - **En la medida** (observación de la revisión de seguridad del Bloque 9): con silencio o ruido, Whisper puede devolver tal cual el prompt inicial (el vocabulario de oficio), que no está entre las alucinaciones conocidas. Si sale, tratarlo como `no-se-ha-entendido` (`classify_transcript`).
 - **Móvil real (fase 2.5):** presupuesto por voz de extremo a extremo en Android y en iOS (ADR-011, «Verificación»; ADR-027), en la misma sesión que la prueba del Bloque 1 (sección anterior). En Safari de iOS, comprobar que `OfflineAudioContext` de 16 kHz decodifica el MP4 grabado (`docs/09` §7). CA-VO-26 a 320 px y zoom 200 %, a mano; el automático va con CA-VO-28 en el Bloque 11. Si solo se puede probar un sistema, el otro sigue en esta excepción (criterio de terminado del Bloque 9).
 
+## Excepción aprobada: fotos reales y prueba en móvil del Bloque 9b
+
+Borja, 27/12/2026: el Bloque 9b se cierra sin sus fotos y sin la prueba en un móvil real. Las dos cosas, antes de la 1.0.0. Hasta entonces, el umbral de «Repite la foto» (79) y el acierto mínimo del 90 % son provisionales.
+
+- **Fotos reales (D8, hueco 24 de `docs/04` §9):** Borja hace unas 20 fotos con su móvil de documentos sintéticos impresos, que se quedan fuera de git. Se repite la medida (`measure_photos.py --reales`) y se revisan el umbral y el acierto mínimo. Con 79 se rechaza el 23 % de las fotos simuladas de compras que se leían enteras; con 68, el 4 % (`docs/04` §7.13).
+- **Móvil real:** una foto de una factura de proveedor acaba en compras tras confirmarla, en la misma sesión que las pruebas de los Bloques 1 y 9. En Android y en iPhone, «Hacer foto» y «Adjuntar» abren la cámara (R9b-34). En iPhone, Safari convierte a JPEG las fotos HEIC cuando el campo solo acepta `image/jpeg` (WebKit 303803 es un informe de error, no documentación).
+
+## Bloque 9b: detalles conocidos del listado de documentos
+
+- El contador de avisos puede quedar desfasado hasta abrir el documento, y la fila de un documento de emisor dudoso enseña la clase leída, porque el listado no trae la duda.
+
 ## Bloque 9: decisiones de la voz por confirmar
 
 Decisiones que se tomaron al desarrollar el Bloque 9 sin estar en la propuesta 03 ni en `docs/09`, y que Borja aún no ha confirmado. Salen de «Pendiente» de `HANDOFF.md` al integrar el bloque (PR #20, 23/12/2026). Si alguna cambia, el cambio va en el bloque que toque esa parte; la confirmada se borra de aquí.
@@ -293,6 +325,7 @@ Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta 
 
     La guía del Bloque 4 hablaba de unos 90 $ de límite; está corregida a 70 $, con el aviso.
   - **fijar el percentil de RNF-04** (`docs/04-evaluacion-ia.md` §4.5 lo dejaba para el Bloque 6 y no se fijó; cierre parcial de ADR-005, `arquitecto-python`, 09/12/2026). Requisito previo de la campaña (Borja, 09/12/2026);
+  - **decidir si la aplicación pasa de `claude-opus-5-5` a `claude-opus-5-6`** (Borja, 27/12/2026: se decide aquí, no antes), para medir ya con el modelo definitivo. Afecta a ADR-005, los ajustes del servidor, la estimación de coste y las evaluaciones;
   - **escribir el modelo y el `effort`** en `platform_settings` de la base de datos de medida, con la orden de administración que llega en el Bloque 10 (ver su sección). Los fija el superadministrador, y hoy no hay ninguna orden que lo haga. Requisito previo de la campaña (mismo origen; Borja, 09/12/2026).
 - Lo que añade el Bloque 7 (15/12/2026): `proponer_presupuesto` y el prompt versión 3 solo se han probado con `FakeLlm`; y los arneses de búsqueda solo miden el histórico, así que falta medirla con los presupuestos de la app en el mismo índice (ADR-007, «Bloque 7»).
 - Lo que añade el Bloque 8: `proponer_factura`, `proponer_rectificativa` y `proponer_cobro` solo se han probado con `FakeLlm`. `proponer_factura` no lleva líneas adicionales ni garantía, ni `proponer_rectificativa` el motivo del IVA (ADR-018, fase 2.8b, 17/12/2026); si la campaña muestra que se piden a menudo, se valora añadirlos.

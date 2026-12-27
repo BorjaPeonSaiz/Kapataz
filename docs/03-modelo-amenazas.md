@@ -1,6 +1,6 @@
 # Kapataz — Modelo de amenazas
 
-- **Estado:** vivo. Los Bloques 0 a 9 están integrados y el 9b está en curso. Los controles se construyen en el bloque que indica cada fila: los de los Bloques 10 y 12 siguen **previstos**, también cuando la fila cita además un bloque ya cerrado. La verificación completa contra este documento es la Fase 7 de la Parte II.
+- **Estado:** vivo. Los Bloques 0 a 9b están integrados. Los controles se construyen en el bloque que indica cada fila: los de los Bloques 10 y 12 siguen **previstos**, también cuando la fila cita además un bloque ya cerrado. La verificación completa contra este documento es la Fase 7 de la Parte II.
 - **Fecha:** 2026-11-12 · **Última revisión:** 2026-12-27 (cierre del Bloque 9b: T-70 a T-73 y LLM01; las demás amenazas no se han vuelto a analizar)
 - **Redacta:** `seguridad-ia` · **Aprueba:** Borja
 - **Fuentes:** `docs/00-plan-maestro.md` (§1–§5 y §7) y `docs/plan-verificacion-kapataz.md` (Fase 7). Si este documento contradice la especificación o un ADR aceptado, mandan ellos y este documento se corrige.
