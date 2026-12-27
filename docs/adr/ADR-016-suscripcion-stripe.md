@@ -47,7 +47,7 @@ Opción 1.
 
 ## Precisiones del Bloque 10 (fase 1, 27/12/2026)
 
-Lo que lleva una **K** no venía en la propuesta 04 y Borja no lo ha confirmado: `docs/11-diseno-cuenta-y-plataforma.md` §14.
+Lo que lleva una **K** no venía en la propuesta 04; Borja lo confirmó el 27/12/2026: `docs/11-diseno-cuenta-y-plataforma.md` §14.
 
 - **Precio (D1):** 29 € al mes más IVA, 35,09 € en total. Un solo plan, sin periodo de prueba. Es la cuota de referencia de ADR-028 y se puede cambiar antes de abrir el registro. Vive en Stripe, y la app enseña el que lee de allí (K10).
 - **Estados en el dominio** (`SubscriptionStatus`), con sus transiciones validadas:

@@ -49,7 +49,7 @@ Se elige la opción 3.
 
 ### Precisiones del Bloque 10 (fase 1, 27/12/2026)
 
-Se programan en las fases 3 y 4. Lo que lleva una **K** no venía en la propuesta 04 y Borja no lo ha confirmado: `docs/11-diseno-cuenta-y-plataforma.md` §14.
+Se programan en las fases 3 y 4. Lo que lleva una **K** no venía en la propuesta 04; Borja lo confirmó el 27/12/2026: `docs/11-diseno-cuenta-y-plataforma.md` §14.
 
 **Límite de intentos** (K1, K2). Cuentan los fallos de contraseña, de segundo factor y de código de recuperación.
 

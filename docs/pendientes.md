@@ -23,7 +23,6 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 Qué fase resuelve cada entrada, en la propuesta 04, §5. Cada fase borra las suyas.
 
-- **Decisiones de la fase 1 por confirmar:** K1 a K28, en `docs/11-diseno-cuenta-y-plataforma.md` §14, con la fase que necesita cada una. Tres tocan textos ya aprobados y no se han aplicado: K16 (ADR-024), K17 (escenario de superadministración) y K25 (RN-F-02).
 - **Sin fase asignada** (fase 1, 27/12/2026): `docs/03` §8 pone en el Bloque 10 cinco propuestas de seguridad que la propuesta 04 no reparte: P-10 (despliegue con aprobación manual), P-11 (lista blanca de salida en el cortafuegos), P-12 (hora del servidor vigilada), P-17 (procedimiento ante una brecha) y el resto de P-16 (plazos de logs y de `agent_runs`). Encajan en la fase 19, y P-10 y P-11 dependen del servidor (Bloque 12). Decide Borja.
 
 - S9b-21 (media; revisión de la fase 4 del Bloque 9b, 26/12/2026; reparto de Borja, mismo día): editar, fusionar y borrar proveedores, junto a la exportación de datos y el cierre de cuenta. Hoy uno mal creado no se puede corregir, así que tampoco se puede atender una petición de rectificación o supresión (RGPD) sin tocar la base de datos.

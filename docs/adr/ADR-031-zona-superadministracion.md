@@ -47,7 +47,7 @@ Se elige la opción 3.
 
 ## Precisiones del Bloque 10 (fase 1, 27/12/2026)
 
-Se programan en las fases 5 y 6. Lo que lleva una **K** no venía en la propuesta 04 y Borja no lo ha confirmado: `docs/11-diseno-cuenta-y-plataforma.md` §14.
+Se programan en las fases 5 y 6. Lo que lleva una **K** no venía en la propuesta 04; Borja lo confirmó el 27/12/2026: `docs/11-diseno-cuenta-y-plataforma.md` §14.
 
 - **Página aparte (D7):** `/plataforma` es otra entrada del build, con su propio JavaScript. El de los clientes no la nombra. La página de acceso carga para cualquiera que escriba la dirección, y eso precisa lo de «la zona no existe para un cliente»: lo que no existe para él es la API.
 - **404 en toda la API de la zona** (`/api/platform/…`) sin una sesión de superadministración, también al fallar el acceso: la respuesta es la misma que la de una ruta que no existe. Una sesión de cliente no cuenta, aunque sea de la misma persona. Esas rutas van en un contrato OpenAPI aparte, para que no aparezcan en los tipos de la app (K8).

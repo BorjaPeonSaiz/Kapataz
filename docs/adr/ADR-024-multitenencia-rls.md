@@ -8,6 +8,7 @@
 - **Modificado:** 2026-12-16. Entrada en la demostración (D1 de la propuesta 02 y E1 y E2 de `docs/08` §17, aprobadas por Borja; migración 0021). Ver «Entrar en la demostración». Sigue aceptado.
 - **Modificado:** 2026-12-23. Rol propio del worker de la voz, `kapataz_voice` (S9-01 de la revisión de seguridad del Bloque 9; migración 0027), con su riesgo residual. Ver «Precisiones del Bloque 9: el rol del worker de la voz». Sigue aceptado.
 - **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
+- **Modificado:** 2026-12-27. Siete tablas globales más en la lista cerrada, la función de borrado también para una cuenta con el plazo vencido y el rol `kapataz_operator` (K16 y K28 de `docs/11` §14, aprobadas por Borja). Se programa en el Bloque 10. Sigue aceptado.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-10, RNF-13, RF-AC-05, RF-CF-04, RN-13, RF-SA-05
 
@@ -46,8 +47,8 @@ Se elige la opción 4.
 - Las tareas del worker llevan su `tenant_id` y fijan la cuenta igual que una petición (ADR-026).
 - `chunks` tiene RLS: la búsqueda híbrida no puede devolver fragmentos de otra cuenta. Ninguna caché ni el prompt caching mezclan cuentas.
 - Un identificador de otra cuenta responde 404, nunca 403.
-- El espacio de demostración es un tipo de cuenta: `tenants.kind` vale `demo` y `parent_tenant_id` guarda la cuenta a la que pertenece. Su borrado lo hace una función de mantenimiento que solo actúa sobre ese tipo de cuenta. Cómo se da de alta sin abrir RLS, en «Espacio de demostración bajo RLS».
-- **Tablas globales sin RLS, en una lista cerrada.** Algunas tablas se leen antes de saber de qué cuenta se trata: al iniciar sesión, al validar la cookie o al recibir un webhook de Stripe. Esas tablas no llevan RLS: `users`, `sessions`, `email_verifications`, `subscriptions`, `payment_events` y las de plataforma (`platform_settings`, `platform_admins`, `platform_audit_events`). Solo las consulta un repositorio de cuentas acotado.
+- El espacio de demostración es un tipo de cuenta: `tenants.kind` vale `demo` y `parent_tenant_id` guarda la cuenta a la que pertenece. Su borrado lo hace una función de mantenimiento que borra la cuenta entera, y solo si es de ese tipo o si su plazo de borrado ha vencido (ADR-039). Cómo se da de alta sin abrir RLS, en «Espacio de demostración bajo RLS».
+- **Tablas globales sin RLS, en una lista cerrada.** Algunas tablas se leen antes de saber de qué cuenta se trata: al iniciar sesión, al validar la cookie o al recibir un webhook de Stripe. Esas tablas no llevan RLS: `users`, `sessions`, `email_verifications`, `subscriptions`, `payment_events` y las de plataforma (`platform_settings`, `platform_admins`, `platform_audit_events`). Desde el Bloque 10, también `auth_throttles`, `password_resets`, `login_challenges`, `account_deletions`, `account_file_purges`, `platform_sessions` y `platform_allowed_emails`. Solo las consulta un repositorio de cuentas acotado.
 - Las tablas de plataforma no son de una cuenta y solo las escribe el superadministrador (ADR-031), que no lee datos de negocio (RF-SA-05).
 - **Agregados del superadministrador** (como el coste por cuenta): salen de funciones `SECURITY DEFINER` que solo devuelven metadatos y agregados (RF-SA-05). Así el rol de la aplicación no necesita `BYPASSRLS`.
 
@@ -137,3 +138,10 @@ Añadido en la fase 3a del Bloque 9 (23/12/2026), por S9-01 de la revisión de s
 - **Riesgo residual** (revisión de cierre del Bloque 9, R9-B-05). Comprometido, `kapataz-voz` puede fijar cualquier cuenta y, con el `UPDATE` de columnas que necesita para guardar el resultado, escribir el texto y el estado de cualquier transcripción aún no entregada: el usuario recibiría en la caja del chat un texto que no ha dictado, que revisa antes de enviarlo (RF-VO-02). En `procrastinate`, sin RLS, puede tomar, terminar o borrar tareas de todas las colas, no solo de la suya; solo llevan identificadores, así que no saca datos, pero puede hacer que una ingesta o un indexado no se ejecuten. No se acota más sin RLS en las tablas de la cola. Lo que no puede: leer el texto, leer o tocar otra tabla de `public` ni encolar tareas.
 
 **Verificación:** `tests/integration/speech/test_rol_de_la_voz.py`, `tests/integration/speech/test_prompt_inicial.py` (el worker real con `kapataz_voice`) y `deploy/check-compose-env.sh`, que exige la URL de `kapataz_voice` en `kapataz-voz`.
+
+## Precisiones del Bloque 10: borrado de cuentas y rol del operador
+
+Añadido en la fase 1 del Bloque 10 (27/12/2026). Aprobado por Borja el 27/12/2026.
+
+- **Tablas globales nuevas:** las de acceso y plataforma se leen antes de conocer la cuenta. `account_deletions` y `account_file_purges` las usa el borrado, y la segunda sigue haciendo falta cuando la cuenta ya no existe. Cada una entra en la lista de la prueba de RLS en la fase que la crea (3, 4, 5 y 8).
+- **Un cuarto rol, `kapataz_operator`**, para lo que `kapataz-admin` hace como «servidor»: solo `EXECUTE` sobre las funciones del operador, sin tablas, sin `BYPASSRLS` y en un servicio de un solo uso (ADR-039).

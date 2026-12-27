@@ -622,7 +622,7 @@ Todos los de este bloque: 🤖 `seguridad-ia` · Opus 5.6.
   - 🤖 `backend-fastapi` · Opus 5.6
 - [ ] **Transacción de emisión:** el contador se bloquea con `SELECT … FOR UPDATE`; ningún nivel de aislamiento ni pool de conexiones permite un duplicado.
   - 🤖 `backend-fastapi` · Opus 5.6
-- [ ] **Espacio de demostración:** el borrado solo actúa sobre cuentas de ese tipo y no abre ningún camino sobre facturas reales.
+- [ ] **Espacio de demostración:** vaciarlo solo borra ese espacio y no abre ningún camino sobre facturas reales. La misma función borra una cuenta entera, solo con su plazo vencido (ADR-039).
   - 🤖 `qa-testing` · Sonnet 5.6
 - [ ] **Copias de seguridad:** cifradas, fuera del servidor y en la UE, con archivado de WAL y RPO ≤ 15 min (RNF-15); ficheros de PDFs incluidos.
   - 🤖 `plataforma-entrega` · Opus 5.6

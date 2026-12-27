@@ -313,7 +313,7 @@ No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al 
 | RN-15 | El precio de coste es información interna: no aparece en ningún documento para el cliente. |
 | RN-16 | Solo las facturas de compra suman en el total comprado; los albaranes, presupuestos y tarifas, no. Un abono del proveedor, que es una factura de compra en negativo, resta. |
 | RN-F-01 | La numeración de facturas es correlativa por cuenta, serie y año, sin huecos ni duplicados, incluso con emisiones concurrentes. |
-| RN-F-02 | Una factura emitida es inmutable: ningún camino del código permite `UPDATE` ni `DELETE` sobre sus datos fiscales. |
+| RN-F-02 | Una factura emitida es inmutable: ningún camino del código permite `UPDATE` ni `DELETE` sobre sus datos fiscales. La única excepción es borrar la cuenta entera (RF-AC-06, RN-12) o su espacio de demostración (RF-CF-04). |
 | RN-F-03 | Una rectificativa referencia siempre a la factura o facturas que rectifica e indica el motivo. Guarda su clase (R1 a R4 del registro de la AEAT, según el motivo) y si es por sustitución o por diferencias; la de sustitución guarda además la base y la cuota rectificadas. |
 | RN-F-04 | La fecha de expedición no puede ser anterior a la de la última factura emitida de la misma serie. Se comprueba después de bloquear el contador (RN-F-01), para que una emisión simultánea no pueda colarse entre la comprobación y el número. |
 | RN-F-05 | Una factura con inversión del sujeto pasivo lleva cuota de IVA cero y la mención legal correspondiente. |
@@ -526,7 +526,7 @@ Escenario: Suscripción terminada
 
 Escenario: Zona de superadministración
   Dado que soy un cliente con sesión iniciada
-  Cuando intento abrir la zona de superadministración
+  Cuando llamo a cualquier ruta de la API de la zona de superadministración
   Entonces recibo 404
   Y no existe ningún ajuste de modelo en mi cuenta
 

@@ -371,7 +371,7 @@ Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `c
 | RN-15 | El precio de coste es información interna: no aparece en ningún documento para el cliente. |
 | RN-16 | Solo las facturas de compra suman en el total comprado; los albaranes, presupuestos y tarifas, no. Un abono del proveedor, que es una factura de compra en negativo, resta. |
 | RN-F-01 | La numeración de facturas es correlativa por cuenta, serie y año, sin huecos ni duplicados, incluso con emisiones concurrentes. |
-| RN-F-02 | Una factura emitida es inmutable: ningún camino del código permite `UPDATE` ni `DELETE` sobre sus datos fiscales. |
+| RN-F-02 | Una factura emitida es inmutable: ningún camino del código permite `UPDATE` ni `DELETE` sobre sus datos fiscales. La única excepción es borrar la cuenta entera (RF-AC-06, RN-12) o su espacio de demostración (RF-CF-04). |
 | RN-F-03 | Una rectificativa referencia siempre a la factura o facturas que rectifica e indica el motivo. Guarda su clase (R1 a R4 del registro de la AEAT, según el motivo) y si es por sustitución o por diferencias; la de sustitución guarda además la base y la cuota rectificadas. |
 | RN-F-04 | La fecha de expedición no puede ser anterior a la de la última factura emitida de la misma serie. Se comprueba después de bloquear el contador (RN-F-01), para que una emisión simultánea no pueda colarse entre la comprobación y el número. |
 | RN-F-05 | Una factura con inversión del sujeto pasivo lleva cuota de IVA cero y la mención legal correspondiente. |
@@ -580,7 +580,7 @@ Escenario: Suscripción terminada
 
 Escenario: Zona de superadministración
   Dado que soy un cliente con sesión iniciada
-  Cuando intento abrir la zona de superadministración
+  Cuando llamo a cualquier ruta de la API de la zona de superadministración
   Entonces recibo 404
   Y no existe ningún ajuste de modelo en mi cuenta
 
@@ -889,9 +889,9 @@ kapataz/
 | `audit_events` | Eventos de negocio (emisión, rectificación, cobro, confirmaciones del agente) |
 | `ai_usage` | Tokens y coste por petición y por cuenta |
 
-> Toda tabla de negocio lleva `tenant_id` con una política RLS. La aplicación se conecta con un rol sin `BYPASSRLS` y fija la cuenta en cada transacción. El borrado de un espacio de demostración lo hace una función de mantenimiento que solo actúa sobre ese tipo de cuenta.
+> Toda tabla de negocio lleva `tenant_id` con una política RLS. La aplicación se conecta con un rol sin `BYPASSRLS` y fija la cuenta en cada transacción. El borrado de un espacio de demostración lo hace una función de mantenimiento que borra la cuenta entera, y solo si es de ese tipo o si su plazo de borrado ha vencido (ADR-039).
 >
-> Algunas tablas se leen antes de saber de qué cuenta se trata: al iniciar sesión, al validar la cookie o al recibir un webhook de Stripe. Esas tablas globales no llevan RLS: `users`, `sessions`, `email_verifications`, `subscriptions`, `payment_events` y las de plataforma (`platform_settings`, `platform_admins`, `platform_audit_events`). Solo las consulta un repositorio de cuentas acotado, y una prueba falla si aparece una tabla sin RLS que no esté en esa lista. Los agregados que ve el superadministrador, como el coste por cuenta, salen de funciones `SECURITY DEFINER` que solo devuelven metadatos y agregados (RF-SA-05). Así el rol de la aplicación no necesita `BYPASSRLS`.
+> Algunas tablas se leen antes de saber de qué cuenta se trata: al iniciar sesión, al validar la cookie o al recibir un webhook de Stripe. Esas tablas globales no llevan RLS: `users`, `sessions`, `email_verifications`, `subscriptions`, `payment_events` y las de plataforma (`platform_settings`, `platform_admins`, `platform_audit_events`). Desde el Bloque 10, también `auth_throttles`, `password_resets`, `login_challenges`, `account_deletions`, `account_file_purges`, `platform_sessions` y `platform_allowed_emails`. Solo las consulta un repositorio de cuentas acotado, y una prueba falla si aparece una tabla sin RLS que no esté en esa lista. Los agregados que ve el superadministrador, como el coste por cuenta, salen de funciones `SECURITY DEFINER` que solo devuelven metadatos y agregados (RF-SA-05). Así el rol de la aplicación no necesita `BYPASSRLS`.
 
 ### 4.6 Flujo del agente
 

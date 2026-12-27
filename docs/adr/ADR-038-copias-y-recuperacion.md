@@ -6,7 +6,7 @@
 - **Requisitos relacionados:** RNF-01, RNF-12, RNF-15, RN-F-01, RN-F-07, RF-IN-10, RF-VO-03 (ADR-004, ADR-014, ADR-026, ADR-039)
 - **Se cierra en:** Bloque 10 (fase 18), con el simulacro en local; el envío fuera del servidor y la medida en producción, en el Bloque 12
 
-> Recoge la decisión D8 de la [propuesta 04](../propuestas/04-bloque-10-cuenta-pwa-y-produccion.md), aprobada por Borja el 27/12/2026. Lo que no venía en la propuesta está en «Por confirmar» y se revisa en la fase 18, al programarlo.
+> Recoge la decisión D8 de la [propuesta 04](../propuestas/04-bloque-10-cuenta-pwa-y-produccion.md), aprobada por Borja el 27/12/2026. Lo que no venía en la propuesta está en «Confirmado por Borja» y se revisa en la fase 18, al programarlo.
 
 ## Contexto
 
@@ -81,7 +81,7 @@ El descifrado se hace fuera del servidor o en el servidor nuevo, con una clave q
 
 `kapataz-admin check-alerts` (D9, fase 19) avisa si hace más de 15 minutos que no se archiva o no se envía el WAL habiendo escrituras, si la última copia base tiene más de 26 horas, si la semanal de ficheros tiene más de 8 días o si el volumen del WAL crece. Un archivado que falla no pierde datos, pero PostgreSQL guarda los segmentos hasta llenar el disco.
 
-## Por confirmar (Borja)
+## Confirmado por Borja (27/12/2026)
 
 Fijado al escribir este ADR; el número es el de `docs/11-diseno-cuenta-y-plataforma.md` §14.
 

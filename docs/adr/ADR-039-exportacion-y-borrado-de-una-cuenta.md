@@ -6,7 +6,7 @@
 - **Requisitos relacionados:** RF-CF-03, RF-CF-04, RF-AC-06, RF-PG-03, RF-SA-05, RN-08, RN-10, RN-12, RN-13, RN-F-02, RN-F-07 (ADR-012, ADR-016, ADR-024, ADR-035, ADR-038)
 - **Se cierra en:** Bloque 10: la exportación en la fase 7 y el borrado en la fase 8
 
-> Recoge las decisiones D2 (cerrar la cuenta no es cancelar la suscripción), D3 (los eventos se borran con la cuenta) y D4 (contenido de la exportación) de la [propuesta 04](../propuestas/04-bloque-10-cuenta-pwa-y-produccion.md), aprobadas por Borja el 27/12/2026. Lo que no venía en la propuesta está en «Por confirmar» y se revisa al programarlo.
+> Recoge las decisiones D2 (cerrar la cuenta no es cancelar la suscripción), D3 (los eventos se borran con la cuenta) y D4 (contenido de la exportación) de la [propuesta 04](../propuestas/04-bloque-10-cuenta-pwa-y-produccion.md), aprobadas por Borja el 27/12/2026. Lo que no venía en la propuesta está en «Confirmado por Borja» y se revisa al programarlo.
 
 ## Contexto
 
@@ -118,17 +118,17 @@ Un documento descartado o fallido que nunca tuvo histórico ni compra se puede b
 - El fichero se guarda aparte de los documentos (`exportaciones`), se descarga por la API con la sesión abierta, sin enlaces públicos, y se borra a las 24 horas (P-16). No entra en las copias.
 - Funciona en solo lectura: es el momento en que más falta hace.
 
-## Por confirmar (Borja)
+## Confirmado por Borja (27/12/2026)
 
 Fijado al escribir este ADR; el número es el de `docs/11-diseno-cuenta-y-plataforma.md` §14.
 
 - **K11:** al cerrar la cuenta se apaga la renovación y no se devuelve la parte no usada del mes.
 - **K12:** una exportación en curso por cuenta y 3 al día. Incluye las conversaciones del chat que aún se guardan (90 días). En la demostración no se ofrece.
 - **K13:** emails de aviso antes de borrar: al pedir el cierre y el día anterior; en la solo lectura, al empezar y a falta de 30, 7 y 1 días. Todos recuerdan que conservar las facturas es obligación del usuario (RN-12).
-- **K16:** ADR-024 dice que la función de borrado solo actúa sobre demostraciones. Este ADR la extiende a una cuenta vencida, y añade tablas a su lista cerrada.
+- **K16:** la función de borrado, que en ADR-024 solo actuaba sobre demostraciones, vale también para una cuenta vencida, y su lista cerrada gana siete tablas.
 - **K24:** una cuenta que nunca llega a pagar se borra a los 30 días.
 - **K28:** el rol `kapataz_operator`.
-- **K25:** RN-F-02 dice que «ningún camino del código permite `UPDATE` ni `DELETE`» sobre una factura emitida, y este borrado es uno. No se ha tocado. Propuesta: añadirle «La única excepción es borrar la cuenta entera (RF-AC-06, RN-12) o su espacio de demostración (RF-CF-04)».
+- **K25:** RN-F-02 dice que «ningún camino del código permite `UPDATE` ni `DELETE`» sobre una factura emitida, y este borrado es uno. Se le añade «La única excepción es borrar la cuenta entera (RF-AC-06, RN-12) o su espacio de demostración (RF-CF-04)».
 
 ## Consecuencias
 

@@ -2,7 +2,7 @@
 
 > Amplía §Diseño de [`02-arquitectura.md`](./02-arquitectura.md), que sigue mandando en paleta, tipografía, componentes y accesibilidad general: aquí solo se escribe lo que añade el Bloque 10. Alcance, decisiones D1 a D12 y reparto en 20 fases, en la [propuesta 04](./propuestas/04-bloque-10-cuenta-pwa-y-produccion.md). Requisitos: RF-AC-01 a RF-AC-06, RF-CF-01, RF-CF-03, RF-CF-04, RF-CM-02, RF-MO-01 a RF-MO-04, RF-PG-01 a RF-PG-04, RF-SA-01 a RF-SA-07, RF-UC-01, RF-UC-02, RN-12, RN-13, RNF-01, RNF-02, RNF-09 a RNF-11. Fuera: catálogos de proveedor (fase 13, con su propio cambio de requisitos) y todo lo que no tiene pantalla, que está en los ADR 014, 016, 025, 027, 028, 031, 038 y 039.
 
-Los puntos marcados **K1 a K28** son decisiones que se han tomado al escribir este diseño y los ADR de la fase 1, y que **Borja no ha confirmado** (apartado 14). Cada fase puede ajustar el detalle de su pantalla; si cambia algo de aquí, se corrige en el mismo PR.
+Los puntos marcados **K1 a K28** son decisiones que se han tomado al escribir este diseño y los ADR de la fase 1, y que Borja confirmó el 27/12/2026 (apartado 14). Cada fase puede ajustar el detalle de su pantalla; si cambia algo de aquí, se corrige en el mismo PR.
 
 ## 1. Decisiones que conviene conocer
 
@@ -313,7 +313,9 @@ Cada vista con datos tiene cinco estados, y ninguno es una pantalla en blanco: c
 | 14 | Sin red, la app abre y no deja emitir. Una versión nueva no borra lo que se está escribiendo |
 | 15 | Todas las vistas tienen sus cinco estados. Perder la sesión no deja datos en pantalla |
 
-## 14. Decisiones de la fase 1, por confirmar (Borja)
+## 14. Decisiones de la fase 1, confirmadas por Borja (27/12/2026)
+
+K26 y K27 esperan además al asesor fiscal, antes de emitir la primera factura real.
 
 | # | Decisión tomada al escribir esto | Alternativa | Fase |
 |---|---|---|---|
@@ -321,7 +323,7 @@ Cada vista con datos tiene cinco estados, y ninguno es una pantalla en blanco: c
 | K2 | Los contadores van en la base de datos con el email y la IP resumidos con una clave, y se borran a las 24 horas | En memoria, como los del chat: se pierden al reiniciar | 3 |
 | K3 | La página de verificación pide la contraseña del registro (F-02) | Dejarlo como riesgo aceptado, con un paso menos | 3 |
 | K4 | Con el registro cerrado, misma respuesta para todos los emails (F-03) | Seguir diciendo que el email no está habilitado | 3 |
-| K5 | El secreto del segundo factor se cifra con `cryptography`, con una clave propia en el `.env`. Ya está instalada, por pdfplumber, pero pasa a ser dependencia directa y **no estaba en D11** | Guardarlo sin cifrar, contra P-03 | 4 |
+| K5 | El secreto del segundo factor se cifra con `cryptography`, con una clave propia en el `.env`. Ya está instalada, por pdfplumber, pero pasa a ser dependencia directa, además de las de D11 | Guardarlo sin cifrar, contra P-03 | 4 |
 | K6 | Sin móvil y sin códigos, el segundo factor lo quita el operador desde el servidor, tras comprobar quién es, y queda registrado | Que no haya recuperación | 4 |
 | K7 | Las sesiones enseñan el dispositivo, sin IP ni lugar | Guardar y enseñar la IP | 4 |
 | K8 | Superadministración: 30 minutos sin uso, 8 horas como mucho; su API, en un contrato OpenAPI aparte; los ajustes solo se cambian por una función de la base de datos que escribe a la vez el registro de cambios | Un solo contrato, y permiso de escritura directo para el rol de la app | 5 |
@@ -332,8 +334,8 @@ Cada vista con datos tiene cinco estados, y ninguno es una pantalla en blanco: c
 | K13 | Emails antes de borrar: en el cierre, al pedirlo y el día anterior; en la solo lectura, al empezar y a falta de 30, 7 y 1 días | Solo al empezar y al final | 8 y 10 |
 | K14 | Desde 1024 px, todo el menú a la vista y «Cuenta» en lugar de «Más» | «Más» en todas las anchuras | 2 |
 | K15 | Copia base diaria, WAL y ficheros nuevos cada 5 minutos, todos los ficheros una vez a la semana, y retención de 14 días para la base de datos y 21 para los ficheros | Más retención, con más espacio y más tiempo hasta borrar del todo una cuenta | 18 |
-| K16 | Siete tablas globales más, sin RLS porque se usan antes de conocer la cuenta o después de borrarla: `auth_throttles`, `password_resets`, `login_challenges`, `platform_sessions`, `platform_allowed_emails`, `account_deletions` y `account_file_purges`. **Cambia ADR-024**, que no estaba en la propuesta y no se ha tocado: amplía su lista cerrada y, por ADR-039, su función de borrado deja de actuar solo sobre demostraciones (también lo dicen `docs/02` §5.4 y el plan, §4.5) | — | 3, 4, 5 y 8 |
-| K17 | El escenario «Zona de superadministración» dice «Cuando intento abrir la zona […] recibo 404», y con D7 la página de acceso sí carga. Propuesta: «Cuando llamo a cualquier ruta de la API de la zona». **No se ha tocado** | Que `/plataforma` responda 404 a quien tenga sesión de cliente | 5 |
+| K16 | Siete tablas globales más, sin RLS porque se usan antes de conocer la cuenta o después de borrarla: `auth_throttles`, `password_resets`, `login_challenges`, `platform_sessions`, `platform_allowed_emails`, `account_deletions` y `account_file_purges`. **Cambia ADR-024**: amplía su lista cerrada y, por ADR-039, su función de borrado deja de actuar solo sobre demostraciones (también lo dicen `docs/02` §5.4 y el plan, §4.5) | — | 3, 4, 5 y 8 |
+| K17 | El escenario «Zona de superadministración» dice «Cuando intento abrir la zona […] recibo 404», y con D7 la página de acceso sí carga. Pasa a «Cuando llamo a cualquier ruta de la API de la zona de superadministración» | Que `/plataforma` responda 404 a quien tenga sesión de cliente | 5 |
 | K18 | La apariencia se guarda en el dispositivo | En la cuenta | 2 |
 | K19 | El primer arranque se puede dejar para luego | Obligatorio hasta tener nombre, NIF y domicilio | 12 |
 | K20 | «Gestionar suscripciones» (RF-SA-04) es ver el estado, comprobarlo con Stripe y dar cortesías; cobros, devoluciones y cancelaciones a mano, en el panel de Stripe | Hacerlo todo desde Kapataz | 6 y 11 |
@@ -341,7 +343,7 @@ Cada vista con datos tiene cinco estados, y ninguno es una pantalla en blanco: c
 | K22 | Abrir el registro y cambiar el modelo piden otra vez el código del segundo factor | Solo la confirmación «Antes / Después» | 6 |
 | K23 | Cambiar los plazos no afecta a las cuentas que ya están en gracia o en solo lectura, y ninguno baja de 7 días | Aplicarlos a todas | 6 |
 | K24 | Una cuenta que nunca llega a pagar se puede cerrar, y se borra sola a los 30 días | Conservarla sin límite | 10 |
-| K25 | RN-F-02 dice que ningún camino del código permite borrar una factura emitida, y borrar la cuenta entera es uno. Propuesta de excepción, en ADR-039. **No se ha tocado** | Dejar el texto, con la contradicción | 8 |
+| K25 | RN-F-02 dice que ningún camino del código permite borrar una factura emitida, y borrar la cuenta entera es uno. Se le añade la excepción | Dejar el texto, con la contradicción | 8 |
 | K26 | Tras restaurar una copia con pérdida, la emisión se bloquea hasta que el titular confirma su última factura; si falta alguna, serie nueva. Falta la opinión del asesor fiscal | Seguir emitiendo, con riesgo de repetir números | 18 |
 | K27 | El primer arranque avisa de usar otra serie a quien ya ha emitido con la `F`, por ejemplo en una cuenta que cerró. Falta la opinión del asesor fiscal | Pedir el último número y seguir desde él | 12 |
 | K28 | Un rol de base de datos más, `kapataz_operator`, solo para lo que `kapataz-admin` hace como «servidor»: cambiar ajustes y repetir borrados tras restaurar. Corre en un servicio de un solo uso | Dar a `kapataz-admin` el rol del propietario, que puede desactivar triggers | 5 |
