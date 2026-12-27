@@ -4,6 +4,7 @@
 - **Fecha:** 2026-12-10
 - **Modificado:** 2026-12-15. Borja lo acepta al cerrar el Bloque 7 (fase 4), con el texto ajustado a lo construido: `result` es obligatorio y los eventos se guardan, pero aún no se enseñan.
 - **Modificado:** 2026-12-16. Se definen los eventos de la facturación y quién puede ser su usuario (propuesta 02, Bloque 8). Ver «Precisiones del Bloque 8». Sigue aceptado.
+- **Modificado:** 2026-12-27. Los eventos se borran con la cuenta (D3 de la propuesta 04, aprobada por Borja). Ver «Precisiones del Bloque 10».
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-FA-08, RF-PR-04, RN-04, RN-09, RN-10 (ADR-015, ADR-018, ADR-024, ADR-034)
 - **Se cierra en:** Bloque 7 (presupuestos), cerrado el 15/12/2026; el Bloque 8 añade los eventos de la facturación
@@ -90,6 +91,12 @@ Se programan en las fases 2.1 a 2.4. Un solo tipo de sujeto nuevo, `invoice`: lo
 - El cambio de estado del presupuesto al facturarlo no tiene evento propio: lo explica el `source_quote_id` de la factura. Solo lo tiene cerrarlo a mano, sin factura (`quote_billing_closed`, ADR-033).
 - **El usuario es de la cuenta** (S7-05). Un trigger (`check_user_of_account`, `KZA02`, migración 0021) exige que `user_id` sea de la cuenta del evento o, en un espacio de demostración, de su cuenta padre. Es `AFTER`, para que RLS rechace antes una fila de otra cuenta. Vigila también `conversations`, `agent_runs` y `payment_voids`. `KZA02` no se traduce: sería un error nuestro.
 - **Se enseña.** La ficha de la factura tiene una sección «Historial». La de los presupuestos sigue sin pantalla.
+
+### Precisiones del Bloque 10 (fase 1, 27/12/2026)
+
+- **Al borrar una cuenta se borran sus eventos (D3).** No se anonimizan: sin la factura o el presupuesto al que se refieren no dicen nada, y conservarlos solo mantendría los identificadores de alguien que ha pedido irse. De la cuenta queda una fila en `platform_audit_events` (ADR-039).
+- `KZA01` deja pasar un `DELETE` solo dentro de la transacción de la función de borrado de ADR-039, para una demostración o para una cuenta con la fecha de borrado vencida. Sustituye a la excepción de «En la base de datos», que solo hablaba de la demostración. `UPDATE` y `TRUNCATE` siguen prohibidos siempre.
+- Cerrar la cuenta, anular el cierre, exportar y tocar el segundo factor no son eventos de negocio: no van aquí.
 
 ## Consecuencias
 

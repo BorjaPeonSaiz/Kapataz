@@ -7,6 +7,7 @@
 - **Modificado:** 2026-12-09 (cierre parcial). Borja aplaza todo lo que gasta dinero (09/12/2026), así que el Bloque 6 se cierra sin el coste medido. Se cierra lo que no depende de él; los valores definitivos esperan a la campaña de evaluación de pago. Ver «Cierre en el Bloque 6».
 - **Modificado:** 2026-12-09 (aceptado). Borja lo acepta; la campaña de evaluación de pago lo confirma con datos (`docs/adr/README.md`). Ver «Cierre en el Bloque 6».
 - **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
+- **Modificado:** 2026-12-27. El periodo sigue siendo el mes natural y se fija qué ve el usuario (D5 de la propuesta 04, aprobada por Borja). Ver «Precisiones del Bloque 10».
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-UC-01, RF-UC-02, RF-SA-03, RNF-08, RN-12
 - **Se cierra en:** Bloque 6, en lo que no necesita el coste medido (cierre parcial y aceptación el 09/12/2026, ver «Cierre en el Bloque 6»). Se confirma con datos en la campaña de evaluación de pago (fase 6 del Bloque 4 y fase 3 del Bloque 6), antes de la 1.0.0: los valores del límite por cuenta y del tope global.
@@ -139,8 +140,14 @@ Pruebas: `test_llm10_limite_por_cuenta_compartido_con_su_espacio_de_demostracion
   - los límites pasan a `platform_settings` y los fija el superadministrador (RF-SA-03), también el de las cuentas de cortesía;
   - `GET /api/usage` (RF-UC-01);
   - la alerta de gasto con su runbook;
-  - la prueba de carga de los límites del chat (RNF-16) y la detección de un hilo de seudonimización colgado (S6-R-02);
-  - el periodo, si pasa al de la suscripción.
+  - la prueba de carga de los límites del chat (RNF-16) y la detección de un hilo de seudonimización colgado (S6-R-02).
 - Bloque 12: el límite de gasto del espacio de trabajo de producción en la consola de Anthropic, la segunda barrera.
 
 **Estado:** aceptado (Borja, 09/12/2026). Se confirma con datos en la campaña de evaluación de pago: los valores definitivos del límite por cuenta y del tope global.
+
+## Precisiones del Bloque 10 (fase 1, 27/12/2026)
+
+- **El periodo sigue siendo el mes natural** en la hora de España, también con suscripciones (D5). El tope global es mensual, `global_ai_usage` solo admite el inicio de un mes, y con dos calendarios el superadministrador no podría comparar el gasto de las cuentas con el tope. Quien se da de alta a mitad de mes tiene el límite entero.
+- **Qué ve el usuario** (RF-UC-01): en Ajustes, el porcentaje usado, la fecha de renovación y, en pequeño, los tokens. Lo da `GET /api/usage` (fase 2).
+- **Dónde viven los límites** (fase 5): el límite por defecto y el tope global, en `platform_settings`; el de una cuenta concreta, si es distinto, en la cuenta. Las variables de entorno se retiran. Una cuenta de cortesía usa el límite por defecto salvo que el superadministrador le ponga otro.
+- **Alerta de gasto** (fase 19): al 80 % y al 100 % del tope global.

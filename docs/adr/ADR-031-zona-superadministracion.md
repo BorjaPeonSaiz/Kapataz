@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-27. Página y sesión propias de la zona (D7 de la propuesta 04, aprobada por Borja). Ver «Precisiones del Bloque 10».
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-SA-01, RF-SA-02, RF-SA-03, RF-SA-04, RF-SA-05, RF-SA-06, RF-SA-07, RN-13, RF-UC-01, RN-10
 
@@ -44,6 +45,21 @@ Se elige la opción 3.
 - Antes de cambiar de modelo en producción, se repite la Fase 4 del plan de verificación con el modelo nuevo.
 - **Sin doble uso:** ni el superadministrador puede alterar, ocultar o borrar registros de facturación.
 
+## Precisiones del Bloque 10 (fase 1, 27/12/2026)
+
+Se programan en las fases 5 y 6. Lo que lleva una **K** no venía en la propuesta 04 y Borja no lo ha confirmado: `docs/11-diseno-cuenta-y-plataforma.md` §14.
+
+- **Página aparte (D7):** `/plataforma` es otra entrada del build, con su propio JavaScript. El de los clientes no la nombra. La página de acceso carga para cualquiera que escriba la dirección, y eso precisa lo de «la zona no existe para un cliente»: lo que no existe para él es la API.
+- **404 en toda la API de la zona** (`/api/platform/…`) sin una sesión de superadministración, también al fallar el acceso: la respuesta es la misma que la de una ruta que no existe. Una sesión de cliente no cuenta, aunque sea de la misma persona. Esas rutas van en un contrato OpenAPI aparte, para que no aparezcan en los tipos de la app (K8).
+- **Sesión propia:** tabla y cookie distintas de las de los clientes, `SameSite=Strict`, 30 minutos sin uso y 8 horas como mucho (K8). Email, contraseña y código van juntos, y el fallo no dice cuál estaba mal. Con el límite de intentos de ADR-025.
+- **Alta y recuperación solo en el servidor**, con `kapataz-admin`: crear un superadministrador, que no queda activo hasta comprobar un código, y darle otro segundo factor si lo pierde.
+- **Un ajuste no se puede cambiar sin dejar rastro:** el rol de la aplicación no tiene permiso de escritura sobre `platform_settings`. Solo puede llamar a una función de la base de datos que valida el valor, lo cambia y escribe `platform_audit_events` a la vez (K8). La misma vía vale para el límite de IA de una cuenta, las cuentas de cortesía y los emails habilitados. `platform_audit_events` es solo de inserción, como `audit_events`, y no guarda emails (ADR-039).
+- **El autor tampoco se puede inventar:** la función no lo recibe. Recibe el resumen del token de la sesión de plataforma y lo resuelve ella, si esa sesión sigue vigente. El rol de la aplicación no puede insertar en `platform_admins`. **Residuo:** es la aplicación quien crea las sesiones de plataforma, así que un atacante con control completo de ella podría fabricar una.
+- **Los mismos cambios desde el servidor:** `kapataz-admin` fija el modelo, el `effort` y los límites con el mismo caso de uso. Queda registrado con autor «servidor» (K9), por una variante de la función que solo puede llamar el rol `kapataz_operator` (K28, ADR-039), no el de la aplicación. La campaña de evaluación de pago lo usa en su base de datos de medida.
+- **Confirmación reforzada:** abrir el registro y cambiar el modelo piden otra vez el código (K22).
+- **«Gestionar suscripciones» (RF-SA-04)** es ver su estado, volver a comprobarlo con Stripe y dar cuentas de cortesía. Cobros, devoluciones y cancelaciones a mano se hacen en el panel de Stripe (K20).
+- **Qué metadatos ve:** email del suscriptor, tipo de cuenta, estado y fechas de la suscripción, porcentaje y coste de IA. No ve el nombre fiscal del profesional ni recuentos de facturas o de clientes.
+
 ## Consecuencias
 
 - **Positivas:**
@@ -64,4 +80,5 @@ Se elige la opción 3.
 - Prueba de que el cambio de modelo afecta a toda la plataforma, queda registrado y rechaza un modelo no permitido (`req("RF-SA-02")`, `req("RF-SA-06")`); `test_llm03_cambio_de_modelo_registrado`.
 - Escenario «Registro cerrado con pendientes legales» (`req("RN-13")`, `req("RF-SA-07")`).
 - Prueba de que el registro y la API no permiten obtener el rol `PlatformAdmin`.
+- Prueba de que el JavaScript de la app no contiene ninguna ruta de la zona, y de que el rol de la aplicación no puede escribir `platform_settings` directamente (`req("RF-SA-01")`, `req("RF-SA-06")`).
 - Revisión de arquitectura: ningún nombre de modelo fijado en el código.

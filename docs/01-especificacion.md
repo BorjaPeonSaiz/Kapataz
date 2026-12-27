@@ -229,7 +229,7 @@ No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al 
 |---|---|
 | RF-CF-01 | Asistente de primer arranque: datos fiscales del profesional, logotipo, series, IVA por defecto y condiciones de pago. Los datos fiscales, la serie de las facturas y el plazo de pago se editan en la pantalla «Mis datos», que el asistente reutiliza. |
 | RF-CF-02 | Catálogo editable de conceptos habituales con precio de referencia, alimentado también por el histórico. |
-| RF-CF-03 | El usuario puede exportar todos sus datos (facturas, presupuestos, clientes, compras, proveedores y documentos) en un fichero desde la propia app. |
+| RF-CF-03 | El usuario puede exportar todos sus datos (facturas, presupuestos, clientes, compras, proveedores y documentos) en un fichero desde la propia app, también con la cuenta en solo lectura. Es un ZIP con un Excel por tipo de dato, los PDF emitidos, los documentos originales y los mismos datos en JSON. Se descarga con la sesión abierta y se borra a las 24 horas (ADR-039). |
 | RF-CF-04 | Modo demostración: una cuenta puede cargar datos sintéticos en un espacio separado que se vacía en un clic, sin tocar datos reales. |
 
 #### Cuentas y acceso (RF-AC)
@@ -241,7 +241,7 @@ No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al 
 | RF-AC-03 | El usuario puede recuperar la contraseña por email. |
 | RF-AC-04 | El usuario puede activar un segundo factor con TOTP. |
 | RF-AC-05 | Cada cuenta accede solo a sus propios datos. |
-| RF-AC-06 | El usuario puede cerrar su cuenta: se le ofrece exportar sus datos y se le avisa de que conservar sus facturas es obligación suya. Después se eliminan, salvo lo que KodigoLab debe conservar bloqueado (RN-12). |
+| RF-AC-06 | El usuario puede cerrar su cuenta, que no es lo mismo que cancelar la suscripción (RF-PG-03): confirma con su contraseña, se le ofrece exportar sus datos y se le avisa de que conservar sus facturas es obligación suya. La cuenta queda 7 días en solo lectura, en los que puede anular el cierre. Después se eliminan sus datos, salvo lo que KodigoLab debe conservar bloqueado (RN-12, ADR-039). |
 
 #### Móvil (RF-MO)
 
@@ -256,7 +256,7 @@ No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al 
 
 | ID | Requisito |
 |---|---|
-| RF-UC-01 | Cada cuenta tiene un límite mensual de uso de IA incluido en su cuota y puede ver su consumo. |
+| RF-UC-01 | Cada cuenta tiene un límite de uso de IA por mes natural, incluido en su cuota. El usuario ve en Ajustes qué parte ha usado y cuándo se renueva. |
 | RF-UC-02 | Al alcanzar el límite, la IA se pausa con un aviso; los formularios, listados y PDF siguen funcionando. |
 
 #### Verifactu (RF-VF)
@@ -275,7 +275,7 @@ No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al 
 
 | ID | Requisito |
 |---|---|
-| RF-PG-01 | Tras registrarse, el usuario paga la cuota mensual con tarjeta o PayPal en la página de pago de la pasarela. |
+| RF-PG-01 | Tras registrarse, el usuario paga la cuota mensual con tarjeta o PayPal en la página de pago de la pasarela. La cuota es de 29 € más IVA, con un solo plan y sin periodo de prueba (ADR-016). |
 | RF-PG-02 | El acceso se abre cuando la pasarela confirma el pago. Después, el usuario configura sus datos y su cuenta (RF-CF-01). |
 | RF-PG-03 | El usuario puede ver sus recibos, cambiar el medio de pago y cancelar la suscripción desde su cuenta. |
 | RF-PG-04 | Si un cobro falla, se avisa y se reintenta durante 14 días con la app completa. Después, o al terminar el periodo pagado tras una baja, la cuenta pasa a solo lectura (RN-12). |
@@ -307,7 +307,7 @@ No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al 
 | RN-09 | Ante una pregunta fiscal o legal, el agente informa en términos generales y remite a la gestoría. No da asesoramiento. |
 | RN-10 | Ninguna consulta, herramienta ni tarea en segundo plano accede a datos de otra cuenta. |
 | RN-11 | Antes de enviar nada a Claude, el servidor sustituye por seudónimos los nombres, NIF, direcciones y datos de contacto de clientes, proveedores y del propio profesional. A Claude nunca llega un PDF, una imagen ni un audio. Si la seudonimización falla, la petición no se envía. |
-| RN-12 | Sin suscripción activa, la cuenta queda 90 días en solo lectura: se puede consultar y exportar lo propio, pero no crear documentos ni usar la IA. Se pueden corregir y reenviar los registros rechazados de facturas ya emitidas, aunque la ley no lo exige: la subsanación no tiene plazo máximo y puede hacerse desde otro sistema. Pasado ese plazo, la cuenta se borra: la exportación cuenta como devolución de los datos (art. 28.3.g del RGPD), y el contrato lo dice de forma expresa. Antes de borrar, se avisa al usuario de que conservar sus facturas es obligación suya (art. 29.2.e de la Ley General Tributaria y art. 19 del RD 1619/2012). Los registros de Verifactu ya los tiene la AEAT. KodigoLab conserva bloqueada solo la autorización firmada mientras puedan exigirse responsabilidades (arts. 32 y 33.4 de la LOPDGDD). La baja voluntaria sigue el mismo camino que el impago. |
+| RN-12 | Sin suscripción activa, la cuenta queda 90 días en solo lectura: se puede consultar y exportar lo propio, pero no crear documentos ni usar la IA. Se pueden corregir y reenviar los registros rechazados de facturas ya emitidas, aunque la ley no lo exige: la subsanación no tiene plazo máximo y puede hacerse desde otro sistema. Pasado ese plazo, la cuenta se borra: la exportación cuenta como devolución de los datos (art. 28.3.g del RGPD), y el contrato lo dice de forma expresa. Antes de borrar, se avisa al usuario de que conservar sus facturas es obligación suya (art. 29.2.e de la Ley General Tributaria y art. 19 del RD 1619/2012). Los registros de Verifactu ya los tiene la AEAT. KodigoLab conserva bloqueada solo la autorización firmada mientras puedan exigirse responsabilidades (arts. 32 y 33.4 de la LOPDGDD). Cancelar la suscripción sigue el mismo camino que el impago, desde el final del periodo pagado. Cerrar la cuenta es otra cosa: no espera esos 90 días, y los datos se borran a los 7 (RF-AC-06). |
 | RN-13 | Mientras quede algún pendiente legal abierto (§1.5), el registro está cerrado, como excepción a RF-AC-01: solo existen las cuentas de cortesía que crea el superadministrador (RF-SA-04) y las que habilita para probar el pago (RF-SA-07). Esas cuentas solo emiten facturas en el espacio de demostración: el servidor rechaza la emisión en cualquier otro, venga de la interfaz, de la API o del agente (ADR-012). Así sus facturas llevan la marca de RN-F-09 y ninguna es una factura real. Publicar la 1.0.0 no abre el registro: el superadministrador lo abre cuando se han cerrado todos los pendientes legales. |
 | RN-14 | Las compras y las ventas no se mezclan: un documento de un proveedor no suma en lo facturado, no es muestra del precio habitual (RN-07) ni origen de un precio propuesto (RN-06), y no entra en la búsqueda de trabajos parecidos. Que un documento sea propio o de un proveedor no lo decide solo el modelo: el servidor compara el NIF del emisor y el del destinatario con el del profesional, y si no coinciden con la clase propuesta, o no se pueden comparar, el documento va a revisión y lo decide el usuario. |
 | RN-15 | El precio de coste es información interna: no aparece en ningún documento para el cliente. |
@@ -359,6 +359,11 @@ No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al 
 | Usuario | Persona que inicia sesión en una cuenta | `User` |
 | Superadministrador | Dueño de la plataforma; gestiona modelo, límites y suscripciones | `PlatformAdmin` |
 | Suscripción | Cuota mensual que da acceso a la app | `Subscription` |
+| Periodo de gracia | Días, 14 por defecto, en que la app sigue completa tras un cobro fallido, mientras la pasarela lo reintenta (RF-PG-04) | `SubscriptionStatus.GRACE` (Bloque 10) |
+| Solo lectura | Estado de una cuenta sin suscripción activa o con el cierre pedido: se consulta y se exporta, pero no se crean documentos ni se usa la IA (RN-12) | `AccessMode.READ_ONLY` (Bloque 10) |
+| Cancelar la suscripción | Dejar de pagar. La cuenta sigue completa hasta el final del periodo pagado y después pasa a solo lectura (RF-PG-03, RN-12) | en el portal de la pasarela; llega por webhook |
+| Cierre de cuenta | Petición del usuario de borrar sus datos, que se cumple a los 7 días y hasta entonces se puede anular (RF-AC-06, ADR-039) | `AccountClosure` (Bloque 10) |
+| Exportación de datos | ZIP con todo lo de una cuenta, que prepara el worker y caduca a las 24 horas (RF-CF-03, ADR-039). No es el libro de facturas (RF-FA-09) | `DataExport` (Bloque 10) |
 | Seudónimo | Etiqueta que sustituye a un dato personal ante Claude (`[CLIENTE_1]`) | `Alias` |
 | Profesional | El autónomo usuario de la app | `Professional` |
 | Nombre comercial | Nombre con el que trabaja el profesional, si no es su nombre o razón social | `trade_name` |

@@ -1,6 +1,6 @@
 # Propuesta 04 — Bloque 10: frontend completo, PWA y preparación de producción
 
-- **Estado:** aprobada por Borja el 27/12/2026, con las recomendaciones D1 a D12, incluidas las dependencias de D11. Los cambios de §6 los aplica la fase 1.
+- **Estado:** aprobada por Borja el 27/12/2026, con las recomendaciones D1 a D12, incluidas las dependencias de D11. Los cambios de §6 los aplicó la fase 1, salvo los de los catálogos, que van en la fase 13.
 - **Fecha:** 27/12/2026
 - **Qué es:** alcance, decisiones y reparto en fases del Bloque 10, sin código. Parte del plan maestro («Bloque 10»), de los ADR 014, 016, 025, 027, 028 y 031, y de `docs/pendientes.md`.
 

@@ -4,6 +4,7 @@
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-12-16. La sesión guarda si trabaja en la demostración (`docs/08` §6, migración 0021). Sigue aceptado.
 - **Modificado:** 2026-12-25. Los nombres de las pruebas citadas pasan a ser los reales. La decisión no cambia.
+- **Modificado:** 2026-12-27. Límite de intentos, recuperación y segundo factor, en concreto (propuesta 04, aprobada por Borja). Ver «Precisiones del Bloque 10».
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-AC-01, RF-AC-02, RF-AC-03, RF-AC-04, RF-SA-01, RN-13, RNF-12
 
@@ -46,6 +47,42 @@ Se elige la opción 3.
 - **Contraseña guardada en el enlace de verificación (F-02).** El registro guarda el hash de la contraseña en el propio enlace, y la cuenta se activa con la del enlace que se abre. Si alguien registró antes el email de otra persona, el dueño del email se registra de nuevo, recibe otro enlace y la cuenta se queda con su contraseña. Riesgo residual aceptado: quien se registre después con el mismo email recibe un enlace que activaría la cuenta con su contraseña; el email avisa de que, si no se reconoce el registro, no se abra el enlace. Los enlaces caducados conservan el hash hasta que se purguen (pendiente del Bloque 10).
 - **Espacio de la sesión (Bloque 8, 16/12/2026).** `sessions.in_demo` dice si la sesión trabaja en la cuenta del usuario o en su demostración. Empieza siempre en la cuenta, es de cada sesión (otro dispositivo no cambia) y `PUT /api/auth/space` lo cambia con sesión y CSRF. Cómo sale de ahí la cuenta, en ADR-024, «Entrar en la demostración».
 
+### Precisiones del Bloque 10 (fase 1, 27/12/2026)
+
+Se programan en las fases 3 y 4. Lo que lleva una **K** no venía en la propuesta 04 y Borja no lo ha confirmado: `docs/11-diseno-cuenta-y-plataforma.md` §14.
+
+**Límite de intentos** (K1, K2). Cuentan los fallos de contraseña, de segundo factor y de código de recuperación.
+
+| Se cuenta por | Límite | Espera |
+|---|---|---|
+| Email e IP juntos | 5 fallos seguidos | 1, 2, 4, 8 y 15 minutos, que es el máximo |
+| Email, desde cualquier IP | 20 fallos en una hora | 15 minutos |
+| IP, con cualquier email | 30 fallos en 15 minutos | 15 minutos |
+| Peticiones de recuperación o de registro, por IP | 10 por hora | Hasta que pase la hora |
+| Peticiones de recuperación o de registro, por email | 3 por hora | No hay espera: responde lo de siempre y no envía otro email |
+
+- Bloqueado, responde 429 `demasiados-intentos` con `Retry-After`, antes de calcular Argon2 (F-04). Igual exista o no el email.
+- **Nadie puede dejar fuera a otro para siempre:** el bloqueo más fácil de provocar va ligado a la IP de quien falla, el máximo son 15 minutos y las sesiones ya abiertas siguen. Recuperar la contraseña pone a cero los contadores de ese email.
+- Una entrada correcta pone a cero el contador de email e IP. No toca los otros dos. Con segundo factor, solo cuenta como correcta al acertar también el código: si no, quien sabe la contraseña tendría intentos sin fin.
+- Los contadores van en la base de datos, con el email y la IP resumidos con HMAC, y se borran a las 24 horas. Así sobreviven a un reinicio y no guardan los emails de quien no tiene cuenta.
+
+**Emails por la cola** (F-03). Verificación, recuperación y avisos los envía el worker. La tarea solo lleva el identificador de la petición (P-13): el token lo genera el worker al enviar, y la base de datos guarda su resumen. Si el envío de una petición se repite, vale el último enlace de esa petición. La petición se guarda y se encola exista o no el email, para que el tiempo tampoco lo diga; cuando no hay nada que enviar, se guarda sin el email ni la contraseña. Las usadas y las caducadas se borran a las 24 horas.
+
+**Recuperar la contraseña** (RF-AC-03). Enlace de un solo uso, de una hora. Pedir otro **no** anula el anterior, para que nadie pueda invalidar el que otra persona acaba de recibir; usar uno anula todos. Al usarlo, `replace_password` cambia la contraseña y cierra todas las sesiones. No abre sesión ni desactiva el segundo factor (P-03). Cambiarla con la sesión abierta pide la actual, cierra las demás sesiones y renueva la de ese dispositivo. En los dos casos sale un email de aviso.
+
+**Verificación** (F-02, F-03; K3, K4). La página pide la contraseña y la compara con la del registro que envió ese enlace, así que abrir por error el enlace de otro no activa la cuenta con su contraseña. Con el registro cerrado, la respuesta es la misma para cualquier email. Una tarea diaria borra los enlaces caducados con su resumen de contraseña.
+
+**Segundo factor** (RF-AC-04, P-03), con `pyotp`:
+
+- Códigos de 6 cifras cada 30 segundos, con un paso de margen a cada lado. Se guarda el último paso usado: un código no vale dos veces.
+- El secreto se guarda cifrado, con una clave propia del servidor que no está en la base de datos ni en sus copias (K5). Se activa solo tras escribir la contraseña y un código correcto.
+- 10 códigos de recuperación de un solo uso, que se enseñan una vez y se guardan resumidos.
+- La contraseña correcta abre una sesión a medias, de 5 minutos, que no da acceso a ninguna ruta salvo la del código. Va en su propia tabla, `login_challenges`, y no en la de sesiones: ningún código que lea sesiones puede confundirla con una completa. Se anula a los 5 fallos y al cambiar la contraseña. Al acertar se crea la sesión de verdad, con otro identificador.
+- Si se anula por fallos, sale un email: alguien conoce la contraseña y no tiene el código.
+- Desactivarlo y pedir códigos nuevos exige la contraseña y un código. Sin móvil ni códigos, lo quita el operador con `kapataz-admin` tras comprobar quién es, y queda en `platform_audit_events` (K6).
+
+**Sesiones abiertas** (RF-AC-02). Se guarda el nombre del navegador y del sistema, no la cabecera entera, ni la IP ni el lugar (K7).
+
 ## Consecuencias
 
 - **Positivas:**
@@ -68,3 +105,5 @@ Se elige la opción 3.
 - Enlace con contraseña: `test_secuestro_previo_la_cuenta_se_queda_con_la_contrasena_de_quien_verifica`.
 - Pruebas de cuentas del plan de verificación: email ya usado, email sin verificar, enlace caducado, contraseña débil, cierre remoto, caducidad, recuperación y TOTP.
 - Prueba de superadministración: sin TOTP no se entra (`req("RF-SA-01")`).
+- Segundo factor: la sesión a medias no abre ninguna ruta, un código no vale dos veces y recuperar la contraseña no lo desactiva (`req("RF-AC-04")`, `owasp("A07")`).
+- Límite de intentos: fallar desde una IP no bloquea a quien entra desde otra hasta el límite por email, y la respuesta es igual con un email sin cuenta (`owasp("A07")`).

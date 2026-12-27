@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-27. Cómo se construye y con qué se prueba (D10 y D11 de la propuesta 04, aprobadas por Borja). La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-MO-01, RF-MO-02, RF-MO-03, RF-MO-04, RNF-02, RNF-09, RF-VO-01, RF-PR-08, RF-FA-13
 
@@ -38,6 +39,17 @@ Se elige la opción 4.
 - Compartir el PDF con el menú de compartir del sistema en el móvil y con descarga en el portátil (RF-PR-08, RF-FA-13). La app no envía nada al cliente por su cuenta.
 - Diseño pensado primero para el móvil: desde 360 px y objetivos táctiles de al menos 44 px (RNF-09).
 - El frontend no depende de nada que impida empaquetarlo después como app nativa (§1.4).
+
+### Precisiones del Bloque 10 (fase 1, 27/12/2026)
+
+Se programan en la fase 14.
+
+- **`vite-plugin-pwa` vuelve** como dependencia de desarrollo, en modo de aviso (`prompt`): la versión nueva espera a que el usuario pulse «Actualizar» (RF-MO-04).
+- El service worker solo guarda los ficheros del build. **Ninguna regla para `/api`**, y las rutas `/api` y `/plataforma` quedan fuera de la página que devuelve sin conexión.
+- Una versión nueva con cambios sin guardar pregunta antes de recargar, con la misma guarda que ya usan los editores.
+- **`@playwright/test` entra en la fase 14**, solo para la PWA: sin conexión, versión nueva y que no se guarde nada de la API. jsdom no ejecuta un service worker. El Bloque 11 lo amplía a los escenarios.
+- En iPhone no se puede ofrecer la instalación: Ajustes explica el camino por el menú Compartir.
+- La prueba en un Android y un iPhone reales va en una sola sesión, al final del bloque, con las que quedaron abiertas de los Bloques 1, 9 y 9b (D12).
 
 ## Consecuencias
 

@@ -1108,12 +1108,12 @@ Notas:
 **Superadministración (ADR-031).**
 
 - Rol que no se obtiene por registro: los superadministradores viven en `platform_admins` y se crean fuera del registro. TOTP obligatorio.
-- Para un cliente la zona no existe: responde 404.
+- Para un cliente la zona no existe: su API responde 404 sin una sesión de superadministración. La página de acceso, `/plataforma`, sí carga, con su propio JavaScript (ADR-031, D7).
 - No lee datos de negocio. Solo ve metadatos y agregados, como el coste por cuenta, que salen de funciones `SECURITY DEFINER` acotadas. El rol de la aplicación sigue sin `BYPASSRLS` (§5.4).
 - Es el único que escribe `platform_settings`: modelo y `effort`, límites, plazos y apertura del registro.
 - Todo cambio queda registrado en `platform_audit_events` con fecha, autor y valores anterior y nuevo (RF-SA-06).
 
-**Suscripción.** Su estado solo cambia por webhook de Stripe con firma verificada y sin efectos repetidos. Nunca por lo que diga el navegador (ADR-016). Sin suscripción activa, la cuenta pasa a solo lectura (RN-12).
+**Suscripción.** Su estado cambia por lo que responde Stripe, preguntado tras un webhook con firma verificada y sin efectos repetidos o en la comprobación diaria, y por los plazos que vencen. Nunca por lo que diga el navegador (ADR-016). Sin suscripción activa, la cuenta pasa a solo lectura (RN-12).
 
 **Red y logs.** Solo el proxy del proveedor se expone a internet y enruta al puerto 8000 de la api; la BD y los servicios internos no (RNF-12). Solo el servicio `kapataz` está en la red compartida `kronoqr-app`, por la que llega el proxy; `kapataz-db` va solo en una red interna sin salida (`kapataz-internal`), y `kapataz` y `kapataz-worker` salen a internet por una red propia (`kapataz-egress`). `kapataz-voz` (Bloque 9) solo está en `kapataz-internal`: llega a la base de datos y no sale a internet. uvicorn solo acepta las cabeceras `X-Forwarded-*` de la subred de `kronoqr-app` (ADR-014). Los logs son structlog JSON con `request_id`, `run_id`, `tenant_id`, `use_case` y duración. Nunca NIF, nombres de clientes ni contenido de documentos (ADR-015).
 
@@ -1636,6 +1636,14 @@ El diseño completo (subida con «Hacer foto», hoja de fotos, «Repite la foto�
 - Ordenar las fotos con botones «Antes» y «Después», no solo arrastrando.
 - «Repite la foto» en tono warning: no es un error del usuario ni del sistema.
 
+#### Cuenta, pago y plataforma (Bloque 10)
+
+El diseño completo (menú, Ajustes, acceso y segundo factor, exportación y cierre de la cuenta, demostración, suscripción, primer arranque, PWA y zona de superadministración) está en [`11-diseno-cuenta-y-plataforma.md`](./11-diseno-cuenta-y-plataforma.md). Decisiones que afectan al sistema de diseño:
+
+- Una sola banda de cuenta bajo la cabecera, para el cierre pedido, la solo lectura y el cobro fallido. La de demostración va aparte.
+- Cerrar la cuenta usa el botón `danger`; el botón `fiscal` sigue siendo solo para emitir.
+- La zona de superadministración comparte tokens y componentes base, pero es otra página y otro JavaScript.
+
 ### Microcopias clave
 
 Tono: tuteo, directo, sin tecnicismos, sin exclamaciones. Todos los textos van en los ficheros de i18n (`es-ES`), con claves por funcionalidad.
@@ -1684,10 +1692,10 @@ Tono: tuteo, directo, sin tecnicismos, sin exclamaciones. Todos los textos van e
 - Voz sin entender: «No he entendido el audio. Puedes repetirlo o escribirlo.»
 - Documento descartado: «No parece una factura ni un presupuesto: es un contrato. No se ha importado.»
 - Importe no cuadra: «El total no coincide con la suma (diferencia 90,00 €). Revísalo antes de aprobarlo.»
-- IA agotada: «Has usado todas tus consultas de IA de este mes. Se renuevan el 1 de diciembre. Mientras tanto puedes crear facturas y presupuestos con los formularios.»
+- IA agotada: «Has usado toda la IA de este mes. Se renueva el 1 de diciembre. Mientras tanto puedes crear facturas y presupuestos con los formularios.»
 - IA no disponible: «El asistente no está disponible ahora mismo. Todo lo demás funciona con normalidad.»
 - Sin conexión (banner): «Sin conexión. Puedes mirar lo que ya has abierto, pero no guardar ni emitir hasta que vuelva.»
-- Solo lectura (RN-12): «Tu suscripción ha terminado. Puedes consultar y exportar tus datos hasta el 10 de febrero, pero no crear documentos. [Reactivar] [Exportar mis datos]»
+- Solo lectura (RN-12): «Tu suscripción ha terminado. Puedes consultar y exportar tus datos hasta el 10 de febrero, pero no crear documentos. [Volver a suscribirme] [Exportar mis datos]»
 - Vencida: «La factura F-2026-0012 venció hace 5 días y quedan 1.210,00 € por cobrar. [Preparar reclamación]»
 
 ### Accesibilidad
@@ -1710,7 +1718,7 @@ Objetivo: WCAG 2.2 AA (RNF-10). Se verifica con axe-core en Playwright en cada p
 
 Cosas que estas pantallas necesitan y que el plan no recoge de forma explícita. No cambian requisitos; hay que confirmarlas antes de cerrar el contrato de la API.
 
-Revisadas el 25/12/2026 contra `docs/api/openapi.json` y el código: siguen abiertas la 7, la 8, la 10 y la 14. Las demás conservan el texto original de la pregunta y dicen cómo quedaron.
+Revisadas el 25/12/2026 contra `docs/api/openapi.json` y el código: seguían abiertas la 7, la 8, la 10 y la 14. La fase 1 del Bloque 10 (27/12/2026) decidió la 7, la 8 y la 14; queda la 10. Las demás conservan el texto original de la pregunta y dicen cómo quedaron.
 
 1. **Origen del precio por línea (RN-06).** Cada línea de presupuesto debería devolver `price_source` con `kind` (`catalog` / `history_median` / `similar_quote` / `manual` / `none`), `sample_count`, `min`, `max` y la referencia al documento (`document_id`). Sin esto no se puede pintar «mediana de 12 facturas, rango 38-52 €».
    - **Resuelto** (Bloque 7): `PriceSourceOut` en cada línea del presupuesto (ADR-023, ADR-034).
@@ -1725,9 +1733,9 @@ Revisadas el 25/12/2026 contra `docs/api/openapi.json` y el código: siguen abie
 6. **Vencimientos y vencidas (RF-FA-14).** Campo `due_date`, `days_overdue`, importe pendiente y un filtro «vencidas» en el listado; el texto del mensaje de reclamación, ¿lo genera el servidor (plantilla i18n) o el cliente?
    - **Resuelto** (Bloque 8): `due_date`, `days_overdue` y filtro en el listado; el texto de la reclamación lo genera el servidor (`domain/billing/claim.py`).
 7. **Consumo de IA (RF-UC-01).** `used`, `limit`, `period_end` y la unidad de medida visible al usuario (consultas, tokens o euros: el plan no lo dice). Propuesta de umbrales visibles: aviso al 80 % y bloqueo al 100 %, a confirmar. ¿Se ve el consumo en el chat o solo en Ajustes?
-   - **Abierto:** el chat ya avisa al 80 %; ver el consumo (`GET /api/usage`) va en el Bloque 10 (`docs/pendientes.md`).
+   - **Decidido** (Bloque 10, D5): en Ajustes, porcentaje, fecha de renovación y, en pequeño, los tokens, con `GET /api/usage` (fase 2). El chat sigue avisando al 80 %.
 8. **Aceptación del aviso de IA (RNF-01).** Guardar `ai_notice_accepted_at` y la versión del texto por usuario para no repetir el aviso y poder demostrarlo.
-   - **Abierto:** Bloque 10, con el aviso de IA (S6-13, `docs/pendientes.md`).
+   - **Decidido** (Bloque 10): versión y fecha por usuario; si el texto cambia de versión, vuelve a salir (fase 2, `docs/11` §4.1).
 9. **Marca de demostración (RN-F-09).** `is_demo` en cuenta y documento, para pintar la banda en la app y la marca diagonal en el PDF (la dibuja ReportLab, no el cliente).
    - **Resuelto:** `tenants.kind` (`standard`, `demo`) con `parent_tenant_id`; las facturas de un espacio `demo` llevan la marca de RN-F-09 (§4.5 del plan).
 10. **Estado de Verifactu en la factura (RF-VF-04).** `verifactu_status` (`pending` / `sent` / `accepted` / `rejected` / `error`), motivo y si es reintentable, más el QR en el PDF. La pantalla de factura lo mostrará junto al chip de estado.
@@ -1739,7 +1747,7 @@ Revisadas el 25/12/2026 contra `docs/api/openapi.json` y el código: siguen abie
 13. **Listado de facturas.** Paginación por cursor, filtros (estado fiscal, estado de cobro, cliente, periodo, vencidas) y totales del filtro calculados por el servidor.
     - **Resuelto** (Bloque 8): `next_cursor`, filtros y `counts` en `GET /api/invoices`.
 14. **Solo lectura (RN-12).** Un campo de cuenta con `access_mode` (`full` / `read_only`) y `read_only_until` para mostrar la fecha límite de exportación en el aviso.
-    - **Abierto:** Bloque 10, con las suscripciones.
+    - **Decidido** (Bloque 10): `access` en la sesión, con modo, motivo y fecha límite (`docs/11` §2; fases 8 y 10).
 
 ---
 
