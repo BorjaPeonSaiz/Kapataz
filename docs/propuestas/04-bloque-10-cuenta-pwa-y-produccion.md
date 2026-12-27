@@ -126,7 +126,7 @@ Una por sesión, cada una en su rama (`bloque-10-fase-N-nombre`) y con su PR. Lo
 | 16 | R7-B-04; clientes duplicados al confirmar dos propuestas; R7-F-25 y R8-F-25; S6-15; sugerencias desde documentos sospechosos; carácter nulo en búsquedas y textos (S9b-22 y observación del Bloque 7); `test_llm02_herramientas_minimizan_campos`; búsqueda de datos personales en los logs de toda la suite |
 | 17 | S4-10, S5-01, S6-R-02, S7-03 y S9-05; R6-19 y R8-B-14; límites del chat con k6; un solo proceso de uvicorn |
 | 18 | S9-04; WAL; copia de `kapataz-uploads` sin las fotos (S9b-13) |
-| 19 | Alerta de cola atascada (S9b-11 y S9b-12) y de gasto de IA; `reindex` y `verify-billing-chain` para todas las cuentas |
+| 19 | Alerta de cola atascada (S9b-11 y S9b-12) y de gasto de IA; `reindex` y `verify-billing-chain` para todas las cuentas; P-10, P-11, P-12, P-17 y el resto de P-16 (`docs/03` §8; añadidas por Borja el 27/12/2026) |
 
 ## 6. Cambios en la documentación
 
