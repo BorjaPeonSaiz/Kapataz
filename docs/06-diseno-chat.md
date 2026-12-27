@@ -106,7 +106,7 @@ Un solo hueco sobre el campo («zona de avisos»), con un aviso a la vez. Priori
 ## 6. Conversación continua y «Nueva conversación»
 
 - La conversación en curso se mantiene entre mensajes (se envía `conversation_id` con cada turno) y al recargar la pestaña. No hay lista de conversaciones ni historial navegable.
-- **Cabecera:** `h1` «Asistente» a la izquierda; a la derecha, «Nueva conversación» y «Cerrar sesión», ambos `ghost` de 44 px. Debajo de 640 px, «Nueva conversación» se acorta a icono + «Nueva» (el nombre accesible sigue siendo «Nueva conversación», que contiene el texto visible, WCAG 2.5.3). No se muestra si la conversación está vacía.
+- **Cabecera:** `h1` «Asistente» a la izquierda; a la derecha, «Nueva conversación», `ghost` de 44 px («Cerrar sesión» pasó al menú en el Bloque 10, `docs/11` §3). Debajo de 640 px, «Nueva conversación» se acorta a icono + «Nueva» (el nombre accesible sigue siendo «Nueva conversación», que contiene el texto visible, WCAG 2.5.3). No se muestra si la conversación está vacía.
 - **Qué hace al pulsarlo.** Guarda en memoria la conversación actual, la vacía de la pantalla y de `sessionStorage`, olvida el `conversation_id` y devuelve el foco al campo. Aparece una banda `info` (`role="status"`) arriba de la lista: «Conversación nueva. La anterior ya no se muestra.» con «Deshacer». «Deshacer» restaura mensajes e id y retira la banda. La banda se queda hasta que el usuario envía un mensaje o recarga; el foco no se mueve a ella.
 - **Durante un turno** el botón está deshabilitado con motivo accesible («Espera a que el asistente termine»), como pide §Diseño para los deshabilitados (`aria-disabled` y texto asociado, no solo `disabled`).
 - **Con el límite alcanzado o un fallo** sigue activo.
@@ -221,7 +221,7 @@ Normas comunes: los valores de texto libre se pintan como texto (nunca HTML); si
 - **Regiones vivas, solo dos.** El `role="log"` (`aria-live="polite"`, `aria-relevant="additions"`) con los mensajes completos, y una región `role="status"` visualmente oculta para el progreso (apartado 3) y la nueva conversación. Los avisos de la zona de avisos llevan su propio `role` (de `BaseAlert`). Los tokens que llegan nunca van a una región viva.
 - **Orden de lectura y foco.** Cabecera, lista, zona de avisos, formulario. El foco no salta al aparecer avisos ni respuestas. Tras enviar y tras reintentar, el foco está en el campo. «Nueva conversación» devuelve el foco al campo. Cerrar el aviso de uso lleva el foco al campo.
 - **Teclado.** Todo con Tab e Intro/Espacio. El desplegable del panel se maneja con Intro/Espacio. «Ir al final» es un botón normal. Sin atajos de una tecla.
-- **Objetivos ≥ 44 px** en: «Nueva conversación», «Cerrar sesión», filas de fuentes con enlace, «Ver las n fuentes», «Cómo lo he calculado», «Volver a intentarlo», «Deshacer», cerrar aviso, «Ir al final»; «Enviar» de 48 px. Separación de 8 px entre objetivos.
+- **Objetivos ≥ 44 px** en: «Nueva conversación», filas de fuentes con enlace, «Ver las n fuentes», «Cómo lo he calculado», «Volver a intentarlo», «Deshacer», cerrar aviso, «Ir al final»; «Enviar» de 48 px. Separación de 8 px entre objetivos.
 - **Color.** Nada depende del color: los avisos llevan icono y título; los borradores, borde discontinuo y texto; el enlace, subrayado más chevron; el no-enlace, ausencia de ambos.
 - **Contraste medido (WCAG 2.x, tokens actuales):**
 

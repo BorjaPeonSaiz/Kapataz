@@ -5,7 +5,7 @@ from typing import Final
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
-from kapataz.api.dependencies import CurrentUser, Services
+from kapataz.api.dependencies import AiUser, Services
 from kapataz.api.errors import problem_openapi_responses
 from kapataz.api.schemas.chat import ChatRequest
 from kapataz.api.sse import CHAT_EVENT_SCHEMA, SSE_HEADERS, SSE_MEDIA_TYPE, chat_events
@@ -59,7 +59,7 @@ _SSE_DESCRIPTION = (
         **problem_openapi_responses(401, 403, 404, 422, 429),
     },
 )
-async def chat(body: ChatRequest, user: CurrentUser, services: Services) -> StreamingResponse:
+async def chat(body: ChatRequest, user: AiUser, services: Services) -> StreamingResponse:
     conversation_id = None if body.conversation_id is None else ConversationId(body.conversation_id)
     events = await services.stream_chat_reply.start(user, body.message, conversation_id)
     return StreamingResponse(

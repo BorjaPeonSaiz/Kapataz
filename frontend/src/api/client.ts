@@ -1,4 +1,5 @@
 import createClient, { type Middleware } from "openapi-fetch";
+import { aiNoticeStale } from "./aiNotice";
 import type { paths } from "./schema";
 import { PROBLEM, problemType } from "./problem";
 import { currentSpace, SPACE_HEADER, spaceChanged } from "./space";
@@ -81,8 +82,26 @@ const space: Middleware = {
   },
 };
 
+// La pestaña cree que el aviso de IA está aceptado, o quiere aceptar un texto que ya no es el
+// vigente: se dice en un solo sitio, para cualquier ruta que use la IA.
+const aiNotice: Middleware = {
+  async onResponse({ response }) {
+    if (response.status !== 403 && response.status !== 409) return undefined;
+    const type = problemType(
+      await response
+        .clone()
+        .json()
+        .catch(() => null),
+    );
+    if (type === PROBLEM.aiNoticePending || type === PROBLEM.aiNoticeChanged) {
+      aiNoticeStale.value = true;
+    }
+    return undefined;
+  },
+};
+
 export const api = createClient<paths>({
   baseUrl: globalThis.location?.origin ?? "",
   credentials: "same-origin",
 });
-api.use(space, csrf);
+api.use(space, aiNotice, csrf);

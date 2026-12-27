@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
+import { aiNoticeStale } from "@/api/aiNotice";
 import { PROBLEM } from "@/api/problem";
 import { useSessionStore } from "@/stores/session";
-import { testUser } from "@/test/user";
+import { useAiNoticeStore } from "@/stores/aiNotice";
+import { PENDING_NOTICE, testUser } from "@/test/user";
 
 const api = vi.hoisted(() => ({ uploadPhotos: vi.fn(), getPhotoNotice: vi.fn() }));
 vi.mock("./api", async (importOriginal) => ({
@@ -313,5 +315,38 @@ describe("PhotoSheet: que las fotos no se pierdan ni cambien de manos", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("PhotoSheet y el aviso de IA (docs/11 §4.1)", () => {
+  it("al subir deja su sitio al aviso; si se rechaza, las fotos siguen ahí req('RNF-01') req('RNF-10')", async () => {
+    useSessionStore().user = testUser({ ai_notice: PENDING_NOTICE });
+    const notice = useAiNoticeStore();
+    await open([photo("a"), photo("b")]);
+    await wrapper.get('[data-testid="sheet-confirm"]').trigger("click");
+    await flushPromises();
+    expect(notice.asking).toBe(true);
+    // Un solo diálogo a la vez.
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    await notice.decline();
+    await flushPromises();
+    expect(api.uploadPhotos).not.toHaveBeenCalled();
+    expect(title()).toBe("Fotos de este documento (2 de 5)");
+    expect(wrapper.get('[data-testid="sheet-confirm"]').attributes("aria-busy")).not.toBe("true");
+  });
+
+  it("R10-15: si el aviso ha cambiado, la hoja espera debajo y al cerrarlo vuelve con sus fotos req('RNF-01') req('RNF-10')", async () => {
+    useSessionStore().user = testUser();
+    api.uploadPhotos.mockImplementation(() => {
+      aiNoticeStale.value = true;
+      return Promise.resolve({ ok: false, status: 403, type: PROBLEM.aiNoticePending });
+    });
+    await open([photo("a")]);
+    await wrapper.get('[data-testid="sheet-confirm"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    aiNoticeStale.value = false;
+    await flushPromises();
+    expect(title()).toBe("Fotos de este documento (1 de 5)");
   });
 });

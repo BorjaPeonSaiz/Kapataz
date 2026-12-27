@@ -85,7 +85,7 @@ function pick(key: string) {
       :id="menuId"
       role="menu"
       :aria-label="label"
-      class="absolute right-0 top-full z-30 mt-1 min-w-56 rounded-md border-2 border-border-strong bg-surface py-1 shadow-2"
+      class="absolute right-0 top-full z-30 mt-1 max-h-[75dvh] min-w-56 overflow-y-auto rounded-md border-2 border-border-strong bg-surface py-1 shadow-2"
       @keydown="onKeydown"
     >
       <li v-for="item in items" :key="item.key" role="none">

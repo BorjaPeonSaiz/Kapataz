@@ -4,7 +4,7 @@ import { RouterLink } from "vue-router";
 import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
-import { formatDateLong } from "@/lib/format";
+import { formatDateLong, writtenDay } from "@/lib/format";
 
 // Un solo aviso a la vez sobre el campo (docs/06-diseno-chat.md §5). El texto se elige por el
 // tipo de aviso, no por lo que escribe el servidor; `detail` solo cubre un código desconocido.
@@ -24,7 +24,7 @@ const props = defineProps<{
 defineEmits<{ retry: []; close: [] }>();
 
 const { t } = useI18n();
-const date = computed(() => formatDateLong(props.periodEnd));
+const date = computed(() => formatDateLong(writtenDay(props.periodEnd)));
 
 // «En unos segundos» si no hay cifra o es corta; si no, «en N s». Sin cuentas atrás.
 const SHORT_WAIT_S = 5;

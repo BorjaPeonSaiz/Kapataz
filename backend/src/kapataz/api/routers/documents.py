@@ -14,7 +14,7 @@ import structlog
 from fastapi import APIRouter, File, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 
-from kapataz.api.dependencies import CurrentUser, Services, authenticate_request
+from kapataz.api.dependencies import AiUser, CurrentUser, Services, authenticate_request
 from kapataz.api.errors import (
     PROBLEM_TYPE_PREFIX,
     domain_problem,
@@ -152,6 +152,7 @@ async def upload_documents(
     # leer el cuerpo, que puede tardar. Se vuelve a validar contra la base de
     # datos justo antes de importar: una sesión cerrada entretanto no importa.
     user = await authenticate_request(request, services, recheck=True)
+    user.ensure_ai_notice()
     outcomes = await services.import_documents.execute(user.tenant_id, files)
     _log.info(
         "documentos_subidos",
@@ -188,6 +189,7 @@ async def upload_photos(
     _bind("import_photos")
     # Igual que la subida de PDF (S4-19): la sesión, otra vez con el cuerpo leído.
     user = await authenticate_request(request, services, recheck=True)
+    user.ensure_ai_notice()
     outcome = await services.import_photos.execute(user.tenant_id, photos)
     _log.info(
         "fotos_subidas",
@@ -473,9 +475,7 @@ async def reopen_document(
     summary="Reintenta un documento fallido",
     responses=problem_openapi_responses(401, 403, 404, 409, 422),
 )
-async def retry_document(
-    document_id: UUID, user: CurrentUser, services: Services
-) -> DocumentDetailOut:
+async def retry_document(document_id: UUID, user: AiUser, services: Services) -> DocumentDetailOut:
     _bind("retry_document")
     await services.retry_document.execute(user.tenant_id, SourceDocumentId(document_id))
     return await _detail(services, user, document_id)
@@ -488,7 +488,7 @@ async def retry_document(
     responses=problem_openapi_responses(401, 403, 404, 409, 422),
 )
 async def reclassify_document(
-    document_id: UUID, body: ReclassifyRequest, user: CurrentUser, services: Services
+    document_id: UUID, body: ReclassifyRequest, user: AiUser, services: Services
 ) -> DocumentDetailOut:
     _bind("reclassify_document")
     await services.reclassify_document.execute(

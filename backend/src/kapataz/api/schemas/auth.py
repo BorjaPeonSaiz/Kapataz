@@ -1,5 +1,6 @@
 """Esquemas de la API de cuentas. No exponen entidades del dominio (ADR-002)."""
 
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
@@ -45,6 +46,30 @@ class SpaceRequest(BaseModel):
     space: SpaceValue
 
 
+# La versión vigente del aviso, como literal: la SPA no compila si su texto es de otra.
+AiNoticeVersionValue = Literal["2026-12-27"]
+
+
+class AiNoticeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: str = Field(
+        min_length=1, max_length=32, description="La del texto que ha visto el usuario."
+    )
+
+
+class AiNoticeOut(BaseModel):
+    """El aviso de IA de `docs/11` §4.1: el vigente y el que aceptó el usuario."""
+
+    version: AiNoticeVersionValue = Field(description="La vigente.")
+    pending: bool = Field(
+        description="Falta aceptar la vigente: hasta entonces, el chat, el dictado y la subida "
+        "de documentos responden 403 `/problemas/aviso-de-ia-pendiente`."
+    )
+    accepted_version: str | None
+    accepted_at: datetime | None
+
+
 class MeResponse(BaseModel):
     user_id: UUID
     email: str
@@ -55,3 +80,4 @@ class MeResponse(BaseModel):
         description="Si en este espacio se pueden emitir facturas. El servidor lo comprueba "
         "también al emitir (ADR-012)."
     )
+    ai_notice: AiNoticeOut

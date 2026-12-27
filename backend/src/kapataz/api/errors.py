@@ -89,6 +89,9 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
         "Todavía no se pueden emitir facturas reales. Puedes probarlo en la demostración.",
     ),
     "suscripcion-inactiva": (403, "La suscripción no está activa."),
+    # Aviso de IA (Bloque 10, docs/11 §4.1).
+    "aviso-de-ia-pendiente": (403, "Antes de usar la IA hay que aceptar cómo se usa."),
+    "aviso-de-ia-cambiado": (409, "El aviso de IA ha cambiado. Recarga la página."),
     "mensaje-no-valido": (422, "El mensaje no es válido."),
     "conversacion-no-encontrada": (404, "La conversación no existe."),
     # Propuestas del agente (ADR-018).
@@ -491,7 +494,8 @@ def problem_openapi_responses(
     descriptions = {
         400: "Petición no válida",
         401: "Sin sesión o credenciales incorrectas",
-        403: "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+        403: "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o "
+        "aviso-de-ia-pendiente)",
         404: "No existe",
         409: "Conflicto con el estado actual",
         413: "Demasiado grande",

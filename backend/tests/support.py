@@ -29,6 +29,7 @@ from kapataz.application.ports.purchases import PurchaseUnitOfWorkFactory
 from kapataz.application.ports.security import PasswordHasher
 from kapataz.application.ports.speech import AudioStore
 from kapataz.bootstrap import build_services
+from kapataz.domain.accounts.ai_notice import AI_NOTICE_VERSION
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
@@ -171,8 +172,20 @@ class Harness:
         response = self.post("/api/auth/verify-email", {"token": self.last_verification_token()})
         assert response.status_code == 204, response.text
 
-    def log_in(self, email: str, password: str = STRONG_PASSWORD) -> httpx2.Response:
-        return self.post("/api/auth/login", {"email": email, "password": password})
+    def log_in(
+        self, email: str, password: str = STRONG_PASSWORD, *, ai_notice: bool = True
+    ) -> httpx2.Response:
+        """Entra y, salvo que la prueba diga otra cosa, acepta el aviso de IA (RNF-01)."""
+        response = self.post("/api/auth/login", {"email": email, "password": password})
+        if ai_notice and response.status_code == 204:
+            # Cada sesión empieza en la cuenta propia: sin cabecera de espacio.
+            accepted = self.client.put(
+                "/api/auth/ai-notice",
+                json={"version": AI_NOTICE_VERSION},
+                headers={CSRF_HEADER: self.csrf_token()},
+            )
+            assert accepted.status_code == 200, accepted.text
+        return response
 
 
 @contextmanager

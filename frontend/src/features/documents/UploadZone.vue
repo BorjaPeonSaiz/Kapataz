@@ -10,6 +10,7 @@ import BaseButton from "@/components/base/BaseButton.vue";
 import { formatDate } from "@/lib/format";
 import { PROBLEM } from "@/api/problem";
 import { useMediaQuery } from "@/lib/useMediaQuery";
+import { useAiNoticeStore } from "@/stores/aiNotice";
 import { useSessionStore } from "@/stores/session";
 import { MAX_UPLOAD_FILES, uploadDocuments, type UploadResult } from "./api";
 import PhotoInput from "./PhotoInput.vue";
@@ -54,6 +55,7 @@ const sendWhenFree = useUploadRetry((w) => (waiting.value = w));
 const send = (tanda: File[]) => sendWhenFree(() => uploadDocuments(tanda));
 // Sin la sesión de quien las hizo, las fotos no se quedan a la vista.
 const session = useSessionStore();
+const aiNotice = useAiNoticeStore();
 watch(
   () => session.user?.user_id,
   () => {
@@ -97,8 +99,19 @@ function record(result: UploadResult, photos = false): string[] {
   return ids;
 }
 
+/** Sin aceptar el aviso de IA no se sube nada: un documento subido se lee con Claude. */
+async function mayUseAi(): Promise<boolean> {
+  if (await aiNotice.ensure()) return true;
+  rows.value = [];
+  error.value = t("documents.upload.aiDeclined");
+  // Si no, el navegador no avisa al volver a elegir el mismo fichero.
+  if (input.value) input.value.value = "";
+  return false;
+}
+
 async function handle(list: File[]) {
   if (props.disabled || uploading.value || list.length === 0) return;
+  if (list.some(isPdf) && !(await mayUseAi())) return;
   error.value = "";
   rows.value = [];
   const pdfs = list.filter(isPdf);
@@ -140,10 +153,12 @@ async function handle(list: File[]) {
 function onPick(e: Event) {
   void handle(Array.from((e.target as HTMLInputElement).files ?? []));
 }
-function onDrop(e: DragEvent) {
+async function onDrop(e: DragEvent) {
   dragging.value = false;
   if (props.disabled || uploading.value) return;
   const files = Array.from(e.dataTransfer?.files ?? []);
+  // Antes de abrir la hoja de las fotos: no salen dos diálogos a la vez.
+  if (files.some((f) => isPhoto(f) || isPdf(f)) && !(await mayUseAi())) return;
   // Las fotos soltadas a la vez son un solo documento (docs/10, C1); los PDF, uno cada uno.
   const dropped = files.filter(isPhoto);
   if (dropped.length) openPhotos(dropped);

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 const api = vi.hoisted(() => ({
@@ -41,7 +42,7 @@ async function mountView() {
     ],
   });
   await router.push("/documentos/d1");
-  const w = mount(DocumentReviewView, { global: { plugins: [router] } });
+  const w = mount(DocumentReviewView, { global: { plugins: [createPinia(), router] } });
   await flushPromises();
   return w;
 }

@@ -84,7 +84,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -148,7 +148,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -213,7 +213,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -258,7 +258,7 @@
             "description": "Successful Response"
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -351,7 +351,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -372,6 +372,120 @@
           },
           "422": {
             "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/ai-notice": {
+      "put": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Acepta el aviso de cómo se usa la IA",
+        "description": "Guarda la versión y la fecha, por usuario (RNF-01). 409 `/problemas/aviso-de-ia-cambiado` si la versión no es la vigente: la pestaña enseña un texto viejo y tiene que recargarse.",
+        "operationId": "accept_ai_notice_api_auth_ai_notice_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiNoticeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/usage": {
+      "get": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Uso de IA de la cuenta en el mes",
+        "description": "Lo consumido por la cuenta y su demostración, que comparten el límite. No incluye las peticiones en curso ni dice nada del tope de la plataforma.",
+        "operationId": "usage_api_usage_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2384,7 +2498,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2486,7 +2600,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2720,7 +2834,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3233,7 +3347,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3337,7 +3451,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3428,7 +3542,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3512,7 +3626,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3595,7 +3709,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3698,7 +3812,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3846,7 +3960,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3950,7 +4064,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4168,7 +4282,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4558,7 +4672,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4672,7 +4786,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4783,7 +4897,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4887,7 +5001,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4991,7 +5105,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5095,7 +5209,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5199,7 +5313,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5359,7 +5473,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5483,7 +5597,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5568,7 +5682,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5662,7 +5776,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5746,7 +5860,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5830,7 +5944,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5981,7 +6095,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6136,7 +6250,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6654,7 +6768,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6736,7 +6850,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6959,7 +7073,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7134,7 +7248,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7504,7 +7618,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7673,7 +7787,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7858,7 +7972,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7976,7 +8090,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8083,7 +8197,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8438,7 +8552,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8552,7 +8666,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8663,7 +8777,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8756,7 +8870,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8939,7 +9053,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado o suscripcion-inactiva)",
+            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8984,6 +9098,70 @@
   },
   "components": {
     "schemas": {
+      "AiNoticeOut": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "const": "2026-12-27",
+            "title": "Version",
+            "description": "La vigente."
+          },
+          "pending": {
+            "type": "boolean",
+            "title": "Pending",
+            "description": "Falta aceptar la vigente: hasta entonces, el chat, el dictado y la subida de documentos responden 403 `/problemas/aviso-de-ia-pendiente`."
+          },
+          "accepted_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted Version"
+          },
+          "accepted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "pending",
+          "accepted_version",
+          "accepted_at"
+        ],
+        "title": "AiNoticeOut",
+        "description": "El aviso de IA de `docs/11` §4.1: el vigente y el que aceptó el usuario."
+      },
+      "AiNoticeRequest": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Version",
+            "description": "La del texto que ha visto el usuario."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "AiNoticeRequest"
+      },
       "AlreadyImportedOut": {
         "properties": {
           "outcome": {
@@ -13526,6 +13704,9 @@
             "type": "boolean",
             "title": "Can Issue",
             "description": "Si en este espacio se pueden emitir facturas. El servidor lo comprueba también al emitir (ADR-012)."
+          },
+          "ai_notice": {
+            "$ref": "#/components/schemas/AiNoticeOut"
           }
         },
         "type": "object",
@@ -13535,7 +13716,8 @@
           "tenant_id",
           "space",
           "demo_available",
-          "can_issue"
+          "can_issue",
+          "ai_notice"
         ],
         "title": "MeResponse"
       },
@@ -17575,6 +17757,53 @@
         ],
         "title": "UploadOut",
         "description": "Un resultado por fichero, en el orden en que se subieron."
+      },
+      "UsageOut": {
+        "properties": {
+          "percent_used": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Percent Used",
+            "description": "Porcentaje del límite, redondeado hacia abajo; puede pasar de 100."
+          },
+          "near_limit": {
+            "type": "boolean",
+            "title": "Near Limit",
+            "description": "Llega al 80 % del límite (alcanzado o no)."
+          },
+          "limit_reached": {
+            "type": "boolean",
+            "title": "Limit Reached"
+          },
+          "period_end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Period End",
+            "description": "Cuándo se renueva el límite (excluido)."
+          },
+          "used_tokens": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Used Tokens",
+            "description": "Lo consumido, en la unidad del límite: tokens de entrada equivalentes."
+          },
+          "limit_tokens": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Limit Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "percent_used",
+          "near_limit",
+          "limit_reached",
+          "period_end",
+          "used_tokens",
+          "limit_tokens"
+        ],
+        "title": "UsageOut",
+        "description": "El uso de IA del mes: el de la cuenta y su demostración, que comparten límite."
       },
       "UsualPriceOut": {
         "properties": {

@@ -6,7 +6,8 @@ from enum import StrEnum
 from typing import NewType, Self
 from uuid import UUID, uuid5
 
-from kapataz.domain.accounts.errors import InvalidDemoParentError
+from kapataz.domain.accounts.ai_notice import AiNoticeAcceptance
+from kapataz.domain.accounts.errors import AiNoticePendingError, InvalidDemoParentError
 from kapataz.domain.redaction import email_repr, masked_repr, name_repr
 
 TenantId = NewType("TenantId", UUID)
@@ -99,6 +100,7 @@ class User:
     password_hash: str = field(repr=False)
     email_verified_at: datetime | None
     created_at: datetime
+    ai_notice: AiNoticeAcceptance | None = None
 
     @property
     def is_verified(self) -> bool:
@@ -166,6 +168,17 @@ class AuthenticatedUser:
     email: str
     session_id: SessionId
     demo_of: TenantId | None = None
+    ai_notice: AiNoticeAcceptance | None = None
+
+    @property
+    def ai_notice_pending(self) -> bool:
+        """Le falta aceptar el aviso de IA vigente (RNF-01)."""
+        return self.ai_notice is None or not self.ai_notice.is_current
+
+    def ensure_ai_notice(self) -> None:
+        """``AiNoticePendingError`` si no ha aceptado el aviso de IA vigente (RNF-01)."""
+        if self.ai_notice_pending:
+            raise AiNoticePendingError("Falta aceptar el aviso de IA.")
 
     @property
     def space(self) -> AccountSpace:

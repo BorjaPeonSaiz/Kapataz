@@ -26,6 +26,7 @@ from kapataz.application.ports.repositories import (
 )
 from kapataz.application.ports.search import IndexingQueue, SearchIndexRepository
 from kapataz.application.ports.speech import TranscriptionQueue, TranscriptionRepository
+from kapataz.domain.accounts.ai_notice import AiNoticeAcceptance
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import (
     AccountSpace,
@@ -81,6 +82,10 @@ class AccountRepository(Protocol):
         ...
 
     async def mark_email_verified(self, user_id: UserId, at: datetime) -> None: ...
+
+    async def accept_ai_notice(self, user_id: UserId, acceptance: AiNoticeAcceptance) -> None:
+        """Guarda la aceptación. Si ya tenía esa versión, conserva la fecha primera."""
+        ...
 
     async def add_email_verification(
         self, verification: EmailVerification, token_hash: str

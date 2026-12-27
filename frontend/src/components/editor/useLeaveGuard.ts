@@ -2,6 +2,7 @@
 // hoja (`LeaveSheet`). Al cerrar o recargar la pestaña pregunta el navegador.
 import { onBeforeUnmount, onMounted, type Ref } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
+import { leaveQuestion } from "./leaveQuestion";
 
 export function useLeaveGuard<S extends string>(options: {
   /** La hoja abierta en el editor: preguntar cierra la que hubiera. */
@@ -11,20 +12,15 @@ export function useLeaveGuard<S extends string>(options: {
   unsaved: () => boolean;
 }) {
   const { sheet } = options;
-  let resolveLeave: ((leave: boolean) => void) | null = null;
   let leaving = false;
 
-  function ask(): Promise<boolean> {
+  const question = leaveQuestion(() => {
     sheet.value = "leave";
-    return new Promise((resolve) => {
-      resolveLeave = resolve;
-    });
-  }
+  });
 
   function answer(leave: boolean) {
     sheet.value = null;
-    resolveLeave?.(leave);
-    resolveLeave = null;
+    question.answer(leave);
   }
 
   /** Lo que queda en pantalla ya no hay que guardarlo (emitido, borrado o copiado). */
@@ -33,7 +29,7 @@ export function useLeaveGuard<S extends string>(options: {
   }
 
   async function canLeave(): Promise<boolean> {
-    return leaving || (await options.settled()) || ask();
+    return leaving || (await options.settled()) || question.ask();
   }
   onBeforeRouteLeave(canLeave);
 

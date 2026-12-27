@@ -95,6 +95,16 @@ async def get_current_user(request: Request, services: Services) -> Authenticate
 CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
 
 
+async def get_ai_user(user: CurrentUser) -> AuthenticatedUser:
+    """El usuario de una ruta que usa la IA: antes tiene que haber aceptado su aviso (RNF-01)."""
+    user.ensure_ai_notice()
+    return user
+
+
+# Para toda ruta que acabe enviando algo a Claude o a la transcripción.
+AiUser = Annotated[AuthenticatedUser, Depends(get_ai_user)]
+
+
 async def get_switching_user(request: Request, services: Services) -> AuthenticatedUser:
     return await session_user(request, services)
 

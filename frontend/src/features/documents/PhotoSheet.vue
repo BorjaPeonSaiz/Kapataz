@@ -6,7 +6,10 @@ import { useI18n } from "vue-i18n";
 import { onBeforeRouteLeave } from "vue-router";
 import BaseButton from "@/components/base/BaseButton.vue";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
+import { leaveQuestion } from "@/components/editor/leaveQuestion";
+import { aiNoticeStale } from "@/api/aiNotice";
 import { PROBLEM } from "@/api/problem";
+import { useAiNoticeStore } from "@/stores/aiNotice";
 import { useSessionStore } from "@/stores/session";
 import { getPhotoNotice, uploadPhotos, type UploadResult } from "./api";
 import PhotoInput from "./PhotoInput.vue";
@@ -29,7 +32,10 @@ const { t } = useI18n();
 /** Una hoja; sin `file` mientras se reduce. */
 type Sheet = { id: number; file: File | null; url: string };
 const sheets = ref<Sheet[]>([]);
-const mode = ref<"photos" | "discard" | "notice">("photos");
+// Con `ai`, o si el aviso ha cambiado, la hoja del aviso de IA (App.vue) ocupa el sitio de esta:
+// nunca hay dos diálogos. Las fotos siguen aquí.
+const mode = ref<"photos" | "discard" | "notice" | "ai">("photos");
+const aiNotice = useAiNoticeStore();
 const uploading = ref(false);
 const waiting = ref(false);
 const sendWhenFree = useUploadRetry((w) => (waiting.value = w));
@@ -119,6 +125,12 @@ async function upload() {
   error.value = "";
   uploading.value = true;
   try {
+    if (aiNotice.pending) {
+      mode.value = "ai";
+      const accepted = await aiNotice.ensure();
+      mode.value = "photos";
+      if (!accepted) return;
+    }
     if (!noticeSeen && (await noticePending)) {
       mode.value = "notice";
       return;
@@ -152,20 +164,18 @@ function cancel() {
 // En el móvil, «atrás» es la forma habitual de cerrar una hoja: con fotos hechas también pregunta.
 // Mientras se suben no sale, como «Cancelar»: si la subida falla, las fotos solo están aquí.
 const session = useSessionStore();
-let leave: ((go: boolean) => void) | null = null;
+const question = leaveQuestion(() => {
+  mode.value = "discard";
+});
 onBeforeRouteLeave(() => {
   if (closed || total.value === 0 || !session.user) return true;
   if (uploading.value) return false;
-  mode.value = "discard";
-  return new Promise<boolean>((resolve) => {
-    leave = resolve;
-  });
+  return question.ask();
 });
 function answerDiscard(discard: boolean) {
   if (!discard) mode.value = "photos";
-  else if (!leave) emit("close");
-  leave?.(discard);
-  leave = null;
+  const navigating = question.answer(discard);
+  if (discard && !navigating) emit("close");
 }
 
 onMounted(() => void add(props.photos));
@@ -201,7 +211,7 @@ const ICON =
     @cancel="mode = 'photos'"
   />
   <ConfirmSheet
-    v-else
+    v-else-if="mode === 'photos' && !aiNoticeStale"
     key="photos"
     :title="t('documents.photos.title', { n: total, max: MAX_PHOTOS })"
     :confirm-label="t('documents.photos.upload')"

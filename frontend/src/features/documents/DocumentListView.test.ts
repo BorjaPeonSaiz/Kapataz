@@ -24,8 +24,9 @@ vi.mock("./api", async (importOriginal) => ({
 
 import DocumentListView from "./DocumentListView.vue";
 import { useDocumentsStore } from "@/stores/documents";
+import { useAiNoticeStore } from "@/stores/aiNotice";
 import { useSessionStore } from "@/stores/session";
-import { testUser } from "@/test/user";
+import { PENDING_NOTICE, testUser } from "@/test/user";
 import type { DocumentFilter, DocumentStatus, DocumentSummary } from "./api";
 import { card, detail, summary } from "./testing";
 
@@ -167,6 +168,23 @@ describe("DocumentListView: avisos de IA con el filtro por defecto", () => {
     // Solo el fallo de IA es reintentable; el interno no.
     expect(api.retryDocument).toHaveBeenCalledTimes(1);
     expect(api.retryDocument).toHaveBeenCalledWith("F1");
+  });
+
+  it("sin aceptar el aviso de IA no se reintenta nada req('RNF-01')", async () => {
+    backend = [
+      summary("F1", { status: "failed", failure: "ai_unavailable", failure_retriable: true }),
+    ];
+    useSessionStore().user = testUser({ ai_notice: PENDING_NOTICE });
+    const w = await mountList();
+    await w
+      .findAll("button")
+      .find((b) => b.text() === "Reintentar los pendientes")!
+      .trigger("click");
+    const notice = useAiNoticeStore();
+    expect(notice.asking).toBe(true);
+    await notice.decline();
+    await flushPromises();
+    expect(api.retryDocument).not.toHaveBeenCalled();
   });
 
   it("«límite agotado» manda sobre «no disponible» req('RF-IN-01')", async () => {

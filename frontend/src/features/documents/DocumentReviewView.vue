@@ -17,6 +17,7 @@ import BaseButton from "@/components/base/BaseButton.vue";
 import LinkButton from "@/components/base/LinkButton.vue";
 import { PROBLEM } from "@/api/problem";
 import { formatDate, formatMoney } from "@/lib/format";
+import { useAiNoticeStore } from "@/stores/aiNotice";
 import { useDocumentsStore } from "@/stores/documents";
 import {
   correctExtraction,
@@ -37,6 +38,7 @@ import {
 } from "./api";
 import { REVIEW_CONTEXT, type FieldInfo } from "./context";
 import ConfirmSheet from "@/components/base/ConfirmSheet.vue";
+import { leaveQuestion } from "@/components/editor/leaveQuestion";
 import ExtractionFields from "./ExtractionFields.vue";
 import { fromValues, locToPath, toValues, type ExtractionForm } from "./form";
 import { isSupplierKind, type KindChoice } from "./kinds";
@@ -62,6 +64,7 @@ const { t, te } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const documents = useDocumentsStore();
+const aiNotice = useAiNoticeStore();
 const id = computed(() => String(route.params.id));
 
 type View = "loading" | "ready" | "error" | "notFound";
@@ -106,8 +109,10 @@ const blockedEl = ref<HTMLElement | null>(null);
 const titleEl = ref<HTMLElement | null>(null);
 
 const showExclude = ref(false);
-let leaveDecision: ((go: boolean) => void) | null = null;
 const showLeave = ref(false);
+const question = leaveQuestion(() => {
+  showLeave.value = true;
+});
 
 const status = computed<DocumentStatus | null>(() => detail.value?.status ?? null);
 const editable = computed(() => status.value === "needs_review" || status.value === "ready");
@@ -421,11 +426,16 @@ function doExclude() {
   });
 }
 const reopen = () => run("reopen", () => documents.reopen(id.value), null);
-const retry = () => run("retry", () => documents.retry(id.value), null);
-function reclassify() {
+// Las dos vuelven a leer el documento con Claude.
+async function retry() {
+  if (!(await aiNotice.ensure())) return;
+  await run("retry", () => documents.retry(id.value), null);
+}
+async function reclassify() {
+  if (!(await aiNotice.ensure())) return;
   const kind = rescueKind.value;
   if (kind && kind !== "otro") {
-    void run("reclassify", () => documents.reclassify(id.value, kind), null);
+    await run("reclassify", () => documents.reclassify(id.value, kind), null);
   }
 }
 
@@ -496,18 +506,14 @@ function openNext() {
 // Aviso al salir con cambios sin guardar.
 function canLeave() {
   if (!dirty.value) return true;
-  showLeave.value = true;
-  return new Promise<boolean>((resolve) => {
-    leaveDecision = resolve;
-  });
+  return question.ask();
 }
 onBeforeRouteLeave(canLeave);
 // «Ver el otro» y «atrás» entre dos documentos no salen de la pantalla, pero pierden lo mismo.
 onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || canLeave());
 function decideLeave(go: boolean) {
   showLeave.value = false;
-  leaveDecision?.(go);
-  leaveDecision = null;
+  question.answer(go);
 }
 async function saveAndLeave() {
   const ok = await save();

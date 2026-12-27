@@ -26,7 +26,7 @@ from uuid import UUID
 import structlog
 from fastapi import APIRouter, Depends, Request, Response
 
-from kapataz.api.dependencies import CurrentUser, Services
+from kapataz.api.dependencies import AiUser, CurrentUser, Services
 from kapataz.api.errors import problem_openapi_responses
 from kapataz.api.schemas.transcriptions import (
     TranscriptionFailureValue,
@@ -75,7 +75,7 @@ def _bind(use_case: str, transcription_id: UUID | None = None) -> None:
         structlog.contextvars.bind_contextvars(transcription_id=str(transcription_id))
 
 
-async def get_voice_user(request: Request, user: CurrentUser) -> AuthenticatedUser:
+async def get_voice_user(request: Request, user: AiUser) -> AuthenticatedUser:
     """El usuario que sube un audio, dentro de su ritmo por minuto."""
     limit: UserRateLimit = request.app.state.voice_limit
     limit.take(user.user_id)

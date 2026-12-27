@@ -3,7 +3,7 @@
 // Escape cancela, el foco queda atrapado dentro y vuelve al elemento que la abrió al cerrarse.
 // La ranura por defecto admite contenido propio (listas, resúmenes, campos); la ranura `confirm`,
 // el texto del botón de confirmar con marcas propias (un número que no se parte).
-import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref, useId } from "vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 
 const props = defineProps<{
@@ -21,6 +21,8 @@ const props = defineProps<{
   disabledReason?: string;
   /** La confirmación está en curso: no se repite ni se cancela, porque la petición ya ha salido. */
   loading?: boolean;
+  /** Hay que leerla antes de contestar: el foco empieza en el título, y una hoja larga, por arriba. */
+  readFirst?: boolean;
 }>();
 const emit = defineEmits<{ confirm: []; cancel: []; extra: [] }>();
 
@@ -30,12 +32,16 @@ const FOCUSABLE =
 // El elemento que tenía el foco al abrirse la hoja (el botón que la abrió).
 const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
+// Puede haber dos hojas a la vez (el aviso de IA sobre otra): cada una con su título.
+const titleId = `sheet-title-${useId()}`;
 const root = ref<HTMLElement | null>(null);
+const heading = ref<HTMLElement | null>(null);
 const cancel = ref<InstanceType<typeof BaseButton> | null>(null);
 
 onMounted(async () => {
   await nextTick();
-  (cancel.value?.$el as HTMLElement | undefined)?.focus();
+  const start = props.readFirst ? heading.value : (cancel.value?.$el as HTMLElement | undefined);
+  start?.focus();
 });
 onBeforeUnmount(() => {
   if (opener?.isConnected) opener.focus();
@@ -55,7 +61,7 @@ function onTab(event: KeyboardEvent) {
   const last = nodes[nodes.length - 1]!;
   const current = document.activeElement;
   const inside = current instanceof HTMLElement && root.value?.contains(current);
-  if (event.shiftKey && (current === first || !inside)) {
+  if (event.shiftKey && (current === first || current === heading.value || !inside)) {
     event.preventDefault();
     last.focus();
   } else if (!event.shiftKey && (current === last || !inside)) {
@@ -84,12 +90,14 @@ function onEnter(event: KeyboardEvent) {
       ref="root"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="sheet-title"
+      :aria-labelledby="titleId"
       class="max-h-full w-full max-w-md overflow-y-auto rounded-lg bg-surface p-5 shadow-3"
     >
       <h2
-        id="sheet-title"
-        class="font-display text-xl"
+        :id="titleId"
+        ref="heading"
+        :tabindex="readFirst ? -1 : undefined"
+        class="font-display text-xl outline-none"
         :class="
           fiscal ? '-mx-5 -mt-5 rounded-t-lg bg-issued px-5 py-4 text-on-issued' : 'text-text'
         "

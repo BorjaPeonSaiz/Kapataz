@@ -102,6 +102,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
         meta: { requiresAuth: true },
       },
       {
+        path: "/ajustes",
+        name: "settings",
+        component: () => import("@/features/settings/SettingsView.vue"),
+        meta: { requiresAuth: true },
+      },
+      {
         path: "/catalogo",
         name: "catalog",
         component: () => import("@/features/catalog/CatalogView.vue"),
@@ -137,6 +143,14 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     const session = useSessionStore();
     if (!session.loaded) await session.fetchMe();
     if (to.meta.requiresAuth && !session.user) return { name: "login" };
+    // «Atrás» mientras se cierra no abre otra pantalla de la cuenta (S10-23).
+    if (session.closing && to.name !== "login") return false;
+    if (to.name === "login" && session.user && session.leaving) {
+      // Cerrar sesión: aquí la pantalla que se deja ya ha guardado o ha preguntado, y sigue
+      // montada. Si el servidor no lo confirma, el acceso lo dice.
+      await session.logout();
+      return true;
+    }
     if ((to.name === "login" || to.name === "register") && session.user) return { name: "chat" };
     return true;
   });

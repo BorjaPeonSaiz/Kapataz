@@ -1397,3 +1397,43 @@ def test_la_0031_calcula_la_misma_clave_que_el_dominio_y_se_deshace(create_datab
     asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0030_compras_confirmadas")))
     assert asyncio.run(_owner_sql(db, (_LISTING_INDEXES, {}))) == before
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
+
+
+# --------------------------------------------------------- aviso de IA (Bloque 10, migración 0033)
+
+
+@pytest.mark.req("RNF-01")
+def test_la_0033_guarda_la_version_y_la_fecha_juntas_y_se_deshace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0032_consultas_de_compras")))
+    tenant_id = uuid4()
+    asyncio.run(
+        _owner_sql(
+            db,
+            _insert_tenant(tenant_id, "standard", None),
+            (
+                (
+                    "INSERT INTO users (id, tenant_id, email, password_hash, created_at) "
+                    "VALUES (gen_random_uuid(), :t, 'usuario@ejemplo.test', 'x', now())"
+                ),
+                {"t": tenant_id},
+            ),
+        )
+    )
+
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0033_aviso_de_ia")))
+    accepted = "SELECT ai_notice_version, ai_notice_accepted_at FROM users"
+    # Quien ya tenía cuenta no ha aceptado nada.
+    assert asyncio.run(_owner_sql(db, (accepted, {}))) == [(None, None)]
+    with pytest.raises(DBAPIError, match="ck_users_ai_notice"):
+        asyncio.run(_owner_sql(db, ("UPDATE users SET ai_notice_version = '2026-12-27'", {})))
+    both = "UPDATE users SET ai_notice_version = '2026-12-27', ai_notice_accepted_at = now()"
+    asyncio.run(_owner_sql(db, (both, {})))
+
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0032_consultas_de_compras")))
+    columns = (
+        "SELECT count(*) FROM information_schema.columns "
+        "WHERE table_name = 'users' AND column_name LIKE 'ai_notice%'"
+    )
+    assert asyncio.run(_owner_sql(db, (columns, {}))) == [(0,)]
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))

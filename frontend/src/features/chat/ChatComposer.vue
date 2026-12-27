@@ -51,39 +51,44 @@ defineExpose({
 </script>
 
 <template>
-  <form
-    ref="form"
-    class="flex items-end gap-2 border-t border-border bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-[480px]:flex-wrap sm:px-6"
-    @submit.prevent="emit('submit')"
-    @keydown.esc="emit('cancelVoice')"
+  <div
+    class="flex flex-col gap-1 border-t border-border bg-surface px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-3 sm:px-6"
   >
-    <div v-if="showAttach || showMic" class="flex items-center gap-2 max-[480px]:basis-full">
-      <AttachButton v-if="showAttach" :disabled="voice.phase !== 'idle'" />
-      <VoiceButton v-if="showMic" ref="mic" :phase="voice.phase" @press="emit('pressMic')" />
-    </div>
-    <!-- Mientras se dicta, la franja ocupa el sitio del campo; el borrador no se pierde. -->
-    <VoiceStrip
-      v-if="voice.active"
-      :phase="voice.phase"
-      :elapsed="voice.elapsed"
-      :remaining="voice.remaining"
-      :slow="voice.slow"
-      @cancel="emit('cancelVoice')"
-    />
-    <template v-else>
-      <div class="min-w-0 flex-1">
-        <BaseField
-          v-model="draft"
-          :label="t('chat.input')"
-          :placeholder="placeholder"
-          autocomplete="off"
-          :disabled="blocked"
-          :describedby="blocked ? 'chat-notice' : undefined"
-        />
+    <form
+      ref="form"
+      class="flex items-end gap-2 max-[480px]:flex-wrap"
+      @submit.prevent="emit('submit')"
+      @keydown.esc="emit('cancelVoice')"
+    >
+      <div v-if="showAttach || showMic" class="flex items-center gap-2 max-[480px]:basis-full">
+        <AttachButton v-if="showAttach" :disabled="voice.phase !== 'idle'" />
+        <VoiceButton v-if="showMic" ref="mic" :phase="voice.phase" @press="emit('pressMic')" />
       </div>
-      <BaseButton type="submit" size="lg" :loading="sending" :disabled="blocked">
-        {{ sending ? t("chat.sending") : t("chat.send") }}
-      </BaseButton>
-    </template>
-  </form>
+      <!-- Mientras se dicta, la franja ocupa el sitio del campo; el borrador no se pierde. -->
+      <VoiceStrip
+        v-if="voice.active"
+        :phase="voice.phase"
+        :elapsed="voice.elapsed"
+        :remaining="voice.remaining"
+        :slow="voice.slow"
+        @cancel="emit('cancelVoice')"
+      />
+      <template v-else>
+        <div class="min-w-0 flex-1">
+          <BaseField
+            v-model="draft"
+            :label="t('chat.input')"
+            :placeholder="placeholder"
+            autocomplete="off"
+            :disabled="blocked"
+            :describedby="blocked ? 'chat-notice' : undefined"
+          />
+        </div>
+        <BaseButton type="submit" size="lg" :loading="sending" :disabled="blocked">
+          {{ sending ? t("chat.sending") : t("chat.send") }}
+        </BaseButton>
+      </template>
+    </form>
+    <p class="text-center text-sm text-muted">{{ t("chat.aiLine") }}</p>
+  </div>
 </template>

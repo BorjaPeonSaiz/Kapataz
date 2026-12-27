@@ -105,6 +105,7 @@ def test_me_con_sesion_devuelve_usuario_y_cuenta():
         "space",
         "demo_available",
         "can_issue",
+        "ai_notice",
     }
     assert body["email"] == EMAIL
 

@@ -7,6 +7,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kapataz.domain.accounts.ai_notice import AiNoticeAcceptance
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import EmailAlreadyRegisteredError, TenantAlreadyExistsError
 from kapataz.domain.accounts.model import (
@@ -108,6 +109,19 @@ class SqlAccountRepository:
             update(UserRow)
             .where(UserRow.id == user_id)
             .values(email_verified_at=func.coalesce(UserRow.email_verified_at, at))
+        )
+
+    async def accept_ai_notice(self, user_id: UserId, acceptance: AiNoticeAcceptance) -> None:
+        await self._session.execute(
+            update(UserRow)
+            .where(
+                UserRow.id == user_id,
+                UserRow.ai_notice_version.is_distinct_from(acceptance.version),
+            )
+            .values(
+                ai_notice_version=acceptance.version,
+                ai_notice_accepted_at=acceptance.accepted_at,
+            )
         )
 
     async def add_email_verification(
@@ -239,6 +253,13 @@ def _to_email_verification(row: EmailVerificationRow) -> EmailVerification:
     )
 
 
+def _to_ai_notice(row: UserRow) -> AiNoticeAcceptance | None:
+    # Las dos columnas van juntas (CHECK de la migración 0033).
+    if row.ai_notice_version is None or row.ai_notice_accepted_at is None:
+        return None
+    return AiNoticeAcceptance(row.ai_notice_version, row.ai_notice_accepted_at)
+
+
 def _to_user(row: UserRow) -> User:
     return User(
         id=UserId(row.id),
@@ -247,6 +268,7 @@ def _to_user(row: UserRow) -> User:
         password_hash=row.password_hash,
         email_verified_at=row.email_verified_at,
         created_at=row.created_at,
+        ai_notice=_to_ai_notice(row),
     )
 
 

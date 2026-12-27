@@ -4,12 +4,14 @@ import catalog from "./catalog";
 import invoices from "./invoices";
 import profile from "./profile";
 import purchases from "./purchases";
+import settings from "./settings";
 
 export default {
   quotes,
   catalog,
   invoices,
   purchases,
+  ...settings,
   ...profile,
   app: {
     name: "Kapataz",
@@ -23,7 +25,12 @@ export default {
       purchases: "Compras",
       more: "Más",
       moreLabel: "Más secciones",
+      account: "Cuenta",
+      catalog: "Catálogo",
       profile: "Mis datos",
+      settings: "Ajustes",
+      logout: "Cerrar sesión",
+      loggingOut: "Cerrando sesión…",
     },
   },
   common: {
@@ -128,6 +135,8 @@ export default {
       spaceChanged:
         "Has entrado o salido de la demostración en otra pestaña. Recarga esta para seguir. No se ha guardado nada.",
       demoUnavailable: "Todavía no hay datos de ejemplo en tu cuenta.",
+      aiNoticePending: "Antes de usar la IA tienes que aceptar cómo la usa Kapataz.",
+      aiNoticeChanged: "Ha cambiado cómo usa Kapataz la IA. Recarga la página para leerlo.",
       issueOnlyInDemo:
         "Todavía no se pueden emitir facturas reales con Kapataz. Puedes probarlo en la demostración.",
       dataModified: "Estos datos han cambiado en otro sitio. Carga lo último para seguir editando.",
@@ -230,12 +239,11 @@ export default {
   },
   chat: {
     title: "Asistente",
-    logout: "Cerrar sesión",
-    logoutWorking: "Cerrando sesión…",
     log: "Conversación con el asistente",
     empty: "Escribe lo que necesitas. Por ejemplo: «¿Cuánto me debe Ana Gil?»",
     input: "Tu mensaje",
     placeholder: "Escribe tu mensaje…",
+    aiLine: "Responde una IA. Revisa lo importante.",
     send: "Enviar",
     sending: "Enviando…",
     you: "Tú",
@@ -563,9 +571,10 @@ export default {
       tooMuch: "La subida es demasiado grande. Sube menos documentos a la vez.",
       summary: "Subidos {imported}, repetidos {duplicates}, rechazados {rejected}.",
       dismiss: "Cerrar el resultado de la subida",
-      // Propuesta (P5): aviso fijo, no se guarda que la persona lo haya aceptado.
+      aiDeclined:
+        "No se ha subido nada: antes tienes que aceptar cómo usa Kapataz la IA. Vuelve a elegir los ficheros cuando quieras.",
       aiNotice:
-        "Para leer los documentos, Kapataz envía a Claude (IA de Anthropic) su texto con los datos personales sustituidos. El PDF y las fotos no salen de nuestros servidores.",
+        "Para leer los documentos, Kapataz envía a Claude (IA de Anthropic) su texto, tras sustituir los datos personales que reconoce. El PDF y las fotos no salen de nuestros servidores.",
       reviewCount: "1 aviso | {count} avisos",
     },
     photos: {
