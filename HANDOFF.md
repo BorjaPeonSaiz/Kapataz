@@ -42,8 +42,9 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Bloque 10** (frontend completo, PWA y preparación de producción; plan maestro, §7), en sesión nueva y en rama nueva desde `main`: empezar por repartirlo en fases. Una de ellas es la de los catálogos cortos de proveedor, aprobada por Borja el 27/12/2026 (`docs/pendientes.md`, «Catálogos de proveedor»): su primer paso es cambiar RF-IN-02, RF-CM-04 y ADR-036. El Bloque 9b está integrado, con su cierre documental (PR #29, `15316e3`).
-2. No hay decisiones que esperen a Borja.
+1. **Bloque 10, fase 1** (especificación, ADR, modelo de amenazas y diseño de pantallas en `docs/11-diseno-cuenta-y-plataforma.md`), en sesión nueva y en la rama `bloque-10-fase-1-especificacion`. La propuesta `docs/propuestas/04-bloque-10-cuenta-pwa-y-produccion.md` está aprobada por Borja el 27/12/2026 (D1 a D12, con las dependencias de D11): las 20 fases están en su §4, el reparto de `docs/pendientes.md` en §5 y los documentos que cambia la fase 1 en §6.
+2. La propuesta se integra en `main` con el PR de la rama `docs/propuesta-bloque-10` (Borja lo pidió el 27/12/2026). La rama de la fase 1 sale de `main`. El push y el PR de cada fase siguen esperando su permiso.
+3. **Espera a Borja**, sin bloquear la fase 1: antes de la fase 10, una cuenta de Stripe en modo de pruebas con PayPal activado (comprobar en su panel que admite cobros recurrentes en una cuenta española); antes de la fase 20, un Android y un iPhone.
 
 ## Pendiente
 
