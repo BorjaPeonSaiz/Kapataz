@@ -108,13 +108,23 @@ De las revisiones de la fase 6 del Bloque 9b (27/12/2026), anteriores a la fase:
 
 ## Catálogos de proveedor, sin bloque asignado (Borja, 27/12/2026)
 
-Borja pide que se acepten también los catálogos de proveedor. Falta fijar el tamaño y el formato, y con eso se redacta la propuesta de cambio de RF-IN-02 y ADR-036 para que la apruebe. Lo que hay hoy, leído en el código y sin probar con un catálogo:
+Borja, 27/12/2026: se aceptan los catálogos cortos en PDF, con un aviso si pasan del máximo de páginas. Los completos de distribuidor (miles de artículos, Excel o CSV) quedan fuera por ahora. Lo que hay hoy, leído en el código y sin probar con un catálogo:
 
 - Una tarifa corta en PDF ya entra como `oferta_proveedor`. La clasificación no nombra los catálogos.
 - Topes: 50 páginas por PDF, 60 000 caracteres por documento (unas diez páginas densas; por encima falla con `too_large`) y 500 líneas. La salida de la extracción, de 16 000 tokens y el doble en el reintento, se agota antes: a unos 150 tokens por línea, entre 100 y 200 líneas.
 - Una oferta exige fecha para confirmarse, y un catálogo puede no llevarla.
 - `precio_de_coste` enseña el último precio de cada proveedor y unidad, sea pagado u oferta: un catálogo más reciente que la última factura taparía el precio pagado. Hay que decidir si se enseñan los dos.
 - Las muestras de ofertas son de una página: harían falta catálogos sintéticos y su medida.
+
+**Propuesta, por aprobar por Borja** (cambia RF-IN-02, RF-CM-04 y ADR-036; no se programa antes):
+
+1. **RF-IN-02:** el catálogo entra en la misma clase que el presupuesto y la tarifa (`oferta_proveedor`), sin clase nueva.
+2. **Máximo de 10 páginas** para los documentos de esa clase. Facturas y albaranes siguen como hoy.
+3. **Aviso al pasarse**, en la fila y en el detalle: «Este catálogo tiene 24 páginas y el máximo son 10. Sube solo las páginas que te interesen.» Se da tras clasificar, sin pagar la extracción. Si pasa de 60 000 caracteres o de 50 páginas, falla antes de clasificar y no se sabe que es un catálogo: sale el aviso general, que se cambia para decir también que se suban menos páginas.
+4. **Extracción por partes**, para que quepan las líneas de 10 páginas, con el tope actual de 500 líneas y su propio aviso. Se revisa el coste con ADR-028.
+5. **Sin fecha impresa**, el documento va a revisión y la pone el usuario. La regla no cambia.
+6. **RF-CM-04 y ADR-036 (D5):** `precio_de_coste` enseña, por proveedor y unidad, el último precio pagado y el último de oferta, en lugar de solo el más reciente.
+7. **Cuándo:** una fase propia al repartir el Bloque 10, con catálogos sintéticos de varias páginas en `samples/purchases/`.
 
 ## Bloque 11 (pulido y portafolio)
 
