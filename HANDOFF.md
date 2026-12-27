@@ -44,7 +44,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 1. **Bloque 10** (frontend completo, PWA y preparación de producción; plan maestro, §7), en sesión nueva y en rama nueva desde `main`: empezar por repartirlo en fases. El cierre documental del Bloque 9b va en el PR #29.
 2. **Decisión que espera a Borja:**
-   - Si la demo necesita ofertas. Hoy tiene por oficio una factura y un albarán sin valorar, así que `precio_de_coste` solo enseña precios pagados.
+   - Qué catálogos de proveedor se aceptan (tamaño y formato). Borja los pidió el 27/12/2026, junto con ofertas en la demo; las dos cosas están en `docs/pendientes.md`.
 
 ## Pendiente
 

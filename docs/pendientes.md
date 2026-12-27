@@ -11,6 +11,7 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 
 - `gen_synthetic` exporta el contenido de la demo a un JSON empaquetado con la app y un adaptador lo carga sin Faker (Borja, 20/11/2026).
 - El endpoint. Además de `LoadDemoSpace`, tiene que llamar a `issue_demo_billing` (`tools/seed_demo.py`), que emite las facturas de la serie `FK` y registra sus cobros, cada factura en su propia transacción, porque el trigger admite una sola emisión por transacción. Si una emisión falla, el espacio queda cargado sin parte de la facturación; la función de vaciado tiene que poder borrar también las emitidas de una demo (RN-13). Origen: fase 2.3 del Bloque 6, `qa-testing`, 08/12/2026.
+- La demo lleva ofertas de proveedor (Borja, 27/12/2026). Hoy carga por oficio una factura y un albarán sin valorar (`tools/demo_history.py`), así que `precio_de_coste` solo enseña precios pagados. Punto de partida: los presupuestos y tarifas de `samples/purchases/`, que la demo no lee.
 - La función de vaciado: borra todo lo ligado al id (ficheros, `audit_events`, cola); `professional.tenant_id` no tiene `ON DELETE CASCADE`.
 - Espacio de demostración (RN-13): los triggers impiden borrar sus facturas emitidas; la función de mantenimiento necesitará una excepción controlada.
 - Los fragmentos de las facturas de la demo se enlazan sin clave foránea (ADR-007, «Bloque 8»): la función de vaciado los borra aparte.
@@ -104,6 +105,16 @@ De las revisiones de la fase 6 del Bloque 9b (27/12/2026), anteriores a la fase:
 
 - `total_facturado` con `agrupar_por=cliente` no tiene tope de grupos. Ponerle el de `total_comprado` (50 y aviso).
 - `precio_habitual` no encuentra un concepto cuya marca se ha seudonimizado como nombre. Restituirlo como en `precio_de_coste`.
+
+## Catálogos de proveedor, sin bloque asignado (Borja, 27/12/2026)
+
+Borja pide que se acepten también los catálogos de proveedor. Falta fijar el tamaño y el formato, y con eso se redacta la propuesta de cambio de RF-IN-02 y ADR-036 para que la apruebe. Lo que hay hoy, leído en el código y sin probar con un catálogo:
+
+- Una tarifa corta en PDF ya entra como `oferta_proveedor`. La clasificación no nombra los catálogos.
+- Topes: 50 páginas por PDF, 60 000 caracteres por documento (unas diez páginas densas; por encima falla con `too_large`) y 500 líneas. La salida de la extracción, de 16 000 tokens y el doble en el reintento, se agota antes: a unos 150 tokens por línea, entre 100 y 200 líneas.
+- Una oferta exige fecha para confirmarse, y un catálogo puede no llevarla.
+- `precio_de_coste` enseña el último precio de cada proveedor y unidad, sea pagado u oferta: un catálogo más reciente que la última factura taparía el precio pagado. Hay que decidir si se enseñan los dos.
+- Las muestras de ofertas son de una página: harían falta catálogos sintéticos y su medida.
 
 ## Bloque 11 (pulido y portafolio)
 
