@@ -275,6 +275,19 @@ describe("PhotoSheet: que las fotos no se pierdan ni cambien de manos", () => {
 
     void router.push("/");
     await flushPromises();
+    // Mientras se suben, no se sale: si falla, las fotos solo están aquí.
+    await press("Seguir con ellas");
+    let fail!: (reason: unknown) => void;
+    api.uploadPhotos.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    await press("Subir documento");
+    await router.push("/");
+    expect(router.currentRoute.value.path).toBe("/documentos");
+    fail(new TypeError("fetch failed"));
+    await flushPromises();
+    expect(wrapper.findAll("img")).toHaveLength(1);
+
+    void router.push("/");
+    await flushPromises();
     await press("Descartar");
     expect(router.currentRoute.value.path).toBe("/");
   });

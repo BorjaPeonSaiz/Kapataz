@@ -354,6 +354,7 @@ source_modules = [
     "kapataz.infrastructure.export",
     "kapataz.domain.billing",
     "kapataz.domain.catalog",
+    "kapataz.application.use_cases.catalog",
     "kapataz.application.use_cases.commercial_document",
     "kapataz.application.use_cases.issue_invoice",
     "kapataz.application.use_cases.invoices",
@@ -367,6 +368,10 @@ source_modules = [
     "kapataz.api.schemas.invoice_mapping",
     "kapataz.api.schemas.quotes",
     "kapataz.api.schemas.quote_mapping",
+    "kapataz.infrastructure.persistence.billing_queries",
+    "kapataz.infrastructure.persistence.invoice_book",
+    "kapataz.infrastructure.persistence.invoice_repository",
+    "kapataz.infrastructure.persistence.quote_repository",
 ]
 forbidden_modules = ["kapataz.domain.purchases"]
 

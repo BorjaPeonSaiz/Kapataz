@@ -80,7 +80,7 @@ No lo decide solo el clasificador. Una función pura del dominio (`domain/docume
 - **Un abono no es un precio:** una línea con el precio o el importe en negativo no fija el precio de coste.
 - **«El mismo concepto»:** la misma regla que el precio habitual (ADR-023, «Cierre en el Bloque 7»): las líneas que contienen todas las palabras pedidas, con la búsqueda de texto en español sin acentos. Si se pide por referencia de artículo, la referencia exacta.
 - **No se guarda:** se calcula al consultar, así que excluir un documento lo retira en la misma transacción (RN-08).
-- **Interno (RN-15):** solo lo devuelven la herramienta `precio_de_coste` y la pantalla de compras. Ningún renderizador de PDF ni esquema de presupuesto o factura lo recibe. El editor de presupuestos no lo enseña hasta después de la 1.0.0 (D6).
+- **Interno (RN-15):** solo lo devuelve la herramienta `precio_de_coste`, en el chat. Ningún renderizador de PDF ni esquema de presupuesto o factura lo recibe. El editor de presupuestos no lo enseña hasta después de la 1.0.0 (D6).
 
 ### Total comprado (RN-16)
 
@@ -147,6 +147,13 @@ Concreta la decisión sin cambiarla:
 - **Datos ocultos en la búsqueda:** si `concepto` llega con un seudónimo de nombre, se restituye. Una referencia de artículo con forma de teléfono o de NIF no se restituye (P-06): la herramienta dice que no puede buscarla, en vez de responder que no hay compras.
 - **Sospechosos:** un proveedor cuenta como sospechoso si alguna de sus compras lo es, como los clientes. Tras un resultado así no se propone nada en la conversación (ADR-019).
 - **Fuentes en el chat:** una compra enlaza a su documento con su clase, su proveedor y la insignia «Compra» (`docs/06`, CA-CH-24b).
+
+## Lo que fijó la fase 7
+
+Concreta la decisión sin cambiarla:
+
+- **Red de textos de una propuesta (RN-15; S9b-41, R9b-56):** un precio de coste del turno también se reconoce redondeado a dos o tres decimales, pegado a otra cosa («PVP12,50», «3x12,50») o con apóstrofo decimal («12'50»). Una cifra seguida de una medida (mm, cm, W, kW o %) no se toma por un precio: «tubo de 20 mm» entra aunque el tubo cueste 20 €. **Límites que se suman a los de la fase 6:** no detecta un precio en céntimos («85 céntimos»), con otro redondeo, ni una cifra de `total_comprado` sin moneda.
+- **Barrera de las tablas (S9b-42):** el contrato de import-linter incluye el catálogo y la persistencia de ventas, y una prueba estructural (`test_compras_separadas_de_las_ventas.py`) comprueba que solo los módulos de compras usan sus tablas, porque el contrato no ve ni las filas ni el SQL de texto.
 
 ## Verificación
 

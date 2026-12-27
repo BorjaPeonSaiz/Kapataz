@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from typing import Final
 
 from kapataz.application.agent.executors import ToolContext
-from kapataz.application.agent.figures import CLOSE, OPEN, amounts_in, user_amounts
+from kapataz.application.agent.figures import CLOSE, OPEN, amounts_in, prices_in
 from kapataz.application.agent.results import ToolExecutionError
 from kapataz.application.ports.pseudonymizer import ALIAS_PATTERN
 
@@ -34,11 +34,12 @@ def reject_amounts(context: ToolContext, texts: Iterable[str | None]) -> None:
     """Ni un marcador de cifra ni un importe que no haya escrito el autónomo.
 
     Una cifra sin moneda solo se rechaza si es un precio de coste que ha salido
-    en este turno: «cable de 2,5 mm» es un concepto normal.
+    en este turno, también redondeado. Una medida no lo es, aunque coincida:
+    «tubo de 20 mm» es un concepto normal.
     """
     for text in texts:
         if not text:
             continue
-        amounts = amounts_in(text) | (user_amounts(text) & context.cost_prices)
+        amounts = amounts_in(text) | prices_in(text, context.cost_prices)
         if OPEN in text or CLOSE in text or amounts - context.user_amounts:
             raise ToolExecutionError(AMOUNT_IN_TEXT)

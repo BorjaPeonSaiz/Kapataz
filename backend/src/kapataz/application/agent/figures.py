@@ -44,7 +44,7 @@ la evaluación (docs/04).
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Final
 
 from kapataz.domain.billing.money import Money
@@ -177,6 +177,32 @@ def user_amounts(text: str) -> frozenset[Decimal]:
         if (value := parse_amount(match.group("number"))) is not None:
             found.add(abs(value))
     return frozenset(found)
+
+
+# Para buscar un precio de coste vale cualquier cifra, también pegada a otra cosa o
+# con apóstrofo decimal («PVP12,50», «3x12'50»), salvo una medida («20 mm»).
+_APOSTROPHES = "'\N{RIGHT SINGLE QUOTATION MARK}"
+_SQUARED = "\N{SUPERSCRIPT TWO}"
+_LOOSE_NUMBER = re.compile(
+    rf"(?P<number>[0-9]++(?:[.,{_APOSTROPHES}][0-9]++)*+)"
+    rf"(?!{_SPACE}?(?:%|(?i:mm|cm|kw|w)(?![^\W\d_{_SQUARED}])))"
+)
+_ROUNDINGS = (Decimal("0.001"), Decimal("0.01"))
+
+
+def prices_in(text: str, prices: Iterable[Decimal]) -> frozenset[Decimal]:
+    """Las cifras de ``text`` que son uno de ``prices``, exacto o redondeado a 2 o 3 decimales."""
+    wanted = {
+        value
+        for price in prices
+        for value in (price, *(price.quantize(step, ROUND_HALF_UP) for step in _ROUNDINGS))
+        if value
+    }
+    written = (
+        parse_amount(re.sub(f"[{_APOSTROPHES}]", ",", match.group("number")))
+        for match in _LOOSE_NUMBER.finditer(text)
+    )
+    return frozenset(value for value in written if value in wanted)
 
 
 class FigureBook:
