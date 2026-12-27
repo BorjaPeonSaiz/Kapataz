@@ -42,9 +42,8 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Bloque 10** (frontend completo, PWA y preparación de producción; plan maestro, §7), en sesión nueva y en rama nueva desde `main`: empezar por repartirlo en fases. El cierre documental del Bloque 9b va en el PR #29.
-2. **Decisión que espera a Borja:**
-   - Aprobar la propuesta de los catálogos cortos de proveedor (`docs/pendientes.md`, «Catálogos de proveedor»). Cambia RF-IN-02, RF-CM-04 y ADR-036.
+1. **Bloque 10** (frontend completo, PWA y preparación de producción; plan maestro, §7), en sesión nueva y en rama nueva desde `main`: empezar por repartirlo en fases. Una de ellas es la de los catálogos cortos de proveedor, aprobada por Borja el 27/12/2026 (`docs/pendientes.md`, «Catálogos de proveedor»): su primer paso es cambiar RF-IN-02, RF-CM-04 y ADR-036. El Bloque 9b está integrado, con su cierre documental (PR #29, `15316e3`).
+2. No hay decisiones que esperen a Borja.
 
 ## Pendiente
 

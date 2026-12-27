@@ -106,17 +106,17 @@ De las revisiones de la fase 6 del Bloque 9b (27/12/2026), anteriores a la fase:
 - `total_facturado` con `agrupar_por=cliente` no tiene tope de grupos. Ponerle el de `total_comprado` (50 y aviso).
 - `precio_habitual` no encuentra un concepto cuya marca se ha seudonimizado como nombre. Restituirlo como en `precio_de_coste`.
 
-## Catálogos de proveedor, sin bloque asignado (Borja, 27/12/2026)
+## Catálogos de proveedor (Bloque 10, en una fase propia; Borja, 27/12/2026)
 
 Borja, 27/12/2026: se aceptan los catálogos cortos en PDF, con un aviso si pasan del máximo de páginas. Los completos de distribuidor (miles de artículos, Excel o CSV) quedan fuera por ahora. Lo que hay hoy, leído en el código y sin probar con un catálogo:
 
 - Una tarifa corta en PDF ya entra como `oferta_proveedor`. La clasificación no nombra los catálogos.
 - Topes: 50 páginas por PDF, 60 000 caracteres por documento (unas diez páginas densas; por encima falla con `too_large`) y 500 líneas. La salida de la extracción, de 16 000 tokens y el doble en el reintento, se agota antes: a unos 150 tokens por línea, entre 100 y 200 líneas.
 - Una oferta exige fecha para confirmarse, y un catálogo puede no llevarla.
-- `precio_de_coste` enseña el último precio de cada proveedor y unidad, sea pagado u oferta: un catálogo más reciente que la última factura taparía el precio pagado. Hay que decidir si se enseñan los dos.
+- `precio_de_coste` enseña el último precio de cada proveedor y unidad, sea pagado u oferta: un catálogo más reciente que la última factura taparía el precio pagado (lo resuelve el punto 6).
 - Las muestras de ofertas son de una página: harían falta catálogos sintéticos y su medida.
 
-**Propuesta, por aprobar por Borja** (cambia RF-IN-02, RF-CM-04 y ADR-036; no se programa antes):
+**Aprobado por Borja el 27/12/2026.** Cambia RF-IN-02, RF-CM-04 y ADR-036: el primer paso de la fase es llevarlo a esos documentos, en un commit propio.
 
 1. **RF-IN-02:** el catálogo entra en la misma clase que el presupuesto y la tarifa (`oferta_proveedor`), sin clase nueva.
 2. **Máximo de 10 páginas** para los documentos de esa clase. Facturas y albaranes siguen como hoy.
