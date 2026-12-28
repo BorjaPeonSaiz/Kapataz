@@ -4,9 +4,9 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso, fase 3 de 20 terminada, con el PR abierto y sin integrar.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso, fase 3 de 20 integrada. La siguiente es la 3b.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
-**Meta: el cierre de portafolio**, en local y sin servidor. Orden: 3, 3b (Playwright), 4, 5, 8 reducida, 9, 14, 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
+**Meta: el cierre de portafolio**, en local y sin servidor. Orden: 3b (Playwright), 4, 5, 8 reducida, 9, 14, 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
 
 | Bloque | PR y commit en `main` | Dónde está el detalle |
 |---|---|---|
@@ -19,7 +19,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 9b, fotos y compras | #22 a #28 (`07b384c`) | `docs/10`; ADR-036 |
 | 10, fase 1, especificación | #32 (`53df611`) | `docs/11`; ADR-038 y 039 |
 | 10, fase 2, menú y Ajustes | #33 (`34428a5`) | `docs/11` §3 |
-| 10, fase 3, acceso | PR abierto, rama `bloque-10-fase-3-acceso` | `docs/11` §5; ADR-025 y 026 |
+| 10, fase 3, acceso | #34 (`63ccc10`) | `docs/11` §5; ADR-025 y 026 |
 
 Última verificación completa (fase 3, 28/12/2026): 6313 pruebas con PostgreSQL (22 saltadas), 1076 del frontend, cobertura de `domain/` del 99 % y job de seguridad en verde.
 
@@ -30,15 +30,12 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Integrar la fase 3 (acceso).** PR abierto el 28/12/2026 con permiso de Borja (`gh pr list`). La integración espera el CI en verde y su permiso expreso.
-   - **Decidido al construirla:** la cuenta nace al verificar el email; el fallo se apunta antes de calcular Argon2 y se quita si la contraseña era buena; IPv6 se cuenta por /64; cambiar la contraseña anula los enlaces de recuperación; el correo escrito no va en la dirección. La casilla de las condiciones queda para la fase 11.
-   - **Revisiones:** `/code-review` (5 hallazgos), `seguridad-ia` (S10-30 a S10-33) y `revisor-codigo` (R10-25 a R10-33), corregidos. Borja aprobó el 28/12/2026 pasar las pruebas del límite de intentos a RF-AC-01 (R10-28, hecho) y la mejora de S10-32, para la fase 4.
-   - **Prueba manual:** sin hacer por Borja. El hilo principal recorrió la API real con el worker y un buzón simulado; las pantallas solo las cubren las pruebas automáticas.
-2. **Después de la fase 3, la 3b:** `@playwright/test` con cuatro recorridos (entrar, chat, presupuesto y factura) e IA simulada. Propuesta 05, G6, y ADR-027.
-3. **En la fase 4, además:** el límite de intentos por email no cuenta en un dispositivo que ya entró bien, con una cookie firmada (S10-32; ADR-025, «Precisiones de la fase 3»).
+1. **Fase 3b, Playwright**, en la rama `bloque-10-fase-3b-playwright`, ya creada desde `main`: `@playwright/test` con cuatro recorridos (entrar, chat, presupuesto y factura) e IA simulada. Propuesta 05, G6, y ADR-027.
+2. **En la fase 4, además:** el límite de intentos por email no cuenta en un dispositivo que ya entró bien, con una cookie firmada (S10-32; ADR-025, «Precisiones de la fase 3»). Al completar RF-AC-02, quitarlo de `PARTIAL_COVERAGE` (`tools/traceability.py`) y de su prueba.
 
 ## Espera a Borja
 
+- **Prueba manual de la fase 3 (acceso):** Borja pidió integrar sin decir si la había hecho, y en el PR consta «Sin hacer». Que se sepa, nadie ha visto esas pantallas en un navegador (registro, verificación, recuperación y Ajustes › Seguridad). El entorno de prueba usa el contenedor `kapataz-prueba` y los puertos 8010 y 8011; se para al terminar.
 - El texto del aviso de IA (`docs/02`, «Microcopias clave»), que cambió con la revisión de seguridad y también tiene que ver el abogado.
 - Ya después del cierre de portafolio, antes de la fase 10, una cuenta de Stripe en modo de pruebas con PayPal activado (comprobar en su panel que admite cobros recurrentes en una cuenta española). Antes de la fase 20, un Android y un iPhone.
 
