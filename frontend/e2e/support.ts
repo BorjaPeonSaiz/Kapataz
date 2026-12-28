@@ -54,6 +54,11 @@ export async function emailedLink(request: APIRequestContext, address: string): 
   return link!;
 }
 
+/** Un código de la app de códigos, a la hora del servidor. */
+export async function secondFactorCode(request: APIRequestContext, secret: string) {
+  return (await (await request.get(`${SUPPORT_URL}/codes/${secret}`)).json()) as string;
+}
+
 export async function logIn(page: Page, { email, password }: Credentials) {
   // El registro y la confirmación llevan las mismas etiquetas: hay que esperar a esta pantalla.
   await expect(page.getByRole("heading", { name: "Entra en Kapataz" })).toBeVisible();

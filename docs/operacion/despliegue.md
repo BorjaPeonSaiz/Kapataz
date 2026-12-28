@@ -85,7 +85,8 @@ chmod 600 .env
 
 Rellena `.env`:
 
-- Cada contraseña y la `SECRET_KEY` con `openssl rand -hex 32`. Solo letras y números: van dentro de URL, y Compose interpreta el carácter `$`.
+- Cada contraseña, y `SECRET_KEY`, `PENDING_ACTION_SECRET` y `SECOND_FACTOR_KEY`, con `openssl rand -hex 32`, todas distintas. Solo letras y números: van dentro de URL, y Compose interpreta el carácter `$`.
+- Copia `SECOND_FACTOR_KEY` fuera del servidor, separada de las copias de la base de datos (ADR-038). Si se pierde, nadie con la verificación en dos pasos puede entrar, ni con su app ni con sus códigos.
 - `FORWARDED_ALLOW_IPS` con la subred real de `kronoqr-app` (se espera `172.18.0.0/16`). El límite de intentos cuenta por IP (ADR-025): con un valor equivocado, todos los clientes comparten la del proxy y 30 fallos de cualquiera dejan sin entrar a todos durante 15 minutos. Nunca `*`, que deja a cualquiera inventarse la suya. Se comprueba con:
 
   ```sh
@@ -137,6 +138,16 @@ sh deploy/compose.sh run --rm kapataz-tools kapataz-admin create-user --email pe
 
 `kapataz-tools` solo está en `kapataz-internal`: llega a la base de datos, pero no a internet ni a `kronoqr-app`. Usa el rol de la app (`kapataz_app`), como la api; sin argumentos, muestra la ayuda de `kapataz-admin`. No ejecuta migraciones: eso es `kapataz-migrate`.
 
+### 4.6 Quitar el segundo factor a quien no puede entrar
+
+Solo si ha perdido el móvil y los códigos de recuperación (RF-AC-04, K6). **Comprueba antes quién lo pide**, por una vía distinta del email desde el que escribe: quien le haya robado el correo pediría lo mismo.
+
+```sh
+sh deploy/compose.sh run --rm kapataz-tools kapataz-admin remove-second-factor
+```
+
+Pide el email de la cuenta, avisa a su dueño y lo apunta en `platform_audit_events`. No cambia la contraseña.
+
 ## 5. Despliegue normal
 
 Antes de desplegar, en local:
@@ -146,6 +157,7 @@ Antes de desplegar, en local:
 3. Desde la 1.0.0, además, la migración se ha probado sobre una copia de producción restaurada en local (sección 7.3).
 4. Si el commit cambia la versión del aviso de IA (`AI_NOTICE_VERSION`), o es el primero que lo trae (migración 0033), no quedan documentos por leer: el aviso se comprueba al subirlos, así que los que ya están en la cola se enviarían a Claude sin haberlo aceptado (RNF-01).
 5. Si es el primer commit con el acceso nuevo (migración 0034), los emails de la cuenta los envía `kapataz-worker`: sin él no llega ningún enlace. Los enlaces de verificación ya enviados siguen valiendo, pero la página pide la contraseña del registro. La versión anterior no funciona con esta migración: volver a ella exige antes `alembic downgrade 0033_aviso_de_ia`, o registrarse y verificar fallan (entrar, no). Se acepta porque todavía no hay producción.
+6. Si es el primer commit con el segundo factor (migración 0035), `.env` lleva ya `SECOND_FACTOR_KEY`: sin ella la app no arranca.
 
 En el servidor:
 

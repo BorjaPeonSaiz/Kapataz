@@ -51,6 +51,7 @@ from tests.fakes.suspicious_sources import InMemorySuspiciousSources
 
 TEST_SECRET_KEY = "clave-de-pruebas-que-no-es-secreta-0123456789"  # gitleaks:allow (solo pruebas)
 TEST_PENDING_ACTION_SECRET = "firma-de-propuestas-de-pruebas-0123456789"  # gitleaks:allow
+TEST_SECOND_FACTOR_KEY = "cifrado-del-segundo-factor-de-pruebas-0123456789"  # gitleaks:allow
 STRONG_PASSWORD = "caballo-grapa-bateria-correcta"
 NO_STATIC_DIR = Path(__file__).parent / "_sin_build_de_vue"
 START = datetime(2026, 11, 12, 9, 0, tzinfo=UTC)
@@ -62,6 +63,7 @@ def make_settings(**overrides: Any) -> Settings:
         "database_url": "postgresql://kapataz_app:x@localhost:5432/kapataz",
         "secret_key": TEST_SECRET_KEY,
         "pending_action_secret": TEST_PENDING_ACTION_SECRET,
+        "second_factor_key": TEST_SECOND_FACTOR_KEY,
         "public_base_url": "https://kapataz.test",
         "llm_backend": "fake",
         "registration_open": True,

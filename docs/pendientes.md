@@ -40,7 +40,16 @@ Qué fase resuelve cada entrada, en la propuesta 04, §5; el orden de las fases,
   - sugerencias del catálogo (misma revisión de seguridad, observación): pueden salir de un documento marcado como sospechoso y aprobado, y el texto pierde esa marca. Valorar no sugerir conceptos de esos documentos.
   - validar el logotipo (formato, dimensiones y tamaño) cuando se pueda subir: hoy no hay pantalla que lo suba.
 - Reindexado de la búsqueda para todas las cuentas (`--all`; Bloque 5, decisión 9): necesita enumerar cuentas bajo RLS con una función `SECURITY DEFINER` de metadatos; confirmar que cabe en ADR-024. Lo mismo necesitará `kapataz-admin verify-billing-chain`, que desde la fase 2.9b del Bloque 8 verifica una cuenta por id, para correr de forma periódica sobre todas (Bloque 12, «Integridad visible»).
-- S10-32 (revisión de seguridad de la fase 3, `seguridad-ia`, 28/12/2026; aprobado por Borja ese día para la fase 4, en ADR-025): que el límite de intentos por email no cuente en un dispositivo que ya entró bien en esa cuenta, con una cookie firmada. Hoy se puede mantener a alguien sin entrar mientras dure el ataque.
+- De la fase 4 del Bloque 10 (sesiones y segundo factor, 28/12/2026):
+  - email de soporte: la app dice «Escríbenos» sin dirección, también a quien se queda sin móvil y sin códigos (K6). Borja tiene que elegirla antes de abrir la app a nadie;
+  - en la fase 5, con `kapataz_operator` (ADR-039): pasarle el permiso de `remove_second_factor`, que hoy tiene `kapataz_app`, y guardar el autor en `platform_audit_events`;
+  - purgar las sesiones cerradas y caducadas: hoy no se borran nunca, con su navegador y su sistema;
+  - en los textos legales (fase 11): la cookie que reconoce el dispositivo (`__Host-kapataz_device`, 90 días);
+  - S10-36 (`seguridad-ia`): el worker y `kapataz-tools` reciben `SECOND_FACTOR_KEY` sin usarla. Vaciarla ahí y exigirla solo en la api; con el servicio de `kapataz_operator`, en la fase 5;
+  - S10-37 (`seguridad-ia`): no hay forma de cambiar `SECOND_FACTOR_KEY` si se filtra sin dejar fuera a quien tenga segundo factor. Escribir el procedimiento, o admitir la anterior mientras se recifra;
+  - S10-38 (`seguridad-ia`; fase 18): restaurar una copia revive códigos de recuperación ya gastados. Recogerlo en el paso 6 de ADR-038, que pide aprobación de Borja;
+  - R10-39 (`revisor-codigo`, baja): `ReminderSheet.vue` copia al portapapeles sin `lib/clipboard.ts`, `download` vive en `features/quotes` y `ChangePassword` repite `SecondFactorCheck.confirm_password`;
+  - R10-40 (`revisor-codigo`, observación): cuentan como código fallado peticiones que no llegan a mirarlo (pestaña atrasada, entrada ya gastada).
 - Con el borrado de cuenta (RF-AC-06; misma revisión): las tareas de «correo» que agotan los reintentos se quedan en `procrastinate_jobs`, y las del aviso de contraseña cambiada llevan el UUID del usuario.
 - F-04: el límite de Argon2 (2 a la vez, 6 en espera) es por proceso; si hay varios workers de uvicorn, se multiplica.
 - Service worker de la PWA (volver a añadir `vite-plugin-pwa` sin cachear `/api`).
@@ -85,6 +94,8 @@ Propuestas de `docs/05-diseno-importacion.md` §11 que no entran en el Bloque 4:
 - **P3:** reintentar varios documentos a la vez, o reintentar solo los que fallaron por el límite de IA cuando este se renueve. Hoy se reintenta de uno en uno.
 - **P6:** número de documentos por estado en los filtros del listado.
 - **P7:** ver la extracción original junto a la corregida. No hace falta mientras nadie lo pida.
+
+**Otros modelos para leer documentos** (pregunta de Borja, 28/12/2026): comparar Claude con Amazon Ergo y DeepSeek V4 Pro en precio, velocidad y fiabilidad. Mirar también en qué país se procesan los datos, si hay contrato de encargado del tratamiento y si entrenan con ellos. «Amazon Ergo» está sin identificar: comprobar primero qué es. Cambiar de modelo pide un ADR, otro adaptador y repetir las evaluaciones, que son de pago.
 
 De la revisión de seguridad de la fase 3c del Bloque 9b (S9b-14, 26/12/2026): un PDF escaneado que agota los 60 s del OCR se repite hasta 5 veces, como cualquier fallo interno. Con las fotos ya no pasa. Valorar un motivo definitivo también para los escaneados; el tiempo de la tarea (ADR-026) acota cada intento.
 

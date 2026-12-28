@@ -7,6 +7,7 @@
 - **Modificado:** 2026-12-27. Límite de intentos, recuperación y segundo factor, en concreto (propuesta 04, aprobada por Borja). Ver «Precisiones del Bloque 10».
 - **Modificado:** 2026-12-28. Límite de intentos, recuperación y verificación, construidos (fase 3 del Bloque 10). Ver «Precisiones de la fase 3». La decisión no cambia.
 - **Modificado:** 2026-12-28. Aprobado por Borja: las pruebas del límite de intentos llevan RF-AC-01 y no RF-AC-02 (R10-28), y en la fase 4 el límite por email no contará en un dispositivo que ya entró bien (S10-32).
+- **Modificado:** 2026-12-28. Sesiones abiertas, segundo factor y dispositivo conocido, construidos (fase 4 del Bloque 10). Ver «Precisiones de la fase 4». La decisión no cambia.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-AC-01, RF-AC-02, RF-AC-03, RF-AC-04, RF-SA-01, RN-13, RNF-12
 
@@ -98,6 +99,19 @@ Se programan en las fases 3 y 4. Lo que lleva una **K** no venía en la propuest
 - **La limpieza pasa cada hora**, no cada día, para que las 24 horas lo sean de verdad.
 - **El plazo de un enlace cuenta desde que se envía**, no desde que se pide.
 
+### Precisiones de la fase 4 (28/12/2026)
+
+- **El segundo factor va en columnas de `users`**, no en una tabla: el secreto cifrado, cuándo se activó, el último paso usado y los resúmenes de los códigos de recuperación (migración 0035). Las tablas globales nuevas siguen siendo las de K16.
+- **El secreto se cifra con AES-GCM**, ligado al identificador del usuario: copiarlo a la fila de otro no sirve. La clave es `SECOND_FACTOR_KEY`, de 32 bytes o más y distinta de las demás. Es obligatoria en producción y se guarda también fuera del servidor (ADR-038). Los códigos de recuperación se resumen con HMAC y esa misma clave.
+- **Los códigos llevan sus propios contadores**, con los límites de la tabla: 5 fallos seguidos por cuenta e IP y 20 en una hora por cuenta, además del de la IP. Acertar la contraseña, recuperarla o usar un dispositivo conocido no los ponen a cero ni los saltan. Por eso una entrada con la contraseña buena sí pone a cero el contador de contraseñas, aunque falte el código: con los contadores aparte, quien sabe la contraseña no gana intentos de código. Precisa la frase «con segundo factor, solo cuenta como correcta al acertar también el código».
+- **Dispositivo conocido** (S10-32). Al completar una entrada, la cookie `__Host-kapataz_device` (90 días, `HttpOnly`) lo apunta. Va firmada con HMAC y ligada al email y a la contraseña, y no lleva ningún dato en claro. Al cambiar la contraseña dejan de valer todas, y el navegador desde el que se cambia recibe otra: así, quien supo la anterior no puede guardarse varias. En él, el límite por email no cuenta; en su lugar cuenta uno de ese dispositivo, con la misma regla. Los de IP, y de email e IP, siguen. Con la cookie robada solo se consiguen 20 intentos más por hora.
+- **El aviso de códigos fallados sale cada 5 en un día**, sumando los de la entrada y los de Ajustes. Empezar otra entrada, acertar o ir despacio no lo evitan.
+- **La sesión que había en ese navegador se cierra al completar la entrada**, no al acertar la contraseña.
+- **Activarlo y pedir códigos nuevos.** Activarlo exige un código de la app, porque demuestra que está bien puesta. Quitarlo y pedir códigos nuevos admiten también uno de recuperación. Activarlo no cierra las demás sesiones. Los tres salen en un email: quien sepa la contraseña de una cuenta sin segundo factor podría activarlo con su móvil y dejar fuera a su dueña.
+- **Un código que no vale responde 422**, no 401: la SPA trata el 401 como una sesión perdida.
+- **Quitarlo desde el servidor** (K6): `kapataz-admin remove-second-factor` pide el email por la entrada estándar, para que no quede en el historial. Llama a la función `remove_second_factor`, que lo quita y escribe `platform_audit_events` a la vez, y sale un email. Esa tabla nace aquí, mínima y solo de inserción; la fase 5 le añade el autor. Hasta que exista `kapataz_operator` (ADR-039), la función la ejecuta el rol de la aplicación.
+- **Las sesiones guardan el navegador y el sistema** de una lista cerrada. Lo que no está en ella sale como «Dispositivo desconocido».
+
 ## Consecuencias
 
 - **Positivas:**
@@ -119,8 +133,9 @@ Se programan en las fases 3 y 4. Lo que lleva una **K** no venía en la propuest
 - Argon2: `tests/unit/infrastructure/test_argon2_concurrencia.py` y `test_sin_sitio_para_calcular_la_contrasena_responde_429_con_retry_after`.
 - Enlace con contraseña: `test_secuestro_previo_la_cuenta_se_queda_con_la_contrasena_de_quien_verifica`.
 - Pruebas de cuentas del plan de verificación: email ya usado, email sin verificar, enlace caducado, contraseña débil, cierre remoto, caducidad, recuperación y TOTP.
+- Sesiones abiertas: `tests/e2e_api/test_sesiones_abiertas_api.py` (`req("RF-AC-02")`). Dispositivo conocido: `test_en_un_dispositivo_que_ya_entro_no_cuentan_los_fallos_de_otros`, `test_en_un_dispositivo_conocido_sus_fallos_cuentan_aparte` y `test_una_cookie_de_dispositivo_que_no_vale_no_salta_el_limite`.
 - Prueba de superadministración: sin TOTP no se entra (`req("RF-SA-01")`).
-- Segundo factor: la sesión a medias no abre ninguna ruta, un código no vale dos veces y recuperar la contraseña no lo desactiva (`req("RF-AC-04")`, `owasp("A07")`).
+- Segundo factor: la sesión a medias no abre ninguna ruta, un código no vale dos veces y recuperar la contraseña no lo desactiva (`req("RF-AC-04")`, `owasp("A07")`): `tests/e2e_api/test_segundo_factor_api.py`; con PostgreSQL y a la vez, `tests/integration/persistence/test_segundo_factor_sql.py`. `test_a07_nada_da_mas_intentos_de_codigo` recorre las formas de ganar intentos.
 - Límite de intentos: `tests/e2e_api/test_limite_de_intentos_api.py`, con sus reglas en `tests/unit/domain/test_limite_de_intentos.py`. Fallar desde una IP no bloquea a quien entra desde otra hasta el límite por email, y la respuesta es igual con un email sin cuenta (`owasp("A07")`).
 - Recuperar y cambiar la contraseña: `tests/e2e_api/test_contrasena_api.py`. A la vez y con PostgreSQL: `tests/integration/persistence/test_acceso_sql.py`.
 - Emails con el worker de verdad: `tests/integration/test_emails_por_la_cola.py`.

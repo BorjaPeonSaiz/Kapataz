@@ -6,6 +6,7 @@ import { createMemoryHistory, type Router } from "vue-router";
 const api = vi.hoisted(() => ({
   getRegistration: vi.fn(),
   logIn: vi.fn(),
+  logInWithCode: vi.fn(),
   register: vi.fn(),
   verifyEmail: vi.fn(),
   requestPasswordReset: vi.fn(),
@@ -122,7 +123,7 @@ describe("Acceso: demasiados intentos (docs/11 §5.3)", () => {
 describe("Acceso: entrar", () => {
   it("lleva al chat y olvida el correo escrito req('RF-AC-01')", async () => {
     const session = await open("/acceso");
-    api.logIn.mockResolvedValue(OK);
+    api.logIn.mockResolvedValue({ ok: true, data: "entered" });
     session.fetchMe = vi.fn(async () => {
       session.user = testUser();
       return true;
@@ -149,6 +150,77 @@ describe("Acceso: entrar", () => {
     await submit();
     expect(alertText()).toContain("No hay conexión.");
     expect(inactive("Entrar")).toBe(false);
+  });
+});
+
+describe("Acceso: el código (docs/11 §5.4)", () => {
+  async function askForCode() {
+    const session = await open("/acceso");
+    session.fetchMe = vi.fn(async () => {
+      session.user = testUser();
+      return true;
+    });
+    api.logIn.mockResolvedValue({ ok: true, data: "code" });
+    await field("Correo electrónico").setValue("ana@example.com");
+    await field("Contraseña").setValue("una-contrasena-larga");
+    await submit();
+    return session;
+  }
+
+  it("tras la contraseña pide el código, y sin él no se entra req('RF-AC-04')", async () => {
+    const session = await askForCode();
+    expect(session.fetchMe).not.toHaveBeenCalled();
+    expect(w.get("h1").text()).toBe("Escribe tu código");
+    const code = field("Código de 6 cifras");
+    expect(code.attributes("autocomplete")).toBe("one-time-code");
+    expect(code.attributes("inputmode")).toBe("numeric");
+    expect(document.activeElement).toBe(code.element);
+    expect(w.text()).toContain("Desde aquí no se puede entrar. Escríbenos");
+
+    await submit();
+    expect(api.logInWithCode).not.toHaveBeenCalled();
+    await code.setValue("123456");
+    api.logInWithCode.mockResolvedValue({ ok: true, data: { recovery_codes_left: null } });
+    await submit();
+    expect(api.logInWithCode).toHaveBeenCalledWith("123456");
+    await arrive("chat");
+    expect(typedEmail.value).toBe("");
+  });
+
+  it("un código malo se dice en su campo y se vacía req('RF-AC-04')", async () => {
+    await askForCode();
+    await field("Código de 6 cifras").setValue("000000");
+    api.logInWithCode.mockResolvedValue(fail("segundo-factor-incorrecto"));
+    await submit();
+    expect(field("Código de 6 cifras").attributes("aria-invalid")).toBe("true");
+    expect(field("Código de 6 cifras").element.value).toBe("");
+    expect(w.text()).toContain("Ese código no es correcto o ya se ha usado.");
+  });
+
+  it("si caduca, vuelve a la contraseña y lo dice req('RF-AC-04')", async () => {
+    await askForCode();
+    await field("Código de 6 cifras").setValue("123456");
+    api.logInWithCode.mockResolvedValue(fail("segundo-factor-caducado", 401));
+    await submit();
+    expect(alertText()).toBe(
+      "Se ha acabado el tiempo o los intentos. Vuelve a escribir tu contraseña.",
+    );
+    expect(document.activeElement).toBe(field("Contraseña").element);
+    expect(field("Correo electrónico").element.value).toBe("ana@example.com");
+    expect(field("Contraseña").element.value).toBe("");
+  });
+
+  it("con uno de recuperación dice cuántos quedan antes de seguir req('RF-AC-04')", async () => {
+    await askForCode();
+    await button("Usar un código de recuperación").trigger("click");
+    await flushPromises();
+    await field("Código de recuperación").setValue("ABCDE-FGHJK");
+    api.logInWithCode.mockResolvedValue({ ok: true, data: { recovery_codes_left: 1 } });
+    await submit();
+    expect(w.get("[role='status']").text()).toContain("Te queda 1");
+    expect(router.currentRoute.value.name).toBe("login");
+    await button("Continuar").trigger("click");
+    await arrive("chat");
   });
 });
 

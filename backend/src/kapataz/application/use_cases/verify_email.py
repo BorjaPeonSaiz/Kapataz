@@ -47,7 +47,7 @@ class VerifyEmail:
         ):
             raise InvalidVerificationLinkError("Enlace no válido.")
 
-        async with self._throttle.password_attempt(found.email, ip) as attempt:
+        async with self._throttle.attempt(found.email, ip) as attempt:
             matches = await self._hasher.verify(found.password_hash, password)
         if not matches:
             raise WrongRegistrationPasswordError("No es la contraseña de ese registro.")

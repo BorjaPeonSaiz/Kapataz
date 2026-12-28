@@ -1,21 +1,23 @@
-// Llamadas del acceso (docs/11 §5). Ninguna devuelve datos salvo `getRegistration`.
+// Llamadas del acceso (docs/11 §5). Casi ninguna devuelve datos.
 import { api } from "@/api/client";
-import { call, type ApiResult } from "@/api/result";
-
-/** Respuestas sin cuerpo: `call` espera datos, así que se da un `null` explícito. */
-function empty(run: () => Promise<{ error?: unknown; response: Response }>) {
-  return call<null>(async () => {
-    const { error, response } = await run();
-    return response.ok ? { response, data: null } : { response, error };
-  });
-}
+import { call, empty, type ApiResult } from "@/api/result";
 
 type Empty = Promise<ApiResult<null>>;
 
 export const getRegistration = () => call(() => api.GET("/api/auth/registration"));
 
-export const logIn = (email: string, password: string): Empty =>
-  empty(() => api.POST("/api/auth/login", { body: { email, password } }));
+/** `code`: la contraseña es buena y falta el código (202). `entered`: ya se está dentro. */
+export type LoginStep = "entered" | "code";
+
+export const logIn = (email: string, password: string): Promise<ApiResult<LoginStep>> =>
+  call<LoginStep>(async () => {
+    const { error, response } = await api.POST("/api/auth/login", { body: { email, password } });
+    if (!response.ok) return { response, error };
+    return { response, data: response.status === 202 ? "code" : "entered" };
+  });
+
+export const logInWithCode = (code: string) =>
+  call(() => api.POST("/api/auth/login/second-factor", { body: { code } }));
 
 export const register = (email: string, password: string): Empty =>
   empty(() => api.POST("/api/auth/register", { body: { email, password } }));

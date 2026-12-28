@@ -7,6 +7,7 @@ from typing import NewType, Self
 from uuid import UUID, uuid5
 
 from kapataz.domain.accounts.ai_notice import AiNoticeAcceptance
+from kapataz.domain.accounts.device import UNKNOWN_DEVICE, Device
 from kapataz.domain.accounts.errors import AiNoticePendingError, InvalidDemoParentError
 from kapataz.domain.redaction import email_repr, masked_repr, name_repr
 
@@ -120,6 +121,7 @@ class Session:
     expires_at: datetime
     revoked_at: datetime | None
     space: AccountSpace = AccountSpace.OWN
+    device: Device = UNKNOWN_DEVICE
 
     def is_active(self, now: datetime) -> bool:
         return self.revoked_at is None and now < self.expires_at

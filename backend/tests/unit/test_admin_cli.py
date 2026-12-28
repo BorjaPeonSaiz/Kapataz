@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from kapataz import admin_cli
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
+from kapataz.application.use_cases.admin.remove_second_factor import RemoveSecondFactor
 from kapataz.application.use_cases.admin.verify_billing_chain import VerifyBillingChain
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
 from kapataz.bootstrap import AdminContainer
@@ -22,6 +23,7 @@ from kapataz.infrastructure.embeddings.fake_embeddings import FakeEmbeddings
 from tests.billing_support import DirectIssue, add_customer, create_account, issuable_drafts
 from tests.documents_support import add_approved
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
+from tests.second_factor_support import activate, password_step
 from tests.support import START, STRONG_PASSWORD, fast_hasher, harness, make_settings
 
 if TYPE_CHECKING:
@@ -48,6 +50,7 @@ def memory(monkeypatch):
             create_courtesy_account=use_case,
             reindex_account=ReindexAccount(factory, index),
             verify_billing_chain=VerifyBillingChain(factory, FrozenClock(START)),
+            remove_second_factor=RemoveSecondFactor(factory),
             engine=cast("AsyncEngine", _NoEngine()),
         )
 
@@ -253,3 +256,45 @@ def test_crear_cuenta_con_un_error_de_la_base_de_datos_sale_sin_su_detalle(
     assert "No se ha creado la cuenta: error inesperado." in err
     assert LEAKED_NAME not in err
     assert LEAKED_TAX_ID not in err
+
+
+# ------------------------------------------------------------ remove-second-factor (RF-AC-04, K6)
+
+
+@pytest.mark.req("RF-AC-04")
+@pytest.mark.owasp("A09")
+def test_quita_el_segundo_factor_sin_escribir_el_email(memory, monkeypatch, capsys):
+    email = "ana@example.com"
+    with harness(uow_factory=memory) as h:
+        h.register_and_verify(email)
+        h.log_in(email)
+        activate(h)
+        assert password_step(h, email).status_code == 202
+
+        monkeypatch.setattr("sys.stdin", io.StringIO("Ana@Example.com \n"))
+        assert admin_cli.main(["remove-second-factor"]) == 0
+
+        output = capsys.readouterr()
+        assert "user_id=" in output.out
+        assert "example.com" not in (output.out + output.err).lower()
+        assert password_step(h, email).status_code == 204
+    assert [action for action, _ in memory.state.platform_audit.values()] == [
+        "second_factor_removed"
+    ]
+
+
+@pytest.mark.req("RF-AC-04")
+@pytest.mark.parametrize("email", ["nadie@example.com", "ana@example.com", "no-es-un-email", ""])
+def test_sin_segundo_factor_que_quitar_sale_con_error_y_no_apunta_nada(
+    memory, monkeypatch, capsys, email
+):
+    with harness(uow_factory=memory) as h:
+        h.register_and_verify("ana@example.com")
+    monkeypatch.setattr("sys.stdin", io.StringIO(f"{email}\n"))
+
+    assert admin_cli.main(["remove-second-factor"]) == 1
+
+    error = capsys.readouterr().err
+    assert "No se ha quitado el segundo factor" in error
+    assert "example.com" not in error
+    assert memory.state.platform_audit == {}

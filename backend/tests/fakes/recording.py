@@ -63,3 +63,19 @@ class RecordingEmail(FakeEmail):
     async def send_password_changed(self, to: EmailAddress, recovery_url: str) -> None:
         self.sent.append(SentEmail(AccountEmailKind.PASSWORD_CHANGED, to, recovery_url))
         await super().send_password_changed(to, recovery_url)
+
+    async def send_second_factor_blocked(self, to: EmailAddress, recovery_url: str) -> None:
+        self.sent.append(SentEmail(AccountEmailKind.SECOND_FACTOR_BLOCKED, to, recovery_url))
+        await super().send_second_factor_blocked(to, recovery_url)
+
+    async def send_second_factor_activated(self, to: EmailAddress, recovery_url: str) -> None:
+        self.sent.append(SentEmail(AccountEmailKind.SECOND_FACTOR_ACTIVATED, to, recovery_url))
+        await super().send_second_factor_activated(to, recovery_url)
+
+    async def send_recovery_codes_renewed(self, to: EmailAddress, recovery_url: str) -> None:
+        self.sent.append(SentEmail(AccountEmailKind.RECOVERY_CODES_RENEWED, to, recovery_url))
+        await super().send_recovery_codes_renewed(to, recovery_url)
+
+    async def send_second_factor_removed(self, to: EmailAddress, recovery_url: str) -> None:
+        self.sent.append(SentEmail(AccountEmailKind.SECOND_FACTOR_REMOVED, to, recovery_url))
+        await super().send_second_factor_removed(to, recovery_url)

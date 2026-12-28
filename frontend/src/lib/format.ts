@@ -91,6 +91,19 @@ const quantity = new Intl.NumberFormat(LOCALE, {
 });
 const time = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute: "2-digit" });
 
+const ago = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" });
+
+/** Instante ISO → «ahora», «hace 5 minutos», «hace 3 horas», «ayer», «hace 12 días». */
+export function formatAgo(value: string, now: number = Date.now()): string {
+  const minutes = Math.floor((now - new Date(value).getTime()) / 60_000);
+  if (Number.isNaN(minutes)) return "";
+  // Un reloj algo atrasado no puede dar «dentro de 2 minutos».
+  if (minutes < 1) return ago.format(0, "second");
+  if (minutes < 60) return ago.format(-minutes, "minute");
+  if (minutes < 24 * 60) return ago.format(-Math.floor(minutes / 60), "hour");
+  return ago.format(-Math.floor(minutes / (24 * 60)), "day");
+}
+
 /** «38.5» → «38,50», sin símbolo de moneda (rangos «38,00–52,00 €»). */
 export function formatNumber(value: string | null | undefined): string {
   if (value === null || value === undefined || value === "") return "";

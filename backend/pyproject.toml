@@ -57,6 +57,8 @@ dependencies = [
     # pruebas comprueban cómo escribe un Decimal. Solo lo importa infrastructure.export.
     "xlsxwriter==3.3.6",
     "faster-whisper==1.2.1",
+    "pyotp>=2.12.5",
+    "cryptography>=50.0.2",
 ]
 
 [project.scripts]
@@ -280,6 +282,8 @@ forbidden_modules = [
     "pydantic",
     "pydantic_settings",
     "argon2",
+    "pyotp",
+    "cryptography",
     "structlog",
     "httpx",
     "pdfplumber",
@@ -311,6 +315,8 @@ forbidden_modules = [
     "asyncpg",
     "pydantic_settings",
     "argon2",
+    "pyotp",
+    "cryptography",
     "structlog",
     "httpx",
     "pdfplumber",
@@ -419,6 +425,13 @@ name = "Solo infrastructure.speech usa faster-whisper (ADR-011, LLM03)"
 type = "protected"
 protected_modules = ["faster_whisper"]
 allowed_importers = ["kapataz.infrastructure.speech"]
+
+# ADR-025: el cifrado y los códigos del segundo factor, en un solo sitio.
+[[tool.importlinter.contracts]]
+name = "Solo infrastructure.security usa pyotp y cryptography (ADR-025)"
+type = "protected"
+protected_modules = ["pyotp", "cryptography"]
+allowed_importers = ["kapataz.infrastructure.security"]
 
 [[tool.importlinter.contracts]]
 name = "Nadie usa ctranslate2 ni PyAV directamente (ADR-011, A-06)"

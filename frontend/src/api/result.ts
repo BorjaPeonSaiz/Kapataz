@@ -70,3 +70,11 @@ export async function call<T>(
     return f;
   }
 }
+
+/** Respuestas sin cuerpo: `call` espera datos, así que se da un `null` explícito. */
+export function empty(run: () => Promise<{ error?: unknown; response: Response }>) {
+  return call<null>(async () => {
+    const { error, response } = await run();
+    return response.ok ? { response, data: null } : { response, error };
+  });
+}

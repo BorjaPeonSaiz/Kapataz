@@ -1487,3 +1487,51 @@ def test_la_0034_conserva_los_enlaces_pendientes_y_se_deshace(create_database):
     assert asyncio.run(_owner_sql(db, (owners, {}))) == [(pending, user), (used, user)]
     asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))
     assert asyncio.run(_owner_sql(db, (links, {}))) == both
+
+
+@pytest.mark.req("RF-AC-02", "RF-AC-04")
+def test_la_0035_deja_a_todos_sin_segundo_factor_y_se_deshace(create_database):
+    db = create_database()
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0034_acceso")))
+    tenant, user = uuid4(), uuid4()
+    asyncio.run(
+        _owner_sql(
+            db,
+            _insert_tenant(tenant, "standard", None),
+            (_INSERT_USER, {"id": user, "tenant": tenant, "email": "k5@example.com"}),
+        )
+    )
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "0035_segundo_factor")))
+    state = "SELECT second_factor_secret, recovery_code_hashes FROM users"
+    assert asyncio.run(_owner_sql(db, (state, {}))) == [(None, [])]
+
+    # Activo sin secreto o con más de diez códigos no se guarda.
+    active = "UPDATE users SET second_factor_activated_at = now(), second_factor_last_step = 1"
+    hashes = ", second_factor_secret = 'x', recovery_code_hashes = array_fill('a'::varchar, '{11}')"
+    for bad in (active, active + hashes):
+        with pytest.raises(DBAPIError, match="ck_users_"):
+            asyncio.run(_owner_sql(db, (bad, {})))
+
+    counter = (
+        "INSERT INTO auth_throttles (email_hash, ip_hash, scope, attempts, updated_at) "
+        "VALUES ('e', '', :scope, '{}', now())"
+    )
+    counters: list[tuple[str, dict[str, object]]] = [
+        (counter, {"scope": s})
+        for s in ("login_email", "login_device", "second_factor", "second_factor_alert")
+    ]
+    asyncio.run(
+        _owner_sql(
+            db,
+            (f"{active}, second_factor_secret = 'x'", {}),
+            *counters,
+            ("SELECT remove_second_factor(:u)", {"u": user}),
+        )
+    )
+
+    # Al deshacerla se quedan el usuario y los contadores de antes.
+    asyncio.run(run_alembic(db, lambda c: command.downgrade(c, "0034_acceso")))
+    scopes = "SELECT scope FROM auth_throttles"
+    assert asyncio.run(_owner_sql(db, (scopes, {}))) == [("login_email",)]
+    assert asyncio.run(_owner_sql(db, ("SELECT id FROM users", {}))) == [(user,)]
+    asyncio.run(run_alembic(db, lambda c: command.upgrade(c, "head")))

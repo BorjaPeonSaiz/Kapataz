@@ -16,6 +16,7 @@ from sqlalchemy import text
 from kapataz.application.ports.email import AccountEmailKind
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
 from kapataz.application.use_cases.purge_access_data import PurgeAccessData
+from kapataz.application.use_cases.session_opening import LoggedIn
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import NotAuthenticatedError
 from kapataz.domain.accounts.throttling import Attempts, ThrottleKey, ThrottleScope
@@ -177,7 +178,7 @@ def test_dos_cambios_de_contrasena_a_la_vez_solo_gana_uno_y_queda_una_sesion(acc
 
     async def run() -> tuple[list[object], int]:
         await access.sign_up(email)
-        issued = await access.log_in.execute(email, STRONG_PASSWORD, ip=new_ip())
+        issued = await access.enter(email)
         user = await authenticate.execute(issued.token)
         results = await asyncio.gather(
             *(
@@ -187,7 +188,7 @@ def test_dos_cambios_de_contrasena_a_la_vez_solo_gana_uno_y_queda_una_sesion(acc
             return_exceptions=True,
         )
         alive = 0
-        for token in [issued.token, *(r.token for r in results if hasattr(r, "token"))]:
+        for token in [issued.token, *(r.session.token for r in results if isinstance(r, LoggedIn))]:
             try:
                 await authenticate.execute(token)
             except NotAuthenticatedError:
@@ -197,7 +198,7 @@ def test_dos_cambios_de_contrasena_a_la_vez_solo_gana_uno_y_queda_una_sesion(acc
 
     results, alive = asyncio.run(run())
     names = Counter(type(result).__name__ for result in results)
-    assert names == {"IssuedSession": 1, "WrongCurrentPasswordError": 3}
+    assert names == {"LoggedIn": 1, "WrongCurrentPasswordError": 3}
     assert alive == 1
 
 

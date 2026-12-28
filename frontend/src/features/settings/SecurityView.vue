@@ -1,22 +1,23 @@
 <script setup lang="ts">
-// Seguridad de la cuenta (docs/11 §4 y §5): por ahora, cambiar la contraseña. El segundo factor y
-// las sesiones abiertas llegan en la fase 4.
+// Seguridad de la cuenta (docs/11 §4 y §5): contraseña, segundo factor y sesiones abiertas.
 import { ref } from "vue";
-import { RouterLink, useRouter } from "vue-router";
+import { RouterLink } from "vue-router";
 import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
 import { PROBLEM } from "@/api/problem";
-import { sessionEnded } from "@/features/account/accessState";
 import { changePassword } from "@/features/account/api";
 import FormError from "@/features/account/FormError.vue";
 import { useAccessForm } from "@/features/account/useAccessForm";
+import { useSessionLost } from "@/features/account/useSessionLost";
 import { useSessionStore } from "@/stores/session";
+import SecondFactorSection from "./SecondFactorSection.vue";
+import SessionsSection from "./SessionsSection.vue";
 
 const { t } = useI18n();
-const router = useRouter();
 const session = useSessionStore();
+const sessionLost = useSessionLost();
 const { busy, waiting, message, send } = useAccessForm();
 
 const current = ref("");
@@ -24,13 +25,8 @@ const next = ref("");
 const currentError = ref("");
 const nextError = ref("");
 const changed = ref(false);
-
-/** La sesión se cerró desde otro dispositivo, o ha caducado. */
-function backToLogin() {
-  session.clear();
-  sessionEnded.value = true;
-  void router.replace({ name: "login" });
-}
+/** Cambiar la contraseña cierra las demás sesiones: la lista se vuelve a pedir. */
+const changes = ref(0);
 
 async function submit() {
   currentError.value = current.value ? "" : t("account.validation.currentPasswordRequired");
@@ -41,9 +37,11 @@ async function submit() {
     [PROBLEM.wrongCurrentPassword]: () =>
       (currentError.value = t("errors.problem.wrongCurrentPassword")),
     [PROBLEM.weakPassword]: () => (nextError.value = t("errors.problem.weakPassword")),
-    [PROBLEM.notAuthenticated]: backToLogin,
+    [PROBLEM.notAuthenticated]: sessionLost,
   });
-  if (changed.value) current.value = next.value = "";
+  if (!changed.value) return;
+  current.value = next.value = "";
+  changes.value++;
 }
 </script>
 
@@ -102,5 +100,8 @@ async function submit() {
         </BaseButton>
       </form>
     </section>
+
+    <SecondFactorSection />
+    <SessionsSection :key="changes" />
   </main>
 </template>

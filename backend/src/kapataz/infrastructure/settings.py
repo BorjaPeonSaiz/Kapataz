@@ -22,6 +22,7 @@ from kapataz.infrastructure.speech.pinning import load_pinned_whisper_models
 MIN_SECRET_KEY_LENGTH = 32
 # El de HmacPendingActionSigner (MIN_SECRET_BYTES): 256 bits, en bytes UTF-8.
 MIN_PENDING_ACTION_SECRET_BYTES = 32
+MIN_SECOND_FACTOR_KEY_BYTES = 32
 
 
 class VoiceWorkerSettings(BaseSettings):
@@ -104,6 +105,10 @@ class Settings(VoiceWorkerSettings):
     # SECRET_KEY ni con ninguna otra firma. Obligatorio en producción; en local, sin él, cada
     # proceso usa uno aleatorio y las propuestas no sobreviven a un reinicio (bootstrap).
     pending_action_secret: SecretStr | None = None
+    # Cifra el secreto del segundo factor (K5, ADR-025). Propia, y con copia fuera del
+    # servidor (ADR-038): si se pierde, nadie con segundo factor puede entrar con su app ni
+    # con sus códigos. Obligatoria en producción; en local, sin ella, sale de SECRET_KEY.
+    second_factor_key: SecretStr | None = None
     public_base_url: str = "http://localhost:8000"
     # Motor del chat: «fake» (FakeLlm, sin red, ADR-008) o «claude» (ClaudeLlm, Bloque 6),
     # que necesita ANTHROPIC_API_KEY. El modelo no va aquí: sale de platform_settings.
@@ -205,6 +210,16 @@ class Settings(VoiceWorkerSettings):
                 raise ValueError(msg)
         return value
 
+    @field_validator("second_factor_key")
+    @classmethod
+    def _second_factor_key_is_long(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None:
+            size = len(value.get_secret_value().encode())
+            if size < MIN_SECOND_FACTOR_KEY_BYTES:
+                msg = f"SECOND_FACTOR_KEY debe tener al menos {MIN_SECOND_FACTOR_KEY_BYTES} bytes."
+                raise ValueError(msg)
+        return value
+
     @field_validator("public_base_url")
     @classmethod
     def _public_base_url_is_http(cls, value: str) -> str:
@@ -234,11 +249,22 @@ class Settings(VoiceWorkerSettings):
             if self.pending_action_secret is None:
                 msg = "En producción PENDING_ACTION_SECRET es obligatorio (ADR-018)."
                 raise ValueError(msg)
+            if self.second_factor_key is None:
+                msg = "En producción SECOND_FACTOR_KEY es obligatoria (ADR-025)."
+                raise ValueError(msg)
         if (
             self.pending_action_secret is not None
             and self.pending_action_secret.get_secret_value() == self.secret_key.get_secret_value()
         ):
             msg = "PENDING_ACTION_SECRET no puede ser el mismo que SECRET_KEY (ADR-018)."
+            raise ValueError(msg)
+        if self.second_factor_key is not None and self.second_factor_key.get_secret_value() in {
+            self.secret_key.get_secret_value(),
+            None
+            if self.pending_action_secret is None
+            else self.pending_action_secret.get_secret_value(),
+        }:
+            msg = "SECOND_FACTOR_KEY no puede ser la misma que SECRET_KEY ni que otra (ADR-025)."
             raise ValueError(msg)
         if self.llm_backend == "claude" and self.anthropic_api_key is None:
             msg = "LLM_BACKEND=claude necesita ANTHROPIC_API_KEY."

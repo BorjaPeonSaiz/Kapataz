@@ -148,6 +148,15 @@ _ACCOUNT_ROUTES = {
     ("post", "/api/auth/request-password-reset"),
     ("post", "/api/auth/reset-password"),
     ("put", "/api/auth/password"),
+    ("post", "/api/auth/login/second-factor"),
+    ("get", "/api/auth/second-factor"),
+    ("post", "/api/auth/second-factor/setup"),
+    ("post", "/api/auth/second-factor/activate"),
+    ("post", "/api/auth/second-factor/recovery-codes"),
+    ("post", "/api/auth/second-factor/disable"),
+    ("get", "/api/auth/sessions"),
+    ("delete", "/api/auth/sessions/{session_id}"),
+    ("post", "/api/auth/sessions/close-others"),
 }
 
 

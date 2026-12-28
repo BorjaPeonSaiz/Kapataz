@@ -8,6 +8,7 @@ from fastapi import Depends, Request
 from kapataz.api.cookies import AuthCookies
 from kapataz.api.csrf import SAFE_METHODS, CsrfTokens
 from kapataz.application.services import AppServices
+from kapataz.domain.accounts.device import Device
 from kapataz.domain.accounts.errors import SpaceChangedError
 from kapataz.domain.accounts.model import AccountSpace, AuthenticatedUser
 from kapataz.infrastructure.settings import Settings
@@ -45,8 +46,14 @@ def get_client_ip(request: Request) -> str:
     return "" if request.client is None else request.client.host
 
 
+def get_client_device(request: Request) -> Device:
+    """El navegador y el sistema, de una lista cerrada: la cabecera entera no se guarda (K7)."""
+    return Device.from_user_agent(request.headers.get("user-agent", ""))
+
+
 Services = Annotated[AppServices, Depends(get_services)]
 ClientIp = Annotated[str, Depends(get_client_ip)]
+ClientDevice = Annotated[Device, Depends(get_client_device)]
 CurrentSettings = Annotated[Settings, Depends(get_settings)]
 Csrf = Annotated[CsrfTokens, Depends(get_csrf_tokens)]
 Cookies = Annotated[AuthCookies, Depends(get_auth_cookies)]

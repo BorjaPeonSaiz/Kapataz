@@ -4,9 +4,10 @@ from datetime import timedelta
 
 import pytest
 
+from kapataz.api.cookies import DEVICE_COOKIE
 from kapataz.application.ports.security import PasswordHasherBusyError
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
-from tests.support import STRONG_PASSWORD, fast_hasher, harness
+from tests.support import STRONG_PASSWORD, fast_hasher, harness, set_cookie_headers
 
 pytestmark = [pytest.mark.req("RF-AC-01"), pytest.mark.owasp("A07")]
 
@@ -104,13 +105,111 @@ def test_por_email_se_bloquea_a_los_veinte_fallos_vengan_de_donde_vengan():
     with harness(uow_factory=factory, client_ip=IP) as owner:
         owner.register_and_verify(EMAIL)
         assert owner.log_in(EMAIL).status_code == 204
-        for host in range(5):
-            with harness(uow_factory=factory, client_ip=f"198.51.100.{host}") as h:
-                _fail(h, 4)
+        # Con otro navegador en la misma IP: el suyo ya es conocido (S10-32).
+        owner.client.cookies.delete(DEVICE_COOKIE)
+        _fail_from_everywhere(factory)
         assert _blocked(_login(owner, password=STRONG_PASSWORD)) == 15 * 60
         # Las sesiones ya abiertas siguen, y otro email también.
         assert owner.client.get("/api/auth/me").status_code == 200
         assert _login(owner, "luis@example.com").status_code == 401
+
+
+def _fail_from_everywhere(factory) -> None:
+    """Veinte fallos con ese email, desde cinco sitios."""
+    for host in range(5):
+        with harness(uow_factory=factory, client_ip=f"198.51.100.{host}") as h:
+            _fail(h, 4)
+
+
+def test_en_un_dispositivo_que_ya_entro_no_cuentan_los_fallos_de_otros():
+    """S10-32: nadie deja fuera a la dueña de su propio navegador, ni con la sesión cerrada."""
+    factory = MemoryUnitOfWorkFactory()
+    with harness(uow_factory=factory, client_ip=IP) as owner:
+        owner.register_and_verify(EMAIL)
+        response = _login(owner, password=STRONG_PASSWORD)
+        [cookie] = set_cookie_headers(response, DEVICE_COOKIE)
+        assert "HttpOnly" in cookie
+        assert "Secure" in cookie
+        assert f"Max-Age={90 * 24 * 3600}" in cookie
+        assert EMAIL not in cookie
+        assert owner.post("/api/auth/logout").status_code == 204
+
+        _fail_from_everywhere(factory)
+
+        assert _login(owner, password=STRONG_PASSWORD).status_code == 204
+        # Y puede cambiar la contraseña mientras dura el ataque.
+        change = {"current_password": STRONG_PASSWORD, "new_password": "otra-bien-larga-de-ana"}
+        assert owner.put("/api/auth/password", change).status_code == 204
+        # Este navegador sigue siendo conocido con la nueva.
+        assert owner.post("/api/auth/logout").status_code == 204
+        assert _login(owner, password=change["new_password"]).status_code == 204
+
+
+def test_al_cambiar_la_contrasena_dejan_de_valer_las_cookies_de_los_demas_dispositivos():
+    """Quien supo la anterior no se guarda unas cuantas para seguir probando."""
+    factory = MemoryUnitOfWorkFactory()
+    with (
+        harness(uow_factory=factory, client_ip=IP) as owner,
+        harness(uow_factory=factory, client_ip=OTHER_IP) as thief,
+    ):
+        owner.register_and_verify(EMAIL)
+        _login(owner, password=STRONG_PASSWORD)
+        _login(thief, password=STRONG_PASSWORD)
+        assert thief.client.cookies.get(DEVICE_COOKIE)
+        change = {"current_password": STRONG_PASSWORD, "new_password": "otra-bien-larga-de-ana"}
+        assert owner.put("/api/auth/password", change).status_code == 204
+
+        _fail_from_everywhere(factory)
+
+        _blocked(_login(thief, password=STRONG_PASSWORD))
+
+
+def test_en_un_dispositivo_conocido_sus_fallos_cuentan_aparte():
+    """Con la cookie robada hay los mismos intentos que en un dispositivo, no los que se quiera."""
+    factory = MemoryUnitOfWorkFactory()
+    with harness(uow_factory=factory, client_ip=IP) as owner:
+        owner.register_and_verify(EMAIL)
+        _login(owner, password=STRONG_PASSWORD)
+        token = owner.client.cookies.get(DEVICE_COOKIE)
+        assert token is not None
+        for host in range(5):
+            with harness(uow_factory=factory, client_ip=f"198.51.100.{host}") as thief:
+                thief.client.cookies.set(DEVICE_COOKIE, token)
+                _fail(thief, 4)
+        with harness(uow_factory=factory, client_ip=OTHER_IP) as thief:
+            thief.client.cookies.set(DEVICE_COOKIE, token)
+            assert _blocked(_login(thief)) == 15 * 60
+        # Los demás dispositivos no lo notan.
+        with harness(uow_factory=factory, client_ip="203.0.113.201") as elsewhere:
+            assert _login(elsewhere, password=STRONG_PASSWORD).status_code == 204
+
+
+@pytest.mark.parametrize("fake", ["otra-cuenta", "caducada", "retocada", "basura"])
+def test_una_cookie_de_dispositivo_que_no_vale_no_salta_el_limite(fake):
+    factory = MemoryUnitOfWorkFactory()
+    with harness(uow_factory=factory, client_ip=IP) as h:
+        other = "luis@example.com" if fake == "otra-cuenta" else EMAIL
+        for email in {EMAIL, other}:
+            h.register_and_verify(email)
+        _login(h, other, STRONG_PASSWORD)
+        token = h.client.cookies.get(DEVICE_COOKIE)
+        assert token is not None
+        nonce, expires, signature = token.split(".")
+        tokens = {
+            "retocada": f"{nonce}.{int(expires) + 1}.{signature}",
+            "basura": "..",
+        }
+        _fail_from_everywhere(factory)
+        with harness(uow_factory=factory, client_ip=OTHER_IP) as attacker:
+            if fake == "caducada":
+                # Los fallos, otra vez, cuando la cookie ya ha caducado.
+                attacker.clock.advance(timedelta(days=90))
+                for host in range(5):
+                    with harness(uow_factory=factory, client_ip=f"192.0.2.{host}") as late:
+                        late.clock.advance(timedelta(days=90))
+                        _fail(late, 4)
+            attacker.client.cookies.set(DEVICE_COOKIE, tokens.get(fake, token))
+            _blocked(_login(attacker, password=STRONG_PASSWORD))
 
 
 def test_por_ip_se_bloquea_a_los_treinta_fallos_con_cualquier_email():

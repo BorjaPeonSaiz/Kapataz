@@ -339,7 +339,7 @@
           "cuentas"
         ],
         "summary": "Inicia sesión y fija la cookie de sesión",
-        "description": "Fija la cookie de sesión `HttpOnly` (`__Host-kapataz_session`, o `kapataz_session` con `COOKIE_SECURE=false`) y otra cookie CSRF ligada a ella.",
+        "description": "Fija la cookie de sesión `HttpOnly` (`__Host-kapataz_session`, o `kapataz_session` con `COOKIE_SECURE=false`) y otra cookie CSRF ligada a ella. Si la cuenta tiene segundo factor, 202 y ninguna sesión: falta el código, en `/api/auth/login/second-factor`, antes de 5 minutos.",
         "operationId": "login_api_auth_login_post",
         "requestBody": {
           "content": {
@@ -352,8 +352,93 @@
           "required": true
         },
         "responses": {
+          "202": {
+            "description": "Falta el código del segundo factor."
+          },
           "204": {
             "description": "Successful Response"
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/login/second-factor": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Termina de entrar con el código del segundo factor",
+        "description": "Vale un código de la app o uno de recuperación. 422 `/problemas/segundo-factor-incorrecto` si no vale. 401 `/problemas/segundo-factor-caducado` a los 5 minutos o a los 5 fallos: hay que volver a escribir la contraseña.",
+        "operationId": "login_second_factor_api_auth_login_second_factor_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondFactorCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecondFactorLoginOut"
+                }
+              }
+            }
           },
           "400": {
             "description": "Petición no válida",
@@ -702,6 +787,511 @@
           },
           "422": {
             "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/sessions": {
+      "get": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Sesiones abiertas",
+        "description": "La de esta petición, primero. De cada una se guardan el navegador y el sistema, sin la IP ni el lugar.",
+        "operationId": "open_sessions_api_auth_sessions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenSessionsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/sessions/{session_id}": {
+      "delete": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Cierra una sesión abierta",
+        "description": "404 `/problemas/sesion-no-encontrada` si ya está cerrada o es de otra persona.",
+        "operationId": "close_session_api_auth_sessions__session_id__delete",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/sessions/close-others": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Cierra todas las sesiones menos esta",
+        "operationId": "close_other_sessions_api_auth_sessions_close_others_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/second-factor": {
+      "get": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Si se pide un código al entrar",
+        "operationId": "second_factor_api_auth_second_factor_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecondFactorOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/second-factor/setup": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Prepara el segundo factor",
+        "description": "Da una clave nueva para la app de códigos. No cambia nada al entrar hasta que se activa, y prepararlo otra vez anula la clave anterior. 409 `/problemas/segundo-factor-cambiado` si ya está activado.",
+        "operationId": "prepare_second_factor_api_auth_second_factor_setup_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecondFactorSetupOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/second-factor/activate": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Activa el segundo factor",
+        "description": "Pide la contraseña (422 `/problemas/contrasena-actual-incorrecta`) y un código (422 `/problemas/segundo-factor-incorrecto`). 409 `/problemas/segundo-factor-cambiado` si la pestaña va por detrás. Aquí, solo uno de la app. Da los códigos de recuperación.",
+        "operationId": "activate_second_factor_api_auth_second_factor_activate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondFactorConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/second-factor/recovery-codes": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Da otros códigos de recuperación",
+        "description": "Pide la contraseña (422 `/problemas/contrasena-actual-incorrecta`) y un código (422 `/problemas/segundo-factor-incorrecto`). 409 `/problemas/segundo-factor-cambiado` si la pestaña va por detrás. Los anteriores dejan de valer.",
+        "operationId": "renew_recovery_codes_api_auth_second_factor_recovery_codes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondFactorConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/second-factor/disable": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Quita el segundo factor",
+        "description": "Pide la contraseña (422 `/problemas/contrasena-actual-incorrecta`) y un código (422 `/problemas/segundo-factor-incorrecto`). 409 `/problemas/segundo-factor-cambiado` si la pestaña va por detrás. Avisa por email.",
+        "operationId": "disable_second_factor_api_auth_second_factor_disable_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondFactorConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14138,6 +14728,75 @@
         "title": "MovementOut",
         "description": "Un cobro o una devolución. Uno anulado sigue a la vista, pero no cuenta."
       },
+      "OpenSessionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "browser": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Browser",
+            "description": "Nulo si no se reconoce."
+          },
+          "system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System",
+            "description": "Nulo si no se reconoce."
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At",
+            "description": "Con un margen de cinco minutos."
+          },
+          "current": {
+            "type": "boolean",
+            "title": "Current",
+            "description": "Si es la de esta petición."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "browser",
+          "system",
+          "last_seen_at",
+          "current"
+        ],
+        "title": "OpenSessionOut"
+      },
+      "OpenSessionsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OpenSessionOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "OpenSessionsOut"
+      },
       "OverbillingCorrectionIn": {
         "properties": {
           "lock_version": {
@@ -17366,6 +18025,23 @@
         ],
         "title": "ReclassifyRequest"
       },
+      "RecoveryCodesOut": {
+        "properties": {
+          "recovery_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recovery Codes",
+            "description": "Solo se enseñan aquí. Cada uno sirve una vez."
+          }
+        },
+        "type": "object",
+        "required": [
+          "recovery_codes"
+        ],
+        "title": "RecoveryCodesOut"
+      },
       "RectifiedInvoiceOut": {
         "properties": {
           "invoice_id": {
@@ -17709,6 +18385,115 @@
         ],
         "title": "ReviewReasonOut",
         "description": "Motivo de revisión (RF-IN-05). ``printed`` y ``expected`` solo en las cuentas."
+      },
+      "SecondFactorCodeRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Code",
+            "description": "El de la app, de 6 cifras, o uno de recuperación. Los espacios y los guiones no cuentan."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "SecondFactorCodeRequest"
+      },
+      "SecondFactorConfirmRequest": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Code",
+            "description": "El de la app, de 6 cifras, o uno de recuperación. Los espacios y los guiones no cuentan."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password",
+          "code"
+        ],
+        "title": "SecondFactorConfirmRequest"
+      },
+      "SecondFactorLoginOut": {
+        "properties": {
+          "recovery_codes_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Codes Left",
+            "description": "Los que quedan, si se ha entrado con uno de recuperación."
+          }
+        },
+        "type": "object",
+        "required": [
+          "recovery_codes_left"
+        ],
+        "title": "SecondFactorLoginOut"
+      },
+      "SecondFactorOut": {
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "recovery_codes_left": {
+            "type": "integer",
+            "title": "Recovery Codes Left"
+          }
+        },
+        "type": "object",
+        "required": [
+          "active",
+          "recovery_codes_left"
+        ],
+        "title": "SecondFactorOut"
+      },
+      "SecondFactorSetupOut": {
+        "properties": {
+          "secret": {
+            "type": "string",
+            "title": "Secret",
+            "description": "La clave para escribirla a mano, en base 32."
+          },
+          "app_uri": {
+            "type": "string",
+            "title": "App Uri",
+            "description": "Enlace `otpauth:` que abre la app de códigos."
+          },
+          "qr": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Qr",
+            "description": "El mismo enlace como código QR: una cadena por fila, con `1` en los cuadros oscuros. Sin margen."
+          }
+        },
+        "type": "object",
+        "required": [
+          "secret",
+          "app_uri",
+          "qr"
+        ],
+        "title": "SecondFactorSetupOut"
       },
       "SeriesClashOut": {
         "properties": {

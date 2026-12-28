@@ -1,5 +1,6 @@
 """Envío de los emails de la cuenta, en el worker (F-03, P-13, ADR-025, ADR-026)."""
 
+from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 from kapataz.application.ports.email import AccountEmailKind, EmailPort
@@ -29,6 +30,14 @@ class SendAccountEmail:
         self._email = email
         self._clock = clock
         self._links = links
+        # Los que solo avisan: todos con el enlace para pedir otra contraseña.
+        self._notices = {
+            AccountEmailKind.PASSWORD_CHANGED: email.send_password_changed,
+            AccountEmailKind.SECOND_FACTOR_ACTIVATED: email.send_second_factor_activated,
+            AccountEmailKind.SECOND_FACTOR_REMOVED: email.send_second_factor_removed,
+            AccountEmailKind.SECOND_FACTOR_BLOCKED: email.send_second_factor_blocked,
+            AccountEmailKind.RECOVERY_CODES_RENEWED: email.send_recovery_codes_renewed,
+        }
 
     async def execute(self, kind: AccountEmailKind, reference: UUID) -> bool:
         """Si ha enviado algo. Lanza ``EmailDeliveryError`` si el SMTP lo rechaza."""
@@ -37,8 +46,8 @@ class SendAccountEmail:
                 return await self._verification(reference)
             case AccountEmailKind.PASSWORD_RESET:
                 return await self._password_reset(reference)
-            case AccountEmailKind.PASSWORD_CHANGED:
-                return await self._password_changed(UserId(reference))
+            case _:
+                return await self._notice(reference, self._notices[kind])
 
     async def _verification(self, request_id: UUID) -> bool:
         token, now = new_secret_token(), self._clock.now()
@@ -73,10 +82,13 @@ class SendAccountEmail:
         )
         return True
 
-    async def _password_changed(self, user_id: UserId) -> bool:
+    async def _notice(
+        self, user_id: UUID, send: Callable[[EmailAddress, str], Awaitable[None]]
+    ) -> bool:
+        """Un aviso al usuario, con el enlace para pedir otra contraseña."""
         async with self._uow_factory() as uow:
-            user = await uow.accounts.get_user(user_id)
+            user = await uow.accounts.get_user(UserId(user_id))
         if user is None:
             return False
-        await self._email.send_password_changed(EmailAddress(user.email), self._links.recovery())
+        await send(EmailAddress(user.email), self._links.recovery())
         return True

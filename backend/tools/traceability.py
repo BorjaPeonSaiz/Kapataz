@@ -132,10 +132,6 @@ PARTIAL_COVERAGE: Final[Mapping[str, str]] = {
         "entrar, chat, presupuesto y factura, con emulación de móvil; la voz, la "
         "importación de PDF, la foto y las demás pantallas llegan en el Bloque 11"
     ),
-    "RF-AC-02": (
-        "solo cerrar la sesión de este dispositivo; ver las demás y cerrarlas llega "
-        "en la fase 4 del Bloque 10"
-    ),
     "RF-CO-01": (
         "solo el chat con FakeLlm; las herramientas del agente que consultan la base "
         "de datos llegan en el Bloque 6"

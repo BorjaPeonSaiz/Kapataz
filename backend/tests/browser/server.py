@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Final
 from unittest.mock import patch
 
+import pyotp
 import uvicorn
 from alembic import command
 from alembic.config import Config
@@ -150,6 +151,11 @@ def build_support(mailbox: Mailbox, clock: RunningClock) -> FastAPI:
     @app.get("/now")
     def now() -> str:
         return clock.now().isoformat()
+
+    @app.get("/codes/{secret}")
+    def second_factor_code(secret: str) -> str:
+        """El código siguiente al de ahora: la app lo admite, y el de ahora puede estar usado."""
+        return pyotp.TOTP(secret).at(clock.now(), counter_offset=1)
 
     @app.post("/accounts")
     async def account() -> dict[str, str]:

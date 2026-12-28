@@ -91,6 +91,25 @@ def test_emails_de_recuperacion_y_de_aviso_del_cambio(smtp):
     assert "https://kapataz.test/recuperar" in changed.get_content()
 
 
+@pytest.mark.req("RF-AC-04")
+def test_avisos_del_segundo_factor(smtp):
+    email = SmtpEmail("smtp.ejemplo.eu", 465, "no-responder@kapataz.es")
+    asyncio.run(email.send_second_factor_blocked(TO, "https://kapataz.test/recuperar"))
+    asyncio.run(email.send_second_factor_removed(TO, "https://kapataz.test/recuperar"))
+
+    asyncio.run(email.send_second_factor_activated(TO, "https://kapataz.test/recuperar"))
+    asyncio.run(email.send_recovery_codes_renewed(TO, "https://kapataz.test/recuperar"))
+
+    [blocked], [removed], [activated], [renewed] = (client.sent for client in smtp.instances)
+    assert blocked["Subject"] == "Alguien sabe tu contraseña de Kapataz"
+    assert "no ha podido seguir" in blocked.get_content()
+    assert removed["Subject"] == "Verificación en dos pasos desactivada en Kapataz"
+    assert activated["Subject"] == "Verificación en dos pasos activada en Kapataz"
+    assert renewed["Subject"] == "Códigos de recuperación nuevos en Kapataz"
+    for message in (blocked, removed, activated, renewed):
+        assert "https://kapataz.test/recuperar" in message.get_content()
+
+
 @pytest.mark.req("RF-AC-01")
 @pytest.mark.owasp("A04")
 def test_puerto_465_usa_smtps(smtp):

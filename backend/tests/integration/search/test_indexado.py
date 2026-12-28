@@ -27,6 +27,7 @@ from kapataz import admin_cli
 from kapataz.application.search.chunking import chunk_historical
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
+from kapataz.application.use_cases.admin.remove_second_factor import RemoveSecondFactor
 from kapataz.application.use_cases.admin.verify_billing_chain import VerifyBillingChain
 from kapataz.application.use_cases.documents.approve_document import ApproveDocument
 from kapataz.application.use_cases.documents.exclude_document import ExcludeDocument
@@ -317,6 +318,7 @@ def test_la_orden_de_reindexado_contra_postgresql(
             create_courtesy_account=CreateCourtesyAccount(factory, fast_hasher(), SystemClock()),
             reindex_account=ReindexAccount(factory, index),
             verify_billing_chain=VerifyBillingChain(factory, SystemClock()),
+            remove_second_factor=RemoveSecondFactor(factory),
             engine=engine,
         )
 

@@ -11,6 +11,7 @@ from uuid import UUID
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import (
     CHAR,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Computed,
@@ -20,6 +21,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     Numeric,
     SmallInteger,
@@ -52,6 +54,7 @@ GLOBAL_TABLES_WITHOUT_RLS = frozenset(
         "sessions",
         "email_verifications",
         "password_resets",
+        "login_challenges",
         "auth_throttles",
         "subscriptions",
         "payment_events",
@@ -91,6 +94,16 @@ class UserRow(Base):
         CheckConstraint(
             "(ai_notice_version IS NULL) = (ai_notice_accepted_at IS NULL)", name="ai_notice"
         ),
+        CheckConstraint(
+            "(second_factor_activated_at IS NULL) = (second_factor_last_step IS NULL) "
+            "AND (second_factor_activated_at IS NULL OR second_factor_secret IS NOT NULL)",
+            name="second_factor_active",
+        ),
+        CheckConstraint(
+            "cardinality(recovery_code_hashes) <= 10 "
+            "AND (second_factor_activated_at IS NOT NULL OR recovery_code_hashes = '{}')",
+            name="recovery_codes",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -104,6 +117,16 @@ class UserRow(Base):
     # Migración 0033 (RNF-01): el aviso de IA que aceptó, o nada.
     ai_notice_version: Mapped[str | None] = mapped_column(String(32))
     ai_notice_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Migración 0035 (RF-AC-04). Aparte: solo las lee ``get_second_factor``, y no van en cada
+    # lectura del usuario. El secreto, cifrado; sin fecha, preparado y sin activar.
+    second_factor_secret: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    second_factor_activated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), deferred=True
+    )
+    second_factor_last_step: Mapped[int | None] = mapped_column(BigInteger, deferred=True)
+    recovery_code_hashes: Mapped[list[str]] = mapped_column(
+        ARRAY(String(64)), server_default=text("'{}'"), deferred=True
+    )
 
 
 class SessionRow(Base):
@@ -120,6 +143,46 @@ class SessionRow(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Migración 0021 (ADR-024): la sesión trabaja en la demostración de la cuenta.
     in_demo: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # Migración 0035 (K7): dos nombres de una lista cerrada, no la cabecera del navegador.
+    browser: Mapped[str | None] = mapped_column(String(40))
+    system: Mapped[str | None] = mapped_column(String(40))
+
+
+class LoginChallengeRow(Base):
+    """Sesiones a medias, entre la contraseña y el código (migración 0035, RF-AC-04)."""
+
+    __tablename__ = "login_challenges"
+    __table_args__ = (
+        Index("ix_login_challenges_user_id", "user_id"),
+        Index("ix_login_challenges_expires_at", "expires_at"),
+        # Al quinto fallo se borra.
+        CheckConstraint("failures BETWEEN 0 AND 4", name="failures"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    failures: Mapped[int] = mapped_column(SmallInteger)
+
+
+class PlatformAuditEventRow(Base):
+    """Lo que hace el operador sobre una cuenta (migración 0035, K6). Solo inserción.
+
+    ``kapataz_app`` no puede leerla ni escribirla: la escriben funciones del
+    propietario. Sin datos personales y sin clave foránea, para que quede
+    aunque se borre la cuenta.
+    """
+
+    __tablename__ = "platform_audit_events"
+    __table_args__ = (CheckConstraint("action IN ('second_factor_removed')", name="action_known"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    action: Mapped[str] = mapped_column(String(40))
+    subject_id: Mapped[UUID] = mapped_column()
 
 
 class EmailVerificationRow(Base):
@@ -174,15 +237,17 @@ class AuthThrottleRow(Base):
     """Contadores del límite de intentos (migración 0034, ADR-025).
 
     El email y la IP, resumidos con HMAC; vacío, el que no cuenta en ese
-    ámbito. La clave empieza por el email: así se borran todos los suyos.
+    ámbito. En el del dispositivo, ``ip_hash`` es el resumen del dispositivo. La
+    clave empieza por el email: así se borran todos los suyos.
     """
 
     __tablename__ = "auth_throttles"
     __table_args__ = (
         Index("ix_auth_throttles_updated_at", "updated_at"),
         CheckConstraint(
-            "scope IN ('login_ip', 'login_email', 'login_email_ip', 'request_ip',"
-            " 'register_email', 'recovery_email')",
+            "scope IN ('login_ip', 'login_email', 'login_email_ip', 'login_device',"
+            " 'second_factor', 'second_factor_alert', 'request_ip', 'register_email',"
+            " 'recovery_email')",
             name="scope_known",
         ),
     )

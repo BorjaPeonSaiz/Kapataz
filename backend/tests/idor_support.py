@@ -41,6 +41,8 @@ PUBLIC = frozenset(
         ("post", "/api/auth/request-password-reset"),
         ("post", "/api/auth/reset-password"),
         ("post", "/api/auth/login"),
+        # Con la cookie de la entrada a medias, que no es una sesión.
+        ("post", "/api/auth/login/second-factor"),
         ("post", "/api/auth/logout"),
     }
 )
@@ -142,6 +144,10 @@ class Resources:
 def create_resources(h: Harness, email: str, add_proposal: AddProposal) -> Resources:
     """Entra con una cuenta nueva y la llena. Deja la sesión en la cuenta propia."""
     tenant_id = log_in(h, email)
+    # Otra sesión de la dueña, en otro dispositivo, que sigue abierta.
+    [other] = ok(h.client.get("/api/auth/sessions"))["items"]
+    h.client.cookies.clear()
+    assert h.log_in(email).status_code == 204
     save_issuer(h)
     document_id = upload_one(h)
     process(h, tenant_id, document_id)
@@ -159,6 +165,7 @@ def create_resources(h: Harness, email: str, add_proposal: AddProposal) -> Resou
         "item_id": ok(h.post("/api/catalog-items", item), 201)["id"],
         "transcription_id": ok(transcription, 202)["id"],
         "pending_action_id": str(add_proposal(h)),
+        "session_id": other["id"],
     }
     # Hasta la fase de facturación real solo se emite en la demostración (ADR-012).
     enter_demo(h, tenant_id)

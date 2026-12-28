@@ -125,7 +125,8 @@ from kapataz.domain.accounts.model import (
     User,
     UserId,
 )
-from kapataz.domain.accounts.throttling import Attempts, ThrottleKey
+from kapataz.domain.accounts.second_factor import LoginChallenge, SecondFactor
+from kapataz.domain.accounts.throttling import CODE_SCOPES, Attempts, ThrottleKey
 from kapataz.domain.ai_usage.model import TokenCount
 from kapataz.domain.assistant.ids import ConversationId, PendingActionId
 from kapataz.domain.assistant.pending_action import PendingAction, PendingActionStatus
@@ -208,6 +209,10 @@ class MemoryState:
     # Con el resumen de su token, que falta hasta que el worker envía el enlace.
     verifications: dict[UUID, tuple[EmailVerification, str | None]] = field(default_factory=dict)
     password_resets: dict[UUID, tuple[PasswordReset, str | None]] = field(default_factory=dict)
+    second_factors: dict[UserId, SecondFactor] = field(default_factory=dict)
+    login_challenges: dict[UUID, tuple[LoginChallenge, str]] = field(default_factory=dict)
+    # Lo que apunta la función del operador (platform_audit_events): (acción, usuario).
+    platform_audit: dict[int, tuple[str, UserId]] = field(default_factory=dict)
     auth_throttles: dict[ThrottleKey, tuple[Attempts, datetime]] = field(default_factory=dict)
     # Emails de la cuenta encolados, en orden: (tipo, petición).
     queued_emails: dict[int, tuple[AccountEmailKind, UUID]] = field(default_factory=dict)
@@ -389,6 +394,45 @@ class MemoryAccounts:
         if user.ai_notice is None or user.ai_notice.version != acceptance.version:
             self._s.users[user_id] = replace(user, ai_notice=acceptance)
 
+    async def get_second_factor(self, user_id: UserId) -> SecondFactor | None:
+        return self._s.second_factors.get(user_id)
+
+    async def save_second_factor(self, user_id: UserId, factor: SecondFactor | None) -> None:
+        if factor is None:
+            self._s.second_factors.pop(user_id, None)
+        else:
+            self._s.second_factors[user_id] = factor
+
+    async def remove_second_factor_as_operator(self, user_id: UserId) -> bool:
+        factor = self._s.second_factors.get(user_id)
+        if factor is None or not factor.is_active:
+            return False
+        del self._s.second_factors[user_id]
+        await self.delete_login_challenges(user_id)
+        self._s.platform_audit[len(self._s.platform_audit)] = ("second_factor_removed", user_id)
+        return True
+
+    async def add_login_challenge(self, challenge: LoginChallenge, token_hash: str) -> None:
+        self._s.login_challenges[challenge.id] = (challenge, token_hash)
+
+    async def get_login_challenge(self, token_hash: str) -> LoginChallenge | None:
+        return next((c for c, h in self._s.login_challenges.values() if h == token_hash), None)
+
+    async def set_login_challenge_failures(self, challenge_id: UUID, failures: int) -> None:
+        challenge, token_hash = self._s.login_challenges[challenge_id]
+        self._s.login_challenges[challenge_id] = (
+            replace(challenge, failures=failures),
+            token_hash,
+        )
+
+    async def delete_login_challenge(self, challenge_id: UUID) -> None:
+        self._s.login_challenges.pop(challenge_id, None)
+
+    async def delete_login_challenges(self, user_id: UserId) -> None:
+        for key, (challenge, _) in list(self._s.login_challenges.items()):
+            if challenge.user_id == user_id:
+                del self._s.login_challenges[key]
+
     async def add_email_verification(self, verification: EmailVerification) -> None:
         self._s.verifications[verification.id] = (verification, None)
 
@@ -450,11 +494,14 @@ class MemoryAccounts:
     async def purge_access_requests(self, before: datetime) -> int:
         verifications = [k for k, (v, _) in self._s.verifications.items() if v.expires_at < before]
         resets = [k for k, (r, _) in self._s.password_resets.items() if r.expires_at < before]
+        challenges = [k for k, (c, _) in self._s.login_challenges.items() if c.expires_at < before]
         for key in verifications:
             del self._s.verifications[key]
+        for key in challenges:
+            del self._s.login_challenges[key]
         for key in resets:
             del self._s.password_resets[key]
-        return len(verifications) + len(resets)
+        return len(verifications) + len(resets) + len(challenges)
 
     async def add_session(self, session: Session, token_hash: str) -> None:
         self._s.sessions[session.id] = (session, token_hash)
@@ -478,10 +525,17 @@ class MemoryAccounts:
         if session.revoked_at is None:
             self._s.sessions[session_id] = (replace(session, revoked_at=at), token_hash)
 
-    async def revoke_all_sessions(self, user_id: UserId, at: datetime) -> None:
+    async def revoke_all_sessions(
+        self, user_id: UserId, at: datetime, *, keep: SessionId | None = None
+    ) -> None:
         for session_id, (session, token_hash) in list(self._s.sessions.items()):
-            if session.user_id == user_id and session.revoked_at is None:
+            if session.user_id == user_id and session.revoked_at is None and session_id != keep:
                 self._s.sessions[session_id] = (replace(session, revoked_at=at), token_hash)
+
+    async def active_sessions(self, user_id: UserId, now: datetime) -> tuple[Session, ...]:
+        found = [s for s, _ in self._s.sessions.values() if s.user_id == user_id]
+        found.sort(key=lambda s: s.last_seen_at, reverse=True)
+        return tuple(s for s in found if s.is_active(now))
 
     async def first_user_id(self, tenant_id: TenantId) -> UserId | None:
         users = sorted(
@@ -510,7 +564,11 @@ class MemoryAuthThrottles:
             self._s.auth_throttles.pop(key, None)
 
     async def clear_email(self, email_hash: str) -> None:
-        for key in [k for k in self._s.auth_throttles if k.email_hash == email_hash]:
+        for key in [
+            k
+            for k in self._s.auth_throttles
+            if k.email_hash == email_hash and k.scope not in CODE_SCOPES
+        ]:
             del self._s.auth_throttles[key]
 
     async def purge(self, before: datetime) -> int:

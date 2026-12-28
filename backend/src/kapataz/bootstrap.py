@@ -63,6 +63,7 @@ from kapataz.application.use_cases.account_links import AccountLinkBuilder
 from kapataz.application.use_cases.account_space import GetSpaceStatus, SwitchAccountSpace
 from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
+from kapataz.application.use_cases.admin.remove_second_factor import RemoveSecondFactor
 from kapataz.application.use_cases.admin.verify_billing_chain import VerifyBillingChain
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
 from kapataz.application.use_cases.catalog.archive_catalog_item import ArchiveCatalogItem
@@ -77,6 +78,7 @@ from kapataz.application.use_cases.catalog.suggestions import (
 from kapataz.application.use_cases.catalog.update_catalog_item import UpdateCatalogItem
 from kapataz.application.use_cases.change_password import ChangePassword
 from kapataz.application.use_cases.check_health import CheckHealth
+from kapataz.application.use_cases.complete_login import CompleteLogin
 from kapataz.application.use_cases.customers.create_customer import CreateCustomer
 from kapataz.application.use_cases.customers.get_customer import GetCustomer
 from kapataz.application.use_cases.customers.search_customers import SearchCustomers
@@ -128,6 +130,11 @@ from kapataz.application.use_cases.invoices.update_invoice_draft import UpdateIn
 from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
+from kapataz.application.use_cases.open_sessions import (
+    CloseOtherSessions,
+    CloseSession,
+    ListOpenSessions,
+)
 from kapataz.application.use_cases.password_recovery import RequestPasswordReset, ResetPassword
 from kapataz.application.use_cases.pending_actions.confirm_pending_action import (
     ConfirmPendingAction,
@@ -170,6 +177,12 @@ from kapataz.application.use_cases.register_account import RegisterAccount
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
 from kapataz.application.use_cases.search.index_invoice import IndexInvoice
 from kapataz.application.use_cases.search.index_quote import IndexQuote
+from kapataz.application.use_cases.second_factor import (
+    ChangeSecondFactor,
+    GetSecondFactorStatus,
+    PrepareSecondFactor,
+)
+from kapataz.application.use_cases.second_factor_check import SecondFactorCheck
 from kapataz.application.use_cases.send_account_email import SendAccountEmail
 from kapataz.application.use_cases.speech.cancel_transcription import CancelTranscription
 from kapataz.application.use_cases.speech.get_transcription import GetTranscription
@@ -204,6 +217,7 @@ from kapataz.infrastructure.logging.setup import configure_logging
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
 from kapataz.infrastructure.pdf.pdfplumber_reader import PdfPlumberReader
 from kapataz.infrastructure.pdf.photo_converter import PillowPhotoConverter
+from kapataz.infrastructure.pdf.qr_matrix import ReportLabQrEncoder
 from kapataz.infrastructure.pdf.reportlab_renderer import ReportLabRenderer
 from kapataz.infrastructure.pdf.tesseract_ocr import TesseractOcr
 from kapataz.infrastructure.persistence.agent_store import PostgresAgentStore
@@ -232,6 +246,7 @@ from kapataz.infrastructure.security.pending_action_signer import (
     MIN_SECRET_BYTES,
     HmacPendingActionSigner,
 )
+from kapataz.infrastructure.security.second_factor_codes import TotpSecondFactorCodes
 from kapataz.infrastructure.security.throttle_keys import HmacThrottleKeys
 from kapataz.infrastructure.settings import Settings, VoiceWorkerSettings
 from kapataz.infrastructure.speech.audio_store import TmpfsAudioStore
@@ -311,6 +326,8 @@ def build_services(
     throttle = AuthThrottle(
         uow_factory, HmacThrottleKeys(settings.secret_key.get_secret_value()), clock, auth_limits
     )
+    codes = build_second_factor_codes(settings)
+    check = SecondFactorCheck(uow_factory, hasher, throttle, codes, clock)
     return AppServices(
         clock=clock,
         register_account=RegisterAccount(
@@ -321,6 +338,13 @@ def build_services(
         reset_password=ResetPassword(uow_factory, hasher, throttle, clock),
         change_password=ChangePassword(uow_factory, hasher, throttle, clock),
         log_in=LogIn(uow_factory, hasher, throttle, clock),
+        complete_login=CompleteLogin(uow_factory, check, throttle, clock),
+        list_open_sessions=ListOpenSessions(uow_factory, clock),
+        close_session=CloseSession(uow_factory, clock),
+        close_other_sessions=CloseOtherSessions(uow_factory, clock),
+        get_second_factor_status=GetSecondFactorStatus(uow_factory),
+        prepare_second_factor=PrepareSecondFactor(uow_factory, codes, ReportLabQrEncoder()),
+        change_second_factor=ChangeSecondFactor(uow_factory, check, throttle, clock),
         log_out=LogOut(uow_factory, clock),
         authenticate_session=AuthenticateSession(uow_factory, clock),
         switch_account_space=SwitchAccountSpace(uow_factory),
@@ -577,6 +601,19 @@ def build_pending_action_signer(settings: Settings) -> PendingActionSigner:
     return HmacPendingActionSigner(settings.pending_action_secret.get_secret_value().encode())
 
 
+def build_second_factor_codes(settings: Settings) -> TotpSecondFactorCodes:
+    """El segundo factor, con su clave propia (K5, ADR-025).
+
+    En producción es obligatoria (``Settings``). En local, sin ella, sale de
+    ``SECRET_KEY`` con otra etiqueta: una aleatoria dejaría fuera, al
+    reiniciar, a quien lo tuviera activado.
+    """
+    if settings.second_factor_key is None:
+        _log.warning("clave_del_segundo_factor_local")
+        return TotpSecondFactorCodes(f"local:{settings.secret_key.get_secret_value()}")
+    return TotpSecondFactorCodes(settings.second_factor_key.get_secret_value())
+
+
 def build_email(settings: Settings) -> EmailPort:
     match settings.email_backend:
         case "fake":
@@ -711,6 +748,7 @@ class AdminContainer:
     create_courtesy_account: CreateCourtesyAccount
     reindex_account: ReindexAccount
     verify_billing_chain: VerifyBillingChain
+    remove_second_factor: RemoveSecondFactor
     engine: AsyncEngine
 
     async def aclose(self) -> None:
@@ -732,6 +770,7 @@ def build_admin_container(settings: Settings) -> AdminContainer:
             IndexInvoice(uow_factory, embeddings),
         ),
         verify_billing_chain=VerifyBillingChain(uow_factory, SystemClock()),
+        remove_second_factor=RemoveSecondFactor(uow_factory),
         engine=engine,
     )
 
