@@ -25,6 +25,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 Última verificación completa (fase 4, 28/12/2026): 6397 pruebas de backend en verde y 22 saltadas, `domain/` al 99 %, trazabilidad correcta, 1099 pruebas de la SPA, 10 de navegador, y seguridad (gitleaks, Trivy, Semgrep, pip-audit, bandit y npm audit) sin hallazgos nuevos. Sin GitHub Actions: la rama no está subida.
 
+- **Prueba manual de las fases 3 y 4** (Borja, 28/12/2026, Chrome en Windows, en local): bien el registro, la verificación del correo, la verificación en dos pasos con una app de códigos, el código de recuperación y el cierre de otra sesión. Sin probar a mano: el bloqueo por intentos, la recuperación de la contraseña y la app en un móvil real.
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
 - **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
 - **Excepciones aprobadas, abiertas hasta la 1.0.0** (`docs/pendientes.md`): móvil real de los Bloques 1, 9 y 9b; medida de la voz y de las 20 fotos reales, con `base`, 120 s, umbral 79 y 90 % como valores provisionales; evaluaciones de pago de los Bloques 4 y 6. El reindexado en menos de 2 min se mide en el Bloque 12.
@@ -37,7 +38,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Espera a Borja
 
-- **Prueba manual de las fases 3 y 4 (acceso y seguridad):** falta ver en un navegador el registro, la verificación, el bloqueo, la recuperación, la verificación en dos pasos con un móvil real y las sesiones abiertas. El entorno lo arranca un script temporal, `C:/Users/borja/AppData/Local/Temp/claude/s/827151399863/scratchpad/prueba/prueba.py` (desde `backend/`, con `uv run python`); si ya no existe, cómo rehacerlo está en Engram, `bloque-10/acceso`. La guía, con la skill `guia-de-prueba`.
+- **Aprobar las «Precisiones de la fase 4»** del ADR-025: contadores propios para los códigos, cookie de dispositivo ligada a la contraseña y emails de aviso.
 - **La dirección de correo de soporte.** La app dice «Escríbenos» sin decir dónde.
 - El texto del aviso de IA (`docs/02`, «Microcopias clave»), que cambió con la revisión de seguridad y también tiene que ver el abogado.
 - Ya después del cierre de portafolio, antes de la fase 10, una cuenta de Stripe en modo de pruebas con PayPal activado (comprobar en su panel que admite cobros recurrentes en una cuenta española). Antes de la fase 20, un Android y un iPhone.
