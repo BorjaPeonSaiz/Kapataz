@@ -4,7 +4,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso. Fase 3b (Playwright) cerrada, con el PR #35 abierto desde `bloque-10-fase-3b-playwright`. La siguiente es la 4.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso, fase 3b de 20 integrada. La siguiente es la 4.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Orden: 4, 5, 8 reducida, 9, 14, 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
 
@@ -20,6 +20,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 1, especificación | #32 (`53df611`) | `docs/11`; ADR-038 y 039 |
 | 10, fase 2, menú y Ajustes | #33 (`34428a5`) | `docs/11` §3 |
 | 10, fase 3, acceso | #34 (`63ccc10`) | `docs/11` §5; ADR-025 y 026 |
+| 10, fase 3b, Playwright | #35 (`5f406d1`) | ADR-013 y 027; skill `kapataz-verificar`, §4 |
 
 Última verificación completa (fase 3b, 28/12/2026): 6313 pruebas con PostgreSQL (22 saltadas), 1076 del frontend, 8 de navegador (también contra la imagen, en contenedores como en el CI), cobertura de `domain/` del 99 % y job de seguridad en verde.
 
@@ -30,8 +31,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Integrar el PR #35 (fase 3b)**, cuando Borja lo pida y con el CI en verde. Para leer él: `ci.yml` (job «imagen») y la dependencia nueva `@playwright/test`. En el CI hay que mirar por primera vez el paso «Pruebas de navegador contra la imagen».
-2. **Fase 4, sesiones abiertas y segundo factor**, tras un `/clear`. Además: el límite de intentos por email no cuenta en un dispositivo que ya entró bien, con una cookie firmada (S10-32; ADR-025, «Precisiones de la fase 3»). Al completar RF-AC-02, quitarlo de `PARTIAL_COVERAGE` (`tools/traceability.py`) y de su prueba.
+1. **Fase 4, sesiones abiertas y segundo factor**, en la rama `bloque-10-fase-4-sesiones-y-segundo-factor`, ya creada desde `main`. Además: el límite de intentos por email no cuenta en un dispositivo que ya entró bien, con una cookie firmada (S10-32; ADR-025, «Precisiones de la fase 3»). Al completar RF-AC-02, quitarlo de `PARTIAL_COVERAGE` (`tools/traceability.py`) y de su prueba.
 
 ## Espera a Borja
 
