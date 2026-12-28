@@ -67,6 +67,26 @@ npm run test:unit
 npm run build
 ```
 
+Después del build, las pruebas de navegador (Playwright), que sirven ese build con su propio PostgreSQL. Tardan menos de un minuto. La primera vez, `npx playwright install --only-shell chromium`.
+
+```bash
+cd "d:/Trabajo/Trabajos/Kapataz"
+MSYS_NO_PATHCONV=1 docker run -d --rm --name kapataz-e2e -p 127.0.0.1:55442:5432 \
+  -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres-ci -e POSTGRES_DB=kapataz_e2e \
+  -e KAPATAZ_OWNER_DB_PASSWORD=owner-ci -e KAPATAZ_APP_DB_PASSWORD=app-ci \
+  -e KAPATAZ_VOICE_DB_PASSWORD=voice-ci \
+  -v "D:/Trabajo/Trabajos/Kapataz/deploy/postgres-init/10-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro" \
+  pgvector/pgvector:pg16
+for i in $(seq 1 40); do docker logs kapataz-e2e 2>&1 | grep -c "ready to accept connections" | grep -q 2 && break; sleep 2; done
+(cd frontend && npm run test:e2e)
+docker stop kapataz-e2e
+```
+
+Si algo falla, la traza queda en `frontend/test-results/` y se abre con `npx playwright show-trace`.
+
+- Al subir `@playwright/test`, sube a la vez `PLAYWRIGHT_IMAGE` en `ci.yml`: tienen que ser la misma versión.
+- Para repetir en local el paso del CI (el navegador en su imagen), monta una copia de `frontend/`, porque `npm ci` sustituye `node_modules`, y usa `--output=/tmp/out`: con la salida en un volumen de Windows, las descargas fallan con `download.path: canceled`.
+
 No uses `npm run lint` en Windows: Prettier falla por los CRLF de la copia de trabajo (`core.autocrlf=true`; en el índice y en el CI son LF). Con `--end-of-line auto`, cualquier fallo de Prettier es real. Para arreglarlo, `npx prettier --write` solo sobre los ficheros cambiados: sobre una carpeta pasa a LF ficheros que no se han tocado.
 
 ## 5. Antes de cada push: el job `seguridad`
@@ -131,4 +151,4 @@ Si un agente no ha comprobado que sus pruebas nuevas fallan sin el arreglo, hazl
 Resume el resultado en el formato de `HANDOFF.md`:
 
 - backend: estáticas en verde; N pruebas con PostgreSQL (14 saltadas por Windows o Tesseract) y cobertura de `domain/` del X %;
-- frontend: type-check, eslint, N pruebas y build.
+- frontend: type-check, eslint, N pruebas, build y N pruebas de navegador.

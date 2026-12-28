@@ -35,6 +35,8 @@ env:
   TRIVY_IMAGE: aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
   GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
   SEMGREP_IMAGE: semgrep/semgrep:1.182.0@sha256:4a34048c04fef049f71665047f074cffb00cc3d89482f965a5cd151d589237af
+  # La misma versión que @playwright/test en frontend/package-lock.json.
+  PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
   ACTIONLINT_IMAGE: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
 
 jobs:
@@ -355,6 +357,7 @@ jobs:
     timeout-minutes: 30
     env:
       IMAGE_TAG: ci-${{ github.sha }}
+      POSTGRES_IMAGE: pgvector/pgvector:pg16@sha256:0dd3149a06e4579a0d70d8fef9945636cd514005e7237deb27f9b67886f8dc4f
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -500,6 +503,44 @@ jobs:
           'test -n "$VOICE_MODEL" && KAPATAZ_SPEECH_DIR="$VOICE_MODEL_DIR" exec python -m pytest
           -p no:cacheprovider -m "not llm" -rs
           tests/security/test_llm03_huella_modelos_whisper.py'
+      - name: Pruebas de navegador contra la imagen (ADR-013, ADR-027)
+        # La app y el build de Vue son los de la imagen; las pruebas y su servidor
+        # (la IA con guion, el buzón y el reloj: tests/browser/server.py) salen
+        # del repositorio, montado de solo lectura. El navegador, de la imagen de
+        # Playwright, con la versión de package-lock.json. Con la red del runner,
+        # porque las direcciones son las mismas que en local.
+        run: |
+          docker run --detach --name e2e-db --publish 127.0.0.1:55442:5432 \
+            --env POSTGRES_USER=postgres --env POSTGRES_PASSWORD=postgres-ci \
+            --env POSTGRES_DB=kapataz_e2e \
+            --env KAPATAZ_OWNER_DB_PASSWORD=owner-ci --env KAPATAZ_APP_DB_PASSWORD=app-ci \
+            --env KAPATAZ_VOICE_DB_PASSWORD=voice-ci \
+            --volume "$PWD/deploy/postgres-init/10-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro" \
+            "$POSTGRES_IMAGE"
+          # Por TCP: el servidor temporal de initdb solo escucha en su socket.
+          timeout 60 sh -c 'until docker exec e2e-db pg_isready --quiet --host 127.0.0.1 \
+            --username postgres; do sleep 1; done'
+          docker run --detach --name e2e-app --network host --no-healthcheck --read-only \
+            --cap-drop ALL --security-opt no-new-privileges:true \
+            --tmpfs /tmp:size=512m,mode=1777 \
+            --volume "$PWD:/repo:ro" --workdir /repo/backend \
+            --entrypoint python "kapataz-ocr-test:$IMAGE_TAG" -m tests.browser.server
+          timeout 60 sh -c 'until curl --fail --silent --max-time 2 \
+            http://127.0.0.1:8011/now; do sleep 1; done'
+          docker run --rm --init --ipc host --network host \
+            --user "$(id -u):$(id -g)" --env HOME=/tmp --env CI=true \
+            --volume "$PWD/frontend:/work" --workdir /work "$PLAYWRIGHT_IMAGE" \
+            sh -c 'npm ci --no-audit --no-fund && npm run test:e2e'
+      - name: Logs de las pruebas de navegador si algo falla
+        # error-context.md lleva el error y lo que había en la pantalla. Todo es sintético.
+        if: failure()
+        run: |
+          cat frontend/test-results/*/error-context.md || true
+          docker logs --tail=200 e2e-app || true
+          docker logs --tail=50 e2e-db || true
+      - name: Parar las pruebas de navegador
+        if: always()
+        run: docker rm --force --volumes e2e-app e2e-db || true
       - name: Trivy sobre la imagen
         # --ignore-unfixed: un CVE sin arreglo publicado no se puede corregir
         # en la imagen; se revisa en la Parte II (Fase 7).

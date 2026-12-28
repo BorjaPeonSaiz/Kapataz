@@ -128,6 +128,10 @@ FAMILIES: Final = ("RF", "RN", "RNF")
 # no lo ve: le basta una prueba para darlos por cubiertos. Cada entrada se quita
 # cuando llega el bloque que completa su requisito.
 PARTIAL_COVERAGE: Final[Mapping[str, str]] = {
+    "RF-MO-02": (
+        "entrar, chat, presupuesto y factura, con emulación de móvil; la voz, la "
+        "importación de PDF, la foto y las demás pantallas llegan en el Bloque 11"
+    ),
     "RF-AC-02": (
         "solo cerrar la sesión de este dispositivo; ver las demás y cerrarlas llega "
         "en la fase 4 del Bloque 10"

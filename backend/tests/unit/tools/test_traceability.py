@@ -608,12 +608,14 @@ def test_check_falla_si_una_prueba_del_frontend_no_lleva_marcador(
 
 def test_las_pruebas_reales_del_frontend_se_reconocen_todas() -> None:
     """Cada it() y test() del frontend real cuenta como prueba, trazada o no."""
-    frontend = tr.DEFAULT_FRONTEND / "src"
-    if not frontend.is_dir():
+    frontend = tr.DEFAULT_FRONTEND
+    if not (frontend / "src").is_dir():
         pytest.skip("sin frontend en esta copia")
     calls = re.compile(r"^\s*(?:it|test)(?:\.(?:only|skip|each|concurrent))?\(", re.MULTILINE)
     expected = sum(
-        len(calls.findall(path.read_text(encoding="utf-8"))) for path in frontend.rglob("*.test.ts")
+        len(calls.findall(path.read_text(encoding="utf-8")))
+        for pattern in ("src/**/*.test.ts", "e2e/**/*.spec.ts")
+        for path in frontend.glob(pattern)
     )
 
     scan = tr.scan_frontend(tr.DEFAULT_FRONTEND)
@@ -664,7 +666,7 @@ def test_la_cobertura_parcial_de_un_id_inexistente_es_un_error(
 def test_la_cobertura_parcial_real_cita_requisitos_de_la_especificacion() -> None:
     spec = tr.parse_spec(tr.DEFAULT_SPEC.read_text(encoding="utf-8"))
 
-    assert set(REAL_PARTIAL) == {"RF-AC-02", "RF-CO-01", "RF-CF-04", "RNF-10"}
+    assert set(REAL_PARTIAL) == {"RF-AC-02", "RF-CO-01", "RF-CF-04", "RF-MO-02", "RNF-10"}
     assert set(REAL_PARTIAL) <= set(spec.requirements)
     assert all(reason.strip() for reason in REAL_PARTIAL.values())
 
