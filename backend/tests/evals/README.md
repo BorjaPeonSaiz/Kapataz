@@ -107,7 +107,7 @@ Lo hace Borja como superadministrador, con el rol propietario, igual que en desa
 ```powershell
 function Set-EvalEffort([string]$effort) {
   docker exec evaluacion-kapataz-pg psql -U kapataz_owner -d kapataz_eval -v ON_ERROR_STOP=1 -c `
-    "UPDATE platform_settings SET claude_model = 'claude-opus-5-5', effort_classification = '$effort', effort_extraction = '$effort', updated_at = now() WHERE id = 1"
+    "UPDATE platform_settings SET claude_model = 'claude-opus-5-6', effort_classification = '$effort', effort_extraction = '$effort', updated_at = now() WHERE id = 1"
   $env:KAPATAZ_EVAL_EFFORT = $effort
 }
 ```

@@ -4,7 +4,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso, fase 4 de 20 terminada, con commit local y sin push. La siguiente es la 5.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso, fase 4 de 20 integrada. La siguiente es la 5.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Orden: 5, 8 reducida, 9, 14, 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
 
@@ -21,9 +21,9 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 2, menú y Ajustes | #33 (`34428a5`) | `docs/11` §3 |
 | 10, fase 3, acceso | #34 (`63ccc10`) | `docs/11` §5; ADR-025 y 026 |
 | 10, fase 3b, Playwright | #35 (`5f406d1`) | ADR-013 y 027; skill `kapataz-verificar`, §4 |
-| 10, fase 4, sesiones y segundo factor | Rama `bloque-10-fase-4-sesiones-y-segundo-factor`, sin push | `docs/11` §5.4 y §5.5; ADR-025, «Precisiones de la fase 4» |
+| 10, fase 4, sesiones y segundo factor | #36 (`cfee64d`) | `docs/11` §5.4 y §5.5; ADR-025, «Precisiones de la fase 4» |
 
-Última verificación completa (fase 4, 28/12/2026): 6397 pruebas de backend en verde y 22 saltadas, `domain/` al 99 %, trazabilidad correcta, 1099 pruebas de la SPA, 10 de navegador, y seguridad (gitleaks, Trivy, Semgrep, pip-audit, bandit y npm audit) sin hallazgos nuevos. Sin GitHub Actions: la rama no está subida.
+Última verificación completa (fase 4, 28/12/2026): 6397 pruebas de backend en verde y 22 saltadas, `domain/` al 99 %, trazabilidad correcta, 1099 pruebas de la SPA, 10 de navegador, y seguridad (gitleaks, Trivy, Semgrep, pip-audit, bandit y npm audit) sin hallazgos nuevos. GitHub Actions, en verde en el PR #36.
 
 - **Prueba manual de las fases 3 y 4** (Borja, 28/12/2026, Chrome en Windows, en local): bien el registro, la verificación del correo, la verificación en dos pasos con una app de códigos, el código de recuperación y el cierre de otra sesión. Sin probar a mano: el bloqueo por intentos, la recuperación de la contraseña y la app en un móvil real.
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
@@ -33,12 +33,12 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Push y PR de la fase 4**, cuando Borja lo permita. «Para leer tú»: migración 0035, `admin_cli.py`, `application/auth_throttle.py`, `settings.py` (`SECOND_FACTOR_KEY`) y las dependencias `pyotp` y `cryptography`.
-2. Integrada, **fase 5** (plan maestro, §7), en su rama y tras un `/clear`. Lo que hereda de la 4 está en `docs/pendientes.md`: el permiso de `remove_second_factor` y el autor en `platform_audit_events`.
+1. **Push y PR de `modelo-claude-opus-5-6`**, cuando Borja lo permita: la app pasa a Claude Opus 5.6, con 30 días de retención en Anthropic (aprobado por Borja el 28/12/2026; ADR-005 y ADR-029).
+2. **Fase 5** (plan maestro, §7), en su rama y tras un `/clear`. Lo que hereda de la 4 está en `docs/pendientes.md`: el permiso de `remove_second_factor` y el autor en `platform_audit_events`. Suma el aviso diario de un Opus nuevo (`docs/11` §12): avisa, nunca cambia solo.
 
 ## Espera a Borja
 
-- **Aprobar las «Precisiones de la fase 4»** del ADR-025: contadores propios para los códigos, cookie de dispositivo ligada a la contraseña y emails de aviso.
+- **Contar al abogado** que ya no se pide la retención cero a Anthropic: sus consultas dicen que sí (`docs/consultas/`, privado).
 - **La dirección de correo de soporte.** La app dice «Escríbenos» sin decir dónde.
 - El texto del aviso de IA (`docs/02`, «Microcopias clave»), que cambió con la revisión de seguridad y también tiene que ver el abogado.
 - Ya después del cierre de portafolio, antes de la fase 10, una cuenta de Stripe en modo de pruebas con PayPal activado (comprobar en su panel que admite cobros recurrentes en una cuenta española). Antes de la fase 20, un Android y un iPhone.

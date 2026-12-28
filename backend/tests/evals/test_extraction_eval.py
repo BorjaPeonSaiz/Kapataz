@@ -507,7 +507,7 @@ def test_cada_pdf_de_30_s_o_mas_queda_anotado_con_lo_que_explica_su_causa():
 
 
 def test_el_coste_sale_del_uso_con_los_precios_oficiales_del_dia():
-    prices = PRICES["claude-opus-5-5"]
+    prices = PRICES["claude-opus-5-6"]
     million = 1_000_000
     usage = {
         "input_tokens": million,
@@ -517,12 +517,13 @@ def test_el_coste_sale_del_uso_con_los_precios_oficiales_del_dia():
     }
 
     assert usage_cost(prices, usage) == Decimal("29.20")
-    assert prices.checked_on == "2026-11-28"
+    assert prices.checked_on == "2026-12-28"
 
 
 def test_el_precio_admite_el_identificador_con_version():
     assert find_prices(PRICES, "claude-opus-5-5") is PRICES["claude-opus-5-5"]
     assert find_prices(PRICES, "claude-opus-5-5-20261101") is PRICES["claude-opus-5-5"]
+    assert find_prices(PRICES, "claude-opus-5-6") is PRICES["claude-opus-5-6"]
     assert find_prices(PRICES, "otro-modelo") is None
     assert find_prices(PRICES, None) is None
 

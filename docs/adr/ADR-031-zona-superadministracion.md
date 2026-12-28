@@ -35,7 +35,7 @@ Se elige la opción 3.
 - **TOTP obligatorio** para entrar (ADR-025).
 - **La zona no existe para un cliente:** cualquier ruta de la zona responde 404 a un cliente, con sesión o sin ella. Un cliente no tiene ningún ajuste de modelo.
 - **Qué gestiona:**
-  - modelo de Claude y `effort` por ruta para toda la plataforma (RF-SA-02); un modelo no permitido se rechaza;
+  - modelo de Claude y `effort` por ruta para toda la plataforma (RF-SA-02), con aviso de cada Opus nuevo (ADR-005, 28/12/2026); un modelo no permitido se rechaza;
   - coste por cuenta, límite mensual por cuenta, tope global, plazos de gracia y de solo lectura (RF-SA-03);
   - suscripciones y cuentas de cortesía sin pago (RF-SA-04);
   - apertura y cierre del registro, y emails habilitados con el registro cerrado (RF-SA-07, RN-13).

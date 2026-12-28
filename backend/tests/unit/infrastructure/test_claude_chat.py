@@ -449,6 +449,8 @@ def test_un_rechazo_es_un_error_con_los_tokens_y_lo_emitido_se_descarta():
         ("model_context_window_exceeded", True),
         ("pause_turn", False),
         ("stop_sequence", False),
+        # claude-opus-5-6: una llamada que no cumple su esquema termina así, con un 200.
+        ("schema_enforcement_failed", False),
     ],
 )
 def test_un_final_inesperado_es_respuesta_no_valida(stop_reason, truncated):

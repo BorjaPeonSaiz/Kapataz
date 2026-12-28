@@ -291,6 +291,7 @@ Página propia, sobria y pensada para el escritorio, aunque se puede usar en el 
 - Todo cambio pasa por una hoja «Antes / Después» que dice a cuántas cuentas afecta.
 - **Abrir el registro y cambiar el modelo** piden otra vez el código (K22). Abrir el registro enseña además la lista de pendientes legales (§1.5 del plan) y exige marcar que están cerrados (RN-13).
 - Cambiar el modelo recuerda que hay que repetir la evaluación (ADR-031). Un modelo fuera de la lista permitida no se puede elegir.
+- **Aviso de un Opus nuevo** (Borja, 28/12/2026; ADR-005). El servidor lo comprueba una vez al día y la zona avisa en «Resumen» y en «IA», con enlaces a los precios y a las condiciones de datos de ese modelo. «Activar» abre la hoja «Antes / Después», donde el superadministrador escribe sus precios y marca que ha mirado la retención y los cambios, y pide el código (K22). Ese paso es el que lo añade a la lista permitida, que no se llena sola: hasta entonces, el servidor lo rechaza. «Volver al anterior» hace lo contrario. Nunca cambia solo.
 - Los plazos nuevos valen para las cuentas que entren después en ese estado, no para las que ya están (K23).
 
 ## 13. Estados, accesibilidad y criterios de aceptación

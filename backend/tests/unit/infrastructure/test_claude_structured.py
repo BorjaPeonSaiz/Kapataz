@@ -150,7 +150,7 @@ def test_la_peticion_usa_el_modelo_y_el_effort_de_la_configuracion():
         "effort": "low",
         "format": {"type": "json_schema", "schema": output_json_schema(ExtractionOutput)},
     }
-    # Parámetros que claude-opus-5-5 no admite o que no queremos (docs del 24/11/2026).
+    # Parámetros que claude-opus-5-6 no admite o que no queremos (docs del 28/12/2026).
     for absent in ("temperature", "top_p", "top_k", "tool_choice", "tools", "thinking"):
         assert absent not in body
     assert "fallbacks" not in body
@@ -216,6 +216,8 @@ def test_stop_reason_se_comprueba_antes_de_leer():
         ("", "refusal", LlmRefusalError),
         ('{"emisor":', "max_tokens", LlmInvalidOutputError),
         ("{}", "end_turn", LlmInvalidOutputError),
+        # claude-opus-5-6: 200 y contenido vacío o a medias, que no se lee.
+        ("", "schema_enforcement_failed", LlmInvalidOutputError),
     ],
 )
 def test_una_respuesta_que_no_sirve_lleva_sus_tokens_para_contabilizarlos(text, stop_reason, error):

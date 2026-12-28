@@ -388,7 +388,7 @@ Lo que el plan da por confirmado en noviembre de 2026 (ADR-029):
 
 Pendiente antes de usar datos reales:
 
-- Pedir la retención cero a ventas.
+- Decir en la política de privacidad que Anthropic guarda los textos 30 días (aceptado por Borja el 28/12/2026, ADR-029).
 - Confirmar el canal de aviso de subencargados nuevos.
 - Pedir la información para la evaluación de impacto de la transferencia ⚖️.
 
@@ -448,7 +448,7 @@ Las transferencias de Stripe también necesitan garantías (Fase 7, «Transferen
 
 | ID | Riesgo | Qué falta | Cuándo |
 |---|---|---|---|
-| R-09 | Retención en Anthropic: 30 días, hasta 2 años lo marcado por seguridad y hasta 7 las puntuaciones. | Pedir la retención cero (ADR-029). | Antes de usar datos reales |
+| R-09 | Retención en Anthropic: 30 días, hasta 2 años lo marcado por seguridad y hasta 7 las puntuaciones. | Aceptado por Borja el 28/12/2026: lo exige `claude-opus-5-6` (ADR-029). Solo sale texto seudonimizado; se dice en la política de privacidad. | Antes de usar datos reales |
 | R-10 | Transferencia a EE. UU. solo con cláusulas contractuales tipo, sin evaluación de impacto hecha. | Información de Anthropic y evaluación ⚖️. | Antes de usar datos reales |
 | R-11 | Proveedor de Verifactu sin elegir: no se sabe qué datos recibe, dónde los trata ni cómo autentica. | Elegirlo (ADR-012) y repetir §4.12 con sus datos reales. | Bloque 12 |
 | R-12 | Autorizaciones con copia del DNI sin protección específica. | P-08. | Bloque 12 |

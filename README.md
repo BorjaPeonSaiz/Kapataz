@@ -84,7 +84,7 @@ Hasta el Bloque 12 no se despliega nada. La 1.0.0 será la demo que supere la ve
 | Backend | Python 3.12, uv, FastAPI, Pydantic v2 |
 | Persistencia | PostgreSQL 16, SQLAlchemy 2, Alembic, Row Level Security |
 | Búsqueda | Búsqueda de texto de PostgreSQL + pgvector, fusión RRF; embeddings con fastembed (ONNX en CPU) |
-| IA | API de Claude con el SDK oficial `anthropic` (`claude-opus-5-5`); bucle de agente propio con tool use |
+| IA | API de Claude con el SDK oficial `anthropic` (`claude-opus-5-6`); bucle de agente propio con tool use |
 | Privacidad | Presidio con spaCy `es_core_news_md` y patrones propios |
 | Documentos | pdfplumber y Tesseract (entrada), ReportLab y XlsxWriter (salida) |
 | Voz | faster-whisper en el servidor |

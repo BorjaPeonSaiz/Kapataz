@@ -3,7 +3,7 @@
 Parámetros comprobados en la documentación oficial el 24/11/2026:
 
 - **Salida estructurada** con ``output_config.format`` (``json_schema``), sin
-  cabecera beta. Con ``claude-opus-5-5`` no se puede forzar una herramienta
+  cabecera beta. Con ``claude-opus-5-6`` no se puede forzar una herramienta
   (``tool_choice`` ``any`` o ``tool`` devuelven 400), y la salida
   estructurada da el JSON sin herramientas. No se envía ``temperature``.
 - **``effort`` explícito** en ``output_config.effort``, leído con el modelo de
@@ -15,6 +15,8 @@ Parámetros comprobados en la documentación oficial el 24/11/2026:
   solo lo elige el superadministrador (RF-SA-02).
 - **``stop_reason``** se comprueba antes de leer: ``refusal`` y
   ``max_tokens`` (o ``model_context_window_exceeded``) son errores tipados.
+  Cualquier otro que no sea ``end_turn``, como ``schema_enforcement_failed``
+  de ``claude-opus-5-6``, es una respuesta no válida.
   La respuesta puede empezar con bloques ``thinking``: se lee el texto por
   tipo de bloque, no por posición.
 

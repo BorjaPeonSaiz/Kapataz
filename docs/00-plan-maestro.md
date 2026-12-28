@@ -93,7 +93,7 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 | Declaración responsable firmada como productor (RF-VF-06) | Bloque 12 |
 | Contrato con el proveedor de envío y autorización real de cada cliente (RF-VF-07) | Bloque 12 |
 | Condiciones de uso, contrato de encargo, política de privacidad, aviso de IA y plazos de conservación, revisados por un abogado | Bloque 10 |
-| Retención cero, evaluación de la transferencia y lista de subencargados de Anthropic (ADR-029) | Bloque 6 |
+| Evaluación de la transferencia, lista de subencargados y retención de 30 días de Anthropic en la política de privacidad (ADR-029) | Bloque 6 |
 | Pago real con tarjeta y con PayPal (Stripe en modo real) | Bloque 10 |
 
 ### 1.6 Métricas de éxito
@@ -121,7 +121,7 @@ No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al 
 | Multitenencia | `tenant_id` en toda tabla de negocio + **Row Level Security** | El aislamiento entre cuentas no depende solo del código (ADR-024) |
 | Búsqueda | **Híbrida**: búsqueda de texto de PostgreSQL + vectores con **pgvector**, fusión RRF | Precisión con nombres propios y conceptos técnicos (ADR-007) |
 | Embeddings | Modelo abierto multilingüe en nuestro servidor (**fastembed**, ONNX en CPU) | Anthropic no ofrece embeddings; evita otro proveedor que trate datos (ADR-007) |
-| Motor LLM | **API de Claude** con el SDK oficial `anthropic`; `claude-opus-5-5` para todas las cuentas | Calidad en tool use y extracción; clave solo en el servidor y coste incluido en la cuota. Solo el superadministrador cambia el modelo (ADR-005) |
+| Motor LLM | **API de Claude** con el SDK oficial `anthropic`; `claude-opus-5-6` para todas las cuentas | Calidad en tool use y extracción; clave solo en el servidor y coste incluido en la cuota. Solo el superadministrador cambia el modelo (ADR-005) |
 | Agente | **Bucle propio con tool use** de la Messages API, sin LangChain | Control total de la confirmación humana, menos dependencias (ADR-006) |
 | Dinero | `Decimal`, céntimos en BD, redondeo por línea según normativa | Nunca `float`; el LLM nunca calcula importes (ADR-009) |
 | PDF entrada | **pdfplumber** para texto y tablas; **Tesseract** en nuestro servidor para los escaneados | El PDF nunca sale hacia Claude (ADR-010) |
@@ -148,7 +148,7 @@ No bloquean ningún bloque. El resultado se anota en la Fase 12, y no llegar al 
 
 ### Modelo de Claude (ADR-005)
 
-Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `claude-opus-5-5`. Los clientes no tienen ningún ajuste de modelo. Solo el superadministrador puede cambiarlo, desde su zona privada, y el cambio afecta a toda la plataforma. El Bloque 6 fija el `effort` de cada ruta con datos.
+Todas las cuentas y todas las rutas (chat, clasificación y extracción) usan `claude-opus-5-6`, el último Opus. Los clientes no tienen ningún ajuste de modelo. Solo el superadministrador puede cambiarlo, desde su zona privada, y el cambio afecta a toda la plataforma. Cuando sale un Opus nuevo, la zona le avisa y él decide si lo activa. El Bloque 6 fija el `effort` de cada ruta con datos.
 
 ---
 
@@ -935,7 +935,7 @@ kapataz/
 | 002 | Python + FastAPI como backend | Frente a Laravel: ecosistema de IA y SDK oficial de Anthropic | 0 |
 | 003 | uv como gestor de entorno y dependencias | Lockfile reproducible en desarrollo, CI e imágenes | 0 |
 | 004 | PostgreSQL como base de datos | Concurrencia real, RLS, bloqueo de fila para la numeración y copias con WAL | 0 |
-| 005 | Claude como LLM | API de Claude con clave de KodigoLab; `claude-opus-5-5` para todas las cuentas; solo el superadministrador lo cambia; `effort` por ruta fijado con `evals/` | **6** (Propuesto) |
+| 005 | Claude como LLM | API de Claude con clave de KodigoLab; `claude-opus-5-6` para todas las cuentas; solo el superadministrador lo cambia, con aviso de cada Opus nuevo; `effort` por ruta fijado con `evals/` | **6** (Propuesto) |
 | 006 | Bucle de agente propio sin frameworks | Tool use de la Messages API, validación Pydantic, máximo de iteraciones | 0 |
 | 007 | Búsqueda híbrida con PostgreSQL y pgvector | Texto y vectores fusionados con RRF; embeddings con un modelo abierto en nuestro servidor | 5 |
 | 008 | LLM falso determinista en CI; evaluaciones con Claude real fuera de CI | Pruebas reproducibles y sin clave en CI; `pytest -m llm` solo manual y con presupuesto aprobado | 0 |
@@ -959,7 +959,7 @@ kapataz/
 | 026 | Cola de tareas en PostgreSQL | procrastinate y un proceso worker; cada tarea lleva su `tenant_id` | 4 |
 | 027 | PWA como única app móvil | Instalable, con pantalla sin conexión y sin escrituras offline | 0 |
 | 028 | Límites de consumo de IA | Contabilidad por petición, límite mensual por cuenta y tope global de gasto | **6** (Propuesto) |
-| 029 | Tratamiento de datos con Anthropic | Anthropic como subencargado aunque reciba datos seudonimizados, porque siguen siendo datos personales (considerando 26 del RGPD). Su contrato de tratamiento incluye cláusulas contractuales tipo (módulos 2 y 3) para la transferencia fuera de la UE, más una evaluación de impacto de la transferencia. Anthropic no está adherida al Marco de Privacidad UE-EE. UU.: su soporte lo confirmó por escrito en noviembre de 2026, así que la transferencia a Estados Unidos se apoya solo en esas cláusulas, que se rigen por la ley irlandesa. Datos confirmados en noviembre de 2026: la entidad que contrata con clientes del Espacio Económico Europeo es Anthropic Ireland, Limited, y es la que se nombra como subencargado; su soporte confirmó por escrito que el módulo 3 cubre nuestro papel de encargado; la API borra entradas y salidas en 30 días (lo marcado por seguridad, hasta 2 años, y las puntuaciones de clasificación, hasta 7); los datos se almacenan en Estados Unidos y no hay tratamiento solo en la UE (`inference_geo` admite `us` y `global`). Antes de usar datos reales: pedir la retención cero al equipo de ventas, confirmar con su equipo de privacidad el canal de aviso de subencargados nuevos (mientras tanto, suscribirse al canal de novedades de su centro de confianza y comprobar el email de la cuenta) y pedirle la información para la evaluación de impacto de la transferencia | 0 |
+| 029 | Tratamiento de datos con Anthropic | Anthropic como subencargado aunque reciba datos seudonimizados, porque siguen siendo datos personales (considerando 26 del RGPD). Su contrato de tratamiento incluye cláusulas contractuales tipo (módulos 2 y 3) para la transferencia fuera de la UE, más una evaluación de impacto de la transferencia. Anthropic no está adherida al Marco de Privacidad UE-EE. UU.: su soporte lo confirmó por escrito en noviembre de 2026, así que la transferencia a Estados Unidos se apoya solo en esas cláusulas, que se rigen por la ley irlandesa. Datos confirmados en noviembre de 2026: la entidad que contrata con clientes del Espacio Económico Europeo es Anthropic Ireland, Limited, y es la que se nombra como subencargado; su soporte confirmó por escrito que el módulo 3 cubre nuestro papel de encargado; la API borra entradas y salidas en 30 días (lo marcado por seguridad, hasta 2 años, y las puntuaciones de clasificación, hasta 7); los datos se almacenan en Estados Unidos y no hay tratamiento solo en la UE (`inference_geo` admite `us` y `global`). Borja aceptó el 28/12/2026 los 30 días, que exige `claude-opus-5-6`. Antes de usar datos reales: decirlo en la política de privacidad, confirmar con su equipo de privacidad el canal de aviso de subencargados nuevos (mientras tanto, suscribirse al canal de novedades de su centro de confianza y comprobar el email de la cuenta) y pedirle la información para la evaluación de impacto de la transferencia | 0 |
 | 030 | Seudonimización antes de Claude | Diccionario de la cuenta, patrones y Presidio; `LlmPort` solo acepta `SanitizedPrompt`; fallo cerrado; riesgo residual medido con RNF-17. Se mide en la ingesta (Bloque 4) y se cierra al cubrir también el chat (Bloque 6) | **6** (Propuesto) |
 | 031 | Zona de superadministración | Rol que no se obtiene por registro, TOTP obligatorio, sin acceso a datos de negocio y con todos los cambios registrados | 0 |
 | 032 | Versionado semántico desde la 1.0.0 | Sin versiones durante la construcción; la 1.0.0 es la primera versión que supera la verificación, y desde ahí cada cambio de la app publicado lleva versión, changelog y declaración responsable | 0 |
@@ -1277,7 +1277,7 @@ Excepción aprobada por Borja el 02/12/2026: la búsqueda sola no llega a recall
   - 🤖 `arquitecto-vue` · Sonnet 5.5
 - [x] **Dataset de evaluación del agente:** 80–120 preguntas con herramienta esperada, parámetros y respuesta de referencia, incluyendo ambiguas, sin datos, maliciosas y de facturación por fases.
   - 🤖 `qa-testing` · Opus 5.5
-- [ ] **Evaluación de `claude-opus-5-5`** por ruta (precisión de herramienta, exactitud de parámetros, latencia y coste por pregunta) para fijar el `effort`, con el coste de la evaluación aprobado antes, y **cierre del ADR-005**.
+- [ ] **Evaluación de `claude-opus-5-6`** por ruta (precisión de herramienta, exactitud de parámetros, latencia y coste por pregunta) para fijar el `effort`, con el coste de la evaluación aprobado antes, y **cierre del ADR-005**.
   - 🤖 `ingeniero-ia` · Opus 5.6 → escalado a Fable 5.2 solo si se estanca bajo el umbral tras dos iteraciones
 - [ ] **Evaluación de recuperación de extremo a extremo:** recall@5 ≥ 0,85 sobre `evals/retrieval/`, con las consultas tal como las escribe el usuario y reformuladas por el agente con palabras de oficio antes de llamar a `buscar_trabajos_similares`. Usa la API de pago, con el presupuesto que apruebe Borja. Viene de la excepción del Bloque 5 (Borja, 02/12/2026; ADR-007, «Cierre en el Bloque 5»; `docs/04-evaluacion-ia.md` §4.3).
   - 🤖 `ingeniero-ia` · Opus 5.6
@@ -1412,7 +1412,7 @@ Excepción aprobada por Borja el 27/12/2026: el bloque se cierra sin la medida c
 
 **B · Plataforma y datos**
 
-- [ ] **Fase 5. Superadministración, servidor:** rol y sesión, modelo y `effort`, límites, plazos, registro, cuentas de cortesía, costes y registro de cambios (RF-SA, RN-13, ADR-031). Desbloquea la campaña de evaluación de pago.
+- [ ] **Fase 5. Superadministración, servidor:** rol y sesión, modelo y `effort`, aviso de un Opus nuevo, límites, plazos, registro, cuentas de cortesía, costes y registro de cambios (RF-SA, RN-13, ADR-031). Desbloquea la campaña de evaluación de pago.
 - [ ] **Fase 6. Superadministración, pantallas** (RF-SA).
 - [ ] **Fase 7. Exportación de datos y gestión de proveedores** (RF-CF-03, RF-CM-02, ADR-039).
 - [ ] **Fase 8. Borrado:** función de mantenimiento, cierre de cuenta, vaciado de la demostración y documentos descartados (RF-AC-06, RN-12, ADR-039).

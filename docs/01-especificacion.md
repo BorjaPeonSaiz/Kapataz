@@ -77,7 +77,7 @@ Por ahora, Kapataz es una **demo para el portafolio** de KodigoLab, no un produc
 | Declaración responsable firmada como productor (RF-VF-06) | Bloque 12 |
 | Contrato con el proveedor de envío y autorización real de cada cliente (RF-VF-07) | Bloque 12 |
 | Condiciones de uso, contrato de encargo, política de privacidad, aviso de IA y plazos de conservación, revisados por un abogado | Bloque 10 |
-| Retención cero, evaluación de la transferencia y lista de subencargados de Anthropic (ADR-029) | Bloque 6 |
+| Evaluación de la transferencia, lista de subencargados y retención de 30 días de Anthropic en la política de privacidad (ADR-029) | Bloque 6 |
 | Pago real con tarjeta y con PayPal (Stripe en modo real) | Bloque 10 |
 
 ### 1.6 Métricas de éxito

@@ -122,7 +122,7 @@ class Settings(VoiceWorkerSettings):
     ai_monthly_token_limit: int = Field(default=2_000_000, gt=0)
     # Tope global de toda la plataforma en el mes, en la misma unidad (tokens de entrada
     # equivalentes, ADR-028). 25 millones, unos 100 $ al precio de entrada de
-    # claude-opus-5-5: provisional aprobado por Borja (08/12/2026) hasta que pase a
+    # claude-opus-5-6: provisional aprobado por Borja (08/12/2026) hasta que pase a
     # platform_settings en el Bloque 10, con el de cada cuenta (RF-SA-03).
     ai_global_monthly_token_limit: int = Field(default=25_000_000, gt=0)
     registration_open: bool = False
