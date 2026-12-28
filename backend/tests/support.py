@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from random import randrange
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -21,15 +22,18 @@ from kapataz.application.agent.llm_binding import LlmBinder, UnmeteredBinder
 from kapataz.application.ai_usage.chat_admission import ChatAdmission
 from kapataz.application.ports.agent import AgentStore
 from kapataz.application.ports.document_changes import DocumentChangeFeed
-from kapataz.application.ports.email import EmailPort
+from kapataz.application.ports.email import AccountEmailKind, EmailPort
 from kapataz.application.ports.file_storage import FileStoragePort
 from kapataz.application.ports.persistence import DatabaseProbe
 from kapataz.application.ports.pseudonymizer import PseudonymizerPort
 from kapataz.application.ports.purchases import PurchaseUnitOfWorkFactory
 from kapataz.application.ports.security import PasswordHasher
 from kapataz.application.ports.speech import AudioStore
+from kapataz.application.use_cases.account_links import AccountLinkBuilder
+from kapataz.application.use_cases.send_account_email import SendAccountEmail
 from kapataz.bootstrap import build_services
 from kapataz.domain.accounts.ai_notice import AI_NOTICE_VERSION
+from kapataz.domain.accounts.throttling import AuthLimits
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmission
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
@@ -39,9 +43,10 @@ from kapataz.infrastructure.settings import Settings
 from tests.fakes.agent_store import InMemoryAgentStore
 from tests.fakes.audio_store import MemoryAudioStore
 from tests.fakes.document_changes import MemoryDocumentChangeFeed
+from tests.fakes.email_jobs import EmailJobs
 from tests.fakes.file_storage import MemoryFileStorage
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
-from tests.fakes.recording import RecordingEmail, RecordingLlm
+from tests.fakes.recording import RecordingEmail, RecordingLlm, SentEmail
 from tests.fakes.suspicious_sources import InMemorySuspiciousSources
 
 TEST_SECRET_KEY = "clave-de-pruebas-que-no-es-secreta-0123456789"  # gitleaks:allow (solo pruebas)
@@ -97,6 +102,9 @@ class Harness:
     document_changes: DocumentChangeFeed
     subscriptions: FakeSubscriptions
     agent_store: AgentStore
+    # Los emails encolados, y quien los envía: hace de worker.
+    email_jobs: EmailJobs
+    send_email: SendAccountEmail
     # El espacio que la pestaña cree tener (docs/08 §6.2). None: no manda la cabecera.
     space: str | None = None
     # El tmpfs del audio dictado (D3), en memoria.
@@ -162,14 +170,32 @@ class Harness:
             headers=self.write_headers(),
         )
 
-    def last_verification_token(self) -> str:
-        url = self.email.sent[-1].verification_url
+    def deliver_emails(self) -> list[SentEmail]:
+        """Lo que hace el worker con lo encolado. Devuelve los emails que han salido ahora."""
+        assert self.client.portal is not None
+        before = len(self.email.sent)
+        for kind, reference in self.client.portal.call(self.email_jobs.take):
+            self.client.portal.call(self.send_email.execute, kind, reference)
+        return self.email.sent[before:]
+
+    def _last_token(self, kind: AccountEmailKind) -> str:
+        self.deliver_emails()
+        url = [sent.url for sent in self.email.sent if sent.kind is kind][-1]
         return parse_qs(urlsplit(url).query)["token"][0]
+
+    def last_verification_token(self) -> str:
+        return self._last_token(AccountEmailKind.VERIFICATION)
+
+    def last_reset_token(self) -> str:
+        return self._last_token(AccountEmailKind.PASSWORD_RESET)
+
+    def verify_email(self, token: str, password: str = STRONG_PASSWORD) -> httpx2.Response:
+        return self.post("/api/auth/verify-email", {"token": token, "password": password})
 
     def register_and_verify(self, email: str, password: str = STRONG_PASSWORD) -> None:
         response = self.post("/api/auth/register", {"email": email, "password": password})
         assert response.status_code == 202, response.text
-        response = self.post("/api/auth/verify-email", {"token": self.last_verification_token()})
+        response = self.verify_email(self.last_verification_token(), password)
         assert response.status_code == 204, response.text
 
     def log_in(
@@ -209,6 +235,8 @@ def harness(
     llm_binder: LlmBinder | None = None,
     chat_admission: ChatAdmission | None = None,
     audio_store: AudioStore | None = None,
+    auth_limits: AuthLimits | None = None,
+    client_ip: str | None = None,
 ) -> Iterator[Harness]:
     resolved = settings or make_settings()
     clock = FrozenClock(START)
@@ -226,7 +254,6 @@ def harness(
         database_probe=database_probe or StubDatabaseProbe(),
         clock=clock,
         llm=fake_llm,
-        email=email_port or email,
         subscriptions=fake_subscriptions,
         billing_submission=NullBillingRecordSubmission(),
         hasher=hasher or fast_hasher(),
@@ -239,12 +266,18 @@ def harness(
         action_executors=action_executors,
         chat_admission=chat_admission,
         audio_store=audio,
+        auth_limits=auth_limits,
     )
     if on_shutdown is None:
         app = create_app(resolved, services, static_dir=static_dir)
     else:
         app = create_app(resolved, services, static_dir=static_dir, on_shutdown=on_shutdown)
-    with TestClient(app, base_url=base_url) as client:
+    # Una IP por arnés: las pruebas con PostgreSQL comparten los contadores de intentos.
+    ip = client_ip or f"198.18.{randrange(256)}.{randrange(256)}"
+    with TestClient(app, base_url=base_url, client=(ip, 50000)) as client:
+        assert client.portal is not None
+        email_jobs = EmailJobs(factory)
+        client.portal.call(email_jobs.skip_queued)
         yield Harness(
             client=client,
             settings=resolved,
@@ -257,6 +290,10 @@ def harness(
             subscriptions=fake_subscriptions,
             agent_store=store,
             audio_store=audio,
+            email_jobs=email_jobs,
+            send_email=SendAccountEmail(
+                factory, email_port or email, clock, AccountLinkBuilder(resolved.public_base_url)
+            ),
         )
 
 

@@ -3,10 +3,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
+import { createMemoryHistory } from "vue-router";
 
 const api = vi.hoisted(() => ({ getUsage: vi.fn(), getVersion: vi.fn() }));
 vi.mock("./api", () => api);
 
+import { createAppRouter } from "@/app/router";
 import { setTheme, THEME_KEY } from "@/lib/theme";
 import { useSessionStore } from "@/stores/session";
 import { PENDING_NOTICE, testUser } from "@/test/user";
@@ -29,7 +31,10 @@ let w: VueWrapper;
 
 async function open(user = testUser()) {
   useSessionStore().user = user;
-  w = mount(SettingsView, { attachTo: document.body });
+  w = mount(SettingsView, {
+    global: { plugins: [createAppRouter(createMemoryHistory())] },
+    attachTo: document.body,
+  });
   await flushPromises();
 }
 const bar = () => w.get("[role='progressbar']");
@@ -132,6 +137,14 @@ describe("Ajustes: apariencia (K18)", () => {
     const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
     expect(html.indexOf('<script src="/theme.js"></script>')).toBeGreaterThan(-1);
     expect(html).not.toMatch(/<script(?![^>]*\bsrc=)/);
+  });
+});
+
+describe("Ajustes: seguridad", () => {
+  it("lleva a cambiar la contraseña req('RF-AC-03')", async () => {
+    await open();
+    const link = w.findAll("a").find((a) => a.text().includes("Seguridad"))!;
+    expect(link.attributes("href")).toBe("/ajustes/seguridad");
   });
 });
 

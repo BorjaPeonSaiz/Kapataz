@@ -27,10 +27,12 @@ pendientes o en curso (``procrastinate_jobs_todo_doing_lock_idx_v1``).
 """
 
 import json
+from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kapataz.application.ports.email import AccountEmailKind
 from kapataz.domain.accounts.model import TenantId
 from kapataz.domain.billing.ids import InvoiceId, QuoteId
 from kapataz.domain.documents.ids import SourceDocumentId
@@ -179,5 +181,33 @@ class SqlTranscriptionQueue:
                 "queue": TRANSCRIPTION_QUEUE,
                 "task": TRANSCRIBE_TASK,
                 "args": json.dumps(transcription_args(tenant_id, transcription_id)),
+            },
+        )
+
+
+# Emails de la cuenta (F-03, ADR-025). Sin cerrojo ni cuenta: se piden antes de
+# saber cuál es, y la tarea solo lleva el identificador de la petición (P-13).
+EMAIL_QUEUE = "correo"
+SEND_EMAIL_TASK = "kapataz.send_account_email"
+
+
+def account_email_args(kind: AccountEmailKind, reference: UUID) -> dict[str, str]:
+    """Argumentos de la tarea: ni el email ni el token, que los pone el worker (ADR-015)."""
+    return {"kind": kind.value, "reference": str(reference)}
+
+
+class SqlAccountEmailQueue:
+    """``AccountEmailQueue``: encola en la transacción de la unidad de trabajo."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def enqueue(self, kind: AccountEmailKind, reference: UUID) -> None:
+        await self._session.execute(
+            _DEFER_UNLOCKED,
+            {
+                "queue": EMAIL_QUEUE,
+                "task": SEND_EMAIL_TASK,
+                "args": json.dumps(account_email_args(kind, reference)),
             },
         )

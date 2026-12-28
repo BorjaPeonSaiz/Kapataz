@@ -1,5 +1,6 @@
 """Reglas de cuentas en el dominio, sin E/S."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -17,6 +18,7 @@ from kapataz.domain.accounts.errors import (
 from kapataz.domain.accounts.model import (
     SESSION_TOUCH_INTERVAL,
     EmailVerification,
+    PasswordReset,
     Session,
     SessionId,
     Tenant,
@@ -39,7 +41,20 @@ def test_email_se_normaliza(raw):
 
 
 @pytest.mark.req("RF-AC-01")
-@pytest.mark.parametrize("raw", ["", "ana", "ana@", "@example.com", "ana@example", "a b@c.es"])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        *("", "ana", "ana@", "@example.com", "ana@example", "a b@c.es"),
+        # Sintaxis de cabecera: el correo llegaría a ana@example.com (S10-30).
+        *("x<ana@example.com>", "ana@example.com(x)", "ana@example.com,", '"ana"@example.com'),
+        *(
+            "luis,ana@example.com",
+            "luis;ana@example.com",
+            "ana@[example.com]",
+            "a:ana@example.com;",
+        ),
+    ],
+)
 def test_email_no_valido(raw):
     with pytest.raises(InvalidEmailError):
         EmailAddress.parse(raw)
@@ -142,7 +157,7 @@ def test_sesion_solo_se_toca_cada_cierto_tiempo():
 def test_enlace_de_verificacion_de_un_solo_uso_y_con_caducidad():
     verification = EmailVerification(
         id=uuid4(),
-        user_id=UserId(uuid4()),
+        email="ana@example.com",
         expires_at=NOW + timedelta(hours=24),
         used_at=None,
         password_hash="$argon2id$hash-del-registro",
@@ -151,7 +166,7 @@ def test_enlace_de_verificacion_de_un_solo_uso_y_con_caducidad():
     assert not verification.is_usable(NOW + timedelta(hours=24))
     used = EmailVerification(
         id=uuid4(),
-        user_id=UserId(uuid4()),
+        email="ana@example.com",
         expires_at=NOW + timedelta(hours=24),
         used_at=NOW,
         password_hash=None,
@@ -171,11 +186,29 @@ def test_enlace_pendiente_lleva_la_contrasena_del_registro_y_el_usado_no(used_at
     with pytest.raises(ValueError, match="contraseña"):
         EmailVerification(
             id=uuid4(),
-            user_id=UserId(uuid4()),
+            email="ana@example.com",
             expires_at=NOW + timedelta(hours=24),
             used_at=used_at,
             password_hash=password_hash,
         )
+
+
+@pytest.mark.req("RF-AC-01")
+@pytest.mark.owasp("A07")
+def test_una_peticion_sin_nada_que_enviar_no_lleva_contrasena():
+    """F-03: el email que ya tiene cuenta o no está habilitado no se guarda."""
+    expires_at = NOW + timedelta(hours=24)
+    EmailVerification(uuid4(), None, expires_at, None, None)
+    with pytest.raises(ValueError, match="contraseña"):
+        EmailVerification(uuid4(), None, expires_at, None, "$argon2id$hash")
+
+
+@pytest.mark.req("RF-AC-03")
+def test_enlace_de_recuperacion_de_un_solo_uso_y_con_caducidad():
+    reset = PasswordReset(uuid4(), UserId(uuid4()), NOW + timedelta(hours=1), None)
+    assert reset.is_usable(NOW)
+    assert not reset.is_usable(NOW + timedelta(hours=1))
+    assert not replace(reset, used_at=NOW).is_usable(NOW)
 
 
 @pytest.mark.req("RF-CF-04")

@@ -51,13 +51,35 @@
         }
       }
     },
+    "/api/auth/registration": {
+      "get": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Si el registro está abierto",
+        "description": "Lo que dice la página de registro. Es igual para todos.",
+        "operationId": "registration_api_auth_registration_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/register": {
       "post": {
         "tags": [
           "cuentas"
         ],
         "summary": "Registro con verificación de email",
-        "description": "Responde 202 tanto si el email es nuevo como si ya existe, para no revelar qué emails tienen cuenta. Con el registro cerrado (RN-13) solo admite los emails habilitados.",
+        "description": "Responde 202 tanto si el email es nuevo como si ya tiene cuenta y, con el registro cerrado (RN-13), tanto si está habilitado como si no: no revela ninguna de las dos cosas. La cuenta se crea al verificar el email. 429 `/problemas/demasiados-intentos` si llegan muchas peticiones de la misma IP.",
         "operationId": "register_api_auth_register_post",
         "requestBody": {
           "content": {
@@ -84,7 +106,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -121,7 +143,8 @@
         "tags": [
           "cuentas"
         ],
-        "summary": "Verifica el email con el token del enlace",
+        "summary": "Verifica el email con el token del enlace y la contraseña del registro",
+        "description": "Crea la cuenta. Pide la contraseña de ese registro (422 `/problemas/contrasena-del-registro-incorrecta`): abrir por error el enlace de otro no activa nada.",
         "operationId": "verify_email_api_auth_verify_email_post",
         "requestBody": {
           "content": {
@@ -148,7 +171,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -159,6 +182,146 @@
           },
           "422": {
             "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/request-password-reset": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Pide un enlace para elegir otra contraseña",
+        "description": "Responde 202 tenga o no cuenta ese email. El enlace dura una hora y sirve una vez; pedir otro no anula el anterior.",
+        "operationId": "request_password_reset_api_auth_request_password_reset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/reset-password": {
+      "post": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Cambia la contraseña con el token del enlace",
+        "description": "Cierra todas las sesiones y no abre ninguna. Anula los demás enlaces.",
+        "operationId": "reset_password_api_auth_reset_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -213,7 +376,92 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; vuelve a intentarlo tras Retry-After",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/password": {
+      "put": {
+        "tags": [
+          "cuentas"
+        ],
+        "summary": "Cambia la contraseña con la sesión abierta",
+        "description": "Pide la actual (422 `/problemas/contrasena-actual-incorrecta`). Cierra las demás sesiones y renueva la de este dispositivo: entrega otra cookie de sesión y otra CSRF.",
+        "operationId": "change_password_api_auth_password_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Petición no válida",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión o credenciales incorrectas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con el estado actual",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -258,7 +506,7 @@
             "description": "Successful Response"
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -351,7 +599,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -433,7 +681,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2498,7 +2746,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2600,7 +2848,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2834,7 +3082,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3347,7 +3595,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3451,7 +3699,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3542,7 +3790,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3626,7 +3874,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3709,7 +3957,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3812,7 +4060,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3960,7 +4208,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4064,7 +4312,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4282,7 +4530,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4672,7 +4920,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4786,7 +5034,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4897,7 +5145,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5001,7 +5249,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5105,7 +5353,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5209,7 +5457,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5313,7 +5561,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5473,7 +5721,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5597,7 +5845,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5682,7 +5930,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5776,7 +6024,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5860,7 +6108,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5944,7 +6192,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6095,7 +6343,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6250,7 +6498,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6768,7 +7016,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6850,7 +7098,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7073,7 +7321,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7248,7 +7496,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7618,7 +7866,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7787,7 +8035,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7972,7 +8220,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8090,7 +8338,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8197,7 +8445,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8552,7 +8800,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8666,7 +8914,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8777,7 +9025,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8870,7 +9118,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9053,7 +9301,7 @@
             }
           },
           "403": {
-            "description": "Prohibido (csrf-no-valido, registro-cerrado, suscripcion-inactiva o aviso-de-ia-pendiente)",
+            "description": "Prohibido (csrf-no-valido, suscripcion-inactiva o aviso-de-ia-pendiente)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9652,6 +9900,29 @@
         ],
         "title": "CatalogSuggestionOut",
         "description": "Un concepto frecuente del histórico que aún no está en el catálogo (§9.4, D9)."
+      },
+      "ChangePasswordRequest": {
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Current Password"
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 12,
+            "title": "New Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "ChangePasswordRequest"
       },
       "ChatRequest": {
         "properties": {
@@ -13947,6 +14218,22 @@
         "type": "object",
         "title": "PartyValues"
       },
+      "PasswordResetRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "title": "Email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "PasswordResetRequest"
+      },
       "PendingActionOut": {
         "properties": {
           "id": {
@@ -17155,6 +17442,20 @@
         ],
         "title": "RegisterRequest"
       },
+      "RegistrationOut": {
+        "properties": {
+          "open": {
+            "type": "boolean",
+            "title": "Open",
+            "description": "Cerrado (RN-13), solo reciben el enlace los emails habilitados."
+          }
+        },
+        "type": "object",
+        "required": [
+          "open"
+        ],
+        "title": "RegistrationOut"
+      },
       "RejectedOut": {
         "properties": {
           "outcome": {
@@ -17292,6 +17593,29 @@
         ],
         "title": "ReplacedProposalOut",
         "description": "El precio que proponía la app antes de cambiarlo a mano: «Cambiado por ti. Antes: …»."
+      },
+      "ResetPasswordRequest": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Token"
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 12,
+            "title": "New Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token",
+          "new_password"
+        ],
+        "title": "ResetPasswordRequest"
       },
       "ReviewReasonOut": {
         "properties": {
@@ -18013,12 +18337,20 @@
             "maxLength": 256,
             "minLength": 1,
             "title": "Token"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "description": "La que se puso al registrarse."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "token"
+          "token",
+          "password"
         ],
         "title": "VerifyEmailRequest"
       },

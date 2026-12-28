@@ -11,12 +11,6 @@ class WeakPasswordError(DomainError):
     slug = "contrasena-debil"
 
 
-class RegistrationClosedError(DomainError):
-    """RN-13: con el registro cerrado solo se registran los emails habilitados."""
-
-    slug = "registro-cerrado"
-
-
 class InvalidCredentialsError(DomainError):
     """Mismo error para email inexistente, contraseña mala o email sin verificar.
 
@@ -30,6 +24,28 @@ class InvalidVerificationLinkError(DomainError):
     """Enlace inexistente, caducado o ya usado: no se distingue cuál."""
 
     slug = "enlace-no-valido"
+
+
+class WrongRegistrationPasswordError(DomainError):
+    """La contraseña no es la del registro que envió ese enlace (F-02)."""
+
+    slug = "contrasena-del-registro-incorrecta"
+
+
+class WrongCurrentPasswordError(DomainError):
+    """Cambiar la contraseña con la sesión abierta pide la actual (RF-AC-03)."""
+
+    slug = "contrasena-actual-incorrecta"
+
+
+class TooManyAttemptsError(DomainError):
+    """Límite de intentos (ADR-025). Igual exista o no el email."""
+
+    slug = "demasiados-intentos"
+
+    def __init__(self, retry_after_seconds: int) -> None:
+        super().__init__("Demasiados intentos.")
+        self.retry_after_seconds = retry_after_seconds
 
 
 class NotAuthenticatedError(DomainError):

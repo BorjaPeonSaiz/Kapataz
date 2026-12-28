@@ -37,6 +37,12 @@ worker general, y el rol de la voz no encola nada (S9-01). El worker general lim
 transcripciones de cada cuenta en «mantenimiento» (``PurgeTranscriptions``).
 Ningún log lleva el texto transcrito.
 
+Los emails de la cuenta (cola «correo», ``SendAccountEmail``, ADR-025) los
+atiende el mismo proceso con otro worker aparte, para que un enlace no espere a
+que acabe un PDF con OCR. La tarea de limpieza del acceso (cola
+«mantenimiento», cada hora) borra las peticiones y los contadores de más de 24
+horas (``PurgeAccessData``).
+
 Los logs llevan la cuenta, el documento, el intento, el resultado y la
 duración; nunca el nombre del fichero ni nada del contenido (ADR-015). De un
 error inesperado se registra solo su tipo: su mensaje podría llevar datos.
@@ -44,7 +50,7 @@ error inesperado se registra solo su tipo: su mensaje podría llevar datos.
 
 import asyncio
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -55,6 +61,7 @@ from procrastinate.jobs import Job, Status
 from procrastinate.tasks import Task
 from sqlalchemy.engine import make_url
 
+from kapataz.application.ports.email import AccountEmailKind
 from kapataz.application.ports.persistence import DatabaseProbe
 from kapataz.application.use_cases.documents.sweep_orphan_photos import SweepOrphanPhotos
 from kapataz.application.use_cases.ingest_document import (
@@ -62,6 +69,7 @@ from kapataz.application.use_cases.ingest_document import (
     IngestionResult,
     RetryIngestionError,
 )
+from kapataz.application.use_cases.purge_access_data import PurgeAccessData
 from kapataz.application.use_cases.purge_expired_conversations import PurgeExpiredConversations
 from kapataz.application.use_cases.quotes.expire_quotes import ExpireQuotes
 from kapataz.application.use_cases.search.index_document import (
@@ -70,6 +78,7 @@ from kapataz.application.use_cases.search.index_document import (
 )
 from kapataz.application.use_cases.search.index_invoice import IndexInvoice
 from kapataz.application.use_cases.search.index_quote import IndexQuote
+from kapataz.application.use_cases.send_account_email import SendAccountEmail
 from kapataz.application.use_cases.speech.purge_transcriptions import (
     PurgeTranscriptions,
     SweepOrphanAudio,
@@ -81,6 +90,7 @@ from kapataz.domain.documents.ids import SourceDocumentId
 from kapataz.domain.documents.source_document import FailureReason
 from kapataz.domain.speech.ids import TranscriptionId
 from kapataz.infrastructure.queue.sql_queue import (
+    EMAIL_QUEUE,
     INDEX_DOCUMENT_TASK,
     INDEX_INVOICE_TASK,
     INDEX_QUOTE_TASK,
@@ -88,6 +98,7 @@ from kapataz.infrastructure.queue.sql_queue import (
     INGEST_DOCUMENT_TASK,
     INGESTION_QUEUE,
     PROCRASTINATE_SCHEMA,
+    SEND_EMAIL_TASK,
     TRANSCRIBE_TASK,
     TRANSCRIPTION_QUEUE,
 )
@@ -121,6 +132,14 @@ SWEEP_AUDIO_CONTEXT_KEY = "sweep_audio"
 SWEEP_AUDIO_TASK = "kapataz.sweep_audio"
 SWEEP_AUDIO_CRON = "*/5 * * * *"
 VOICE_WORKER_QUEUES = (TRANSCRIPTION_QUEUE,)
+# Emails de la cuenta (F-03, ADR-025).
+EMAIL_WORKER_QUEUES = (EMAIL_QUEUE,)
+SEND_EMAIL_CONTEXT_KEY = "send_account_email"
+# Peticiones y contadores del acceso (ADR-025): se borran a las 24 horas, así que
+# la limpieza pasa cada hora, fuera de la hora en punto.
+PURGE_ACCESS_CONTEXT_KEY = "purge_access_data"
+PURGE_ACCESS_TASK = "kapataz.purge_access_data"
+PURGE_ACCESS_CRON = "23 * * * *"
 
 
 class IndexingFailedError(Exception):
@@ -155,6 +174,17 @@ INGESTION_RETRY = procrastinate.RetryStrategy(
     max_attempts=MAX_RETRIES,
     exponential_wait=5,
     retry_exceptions={RetryIngestionError},
+)
+
+
+class RetryEmailError(Exception):
+    """El email no ha salido. Sin el error de origen: el del SMTP lleva el destinatario."""
+
+
+# Reintentos de un email: 4 después del primero, a los 5, 25, 125 y 625 s, como
+# la ingesta. Cubre una caída breve del SMTP; después, el usuario pide otro.
+EMAIL_RETRY = procrastinate.RetryStrategy(
+    max_attempts=MAX_RETRIES, exponential_wait=5, retry_exceptions={RetryEmailError}
 )
 
 # Tiempo máximo de una tarea de ingesta entera (LLM10, RNF-08). Cada paso ya
@@ -216,7 +246,7 @@ def procrastinate_conninfo(database_url: str) -> str:
 def _new_app(conninfo: str, connection_options: str) -> procrastinate.App:
     options = f"-c search_path={PROCRASTINATE_SCHEMA} {connection_options}".strip()
     connector = procrastinate.PsycopgConnector(
-        conninfo=conninfo, kwargs={"options": options}, min_size=1, max_size=4
+        conninfo=conninfo, kwargs={"options": options}, min_size=1, max_size=6
     )
     return procrastinate.App(connector=connector)
 
@@ -301,6 +331,17 @@ def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> p
             queueing_lock=SWEEP_PHOTOS_TASK,
             pass_context=True,
         )(sweep_photos_task)
+    )
+    app.task(name=SEND_EMAIL_TASK, queue=EMAIL_QUEUE, pass_context=True, retry=EMAIL_RETRY)(
+        send_account_email_task
+    )
+    app.periodic(cron=PURGE_ACCESS_CRON, periodic_id="limpieza-acceso")(
+        app.task(
+            name=PURGE_ACCESS_TASK,
+            queue=MAINTENANCE_QUEUE,
+            queueing_lock=PURGE_ACCESS_TASK,
+            pass_context=True,
+        )(purge_access_data_task)
     )
     _, sweep = _voice_tasks(app)
     app.periodic(cron=SWEEP_AUDIO_CRON, periodic_id="barrido-audio")(sweep)
@@ -652,6 +693,45 @@ async def purge_transcriptions_task(context: procrastinate.JobContext, timestamp
         log.warning("limpieza_transcripciones_terminada", fallidas=failed)
 
 
+async def send_account_email_task(
+    context: procrastinate.JobContext, kind: str | None = None, reference: str | None = None
+) -> None:
+    """Un email de la cuenta (``SendAccountEmail``). Al log, el tipo y la petición."""
+    job = context.job
+    log = _log.bind(use_case="SendAccountEmail", job_id=job.id, attempt=job.attempts + 1)
+    try:
+        email_kind = AccountEmailKind(str(kind))
+        request_id = UUID(str(reference))
+    except ValueError:
+        log.error("tarea_rechazada", motivo="sin tipo o sin petición")  # noqa: TRY400 - sin traza: los argumentos no se registran
+        msg = "La tarea de email no trae un tipo y una petición válidos."
+        raise InvalidJobError(msg) from None
+    send: SendAccountEmail | None = context.additional_context.get(SEND_EMAIL_CONTEXT_KEY)
+    if send is None:
+        msg = "El worker no tiene el envío de emails configurado."
+        raise InvalidJobError(msg)
+    log = log.bind(kind=email_kind.value, reference=str(request_id))
+    try:
+        sent = await send.execute(email_kind, request_id)
+    except Exception as error:  # noqa: BLE001 - solo el tipo: el mensaje del SMTP lleva el destinatario
+        log.warning("email_no_enviado", error_type=type(error).__name__)
+        raise RetryEmailError(type(error).__name__) from None
+    log.info("email_terminado", enviado=sent)
+
+
+async def purge_access_data_task(context: procrastinate.JobContext, timestamp: int) -> None:
+    """Peticiones de registro y recuperación, y contadores, de más de 24 horas (ADR-025)."""
+    del timestamp
+    purge: PurgeAccessData | None = context.additional_context.get(PURGE_ACCESS_CONTEXT_KEY)
+    log = _log.bind(use_case="PurgeAccessData", job_id=context.job.id)
+    if purge is None:
+        log.error("limpieza_acceso_sin_configurar")
+        return
+    purged = await purge.execute()
+    if purged.requests or purged.counters:
+        log.info("limpieza_acceso", peticiones=purged.requests, contadores=purged.counters)
+
+
 async def retry_stalled_jobs(context: procrastinate.JobContext, timestamp: int) -> None:
     """Vuelve a encolar las tareas de un worker que murió a mitad, con tope (ADR-026, S5-01).
 
@@ -763,41 +843,82 @@ async def run_worker(
     expire: ExpireQuotes | None = None,
     purge_transcriptions: PurgeTranscriptions | None = None,
     sweep_photos: SweepOrphanPhotos | None = None,
+    send_email: SendAccountEmail | None = None,
+    purge_access: PurgeAccessData | None = None,
 ) -> None:
     """Procesa la cola hasta SIGTERM (o, con ``wait=False``, hasta vaciarla).
 
     Sin ``index``, ``index_quote`` o ``index_invoice``, sus tareas de indexado
     fallan: solo los omiten las pruebas que no aprueban documentos, ni envían
     presupuestos, ni emiten facturas.
+
+    Con ``send_email``, otro worker atiende a la vez la cola «correo». Si uno de
+    los dos se para, se para el otro y termina el proceso: Compose lo reinicia.
     """
     async with app.open_async():
         beating = asyncio.create_task(heartbeat(probe, heartbeat_path))
-        _log.info("worker_iniciado", colas=list(WORKER_QUEUES))
+        queues = WORKER_QUEUES if send_email is None else WORKER_QUEUES + EMAIL_WORKER_QUEUES
+        _log.info("worker_iniciado", colas=list(queues))
+        general = app.run_worker_async(
+            queues=list(WORKER_QUEUES),
+            name="kapataz-worker",
+            # Una tarea a la vez: el worker tiene una CPU y el OCR la ocupa
+            # entera (docker-compose.yml). El reparto entre cuentas lo da la
+            # prioridad de cada tarea (sql_queue.py).
+            concurrency=1,
+            wait=wait,
+            additional_context={
+                INGEST_CONTEXT_KEY: ingest,
+                INDEX_CONTEXT_KEY: index,
+                INDEX_QUOTE_CONTEXT_KEY: index_quote,
+                INDEX_INVOICE_CONTEXT_KEY: index_invoice,
+                RETENTION_CONTEXT_KEY: purge,
+                EXPIRY_CONTEXT_KEY: expire,
+                PURGE_TRANSCRIPTIONS_CONTEXT_KEY: purge_transcriptions,
+                SWEEP_PHOTOS_CONTEXT_KEY: sweep_photos,
+                PURGE_ACCESS_CONTEXT_KEY: purge_access,
+            },
+            install_signal_handlers=install_signal_handlers,
+            delete_jobs="successful",
+        )
         try:
-            await app.run_worker_async(
-                queues=list(WORKER_QUEUES),
-                name="kapataz-worker",
-                # Una tarea a la vez: el worker tiene una CPU y el OCR la ocupa
-                # entera (docker-compose.yml). El reparto entre cuentas lo da la
-                # prioridad de cada tarea (sql_queue.py).
-                concurrency=1,
-                wait=wait,
-                additional_context={
-                    INGEST_CONTEXT_KEY: ingest,
-                    INDEX_CONTEXT_KEY: index,
-                    INDEX_QUOTE_CONTEXT_KEY: index_quote,
-                    INDEX_INVOICE_CONTEXT_KEY: index_invoice,
-                    RETENTION_CONTEXT_KEY: purge,
-                    EXPIRY_CONTEXT_KEY: expire,
-                    PURGE_TRANSCRIPTIONS_CONTEXT_KEY: purge_transcriptions,
-                    SWEEP_PHOTOS_CONTEXT_KEY: sweep_photos,
-                },
-                install_signal_handlers=install_signal_handlers,
-                delete_jobs="successful",
-            )
+            if send_email is None:
+                await general
+            else:
+                emails = app.run_worker_async(
+                    queues=list(EMAIL_WORKER_QUEUES),
+                    name="kapataz-correo",
+                    concurrency=1,
+                    wait=wait,
+                    additional_context={SEND_EMAIL_CONTEXT_KEY: send_email},
+                    # SIGTERM lo recibe el general; al terminar él, se para este.
+                    install_signal_handlers=False,
+                    delete_jobs="successful",
+                )
+                await _run_together(general, emails, wait=wait)
         finally:
             beating.cancel()
             _log.info("worker_detenido")
+
+
+async def _run_together(*workers: Coroutine[Any, Any, None], wait: bool) -> None:
+    """Varios workers a la vez. Con ``wait``, en cuanto uno termina se paran los demás.
+
+    Cancelar un worker de procrastinate no corta su tarea en curso: deja de
+    coger otras y espera a que acabe.
+    """
+    tasks = [asyncio.create_task(worker) for worker in workers]
+    try:
+        await asyncio.wait(
+            tasks, return_when=asyncio.FIRST_COMPLETED if wait else asyncio.ALL_COMPLETED
+        )
+    finally:
+        for task in tasks:
+            task.cancel()
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+    for result in results:
+        if isinstance(result, Exception):
+            raise result
 
 
 async def run_voice_worker(

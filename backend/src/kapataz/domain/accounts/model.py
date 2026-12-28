@@ -1,4 +1,4 @@
-"""Entidades de cuentas: Tenant, User, Session y EmailVerification."""
+"""Entidades de cuentas: Tenant, User, Session, EmailVerification y PasswordReset."""
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -19,6 +19,7 @@ SESSION_TTL = timedelta(days=14)
 # para no escribir en la base de datos en cada petición.
 SESSION_TOUCH_INTERVAL = timedelta(minutes=5)
 EMAIL_VERIFICATION_TTL = timedelta(hours=24)
+PASSWORD_RESET_TTL = timedelta(hours=1)
 
 # Espacio de nombres fijo del id del espacio de demostración. No cambia nunca:
 # los espacios ya creados dejarían de encontrarse.
@@ -129,29 +130,47 @@ class Session:
 
 @dataclass(frozen=True, slots=True)
 class EmailVerification:
-    """Enlace de verificación del email, con la contraseña del registro que lo pidió.
+    """Petición de registro, con el email y la contraseña con los que se creará la cuenta.
 
-    Verificar aplica ``password_hash`` (F-02): quien abre el enlace en el buzón
-    se queda con la contraseña de ese registro, no con la de quien registró
-    antes el mismo email sin poder leerlo. Mientras está pendiente lleva el
-    hash; una vez usado o descartado ya no (migración 0012).
+    La cuenta nace al verificar el email (F-02, F-03): registrarse guarda siempre
+    una petición, y si no hay nada que enviar (el email ya tiene cuenta, o no
+    está habilitado con el registro cerrado) va sin email ni contraseña. El
+    token lo pone el worker al enviar el enlace. Una vez usada o descartada, ya
+    no lleva la contraseña.
     """
 
     id: UUID
-    user_id: UserId
+    email: str | None
     expires_at: datetime
     used_at: datetime | None
     # Mismo motivo que en ``User``: el hash no sale en el repr.
     password_hash: str | None = field(repr=False)
 
     def __post_init__(self) -> None:
-        if (self.used_at is None) != (self.password_hash is not None):
-            msg = "Un enlace pendiente lleva la contraseña del registro, y uno usado no."
+        pending = self.used_at is None and self.email is not None
+        if pending != (self.password_hash is not None):
+            msg = "Una petición pendiente con email lleva la contraseña, y las demás no."
             raise ValueError(msg)
 
     def is_usable(self, now: datetime) -> bool:
-        """Un enlace sirve una sola vez y antes de caducar (ADR-025)."""
-        return self.used_at is None and now < self.expires_at
+        """Sirve una sola vez y antes de caducar (ADR-025)."""
+        return self.email is not None and self.used_at is None and now < self.expires_at
+
+    def __repr__(self) -> str:
+        return masked_repr(self, email=email_repr)
+
+
+@dataclass(frozen=True, slots=True)
+class PasswordReset:
+    """Petición de recuperar la contraseña (RF-AC-03). Sin usuario, no se envía nada (F-03)."""
+
+    id: UUID
+    user_id: UserId | None
+    expires_at: datetime
+    used_at: datetime | None
+
+    def is_usable(self, now: datetime) -> bool:
+        return self.user_id is not None and self.used_at is None and now < self.expires_at
 
 
 @dataclass(frozen=True, slots=True)

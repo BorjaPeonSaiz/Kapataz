@@ -143,9 +143,7 @@ class Scenario:
     async def _account(self, email: str) -> AuthenticatedUser:
         """Alta de una cuenta y el usuario de su sesión, como lo deja AuthenticateSession."""
         async with self.factory() as uow:
-            user_id = await add_account(
-                uow, EmailAddress.parse(email), "hash", now=NOW, verified=True
-            )
+            user_id = await add_account(uow, EmailAddress.parse(email), "hash", now=NOW)
             await uow.commit()
         user = self.factory.state.users[user_id]
         return AuthenticatedUser(

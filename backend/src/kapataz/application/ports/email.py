@@ -1,6 +1,8 @@
-"""EmailPort: email transaccional (verificación y, en el Bloque 10, recuperación)."""
+"""EmailPort: email transaccional, y la cola por la que sale (ADR-025, ADR-026)."""
 
+from enum import StrEnum
 from typing import Protocol
+from uuid import UUID
 
 from kapataz.domain.accounts.email_address import EmailAddress
 
@@ -10,6 +12,34 @@ class EmailDeliveryError(Exception):
 
 
 class EmailPort(Protocol):
+    """Solo lo usa el worker (``SendAccountEmail``): ninguna petición espera al SMTP."""
+
     async def send_email_verification(self, to: EmailAddress, verification_url: str) -> None:
         """Envía el enlace de verificación de un solo uso (RF-AC-01)."""
+        ...
+
+    async def send_password_reset(self, to: EmailAddress, reset_url: str) -> None:
+        """Envía el enlace de un solo uso para elegir otra contraseña (RF-AC-03)."""
+        ...
+
+    async def send_password_changed(self, to: EmailAddress, recovery_url: str) -> None:
+        """Avisa de que la contraseña ha cambiado. ``recovery_url`` no lleva ningún token."""
+        ...
+
+
+class AccountEmailKind(StrEnum):
+    """Qué email de la cuenta se envía. Los valores viajan en la tarea."""
+
+    VERIFICATION = "email_verification"
+    PASSWORD_RESET = "password_reset"  # noqa: S105 - es un tipo de email, no un secreto
+    PASSWORD_CHANGED = "password_changed"  # noqa: S105 - es un tipo de email, no un secreto
+
+
+class AccountEmailQueue(Protocol):
+    async def enqueue(self, kind: AccountEmailKind, reference: UUID) -> None:
+        """Encola el email en la transacción en curso, solo con su identificador (P-13).
+
+        ``reference`` es la petición (``EmailVerification`` o ``PasswordReset``)
+        o, en el aviso de cambio de contraseña, el usuario.
+        """
         ...

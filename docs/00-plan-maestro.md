@@ -801,7 +801,7 @@ api/  ──►  application/  ──►  domain/
 | `BillingRecordSubmissionPort` | `NullBillingRecordSubmission` hasta el Bloque 12; después `VerifactuProviderSubmission` | `VerifactuAeatSubmission` (envío directo como colaborador social) |
 | `SubscriptionPort` | `StripeSubscriptions`, `FakeSubscriptions` | Otra pasarela |
 | `FileStoragePort` | `LocalFileStorage` | Almacenamiento S3 compatible en la UE |
-| `EmailPort` | `SmtpEmail`, `FakeEmail` | |
+| `EmailPort`, que solo usa el worker | `SmtpEmail`, `FakeEmail` | |
 | `Clock` | `SystemClock`, `FrozenClock` | |
 
 ### 4.4 Estructura del repositorio
@@ -1406,7 +1406,7 @@ Excepción aprobada por Borja el 27/12/2026: el bloque se cierra sin la medida c
 
 - [x] **Fase 1. Especificación, ADR, modelo de amenazas y diseño** de pantallas (`docs/11-diseno-cuenta-y-plataforma.md`). ADR-038 y ADR-039 nuevos.
 - [x] **Fase 2. Menú completo y Ajustes:** apariencia, consumo de IA, aviso de IA y prueba automática de contrastes (RF-UC-01, RNF-01, RNF-10).
-- [ ] **Fase 3. Acceso:** límite de intentos por cuenta y por IP, emails por la cola, cambio y recuperación de la contraseña, y prueba que recorre todas las rutas (RF-AC-03).
+- [x] **Fase 3. Acceso:** límite de intentos por cuenta y por IP, emails por la cola, cambio y recuperación de la contraseña, y prueba que recorre todas las rutas (RF-AC-03).
 - [ ] **Fase 3b. Playwright:** cuatro recorridos en el navegador, con la IA simulada: entrar, chat, presupuesto y factura (propuesta 05, G6).
 - [ ] **Fase 4. Sesiones abiertas y segundo factor**, con códigos de recuperación (RF-AC-02, RF-AC-04).
 

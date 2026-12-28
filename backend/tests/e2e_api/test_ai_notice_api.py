@@ -85,6 +85,9 @@ AI_ROUTES: dict[str, Callable[[Harness], Any]] = {
 NO_AI_ROUTES = {
     "POST /api/auth/register",
     "POST /api/auth/verify-email",
+    "POST /api/auth/request-password-reset",
+    "POST /api/auth/reset-password",
+    "PUT /api/auth/password",
     "POST /api/auth/login",
     "POST /api/auth/logout",
     "PUT /api/auth/space",

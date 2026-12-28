@@ -4,7 +4,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso, fase 3 de 20 a medias.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso, fase 3 de 20 terminada, con commit local y sin push.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Orden: 3, 3b (Playwright), 4, 5, 8 reducida, 9, 14, 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
 
@@ -19,8 +19,9 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 9b, fotos y compras | #22 a #28 (`07b384c`) | `docs/10`; ADR-036 |
 | 10, fase 1, especificación | #32 (`53df611`) | `docs/11`; ADR-038 y 039 |
 | 10, fase 2, menú y Ajustes | #33 (`34428a5`) | `docs/11` §3 |
+| 10, fase 3, acceso | Sin push, rama `bloque-10-fase-3-acceso` | `docs/11` §5; ADR-025 y 026 |
 
-Última verificación completa (fase 2, 27/12/2026): 6123 pruebas con PostgreSQL (22 saltadas), 1048 del frontend y cobertura de `domain/` del 99 %.
+Última verificación completa (fase 3, 28/12/2026): 6313 pruebas con PostgreSQL (22 saltadas), 1076 del frontend, cobertura de `domain/` del 99 % y job de seguridad en verde.
 
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
 - **Nada que cueste dinero hasta el final** (Borja, 28/12/2026): ni servidor, ni demo en producción, ni API de Claude. Lista y orden, en `docs/pendientes.md`, «Lo que cuesta dinero».
@@ -29,19 +30,16 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Bloque 10, fase 3 (acceso), a medias y sin commit** en la rama `bloque-10-fase-3-acceso`: no descartes los cambios de la copia de trabajo. Alcance en la propuesta 04, §4 y §5; pantallas en `docs/11` §5.
-   - **Hecho (27/12/2026):** backend completo (límite de intentos, recuperación y cambio de contraseña, emails por la cola «correo» con un segundo worker en el mismo proceso, limpieza cada hora, migración 0034 y API) y pruebas que ya existían, adaptadas. `docs/api/openapi.json`, exportado. En verde: ruff, mypy, contratos de importación, unitarias, API, contrato, seguridad, persistencia, migraciones y `test_cola.py`. Sin pasar: el resto de `tests/integration` y la trazabilidad.
-   - **Falta, en este orden:**
-     - (a) pruebas nuevas: `test_a07_bloqueo_creciente`, `test_a01_idor_todas_las_rutas` (recorre `openapi.json`: otra cuenta, 404; sin sesión, 401), reglas de `domain/accounts/throttling.py`, HMAC e IP, recuperación, cambio de contraseña, `SendAccountEmail`, el worker real con «correo», limpieza y concurrencia en PostgreSQL;
-     - (b) `npm run gen:api` y la SPA: `/recuperar`, `/restablecer`, bloqueo en el acceso, registro cerrado, contraseña al verificar y «Seguridad» en Ajustes;
-     - (c) documentos: `docs/02` (colas), `docs/03` (T-10 a T-14, T-17, T-74), `docs/11`, `docs/pendientes.md`, `docs/00`, `despliegue.md` y precisiones en ADR-025 y 026;
-     - (d) el cierre de fase de `CLAUDE.md`, con las revisiones `seguridad-ia` (S10-30 en adelante) y `revisor-codigo` (R10-25 en adelante).
-   - **Decidido al construirlo, para contárselo a Borja:** la cuenta nace al verificar el email, no al registrarse; el fallo se apunta antes de calcular Argon2 y se quita si la contraseña era buena; IPv6 se cuenta por /64; cambiar la contraseña anula los enlaces de recuperación pendientes.
-   - El arnés usa una IP al azar por prueba, porque con PostgreSQL los contadores se comparten; `h.deliver_emails()` hace de worker.
+1. **Publicar la fase 3 (acceso).** El push y el PR esperan el permiso de Borja. En «Para leer tú»: la migración 0034 y sus permisos, `application/auth_throttle.py`, `api/routers/auth.py` y `deploy/local-tls/kapataz.conf`; ninguna dependencia nueva.
+   - **Decidido al construirla:** la cuenta nace al verificar el email; el fallo se apunta antes de calcular Argon2 y se quita si la contraseña era buena; IPv6 se cuenta por /64; cambiar la contraseña anula los enlaces de recuperación; el correo escrito no va en la dirección. La casilla de las condiciones queda para la fase 11.
+   - **Revisiones:** `/code-review` (5 hallazgos), `seguridad-ia` (S10-30 a S10-33) y `revisor-codigo` (R10-25 a R10-33), corregidos salvo R10-28 y la mejora de S10-32, que decide Borja.
+   - **Prueba manual:** sin hacer por Borja. El hilo principal recorrió la API real con el worker y un buzón simulado; las pantallas solo las cubren las pruebas automáticas.
 2. **Después de la fase 3, la 3b:** `@playwright/test` con cuatro recorridos (entrar, chat, presupuesto y factura) e IA simulada. Propuesta 05, G6, y ADR-027.
 
 ## Espera a Borja
 
+- **R10-28:** las pruebas del límite de intentos llevan RF-AC-02 porque lo dice ADR-025, pero RF-AC-02 son las sesiones en varios dispositivos (fase 4). La trazabilidad lo da por probado antes de tiempo. Propuesta: corregir esa línea del ADR y marcarlas con RF-AC-01.
+- **S10-32:** si el límite por email debe perdonar a un dispositivo que ya entró bien (cambia ADR-025). Propuesta: sí, en la fase 4.
 - El texto del aviso de IA (`docs/02`, «Microcopias clave»), que cambió con la revisión de seguridad y también tiene que ver el abogado.
 - Ya después del cierre de portafolio, antes de la fase 10, una cuenta de Stripe en modo de pruebas con PayPal activado (comprobar en su panel que admite cobros recurrentes en una cuenta española). Antes de la fase 20, un Android y un iPhone.
 
@@ -50,7 +48,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 Solo lo del bloque en curso. Lo demás está en `docs/pendientes.md`, y lo nuevo que no sea de este bloque se apunta allí.
 
 - La propuesta 04 (fila de la fase 2) cita RF-CF-03 como «navegación», pero RF-CF-03 es la exportación de datos. Las pruebas del menú llevan RNF-10 y las del cierre de sesión, RF-AC-02.
-- Los arreglos de las revisiones de las fases 1 (S10-18 a 21) y 2 no han vuelto a pasar por ellas.
+- Los arreglos de las revisiones de las fases 1 (S10-18 a 21), 2 y 3 no han vuelto a pasar por ellas.
 
 ## Trampas del entorno
 

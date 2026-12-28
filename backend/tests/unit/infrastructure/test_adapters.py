@@ -76,7 +76,7 @@ def test_los_dobles_de_la_app_no_guardan_lo_que_reciben(captured_logs):
     assert vars(email) == {}
     assert not [name for name in vars(llm) if name.startswith(("received", "sent"))]
     output = captured_logs.getvalue()
-    assert "email_no_enviado" in output
+    assert "email_omitido" in output
     assert "ana@example.com" not in output
     assert "secreto" not in output
 

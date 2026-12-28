@@ -106,9 +106,7 @@ def _new_account(factory, *, with_professional: bool = True) -> tuple[str, Tenan
 
     async def create() -> TenantId:
         async with factory() as uow:
-            user_id = await add_account(
-                uow, EmailAddress.parse(email), "hash", now=SEED_AT, verified=True
-            )
+            user_id = await add_account(uow, EmailAddress.parse(email), "hash", now=SEED_AT)
             user = await uow.accounts.get_user_by_email(EmailAddress.parse(email))
             assert user is not None
             assert user.id == user_id

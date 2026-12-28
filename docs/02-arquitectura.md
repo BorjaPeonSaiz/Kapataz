@@ -307,7 +307,9 @@ Python puro, con el tiempo por `Clock` (`src/kapataz/domain/assistant/`):
 | `SubscriptionPort` | `StripeSubscriptions`, `FakeSubscriptions` | Otra pasarela | `payments` |
 | `FileStoragePort` | `LocalFileStorage` | Almacenamiento S3 compatible en la UE | `storage` |
 | `FileSweepPort` (barrido por antigüedad de un espacio de ficheros, de todas las cuentas) | `LocalFileStorage` | Regla de caducidad del almacenamiento S3 | `storage` |
-| `EmailPort` | `SmtpEmail`, `FakeEmail` | | `email` |
+| `EmailPort`, que solo usa el worker | `SmtpEmail`, `FakeEmail` | | `email` |
+| `AccountEmailQueue`, los emails de la cuenta | `SqlAccountEmailQueue` | | `queue` |
+| `AuthThrottleRepository` y `ThrottleKeys`, el límite de intentos | `SqlAuthThrottleRepository`, `HmacThrottleKeys` | | `persistence`, `security` |
 | `Clock` | `SystemClock`, `FrozenClock` | | — |
 
 Además de los puertos, `infrastructure/` tiene `persistence` (repositorios SQLAlchemy y unidad de trabajo), `queue` (cola de procrastinate y worker) y `logging` (structlog JSON, ADR-015).
@@ -861,6 +863,14 @@ Migración 0028 (fase 2 del bloque); el detalle, en ADR-036.
 - **Repositorios** en su propio puerto, `PurchaseUnitOfWork` (`application/ports/purchases.py`): `UnitOfWork` no tiene compras, así que un caso de uso de presupuestos, facturas o precios no puede leerlas (RN-15, contrato de import-linter).
 - La foto no se guarda: se convierte en el PDF del documento fuente y se borra (RF-IN-10, ADR-010). `source_documents` guarda su origen (`pdf`, `scan` o `photo`, migración 0029): un PDF pasa a `scan` si su texto sale del OCR. Las fotos esperan juntas en un fichero de la cuenta (espacio `fotos` de `FileStoragePort`) hasta que el worker las convierte o da el documento por fallido; `SweepOrphanPhotos` borra cada hora las de más de 24 h.
 
+#### Acceso (Bloque 10)
+
+Migración 0034 (fase 3 del bloque); las reglas, en ADR-025. Las tres tablas son globales, sin RLS (ADR-024), y `kapataz_app` tiene `DELETE` sobre ellas para la limpieza.
+
+- `email_verifications` pasa a ser la **petición de registro**: lleva `email` en vez de `user_id`, porque la cuenta nace al verificar. `email` es nulo si no hay nada que enviar (F-03), y `token_hash`, hasta que el worker envía el enlace. Al usarla o cerrarla se borra `password_hash`.
+- `password_resets`: peticiones de recuperar la contraseña, con las mismas reglas. `user_id` es nulo si no hay cuenta.
+- `auth_throttles`: contadores del límite de intentos. La clave es el email y la IP, resumidos con HMAC, y el ámbito (`scope`); `attempts` guarda las horas. No tiene ningún dato en claro.
+
 ### 5.4 RLS, rol de aplicación e inmutabilidad
 
 - Toda tabla de negocio lleva `tenant_id` y una política RLS (ADR-024).
@@ -1076,17 +1086,19 @@ Notas:
 
 **Cuenta en cada transacción.** El router obtiene la sesión de la cookie y, con ella, el usuario y la cuenta. El caso de uso abre la transacción y fija la cuenta antes de la primera consulta. Las políticas RLS filtran por `tenant_id`. La aplicación usa un rol sin `BYPASSRLS`: si alguien olvida fijar la cuenta, la consulta no devuelve filas. Las únicas tablas sin RLS son las globales de la lista cerrada de §5.4, que solo consulta el repositorio de cuentas. La forma concreta de fijarla (un parámetro local a la transacción que leen las políticas) se cierra en el Bloque 2 con ADR-024.
 
-**Cuenta en el worker.** Cada tarea de procrastinate lleva su `tenant_id` (ADR-026). El worker fija la cuenta en cada transacción, igual que la api. Una cuenta no acapara la cola y un PDF que falla no detiene los demás.
+**Cuenta en el worker.** Cada tarea de procrastinate que toca datos de negocio lleva su `tenant_id` (ADR-026). El worker fija la cuenta en cada transacción, igual que la api. Una cuenta no acapara la cola y un PDF que falla no detiene los demás.
 
-**Colas del worker** (`infrastructure/queue`). Un solo proceso, con concurrencia 1, atiende las tres primeras colas. La cuarta, desde el Bloque 9, la atiende solo `kapataz-voz`, también con concurrencia 1 (ADR-026, «Precisiones del Bloque 9»):
+**Colas del worker** (`infrastructure/queue`). Un solo proceso, `kapataz-worker`, atiende las cuatro primeras colas con dos workers de procrastinate, cada uno con concurrencia 1: uno para «ingesta», «indexado» y «mantenimiento», y otro solo para «correo», para que un enlace no espere a que acabe un PDF con OCR (ADR-026, «Precisiones del Bloque 10»). La quinta la atiende solo `kapataz-voz`, también con concurrencia 1 («Precisiones del Bloque 9»):
 
 | Cola | Tarea | Quién la encola | Reintentos y límite |
 |---|---|---|---|
 | «ingesta» | `kapataz.ingest_document`: lectura, OCR, clasificación y extracción de un PDF subido (Bloque 4) | La subida, el reintento y la reclasificación, en su transacción | 4 después del primero, con espera exponencial (unos 13 min en total); como mucho 15 min por tarea |
 | «indexado» | `kapataz.index_document`: fragmentos y vectores de un documento aprobado (ADR-007, Bloque 5). `kapataz.index_quote`: los de un presupuesto enviado (Bloque 7) | `ApproveDocument`, `SendQuote` y la carga del espacio de demostración, en su transacción | 1, a los 5 s, solo ante un fallo inesperado; como mucho 300 s por tarea |
-| «mantenimiento» | Reencolar las tareas atascadas (periódica, cada minuto), como mucho 2 veces cada una; a la tercera, la tarea pasa a fallida y, si es una ingesta, su documento también, con motivo interno (S5-01; contador en `procrastinate.kapataz_stalled_jobs`, migración 0016). Además, dos tareas diarias, cuenta por cuenta: `kapataz.purge_conversations`, la retención de 90 días del chat (ADR-030), y `kapataz.expire_quotes`, la caducidad de los presupuestos enviados (ADR-034). Y cada hora, `kapataz.sweep_photos`, que borra las fotos sin convertir de más de 24 h (ADR-010) | procrastinate | — |
+| «mantenimiento» | Reencolar las tareas atascadas (periódica, cada minuto), como mucho 2 veces cada una; a la tercera, la tarea pasa a fallida y, si es una ingesta, su documento también, con motivo interno (S5-01; contador en `procrastinate.kapataz_stalled_jobs`, migración 0016). Además, dos tareas diarias, cuenta por cuenta: `kapataz.purge_conversations`, la retención de 90 días del chat (ADR-030), y `kapataz.expire_quotes`, la caducidad de los presupuestos enviados (ADR-034). Y cada hora, `kapataz.sweep_photos`, que borra las fotos sin convertir de más de 24 h (ADR-010), y `kapataz.purge_access_data`, que borra las peticiones de registro y de recuperación a las 24 h de usarse o caducar, y los contadores de intentos que llevan 24 h sin tocarse (ADR-025) | procrastinate | — |
+| «correo» | `kapataz.send_account_email`: verificación, recuperación y aviso de contraseña cambiada (ADR-025, Bloque 10). Genera el token al enviar y guarda su resumen antes de que salga | El registro, la recuperación y el cambio de contraseña, en su transacción, haya o no algo que enviar (F-03) | 4 después del primero, a los 5, 25, 125 y 625 s |
 | «transcripcion» | Transcribir un audio dictado con Whisper y borrarlo, también si falla (ADR-011, Bloque 9). Además, una periódica que barre el audio que deje un `kapataz-voz` muerto a mitad | La subida del audio, en su transacción | Ninguno: el audio ya se ha borrado y el usuario vuelve a dictar; como mucho 120 s por transcripción, provisional hasta medir el modelo con las grabaciones (excepción del Bloque 9, `docs/pendientes.md`) |
 
+- La tarea de «correo» no lleva cuenta: se encola antes de saber cuál es. Lleva el tipo de email y el identificador de la petición, nunca el email ni el token (P-13). De un fallo del SMTP solo se registra el tipo, porque su mensaje lleva el destinatario.
 - Las tareas de documento llevan solo identificadores (`tenant_id` y `document_id`, o `quote_id`): procrastinate escribe sus argumentos en el log (ADR-015). Una tarea sin cuenta, o sin documento o presupuesto válidos, se rechaza sin tocar datos de negocio.
 - La ingesta y el indexado **comparten el cerrojo de la cuenta** (`cuenta:<tenant_id>`, modo `mutex`) y el reparto justo de prioridad: como mucho una tarea de cada cuenta en curso a la vez, de cualquiera de las dos colas. Así tampoco corren a la vez dos indexados del mismo documento. La transcripción no comparte ese cerrojo: no toca sus datos y no espera a un PDF de la misma cuenta; la limitan los topes por usuario y por cuenta de ADR-011.
 - Un modelo de embeddings caído no es un fallo del indexado: se indexa solo el texto y se registra `indexado_sin_vectores` con el tipo del error. El límite de 300 s solo se agota si algo se ha colgado.

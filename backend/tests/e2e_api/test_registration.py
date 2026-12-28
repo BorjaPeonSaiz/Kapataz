@@ -14,14 +14,34 @@ def _register(h, email: str, password: str = STRONG_PASSWORD):
 
 
 @pytest.mark.req("RN-13")
-def test_registro_cerrado_rechaza_email_no_habilitado():
-    with harness(make_settings(registration_open=False)) as h:
-        response = _register(h, "ana@example.com")
+@pytest.mark.owasp("A07")
+def test_registro_cerrado_responde_igual_al_no_habilitado_y_no_le_envia_nada():
+    """F-03: la respuesta no dice qué emails están en la lista."""
+    factory = MemoryUnitOfWorkFactory()
+    settings = make_settings(registration_open=False, registration_allowlist="luis@example.com")
+    with harness(settings, uow_factory=factory) as h:
+        unlisted = _register(h, "ana@example.com")
+        listed = _register(h, "luis@example.com")
+        sent = h.deliver_emails()
 
-    assert response.status_code == 403
-    assert response.headers["content-type"] == "application/problem+json"
-    assert response.json()["type"] == "/problemas/registro-cerrado"
-    assert h.email.sent == []
+    assert unlisted.status_code == listed.status_code == 202
+    assert unlisted.content == listed.content == b""
+    assert [str(email.to) for email in sent] == ["luis@example.com"]
+    # Del que no está en la lista no queda ni el email ni la contraseña.
+    first, _ = [request for request, _ in factory.state.verifications.values()]
+    assert (first.email, first.password_hash) == (None, None)
+
+
+@pytest.mark.req("RN-13")
+@pytest.mark.parametrize("is_open", [True, False])
+def test_la_pagina_de_registro_sabe_si_esta_abierto(is_open):
+    settings = make_settings(registration_open=is_open, registration_allowlist="ana@example.com")
+    with harness(settings) as h:
+        response = h.client.get("/api/auth/registration")
+
+    assert response.status_code == 200
+    # Ni la lista ni cuántos hay en ella.
+    assert response.json() == {"open": is_open}
 
 
 @pytest.mark.req("RN-13")
@@ -31,9 +51,10 @@ def test_registro_cerrado_admite_email_de_la_lista():
     )
     with harness(settings) as h:
         response = _register(h, "  ana@EXAMPLE.com ")
+        sent_emails = h.deliver_emails()
 
     assert response.status_code == 202
-    assert [str(sent.to) for sent in h.email.sent] == ["ana@example.com"]
+    assert [str(sent.to) for sent in sent_emails] == ["ana@example.com"]
 
 
 @pytest.mark.req("RN-13")
@@ -47,11 +68,13 @@ def test_registro_cerrado_por_defecto():
 def test_registro_abierto_envia_enlace_de_verificacion():
     with harness(make_settings(registration_open=True)) as h:
         response = _register(h, "ana@example.com")
+        # La petición no espera al SMTP (F-03): sale después, por la cola.
+        assert h.email.sent == []
+        [sent] = h.deliver_emails()
 
     assert response.status_code == 202
     assert response.content == b""
-    [sent] = h.email.sent
-    assert sent.verification_url.startswith("https://kapataz.test/verificar-email?token=")
+    assert sent.url.startswith("https://kapataz.test/verificar-email?token=")
 
 
 @pytest.mark.req("RF-AC-01")
@@ -59,13 +82,12 @@ def test_registro_abierto_envia_enlace_de_verificacion():
 def test_email_ya_registrado_responde_igual_y_no_crea_otra_cuenta():
     with harness() as h:
         h.register_and_verify("ana@example.com")
-        sent_before = len(h.email.sent)
         response = _register(h, "ANA@example.com", "otra-contrasena-cualquiera")
 
         assert response.status_code == 202
         assert response.content == b""
         # Cuenta ya verificada: no se manda nada nuevo ni cambia la contraseña.
-        assert len(h.email.sent) == sent_before
+        assert h.deliver_emails() == []
         assert h.log_in("ana@example.com").status_code == 204
 
 
@@ -117,8 +139,8 @@ def test_verificacion_activa_la_cuenta_y_el_enlace_es_de_un_solo_uso():
         token = h.last_verification_token()
         assert h.log_in("ana@example.com").status_code == 401
 
-        first = h.post("/api/auth/verify-email", {"token": token})
-        second = h.post("/api/auth/verify-email", {"token": token})
+        first = h.verify_email(token)
+        second = h.verify_email(token)
 
         assert first.status_code == 204
         assert second.status_code == 400
@@ -139,16 +161,46 @@ def test_secuestro_previo_la_cuenta_se_queda_con_la_contrasena_de_quien_verifica
         _register(h, "ana@example.com", STRONG_PASSWORD)
         own_link = h.last_verification_token()
 
-        assert h.post("/api/auth/verify-email", {"token": own_link}).status_code == 204
+        assert h.verify_email(own_link).status_code == 204
         assert h.log_in("ana@example.com", ATTACKER_PASSWORD).status_code == 401
         assert h.log_in("ana@example.com").status_code == 204
 
         # El enlace del primer registro ya no sirve ni cambia la contraseña.
-        stale = h.post("/api/auth/verify-email", {"token": first_link})
+        stale = h.verify_email(first_link, ATTACKER_PASSWORD)
         assert stale.status_code == 400
         assert stale.json()["type"] == "/problemas/enlace-no-valido"
         assert h.log_in("ana@example.com", ATTACKER_PASSWORD).status_code == 401
         assert h.log_in("ana@example.com").status_code == 204
+
+
+@pytest.mark.req("RF-AC-01")
+@pytest.mark.owasp("A07")
+def test_abrir_el_enlace_de_un_registro_ajeno_no_activa_la_cuenta():
+    """F-02: la víctima abre el enlace que pidió el atacante y escribe su propia contraseña."""
+    factory = MemoryUnitOfWorkFactory()
+    with harness(uow_factory=factory) as h:
+        _register(h, "ana@example.com", ATTACKER_PASSWORD)
+        link = h.last_verification_token()
+        wrong = h.verify_email(link, STRONG_PASSWORD)
+
+        assert wrong.status_code == 422
+        assert wrong.json()["type"] == "/problemas/contrasena-del-registro-incorrecta"
+        assert factory.state.users == {}
+        assert h.log_in("ana@example.com", ATTACKER_PASSWORD).status_code == 401
+        # Equivocarse no gasta el enlace.
+        assert h.verify_email(link, ATTACKER_PASSWORD).status_code == 204
+
+
+@pytest.mark.req("RF-AC-01")
+def test_la_cuenta_nace_al_verificar():
+    factory = MemoryUnitOfWorkFactory()
+    with harness(uow_factory=factory) as h:
+        _register(h, "ana@example.com")
+        token = h.last_verification_token()
+        assert (factory.state.users, factory.state.tenants) == ({}, {})
+        assert h.verify_email(token).status_code == 204
+
+    assert [user.email for user in factory.state.users.values()] == ["ana@example.com"]
 
 
 class BusyHasher:
@@ -202,8 +254,9 @@ def test_con_sitio_el_registro_sigue_igual():
 def test_enlace_caducado_no_verifica():
     with harness() as h:
         _register(h, "ana@example.com")
+        token = h.last_verification_token()
         h.clock.advance(timedelta(hours=24, seconds=1))
-        response = h.post("/api/auth/verify-email", {"token": h.last_verification_token()})
+        response = h.verify_email(token)
 
     assert response.status_code == 400
     assert response.json()["type"] == "/problemas/enlace-no-valido"
@@ -212,7 +265,7 @@ def test_enlace_caducado_no_verifica():
 @pytest.mark.req("RF-AC-01")
 def test_enlace_inventado_no_verifica():
     with harness() as h:
-        response = h.post("/api/auth/verify-email", {"token": "inventado"})
+        response = h.verify_email("inventado")
 
     assert response.status_code == 400
 

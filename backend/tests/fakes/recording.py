@@ -9,6 +9,7 @@ Estas subclases añaden la captura que miran las pruebas.
 from collections.abc import AsyncIterator, Iterable
 from dataclasses import dataclass
 
+from kapataz.application.ports.email import AccountEmailKind
 from kapataz.application.ports.llm import ChatEvent, ChatRequest
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.infrastructure.email.fake_email import FakeEmail
@@ -38,9 +39,10 @@ class RecordingLlm(FakeLlm):
 
 
 @dataclass(frozen=True, slots=True)
-class SentVerificationEmail:
+class SentEmail:
+    kind: AccountEmailKind
     to: EmailAddress
-    verification_url: str
+    url: str
 
 
 class RecordingEmail(FakeEmail):
@@ -48,8 +50,16 @@ class RecordingEmail(FakeEmail):
 
     def __init__(self) -> None:
         super().__init__()
-        self.sent: list[SentVerificationEmail] = []
+        self.sent: list[SentEmail] = []
 
     async def send_email_verification(self, to: EmailAddress, verification_url: str) -> None:
-        self.sent.append(SentVerificationEmail(to=to, verification_url=verification_url))
+        self.sent.append(SentEmail(AccountEmailKind.VERIFICATION, to, verification_url))
         await super().send_email_verification(to, verification_url)
+
+    async def send_password_reset(self, to: EmailAddress, reset_url: str) -> None:
+        self.sent.append(SentEmail(AccountEmailKind.PASSWORD_RESET, to, reset_url))
+        await super().send_password_reset(to, reset_url)
+
+    async def send_password_changed(self, to: EmailAddress, recovery_url: str) -> None:
+        self.sent.append(SentEmail(AccountEmailKind.PASSWORD_CHANGED, to, recovery_url))
+        await super().send_password_changed(to, recovery_url)

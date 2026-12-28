@@ -52,6 +52,7 @@ from kapataz.application.ports.ingestion import (
 )
 from kapataz.domain.accounts.ai_notice import AI_NOTICE_VERSION
 from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.accounts.throttling import AuthLimits, BackoffRule, QuotaRule
 from kapataz.domain.documents.source_document import FailureReason, OtherDocumentKind
 from tests.demo_support import add_demo_space
 from tests.documents_api_support import (
@@ -73,6 +74,15 @@ EMAIL = "contrato@example.com"
 # El flujo SSE de avisos no termina mientras la sesión siga abierta; su contrato
 # (text/event-stream y el modelo DocumentProgressOut) lo prueban test_documents_sse.py
 # y test_openapi_export.py.
+_NEVER = 1_000_000
+# Las peticiones generadas agotarían los intentos y las peticiones de email (ADR-025).
+NO_AUTH_LIMITS = AuthLimits(
+    login_email_ip=BackoffRule(_NEVER, timedelta(hours=1), (timedelta(minutes=1),)),
+    login_email=BackoffRule(_NEVER, timedelta(hours=1), (timedelta(minutes=1),)),
+    login_ip=BackoffRule(_NEVER, timedelta(hours=1), (timedelta(minutes=1),)),
+    request_ip=QuotaRule(_NEVER, timedelta(hours=1)),
+    request_email=QuotaRule(_NEVER, timedelta(hours=1)),
+)
 ENDLESS_STREAMS = "/api/documents/events"
 CHECKS = [
     not_a_server_error,
@@ -119,6 +129,7 @@ def app_harness() -> Iterator[tuple[Any, _Session, Harness]]:
         make_settings(cookie_secure=False),
         base_url=BASE_URL,
         action_executors=executors_with(RecordingExecutor()),
+        auth_limits=NO_AUTH_LIMITS,
     ) as h:
         h.register_and_verify(EMAIL)
         app = h.app

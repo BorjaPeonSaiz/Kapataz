@@ -54,6 +54,7 @@ from kapataz.application.ports.ai_usage import (
     AiUsageTotals,
 )
 from kapataz.application.ports.audit import AuditEventRepository
+from kapataz.application.ports.auth_throttle import AuthThrottleRepository
 from kapataz.application.ports.billing_queries import BillingQueries, DateRange
 from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import (
@@ -64,6 +65,7 @@ from kapataz.application.ports.documents import (
     HistoricalRepository,
     SourceDocumentRepository,
 )
+from kapataz.application.ports.email import AccountEmailKind, AccountEmailQueue
 from kapataz.application.ports.embeddings import EmbeddingModel, Vector
 from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.invoice_book import InvoiceBookEntry, InvoiceBookReader
@@ -114,6 +116,7 @@ from kapataz.domain.accounts.errors import EmailAlreadyRegisteredError, TenantAl
 from kapataz.domain.accounts.model import (
     AccountSpace,
     EmailVerification,
+    PasswordReset,
     Session,
     SessionId,
     Tenant,
@@ -122,6 +125,7 @@ from kapataz.domain.accounts.model import (
     User,
     UserId,
 )
+from kapataz.domain.accounts.throttling import Attempts, ThrottleKey
 from kapataz.domain.ai_usage.model import TokenCount
 from kapataz.domain.assistant.ids import ConversationId, PendingActionId
 from kapataz.domain.assistant.pending_action import PendingAction, PendingActionStatus
@@ -201,7 +205,12 @@ class MemoryState:
     tenants: dict[TenantId, Tenant] = field(default_factory=dict)
     users: dict[UserId, User] = field(default_factory=dict)
     sessions: dict[SessionId, tuple[Session, str]] = field(default_factory=dict)
-    verifications: dict[UUID, tuple[EmailVerification, str]] = field(default_factory=dict)
+    # Con el resumen de su token, que falta hasta que el worker envía el enlace.
+    verifications: dict[UUID, tuple[EmailVerification, str | None]] = field(default_factory=dict)
+    password_resets: dict[UUID, tuple[PasswordReset, str | None]] = field(default_factory=dict)
+    auth_throttles: dict[ThrottleKey, tuple[Attempts, datetime]] = field(default_factory=dict)
+    # Emails de la cuenta encolados, en orden: (tipo, petición).
+    queued_emails: dict[int, tuple[AccountEmailKind, UUID]] = field(default_factory=dict)
     professionals: dict[TenantId, Professional] = field(default_factory=dict)
     customers: dict[CustomerId, Customer] = field(default_factory=dict)
     catalog: dict[CatalogItemId, CatalogItem] = field(default_factory=dict)
@@ -361,6 +370,9 @@ class MemoryAccounts:
     async def get_user_by_email(self, email: EmailAddress) -> User | None:
         return next((u for u in self._s.users.values() if u.email == email.value), None)
 
+    async def get_user(self, user_id: UserId) -> User | None:
+        return self._s.users.get(user_id)
+
     async def get_user_for_update(self, user_id: UserId) -> User | None:
         return self._s.users.get(user_id)
 
@@ -377,31 +389,72 @@ class MemoryAccounts:
         if user.ai_notice is None or user.ai_notice.version != acceptance.version:
             self._s.users[user_id] = replace(user, ai_notice=acceptance)
 
-    async def add_email_verification(
-        self, verification: EmailVerification, token_hash: str
-    ) -> None:
-        self._s.verifications[verification.id] = (verification, token_hash)
+    async def add_email_verification(self, verification: EmailVerification) -> None:
+        self._s.verifications[verification.id] = (verification, None)
 
     async def get_email_verification(self, token_hash: str) -> EmailVerification | None:
         return next((v for v, h in self._s.verifications.values() if h == token_hash), None)
 
-    async def get_email_verification_for_update(self, token_hash: str) -> EmailVerification | None:
-        return await self.get_email_verification(token_hash)
+    async def get_email_verification_for_update(self, request_id: UUID) -> EmailVerification | None:
+        found = self._s.verifications.get(request_id)
+        return None if found is None else found[0]
 
-    async def mark_email_verification_used(self, verification_id: UUID, at: datetime) -> None:
-        verification, token_hash = self._s.verifications[verification_id]
-        self._s.verifications[verification_id] = (
-            replace(verification, used_at=at, password_hash=None),
+    async def issue_email_verification(
+        self, request_id: UUID, token_hash: str, expires_at: datetime
+    ) -> None:
+        verification, _ = self._s.verifications[request_id]
+        self._s.verifications[request_id] = (
+            replace(verification, expires_at=expires_at),
             token_hash,
         )
 
-    async def discard_pending_email_verifications(self, user_id: UserId, at: datetime) -> None:
-        for key, (verification, token_hash) in list(self._s.verifications.items()):
-            if verification.user_id == user_id and verification.used_at is None:
-                self._s.verifications[key] = (
-                    replace(verification, used_at=at, password_hash=None),
+    async def lock_pending_email_verifications(self, email: EmailAddress) -> frozenset[UUID]:
+        return frozenset(
+            v.id
+            for v, _ in self._s.verifications.values()
+            if v.email == email.value and v.used_at is None
+        )
+
+    async def close_email_verifications(self, email: EmailAddress, at: datetime) -> None:
+        for key in await self.lock_pending_email_verifications(email):
+            verification, token_hash = self._s.verifications[key]
+            self._s.verifications[key] = (
+                replace(verification, used_at=at, expires_at=at, password_hash=None),
+                token_hash,
+            )
+
+    async def add_password_reset(self, reset: PasswordReset) -> None:
+        self._s.password_resets[reset.id] = (reset, None)
+
+    async def get_password_reset(self, token_hash: str) -> PasswordReset | None:
+        return next((r for r, h in self._s.password_resets.values() if h == token_hash), None)
+
+    async def get_password_reset_for_update(self, request_id: UUID) -> PasswordReset | None:
+        found = self._s.password_resets.get(request_id)
+        return None if found is None else found[0]
+
+    async def issue_password_reset(
+        self, request_id: UUID, token_hash: str, expires_at: datetime
+    ) -> None:
+        reset, _ = self._s.password_resets[request_id]
+        self._s.password_resets[request_id] = (replace(reset, expires_at=expires_at), token_hash)
+
+    async def close_password_resets(self, user_id: UserId, at: datetime) -> None:
+        for key, (reset, token_hash) in list(self._s.password_resets.items()):
+            if reset.user_id == user_id and reset.used_at is None:
+                self._s.password_resets[key] = (
+                    replace(reset, used_at=at, expires_at=at),
                     token_hash,
                 )
+
+    async def purge_access_requests(self, before: datetime) -> int:
+        verifications = [k for k, (v, _) in self._s.verifications.items() if v.expires_at < before]
+        resets = [k for k, (r, _) in self._s.password_resets.items() if r.expires_at < before]
+        for key in verifications:
+            del self._s.verifications[key]
+        for key in resets:
+            del self._s.password_resets[key]
+        return len(verifications) + len(resets)
 
     async def add_session(self, session: Session, token_hash: str) -> None:
         self._s.sessions[session.id] = (session, token_hash)
@@ -439,6 +492,40 @@ class MemoryAccounts:
 
     async def tenant_ids_with_users(self) -> tuple[TenantId, ...]:
         return tuple(sorted({user.tenant_id for user in self._s.users.values()}))
+
+
+class MemoryAuthThrottles:
+    def __init__(self, state: MemoryState) -> None:
+        self._s = state
+
+    async def lock(self, key: ThrottleKey, at: datetime) -> Attempts:
+        attempts, _ = self._s.auth_throttles.get(key, ((), at))
+        self._s.auth_throttles[key] = (attempts, at)
+        return attempts
+
+    async def save(self, key: ThrottleKey, attempts: Attempts, at: datetime) -> None:
+        if attempts:
+            self._s.auth_throttles[key] = (attempts, at)
+        else:
+            self._s.auth_throttles.pop(key, None)
+
+    async def clear_email(self, email_hash: str) -> None:
+        for key in [k for k in self._s.auth_throttles if k.email_hash == email_hash]:
+            del self._s.auth_throttles[key]
+
+    async def purge(self, before: datetime) -> int:
+        old = [key for key, (_, at) in self._s.auth_throttles.items() if at < before]
+        for key in old:
+            del self._s.auth_throttles[key]
+        return len(old)
+
+
+class MemoryAccountEmails:
+    def __init__(self, state: MemoryState) -> None:
+        self._s = state
+
+    async def enqueue(self, kind: AccountEmailKind, reference: UUID) -> None:
+        self._s.queued_emails[max(self._s.queued_emails, default=0) + 1] = (kind, reference)
 
 
 class MemoryProfessional(_Scoped):
@@ -1848,6 +1935,8 @@ class MemoryUnitOfWork:
         self.tenant_id: TenantId | None = None
         self.lock_log = store.lock_log
         self._accounts = MemoryAccounts(self._working, self)
+        self._auth_throttles = MemoryAuthThrottles(self._working)
+        self._account_emails = MemoryAccountEmails(self._working)
         self._professional = MemoryProfessional(self._working, self)
         self._customers = MemoryCustomers(self._working, self)
         self._catalog = MemoryCatalog(self._working, self)
@@ -1875,6 +1964,14 @@ class MemoryUnitOfWork:
     @property
     def accounts(self) -> AccountRepository:
         return self._accounts
+
+    @property
+    def auth_throttles(self) -> AuthThrottleRepository:
+        return self._auth_throttles
+
+    @property
+    def account_emails(self) -> AccountEmailQueue:
+        return self._account_emails
 
     @property
     def professional(self) -> ProfessionalRepository:

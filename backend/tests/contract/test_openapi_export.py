@@ -144,6 +144,10 @@ _PURCHASE_ROUTES = {
 _ACCOUNT_ROUTES = {
     ("put", "/api/auth/ai-notice"),
     ("get", "/api/usage"),
+    ("get", "/api/auth/registration"),
+    ("post", "/api/auth/request-password-reset"),
+    ("post", "/api/auth/reset-password"),
+    ("put", "/api/auth/password"),
 }
 
 

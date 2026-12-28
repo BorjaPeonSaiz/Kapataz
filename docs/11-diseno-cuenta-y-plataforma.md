@@ -40,6 +40,7 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 | `demasiados-intentos` | 429 | Acceso, segundo factor o recuperación bloqueados por intentos; lleva `Retry-After`. Igual exista o no el email |
 | `segundo-factor-incorrecto` | 401 | Código que no vale, caducado o ya usado |
 | `segundo-factor-caducado` | 401 | Pasaron 5 minutos desde la contraseña: hay que empezar otra vez |
+| `contrasena-del-registro-incorrecta` | 422 | Al verificar el email con una contraseña que no es la de ese registro |
 | `contrasena-actual-incorrecta` | 422 | Al cambiar la contraseña, tocar el segundo factor o cerrar la cuenta |
 | `enlace-no-valido` | 400 | El de la verificación, que ya existe, también para la recuperación: usado o caducado |
 | `exportacion-en-curso` | 409 | Ya se está preparando una |
@@ -97,20 +98,23 @@ El texto es el de `docs/02`, «Microcopias clave». Sale como hoja la primera ve
 
 ## 5. Acceso (fases 3 y 4)
 
+En la app se dice «correo», no «email». El email escrito pasa de una pantalla a otra en memoria, no en la dirección.
+
 ### 5.1 Recuperar la contraseña
 
 1. En el acceso, «He olvidado mi contraseña» lleva a `/recuperar`, con el email ya escrito si lo había.
 2. Siempre responde: «Si hay una cuenta con ese email, te hemos enviado un enlace. Caduca en una hora.» Con «Volver a enviarlo» a los 60 segundos.
-3. El enlace abre `/restablecer`, con la contraseña nueva. Al guardarla se cierran todas las sesiones y se vuelve al acceso. No entra solo: con segundo factor, hace falta el código (P-03).
+3. El enlace abre `/restablecer`, con la contraseña nueva. Al guardarla se cierran todas las sesiones y se vuelve al acceso, que lo dice. No entra solo: con segundo factor, hace falta el código (P-03).
 4. Un enlace que no vale: «Este enlace ya no sirve. Pide otro.», con el botón.
+5. Con la sesión abierta se cambia en `/ajustes/seguridad`: la actual y la nueva. Se cierran las demás sesiones y en ese dispositivo se sigue dentro.
 
 Tras cualquier cambio de contraseña sale un email que lo avisa, sin enlaces de un solo uso.
 
 ### 5.2 Registro y verificación
 
-- **Con el registro cerrado, la respuesta es la misma para todos** (F-03, K4): «Si tu email está habilitado, te hemos enviado un enlace». La página dice arriba que el registro está cerrado. Hoy, el error revela qué emails están habilitados.
-- **La página de verificación pide la contraseña** (F-02, K3): quien abre un enlace que no pidió no conoce la contraseña de ese registro, y no lo puede activar sin querer.
-- El registro lleva una casilla sin marcar, «Acepto las condiciones y he leído la política de privacidad», con enlaces. Se guarda la versión aceptada (D6).
+- **Con el registro cerrado, la respuesta es la misma para todos** (F-03, K4): «Si tu email está habilitado, te hemos enviado un enlace». La página dice arriba que el registro está cerrado (`GET /api/auth/registration`).
+- **La página de verificación pide la contraseña** (F-02, K3): quien abre un enlace que no pidió no conoce la contraseña de ese registro, y no lo puede activar sin querer. La cuenta se crea en ese momento. Equivocarse no gasta el enlace.
+- El registro lleva una casilla sin marcar, «Acepto las condiciones y he leído la política de privacidad», con enlaces. Se guarda la versión aceptada (D6). Llega en la fase 11, con los textos legales.
 
 ### 5.3 Demasiados intentos
 

@@ -16,6 +16,7 @@ from kapataz.application.use_cases.catalog.suggestions import (
     ListCatalogSuggestions,
 )
 from kapataz.application.use_cases.catalog.update_catalog_item import UpdateCatalogItem
+from kapataz.application.use_cases.change_password import ChangePassword
 from kapataz.application.use_cases.check_health import CheckHealth
 from kapataz.application.use_cases.customers.create_customer import CreateCustomer
 from kapataz.application.use_cases.customers.get_customer import GetCustomer
@@ -65,6 +66,7 @@ from kapataz.application.use_cases.invoices.update_invoice_draft import UpdateIn
 from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
+from kapataz.application.use_cases.password_recovery import RequestPasswordReset, ResetPassword
 from kapataz.application.use_cases.pending_actions.confirm_pending_action import (
     ConfirmPendingAction,
 )
@@ -104,6 +106,9 @@ class AppServices:
     clock: Clock
     register_account: RegisterAccount
     verify_email: VerifyEmail
+    request_password_reset: RequestPasswordReset
+    reset_password: ResetPassword
+    change_password: ChangePassword
     log_in: LogIn
     log_out: LogOut
     authenticate_session: AuthenticateSession

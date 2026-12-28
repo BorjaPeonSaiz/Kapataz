@@ -148,9 +148,9 @@ def test_secuestro_previo_y_cambio_de_contrasena_con_postgres(database):
         h.post("/api/auth/register", {"email": email, "password": STRONG_PASSWORD})
         own_link = h.last_verification_token()
 
-        assert h.post("/api/auth/verify-email", {"token": own_link}).status_code == 204
+        assert h.verify_email(own_link).status_code == 204
         assert h.log_in(email, first_password).status_code == 401
-        assert h.post("/api/auth/verify-email", {"token": first_link}).status_code == 400
+        assert h.verify_email(first_link, first_password).status_code == 400
         assert h.log_in(email).status_code == 204
         assert h.client.get("/api/auth/me").status_code == 200
 
@@ -165,8 +165,7 @@ def test_secuestro_previo_y_cambio_de_contrasena_con_postgres(database):
             rows = await conn.execute(
                 text(
                     "SELECT v.used_at IS NOT NULL, v.password_hash IS NULL "
-                    "FROM email_verifications v JOIN users u ON u.id = v.user_id "
-                    "WHERE u.email = :e"
+                    "FROM email_verifications v WHERE v.email = :e"
                 ),
                 {"e": email},
             )
@@ -298,7 +297,9 @@ def test_error_de_base_de_datos_no_deja_datos_personales_en_logs(database, captu
     asyncio.run(owner("ALTER TABLE users ADD CONSTRAINT ck_prueba_a09 CHECK (false) NOT VALID"))
     try:
         with _app_harness(database) as h:
-            response = h.post("/api/auth/register", {"email": email, "password": STRONG_PASSWORD})
+            h.post("/api/auth/register", {"email": email, "password": STRONG_PASSWORD})
+            # El usuario se crea al verificar.
+            response = h.verify_email(h.last_verification_token())
     finally:
         asyncio.run(owner("ALTER TABLE users DROP CONSTRAINT ck_prueba_a09"))
 

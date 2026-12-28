@@ -17,4 +17,15 @@ class FakeEmail:
     async def send_email_verification(self, to: EmailAddress, verification_url: str) -> None:
         # Ni el destinatario ni el enlace van al log (ADR-015), ni se guardan.
         del to, verification_url
-        _log.info("email_no_enviado", reason="EMAIL_BACKEND=fake", kind="email_verification")
+        self._skip("email_verification")
+
+    async def send_password_reset(self, to: EmailAddress, reset_url: str) -> None:
+        del to, reset_url
+        self._skip("password_reset")
+
+    async def send_password_changed(self, to: EmailAddress, recovery_url: str) -> None:
+        del to, recovery_url
+        self._skip("password_changed")
+
+    def _skip(self, kind: str) -> None:
+        _log.info("email_omitido", reason="EMAIL_BACKEND=fake", kind=kind)

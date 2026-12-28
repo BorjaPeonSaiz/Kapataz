@@ -7,9 +7,11 @@ from uuid import UUID
 
 from kapataz.application.ports.ai_usage import AiUsageRepository
 from kapataz.application.ports.audit import AuditEventRepository
+from kapataz.application.ports.auth_throttle import AuthThrottleRepository
 from kapataz.application.ports.billing_queries import BillingQueries
 from kapataz.application.ports.conversation_retention import ConversationRetention
 from kapataz.application.ports.documents import HistoricalRepository, SourceDocumentRepository
+from kapataz.application.ports.email import AccountEmailQueue
 from kapataz.application.ports.ingestion import IngestionQueue
 from kapataz.application.ports.invoice_book import InvoiceBookReader
 from kapataz.application.ports.pending_actions import PendingActionRepository
@@ -31,6 +33,7 @@ from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import (
     AccountSpace,
     EmailVerification,
+    PasswordReset,
     Session,
     SessionId,
     Tenant,
@@ -44,8 +47,10 @@ class AccountRepository(Protocol):
     """Repositorio de cuentas acotado.
 
     Es el único que lee las tablas globales sin RLS (``users``, ``sessions``,
-    ``email_verifications``), porque se consultan antes de saber de qué cuenta
-    se trata: al iniciar sesión o al validar la cookie (ADR-024).
+    ``email_verifications``, ``password_resets``), porque se consultan antes de
+    saber de qué cuenta se trata: al iniciar sesión o al validar la cookie
+    (ADR-024). Los contadores de intentos, también globales, van en
+    ``AuthThrottleRepository``.
     """
 
     async def add_tenant(self, tenant: Tenant) -> None:
@@ -69,11 +74,14 @@ class AccountRepository(Protocol):
 
     async def get_user_by_email(self, email: EmailAddress) -> User | None: ...
 
+    async def get_user(self, user_id: UserId) -> User | None: ...
+
     async def get_user_for_update(self, user_id: UserId) -> User | None:
         """Bloquea la fila del usuario hasta el final de la transacción.
 
-        Los cambios de contraseña y la verificación del email se ordenan con
-        ella: el usuario se bloquea antes que sus enlaces.
+        Los cambios de contraseña y las entradas se ordenan con ella: el
+        usuario se bloquea antes que sus enlaces de recuperación, sus sesiones
+        y los contadores de intentos.
         """
         ...
 
@@ -87,24 +95,48 @@ class AccountRepository(Protocol):
         """Guarda la aceptación. Si ya tenía esa versión, conserva la fecha primera."""
         ...
 
-    async def add_email_verification(
-        self, verification: EmailVerification, token_hash: str
+    async def add_email_verification(self, verification: EmailVerification) -> None:
+        """Guarda la petición, todavía sin enlace: el token lo pone el worker al enviarlo."""
+        ...
+
+    async def get_email_verification(self, token_hash: str) -> EmailVerification | None: ...
+
+    async def get_email_verification_for_update(self, request_id: UUID) -> EmailVerification | None:
+        """Por el id de la petición, bloqueada: la usa el worker para poner el token."""
+        ...
+
+    async def issue_email_verification(
+        self, request_id: UUID, token_hash: str, expires_at: datetime
+    ) -> None:
+        """Pone el token del enlace que se envía; el que tuviera antes deja de valer."""
+        ...
+
+    async def lock_pending_email_verifications(self, email: EmailAddress) -> frozenset[UUID]:
+        """Bloquea, siempre en el mismo orden, las peticiones sin usar de ese email."""
+        ...
+
+    async def close_email_verifications(self, email: EmailAddress, at: datetime) -> None:
+        """Da por usadas las peticiones pendientes del email y borra sus contraseñas."""
+        ...
+
+    async def add_password_reset(self, reset: PasswordReset) -> None:
+        """Guarda la petición, todavía sin enlace, como la de verificación."""
+        ...
+
+    async def get_password_reset(self, token_hash: str) -> PasswordReset | None: ...
+
+    async def get_password_reset_for_update(self, request_id: UUID) -> PasswordReset | None: ...
+
+    async def issue_password_reset(
+        self, request_id: UUID, token_hash: str, expires_at: datetime
     ) -> None: ...
 
-    async def get_email_verification(self, token_hash: str) -> EmailVerification | None:
-        """Sin bloquear: sirve para saber de qué usuario es antes de bloquearlo."""
+    async def close_password_resets(self, user_id: UserId, at: datetime) -> None:
+        """Da por usados los enlaces de recuperación pendientes del usuario."""
         ...
 
-    async def get_email_verification_for_update(self, token_hash: str) -> EmailVerification | None:
-        """Bloquea la fila: dos peticiones con el mismo enlace no lo usan dos veces."""
-        ...
-
-    async def mark_email_verification_used(self, verification_id: UUID, at: datetime) -> None:
-        """Lo da por usado y borra la contraseña que guardaba."""
-        ...
-
-    async def discard_pending_email_verifications(self, user_id: UserId, at: datetime) -> None:
-        """Da por usados los enlaces pendientes del usuario y borra sus contraseñas."""
+    async def purge_access_requests(self, before: datetime) -> int:
+        """Borra las peticiones de registro y de recuperación cerradas o caducadas antes."""
         ...
 
     async def add_session(self, session: Session, token_hash: str) -> None: ...
@@ -156,6 +188,16 @@ class UnitOfWork(Protocol):
 
     @property
     def accounts(self) -> AccountRepository: ...
+
+    @property
+    def auth_throttles(self) -> AuthThrottleRepository:
+        """Contadores del límite de intentos (ADR-025). Sin cuenta: son globales."""
+        ...
+
+    @property
+    def account_emails(self) -> AccountEmailQueue:
+        """Encola un email de la cuenta en esta transacción (F-03, ADR-026)."""
+        ...
 
     @property
     def professional(self) -> ProfessionalRepository: ...

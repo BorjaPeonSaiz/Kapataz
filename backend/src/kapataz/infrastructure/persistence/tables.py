@@ -29,7 +29,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from kapataz.domain.billing.money import Money
@@ -51,6 +51,8 @@ GLOBAL_TABLES_WITHOUT_RLS = frozenset(
         "users",
         "sessions",
         "email_verifications",
+        "password_resets",
+        "auth_throttles",
         "subscriptions",
         "payment_events",
         "platform_settings",
@@ -121,21 +123,75 @@ class SessionRow(Base):
 
 
 class EmailVerificationRow(Base):
+    """Peticiones de registro (migración 0034): la cuenta se crea al verificar."""
+
     __tablename__ = "email_verifications"
     __table_args__ = (
-        Index("ix_email_verifications_user_id", "user_id"),
-        # Migración 0012 (F-02): pendiente con la contraseña del registro; usado, sin ella.
-        CheckConstraint(
-            "(used_at IS NULL) = (password_hash IS NOT NULL)", name="password_hash_pending"
+        Index(
+            "ix_email_verifications_pending_email",
+            "email",
+            postgresql_where=text("used_at IS NULL"),
         ),
+        Index("ix_email_verifications_expires_at", "expires_at"),
+        # Pendiente y con email, con la contraseña del registro (F-02); si no, sin ella.
+        CheckConstraint(
+            "(used_at IS NULL AND email IS NOT NULL) = (password_hash IS NOT NULL)",
+            name="password_hash_pending",
+        ),
+        CheckConstraint("email = lower(btrim(email))", name="email_normalized"),
+        CheckConstraint("token_hash IS NULL OR email IS NOT NULL", name="token_needs_email"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
-    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    # Nulo si no hay nada que enviar (F-03).
+    email: Mapped[str | None] = mapped_column(String(254))
+    # Lo pone el worker al enviar el enlace.
+    token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     password_hash: Mapped[str | None] = mapped_column(Text)
+
+
+class PasswordResetRow(Base):
+    """Peticiones de recuperar la contraseña (migración 0034, RF-AC-03)."""
+
+    __tablename__ = "password_resets"
+    __table_args__ = (
+        Index("ix_password_resets_user_id", "user_id"),
+        Index("ix_password_resets_expires_at", "expires_at"),
+        CheckConstraint("token_hash IS NULL OR user_id IS NOT NULL", name="token_needs_user"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    # Nulo si no hay nada que enviar (F-03).
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AuthThrottleRow(Base):
+    """Contadores del límite de intentos (migración 0034, ADR-025).
+
+    El email y la IP, resumidos con HMAC; vacío, el que no cuenta en ese
+    ámbito. La clave empieza por el email: así se borran todos los suyos.
+    """
+
+    __tablename__ = "auth_throttles"
+    __table_args__ = (
+        Index("ix_auth_throttles_updated_at", "updated_at"),
+        CheckConstraint(
+            "scope IN ('login_ip', 'login_email', 'login_email_ip', 'request_ip',"
+            " 'register_email', 'recovery_email')",
+            name="scope_known",
+        ),
+    )
+
+    email_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    ip_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    scope: Mapped[str] = mapped_column(String(20), primary_key=True)
+    attempts: Mapped[list[datetime]] = mapped_column(ARRAY(DateTime(timezone=True)))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 # ------------------------------------------------------------------ facturación

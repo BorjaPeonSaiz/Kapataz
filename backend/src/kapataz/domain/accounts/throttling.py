@@ -1,0 +1,93 @@
+"""Límite de intentos de acceso y de peticiones de email (ADR-025, «Precisiones del Bloque 10»).
+
+Solo las reglas: reciben los instantes guardados y dicen hasta cuándo hay que
+esperar. Quien los guarda y los bloquea es ``application.auth_throttle``.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from enum import StrEnum
+
+type Attempts = tuple[datetime, ...]
+
+
+class ThrottleScope(StrEnum):
+    """Por qué se cuenta. Los valores se guardan en ``auth_throttles.scope``."""
+
+    LOGIN_IP = "login_ip"
+    LOGIN_EMAIL = "login_email"
+    LOGIN_EMAIL_IP = "login_email_ip"
+    REQUEST_IP = "request_ip"
+    # Aparte: registrar un email ajeno no gasta los enlaces de recuperación de su dueño.
+    REGISTER_EMAIL = "register_email"
+    RECOVERY_EMAIL = "recovery_email"
+
+
+@dataclass(frozen=True, slots=True)
+class ThrottleKey:
+    """Un contador. El email y la IP van resumidos con HMAC; vacío, el que no cuenta."""
+
+    scope: ThrottleScope
+    email_hash: str = ""
+    ip_hash: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class BackoffRule:
+    """Tras ``limit`` fallos en ``window``, cada fallo más espera lo siguiente de ``waits``."""
+
+    limit: int
+    window: timedelta
+    waits: tuple[timedelta, ...]
+
+    def add(self, attempts: Sequence[datetime], at: datetime) -> Attempts:
+        """Los fallos que siguen contando, con el nuevo. Nunca más de los que hacen falta."""
+        kept = self.limit + len(self.waits) - 1
+        return (*_within(attempts, self.window, at), at)[-kept:]
+
+    def blocked_until(self, attempts: Sequence[datetime], now: datetime) -> datetime | None:
+        excess = len(attempts) - self.limit
+        if excess < 0:
+            return None
+        until = attempts[-1] + self.waits[min(excess, len(self.waits) - 1)]
+        return until if now < until else None
+
+
+@dataclass(frozen=True, slots=True)
+class QuotaRule:
+    """``limit`` peticiones en ``window``; la siguiente espera a que salga la más antigua."""
+
+    limit: int
+    window: timedelta
+
+    def add(self, attempts: Sequence[datetime], at: datetime) -> Attempts:
+        return (*_within(attempts, self.window, at), at)[-self.limit :]
+
+    def blocked_until(self, attempts: Sequence[datetime], now: datetime) -> datetime | None:
+        recent = _within(attempts, self.window, now)
+        return None if len(recent) < self.limit else recent[-self.limit] + self.window
+
+
+def _within(attempts: Sequence[datetime], window: timedelta, now: datetime) -> Attempts:
+    return tuple(attempt for attempt in attempts if now - attempt < window)
+
+
+# Lo que se conserva un contador sin usar. También es la ventana de los fallos
+# «seguidos» de un email desde una IP: solo los corta entrar bien o este plazo.
+THROTTLE_RETENTION = timedelta(hours=24)
+
+_MAX_WAIT = timedelta(minutes=15)
+
+
+@dataclass(frozen=True, slots=True)
+class AuthLimits:
+    """Los límites de ADR-025. ``request_email`` vale para el registro y para la recuperación."""
+
+    login_email_ip: BackoffRule = BackoffRule(
+        5, THROTTLE_RETENTION, tuple(timedelta(minutes=m) for m in (1, 2, 4, 8, 15))
+    )
+    login_email: BackoffRule = BackoffRule(20, timedelta(hours=1), (_MAX_WAIT,))
+    login_ip: BackoffRule = BackoffRule(30, timedelta(minutes=15), (_MAX_WAIT,))
+    request_ip: QuotaRule = QuotaRule(10, timedelta(hours=1))
+    request_email: QuotaRule = QuotaRule(3, timedelta(hours=1))

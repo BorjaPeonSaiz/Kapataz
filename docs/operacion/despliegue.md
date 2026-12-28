@@ -86,7 +86,7 @@ chmod 600 .env
 Rellena `.env`:
 
 - Cada contraseña y la `SECRET_KEY` con `openssl rand -hex 32`. Solo letras y números: van dentro de URL, y Compose interpreta el carácter `$`.
-- `FORWARDED_ALLOW_IPS` con la subred real de `kronoqr-app` (se espera `172.18.0.0/16`). Se comprueba con:
+- `FORWARDED_ALLOW_IPS` con la subred real de `kronoqr-app` (se espera `172.18.0.0/16`). El límite de intentos cuenta por IP (ADR-025): con un valor equivocado, todos los clientes comparten la del proxy y 30 fallos de cualquiera dejan sin entrar a todos durante 15 minutos. Nunca `*`, que deja a cualquiera inventarse la suya. Se comprueba con:
 
   ```sh
   docker network inspect kronoqr-app --format '{{(index .IPAM.Config 0).Subnet}}'
@@ -145,6 +145,7 @@ Antes de desplegar, en local:
 2. Ese mismo commit se ha probado con `sh deploy/local-up.sh`.
 3. Desde la 1.0.0, además, la migración se ha probado sobre una copia de producción restaurada en local (sección 7.3).
 4. Si el commit cambia la versión del aviso de IA (`AI_NOTICE_VERSION`), o es el primero que lo trae (migración 0033), no quedan documentos por leer: el aviso se comprueba al subirlos, así que los que ya están en la cola se enviarían a Claude sin haberlo aceptado (RNF-01).
+5. Si es el primer commit con el acceso nuevo (migración 0034), los emails de la cuenta los envía `kapataz-worker`: sin él no llega ningún enlace. Los enlaces de verificación ya enviados siguen valiendo, pero la página pide la contraseña del registro. La versión anterior no funciona con esta migración: volver a ella exige antes `alembic downgrade 0033_aviso_de_ia`, o registrarse y verificar fallan (entrar, no). Se acepta porque todavía no hay producción.
 
 En el servidor:
 
@@ -247,7 +248,7 @@ Desde el portátil, salvo que se indique otra cosa.
 | HTTPS y health | `curl -s https://kapataz.kodigolab.es/api/health` | `200`, `"status":"ok"` y `version` igual al commit desplegado |
 | HSTS y cabeceras | `curl -sI https://kapataz.kodigolab.es/` | `strict-transport-security: max-age=31536000; includeSubDomains` una sola vez, más CSP, `x-content-type-options` y `x-frame-options` |
 | SSE sin búfer | Con sesión iniciada (cookies y `X-CSRF-Token`): `curl -sN -o /dev/null -w '%{time_starttransfer} %{time_total}\n' -d '{"message":"hola"}' -H 'Content-Type: application/json' ... https://kapataz.kodigolab.es/api/chat` | El primer byte llega en centésimas y el total tarda lo que tarda el `FakeLlm`. Si los dos tiempos son casi iguales, hay búfer. nginx consume `X-Accel-Buffering` y no la reenvía al cliente |
-| IP real del cliente | `tests/e2e_api/test_transporte.py` contra producción (ADR-014, `qa-testing`) | La api ve la IP pública del portátil, no `172.18.x.x`. Los logs no registran la IP, porque es un dato personal |
+| IP real del cliente | `tests/e2e_api/test_transporte.py` contra producción (ADR-014, `qa-testing`) | La api ve la IP pública del portátil, no `172.18.x.x`, también con una `X-Forwarded-For` falsa, y por IPv4 y por IPv6 (`curl -4` y `curl -6`). Si por IPv6 nginx ve la puerta de enlace de Docker, todos esos clientes comparten contador: activa IPv6 en la red de Docker o quita el registro AAAA. Los logs no registran la IP, porque es un dato personal |
 | Tamaño de subida | Con sesión iniciada: `POST /api/documents` con 2 PDF de 20 MiB (41 MiB en total), y otra de unos 45 MiB | La primera la acepta la app; la segunda la rechaza la app con `413` en `application/problem+json`, no nginx con su página HTML (ADR-010, S4-01) |
 | `kapataz-db` no es accesible desde `kronoqr-app` | En el servidor: comandos de abajo | No resuelve el nombre y no conecta por IP |
 | `kapataz` resuelve a un solo contenedor | Lo comprueba `deploy.sh` en cada despliegue | Una sola dirección |
@@ -274,10 +275,11 @@ El resultado de estas comprobaciones se anota en el PR del bloque.
 
 - **`Falta KAPATAZ_IMAGE_TAG`:** se ha llamado a `docker compose` directamente. En el servidor se usa `sh deploy/compose.sh`, y en local, `sh deploy/local-up.sh` o `--env-file .env.local`.
 - **`network kronoqr-app declared as external, but could not be found`:** en local, ejecuta `sh deploy/local-up.sh`, que la crea. En el servidor, KronoQR no está en marcha.
+- **No llegan los emails de verificación o de recuperación:** los envía `kapataz-worker`. Mira que esté en marcha y busca `email_no_enviado` en su log, con el tipo de error. Se reintenta 4 veces en unos 13 minutos; después hay que pedir otro enlace. Con `EMAIL_BACKEND=fake` no sale ninguno, y el log dice `email_omitido`.
 - **`502` en nginx:** `kapataz` no está sano o no está en `kronoqr-app`. Revisa `sh deploy/compose.sh ps` y `docker network inspect kronoqr-app`.
 - **La búsqueda va solo por texto** (log `embeddings_modelo_no_disponible`, con el modelo y el tipo de error): el modelo de la imagen no carga. Si el motivo es `EmbeddingModelUnavailableError`, falta un fichero o su huella no es la del fijado; la imagen está dañada o `EMBEDDINGS_MODEL_DIR` apunta a otro sitio, y se reconstruye. Si es otro, suele ser memoria: compara `docker stats` con el límite (sección 12.5). El fallo se recuerda hasta reiniciar el contenedor.
 - **`deploy/check-compose-env.sh`: «EMBEDDINGS_MODEL lo fija la imagen»:** el `.env` tiene una línea `EMBEDDINGS_MODEL=`. Bórrala: el modelo se elige al construir la imagen (sección 12).
-- **La IP de todos los clientes es `172.18.x.x`:** `FORWARDED_ALLOW_IPS` no coincide con la subred de `kronoqr-app`, o nginx no envía `X-Forwarded-For`. uvicorn 0.54.0, fijado en `backend/pyproject.toml`, admite rangos CIDR en esa opción.
+- **La IP de todos los clientes es `172.18.x.x`:** `FORWARDED_ALLOW_IPS` no coincide con la subred de `kronoqr-app`, o nginx no envía `X-Forwarded-For`. Corrígelo pronto: el límite de intentos los cuenta como uno solo (sección 3). uvicorn 0.54.0, fijado en `backend/pyproject.toml`, admite rangos CIDR en esa opción.
 
 ## 11. Prueba del bloque de nginx en local
 
@@ -356,7 +358,8 @@ server {
         proxy_set_header Connection "";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        # Sustituye a la del cliente, no le añade: nginx es el único proxy (S10-31).
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
 
         # SSE del chat: sin búfer ni caché, y conexiones largas.

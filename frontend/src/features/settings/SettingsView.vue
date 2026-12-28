@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// Ajustes (docs/11 §4): consumo de IA, apariencia, cómo se usa la IA y versión. Lo que
-// aún no existe (seguridad, tus datos, suscripción) no se enseña.
+// Ajustes (docs/11 §4): consumo de IA, apariencia, seguridad, cómo se usa la IA y versión. Lo que
+// aún no existe (tus datos, suscripción) no se enseña.
 import { computed, onMounted, ref } from "vue";
+import { RouterLink } from "vue-router";
 import { useI18n } from "vue-i18n";
 import BaseDisclosure from "@/components/base/BaseDisclosure.vue";
 import AiNoticeText from "@/features/aiNotice/AiNoticeText.vue";
@@ -64,6 +65,17 @@ onMounted(async () => {
       </label>
       <p class="mt-1 text-sm text-muted">{{ t("settings.theme.hint") }}</p>
     </fieldset>
+
+    <RouterLink
+      :to="{ name: 'security' }"
+      class="focus-ring flex min-h-11 items-center justify-between gap-3 rounded-md border border-border bg-surface p-4 text-text no-underline hover-hover:hover:bg-surface-alt"
+    >
+      <span class="flex flex-col">
+        <span class="font-semibold">{{ t("settings.security.title") }}</span>
+        <span class="text-sm text-muted">{{ t("settings.security.hint") }}</span>
+      </span>
+      <span aria-hidden="true" class="text-xl text-muted">›</span>
+    </RouterLink>
 
     <section class="flex flex-col gap-3" aria-labelledby="settings-ai">
       <h2 id="settings-ai" class="font-display text-xl text-text">{{ t("settings.ai.title") }}</h2>

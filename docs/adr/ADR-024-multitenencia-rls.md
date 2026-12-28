@@ -71,7 +71,7 @@ Se elige la opción 4.
 - Prueba de que toda tabla de negocio tiene `tenant_id` y política RLS: recorre el catálogo de PostgreSQL y falla si aparece una tabla sin RLS que no esté en la lista cerrada de tablas globales (`req("RNF-13")`).
 - Prueba de que el rol de la aplicación no tiene `BYPASSRLS` ni es propietario de las tablas.
 - Prueba del pool: una conexión reutilizada no conserva la cuenta anterior.
-- `test_a01_idor_todas_las_rutas`: prueba parametrizada sobre `openapi.json` que llama a cada ruta con recursos de otra cuenta y espera 404 (`req("RN-10")`).
+- `test_a01_idor_todas_las_rutas`: recorre `openapi.json`, llama a cada ruta con un identificador de otra cuenta y espera 404; con su dueña, los mismos identificadores existen. Sin sesión, toda ruta que no sea pública responde 401 (`req("RN-10")`). Con PostgreSQL y RLS, `test_a01_idor_con_postgres`.
 - `test_la_busqueda_de_una_cuenta_no_devuelve_documentos_de_otra` (`tests/integration/search/test_aislamiento_busqueda.py`) y escenario «Aislamiento entre cuentas».
 - Prueba del worker: cada tarea corre en el contexto de su cuenta.
 - Espacio de demostración (migración 0004): `tests/integration/persistence/test_espacio_demo_sql.py` (alta desde la cuenta fijada; padre ajeno e inexistente con el mismo error; ni demo dentro de demo, ni dos espacios por cuenta, ni cambios de `id`, `kind` o `parent_tenant_id`, tampoco para el propietario; la app solo actualiza `name`), `tests/integration/test_migrations.py::test_la_0004_se_deshace_y_se_rehace` y el id derivado en `tests/unit/domain/test_accounts.py` (`req("RF-CF-04")`, `req("RN-10")`, `req("RNF-13")`).
@@ -112,7 +112,7 @@ Desde S3-R-08 la vigila una prueba AST, `tests/security/test_api_aislamiento_est
 - solo `AuthenticateSession` construye `AuthenticatedUser`, y nadie en `src/kapataz` lo copia cambiando `tenant_id`;
 - nada en `api/` nombra el núcleo ni importa nombres privados o dinámicos de `kapataz`.
 
-`load_demo_space.py` importa el núcleo con un alias privado y declara `__all__ = ["LoadDemoSpace"]`, porque import-linter no ve las reexportaciones. Cuando exista la ruta del botón, se añade `test_a01_idor_todas_las_rutas`.
+`load_demo_space.py` importa el núcleo con un alias privado y declara `__all__ = ["LoadDemoSpace"]`, porque import-linter no ve las reexportaciones. `test_a01_idor_todas_las_rutas` recorre las rutas del contrato, y la del botón entrará sola cuando exista.
 
 ## Entrar en la demostración
 

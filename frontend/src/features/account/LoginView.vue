@@ -5,20 +5,20 @@ import { useI18n } from "vue-i18n";
 import BaseAlert from "@/components/base/BaseAlert.vue";
 import BaseButton from "@/components/base/BaseButton.vue";
 import BaseField from "@/components/base/BaseField.vue";
-import { api } from "@/api/client";
-import { problemMessageKey } from "@/api/problem";
 import { useSessionStore } from "@/stores/session";
+import { passwordWasReset, sessionEnded, typedEmail as email } from "./accessState";
+import { logIn } from "./api";
+import FormError from "./FormError.vue";
+import { useAccessForm } from "./useAccessForm";
 
 const { t } = useI18n();
 const router = useRouter();
 const session = useSessionStore();
+const { busy, waiting, message, send } = useAccessForm({ offerRecovery: true });
 
-const email = ref("");
 const password = ref("");
 const emailError = ref("");
 const passwordError = ref("");
-const formError = ref("");
-const busy = ref(false);
 
 // Un cierre de sesión que el servidor no llegó a confirmar se termina aquí (S10-22).
 const revoking = ref(false);
@@ -29,32 +29,29 @@ async function finishLogout() {
   revoking.value = false;
 }
 onMounted(() => window.addEventListener("online", finishLogout));
-onBeforeUnmount(() => window.removeEventListener("online", finishLogout));
+onBeforeUnmount(() => {
+  window.removeEventListener("online", finishLogout);
+  passwordWasReset.value = sessionEnded.value = false;
+});
 
 async function submit() {
-  emailError.value = email.value.trim() ? "" : t("account.validation.emailRequired");
+  const address = email.value.trim();
+  emailError.value = address ? "" : t("account.validation.emailRequired");
   passwordError.value = password.value ? "" : t("account.validation.passwordRequired");
-  formError.value = "";
   if (emailError.value || passwordError.value) return;
 
-  busy.value = true;
-  try {
-    const { error, response } = await api.POST("/api/auth/login", {
-      body: { email: email.value.trim(), password: password.value },
-    });
-    if (response.ok) {
+  const ok = await send(async () => {
+    const r = await logIn(address, password.value);
+    if (r.ok) {
       // La cookie ya es la de esta sesión: no queda otra que cerrar.
       session.setLogoutPending(false);
       await session.fetchMe();
-      await router.replace({ name: "chat" });
-    } else {
-      formError.value = t(problemMessageKey(error));
     }
-  } catch {
-    formError.value = t("errors.network");
-  } finally {
-    busy.value = false;
-  }
+    return r;
+  });
+  if (!ok) return;
+  email.value = "";
+  await router.replace({ name: "chat" });
 }
 </script>
 
@@ -74,6 +71,12 @@ async function submit() {
       </BaseButton>
     </template>
   </BaseAlert>
+  <p v-if="passwordWasReset" role="status" class="mb-6 rounded-md bg-success-bg p-3 text-success">
+    {{ t("account.login.passwordWasReset") }}
+  </p>
+  <p v-else-if="sessionEnded" role="status" class="mb-6 rounded-md bg-warning-bg p-3 text-warning">
+    {{ t("errors.problem.notAuthenticated") }}
+  </p>
   <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
     <BaseField
       v-model="email"
@@ -92,14 +95,17 @@ async function submit() {
       required
       :error="passwordError"
     />
-    <p v-if="formError" role="alert" class="rounded-md bg-danger-bg p-3 text-sm text-danger">
-      {{ formError }}
-    </p>
-    <BaseButton type="submit" size="lg" block :loading="busy">
+    <FormError :message="message" />
+    <BaseButton type="submit" size="lg" block :loading="busy" :disabled="waiting">
       {{ busy ? t("account.login.submitting") : t("account.login.submit") }}
     </BaseButton>
   </form>
-  <p class="mt-6 text-sm text-muted">
+  <p class="mt-4 text-sm">
+    <RouterLink :to="{ name: 'recover' }" class="inline-flex min-h-11 items-center font-medium">
+      {{ t("account.login.forgot") }}
+    </RouterLink>
+  </p>
+  <p class="text-sm text-muted">
     {{ t("account.login.noAccount") }}
     <RouterLink :to="{ name: 'register' }" class="inline-flex min-h-11 items-center font-medium">
       {{ t("account.login.goRegister") }}
