@@ -6,7 +6,7 @@ import pytest
 
 from kapataz.infrastructure.security.throttle_keys import HmacThrottleKeys
 
-pytestmark = [pytest.mark.req("RF-AC-02"), pytest.mark.owasp("A07")]
+pytestmark = [pytest.mark.req("RF-AC-01"), pytest.mark.owasp("A07")]
 
 KEYS = HmacThrottleKeys("secreto-de-pruebas")
 

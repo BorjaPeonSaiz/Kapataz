@@ -32,14 +32,13 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 1. **Integrar la fase 3 (acceso).** PR abierto el 28/12/2026 con permiso de Borja (`gh pr list`). La integración espera el CI en verde y su permiso expreso.
    - **Decidido al construirla:** la cuenta nace al verificar el email; el fallo se apunta antes de calcular Argon2 y se quita si la contraseña era buena; IPv6 se cuenta por /64; cambiar la contraseña anula los enlaces de recuperación; el correo escrito no va en la dirección. La casilla de las condiciones queda para la fase 11.
-   - **Revisiones:** `/code-review` (5 hallazgos), `seguridad-ia` (S10-30 a S10-33) y `revisor-codigo` (R10-25 a R10-33), corregidos salvo R10-28 y la mejora de S10-32, que decide Borja.
+   - **Revisiones:** `/code-review` (5 hallazgos), `seguridad-ia` (S10-30 a S10-33) y `revisor-codigo` (R10-25 a R10-33), corregidos. Borja aprobó el 28/12/2026 pasar las pruebas del límite de intentos a RF-AC-01 (R10-28, hecho) y la mejora de S10-32, para la fase 4.
    - **Prueba manual:** sin hacer por Borja. El hilo principal recorrió la API real con el worker y un buzón simulado; las pantallas solo las cubren las pruebas automáticas.
 2. **Después de la fase 3, la 3b:** `@playwright/test` con cuatro recorridos (entrar, chat, presupuesto y factura) e IA simulada. Propuesta 05, G6, y ADR-027.
+3. **En la fase 4, además:** el límite de intentos por email no cuenta en un dispositivo que ya entró bien, con una cookie firmada (S10-32; ADR-025, «Precisiones de la fase 3»).
 
 ## Espera a Borja
 
-- **R10-28:** las pruebas del límite de intentos llevan RF-AC-02 porque lo dice ADR-025, pero RF-AC-02 son las sesiones en varios dispositivos (fase 4). La trazabilidad lo da por probado antes de tiempo. Propuesta: corregir esa línea del ADR y marcarlas con RF-AC-01.
-- **S10-32:** si el límite por email debe perdonar a un dispositivo que ya entró bien (cambia ADR-025). Propuesta: sí, en la fase 4.
 - El texto del aviso de IA (`docs/02`, «Microcopias clave»), que cambió con la revisión de seguridad y también tiene que ver el abogado.
 - Ya después del cierre de portafolio, antes de la fase 10, una cuenta de Stripe en modo de pruebas con PayPal activado (comprobar en su panel que admite cobros recurrentes en una cuenta española). Antes de la fase 20, un Android y un iPhone.
 

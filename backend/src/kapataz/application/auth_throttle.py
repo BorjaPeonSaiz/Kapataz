@@ -1,4 +1,4 @@
-"""Límite de intentos de contraseña y de peticiones de email (ADR-025, RF-AC-02, F-04).
+"""Límite de intentos de contraseña y de peticiones de email (ADR-025, RF-AC-01, F-04).
 
 El fallo se apunta **antes** de calcular Argon2 y se quita si la contraseña
 era buena: así, varias peticiones a la vez no prueban más contraseñas de las

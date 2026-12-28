@@ -1,4 +1,4 @@
-"""Límite de intentos y de peticiones de email por la API (RF-AC-02, ADR-025, T-07, T-09)."""
+"""Límite de intentos y de peticiones de email por la API (RF-AC-01, ADR-025, T-07, T-09)."""
 
 from datetime import timedelta
 
@@ -8,7 +8,7 @@ from kapataz.application.ports.security import PasswordHasherBusyError
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.support import STRONG_PASSWORD, fast_hasher, harness
 
-pytestmark = [pytest.mark.req("RF-AC-02"), pytest.mark.owasp("A07")]
+pytestmark = [pytest.mark.req("RF-AC-01"), pytest.mark.owasp("A07")]
 
 EMAIL = "ana@example.com"
 WRONG = "contrasena-equivocada"

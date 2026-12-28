@@ -71,7 +71,7 @@ describe("Ajustes: cambiar la contraseña (docs/11 §5.1)", () => {
     expect(inputs()[1]!.element.value).toBe("corta");
   });
 
-  it("con demasiados intentos hay que esperar req('RF-AC-02')", async () => {
+  it("con demasiados intentos hay que esperar req('RF-AC-01')", async () => {
     changePassword.mockResolvedValue({ ...problem("demasiados-intentos", 429), retryAfter: 60 });
     await change("mala", "una-nueva-bien-larga");
     expect(w.get("[role='alert']").text()).toBe(

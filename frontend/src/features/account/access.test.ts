@@ -87,7 +87,7 @@ describe("Acceso: demasiados intentos (docs/11 §5.3)", () => {
     await submit();
   }
 
-  it("dice cuánto hay que esperar y habilita el botón al acabar req('RF-AC-02')", async () => {
+  it("dice cuánto hay que esperar y habilita el botón al acabar req('RF-AC-01')", async () => {
     await blocked(120);
     const text =
       "Demasiados intentos. Espera 2 minutos y vuelve a probar, o recupera la contraseña.";
@@ -113,7 +113,7 @@ describe("Acceso: demasiados intentos (docs/11 §5.3)", () => {
     [61, "2 minutos"],
     [900, "15 minutos"],
     [undefined, "1 minuto"],
-  ])("con %s segundos dice «%s» req('RF-AC-02')", async (seconds, expected) => {
+  ])("con %s segundos dice «%s» req('RF-AC-01')", async (seconds, expected) => {
     await blocked(seconds);
     expect(alertText()).toContain(`Espera ${expected} y`);
   });

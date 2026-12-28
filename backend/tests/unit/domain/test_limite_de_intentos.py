@@ -1,4 +1,4 @@
-"""Reglas del límite de intentos: cuándo se bloquea y hasta cuándo (ADR-025, RF-AC-02)."""
+"""Reglas del límite de intentos: cuándo se bloquea y hasta cuándo (ADR-025, RF-AC-01)."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -14,7 +14,7 @@ from kapataz.domain.accounts.throttling import (
     QuotaRule,
 )
 
-pytestmark = [pytest.mark.req("RF-AC-02"), pytest.mark.owasp("A07")]
+pytestmark = [pytest.mark.req("RF-AC-01"), pytest.mark.owasp("A07")]
 
 NOW = datetime(2026, 12, 28, 9, 0, tzinfo=UTC)
 LIMITS = AuthLimits()

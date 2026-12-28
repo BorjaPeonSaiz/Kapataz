@@ -178,7 +178,7 @@ def test_cambiarla_cierra_las_demas_sesiones_y_renueva_la_de_este_dispositivo():
         assert _login(phone, NEW).status_code == 204
 
 
-@pytest.mark.req("RF-AC-02")
+@pytest.mark.req("RF-AC-01")
 def test_con_la_actual_mal_no_cambia_nada_y_cuenta_como_un_fallo():
     """Una sesión robada no sirve para adivinar la contraseña sin límite."""
     with harness() as h:

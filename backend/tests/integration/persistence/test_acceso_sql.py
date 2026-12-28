@@ -24,7 +24,7 @@ from tests.integration.conftest import OWNER_ROLE
 from tests.integration.persistence.conftest import run_sql
 from tests.support import START, STRONG_PASSWORD
 
-pytestmark = [pytest.mark.req("RF-AC-02"), pytest.mark.req("RF-AC-03"), pytest.mark.owasp("A07")]
+pytestmark = [pytest.mark.req("RF-AC-01"), pytest.mark.req("RF-AC-03"), pytest.mark.owasp("A07")]
 
 WRONG = "contrasena-equivocada"
 
@@ -151,7 +151,6 @@ def test_un_enlace_de_recuperacion_usado_a_la_vez_vale_una_vez(access):
     assert entries == {"bien": 1, "InvalidCredentialsError": 4}
 
 
-@pytest.mark.req("RF-AC-01")
 def test_dos_enlaces_del_mismo_email_a_la_vez_crean_una_sola_cuenta(access, database):
     email = new_email()
 
