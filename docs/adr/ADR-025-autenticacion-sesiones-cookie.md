@@ -109,7 +109,8 @@ Se programan en las fases 3 y 4. Lo que lleva una **K** no venía en la propuest
 - **La sesión que había en ese navegador se cierra al completar la entrada**, no al acertar la contraseña.
 - **Activarlo y pedir códigos nuevos.** Activarlo exige un código de la app, porque demuestra que está bien puesta. Quitarlo y pedir códigos nuevos admiten también uno de recuperación. Activarlo no cierra las demás sesiones. Los tres salen en un email: quien sepa la contraseña de una cuenta sin segundo factor podría activarlo con su móvil y dejar fuera a su dueña.
 - **Un código que no vale responde 422**, no 401: la SPA trata el 401 como una sesión perdida.
-- **Quitarlo desde el servidor** (K6): `kapataz-admin remove-second-factor` pide el email por la entrada estándar, para que no quede en el historial. Llama a la función `remove_second_factor`, que lo quita y escribe `platform_audit_events` a la vez, y sale un email. Esa tabla nace aquí, mínima y solo de inserción; la fase 5 le añade el autor. Hasta que exista `kapataz_operator` (ADR-039), la función la ejecuta el rol de la aplicación.
+- **Quitarlo desde el servidor** (K6): `kapataz-admin remove-second-factor` pide el email por la entrada estándar, para que no quede en el historial. Llama a la función `remove_second_factor`, que lo quita y escribe `platform_audit_events` a la vez, y sale un email. Esa tabla nace aquí, mínima y solo de inserción; la fase 5 le añade el autor. Desde esa fase la función es `operator_remove_second_factor` y solo la ejecuta `kapataz_operator`, en `kapataz-operator`.
+- **`SECOND_FACTOR_KEY`** (S10-36): solo la reciben la api, que en producción no arranca sin ella, y `kapataz-operator`.
 - **Las sesiones guardan el navegador y el sistema** de una lista cerrada. Lo que no está en ella sale como «Dispositivo desconocido».
 
 ## Consecuencias

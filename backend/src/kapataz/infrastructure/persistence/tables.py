@@ -60,6 +60,8 @@ GLOBAL_TABLES_WITHOUT_RLS = frozenset(
         "payment_events",
         "platform_settings",
         "platform_admins",
+        "platform_sessions",
+        "platform_allowed_emails",
         "platform_audit_events",
     }
 )
@@ -72,10 +74,18 @@ class Base(DeclarativeBase):
 class TenantRow(Base):
     __tablename__ = "tenants"
     __table_args__ = (
-        CheckConstraint("kind IN ('standard', 'demo')", name="kind"),
+        CheckConstraint("kind IN ('standard', 'courtesy', 'demo')", name="kind"),
+        CheckConstraint("ai_token_limit > 0", name="ai_token_limit"),
         CheckConstraint("(kind = 'demo') = (parent_tenant_id IS NOT NULL)", name="demo_has_parent"),
         # Un espacio de demostración por cuenta (migración 0004).
         Index("uq_tenants_parent_tenant_id", "parent_tenant_id", unique=True),
+        # El listado de cuentas de la superadministración (migración 0036).
+        Index(
+            "ix_tenants_created_at_id",
+            "created_at",
+            "id",
+            postgresql_where=text("kind <> 'demo'"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -85,6 +95,9 @@ class TenantRow(Base):
         ForeignKey("tenants.id", ondelete="CASCADE")
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Migración 0036 (RF-SA-03): el límite de IA propio, o el de la plataforma. La app no lo
+    # escribe: solo lo cambian las funciones de la zona, que lo registran.
+    ai_token_limit: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class UserRow(Base):
@@ -167,22 +180,101 @@ class LoginChallengeRow(Base):
 
 
 class PlatformAuditEventRow(Base):
-    """Lo que hace el operador sobre una cuenta (migración 0035, K6). Solo inserción.
+    """Todo cambio de la plataforma (migraciones 0035 y 0036, RF-SA-06). Solo inserción.
 
-    ``kapataz_app`` no puede leerla ni escribirla: la escriben funciones del
-    propietario. Sin datos personales y sin clave foránea, para que quede
-    aunque se borre la cuenta.
+    ``kapataz_app`` no puede leerla ni escribirla: lo hacen funciones del
+    propietario, que resuelven el autor. Sin datos personales y sin clave
+    foránea, para que quede aunque se borre la cuenta. El único email que
+    puede llevar es el de soporte (ADR-039).
     """
 
     __tablename__ = "platform_audit_events"
-    __table_args__ = (CheckConstraint("action IN ('second_factor_removed')", name="action_known"),)
+    __table_args__ = (
+        CheckConstraint(
+            "action IN ('second_factor_removed', 'setting_changed', 'model_activated',"
+            " 'model_reverted', 'account_limit_changed', 'courtesy_account_created',"
+            " 'email_allowed', 'email_disallowed', 'admin_created',"
+            " 'admin_second_factor_renewed')",
+            name="action_known",
+        ),
+        CheckConstraint(
+            "actor IN ('admin', 'server') AND (actor = 'admin') = (admin_id IS NOT NULL)",
+            name="author",
+        ),
+        CheckConstraint("(setting IS NULL) <> (subject_id IS NULL)", name="what"),
+        Index("ix_platform_audit_events_occurred_at", "occurred_at", "id"),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
     action: Mapped[str] = mapped_column(String(40))
-    subject_id: Mapped[UUID] = mapped_column()
+    # La cuenta, el usuario, el email habilitado o el superadministrador; en un ajuste, nada.
+    subject_id: Mapped[UUID | None] = mapped_column()
+    actor: Mapped[str] = mapped_column(String(10))
+    admin_id: Mapped[UUID | None] = mapped_column()
+    setting: Mapped[str | None] = mapped_column(String(40))
+    old_value: Mapped[str | None] = mapped_column(Text)
+    new_value: Mapped[str | None] = mapped_column(Text)
+
+
+class PlatformAdminRow(Base):
+    """El superadministrador (migración 0036, RF-SA-01). Solo se crea en el servidor.
+
+    El rol de la app la lee y gasta el código; no puede insertar ni cambiar nada
+    más. Sin segundo factor comprobado no hay fila.
+    """
+
+    __tablename__ = "platform_admins"
+    __table_args__ = (CheckConstraint("email = lower(btrim(email))", name="email_normalized"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    password_hash: Mapped[str] = mapped_column(Text)
+    second_factor_secret: Mapped[bytes] = mapped_column(LargeBinary)
+    second_factor_last_step: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+
+
+class PlatformSessionRow(Base):
+    """Sesiones de la zona (migración 0036, K8), aparte de ``sessions``. Se borran al salir."""
+
+    __tablename__ = "platform_sessions"
+    __table_args__ = (
+        CheckConstraint("expires_at <= created_at + interval '8 hours'", name="lifetime"),
+        Index("ix_platform_sessions_admin_id", "admin_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    admin_id: Mapped[UUID] = mapped_column(ForeignKey("platform_admins.id", ondelete="CASCADE"))
+    # SHA-256 en hexadecimal del token de la cookie; el token en claro no se guarda.
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    # La hora la pone la base de datos: la app no tiene permiso para insertarla.
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now() + interval '8 hours'")
+    )
+
+
+class PlatformAllowedEmailRow(Base):
+    """Quién puede registrarse con el registro cerrado (migración 0036, RF-SA-07)."""
+
+    __tablename__ = "platform_allowed_emails"
+    __table_args__ = (CheckConstraint("email = lower(btrim(email))", name="email_normalized"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
 
 
 class EmailVerificationRow(Base):
@@ -247,7 +339,8 @@ class AuthThrottleRow(Base):
         CheckConstraint(
             "scope IN ('login_ip', 'login_email', 'login_email_ip', 'login_device',"
             " 'second_factor', 'second_factor_alert', 'request_ip', 'register_email',"
-            " 'recovery_email')",
+            " 'recovery_email', 'platform_ip', 'platform_email', 'platform_email_ip',"
+            " 'platform_code')",
             name="scope_known",
         ),
     )
@@ -1601,11 +1694,10 @@ class ChunkEmbeddingRow(Base):
 
 
 class PlatformSettingsRow(Base):
-    """Ajustes de la plataforma (migración 0007): una sola fila, global y sin RLS (ADR-024).
+    """Ajustes de la plataforma (migraciones 0007 y 0036): una fila, global y sin RLS (ADR-024).
 
-    Solo la escribe el superadministrador; el rol de la app solo la lee
-    (``SqlAiSettings``). El Bloque 10 añade los límites, los plazos y
-    ``registration_open``.
+    El rol de la app solo la lee. La cambian las funciones de la 0036, que
+    escriben ``platform_audit_events`` a la vez (RF-SA-06).
     """
 
     __tablename__ = "platform_settings"
@@ -1619,6 +1711,17 @@ class PlatformSettingsRow(Base):
             )
             for route in ("chat", "classification", "extraction")
         ),
+        CheckConstraint("jsonb_typeof(allowed_models) = 'object'", name="allowed_models_object"),
+        CheckConstraint("newest_opus ~ '^[a-z0-9][a-z0-9.-]{0,99}$'", name="newest_opus_format"),
+        CheckConstraint(
+            "ai_account_token_limit > 0 AND ai_global_token_limit > 0", name="token_limits"
+        ),
+        CheckConstraint(
+            "grace_days BETWEEN 7 AND 365 AND read_only_days BETWEEN 7 AND 365", name="deadlines"
+        ),
+        CheckConstraint(
+            "support_email ~ '^[^@[:space:]]+@[^@[:space:]]+$'", name="support_email_format"
+        ),
     )
 
     id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
@@ -1629,6 +1732,22 @@ class PlatformSettingsRow(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
+    # Por modelo: input, output, cache_creation y cache_read, en dólares por millón de tokens y
+    # como texto (nunca float), y allowed.
+    allowed_models: Mapped[dict[str, dict[str, object]]] = mapped_column(
+        JSONB, server_default=text("'{}'")
+    )
+    previous_claude_model: Mapped[str | None] = mapped_column(Text)
+    # Lo apunta la comprobación diaria del worker (ADR-005). Nunca cambia el modelo.
+    newest_opus: Mapped[str | None] = mapped_column(Text)
+    newest_opus_released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    models_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ai_account_token_limit: Mapped[int] = mapped_column(BigInteger, server_default=text("2000000"))
+    ai_global_token_limit: Mapped[int] = mapped_column(BigInteger, server_default=text("25000000"))
+    grace_days: Mapped[int] = mapped_column(SmallInteger, server_default=text("14"))
+    read_only_days: Mapped[int] = mapped_column(SmallInteger, server_default=text("90"))
+    registration_open: Mapped[bool] = mapped_column(server_default=text("false"))
+    support_email: Mapped[str | None] = mapped_column(String(254))
 
 
 # ------------------------------------------------------------------ uso de IA
@@ -1667,6 +1786,8 @@ class AiUsageRow(Base):
         ),
         # El límite suma el uso de la cuenta desde el inicio del mes.
         Index("ix_ai_usage_tenant_id_started_at", "tenant_id", "started_at"),
+        # El gasto del mes de todas las cuentas (migración 0036).
+        Index("ix_ai_usage_started_at", "started_at"),
         Index("ix_ai_usage_tenant_id_source_document_id", "tenant_id", "source_document_id"),
         # Migración 0018: el turno del agente que hizo la petición (coste por
         # consulta). Si se borra la traza, el uso se queda sin ella y sigue

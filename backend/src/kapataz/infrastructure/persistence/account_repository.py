@@ -164,11 +164,6 @@ class SqlAccountRepository:
             )
         )
 
-    async def remove_second_factor_as_operator(self, user_id: UserId) -> bool:
-        # Función del propietario (migración 0035): quita y apunta a la vez.
-        removed = await self._session.scalar(select(func.public.remove_second_factor(user_id)))
-        return bool(removed)
-
     async def add_login_challenge(self, challenge: LoginChallenge, token_hash: str) -> None:
         self._session.add(
             LoginChallengeRow(

@@ -2,9 +2,10 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-28. El servidor, construido en la fase 5 del Bloque 10. Ver «Cómo queda en la fase 5».
 - **Modificado:** 2026-12-27. Página y sesión propias de la zona (D7 de la propuesta 04, aprobada por Borja). Ver «Precisiones del Bloque 10».
 - **Decide:** arquitecto-python (aprueba: Borja)
-- **Requisitos relacionados:** RF-SA-01, RF-SA-02, RF-SA-03, RF-SA-04, RF-SA-05, RF-SA-06, RF-SA-07, RN-13, RF-UC-01, RN-10
+- **Requisitos relacionados:** RF-SA-01, RF-SA-02, RF-SA-03, RF-SA-04, RF-SA-05, RF-SA-06, RF-SA-07, RF-SA-08, RN-13, RF-UC-01, RN-10
 
 ## Contexto
 
@@ -38,7 +39,8 @@ Se elige la opción 3.
   - modelo de Claude y `effort` por ruta para toda la plataforma (RF-SA-02), con aviso de cada Opus nuevo (ADR-005, 28/12/2026); un modelo no permitido se rechaza;
   - coste por cuenta, límite mensual por cuenta, tope global, plazos de gracia y de solo lectura (RF-SA-03);
   - suscripciones y cuentas de cortesía sin pago (RF-SA-04);
-  - apertura y cierre del registro, y emails habilitados con el registro cerrado (RF-SA-07, RN-13).
+  - apertura y cierre del registro, y emails habilitados con el registro cerrado (RF-SA-07, RN-13);
+  - dirección de correo de soporte que ven los clientes (RF-SA-08; Borja, 28/12/2026).
 - **Sin datos de negocio:** la zona solo ve metadatos y agregados (RF-SA-05). Ninguna ruta devuelve facturas, clientes ni documentos de una cuenta. Los agregados, como el coste por cuenta, salen de funciones `SECURITY DEFINER` que solo devuelven metadatos y agregados. El rol de la aplicación sigue sin `BYPASSRLS` (ADR-024).
 - **Todo cambio registrado** con fecha, autor, valor anterior y valor nuevo (RF-SA-06), en `platform_audit_events`.
 - **`platform_settings`** solo la escribe el superadministrador. El modelo se lee siempre de ahí, nunca del código.
@@ -56,9 +58,24 @@ Se programan en las fases 5 y 6. Lo que lleva una **K** no venía en la propuest
 - **Un ajuste no se puede cambiar sin dejar rastro:** el rol de la aplicación no tiene permiso de escritura sobre `platform_settings`. Solo puede llamar a una función de la base de datos que valida el valor, lo cambia y escribe `platform_audit_events` a la vez (K8). La misma vía vale para el límite de IA de una cuenta, las cuentas de cortesía y los emails habilitados. `platform_audit_events` es solo de inserción, como `audit_events`, y no guarda emails (ADR-039).
 - **El autor tampoco se puede inventar:** la función no lo recibe. Recibe el resumen del token de la sesión de plataforma y lo resuelve ella, si esa sesión sigue vigente. El rol de la aplicación no puede insertar en `platform_admins`. **Residuo:** es la aplicación quien crea las sesiones de plataforma, así que un atacante con control completo de ella podría fabricar una.
 - **Los mismos cambios desde el servidor:** `kapataz-admin` fija el modelo, el `effort` y los límites con el mismo caso de uso. Queda registrado con autor «servidor» (K9), por una variante de la función que solo puede llamar el rol `kapataz_operator` (K28, ADR-039), no el de la aplicación. La campaña de evaluación de pago lo usa en su base de datos de medida.
-- **Confirmación reforzada:** abrir el registro y cambiar el modelo piden otra vez el código (K22).
+- **Confirmación reforzada:** abrir el registro, cambiar el modelo y cambiar la dirección de soporte (Borja, 28/12/2026) piden otra vez el código (K22).
 - **«Gestionar suscripciones» (RF-SA-04)** es ver su estado, volver a comprobarlo con Stripe y dar cuentas de cortesía. Cobros, devoluciones y cancelaciones a mano se hacen en el panel de Stripe (K20).
 - **Qué metadatos ve:** email del suscriptor, tipo de cuenta, estado y fechas de la suscripción, porcentaje y coste de IA. No ve el nombre fiscal del profesional ni recuentos de facturas o de clientes.
+
+### Cómo queda en la fase 5 (28/12/2026)
+
+El servidor, sin pantallas; las tablas y las funciones, en `docs/02` §5.3 (migración 0036). No cambia nada de lo decidido; lo concreta:
+
+- **La hora la pone la base de datos.** Cada función comprueba la vigencia de la sesión con su propio reloj. Aunque la app se equivocara, una sesión caducada no cambia ni lee nada.
+- **Las consultas de la zona también piden la sesión**, no solo los cambios.
+- **El código que confirma un cambio se gasta:** no sirve para otro ni para entrar. Un valor mal escrito se rechaza antes, para no gastarlo.
+- **Cerrar el registro no pide el código.** Es lo que se hace con prisa si algo va mal. Abrirlo sí, y exige marcar que los pendientes legales están cerrados.
+- **`kapataz-admin` corre en dos servicios:** `kapataz-tools`, con el rol de la app, para el mantenimiento y para ver los ajustes; y `kapataz-operator`, con `kapataz_operator`, para todo lo que cambia algo. El segundo no recibe el `.env`: solo su URL y `SECOND_FACTOR_KEY`.
+- **Sin suscripciones todavía:** su estado y «Comprobar con Stripe» (RF-SA-04) llegan con los pagos (fases 10 y 11). La fase 5 da las cuentas de cortesía.
+- **La sesión no puede durar más de 8 horas ni aunque la fabrique un atacante:** el inicio y la caducidad los pone la base de datos, y la app no tiene permiso para escribirlos. **Residuo:** fabricarla está al alcance de quien ejecute SQL con el rol `kapataz_app`, que también usan `kapataz-worker` y `kapataz-tools`, no solo la api.
+- **Un código malo con la contraseña buena queda en el log** (`codigo_de_la_plataforma_rechazado`), al entrar y al confirmar un cambio. Hacia fuera es el mismo 404. El aviso por email está en `docs/pendientes.md`.
+- **Residuo:** el tiempo de respuesta distingue la ruta de acceso de una que no existe, porque calcula la contraseña. No dice nada que no diga ya la página de acceso, que carga para cualquiera (D7).
+- **Residuo:** el límite de intentos por email de la zona permite a quien conozca el del superadministrador dejarle fuera un rato. Entrar por el servidor (`kapataz-admin`) no depende de él.
 
 ## Consecuencias
 

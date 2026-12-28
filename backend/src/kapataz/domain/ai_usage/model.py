@@ -18,9 +18,10 @@ fácil de cambiar:
   cerca del límite no pasan las dos.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, tzinfo
-from typing import Final
+from decimal import ROUND_CEILING, Decimal, InvalidOperation
+from typing import Final, Self
 
 from kapataz.domain.errors import DomainError
 
@@ -127,6 +128,70 @@ class CostWeights:
         return -(-hundredths // self.input)
 
 
+# Los precios de la API van en dólares por millón de tokens (MTok).
+# Lo que cabe en la columna sin pasarse, y muy por encima de cualquier límite real.
+MAX_TOKEN_LIMIT: Final = 10**15
+_TOKENS_PER_PRICE: Final = 1_000_000
+_MAX_PRICE: Final = Decimal(10_000)
+_PRICE_DECIMALS: Final = -4
+
+
+@dataclass(frozen=True, slots=True)
+class ModelPrices:
+    """Precios de un modelo, en dólares por millón de tokens (RF-SA-02, RF-SA-03, ADR-005).
+
+    Los escribe el superadministrador al activarlo: la API no los da.
+    """
+
+    input: Decimal
+    output: Decimal
+    cache_creation: Decimal
+    cache_read: Decimal
+
+    def __post_init__(self) -> None:
+        for price in (self.input, self.output, self.cache_creation, self.cache_read):
+            exponent = price.as_tuple().exponent
+            if not price.is_finite() or not 0 < price < _MAX_PRICE:
+                raise InvalidAiUsageError("El precio tiene que ser positivo y menor que 10.000 $.")
+            if isinstance(exponent, int) and exponent < _PRICE_DECIMALS:
+                raise InvalidAiUsageError("El precio admite como mucho 4 decimales.")
+
+    @classmethod
+    def parse(cls, *, input: str, output: str, cache_creation: str, cache_read: str) -> Self:  # noqa: A002 - los nombres de la API
+        try:
+            return cls(
+                input=Decimal(input),
+                output=Decimal(output),
+                cache_creation=Decimal(cache_creation),
+                cache_read=Decimal(cache_read),
+            )
+        except InvalidOperation:
+            raise InvalidAiUsageError("El precio no es un número.") from None
+
+    def weights(self) -> "CostWeights":
+        """Lo que pesa cada partida respecto a la entrada (ADR-028), hacia arriba."""
+
+        def hundredths(price: Decimal) -> int:
+            return int((price * 100 / self.input).to_integral_value(ROUND_CEILING))
+
+        return CostWeights(
+            input=100,
+            output=hundredths(self.output),
+            cache_creation=hundredths(self.cache_creation),
+            cache_read=hundredths(self.cache_read),
+        )
+
+    def cost(self, tokens: TokenCount) -> Decimal:
+        """Dólares, sin redondear."""
+        total = (
+            tokens.input_tokens * self.input
+            + tokens.output_tokens * self.output
+            + tokens.cache_creation_input_tokens * self.cache_creation
+            + tokens.cache_read_input_tokens * self.cache_read
+        )
+        return total / _TOKENS_PER_PRICE
+
+
 @dataclass(frozen=True, slots=True)
 class MonthlyTokenLimit:
     """Límite mensual de uso de IA de una cuenta, en tokens (RF-UC-01)."""
@@ -134,8 +199,9 @@ class MonthlyTokenLimit:
     tokens: int
 
     def __post_init__(self) -> None:
-        if self.tokens <= 0:
-            raise InvalidAiUsageError("El límite mensual de IA tiene que ser positivo.")
+        if not 0 < self.tokens <= MAX_TOKEN_LIMIT:
+            msg = f"El límite mensual de IA tiene que estar entre 1 y {MAX_TOKEN_LIMIT}."
+            raise InvalidAiUsageError(msg)
 
     def admits(self, *, consumed: int, reserved: int) -> bool:
         """Si cabe otra petición: lo consumido más lo reservado aún no llega al límite.
@@ -160,6 +226,30 @@ class MonthlyTokenLimit:
     def reached(self, consumed: int) -> bool:
         """Si lo consumido ya no deja margen: sin peticiones en curso, no cabría otra."""
         return not self.admits(consumed=consumed, reserved=0)
+
+
+@dataclass(frozen=True, slots=True)
+class AiLimits:
+    """Lo que vale ahora para una cuenta: los fija el superadministrador (RF-SA-03, ADR-028).
+
+    ``platform`` es el tope de toda la plataforma en el mes, en la misma unidad.
+    ``None`` solo en pruebas y en el arnés de evaluación: la app siempre lo tiene.
+    """
+
+    account: MonthlyTokenLimit
+    platform: MonthlyTokenLimit | None = None
+    weights: CostWeights = field(default_factory=CostWeights)
+
+    @classmethod
+    def of(
+        cls, *, own: int | None, default: int, platform: int, prices: ModelPrices | None
+    ) -> "AiLimits":
+        """``own``: el límite propio de la cuenta, si tiene. ``prices``: los del modelo en uso."""
+        return cls(
+            account=MonthlyTokenLimit(default if own is None else own),
+            platform=MonthlyTokenLimit(platform),
+            weights=CostWeights() if prices is None else prices.weights(),
+        )
 
 
 def usage_month_start(now: datetime, zone: tzinfo) -> datetime:

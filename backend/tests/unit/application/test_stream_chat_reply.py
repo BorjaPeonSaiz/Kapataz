@@ -16,7 +16,7 @@ from kapataz.application.use_cases.stream_chat_reply import (
     StreamChatReply,
 )
 from kapataz.domain.accounts.errors import SubscriptionInactiveError
-from kapataz.domain.ai_usage.model import MonthlyTokenLimit
+from kapataz.domain.ai_usage.model import AiLimits, MonthlyTokenLimit
 from kapataz.domain.assistant.ids import ConversationId
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.llm.fake_llm import FakeReply
@@ -116,7 +116,7 @@ class _FailingUsage:
 def test_tras_el_turno_llega_el_uso_del_mes_y_si_no_se_lee_el_turno_termina_igual(caplog):
     clock = FrozenClock(datetime(2026, 12, 8, 10, 0, tzinfo=UTC))
     factory = MemoryUnitOfWorkFactory()
-    reader = MonthlyUsageReader(factory, clock, AiUsagePolicy(limit=MonthlyTokenLimit(1_000)))
+    reader = MonthlyUsageReader(factory, clock, AiUsagePolicy(AiLimits(MonthlyTokenLimit(1_000))))
     working = StreamChatReply(
         agent(RecordingLlm(script=[FakeReply(text="Hola.")])).orchestrator,
         FakeSubscriptions(),

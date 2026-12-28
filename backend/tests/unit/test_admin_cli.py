@@ -11,17 +11,20 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from kapataz import admin_cli
-from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
+from kapataz.application.use_cases.admin.platform_admins import SetUpPlatformAdmin
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
-from kapataz.application.use_cases.admin.remove_second_factor import RemoveSecondFactor
 from kapataz.application.use_cases.admin.verify_billing_chain import VerifyBillingChain
+from kapataz.application.use_cases.platform.administer import AdministerPlatform
+from kapataz.application.use_cases.platform.overview import ViewPlatform
 from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
-from kapataz.bootstrap import AdminContainer
+from kapataz.bootstrap import AdminContainer, OperatorContainer
 from kapataz.domain.documents.extraction import DocumentKind
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.embeddings.fake_embeddings import FakeEmbeddings
+from tests.access_support import CODES, totp_code
 from tests.billing_support import DirectIssue, add_customer, create_account, issuable_drafts
 from tests.documents_support import add_approved
+from tests.fakes.memory_platform import MemoryPlatformOperator
 from tests.fakes.memory_uow import MemoryUnitOfWorkFactory
 from tests.second_factor_support import activate, password_step
 from tests.support import START, STRONG_PASSWORD, fast_hasher, harness, make_settings
@@ -44,18 +47,27 @@ def memory(monkeypatch):
     factory = MemoryUnitOfWorkFactory()
 
     def fake_container(_settings):
-        use_case = CreateCourtesyAccount(factory, fast_hasher(), FrozenClock(START))
         index = IndexHistoricalDocument(factory, FakeEmbeddings())
         return AdminContainer(
-            create_courtesy_account=use_case,
             reindex_account=ReindexAccount(factory, index),
             verify_billing_chain=VerifyBillingChain(factory, FrozenClock(START)),
-            remove_second_factor=RemoveSecondFactor(factory),
+            view_platform=ViewPlatform(factory, FrozenClock(START)),
+            engine=cast("AsyncEngine", _NoEngine()),
+        )
+
+    def fake_operator(_settings):
+        operator = MemoryPlatformOperator(factory)
+        return OperatorContainer(
+            administer=AdministerPlatform(operator, fast_hasher()),
+            operator=operator,
+            set_up_admin=SetUpPlatformAdmin(operator, fast_hasher(), CODES, FrozenClock(START)),
             engine=cast("AsyncEngine", _NoEngine()),
         )
 
     monkeypatch.setattr(admin_cli, "build_admin_container", fake_container)
-    monkeypatch.setattr(admin_cli, "Settings", lambda: make_settings(registration_open=False))
+    monkeypatch.setattr(admin_cli, "build_operator_container", fake_operator)
+    monkeypatch.setattr(admin_cli, "Settings", make_settings)
+    monkeypatch.setattr(admin_cli, "OperatorSettings", lambda: None)
     monkeypatch.setattr(admin_cli, "configure_logging", lambda: None)
     return factory
 
@@ -70,8 +82,10 @@ def test_crea_cuenta_verificada_que_puede_iniciar_sesion(memory, monkeypatch, ca
     assert code == 0
     assert "user_id=" in capsys.readouterr().out
     # Con el registro cerrado, la cuenta creada por la CLI entra sin verificar email.
-    with harness(make_settings(registration_open=False), uow_factory=memory) as h:
+    memory.set_platform(registration_open=False)
+    with harness(uow_factory=memory) as h:
         assert h.log_in("cortesia@example.com").status_code == 204
+    assert _actions(memory) == [("courtesy_account_created", None)]
 
 
 @pytest.mark.req("RF-SA-04")
@@ -195,10 +209,7 @@ def test_verificar_una_cuenta_que_no_existe(memory, capsys):
 def test_verificar_con_un_error_de_la_base_de_datos_sale_sin_su_detalle(
     memory, monkeypatch, capsys
 ):
-    async def fails(_settings, _tenant_id):
-        raise _database_error()
-
-    monkeypatch.setattr(admin_cli, "_verify", fails)
+    monkeypatch.setattr(admin_cli, "build_admin_container", _fails)
 
     code = admin_cli.main(["verify-billing-chain", "--account-id", str(uuid4())])
 
@@ -218,15 +229,25 @@ def _database_error() -> Exception:
     return IntegrityError("INSERT INTO customers ...", {}, orig)
 
 
+def _fails(_settings):
+    raise _database_error()
+
+
+def _is_open(memory) -> bool:
+    return bool(memory.state.platform_settings[1].registration_open)
+
+
+def _actions(memory) -> list[tuple[str, str | None]]:
+    """Lo registrado: qué y quién. ``None`` es el servidor."""
+    return [(c.action, c.admin_email) for c in memory.state.platform_changes.values()]
+
+
 @pytest.mark.req("RF-CO-04")
 @pytest.mark.owasp("A09")
 def test_un_error_de_la_base_de_datos_sale_sin_su_detalle(memory, monkeypatch, capsys):
     # S5-08: antes solo se capturaban DomainError y ValueError, y un error de
     # asyncpg salía entero, con el DETAIL de PostgreSQL.
-    async def fails(_settings, _tenant_id):
-        raise _database_error()
-
-    monkeypatch.setattr(admin_cli, "_reindex", fails)
+    monkeypatch.setattr(admin_cli, "build_admin_container", _fails)
 
     code = admin_cli.main(["reindex", "--account-id", str(uuid4())])
 
@@ -243,10 +264,7 @@ def test_un_error_de_la_base_de_datos_sale_sin_su_detalle(memory, monkeypatch, c
 def test_crear_cuenta_con_un_error_de_la_base_de_datos_sale_sin_su_detalle(
     memory, monkeypatch, capsys
 ):
-    async def fails(_settings, _email, _password):
-        raise _database_error()
-
-    monkeypatch.setattr(admin_cli, "_create_user", fails)
+    monkeypatch.setattr(admin_cli, "build_operator_container", _fails)
     monkeypatch.setattr("sys.stdin", io.StringIO(STRONG_PASSWORD + "\n"))
 
     code = admin_cli.main(["create-user", "--email", "ana@example.com"])
@@ -278,9 +296,7 @@ def test_quita_el_segundo_factor_sin_escribir_el_email(memory, monkeypatch, caps
         assert "user_id=" in output.out
         assert "example.com" not in (output.out + output.err).lower()
         assert password_step(h, email).status_code == 204
-    assert [action for action, _ in memory.state.platform_audit.values()] == [
-        "second_factor_removed"
-    ]
+    assert _actions(memory) == [("second_factor_removed", None)]
 
 
 @pytest.mark.req("RF-AC-04")
@@ -297,4 +313,174 @@ def test_sin_segundo_factor_que_quitar_sale_con_error_y_no_apunta_nada(
     error = capsys.readouterr().err
     assert "No se ha quitado el segundo factor" in error
     assert "example.com" not in error
-    assert memory.state.platform_audit == {}
+    assert _actions(memory) == []
+
+
+# ------------------------------------------------------------ la plataforma desde el servidor (K28)
+
+ADMIN_EMAIL = "admin@example.com"
+
+
+class _CodeApp(io.StringIO):
+    """La entrada estándar de quien copia el secreto que enseña la orden en su app."""
+
+    def __init__(self, text: str, capsys, *codes: str | None) -> None:
+        super().__init__(text)
+        self._capsys = capsys
+        self._codes = list(codes)
+
+    def readline(self, size: int | None = -1, /) -> str:  # type: ignore[override]
+        line = super().readline(-1 if size is None else size)
+        if line or not self._codes:
+            return line
+        code = self._codes.pop(0)
+        if code is None:
+            shown = self._capsys.readouterr().err
+            secret = shown.split("Clave: ")[1].split()[0]
+            code = totp_code(secret, START)
+        return f"{code}\n"
+
+
+def _set_up(command, monkeypatch, capsys, *codes, password=STRONG_PASSWORD) -> int:
+    lines = f"{ADMIN_EMAIL}\n" + (f"{password}\n" if password else "")
+    monkeypatch.setattr("sys.stdin", _CodeApp(lines, capsys, *codes))
+    return admin_cli.main(command)
+
+
+@pytest.mark.req("RF-SA-01")
+@pytest.mark.owasp("A07")
+def test_crea_un_superadministrador_solo_tras_comprobar_su_codigo(memory, monkeypatch, capsys):
+    assert _set_up(["create-platform-admin"], monkeypatch, capsys, "000000", "1", "x") == 1
+    assert memory.state.platform_admins == {}
+    capsys.readouterr()
+
+    assert _set_up(["create-platform-admin"], monkeypatch, capsys, None) == 0
+
+    [admin] = memory.state.platform_admins.values()
+    output = capsys.readouterr()
+    assert f"id={admin.id}" in output.out
+    assert ADMIN_EMAIL not in output.out
+    assert (admin.email, admin.password_hash == STRONG_PASSWORD) == (ADMIN_EMAIL, False)
+    assert _actions(memory) == [("admin_created", None)]
+
+
+@pytest.mark.req("RF-SA-01")
+@pytest.mark.parametrize("changes_password", [True, False])
+def test_renueva_el_segundo_factor_y_si_se_pide_la_contrasena(
+    memory, monkeypatch, capsys, changes_password
+):
+    assert _set_up(["create-platform-admin"], monkeypatch, capsys, None) == 0
+    [before] = memory.state.platform_admins.values()
+    capsys.readouterr()
+
+    command = ["renew-platform-admin", *(["--new-password"] if changes_password else [])]
+    password = "otra-contrasena-bien-larga" if changes_password else ""
+    assert _set_up(command, monkeypatch, capsys, None, password=password) == 0
+
+    [after] = memory.state.platform_admins.values()
+    assert after.encrypted_secret != before.encrypted_secret
+    assert (after.password_hash != before.password_hash) is changes_password
+    assert _actions(memory)[-1] == ("admin_second_factor_renewed", None)
+
+
+@pytest.mark.req("RF-SA-02", "RF-SA-06")
+@pytest.mark.owasp("LLM03")
+def test_activa_un_modelo_con_sus_precios_y_vuelve_al_anterior(memory, capsys):
+    prices = ["--input-price", "4", "--output-price", "20"]
+    prices += ["--cache-write-price", "5", "--cache-read-price", "0.2"]
+    activate_model = ["activate-model", "--model", "modelo-nuevo-1", *prices]
+    memory.set_platform(claude_model="modelo-viejo-1")
+
+    # Uno que nadie ha activado no se puede poner, ni activar sin haberlo revisado.
+    assert admin_cli.main(["set", "claude_model", "modelo-nuevo-1"]) == 1
+    assert admin_cli.main(activate_model) == 1
+    assert _actions(memory) == []
+
+    assert admin_cli.main([*activate_model, "--reviewed"]) == 0
+    assert memory.state.platform_settings[1].claude_model == "modelo-nuevo-1"
+    capsys.readouterr()
+    assert admin_cli.main(["show-settings"]) == 0
+    shown = capsys.readouterr().out.splitlines()
+    assert "modelo_permitido modelo-nuevo-1" in shown
+    assert "modelo_anterior modelo-viejo-1" in shown
+
+    assert admin_cli.main(["revert-model"]) == 0
+    assert memory.state.platform_settings[1].claude_model == "modelo-viejo-1"
+    assert admin_cli.main(["revert-model"]) == 1
+    assert _actions(memory) == [("model_activated", None), ("model_reverted", None)]
+
+
+@pytest.mark.req("RN-13", "RF-SA-07")
+def test_abrir_el_registro_pide_confirmar_los_pendientes_legales(memory, capsys):
+    memory.set_platform(registration_open=False)
+
+    assert admin_cli.main(["set", "registration_open", "true"]) == 1
+    assert "pendientes legales" in capsys.readouterr().err
+    assert _is_open(memory) is False
+
+    assert admin_cli.main(["set", "registration_open", "true", "--legal-closed"]) == 0
+    assert _is_open(memory) is True
+    # Repetirlo no cambia ni registra nada.
+    assert admin_cli.main(["set", "registration_open", "true", "--legal-closed"]) == 0
+    assert _actions(memory) == [("setting_changed", None)]
+
+
+@pytest.mark.req("RF-SA-03", "RF-SA-08")
+@pytest.mark.parametrize(
+    ("setting", "good", "bad"),
+    [
+        ("ai_account_token_limit", "3000000", "0"),
+        ("ai_global_token_limit", "9000000", "1.5"),
+        ("grace_days", "30", "6"),
+        ("read_only_days", "7", "366"),
+        ("effort_chat", "high", "mucho"),
+        ("support_email", "soporte@example.com", "no-es-un-email"),
+        ("support_email", "", "a@"),
+    ],
+)
+def test_cada_ajuste_valida_su_valor(memory, setting, good, bad):
+    memory.set_platform(support_email="antes@example.com")
+    assert admin_cli.main(["set", setting, bad]) == 1
+    assert _actions(memory) == []
+    assert admin_cli.main(["set", setting, good]) == 0
+    assert _actions(memory) == [("setting_changed", None)]
+
+
+@pytest.mark.req("RF-SA-03")
+def test_el_limite_de_una_cuenta_se_pone_y_se_quita(memory):
+    tenant_id = asyncio.run(create_account(memory))
+    change = ["set-account-limit", "--account-id", str(tenant_id)]
+
+    assert admin_cli.main([*change, "--tokens", "0"]) == 1
+    assert admin_cli.main([*change, "--tokens", "5000"]) == 0
+    assert memory.state.token_limits == {tenant_id: 5000}
+    assert admin_cli.main([*change, "--default"]) == 0
+    assert memory.state.token_limits == {}
+    assert admin_cli.main(["set-account-limit", "--account-id", str(uuid4()), "--default"]) == 1
+
+
+@pytest.mark.req("RF-SA-07")
+def test_habilita_y_quita_un_email_sin_escribirlo(memory, monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO("Ana@Example.com\n"))
+    assert admin_cli.main(["allow-email"]) == 0
+    [allowed] = memory.state.allowed_emails.values()
+    assert allowed.email == "ana@example.com"
+    assert capsys.readouterr().out == f"Email habilitado. id={allowed.id}\n"
+
+    assert admin_cli.main(["disallow-email", "--id", str(allowed.id)]) == 0
+    assert memory.state.allowed_emails == {}
+    assert admin_cli.main(["disallow-email", "--id", str(allowed.id)]) == 1
+
+
+@pytest.mark.infra("una orden lanzada en el servicio que no es dice qué le falta")
+def test_en_el_servicio_equivocado_dice_que_falta(monkeypatch, tmp_path, capsys):
+    monkeypatch.chdir(tmp_path)  # Sin el .env de desarrollo.
+    monkeypatch.setenv("DATABASE_URL", "postgresql://kapataz_app:no-se-escribe@db/kapataz")
+    monkeypatch.delenv("SECOND_FACTOR_KEY", raising=False)
+
+    assert admin_cli.main(["set", "grace_days", "20"]) == admin_cli.EXIT_ERROR
+
+    written = capsys.readouterr().err
+    assert "falta o no vale SECOND_FACTOR_KEY" in written
+    assert "kapataz-operator" in written
+    assert "no-se-escribe" not in written

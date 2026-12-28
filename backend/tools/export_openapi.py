@@ -1,11 +1,14 @@
-"""Exporta el contrato OpenAPI de la API a ``docs/api/openapi.json`` (ADR-002).
+"""Exporta los contratos OpenAPI a ``docs/api/`` (ADR-002).
+
+``openapi.json`` es el de la app y ``openapi-plataforma.json``, el de la zona de
+superadministración, que va aparte para que la app no la mencione (ADR-031).
 
 Uso, desde ``backend/``:
 
-    uv run python tools/export_openapi.py          # escribe el fichero
+    uv run python tools/export_openapi.py          # escribe los ficheros
     uv run python tools/export_openapi.py --check  # falla si no coincide
 
-El frontend genera su cliente tipado a partir de ese fichero.
+El frontend genera su cliente tipado a partir del primero.
 """
 
 import argparse
@@ -16,12 +19,13 @@ from typing import Any
 
 from pydantic import SecretStr
 
-from kapataz.api.app import create_app
+from kapataz.api.app import create_app, platform_openapi
 from kapataz.bootstrap import build_container
 from kapataz.infrastructure.settings import Settings
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 OPENAPI_PATH = BACKEND_DIR.parent / "docs" / "api" / "openapi.json"
+PLATFORM_OPENAPI_PATH = OPENAPI_PATH.with_name("openapi-plataforma.json")
 
 
 def build_openapi_schema() -> dict[str, Any]:
@@ -47,18 +51,26 @@ def main() -> int:
     parser.add_argument("--check", action="store_true", help="Solo comprueba; no escribe.")
     args = parser.parse_args()
 
-    rendered = render(build_openapi_schema())
+    contracts = {
+        OPENAPI_PATH: render(build_openapi_schema()),
+        PLATFORM_OPENAPI_PATH: render(platform_openapi()),
+    }
     if args.check:
-        current = OPENAPI_PATH.read_text(encoding="utf-8") if OPENAPI_PATH.exists() else ""
-        if current != rendered:
-            print(f"{OPENAPI_PATH} no coincide con la API. Ejecuta tools/export_openapi.py.")
-            return 1
-        print(f"{OPENAPI_PATH} al día.")
-        return 0
+        outdated = [
+            path
+            for path, rendered in contracts.items()
+            if not path.exists() or path.read_text(encoding="utf-8") != rendered
+        ]
+        for path in outdated:
+            print(f"{path} no coincide con la API. Ejecuta tools/export_openapi.py.")
+        if not outdated:
+            print("Contratos al día.")
+        return 1 if outdated else 0
 
     OPENAPI_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OPENAPI_PATH.write_text(rendered, encoding="utf-8", newline="\n")
-    print(f"Escrito {OPENAPI_PATH}")
+    for path, rendered in contracts.items():
+        path.write_text(rendered, encoding="utf-8", newline="\n")
+        print(f"Escrito {path}")
     return 0
 
 

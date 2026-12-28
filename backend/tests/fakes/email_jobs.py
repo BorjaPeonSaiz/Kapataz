@@ -43,7 +43,7 @@ class EmailJobs:
                 text(
                     "SELECT id, args->>'kind', args->>'reference' "
                     "FROM procrastinate.procrastinate_jobs "
-                    "WHERE queue_name = :queue AND id > :last ORDER BY id"
+                    "WHERE queue_name = :queue AND status = 'todo' AND id > :last ORDER BY id"
                 ),
                 {"queue": EMAIL_QUEUE, "last": self._last},
             )

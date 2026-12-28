@@ -145,3 +145,5 @@ Añadido en la fase 1 del Bloque 10 (27/12/2026). Aprobado por Borja el 27/12/20
 
 - **Tablas globales nuevas:** las de acceso y plataforma se leen antes de conocer la cuenta. `account_deletions` y `account_file_purges` las usa el borrado, y la segunda sigue haciendo falta cuando la cuenta ya no existe. Cada una entra en la lista de la prueba de RLS en la fase que la crea (3, 4, 5 y 8).
 - **Un cuarto rol, `kapataz_operator`**, para lo que `kapataz-admin` hace como «servidor»: solo `EXECUTE` sobre las funciones del operador, sin tablas, sin `BYPASSRLS` y en un servicio de un solo uso (ADR-039).
+
+Hecho en la fase 5 (28/12/2026, migración 0036): el rol, `platform_sessions` y `platform_allowed_emails`. `tenants` lleva además una política restrictiva, `platform_only`, que solo afecta a `kapataz_app` al insertar: no puede crear una cuenta de cortesía ni con un límite de IA propio (ADR-031). Pruebas: `tests/integration/persistence/test_plataforma_sql.py` y `test_rls_facturacion.py`.

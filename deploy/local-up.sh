@@ -235,7 +235,8 @@ main() {
     kapataz_log "arrancando kapataz-db"
     local_compose up --detach --wait --wait-timeout "$KAPATAZ_WAIT_TIMEOUT" kapataz-db
     # Crea los roles que falten (kapataz_voice en un volumen anterior al
-    # Bloque 9) sin tocar los que existen; el mismo paso que deploy.sh.
+    # Bloque 9, kapataz_operator en uno anterior al 10) sin tocar los que
+    # existen; el mismo paso que deploy.sh.
     kapataz_log "roles de PostgreSQL (los que falten)"
     local_compose exec -T kapataz-db sh /docker-entrypoint-initdb.d/10-roles.sh
     kapataz_log "aplicando migraciones"

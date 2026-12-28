@@ -39,6 +39,11 @@ from kapataz.api.middleware import (
     SecurityHeadersMiddleware,
     UploadSlotsMiddleware,
 )
+from kapataz.api.platform_gate import (
+    PlatformCookies,
+    PlatformCsrf,
+    PlatformGateMiddleware,
+)
 from kapataz.api.rate_limit import UserRateLimit
 from kapataz.api.routers import (
     account_security,
@@ -50,6 +55,7 @@ from kapataz.api.routers import (
     health,
     invoices,
     pending_actions,
+    platform,
     prices,
     professional,
     purchases,
@@ -98,6 +104,7 @@ _ROUTERS: Final = (
     invoices,
     transcriptions,
 )
+PLATFORM_API_TITLE = "Kapataz · Superadministración"
 
 
 def create_app(
@@ -126,6 +133,8 @@ def create_app(
     app.state.services = services
     app.state.csrf_tokens = CsrfTokens(settings.secret_key.get_secret_value())
     app.state.auth_cookies = AuthCookies(secure=settings.cookie_secure)
+    app.state.platform_cookies = PlatformCookies(secure=settings.cookie_secure)
+    platform_csrf = PlatformCsrf(app.state.csrf_tokens, app.state.platform_cookies)
 
     install_error_handlers(app)
     install_invoice_error_handlers(app)
@@ -134,6 +143,8 @@ def create_app(
     for module in _ROUTERS:
         api.include_router(module.router)
     app.include_router(api)
+    # Fuera del contrato de la app: el suyo es ``platform_openapi`` (K8, ADR-031).
+    app.include_router(platform.router, prefix="/api", include_in_schema=False)
 
     install_spa(app, static_dir, reserved_paths=frozenset(p.lstrip("/") for p in _DOCS_PATHS))
 
@@ -146,7 +157,8 @@ def create_app(
     app.state.voice_limit = UserRateLimit(transcriptions.MAX_TRANSCRIPTIONS_PER_MINUTE)
 
     # El último que se añade es el más externo:
-    # cabeceras > contexto > CSRF > tamaño > huecos de las subidas > límites del chat.
+    # cabeceras > contexto > CSRF > tamaño > puerta de la plataforma > huecos de las
+    # subidas > límites del chat.
     app.add_middleware(
         ChatLimitsMiddleware,
         path=chat.CHAT_PATH,
@@ -174,6 +186,12 @@ def create_app(
         authenticate=authenticate,
     )
     app.add_middleware(
+        PlatformGateMiddleware,
+        cookies=app.state.platform_cookies,
+        csrf=platform_csrf,
+        authenticate=services.platform.authenticate_session.execute,
+    )
+    app.add_middleware(
         BodySizeLimitMiddleware,
         default_limit=DEFAULT_BODY_LIMIT_BYTES,
         limits={
@@ -183,7 +201,12 @@ def create_app(
         },
         problems={transcriptions.TRANSCRIPTIONS_PATH: AudioTooLargeError.slug},
     )
-    app.add_middleware(CsrfMiddleware, tokens=app.state.csrf_tokens, cookies=app.state.auth_cookies)
+    app.add_middleware(
+        CsrfMiddleware,
+        tokens=app.state.csrf_tokens,
+        cookies=app.state.auth_cookies,
+        also_valid=platform_csrf.matches,
+    )
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         SecurityHeadersMiddleware, docs_paths=_DOCS_PATHS if docs_enabled else frozenset()
@@ -228,6 +251,20 @@ def create_app(
 
     app.openapi = custom_openapi  # type: ignore[method-assign]
     return app
+
+
+def platform_openapi() -> dict[str, Any]:
+    """El contrato de la zona de superadministración, aparte del de la app (K8, ADR-031)."""
+    zone = APIRouter(prefix="/api")
+    zone.include_router(platform.router)
+    schema = get_openapi(title=PLATFORM_API_TITLE, version=version("kapataz"), routes=zone.routes)
+    schemas = schema.setdefault("components", {}).setdefault("schemas", {})
+    for model in (FieldError, Problem):
+        problem = model.model_json_schema(ref_template="#/components/schemas/{model}")
+        problem.pop("$defs", None)
+        schemas[model.__name__] = problem
+    _document_unreadable_bodies(schema)
+    return schema
 
 
 def _document_unreadable_bodies(schema: dict[str, Any]) -> None:

@@ -12,24 +12,23 @@ from sqlalchemy import text
 
 from kapataz import admin_cli
 from kapataz.api.cookies import SESSION_COOKIE
-from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
-from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
-from kapataz.application.use_cases.admin.remove_second_factor import RemoveSecondFactor
-from kapataz.application.use_cases.admin.verify_billing_chain import VerifyBillingChain
+from kapataz.application.use_cases.admin.platform_admins import SetUpPlatformAdmin
 from kapataz.application.use_cases.password_change import replace_password
-from kapataz.application.use_cases.search.index_document import IndexHistoricalDocument
-from kapataz.bootstrap import AdminContainer
+from kapataz.application.use_cases.platform.administer import AdministerPlatform
+from kapataz.bootstrap import OperatorContainer
 from kapataz.domain.accounts.ai_notice import AI_NOTICE_VERSION, AiNoticeAcceptance
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.model import UserId
 from kapataz.infrastructure.clock import SystemClock
 from kapataz.infrastructure.persistence.database import SqlDatabaseProbe
+from kapataz.infrastructure.persistence.platform_changes import SqlPlatformOperator
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
+from tests.access_support import CODES
 from tests.assistant_support import INSERT_CONVERSATION
-from tests.integration.conftest import APP_ROLE, OWNER_ROLE
+from tests.integration.conftest import APP_ROLE, OPERATOR_ROLE, OWNER_ROLE
 from tests.integration.persistence.sql_support import run_transaction
 from tests.pending_action_support import RecordingExecutor, executors_with, proposal, store
-from tests.support import STRONG_PASSWORD, fast_hasher, harness, make_settings, parse_sse
+from tests.support import STRONG_PASSWORD, fast_hasher, harness, parse_sse
 
 
 def _app_harness(database, **kwargs):
@@ -232,32 +231,25 @@ def test_la_cuenta_creada_solo_es_visible_con_su_cuenta_fijada(database):
 @pytest.mark.req("RN-13")
 @pytest.mark.req("RF-SA-04")
 def test_cli_crea_cuenta_de_cortesia_en_postgresql(database, monkeypatch, capsys):
-    settings = make_settings(registration_open=False)
-
     def container_for_tests(_settings):
-        engine = database.engine(APP_ROLE)
-        use_case = CreateCourtesyAccount(
-            SqlAlchemyUnitOfWorkFactory(engine), fast_hasher(), SystemClock()
-        )
-        factory = SqlAlchemyUnitOfWorkFactory(engine)
-        reindex = ReindexAccount(factory, IndexHistoricalDocument(factory, None))
-        return AdminContainer(
-            create_courtesy_account=use_case,
-            reindex_account=reindex,
-            verify_billing_chain=VerifyBillingChain(factory, SystemClock()),
-            remove_second_factor=RemoveSecondFactor(factory),
+        engine = database.engine(OPERATOR_ROLE)
+        operator = SqlPlatformOperator(engine)
+        return OperatorContainer(
+            administer=AdministerPlatform(operator, fast_hasher()),
+            operator=operator,
+            set_up_admin=SetUpPlatformAdmin(operator, fast_hasher(), CODES, SystemClock()),
             engine=engine,
         )
 
-    monkeypatch.setattr(admin_cli, "build_admin_container", container_for_tests)
-    monkeypatch.setattr(admin_cli, "Settings", lambda: settings)
+    monkeypatch.setattr(admin_cli, "build_operator_container", container_for_tests)
+    monkeypatch.setattr(admin_cli, "OperatorSettings", lambda: None)
     monkeypatch.setattr(admin_cli, "configure_logging", lambda: None)
     monkeypatch.setattr("sys.stdin", io.StringIO(STRONG_PASSWORD + "\n"))
 
     assert admin_cli.main(["create-user", "--email", "cortesia-pg@example.com"]) == 0
     assert "user_id=" in capsys.readouterr().out
 
-    with _app_harness(database, settings=settings) as h:
+    with _app_harness(database) as h:
         assert h.log_in("cortesia-pg@example.com").status_code == 204
 
 

@@ -10,14 +10,15 @@ import pytest
 from sqlalchemy.exc import DBAPIError
 
 from kapataz.application.ports.email import AccountEmailKind
-from kapataz.application.use_cases.admin.remove_second_factor import RemoveSecondFactor
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
 from kapataz.application.use_cases.open_sessions import CloseOtherSessions, ListOpenSessions
 from kapataz.application.use_cases.purge_access_data import PurgeAccessData
 from kapataz.domain.accounts.device import Device
+from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import LoginChallengeExpiredError, SecondFactorStateError
+from kapataz.infrastructure.persistence.platform_changes import SqlPlatformOperator
 from tests.access_support import KEYS, Access, new_email, new_ip, totp_code
-from tests.integration.conftest import APP_ROLE, OWNER_ROLE
+from tests.integration.conftest import APP_ROLE, OPERATOR_ROLE, OWNER_ROLE
 from tests.integration.persistence.conftest import run_sql
 
 pytestmark = [pytest.mark.req("RF-AC-04"), pytest.mark.owasp("A07")]
@@ -139,23 +140,23 @@ def test_la_limpieza_borra_las_entradas_a_medias_viejas(access, app_factory, dat
 
 
 @pytest.mark.owasp("A09")
-def test_el_operador_lo_quita_queda_apuntado_y_avisa(access, app_factory, database):
+def test_el_operador_lo_quita_queda_apuntado_y_avisa(access, database):
     email = new_email()
-    remove = RemoveSecondFactor(app_factory)
+    operator = SqlPlatformOperator(database.engine(OPERATOR_ROLE))
 
     async def run() -> UUID:
         await access.sign_up(email)
         await access.activate_second_factor(email)
         half = await access.half_enter(email)
         await access.jobs.skip_queued()
-        user_id = await remove.execute(email.upper())
+        user_id = await operator.remove_second_factor(EmailAddress.parse(email.upper()))
         assert await access.jobs.take() == [(AccountEmailKind.SECOND_FACTOR_REMOVED, user_id)]
         with pytest.raises(LoginChallengeExpiredError):
             await access.complete.execute(half, "123456", ip=new_ip())
         # Ya no pide código, y una segunda vez no apunta nada.
         await access.enter(email)
         with pytest.raises(SecondFactorStateError):
-            await remove.execute(email)
+            await operator.remove_second_factor(EmailAddress.parse(email))
         return user_id
 
     user_id = asyncio.run(run())
@@ -171,8 +172,8 @@ def test_el_operador_lo_quita_queda_apuntado_y_avisa(access, app_factory, databa
 @pytest.mark.owasp("A09")
 def test_el_registro_del_operador_solo_admite_inserciones_y_la_app_no_lo_toca(database):
     insert = (
-        "INSERT INTO platform_audit_events (action, subject_id) "
-        "VALUES ('second_factor_removed', gen_random_uuid())"
+        "INSERT INTO platform_audit_events (action, actor, subject_id) "
+        "VALUES ('second_factor_removed', 'server', gen_random_uuid())"
     )
     run_sql(database, OWNER_ROLE, insert)
     for statement in (

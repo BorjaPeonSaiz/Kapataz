@@ -24,7 +24,7 @@ cuentan contra el mismo límite (Borja, 04/12/2026). Cada petición:
      peticiones de la cuenta y las de su espacio se esperan entre sí. El
      espacio no tiene límite propio: si lo tuviera, la demostración duplicaría
      lo que incluye la cuota.
-   - **Tope global** (``AiUsagePolicy.global_limit``): lo consumido y lo
+   - **Tope global** (``AiLimits.platform``): lo consumido y lo
      reservado por todas las cuentas en el mes, con los mismos pesos, tiene
      que quedar por debajo del tope. Lo suma ``global_ai_usage`` (migración
      0017), porque RLS no deja sumar entre cuentas. No se bloquea entre
@@ -98,8 +98,8 @@ from kapataz.application.ports.structured_llm import (
 )
 from kapataz.domain.accounts.model import TenantId, TenantKind, demo_tenant_id
 from kapataz.domain.ai_usage.model import (
+    AiLimits,
     CostWeights,
-    MonthlyTokenLimit,
     TokenCount,
     usage_month_end,
     usage_month_start,
@@ -192,19 +192,24 @@ def estimated_chat_input_tokens(request: ChatRequest, previous_outputs: int = 0)
 
 @dataclass(frozen=True, slots=True)
 class AiUsagePolicy:
-    """Límite mensual de cada cuenta, tope global y cómo se cuentan (valores de la configuración).
+    """Cómo se cuenta el mes, y de dónde salen los límites (ADR-028, RF-SA-03).
 
-    ``global_limit`` es el tope de toda la plataforma en el mes, en la misma
-    unidad que el de cada cuenta (ADR-028). None solo en pruebas y en el
-    arnés de evaluación: la app siempre lo fija.
+    Los límites y los pesos se leen en cada petición de ``platform_settings`` y
+    de la cuenta. ``fixed_limits`` los sustituye en pruebas y en el arnés de
+    evaluación, que mide sin esos ajustes.
     """
 
-    limit: MonthlyTokenLimit
+    fixed_limits: AiLimits | None = None
     # Mes natural en la hora de España (provisional, ADR-028 «Inicio del mes»).
     zone: tzinfo = field(default=SPAIN_TIMEZONE)
     pending_ttl: timedelta = PENDING_TTL
-    weights: CostWeights = field(default_factory=CostWeights)
-    global_limit: MonthlyTokenLimit | None = None
+
+    async def limits(self, uow: UnitOfWork, group: "UsageGroup") -> AiLimits:
+        """Los de la cuenta que paga, que deja fijada."""
+        if self.fixed_limits is not None:
+            return self.fixed_limits
+        await uow.set_tenant(group.root)
+        return await uow.ai_usage.limits()
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,12 +256,8 @@ async def group_totals(
     return AiUsageTotals(consumed=consumed, reserved=reserved)
 
 
-def global_limit_reached(policy: AiUsagePolicy, totals: AiUsageTotals) -> bool:
-    """Si el tope global ya no admite otra petición: lo consumido más lo reservado llega a él."""
-    if policy.global_limit is None:
-        return False
-    consumed = totals.consumed.weighted(policy.weights)
-    return not policy.global_limit.admits(consumed=consumed, reserved=totals.reserved)
+# Lo que reserva una petición: tokens ya ponderados, o cómo contarlos con los pesos de ahora.
+type Reservation = int | Callable[[CostWeights], int]
 
 
 class AiUsageMeter:
@@ -294,10 +295,6 @@ class AiUsageMeter:
         """El chat ``llm`` con el uso contado en la cuenta y en el turno ``agent_run_id``."""
         return MeteredLlm(llm, self, tenant_id, agent_run_id)
 
-    @property
-    def weights(self) -> CostWeights:
-        return self._policy.weights
-
     async def check_admission(self, tenant_id: TenantId, route: LlmRoute) -> None:
         """Lanza lo mismo que ``reserve`` si ahora no cabría una petición, sin reservar nada.
 
@@ -323,26 +320,33 @@ class AiUsageMeter:
         start: datetime,
         pending_since: datetime,
         period_end: datetime,
-    ) -> None:
-        """El límite de la cuenta y el tope global, en la transacción de ``uow``."""
+    ) -> CostWeights:
+        """El límite de la cuenta y el tope global, en la transacción de ``uow``.
+
+        Da los pesos con los que ha contado, para reservar con los mismos.
+        """
+        limits = await self._policy.limits(uow, group)
         totals = await group_totals(uow, group, start, pending_since=pending_since)
-        if not self._policy.limit.admits(
-            consumed=totals.consumed.weighted(self._policy.weights), reserved=totals.reserved
+        if not limits.account.admits(
+            consumed=totals.consumed.weighted(limits.weights), reserved=totals.reserved
         ):
             raise LlmLimitReachedError(LIMIT_REACHED_MESSAGE, period_end=period_end)
-        if self._policy.global_limit is not None:
+        if limits.platform is not None:
             platform = await uow.ai_usage.global_totals_since(start, pending_since=pending_since)
-            if global_limit_reached(self._policy, platform):
+            if not limits.platform.admits(
+                consumed=platform.consumed.weighted(limits.weights), reserved=platform.reserved
+            ):
                 # Sin la cuenta ni cifras: es una alerta de la plataforma (ADR-028).
                 _log.warning("uso_de_ia_tope_global_alcanzado ruta=%s", route.value)
                 raise GlobalLimitReachedError(GLOBAL_LIMIT_REACHED_MESSAGE, period_end=period_end)
+        return limits.weights
 
     async def reserve(
         self,
         tenant_id: TenantId,
         route: LlmRoute,
         *,
-        reserved_tokens: int,
+        reserved_tokens: Reservation,
         document_id: SourceDocumentId | None,
         agent_run_id: AgentRunId | None = None,
     ) -> UUID:
@@ -362,14 +366,16 @@ class AiUsageMeter:
             # La fila de la cuenta padre: la cuenta y su espacio se esperan entre sí.
             await uow.set_tenant(group.root)
             await uow.ai_usage.lock_account()
-            await self._check_limits(uow, group, route, start, pending_since, period_end)
+            weights = await self._check_limits(uow, group, route, start, pending_since, period_end)
             await uow.set_tenant(tenant_id)
             entry = AiUsageEntry(
                 id=self._new_id(),
                 tenant_id=tenant_id,
                 route=route,
                 source_document_id=document_id,
-                reserved_tokens=reserved_tokens,
+                reserved_tokens=(
+                    reserved_tokens(weights) if callable(reserved_tokens) else reserved_tokens
+                ),
                 started_at=now,
                 agent_run_id=agent_run_id,
             )
@@ -422,7 +428,7 @@ class MeteredStructuredLlm:
         entry_id = await self._meter.reserve(
             self._tenant_id,
             request.route,
-            reserved_tokens=reserved_tokens(request, self._meter.weights),
+            reserved_tokens=lambda weights: reserved_tokens(request, weights),
             document_id=self._document_id,
         )
         try:
@@ -488,7 +494,7 @@ class MeteredLlm:
         entry_id = await self._meter.reserve(
             self._tenant_id,
             request.route,
-            reserved_tokens=self._meter.weights.cost(
+            reserved_tokens=lambda weights: weights.cost(
                 input_tokens=estimated, output_tokens=request.max_output_tokens
             ),
             document_id=None,

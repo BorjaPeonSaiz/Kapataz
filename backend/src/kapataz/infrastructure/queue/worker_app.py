@@ -69,6 +69,7 @@ from kapataz.application.use_cases.ingest_document import (
     IngestionResult,
     RetryIngestionError,
 )
+from kapataz.application.use_cases.platform.check_newest_opus import CheckNewestOpus
 from kapataz.application.use_cases.purge_access_data import PurgeAccessData
 from kapataz.application.use_cases.purge_expired_conversations import PurgeExpiredConversations
 from kapataz.application.use_cases.quotes.expire_quotes import ExpireQuotes
@@ -140,6 +141,10 @@ SEND_EMAIL_CONTEXT_KEY = "send_account_email"
 PURGE_ACCESS_CONTEXT_KEY = "purge_access_data"
 PURGE_ACCESS_TASK = "kapataz.purge_access_data"
 PURGE_ACCESS_CRON = "23 * * * *"
+# Si hay un Opus nuevo (ADR-005): una vez al día, a las 6:47 UTC. No gasta tokens.
+CHECK_OPUS_CONTEXT_KEY = "check_newest_opus"
+CHECK_OPUS_TASK = "kapataz.check_newest_opus"
+CHECK_OPUS_CRON = "47 6 * * *"
 
 
 class IndexingFailedError(Exception):
@@ -342,6 +347,14 @@ def build_procrastinate_app(conninfo: str, *, connection_options: str = "") -> p
             queueing_lock=PURGE_ACCESS_TASK,
             pass_context=True,
         )(purge_access_data_task)
+    )
+    app.periodic(cron=CHECK_OPUS_CRON, periodic_id="opus-nuevo")(
+        app.task(
+            name=CHECK_OPUS_TASK,
+            queue=MAINTENANCE_QUEUE,
+            queueing_lock=CHECK_OPUS_TASK,
+            pass_context=True,
+        )(check_newest_opus_task)
     )
     _, sweep = _voice_tasks(app)
     app.periodic(cron=SWEEP_AUDIO_CRON, periodic_id="barrido-audio")(sweep)
@@ -732,6 +745,25 @@ async def purge_access_data_task(context: procrastinate.JobContext, timestamp: i
         log.info("limpieza_acceso", peticiones=purged.requests, contadores=purged.counters)
 
 
+async def check_newest_opus_task(context: procrastinate.JobContext, timestamp: int) -> None:
+    """Apunta el Opus más nuevo para que la zona avise (ADR-005). Sin clave de Claude, nada.
+
+    Un fallo no se reintenta: mañana se vuelve a mirar, y la zona enseña cuándo fue la última.
+    """
+    del timestamp
+    check: CheckNewestOpus | None = context.additional_context.get(CHECK_OPUS_CONTEXT_KEY)
+    log = _log.bind(use_case="CheckNewestOpus", job_id=context.job.id)
+    if check is None:
+        log.info("opus_nuevo_sin_clave")
+        return
+    try:
+        pending = await check.execute()
+    except Exception as error:  # noqa: BLE001 - solo el tipo; un aviso no vale una tarea fallida
+        log.warning("opus_nuevo_sin_comprobar", error_type=type(error).__name__)
+        return
+    log.info("opus_nuevo_comprobado", por_revisar=pending)
+
+
 async def retry_stalled_jobs(context: procrastinate.JobContext, timestamp: int) -> None:
     """Vuelve a encolar las tareas de un worker que murió a mitad, con tope (ADR-026, S5-01).
 
@@ -845,6 +877,7 @@ async def run_worker(
     sweep_photos: SweepOrphanPhotos | None = None,
     send_email: SendAccountEmail | None = None,
     purge_access: PurgeAccessData | None = None,
+    check_newest_opus: CheckNewestOpus | None = None,
 ) -> None:
     """Procesa la cola hasta SIGTERM (o, con ``wait=False``, hasta vaciarla).
 
@@ -877,6 +910,7 @@ async def run_worker(
                 PURGE_TRANSCRIPTIONS_CONTEXT_KEY: purge_transcriptions,
                 SWEEP_PHOTOS_CONTEXT_KEY: sweep_photos,
                 PURGE_ACCESS_CONTEXT_KEY: purge_access,
+                CHECK_OPUS_CONTEXT_KEY: check_newest_opus,
             },
             install_signal_handlers=install_signal_handlers,
             delete_jobs="successful",

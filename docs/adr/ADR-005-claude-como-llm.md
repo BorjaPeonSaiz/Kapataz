@@ -130,6 +130,8 @@ Requisitos previos de la campaña, sin datos de pago (Borja, 09/12/2026):
 
 **Estado:** aceptado (Borja, 09/12/2026). Se confirma con datos en la campaña de evaluación de pago: el `effort` de cada ruta y los umbrales. Si no se alcanzan, se aplica «Qué haría reconsiderarla».
 
+**Hecho en el Bloque 10 (fase 5, 28/12/2026):** `kapataz-admin set effort_chat …` y `activate-model` escriben el modelo y el `effort` con su registro. La campaña ya puede usarlos en su base de datos de medida.
+
 ## Último Opus, con aviso (28/12/2026)
 
 Borja decidió el 28/12/2026 que la app use siempre el último Opus. No cambia la opción elegida ni RF-SA-02: el modelo lo sigue cambiando solo el superadministrador.
@@ -142,5 +144,6 @@ Borja decidió el 28/12/2026 que la app use siempre el último Opus. No cambia l
 - **Un Opus nuevo se avisa, no se activa solo.** El servidor consulta una vez al día la lista de modelos de la API, que no gasta tokens, y la zona de superadministración avisa. El superadministrador lo activa con su código o vuelve al anterior. Se construye en las fases 5 y 6 del Bloque 10 (`docs/11` §12).
 - **Por qué no se activa solo:** una versión puede cambiar el precio, la retención de datos o lo que admite la API, y nadie habría comprobado RNF-06 ni RNF-07. El paso a la 5.6 cambió la retención y añadió dos errores nuevos.
 - **Antes de activar uno,** se miran su precio (la API no lo da), su retención y sus cambios. Si varía la proporción entre los precios, cambian los pesos de ADR-028. En producción se repite antes la evaluación (ADR-031).
+- **Cómo queda en el servidor** (fase 5): `kapataz.check_newest_opus` lee la lista cada día y toma el Opus activo más reciente. Sin clave de API no hace nada. Activarlo guarda sus precios en `platform_settings.allowed_models`, y de ellos salen los pesos de ADR-028. Volver al anterior lo quita de los permitidos.
 
 Pruebas: `test_un_final_inesperado_es_respuesta_no_valida` (`tests/unit/infrastructure/test_claude_chat.py`) y `test_una_respuesta_que_no_sirve_lleva_sus_tokens_para_contabilizarlos` (`tests/unit/infrastructure/test_claude_structured.py`).

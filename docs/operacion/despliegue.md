@@ -10,7 +10,8 @@ Procedimiento de despliegue en producción (`https://kapataz.kodigolab.es`) y en
 | `kapataz-worker` | `python -m kapataz.worker` | `kapataz-internal`, `kapataz-egress` | ninguno |
 | `kapataz-voz` | `python -m kapataz.voice_worker`: solo la cola «transcripcion», con Whisper cargado al arrancar (Bloque 9, sección 13) | `kapataz-internal` | ninguno |
 | `kapataz-db` | `pgvector/pgvector:pg16`, fijada por digest | `kapataz-internal` | ninguno |
-| `kapataz-tools` | misma imagen; solo con `run --rm`: `kapataz-admin`, con el rol de la app y los límites del worker | `kapataz-internal` | ninguno |
+| `kapataz-tools` | misma imagen; solo con `run --rm`: el mantenimiento de `kapataz-admin` (reindexar, verificar la cadena y ver los ajustes), con el rol de la app y los límites del worker | `kapataz-internal` | ninguno |
+| `kapataz-operator` | misma imagen; solo con `run --rm`: la superadministración de `kapataz-admin`, con el rol `kapataz_operator` (ADR-031) | `kapataz-internal` | ninguno |
 | `kapataz-migrate` | misma imagen; solo con `run --rm` desde `deploy.sh` y `local-up.sh`: `alembic upgrade head` con el rol propietario | `kapataz-internal` | ninguno |
 
 - **Redes:**
@@ -23,11 +24,13 @@ Procedimiento de despliegue en producción (`https://kapataz.kodigolab.es`) y en
   - `kapataz_owner` es propietario de la base de datos y del esquema; ejecuta las migraciones.
   - `kapataz_app` es el rol de la aplicación, sin `BYPASSRLS`, sin propiedad de tablas y sin permiso para crear objetos.
   - `kapataz_voice` es el rol de `kapataz-voz` (Bloque 9, S9-01), como `kapataz_app` pero con menos permisos: leer el estado de `transcriptions` sin su texto, escribir el resultado y tomar y terminar sus tareas de la cola (migración 0027).
+  - `kapataz_operator` es el rol de `kapataz-operator` (Bloque 10): no tiene permiso sobre ninguna tabla y solo ejecuta las funciones del operador, que apuntan cada cambio (migración 0036).
 - **Secretos:** solo en `/opt/kapataz/.env`, con permisos 600. Compose lo usa para interpolar `docker-compose.yml` y lo pasa a los contenedores de la app, con estas diferencias:
-  - `kapataz`, `kapataz-worker` y `kapataz-tools` reciben `DATABASE_URL` (rol `kapataz_app`) y el resto de la configuración de la app. Las cuatro contraseñas de PostgreSQL y `DATABASE_MIGRATION_URL` les llegan vacías: nunca tienen credenciales de `kapataz_owner`, que no está sujeto a RLS (ADR-024).
+  - `kapataz`, `kapataz-worker` y `kapataz-tools` reciben `DATABASE_URL` (rol `kapataz_app`) y el resto de la configuración de la app. Las cinco contraseñas de PostgreSQL y `DATABASE_MIGRATION_URL` les llegan vacías, y al worker y a `kapataz-tools`, también `SECOND_FACTOR_KEY`: nunca tienen credenciales de `kapataz_owner`, que no está sujeto a RLS (ADR-024).
   - `kapataz-voz` no recibe `.env` (D1 del Bloque 9): solo `APP_ENV`, `DATABASE_URL` con su propio rol, `kapataz_voice`, que `docker-compose.yml` compone con `KAPATAZ_VOICE_DB_PASSWORD` como la de `kapataz-migrate`, y sus variables `VOICE_*` y sin red. `deploy/check-compose-env.sh` comprueba que no lleva el rol ni la contraseña de `kapataz_app`, y que la de `kapataz_voice` no llega a otro servicio. Ni la clave de sesión, ni la firma de las propuestas, ni la de Claude, ni la del SMTP.
+  - `kapataz-operator` no recibe `.env`: solo su `DATABASE_URL`, que `docker-compose.yml` compone con `KAPATAZ_OPERATOR_DB_PASSWORD`, y `SECOND_FACTOR_KEY`, la misma que la api. También lo comprueba `deploy/check-compose-env.sh`.
   - `kapataz-migrate` no recibe `.env` ni el volumen de ficheros: solo `DATABASE_MIGRATION_URL`, la URL de `kapataz_owner`, que `docker-compose.yml` compone con `KAPATAZ_OWNER_DB_PASSWORD` y que Alembic lee del entorno. Esa URL no va en `.env`. Ni la clave de sesión ni la de la API de Claude llegan al contenedor que tiene el rol propietario.
-  - `kapataz-db` no recibe `.env`: solo sus cuatro contraseñas.
+  - `kapataz-db` no recibe `.env`: solo sus cinco contraseñas.
   - La clave del espacio de trabajo de evaluación (`KAPATAZ_EVAL_ANTHROPIC_API_KEY`) nunca va en un `.env` ni la recibe ningún servicio. Se exporta solo en la terminal de quien lanza una medida de pago y se pasa con `docker compose run -e KAPATAZ_EVAL_ANTHROPIC_API_KEY` (`backend/tools/measure_agent.py`).
   - Lo comprueba `sh deploy/check-compose-env.sh` (reglas en `deploy/check_compose_env.py`) en el CI, en modo local y en modo producción; `deploy.sh` en cada despliegue, con el `.env` real, antes de la copia y de las migraciones, y `rollback.sh` antes de cada vuelta atrás. Los scripts de `deploy/` usan siempre `/opt/kapataz/.env`, tanto para la comprobación como para `docker compose`: un `KAPATAZ_ENV_FILE` o un `COMPOSE_ENV_FILES` que traiga la terminal no tiene efecto. Del mismo modo, el proyecto de Compose es siempre `kapataz` (`--project-name`), en producción y en local: un `COMPOSE_PROJECT_NAME` en la terminal o en el `.env` no crea una segunda pila sobre los mismos volúmenes. En el servidor no hace falta jq ni python3: con `KAPATAZ_CHECK_IMAGE=kapataz:<etiqueta>` usa el Python de la imagen, en un contenedor sin red. Nunca imprime ningún valor. A mano: `KAPATAZ_CHECK_IMAGE=kapataz:"$(cat .deploy/current)" sh deploy/check-compose-env.sh production .env`.
 
@@ -52,7 +55,15 @@ docker compose --env-file .env.local -f docker-compose.yml -f docker-compose.loc
 
 En local, la api publica `127.0.0.1:8000` y usa `APP_ENV=local`, `COOKIE_SECURE=false` y `EMAIL_BACKEND=fake`. Los contenedores reciben lo mismo que en producción (sección 1): solo `kapataz-migrate` tiene la URL de `kapataz_owner`. Un `.env.local` copiado de una plantilla anterior aún lleva la línea `DATABASE_MIGRATION_URL`; se puede borrar, y mientras tanto `kapataz`, `kapataz-worker` y `kapataz-tools` la reciben vacía, y `kapataz-migrate` no lee el `.env.local`.
 
-Un `.env.local` anterior al Bloque 9 no tiene `KAPATAZ_VOICE_DB_PASSWORD`, la contraseña del rol de `kapataz-voz`: sin ella, Compose no arranca. Se añade con el valor de la plantilla (`KAPATAZ_VOICE_DB_PASSWORD=local-voice-password`), y `local-up.sh` crea el rol en el volumen que ya existe antes de migrar.
+Un `.env.local` antiguo hay que completarlo con los valores de la plantilla (`.env.local.example`). `local-up.sh` crea los roles que falten en el volumen que ya existe, antes de migrar:
+
+| Variable | Desde | Sin ella |
+|---|---|---|
+| `KAPATAZ_VOICE_DB_PASSWORD` | Bloque 9 | Compose no arranca |
+| `KAPATAZ_OPERATOR_DB_PASSWORD` | Bloque 10, fase 5 | Compose no arranca |
+| `SECOND_FACTOR_KEY` | Bloque 10, fase 5 | `kapataz-operator` no funciona. Al ponerla, las cuentas locales que ya tuvieran segundo factor dejan de poder usarlo |
+
+`REGISTRATION_OPEN`, `REGISTRATION_ALLOWLIST`, `AI_MONTHLY_TOKEN_LIMIT` y `AI_GLOBAL_MONTHLY_TOKEN_LIMIT` ya no se leen: se pueden borrar (sección 4.7).
 
 ### 2.1 HTTPS en la red local
 
@@ -119,7 +130,7 @@ cd /opt/kapataz
 sh deploy/deploy.sh <commit de main>
 ```
 
-En el primer despliegue no hay copia, porque la base de datos aún no existe. `kapataz-db` se crea, `10-roles.sh` crea los roles y después se aplican las migraciones. En los siguientes, `deploy.sh` (y `local-up.sh` en local) vuelve a lanzar `10-roles.sh` dentro de `kapataz-db` antes de las migraciones: así un volumen anterior al Bloque 9 recibe `kapataz_voice` antes de la migración 0027, que le da permisos. Antes, `KAPATAZ_VOICE_DB_PASSWORD` tiene que estar en el `.env` (`openssl rand -hex 32`); sin ella, Compose no arranca.
+En el primer despliegue no hay copia, porque la base de datos aún no existe. `kapataz-db` se crea, `10-roles.sh` crea los roles y después se aplican las migraciones. En los siguientes, `deploy.sh` (y `local-up.sh` en local) vuelve a lanzar `10-roles.sh` dentro de `kapataz-db` antes de las migraciones: así un volumen anterior al Bloque 9 recibe `kapataz_voice` antes de la migración 0027, que le da permisos, y uno anterior a la 0036, `kapataz_operator`. Antes, `KAPATAZ_VOICE_DB_PASSWORD` y `KAPATAZ_OPERATOR_DB_PASSWORD` tienen que estar en el `.env` (`openssl rand -hex 32`); sin ellas, Compose no arranca.
 
 Las copias (`deploy/backup-db.sh`) se hacen con `--no-unlogged-table-data`: `transcriptions` es `UNLOGGED` (S9-04) y su texto, de vida corta, no entra en ellas. Al restaurar, la tabla queda vacía.
 
@@ -129,24 +140,58 @@ El administrador añade el bloque de la sección 10. Hasta entonces, el health c
 
 ### 4.5 Cuenta de cortesía
 
-Mientras queden pendientes legales, el registro está cerrado (RN-13). Las cuentas de demostración se crean con `kapataz-admin`:
+Mientras queden pendientes legales, el registro está cerrado (RN-13). Las cuentas de cortesía se crean con `kapataz-admin` (o, para el superadministrador, desde la zona):
 
 ```sh
 cd /opt/kapataz
-sh deploy/compose.sh run --rm kapataz-tools kapataz-admin create-user --email persona@example.com
+sh deploy/compose.sh run --rm kapataz-operator kapataz-admin create-user --email persona@example.com
 ```
 
-`kapataz-tools` solo está en `kapataz-internal`: llega a la base de datos, pero no a internet ni a `kronoqr-app`. Usa el rol de la app (`kapataz_app`), como la api; sin argumentos, muestra la ayuda de `kapataz-admin`. No ejecuta migraciones: eso es `kapataz-migrate`.
+`kapataz-operator` y `kapataz-tools` solo están en `kapataz-internal`: llegan a la base de datos, pero no a internet ni a `kronoqr-app`. Sin argumentos muestran la ayuda de `kapataz-admin`, que dice en cuál va cada orden. Ninguno ejecuta migraciones: eso es `kapataz-migrate`.
+
+Para que alguien se registre por su cuenta con el registro cerrado, se habilita su email con `allow-email`, que lo pide por la entrada estándar.
 
 ### 4.6 Quitar el segundo factor a quien no puede entrar
 
 Solo si ha perdido el móvil y los códigos de recuperación (RF-AC-04, K6). **Comprueba antes quién lo pide**, por una vía distinta del email desde el que escribe: quien le haya robado el correo pediría lo mismo.
 
 ```sh
-sh deploy/compose.sh run --rm kapataz-tools kapataz-admin remove-second-factor
+sh deploy/compose.sh run --rm kapataz-operator kapataz-admin remove-second-factor
 ```
 
 Pide el email de la cuenta, avisa a su dueño y lo apunta en `platform_audit_events`. No cambia la contraseña.
+
+### 4.7 Ajustes de la plataforma
+
+El modelo de Claude, el `effort`, los límites de uso de IA, los plazos, el registro y la dirección de soporte están en la base de datos, no en `.env`. Cada cambio queda apuntado con autor «servidor»:
+
+```sh
+sh deploy/compose.sh run --rm kapataz-tools kapataz-admin show-settings
+sh deploy/compose.sh run --rm kapataz-operator kapataz-admin set support_email soporte@example.com
+sh deploy/compose.sh run --rm kapataz-operator kapataz-admin set effort_chat high
+sh deploy/compose.sh run --rm kapataz-operator kapataz-admin set-account-limit --account-id <uuid> --tokens 3000000
+```
+
+Un modelo nuevo se activa con sus precios, en dólares por millón de tokens, después de mirar su retención de datos y sus cambios (ADR-005). `revert-model` vuelve al anterior:
+
+```sh
+sh deploy/compose.sh run --rm kapataz-operator kapataz-admin activate-model --model claude-opus-5-6 \
+  --input-price 4 --output-price 20 --cache-write-price 5 --cache-read-price 0.20 --reviewed
+```
+
+Abrir el registro (`set registration_open true`) exige además `--legal-closed`: solo con todos los pendientes legales cerrados (RN-13).
+
+### 4.8 Alta y recuperación del superadministrador
+
+Solo desde el servidor (RF-SA-01). La orden pide el email, la contraseña y un código de la app de códigos; hasta que el código coincide, no crea nada:
+
+```sh
+sh deploy/compose.sh run --rm kapataz-operator kapataz-admin create-platform-admin
+```
+
+La clave del segundo factor sale una sola vez, en la terminal: `kapataz-operator` y `kapataz-tools` no dejan registro en Docker (`docker logs` no enseña nada), así que tampoco queda en el disco.
+
+Si pierde el móvil, `renew-platform-admin` le da otro segundo factor y cierra sus sesiones. Con `--new-password`, cambia además la contraseña.
 
 ## 5. Despliegue normal
 
@@ -158,6 +203,7 @@ Antes de desplegar, en local:
 4. Si el commit cambia la versión del aviso de IA (`AI_NOTICE_VERSION`), o es el primero que lo trae (migración 0033), no quedan documentos por leer: el aviso se comprueba al subirlos, así que los que ya están en la cola se enviarían a Claude sin haberlo aceptado (RNF-01).
 5. Si es el primer commit con el acceso nuevo (migración 0034), los emails de la cuenta los envía `kapataz-worker`: sin él no llega ningún enlace. Los enlaces de verificación ya enviados siguen valiendo, pero la página pide la contraseña del registro. La versión anterior no funciona con esta migración: volver a ella exige antes `alembic downgrade 0033_aviso_de_ia`, o registrarse y verificar fallan (entrar, no). Se acepta porque todavía no hay producción.
 6. Si es el primer commit con el segundo factor (migración 0035), `.env` lleva ya `SECOND_FACTOR_KEY`: sin ella la app no arranca.
+7. Si es el primer commit con la superadministración (migración 0036), `.env` lleva ya `KAPATAZ_OPERATOR_DB_PASSWORD`. Los límites de uso y el registro dejan de leerse de `.env`: empiezan con los valores provisionales y el registro cerrado, y los emails de `REGISTRATION_ALLOWLIST` hay que habilitarlos de nuevo (`allow-email`). La versión anterior no funciona con esta migración para quitar un segundo factor.
 
 En el servidor:
 
@@ -203,6 +249,8 @@ cd /opt/kapataz
 sh deploy/rollback.sh              # a la etiqueta de .deploy/previous
 sh deploy/rollback.sh <etiqueta>   # a una etiqueta concreta (su imagen debe existir)
 ```
+
+Para volver a una etiqueta anterior a la superadministración (migración 0036), quita antes `KAPATAZ_OPERATOR_DB_PASSWORD` del `.env` y guárdala: esa versión se la pasaría a la api y al worker. `rollback.sh` lo comprueba y se niega si sigue ahí.
 
 `rollback.sh` deja el árbol en el commit de esa etiqueta y, antes de parar nada, pasa `deploy/check-compose-env.sh` sobre su `docker-compose.yml` y el `.env` real. Usa la comprobación del commit en marcha, copiada antes del checkout, y no la de la etiqueta destino, que puede ser más laxa o no existir. Si `kapataz_owner` llegara a otro servicio que no sea `kapataz-db` o `kapataz-migrate`, vuelve al commit anterior, apunta `rollback-rechazado` en `.deploy/history` y no toca la versión en marcha. Si pasa, recrea solo `kapataz`, `kapataz-worker` y `kapataz-voz`, con la misma espera de health checks y la comprobación desde `kronoqr-app`. La base de datos no se toca. Si la etiqueta destino no queda sana, vuelve a la que estaba.
 

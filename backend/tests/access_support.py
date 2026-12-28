@@ -27,7 +27,6 @@ from kapataz.application.use_cases.second_factor_check import SecondFactorCheck
 from kapataz.application.use_cases.send_account_email import SendAccountEmail
 from kapataz.application.use_cases.session_opening import IssuedSession, LoggedIn
 from kapataz.application.use_cases.verify_email import VerifyEmail
-from kapataz.domain.accounts.registration_policy import RegistrationPolicy
 from kapataz.infrastructure.clock import FrozenClock
 from kapataz.infrastructure.pdf.qr_matrix import ReportLabQrEncoder
 from kapataz.infrastructure.security.second_factor_codes import TotpSecondFactorCodes
@@ -91,7 +90,7 @@ class Access:
         self.verify = VerifyEmail(*common)
         self.change = ChangePassword(*common)
         self.reset = ResetPassword(*common)
-        self.register = RegisterAccount(*common, RegistrationPolicy(is_open=True))
+        self.register = RegisterAccount(*common)
         self.request_reset = RequestPasswordReset(self.factory, self.throttle, self.clock)
         check = SecondFactorCheck(self.factory, self.hasher, self.throttle, CODES, self.clock)
         with_code = (self.factory, check, self.throttle, self.clock)

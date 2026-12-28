@@ -17,7 +17,7 @@ from uuid import UUID
 
 from kapataz.application.ports.structured_llm import LlmRoute
 from kapataz.domain.accounts.model import TenantId
-from kapataz.domain.ai_usage.model import TokenCount
+from kapataz.domain.ai_usage.model import AiLimits, TokenCount
 from kapataz.domain.assistant.ids import AgentRunId
 from kapataz.domain.documents.ids import SourceDocumentId
 
@@ -56,6 +56,13 @@ class AiUsageTotals:
 
 
 class AiUsageRepository(Protocol):
+    async def limits(self) -> AiLimits:
+        """Los de la cuenta fijada, el tope global y los pesos del modelo en uso (RF-SA-03).
+
+        Se leen en cada petición: un cambio vale desde la siguiente, sin reiniciar.
+        """
+        ...
+
     async def lock_account(self) -> None:
         """Bloquea el uso de IA de la cuenta fijada hasta el final de la transacción.
 

@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from kapataz.api.platform_problems import PLATFORM_PROBLEMS
 from kapataz.api.schemas.documents import ReviewReasonCodeValue, SeverityValue
 from kapataz.application.errors import ApplicationError, BillingRuleError
 from kapataz.application.ports.security import PasswordHasherBusyError
@@ -24,10 +25,17 @@ from kapataz.domain.accounts.password_policy import MIN_PASSWORD_LENGTH
 from kapataz.domain.billing.errors import QuoteNotReadyToSendError
 from kapataz.domain.documents.errors import ApprovalBlockedError, DuplicateDocumentError
 from kapataz.domain.errors import DomainError
+from kapataz.domain.platform.errors import (
+    PlatformAccessError,
+    PlatformCodeRejectedError,
+    WrongPlatformCodeError,
+)
 from kapataz.domain.speech.errors import VoiceDailyLimitReachedError
 
 PROBLEM_MEDIA_TYPE = "application/problem+json"
 PROBLEM_TYPE_PREFIX = "/problemas/"
+# El comodín final, que sirve la SPA (``spa.py``).
+SPA_ROUTE = "/{full_path:path}"
 
 _log = structlog.get_logger(__name__)
 
@@ -73,6 +81,7 @@ class ApprovalBlockedProblem(Problem):
 
 # slug -> (estado HTTP, título para personas)
 _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
+    **PLATFORM_PROBLEMS,
     "email-no-valido": (422, "El email no es válido."),
     "contrasena-debil": (
         422,
@@ -458,9 +467,30 @@ async def _too_many_attempts(_request: Request, exc: Exception) -> JSONResponse:
     )
 
 
-async def _http_error(_request: Request, exc: Exception) -> JSONResponse:
+def not_found_response() -> JSONResponse:
+    """El 404 de una ruta que no existe."""
+    return problem_response(404, *_HTTP_PROBLEMS[404])
+
+
+async def _platform_access(_request: Request, exc: Exception) -> JSONResponse:
+    """K8: sin sesión de plataforma, lo mismo que una ruta que no existe."""
+    if not isinstance(exc, PlatformAccessError):
+        raise exc
+    if isinstance(exc, PlatformCodeRejectedError):
+        _log.warning("codigo_de_la_plataforma_rechazado", al="entrar")
+    return not_found_response()
+
+
+async def _platform_code(request: Request, exc: Exception) -> JSONResponse:
+    _log.warning("codigo_de_la_plataforma_rechazado", al="confirmar")
+    return await _domain_error(request, exc)
+
+
+async def _http_error(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, StarletteHTTPException):
         raise exc
+    if exc.status_code == 405 and is_unknown_api_path(request):  # noqa: PLR2004
+        return not_found_response()
     slug, title = _HTTP_PROBLEMS.get(exc.status_code, ("error-http", "Error."))
     if exc.status_code == 413 and exc.detail in BODY_TOO_LARGE_SLUGS:  # noqa: PLR2004
         slug, title = exc.detail, _DOMAIN_PROBLEMS[exc.detail][1]
@@ -484,7 +514,17 @@ async def _validation_error(_request: Request, exc: Exception) -> JSONResponse:
     return problem_response(422, slug, title, extra={"errors": errors})
 
 
+def is_unknown_api_path(request: Request) -> bool:
+    """Una ruta de ``/api`` que solo casa con el comodín de la SPA, que es de lectura: no
+    existe, así que tampoco es un método no permitido."""
+    route = request.scope.get("route")
+    is_wildcard = getattr(route, "path", None) == SPA_ROUTE
+    return is_wildcard and request.url.path.startswith("/api/")
+
+
 def install_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(PlatformAccessError, _platform_access)
+    app.add_exception_handler(WrongPlatformCodeError, _platform_code)
     app.add_exception_handler(DomainError, _domain_error)
     # Incluye las reglas de la base de datos (DatabaseRuleError), que la unidad
     # de trabajo traduce desde su SQLSTATE (R4-08, S4-12). Un SQLSTATE sin

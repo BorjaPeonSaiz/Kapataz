@@ -51,7 +51,7 @@ def test_cabe_otra_peticion_mientras_lo_consumido_y_lo_reservado_no_llegan_al_li
 
 @pytest.mark.parametrize("tokens", [0, -1])
 def test_el_limite_es_positivo(tokens):
-    with pytest.raises(InvalidAiUsageError, match="positivo"):
+    with pytest.raises(InvalidAiUsageError, match="entre 1 y"):
         MonthlyTokenLimit(tokens)
 
 

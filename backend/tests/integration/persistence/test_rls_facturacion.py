@@ -63,6 +63,8 @@ DOCUMENTED_GLOBAL_TABLES = frozenset(
         "payment_events",
         "platform_settings",
         "platform_admins",
+        "platform_sessions",
+        "platform_allowed_emails",
         "platform_audit_events",
     }
 )
@@ -151,6 +153,14 @@ _DEMO_SPACE_POLICY = [
     "public",
     None,
     f"(((kind)::text = 'demo'::text) AND (parent_tenant_id = {_CURRENT_TENANT}))",
+]
+# Restrictiva: la app no crea cuentas de cortesía ni con un límite propio (0036).
+_PLATFORM_ONLY_POLICY = [
+    "RESTRICTIVE",
+    "INSERT",
+    "kapataz_app",
+    None,
+    "(((kind)::text <> 'courtesy'::text) AND (ai_token_limit IS NULL))",
 ]
 
 
@@ -485,7 +495,11 @@ def test_toda_tabla_de_negocio_tiene_rls_y_la_politica_de_la_cuenta(database):
         # filtra y comprueba por la cuenta fijada en la transacción. En tenants,
         # además, la de solo INSERT del espacio de demostración (0004).
         isolation = ["PERMISSIVE", "ALL", "public", expected, expected]
-        wanted = [_DEMO_SPACE_POLICY, isolation] if table == "tenants" else [isolation]
+        wanted = (
+            [_DEMO_SPACE_POLICY, _PLATFORM_ONLY_POLICY, isolation]
+            if table == "tenants"
+            else [isolation]
+        )
         if not rls or not not_null or policies != wanted:
             problems[table] = (rls, not_null, policies)
     assert problems == {}, f"Tablas de negocio sin RLS o con otra política: {problems}"

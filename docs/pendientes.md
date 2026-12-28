@@ -16,7 +16,6 @@ Trabajo conocido que no es del bloque en curso, ordenado por el bloque que lo re
 - Espacio de demostración (RN-13): los triggers impiden borrar sus facturas emitidas; la función de mantenimiento necesitará una excepción controlada.
 - Los fragmentos de las facturas de la demo se enlazan sin clave foránea (ADR-007, «Bloque 8»): la función de vaciado los borra aparte.
 - `seed_demo` lanzado en el host guarda los PDF del histórico en el `UPLOADS_DIR` del host, no en el volumen `kapataz-uploads`; para que la app los vea hay que ejecutarlo en `kapataz-tools` con `samples/` y `evals/` montados en solo lectura (`plataforma-entrega`).
-- Cuentas de cortesía: hoy se crean como cuenta normal (`tenants.kind = 'standard'`; el CHECK de la migración 0001 solo admite `standard` y `demo`). El glosario (30/11/2026) recoge ese estado. Propuesta de `arquitecto-python`: añadir `courtesy` a `TenantKind` y al CHECK cuando llegue el paso al espacio de demostración (RN-13, RF-CF-04), con su migración, el trigger `tenants_check_hierarchy` (hoy el padre de un `demo` tiene que ser `standard`) y el glosario a la vez.
 - S7-04 (revisión de seguridad del Bloque 7, `seguridad-ia`, 15/12/2026, media): `KZQ02` impide borrar las versiones enviadas de un presupuesto y sus líneas, también en una demo, así que el vaciado fallaría en cuanto hubiera una. Necesita la misma excepción controlada que las facturas emitidas, con una prueba del vaciado con presupuestos enviados. Para el borrado de una cuenta, Bloque 10.
 
 ## Bloque 10 (cuenta, pagos, PWA y operación)
@@ -39,13 +38,14 @@ Qué fase resuelve cada entrada, en la propuesta 04, §5; el orden de las fases,
   - S6-15: rotación del secreto de firma sin que sigan valiendo las propuestas firmadas con el anterior;
   - sugerencias del catálogo (misma revisión de seguridad, observación): pueden salir de un documento marcado como sospechoso y aprobado, y el texto pierde esa marca. Valorar no sugerir conceptos de esos documentos.
   - validar el logotipo (formato, dimensiones y tamaño) cuando se pueda subir: hoy no hay pantalla que lo suba.
+- De la fase 5 del Bloque 10 (superadministración, servidor, 28/12/2026): el estado de la suscripción de cada cuenta y «Comprobar con Stripe» (RF-SA-04) esperan a los pagos (fases 10 y 11), porque aún no hay tabla de suscripciones. De su revisión de seguridad (`seguridad-ia`):
+  - S10-39 (media), con la fase 6: avisar por email al superadministrador cada cinco códigos fallados con la contraseña buena, como a los clientes. Hoy solo queda en el log. Necesita un contador propio en `auth_throttles` y un tipo de email que no vaya por usuario, y que encolarlo no alargue la respuesta;
+  - S10-42 (observación), lo decide Borja: subir el límite de IA de toda la plataforma o el de una cuenta no pide el código, y el máximo admitido (10^15 tokens) es como no tener tope. Propuesta: pedirlo al subirlos, no al bajarlos, y bajar el máximo. Amplía K22.
 - Reindexado de la búsqueda para todas las cuentas (`--all`; Bloque 5, decisión 9): necesita enumerar cuentas bajo RLS con una función `SECURITY DEFINER` de metadatos; confirmar que cabe en ADR-024. Lo mismo necesitará `kapataz-admin verify-billing-chain`, que desde la fase 2.9b del Bloque 8 verifica una cuenta por id, para correr de forma periódica sobre todas (Bloque 12, «Integridad visible»).
 - De la fase 4 del Bloque 10 (sesiones y segundo factor, 28/12/2026):
-  - email de soporte: la app dice «Escríbenos» sin dirección, también a quien se queda sin móvil y sin códigos (K6). Borja tiene que elegirla antes de abrir la app a nadie;
-  - en la fase 5, con `kapataz_operator` (ADR-039): pasarle el permiso de `remove_second_factor`, que hoy tiene `kapataz_app`, y guardar el autor en `platform_audit_events`;
+  - email de soporte: la app dice «Escríbenos» sin dirección, también a quien se queda sin móvil y sin códigos (K6). Se pondrá en `/plataforma` (RF-SA-08, `docs/11` §12): el ajuste ya está (`kapataz-admin set support_email`); la pantalla y los textos, en la fase 6. Borja tiene que rellenarla antes de abrir la app a nadie;
   - purgar las sesiones cerradas y caducadas: hoy no se borran nunca, con su navegador y su sistema;
   - en los textos legales (fase 11): la cookie que reconoce el dispositivo (`__Host-kapataz_device`, 90 días);
-  - S10-36 (`seguridad-ia`): el worker y `kapataz-tools` reciben `SECOND_FACTOR_KEY` sin usarla. Vaciarla ahí y exigirla solo en la api; con el servicio de `kapataz_operator`, en la fase 5;
   - S10-37 (`seguridad-ia`): no hay forma de cambiar `SECOND_FACTOR_KEY` si se filtra sin dejar fuera a quien tenga segundo factor. Escribir el procedimiento, o admitir la anterior mientras se recifra;
   - S10-38 (`seguridad-ia`; fase 18): restaurar una copia revive códigos de recuperación ya gastados. Recogerlo en el paso 6 de ADR-038, que pide aprobación de Borja;
   - R10-39 (`revisor-codigo`, baja): `ReminderSheet.vue` copia al portapapeles sin `lib/clipboard.ts`, `download` vive en `features/quotes` y `ChangePassword` repite `SecondFactorCheck.confirm_password`;
@@ -71,8 +71,6 @@ Qué fase resuelve cada entrada, en la propuesta 04, §5; el orden de las fases,
 - S9-05, junto a S5-01 (revisión de seguridad del Bloque 9, `seguridad-ia`, 23/12/2026; reparto de Borja, mismo día): el ejecutor de Whisper en `kapataz-voz` tiene un hilo, y la cancelación solo se mira entre trozos. Un trozo nativo colgado (CTranslate2 u onnxruntime) para la voz de todas las cuentas: el latido sigue, porque la base de datos responde, y Compose no reinicia un contenedor que solo está `unhealthy`. Idea: si el hilo no termina N s después de pedirle que pare, `os._exit` para que Docker lo reinicie. Valorarlo con S5-01 y S6-R-02.
 - S5-01, lo que queda (revisión de seguridad del cierre del Bloque 5, `seguridad-ia`, 02/12/2026; pasa aquí en el cierre del Bloque 6, `arquitecto-python`, 09/12/2026). El problema es el de S6-R-02, pero en el worker: el tiempo máximo del indexado cancela la espera y no el hilo de ONNX. Desde el cierre del Bloque 5 se vectoriza un fragmento por llamada, así que tras el corte solo sigue uno. Pero una llamada nativa colgada para siempre dejaría el modelo bloqueado hasta reiniciar el worker (`infrastructure/queue/worker_app.py`, `INDEXING_TIMEOUT_SECONDS`). Cortarla de verdad exige el modelo en otro proceso; valorarlo con S6-R-02 o si se ve en la operación. El resto de S5-04 quedó hecho en el Bloque 6.
 - **ADR-028, lo que no es de la campaña de pago** (cierre parcial de ADR-028, `arquitecto-python`, 09/12/2026):
-  - `AI_MONTHLY_TOKEN_LIMIT` y `AI_GLOBAL_MONTHLY_TOKEN_LIMIT` pasan a `platform_settings` y el superadministrador fija el límite de cada cuenta (RF-SA-03). Las cuentas de cortesía tienen hoy el mismo que cualquier cuenta, porque se guardan como `standard`; su límite propio va aquí (RF-SA-04).
-  - Orden de administración que escribe en `platform_settings` el modelo y el `effort` de cada ruta, con su registro de cambios (RF-SA-02, RF-SA-06), junto al paso de los límites. Es requisito previo de la campaña de evaluación de pago, que la usa en su base de datos de medida (cierre de ADR-005; Borja, 09/12/2026).
   - La alerta de gasto de IA, con su runbook (ADR-028, «Decisión»), con el resto de la monitorización. Hoy, alcanzar el tope global solo se registra en el log como alerta de la plataforma, sin la cuenta ni cifras.
 - Listar y reabrir conversaciones del chat (`GET /api/conversations` y sus mensajes). En el Bloque 6, la SPA solo mantiene la conversación en curso (`sessionStorage`) y el panel «cómo lo he calculado» no se reconstruye al recargar, porque la tabla de equivalencias no se guarda (Borja, 08/12/2026).
 - Revisión de seguridad del Bloque 7 (`seguridad-ia`, 15/12/2026; aplazado por Borja, mismo día):
@@ -198,7 +196,7 @@ Todo va al final y en este orden. Borja no puede pagar ahora un servidor, así q
 
 | Orden | Qué | Coste conocido | Antes hace falta |
 |---|---|---|---|
-| 1 | Piloto con Claude real (`docs/04` §7.7) | 1,21 $ en el caso central; se corta en 5 $ | La orden de administración del modelo y el `effort` (Bloque 10, fase 5) y los requisitos de «Evaluaciones de pago del Bloque 6» |
+| 1 | Piloto con Claude real (`docs/04` §7.7) | 1,21 $ en el caso central; se corta en 5 $ | Los requisitos de «Evaluaciones de pago del Bloque 6» |
 | 2 | Demo en local con Claude real y grabación del vídeo (Borja, 28/12/2026; propuesta 05, G4) | Sin estimar: se calcula con las cifras del piloto | El piloto, y la aplicación terminada |
 | 3 | Campaña de evaluación completa (Bloques 4, 6 y 9b) | Presupuestos aprobados de 86,92 $ y 45 $, sin tope común decidido | El piloto. Hay que volver a estimarla: 152 extracciones en vez de 148, y el lote de compras |
 | 4 | Servidor, primer despliegue y Parte II | Sin precio | Bloque 12 (ADR-014) |
@@ -263,7 +261,7 @@ De la fase 6 del Bloque 9b (26/12/2026):
 - DNI sintéticos: no hay rango reservado y casi todos los números están expedidos. Documentar el riesgo residual en docs/03 y consultarlo con el abogado. Sube la prioridad de P-07.
 
 - OWASP 2026 (análisis general, 25/12/2026). La lista web vigente sigue siendo la de 2025; las de 2026 son la de aplicaciones LLM y la de agentes. Las dos tareas ya están en `docs/plan-verificacion-kapataz.md` (Fase 7): migrar la numeración de LLM en un solo PR (ADR-021, `traceability.py`, marcadores, nombres de pruebas y `docs/03`) y decidir si se adopta la de agentes (decide Borja).
-- Los ADR 014, 016 y 031 citan siete pruebas que aún no existen. Al escribirlas, ponerles ese nombre o corregir el ADR: `test_transporte.py` (ADR-014, Bloque 12), y en el Bloque 10 las cuatro de pagos (ADR-016) y las dos de la zona de superadministración (ADR-031). Los demás nombres se corrigieron el 25/12/2026 con la aprobación de Borja.
+- Los ADR 014 y 016 citan cinco pruebas que aún no existen. Al escribirlas, ponerles ese nombre o corregir el ADR: `test_transporte.py` (ADR-014, Bloque 12), y en el Bloque 10 las cuatro de pagos (ADR-016). Los demás nombres se corrigieron el 25/12/2026 con la aprobación de Borja.
 
 ## Después de la 1.0.0
 
@@ -371,7 +369,7 @@ Borja, 09/12/2026: todo lo que gaste dinero en la API de Claude se aplaza hasta 
     La guía del Bloque 4 hablaba de unos 90 $ de límite; está corregida a 70 $, con el aviso.
   - **fijar el percentil de RNF-04** (`docs/04-evaluacion-ia.md` §4.5 lo dejaba para el Bloque 6 y no se fijó; cierre parcial de ADR-005, `arquitecto-python`, 09/12/2026). Requisito previo de la campaña (Borja, 09/12/2026);
   - **la campaña mide `claude-opus-5-6`**, el modelo definitivo (Borja, 28/12/2026; ADR-005). El `effort` se vuelve a comparar entero: un nivel no significa lo mismo que en la 5.5;
-  - **escribir el modelo y el `effort`** en `platform_settings` de la base de datos de medida, con la orden de administración que llega en el Bloque 10 (ver su sección). Los fija el superadministrador, y hoy no hay ninguna orden que lo haga. Requisito previo de la campaña (mismo origen; Borja, 09/12/2026).
+  - **escribir el modelo y el `effort`** en `platform_settings` de la base de datos de medida, con `kapataz-admin activate-model` y `set effort_…` en `kapataz-operator` (ADR-031). Requisito previo de la campaña (mismo origen; Borja, 09/12/2026).
 - Lo que añade el Bloque 7 (15/12/2026): `proponer_presupuesto` y el prompt versión 3 solo se han probado con `FakeLlm`; y los arneses de búsqueda solo miden el histórico, así que falta medirla con los presupuestos de la app en el mismo índice (ADR-007, «Bloque 7»).
 - Lo que añade el Bloque 8: `proponer_factura`, `proponer_rectificativa` y `proponer_cobro` solo se han probado con `FakeLlm`. `proponer_factura` no lleva líneas adicionales ni garantía, ni `proponer_rectificativa` el motivo del IVA (ADR-018, fase 2.8b, 17/12/2026); si la campaña muestra que se piden a menudo, se valora añadirlos.
 - Lo que añade el Bloque 9b (propuesta 01, §7; `docs/04` §4.8): la extracción y la clasificación de los documentos de proveedor y de las fotos (RNF-06, RF-IN-02) y las preguntas de compras del agente (`buscar_proveedores`, `total_comprado`, `precio_de_coste`), solo probadas con `FakeLlm`.

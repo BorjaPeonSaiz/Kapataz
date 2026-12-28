@@ -49,6 +49,7 @@ from kapataz.application.ports.ingestion import DocumentInterpreterPort
 from kapataz.application.ports.llm import LlmPort
 from kapataz.application.ports.pdf_render import PdfRenderPort
 from kapataz.application.ports.persistence import DatabaseProbe, UnitOfWorkFactory
+from kapataz.application.ports.platform import PlatformOperator
 from kapataz.application.ports.pseudonymizer import PseudonymizerPort
 from kapataz.application.ports.purchases import PurchaseUnitOfWorkFactory
 from kapataz.application.ports.search import SearchPort
@@ -57,13 +58,12 @@ from kapataz.application.ports.speech import AudioStore, TranscriptionPort
 from kapataz.application.ports.structured_llm import AiSettingsPort, StructuredLlmPort
 from kapataz.application.ports.subscriptions import SubscriptionPort
 from kapataz.application.ports.suspicious_sources import SuspiciousSourcesPort
-from kapataz.application.services import AppServices
+from kapataz.application.services import AppServices, PlatformServices
 from kapataz.application.use_cases.accept_ai_notice import AcceptAiNotice
 from kapataz.application.use_cases.account_links import AccountLinkBuilder
 from kapataz.application.use_cases.account_space import GetSpaceStatus, SwitchAccountSpace
-from kapataz.application.use_cases.admin.create_courtesy_account import CreateCourtesyAccount
+from kapataz.application.use_cases.admin.platform_admins import SetUpPlatformAdmin
 from kapataz.application.use_cases.admin.reindex_account import ReindexAccount
-from kapataz.application.use_cases.admin.remove_second_factor import RemoveSecondFactor
 from kapataz.application.use_cases.admin.verify_billing_chain import VerifyBillingChain
 from kapataz.application.use_cases.authenticate_session import AuthenticateSession
 from kapataz.application.use_cases.catalog.archive_catalog_item import ArchiveCatalogItem
@@ -151,6 +151,17 @@ from kapataz.application.use_cases.pending_actions.invoice_proposals import (
     CreateInvoiceFromProposal,
     RegisterPaymentFromProposal,
 )
+from kapataz.application.use_cases.platform.access import (
+    AuthenticatePlatformSession,
+    ClosePlatformSession,
+    ConfirmPlatformCode,
+    OpenPlatformSession,
+    SessionChanges,
+)
+from kapataz.application.use_cases.platform.administer import AdministerPlatform
+from kapataz.application.use_cases.platform.administer_from_zone import AdministerFromZone
+from kapataz.application.use_cases.platform.check_newest_opus import CheckNewestOpus
+from kapataz.application.use_cases.platform.overview import ViewPlatform
 from kapataz.application.use_cases.prices.propose_quote_lines import ProposeQuoteLines
 from kapataz.application.use_cases.professional.get_professional import GetProfessional
 from kapataz.application.use_cases.professional.save_professional import SaveProfessional
@@ -196,7 +207,6 @@ from kapataz.application.use_cases.stream_chat_reply import StreamChatReply
 from kapataz.application.use_cases.verify_email import VerifyEmail
 from kapataz.domain.accounts.throttling import AuthLimits
 from kapataz.domain.aeat_limits import MAX_SYSTEM_VERSION_LENGTH
-from kapataz.domain.ai_usage.model import MonthlyTokenLimit
 from kapataz.domain.assistant.pending_action import PendingActionSigner
 from kapataz.domain.assistant.tools import ToolName
 from kapataz.domain.billing.billing_record import SystemInfo
@@ -212,6 +222,7 @@ from kapataz.infrastructure.fiscal.null_submission import NullBillingRecordSubmi
 from kapataz.infrastructure.llm.claude_chat import ClaudeLlm
 from kapataz.infrastructure.llm.claude_structured import ClaudeStructuredLlm
 from kapataz.infrastructure.llm.fake_llm import FakeLlm
+from kapataz.infrastructure.llm.model_catalog import ClaudeModelCatalog
 from kapataz.infrastructure.llm.pending_interpreter import PendingInterpreter
 from kapataz.infrastructure.logging.setup import configure_logging
 from kapataz.infrastructure.payments.fake_subscriptions import FakeSubscriptions
@@ -223,6 +234,7 @@ from kapataz.infrastructure.pdf.tesseract_ocr import TesseractOcr
 from kapataz.infrastructure.persistence.agent_store import PostgresAgentStore
 from kapataz.infrastructure.persistence.database import SqlDatabaseProbe, create_engine
 from kapataz.infrastructure.persistence.document_changes import PostgresDocumentChangeFeed
+from kapataz.infrastructure.persistence.platform_changes import SqlPlatformOperator
 from kapataz.infrastructure.persistence.platform_settings import SqlAiSettings
 from kapataz.infrastructure.persistence.suspicious_sources import SqlSuspiciousSources
 from kapataz.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWorkFactory
@@ -248,7 +260,7 @@ from kapataz.infrastructure.security.pending_action_signer import (
 )
 from kapataz.infrastructure.security.second_factor_codes import TotpSecondFactorCodes
 from kapataz.infrastructure.security.throttle_keys import HmacThrottleKeys
-from kapataz.infrastructure.settings import Settings, VoiceWorkerSettings
+from kapataz.infrastructure.settings import OperatorSettings, Settings, VoiceWorkerSettings
 from kapataz.infrastructure.speech.audio_store import TmpfsAudioStore
 from kapataz.infrastructure.speech.fake_transcription import FakeTranscription
 from kapataz.infrastructure.speech.vocabulary import load_trade_vocabulary
@@ -321,7 +333,7 @@ def build_services(
     invoice_book = GetInvoiceBook(uow_factory, clock)
     # El mismo tmpfs para subir y para borrar al cancelar (S9-02).
     voice_audio = audio_store or build_audio_store(settings)
-    monthly_usage = MonthlyUsageReader(uow_factory, clock, build_ai_usage_policy(settings))
+    monthly_usage = MonthlyUsageReader(uow_factory, clock, AiUsagePolicy())
     # Uno solo para entrar, verificar, registrarse y recuperar: cuentan juntos.
     throttle = AuthThrottle(
         uow_factory, HmacThrottleKeys(settings.secret_key.get_secret_value()), clock, auth_limits
@@ -330,9 +342,17 @@ def build_services(
     check = SecondFactorCheck(uow_factory, hasher, throttle, codes, clock)
     return AppServices(
         clock=clock,
-        register_account=RegisterAccount(
-            uow_factory, hasher, throttle, clock, settings.registration_policy
+        platform=PlatformServices(
+            open_session=OpenPlatformSession(uow_factory, hasher, throttle, codes, clock),
+            authenticate_session=AuthenticatePlatformSession(uow_factory, clock),
+            close_session=ClosePlatformSession(uow_factory),
+            administer=AdministerFromZone(
+                AdministerPlatform(SessionChanges(uow_factory), hasher),
+                ConfirmPlatformCode(uow_factory, throttle, codes, clock),
+            ),
+            view=ViewPlatform(uow_factory, clock),
         ),
+        register_account=RegisterAccount(uow_factory, hasher, throttle, clock),
         verify_email=VerifyEmail(uow_factory, hasher, throttle, clock),
         request_password_reset=RequestPasswordReset(uow_factory, throttle, clock),
         reset_password=ResetPassword(uow_factory, hasher, throttle, clock),
@@ -542,21 +562,10 @@ def build_chat_metering(
                 GuardedBinder(UnmeteredBinder(), breaker), ChatAdmissionGate(breaker=breaker)
             )
         case "claude":
-            meter = AiUsageMeter(uow_factory, clock, build_ai_usage_policy(settings), ai_settings)
+            meter = AiUsageMeter(uow_factory, clock, AiUsagePolicy(), ai_settings)
             return ChatMetering(
                 GuardedBinder(meter, breaker), ChatAdmissionGate(breaker=breaker, meter=meter)
             )
-
-
-def build_ai_usage_policy(settings: Settings) -> AiUsagePolicy:
-    """El límite mensual de IA de cada cuenta y el tope global (ADR-028).
-
-    El mismo para contar y para avisar, en el chat y en la ingesta.
-    """
-    return AiUsagePolicy(
-        limit=MonthlyTokenLimit(settings.ai_monthly_token_limit),
-        global_limit=MonthlyTokenLimit(settings.ai_global_monthly_token_limit),
-    )
 
 
 def build_llm(settings: Settings, ai_settings: AiSettingsPort) -> LlmPort:
@@ -604,11 +613,15 @@ def build_pending_action_signer(settings: Settings) -> PendingActionSigner:
 def build_second_factor_codes(settings: Settings) -> TotpSecondFactorCodes:
     """El segundo factor, con su clave propia (K5, ADR-025).
 
-    En producción es obligatoria (``Settings``). En local, sin ella, sale de
-    ``SECRET_KEY`` con otra etiqueta: una aleatoria dejaría fuera, al
+    En producción es obligatoria aquí y no en ``Settings``: el worker y las
+    herramientas no la usan ni la reciben (S10-36). En local, sin ella, sale
+    de ``SECRET_KEY`` con otra etiqueta: una aleatoria dejaría fuera, al
     reiniciar, a quien lo tuviera activado.
     """
     if settings.second_factor_key is None:
+        if settings.is_production:
+            msg = "En producción SECOND_FACTOR_KEY es obligatoria en la api (ADR-025)."
+            raise ValueError(msg)
         _log.warning("clave_del_segundo_factor_local")
         return TotpSecondFactorCodes(f"local:{settings.secret_key.get_secret_value()}")
     return TotpSecondFactorCodes(settings.second_factor_key.get_secret_value())
@@ -743,12 +756,11 @@ def build_container(settings: Settings) -> Container:
 
 @dataclass(frozen=True, slots=True)
 class AdminContainer:
-    """Casos de uso de ``kapataz-admin``, fuera de ``AppServices``: la API no los ve (S3-09)."""
+    """Lo que hace ``kapataz-admin`` con el rol de la app, en ``kapataz-tools`` (S3-09)."""
 
-    create_courtesy_account: CreateCourtesyAccount
     reindex_account: ReindexAccount
     verify_billing_chain: VerifyBillingChain
-    remove_second_factor: RemoveSecondFactor
+    view_platform: ViewPlatform
     engine: AsyncEngine
 
     async def aclose(self) -> None:
@@ -760,9 +772,6 @@ def build_admin_container(settings: Settings) -> AdminContainer:
     uow_factory = SqlAlchemyUnitOfWorkFactory(engine)
     embeddings = build_embeddings(settings)
     return AdminContainer(
-        create_courtesy_account=CreateCourtesyAccount(
-            uow_factory, Argon2PasswordHasher(), SystemClock()
-        ),
         reindex_account=ReindexAccount(
             uow_factory,
             IndexHistoricalDocument(uow_factory, embeddings),
@@ -770,7 +779,36 @@ def build_admin_container(settings: Settings) -> AdminContainer:
             IndexInvoice(uow_factory, embeddings),
         ),
         verify_billing_chain=VerifyBillingChain(uow_factory, SystemClock()),
-        remove_second_factor=RemoveSecondFactor(uow_factory),
+        view_platform=ViewPlatform(uow_factory, SystemClock()),
+        engine=engine,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class OperatorContainer:
+    """Lo que hace ``kapataz-admin`` como «servidor», en ``kapataz-operator`` (K28, ADR-031).
+
+    Con el rol ``kapataz_operator``, que solo puede ejecutar sus funciones.
+    """
+
+    administer: AdministerPlatform
+    operator: PlatformOperator
+    set_up_admin: SetUpPlatformAdmin
+    engine: AsyncEngine
+
+    async def aclose(self) -> None:
+        await self.engine.dispose()
+
+
+def build_operator_container(settings: OperatorSettings) -> OperatorContainer:
+    engine = create_engine(settings.database_url)
+    operator = SqlPlatformOperator(engine)
+    hasher = Argon2PasswordHasher()
+    codes = TotpSecondFactorCodes(settings.second_factor_key.get_secret_value())
+    return OperatorContainer(
+        administer=AdministerPlatform(operator, hasher),
+        operator=operator,
+        set_up_admin=SetUpPlatformAdmin(operator, hasher, codes, SystemClock()),
         engine=engine,
     )
 
@@ -818,7 +856,7 @@ def build_interpreter(
     # límite mensual, comprobado antes de enviarla (ADR-028). Si la ruta no
     # tiene modelo, no se reserva nada.
     ai_settings = SqlAiSettings(engine)
-    meter = AiUsageMeter(uow_factory, clock, build_ai_usage_policy(settings), ai_settings)
+    meter = AiUsageMeter(uow_factory, clock, AiUsagePolicy(), ai_settings)
     return MeteredInterpreter(
         ClaudeStructuredLlm(settings.anthropic_api_key, ai_settings),
         meter,
@@ -837,6 +875,15 @@ def build_ingest_document(
         build_interpreter(settings, engine, uow_factory),
         photos=PillowPhotoConverter(),
     )
+
+
+def build_check_newest_opus(
+    settings: Settings, uow_factory: UnitOfWorkFactory
+) -> CheckNewestOpus | None:
+    """El aviso de un Opus nuevo (ADR-005). Sin clave de la API no se pregunta nada."""
+    if settings.anthropic_api_key is None:
+        return None
+    return CheckNewestOpus(uow_factory, ClaudeModelCatalog(settings.anthropic_api_key))
 
 
 async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEARTBEAT_FILE) -> None:
@@ -862,6 +909,9 @@ async def run_worker_process(settings: Settings, *, heartbeat_path: Path = HEART
             sweep_photos=SweepOrphanPhotos(storage, SystemClock()),
             send_email=build_send_account_email(settings, SqlAlchemyUnitOfWorkFactory(engine)),
             purge_access=PurgeAccessData(SqlAlchemyUnitOfWorkFactory(engine), SystemClock()),
+            check_newest_opus=build_check_newest_opus(
+                settings, SqlAlchemyUnitOfWorkFactory(engine)
+            ),
         )
     finally:
         await engine.dispose()

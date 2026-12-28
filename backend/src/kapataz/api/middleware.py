@@ -183,10 +183,21 @@ class CsrfMiddleware:
     El token va firmado con ``SECRET_KEY`` y ligado a la cookie de sesión que
     llega (F-07): alguien que pueda fijar cookies en el dominio no puede
     inventarse uno válido ni colar el de su propia sesión.
+
+    ``also_valid`` es el de la zona de superadministración, ligado a su sesión. Sin
+    él se responde lo mismo en todo ``/api``, exista la ruta o no (K8).
     """
 
-    def __init__(self, app: ASGIApp, *, tokens: CsrfTokens, cookies: AuthCookies) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        tokens: CsrfTokens,
+        cookies: AuthCookies,
+        also_valid: Callable[[Request], bool] = lambda _request: False,
+    ) -> None:
         self.app = app
+        self._also_valid = also_valid
         self._tokens = tokens
         self._cookies = cookies
 
@@ -200,7 +211,7 @@ class CsrfMiddleware:
             cookie = self._cookies.csrf_token(request.cookies)
             header = request.headers.get(CSRF_HEADER)
             session = self._cookies.session_token(request.cookies)
-            if not self._tokens.matches(cookie, header, session):
+            if not self._tokens.matches(cookie, header, session) and not self._also_valid(request):
                 slug, title = CSRF_INVALID
                 await _send_problem(send, 403, slug, title)
                 return

@@ -1,4 +1,5 @@
-"""Borrado de las peticiones de acceso y los contadores que ya no sirven (ADR-025, RNF-01)."""
+"""Borrado de lo que ya no sirve del acceso: peticiones, contadores y sesiones de plataforma
+(ADR-025, ADR-031, RNF-01)."""
 
 from dataclasses import dataclass
 from datetime import timedelta
@@ -29,5 +30,6 @@ class PurgeAccessData:
         async with self._uow_factory() as uow:
             requests = await uow.accounts.purge_access_requests(now - ACCESS_REQUEST_RETENTION)
             counters = await uow.auth_throttles.purge(now - THROTTLE_RETENTION)
+            await uow.platform.purge_sessions(now)
             await uow.commit()
         return PurgedAccessData(requests=requests, counters=counters)
