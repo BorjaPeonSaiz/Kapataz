@@ -2,6 +2,7 @@
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-11-12
+- **Modificado:** 2026-12-28. Se acepta la retención de 30 días, que exige `claude-opus-5-6` (aprobado por Borja; ADR-005). La retención cero deja de ser un requisito.
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RN-11, RNF-01, RNF-17. ADR relacionados: ADR-005 (Claude como LLM), ADR-010 (el PDF no sale hacia Claude), ADR-011 (el audio no sale hacia terceros), ADR-030 (seudonimización antes de Claude).
 
@@ -42,7 +43,7 @@ Se elige la **opción 1**.
 - La entidad que contrata con clientes del Espacio Económico Europeo es **Anthropic Ireland, Limited**. Es la que se nombra como subencargado en los contratos con los autónomos.
 - El contrato de tratamiento de Anthropic forma parte de sus condiciones comerciales. Incluye cláusulas contractuales tipo, módulos 2 y 3, regidas por la ley irlandesa. Su soporte confirmó por escrito, en noviembre de 2026, que el módulo 3 cubre nuestro papel de encargado.
 - Anthropic no está adherida al Marco de Privacidad UE-EE. UU. Su soporte lo confirmó por escrito en noviembre de 2026. La transferencia a Estados Unidos se apoya solo en las cláusulas tipo, más una evaluación de impacto de la transferencia.
-- Retención de la API: entradas y salidas se borran en 30 días. Lo marcado por seguridad se guarda hasta 2 años, y las puntuaciones de clasificación, hasta 7. Se pedirá la retención cero.
+- Retención de la API: entradas y salidas se borran en 30 días. Lo marcado por seguridad se guarda hasta 2 años, y las puntuaciones de clasificación, hasta 7. Borja aceptó los 30 días el 28/12/2026: los exige `claude-opus-5-6`, salvo autorización expresa de Anthropic.
 - Los datos se almacenan en Estados Unidos. No hay tratamiento solo en la UE: `inference_geo` admite `us` y `global`.
 - Solo se usa la Messages API. Ni Files API, ni Batch API, ni ejecución de código: guardan datos aunque haya retención cero.
 
@@ -58,8 +59,8 @@ Nada de esto cambia el principio de RN-11: si la seudonimización falla, la peti
 
 **Negativas y cómo se mitigan**
 
-- Los datos van a Estados Unidos sin decisión de adecuación para Anthropic. Mitigación: seudonimización previa (ADR-030), solo texto, cláusulas tipo, evaluación de la transferencia y retención cero.
-- Hasta 30 días de retención mientras no haya retención cero, y hasta 2 años si algo se marca por seguridad, incluso con retención cero. Mitigación: lo que se marca ya está seudonimizado. Se explica en la política de privacidad.
+- Los datos van a Estados Unidos sin decisión de adecuación para Anthropic. Mitigación: seudonimización previa (ADR-030), solo texto, cláusulas tipo y evaluación de la transferencia.
+- 30 días de retención, y hasta 2 años si algo se marca por seguridad. Mitigación: todo lo que se envía ya está seudonimizado. Se explica en la política de privacidad.
 - El contrato de tratamiento da 15 días para oponerse a un subencargado nuevo, pero no fija el canal del aviso. Mitigación: suscribirse al canal de novedades del centro de confianza de Anthropic y mantener al día el email de la cuenta de la API, hasta que su equipo de privacidad confirme el canal. Nuestro plazo para avisar a los autónomos debe caber dentro de esos 15 días.
 - Con salidas estructuradas o herramientas con `strict: true`, Anthropic guarda el esquema JSON hasta 24 horas, también con retención cero. Mitigación: los esquemas de herramientas son fijos y nunca llevan datos de clientes.
 - Dependemos de que Anthropic nos dé la información para la evaluación de la transferencia. Mitigación: no se usan datos reales hasta tenerla (ver «Pendiente antes de usar datos reales»).
@@ -68,8 +69,8 @@ Nada de esto cambia el principio de RN-11: si la seudonimización falla, la peti
 
 - Que Anthropic ofrezca almacenamiento o inferencia solo en la UE.
 - Que Anthropic se adhiera al Marco de Privacidad, o que este caiga.
-- Que la retención cero no se conceda.
-- Que el superadministrador quiera usar un «Covered Model» (Claude Fable o Claude Mythos): exigen 30 días de retención y no admiten retención cero salvo autorización expresa de Anthropic. `claude-opus-5-5` no está en esa lista.
+- Que el abogado o un cliente exijan que Anthropic no guarde nada: habría que pedir la autorización para `claude-opus-5-6` o volver a `claude-opus-5-5`, que admite la retención cero.
+- Que el superadministrador quiera usar un «Covered Model» (Claude Fable o Claude Mythos): exigen 30 días de retención y no admiten retención cero salvo autorización expresa de Anthropic, igual que `claude-opus-5-6`, pero cuestan más.
 - Que el abogado o la AEPD lean de otra forma el carácter personal de los datos seudonimizados.
 - Que un modelo autoalojado alcance la calidad necesaria a un coste asumible.
 
@@ -106,15 +107,16 @@ Leyenda: **Confirmado**, **Cambiado** (dato nuevo o matiz) o **No verificable** 
 | Aviso de subencargados nuevos | 15 días para oponerse; canal sin confirmar | **Confirmado.** Sección C.3: aviso razonable y 15 días; no fija el canal. Las condiciones comerciales (M.2) permiten comunicar por email, por el panel o publicando en su web | https://www.anthropic.com/legal/data-processing-addendum y https://www.anthropic.com/legal/commercial-terms |
 | Lista de subencargados | En el centro de confianza | **No verificable** automáticamente: la página es dinámica. El contrato de tratamiento remite a `anthropic.com/subprocessors`, que redirige al centro de confianza. Hay que revisarla a mano | https://trust.anthropic.com/subprocessors |
 | Borrado al terminar el contrato | No lo recoge el plan | **Dato nuevo.** Sección H.1: devolución o borrado en 30 días desde el fin del contrato, salvo obligación legal, disputa o uso dañino | https://www.anthropic.com/legal/data-processing-addendum |
+| Retención de `claude-opus-5-6` (28/12/2026) | No lo recoge el plan | **Dato nuevo.** Es un «Covered Model»: exige 30 días de retención, salvo que Anthropic admita a la organización. Una cuenta con la retención estándar ya lo cumple | https://platform.claude.com/docs/en/manage-claude/api-and-data-retention |
 
 Ningún dato contradice la decisión. Los matices nuevos se recogen en «Consecuencias».
 
 ## Pendiente antes de usar datos reales
 
-- [ ] **Retención cero:** solicitada al equipo de ventas en noviembre de 2026. Sin respuesta.
+- [ ] **Retención de 30 días** en la política de privacidad, revisada por el abogado. Sustituye a la retención cero, solicitada en noviembre de 2026 y sin respuesta: ya no se espera. Al abogado se le dijo que se había pedido: hay que contarle el cambio.
 - [ ] **Canal de aviso de subencargados nuevos:** a confirmar con su equipo de privacidad. Mientras tanto, suscribirse al canal de novedades del centro de confianza y mantener al día el email de la cuenta.
 - [ ] **Información para la evaluación de impacto de la transferencia** (sección I.4 del contrato de tratamiento): solicitada. Debe aclarar cómo se cubre la transferencia de Anthropic Ireland a Anthropic, PBC.
-- [ ] **Cuenta de la API:** crearla con el email de la empresa. No se puede cambiar después, y la retención cero se concede a esa organización concreta.
+- [ ] **Cuenta de la API:** crearla con el email de la empresa. No se puede cambiar después.
 - [x] **Condiciones:** Borja revisó y aceptó el 12/11/2026 las condiciones comerciales y el contrato de tratamiento tal como se contrastan en este ADR, incluidas dos novedades frente al plan: Claude Fable y Mythos no admiten retención cero, y al terminar el contrato Anthropic devuelve o borra los datos en 30 días. Al crear la cuenta de la API se acepta la versión vigente; si ha cambiado desde esa fecha, se vuelve a revisar.
 - [ ] **Lista de subencargados:** revisarla a mano en el centro de confianza y guardar una copia con fecha.
 - [ ] **Revisión del abogado:** contrato de encargo con los autónomos, lista de subencargados, evaluación de la transferencia y lectura del carácter personal de los datos seudonimizados. Guardar las respuestas escritas del soporte como prueba.

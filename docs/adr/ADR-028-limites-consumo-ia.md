@@ -14,7 +14,7 @@
 
 ## Contexto
 
-Claude va incluido en la cuota mensual y la clave de la API es de KodigoLab (ADR-005). Cada consulta, clasificación y extracción cuesta dinero, y todas usan `claude-opus-5-5`. Una cuenta abusiva, un bucle de herramientas o un error de programación pueden disparar la factura de Anthropic por encima de lo que se cobra (OWASP LLM10).
+Claude va incluido en la cuota mensual y la clave de la API es de KodigoLab (ADR-005). Cada consulta, clasificación y extracción cuesta dinero, y todas usan `claude-opus-5-6`. Una cuenta abusiva, un bucle de herramientas o un error de programación pueden disparar la factura de Anthropic por encima de lo que se cobra (OWASP LLM10).
 
 RF-UC-01 exige un límite mensual de uso de IA por cuenta, incluido en la cuota, y que el usuario vea su consumo. RF-UC-02 dice que al alcanzarlo la IA se pausa con un aviso y el resto de la app sigue funcionando. RF-SA-03 da al superadministrador el control de los límites por cuenta y del tope global de gasto. El primer paso del flujo del agente es comprobar el límite (§4.6).
 
@@ -62,7 +62,7 @@ Opción 3.
 
 ## Pendiente para cerrar
 
-Se decide en el Bloque 6 (desde el 09/12/2026, los valores se confirman en la campaña de evaluación de pago; ver «Cierre en el Bloque 6») con el coste medido en la evaluación de `claude-opus-5-5` (coste por consulta, por documento y por cuenta típica al mes, frente al precio de la cuota):
+Se decide en el Bloque 6 (desde el 09/12/2026, los valores se confirman en la campaña de evaluación de pago; ver «Cierre en el Bloque 6») con el coste medido en la evaluación de `claude-opus-5-6` (coste por consulta, por documento y por cuenta típica al mes, frente al precio de la cuota):
 
 - **Unidad del límite:** tokens, coste en euros o una unidad propia que vea el usuario.
 - **Valores:** límite mensual por cuenta y tope global de gasto. El plan no da cifras.
@@ -86,7 +86,7 @@ Se decide en el Bloque 6 (desde el 09/12/2026, los valores se confirman en la ca
 
 Aprobadas en la fase 2.3 del Bloque 6. Concretan la decisión sin cerrarla: los valores definitivos se fijan en la fase 4, con el coste medido en la evaluación de pago.
 
-- **Tope global, valor provisional:** 25 millones de tokens de entrada equivalentes al mes (la unidad ponderada del límite de cada cuenta), unos 100 $ al precio de entrada de `claude-opus-5-5`. Vive en la configuración (`AI_GLOBAL_MONTHLY_TOKEN_LIMIT`) hasta que pase a `platform_settings` en el Bloque 10, con el límite de cada cuenta (RF-SA-03).
+- **Tope global, valor provisional:** 25 millones de tokens de entrada equivalentes al mes (la unidad ponderada del límite de cada cuenta), unos 100 $ al precio de entrada de `claude-opus-5-6`. Vive en la configuración (`AI_GLOBAL_MONTHLY_TOKEN_LIMIT`) hasta que pase a `platform_settings` en el Bloque 10, con el límite de cada cuenta (RF-SA-03).
 - **Qué ve el usuario con el tope global alcanzado:** el chat responde con el error `unavailable` («El asistente no está disponible ahora. Inténtalo más tarde.»), no con `limit_reached`, porque el usuario no ha gastado su límite. El evento `usage` tampoco lo da por alcanzado: `limit_reached` es solo el de la cuenta. No cambian el contrato SSE ni el OpenAPI. Por dentro es `GlobalLimitReachedError`, una clase de límite alcanzado: no se llama al modelo, el interruptor no lo cuenta como fallo y la traza del turno queda en `limite`. Se registra como alerta de la plataforma, sin la cuenta ni cifras.
 - **Lo mismo en la ingesta:** con el tope global alcanzado, el documento queda en `ai_unavailable` («la IA no está disponible ahora mismo») y no en `ai_limit_reached`. Se trata como una caída del modelo: la cola lo repite con espera hasta su número máximo de intentos, sin llamar a Claude ni contar uso, y después el usuario puede reintentarlo a mano. El límite de la cuenta se comprueba antes y, si también se ha alcanzado, manda.
 - **El tope global no bloquea entre cuentas:** cada petición suma lo consumido y lo reservado por todas las cuentas, pero no espera a las demás, porque eso pondría en fila todas las peticiones de la plataforma. Dos cuentas a la vez cerca del tope pueden pasar las dos; el exceso queda acotado por lo que reservan las peticiones simultáneas. La segunda barrera es el límite de gasto del espacio de trabajo en la consola de Anthropic, que se fija antes del despliegue (Bloque 12).

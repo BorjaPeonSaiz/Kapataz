@@ -92,8 +92,8 @@ class CostWeights:
     El límite se cuenta en **tokens de entrada equivalentes** (Borja,
     04/12/2026: «límite por coste ponderado»): una petición cuesta lo que
     costarían sus tokens si todos fueran de entrada. Los pesos por defecto
-    son los de ``claude-opus-5-5`` en la página de precios de Anthropic
-    (04/12/2026): entrada 4 $/MTok (100), salida 20 $ (500), escritura de la
+    son los de ``claude-opus-5-6`` en la página de precios de Anthropic
+    (28/12/2026): entrada 4 $/MTok (100), salida 20 $ (500), escritura de la
     caché de 5 minutos 5 $ (125) y lectura de la caché 0,20 $ (5). Enteros
     para no usar ``float`` y redondeo hacia arriba.
     """

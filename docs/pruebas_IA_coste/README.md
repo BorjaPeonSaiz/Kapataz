@@ -81,7 +81,7 @@ Después:
 3. El script hace esto solo:
    1. comprueba Docker, la imagen de pruebas y que no haya cambios sin confirmar;
    2. crea una base de datos de evaluación desechable, aparte de la tuya de desarrollo, y le aplica las migraciones;
-   3. fija el modelo `claude-opus-5-5` con `effort` medium, como haría el superadministrador;
+   3. fija el modelo `claude-opus-5-6` con `effort` medium, como haría el superadministrador;
    4. te pide la clave. **Pega la del espacio de trabajo de evaluación cuando salga «Clave de la API de evaluación» y pulsa Intro** (no se verá nada al pegar);
    5. lanza los 5 documentos. Antes de la primera llamada, la evaluación consulta el registro de gasto y apunta su reserva de 2 $ (`backend\runs` se monta con escritura en el contenedor).
 4. Cuando termine verás «5/5 Hecho». **No cierres la ventana.**

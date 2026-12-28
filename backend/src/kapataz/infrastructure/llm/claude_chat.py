@@ -9,31 +9,33 @@ SDK fijado en ``uv.lock`` (``anthropic`` 2.13.0, ``messages.stream``):
   terminado bien, para que nadie ejecute una llamada de una respuesta que
   acaba rechazada o cortada.
 - **Pensamiento adaptativo** con ``thinking: {type: adaptive, display: omitted}``.
-  En ``claude-opus-5-5`` ya está activo y ``omitted`` es su valor por
+  En ``claude-opus-5-6`` ya está activo y ``omitted`` es su valor por
   defecto; se envía explícito para que no cambie con el modelo que fije el
   superadministrador. Con ``omitted`` no se transmite el texto del
   pensamiento, solo su firma: el primer texto llega antes y no se muestra
   nunca al usuario.
 - **``effort`` explícito** en ``output_config.effort``, con el modelo, leídos
   de ``platform_settings`` (``AiSettingsPort``). Sin ``temperature`` y sin
-  ``tool_choice`` (``auto`` por defecto): ``claude-opus-5-5`` no admite forzar
+  ``tool_choice`` (``auto`` por defecto): ``claude-opus-5-6`` no admite forzar
   una herramienta. Cada herramienta va con ``strict: true``.
 - **Prompt caching** con ``cache_control`` en el último bloque del sistema: el
   prefijo cacheado son las herramientas y el sistema, en ese orden, iguales
-  para todas las cuentas (ADR-028). Mínimo cacheable de ``claude-opus-5-5``:
+  para todas las cuentas (ADR-028). Mínimo cacheable de ``claude-opus-5-6``:
   512 tokens. El ``effort`` de la ruta es fijo, así que no invalida la caché.
 - **Bloques del modelo dentro del turno** (excepción de ADR-030): la respuesta
   con llamadas a herramientas vuelve completa y sin cambios en la iteración
   siguiente (pensamiento con firma, ``redacted_thinking``, texto y
   ``tool_use``), como exige la API. Se guarda en un ``ModelTurn`` que solo
-  crea este adaptador.
+  crea este adaptador. Dentro del turno solo se añade: ``claude-opus-5-6``
+  devuelve 400 si cambian el sistema, las herramientas o un mensaje anterior.
 - **``stop_reason``** se comprueba antes de entregar nada que no sea texto:
   ``end_turn`` y ``tool_use`` terminan bien; ``refusal`` es
   ``LlmRefusalError`` (lo ya emitido se descarta, según la documentación);
   ``max_tokens`` y ``model_context_window_exceeded`` son
   ``LlmInvalidOutputError`` cortado; ``pause_turn`` solo aparece con
-  herramientas de servidor, que no se usan, y ``stop_sequence`` sin
-  secuencias de parada, así que los dos son ``LlmInvalidOutputError``.
+  herramientas de servidor, que no se usan, ``stop_sequence`` sin
+  secuencias de parada y ``schema_enforcement_failed`` cuando una llamada no
+  cumple su esquema, así que los tres son ``LlmInvalidOutputError``.
 - **No se usa el fallback de modelo** del servidor: el modelo solo lo elige el
   superadministrador (RF-SA-02).
 

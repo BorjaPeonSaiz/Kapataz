@@ -87,7 +87,7 @@ from kapataz.domain.documents.source_document import (
     SourceDocument,
 )
 
-# Tope de salida, con el pensamiento adaptativo incluido (claude-opus-5-5 no
+# Tope de salida, con el pensamiento adaptativo incluido (claude-opus-5-6 no
 # lo deja apagar). La clasificación devuelve tres campos; una extracción de
 # dos páginas con veinte líneas ronda los 3000 tokens de JSON.
 CLASSIFICATION_MAX_TOKENS: Final = 4_000

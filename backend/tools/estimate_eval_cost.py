@@ -31,7 +31,7 @@ que forma parte del prefijo); en el pesimista, no.
 
 **Salida.** El JSON que devolvería el modelo, construido desde la verdad de
 referencia con el esquema real, más el pensamiento adaptativo, que no se puede
-apagar en ``claude-opus-5-5`` y se cobra como salida. La documentación no da
+apagar en ``claude-opus-5-6`` y se cobra como salida. La documentación no da
 cifras por nivel de ``effort``: ``THINKING`` son supuestos explícitos, central
 y pesimista, por ruta y nivel. La primera ejecución de pago los sustituye por
 el uso real (``usage`` de la API, que guarda ``RecordingLlm``).
@@ -126,6 +126,16 @@ PRICING_SOURCE: Final = "https://platform.claude.com/docs/en/about-claude/pricin
 # Una entrada por modelo y fecha de comprobación. ClaudeStructuredLlm usa la
 # caché de 5 minutos (cache_control «ephemeral» sin ttl).
 PRICES: Final[Mapping[str, ModelPrices]] = {
+    "claude-opus-5-6": ModelPrices(
+        model="claude-opus-5-6",
+        input=Decimal(4),
+        cache_write_5m=Decimal(5),
+        cache_write_1h=Decimal(8),
+        cache_read=Decimal("0.20"),
+        output=Decimal(20),
+        checked_on="2026-12-28",
+        source=PRICING_SOURCE,
+    ),
     "claude-opus-5-5": ModelPrices(
         model="claude-opus-5-5",
         input=Decimal(4),
@@ -249,8 +259,8 @@ PROSE_CHARS_PER_TOKEN: Final = {"central": 2.3, "pesimista": 1.7}
 DATA_CHARS_PER_TOKEN: Final = {"central": 2.0, "pesimista": 1.7}
 # Prompt de sistema que inyecta la API para la salida estructurada: sin cifra oficial.
 FORMAT_OVERHEAD: Final = {"central": 150, "pesimista": 400}
-# Mínimo de tokens para que un prefijo entre en caché en claude-opus-5-5
-# (documentación de prompt caching del 28/11/2026). Por debajo, no se cachea y no avisa.
+# Mínimo de tokens para que un prefijo entre en caché en claude-opus-5-6
+# (documentación de prompt caching del 28/12/2026). Por debajo, no se cachea y no avisa.
 MIN_CACHEABLE_TOKENS: Final = 512
 EFFORTS: Final = ("low", "medium", "high", "xhigh")
 # Pensamiento adaptativo por llamada (tokens de salida), central y pesimista.
@@ -781,7 +791,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--skip-ocr", action="store_true", help="omite los PDF escaneados")
     parser.add_argument("--json", type=Path, help="fichero JSON con el informe y el detalle")
-    parser.add_argument("--model", default="claude-opus-5-5", help="modelo de la tabla de precios")
+    parser.add_argument("--model", default="claude-opus-5-6", help="modelo de la tabla de precios")
     parser.add_argument(
         "--agent", type=Path, help="estima el agente (§4.4) con este cases.json, sin leer PDF"
     )

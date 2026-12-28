@@ -4,6 +4,7 @@
 - **Fecha:** 2026-11-12
 - **Modificado:** 2026-12-09 (cierre parcial). Borja aplaza todo lo que gasta dinero (09/12/2026). El Bloque 6 cierra lo que no necesita la evaluación con Claude real; el `effort` de cada ruta y los umbrales esperan a la campaña de evaluación de pago. Ver «Cierre en el Bloque 6».
 - **Modificado:** 2026-12-09 (aceptado). Borja lo acepta; la campaña de evaluación de pago lo confirma con datos (`docs/adr/README.md`). Ver «Cierre en el Bloque 6».
+- **Modificado:** 2026-12-28. El modelo pasa a `claude-opus-5-6` y se avisa de cada Opus nuevo (aprobado por Borja). Ver «Último Opus, con aviso».
 - **Decide:** arquitecto-python (aprueba: Borja)
 - **Requisitos relacionados:** RF-SA-02, RF-SA-06, RF-UC-01, RF-UC-02, RN-02, RN-11, RNF-01, RNF-04, RNF-06, RNF-07, RNF-08
 - **Se cierra en:** Bloque 6, en lo que no necesita Claude real (cierre parcial y aceptación el 09/12/2026, ver «Cierre en el Bloque 6»). Se confirma con datos en la campaña de evaluación de pago (fase 6 del Bloque 4 y fase 3 del Bloque 6), antes de la 1.0.0: el `effort` y los umbrales.
@@ -39,7 +40,7 @@ El modelo no calcula importes (RN-02), no transcribe audio (ADR-011) y no genera
 
 Opción 1.
 
-- Todas las cuentas y todas las rutas usan `claude-opus-5-5`. Los clientes no tienen ningún ajuste de modelo.
+- Todas las cuentas y todas las rutas usan `claude-opus-5-6` (hasta el 28/12/2026, `claude-opus-5-5`). Los clientes no tienen ningún ajuste de modelo.
 - El modelo y el `effort` por ruta se leen de `platform_settings`; nunca se fijan en el código. Solo el superadministrador los cambia, para toda la plataforma (RF-SA-02), y el cambio queda registrado (RF-SA-06).
 - Se usa el SDK oficial `anthropic`, solo dentro del adaptador `ClaudeLlm`. La clave solo existe en el servidor.
 - Según el plan, este modelo no admite `temperature` ni forzar una herramienta con `tool_choice`: se usa `auto`, `strict: true` en las herramientas y un `effort` explícito. Antes de usar un parámetro se comprueba en la documentación oficial vigente.
@@ -69,7 +70,7 @@ Se cierra en el Bloque 6 con datos de `evals/` (desde el 09/12/2026, lo que nece
   - Que la evaluación no alcance RNF-06 o RNF-07 tras dos iteraciones.
   - Que el coste por consulta no quepa en la cuota.
   - Un cambio en las condiciones de tratamiento de Anthropic o la retirada del modelo.
-  - Que se quiera pasar a Claude Fable o Claude Mythos: son «Covered Models», exigen 30 días de retención y no admiten retención cero salvo autorización expresa de Anthropic (ADR-029). `claude-opus-5-5` sí la admite.
+  - Que se quiera pasar a Claude Fable o Claude Mythos: son «Covered Models», exigen 30 días de retención y no admiten retención cero salvo autorización expresa de Anthropic (ADR-029). `claude-opus-5-6` exige lo mismo, y Borja lo aceptó el 28/12/2026.
 
 ## Verificación
 
@@ -120,7 +121,7 @@ Todo está en `docs/pendientes.md`, en las dos excepciones aprobadas de evaluaci
   La clasificación y la extracción, con el barrido del tramo 1 de la fase 6 del Bloque 4; el chat, con el piloto y la ejecución de `tools/measure_agent.py`. El `effort` elegido se escribe en `platform_settings`.
 - **Umbrales con el `effort` elegido:** RNF-07 (selección de herramienta ≥ 90 %, y ≥ 90 % en las ambiguas, sin datos y fiscales por separado), RNF-04 (primera respuesta visible < 3 s y completa < 15 s) y RNF-06 en la extracción.
 - **Coste medio por consulta y por documento,** que fija los valores de ADR-028.
-- **Dependencia externa:** las condiciones de ADR-029 (retención cero, aviso de subencargados y evaluación de la transferencia) antes de usar datos reales. Es un pendiente de terceros, no de la campaña.
+- **Dependencia externa:** las condiciones de ADR-029 (retención en la política de privacidad, aviso de subencargados y evaluación de la transferencia) antes de usar datos reales. Es un pendiente de terceros, no de la campaña.
 
 Requisitos previos de la campaña, sin datos de pago (Borja, 09/12/2026):
 
@@ -128,3 +129,18 @@ Requisitos previos de la campaña, sin datos de pago (Borja, 09/12/2026):
 - **Escritura del modelo y el `effort` en `platform_settings`.** Los fija el superadministrador, y su zona y el registro de cambios (RF-SA-06) llegan en el Bloque 10. La orden de administración que los escribe llega con el Bloque 10, que también pasa los límites de ADR-028 a `platform_settings`; la campaña la usa en su base de datos de medida.
 
 **Estado:** aceptado (Borja, 09/12/2026). Se confirma con datos en la campaña de evaluación de pago: el `effort` de cada ruta y los umbrales. Si no se alcanzan, se aplica «Qué haría reconsiderarla».
+
+## Último Opus, con aviso (28/12/2026)
+
+Borja decidió el 28/12/2026 que la app use siempre el último Opus. No cambia la opción elegida ni RF-SA-02: el modelo lo sigue cambiando solo el superadministrador.
+
+- **`claude-opus-5-6` sustituye a `claude-opus-5-5`,** con los mismos precios (4 $ y 20 $ por millón de tokens; 5 $ la escritura en caché de 5 minutos y 0,20 $ su lectura; página oficial, 28/12/2026). Los pesos de ADR-028 no cambian.
+- **Retención de 30 días.** Este modelo la exige, salvo autorización expresa de Anthropic. Borja la aceptó el mismo día (ADR-029).
+- **Lo que cambia en la API y ya cumple el adaptador:**
+  - una salida que no sigue el esquema termina con un 200 y `stop_reason: schema_enforcement_failed`. No se lee ni se ejecuta: es `LlmInvalidOutputError`;
+  - devuelve 400 si se edita lo ya enviado en una conversación con bloques de pensamiento. Dentro de un turno, el sistema, las herramientas y los mensajes no cambian, y los bloques de un turno no pasan al siguiente.
+- **Un Opus nuevo se avisa, no se activa solo.** El servidor consulta una vez al día la lista de modelos de la API, que no gasta tokens, y la zona de superadministración avisa. El superadministrador lo activa con su código o vuelve al anterior. Se construye en las fases 5 y 6 del Bloque 10 (`docs/11` §12).
+- **Por qué no se activa solo:** una versión puede cambiar el precio, la retención de datos o lo que admite la API, y nadie habría comprobado RNF-06 ni RNF-07. El paso a la 5.6 cambió la retención y añadió dos errores nuevos.
+- **Antes de activar uno,** se miran su precio (la API no lo da), su retención y sus cambios. Si varía la proporción entre los precios, cambian los pesos de ADR-028. En producción se repite antes la evaluación (ADR-031).
+
+Pruebas: `test_un_final_inesperado_es_respuesta_no_valida` (`tests/unit/infrastructure/test_claude_chat.py`) y `test_una_respuesta_que_no_sirve_lleva_sus_tokens_para_contabilizarlos` (`tests/unit/infrastructure/test_claude_structured.py`).
