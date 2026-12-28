@@ -4,7 +4,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Estado y objetivo actual
 
-**Bloque 10 en curso, fase 3 de 20 terminada, con commit local y sin push.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
+**Bloque 10 en curso, fase 3 de 20 terminada, con el PR abierto y sin integrar.** Propuesta 04 (D1 a D12), con el orden de la propuesta 05 (G1 a G6), aprobadas por Borja el 27 y el 28/12/2026. Un PR por fase.
 
 **Meta: el cierre de portafolio**, en local y sin servidor. Orden: 3, 3b (Playwright), 4, 5, 8 reducida, 9, 14, 15, 19 reducida y 20; lo último, de pago, el piloto y la demo en local con Claude real.
 
@@ -19,7 +19,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 9b, fotos y compras | #22 a #28 (`07b384c`) | `docs/10`; ADR-036 |
 | 10, fase 1, especificación | #32 (`53df611`) | `docs/11`; ADR-038 y 039 |
 | 10, fase 2, menú y Ajustes | #33 (`34428a5`) | `docs/11` §3 |
-| 10, fase 3, acceso | Sin push, rama `bloque-10-fase-3-acceso` | `docs/11` §5; ADR-025 y 026 |
+| 10, fase 3, acceso | PR abierto, rama `bloque-10-fase-3-acceso` | `docs/11` §5; ADR-025 y 026 |
 
 Última verificación completa (fase 3, 28/12/2026): 6313 pruebas con PostgreSQL (22 saltadas), 1076 del frontend, cobertura de `domain/` del 99 % y job de seguridad en verde.
 
@@ -30,7 +30,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Publicar la fase 3 (acceso).** El push y el PR esperan el permiso de Borja. En «Para leer tú»: la migración 0034 y sus permisos, `application/auth_throttle.py`, `api/routers/auth.py` y `deploy/local-tls/kapataz.conf`; ninguna dependencia nueva.
+1. **Integrar la fase 3 (acceso).** PR abierto el 28/12/2026 con permiso de Borja (`gh pr list`). La integración espera el CI en verde y su permiso expreso.
    - **Decidido al construirla:** la cuenta nace al verificar el email; el fallo se apunta antes de calcular Argon2 y se quita si la contraseña era buena; IPv6 se cuenta por /64; cambiar la contraseña anula los enlaces de recuperación; el correo escrito no va en la dirección. La casilla de las condiciones queda para la fase 11.
    - **Revisiones:** `/code-review` (5 hallazgos), `seguridad-ia` (S10-30 a S10-33) y `revisor-codigo` (R10-25 a R10-33), corregidos salvo R10-28 y la mejora de S10-32, que decide Borja.
    - **Prueba manual:** sin hacer por Borja. El hilo principal recorrió la API real con el worker y un buzón simulado; las pantallas solo las cubren las pruebas automáticas.
