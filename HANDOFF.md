@@ -22,8 +22,9 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 | 10, fase 3, acceso | #34 (`63ccc10`) | `docs/11` §5; ADR-025 y 026 |
 | 10, fase 3b, Playwright | #35 (`5f406d1`) | ADR-013 y 027; skill `kapataz-verificar`, §4 |
 | 10, fase 4, sesiones y segundo factor | #36 (`cfee64d`) | `docs/11` §5.4 y §5.5; ADR-025, «Precisiones de la fase 4» |
+| Cambio a Claude Opus 5.6 | #37 (`73f31cc`) | ADR-005, «Último Opus, con aviso»; ADR-029 (30 días de retención) |
 
-Última verificación completa (fase 4, 28/12/2026): 6397 pruebas de backend en verde y 22 saltadas, `domain/` al 99 %, trazabilidad correcta, 1099 pruebas de la SPA, 10 de navegador, y seguridad (gitleaks, Trivy, Semgrep, pip-audit, bandit y npm audit) sin hallazgos nuevos. GitHub Actions, en verde en el PR #36.
+Última verificación completa (PR #37, 28/12/2026): 6399 pruebas de backend en verde y 22 saltadas, `domain/` al 99 %, trazabilidad correcta, y seguridad (gitleaks, Trivy, Semgrep, pip-audit y bandit) sin hallazgos nuevos. Frontend, sin cambios desde la fase 4: 1099 pruebas de la SPA y 10 de navegador. GitHub Actions, en verde en el PR #37.
 
 - **Prueba manual de las fases 3 y 4** (Borja, 28/12/2026, Chrome en Windows, en local): bien el registro, la verificación del correo, la verificación en dos pasos con una app de códigos, el código de recuperación y el cierre de otra sesión. Sin probar a mano: el bloqueo por intentos, la recuperación de la contraseña y la app en un móvil real.
 - **`main`:** protegida. Check `ci` obligatorio, rama al día, conversaciones resueltas y sin force push.
@@ -33,8 +34,7 @@ Memoria de continuidad entre sesiones. Lo actualiza solo el hilo principal (plan
 
 ## Siguiente acción
 
-1. **Push y PR de `modelo-claude-opus-5-6`**, cuando Borja lo permita: la app pasa a Claude Opus 5.6, con 30 días de retención en Anthropic (aprobado por Borja el 28/12/2026; ADR-005 y ADR-029).
-2. **Fase 5** (plan maestro, §7), en su rama y tras un `/clear`. Lo que hereda de la 4 está en `docs/pendientes.md`: el permiso de `remove_second_factor` y el autor en `platform_audit_events`. Suma el aviso diario de un Opus nuevo (`docs/11` §12): avisa, nunca cambia solo.
+**Fase 5** (plan maestro, §7), en su rama y tras un `/clear`. Lo que hereda de la 4 está en `docs/pendientes.md`: el permiso de `remove_second_factor` y el autor en `platform_audit_events`. Suma el aviso diario de un Opus nuevo (`docs/11` §12): avisa, nunca cambia solo.
 
 ## Espera a Borja
 
