@@ -27,5 +27,21 @@ class FakeEmail:
         del to, recovery_url
         self._skip("password_changed")
 
+    async def send_second_factor_blocked(self, to: EmailAddress, recovery_url: str) -> None:
+        del to, recovery_url
+        self._skip("second_factor_blocked")
+
+    async def send_second_factor_activated(self, to: EmailAddress, recovery_url: str) -> None:
+        del to, recovery_url
+        self._skip("second_factor_activated")
+
+    async def send_recovery_codes_renewed(self, to: EmailAddress, recovery_url: str) -> None:
+        del to, recovery_url
+        self._skip("recovery_codes_renewed")
+
+    async def send_second_factor_removed(self, to: EmailAddress, recovery_url: str) -> None:
+        del to, recovery_url
+        self._skip("second_factor_removed")
+
     def _skip(self, kind: str) -> None:
         _log.info("email_omitido", reason="EMAIL_BACKEND=fake", kind=kind)

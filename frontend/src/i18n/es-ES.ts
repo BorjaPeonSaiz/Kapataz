@@ -48,6 +48,12 @@ export default {
       wrongRegistrationPassword:
         "No es la contraseña de este registro. Si no te has registrado tú, cierra esta página.",
       wrongCurrentPassword: "Esa no es tu contraseña actual.",
+      wrongSecondFactorCode: "Ese código no es correcto o ya se ha usado.",
+      secondFactorExpired:
+        "Se ha acabado el tiempo o los intentos. Vuelve a escribir tu contraseña.",
+      secondFactorChanged:
+        "La verificación en dos pasos ha cambiado en otra ventana o en otro dispositivo. Así está ahora.",
+      sessionNotFound: "Esa sesión ya estaba cerrada.",
       tooManyAttempts: "Demasiados intentos. Espera un poco y vuelve a probar.",
       subscriptionInactive:
         "Tu suscripción no está activa, así que el asistente está en pausa. Reactívala para volver a usarlo.",
@@ -210,6 +216,9 @@ export default {
       email: "Correo electrónico",
       password: "Contraseña",
       newPassword: "Contraseña nueva",
+      code: "Código de 6 cifras",
+      anyCode: "Código",
+      recoveryCode: "Código de recuperación",
     },
     passwordHint: "Al menos 12 caracteres.",
     validation: {
@@ -217,6 +226,7 @@ export default {
       passwordRequired: "Escribe tu contraseña.",
       currentPasswordRequired: "Escribe tu contraseña actual.",
       newPasswordRequired: "Escribe la contraseña nueva.",
+      codeRequired: "Escribe el código.",
     },
     // docs/11 §5.3.
     wait: {
@@ -233,6 +243,21 @@ export default {
       goRegister: "Crear una cuenta",
       forgot: "He olvidado mi contraseña",
       passwordWasReset: "Contraseña cambiada. Entra con la nueva.",
+    },
+    // docs/11 §5.4.
+    code: {
+      title: "Escribe tu código",
+      intro: "Míralo en tu app de códigos. Cambia cada 30 segundos.",
+      introRecovery: "Usa uno de los que guardaste. Cada uno vale una sola vez.",
+      wrong: "Ese código no es correcto o ya se ha usado. Escribe el que salga ahora.",
+      wrongRecovery: "Ese código no es correcto o ya se ha usado. Prueba con otro.",
+      useRecovery: "Usar un código de recuperación",
+      useApp: "Usar mi app de códigos",
+      back: "Volver a escribir la contraseña",
+      locked:
+        "¿No tienes el móvil ni los códigos? Desde aquí no se puede entrar. Escríbenos: comprobaremos que eres tú y quitaremos la verificación.",
+      left: "Has entrado con un código de recuperación. No te queda ninguno: pide otros en Ajustes › Seguridad. | Has entrado con un código de recuperación. Te queda 1: pide otros en Ajustes › Seguridad. | Has entrado con un código de recuperación. Te quedan {count}. Puedes pedir otros en Ajustes › Seguridad.",
+      continue: "Continuar",
     },
     recover: {
       title: "Recupera tu contraseña",

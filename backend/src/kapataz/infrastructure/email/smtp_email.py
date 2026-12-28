@@ -66,6 +66,54 @@ class SmtpEmail:
             f"{recovery_url}\n",
         )
 
+    async def send_second_factor_blocked(self, to: EmailAddress, recovery_url: str) -> None:
+        await self._deliver(
+            to,
+            "Alguien sabe tu contraseña de Kapataz",
+            "Hola:\n\n"
+            "Alguien ha escrito bien tu contraseña de Kapataz y ha fallado varias veces el\n"
+            "código de la verificación en dos pasos. Sin el código no ha podido seguir.\n\n"
+            "Si has sido tú, vuelve a intentarlo. Si no, elige otra contraseña en:\n\n"
+            f"{recovery_url}\n",
+        )
+
+    async def send_second_factor_activated(self, to: EmailAddress, recovery_url: str) -> None:
+        await self._deliver(
+            to,
+            "Verificación en dos pasos activada en Kapataz",
+            "Hola:\n\n"
+            "Desde ahora, para entrar en tu cuenta de Kapataz hace falta un código de tu\n"
+            "móvil, además de la contraseña.\n\n"
+            "Si has sido tú, no tienes que hacer nada. Si no, alguien sabe tu contraseña.\n"
+            "Elige otra ahora mismo en el enlace y escríbenos, porque te pedirá un código que\n"
+            "no tienes:\n\n"
+            f"{recovery_url}\n",
+        )
+
+    async def send_recovery_codes_renewed(self, to: EmailAddress, recovery_url: str) -> None:
+        await self._deliver(
+            to,
+            "Códigos de recuperación nuevos en Kapataz",
+            "Hola:\n\n"
+            "Se han pedido códigos de recuperación nuevos para tu cuenta de Kapataz. Los que\n"
+            "tenías guardados ya no valen.\n\n"
+            "Si has sido tú, no tienes que hacer nada. Si no, elige otra contraseña ahora\n"
+            "mismo en el enlace y vuelve a pedir códigos en Ajustes › Seguridad:\n\n"
+            f"{recovery_url}\n",
+        )
+
+    async def send_second_factor_removed(self, to: EmailAddress, recovery_url: str) -> None:
+        await self._deliver(
+            to,
+            "Verificación en dos pasos desactivada en Kapataz",
+            "Hola:\n\n"
+            "Para entrar en tu cuenta de Kapataz ya no se pide un código: basta la\n"
+            "contraseña.\n\n"
+            "Si has sido tú o nos lo has pedido, no tienes que hacer nada. Si no, elige\n"
+            "otra contraseña ahora mismo en:\n\n"
+            f"{recovery_url}\n",
+        )
+
     async def _deliver(self, to: EmailAddress, subject: str, body: str) -> None:
         message = EmailMessage()
         message["From"] = self._sender

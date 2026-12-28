@@ -233,6 +233,7 @@ import-linter hace cumplir estas fronteras en CI. La configuración está en `ba
    - `fastembed`, y lo que trae (`onnxruntime`, `huggingface_hub` y `tokenizers`, con un contrato `forbidden` aparte), solo en `kapataz.infrastructure.embeddings` (ADR-007, LLM03): el adaptador comprueba la huella del modelo antes de cargarlo y no usa la red;
    - `pgvector`, solo en `kapataz.infrastructure.persistence` (ADR-007), que declara la columna `vector` en `tables.py`. Los vectores viajan como texto en SQL (`vector_literal`), así que ni `HybridPostgresSearch` ni el repositorio del índice necesitan la librería. El contrato lo añade la fase 2.3 del Bloque 5;
    - `presidio_analyzer` y `spacy`, solo en `kapataz.infrastructure.privacy` (ADR-030);
+   - `pyotp` y `cryptography`, solo en `kapataz.infrastructure.security` (ADR-025);
    - `kapataz.application.ports.sanitized_prompt`, solo desde `application.ports.pseudonymizer` y `infrastructure.privacy`: un `SanitizedPrompt` solo lo acuña el seudonimizador (RN-11, ADR-030).
 
 import-linter no detecta las reexportaciones: `from modulo_permitido import nombre_prohibido` pasa aunque `allow_indirect_imports` sea `false`. Por eso hay dos reglas:
@@ -871,6 +872,13 @@ Migración 0034 (fase 3 del bloque); las reglas, en ADR-025. Las tres tablas son
 - `password_resets`: peticiones de recuperar la contraseña, con las mismas reglas. `user_id` es nulo si no hay cuenta.
 - `auth_throttles`: contadores del límite de intentos. La clave es el email y la IP, resumidos con HMAC, y el ámbito (`scope`); `attempts` guarda las horas. No tiene ningún dato en claro.
 
+Migración 0035 (fase 4), con las reglas también en ADR-025:
+
+- `users` lleva el segundo factor: `second_factor_secret` (cifrado), `second_factor_activated_at`, `second_factor_last_step` y `recovery_code_hashes` (10 como mucho).
+- `sessions` guarda `browser` y `system`, de una lista cerrada, para que el usuario reconozca cada una.
+- `login_challenges`: la entrada a medias, con la contraseña buena y sin el código. Global y sin RLS. Dura 5 minutos y 5 fallos.
+- `platform_audit_events`, mínima y solo de inserción. `kapataz_app` no la lee ni la escribe: lo hace `remove_second_factor(uuid)`, una función `SECURITY DEFINER` que quita el segundo factor y lo apunta a la vez.
+
 ### 5.4 RLS, rol de aplicación e inmutabilidad
 
 - Toda tabla de negocio lleva `tenant_id` y una política RLS (ADR-024).
@@ -1094,8 +1102,8 @@ Notas:
 |---|---|---|---|
 | «ingesta» | `kapataz.ingest_document`: lectura, OCR, clasificación y extracción de un PDF subido (Bloque 4) | La subida, el reintento y la reclasificación, en su transacción | 4 después del primero, con espera exponencial (unos 13 min en total); como mucho 15 min por tarea |
 | «indexado» | `kapataz.index_document`: fragmentos y vectores de un documento aprobado (ADR-007, Bloque 5). `kapataz.index_quote`: los de un presupuesto enviado (Bloque 7) | `ApproveDocument`, `SendQuote` y la carga del espacio de demostración, en su transacción | 1, a los 5 s, solo ante un fallo inesperado; como mucho 300 s por tarea |
-| «mantenimiento» | Reencolar las tareas atascadas (periódica, cada minuto), como mucho 2 veces cada una; a la tercera, la tarea pasa a fallida y, si es una ingesta, su documento también, con motivo interno (S5-01; contador en `procrastinate.kapataz_stalled_jobs`, migración 0016). Además, dos tareas diarias, cuenta por cuenta: `kapataz.purge_conversations`, la retención de 90 días del chat (ADR-030), y `kapataz.expire_quotes`, la caducidad de los presupuestos enviados (ADR-034). Y cada hora, `kapataz.sweep_photos`, que borra las fotos sin convertir de más de 24 h (ADR-010), y `kapataz.purge_access_data`, que borra las peticiones de registro y de recuperación a las 24 h de usarse o caducar, y los contadores de intentos que llevan 24 h sin tocarse (ADR-025) | procrastinate | — |
-| «correo» | `kapataz.send_account_email`: verificación, recuperación y aviso de contraseña cambiada (ADR-025, Bloque 10). Genera el token al enviar y guarda su resumen antes de que salga | El registro, la recuperación y el cambio de contraseña, en su transacción, haya o no algo que enviar (F-03) | 4 después del primero, a los 5, 25, 125 y 625 s |
+| «mantenimiento» | Reencolar las tareas atascadas (periódica, cada minuto), como mucho 2 veces cada una; a la tercera, la tarea pasa a fallida y, si es una ingesta, su documento también, con motivo interno (S5-01; contador en `procrastinate.kapataz_stalled_jobs`, migración 0016). Además, dos tareas diarias, cuenta por cuenta: `kapataz.purge_conversations`, la retención de 90 días del chat (ADR-030), y `kapataz.expire_quotes`, la caducidad de los presupuestos enviados (ADR-034). Y cada hora, `kapataz.sweep_photos`, que borra las fotos sin convertir de más de 24 h (ADR-010), y `kapataz.purge_access_data`, que borra las entradas a medias y las peticiones de registro y de recuperación a las 24 h de usarse o caducar, y los contadores de intentos que llevan 24 h sin tocarse (ADR-025) | procrastinate | — |
+| «correo» | `kapataz.send_account_email`: verificación, recuperación y avisos de contraseña cambiada, de segundo factor activado o quitado, de códigos de recuperación nuevos y de códigos fallados (ADR-025, Bloque 10). Genera el token al enviar y guarda su resumen antes de que salga | El registro, la recuperación y el cambio de contraseña, en su transacción, haya o no algo que enviar (F-03). También los cambios del segundo factor, los códigos fallados y `kapataz-admin remove-second-factor` | 4 después del primero, a los 5, 25, 125 y 625 s |
 | «transcripcion» | Transcribir un audio dictado con Whisper y borrarlo, también si falla (ADR-011, Bloque 9). Además, una periódica que barre el audio que deje un `kapataz-voz` muerto a mitad | La subida del audio, en su transacción | Ninguno: el audio ya se ha borrado y el usuario vuelve a dictar; como mucho 120 s por transcripción, provisional hasta medir el modelo con las grabaciones (excepción del Bloque 9, `docs/pendientes.md`) |
 
 - La tarea de «correo» no lleva cuenta: se encola antes de saber cuál es. Lleva el tipo de email y el identificador de la petición, nunca el email ni el token (P-13). De un fallo del SMTP solo se registra el tipo, porque su mensaje lleva el destinatario.

@@ -2,27 +2,42 @@
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
+
+import pyotp
 
 from kapataz.application.auth_throttle import AuthThrottle
 from kapataz.application.ports.email import AccountEmailKind
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.use_cases.account_links import AccountLinkBuilder
+from kapataz.application.use_cases.authenticate_session import AuthenticateSession
 from kapataz.application.use_cases.change_password import ChangePassword
-from kapataz.application.use_cases.log_in import LogIn
+from kapataz.application.use_cases.complete_login import CompleteLogin
+from kapataz.application.use_cases.log_in import LogIn, PendingLogin
 from kapataz.application.use_cases.password_recovery import RequestPasswordReset, ResetPassword
 from kapataz.application.use_cases.register_account import RegisterAccount
+from kapataz.application.use_cases.second_factor import (
+    ChangeSecondFactor,
+    Confirmation,
+    PrepareSecondFactor,
+)
+from kapataz.application.use_cases.second_factor_check import SecondFactorCheck
 from kapataz.application.use_cases.send_account_email import SendAccountEmail
+from kapataz.application.use_cases.session_opening import IssuedSession, LoggedIn
 from kapataz.application.use_cases.verify_email import VerifyEmail
 from kapataz.domain.accounts.registration_policy import RegistrationPolicy
 from kapataz.infrastructure.clock import FrozenClock
+from kapataz.infrastructure.pdf.qr_matrix import ReportLabQrEncoder
+from kapataz.infrastructure.security.second_factor_codes import TotpSecondFactorCodes
 from kapataz.infrastructure.security.throttle_keys import HmacThrottleKeys
 from tests.fakes.email_jobs import EmailJobs
 from tests.fakes.recording import RecordingEmail
 from tests.support import START, STRONG_PASSWORD, fast_hasher
 
 KEYS = HmacThrottleKeys("secreto-de-pruebas")
+CODES = TotpSecondFactorCodes("clave-del-segundo-factor-de-pruebas")
 
 
 def new_email() -> str:
@@ -34,6 +49,11 @@ def new_ip() -> str:
     """Una red IPv6 al azar."""
     group = uuid4().hex
     return f"2001:db8:{group[:4]}:{group[4:8]}::1"
+
+
+def totp_code(secret: str, at: datetime) -> str:
+    """Lo que enseña la app de códigos a esa hora."""
+    return pyotp.TOTP(secret).at(at)
 
 
 class HookedHasher:
@@ -73,6 +93,11 @@ class Access:
         self.reset = ResetPassword(*common)
         self.register = RegisterAccount(*common, RegistrationPolicy(is_open=True))
         self.request_reset = RequestPasswordReset(self.factory, self.throttle, self.clock)
+        check = SecondFactorCheck(self.factory, self.hasher, self.throttle, CODES, self.clock)
+        with_code = (self.factory, check, self.throttle, self.clock)
+        self.complete = CompleteLogin(*with_code)
+        self.second_factor = ChangeSecondFactor(*with_code)
+        self.prepare = PrepareSecondFactor(self.factory, CODES, ReportLabQrEncoder())
         self.send = SendAccountEmail(
             self.factory, self.email, self.clock, AccountLinkBuilder("https://kapataz.test")
         )
@@ -90,6 +115,28 @@ class Access:
         await self.register.execute(email, password, ip=new_ip())
         token = await self.token(AccountEmailKind.VERIFICATION)
         await self.verify.execute(token, password, ip=new_ip())
+
+    async def enter(self, email: str, password: str = STRONG_PASSWORD) -> IssuedSession:
+        entered = await self.log_in.execute(email, password, ip=new_ip())
+        assert isinstance(entered, LoggedIn)
+        return entered.session
+
+    async def half_enter(self, email: str, password: str = STRONG_PASSWORD) -> str:
+        """El token de la entrada a medias de una cuenta con segundo factor."""
+        pending = await self.log_in.execute(email, password, ip=new_ip())
+        assert isinstance(pending, PendingLogin)
+        return pending.token
+
+    async def activate_second_factor(self, email: str) -> tuple[str, tuple[str, ...]]:
+        """Entra y lo activa. Da el secreto y los códigos de recuperación."""
+        session = await self.enter(email)
+        user = await AuthenticateSession(self.factory, self.clock).execute(session.token)
+        setup = await self.prepare.execute(user)
+        code = totp_code(setup.secret, self.clock.now())
+        codes = await self.second_factor.activate(
+            user, Confirmation(STRONG_PASSWORD, code, new_ip())
+        )
+        return setup.secret, codes
 
     async def reset_token(self, email: str) -> str:
         await self.jobs.skip_queued()

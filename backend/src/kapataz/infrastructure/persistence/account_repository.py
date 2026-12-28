@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kapataz.domain.accounts.ai_notice import AiNoticeAcceptance
+from kapataz.domain.accounts.device import Device
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import EmailAlreadyRegisteredError, TenantAlreadyExistsError
 from kapataz.domain.accounts.model import (
@@ -22,8 +23,10 @@ from kapataz.domain.accounts.model import (
     User,
     UserId,
 )
+from kapataz.domain.accounts.second_factor import LoginChallenge, SecondFactor
 from kapataz.infrastructure.persistence.tables import (
     EmailVerificationRow,
+    LoginChallengeRow,
     PasswordResetRow,
     SessionRow,
     TenantRow,
@@ -130,6 +133,85 @@ class SqlAccountRepository:
             )
         )
 
+    async def get_second_factor(self, user_id: UserId) -> SecondFactor | None:
+        found = await self._session.execute(
+            select(
+                UserRow.second_factor_secret,
+                UserRow.second_factor_activated_at,
+                UserRow.second_factor_last_step,
+                UserRow.recovery_code_hashes,
+            ).where(UserRow.id == user_id)
+        )
+        row = found.one_or_none()
+        if row is None or row.second_factor_secret is None:
+            return None
+        return SecondFactor(
+            encrypted_secret=row.second_factor_secret,
+            activated_at=row.second_factor_activated_at,
+            last_used_step=row.second_factor_last_step,
+            recovery_code_hashes=tuple(row.recovery_code_hashes),
+        )
+
+    async def save_second_factor(self, user_id: UserId, factor: SecondFactor | None) -> None:
+        await self._session.execute(
+            update(UserRow)
+            .where(UserRow.id == user_id)
+            .values(
+                second_factor_secret=None if factor is None else factor.encrypted_secret,
+                second_factor_activated_at=None if factor is None else factor.activated_at,
+                second_factor_last_step=None if factor is None else factor.last_used_step,
+                recovery_code_hashes=[] if factor is None else list(factor.recovery_code_hashes),
+            )
+        )
+
+    async def remove_second_factor_as_operator(self, user_id: UserId) -> bool:
+        # Función del propietario (migración 0035): quita y apunta a la vez.
+        removed = await self._session.scalar(select(func.public.remove_second_factor(user_id)))
+        return bool(removed)
+
+    async def add_login_challenge(self, challenge: LoginChallenge, token_hash: str) -> None:
+        self._session.add(
+            LoginChallengeRow(
+                id=challenge.id,
+                user_id=challenge.user_id,
+                token_hash=token_hash,
+                expires_at=challenge.expires_at,
+                failures=challenge.failures,
+            )
+        )
+        await self._session.flush()
+
+    async def get_login_challenge(self, token_hash: str) -> LoginChallenge | None:
+        row = await self._session.scalar(
+            select(LoginChallengeRow).where(LoginChallengeRow.token_hash == token_hash)
+        )
+        if row is None:
+            return None
+        return LoginChallenge(
+            id=row.id,
+            user_id=UserId(row.user_id),
+            expires_at=row.expires_at,
+            failures=row.failures,
+        )
+
+    async def set_login_challenge_failures(self, challenge_id: UUID, failures: int) -> None:
+        await self._session.execute(
+            update(LoginChallengeRow)
+            .where(LoginChallengeRow.id == challenge_id)
+            .values(failures=failures)
+        )
+
+    async def delete_login_challenge(self, challenge_id: UUID) -> None:
+        await self._session.execute(
+            delete(LoginChallengeRow).where(LoginChallengeRow.id == challenge_id)
+        )
+
+    async def delete_login_challenges(self, user_id: UserId) -> None:
+        # ix_login_challenges_user_id.
+        await self._session.execute(
+            delete(LoginChallengeRow).where(LoginChallengeRow.user_id == user_id)
+        )
+
     async def add_email_verification(self, verification: EmailVerification) -> None:
         self._session.add(
             EmailVerificationRow(
@@ -230,9 +312,9 @@ class SqlAccountRepository:
         )
 
     async def purge_access_requests(self, before: datetime) -> int:
-        # ix_email_verifications_expires_at e ix_password_resets_expires_at.
+        # Cada una, por su índice de ``expires_at``.
         purged = 0
-        for table in (EmailVerificationRow, PasswordResetRow):
+        for table in (EmailVerificationRow, PasswordResetRow, LoginChallengeRow):
             deleted = await self._session.scalars(
                 delete(table).where(table.expires_at < before).returning(table.id)
             )
@@ -250,6 +332,8 @@ class SqlAccountRepository:
                 expires_at=session.expires_at,
                 revoked_at=session.revoked_at,
                 in_demo=session.space is AccountSpace.DEMO,
+                browser=session.device.browser,
+                system=session.device.system,
             )
         )
         await self._session.flush()
@@ -285,13 +369,29 @@ class SqlAccountRepository:
             .values(revoked_at=at)
         )
 
-    async def revoke_all_sessions(self, user_id: UserId, at: datetime) -> None:
+    async def revoke_all_sessions(
+        self, user_id: UserId, at: datetime, *, keep: SessionId | None = None
+    ) -> None:
         # ix_sessions_user_id.
-        await self._session.execute(
-            update(SessionRow)
-            .where(SessionRow.user_id == user_id, SessionRow.revoked_at.is_(None))
-            .values(revoked_at=at)
+        revoked = update(SessionRow).where(
+            SessionRow.user_id == user_id, SessionRow.revoked_at.is_(None)
         )
+        if keep is not None:
+            revoked = revoked.where(SessionRow.id != keep)
+        await self._session.execute(revoked.values(revoked_at=at))
+
+    async def active_sessions(self, user_id: UserId, now: datetime) -> tuple[Session, ...]:
+        # ix_sessions_user_id.
+        rows = await self._session.scalars(
+            select(SessionRow)
+            .where(
+                SessionRow.user_id == user_id,
+                SessionRow.revoked_at.is_(None),
+                SessionRow.expires_at > now,
+            )
+            .order_by(SessionRow.last_seen_at.desc(), SessionRow.id)
+        )
+        return tuple(_to_session(row) for row in rows)
 
     async def first_user_id(self, tenant_id: TenantId) -> UserId | None:
         # ix_users_tenant_id; users no tiene RLS (tabla global, ADR-024).
@@ -358,4 +458,5 @@ def _to_session(row: SessionRow) -> Session:
         expires_at=row.expires_at,
         revoked_at=row.revoked_at,
         space=AccountSpace.DEMO if row.in_demo else AccountSpace.OWN,
+        device=Device(browser=row.browser, system=row.system),
     )

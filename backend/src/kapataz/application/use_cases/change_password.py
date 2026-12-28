@@ -5,7 +5,8 @@ from kapataz.application.ports.email import AccountEmailKind
 from kapataz.application.ports.persistence import UnitOfWorkFactory
 from kapataz.application.ports.security import PasswordHasher
 from kapataz.application.use_cases.password_change import replace_password
-from kapataz.application.use_cases.session_opening import IssuedSession, open_session
+from kapataz.application.use_cases.session_opening import LoggedIn, open_session
+from kapataz.domain.accounts.device import UNKNOWN_DEVICE, Device
 from kapataz.domain.accounts.errors import NotAuthenticatedError, WrongCurrentPasswordError
 from kapataz.domain.accounts.model import AuthenticatedUser
 from kapataz.domain.accounts.password_policy import check_password_policy
@@ -32,14 +33,23 @@ class ChangePassword:
         self._clock = clock
 
     async def execute(
-        self, user: AuthenticatedUser, current_password: str, new_password: str, *, ip: str
-    ) -> IssuedSession:
+        self,
+        user: AuthenticatedUser,
+        current_password: str,
+        new_password: str,
+        *,
+        ip: str,
+        device: Device = UNKNOWN_DEVICE,
+        device_token: str | None = None,
+    ) -> LoggedIn:
         check_password_policy(new_password)
         async with self._uow_factory() as uow:
             stored = await uow.accounts.get_user(user.user_id)
         if stored is None:
             raise NotAuthenticatedError("La sesión ya no vale.")
-        async with self._throttle.password_attempt(stored.email, ip) as attempt:
+        async with self._throttle.attempt(
+            stored.email, ip, device_token, stored.password_hash
+        ) as attempt:
             matches = await self._hasher.verify(stored.password_hash, current_password)
             if not matches:
                 raise WrongCurrentPasswordError("No es la contraseña actual.")
@@ -52,8 +62,9 @@ class ChangePassword:
             if locked is None or locked.password_hash != stored.password_hash:
                 raise WrongCurrentPasswordError("No es la contraseña actual.")
             await replace_password(uow, user.user_id, password_hash, now=now)
-            issued = await open_session(uow, user.user_id, now=now, space=user.space)
+            issued = await open_session(uow, user.user_id, now=now, space=user.space, device=device)
             await uow.account_emails.enqueue(AccountEmailKind.PASSWORD_CHANGED, user.user_id)
             await self._throttle.succeed(uow, attempt)
             await uow.commit()
-        return issued
+        # La cookie de antes iba con la contraseña anterior.
+        return LoggedIn(issued, self._throttle.new_device_token(stored.email, password_hash))

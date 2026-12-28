@@ -1,14 +1,28 @@
-"""Inicio de sesión con email y contraseña (RF-AC-01, ADR-025)."""
+"""Inicio de sesión con email y contraseña (RF-AC-01, RF-AC-04, ADR-025)."""
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from uuid import uuid4
 
 from kapataz.application.auth_throttle import AuthThrottle
-from kapataz.application.ports.persistence import UnitOfWorkFactory
+from kapataz.application.ports.persistence import UnitOfWork, UnitOfWorkFactory
 from kapataz.application.ports.security import PasswordHasher
-from kapataz.application.use_cases.session_opening import IssuedSession, open_session
+from kapataz.application.use_cases.session_opening import LoggedIn, open_session
+from kapataz.domain.accounts.device import UNKNOWN_DEVICE, Device
 from kapataz.domain.accounts.email_address import EmailAddress
 from kapataz.domain.accounts.errors import InvalidCredentialsError, InvalidEmailError
 from kapataz.domain.accounts.model import User
+from kapataz.domain.accounts.second_factor import LOGIN_CHALLENGE_TTL, LoginChallenge
 from kapataz.domain.accounts.tokens import hash_token, new_secret_token
 from kapataz.domain.clock import Clock
+
+
+@dataclass(frozen=True, slots=True)
+class PendingLogin:
+    """La contraseña es buena y falta el código. El token solo sirve en esa pantalla."""
+
+    token: str = field(repr=False)
+    expires_at: datetime
 
 
 class LogIn:
@@ -26,12 +40,19 @@ class LogIn:
         self._dummy_hash: str | None = None
 
     async def execute(
-        self, raw_email: str, password: str, *, ip: str, previous_session_token: str | None = None
-    ) -> IssuedSession:
-        async with self._throttle.password_attempt(raw_email, ip) as attempt:
-            user = await self._find(raw_email)
-            stored = await self._any_hash() if user is None else user.password_hash
-            matches = await self._hasher.verify(stored, password)
+        self,
+        raw_email: str,
+        password: str,
+        *,
+        ip: str,
+        device: Device = UNKNOWN_DEVICE,
+        device_token: str | None = None,
+        previous_session_token: str | None = None,
+    ) -> LoggedIn | PendingLogin:
+        user = await self._find(raw_email)
+        password_hash = None if user is None else user.password_hash
+        async with self._throttle.attempt(raw_email, ip, device_token, password_hash) as attempt:
+            matches = await self._hasher.verify(password_hash or await self._any_hash(), password)
         # Email sin verificar responde igual que una contraseña mala: no se
         # revela que la cuenta existe (ADR-025).
         if user is None or not matches or not user.is_verified:
@@ -44,18 +65,25 @@ class LogIn:
             current = await uow.accounts.get_user_for_update(user.id)
             if current is None or current.password_hash != user.password_hash:
                 raise InvalidCredentialsError("Credenciales incorrectas.")
-            if previous_session_token is not None:
-                # Sesión nueva en cada inicio: una cookie fijada por un atacante
-                # antes del login deja de valer (fijación de sesión).
-                previous = await uow.accounts.get_session_with_user(
-                    hash_token(previous_session_token)
-                )
-                if previous is not None:
-                    await uow.accounts.revoke_session(previous[0].id, now)
-            issued = await open_session(uow, user.id, now=now)
             await self._throttle.succeed(uow, attempt)
+            factor = await uow.accounts.get_second_factor(user.id)
+            if factor is not None and factor.is_active:
+                pending = await self._start_challenge(uow, user, now)
+                await uow.commit()
+                return pending
+            session = await open_session(
+                uow, user.id, now=now, device=device, previous_token=previous_session_token
+            )
             await uow.commit()
-        return issued
+        return LoggedIn(session, self._throttle.new_device_token(user.email, user.password_hash))
+
+    async def _start_challenge(self, uow: UnitOfWork, user: User, now: datetime) -> PendingLogin:
+        token = new_secret_token()
+        challenge = LoginChallenge(
+            id=uuid4(), user_id=user.id, expires_at=now + LOGIN_CHALLENGE_TTL
+        )
+        await uow.accounts.add_login_challenge(challenge, hash_token(token))
+        return PendingLogin(token=token, expires_at=challenge.expires_at)
 
     async def _find(self, raw_email: str) -> User | None:
         try:

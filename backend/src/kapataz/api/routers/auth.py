@@ -1,4 +1,4 @@
-"""Cuentas: CSRF, registro, verificación, contraseña y sesión (RF-AC-01, RF-AC-03, ADR-025)."""
+"""Cuentas: CSRF, registro, verificación, contraseña y sesión (RF-AC-01 a RF-AC-04, ADR-025)."""
 
 from fastapi import APIRouter, Request, Response, status
 
@@ -6,6 +6,7 @@ from kapataz.api.cookies import AuthCookies
 from kapataz.api.csrf import CsrfTokens
 from kapataz.api.dependencies import (
     SPACE_HEADER,
+    ClientDevice,
     ClientIp,
     Cookies,
     Csrf,
@@ -15,6 +16,7 @@ from kapataz.api.dependencies import (
     session_user,
 )
 from kapataz.api.errors import problem_openapi_responses
+from kapataz.api.schemas.account_security import SecondFactorCodeRequest, SecondFactorLoginOut
 from kapataz.api.schemas.auth import (
     AiNoticeOut,
     AiNoticeRequest,
@@ -29,7 +31,8 @@ from kapataz.api.schemas.auth import (
     VerifyEmailRequest,
 )
 from kapataz.application.services import AppServices
-from kapataz.application.use_cases.session_opening import IssuedSession
+from kapataz.application.use_cases.log_in import PendingLogin
+from kapataz.application.use_cases.session_opening import IssuedSession, LoggedIn
 from kapataz.domain.accounts.ai_notice import AI_NOTICE_VERSION
 from kapataz.domain.accounts.model import AccountSpace, AuthenticatedUser
 
@@ -141,25 +144,73 @@ async def reset_password(body: ResetPasswordRequest, services: Services) -> Resp
     summary="Inicia sesión y fija la cookie de sesión",
     description=(
         "Fija la cookie de sesión `HttpOnly` (`__Host-kapataz_session`, o "
-        "`kapataz_session` con `COOKIE_SECURE=false`) y otra cookie CSRF ligada a ella."
+        "`kapataz_session` con `COOKIE_SECURE=false`) y otra cookie CSRF ligada a ella. Si la "
+        "cuenta tiene segundo factor, 202 y ninguna sesión: falta el código, en "
+        "`/api/auth/login/second-factor`, antes de 5 minutos."
     ),
-    responses=problem_openapi_responses(401, 403, 422, 429),
+    responses={
+        202: {"description": "Falta el código del segundo factor."},
+        **problem_openapi_responses(401, 403, 422, 429),
+    },
 )
 async def login(
     body: LoginRequest,
     request: Request,
     ip: ClientIp,
+    device: ClientDevice,
     services: Services,
     tokens: Csrf,
     cookies: Cookies,
 ) -> Response:
-    issued = await services.log_in.execute(
+    result = await services.log_in.execute(
         body.email,
         body.password,
         ip=ip,
+        device=device,
+        device_token=cookies.device_token(request.cookies),
         previous_session_token=cookies.session_token(request.cookies),
     )
-    return _with_session(issued, services, tokens, cookies)
+    if isinstance(result, PendingLogin):
+        response = Response(status_code=status.HTTP_202_ACCEPTED)
+        cookies.set_login(response, result.token, lasts=result.expires_at - services.clock.now())
+        return response
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    _enter(response, result, services, tokens, cookies)
+    return response
+
+
+@router.post(
+    "/login/second-factor",
+    response_model=SecondFactorLoginOut,
+    summary="Termina de entrar con el código del segundo factor",
+    description=(
+        "Vale un código de la app o uno de recuperación. 422 "
+        "`/problemas/segundo-factor-incorrecto` si no vale. 401 "
+        "`/problemas/segundo-factor-caducado` a los 5 minutos o a los 5 fallos: hay que volver a "
+        "escribir la contraseña."
+    ),
+    responses=problem_openapi_responses(401, 403, 422, 429),
+)
+async def login_second_factor(
+    body: SecondFactorCodeRequest,
+    request: Request,
+    response: Response,
+    ip: ClientIp,
+    device: ClientDevice,
+    services: Services,
+    tokens: Csrf,
+    cookies: Cookies,
+) -> SecondFactorLoginOut:
+    result = await services.complete_login.execute(
+        cookies.login_token(request.cookies),
+        body.code,
+        ip=ip,
+        device=device,
+        previous_session_token=cookies.session_token(request.cookies),
+    )
+    _enter(response, result, services, tokens, cookies)
+    cookies.clear_login(response)
+    return SecondFactorLoginOut(recovery_codes_left=result.recovery_codes_left)
 
 
 @router.put(
@@ -174,27 +225,48 @@ async def login(
 )
 async def change_password(
     body: ChangePasswordRequest,
+    request: Request,
     ip: ClientIp,
+    device: ClientDevice,
     user: CurrentUser,
     services: Services,
     tokens: Csrf,
     cookies: Cookies,
 ) -> Response:
-    issued = await services.change_password.execute(
-        user, body.current_password, body.new_password, ip=ip
+    result = await services.change_password.execute(
+        user,
+        body.current_password,
+        body.new_password,
+        ip=ip,
+        device=device,
+        device_token=cookies.device_token(request.cookies),
     )
-    return _with_session(issued, services, tokens, cookies)
-
-
-def _with_session(
-    issued: IssuedSession, services: AppServices, tokens: CsrfTokens, cookies: AuthCookies
-) -> Response:
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
-    cookies.set_session(
-        response, issued.token, expires_at=issued.expires_at, now=services.clock.now()
-    )
-    cookies.set_csrf(response, tokens.issue(issued.token))
+    _enter(response, result, services, tokens, cookies)
     return response
+
+
+def _enter(
+    response: Response,
+    result: LoggedIn,
+    services: AppServices,
+    tokens: CsrfTokens,
+    cookies: AuthCookies,
+) -> None:
+    """Con la contraseña demostrada: además de la sesión, este navegador pasa a ser conocido."""
+    _set_session(response, result.session, services, tokens, cookies)
+    cookies.set_device(response, result.device_token)
+
+
+def _set_session(
+    response: Response,
+    issued: IssuedSession,
+    services: AppServices,
+    tokens: CsrfTokens,
+    cookies: AuthCookies,
+) -> None:
+    cookies.set_session(response, issued.token, lasts=issued.expires_at - services.clock.now())
+    cookies.set_csrf(response, tokens.issue(issued.token))
 
 
 @router.post(

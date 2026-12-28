@@ -26,6 +26,22 @@ class EmailPort(Protocol):
         """Avisa de que la contraseña ha cambiado. ``recovery_url`` no lleva ningún token."""
         ...
 
+    async def send_second_factor_blocked(self, to: EmailAddress, recovery_url: str) -> None:
+        """Avisa de que alguien sabe la contraseña y ha fallado el código (RF-AC-04)."""
+        ...
+
+    async def send_second_factor_activated(self, to: EmailAddress, recovery_url: str) -> None:
+        """Avisa de que al entrar ya se pide un código (RF-AC-04)."""
+        ...
+
+    async def send_recovery_codes_renewed(self, to: EmailAddress, recovery_url: str) -> None:
+        """Avisa de que hay códigos de recuperación nuevos (RF-AC-04)."""
+        ...
+
+    async def send_second_factor_removed(self, to: EmailAddress, recovery_url: str) -> None:
+        """Avisa de que ya no se pide un código al entrar (RF-AC-04)."""
+        ...
+
 
 class AccountEmailKind(StrEnum):
     """Qué email de la cuenta se envía. Los valores viajan en la tarea."""
@@ -33,6 +49,10 @@ class AccountEmailKind(StrEnum):
     VERIFICATION = "email_verification"
     PASSWORD_RESET = "password_reset"  # noqa: S105 - es un tipo de email, no un secreto
     PASSWORD_CHANGED = "password_changed"  # noqa: S105 - es un tipo de email, no un secreto
+    SECOND_FACTOR_BLOCKED = "second_factor_blocked"
+    SECOND_FACTOR_ACTIVATED = "second_factor_activated"
+    SECOND_FACTOR_REMOVED = "second_factor_removed"
+    RECOVERY_CODES_RENEWED = "recovery_codes_renewed"
 
 
 class AccountEmailQueue(Protocol):
@@ -40,6 +60,6 @@ class AccountEmailQueue(Protocol):
         """Encola el email en la transacción en curso, solo con su identificador (P-13).
 
         ``reference`` es la petición (``EmailVerification`` o ``PasswordReset``)
-        o, en el aviso de cambio de contraseña, el usuario.
+        o, en los avisos de la cuenta, el usuario.
         """
         ...

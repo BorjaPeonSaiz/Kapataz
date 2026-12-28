@@ -91,12 +91,12 @@ def test_no_envia_nada_de_una_peticion_caducada_ni_de_una_que_no_existe(access):
         late = [await access.send.execute(*job) for job in jobs]
         return late + [await access.send.execute(kind, uuid4()) for kind in AccountEmailKind]
 
-    assert asyncio.run(run()) == [False] * 5
+    assert asyncio.run(run()) == [False] * (2 + len(AccountEmailKind))
     assert access.email.sent == []
 
 
 async def _user(access: Access, factory) -> AuthenticatedUser:
-    issued = await access.log_in.execute(EMAIL, STRONG_PASSWORD, ip=new_ip())
+    issued = await access.enter(EMAIL)
     return await AuthenticateSession(factory, access.clock).execute(issued.token)
 
 

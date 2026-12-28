@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatAgo,
   formatDate,
   formatDateLong,
   formatDateMedium,
@@ -60,6 +61,22 @@ describe("formatNumber, formatQuantity y formatTime", () => {
     expect(formatTime(new Date(2026, 11, 10, 18, 42))).toBe("18:42");
     expect(formatTime("no es una fecha")).toBe("");
     expect(formatTime(null)).toBe("");
+  });
+});
+
+describe("formatAgo", () => {
+  const now = Date.parse("2026-12-28T12:00:00Z");
+  it.each([
+    ["2026-12-28T12:01:30Z", "ahora"],
+    ["2026-12-28T11:59:30Z", "ahora"],
+    ["2026-12-28T11:59:00Z", "hace 1 minuto"],
+    ["2026-12-28T11:00:01Z", "hace 59 minutos"],
+    ["2026-12-28T09:00:00Z", "hace 3 horas"],
+    ["2026-12-27T12:00:00Z", "ayer"],
+    ["2026-12-16T12:00:00Z", "hace 12 días"],
+    ["basura", ""],
+  ])("%s es «%s» req('RF-AC-02')", (value, expected) => {
+    expect(formatAgo(value, now)).toBe(expected);
   });
 });
 

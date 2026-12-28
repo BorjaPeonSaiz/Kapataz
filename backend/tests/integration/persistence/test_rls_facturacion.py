@@ -57,6 +57,7 @@ DOCUMENTED_GLOBAL_TABLES = frozenset(
         "sessions",
         "email_verifications",
         "password_resets",
+        "login_challenges",
         "auth_throttles",
         "subscriptions",
         "payment_events",

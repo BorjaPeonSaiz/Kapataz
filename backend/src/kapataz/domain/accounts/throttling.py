@@ -18,15 +18,28 @@ class ThrottleScope(StrEnum):
     LOGIN_IP = "login_ip"
     LOGIN_EMAIL = "login_email"
     LOGIN_EMAIL_IP = "login_email_ip"
+    # En lugar de LOGIN_EMAIL en un dispositivo que ya entró bien en esa cuenta (S10-32).
+    LOGIN_DEVICE = "login_device"
+    # Códigos del segundo factor. Va aparte: ni acertar la contraseña ni recuperarla lo pone a cero.
+    SECOND_FACTOR = "second_factor"
+    # Solo para avisar a la dueña: no bloquea a nadie.
+    SECOND_FACTOR_ALERT = "second_factor_alert"
     REQUEST_IP = "request_ip"
     # Aparte: registrar un email ajeno no gasta los enlaces de recuperación de su dueño.
     REGISTER_EMAIL = "register_email"
     RECOVERY_EMAIL = "recovery_email"
 
 
+# Los que no se borran al recuperar la contraseña: quien solo tenga el correo ganaría intentos.
+CODE_SCOPES = frozenset({ThrottleScope.SECOND_FACTOR, ThrottleScope.SECOND_FACTOR_ALERT})
+
+
 @dataclass(frozen=True, slots=True)
 class ThrottleKey:
-    """Un contador. El email y la IP van resumidos con HMAC; vacío, el que no cuenta."""
+    """Un contador. El email y la IP van resumidos con HMAC; vacío, el que no cuenta.
+
+    En ``LOGIN_DEVICE``, ``ip_hash`` es el resumen del dispositivo: de dónde viene.
+    """
 
     scope: ThrottleScope
     email_hash: str = ""
@@ -77,6 +90,9 @@ def _within(attempts: Sequence[datetime], window: timedelta, now: datetime) -> A
 # «seguidos» de un email desde una IP: solo los corta entrar bien o este plazo.
 THROTTLE_RETENTION = timedelta(hours=24)
 
+# Lo que un dispositivo sigue siendo conocido tras entrar bien; cada entrada lo renueva.
+KNOWN_DEVICE_TTL = timedelta(days=90)
+
 _MAX_WAIT = timedelta(minutes=15)
 
 
@@ -87,7 +103,10 @@ class AuthLimits:
     login_email_ip: BackoffRule = BackoffRule(
         5, THROTTLE_RETENTION, tuple(timedelta(minutes=m) for m in (1, 2, 4, 8, 15))
     )
+    # También la de cada dispositivo conocido y la de los códigos, cada una con su contador.
     login_email: BackoffRule = BackoffRule(20, timedelta(hours=1), (_MAX_WAIT,))
     login_ip: BackoffRule = BackoffRule(30, timedelta(minutes=15), (_MAX_WAIT,))
     request_ip: QuotaRule = QuotaRule(10, timedelta(hours=1))
     request_email: QuotaRule = QuotaRule(3, timedelta(hours=1))
+    # Cada cuántos códigos fallados se avisa. En un día y no en una hora: ir despacio no lo esconde.
+    code_alert: QuotaRule = QuotaRule(5, THROTTLE_RETENTION)

@@ -25,7 +25,7 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 | Aviso de IA | 2 | Versión vigente, y versión y fecha que aceptó el usuario |
 | Contraseña | 3 | Cambiarla con la actual; pedir el enlace; fijar la nueva con el enlace |
 | Segundo factor | 4 | Preparar (clave en texto y matriz del QR), activar con contraseña y código, códigos de recuperación una sola vez, desactivar, y cuántos códigos quedan |
-| Sesiones | 4 | Por sesión: dispositivo en palabras, inicio, última actividad y si es esta. Cerrar una o todas las demás |
+| Sesiones | 4 | Por sesión: navegador, sistema, última actividad y si es esta. Cerrar una o todas las demás |
 | Exportación | 7 | Estado (`preparing`, `ready`, `failed`, `expired`), tamaño, cuándo caduca, y la descarga |
 | Proveedores | 7 | Ficha con sus compras, edición con `lock_version`, fusión y borrado |
 | Cierre de cuenta | 8 | Pedirlo con la contraseña, fecha de borrado, y anularlo |
@@ -38,8 +38,10 @@ No fija la forma del JSON; es la información que hace falta. Los tipos de error
 | `aviso-de-ia-pendiente` | 403 | Usar la IA (chat, dictado, subir, reintentar o rescatar un documento) sin haber aceptado el aviso vigente |
 | `aviso-de-ia-cambiado` | 409 | Aceptar una versión del aviso que ya no es la vigente: la pestaña tiene que recargarse |
 | `demasiados-intentos` | 429 | Acceso, segundo factor o recuperación bloqueados por intentos; lleva `Retry-After`. Igual exista o no el email |
-| `segundo-factor-incorrecto` | 401 | Código que no vale, caducado o ya usado |
-| `segundo-factor-caducado` | 401 | Pasaron 5 minutos desde la contraseña: hay que empezar otra vez |
+| `segundo-factor-incorrecto` | 422 | Código que no vale, caducado o ya usado. No es un 401: la sesión, si la hay, sigue valiendo |
+| `segundo-factor-caducado` | 401 | Pasaron 5 minutos desde la contraseña, o van 5 fallos: hay que empezar otra vez |
+| `segundo-factor-cambiado` | 409 | La pestaña va por detrás: ya está activado o ya está quitado |
+| `sesion-no-encontrada` | 404 | Cerrar una sesión que ya no está o que es de otra persona |
 | `contrasena-del-registro-incorrecta` | 422 | Al verificar el email con una contraseña que no es la de ese registro |
 | `contrasena-actual-incorrecta` | 422 | Al cambiar la contraseña, tocar el segundo factor o cerrar la cuenta |
 | `enlace-no-valido` | 400 | El de la verificación, que ya existe, también para la recuperación: usado o caducado |
@@ -141,7 +143,8 @@ Tras cualquier cambio de contraseña sale un email que lo avisa, sin enlaces de 
 - **Al activarlo**, 10 códigos de recuperación, una sola vez, con «Copiar» y «Descargar». No se puede seguir sin marcar «Los he guardado».
 - **Al entrar**, tras la contraseña, una segunda pantalla pide el código (`autocomplete="one-time-code"`, `inputmode="numeric"`), con «Usar un código de recuperación». Tras usar uno, un aviso dice cuántos quedan.
 - **Desactivarlo o pedir códigos nuevos** exige la contraseña y un código.
-- **Sin móvil y sin códigos** no hay salida desde la app: la pantalla lo dice y da el email de soporte (K6).
+- **Sin móvil y sin códigos** no hay salida desde la app: la pantalla lo dice y da el email de soporte (K6). Aún no hay email de soporte: por ahora dice «Escríbenos» (`docs/pendientes.md`).
+- En la app se llama «Verificación en dos pasos». Activarlo, quitarlo y pedir códigos nuevos sale en un email.
 
 ### 5.5 Sesiones abiertas
 

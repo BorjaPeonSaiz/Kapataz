@@ -41,15 +41,16 @@ from kapataz.domain.accounts.model import (
     User,
     UserId,
 )
+from kapataz.domain.accounts.second_factor import LoginChallenge, SecondFactor
 
 
 class AccountRepository(Protocol):
     """Repositorio de cuentas acotado.
 
     Es el único que lee las tablas globales sin RLS (``users``, ``sessions``,
-    ``email_verifications``, ``password_resets``), porque se consultan antes de
-    saber de qué cuenta se trata: al iniciar sesión o al validar la cookie
-    (ADR-024). Los contadores de intentos, también globales, van en
+    ``email_verifications``, ``password_resets``, ``login_challenges``), porque se
+    consultan antes de saber de qué cuenta se trata: al iniciar sesión o al
+    validar la cookie (ADR-024). Los contadores de intentos, también globales, van en
     ``AuthThrottleRepository``.
     """
 
@@ -95,6 +96,33 @@ class AccountRepository(Protocol):
         """Guarda la aceptación. Si ya tenía esa versión, conserva la fecha primera."""
         ...
 
+    async def get_second_factor(self, user_id: UserId) -> SecondFactor | None:
+        """El del usuario, activo o solo preparado. Para cambiarlo, con el usuario bloqueado."""
+        ...
+
+    async def save_second_factor(self, user_id: UserId, factor: SecondFactor | None) -> None:
+        """Requiere el usuario bloqueado. ``None`` lo quita."""
+        ...
+
+    async def remove_second_factor_as_operator(self, user_id: UserId) -> bool:
+        """Lo quita, anula las entradas a medias y lo apunta en ``platform_audit_events`` (K6).
+
+        ``False``, sin apuntar nada, si no lo tenía activo.
+        """
+        ...
+
+    async def add_login_challenge(self, challenge: LoginChallenge, token_hash: str) -> None: ...
+
+    async def get_login_challenge(self, token_hash: str) -> LoginChallenge | None: ...
+
+    async def set_login_challenge_failures(self, challenge_id: UUID, failures: int) -> None: ...
+
+    async def delete_login_challenge(self, challenge_id: UUID) -> None: ...
+
+    async def delete_login_challenges(self, user_id: UserId) -> None:
+        """Anula las entradas a medias del usuario."""
+        ...
+
     async def add_email_verification(self, verification: EmailVerification) -> None:
         """Guarda la petición, todavía sin enlace: el token lo pone el worker al enviarlo."""
         ...
@@ -136,7 +164,7 @@ class AccountRepository(Protocol):
         ...
 
     async def purge_access_requests(self, before: datetime) -> int:
-        """Borra las peticiones de registro y de recuperación cerradas o caducadas antes."""
+        """Borra las de registro, las de recuperación y las entradas a medias caducadas antes."""
         ...
 
     async def add_session(self, session: Session, token_hash: str) -> None: ...
@@ -151,8 +179,14 @@ class AccountRepository(Protocol):
 
     async def revoke_session(self, session_id: SessionId, at: datetime) -> None: ...
 
-    async def revoke_all_sessions(self, user_id: UserId, at: datetime) -> None:
-        """Revoca todas las sesiones activas del usuario."""
+    async def revoke_all_sessions(
+        self, user_id: UserId, at: datetime, *, keep: SessionId | None = None
+    ) -> None:
+        """Revoca todas las sesiones activas del usuario, salvo ``keep``."""
+        ...
+
+    async def active_sessions(self, user_id: UserId, now: datetime) -> tuple[Session, ...]:
+        """Las que valen en ``now``, de la usada más recientemente a la que menos."""
         ...
 
     async def first_user_id(self, tenant_id: TenantId) -> UserId | None:

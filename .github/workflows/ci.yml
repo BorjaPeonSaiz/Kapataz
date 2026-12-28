@@ -582,7 +582,7 @@ jobs:
           id=$(docker compose --env-file .env.local \
             -f docker-compose.yml -f docker-compose.local.yml ps -q kapataz-voz)
           if [ -n "$id" ] && docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$id" \
-              | grep -qE '^(SECRET_KEY|PENDING_ACTION_SECRET|ANTHROPIC_API_KEY|SMTP_PASSWORD)='; then
+              | grep -qE '^(SECRET_KEY|PENDING_ACTION_SECRET|SECOND_FACTOR_KEY|ANTHROPIC_API_KEY|SMTP_PASSWORD)='; then
             echo "::error::kapataz-voz recibe secretos que no necesita"
             status=1
           fi

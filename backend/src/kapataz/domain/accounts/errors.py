@@ -38,6 +38,36 @@ class WrongCurrentPasswordError(DomainError):
     slug = "contrasena-actual-incorrecta"
 
 
+class WrongSecondFactorCodeError(DomainError):
+    """El código no vale, ha caducado o ya se usó: no se distingue cuál (RF-AC-04)."""
+
+    slug = "segundo-factor-incorrecto"
+
+
+class LoginChallengeExpiredError(DomainError):
+    """La sesión a medias ha caducado o se ha anulado: hay que volver a la contraseña."""
+
+    slug = "segundo-factor-caducado"
+
+
+class SecondFactorStateError(DomainError):
+    """Activar uno ya activo, o quitar uno que no lo está: la pestaña va por detrás."""
+
+    slug = "segundo-factor-cambiado"
+
+
+class SessionNotFoundError(DomainError):
+    """No existe, ya está cerrada o es de otra persona (RF-AC-02): no se distingue."""
+
+    slug = "sesion-no-encontrada"
+
+
+class UserNotFoundError(DomainError):
+    """Solo para la CLI de administración; la API nunca lo revela."""
+
+    slug = "usuario-no-encontrado"
+
+
 class TooManyAttemptsError(DomainError):
     """Límite de intentos (ADR-025). Igual exista o no el email."""
 

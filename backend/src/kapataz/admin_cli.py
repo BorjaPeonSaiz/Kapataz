@@ -16,6 +16,11 @@ anomalía con su clase, el id del registro y el de la factura, sin datos de
 nadie. Sale con 0 si la cadena está íntegra, con 2 si tiene anomalías y con 1
 si no se ha podido verificar, para que quien la programe distinga los casos.
 
+``kapataz-admin remove-second-factor`` quita el segundo factor a quien se ha
+quedado sin móvil y sin códigos (RF-AC-04, K6), **después de comprobar quién
+es**. Pide el email por la entrada estándar, para que no quede en el historial,
+avisa a su dueño y lo apunta en ``platform_audit_events``.
+
 Un error inesperado (de la base de datos, por ejemplo) se escribe como en los
 logs (S5-08, S6-R-04): la traza sin el mensaje de ninguna excepción (el
 ``DETAIL`` de PostgreSQL puede citar una fila con datos de un cliente), con
@@ -34,7 +39,7 @@ from uuid import UUID
 from kapataz.application.use_cases.admin.reindex_account import ReindexReport
 from kapataz.application.use_cases.admin.verify_billing_chain import ChainReport
 from kapataz.bootstrap import build_admin_container
-from kapataz.domain.accounts.model import TenantId
+from kapataz.domain.accounts.model import TenantId, UserId
 from kapataz.domain.errors import DomainError
 from kapataz.infrastructure.logging.safe_traceback import format_exception_safely
 from kapataz.infrastructure.logging.setup import configure_logging, mask_text
@@ -131,6 +136,35 @@ def _run_verify(tenant_id: TenantId) -> int:
     return EXIT_CHAIN_BROKEN
 
 
+async def _remove_second_factor(settings: Settings, email: str) -> UserId:
+    container = build_admin_container(settings)
+    try:
+        return await container.remove_second_factor.execute(email)
+    finally:
+        await container.aclose()
+
+
+def _read_email(stdin: TextIO) -> str:
+    if stdin.isatty():
+        sys.stderr.write("Email de la cuenta: ")
+        sys.stderr.flush()
+    return stdin.readline().strip()
+
+
+def _run_remove_second_factor() -> int:
+    try:
+        email = _read_email(sys.stdin)
+        user_id = asyncio.run(_remove_second_factor(Settings(), email))
+    except (DomainError, ValueError) as error:
+        sys.stderr.write(f"No se ha quitado el segundo factor: {error}\n")
+        return EXIT_ERROR
+    except Exception as error:  # noqa: BLE001 - se escribe sin datos y sale con error
+        _write_unexpected("No se ha quitado el segundo factor", error)
+        return EXIT_ERROR
+    sys.stdout.write(f"Segundo factor quitado y apuntado. user_id={user_id}\n")
+    return EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kapataz-admin", description="Administración de Kapataz")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -147,6 +181,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Verifica la cadena de registros de facturación de una cuenta (RN-F-07).",
     )
     verify.add_argument("--account-id", required=True, type=UUID)
+    commands.add_parser(
+        "remove-second-factor",
+        help="Quita el segundo factor de una cuenta (RF-AC-04). Comprueba antes quién lo pide.",
+    )
     args = parser.parse_args(argv)
 
     configure_logging()
@@ -154,6 +192,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_reindex(TenantId(args.account_id))
     if args.command == "verify-billing-chain":
         return _run_verify(TenantId(args.account_id))
+    if args.command == "remove-second-factor":
+        return _run_remove_second_factor()
     try:
         password = _read_password(sys.stdin)
         settings = Settings()

@@ -82,6 +82,13 @@ _DOMAIN_PROBLEMS: dict[str, tuple[int, str]] = {
     "enlace-no-valido": (400, "El enlace no es válido o ha caducado."),
     "contrasena-del-registro-incorrecta": (422, "No es la contraseña de ese registro."),
     "contrasena-actual-incorrecta": (422, "La contraseña actual no es correcta."),
+    "segundo-factor-incorrecto": (422, "El código no vale. Prueba con el siguiente."),
+    "segundo-factor-caducado": (401, "Se ha acabado el tiempo o los intentos. Empieza otra vez."),
+    "segundo-factor-cambiado": (
+        409,
+        "La verificación en dos pasos ha cambiado en otro sitio. Recarga la página.",
+    ),
+    "sesion-no-encontrada": (404, "Esa sesión ya está cerrada."),
     "demasiados-intentos": (429, "Demasiados intentos. Espera un poco y vuelve a probar."),
     "no-autenticado": (401, "Tienes que iniciar sesión."),
     # Espacio de demostración y emisión (Bloque 8, docs/08 §2 y §6).

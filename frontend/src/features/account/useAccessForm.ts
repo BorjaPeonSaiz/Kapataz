@@ -29,8 +29,8 @@ export function useAccessForm({ offerRecovery = false } = {}) {
    * Envía, salvo que ya se esté enviando o haya que esperar. Los problemas de `known` los
    * explica la pantalla; los demás salen en `message`.
    */
-  async function send(
-    run: () => Promise<ApiResult<null>>,
+  async function send<T>(
+    run: () => Promise<ApiResult<T>>,
     known: Partial<Record<string, () => void>> = {},
   ): Promise<boolean> {
     if (busy.value || waiting.value) return false;

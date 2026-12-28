@@ -18,6 +18,7 @@ from kapataz.application.use_cases.catalog.suggestions import (
 from kapataz.application.use_cases.catalog.update_catalog_item import UpdateCatalogItem
 from kapataz.application.use_cases.change_password import ChangePassword
 from kapataz.application.use_cases.check_health import CheckHealth
+from kapataz.application.use_cases.complete_login import CompleteLogin
 from kapataz.application.use_cases.customers.create_customer import CreateCustomer
 from kapataz.application.use_cases.customers.get_customer import GetCustomer
 from kapataz.application.use_cases.customers.search_customers import SearchCustomers
@@ -66,6 +67,11 @@ from kapataz.application.use_cases.invoices.update_invoice_draft import UpdateIn
 from kapataz.application.use_cases.issue_invoice import IssueInvoice
 from kapataz.application.use_cases.log_in import LogIn
 from kapataz.application.use_cases.log_out import LogOut
+from kapataz.application.use_cases.open_sessions import (
+    CloseOtherSessions,
+    CloseSession,
+    ListOpenSessions,
+)
 from kapataz.application.use_cases.password_recovery import RequestPasswordReset, ResetPassword
 from kapataz.application.use_cases.pending_actions.confirm_pending_action import (
     ConfirmPendingAction,
@@ -93,6 +99,11 @@ from kapataz.application.use_cases.quotes.revise_quote import ReviseQuote
 from kapataz.application.use_cases.quotes.send_quote import SendQuote
 from kapataz.application.use_cases.quotes.update_quote_draft import UpdateQuoteDraft
 from kapataz.application.use_cases.register_account import RegisterAccount
+from kapataz.application.use_cases.second_factor import (
+    ChangeSecondFactor,
+    GetSecondFactorStatus,
+    PrepareSecondFactor,
+)
 from kapataz.application.use_cases.speech.cancel_transcription import CancelTranscription
 from kapataz.application.use_cases.speech.get_transcription import GetTranscription
 from kapataz.application.use_cases.speech.start_transcription import StartTranscription
@@ -110,8 +121,15 @@ class AppServices:
     reset_password: ResetPassword
     change_password: ChangePassword
     log_in: LogIn
+    complete_login: CompleteLogin
     log_out: LogOut
     authenticate_session: AuthenticateSession
+    list_open_sessions: ListOpenSessions
+    close_session: CloseSession
+    close_other_sessions: CloseOtherSessions
+    get_second_factor_status: GetSecondFactorStatus
+    prepare_second_factor: PrepareSecondFactor
+    change_second_factor: ChangeSecondFactor
     switch_account_space: SwitchAccountSpace
     get_space_status: GetSpaceStatus
     accept_ai_notice: AcceptAiNotice

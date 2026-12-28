@@ -41,6 +41,7 @@ from kapataz.api.middleware import (
 )
 from kapataz.api.rate_limit import UserRateLimit
 from kapataz.api.routers import (
+    account_security,
     auth,
     catalog_items,
     chat,
@@ -83,6 +84,7 @@ async def _nothing() -> None:
 _ROUTERS: Final = (
     health,
     auth,
+    account_security,
     usage,
     chat,
     documents,

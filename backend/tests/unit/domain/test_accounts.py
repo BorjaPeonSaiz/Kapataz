@@ -144,9 +144,7 @@ def test_sesion_activa_caducada_y_revocada():
     assert not _session(revoked_at=NOW).is_active(NOW)
 
 
-@pytest.mark.infra(
-    "solo limita las escrituras de last_seen_at; RF-AC-02 (ver las sesiones) aún no existe"
-)
+@pytest.mark.infra("solo limita las escrituras de last_seen_at")
 def test_sesion_solo_se_toca_cada_cierto_tiempo():
     session = _session()
     assert not session.needs_touch(NOW + SESSION_TOUCH_INTERVAL - timedelta(seconds=1))
